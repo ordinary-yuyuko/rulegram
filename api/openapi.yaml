@@ -1,0 +1,11 @@
+components:
+  schemas: {}
+  securitySchemes:
+    cookieAuth:
+      in: cookie
+      name: rg_session
+      type: apiKey
+info:
+  title: Rulegram API
+  version: dev
+openapi: 3.1.0

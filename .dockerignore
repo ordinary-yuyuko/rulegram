@@ -1,0 +1,14 @@
+.git
+.github
+.opencode
+.specify
+.serena
+.cocoindex_code
+specs
+web/node_modules
+web/dist
+!web/dist/.gitkeep
+bin
+data
+dev.toml
+deploy/.env

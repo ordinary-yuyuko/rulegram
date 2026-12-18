@@ -1,0 +1,53 @@
+services:
+  rulegram:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: ${RULEGRAM_IMAGE:-rulegram:local}
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "/rulegram", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      valkey:
+        condition: service_healthy
+    restart: unless-stopped
+
+  valkey:
+    image: docker.io/valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+    volumes:
+      - valkey:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  postgres:
+    image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    profiles: [pg]
+    environment:
+      POSTGRES_DB: rulegram
+      POSTGRES_USER: rulegram
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "rulegram", "-d", "rulegram"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  data:
+  valkey:
+  postgres:

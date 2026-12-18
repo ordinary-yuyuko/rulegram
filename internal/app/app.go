@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
@@ -150,13 +151,37 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		log.Info("http listening", "addr", cfg.App.Listen)
 		go cleanupExpiredSessions(ctx, log, db)
 	}
+	var botDone chan struct{}
+	if slices.Contains(cfg.App.Roles, "bot") {
+		botDone = make(chan struct{})
+		go func() {
+			defer close(botDone)
+			err := bot.Start(ctx, svc, tg, bot.Config{
+				Token:      cfg.Telegram.Token,
+				Endpoint:   cfg.Telegram.APIEndpoint,
+				PublicURL:  cfg.App.PublicURL,
+				HTTPClient: o.TelegramHTTPClient,
+				Log:        log,
+			})
+			if err != nil {
+				select {
+				case errc <- err:
+				default:
+				}
+			}
+		}()
+	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", botUsername)
 
 	var runErr error
 	select {
 	case <-ctx.Done():
 	case runErr = <-errc:
-		log.Error("http server failed", "err", runErr)
+		log.Error("role failed", "err", runErr)
+	}
+	stop()
+	if botDone != nil {
+		<-botDone
 	}
 	if srv != nil {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

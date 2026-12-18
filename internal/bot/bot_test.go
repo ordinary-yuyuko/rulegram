@@ -1,0 +1,286 @@
+package bot_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/netip"
+	"regexp"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/go-telegram/bot/models"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/bot"
+	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
+	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+)
+
+const publicURL = "https://admin.example.com"
+
+const wait = 5 * time.Second
+
+type env struct {
+	svc *auth.Service
+	tg  *faketg.Server
+	mr  *miniredis.Miniredis
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
+	t.Cleanup(func() { _ = rdb.Close() })
+	fake := faketg.New(t)
+	client, err := telegram.New(faketg.Token, fake.URL(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := auth.NewService(auth.Options{
+		DB: testutil.OpenTestDB(t), Redis: rdb, Notifier: client,
+		PublicURL: publicURL, BotUsername: faketg.BotUsername,
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- bot.Start(ctx, svc, client, bot.Config{
+			Token: faketg.Token, Endpoint: fake.URL(), PublicURL: publicURL,
+			Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("bot.Start: %v", err)
+			}
+		case <-time.After(wait):
+			t.Error("bot did not stop")
+		}
+	})
+	if got := fake.WaitFor("deleteWebhook", 1, wait); len(got) != 1 || got[0].Params["drop_pending_updates"] == "true" {
+		t.Fatalf("deleteWebhook calls %+v", got)
+	}
+	return &env{svc: svc, tg: fake, mr: mr}
+}
+
+var startRe = regexp.MustCompile(`\?start=(.+)$`)
+
+func (e *env) create(t *testing.T) (digits int, token string) {
+	t.Helper()
+	info := clientinfo.Info{IP: netip.MustParseAddr("203.0.113.7"), UserAgent: "ua", Browser: "Chrome · Windows"}
+	view, _, err := e.svc.CreateLoginRequest(context.Background(), info, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := startRe.FindStringSubmatch(view.DeepLink)
+	if m == nil {
+		t.Fatalf("deep link %q", view.DeepLink)
+	}
+	return view.Digits, m[1]
+}
+
+func keyboard(t *testing.T, c faketg.Call) [][]models.InlineKeyboardButton {
+	t.Helper()
+	var kb models.InlineKeyboardMarkup
+	if err := json.Unmarshal([]byte(c.Params["reply_markup"]), &kb); err != nil {
+		t.Fatalf("reply_markup %q: %v", c.Params["reply_markup"], err)
+	}
+	return kb.InlineKeyboard
+}
+
+var cbRe = regexp.MustCompile(`^lg:([A-Za-z0-9_-]{22}):(\d\d|x)$`)
+
+type confirm struct {
+	id      string
+	digits  []string
+	notMe   string
+	chatID  int64
+	at      time.Time
+	rawText string
+}
+
+func (e *env) openConfirm(t *testing.T, user int64, lang, token string, nth int) confirm {
+	t.Helper()
+	e.tg.PushMessage(models.ChatTypePrivate, user, lang, "/start "+token)
+	calls := e.tg.WaitFor("sendMessage", nth, wait)
+	if len(calls) < nth {
+		t.Fatalf("sendMessage calls %d, want %d", len(calls), nth)
+	}
+	c := calls[nth-1]
+	kb := keyboard(t, c)
+	if len(kb) != 2 || len(kb[0]) != 3 || len(kb[1]) != 1 {
+		t.Fatalf("keyboard layout %+v", kb)
+	}
+	var out confirm
+	out.rawText = c.Params["text"]
+	out.chatID, _ = strconv.ParseInt(c.Params["chat_id"], 10, 64)
+	for _, b := range kb[0] {
+		m := cbRe.FindStringSubmatch(b.CallbackData)
+		if m == nil || m[2] == "x" || b.Text != m[2] {
+			t.Fatalf("digit button %+v", b)
+		}
+		if out.id != "" && out.id != m[1] {
+			t.Fatalf("mixed ids in %+v", kb)
+		}
+		out.id = m[1]
+		out.digits = append(out.digits, m[2])
+	}
+	if want := "lg:" + out.id + ":x"; kb[1][0].CallbackData != want {
+		t.Fatalf("not-me callback %q, want %q", kb[1][0].CallbackData, want)
+	}
+	out.notMe = kb[1][0].Text
+	out.at = c.At
+	return out
+}
+
+func TestStartTokenSendsConfirmAndCorrectPickSucceeds(t *testing.T) {
+	e := newEnv(t)
+	digits, token := e.create(t)
+	c := e.openConfirm(t, 42, "zh-hans", token, 1)
+	want := botmsg.Text("zh", botmsg.KindConfirm, map[string]string{"ip": "203.0.113.7", "browser": "Chrome · Windows"})
+	if c.rawText != want {
+		t.Fatalf("confirm text %q, want %q", c.rawText, want)
+	}
+	if c.notMe != "不是我" {
+		t.Fatalf("not-me text %q", c.notMe)
+	}
+	found := false
+	for _, d := range c.digits {
+		if d == fmt.Sprintf("%02d", digits) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("digits %v missing %d", c.digits, digits)
+	}
+
+	e.tg.PushCallback(42, 77, "lg:"+c.id+":"+fmt.Sprintf("%02d", digits))
+	ans := e.tg.WaitFor("answerCallbackQuery", 1, wait)
+	edits := e.tg.WaitFor("editMessageText", 1, wait)
+	if len(ans) != 1 || ans[0].Params["text"] != "" {
+		t.Fatalf("answer %+v", ans)
+	}
+	if len(edits) != 1 {
+		t.Fatalf("edits %+v", edits)
+	}
+	ed := edits[0]
+	if ed.At.Before(ans[0].At) {
+		t.Fatal("editMessageText before answerCallbackQuery")
+	}
+	if ed.Params["message_id"] != "77" {
+		t.Fatalf("edited message %q", ed.Params["message_id"])
+	}
+	// faketg 的回调不带 language_code，所以是英文。
+	if wantText := botmsg.Text("en", botmsg.KindSuccess, map[string]string{"public_url": publicURL}); ed.Params["text"] != wantText {
+		t.Fatalf("success text %q, want %q", ed.Params["text"], wantText)
+	}
+	if kb := keyboard(t, ed); len(kb) != 0 {
+		t.Fatalf("buttons not removed: %+v", kb)
+	}
+}
+
+func TestGroupStartIgnored(t *testing.T) {
+	e := newEnv(t)
+	_, token := e.create(t)
+	e.tg.PushMessage(models.ChatTypeGroup, -100, "en", "/start "+token)
+	e.tg.PushMessage(models.ChatTypeSupergroup, -101, "en", "/start")
+	// 之后再发一条私聊，确认前两条已经处理完。
+	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
+	e.tg.WaitFor("sendMessage", 1, wait)
+	time.Sleep(100 * time.Millisecond)
+	calls := e.tg.Calls("sendMessage")
+	if len(calls) != 1 || calls[0].Params["chat_id"] != "42" {
+		t.Fatalf("sendMessage %+v", calls)
+	}
+}
+
+func TestBareStartRepliesIntro(t *testing.T) {
+	e := newEnv(t)
+	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
+	calls := e.tg.WaitFor("sendMessage", 1, wait)
+	if len(calls) != 1 {
+		t.Fatalf("sendMessage %+v", calls)
+	}
+	want := botmsg.Text("en", botmsg.KindIntro, map[string]string{"public_url": publicURL})
+	if calls[0].Params["text"] != want {
+		t.Fatalf("intro %q, want %q", calls[0].Params["text"], want)
+	}
+}
+
+func TestInvalidTokenReply(t *testing.T) {
+	e := newEnv(t)
+	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start nope")
+	calls := e.tg.WaitFor("sendMessage", 1, wait)
+	if len(calls) != 1 || calls[0].Params["text"] != botmsg.Text("en", botmsg.KindInvalid, nil) {
+		t.Fatalf("sendMessage %+v", calls)
+	}
+}
+
+func TestNotOwnerToast(t *testing.T) {
+	e := newEnv(t)
+	_, token := e.create(t)
+	c := e.openConfirm(t, 42, "en", token, 1)
+	e.tg.PushCallback(43, 5, "lg:"+c.id+":"+c.digits[0])
+	ans := e.tg.WaitFor("answerCallbackQuery", 1, wait)
+	if len(ans) != 1 || ans[0].Params["text"] != botmsg.Text("en", botmsg.KindNotOwner, nil) {
+		t.Fatalf("answer %+v", ans)
+	}
+	time.Sleep(100 * time.Millisecond)
+	if got := e.tg.Calls("editMessageText"); len(got) != 0 {
+		t.Fatalf("message edited: %+v", got)
+	}
+}
+
+func TestExpiredToast(t *testing.T) {
+	e := newEnv(t)
+	_, token := e.create(t)
+	c := e.openConfirm(t, 42, "en", token, 1)
+	e.mr.FastForward(auth.LoginTTL + time.Minute)
+	e.tg.PushCallback(42, 9, "lg:"+c.id+":"+c.digits[0])
+	ans := e.tg.WaitFor("answerCallbackQuery", 1, wait)
+	if len(ans) != 1 || ans[0].Params["text"] != botmsg.Text("en", botmsg.KindExpiredToast, nil) {
+		t.Fatalf("answer %+v", ans)
+	}
+	edits := e.tg.WaitFor("editMessageText", 1, wait)
+	if len(edits) != 1 || edits[0].Params["text"] != botmsg.Text("en", botmsg.KindExpired, nil) || edits[0].Params["message_id"] != "9" {
+		t.Fatalf("edits %+v", edits)
+	}
+}
+
+func TestSameAccountReopenEditsOldFirst(t *testing.T) {
+	e := newEnv(t)
+	_, token := e.create(t)
+	first := e.openConfirm(t, 42, "en", token, 1)
+	// sendMessage 返回后 bot 才调用 RecordLoginMessage，等它记下旧消息。
+	time.Sleep(200 * time.Millisecond)
+	second := e.openConfirm(t, 42, "en", token, 2)
+	edits := e.tg.WaitFor("editMessageText", 1, wait)
+	if len(edits) != 1 || edits[0].Params["text"] != botmsg.Text("en", botmsg.KindContinued, nil) {
+		t.Fatalf("edits %+v", edits)
+	}
+	if edits[0].At.After(second.at) {
+		t.Fatal("new message sent before old one was edited")
+	}
+	if edits[0].Params["chat_id"] != "42" || edits[0].Params["message_id"] == "" {
+		t.Fatalf("edit target %+v", edits[0].Params)
+	}
+	a, b := slices.Sorted(slices.Values(first.digits)), slices.Sorted(slices.Values(second.digits))
+	if !slices.Equal(a, b) {
+		t.Fatalf("digits changed %v -> %v", first.digits, second.digits)
+	}
+	if first.id != second.id || first.chatID != 42 {
+		t.Fatalf("ids %q %q", first.id, second.id)
+	}
+}

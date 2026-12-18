@@ -20,12 +20,13 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/web"
 )
 
-const CookieAuth = "cookieAuth"
+const CookieAuth = ops.CookieAuth
 
 type Deps struct {
 	Version   string
@@ -53,7 +54,10 @@ func NewAPIConfig(version string) huma.Config {
 	return cfg
 }
 
-func RegisterOperations(api huma.API, deps Deps) {}
+func RegisterOperations(api huma.API, deps Deps) {
+	ops.RegisterAuth(api, deps.Auth, deps.Secure)
+	ops.RegisterMe(api, deps.Auth, deps.Secure)
+}
 
 func NewRouter(deps Deps) http.Handler {
 	h, _ := Build(deps)

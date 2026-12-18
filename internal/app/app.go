@@ -148,6 +148,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			}
 		}()
 		log.Info("http listening", "addr", cfg.App.Listen)
+		go cleanupExpiredSessions(ctx, log, db)
 	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", botUsername)
 
@@ -175,4 +176,21 @@ func newLogger(level string, w io.Writer) *slog.Logger {
 	var l slog.Level
 	_ = l.UnmarshalText([]byte(level))
 	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l}))
+}
+
+func cleanupExpiredSessions(ctx context.Context, log *slog.Logger, db *gorm.DB) {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			if n, err := store.DeleteExpiredSessions(ctx, db, now); err != nil {
+				log.Warn("delete expired sessions failed", "err", err)
+			} else if n > 0 {
+				log.Info("deleted expired sessions", "count", n)
+			}
+		}
+	}
 }

@@ -1,0 +1,153 @@
+//go:build integration
+
+package testutil
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/app"
+	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+)
+
+type AppOptions struct {
+	UseMiniredis bool
+	// Configure runs after the test defaults are filled in, e.g. to set root_ids or trusted_proxies.
+	Configure func(*config.Config)
+}
+
+type AppEnv struct {
+	BaseURL   string
+	TG        *faketg.Server
+	Client    *http.Client
+	Miniredis *miniredis.Miniredis
+	// NewBrowser returns a client with a fresh cookie jar, to act as a second browser.
+	NewBrowser func() *http.Client
+}
+
+func StartApp(t *testing.T, opts AppOptions) *AppEnv {
+	t.Helper()
+	env := &AppEnv{TG: faketg.New(t)}
+
+	valkeyURL := os.Getenv("RULEGRAM_TEST_VALKEY_URL")
+	if opts.UseMiniredis {
+		env.Miniredis = miniredis.RunT(t)
+		valkeyURL = "redis://" + env.Miniredis.Addr()
+	} else {
+		if valkeyURL == "" {
+			valkeyURL = "redis://127.0.0.1:6379/15"
+		}
+		rdb, err := kv.New(valkeyURL)
+		if err != nil {
+			t.Fatalf("valkey url: %v", err)
+		}
+		err = rdb.FlushDB(context.Background()).Err()
+		_ = rdb.Close()
+		if err != nil {
+			t.Fatalf("flush valkey at %s: %v", valkeyURL, err)
+		}
+	}
+
+	db := OpenTestDB(t)
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.BaseURL = "http://" + ln.Addr().String()
+
+	cfg := config.Default()
+	cfg.App.PublicURL = env.BaseURL
+	cfg.App.Listen = ln.Addr().String()
+	cfg.Telegram.Token = faketg.Token
+	cfg.Telegram.APIEndpoint = env.TG.URL()
+	cfg.Auth.RootIDs = []int64{1}
+	cfg.Valkey.URL = valkeyURL
+	cfg.Log.Level = "warn"
+	if opts.Configure != nil {
+		opts.Configure(cfg)
+	}
+
+	tgURL, _ := url.Parse(env.TG.URL())
+	tgClient := &http.Client{Transport: onlyHost{t: t, host: tgURL.Host, next: http.DefaultTransport}}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		done <- app.Run(ctx, cfg, nil, app.Options{
+			TelegramHTTPClient: tgClient,
+			Version:            "test",
+			Stderr:             io.Discard,
+			DB:                 db,
+			Listener:           ln,
+		})
+	}()
+	t.Cleanup(func() {
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("app.Run: %v", err)
+			}
+		case <-time.After(15 * time.Second):
+			t.Errorf("app.Run did not stop")
+		}
+	})
+
+	if err := waitHealthy(env.BaseURL, done); err != nil {
+		t.Fatal(err)
+	}
+
+	env.NewBrowser = func() *http.Client {
+		jar, _ := cookiejar.New(nil)
+		return &http.Client{Jar: jar, Timeout: 30 * time.Second}
+	}
+	env.Client = env.NewBrowser()
+	return env
+}
+
+func waitHealthy(base string, done <-chan error) error {
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case err := <-done:
+			return fmt.Errorf("app.Run exited before becoming healthy: %v", err)
+		default:
+		}
+		resp, err := http.Get(base + "/healthz")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return fmt.Errorf("%s/healthz did not return 200 in time", base)
+}
+
+type onlyHost struct {
+	t    *testing.T
+	host string
+	next http.RoundTripper
+}
+
+func (o onlyHost) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Host != o.host {
+		o.t.Errorf("unexpected outbound request to %s", req.URL)
+		return nil, fmt.Errorf("outbound request to %s blocked in tests", req.URL.Host)
+	}
+	return o.next.RoundTrip(req)
+}

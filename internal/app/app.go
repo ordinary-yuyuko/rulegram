@@ -1,0 +1,178 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"os"
+	"os/signal"
+	"slices"
+	"strings"
+	"syscall"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+)
+
+type ExitError struct {
+	Code int
+	Err  error
+}
+
+func (e *ExitError) Error() string { return e.Err.Error() }
+func (e *ExitError) Unwrap() error { return e.Err }
+
+type Options struct {
+	TelegramHTTPClient *http.Client
+	Version            string
+	Stderr             io.Writer
+	// DB, when set, is used instead of opening cfg.Database, so integration tests can share testutil.OpenTestDB.
+	DB *gorm.DB
+	// Listener, when set, replaces listening on app.listen; tests use it to bind a random port.
+	Listener net.Listener
+}
+
+func startupErr(stderr io.Writer, format string, args ...any) error {
+	err := fmt.Errorf("startup error: "+format, args...)
+	fmt.Fprintln(stderr, err)
+	return &ExitError{Code: 2, Err: err}
+}
+
+func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Options) error {
+	var o Options
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	if o.Stderr == nil {
+		o.Stderr = os.Stderr
+	}
+	if len(roles) > 0 {
+		cfg.App.Roles = roles
+	}
+
+	if errs := cfg.Validate(); len(errs) > 0 {
+		for _, e := range errs {
+			fmt.Fprintln(o.Stderr, e)
+		}
+		return &ExitError{Code: 2, Err: errors.Join(errs...)}
+	}
+
+	log := newLogger(cfg.Log.Level, o.Stderr)
+
+	rdb, err := kv.New(cfg.Valkey.URL)
+	if err != nil {
+		return startupErr(o.Stderr, "cannot reach Valkey at %s: %v", cfg.Valkey.URL, err)
+	}
+	defer rdb.Close()
+	if err := kv.Ping(ctx, rdb, 5*time.Second); err != nil {
+		return startupErr(o.Stderr, "cannot reach Valkey at %s: %v", cfg.Valkey.URL, err)
+	}
+
+	db := o.DB
+	if db == nil {
+		db, err = store.Open(cfg.Database)
+		if err != nil {
+			return startupErr(o.Stderr, "cannot open %s database: %v", cfg.Database.Driver, err)
+		}
+		if sqlDB, err := db.DB(); err == nil {
+			defer sqlDB.Close()
+		}
+	}
+
+	tg, err := telegram.New(cfg.Telegram.Token, cfg.Telegram.APIEndpoint, o.TelegramHTTPClient)
+	if err != nil {
+		return startupErr(o.Stderr, "%v", err)
+	}
+	botUsername, err := tg.GetMeWithRetry(ctx)
+	if err != nil {
+		return startupErr(o.Stderr, "%v", err)
+	}
+
+	trusted := make([]netip.Prefix, 0, len(cfg.Net.TrustedProxies))
+	for _, p := range cfg.Net.TrustedProxies {
+		pfx, _ := config.ParsePrefix(p)
+		trusted = append(trusted, pfx)
+	}
+	svc := auth.NewService(auth.Options{
+		DB:          db,
+		Redis:       rdb,
+		Notifier:    tg,
+		RootIDs:     cfg.Auth.RootIDs,
+		PublicURL:   cfg.App.PublicURL,
+		BotUsername: botUsername,
+	})
+
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	errc := make(chan error, 1)
+	var srv *http.Server
+	if slices.Contains(cfg.App.Roles, "http") {
+		srv = &http.Server{
+			Addr: cfg.App.Listen,
+			Handler: httpapi.NewRouter(httpapi.Deps{
+				Version:   o.Version,
+				Log:       log,
+				DB:        db,
+				Redis:     rdb,
+				Auth:      svc,
+				Resolver:  clientinfo.NewResolver(trusted),
+				PublicURL: cfg.App.PublicURL,
+				Secure:    isHTTPS(cfg.App.PublicURL),
+			}),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		go func() {
+			var err error
+			if o.Listener != nil {
+				err = srv.Serve(o.Listener)
+			} else {
+				err = srv.ListenAndServe()
+			}
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errc <- err
+			}
+		}()
+		log.Info("http listening", "addr", cfg.App.Listen)
+	}
+	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", botUsername)
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+	case runErr = <-errc:
+		log.Error("http server failed", "err", runErr)
+	}
+	if srv != nil {
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdownCtx)
+	}
+	log.Info("rulegram stopped")
+	return runErr
+}
+
+func isHTTPS(publicURL string) bool {
+	u, err := url.Parse(publicURL)
+	return err == nil && strings.EqualFold(u.Scheme, "https")
+}
+
+func newLogger(level string, w io.Writer) *slog.Logger {
+	var l slog.Level
+	_ = l.UnmarshalText([]byte(level))
+	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l}))
+}

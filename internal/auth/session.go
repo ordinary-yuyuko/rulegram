@@ -1,0 +1,79 @@
+package auth
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+const (
+	SessionTTL     = 30 * 24 * time.Hour
+	touchInterval  = time.Minute
+	tokenBytes     = 32
+	sessionIDBytes = 16
+)
+
+var ErrUnauthenticated = errors.New("unauthenticated")
+
+type Session = store.Session
+
+func hashToken(token string) []byte {
+	sum := sha256.Sum256([]byte(token))
+	return sum[:]
+}
+
+func (s *Service) IssueSession(ctx context.Context, tx *gorm.DB, userID int64, info clientinfo.Info) (string, Session, error) {
+	if tx == nil {
+		tx = s.db
+	}
+	token := base64.RawURLEncoding.EncodeToString(s.random.Bytes(tokenBytes))
+	now := s.clock.Now().UTC()
+	ip := ""
+	if info.IP.IsValid() {
+		ip = info.IP.String()
+	}
+	sess := Session{
+		ID:         base64.RawURLEncoding.EncodeToString(s.random.Bytes(sessionIDBytes)),
+		TokenHash:  hashToken(token),
+		UserID:     userID,
+		CreatedAt:  now,
+		LastUsedAt: now,
+		ExpiresAt:  now.Add(SessionTTL),
+		IP:         ip,
+		UserAgent:  clientinfo.TruncateUserAgent(info.UserAgent),
+		Browser:    info.Browser,
+	}
+	if err := store.CreateSession(ctx, tx, &sess); err != nil {
+		return "", Session{}, err
+	}
+	return token, sess, nil
+}
+
+func (s *Service) Authenticate(ctx context.Context, token string) (Current, bool, error) {
+	if token == "" {
+		return Current{}, false, ErrUnauthenticated
+	}
+	now := s.clock.Now().UTC()
+	sess, err := store.FindActiveSessionByTokenHash(ctx, s.db, hashToken(token), now)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return Current{}, false, ErrUnauthenticated
+	}
+	if err != nil {
+		return Current{}, false, err
+	}
+	cur := Current{User: sess.User, SessionID: sess.ID}
+	if now.Sub(sess.LastUsedAt) <= touchInterval {
+		return cur, false, nil
+	}
+	if err := store.TouchSession(ctx, s.db, sess.ID, now, now.Add(SessionTTL)); err != nil {
+		return Current{}, false, err
+	}
+	return cur, true, nil
+}

@@ -17,7 +17,7 @@
 - 不引入 GitHub star 少于 1000 的依赖，Go 和前端都适用。唯一的例外是 SQLite 驱动，它按可靠性单独评估过。要再开例外，先停下来问用户。
 - 依赖锁定精确版本：前端 `package.json` 不用 `^`、`~` 或范围版本；`go.sum` 和 `pnpm-lock.yaml` 一并提交。
 - CI 里不得改动锁文件：前端用 `pnpm install --frozen-lockfile`。
-- 前端只用 pnpm，不用 npm 或 yarn。关闭依赖的安装脚本，最小发布时长设为 7 天，不要为了装某个包放宽这两项。
+- 前端只用 pnpm，不用 npm 或 yarn。关闭依赖的安装脚本，最小发布时长设为 2 天，不要为了装某个包放宽这两项。
 - CI 运行 `govulncheck` 和 `pnpm audit`，不要为了让 CI 通过而跳过或忽略它们的报告。
 - Compose 和 Dockerfile 里的镜像按 digest 固定（`image@sha256:...`），不用 `latest`，也不能只写 tag。
 

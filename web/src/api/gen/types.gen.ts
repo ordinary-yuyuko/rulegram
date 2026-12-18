@@ -3,3 +3,194 @@
 export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
+
+export type ErrorDetail = {
+    /**
+     * Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
+     */
+    location?: string;
+    /**
+     * Error message text
+     */
+    message?: string;
+    /**
+     * The value at the given location
+     */
+    value?: unknown;
+};
+
+export type ErrorModel = {
+    /**
+     * A human-readable explanation specific to this occurrence of the problem.
+     */
+    detail?: string;
+    /**
+     * Optional list of individual error details
+     */
+    errors?: Array<ErrorDetail> | null;
+    /**
+     * A URI reference that identifies the specific occurrence of the problem.
+     */
+    instance?: string;
+    /**
+     * HTTP status code
+     */
+    status?: number;
+    /**
+     * A short, human-readable summary of the problem type. This value should not change between occurrences of the error.
+     */
+    title?: string;
+    /**
+     * A URI reference to human-readable documentation for the error.
+     */
+    type?: string;
+};
+
+export type LoginRequestBody = {
+    deep_link: string;
+    digits: number;
+    expires_at: string;
+};
+
+export type MeBody = {
+    display_name: string;
+    is_root: boolean;
+    telegram_id: number;
+    username?: string;
+};
+
+export type PollBody = {
+    status: 'pending' | 'confirmed' | 'cancelled' | 'expired';
+};
+
+export type CreateLoginRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/login-requests';
+};
+
+export type CreateLoginRequestErrors = {
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateLoginRequestError = CreateLoginRequestErrors[keyof CreateLoginRequestErrors];
+
+export type CreateLoginRequestResponses = {
+    /**
+     * Created
+     */
+    201: LoginRequestBody;
+};
+
+export type CreateLoginRequestResponse = CreateLoginRequestResponses[keyof CreateLoginRequestResponses];
+
+export type PollLoginRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/login-requests/current/poll';
+};
+
+export type PollLoginRequestErrors = {
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type PollLoginRequestError = PollLoginRequestErrors[keyof PollLoginRequestErrors];
+
+export type PollLoginRequestResponses = {
+    /**
+     * OK
+     */
+    200: PollBody;
+};
+
+export type PollLoginRequestResponse = PollLoginRequestResponses[keyof PollLoginRequestResponses];
+
+export type LogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/auth/logout';
+};
+
+export type LogoutErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
+
+export type LogoutResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type GetMeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/me';
+};
+
+export type GetMeErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+};
+
+export type GetMeError = GetMeErrors[keyof GetMeErrors];
+
+export type GetMeResponses = {
+    /**
+     * OK
+     */
+    200: MeBody;
+};
+
+export type GetMeResponse = GetMeResponses[keyof GetMeResponses];

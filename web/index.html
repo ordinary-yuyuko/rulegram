@@ -4,6 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>rulegram</title>
+    <!-- 必须内联且放在 head：等 Vue 挂载时页面已经先画过一帧白底，暗色用户会看到白闪。背景色取自 Naive UI 主题的 bodyColor，改主题时同步 -->
+    <script>
+      ;(function () {
+        var pref = null
+        try {
+          pref = localStorage.getItem('rg.theme')
+        } catch (e) {}
+        var dark =
+          pref === 'dark' ||
+          (pref !== 'light' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        var root = document.documentElement
+        root.style.colorScheme = dark ? 'dark' : 'light'
+        root.style.backgroundColor = dark ? 'rgb(16, 16, 20)' : '#fff'
+      })()
+    </script>
   </head>
   <body>
     <div id="app"></div>

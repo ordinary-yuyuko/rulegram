@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
@@ -33,6 +35,9 @@ type AppEnv struct {
 	TG        *faketg.Server
 	Client    *http.Client
 	Miniredis *miniredis.Miniredis
+	// DB and Valkey point at the same database and Valkey the app uses, for tests that tamper with state.
+	DB     *gorm.DB
+	Valkey *redis.Client
 	// NewBrowser returns a client with a fresh cookie jar, to act as a second browser.
 	NewBrowser func() *http.Client
 }
@@ -42,25 +47,30 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env := &AppEnv{TG: faketg.New(t)}
 
 	valkeyURL := os.Getenv("RULEGRAM_TEST_VALKEY_URL")
+	// RULEGRAM_TEST_VALKEY_URL=miniredis runs every app on an in-process miniredis, for machines without Valkey.
+	if valkeyURL == "miniredis" {
+		opts.UseMiniredis = true
+	}
 	if opts.UseMiniredis {
 		env.Miniredis = miniredis.RunT(t)
 		valkeyURL = "redis://" + env.Miniredis.Addr()
-	} else {
-		if valkeyURL == "" {
-			valkeyURL = "redis://127.0.0.1:6379/15"
-		}
-		rdb, err := kv.New(valkeyURL)
-		if err != nil {
-			t.Fatalf("valkey url: %v", err)
-		}
-		err = rdb.FlushDB(context.Background()).Err()
-		_ = rdb.Close()
-		if err != nil {
+	} else if valkeyURL == "" {
+		valkeyURL = "redis://127.0.0.1:6379/15"
+	}
+	rdb, err := kv.New(valkeyURL)
+	if err != nil {
+		t.Fatalf("valkey url: %v", err)
+	}
+	t.Cleanup(func() { _ = rdb.Close() })
+	if !opts.UseMiniredis {
+		if err := rdb.FlushDB(context.Background()).Err(); err != nil {
 			t.Fatalf("flush valkey at %s: %v", valkeyURL, err)
 		}
 	}
+	env.Valkey = rdb
 
 	db := OpenTestDB(t)
+	env.DB = db
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -95,6 +105,9 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 		})
 	}()
 	t.Cleanup(func() {
+		// The client transport can leave a dialed-but-unused connection, which http.Server.Shutdown only
+		// gives up on after 5s; closing them here keeps each test's shutdown instant.
+		http.DefaultTransport.(*http.Transport).CloseIdleConnections()
 		cancel()
 		select {
 		case err := <-done:

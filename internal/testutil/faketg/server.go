@@ -23,6 +23,8 @@ type Call struct {
 	Method string
 	Params map[string]string
 	At     time.Time
+	// MessageID is the id faketg assigned to a sent message, so tests can press its buttons.
+	MessageID int
 }
 
 type Server struct {
@@ -150,7 +152,12 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
-	s.calls = append(s.calls, Call{Method: method, Params: params, At: time.Now()})
+	call := Call{Method: method, Params: params, At: time.Now()}
+	if method == "sendMessage" {
+		s.nextMsg++
+		call.MessageID = s.nextMsg
+	}
+	s.calls = append(s.calls, call)
 	s.notifyLocked()
 	fail := method == "getMe" && s.failGetMe > 0
 	if fail {
@@ -170,10 +177,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	case "getUpdates":
 		s.getUpdates(w, r, params)
 	case "sendMessage":
-		s.mu.Lock()
-		s.nextMsg++
-		id := s.nextMsg
-		s.mu.Unlock()
+		id := call.MessageID
 		chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
 		writeOK(w, models.Message{ID: id, Date: int(time.Now().Unix()), Chat: models.Chat{ID: chatID, Type: models.ChatTypePrivate}, Text: params["text"]})
 	case "editMessageText":

@@ -8,9 +8,14 @@ export default {
     localeSlot: '语言',
     themeSlot: '主题',
   },
+  theme: {
+    light: '亮色',
+    dark: '暗色',
+    system: '跟随系统',
+  },
   nav: {
     home: '首页',
-    devices: '设备管理',
+    devices: '用户设备',
   },
   login: {
     title: '登录 rulegram',
@@ -27,6 +32,21 @@ export default {
   home: {
     welcome: '欢迎，{name}',
     isRoot: '你是本实例的 Root',
+    empty: '这里暂时还没有内容',
+  },
+  devices: {
+    title: '用户设备',
+    current: '当前用户设备',
+    ip: 'IP',
+    lastUsed: '最近使用',
+    logout: '退出',
+    logoutAll: '退出全部',
+    confirmLogout: '确定让这台用户设备退出登录吗？',
+    confirmLogoutCurrent: '这是当前用户设备，退出后需要重新登录。确定吗？',
+    confirmLogoutAll: '所有用户设备都会退出登录，包括当前这台。确定吗？',
+    confirm: '确定',
+    cancel: '取消',
+    empty: '没有用户设备',
   },
   error: {
     unauthorized: '请先登录',

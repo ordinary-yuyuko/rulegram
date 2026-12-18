@@ -7,6 +7,8 @@ import { createLoginRequest, pollLoginRequest } from '../api/gen/sdk.gen'
 import type { LoginRequestBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
 import { safeNext } from '../router'
+import LocaleSwitch from '../components/LocaleSwitch.vue'
+import ThemeSwitch from '../components/ThemeSwitch.vue'
 
 type Phase = 'idle' | 'waiting' | 'cancelled' | 'expired' | 'unavailable'
 
@@ -126,6 +128,10 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="login">
+    <NSpace class="prefs" align="center">
+      <LocaleSwitch />
+      <ThemeSwitch />
+    </NSpace>
     <NCard :title="t('login.title')" class="card">
       <NSpace vertical align="center">
         <template v-if="phase === 'waiting' && request">
@@ -134,7 +140,15 @@ onBeforeUnmount(() => {
           <NButton tag="a" type="primary" :href="request.deep_link" target="_blank" rel="noopener">
             {{ t('login.openTelegram') }}
           </NButton>
-          <NQrCode :value="request.deep_link" data-testid="qrcode" />
+          <!-- 暗色主题下也不能反色：很多扫码器识别不了浅码深底的反色二维码。padding 留出至少 4 个模块宽的静区 -->
+          <NQrCode
+            :value="request.deep_link"
+            color="#000"
+            background-color="#fff"
+            :size="200"
+            :padding="32"
+            data-testid="qrcode"
+          />
           <span data-testid="countdown">{{ t('login.expiresIn', { time: countdown }) }}</span>
         </template>
         <template v-else>
@@ -163,9 +177,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .login {
+  position: relative;
   display: flex;
   justify-content: center;
   padding: 64px 16px;
+}
+.prefs {
+  position: absolute;
+  top: 16px;
+  right: 16px;
 }
 .card {
   max-width: 400px;

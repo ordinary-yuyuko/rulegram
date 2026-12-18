@@ -5,8 +5,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
@@ -42,7 +44,7 @@ func run(args []string) int {
 	case "openapi":
 		return openapi(args[1:])
 	case "healthcheck":
-		return notImplemented("healthcheck", args[1:])
+		return healthcheck(args[1:])
 	case "version":
 		fmt.Println(version)
 		return 0
@@ -52,13 +54,24 @@ func run(args []string) int {
 	}
 }
 
-func notImplemented(name string, args []string) int {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+func healthcheck(args []string) int {
+	fs := flag.NewFlagSet("healthcheck", flag.ContinueOnError)
+	u := fs.String("url", "http://127.0.0.1:8080/healthz", "health endpoint to probe")
 	if err := fs.Parse(args); err != nil {
-		return 2
+		return 1
 	}
-	fmt.Fprintf(os.Stderr, "%s: not implemented\n", name)
-	return 1
+	c := &http.Client{Timeout: 3 * time.Second}
+	resp, err := c.Get(*u)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
+		return 1
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintf(os.Stderr, "healthcheck: %s returned %d\n", *u, resp.StatusCode)
+		return 1
+	}
+	return 0
 }
 
 func serve(args []string) int {

@@ -27,6 +27,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/ordinary-yuyuko/rulegram/internal/worker"
 )
 
 type ExitError struct {
@@ -171,6 +172,14 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			}
 		}()
 	}
+	var workerDone chan struct{}
+	if slices.Contains(cfg.App.Roles, "worker") {
+		workerDone = make(chan struct{})
+		go func() {
+			defer close(workerDone)
+			worker.Run(ctx, log)
+		}()
+	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", botUsername)
 
 	var runErr error
@@ -182,6 +191,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	stop()
 	if botDone != nil {
 		<-botDone
+	}
+	if workerDone != nil {
+		<-workerDone
 	}
 	if srv != nil {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

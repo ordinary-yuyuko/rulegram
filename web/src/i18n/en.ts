@@ -16,6 +16,22 @@ const en: Widen<typeof zhCN> = {
     home: 'Home',
     devices: 'Devices',
   },
+  login: {
+    title: 'Log in to rulegram',
+    start: 'Log in with Telegram',
+    openTelegram: 'Open Telegram',
+    hint: 'Choose this number in Telegram',
+    expiresIn: 'Time left {time}',
+    cancelled: 'Login cancelled',
+    expired: 'Expired',
+    retry: 'Start again',
+    tooManyRequests: 'Too many requests, retry in {seconds}s',
+    unavailable: 'Service unavailable, please try again later',
+  },
+  home: {
+    welcome: 'Welcome, {name}',
+    isRoot: 'You are the Root of this instance',
+  },
   error: {
     unauthorized: 'Please log in first',
     forbidden: 'Permission denied',

@@ -1,14 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
+const getMe = vi.hoisted(() => vi.fn())
+vi.mock('./api/gen/sdk.gen', () => ({ getMe }))
+
 function mockMe(loggedIn: boolean) {
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () =>
-      loggedIn
-        ? new Response(JSON.stringify({ telegram_id: 1, display_name: 'root', is_root: true }), { status: 200 })
-        : new Response(null, { status: 401 }),
-    ),
+  getMe.mockResolvedValue(
+    loggedIn ? { data: { telegram_id: 1, display_name: 'root', is_root: true } } : { data: undefined, error: {} },
   )
 }
 
@@ -17,7 +15,6 @@ describe('router guard', () => {
   let router: typeof import('./router').router
   beforeEach(async () => {
     setActivePinia(createPinia())
-    vi.unstubAllGlobals()
     vi.resetModules()
     ;({ router } = await import('./router'))
   })

@@ -1,0 +1,170 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { i18n } from '../i18n'
+import LoginPage from './LoginPage.vue'
+
+const api = vi.hoisted(() => ({
+  createLoginRequest: vi.fn(),
+  pollLoginRequest: vi.fn(),
+  getMe: vi.fn(),
+}))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+const DEEP_LINK = 'https://t.me/rulegram_bot?start=abc'
+
+function created(ttlSeconds = 300) {
+  return {
+    data: { deep_link: DEEP_LINK, digits: 47, expires_at: new Date(Date.now() + ttlSeconds * 1000).toISOString() },
+    response: new Response(null, { status: 201 }),
+  }
+}
+
+function polled(status: string) {
+  return { data: { status }, response: new Response(null, { status: 200 }) }
+}
+
+function failed(status: number, headers: Record<string, string> = {}) {
+  return { data: undefined, error: {}, response: new Response(null, { status, headers }) }
+}
+
+async function mountPage(path = '/login') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/login', component: LoginPage },
+      { path: '/', component: { template: '<div />' } },
+      { path: '/devices', component: { template: '<div />' } },
+    ],
+  })
+  await router.push(path)
+  await router.isReady()
+  const wrapper = mount(LoginPage, { global: { plugins: [router, i18n], stubs: { NQrCode: true, QrCode: true } } })
+  return { wrapper, router }
+}
+
+async function clickStart(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) {
+  await wrapper.get('[data-testid="start"]').trigger('click')
+  await flushPromises()
+}
+
+async function advance(ms: number) {
+  await vi.advanceTimersByTimeAsync(ms)
+  await flushPromises()
+}
+
+enableAutoUnmount(afterEach)
+
+describe('LoginPage', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'en'
+    api.createLoginRequest.mockReset().mockResolvedValue(created())
+    api.pollLoginRequest.mockReset().mockResolvedValue(polled('pending'))
+    api.getMe.mockReset().mockResolvedValue({ data: { telegram_id: 1, display_name: 'root', is_root: true } })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows digits and qrcode after clicking', async () => {
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    expect(wrapper.get('[data-testid="digits"]').text()).toBe('47')
+    expect(wrapper.find('[data-testid="qrcode"]').exists()).toBe(true)
+    expect(wrapper.find(`a[href="${DEEP_LINK}"]`).exists()).toBe(true)
+    expect(wrapper.get('[data-testid="countdown"]').text()).toContain('05:00')
+  })
+
+  it('polls every 4 seconds', async () => {
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(0)
+    await advance(3999)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(0)
+    await advance(1)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(1)
+    await advance(4000)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(2)
+  })
+
+  it('polls immediately when the page becomes visible', async () => {
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('fetches me and navigates to next on confirmed', async () => {
+    api.pollLoginRequest.mockResolvedValue(polled('confirmed'))
+    const { wrapper, router } = await mountPage('/login?next=/devices')
+    await clickStart(wrapper)
+    await advance(4000)
+    expect(api.getMe).toHaveBeenCalled()
+    expect(router.currentRoute.value.fullPath).toBe('/devices')
+  })
+
+  it('stops polling after unmount', async () => {
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    wrapper.unmount()
+    await advance(20000)
+    expect(api.pollLoginRequest).not.toHaveBeenCalled()
+  })
+
+  it('shows cancelled with a restart button', async () => {
+    api.pollLoginRequest.mockResolvedValue(polled('cancelled'))
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    await advance(4000)
+    expect(wrapper.find('[data-testid="cancelled"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="start"]').text()).toBe('Start again')
+    await advance(8000)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows expired when poll returns expired', async () => {
+    api.pollLoginRequest.mockResolvedValue(polled('expired'))
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    await advance(4000)
+    expect(wrapper.find('[data-testid="expired"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="start"]').text()).toBe('Start again')
+  })
+
+  it('shows expired and stops polling when the countdown reaches zero', async () => {
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    api.pollLoginRequest.mockClear()
+    await advance(300_000)
+    expect(wrapper.find('[data-testid="expired"]').exists()).toBe(true)
+    const calls = api.pollLoginRequest.mock.calls.length
+    await advance(20000)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(calls)
+  })
+
+  it('disables the button during the 429 Retry-After countdown', async () => {
+    api.createLoginRequest.mockResolvedValueOnce(failed(429, { 'Retry-After': '3' }))
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    expect(wrapper.get('[data-testid="rate-limited"]').text()).toContain('3')
+    expect(wrapper.get('[data-testid="start"]').attributes('disabled')).toBeDefined()
+    await advance(2000)
+    expect(wrapper.get('[data-testid="start"]').attributes('disabled')).toBeDefined()
+    await advance(1000)
+    expect(wrapper.find('[data-testid="rate-limited"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="start"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows unavailable on 503', async () => {
+    api.createLoginRequest.mockResolvedValueOnce(failed(503))
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    expect(wrapper.find('[data-testid="unavailable"]').exists()).toBe(true)
+  })
+})

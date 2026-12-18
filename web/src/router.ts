@@ -18,7 +18,7 @@ export const router = createRouter({
 })
 
 // next 来自地址栏，只接受站内路径，防止被构造成开放跳转
-function safeNext(next: unknown): string {
+export function safeNext(next: unknown): string {
   return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/'
 }
 

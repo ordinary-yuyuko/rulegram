@@ -1,13 +1,22 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { RouterLink, RouterView } from 'vue-router'
+import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { NButton, NLayout, NLayoutContent, NLayoutHeader, NSpace, NTag } from 'naive-ui'
+import { logout as logoutApi } from '../api/gen/sdk.gen'
 import { useAuthStore } from '../stores/auth'
 
 const { t } = useI18n()
 const auth = useAuthStore()
+const router = useRouter()
 
-function logout() {}
+async function logout() {
+  try {
+    await logoutApi()
+  } finally {
+    auth.clear()
+    await router.replace('/login')
+  }
+}
 </script>
 
 <template>

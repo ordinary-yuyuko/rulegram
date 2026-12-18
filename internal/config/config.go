@@ -1,0 +1,80 @@
+package config
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+
+	"github.com/BurntSushi/toml"
+)
+
+const DefaultSQLiteDSN = "/data/rulegram.db"
+
+type Config struct {
+	App      App      `toml:"app"`
+	Telegram Telegram `toml:"telegram"`
+	Auth     Auth     `toml:"auth"`
+	Database Database `toml:"database"`
+	Valkey   Valkey   `toml:"valkey"`
+	Net      Net      `toml:"net"`
+	Log      Log      `toml:"log"`
+
+	envErrs []error
+}
+
+type App struct {
+	PublicURL string   `toml:"public_url"`
+	Listen    string   `toml:"listen"`
+	Roles     []string `toml:"roles"`
+}
+
+type Telegram struct {
+	Token       string `toml:"token"`
+	APIEndpoint string `toml:"api_endpoint"`
+}
+
+type Auth struct {
+	RootIDs []int64 `toml:"root_ids"`
+}
+
+type Database struct {
+	Driver string `toml:"driver"`
+	DSN    string `toml:"dsn"`
+}
+
+type Valkey struct {
+	URL string `toml:"url"`
+}
+
+type Net struct {
+	TrustedProxies []string `toml:"trusted_proxies"`
+}
+
+type Log struct {
+	Level string `toml:"level"`
+}
+
+func Default() *Config {
+	return &Config{
+		App:      App{Listen: ":8080", Roles: []string{"http", "bot", "worker"}},
+		Telegram: Telegram{APIEndpoint: "https://api.telegram.org"},
+		Database: Database{Driver: "sqlite"},
+		Log:      Log{Level: "info"},
+	}
+}
+
+// Env parse failures are deferred to Validate so that all problems are reported together at startup.
+func Load(path string) (*Config, error) {
+	cfg := Default()
+	if path != "" {
+		if _, err := toml.DecodeFile(path, cfg); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	cfg.applyEnv(os.LookupEnv)
+	// The SQLite default DSN is applied last so that driver=postgres without a dsn is still caught by Validate.
+	if cfg.Database.Driver == "sqlite" && cfg.Database.DSN == "" {
+		cfg.Database.DSN = DefaultSQLiteDSN
+	}
+	return cfg, nil
+}

@@ -1,0 +1,99 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 24.24.0
+
+jobs:
+  go-test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+    services:
+      valkey:
+        image: docker.io/valkey/valkey:9.2.2-alpine@sha256:ae04a5023e8dcdcf6aee74542ca38e1e55769bad888e7b2fb99c232b6a63b21a
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      postgres:
+        image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+        env:
+          POSTGRES_DB: rulegram
+          POSTGRES_USER: rulegram
+          POSTGRES_PASSWORD: rulegram
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rulegram -d rulegram"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      RULEGRAM_TEST_VALKEY_URL: redis://127.0.0.1:6379/15
+      RULEGRAM_TEST_DB: ${{ matrix.db }}
+      RULEGRAM_TEST_PG_DSN: postgres://rulegram:rulegram@127.0.0.1:5432/rulegram?sslmode=disable
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+      - run: go test -tags integration ./...
+      - run: git diff --exit-code go.sum web/pnpm-lock.yaml
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable
+      - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web test
+      - run: pnpm -C web build
+      - run: git diff --exit-code go.sum web/pnpm-lock.yaml
+
+  gen-drift:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable
+      - run: pnpm -C web install --frozen-lockfile
+      - run: make gen
+      - run: git diff --exit-code api/ web/src/api/gen/
+      - run: git diff --exit-code go.sum web/pnpm-lock.yaml
+
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable
+      - run: pnpm -C web install --frozen-lockfile
+      - run: make audit
+      - run: git diff --exit-code go.sum web/pnpm-lock.yaml

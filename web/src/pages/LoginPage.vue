@@ -133,7 +133,7 @@ onBeforeUnmount(() => {
       <ThemeSwitch />
     </NSpace>
     <NCard :title="t('login.title')" class="card">
-      <NSpace vertical align="center">
+      <div class="body">
         <template v-if="phase === 'waiting' && request">
           <div class="digits" data-testid="digits">{{ request.digits }}</div>
           <p>{{ t('login.hint') }}</p>
@@ -170,7 +170,7 @@ onBeforeUnmount(() => {
             {{ phase === 'idle' ? t('login.start') : t('login.retry') }}
           </NButton>
         </template>
-      </NSpace>
+      </div>
     </NCard>
   </div>
 </template>
@@ -189,6 +189,12 @@ onBeforeUnmount(() => {
 }
 .card {
   max-width: 400px;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
 }
 .digits {
   font-size: 4rem;

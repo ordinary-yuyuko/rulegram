@@ -1,0 +1,29 @@
+{
+  "name": "rulegram-web",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "test": "vitest run --passWithNoTests",
+    "gen": "openapi-ts"
+  },
+  "dependencies": {
+    "naive-ui": "2.45.3",
+    "pinia": "4.1.0",
+    "vue": "3.5.47",
+    "vue-i18n": "11.5.2",
+    "vue-router": "5.6.1"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "@vitejs/plugin-vue": "6.1.1",
+    "@vue/test-utils": "2.6.0",
+    "jsdom": "31.0.1",
+    "typescript": "6.0.3",
+    "vite": "8.4.2",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.1"
+  }
+}

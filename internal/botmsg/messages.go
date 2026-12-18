@@ -1,0 +1,49 @@
+package botmsg
+
+import "strings"
+
+var zh = map[MessageKind]string{
+	KindIntro:              "这是 Rulegram 机器人。请在网页上点「用 Telegram 登录」来登录。\n{public_url}",
+	KindInvalid:            "登录请求无效或已过期，请回到网页重新发起。",
+	KindConfirm:            "有人正在登录 Rulegram 网页后台。\nIP：{ip}\n浏览器：{browser}\n\n如果是你本人，请选择网页上显示的数字。",
+	KindInvalidatedOther:   "此登录请求已失效，请回到网页重新发起。",
+	KindCancelledByOther:   "登录已取消：这个登录链接被另一个 Telegram 账号打开过。",
+	KindContinued:          "已在新消息中继续。",
+	KindSuccess:            "✅ 登录成功。请回到发起登录的浏览器，页面会自动进入后台。\n{public_url}",
+	KindWrongDigits:        "❌ 数字不匹配，登录已取消。如果不是你发起的登录，可以忽略这条消息。",
+	KindNotMe:              "🚫 登录已取消。",
+	KindCancelledByRestart: "登录已取消：网页上重新发起了登录。",
+	KindExpiredToast:       "已过期",
+	KindExpired:            "⌛ 登录请求已过期。",
+	KindNotOwner:           "这不是你的登录请求",
+	KindNotMeButton:        "不是我",
+}
+
+var en = map[MessageKind]string{
+	KindIntro:              "This is the Rulegram bot. To log in, click \"Log in with Telegram\" on the web page.\n{public_url}",
+	KindInvalid:            "This login request is invalid or has expired. Please go back to the web page and start again.",
+	KindConfirm:            "Someone is logging in to the Rulegram web admin.\nIP: {ip}\nBrowser: {browser}\n\nIf this is you, choose the number shown on the web page.",
+	KindInvalidatedOther:   "This login request is no longer valid. Please go back to the web page and start again.",
+	KindCancelledByOther:   "Login cancelled: this login link was opened by another Telegram account.",
+	KindContinued:          "Continued in a new message.",
+	KindSuccess:            "✅ Logged in. Go back to the browser where you started the login; the page will open the admin panel automatically.\n{public_url}",
+	KindWrongDigits:        "❌ The number does not match, login cancelled. If you did not start this login, you can ignore this message.",
+	KindNotMe:              "🚫 Login cancelled.",
+	KindCancelledByRestart: "Login cancelled: a new login was started on the web page.",
+	KindExpiredToast:       "Expired",
+	KindExpired:            "⌛ The login request has expired.",
+	KindNotOwner:           "This is not your login request",
+	KindNotMeButton:        "Not me",
+}
+
+func Text(lang string, kind MessageKind, args map[string]string) string {
+	table := en
+	if strings.HasPrefix(lang, "zh") {
+		table = zh
+	}
+	s := table[kind]
+	for k, v := range args {
+		s = strings.ReplaceAll(s, "{"+k+"}", v)
+	}
+	return s
+}

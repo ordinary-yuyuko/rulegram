@@ -37,3 +37,4 @@ go.work.sum
 .specify/
 .cocoindex_code/
 .serena/
+specs/

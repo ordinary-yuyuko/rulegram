@@ -32,3 +32,10 @@ router.beforeEach(async (to) => {
     return safeNext(to.query.next)
   }
 })
+
+export function handleUnauthorized() {
+  useAuthStore().clear()
+  const current = router.currentRoute.value
+  if (current.name === 'login') return
+  return router.replace({ path: '/login', query: { next: current.fullPath } })
+}

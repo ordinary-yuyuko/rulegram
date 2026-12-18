@@ -23,10 +23,6 @@ export const tokens = {
     red: '#ff9b9e',
     violet: '#c1a6f8',
     coral: '#f0a589',
-    art: '#111a2a',
-    'art-inner': '#172947',
-    'art-grid': '#344764',
-    'art-wire': '#527ab5',
     'on-red': '#0c1016',
     mask: '#08111c9c',
     shadow: '0 18px 64px #04070b88',
@@ -51,10 +47,6 @@ export const tokens = {
     red: '#962735',
     violet: '#634265',
     coral: '#913e36',
-    art: '#edddbd',
-    'art-inner': '#e8d1a9',
-    'art-grid': '#c8ae85',
-    'art-wire': '#9e734a',
     'on-red': '#ffffff',
     mask: '#38261970',
     shadow: '0 18px 62px #54352038',
@@ -65,7 +57,6 @@ export const paper = {
   grain:
     "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='176' height='176' viewBox='0 0 176 176'%3E%3Cfilter id='grain' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.77' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .34 0 0 0 0 .22 0 0 0 0 .11 .22 0 0 0 -.062'/%3E%3C/filter%3E%3Crect width='176' height='176' filter='url(%23grain)'/%3E%3C/svg%3E\")",
   loginFrom: '#fcf0d8',
-  artFrom: '#f4e6c9',
 }
 
 function channels(hex: string): number[] {
@@ -87,7 +78,6 @@ export function applyTokens(name: ThemeName) {
   for (const [k, v] of Object.entries(t)) root.style.setProperty(`--${k}`, v)
   root.style.setProperty('--paper-grain', name === 'light' ? paper.grain : 'none')
   root.style.setProperty('--login-from', name === 'light' ? paper.loginFrom : mix(t.accent, t.bg, 7))
-  root.style.setProperty('--art-from', name === 'light' ? paper.artFrom : mix(t.accent, t.art, 9))
   root.dataset.theme = name
   root.style.colorScheme = name
   root.style.backgroundColor = t.bg

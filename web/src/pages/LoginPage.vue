@@ -9,7 +9,7 @@ import { useAuthStore } from '../stores/auth'
 import { safeNext } from '../router'
 import AppIcon from '../components/AppIcon.vue'
 import BrandMark from '../components/BrandMark.vue'
-import LoginArt from '../components/LoginArt.vue'
+import LoginSteps from '../components/LoginSteps.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 
@@ -175,8 +175,8 @@ onBeforeUnmount(() => {
       </div>
     </header>
     <main class="login-main">
-      <LoginArt :step="step" />
       <div class="access-form">
+        <LoginSteps :step="step" />
         <section class="auth-card">
           <div class="auth-head">
             <p class="eyebrow"><AppIcon name="lock" :size="13" /> / {{ t('login.eyebrow') }}</p>
@@ -301,12 +301,9 @@ onBeforeUnmount(() => {
   gap: 8px;
 }
 .login-main {
-  width: min(1130px, calc(100% - 44px));
+  width: min(500px, calc(100% - 44px));
   display: grid;
-  grid-template-columns: 1.16fr 1fr;
-  align-items: stretch;
   align-content: center;
-  gap: 20px;
   justify-self: center;
   padding: 28px 0;
 }
@@ -486,9 +483,6 @@ onBeforeUnmount(() => {
   color: var(--accent);
 }
 @media (max-width: 900px) {
-  .login-main {
-    gap: 12px;
-  }
   .login-header,
   .login-footer {
     padding-inline: 18px;
@@ -509,12 +503,9 @@ onBeforeUnmount(() => {
   .login-main {
     width: 100%;
     padding: 15px 12px;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 12px;
     align-content: start;
   }
   .access-form {
-    grid-row: 1;
     gap: 8px;
   }
   .auth-body {

@@ -37,7 +37,6 @@ type Deps struct {
 	Resolver  *clientinfo.Resolver
 	PublicURL string
 	Secure    bool
-	// Static defaults to the embedded web/dist.
 	Static fs.FS
 }
 
@@ -65,7 +64,6 @@ func NewRouter(deps Deps) http.Handler {
 	return h
 }
 
-// Build is NewRouter that also returns the huma API, so tests can walk and extend the registered operations.
 func Build(deps Deps) (http.Handler, huma.API) {
 	if deps.Log == nil {
 		deps.Log = slog.Default()

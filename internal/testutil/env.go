@@ -26,7 +26,6 @@ import (
 
 type AppOptions struct {
 	UseMiniredis bool
-	// Configure runs after the test defaults are filled in, e.g. to set root_ids or trusted_proxies.
 	Configure func(*config.Config)
 }
 
@@ -35,10 +34,8 @@ type AppEnv struct {
 	TG        *faketg.Server
 	Client    *http.Client
 	Miniredis *miniredis.Miniredis
-	// DB and Valkey point at the same database and Valkey the app uses, for tests that tamper with state.
 	DB     *gorm.DB
 	Valkey *redis.Client
-	// NewBrowser returns a client with a fresh cookie jar, to act as a second browser.
 	NewBrowser func() *http.Client
 }
 

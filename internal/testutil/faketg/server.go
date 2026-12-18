@@ -23,7 +23,6 @@ type Call struct {
 	Method string
 	Params map[string]string
 	At     time.Time
-	// MessageID is the id faketg assigned to a sent message, so tests can press its buttons.
 	MessageID int
 }
 

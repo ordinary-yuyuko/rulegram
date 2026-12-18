@@ -62,7 +62,6 @@ func (c *Config) Validate() []error {
 	return errs
 }
 
-// ParsePrefix accepts a CIDR or a bare IP, which becomes a /32 or /128.
 func ParsePrefix(s string) (netip.Prefix, error) {
 	if strings.Contains(s, "/") {
 		p, err := netip.ParsePrefix(s)

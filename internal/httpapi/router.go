@@ -1,0 +1,166 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/web"
+)
+
+const CookieAuth = "cookieAuth"
+
+type Deps struct {
+	Version   string
+	Log       *slog.Logger
+	DB        *gorm.DB
+	Redis     *redis.Client
+	Auth      *auth.Service
+	Resolver  *clientinfo.Resolver
+	PublicURL string
+	Secure    bool
+	// Static defaults to the embedded web/dist.
+	Static fs.FS
+}
+
+func NewAPIConfig(version string) huma.Config {
+	cfg := huma.DefaultConfig("Rulegram API", version)
+	cfg.OpenAPIPath = ""
+	cfg.DocsPath = ""
+	cfg.SchemasPath = ""
+	// DefaultConfig's only create hook adds the $schema link transformer, which would point at the disabled /schemas route.
+	cfg.CreateHooks = nil
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		CookieAuth: {Type: "apiKey", In: "cookie", Name: middleware.SessionCookieName},
+	}
+	return cfg
+}
+
+func RegisterOperations(api huma.API, deps Deps) {}
+
+func NewRouter(deps Deps) http.Handler {
+	h, _ := Build(deps)
+	return h
+}
+
+// Build is NewRouter that also returns the huma API, so tests can walk and extend the registered operations.
+func Build(deps Deps) (http.Handler, huma.API) {
+	if deps.Log == nil {
+		deps.Log = slog.Default()
+	}
+	if deps.Resolver == nil {
+		deps.Resolver = clientinfo.NewResolver(nil)
+	}
+	if deps.Static == nil {
+		sub, err := fs.Sub(web.Dist, "dist")
+		if err != nil {
+			panic(err)
+		}
+		deps.Static = sub
+	}
+
+	r := chi.NewMux()
+	r.Use(
+		middleware.Recoverer(deps.Log),
+		middleware.ClientInfo(deps.Resolver),
+		middleware.Logger(deps.Log),
+		middleware.OriginCheck(deps.PublicURL),
+		middleware.LoadSession(deps.Auth, deps.Secure),
+	)
+
+	api := humachi.New(r, NewAPIConfig(deps.Version))
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		if len(ctx.Operation().Security) > 0 {
+			if _, ok := auth.CurrentFrom(ctx.Context()); !ok {
+				_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "login required")
+				return
+			}
+		}
+		next(ctx)
+	})
+	RegisterOperations(api, deps)
+
+	r.Get("/healthz", healthz(deps))
+	r.NotFound(spa(deps.Static))
+	return r, api
+}
+
+func healthz(deps Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		failed := []string{}
+		if deps.DB == nil || store.Ping(ctx, deps.DB) != nil {
+			failed = append(failed, "database")
+		}
+		if deps.Redis == nil || kv.Ping(ctx, deps.Redis, 2*time.Second) != nil {
+			failed = append(failed, "valkey")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		if len(failed) == 0 {
+			w.WriteHeader(http.StatusOK)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": "ok"})
+			return
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": "unavailable", "failed": failed})
+	}
+}
+
+func spa(static fs.FS) http.HandlerFunc {
+	files := http.FileServerFS(static)
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+			middleware.WriteProblem(w, http.StatusNotFound, "no such API route")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			middleware.WriteProblem(w, http.StatusMethodNotAllowed, "")
+			return
+		}
+		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
+		if name != "" && name != "index.html" {
+			if st, err := fs.Stat(static, name); err == nil && !st.IsDir() {
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		serveIndex(w, r, static)
+	}
+}
+
+func serveIndex(w http.ResponseWriter, r *http.Request, static fs.FS) {
+	b, err := fs.ReadFile(static, "index.html")
+	if errors.Is(err, fs.ErrNotExist) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		middleware.WriteProblem(w, http.StatusInternalServerError, "")
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-cache")
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(b)
+}

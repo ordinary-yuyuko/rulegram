@@ -1,0 +1,232 @@
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+)
+
+const testPublicURL = "https://rulegram.example.com"
+
+var publicOps = []string{"createLoginRequest", "pollLoginRequest"}
+
+type testEnv struct {
+	srv *httptest.Server
+	mr  *miniredis.Miniredis
+	api huma.API
+}
+
+func newTestEnv(t *testing.T) *testEnv {
+	t.Helper()
+	db := testutil.OpenTestDB(t)
+	mr := miniredis.RunT(t)
+	rdb, err := kv.New("redis://" + mr.Addr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rdb.Close() })
+	deps := httpapi.Deps{
+		Version:   "test",
+		DB:        db,
+		Redis:     rdb,
+		Auth:      auth.NewService(auth.Options{DB: db, Redis: rdb}),
+		PublicURL: testPublicURL,
+		Secure:    true,
+		Static: fstest.MapFS{
+			"index.html":    {Data: []byte("<!doctype html><title>rulegram</title>")},
+			"assets/app.js": {Data: []byte("console.log(1)")},
+		},
+	}
+	h, api := httpapi.Build(deps)
+	huma.Register(api, huma.Operation{
+		OperationID: "testSecured",
+		Method:      http.MethodPost,
+		Path:        "/api/test/secured",
+		Security:    []map[string][]string{{httpapi.CookieAuth: {}}},
+	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) { return nil, nil })
+	huma.Register(api, huma.Operation{
+		OperationID: "testOpen",
+		Method:      http.MethodPost,
+		Path:        "/api/test/open",
+	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) { return nil, nil })
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return &testEnv{srv: srv, mr: mr, api: api}
+}
+
+func (e *testEnv) do(t *testing.T, method, path string, header map[string]string) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest(method, e.srv.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	b, _ := io.ReadAll(resp.Body)
+	return resp, string(b)
+}
+
+func TestHealthz(t *testing.T) {
+	e := newTestEnv(t)
+	resp, body := e.do(t, http.MethodGet, "/healthz", nil)
+	if resp.StatusCode != 200 || !strings.Contains(body, `"status":"ok"`) {
+		t.Fatalf("healthy: %d %s", resp.StatusCode, body)
+	}
+	e.mr.Close()
+	resp, body = e.do(t, http.MethodGet, "/healthz", nil)
+	var got struct {
+		Status string   `json:"status"`
+		Failed []string `json:"failed"`
+	}
+	_ = json.Unmarshal([]byte(body), &got)
+	if resp.StatusCode != 503 || got.Status != "unavailable" || !slices.Equal(got.Failed, []string{"valkey"}) {
+		t.Fatalf("valkey down: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestUnknownAPIReturnsJSON404(t *testing.T) {
+	e := newTestEnv(t)
+	resp, body := e.do(t, http.MethodGet, "/api/x", nil)
+	if resp.StatusCode != 404 || !strings.Contains(resp.Header.Get("Content-Type"), "json") || strings.Contains(body, "<!doctype") {
+		t.Fatalf("got %d %q %s", resp.StatusCode, resp.Header.Get("Content-Type"), body)
+	}
+}
+
+func TestSPAFallback(t *testing.T) {
+	e := newTestEnv(t)
+	for _, p := range []string{"/", "/devices", "/login?next=/devices"} {
+		resp, body := e.do(t, http.MethodGet, p, nil)
+		if resp.StatusCode != 200 || !strings.Contains(body, "<title>rulegram</title>") {
+			t.Errorf("%s: %d %s", p, resp.StatusCode, body)
+		}
+	}
+	resp, body := e.do(t, http.MethodGet, "/assets/app.js", nil)
+	if resp.StatusCode != 200 || body != "console.log(1)" {
+		t.Errorf("asset: %d %s", resp.StatusCode, body)
+	}
+}
+
+func TestDocsRoutesDisabled(t *testing.T) {
+	e := newTestEnv(t)
+	for _, p := range []string{"/docs", "/openapi.json", "/openapi.yaml", "/schemas/x"} {
+		resp, body := e.do(t, http.MethodGet, p, nil)
+		if strings.Contains(body, "openapi") || strings.Contains(body, "stoplight") || strings.Contains(resp.Header.Get("Content-Type"), "json") {
+			t.Errorf("%s served huma docs: %d %s", p, resp.StatusCode, body)
+		}
+	}
+}
+
+func TestOriginCheck(t *testing.T) {
+	e := newTestEnv(t)
+	resp, _ := e.do(t, http.MethodPost, "/api/test/open", map[string]string{"Origin": "https://evil.example"})
+	if resp.StatusCode != 403 || !strings.Contains(resp.Header.Get("Content-Type"), "problem+json") {
+		t.Fatalf("mismatched origin: %d", resp.StatusCode)
+	}
+	resp, _ = e.do(t, http.MethodPost, "/api/test/open", map[string]string{"Origin": testPublicURL})
+	if resp.StatusCode >= 300 {
+		t.Fatalf("matching origin: %d", resp.StatusCode)
+	}
+	resp, _ = e.do(t, http.MethodPost, "/api/test/open", nil)
+	if resp.StatusCode >= 300 {
+		t.Fatalf("missing origin: %d", resp.StatusCode)
+	}
+}
+
+func TestSecuredOperationRequiresSession(t *testing.T) {
+	e := newTestEnv(t)
+	resp, _ := e.do(t, http.MethodPost, "/api/test/secured", nil)
+	if resp.StatusCode != 401 {
+		t.Fatalf("got %d", resp.StatusCode)
+	}
+	resp, _ = e.do(t, http.MethodPost, "/api/test/secured", map[string]string{"Cookie": "rg_session=bogus"})
+	if resp.StatusCode != 401 {
+		t.Fatalf("bogus cookie: %d", resp.StatusCode)
+	}
+}
+
+var pathParam = regexp.MustCompile(`\{[^}]+\}`)
+
+func TestAllOperationsDeclareCookieAuth(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	h, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	for p, item := range api.OpenAPI().Paths {
+		ops := map[string]*huma.Operation{
+			http.MethodGet: item.Get, http.MethodPost: item.Post, http.MethodPut: item.Put,
+			http.MethodPatch: item.Patch, http.MethodDelete: item.Delete,
+		}
+		for method, op := range ops {
+			if op == nil || slices.Contains(publicOps, op.OperationID) {
+				continue
+			}
+			declared := slices.ContainsFunc(op.Security, func(req map[string][]string) bool {
+				_, ok := req[httpapi.CookieAuth]
+				return ok
+			})
+			if !declared {
+				t.Errorf("%s %s (%s) does not declare %s", method, p, op.OperationID, httpapi.CookieAuth)
+			}
+			req, _ := http.NewRequest(method, srv.URL+pathParam.ReplaceAllString(p, "x"), nil)
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != 401 {
+				t.Errorf("%s %s without session: %d, want 401", method, p, resp.StatusCode)
+			}
+		}
+	}
+}
+
+func TestCookieConstructors(t *testing.T) {
+	type want struct {
+		name, path string
+		maxAge     int
+	}
+	cases := []struct {
+		build func(bool) http.Cookie
+		want  want
+	}{
+		{func(s bool) http.Cookie { return middleware.SessionCookie("tok", s) }, want{"rg_session", "/", 2592000}},
+		{middleware.ClearSessionCookie, want{"rg_session", "/", -1}},
+		{func(s bool) http.Cookie { return middleware.LoginCookie("id.bs", s) }, want{"rg_login", "/api/auth", 300}},
+		{middleware.ClearLoginCookie, want{"rg_login", "/api/auth", -1}},
+	}
+	for _, c := range cases {
+		for _, secure := range []bool{true, false} {
+			ck := c.build(secure)
+			if ck.Name != c.want.name || ck.Path != c.want.path || ck.MaxAge != c.want.maxAge ||
+				!ck.HttpOnly || ck.SameSite != http.SameSiteLaxMode || ck.Secure != secure {
+				t.Errorf("secure=%v: %+v", secure, ck)
+			}
+			if c.want.maxAge < 0 && !strings.Contains(ck.String(), "Max-Age=0") {
+				t.Errorf("clear cookie must send Max-Age=0: %s", ck.String())
+			}
+		}
+	}
+}

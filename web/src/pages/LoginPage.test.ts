@@ -90,6 +90,10 @@ describe('LoginPage', () => {
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('/start abc')
     expect(wrapper.get('[data-testid="copy-command"]').text()).toBe('Copied')
+    await wrapper.get('[data-testid="bot-name"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenLastCalledWith('@rulegram_bot')
+    expect(wrapper.get('[data-testid="copy-command"]').text()).toBe('Copy')
     vi.unstubAllGlobals()
   })
 

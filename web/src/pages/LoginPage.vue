@@ -47,19 +47,19 @@ const manual = computed(() => {
   }
 })
 
-const copied = ref(false)
+const copied = ref<'bot' | 'command' | null>(null)
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
-async function copyCommand() {
+async function copy(what: 'bot' | 'command') {
   if (!manual.value) return
   try {
-    await navigator.clipboard.writeText(manual.value.command)
+    await navigator.clipboard.writeText(manual.value[what])
   } catch {
     return
   }
-  copied.value = true
+  copied.value = what
   clearTimeout(copiedTimer)
-  copiedTimer = setTimeout(() => (copied.value = false), 2000)
+  copiedTimer = setTimeout(() => (copied.value = null), 2000)
 }
 
 const countdown = computed(() => {
@@ -215,12 +215,16 @@ onBeforeUnmount(() => {
               </NButton>
               <div v-if="manual" class="manual" data-testid="manual">
                 <I18nT keypath="login.manual" tag="p">
-                  <template #bot><b class="mono" data-testid="bot-name">{{ manual.bot }}</b></template>
+                  <template #bot>
+                    <button type="button" class="bot-name mono" data-testid="bot-name" :title="t('login.copyBot')" @click="copy('bot')">
+                      {{ manual.bot }}<AppIcon :name="copied === 'bot' ? 'check' : 'copy'" :size="12" />
+                    </button>
+                  </template>
                 </I18nT>
                 <div class="command">
                   <code class="mono" data-testid="start-command">{{ manual.command }}</code>
-                  <NButton quaternary size="small" data-testid="copy-command" @click="copyCommand">
-                    <AppIcon :name="copied ? 'check' : 'copy'" :size="14" />{{ copied ? t('login.copied') : t('login.copy') }}
+                  <NButton quaternary size="small" data-testid="copy-command" @click="copy('command')">
+                    <AppIcon :name="copied === 'command' ? 'check' : 'copy'" :size="14" />{{ copied === 'command' ? t('login.copied') : t('login.copy') }}
                   </NButton>
                 </div>
               </div>
@@ -429,9 +433,26 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--muted);
 }
-.manual b {
+.bot-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 3px;
+  margin: 0 1px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
   color: var(--ink);
   font-weight: 600;
+  font-size: inherit;
+  cursor: pointer;
+}
+.bot-name:hover,
+.bot-name:focus-visible {
+  background: var(--hover);
+}
+.bot-name .icon {
+  color: var(--muted);
 }
 .command {
   display: flex;

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+if [[ -z "${COMPOSE:-}" ]]; then
+	if docker compose version >/dev/null 2>&1; then
+		COMPOSE="docker compose"
+	elif podman compose version >/dev/null 2>&1; then
+		COMPOSE="podman compose"
+	else
+		echo "dev.sh: neither 'docker compose' nor 'podman compose' is available" >&2
+		exit 1
+	fi
+fi
+
+if [[ ! -f dev.toml ]]; then
+	cp config.example.toml dev.toml
+	echo "dev.sh: created dev.toml from config.example.toml; fill in app.public_url, auth.root_ids and valkey.url, and export RULEGRAM_TELEGRAM_TOKEN, then rerun." >&2
+	exit 1
+fi
+
+compose_file=deploy/compose.dev.yaml
+if [[ "${PG:-}" == "1" ]]; then
+	$COMPOSE -f "$compose_file" --profile pg up -d valkey postgres
+	export RULEGRAM_DATABASE_DRIVER=postgres
+	export RULEGRAM_DATABASE_DSN='postgres://rulegram:rulegram@127.0.0.1:5432/rulegram?sslmode=disable'
+else
+	$COMPOSE -f "$compose_file" up -d valkey
+fi
+
+pids=()
+cleanup() {
+	trap - EXIT INT TERM
+	for pid in "${pids[@]}"; do
+		# go run 会再派生出真正的服务进程，只杀 go run 本身会留下孤儿进程，所以按进程组杀。
+		kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
+	done
+	wait 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+set -m
+go run ./cmd/rulegram serve --config dev.toml &
+pids+=($!)
+pnpm -C web dev &
+pids+=($!)
+set +m
+
+wait -n "${pids[@]}"

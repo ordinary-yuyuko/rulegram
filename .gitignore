@@ -38,3 +38,10 @@ go.work.sum
 .cocoindex_code/
 .serena/
 specs/
+
+web/dist/*
+!web/dist/.gitkeep
+web/node_modules/
+dev.toml
+/data/
+/bin/

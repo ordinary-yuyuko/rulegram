@@ -1,0 +1,24 @@
+[app]
+public_url = "http://127.0.0.1:5173"
+listen = ":8080"
+roles = ["http", "bot", "worker"]
+
+[telegram]
+# token 不写在这里，用环境变量 RULEGRAM_TELEGRAM_TOKEN 传入。
+api_endpoint = "https://api.telegram.org"
+
+[auth]
+root_ids = []
+
+[database]
+driver = "sqlite"
+dsn = "data/rulegram.db"
+
+[valkey]
+url = "redis://127.0.0.1:6379/0"
+
+[net]
+trusted_proxies = []
+
+[log]
+level = "info"

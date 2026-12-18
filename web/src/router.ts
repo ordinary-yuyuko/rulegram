@@ -1,0 +1,34 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from './stores/auth'
+
+export const router = createRouter({
+  history: createWebHistory(),
+  routes: [
+    { path: '/login', name: 'login', component: () => import('./pages/LoginPage.vue') },
+    {
+      path: '/',
+      component: () => import('./layouts/AdminLayout.vue'),
+      meta: { requiresAuth: true },
+      children: [
+        { path: '', name: 'home', component: () => import('./pages/HomePage.vue') },
+        { path: 'devices', name: 'devices', component: () => import('./pages/DevicesPage.vue') },
+      ],
+    },
+  ],
+})
+
+// next 来自地址栏，只接受站内路径，防止被构造成开放跳转
+function safeNext(next: unknown): string {
+  return typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') ? next : '/'
+}
+
+router.beforeEach(async (to) => {
+  const auth = useAuthStore()
+  await auth.fetchMe()
+  if (to.matched.some((r) => r.meta.requiresAuth) && !auth.me) {
+    return { path: '/login', query: { next: to.fullPath } }
+  }
+  if (to.name === 'login' && auth.me) {
+    return safeNext(to.query.next)
+  }
+})

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { I18nT, useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { NButton, NQrCode } from 'naive-ui'
 import { createLoginRequest, pollLoginRequest } from '../api/gen/sdk.gen'
@@ -34,6 +34,33 @@ let retryTimer: ReturnType<typeof setInterval> | undefined
 
 const instance = location.host
 const step = computed(() => (phase.value === 'confirmed' ? 2 : phase.value === 'waiting' ? 1 : 0))
+
+const manual = computed(() => {
+  if (!request.value) return null
+  try {
+    const url = new URL(request.value.deep_link)
+    const bot = url.pathname.replace(/^\//, '')
+    const payload = url.searchParams.get('start')
+    return bot && payload ? { bot: `@${bot}`, command: `/start ${payload}` } : null
+  } catch {
+    return null
+  }
+})
+
+const copied = ref(false)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
+
+async function copyCommand() {
+  if (!manual.value) return
+  try {
+    await navigator.clipboard.writeText(manual.value.command)
+  } catch {
+    return
+  }
+  copied.value = true
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => (copied.value = false), 2000)
+}
 
 const countdown = computed(() => {
   const m = Math.floor(secondsLeft.value / 60)
@@ -134,6 +161,7 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   stopWaiting()
   clearInterval(retryTimer)
+  clearTimeout(copiedTimer)
 })
 </script>
 
@@ -185,6 +213,17 @@ onBeforeUnmount(() => {
               <NButton tag="a" type="primary" size="large" block class="login-action" :href="request.deep_link" target="_blank" rel="noopener">
                 <AppIcon name="telegram" :size="17" />{{ t('login.openTelegram') }}<AppIcon class="trail" name="arrow" :size="15" />
               </NButton>
+              <div v-if="manual" class="manual" data-testid="manual">
+                <I18nT keypath="login.manual" tag="p">
+                  <template #bot><b class="mono" data-testid="bot-name">{{ manual.bot }}</b></template>
+                </I18nT>
+                <div class="command">
+                  <code class="mono" data-testid="start-command">{{ manual.command }}</code>
+                  <NButton quaternary size="small" data-testid="copy-command" @click="copyCommand">
+                    <AppIcon :name="copied ? 'check' : 'copy'" :size="14" />{{ copied ? t('login.copied') : t('login.copy') }}
+                  </NButton>
+                </div>
+              </div>
             </template>
             <template v-else>
               <div v-if="phase === 'confirmed'" class="feedback tone-good" role="status">
@@ -385,6 +424,37 @@ onBeforeUnmount(() => {
 .login-action .trail {
   position: absolute;
   right: 12px;
+}
+.manual {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.manual b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.command {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 4px 9px;
+  background: var(--side);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+}
+.command code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  user-select: all;
+  color: var(--ink);
+  font-size: 11px;
+}
+.command :deep(.n-button__content) {
+  gap: 5px;
 }
 .feedback {
   display: flex;

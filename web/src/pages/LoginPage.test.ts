@@ -79,6 +79,20 @@ describe('LoginPage', () => {
     expect(wrapper.get('[data-testid="countdown"]').text()).toContain('05:00')
   })
 
+  it('shows the bot and start command for sending by hand', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    expect(wrapper.get('[data-testid="bot-name"]').text()).toBe('@rulegram_bot')
+    expect(wrapper.get('[data-testid="start-command"]').text()).toBe('/start abc')
+    await wrapper.get('[data-testid="copy-command"]').trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('/start abc')
+    expect(wrapper.get('[data-testid="copy-command"]').text()).toBe('Copied')
+    vi.unstubAllGlobals()
+  })
+
   it('polls every 4 seconds', async () => {
     const { wrapper } = await mountPage()
     await clickStart(wrapper)

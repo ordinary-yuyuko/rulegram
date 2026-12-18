@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -38,6 +39,9 @@ func (c *Client) GetMeWithRetry(ctx context.Context) (string, error) {
 		me, err := c.Bot.GetMe(ctx)
 		if err == nil {
 			return me.Username, nil
+		}
+		if errors.Is(err, bot.ErrorUnauthorized) {
+			return "", fmt.Errorf("telegram getMe at %s: token rejected: %w", c.endpoint, err)
 		}
 		lastErr = err
 		if attempt >= len(c.retry) {

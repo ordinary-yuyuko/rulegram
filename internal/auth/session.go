@@ -86,3 +86,61 @@ func (s *Service) Logout(ctx context.Context) error {
 	_, err := store.DeleteSession(ctx, s.db, cur.SessionID, cur.User.ID)
 	return err
 }
+
+var ErrNotFound = errors.New("not found")
+
+type SessionView struct {
+	ID         string
+	Browser    string
+	IP         string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	Current    bool
+}
+
+func (s *Service) ListMySessions(ctx context.Context) ([]SessionView, error) {
+	cur, ok := CurrentFrom(ctx)
+	if !ok {
+		return nil, ErrUnauthenticated
+	}
+	rows, err := store.ListSessionsByUser(ctx, s.db, cur.User.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SessionView, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, SessionView{
+			ID:         r.ID,
+			Browser:    r.Browser,
+			IP:         r.IP,
+			CreatedAt:  r.CreatedAt.UTC(),
+			LastUsedAt: r.LastUsedAt.UTC(),
+			Current:    r.ID == cur.SessionID,
+		})
+	}
+	return out, nil
+}
+
+func (s *Service) RevokeMySession(ctx context.Context, id string) (bool, error) {
+	cur, ok := CurrentFrom(ctx)
+	if !ok {
+		return false, ErrUnauthenticated
+	}
+	n, err := store.DeleteSession(ctx, s.db, id, cur.User.ID)
+	if err != nil {
+		return false, err
+	}
+	if n == 0 {
+		return false, ErrNotFound
+	}
+	return id == cur.SessionID, nil
+}
+
+func (s *Service) RevokeAllMySessions(ctx context.Context) error {
+	cur, ok := CurrentFrom(ctx)
+	if !ok {
+		return ErrUnauthenticated
+	}
+	_, err := store.DeleteSessionsByUser(ctx, s.db, cur.User.ID)
+	return err
+}

@@ -144,3 +144,67 @@ func TestLogout(t *testing.T) {
 		t.Fatalf("after logout: %v", err)
 	}
 }
+
+func TestMySessions(t *testing.T) {
+	ctx := context.Background()
+	svc, db, clk, u := newTestService(t)
+	other, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 8, DisplayName: "Eight"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ListMySessions(ctx); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("no session: %v", err)
+	}
+	_, a, err := svc.IssueSession(ctx, nil, u.ID, testInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clk.Advance(time.Hour)
+	tokB, b, err := svc.IssueSession(ctx, nil, u.ID, testInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, o, err := svc.IssueSession(ctx, nil, other.ID, testInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	actx := auth.WithCurrent(ctx, auth.Current{User: u, SessionID: a.ID})
+
+	list, err := svc.ListMySessions(actx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 2 || list[0].ID != b.ID || list[0].Current || list[1].ID != a.ID || !list[1].Current {
+		t.Fatalf("list %+v", list)
+	}
+	if list[1].IP != "203.0.113.7" || list[1].Browser != "Chrome · Windows" {
+		t.Fatalf("view %+v", list[1])
+	}
+
+	if _, err := svc.RevokeMySession(actx, o.ID); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("other's session: %v", err)
+	}
+	if _, err := svc.RevokeMySession(actx, "missing"); !errors.Is(err, auth.ErrNotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+	if was, err := svc.RevokeMySession(actx, b.ID); err != nil || was {
+		t.Fatalf("revoke b: %v %v", was, err)
+	}
+	if _, _, err := svc.Authenticate(ctx, tokB); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("b after revoke: %v", err)
+	}
+	if was, err := svc.RevokeMySession(actx, a.ID); err != nil || !was {
+		t.Fatalf("revoke current: %v %v", was, err)
+	}
+
+	_, c, _ := svc.IssueSession(ctx, nil, u.ID, testInfo)
+	_, _, _ = svc.IssueSession(ctx, nil, u.ID, testInfo)
+	cctx := auth.WithCurrent(ctx, auth.Current{User: u, SessionID: c.ID})
+	if err := svc.RevokeAllMySessions(cctx); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := svc.ListMySessions(cctx); err != nil || len(list) != 0 {
+		t.Fatalf("after revoke all: %+v %v", list, err)
+	}
+	loadSession(t, db, o.ID)
+}

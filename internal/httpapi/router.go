@@ -57,6 +57,7 @@ func NewAPIConfig(version string) huma.Config {
 func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterAuth(api, deps.Auth, deps.Secure)
 	ops.RegisterMe(api, deps.Auth, deps.Secure)
+	ops.RegisterSessions(api, deps.Auth, deps.Secure)
 }
 
 func NewRouter(deps Deps) http.Handler {

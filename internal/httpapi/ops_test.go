@@ -174,3 +174,80 @@ func TestGetMeAndLogout(t *testing.T) {
 		t.Fatalf("after logout %d", resp.StatusCode)
 	}
 }
+
+func TestSessionOps(t *testing.T) {
+	e := newOpsEnv(t)
+	ctx := context.Background()
+	u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 42, DisplayName: "Alice"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 43, DisplayName: "Bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokA, a, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{Browser: "Chrome · Windows"})
+	_, b, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{})
+	_, o, _ := e.svc.IssueSession(ctx, e.db, other.ID, clientinfo.Info{})
+	cookie := "rg_session=" + tokA
+
+	if resp := e.do(t, http.MethodGet, "/api/sessions", ""); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("no cookie %d", resp.StatusCode)
+	}
+	resp := e.do(t, http.MethodGet, "/api/sessions", cookie)
+	var list struct {
+		Sessions []struct {
+			ID         string `json:"id"`
+			Browser    string `json:"browser"`
+			IP         string `json:"ip"`
+			CreatedAt  string `json:"created_at"`
+			LastUsedAt string `json:"last_used_at"`
+			Current    bool   `json:"current"`
+		} `json:"sessions"`
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&list)
+	if resp.StatusCode != 200 || len(list.Sessions) != 2 {
+		t.Fatalf("list %d %+v", resp.StatusCode, list)
+	}
+	current := 0
+	for _, s := range list.Sessions {
+		if s.Current {
+			current++
+			if s.ID != a.ID || s.Browser != "Chrome · Windows" || s.CreatedAt == "" || s.LastUsedAt == "" {
+				t.Fatalf("current %+v", s)
+			}
+		}
+	}
+	if current != 1 {
+		t.Fatalf("current count %d", current)
+	}
+
+	for _, id := range []string{o.ID, "missing"} {
+		if resp := e.do(t, http.MethodDelete, "/api/sessions/"+id, cookie); resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("delete %s: %d", id, resp.StatusCode)
+		}
+	}
+	resp = e.do(t, http.MethodDelete, "/api/sessions/"+b.ID, cookie)
+	if resp.StatusCode != http.StatusNoContent || findCookie(resp, "rg_session") != nil {
+		t.Fatalf("delete other device %d %v", resp.StatusCode, resp.Header.Values("Set-Cookie"))
+	}
+	resp = e.do(t, http.MethodDelete, "/api/sessions/"+a.ID, cookie)
+	if c := findCookie(resp, "rg_session"); resp.StatusCode != http.StatusNoContent || c == nil || c.MaxAge >= 0 {
+		t.Fatalf("delete current %d %+v", resp.StatusCode, c)
+	}
+	if resp := e.do(t, http.MethodGet, "/api/me", cookie); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("after delete current %d", resp.StatusCode)
+	}
+
+	tokC, _, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{})
+	tokD, _, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{})
+	resp = e.do(t, http.MethodDelete, "/api/sessions", "rg_session="+tokC)
+	if c := findCookie(resp, "rg_session"); resp.StatusCode != http.StatusNoContent || c == nil || c.MaxAge >= 0 {
+		t.Fatalf("delete all %d %+v", resp.StatusCode, c)
+	}
+	for _, tok := range []string{tokC, tokD} {
+		if resp := e.do(t, http.MethodGet, "/api/me", "rg_session="+tok); resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("after delete all %d", resp.StatusCode)
+		}
+	}
+}

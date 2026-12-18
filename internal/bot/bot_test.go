@@ -16,11 +16,13 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/go-telegram/bot/models"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
@@ -34,6 +36,7 @@ type env struct {
 	svc *auth.Service
 	tg  *faketg.Server
 	mr  *miniredis.Miniredis
+	db  *gorm.DB
 }
 
 func newEnv(t *testing.T) *env {
@@ -46,8 +49,9 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	db := testutil.OpenTestDB(t)
 	svc := auth.NewService(auth.Options{
-		DB: testutil.OpenTestDB(t), Redis: rdb, Notifier: client,
+		DB: db, Redis: rdb, Notifier: client,
 		PublicURL: publicURL, BotUsername: faketg.BotUsername,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
@@ -72,7 +76,7 @@ func newEnv(t *testing.T) *env {
 	if got := fake.WaitFor("deleteWebhook", 1, wait); len(got) != 1 || got[0].Params["drop_pending_updates"] == "true" {
 		t.Fatalf("deleteWebhook calls %+v", got)
 	}
-	return &env{svc: svc, tg: fake, mr: mr}
+	return &env{svc: svc, tg: fake, mr: mr, db: db}
 }
 
 var startRe = regexp.MustCompile(`\?start=(.+)$`)
@@ -282,5 +286,58 @@ func TestSameAccountReopenEditsOldFirst(t *testing.T) {
 	}
 	if first.id != second.id || first.chatID != 42 {
 		t.Fatalf("ids %q %q", first.id, second.id)
+	}
+}
+
+func TestLogoutRevokesAllSessions(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	info := clientinfo.Info{IP: netip.MustParseAddr("203.0.113.7"), UserAgent: "ua", Browser: "Chrome · Windows"}
+	for _, tgID := range []int64{42, 42, 43} {
+		u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: tgID, DisplayName: "u"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := e.svc.IssueSession(ctx, e.db, u.ID, info); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.tg.PushMessage(models.ChatTypeGroup, -100, "en", "/logout")
+	e.tg.PushMessage(models.ChatTypePrivate, 42, "zh-hans", "/logout@"+faketg.BotUsername)
+	calls := e.tg.WaitFor("sendMessage", 1, wait)
+	if len(calls) != 1 || calls[0].Params["chat_id"] != "42" || calls[0].Params["text"] != botmsg.Text("zh", botmsg.KindLoggedOutAll, nil) {
+		t.Fatalf("sendMessage %+v", calls)
+	}
+	var sessions []store.Session
+	if err := e.db.Preload("User").Find(&sessions).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(sessions) != 1 || sessions[0].User.TelegramID != 43 {
+		t.Fatalf("sessions left = %+v", sessions)
+	}
+}
+
+func TestRegistersCommands(t *testing.T) {
+	e := newEnv(t)
+	calls := e.tg.WaitFor("setMyCommands", 2, wait)
+	if len(calls) != 2 {
+		t.Fatalf("setMyCommands %+v", calls)
+	}
+	for i, lang := range []string{"", "zh"} {
+		c := calls[i]
+		if c.Params["language_code"] != lang || c.Params["scope"] != `{"type":"all_private_chats"}` {
+			t.Fatalf("call %d params %+v", i, c.Params)
+		}
+		var cmds []models.BotCommand
+		if err := json.Unmarshal([]byte(c.Params["commands"]), &cmds); err != nil {
+			t.Fatal(err)
+		}
+		want := []models.BotCommand{
+			{Command: "start", Description: botmsg.Text(lang, botmsg.KindStartCommand, nil)},
+			{Command: "logout", Description: botmsg.Text(lang, botmsg.KindLogoutCommand, nil)},
+		}
+		if !slices.Equal(cmds, want) {
+			t.Fatalf("lang %q commands %+v, want %+v", lang, cmds, want)
+		}
 	}
 }

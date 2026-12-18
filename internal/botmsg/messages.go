@@ -17,6 +17,9 @@ var zh = map[MessageKind]string{
 	KindExpired:            "⌛ 登录请求已过期。",
 	KindNotOwner:           "这不是你的登录请求",
 	KindNotMeButton:        "不是我",
+	KindLoggedOutAll:       "✅ 已退出全部网页会话，所有浏览器都需要重新登录。",
+	KindStartCommand:       "关于这个机器人",
+	KindLogoutCommand:      "退出全部网页会话",
 }
 
 var en = map[MessageKind]string{
@@ -34,6 +37,9 @@ var en = map[MessageKind]string{
 	KindExpired:            "⌛ The login request has expired.",
 	KindNotOwner:           "This is not your login request",
 	KindNotMeButton:        "Not me",
+	KindLoggedOutAll:       "✅ Logged out of all web sessions. Every browser will need to log in again.",
+	KindStartCommand:       "About this bot",
+	KindLogoutCommand:      "Log out of all web sessions",
 }
 
 func Text(lang string, kind MessageKind, args map[string]string) string {

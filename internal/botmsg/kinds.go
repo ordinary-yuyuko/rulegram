@@ -17,6 +17,9 @@ const (
 	KindExpired
 	KindNotOwner
 	KindNotMeButton
+	KindLoggedOutAll
+	KindStartCommand
+	KindLogoutCommand
 )
 
 var AllKinds = []MessageKind{
@@ -34,4 +37,7 @@ var AllKinds = []MessageKind{
 	KindExpired,
 	KindNotOwner,
 	KindNotMeButton,
+	KindLoggedOutAll,
+	KindStartCommand,
+	KindLogoutCommand,
 }

@@ -171,7 +171,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeOK(w, models.BotFullInfo{ID: BotID, IsBot: true, FirstName: "Rulegram", Username: BotUsername})
-	case "deleteWebhook", "answerCallbackQuery":
+	case "deleteWebhook", "answerCallbackQuery", "setMyCommands":
 		writeOK(w, true)
 	case "getUpdates":
 		s.getUpdates(w, r, params)

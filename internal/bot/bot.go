@@ -60,8 +60,27 @@ func Start(ctx context.Context, svc *auth.Service, tg *telegram.Client, cfg Conf
 	if _, err := b.DeleteWebhook(ctx, &tgbot.DeleteWebhookParams{DropPendingUpdates: false}); err != nil {
 		return fmt.Errorf("telegram deleteWebhook at %s: %w", cfg.Endpoint, err)
 	}
+	h.registerCommands(ctx, b)
 	b.Start(ctx)
 	return nil
+}
+
+// 命令菜单只是提示，注册失败不影响命令本身，所以只告警、不阻止启动。
+// 默认列表用英文，zh 客户端另给一份；Telegram 按客户端语言的前两位匹配 language_code。
+func (h *handler) registerCommands(ctx context.Context, b *tgbot.Bot) {
+	for _, lang := range []string{"", "zh"} {
+		_, err := b.SetMyCommands(ctx, &tgbot.SetMyCommandsParams{
+			Commands: []models.BotCommand{
+				{Command: "start", Description: botmsg.Text(lang, botmsg.KindStartCommand, nil)},
+				{Command: "logout", Description: botmsg.Text(lang, botmsg.KindLogoutCommand, nil)},
+			},
+			Scope:        &models.BotCommandScopeAllPrivateChats{},
+			LanguageCode: lang,
+		})
+		if err != nil {
+			h.log.Warn("telegram setMyCommands failed", "lang", lang, "err", err)
+		}
+	}
 }
 
 func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
@@ -73,13 +92,10 @@ func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
 	}
 }
 
-func parseStart(text string) (token string, ok bool) {
-	cmd, arg, _ := strings.Cut(strings.TrimSpace(text), " ")
+func parseCommand(text string) (cmd, arg string) {
+	cmd, arg, _ = strings.Cut(strings.TrimSpace(text), " ")
 	cmd, _, _ = strings.Cut(cmd, "@")
-	if cmd != "/start" {
-		return "", false
-	}
-	return strings.TrimSpace(arg), true
+	return cmd, strings.TrimSpace(arg)
 }
 
 func tgUser(u models.User) auth.TelegramUser {
@@ -93,8 +109,8 @@ func tgUser(u models.User) auth.TelegramUser {
 }
 
 func (h *handler) onMessage(ctx context.Context, b *tgbot.Bot, m *models.Message) {
-	token, ok := parseStart(m.Text)
-	if !ok || m.From == nil {
+	cmd, arg := parseCommand(m.Text)
+	if m.From == nil {
 		return
 	}
 	// 群里的人都能看到 /start 后面的登录参数，回复（哪怕只是「无效」）只会让更多人注意到它，
@@ -102,6 +118,23 @@ func (h *handler) onMessage(ctx context.Context, b *tgbot.Bot, m *models.Message
 	if m.Chat.Type != models.ChatTypePrivate {
 		return
 	}
+	switch cmd {
+	case "/start":
+		h.onStart(ctx, b, m, arg)
+	case "/logout":
+		h.onLogout(ctx, b, m)
+	}
+}
+
+func (h *handler) onLogout(ctx context.Context, b *tgbot.Bot, m *models.Message) {
+	if _, err := h.svc.RevokeAllSessionsByTelegramID(ctx, m.From.ID); err != nil {
+		h.log.Error("revoke all sessions failed", "err", err)
+		return
+	}
+	h.send(ctx, b, m.Chat.ID, botmsg.Text(m.From.LanguageCode, botmsg.KindLoggedOutAll, nil), nil)
+}
+
+func (h *handler) onStart(ctx context.Context, b *tgbot.Bot, m *models.Message, token string) {
 	lang := m.From.LanguageCode
 	chatID := m.Chat.ID
 	if token == "" {

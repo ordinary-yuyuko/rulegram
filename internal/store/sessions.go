@@ -55,6 +55,17 @@ func DeleteSessionsByUser(ctx context.Context, db *gorm.DB, userID int64) (int64
 	return n, err
 }
 
+func DeleteSessionsByTelegramID(ctx context.Context, db *gorm.DB, telegramID int64) (int64, error) {
+	var n int64
+	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		users := tx.Model(&User{}).Select("id").Where("telegram_id = ?", telegramID)
+		res := tx.Where("user_id IN (?)", users).Delete(&Session{})
+		n = res.RowsAffected
+		return res.Error
+	})
+	return n, err
+}
+
 func DeleteSessionByTokenHash(ctx context.Context, db *gorm.DB, tokenHash []byte) (int64, error) {
 	var n int64
 	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

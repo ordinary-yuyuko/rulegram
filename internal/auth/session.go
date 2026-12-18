@@ -136,6 +136,10 @@ func (s *Service) RevokeMySession(ctx context.Context, id string) (bool, error) 
 	return id == cur.SessionID, nil
 }
 
+func (s *Service) RevokeAllSessionsByTelegramID(ctx context.Context, telegramID int64) (int64, error) {
+	return store.DeleteSessionsByTelegramID(ctx, s.db, telegramID)
+}
+
 func (s *Service) RevokeAllMySessions(ctx context.Context) error {
 	cur, ok := CurrentFrom(ctx)
 	if !ok {

@@ -159,6 +159,23 @@ func TestSessions(t *testing.T) {
 		}
 	})
 
+	t.Run("delete by telegram id", func(t *testing.T) {
+		if err := store.CreateSession(ctx, db, newSession("a5", alice.ID, "tok-a5", now)); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.CreateSession(ctx, db, newSession("b2", bob.ID, "tok-b2", now)); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := store.DeleteSessionsByTelegramID(ctx, db, alice.TelegramID); err != nil || n != 1 {
+			t.Errorf("n=%d err=%v", n, err)
+		}
+		var left int64
+		db.Model(&store.Session{}).Where("user_id = ?", bob.ID).Count(&left)
+		if left != 2 {
+			t.Errorf("bob sessions = %d, want b1 and b2", left)
+		}
+	})
+
 	t.Run("cascade on user delete", func(t *testing.T) {
 		if err := db.Delete(&store.User{}, bob.ID).Error; err != nil {
 			t.Fatal(err)

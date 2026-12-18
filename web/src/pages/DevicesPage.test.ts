@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { defineComponent, h } from 'vue'
 import { i18n } from '../i18n'
 import DevicesPage from './DevicesPage.vue'
 
@@ -14,18 +13,13 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
-const dialogWarning = vi.hoisted(() => vi.fn())
+const dialogError = vi.hoisted(() => vi.fn())
+const messageSuccess = vi.hoisted(() => vi.fn())
 vi.mock('naive-ui', async (orig) => ({
   ...(await orig<typeof import('naive-ui')>()),
-  useDialog: () => ({ warning: dialogWarning }),
+  useDialog: () => ({ error: dialogError }),
+  useMessage: () => ({ success: messageSuccess }),
 }))
-
-const PopconfirmStub = defineComponent({
-  emits: ['positive-click'],
-  setup(_, { slots, emit }) {
-    return () => h('span', { onClick: () => emit('positive-click') }, slots.trigger?.())
-  },
-})
 
 const now = Date.now()
 const SESSIONS = [
@@ -48,7 +42,7 @@ async function mountPage() {
   await router.push('/devices')
   await router.isReady()
   const wrapper = mount(DevicesPage, {
-    global: { plugins: [router, i18n], stubs: { Popconfirm: PopconfirmStub } },
+    global: { plugins: [router, i18n] },
   })
   await flushPromises()
   return { wrapper, router }
@@ -63,7 +57,9 @@ describe('DevicesPage', () => {
     api.listSessions.mockReset().mockResolvedValue(ok({ sessions: SESSIONS }))
     api.deleteSession.mockReset().mockResolvedValue(ok(undefined, 204))
     api.deleteAllSessions.mockReset().mockResolvedValue(ok(undefined, 204))
-    dialogWarning.mockReset().mockImplementation((o: { onPositiveClick: () => unknown }) => o.onPositiveClick())
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }))
+    messageSuccess.mockReset()
+    dialogError.mockReset().mockImplementation((o: { onPositiveClick: () => unknown }) => o.onPositiveClick())
   })
 
   it('renders the list with the current marker', async () => {
@@ -85,6 +81,61 @@ describe('DevicesPage', () => {
     expect(api.listSessions).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[data-testid="session-old"]').exists()).toBe(false)
     expect(router.currentRoute.value.path).toBe('/devices')
+    expect(messageSuccess).toHaveBeenCalledWith('Device logged out')
+  })
+
+  it('names the device in the confirmation and does nothing until confirmed', async () => {
+    dialogError.mockImplementation(() => undefined)
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="logout-old"]').trigger('click')
+    expect(dialogError).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Log out this device', positiveText: 'Confirm', negativeText: 'Cancel' }),
+    )
+    expect(api.deleteSession).not.toHaveBeenCalled()
+  })
+
+  it('selects the current device and shows its session ID', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="session-cur"]').classes()).toContain('selected')
+    expect(wrapper.get('[data-testid="detail"]').text()).toContain('cur')
+    await wrapper.get('[data-testid="session-old"] button.device-select').trigger('click')
+    expect(wrapper.get('[data-testid="session-old"]').classes()).toContain('selected')
+    expect(wrapper.get('[data-testid="detail"]').text()).toContain('198.51.100.2')
+  })
+
+  it('filters by browser, client IP or session ID', async () => {
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="filter"]').setValue('198.51')
+    expect(wrapper.find('[data-testid="session-cur"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-old"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="filter"]').setValue('nothing-matches')
+    expect(wrapper.get('[data-testid="empty"]').text()).toBe('No matching devices')
+  })
+
+  it('shows counts in the summary', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="count-all"]').text()).toBe('02')
+    expect(wrapper.get('[data-testid="count-others"]').text()).toBe('01')
+  })
+
+  it('shows a load error with retry instead of an empty list', async () => {
+    api.listSessions.mockResolvedValueOnce({ data: undefined, error: {}, response: new Response(null, { status: 503 }) })
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="load-error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="empty"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="load-error"] button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="load-error"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="session-old"]').exists()).toBe(true)
+  })
+
+  it('stays on the page and reports when logging out all devices fails', async () => {
+    api.deleteAllSessions.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 503 }) })
+    const { wrapper, router } = await mountPage()
+    await wrapper.get('[data-testid="logout-all"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/devices')
+    expect(wrapper.find('[data-testid="action-error"]').exists()).toBe(true)
   })
 
   it('refreshes the list on 404', async () => {
@@ -107,7 +158,7 @@ describe('DevicesPage', () => {
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="logout-all"]').trigger('click')
     await flushPromises()
-    expect(dialogWarning).toHaveBeenCalled()
+    expect(dialogError).toHaveBeenCalledWith(expect.objectContaining({ title: 'Log out all devices' }))
     expect(api.deleteAllSessions).toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/login')
   })

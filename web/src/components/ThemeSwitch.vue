@@ -1,51 +1,70 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { NButton, NButtonGroup, NTooltip } from 'naive-ui'
 import { usePrefsStore, type ThemePref } from '../stores/prefs'
+import AppIcon from './AppIcon.vue'
+import type { IconName } from './icons'
 
 const { t } = useI18n()
 const prefs = usePrefsStore()
 
-const options: { value: ThemePref; label: string; path: string }[] = [
-  {
-    value: 'light',
-    label: 'theme.light',
-    path: 'M12 7a5 5 0 1 0 0 10a5 5 0 0 0 0-10zM12 1v3M12 20v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M1 12h3M20 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1',
-  },
-  { value: 'dark', label: 'theme.dark', path: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z' },
-  { value: 'system', label: 'theme.system', path: 'M3 4h18v12H3zM8 20h8M12 16v4' },
+const options: { value: ThemePref; label: string; icon: IconName }[] = [
+  { value: 'light', label: 'theme.light', icon: 'sun' },
+  { value: 'dark', label: 'theme.dark', icon: 'moon' },
+  { value: 'system', label: 'theme.system', icon: 'system' },
 ]
 </script>
 
 <template>
-  <NButtonGroup size="small" role="radiogroup" :aria-label="t('topbar.themeSlot')" data-testid="theme-switch">
-    <NTooltip v-for="o in options" :key="o.value">
-      <template #trigger>
-        <NButton
-          :type="prefs.themePref === o.value ? 'primary' : 'default'"
-          :secondary="prefs.themePref === o.value"
-          role="radio"
-          :aria-checked="prefs.themePref === o.value"
-          :aria-label="t(o.label)"
-          :data-testid="`theme-${o.value}`"
-          @click="prefs.setThemePref(o.value)"
-        >
-          <svg
-            viewBox="0 0 24 24"
-            width="16"
-            height="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path :d="o.path" />
-          </svg>
-        </NButton>
-      </template>
-      {{ t(o.label) }}
-    </NTooltip>
-  </NButtonGroup>
+  <div class="themes" role="group" :aria-label="t('topbar.themeSlot')" data-testid="theme-switch">
+    <button
+      v-for="o in options"
+      :key="o.value"
+      type="button"
+      :aria-pressed="prefs.themePref === o.value"
+      :aria-label="t(o.label)"
+      :title="t(o.label)"
+      :data-testid="`theme-${o.value}`"
+      @click="prefs.setThemePref(o.value)"
+    >
+      <AppIcon :name="o.icon" :size="14" />
+    </button>
+  </div>
 </template>
+
+<style scoped>
+.themes {
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  gap: 1px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--surface);
+}
+button {
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 23px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@media (max-width: 650px) {
+  button {
+    width: 22px;
+  }
+}
+</style>

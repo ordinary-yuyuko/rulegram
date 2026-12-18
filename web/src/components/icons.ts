@@ -1,0 +1,25 @@
+export const PATHS = {
+  logo: '<path d="M4 18V6h6v6H4m6 0h5v6h5M15 12V6h5"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="20" cy="6" r="1.5" fill="currentColor"/><circle cx="20" cy="18" r="1.5" fill="currentColor"/>',
+  home: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  devices: '<rect x="2.5" y="4" width="14" height="11" rx="1.5"/><path d="M6 19h7m-3.5-4v4"/><rect x="17" y="10" width="5" height="10" rx="1"/>',
+  arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
+  search: '<circle cx="10.8" cy="10.8" r="6"/><path d="m15.2 15.2 4 4"/>',
+  logout: '<path d="M12 4H5v16h7m-3-8h12m-4-4 4 4-4 4"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2m-3-7-1.5 1.5m-11 11L5 19m0-14 1.5 1.5m11 11L19 19"/>',
+  moon: '<path d="M20.7 14a8.8 8.8 0 0 1-10.8-10.7A8.8 8.8 0 1 0 20.7 14Z"/>',
+  system: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  telegram: '<path d="M3 10.5 21 4l-4 16-6-5.3-3.3 2 .9-4L18 7.5 7 12.4 3 10.5Z"/>',
+  shield: '<path d="M12 22c5-3 8-6 8-11V5l-8-3-8 3v6c0 5 3 8 8 11Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  desktop: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/>',
+  lines: '<path d="M4 5h16M4 10h11M4 15h16M4 20h8"/>',
+  box: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 15h6"/>',
+  warn: '<path d="M10.3 4.2a2 2 0 0 1 3.4 0l7.2 13A2 2 0 0 1 19.2 20H4.8a2 2 0 0 1-1.7-2.8l7.2-13ZM12 9v4m0 3h.01"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  cross: '<path d="m6 6 12 12M18 6 6 18"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+}
+
+export type IconName = keyof typeof PATHS

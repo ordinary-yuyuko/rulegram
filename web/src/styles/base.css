@@ -1,0 +1,188 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html {
+  --sans: "Adwaita Sans", "Aptos", "Segoe UI", "PingFang SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --mono: "Adwaita Mono", "Cascadia Mono", Menlo, Consolas, "Noto Sans Mono CJK SC", monospace;
+  --radius: 8px;
+}
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100svh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+}
+:root[data-theme='light'] body {
+  background-image: var(--paper-grain);
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+h1 {
+  font-size: 32px;
+  line-height: 1.18;
+  letter-spacing: -0.045em;
+  font-weight: 700;
+}
+h2 {
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.mono,
+kbd,
+code {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.muted {
+  color: var(--muted);
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+kbd {
+  border: 1px solid var(--edge-strong);
+  background: var(--surface);
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.tone-good {
+  --tone: var(--good);
+}
+.tone-warning {
+  --tone: var(--warning);
+}
+.tone-red {
+  --tone: var(--red);
+}
+.tone-accent {
+  --tone: var(--accent);
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 30%, var(--edge));
+  border-radius: 4px;
+  padding: 2px 6px;
+  color: var(--tone, var(--muted));
+  background: color-mix(in srgb, var(--tone, var(--muted)) 10%, var(--surface));
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.badge.compact {
+  font-size: 9px;
+  padding: 1px 4px;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  display: inline-block;
+  flex: none;
+}
+
+.n-button {
+  transition-duration: 0.16s;
+}
+.n-button.rg-subtle {
+  --n-color: transparent !important;
+  --n-color-hover: var(--hover) !important;
+  --n-color-pressed: var(--hover) !important;
+  --n-color-focus: transparent !important;
+  --n-border: 1px solid var(--edge) !important;
+  --n-border-hover: 1px solid var(--edge-strong) !important;
+  --n-border-pressed: 1px solid var(--edge-strong) !important;
+  --n-text-color: var(--soft) !important;
+  --n-text-color-hover: var(--ink) !important;
+  --n-text-color-pressed: var(--ink) !important;
+  --n-text-color-focus: var(--soft) !important;
+}
+.n-button.rg-danger {
+  --n-color: color-mix(in srgb, var(--red) 7%, var(--surface)) !important;
+  --n-color-hover: color-mix(in srgb, var(--red) 14%, var(--surface)) !important;
+  --n-color-pressed: color-mix(in srgb, var(--red) 14%, var(--surface)) !important;
+  --n-color-focus: color-mix(in srgb, var(--red) 7%, var(--surface)) !important;
+  --n-color-disabled: color-mix(in srgb, var(--red) 7%, var(--surface)) !important;
+  --n-border: 1px solid color-mix(in srgb, var(--red) 38%, var(--edge)) !important;
+  --n-border-hover: 1px solid color-mix(in srgb, var(--red) 38%, var(--edge)) !important;
+  --n-border-pressed: 1px solid color-mix(in srgb, var(--red) 38%, var(--edge)) !important;
+  --n-border-focus: 1px solid var(--red) !important;
+  --n-border-disabled: 1px solid color-mix(in srgb, var(--red) 38%, var(--edge)) !important;
+  --n-text-color: var(--red) !important;
+  --n-text-color-hover: var(--red) !important;
+  --n-text-color-pressed: var(--red) !important;
+  --n-text-color-focus: var(--red) !important;
+  --n-text-color-disabled: var(--red) !important;
+}
+
+.n-modal-mask {
+  background: var(--mask);
+  backdrop-filter: blur(3px);
+}
+.n-dialog.n-modal {
+  width: min(430px, calc(100% - 30px));
+}
+.n-dialog .n-dialog__title {
+  letter-spacing: -0.01em;
+}
+.dialog-target {
+  margin-top: 12px;
+  background: var(--side);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  padding: 8px 9px;
+  font-size: 11px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.n-message-container.n-message-container--bottom-right {
+  right: 15px !important;
+  bottom: 43px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

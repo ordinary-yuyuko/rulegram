@@ -2,15 +2,18 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { NAlert, NButton, NCard, NQrCode, NSpace } from 'naive-ui'
+import { NButton, NQrCode } from 'naive-ui'
 import { createLoginRequest, pollLoginRequest } from '../api/gen/sdk.gen'
 import type { LoginRequestBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
 import { safeNext } from '../router'
+import AppIcon from '../components/AppIcon.vue'
+import BrandMark from '../components/BrandMark.vue'
+import LoginArt from '../components/LoginArt.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 
-type Phase = 'idle' | 'waiting' | 'cancelled' | 'expired' | 'unavailable'
+type Phase = 'idle' | 'waiting' | 'confirmed' | 'cancelled' | 'expired' | 'unavailable'
 
 const POLL_MS = 4000
 
@@ -28,6 +31,9 @@ const starting = ref(false)
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let countdownTimer: ReturnType<typeof setInterval> | undefined
 let retryTimer: ReturnType<typeof setInterval> | undefined
+
+const instance = location.host
+const step = computed(() => (phase.value === 'confirmed' ? 2 : phase.value === 'waiting' ? 1 : 0))
 
 const countdown = computed(() => {
   const m = Math.floor(secondsLeft.value / 60)
@@ -106,7 +112,12 @@ async function poll() {
   if (phase.value !== 'waiting') return
   if (status === 'confirmed') {
     stopWaiting()
+    phase.value = 'confirmed'
     await auth.fetchMe()
+    if (!auth.me) {
+      phase.value = 'unavailable'
+      return
+    }
     await router.replace(safeNext(route.query.next))
   } else if (status === 'cancelled' || status === 'expired') {
     stopWaiting()
@@ -127,78 +138,335 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="login">
-    <NSpace class="prefs" align="center">
-      <LocaleSwitch />
-      <ThemeSwitch />
-    </NSpace>
-    <NCard :title="t('login.title')" class="card">
-      <div class="body">
-        <template v-if="phase === 'waiting' && request">
-          <div class="digits" data-testid="digits">{{ request.digits }}</div>
-          <p>{{ t('login.hint') }}</p>
-          <NButton tag="a" type="primary" :href="request.deep_link" target="_blank" rel="noopener">
-            {{ t('login.openTelegram') }}
-          </NButton>
-          <!-- 暗色主题下也不能反色：很多扫码器识别不了浅码深底的反色二维码。padding 留出至少 4 个模块宽的静区 -->
-          <NQrCode
-            :value="request.deep_link"
-            color="#000"
-            background-color="#fff"
-            :size="200"
-            :padding="32"
-            data-testid="qrcode"
-          />
-          <span data-testid="countdown">{{ t('login.expiresIn', { time: countdown }) }}</span>
-        </template>
-        <template v-else>
-          <NAlert v-if="phase === 'cancelled'" type="warning" data-testid="cancelled">{{ t('login.cancelled') }}</NAlert>
-          <NAlert v-if="phase === 'expired'" type="warning" data-testid="expired">{{ t('login.expired') }}</NAlert>
-          <NAlert v-if="phase === 'unavailable'" type="error" data-testid="unavailable">
-            {{ t('login.unavailable') }}
-          </NAlert>
-          <NAlert v-if="retryAfter > 0" type="warning" data-testid="rate-limited">
-            {{ t('login.tooManyRequests', { seconds: retryAfter }) }}
-          </NAlert>
-          <NButton
-            type="primary"
-            data-testid="start"
-            :loading="starting"
-            :disabled="retryAfter > 0 || starting"
-            @click="start"
-          >
-            {{ phase === 'idle' ? t('login.start') : t('login.retry') }}
-          </NButton>
-        </template>
+  <div class="login-shell">
+    <header class="login-header">
+      <BrandMark to="/login" />
+      <div class="prefs">
+        <LocaleSwitch />
+        <ThemeSwitch />
       </div>
-    </NCard>
+    </header>
+    <main class="login-main">
+      <LoginArt :step="step" />
+      <div class="access-form">
+        <section class="auth-card">
+          <div class="auth-head">
+            <p class="eyebrow"><AppIcon name="lock" :size="13" /> / {{ t('login.eyebrow') }}</p>
+            <h1>{{ t('login.title') }}</h1>
+            <p class="desc">{{ t('login.desc') }}</p>
+          </div>
+          <div class="auth-body">
+            <template v-if="phase === 'waiting' && request">
+              <div class="login-state tone-warning" role="status">
+                <i class="dot" />{{ t('login.waiting') }}
+                <span class="mono" data-testid="countdown" :title="t('login.expiresIn', { time: countdown })">{{ countdown }}</span>
+              </div>
+              <div class="factors">
+                <div>
+                  <b class="factor-label">{{ t('login.digits') }}</b>
+                  <strong class="digits mono" data-testid="digits">{{ request.digits }}</strong>
+                  <p>{{ t('login.hint') }}</p>
+                </div>
+                <div>
+                  <b class="factor-label">{{ t('login.loginLink') }}</b>
+                  <!-- 暗色主题下也不能反色：很多扫码器识别不了浅码深底的反色二维码。padding 留出至少 4 个模块宽的静区 -->
+                  <NQrCode
+                    class="qr"
+                    :value="request.deep_link"
+                    color="#000"
+                    background-color="#fff"
+                    :size="100"
+                    :padding="16"
+                    data-testid="qrcode"
+                  />
+                  <p>{{ t('login.scan') }}</p>
+                </div>
+              </div>
+              <NButton tag="a" type="primary" size="large" block class="login-action" :href="request.deep_link" target="_blank" rel="noopener">
+                <AppIcon name="telegram" :size="17" />{{ t('login.openTelegram') }}<AppIcon class="trail" name="arrow" :size="15" />
+              </NButton>
+            </template>
+            <template v-else>
+              <div v-if="phase === 'confirmed'" class="feedback tone-good" role="status">
+                <AppIcon name="check" :size="25" />
+                <div><h3>{{ t('login.confirmed') }}</h3></div>
+              </div>
+              <div v-else-if="phase === 'cancelled'" class="feedback tone-warning" role="status" data-testid="cancelled">
+                <AppIcon name="warn" :size="24" />
+                <div><h3>{{ t('login.cancelled') }}</h3></div>
+              </div>
+              <div v-else-if="phase === 'expired'" class="feedback tone-warning" role="status" data-testid="expired">
+                <AppIcon name="clock" :size="24" />
+                <div><h3>{{ t('login.expired') }}</h3></div>
+              </div>
+              <div v-else-if="phase === 'unavailable'" class="feedback tone-red" role="alert" data-testid="unavailable">
+                <AppIcon name="warn" :size="24" />
+                <div><h3>{{ t('login.unavailable') }}</h3></div>
+              </div>
+              <div v-else class="feedback">
+                <AppIcon name="lock" :size="23" />
+                <div>
+                  <h3>{{ t('login.loginBrowser') }}</h3>
+                  <p>{{ t('login.loginBrowserHint') }}</p>
+                </div>
+              </div>
+              <div v-if="retryAfter > 0" class="login-state tone-warning" role="status" data-testid="rate-limited">
+                <AppIcon name="clock" :size="15" />{{ t('login.tooManyRequests', { seconds: retryAfter }) }}
+              </div>
+              <NButton
+                v-if="phase !== 'confirmed'"
+                type="primary"
+                size="large"
+                block
+                class="login-action"
+                data-testid="start"
+                :loading="starting"
+                :disabled="retryAfter > 0 || starting"
+                @click="start"
+              >
+                <AppIcon v-if="phase === 'idle'" name="telegram" :size="17" />{{ phase === 'idle' ? t('login.start') : t('login.retry') }}<AppIcon class="trail" name="arrow" :size="15" />
+              </NButton>
+            </template>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer class="login-footer">
+      <span class="mono">rulegram<span class="slash"> / </span>AUTH</span>
+      <span class="mono">{{ instance }}</span>
+    </footer>
   </div>
 </template>
 
 <style scoped>
-.login {
-  position: relative;
+.login-shell {
+  display: grid;
+  grid-template-rows: 63px minmax(0, 1fr) 42px;
+  min-height: 100svh;
+  background: var(--paper-grain), radial-gradient(ellipse at 15% 48%, var(--login-from), var(--bg) 69%);
+}
+.login-header,
+.login-footer {
   display: flex;
-  justify-content: center;
-  padding: 64px 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 max(22px, calc((100vw - 1130px) / 2));
+  background: var(--side);
+}
+.login-header {
+  border-bottom: 1px solid var(--edge);
 }
 .prefs {
-  position: absolute;
-  top: 16px;
-  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
-.card {
-  max-width: 400px;
+.login-main {
+  width: min(1130px, calc(100% - 44px));
+  display: grid;
+  grid-template-columns: 1.16fr 1fr;
+  align-items: stretch;
+  align-content: center;
+  gap: 20px;
+  justify-self: center;
+  padding: 28px 0;
 }
-.body {
+.access-form {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  justify-content: center;
+  gap: 13px;
+}
+.auth-card {
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+}
+.auth-head {
+  padding: 24px 23px 18px;
+  border-bottom: 1px solid var(--edge);
+}
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
+  font: 11px var(--mono);
+  letter-spacing: 0.04em;
+  margin-bottom: 9px;
+}
+.eyebrow .icon {
+  color: var(--accent);
+}
+.auth-head h1 {
+  font-size: 31px;
+}
+.desc {
+  margin-top: 9px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.auth-body {
+  padding: 16px 23px 21px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-height: 240px;
+  justify-content: center;
+}
+.login-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  min-height: 36px;
+  background: color-mix(in srgb, var(--tone) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--edge));
+  color: var(--tone);
+  border-radius: 5px;
+  font-size: 12px;
+}
+.login-state > .mono {
+  margin-left: auto;
+  letter-spacing: 0.04em;
+}
+.factors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--side);
+}
+.factors > div {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 184px;
+  padding: 9px 8px;
+  text-align: center;
+}
+.factors > div + div {
+  border-left: 1px solid var(--edge);
+}
+.factor-label {
+  color: var(--soft);
+  font-size: 11px;
+  font-weight: 600;
 }
 .digits {
-  font-size: 4rem;
-  font-weight: 700;
-  line-height: 1;
+  font-size: 61px;
+  line-height: 1.22;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  font-weight: 600;
+  margin: 14px 0 12px;
+}
+.factors p {
+  font-size: 10px;
+  color: var(--muted);
+}
+/* 全局 border-box 会把 NQrCode 的 padding 算进 size，静区就压到码上了 */
+.qr {
+  box-sizing: content-box;
+  border-radius: 4px;
+}
+.login-action {
+  position: relative;
+  min-height: 41px;
+  font-size: 13px;
+}
+.login-action :deep(.n-button__content) {
+  gap: 8px;
+}
+.login-action .trail {
+  position: absolute;
+  right: 12px;
+}
+.feedback {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 19px 11px;
+  background: color-mix(in srgb, var(--tone, var(--muted)) 8%, var(--side));
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 25%, var(--edge));
+  border-radius: 6px;
+  color: var(--tone, var(--soft));
+  min-height: 88px;
+}
+.feedback h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.feedback p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.login-footer {
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 11px;
+  gap: 9px;
+}
+.slash {
+  color: var(--accent);
+}
+@media (max-width: 900px) {
+  .login-main {
+    gap: 12px;
+  }
+  .login-header,
+  .login-footer {
+    padding-inline: 18px;
+  }
+  .auth-head,
+  .auth-body {
+    padding-inline: 15px;
+  }
+}
+@media (max-width: 650px) {
+  .login-shell {
+    grid-template-rows: 54px minmax(0, 1fr) auto;
+  }
+  .login-header,
+  .login-footer {
+    padding-inline: 12px;
+  }
+  .login-main {
+    width: 100%;
+    padding: 15px 12px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    align-content: start;
+  }
+  .access-form {
+    grid-row: 1;
+    gap: 8px;
+  }
+  .auth-body {
+    min-height: 0;
+    padding-block: 12px 15px;
+  }
+  .auth-head {
+    padding-block: 14px 11px;
+  }
+  .auth-head h1 {
+    font-size: 28px;
+  }
+  .factors > div {
+    min-height: 151px;
+  }
+  .digits {
+    font-size: 48px;
+    margin: 12px 0;
+  }
+  .login-footer {
+    padding-block: 8px;
+    flex-wrap: wrap;
+  }
 }
 </style>

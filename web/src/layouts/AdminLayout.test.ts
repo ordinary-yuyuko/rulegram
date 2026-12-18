@@ -1,0 +1,111 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { i18n } from '../i18n'
+import { useAuthStore } from '../stores/auth'
+import AdminLayout from './AdminLayout.vue'
+
+vi.mock('../api/gen/sdk.gen', () => ({ getMe: vi.fn(), logout: vi.fn() }))
+
+const Page = { template: '<div />' }
+
+async function mountLayout() {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/',
+        component: AdminLayout,
+        children: [
+          { path: '', name: 'home', component: Page },
+          { path: 'devices', name: 'devices', component: Page },
+        ],
+      },
+      { path: '/login', component: Page },
+    ],
+  })
+  await router.push('/devices')
+  await router.isReady()
+  const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [router, i18n] }, attachTo: document.body })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+function healthz(status: number, body: unknown) {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status })))
+}
+
+enableAutoUnmount(afterEach)
+
+describe('AdminLayout', () => {
+  beforeEach(() => {
+    localStorage.setItem('rg.locale', 'zh-CN')
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.me = { telegram_id: 1, display_name: 'alice', is_root: true }
+    auth.loaded = true
+  })
+
+  afterEach(() => {
+    localStorage.clear()
+    vi.unstubAllGlobals()
+  })
+
+  it('marks the current page in the sidebar and breadcrumb', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper } = await mountLayout()
+    const current = wrapper.get('.nav-link[aria-current="page"]')
+    expect(current.text()).toContain('用户设备')
+    expect(wrapper.get('.crumb b').text()).toBe('用户设备')
+    expect(wrapper.get('[data-testid="root-tag"]').text()).toBe('Root')
+  })
+
+  it('shows the real health status', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper } = await mountLayout()
+    expect(wrapper.get('[data-testid="health"]').text()).toContain('运行正常')
+  })
+
+  it('names the failed components when unhealthy', async () => {
+    healthz(503, { status: 'unavailable', failed: ['valkey'] })
+    const { wrapper } = await mountLayout()
+    expect(wrapper.get('[data-testid="health"]').text()).toContain('valkey 不可用')
+  })
+
+  it('shows no status when health cannot be read', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+    const { wrapper } = await mountLayout()
+    expect(wrapper.find('[data-testid="health"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('运行正常')
+  })
+
+  it('opens the command palette with Ctrl+K and navigates with the keyboard', async () => {
+    healthz(200, { status: 'ok' })
+    const { router } = await mountLayout()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+    await flushPromises()
+    const input = document.querySelector<HTMLInputElement>('[data-testid="command-palette"] input')
+    expect(input).not.toBeNull()
+    input!.value = '首页'
+    input!.dispatchEvent(new Event('input'))
+    await flushPromises()
+    const rows = document.querySelectorAll('[data-testid="command-palette"] [role="option"]')
+    expect(rows).toHaveLength(1)
+    input!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('says so when no page matches', async () => {
+    healthz(200, { status: 'ok' })
+    await mountLayout()
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+    await flushPromises()
+    const input = document.querySelector<HTMLInputElement>('[data-testid="command-palette"] input')!
+    input.value = 'zzz'
+    input.dispatchEvent(new Event('input'))
+    await flushPromises()
+    expect(document.querySelector('[data-testid="command-palette"]')?.textContent).toContain('没有匹配的页面')
+  })
+})

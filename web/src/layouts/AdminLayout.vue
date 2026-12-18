@@ -1,16 +1,52 @@
 <script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, RouterView, useRouter } from 'vue-router'
-import { NButton, NLayout, NLayoutContent, NLayoutHeader, NSpace, NTag, NText, useThemeVars } from 'naive-ui'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { logout as logoutApi } from '../api/gen/sdk.gen'
 import { useAuthStore } from '../stores/auth'
+import { navGroups, navItems } from '../nav'
+import AppIcon from '../components/AppIcon.vue'
+import BrandMark from '../components/BrandMark.vue'
+import CommandPalette from '../components/CommandPalette.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 
+type Health = { ok: true } | { ok: false; failed: string[] }
+
+const HEALTH_MS = 60_000
+
 const { t } = useI18n()
 const auth = useAuthStore()
+const route = useRoute()
 const router = useRouter()
-const themeVars = useThemeVars()
+
+const instance = location.host
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+const keyHint = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
+const paletteOpen = ref(false)
+const health = ref<Health | null>(null)
+
+const current = computed(() => navItems.find((i) => i.name === route.name))
+const initial = computed(() => Array.from(auth.me?.display_name ?? '?')[0]?.toUpperCase() ?? '?')
+
+let healthTimer: ReturnType<typeof setInterval> | undefined
+
+async function checkHealth() {
+  try {
+    const res = await fetch('/healthz', { cache: 'no-store' })
+    const body = (await res.json()) as { status?: string; failed?: string[] }
+    health.value = res.ok && body.status === 'ok' ? { ok: true } : { ok: false, failed: body.failed ?? [] }
+  } catch {
+    health.value = null
+  }
+}
+
+function onKeydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault()
+    paletteOpen.value = !paletteOpen.value
+  }
+}
 
 async function logout() {
   try {
@@ -20,46 +56,471 @@ async function logout() {
     await router.replace('/login')
   }
 }
+
+onMounted(() => {
+  document.addEventListener('keydown', onKeydown)
+  void checkHealth()
+  healthTimer = setInterval(checkHealth, HEALTH_MS)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onKeydown)
+  clearInterval(healthTimer)
+})
 </script>
 
 <template>
-  <NLayout>
-    <NLayoutHeader bordered class="topbar">
-      <NSpace align="center">
-        <strong>{{ t('app.title') }}</strong>
-        <RouterLink to="/">{{ t('nav.home') }}</RouterLink>
-        <RouterLink to="/devices">{{ t('nav.devices') }}</RouterLink>
-      </NSpace>
-      <NSpace align="center">
-        <NText v-if="auth.me" data-testid="display-name">{{ auth.me.display_name }}</NText>
-        <NTag v-if="auth.me?.is_root" type="warning" size="small" data-testid="root-tag">{{ t('topbar.root') }}</NTag>
-        <LocaleSwitch />
-        <ThemeSwitch />
-        <NButton size="small" @click="logout">{{ t('topbar.logout') }}</NButton>
-      </NSpace>
-    </NLayoutHeader>
-    <NLayoutContent class="content">
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="side-brand"><BrandMark /></div>
+      <div class="instance">
+        <span class="instance-mark"><AppIcon name="box" :size="15" /></span>
+        <span class="instance-text">
+          <b data-testid="instance">{{ instance }}</b>
+          <small>{{ t('shell.instance') }}</small>
+        </span>
+      </div>
+      <nav :aria-label="t('nav.label')">
+        <div v-for="g in navGroups" :key="g.label" class="nav-group">
+          <p>{{ t(g.label) }}</p>
+          <RouterLink
+            v-for="item in g.items"
+            :key="item.path"
+            :to="item.path"
+            class="nav-link"
+            :aria-current="route.name === item.name ? 'page' : undefined"
+          >
+            <AppIcon :name="item.icon" :size="17" />
+            <span>{{ t(`nav.${item.name}`) }}</span>
+            <i v-if="route.name === item.name" class="indicator" />
+          </RouterLink>
+        </div>
+      </nav>
+      <div class="profile">
+        <span class="avatar" aria-hidden="true">{{ initial }}</span>
+        <span class="person" :title="auth.me?.display_name">
+          <strong data-testid="display-name">{{ auth.me?.display_name }}</strong>
+          <span v-if="auth.me?.is_root" class="badge compact tone-warning" data-testid="root-tag">{{ t('topbar.root') }}</span>
+        </span>
+        <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" data-testid="logout" @click="logout">
+          <AppIcon name="logout" />
+        </button>
+      </div>
+    </aside>
+
+    <header class="topbar">
+      <nav class="crumb" :aria-label="t('topbar.breadcrumb')">
+        <span class="mono crumb-instance">{{ instance }}</span>
+        <AppIcon class="crumb-sep" name="chevron" :size="12" />
+        <b>{{ current ? t(`nav.${current.name}`) : '' }}</b>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="command-button" :aria-label="t('command.label')" @click="paletteOpen = true">
+          <AppIcon name="search" :size="15" />
+          <span>{{ t('command.open') }}</span>
+          <kbd>{{ keyHint }}</kbd>
+        </button>
+        <div class="prefs">
+          <LocaleSwitch />
+          <ThemeSwitch />
+        </div>
+        <div class="mobile-identity">
+          <span class="avatar" :title="auth.me?.display_name" :aria-label="auth.me?.display_name">{{ initial }}</span>
+          <span v-if="auth.me?.is_root" class="badge compact tone-warning">{{ t('topbar.root') }}</span>
+          <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" @click="logout">
+            <AppIcon name="logout" :size="15" />
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
       <RouterView />
-    </NLayoutContent>
-  </NLayout>
+    </main>
+
+    <footer class="statusbar">
+      <span class="status-left">
+        <span v-if="health" class="health" :class="health.ok ? 'tone-good' : 'tone-red'" role="status" data-testid="health">
+          <i class="dot" />
+          <template v-if="health.ok">{{ t('shell.statusOk') }}</template>
+          <template v-else-if="health.failed.length">{{ t('shell.statusFailed', { list: health.failed.join(', ') }) }}</template>
+          <template v-else>{{ t('shell.statusUnavailable') }}</template>
+        </span>
+        <span class="mono">{{ instance }}</span>
+      </span>
+      <span class="mono" :title="t('shell.timeZone')">{{ timeZone }}</span>
+    </footer>
+
+    <CommandPalette v-model:show="paletteOpen" />
+  </div>
 </template>
 
 <style scoped>
+.shell {
+  display: grid;
+  grid-template-columns: 198px minmax(0, 1fr);
+  grid-template-rows: 55px minmax(0, 1fr) 31px;
+  min-height: 100svh;
+}
+.sidebar {
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--side) var(--paper-grain);
+  border-right: 1px solid var(--edge);
+}
+.side-brand {
+  min-height: 55px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--edge);
+}
+.instance {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 17px 12px 5px;
+  padding: 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--surface);
+  min-width: 0;
+}
+.instance-mark,
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+.instance-text {
+  min-width: 0;
+}
+.instance b,
+.instance small {
+  display: block;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.instance b {
+  font: 600 11px/1.35 var(--mono);
+}
+.instance small {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+.nav-group {
+  padding: 14px 9px 0;
+}
+.nav-group p {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  padding: 0 9px;
+  margin: 0 0 6px;
+}
+.nav-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  padding: 6px 9px;
+  color: var(--soft);
+  font-size: 13px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  transition: background-color 0.16s;
+}
+.nav-link + .nav-link {
+  margin-top: 3px;
+}
+.nav-link:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.nav-link[aria-current='page'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--edge));
+  font-weight: 650;
+}
+.indicator {
+  width: 4px;
+  height: 14px;
+  margin-left: auto;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.profile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding: 11px 12px;
+  border-top: 1px solid var(--edge);
+  min-height: 58px;
+}
+.avatar {
+  font-family: var(--mono);
+  font-weight: 650;
+  background: color-mix(in srgb, var(--violet) 15%, var(--side));
+  color: var(--violet);
+  border: 1px solid color-mix(in srgb, var(--violet) 25%, var(--edge));
+}
+.person {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.person strong {
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: none;
+  color: var(--soft);
+  flex: none;
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+.icon-button:hover {
+  background: var(--hover);
+  border-color: var(--edge-strong);
+}
+.profile .icon-button {
+  margin-left: auto;
+  width: 26px;
+}
 .topbar {
   display: flex;
-  justify-content: space-between;
   align-items: center;
-  padding: 0 16px;
-  height: 56px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 0 24px;
+  gap: 10px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--side);
 }
-.topbar a {
-  color: v-bind('themeVars.textColor2');
-  text-decoration: none;
+.crumb,
+.top-actions,
+.prefs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
-.topbar a.router-link-exact-active {
-  color: v-bind('themeVars.primaryColor');
+.prefs {
+  gap: 8px;
 }
-.content {
-  padding: 16px;
+.crumb {
+  font-size: 12px;
+  white-space: nowrap;
+  color: var(--muted);
+  min-width: 0;
+}
+.crumb b {
+  color: var(--ink);
+  font-size: 13px;
+}
+.crumb-instance {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.command-button {
+  height: 29px;
+  min-width: 207px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 7px 0 9px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.16s;
+}
+.command-button:hover {
+  border-color: var(--edge-strong);
+  color: var(--ink);
+}
+.command-button kbd {
+  margin-left: auto;
+}
+.mobile-identity {
+  display: none;
+}
+.main {
+  min-width: 0;
+  width: 100%;
+  max-width: 1500px;
+  justify-self: center;
+  padding: 25px 28px 21px;
+}
+.statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--side);
+  border-top: 1px solid var(--edge);
+  padding: 0 15px;
+  color: var(--muted);
+  font-size: 10px;
+  min-width: 0;
+}
+.status-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.health {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--tone);
+  font-weight: 550;
+}
+
+@media (max-width: 1150px) {
+  .shell {
+    grid-template-columns: 173px minmax(0, 1fr);
+  }
+  .main {
+    padding-inline: 19px;
+  }
+}
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) 31px;
+  }
+  .sidebar {
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 11px;
+    padding: 0 13px;
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .side-brand {
+    min-height: 53px;
+    padding: 0;
+    border: 0;
+  }
+  .sidebar nav {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 2px;
+    min-width: 0;
+  }
+  .nav-group {
+    display: flex;
+    padding: 0;
+    gap: 2px;
+  }
+  .nav-group p,
+  .instance,
+  .profile,
+  .indicator {
+    display: none;
+  }
+  .nav-link {
+    padding: 5px 7px;
+    font-size: 12px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .nav-link + .nav-link {
+    margin: 0;
+  }
+  .topbar {
+    min-height: 48px;
+    padding: 0 13px;
+  }
+  .mobile-identity {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .mobile-identity .avatar {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+  .mobile-identity .icon-button {
+    width: 20px;
+    height: 25px;
+  }
+  .command-button {
+    min-width: 0;
+  }
+}
+@media (max-width: 650px) {
+  .sidebar {
+    gap: 5px;
+  }
+  .nav-link {
+    padding-inline: 5px;
+    font-size: 11px;
+  }
+  .nav-link > .icon {
+    display: none;
+  }
+  .top-actions {
+    gap: 6px;
+  }
+  .prefs {
+    gap: 4px;
+  }
+  .crumb-instance,
+  .crumb-sep {
+    display: none;
+  }
+  .command-button {
+    width: 29px;
+    justify-content: center;
+    padding: 0;
+  }
+  .command-button span,
+  .command-button kbd {
+    display: none;
+  }
+  .main {
+    padding: 19px 13px 24px;
+  }
+}
+@media (max-width: 350px) {
+  .crumb {
+    display: none;
+  }
+  .top-actions {
+    margin-left: auto;
+  }
+  .nav-link {
+    padding-inline: 4px;
+  }
 }
 </style>

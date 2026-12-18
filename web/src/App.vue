@@ -9,29 +9,29 @@ import {
   dateEnUS,
   dateZhCN,
   enUS,
-  lightTheme,
   zhCN,
 } from 'naive-ui'
 import { usePrefsStore } from './stores/prefs'
+import { applyTokens, themeOverrides } from './theme/tokens'
 
 const { locale } = useI18n()
 const prefs = usePrefsStore()
 const naiveLocale = computed(() => (locale.value === 'zh-CN' ? zhCN : enUS))
 const naiveDateLocale = computed(() => (locale.value === 'zh-CN' ? dateZhCN : dateEnUS))
 const theme = computed(() => (prefs.effectiveTheme === 'dark' ? darkTheme : null))
+const overrides = computed(() => themeOverrides(prefs.effectiveTheme))
 
-watchEffect(() => {
-  const dark = prefs.effectiveTheme === 'dark'
-  const bodyColor = (dark ? darkTheme : lightTheme).common.bodyColor
-  document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
-  document.documentElement.style.backgroundColor = bodyColor
-  document.body.style.backgroundColor = bodyColor
-})
+watchEffect(() => applyTokens(prefs.effectiveTheme))
 </script>
 
 <template>
-  <NConfigProvider :locale="naiveLocale" :date-locale="naiveDateLocale" :theme="theme">
-    <NMessageProvider>
+  <NConfigProvider
+    :locale="naiveLocale"
+    :date-locale="naiveDateLocale"
+    :theme="theme"
+    :theme-overrides="overrides"
+  >
+    <NMessageProvider placement="bottom-right" :duration="3300" :keep-alive-on-hover="true">
       <NDialogProvider>
         <RouterView />
       </NDialogProvider>

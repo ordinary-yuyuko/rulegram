@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -29,6 +31,9 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 	switch cfg.Driver {
 	case "sqlite":
 		dsn := cfg.DSN
+		if err := ensureSQLiteDir(dsn); err != nil {
+			return nil, err
+		}
 		if strings.Contains(dsn, "?") {
 			dsn += "&" + sqliteParams
 		} else {
@@ -61,6 +66,18 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
 	return db, nil
+}
+
+// SQLite 只会建库文件，不会建目录；默认 dsn 是 data/rulegram.db，干净的 checkout 里没有 data/
+func ensureSQLiteDir(dsn string) error {
+	path, _, _ := strings.Cut(strings.TrimPrefix(dsn, "file:"), "?")
+	if path == "" || strings.HasPrefix(path, ":memory:") {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		return fmt.Errorf("create sqlite directory: %w", err)
+	}
+	return nil
 }
 
 func Ping(ctx context.Context, db *gorm.DB) error {

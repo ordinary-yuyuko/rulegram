@@ -4,11 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 )
@@ -166,4 +169,17 @@ func TestSessions(t *testing.T) {
 			t.Errorf("sessions left = %d", n)
 		}
 	})
+}
+
+func TestOpenSQLiteCreatesDir(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "data", "rulegram.db")
+	db, err := store.Open(config.Database{Driver: "sqlite", DSN: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := db.DB()
+	_ = sqlDB.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
 }

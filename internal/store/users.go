@@ -16,7 +16,8 @@ type Profile struct {
 }
 
 func UpsertUserByTelegramID(ctx context.Context, db *gorm.DB, p Profile) (User, error) {
-	now := time.Now().UTC()
+	// PostgreSQL 只存到微秒；不截断的话返回给调用方的时间和库里读回的不相等
+	now := time.Now().UTC().Truncate(time.Microsecond)
 	var u User
 	err := db.WithContext(ctx).Where("telegram_id = ?", p.TelegramID).Take(&u).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

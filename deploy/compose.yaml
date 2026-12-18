@@ -6,7 +6,7 @@ services:
     image: ${RULEGRAM_IMAGE:-rulegram:local}
     env_file: .env
     ports:
-      - "8080:8080"
+      - "${RULEGRAM_HTTP_PORT:-8080}:8080"
     volumes:
       - data:/data
     healthcheck:

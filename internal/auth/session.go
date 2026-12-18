@@ -77,3 +77,12 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Current, bool
 	}
 	return cur, true, nil
 }
+
+func (s *Service) Logout(ctx context.Context) error {
+	cur, ok := CurrentFrom(ctx)
+	if !ok {
+		return ErrUnauthenticated
+	}
+	_, err := store.DeleteSession(ctx, s.db, cur.SessionID, cur.User.ID)
+	return err
+}

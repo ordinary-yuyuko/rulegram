@@ -126,3 +126,21 @@ func loadSession(t *testing.T, db *gorm.DB, id string) store.Session {
 	}
 	return s
 }
+
+func TestLogout(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _, u := newTestService(t)
+	if err := svc.Logout(ctx); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("no session: %v", err)
+	}
+	token, sess, err := svc.IssueSession(ctx, nil, u.ID, testInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.Logout(auth.WithCurrent(ctx, auth.Current{User: u, SessionID: sess.ID})); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.Authenticate(ctx, token); !errors.Is(err, auth.ErrUnauthenticated) {
+		t.Fatalf("after logout: %v", err)
+	}
+}

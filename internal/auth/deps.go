@@ -10,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -51,6 +52,7 @@ func (CryptoRandom) Intn(n int) int {
 type Service struct {
 	db          *gorm.DB
 	redis       *redis.Client
+	kv          *kv.Store
 	clock       Clock
 	random      Random
 	notifier    Notifier
@@ -84,6 +86,7 @@ func NewService(o Options) *Service {
 	return &Service{
 		db:          o.DB,
 		redis:       o.Redis,
+		kv:          kv.NewStore(o.Redis),
 		clock:       o.Clock,
 		random:      o.Random,
 		notifier:    o.Notifier,

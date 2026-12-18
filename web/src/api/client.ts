@@ -1,13 +1,6 @@
-export interface GeneratedClient {
-  setConfig(config: { baseUrl: string; credentials: RequestCredentials }): unknown
-  interceptors: {
-    response: {
-      use(fn: (response: Response, request: Request) => Response | Promise<Response>): unknown
-    }
-  }
-}
+import { client } from './gen/client.gen'
 
-export function setupApiClient(client: GeneratedClient, onUnauthorized: () => void) {
+export function setupApiClient(onUnauthorized: () => void) {
   client.setConfig({ baseUrl: '', credentials: 'same-origin' })
   client.interceptors.response.use((response, request) => {
     // getMe 的 401 由 auth store 自己处理；这里也跳转的话，守卫会在 /login 上反复触发

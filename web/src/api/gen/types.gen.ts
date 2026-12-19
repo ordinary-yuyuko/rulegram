@@ -55,6 +55,10 @@ export type AllowlistItem = {
     title: string | null;
 };
 
+export type ChannelDelegationBody = {
+    enabled: boolean;
+};
+
 export type ChannelPreset = {
     created_at: string;
     display_name: string;
@@ -101,6 +105,12 @@ export type CreateChannelInputBody = {
     key?: string;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+};
+
+export type CreateGroupChannelInputBody = {
+    key: string;
+    name: string;
+    template_id: number;
 };
 
 export type CreatePresetInputBody = {
@@ -181,6 +191,62 @@ export type GroupBody = {
     serving: boolean;
     title: string;
     type: 'group' | 'supergroup';
+};
+
+export type GroupChannel = {
+    created_at: string;
+    created_by: RootRef;
+    host: string;
+    id: number;
+    key_last4: string | null;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    template: GroupTemplateRef;
+    /**
+     * template_disabled; null when usable
+     */
+    unusable_reason: string | null;
+    updated_at: string;
+    usable: boolean;
+};
+
+export type GroupChannelsBody = {
+    delegation: boolean;
+    group_channel_count: number;
+    group_channel_limit: number;
+    group_channels: Array<GroupChannel> | null;
+    platform_channels: Array<GroupPlatformChannel> | null;
+    templates: Array<GroupTemplate> | null;
+};
+
+export type GroupPlatformChannel = {
+    id: number;
+    models: Array<GroupPreset> | null;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    /**
+     * channel_disabled, no_key or no_models; null when usable
+     */
+    unusable_reason: string | null;
+    usable: boolean;
+};
+
+export type GroupPreset = {
+    display_name: string;
+    id: number;
+    model_id: string;
+};
+
+export type GroupTemplate = {
+    host: string;
+    id: number;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+};
+
+export type GroupTemplateRef = {
+    id: number;
+    name: string;
 };
 
 export type ListChannelsOutputBody = {
@@ -323,6 +389,11 @@ export type UpdateChannelInputBody = {
     base_url?: string;
     confirm_clear_key?: boolean;
     enabled?: boolean;
+    key?: string;
+    name?: string;
+};
+
+export type UpdateGroupChannelInputBody = {
     key?: string;
     name?: string;
 };
@@ -523,6 +594,342 @@ export type GetGroupResponses = {
 };
 
 export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
+
+export type SetChannelDelegationData = {
+    body: ChannelDelegationBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/channel-delegation';
+};
+
+export type SetChannelDelegationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetChannelDelegationError = SetChannelDelegationErrors[keyof SetChannelDelegationErrors];
+
+export type SetChannelDelegationResponses = {
+    /**
+     * OK
+     */
+    200: ChannelDelegationBody;
+};
+
+export type SetChannelDelegationResponse = SetChannelDelegationResponses[keyof SetChannelDelegationResponses];
+
+export type ListGroupChannelsData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/channels';
+};
+
+export type ListGroupChannelsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListGroupChannelsError = ListGroupChannelsErrors[keyof ListGroupChannelsErrors];
+
+export type ListGroupChannelsResponses = {
+    /**
+     * OK
+     */
+    200: GroupChannelsBody;
+};
+
+export type ListGroupChannelsResponse = ListGroupChannelsResponses[keyof ListGroupChannelsResponses];
+
+export type CreateGroupChannelData = {
+    body: CreateGroupChannelInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/channels';
+};
+
+export type CreateGroupChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateGroupChannelError = CreateGroupChannelErrors[keyof CreateGroupChannelErrors];
+
+export type CreateGroupChannelResponses = {
+    /**
+     * Created
+     */
+    201: GroupChannel;
+};
+
+export type CreateGroupChannelResponse = CreateGroupChannelResponses[keyof CreateGroupChannelResponses];
+
+export type DeleteGroupChannelData = {
+    body?: never;
+    path: {
+        group_id: number;
+        group_channel_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/channels/{group_channel_id}';
+};
+
+export type DeleteGroupChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteGroupChannelError = DeleteGroupChannelErrors[keyof DeleteGroupChannelErrors];
+
+export type DeleteGroupChannelResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteGroupChannelResponse = DeleteGroupChannelResponses[keyof DeleteGroupChannelResponses];
+
+export type UpdateGroupChannelData = {
+    body: UpdateGroupChannelInputBody;
+    path: {
+        group_id: number;
+        group_channel_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/channels/{group_channel_id}';
+};
+
+export type UpdateGroupChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateGroupChannelError = UpdateGroupChannelErrors[keyof UpdateGroupChannelErrors];
+
+export type UpdateGroupChannelResponses = {
+    /**
+     * OK
+     */
+    200: GroupChannel;
+};
+
+export type UpdateGroupChannelResponse = UpdateGroupChannelResponses[keyof UpdateGroupChannelResponses];
+
+export type TestGroupChannelData = {
+    body?: never;
+    path: {
+        group_id: number;
+        group_channel_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/channels/{group_channel_id}/test';
+};
+
+export type TestGroupChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type TestGroupChannelError = TestGroupChannelErrors[keyof TestGroupChannelErrors];
+
+export type TestGroupChannelResponses = {
+    /**
+     * OK
+     */
+    200: ChannelTestResult;
+};
+
+export type TestGroupChannelResponse = TestGroupChannelResponses[keyof TestGroupChannelResponses];
 
 export type RefreshGroupInfoData = {
     body?: never;

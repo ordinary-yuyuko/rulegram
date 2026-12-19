@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateChannelData, CreateChannelErrors, CreateChannelModelData, CreateChannelModelErrors, CreateChannelModelResponses, CreateChannelResponses, CreateChannelTemplateData, CreateChannelTemplateErrors, CreateChannelTemplateResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteChannelKeyData, DeleteChannelKeyErrors, DeleteChannelKeyResponses, DeleteChannelModelData, DeleteChannelModelErrors, DeleteChannelModelResponses, DeleteChannelTemplateData, DeleteChannelTemplateErrors, DeleteChannelTemplateResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetChannelData, GetChannelErrors, GetChannelResponses, GetChannelSettingsData, GetChannelSettingsErrors, GetChannelSettingsResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListChannelTemplatesData, ListChannelTemplatesErrors, ListChannelTemplatesResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetChannelSettingsData, SetChannelSettingsErrors, SetChannelSettingsResponses, TestChannelData, TestChannelErrors, TestChannelResponses, TestChannelTemplateData, TestChannelTemplateErrors, TestChannelTemplateResponses, UpdateChannelData, UpdateChannelErrors, UpdateChannelModelData, UpdateChannelModelErrors, UpdateChannelModelResponses, UpdateChannelResponses, UpdateChannelTemplateData, UpdateChannelTemplateErrors, UpdateChannelTemplateResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateChannelData, CreateChannelErrors, CreateChannelModelData, CreateChannelModelErrors, CreateChannelModelResponses, CreateChannelResponses, CreateChannelTemplateData, CreateChannelTemplateErrors, CreateChannelTemplateResponses, CreateGroupChannelData, CreateGroupChannelErrors, CreateGroupChannelResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteChannelKeyData, DeleteChannelKeyErrors, DeleteChannelKeyResponses, DeleteChannelModelData, DeleteChannelModelErrors, DeleteChannelModelResponses, DeleteChannelTemplateData, DeleteChannelTemplateErrors, DeleteChannelTemplateResponses, DeleteGroupChannelData, DeleteGroupChannelErrors, DeleteGroupChannelResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetChannelData, GetChannelErrors, GetChannelResponses, GetChannelSettingsData, GetChannelSettingsErrors, GetChannelSettingsResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListChannelTemplatesData, ListChannelTemplatesErrors, ListChannelTemplatesResponses, ListGroupChannelsData, ListGroupChannelsErrors, ListGroupChannelsResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetChannelDelegationData, SetChannelDelegationErrors, SetChannelDelegationResponses, SetChannelSettingsData, SetChannelSettingsErrors, SetChannelSettingsResponses, TestChannelData, TestChannelErrors, TestChannelResponses, TestChannelTemplateData, TestChannelTemplateErrors, TestChannelTemplateResponses, TestGroupChannelData, TestGroupChannelErrors, TestGroupChannelResponses, UpdateChannelData, UpdateChannelErrors, UpdateChannelModelData, UpdateChannelModelErrors, UpdateChannelModelResponses, UpdateChannelResponses, UpdateChannelTemplateData, UpdateChannelTemplateErrors, UpdateChannelTemplateResponses, UpdateGroupChannelData, UpdateGroupChannelErrors, UpdateGroupChannelResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -64,6 +64,96 @@ export const getGroup = <ThrowOnError extends boolean = false>(options: Options<
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}',
+    ...options
+});
+
+/**
+ * Allow or disallow group admins to manage group channels
+ */
+export const setChannelDelegation = <ThrowOnError extends boolean = false>(options: Options<SetChannelDelegationData, ThrowOnError>): RequestResult<SetChannelDelegationResponses, SetChannelDelegationErrors, ThrowOnError> => (options.client ?? client).put<SetChannelDelegationResponses, SetChannelDelegationErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/channel-delegation',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List the channels a group can use
+ */
+export const listGroupChannels = <ThrowOnError extends boolean = false>(options: Options<ListGroupChannelsData, ThrowOnError>): RequestResult<ListGroupChannelsResponses, ListGroupChannelsErrors, ThrowOnError> => (options.client ?? client).get<ListGroupChannelsResponses, ListGroupChannelsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/channels',
+    ...options
+});
+
+/**
+ * Create a group channel
+ */
+export const createGroupChannel = <ThrowOnError extends boolean = false>(options: Options<CreateGroupChannelData, ThrowOnError>): RequestResult<CreateGroupChannelResponses, CreateGroupChannelErrors, ThrowOnError> => (options.client ?? client).post<CreateGroupChannelResponses, CreateGroupChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/channels',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a group channel and its key
+ */
+export const deleteGroupChannel = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupChannelData, ThrowOnError>): RequestResult<DeleteGroupChannelResponses, DeleteGroupChannelErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupChannelResponses, DeleteGroupChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/channels/{group_channel_id}',
+    ...options
+});
+
+/**
+ * Update a group channel
+ */
+export const updateGroupChannel = <ThrowOnError extends boolean = false>(options: Options<UpdateGroupChannelData, ThrowOnError>): RequestResult<UpdateGroupChannelResponses, UpdateGroupChannelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateGroupChannelResponses, UpdateGroupChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/channels/{group_channel_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Test a group channel's connection
+ */
+export const testGroupChannel = <ThrowOnError extends boolean = false>(options: Options<TestGroupChannelData, ThrowOnError>): RequestResult<TestGroupChannelResponses, TestGroupChannelErrors, ThrowOnError> => (options.client ?? client).post<TestGroupChannelResponses, TestGroupChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/channels/{group_channel_id}/test',
     ...options
 });
 

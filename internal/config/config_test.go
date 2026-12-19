@@ -65,6 +65,7 @@ func TestDefaults(t *testing.T) {
 		{"groups.default_locale", cfg.Groups.DefaultLocale, "en"},
 		{"llm.timeout", cfg.LLM.Timeout, 30 * time.Second},
 		{"secrets.key", cfg.Secrets.Key, ""},
+		{"worker.concurrency", cfg.Worker.Concurrency, 10},
 	}
 	for _, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -217,6 +218,12 @@ func TestValidate(t *testing.T) {
 		{"llm.timeout too long", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "11m"}, 1,
 			[]string{"llm.timeout (RULEGRAM_LLM_TIMEOUT) must be between 1s and 10m"}},
 		{"llm.timeout ok", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "30s"}, 0, nil},
+		{"worker.concurrency zero", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "0"}, 1,
+			[]string{"config error: worker.concurrency (RULEGRAM_WORKER_CONCURRENCY) must be between 1 and 100, got 0"}},
+		{"worker.concurrency 1", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "1"}, 0, nil},
+		{"worker.concurrency 100", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "100"}, 0, nil},
+		{"worker.concurrency 101", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "101"}, 1,
+			[]string{"worker.concurrency (RULEGRAM_WORKER_CONCURRENCY) must be between 1 and 100, got 101"}},
 		{"bad role and url", validTOML, map[string]string{"RULEGRAM_APP_ROLES": "http,admin", "RULEGRAM_APP_PUBLIC_URL": "not a url"}, 2,
 			[]string{"app.roles", "admin", "app.public_url"}},
 	}
@@ -295,5 +302,27 @@ func TestValidateDatabase(t *testing.T) {
 	c.Database.Driver = "mysql"
 	if err := ValidateDatabase(c); err == nil || !strings.Contains(err.Error(), "database.driver (RULEGRAM_DATABASE_DRIVER)") {
 		t.Errorf("bad driver: %v", err)
+	}
+}
+
+func TestWorkerConcurrency(t *testing.T) {
+	clearEnv(t)
+	c, err := Load(writeTOML(t, validTOML+"[worker]\nconcurrency = 7\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Worker.Concurrency != 7 {
+		t.Fatalf("toml concurrency = %d, want 7", c.Worker.Concurrency)
+	}
+	t.Setenv("RULEGRAM_WORKER_CONCURRENCY", "42")
+	c, err = Load(writeTOML(t, validTOML+"[worker]\nconcurrency = 7\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Worker.Concurrency != 42 {
+		t.Fatalf("env concurrency = %d, want 42", c.Worker.Concurrency)
+	}
+	if errs := c.Validate(); len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
 	}
 }

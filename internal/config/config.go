@@ -22,12 +22,17 @@ type Config struct {
 	Groups   Groups   `toml:"groups"`
 	Secrets  Secrets  `toml:"secrets"`
 	LLM      LLM      `toml:"llm"`
+	Worker   Worker   `toml:"worker"`
 
 	envErrs []error
 }
 
 type Secrets struct {
 	Key string `toml:"key"`
+}
+
+type Worker struct {
+	Concurrency int `toml:"concurrency"`
 }
 
 type LLM struct {
@@ -87,7 +92,8 @@ func Default() *Config {
 			AdminSweepConcurrency: 2,
 			DefaultLocale:         "en",
 		},
-		LLM: LLM{Timeout: 30 * time.Second},
+		LLM:    LLM{Timeout: 30 * time.Second},
+		Worker: Worker{Concurrency: 10},
 	}
 }
 

@@ -60,6 +60,9 @@ func (c *Config) Validate() []error {
 	if t := c.LLM.Timeout; t < time.Second || t > 10*time.Minute {
 		fail("llm", "timeout", "must be between 1s and 10m, got %s", t)
 	}
+	if n := c.Worker.Concurrency; n < 1 || n > 100 {
+		fail("worker", "concurrency", "must be between 1 and 100, got %d", n)
+	}
 	for _, p := range c.Net.TrustedProxies {
 		if _, err := ParsePrefix(p); err != nil {
 			fail("net", "trusted_proxies", "invalid CIDR or IP %q", p)

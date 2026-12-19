@@ -1,0 +1,127 @@
+package channels
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
+)
+
+const (
+	TestResultOK          = "ok"
+	TestResultNoModelList = "no_model_list"
+	TestResultReachable   = "reachable"
+	TestResultCooldown    = "cooldown"
+)
+
+type TestResult struct {
+	Result            string
+	DurationMs        *int64
+	UpstreamStatus    *int
+	Models            []string
+	TimedOut          bool
+	RetryAfterSeconds int
+	Detail            *string
+}
+
+func ceilSeconds(d time.Duration) int {
+	if d <= 0 {
+		return 0
+	}
+	return int((d + time.Second - 1) / time.Second)
+}
+
+func (s *Service) TestChannel(ctx context.Context, id int64) (TestResult, error) {
+	c, err := store.GetChannel(ctx, s.o.DB, id)
+	if err != nil {
+		return TestResult{}, err
+	}
+	t := upstream.Target{Protocol: c.Protocol, BaseURL: c.BaseURL}
+	return s.runTest(ctx, kv.ChannelTestKey('p', id), "channel", id, t, func() (string, error) {
+		if len(c.KeyCiphertext) == 0 {
+			return "", nil
+		}
+		key, err := s.o.Key.Open(secrets.ChannelOwner(id), c.KeyCiphertext)
+		return string(key), err
+	})
+}
+
+func (s *Service) TestTemplate(ctx context.Context, id int64) (TestResult, error) {
+	tpl, err := store.GetTemplate(ctx, s.o.DB, id)
+	if err != nil {
+		return TestResult{}, err
+	}
+	t := upstream.Target{Protocol: tpl.Protocol, BaseURL: tpl.BaseURL}
+	return s.runTest(ctx, kv.ChannelTestKey('t', id), "template", id, t, func() (string, error) { return "", nil })
+}
+
+func (s *Service) runTest(ctx context.Context, cooldownKey, kind string, id int64, t upstream.Target, key func() (string, error)) (TestResult, error) {
+	ok, wait, err := s.o.KV.TakeCooldown(ctx, cooldownKey, s.o.TestCooldown)
+	if err != nil {
+		return TestResult{}, err
+	}
+	if !ok {
+		return TestResult{Result: TestResultCooldown, RetryAfterSeconds: max(ceilSeconds(wait), 1)}, nil
+	}
+	t.Key, err = key()
+	if err != nil {
+		return TestResult{}, err
+	}
+	ml, err := s.o.Upstream.ListModels(ctx, t)
+	res := testResult(ml, err, t.Key != "")
+	if res.Result == "" {
+		return TestResult{}, err
+	}
+	status := 0
+	if res.UpstreamStatus != nil {
+		status = *res.UpstreamStatus
+	}
+	s.o.Log.InfoContext(ctx, "channel test", "kind", kind, "id", id, "result", res.Result, "duration_ms", *res.DurationMs, "status", status)
+	return res, nil
+}
+
+func testResult(ml upstream.ModelList, err error, withKey bool) TestResult {
+	ms := ml.Duration.Milliseconds()
+	res := TestResult{DurationMs: &ms}
+	if ml.Status != 0 {
+		st := ml.Status
+		res.UpstreamStatus = &st
+	}
+	if err == nil {
+		res.Result = TestResultOK
+		res.Models = ml.Models
+		return res
+	}
+	var ue *upstream.Error
+	if !errors.As(err, &ue) {
+		return TestResult{}
+	}
+	if ue.Status != 0 {
+		st := ue.Status
+		res.UpstreamStatus = &st
+	}
+	switch {
+	case ue.Kind == upstream.KindBadRequest && ue.Status == 404:
+		res.Result = TestResultNoModelList
+	case ue.Kind == upstream.KindInvalidKey && !withKey:
+		res.Result = TestResultReachable
+	default:
+		res.Result = ue.Kind
+	}
+	res.TimedOut = ue.TimedOut
+	res.RetryAfterSeconds = ceilSeconds(ue.RetryAfter)
+	if ue.Kind == upstream.KindUnparseable {
+		d := ue.Reason
+		if d == "" {
+			d = ue.Snippet
+		}
+		if d != "" {
+			res.Detail = &d
+		}
+	}
+	return res
+}

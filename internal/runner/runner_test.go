@@ -333,7 +333,7 @@ func TestOrderAndSkips(t *testing.T) {
 		t.Fatalf("labels = %v", labels)
 	}
 	tr := h.recs.traces[0]
-	if tr.ID != fmt.Sprintf("t1-%d", c) || tr.Outcome != records.OutcomeRecorded || len(tr.Steps) != 3 || tr.Version != 1 || tr.VersionID == 0 || !tr.Facts.SenderIsBot {
+	if tr.ID != fmt.Sprintf("t1-%d", c) || tr.Outcome != records.OutcomeRecorded || len(tr.Steps) != 3 || tr.Version != 1 || tr.VersionID == 0 || tr.Facts.SenderIsBot == nil || !*tr.Facts.SenderIsBot || tr.Facts.MemberIsBot != nil {
 		t.Fatalf("trace = %+v", tr)
 	}
 	if d := tr.Steps[1].Decision; d == nil || d.Answers["spam"].Yes == nil || !*d.Answers["spam"].Yes {

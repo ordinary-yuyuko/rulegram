@@ -462,9 +462,11 @@ export type ExecutionRecordItem = {
 };
 
 export type Facts = {
-    automatic_forward: boolean;
-    sender_is_admin: boolean;
-    sender_is_bot: boolean;
+    added_by_admin?: boolean;
+    automatic_forward?: boolean;
+    member_is_bot?: boolean;
+    sender_is_admin?: boolean;
+    sender_is_bot?: boolean;
 };
 
 export type Graph = {

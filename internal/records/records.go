@@ -73,9 +73,11 @@ type RecordHit struct {
 }
 
 type Facts struct {
-	SenderIsAdmin    bool `json:"sender_is_admin"`
-	SenderIsBot      bool `json:"sender_is_bot"`
-	AutomaticForward bool `json:"automatic_forward"`
+	SenderIsAdmin    *bool `json:"sender_is_admin,omitempty"`
+	SenderIsBot      *bool `json:"sender_is_bot,omitempty"`
+	AutomaticForward *bool `json:"automatic_forward,omitempty"`
+	MemberIsBot      *bool `json:"member_is_bot,omitempty"`
+	AddedByAdmin     *bool `json:"added_by_admin,omitempty"`
 }
 
 type ProfileUse struct {

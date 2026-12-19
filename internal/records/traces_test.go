@@ -2,6 +2,7 @@ package records_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"testing"
@@ -83,5 +84,21 @@ func TestTracesWriteFailure(t *testing.T) {
 	mr.Close()
 	if err := s.WriteTrace(context.Background(), failedTrace("a-1", 1), records.KeptForFailed); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestFactsKeysPerEvent(t *testing.T) {
+	yes, no := true, false
+	for _, c := range []struct {
+		f    records.Facts
+		want string
+	}{
+		{records.Facts{SenderIsAdmin: &no, SenderIsBot: &yes, AutomaticForward: &no}, `{"sender_is_admin":false,"sender_is_bot":true,"automatic_forward":false}`},
+		{records.Facts{MemberIsBot: &no, AddedByAdmin: &yes}, `{"member_is_bot":false,"added_by_admin":true}`},
+	} {
+		b, err := json.Marshal(c.f)
+		if err != nil || string(b) != c.want {
+			t.Fatalf("facts = %s, %v; want %s", b, err, c.want)
+		}
 	}
 }

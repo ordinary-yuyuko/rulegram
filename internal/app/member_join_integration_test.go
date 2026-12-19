@@ -75,6 +75,9 @@ func TestMemberJoin(t *testing.T) {
 		if d.Trace.Snapshot.Join == nil || d.Trace.Snapshot.Join.Member.ID != 201 {
 			t.Fatalf("snapshot: %+v", d.Trace.Snapshot)
 		}
+		if f := d.Trace.Facts; f.MemberIsBot == nil || *f.MemberIsBot || f.AddedByAdmin == nil || *f.AddedByAdmin || f.SenderIsAdmin != nil || f.SenderIsBot != nil || f.AutomaticForward != nil {
+			t.Fatalf("facts: %+v", f)
+		}
 		mat := joinMaterial(t, d)
 		m := mat["member"]
 		if len(mat) != 2 || m == nil || m["name"] == nil || m["is_bot"] != false || m["is_premium"] != true || m["bio"] != "buy followers" || mat["join"]["method"] != "self" {

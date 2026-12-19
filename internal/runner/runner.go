@@ -197,7 +197,10 @@ func (r *Runner) newTrace(taskID, trigger string, groupID int64, b *store.Bluepr
 		tr.EditDate = &d
 	}
 	if f := st.Facts.Message; f != nil {
-		tr.Facts = records.Facts{SenderIsAdmin: f.SenderIsAdmin, SenderIsBot: f.SenderIsBot, AutomaticForward: f.AutomaticForward}
+		tr.Facts = records.Facts{SenderIsAdmin: &f.SenderIsAdmin, SenderIsBot: &f.SenderIsBot, AutomaticForward: &f.AutomaticForward}
+	}
+	if f := st.Facts.Join; f != nil {
+		tr.Facts = records.Facts{MemberIsBot: &f.MemberIsBot, AddedByAdmin: &f.AddedByAdmin}
 	}
 	return tr
 }

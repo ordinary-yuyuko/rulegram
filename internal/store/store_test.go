@@ -200,3 +200,107 @@ func TestOpenSQLiteCreatesDir(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestChannelTables(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t).WithContext(ctx)
+	now := time.Now().UTC()
+
+	g1 := store.Group{ChatID: -1001, Title: "g1", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}
+	g2 := store.Group{ChatID: -1002, Title: "g2", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}
+	if err := db.Create(&g1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&g2).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	ch := store.Channel{Name: "p", Protocol: store.ProtocolOpenAI, BaseURL: "https://x", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	if err := db.Create(&ch).Error; err != nil {
+		t.Fatal(err)
+	}
+	dup := store.Channel{Name: "p", Protocol: store.ProtocolJev, BaseURL: "https://y", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	if err := store.Translate(db.Create(&dup).Error); !errors.Is(err, store.ErrDuplicate) {
+		t.Fatalf("duplicate channel: %v", err)
+	}
+	m := store.ChannelModel{ChannelID: ch.ID, DisplayName: "m", ModelID: "gpt", ExtraParams: "{}", CreatedBy: 1}
+	if err := db.Create(&m).Error; err != nil {
+		t.Fatal(err)
+	}
+	tpl := store.ChannelTemplate{Name: "t", Protocol: store.ProtocolAnthropic, BaseURL: "https://z", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	if err := db.Create(&tpl).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	gc := func(groupID, templateID int64, name string) error {
+		return store.Translate(db.Create(&store.GroupChannel{
+			GroupID: groupID, TemplateID: templateID, Name: name, KeyCiphertext: []byte{0}, CreatedBy: 1, UpdatedBy: 1,
+		}).Error)
+	}
+	if err := gc(g1.ID, tpl.ID, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if err := gc(g1.ID, tpl.ID, "a"); !errors.Is(err, store.ErrDuplicate) {
+		t.Fatalf("same group same name: %v", err)
+	}
+	if err := gc(g2.ID, tpl.ID, "a"); err != nil {
+		t.Fatalf("other group same name: %v", err)
+	}
+	if err := gc(g1.ID, tpl.ID+999, "b"); !errors.Is(err, store.ErrForeignKey) {
+		t.Fatalf("missing template: %v", err)
+	}
+
+	in := int64(3)
+	u := store.UsageRecord{At: now, GroupID: g1.ID, ChannelKind: store.ChannelKindGroup, ChannelID: 1, RequestedModel: "gpt",
+		KeyType: store.ChannelKindGroup, InputTokens: &in, DurationMS: 12, Outcome: store.OutcomeOK}
+	if err := db.Create(&u).Error; err != nil {
+		t.Fatal(err)
+	}
+	var got store.UsageRecord
+	if err := db.First(&got, u.ID).Error; err != nil || got.InputTokens == nil || *got.InputTokens != 3 || got.OutputTokens != nil {
+		t.Fatalf("usage read: %+v %v", got, err)
+	}
+	var gotM store.ChannelModel
+	if err := db.First(&gotM, m.ID).Error; err != nil || gotM.ExtraParams != "{}" {
+		t.Fatalf("model read: %+v %v", gotM, err)
+	}
+
+	if err := db.Delete(&store.Group{}, g1.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	db.Model(&store.GroupChannel{}).Where("group_id = ?", g1.ID).Count(&n)
+	if n != 0 {
+		t.Fatalf("group_channels after group delete = %d", n)
+	}
+	db.Model(&store.GroupChannel{}).Count(&n)
+	if n != 1 {
+		t.Fatalf("remaining group_channels = %d", n)
+	}
+}
+
+func TestAddChannelDelegationToNonEmptyGroups(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	if err := m.DropColumn(&store.Group{}, "channel_delegation"); err != nil {
+		t.Fatal(err)
+	}
+	if m.HasColumn(&store.Group{}, "channel_delegation") {
+		t.Fatal("column not dropped")
+	}
+	now := time.Now().UTC()
+	if err := db.Exec("INSERT INTO groups (chat_id, title, type, bot_status, joined_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		-42, "old", "supergroup", store.BotStatusPresent, now, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&store.Group{}); err != nil {
+		t.Fatal(err)
+	}
+	var g store.Group
+	if err := db.Where("chat_id = ?", -42).First(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	if g.ChannelDelegation {
+		t.Fatal("old row channel_delegation = true")
+	}
+}

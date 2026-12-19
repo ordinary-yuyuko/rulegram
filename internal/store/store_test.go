@@ -344,3 +344,146 @@ func TestAddLLMUpstreamDelegationToNonEmptyGroups(t *testing.T) {
 		t.Fatal("old row llm_upstream_delegation = true")
 	}
 }
+
+type blueprintFixture struct {
+	group  store.Group
+	folder store.BlueprintFolder
+	bp     store.Blueprint
+	v1, v2 store.BlueprintVersion
+}
+
+func newBlueprintFixture(t *testing.T, db *gorm.DB, chatID int64) blueprintFixture {
+	t.Helper()
+	now := time.Now().UTC()
+	f := blueprintFixture{group: store.Group{ChatID: chatID, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}}
+	if err := db.Create(&f.group).Error; err != nil {
+		t.Fatal(err)
+	}
+	yes := true
+	f.folder = store.BlueprintFolder{GroupID: f.group.ID, Name: "default", Enabled: true, IsDefault: &yes, CreatedBy: 1}
+	if err := db.Create(&f.folder).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.bp = store.Blueprint{GroupID: f.group.ID, FolderID: f.folder.ID, Name: "bp", Event: store.EventMessage, Enabled: true,
+		OnFailure: store.OnFailureContinue, CurrentVersion: 2, SourceConfig: "{}", CreatedBy: 1}
+	if err := db.Create(&f.bp).Error; err != nil {
+		t.Fatal(err)
+	}
+	f.v1 = store.BlueprintVersion{BlueprintID: f.bp.ID, GroupID: f.group.ID, Version: 1, Graph: "{}", SavedBy: 1, SavedAt: now, ReplacedAt: &now}
+	f.v2 = store.BlueprintVersion{BlueprintID: f.bp.ID, GroupID: f.group.ID, Version: 2, Graph: "{}", SavedBy: 1, SavedAt: now}
+	if err := db.Create(&f.v1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&f.v2).Error; err != nil {
+		t.Fatal(err)
+	}
+	rec := store.ExecutionRecord{GroupID: f.group.ID, BlueprintID: f.bp.ID, BlueprintName: f.bp.Name, VersionID: f.v2.ID,
+		Event: store.EventMessage, Trigger: store.TriggerAuto, TaskID: "task", Summary: "{}", Trace: "{}"}
+	if err := db.Create(&rec).Error; err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestBlueprintFolderDefaultUnique(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	f := newBlueprintFixture(t, db, -100)
+	for _, name := range []string{"a", "b"} {
+		if err := db.Create(&store.BlueprintFolder{GroupID: f.group.ID, Name: name, Enabled: true, CreatedBy: 1}).Error; err != nil {
+			t.Fatalf("non-default folder %s: %v", name, err)
+		}
+	}
+	yes := true
+	err := db.Transaction(func(tx *gorm.DB) error {
+		return tx.Create(&store.BlueprintFolder{GroupID: f.group.ID, Name: "c", Enabled: true, IsDefault: &yes, CreatedBy: 1}).Error
+	})
+	if !errors.Is(store.Translate(err), store.ErrDuplicate) {
+		t.Fatalf("second default folder: %v", err)
+	}
+}
+
+func TestBlueprintVersionForeignKey(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	f := newBlueprintFixture(t, db, -100)
+	err := db.Transaction(func(tx *gorm.DB) error {
+		return tx.Exec("DELETE FROM blueprint_versions WHERE id = ?", f.v2.ID).Error
+	})
+	if !errors.Is(store.Translate(err), store.ErrForeignKey) {
+		t.Fatalf("delete referenced version: %v", err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return tx.Exec("DELETE FROM blueprint_versions WHERE id = ?", f.v1.ID).Error
+	}); err != nil {
+		t.Fatalf("delete unreferenced version: %v", err)
+	}
+}
+
+func TestGroupDeleteCascadesBlueprints(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	f := newBlueprintFixture(t, db, -100)
+	other := newBlueprintFixture(t, db, -200)
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return tx.Delete(&store.Group{}, f.group.ID).Error
+	}); err != nil {
+		t.Fatalf("delete group: %v", err)
+	}
+	for _, m := range []any{&store.BlueprintFolder{}, &store.Blueprint{}, &store.BlueprintVersion{}, &store.ExecutionRecord{}} {
+		var n, rest int64
+		if err := db.Model(m).Where("group_id = ?", f.group.ID).Count(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(m).Where("group_id = ?", other.group.ID).Count(&rest).Error; err != nil {
+			t.Fatal(err)
+		}
+		if n != 0 || rest == 0 {
+			t.Errorf("%T: deleted group rows = %d, other group rows = %d", m, n, rest)
+		}
+	}
+}
+
+func TestAddGroupLimitColumnsToNonEmptyGroups(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	for _, col := range []string{"blueprint_limit", "llm_upstream_limit"} {
+		if err := m.DropColumn(&store.Group{}, col); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	if err := db.Exec("INSERT INTO groups (chat_id, title, type, bot_status, joined_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		-42, "old", "supergroup", store.BotStatusPresent, now, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&store.Group{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{"blueprint_limit", "llm_upstream_limit"} {
+		if !m.HasColumn(&store.Group{}, col) {
+			t.Fatalf("column %s missing", col)
+		}
+	}
+	var g store.Group
+	if err := db.Where("chat_id = ?", -42).First(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	if g.BlueprintLimit != nil || g.LLMUpstreamLimit != nil {
+		t.Fatalf("old row limits = %v, %v", g.BlueprintLimit, g.LLMUpstreamLimit)
+	}
+}
+
+func TestBlueprintGroupLimit(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	n, err := store.GetBlueprintGroupLimit(ctx, db)
+	if err != nil || n != store.DefaultBlueprintGroupLimit {
+		t.Fatalf("default = %d, %v", n, err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return store.SetBlueprintGroupLimit(ctx, tx, 25, 1, time.Now().UTC())
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err = store.GetBlueprintGroupLimit(ctx, db); err != nil || n != 25 {
+		t.Fatalf("after set = %d, %v", n, err)
+	}
+}

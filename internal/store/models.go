@@ -62,6 +62,8 @@ type Group struct {
 	UpdatedAt      time.Time  `gorm:"not null"`
 
 	LLMUpstreamDelegation bool `gorm:"not null;default:false"`
+	BlueprintLimit        *int `gorm:"column:blueprint_limit"`
+	LLMUpstreamLimit      *int `gorm:"column:llm_upstream_limit"`
 }
 
 type GroupAdmin struct {
@@ -188,4 +190,88 @@ type UsageRecord struct {
 	Outcome         string `gorm:"size:16;not null"`
 	UpstreamStatus  *int
 	TaskRef         *string `gorm:"size:64"`
+}
+
+const (
+	EventMessage    = "message"
+	EventMemberJoin = "member_join"
+
+	OnFailureContinue = "continue"
+	OnFailureStop     = "stop"
+
+	TriggerAuto = "auto"
+
+	SettingBlueprintGroupLimit = "blueprints.group_limit"
+	DefaultBlueprintGroupLimit = 10
+
+	SettingProfileTTLPrefix = "profiles.ttl."
+)
+
+type BlueprintFolder struct {
+	ID       int64  `gorm:"primaryKey;autoIncrement"`
+	GroupID  int64  `gorm:"not null;uniqueIndex:idx_blueprint_folders_name,priority:1;uniqueIndex:idx_blueprint_folders_default,priority:1;index:idx_blueprint_folders_position,priority:1"`
+	Group    Group  `gorm:"constraint:OnDelete:CASCADE"`
+	Name     string `gorm:"size:32;not null;uniqueIndex:idx_blueprint_folders_name,priority:2"`
+	Position int    `gorm:"not null;index:idx_blueprint_folders_position,priority:2"`
+	Enabled  bool   `gorm:"not null;default:true"`
+	// 不可空的布尔建唯一索引，一个群就只能有一个 false，也就是只能有一个非默认的蓝图组；
+	// 所以非默认存 NULL（唯一索引里多个 NULL 互不冲突），不要改成 bool
+	IsDefault *bool     `gorm:"uniqueIndex:idx_blueprint_folders_default,priority:2"`
+	CreatedBy int64     `gorm:"not null"`
+	CreatedAt time.Time `gorm:"not null"`
+	UpdatedAt time.Time `gorm:"not null"`
+}
+
+type Blueprint struct {
+	ID             int64           `gorm:"primaryKey;autoIncrement"`
+	GroupID        int64           `gorm:"not null;uniqueIndex:idx_blueprints_name,priority:1;index:idx_blueprints_event,priority:1"`
+	Group          Group           `gorm:"constraint:OnDelete:CASCADE"`
+	FolderID       int64           `gorm:"not null;index:idx_blueprints_folder,priority:1"`
+	Folder         BlueprintFolder `gorm:"foreignKey:FolderID"`
+	Position       int             `gorm:"not null;index:idx_blueprints_folder,priority:2"`
+	Name           string          `gorm:"size:32;not null;uniqueIndex:idx_blueprints_name,priority:2"`
+	Event          string          `gorm:"size:16;not null;index:idx_blueprints_event,priority:2"`
+	Enabled        bool            `gorm:"not null;index:idx_blueprints_event,priority:3"`
+	OnFailure      string          `gorm:"size:8;not null;default:continue"`
+	DebugUntil     *time.Time
+	CurrentVersion int       `gorm:"not null"`
+	SourceConfig   string    `gorm:"type:text;not null"`
+	CreatedBy      int64     `gorm:"not null"`
+	CreatedAt      time.Time `gorm:"not null"`
+	UpdatedAt      time.Time `gorm:"not null"`
+}
+
+type BlueprintVersion struct {
+	ID          int64      `gorm:"primaryKey;autoIncrement"`
+	BlueprintID int64      `gorm:"not null;uniqueIndex:idx_blueprint_versions_version,priority:1"`
+	GroupID     int64      `gorm:"not null;index:idx_blueprint_versions_gc,priority:1"`
+	Group       Group      `gorm:"constraint:OnDelete:CASCADE"`
+	Version     int        `gorm:"not null;uniqueIndex:idx_blueprint_versions_version,priority:2"`
+	Graph       string     `gorm:"type:text;not null"`
+	SavedBy     int64      `gorm:"not null"`
+	SavedAt     time.Time  `gorm:"not null"`
+	ReplacedAt  *time.Time `gorm:"index:idx_blueprint_versions_gc,priority:2"`
+}
+
+type ExecutionRecord struct {
+	ID            int64     `gorm:"primaryKey;autoIncrement;index:idx_execution_records_group,priority:2;index:idx_execution_records_label,priority:3;index:idx_execution_records_blueprint,priority:3;index:idx_execution_records_event,priority:3"`
+	CreatedAt     time.Time `gorm:"not null"`
+	GroupID       int64     `gorm:"not null;index:idx_execution_records_group,priority:1;index:idx_execution_records_label,priority:1;index:idx_execution_records_blueprint,priority:1;index:idx_execution_records_event,priority:1"`
+	Group         Group     `gorm:"constraint:OnDelete:CASCADE"`
+	BlueprintID   int64     `gorm:"not null;index:idx_execution_records_blueprint,priority:2"`
+	BlueprintName string    `gorm:"size:32;not null"`
+	// 不级联：版本 GC 和新写入的记录撞上时，要让删除失败，而不是删掉版本留下指向空处的记录。
+	// NO ACTION 在语句结束时才检查，删群时记录已一并级联删掉，不会被它挡住
+	VersionID   int64            `gorm:"not null;index"`
+	Version     BlueprintVersion `gorm:"foreignKey:VersionID"`
+	Event       string           `gorm:"size:16;not null;index:idx_execution_records_event,priority:2"`
+	Trigger     string           `gorm:"size:8;not null"`
+	TriggeredBy *int64
+	Edited      bool    `gorm:"not null"`
+	Label       *string `gorm:"size:32;index:idx_execution_records_label,priority:2"`
+	TgMessageID *int64
+	SubjectTgID *int64
+	TaskID      string `gorm:"size:64;not null"`
+	Summary     string `gorm:"type:text;not null"`
+	Trace       string `gorm:"type:text;not null"`
 }

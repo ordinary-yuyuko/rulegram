@@ -14,6 +14,14 @@ func GroupProbeKey(chatID int64) string   { return "rg:grp:probe:" + strconv.For
 func GroupManualKey(groupID int64) string { return "rg:grp:manual:" + strconv.FormatInt(groupID, 10) }
 func GroupNoticeKey(chatID int64) string  { return "rg:grp:notice:" + strconv.FormatInt(chatID, 10) }
 
+func ChannelTestKey(kind byte, id int64) string {
+	return "rg:ch:test:" + string(kind) + ":" + strconv.FormatInt(id, 10)
+}
+
+func ToolModeKey(kind byte, id, rev int64, modelID string) string {
+	return "rg:ch:toolmode:" + string(kind) + ":" + strconv.FormatInt(id, 10) + ":" + strconv.FormatInt(rev, 10) + ":" + modelID
+}
+
 // TakeCooldown claims key for d. When it is already held, wait is the time left on it.
 func (s *Store) TakeCooldown(ctx context.Context, key string, d time.Duration) (ok bool, wait time.Duration, err error) {
 	err = s.c.SetArgs(ctx, key, "1", redis.SetArgs{Mode: "NX", TTL: d}).Err()
@@ -46,4 +54,17 @@ func (s *Store) Remaining(ctx context.Context, key string) (time.Duration, error
 func (s *Store) Take(ctx context.Context, key string) (bool, error) {
 	n, err := s.c.Del(ctx, key).Result()
 	return n > 0, err
+}
+
+func (s *Store) Exists(ctx context.Context, key string) (bool, error) {
+	n, err := s.c.Exists(ctx, key).Result()
+	return n > 0, err
+}
+
+func (s *Store) SetTTL(ctx context.Context, key string, d time.Duration) error {
+	return s.c.Set(ctx, key, "1", d).Err()
+}
+
+func (s *Store) Del(ctx context.Context, key string) error {
+	return s.c.Del(ctx, key).Err()
 }

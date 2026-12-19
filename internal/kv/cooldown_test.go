@@ -72,3 +72,52 @@ func TestTake(t *testing.T) {
 		t.Fatal("second Take succeeded")
 	}
 }
+
+func TestChannelKeys(t *testing.T) {
+	if k := kv.ChannelTestKey('p', 3); k != "rg:ch:test:p:3" {
+		t.Fatalf("test key = %q", k)
+	}
+	if k := kv.ChannelTestKey('t', 4); k != "rg:ch:test:t:4" {
+		t.Fatalf("test key = %q", k)
+	}
+	if k := kv.ChannelTestKey('g', 5); k != "rg:ch:test:g:5" {
+		t.Fatalf("test key = %q", k)
+	}
+	if k := kv.ToolModeKey('p', 3, 7, "gpt-4o"); k != "rg:ch:toolmode:p:3:7:gpt-4o" {
+		t.Fatalf("toolmode key = %q", k)
+	}
+	if k := kv.ToolModeKey('g', 5, 0, "ns:model:v1"); k != "rg:ch:toolmode:g:5:0:ns:model:v1" {
+		t.Fatalf("toolmode key = %q", k)
+	}
+}
+
+func TestExistsSetTTLDel(t *testing.T) {
+	ctx := context.Background()
+	s, mr := newStore(t)
+	key := kv.ToolModeKey('p', 1, 2, "m")
+	if ok, err := s.Exists(ctx, key); err != nil || ok {
+		t.Fatalf("Exists unset = %v, %v", ok, err)
+	}
+	if err := s.SetTTL(ctx, key, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Exists(ctx, key); err != nil || !ok {
+		t.Fatalf("Exists set = %v, %v", ok, err)
+	}
+	mr.FastForward(time.Hour + time.Second)
+	if ok, err := s.Exists(ctx, key); err != nil || ok {
+		t.Fatalf("Exists expired = %v, %v", ok, err)
+	}
+	if err := s.SetTTL(ctx, key, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Del(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Exists(ctx, key); err != nil || ok {
+		t.Fatalf("Exists deleted = %v, %v", ok, err)
+	}
+	if err := s.Del(ctx, key); err != nil {
+		t.Fatalf("Del missing: %v", err)
+	}
+}

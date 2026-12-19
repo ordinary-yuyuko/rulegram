@@ -3,8 +3,14 @@ package authz
 import (
 	"context"
 	"errors"
+	"slices"
+	"strconv"
+	"sync"
 	"time"
 
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -13,6 +19,23 @@ var (
 	ErrForbidden = errors.New("forbidden")
 	ErrUnknown   = errors.New("admin list unavailable")
 )
+
+const (
+	ActionGroupView         = "group.view"
+	ActionGroupInfoRefresh  = "group.info.refresh"
+	ActionInstanceGroups    = "instance.groups.list"
+	ActionInstanceAccessMgr = "instance.access.manage"
+)
+
+// Table maps each 群操作 to the 群管理类型 allowed to do it; an empty entry means Root only.
+var Table = map[string][]string{
+	ActionGroupView:         {store.AdminTypeOwner, store.AdminTypeAdmin},
+	ActionGroupInfoRefresh:  {store.AdminTypeOwner},
+	ActionInstanceGroups:    nil,
+	ActionInstanceAccessMgr: nil,
+}
+
+var groupActions = []string{ActionGroupView, ActionGroupInfoRefresh}
 
 type Caller struct {
 	TelegramID int64
@@ -26,8 +49,6 @@ type Grant struct {
 	Stale     bool
 }
 
-// RootOnly allows Root everything and hides every other operation; it stands in until the
-// admin-list rules are wired.
 type RootOnly struct{}
 
 func (RootOnly) Authorize(_ context.Context, c Caller, _ string, _ string) (Grant, error) {
@@ -35,4 +56,235 @@ func (RootOnly) Authorize(_ context.Context, c Caller, _ string, _ string) (Gran
 		return Grant{}, nil
 	}
 	return Grant{}, ErrNotFound
+}
+
+type Options struct {
+	DB                 *gorm.DB
+	Groups             *groups.Service
+	RootIDs            []int64
+	LoginConcurrency   int
+	LoginRefreshBudget time.Duration
+}
+
+type Service struct {
+	o     Options
+	roots map[int64]struct{}
+}
+
+func New(o Options) *Service {
+	if o.LoginConcurrency < 1 {
+		o.LoginConcurrency = 1
+	}
+	if o.LoginRefreshBudget == 0 {
+		o.LoginRefreshBudget = 10 * time.Second
+	}
+	roots := map[int64]struct{}{}
+	for _, id := range o.RootIDs {
+		roots[id] = struct{}{}
+	}
+	return &Service{o: o, roots: roots}
+}
+
+func (s *Service) IsRoot(id int64) bool {
+	_, ok := s.roots[id]
+	return ok
+}
+
+func (s *Service) Authorize(ctx context.Context, c Caller, action, groupIDParam string) (Grant, error) {
+	allowed, known := Table[action]
+	if !known {
+		return Grant{}, ErrNotFound
+	}
+	if groupIDParam == "" {
+		if c.IsRoot {
+			return Grant{}, nil
+		}
+		return Grant{}, ErrNotFound
+	}
+	id, err := strconv.ParseInt(groupIDParam, 10, 64)
+	if err != nil {
+		return Grant{}, ErrNotFound
+	}
+	g, err := s.o.Groups.Group(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return Grant{}, ErrNotFound
+	}
+	if err != nil {
+		return Grant{}, err
+	}
+	if c.IsRoot {
+		admin, err := store.GetGroupAdmin(ctx, s.o.DB, g.ID, c.TelegramID)
+		t := ""
+		if err == nil && g.BotStatus == store.BotStatusPresent {
+			t = admin.AdminType
+		}
+		return Grant{Group: g, AdminType: t, SyncedAt: g.AdminsSyncedAt}, nil
+	}
+	if g.BotStatus != store.BotStatusPresent || len(allowed) == 0 {
+		return Grant{}, ErrNotFound
+	}
+	fr, err := s.o.Groups.EnsureFresh(ctx, g)
+	if err != nil {
+		if errors.Is(err, groups.ErrAdminsUnavailable) {
+			return Grant{}, ErrUnknown
+		}
+		return Grant{}, err
+	}
+	if fr.Gone {
+		return Grant{}, ErrNotFound
+	}
+	g = fr.Group
+	admin, err := store.GetGroupAdmin(ctx, s.o.DB, g.ID, c.TelegramID)
+	if errors.Is(err, store.ErrNotFound) {
+		return Grant{}, ErrNotFound
+	}
+	if err != nil {
+		return Grant{}, err
+	}
+	if !slices.Contains(allowed, admin.AdminType) {
+		return Grant{}, ErrForbidden
+	}
+	return Grant{Group: g, AdminType: admin.AdminType, SyncedAt: g.AdminsSyncedAt, Stale: fr.Stale}, nil
+}
+
+// AllowedActions is the group-scoped actions a caller may perform, for the frontend's buttons.
+func AllowedActions(c Caller, adminType string) []string {
+	out := []string{}
+	for _, a := range groupActions {
+		if c.IsRoot || slices.Contains(Table[a], adminType) {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+type Eligibility int
+
+const (
+	No Eligibility = iota
+	Yes
+	Unknown
+)
+
+// Eligible is 登录权限. atLogin adds a bounded refresh of every stale allowlisted group, so a new
+// admin whose promotion was never seen can still log in.
+func (s *Service) Eligible(ctx context.Context, telegramID int64, atLogin bool) (Eligibility, error) {
+	mode, err := s.o.Groups.Mode(ctx)
+	if err != nil {
+		return Unknown, err
+	}
+	if mode != store.AccessModeAllowlist || s.IsRoot(telegramID) {
+		return Yes, nil
+	}
+	cands, err := s.candidates(ctx, telegramID)
+	if err != nil {
+		return Unknown, err
+	}
+	for i := range cands {
+		if !s.o.Groups.Stale(&cands[i]) {
+			return Yes, nil
+		}
+	}
+	unknown := false
+	for i := range cands {
+		fr, err := s.o.Groups.EnsureFresh(ctx, &cands[i])
+		if err != nil {
+			if errors.Is(err, groups.ErrAdminsUnavailable) {
+				unknown = true
+				continue
+			}
+			return Unknown, err
+		}
+		if fr.Gone {
+			continue
+		}
+		if fr.Stale {
+			return Yes, nil
+		}
+		if _, err := store.GetGroupAdmin(ctx, s.o.DB, fr.Group.ID, telegramID); err == nil {
+			return Yes, nil
+		} else if !errors.Is(err, store.ErrNotFound) {
+			return Unknown, err
+		}
+	}
+	if atLogin {
+		u, err := s.refreshAll(ctx, telegramID)
+		if err != nil {
+			return Unknown, err
+		}
+		if u == Yes {
+			return Yes, nil
+		}
+		if u == Unknown {
+			unknown = true
+		}
+	}
+	if unknown {
+		return Unknown, nil
+	}
+	return No, nil
+}
+
+func (s *Service) candidates(ctx context.Context, telegramID int64) ([]store.Group, error) {
+	var out []store.Group
+	err := s.o.DB.WithContext(ctx).Model(&store.Group{}).
+		Joins("JOIN group_admins ON group_admins.group_id = groups.id").
+		Where("group_admins.telegram_id = ? AND groups.bot_status = ? AND groups.chat_id IN (SELECT chat_id FROM group_allowlist)", telegramID, store.BotStatusPresent).
+		Find(&out).Error
+	return out, err
+}
+
+func (s *Service) refreshAll(ctx context.Context, telegramID int64) (Eligibility, error) {
+	var stale []store.Group
+	err := s.o.DB.WithContext(ctx).
+		Where("bot_status = ? AND chat_id IN (SELECT chat_id FROM group_allowlist)", store.BotStatusPresent).
+		Find(&stale).Error
+	if err != nil {
+		return Unknown, err
+	}
+	stale = slices.DeleteFunc(stale, func(g store.Group) bool { return !s.o.Groups.Stale(&g) })
+	if len(stale) == 0 {
+		return No, nil
+	}
+	rctx, cancel := context.WithTimeout(ctx, s.o.LoginRefreshBudget)
+	defer cancel()
+	sem := make(chan struct{}, s.o.LoginConcurrency)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	failed := false
+	for i := range stale {
+		select {
+		case sem <- struct{}{}:
+		case <-rctx.Done():
+		}
+		if rctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func(g *store.Group) {
+			defer wg.Done()
+			defer func() { <-sem }()
+			// Running out of the login budget is not a failure: the decision falls back to the lists we have.
+			if _, err := s.o.Groups.EnsureFresh(rctx, g); errors.Is(err, groups.ErrAdminsUnavailable) && rctx.Err() == nil {
+				mu.Lock()
+				failed = true
+				mu.Unlock()
+			}
+		}(&stale[i])
+	}
+	wg.Wait()
+	cands, err := s.candidates(ctx, telegramID)
+	if err != nil {
+		return Unknown, err
+	}
+	// Candidates left stale here are the ones step ② could not refresh; their old list is not usable.
+	for i := range cands {
+		if !s.o.Groups.Stale(&cands[i]) {
+			return Yes, nil
+		}
+	}
+	if len(cands) > 0 || failed {
+		return Unknown, nil
+	}
+	return No, nil
 }

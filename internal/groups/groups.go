@@ -47,7 +47,8 @@ type Options struct {
 }
 
 type Service struct {
-	o Options
+	o       Options
+	flights flights
 }
 
 func New(o Options) *Service {
@@ -72,7 +73,10 @@ func New(o Options) *Service {
 	if o.ManualCooldown == 0 {
 		o.ManualCooldown = DefaultManualCooldown
 	}
-	return &Service{o: o}
+	return &Service{o: o, flights: flights{m: map[int64]*inflight{}}}
 }
 
-func (s *Service) now() time.Time { return s.o.Clock().UTC() }
+// PostgreSQL keeps microseconds; truncating keeps times read back equal to the ones written.
+func (s *Service) now() time.Time { return s.o.Clock().UTC().Truncate(time.Microsecond) }
+
+func (s *Service) AdminRefresh() time.Duration { return s.o.AdminRefresh }

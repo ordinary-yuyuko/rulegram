@@ -22,7 +22,7 @@ var zh = map[MessageKind]string{
 	KindLogoutCommand:      "退出全部网页会话",
 	KindLeaveNotice:        "此群不在 Bot加群白名单里，bot 将退出。需要使用请联系本实例的 Root。",
 	KindNotEligible:        "没有权限：当前实例只允许 Bot加群白名单里的群的群主或群管理员登录。",
-	KindEligibilityUnknown: "暂时无法确认你的登录资格，请稍后再点一次。",
+	KindEligibilityUnknown: "暂时无法确认你的登录权限，请稍后再点一次。",
 }
 
 var en = map[MessageKind]string{
@@ -45,7 +45,7 @@ var en = map[MessageKind]string{
 	KindLogoutCommand:      "Log out of all web sessions",
 	KindLeaveNotice:        "This group is not on the bot's group allowlist, so the bot is leaving. Contact the instance Root to request access.",
 	KindNotEligible:        "Not allowed: this instance only lets owners and admins of allowlisted groups log in.",
-	KindEligibilityUnknown: "Your login eligibility can't be confirmed right now. Please tap again shortly.",
+	KindEligibilityUnknown: "Your login permission can't be confirmed right now. Please tap again shortly.",
 }
 
 func Text(lang string, kind MessageKind, args map[string]string) string {

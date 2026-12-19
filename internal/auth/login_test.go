@@ -72,12 +72,17 @@ type loginEnv struct {
 
 func newLoginEnv(t *testing.T) *loginEnv {
 	t.Helper()
+	return newLoginEnvWith(t, nil)
+}
+
+func newLoginEnvWith(t *testing.T, el auth.Eligibility) *loginEnv {
+	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	t.Cleanup(func() { _ = rdb.Close() })
 	e := &loginEnv{db: testutil.OpenTestDB(t), mr: mr, notifier: &fakeNotifier{}, random: &seqRandom{}}
 	e.svc = auth.NewService(auth.Options{
-		DB: e.db, Redis: rdb, Random: e.random, Notifier: e.notifier, BotUsername: "rulegram_bot",
+		DB: e.db, Redis: rdb, Random: e.random, Notifier: e.notifier, BotUsername: "rulegram_bot", Eligibility: el,
 		Clock: &fakeClock{now: time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)},
 	})
 	return e
@@ -299,5 +304,79 @@ func TestChooseCases(t *testing.T) {
 	r, _ := e.svc.Choose(ctx, open.RequestID, alice, choice(view.Digits))
 	if !r.ShowToast || r.Toast != botmsg.KindExpiredToast || !r.EditMessage || r.Message != botmsg.KindExpired {
 		t.Fatalf("missing: %+v", r)
+	}
+}
+
+type fakeEligibility struct {
+	mu     sync.Mutex
+	result auth.EligibilityResult
+	err    error
+	calls  []bool
+}
+
+func (f *fakeEligibility) Eligible(_ context.Context, _ int64, atLogin bool) (auth.EligibilityResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, atLogin)
+	return f.result, f.err
+}
+
+func TestChooseEligibility(t *testing.T) {
+	ctx := context.Background()
+	el := &fakeEligibility{result: auth.EligibleUnknown}
+	e := newLoginEnvWith(t, el)
+	view, cookie, token := e.create(t, "")
+	open, _ := e.svc.OpenLink(ctx, token, alice, 1000)
+
+	if _, proceed, err := e.svc.PreCheck(ctx, open.RequestID, alice, choice(wrongDigit(view, open))); proceed || err != nil {
+		t.Fatalf("wrong digit should not proceed: %v %v", proceed, err)
+	}
+	view, cookie, token = e.create(t, "")
+	open, _ = e.svc.OpenLink(ctx, token, alice, 1000)
+	if len(el.calls) != 0 {
+		t.Fatalf("eligibility asked before a correct pick: %v", el.calls)
+	}
+
+	_, proceed, err := e.svc.PreCheck(ctx, open.RequestID, alice, choice(view.Digits))
+	if err != nil || !proceed {
+		t.Fatalf("precheck: %v %v", proceed, err)
+	}
+	r, err := e.svc.Decide(ctx, open.RequestID, alice, choice(view.Digits))
+	if err != nil || r.Send != botmsg.KindEligibilityUnknown || r.EditMessage || r.Confirmed || r.ShowToast {
+		t.Fatalf("unknown: %+v %v", r, err)
+	}
+	if st, _, _ := e.svc.Poll(ctx, cookie); st != auth.StatusPending {
+		t.Fatalf("unknown poll: %v", st)
+	}
+
+	el.result = auth.EligibleNo
+	r, err = e.svc.Choose(ctx, open.RequestID, alice, choice(view.Digits))
+	if err != nil || r.Message != botmsg.KindNotEligible || !r.EditMessage || r.Confirmed {
+		t.Fatalf("no: %+v %v", r, err)
+	}
+	for range 2 {
+		if st, tok, _ := e.svc.Poll(ctx, cookie); st != auth.StatusNotEligible || tok != "" {
+			t.Fatalf("not eligible poll: %v %q", st, tok)
+		}
+	}
+	if len(el.calls) != 2 || !el.calls[0] || !el.calls[1] {
+		t.Fatalf("calls %v", el.calls)
+	}
+
+	el.result = auth.EligibleYes
+	view, cookie, token = e.create(t, "")
+	open, _ = e.svc.OpenLink(ctx, token, alice, 1000)
+	if r, _ := e.svc.Choose(ctx, open.RequestID, alice, choice(view.Digits)); !r.Confirmed {
+		t.Fatalf("yes: %+v", r)
+	}
+	if st, tok, _ := e.svc.Poll(ctx, cookie); st != auth.StatusConfirmed || tok == "" {
+		t.Fatalf("yes poll: %v", st)
+	}
+
+	el.err = errors.New("boom")
+	view, _, token = e.create(t, "")
+	open, _ = e.svc.OpenLink(ctx, token, alice, 1000)
+	if _, err := e.svc.Decide(ctx, open.RequestID, alice, choice(view.Digits)); !errors.Is(err, auth.ErrUnavailable) {
+		t.Fatalf("err: %v", err)
 	}
 }

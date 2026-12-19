@@ -53,7 +53,7 @@ func open(t *testing.T, s *kv.Store, tg, chat int64) kv.OpenOutcome {
 
 func choose(t *testing.T, s *kv.Store, tg int64, choice string) (kv.ChooseStatus, string) {
 	t.Helper()
-	st, cur, err := s.ChooseLogin(context.Background(), reqID, kv.Confirmer{TelegramID: tg, Username: "a", DisplayName: "A", Lang: "zh"}, choice)
+	st, cur, err := s.ChooseLogin(context.Background(), reqID, kv.Confirmer{TelegramID: tg, Username: "a", DisplayName: "A", Lang: "zh"}, choice, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestLoginConcurrentChoose(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			st, _, err := s.ChooseLogin(context.Background(), reqID, kv.Confirmer{TelegramID: userA}, digits)
+			st, _, err := s.ChooseLogin(context.Background(), reqID, kv.Confirmer{TelegramID: userA}, digits, true)
 			if err != nil {
 				t.Error(err)
 			}
@@ -260,5 +260,83 @@ func TestLoginConcurrentChoose(t *testing.T) {
 	}
 	if n != 1 {
 		t.Fatalf("confirmed %d times", n)
+	}
+}
+
+func check(t *testing.T, s *kv.Store, tg int64, choice string) (kv.ChooseStatus, string) {
+	t.Helper()
+	st, cur, err := s.CheckLogin(context.Background(), reqID, tg, choice)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st, cur
+}
+
+func TestLoginCheckReadOnly(t *testing.T) {
+	s, mr := newStore(t)
+	create(t, s)
+	if st, _ := check(t, s, userA, digits); st != kv.ChooseNotOwner {
+		t.Fatalf("unlocked: %v", st)
+	}
+	open(t, s, userA, chatA)
+	cases := []struct {
+		tg     int64
+		choice string
+		want   kv.ChooseStatus
+	}{
+		{userB, digits, kv.ChooseNotOwner},
+		{userA, "12", kv.ChooseCancelled},
+		{userA, "x", kv.ChooseCancelled},
+		{userA, digits, kv.ChooseOK},
+	}
+	for _, c := range cases {
+		if st, _ := check(t, s, c.tg, c.choice); st != c.want {
+			t.Fatalf("check(%d,%q) = %v, want %v", c.tg, c.choice, st, c.want)
+		}
+		if got := mr.HGet(kv.LoginKey(reqID), "status"); got != "pending" {
+			t.Fatalf("check changed status to %q", got)
+		}
+	}
+	mr.HSet(kv.LoginKey(reqID), "status", "cancelled")
+	if st, cur := check(t, s, userA, digits); st != kv.ChooseInvalid || cur != "cancelled" {
+		t.Fatalf("not pending: %v %q", st, cur)
+	}
+}
+
+func TestLoginNotEligible(t *testing.T) {
+	ctx := context.Background()
+	s, mr := newStore(t)
+	create(t, s)
+	open(t, s, userA, chatA)
+	st, _, err := s.ChooseLogin(ctx, reqID, kv.Confirmer{TelegramID: userA}, digits, false)
+	if err != nil || st != kv.ChooseNotEligible {
+		t.Fatalf("choose: %v %v", st, err)
+	}
+	if got := mr.HGet(kv.LoginKey(reqID), "confirmed_tg_id"); got != "" {
+		t.Fatalf("not_eligible recorded confirmer %q", got)
+	}
+	for range 2 {
+		if st, _ := poll(t, s, bhash); st != kv.PollNotEligible {
+			t.Fatalf("poll: %v", st)
+		}
+	}
+}
+
+func TestLoginInvalidatedBetweenCheckAndChoose(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	create(t, s)
+	open(t, s, userA, chatA)
+	if st, _ := check(t, s, userA, digits); st != kv.ChooseOK {
+		t.Fatalf("check: %v", st)
+	}
+	if _, ok, err := s.CancelLogin(ctx, reqID, bhash); err != nil || !ok {
+		t.Fatalf("cancel: %v %v", ok, err)
+	}
+	for _, eligible := range []bool{true, false} {
+		st, cur, err := s.ChooseLogin(ctx, reqID, kv.Confirmer{TelegramID: userA}, digits, eligible)
+		if err != nil || st != kv.ChooseInvalid || cur != "cancelled" {
+			t.Fatalf("choose(eligible=%v): %v %q %v", eligible, st, cur, err)
+		}
 	}
 }

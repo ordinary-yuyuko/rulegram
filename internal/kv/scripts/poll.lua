@@ -16,7 +16,7 @@ end
 if diff ~= 0 then
   return {'expired'}
 end
-if f[1] == 'pending' or f[1] == 'cancelled' then
+if f[1] == 'pending' or f[1] == 'cancelled' or f[1] == 'not_eligible' then
   return {f[1]}
 end
 if f[1] ~= 'confirmed' then

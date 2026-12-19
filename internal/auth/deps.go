@@ -27,6 +27,18 @@ type Notifier interface {
 	EditLoginMessage(ctx context.Context, chatID, messageID int64, lang string, kind botmsg.MessageKind) error
 }
 
+type EligibilityResult int
+
+const (
+	EligibleNo EligibilityResult = iota
+	EligibleYes
+	EligibleUnknown
+)
+
+type Eligibility interface {
+	Eligible(ctx context.Context, telegramID int64, atLogin bool) (EligibilityResult, error)
+}
+
 type SystemClock struct{}
 
 func (SystemClock) Now() time.Time { return time.Now().UTC() }
@@ -56,6 +68,7 @@ type Service struct {
 	clock       Clock
 	random      Random
 	notifier    Notifier
+	eligibility Eligibility
 	rootIDs     map[int64]struct{}
 	publicURL   string
 	botUsername string
@@ -67,6 +80,7 @@ type Options struct {
 	Clock       Clock
 	Random      Random
 	Notifier    Notifier
+	Eligibility Eligibility
 	RootIDs     []int64
 	PublicURL   string
 	BotUsername string
@@ -90,6 +104,7 @@ func NewService(o Options) *Service {
 		clock:       o.Clock,
 		random:      o.Random,
 		notifier:    o.Notifier,
+		eligibility: o.Eligibility,
 		rootIDs:     roots,
 		publicURL:   o.PublicURL,
 		botUsername: o.BotUsername,

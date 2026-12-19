@@ -25,14 +25,15 @@ const (
 	LoginRateLimit  = 5
 	LoginRateWindow = 60 * time.Second
 
-	linkTokenBytes  = 32
-	browserKeyBytes = 32
-	loginIDBytes    = 16
-	ChoiceNotMe     = "x"
-	StatusPending   = "pending"
-	StatusConfirmed = "confirmed"
-	StatusCancelled = "cancelled"
-	StatusExpired   = "expired"
+	linkTokenBytes    = 32
+	browserKeyBytes   = 32
+	loginIDBytes      = 16
+	ChoiceNotMe       = "x"
+	StatusPending     = "pending"
+	StatusConfirmed   = "confirmed"
+	StatusCancelled   = "cancelled"
+	StatusNotEligible = "not_eligible"
+	StatusExpired     = "expired"
 )
 
 var ErrUnavailable = errors.New("service unavailable")
@@ -86,6 +87,8 @@ type ChooseResult struct {
 	// KindSuccess 含 {public_url}，Notifier 填不了参数，由 bot 自己渲染
 	Message   botmsg.MessageKind
 	Confirmed bool
+	// Send 非零时另发一条新消息，原消息和按钮不动
+	Send botmsg.MessageKind
 }
 
 func sha256Hex(s string) string {
@@ -233,23 +236,62 @@ func validChoice(c string) bool {
 	return err == nil && len(c) == 2 && n >= 10 && n <= 99
 }
 
-func (s *Service) Choose(ctx context.Context, id string, tg TelegramUser, choice string) (ChooseResult, error) {
-	expired := ChooseResult{ShowToast: true, Toast: botmsg.KindExpiredToast, EditMessage: true, Message: botmsg.KindExpired}
+func confirmer(tg TelegramUser) kv.Confirmer {
+	return kv.Confirmer{TelegramID: tg.ID, Username: tg.Username, DisplayName: tg.DisplayName(), Lang: tg.LanguageCode}
+}
+
+var chooseExpired = ChooseResult{ShowToast: true, Toast: botmsg.KindExpiredToast, EditMessage: true, Message: botmsg.KindExpired}
+
+// PreCheck 只在点对数字时返回 proceed=true，调用方应答回调后再调 Decide；
+// 其他情况直接落状态并返回最终结果。
+func (s *Service) PreCheck(ctx context.Context, id string, tg TelegramUser, choice string) (ChooseResult, bool, error) {
 	if id == "" || !validChoice(choice) {
-		return expired, nil
+		return chooseExpired, false, nil
 	}
-	st, current, err := s.kv.ChooseLogin(ctx, id, kv.Confirmer{
-		TelegramID:  tg.ID,
-		Username:    tg.Username,
-		DisplayName: tg.DisplayName(),
-		Lang:        tg.LanguageCode,
-	}, choice)
+	st, _, err := s.kv.CheckLogin(ctx, id, tg.ID, choice)
+	if err != nil {
+		return ChooseResult{}, false, unavailable(err)
+	}
+	if st == kv.ChooseOK {
+		return ChooseResult{}, true, nil
+	}
+	res, err := s.choose(ctx, id, tg, choice, true)
+	return res, false, err
+}
+
+func (s *Service) Decide(ctx context.Context, id string, tg TelegramUser, choice string) (ChooseResult, error) {
+	verdict := EligibleYes
+	if s.eligibility != nil {
+		v, err := s.eligibility.Eligible(ctx, tg.ID, true)
+		if err != nil {
+			return ChooseResult{}, unavailable(err)
+		}
+		verdict = v
+	}
+	if verdict == EligibleUnknown {
+		return ChooseResult{Send: botmsg.KindEligibilityUnknown}, nil
+	}
+	return s.choose(ctx, id, tg, choice, verdict == EligibleYes)
+}
+
+func (s *Service) Choose(ctx context.Context, id string, tg TelegramUser, choice string) (ChooseResult, error) {
+	res, proceed, err := s.PreCheck(ctx, id, tg, choice)
+	if err != nil || !proceed {
+		return res, err
+	}
+	return s.Decide(ctx, id, tg, choice)
+}
+
+func (s *Service) choose(ctx context.Context, id string, tg TelegramUser, choice string, eligible bool) (ChooseResult, error) {
+	st, current, err := s.kv.ChooseLogin(ctx, id, confirmer(tg), choice, eligible)
 	if err != nil {
 		return ChooseResult{}, unavailable(err)
 	}
 	switch st {
 	case kv.ChooseConfirmed:
 		return ChooseResult{EditMessage: true, Message: botmsg.KindSuccess, Confirmed: true}, nil
+	case kv.ChooseNotEligible:
+		return ChooseResult{EditMessage: true, Message: botmsg.KindNotEligible}, nil
 	case kv.ChooseCancelled:
 		if choice == ChoiceNotMe {
 			return ChooseResult{EditMessage: true, Message: botmsg.KindNotMe}, nil
@@ -259,7 +301,7 @@ func (s *Service) Choose(ctx context.Context, id string, tg TelegramUser, choice
 		return ChooseResult{ShowToast: true, Toast: botmsg.KindNotOwner}, nil
 	default:
 		if current == "" {
-			return expired, nil
+			return chooseExpired, nil
 		}
 		// 已处理过的请求，消息早已改成对应结果；这里只提示，避免把「登录成功」覆盖成「已过期」。
 		return ChooseResult{ShowToast: true, Toast: botmsg.KindExpiredToast}, nil

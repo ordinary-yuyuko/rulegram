@@ -41,6 +41,11 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
+	return newEnvWith(t, nil)
+}
+
+func newEnvWith(t *testing.T, el auth.Eligibility) *env {
+	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -52,7 +57,7 @@ func newEnv(t *testing.T) *env {
 	db := testutil.OpenTestDB(t)
 	svc := auth.NewService(auth.Options{
 		DB: db, Redis: rdb, Notifier: client,
-		PublicURL: publicURL, BotUsername: faketg.BotUsername,
+		PublicURL: publicURL, BotUsername: faketg.BotUsername, Eligibility: el,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -352,5 +357,50 @@ func TestRegistersCommands(t *testing.T) {
 		if !slices.Equal(cmds, want) {
 			t.Fatalf("lang %q commands %+v, want %+v", lang, cmds, want)
 		}
+	}
+}
+
+type fixedEligibility struct{ r auth.EligibilityResult }
+
+func (f fixedEligibility) Eligible(context.Context, int64, bool) (auth.EligibilityResult, error) {
+	return f.r, nil
+}
+
+func TestCorrectPickNotEligible(t *testing.T) {
+	e := newEnvWith(t, fixedEligibility{auth.EligibleNo})
+	digits, token := e.create(t)
+	c := e.openConfirm(t, 42, "en", token, 1)
+	e.tg.PushCallback(42, 77, "lg:"+c.id+":"+fmt.Sprintf("%02d", digits))
+	ans := e.tg.WaitFor("answerCallbackQuery", 1, wait)
+	edits := e.tg.WaitFor("editMessageText", 1, wait)
+	if len(ans) != 1 || ans[0].Params["text"] != "" || len(edits) != 1 {
+		t.Fatalf("answer %+v edits %+v", ans, edits)
+	}
+	if edits[0].At.Before(ans[0].At) {
+		t.Fatal("editMessageText before answerCallbackQuery")
+	}
+	if edits[0].Params["text"] != botmsg.Text("en", botmsg.KindNotEligible, nil) || edits[0].Params["message_id"] != "77" {
+		t.Fatalf("edit %+v", edits[0].Params)
+	}
+	if kb := keyboard(t, edits[0]); len(kb) != 0 {
+		t.Fatalf("buttons not removed: %+v", kb)
+	}
+}
+
+func TestCorrectPickEligibilityUnknown(t *testing.T) {
+	e := newEnvWith(t, fixedEligibility{auth.EligibleUnknown})
+	digits, token := e.create(t)
+	c := e.openConfirm(t, 42, "en", token, 1)
+	e.tg.PushCallback(42, 77, "lg:"+c.id+":"+fmt.Sprintf("%02d", digits))
+	ans := e.tg.WaitFor("answerCallbackQuery", 1, wait)
+	sends := e.tg.WaitFor("sendMessage", 2, wait)
+	if len(ans) != 1 || ans[0].Params["text"] != "" || len(sends) != 2 {
+		t.Fatalf("answer %+v sends %+v", ans, sends)
+	}
+	if sends[1].At.Before(ans[0].At) || sends[1].Params["text"] != botmsg.Text("en", botmsg.KindEligibilityUnknown, nil) {
+		t.Fatalf("retry message %+v", sends[1])
+	}
+	if got := e.tg.Calls("editMessageText"); len(got) != 0 {
+		t.Fatalf("message edited: %+v", got)
 	}
 }

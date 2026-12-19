@@ -118,9 +118,10 @@ func (h *handler) onCallback(ctx context.Context, b *tgbot.Bot, q *models.Callba
 	}
 	id, choice, _ := strings.Cut(rest, ":")
 	lang := q.From.LanguageCode
-	res, err := h.svc.Choose(ctx, id, tgUser(q.From), choice)
+	user := tgUser(q.From)
+	res, proceed, err := h.svc.PreCheck(ctx, id, user, choice)
 	if err != nil {
-		h.log.Error("choose login failed", "err", err)
+		h.log.Error("check login choice failed", "err", err)
 		h.answer(ctx, b, q.ID, "")
 		return
 	}
@@ -128,8 +129,19 @@ func (h *handler) onCallback(ctx context.Context, b *tgbot.Bot, q *models.Callba
 	if res.ShowToast {
 		toast = botmsg.Text(lang, res.Toast, nil)
 	}
-	// 回调必须先应答，否则客户端按钮会一直转圈；编辑消息可能较慢或失败，不能挡在前面。
+	// 回调必须先应答，否则客户端按钮会一直转圈；判断登录权限和编辑消息都可能较慢或失败，不能挡在前面。
 	h.answer(ctx, b, q.ID, toast)
+	if proceed {
+		res, err = h.svc.Decide(ctx, id, user, choice)
+		if err != nil {
+			h.log.Error("decide login failed", "err", err)
+			res = auth.ChooseResult{Send: botmsg.KindEligibilityUnknown}
+		}
+	}
+	if res.Send != 0 && q.Message.Message != nil {
+		h.send(ctx, b, q.Message.Message.Chat.ID, botmsg.Text(lang, res.Send, nil), nil)
+		return
+	}
 	if !res.EditMessage || q.Message.Message == nil {
 		return
 	}

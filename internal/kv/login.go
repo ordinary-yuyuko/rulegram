@@ -22,6 +22,8 @@ var (
 	setMessageSrc string
 	//go:embed scripts/choose.lua
 	chooseSrc string
+	//go:embed scripts/check.lua
+	checkSrc string
 	//go:embed scripts/poll.lua
 	pollSrc string
 	//go:embed scripts/revert.lua
@@ -33,6 +35,7 @@ var (
 	openScript       = redis.NewScript(openSrc)
 	setMessageScript = redis.NewScript(setMessageSrc)
 	chooseScript     = redis.NewScript(chooseSrc)
+	checkScript      = redis.NewScript(checkSrc)
 	pollScript       = redis.NewScript(pollSrc)
 	revertScript     = redis.NewScript(revertSrc)
 	cancelScript     = redis.NewScript(cancelSrc)
@@ -136,10 +139,12 @@ func (s *Store) SetLoginMessage(ctx context.Context, id string, chatID, messageI
 type ChooseStatus string
 
 const (
-	ChooseConfirmed ChooseStatus = "confirmed"
-	ChooseCancelled ChooseStatus = "cancelled"
-	ChooseNotOwner  ChooseStatus = "not_owner"
-	ChooseInvalid   ChooseStatus = "invalid"
+	ChooseOK          ChooseStatus = "ok"
+	ChooseConfirmed   ChooseStatus = "confirmed"
+	ChooseNotEligible ChooseStatus = "not_eligible"
+	ChooseCancelled   ChooseStatus = "cancelled"
+	ChooseNotOwner    ChooseStatus = "not_owner"
+	ChooseInvalid     ChooseStatus = "invalid"
 )
 
 type Confirmer struct {
@@ -149,9 +154,26 @@ type Confirmer struct {
 	Lang        string
 }
 
-func (s *Store) ChooseLogin(ctx context.Context, id string, who Confirmer, choice string) (ChooseStatus, string, error) {
+// CheckLogin 只读，返回 ChooseOK 或 ChooseLogin 会给出的原因。
+func (s *Store) CheckLogin(ctx context.Context, id string, tgID int64, choice string) (ChooseStatus, string, error) {
+	vals, err := runStrings(ctx, checkScript, s.c, []string{LoginKey(id)}, strconv.FormatInt(tgID, 10), choice)
+	if err != nil {
+		return "", "", err
+	}
+	if len(vals) < 2 {
+		return "", "", fmt.Errorf("check.lua: unexpected reply %q", vals)
+	}
+	return ChooseStatus(vals[0]), vals[1], nil
+}
+
+// ChooseLogin 在数字正确时把请求落成 eligible ? confirmed : not_eligible。
+func (s *Store) ChooseLogin(ctx context.Context, id string, who Confirmer, choice string, eligible bool) (ChooseStatus, string, error) {
+	target := "confirmed"
+	if !eligible {
+		target = "not_eligible"
+	}
 	vals, err := runStrings(ctx, chooseScript, s.c, []string{LoginKey(id)},
-		strconv.FormatInt(who.TelegramID, 10), choice, who.Username, who.DisplayName, who.Lang)
+		strconv.FormatInt(who.TelegramID, 10), choice, who.Username, who.DisplayName, who.Lang, target)
 	if err != nil {
 		return "", "", err
 	}
@@ -164,10 +186,11 @@ func (s *Store) ChooseLogin(ctx context.Context, id string, who Confirmer, choic
 type PollStatus string
 
 const (
-	PollPending   PollStatus = "pending"
-	PollConfirmed PollStatus = "confirmed"
-	PollCancelled PollStatus = "cancelled"
-	PollExpired   PollStatus = "expired"
+	PollPending     PollStatus = "pending"
+	PollConfirmed   PollStatus = "confirmed"
+	PollCancelled   PollStatus = "cancelled"
+	PollNotEligible PollStatus = "not_eligible"
+	PollExpired     PollStatus = "expired"
 )
 
 type Snapshot struct {

@@ -26,6 +26,7 @@ commands:
   serve        start the service
   openapi      export the OpenAPI document
   healthcheck  probe /healthz for Compose health checks
+  secrets reset  clear all stored upstream keys (when secrets.key is lost)
   version      print the version
 `
 
@@ -45,6 +46,8 @@ func run(args []string) int {
 		return openapi(args[1:])
 	case "healthcheck":
 		return healthcheck(args[1:])
+	case "secrets":
+		return secretsCmd(args[1:])
 	case "version":
 		fmt.Println(version)
 		return 0
@@ -98,6 +101,54 @@ func serve(args []string) int {
 			return exit.Code
 		}
 		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+const secretsUsage = `usage: rulegram secrets reset [--config <path>] [--yes]
+`
+
+func secretsCmd(args []string) int {
+	if len(args) == 0 {
+		fmt.Fprint(os.Stderr, secretsUsage)
+		return 2
+	}
+	if args[0] != "reset" {
+		fmt.Fprintf(os.Stderr, "unknown secrets command %q\n\n%s", args[0], secretsUsage)
+		return 2
+	}
+	fs := flag.NewFlagSet("secrets reset", flag.ContinueOnError)
+	fs.Usage = func() {
+		fmt.Fprint(fs.Output(), secretsUsage+`
+Clears every stored upstream key: platform keys are emptied, group channels are deleted,
+and the secrets check value is removed. Use it when secrets.key is lost.
+Stop all rulegram processes before running it: a process still running with the old
+key would save keys that make the next startup fail.
+
+flags:
+`)
+		fs.PrintDefaults()
+	}
+	configPath := fs.String("config", "./rulegram.toml", "config file path")
+	yes := fs.Bool("yes", false, "apply the reset instead of only printing what would be cleared")
+	if err := fs.Parse(args[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "config error: %v\n", err)
+		return 2
+	}
+	if err := app.ResetSecrets(context.Background(), cfg, *yes, app.Options{}); err != nil {
+		var exit *app.ExitError
+		if errors.As(err, &exit) {
+			return exit.Code
+		}
+		fmt.Fprintf(os.Stderr, "secrets reset: %v\n", err)
 		return 1
 	}
 	return 0

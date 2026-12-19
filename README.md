@@ -7,9 +7,16 @@
 需要 Go、Node.js（带 corepack）、pnpm，以及带 compose 的 Docker 或 Podman。
 
 ```bash
-cp config.example.toml dev.toml   # 填写 auth.root_ids
+make dev          # 第一次运行时从 config.example.toml 生成 dev.toml 后退出，填写 auth.root_ids
 export RULEGRAM_TELEGRAM_TOKEN=<bot token>
 make dev          # 起 Valkey、后端和 Vite；加 PG=1 改用 PostgreSQL
+```
+
+生成 `dev.toml` 时会用 `openssl rand -base64 32` 生成一把加密密钥，写在 `[secrets]` 的 `key` 下。已有的 `dev.toml` 不会被改动，要手动补上：
+
+```toml
+[secrets]
+key = "<openssl rand -base64 32 的输出>"
 ```
 
 常用命令：`make test`、`make test-integration DB=sqlite|postgres`、`make gen`、`make audit`。
@@ -23,6 +30,18 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 ```
 
 默认使用 SQLite，数据存放在 `data` 卷的 `/data/rulegram.db`。改用 PostgreSQL：在 `.env` 中设置 `POSTGRES_PASSWORD`、`RULEGRAM_DATABASE_DRIVER=postgres` 和 `RULEGRAM_DATABASE_DSN`，然后加上 `--profile pg` 启动。
+
+`RULEGRAM_SECRETS_KEY` 必填，用 `openssl rand -base64 32` 生成，不论开了哪些运行角色都要设。它是加密密钥，用来加密保存在数据库里的平台密钥和群自带密钥，不支持更换，请另行备份。
+
+### 加密密钥丢失
+
+```bash
+rulegram secrets reset [--config <path>] [--yes]
+```
+
+读配置的方式和 `serve` 相同，但只用到 `[database]`。不带 `--yes` 时只打印会清掉多少，什么都不改；带 `--yes` 时清空所有平台密钥、删除所有群自带渠道和它们的密钥，之后可以换一把新的加密密钥启动，再到网页上重填密钥。平台渠道、渠道模板、模型预设和用量记录都保留。
+
+**运行前先停掉所有 rulegram 进程。** 还在运行的进程拿着旧的加密密钥，它之后保存的密钥别的进程解不开，重启时也过不了启动检查。
 
 ## 配置
 

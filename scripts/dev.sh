@@ -15,8 +15,10 @@ if [[ -z "${COMPOSE:-}" ]]; then
 fi
 
 if [[ ! -f dev.toml ]]; then
-	cp config.example.toml dev.toml
-	echo "dev.sh: created dev.toml from config.example.toml; fill in app.public_url, auth.root_ids and valkey.url, and export RULEGRAM_TELEGRAM_TOKEN, then rerun." >&2
+	key=$(openssl rand -base64 32)
+	awk -v key="$key" '{ print } $0 == "[secrets]" { print "key = \"" key "\"" }' config.example.toml >dev.toml
+	grep -qxF "key = \"$key\"" dev.toml || { rm -f dev.toml; echo "dev.sh: config.example.toml has no [secrets] section" >&2; exit 1; }
+	echo "dev.sh: created dev.toml from config.example.toml with a generated secrets.key; fill in app.public_url, auth.root_ids and valkey.url, and export RULEGRAM_TELEGRAM_TOKEN, then rerun." >&2
 	exit 1
 fi
 

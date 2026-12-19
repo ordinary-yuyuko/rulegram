@@ -3,14 +3,11 @@ package nodes
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"sort"
 	"strconv"
 	"unicode"
 	"unicode/utf8"
 )
-
-var errNotImplemented = errors.New("not implemented")
 
 type obj struct {
 	path   string

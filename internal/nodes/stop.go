@@ -29,6 +29,7 @@ func (stop) Outputs(Config) []string { return []string{PortOut} }
 
 func (stop) Warnings(context.Context, Checker, int64, Config) []Warning { return nil }
 
-func (stop) Run(context.Context, Env, Config) (string, StepOutput, error) {
-	return "", StepOutput{}, errNotImplemented
+func (stop) Run(_ context.Context, env Env, _ Config) (string, StepOutput, error) {
+	env.StopFolder()
+	return PortOut, StepOutput{}, nil
 }

@@ -168,3 +168,11 @@ func TestDecisionRunBadConfig(t *testing.T) {
 		t.Fatal("want error")
 	}
 }
+
+func TestStopRun(t *testing.T) {
+	env := &fakeEnv{}
+	port, out, err := mustKind(t, KindStop).Run(context.Background(), env, &StopConfig{})
+	if err != nil || port != PortOut || out.Decision != nil || !env.stopped {
+		t.Fatalf("stop = %q %+v %v stopped=%v", port, out, err, env.stopped)
+	}
+}

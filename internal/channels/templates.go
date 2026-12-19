@@ -156,3 +156,7 @@ func (s *Service) SetSettings(ctx context.Context, by int64, limit int) (Setting
 	}
 	return Settings{GroupChannelLimit: limit, UpdatedBy: &by, UpdatedAt: &now}, nil
 }
+
+func (s *Service) Actors(ctx context.Context, ids ...int64) (func(int64) Actor, error) {
+	return s.actors(ctx, ids...)
+}

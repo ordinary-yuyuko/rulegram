@@ -2,6 +2,7 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/go-telegram/bot"
@@ -54,6 +55,33 @@ func (c *Client) GetChat(ctx context.Context, chatID int64) (ChatInfo, error) {
 		return ChatInfo{}, err
 	}
 	return ChatInfo{ID: ch.ID, Type: string(ch.Type), Title: ch.Title}, nil
+}
+
+type Profile struct {
+	ID          int64
+	Type        string
+	Bio         string
+	Description string
+}
+
+const (
+	ProfileOK       = "ok"
+	ProfileNotFound = "not_found"
+	ProfileFailed   = "failed"
+)
+
+func (c *Client) GetUserProfile(ctx context.Context, id int64) (Profile, string, error) {
+	ch, err := c.Bot.GetChat(ctx, &bot.GetChatParams{ChatID: id})
+	if err != nil {
+		if errors.Is(err, bot.ErrorBadRequest) && strings.Contains(strings.ToLower(err.Error()), "chat not found") {
+			return Profile{}, ProfileNotFound, err
+		}
+		return Profile{}, ProfileFailed, err
+	}
+	if ch.ID != id {
+		return Profile{}, ProfileNotFound, nil
+	}
+	return Profile{ID: ch.ID, Type: string(ch.Type), Bio: ch.Bio, Description: ch.Description}, ProfileOK, nil
 }
 
 func (c *Client) LeaveChat(ctx context.Context, chatID int64) error {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-telegram/bot/models"
+
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
 )
@@ -68,5 +70,28 @@ func TestEditLoginMessage(t *testing.T) {
 	}
 	if !strings.Contains(p["reply_markup"], `"inline_keyboard":[]`) {
 		t.Errorf("reply_markup = %q", p["reply_markup"])
+	}
+}
+
+func TestGetUserProfile(t *testing.T) {
+	fake := faketg.New(t)
+	fake.NewGroup(-100, "g", models.ChatTypeSupergroup)
+	fake.SetPublic(-100, true)
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+
+	p, st, err := c.GetUserProfile(ctx, -100)
+	if err != nil || st != ProfileOK || p.ID != -100 || p.Type != "supergroup" {
+		t.Fatalf("ok: %+v %q %v", p, st, err)
+	}
+	if _, st, err := c.GetUserProfile(ctx, -999); st != ProfileNotFound || err == nil {
+		t.Fatalf("not found: %q %v", st, err)
+	}
+	fake.FailNext("getChat", -100, 1, 429, 3)
+	if _, st, err := c.GetUserProfile(ctx, -100); st != ProfileFailed || err == nil {
+		t.Fatalf("failed: %q %v", st, err)
+	}
+	if n := len(fake.Calls("getChat")); n != 3 {
+		t.Errorf("getChat calls = %d", n)
 	}
 }

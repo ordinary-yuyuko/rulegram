@@ -220,7 +220,7 @@ const en: Widen<typeof zhCN> = {
     delegationStateOff: 'Only the owner can manage group LLM upstreams.',
   },
   protocols: {
-    jev: 'jev',
+    jev: 'JEV/Decision',
     openai: 'OpenAI-compatible',
     anthropic: 'Anthropic-compatible',
   },

@@ -216,7 +216,7 @@ export default {
     delegationStateOff: '只有群主能管理群自带LLM上游。',
   },
   protocols: {
-    jev: 'jev',
+    jev: 'JEV/Decision',
     openai: 'OpenAI 兼容',
     anthropic: 'Anthropic 兼容',
   },

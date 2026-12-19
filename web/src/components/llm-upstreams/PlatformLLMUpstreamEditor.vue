@@ -433,8 +433,27 @@ function maskText(last4: string | null) {
   margin: 0;
 }
 .protocol-seg {
+  display: inline-grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   align-self: start;
-  flex-wrap: wrap;
+}
+.protocol-seg button {
+  position: relative;
+  padding: 2px 14px;
+}
+.protocol-seg button + button::before {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: -1px;
+  width: 1px;
+  background: var(--edge);
+  content: '';
+}
+.protocol-seg button[aria-pressed='true']::before,
+.protocol-seg button[aria-pressed='true'] + button::before {
+  opacity: 0;
 }
 .examples {
   display: flex;

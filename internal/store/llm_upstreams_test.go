@@ -37,7 +37,7 @@ func TestPlatformLLMUpstreamsAndPresets(t *testing.T) {
 		return store.CreateLLMUpstream(ctx, tx, &store.LLMUpstream{Name: "a", Protocol: store.ProtocolJev, BaseURL: "https://x", CreatedBy: 1, UpdatedBy: 1})
 	})
 	if !errors.Is(err, store.ErrDuplicate) {
-		t.Fatalf("dup channel: %v", err)
+		t.Fatalf("dup LLM upstream: %v", err)
 	}
 
 	var m1, m2 store.LLMUpstreamPreset
@@ -61,7 +61,7 @@ func TestPlatformLLMUpstreamsAndPresets(t *testing.T) {
 
 	rows, err := store.ListLLMUpstreams(ctx, db)
 	if err != nil || len(rows) != 2 || rows[0].ID != b.ID || rows[1].ID != a.ID || rows[0].ModelCount != 2 || rows[1].ModelCount != 0 {
-		t.Fatalf("list channels: %+v %v", rows, err)
+		t.Fatalf("list LLM upstreams: %+v %v", rows, err)
 	}
 	ms, err := store.ListLLMUpstreamPresets(ctx, db, b.ID)
 	if err != nil || len(ms) != 2 || ms[0].ID != m1.ID || ms[1].ID != m2.ID {
@@ -71,10 +71,10 @@ func TestPlatformLLMUpstreamsAndPresets(t *testing.T) {
 		t.Fatalf("get model: %+v %v", got, err)
 	}
 	if _, err := store.GetLLMUpstreamPreset(ctx, db, a.ID, m1.ID); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("get model wrong channel: %v", err)
+		t.Fatalf("get model wrong LLM upstream: %v", err)
 	}
 	if _, err := store.GetLLMUpstream(ctx, db, a.ID+b.ID+100); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("get missing channel: %v", err)
+		t.Fatalf("get missing LLM upstream: %v", err)
 	}
 
 	err = tx(t, db, func(tx *gorm.DB) error {
@@ -102,7 +102,7 @@ func TestPlatformLLMUpstreamsAndPresets(t *testing.T) {
 			return err
 		}
 		if err := store.DeleteLLMUpstreamPreset(ctx, tx, a.ID, m2.ID); !errors.Is(err, store.ErrNotFound) {
-			t.Errorf("delete model wrong channel: %v", err)
+			t.Errorf("delete model wrong LLM upstream: %v", err)
 		}
 		return store.DeleteLLMUpstreamPreset(ctx, tx, b.ID, m2.ID)
 	})
@@ -161,7 +161,7 @@ func TestTemplatesAndGroupLLMUpstreams(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := mk(g1.ID, t2.ID, "x"); !errors.Is(err, store.ErrDuplicate) {
-		t.Fatalf("dup group channel: %v", err)
+		t.Fatalf("dup group LLM upstream: %v", err)
 	}
 	if _, err := mk(g1.ID+g2.ID+100, t1.ID, "z"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("lock missing group: %v", err)
@@ -187,17 +187,17 @@ func TestTemplatesAndGroupLLMUpstreams(t *testing.T) {
 	}
 	got, err := store.GetGroupLLMUpstream(ctx, db, g1.ID, c1.ID)
 	if err != nil || string(got.KeyCiphertext) != "\x01\x02\x03" || got.KeyLast4 == nil || *got.KeyLast4 != "abcd" || got.Template.Name != "t1" {
-		t.Fatalf("get group channel: %+v %v", got, err)
+		t.Fatalf("get group LLM upstream: %+v %v", got, err)
 	}
 	if _, err := store.GetGroupLLMUpstream(ctx, db, g2.ID, c1.ID); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("get group channel wrong group: %v", err)
+		t.Fatalf("get group LLM upstream wrong group: %v", err)
 	}
 	list, err := store.ListGroupLLMUpstreams(ctx, db, g1.ID)
 	if err != nil || len(list) != 2 || list[0].ID != c1.ID || list[1].ID != c2.ID || list[1].Template.BaseURL != "https://t1" || !list[1].Template.Enabled || string(list[1].KeyCiphertext) != "\x00" {
-		t.Fatalf("list group channels: %+v %v", list, err)
+		t.Fatalf("list group LLM upstreams: %+v %v", list, err)
 	}
 	if n, err := store.CountGroupLLMUpstreams(ctx, db, g1.ID); err != nil || n != 2 {
-		t.Fatalf("count group channels: %d %v", n, err)
+		t.Fatalf("count group LLM upstreams: %d %v", n, err)
 	}
 
 	err = tx(t, db, func(tx *gorm.DB) error {

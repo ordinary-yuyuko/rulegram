@@ -39,7 +39,7 @@ type Rejection struct {
 }
 
 func (r *Rejection) Error() string {
-	return "channels: rejected: " + r.Reason
+	return "llmupstreams: rejected: " + r.Reason
 }
 
 func reject(reason string, params ...string) *Rejection {

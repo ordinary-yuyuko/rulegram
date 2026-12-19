@@ -251,7 +251,7 @@ func TestRevBumps(t *testing.T) {
 		t.Fatalf("rejected edits bumped rev: %d", r.Rev)
 	}
 	if err := e.svc.DeleteLLMUpstreamKey(ctx, rootID, v.ID+100); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("missing channel: %v", err)
+		t.Fatalf("missing LLM upstream: %v", err)
 	}
 }
 
@@ -337,6 +337,6 @@ func TestPresets(t *testing.T) {
 		t.Fatalf("fields = %+v", op.Fields)
 	}
 	if _, err := e.svc.CreatePreset(ctx, rootID, oa.ID+1000, CreatePresetInput{DisplayName: "z", ModelID: "m"}); !errors.Is(err, store.ErrNotFound) {
-		t.Fatalf("missing channel: %v", err)
+		t.Fatalf("missing LLM upstream: %v", err)
 	}
 }

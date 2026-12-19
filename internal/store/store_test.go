@@ -221,7 +221,7 @@ func TestLLMUpstreamTables(t *testing.T) {
 	}
 	dup := store.LLMUpstream{Name: "p", Protocol: store.ProtocolJev, BaseURL: "https://y", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
 	if err := store.Translate(db.Create(&dup).Error); !errors.Is(err, store.ErrDuplicate) {
-		t.Fatalf("duplicate channel: %v", err)
+		t.Fatalf("duplicate LLM upstream: %v", err)
 	}
 	m := store.LLMUpstreamPreset{LLMUpstreamID: ch.ID, DisplayName: "m", ModelID: "gpt", ExtraParams: "{}", CreatedBy: 1}
 	if err := db.Create(&m).Error; err != nil {

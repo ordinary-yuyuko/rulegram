@@ -158,23 +158,23 @@ func idOf(g *store.Group) string { return strconv.FormatInt(g.ID, 10) }
 
 func TestTable(t *testing.T) {
 	want := map[string]authz.Entry{
-		"group.view":               {Types: []string{"owner", "admin"}},
-		"group.info.refresh":       {Types: []string{"owner"}},
-		"group.channels.view":      {Types: []string{"owner", "admin"}},
-		"group.channels.manage":    {Types: []string{"owner"}, AdminSwitch: "llm_upstream_delegation"},
-		"group.channels.delegate":  {Types: []string{"owner"}},
-		"instance.groups.list":     {},
-		"instance.access.manage":   {},
-		"instance.channels.manage": {},
+		"group.view":                    {Types: []string{"owner", "admin"}},
+		"group.info.refresh":            {Types: []string{"owner"}},
+		"group.llm_upstreams.view":      {Types: []string{"owner", "admin"}},
+		"group.llm_upstreams.manage":    {Types: []string{"owner"}, AdminSwitch: "llm_upstream_delegation"},
+		"group.llm_upstreams.delegate":  {Types: []string{"owner"}},
+		"instance.groups.list":          {},
+		"instance.access.manage":        {},
+		"instance.llm_upstreams.manage": {},
 	}
 	if !reflect.DeepEqual(authz.Table, want) {
 		t.Fatalf("Table = %v", authz.Table)
 	}
 	if authz.ActionGroupView != "group.view" || authz.ActionGroupInfoRefresh != "group.info.refresh" ||
-		authz.ActionGroupChannelsView != "group.channels.view" || authz.ActionGroupChannelsManage != "group.channels.manage" ||
-		authz.ActionGroupChannelsDelegate != "group.channels.delegate" ||
+		authz.ActionGroupLLMUpstreamsView != "group.llm_upstreams.view" || authz.ActionGroupLLMUpstreamsManage != "group.llm_upstreams.manage" ||
+		authz.ActionGroupLLMUpstreamsDelegate != "group.llm_upstreams.delegate" ||
 		authz.ActionInstanceGroups != "instance.groups.list" || authz.ActionInstanceAccessMgr != "instance.access.manage" ||
-		authz.ActionInstanceChannels != "instance.channels.manage" {
+		authz.ActionInstanceLLMUpstreams != "instance.llm_upstreams.manage" {
 		t.Fatal("action names changed")
 	}
 }
@@ -182,7 +182,7 @@ func TestTable(t *testing.T) {
 func TestAllowedActions(t *testing.T) {
 	off := &store.Group{}
 	on := &store.Group{LLMUpstreamDelegation: true}
-	all := []string{"group.view", "group.info.refresh", "group.channels.view", "group.channels.manage", "group.channels.delegate"}
+	all := []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate"}
 	cases := []struct {
 		c    authz.Caller
 		typ  string
@@ -191,9 +191,9 @@ func TestAllowedActions(t *testing.T) {
 	}{
 		{authz.Caller{IsRoot: true}, "", off, all},
 		{authz.Caller{}, store.AdminTypeOwner, off, all},
-		{authz.Caller{}, store.AdminTypeAdmin, off, []string{"group.view", "group.channels.view"}},
-		{authz.Caller{}, store.AdminTypeAdmin, on, []string{"group.view", "group.channels.view", "group.channels.manage"}},
-		{authz.Caller{}, store.AdminTypeAdmin, nil, []string{"group.view", "group.channels.view"}},
+		{authz.Caller{}, store.AdminTypeAdmin, off, []string{"group.view", "group.llm_upstreams.view"}},
+		{authz.Caller{}, store.AdminTypeAdmin, on, []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage"}},
+		{authz.Caller{}, store.AdminTypeAdmin, nil, []string{"group.view", "group.llm_upstreams.view"}},
 		{authz.Caller{}, "", on, []string{}},
 	}
 	for _, c := range cases {
@@ -209,7 +209,7 @@ func TestAuthorizeLLMUpstreamDelegation(t *testing.T) {
 	own := authz.Caller{TelegramID: ownerA}
 	adm := authz.Caller{TelegramID: adminB}
 	g := e.seed(t, -1, store.BotStatusPresent, time.Minute, ownerOf(ownerA), adminOf(adminB))
-	actions := []string{authz.ActionGroupChannelsView, authz.ActionGroupChannelsManage, authz.ActionGroupChannelsDelegate}
+	actions := []string{authz.ActionGroupLLMUpstreamsView, authz.ActionGroupLLMUpstreamsManage, authz.ActionGroupLLMUpstreamsDelegate}
 
 	check := func(t *testing.T, delegation bool, wantAdmin map[string]error) {
 		t.Helper()
@@ -235,16 +235,16 @@ func TestAuthorizeLLMUpstreamDelegation(t *testing.T) {
 	}
 	t.Run("off", func(t *testing.T) {
 		check(t, false, map[string]error{
-			authz.ActionGroupChannelsView:     nil,
-			authz.ActionGroupChannelsManage:   authz.ErrForbidden,
-			authz.ActionGroupChannelsDelegate: authz.ErrForbidden,
+			authz.ActionGroupLLMUpstreamsView:     nil,
+			authz.ActionGroupLLMUpstreamsManage:   authz.ErrForbidden,
+			authz.ActionGroupLLMUpstreamsDelegate: authz.ErrForbidden,
 		})
 	})
 	t.Run("on", func(t *testing.T) {
 		check(t, true, map[string]error{
-			authz.ActionGroupChannelsView:     nil,
-			authz.ActionGroupChannelsManage:   nil,
-			authz.ActionGroupChannelsDelegate: authz.ErrForbidden,
+			authz.ActionGroupLLMUpstreamsView:     nil,
+			authz.ActionGroupLLMUpstreamsManage:   nil,
+			authz.ActionGroupLLMUpstreamsDelegate: authz.ErrForbidden,
 		})
 	})
 }

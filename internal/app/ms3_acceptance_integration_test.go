@@ -247,7 +247,7 @@ func TestMS3Acceptance(t *testing.T) {
 		}
 	}
 	if gt.Result != llmupstreams.TestResultOK {
-		t.Fatalf("group channel test %q", gt.Result)
+		t.Fatalf("group LLM upstream test %q", gt.Result)
 	}
 	e.call(t, e.owner, http.MethodPost, gcPathOf(fmt.Sprintf("/%d/test", gc2)), nil, http.StatusOK)
 	e.call(t, e.owner, http.MethodGet, gcPathOf(""), nil, http.StatusOK)

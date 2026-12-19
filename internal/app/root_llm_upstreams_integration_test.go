@@ -250,7 +250,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 		}
 		got := e.getLLMUpstream(t, ch.ID)
 		if len(got.Models) != 2 || got.ModelCount != 2 || got.Models[0].ModelID != "jev-a" || got.Models[1].DisplayName != "jev-b" {
-			t.Fatalf("channel = %+v", got)
+			t.Fatalf("LLM upstream = %+v", got)
 		}
 	})
 
@@ -313,10 +313,10 @@ func TestRootLLMUpstreams(t *testing.T) {
 	t.Run("AS6 无平台密钥的LLM上游和模板 reachable，不带 Authorization", func(t *testing.T) {
 		ch := e.createLLMUpstream(t, "AS6", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
 		if res := e.test(t, chTest(ch.ID)); res.Result != "reachable" {
-			t.Fatalf("channel: %+v", res)
+			t.Fatalf("LLM upstream: %+v", res)
 		}
 		if a := e.lastRequest(t, e.up).Header.Get("Authorization"); a != "" {
-			t.Fatalf("channel test sent Authorization %q", a)
+			t.Fatalf("LLM upstream test sent Authorization %q", a)
 		}
 		tp := e.createTemplate(t, "AS6 tpl", fakellm.ProtocolAnthropic, e.up.AnthropicURL())
 		if res := e.test(t, fmt.Sprintf("/api/root/channel-templates/%d/test", tp.ID)); res.Result != "reachable" {
@@ -615,7 +615,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			t.Fatal("non-root call reached upstream")
 		}
 		if got := e.getLLMUpstream(t, ch.ID); got.Name != "AS21" || len(got.Models) != 1 {
-			t.Fatalf("channel changed: %+v", got)
+			t.Fatalf("LLM upstream changed: %+v", got)
 		}
 	})
 }

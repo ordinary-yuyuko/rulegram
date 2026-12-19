@@ -97,18 +97,18 @@ func TestSecretsCheckConcurrent(t *testing.T) {
 }
 
 type resetCounts struct {
-	keyed, channels, templates, presets, groupChannels, usage, checks int64
-	delegation                                                        bool
+	keyed, llmUpstreams, templates, presets, groupLLMUpstreams, usage, checks int64
+	delegation                                                                bool
 }
 
 func readResetCounts(t *testing.T, db *gorm.DB, groupID int64) resetCounts {
 	t.Helper()
 	var c resetCounts
 	db.Model(&store.LLMUpstream{}).Where("key_ciphertext IS NOT NULL OR key_last4 IS NOT NULL").Count(&c.keyed)
-	db.Model(&store.LLMUpstream{}).Count(&c.channels)
+	db.Model(&store.LLMUpstream{}).Count(&c.llmUpstreams)
 	db.Model(&store.LLMUpstreamTemplate{}).Count(&c.templates)
 	db.Model(&store.LLMUpstreamPreset{}).Count(&c.presets)
-	db.Model(&store.GroupLLMUpstream{}).Count(&c.groupChannels)
+	db.Model(&store.GroupLLMUpstream{}).Count(&c.groupLLMUpstreams)
 	db.Model(&store.UsageRecord{}).Count(&c.usage)
 	c.checks = countChecks(t, db)
 	var g store.Group
@@ -173,7 +173,7 @@ func TestSecretsReset(t *testing.T) {
 	groupID := seedSecrets(t, db, parseTestKey(t))
 
 	before := readResetCounts(t, db, groupID)
-	want := resetCounts{keyed: 3, channels: 4, templates: 1, presets: 2, groupChannels: 5, usage: 3, checks: 1, delegation: true}
+	want := resetCounts{keyed: 3, llmUpstreams: 4, templates: 1, presets: 2, groupLLMUpstreams: 5, usage: 3, checks: 1, delegation: true}
 	if before != want {
 		t.Fatalf("seed = %+v", before)
 	}
@@ -199,7 +199,7 @@ func TestSecretsReset(t *testing.T) {
 		t.Error("reset printed nothing")
 	}
 	after := readResetCounts(t, db, groupID)
-	want = resetCounts{keyed: 0, channels: 4, templates: 1, presets: 2, groupChannels: 0, usage: 3, checks: 0, delegation: true}
+	want = resetCounts{keyed: 0, llmUpstreams: 4, templates: 1, presets: 2, groupLLMUpstreams: 0, usage: 3, checks: 0, delegation: true}
 	if after != want {
 		t.Errorf("after reset = %+v", after)
 	}

@@ -14,12 +14,12 @@ func GroupProbeKey(chatID int64) string   { return "rg:grp:probe:" + strconv.For
 func GroupManualKey(groupID int64) string { return "rg:grp:manual:" + strconv.FormatInt(groupID, 10) }
 func GroupNoticeKey(chatID int64) string  { return "rg:grp:notice:" + strconv.FormatInt(chatID, 10) }
 
-func ChannelTestKey(kind byte, id int64) string {
-	return "rg:ch:test:" + string(kind) + ":" + strconv.FormatInt(id, 10)
+func LLMUpstreamTestKey(kind byte, id int64) string {
+	return "rg:llm:test:" + string(kind) + ":" + strconv.FormatInt(id, 10)
 }
 
 func ToolModeKey(kind byte, id, rev int64, modelID string) string {
-	return "rg:ch:toolmode:" + string(kind) + ":" + strconv.FormatInt(id, 10) + ":" + strconv.FormatInt(rev, 10) + ":" + modelID
+	return "rg:llm:toolmode:" + string(kind) + ":" + strconv.FormatInt(id, 10) + ":" + strconv.FormatInt(rev, 10) + ":" + modelID
 }
 
 // TakeCooldown claims key for d. When it is already held, wait is the time left on it.

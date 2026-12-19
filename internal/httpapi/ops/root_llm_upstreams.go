@@ -284,7 +284,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 		return Action(huma.Operation{
 			OperationID: id, Method: method, Path: path, Summary: summary,
 			Tags: []string{"root"}, Errors: errs, DefaultStatus: status,
-		}, authz.ActionInstanceChannels)
+		}, authz.ActionInstanceLLMUpstreams)
 	}
 	root := func(ctx context.Context) int64 {
 		c, _ := Caller(ctx)

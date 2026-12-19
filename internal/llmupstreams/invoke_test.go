@@ -310,7 +310,7 @@ func TestInvokeCopiedCiphertext(t *testing.T) {
 	if err == nil || errors.As(err, &rej) || errors.As(err, &ue) {
 		t.Fatalf("err %v", err)
 	}
-	if len(e.fake.Requests()) != 0 || len(e.usage(t)) != 0 || !e.logs.has("ERROR", "decrypt channel key failed") {
+	if len(e.fake.Requests()) != 0 || len(e.usage(t)) != 0 || !e.logs.has("ERROR", "decrypt LLM upstream key failed") {
 		t.Fatal("request sent or no error log")
 	}
 }

@@ -166,7 +166,7 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 		return c.TelegramID
 	}
 
-	huma.Register(api, op("listGroupChannels", http.MethodGet, "/api/groups/{group_id}/channels", "List the channels a group can use", 0, authz.ActionGroupChannelsView),
+	huma.Register(api, op("listGroupChannels", http.MethodGet, "/api/groups/{group_id}/channels", "List the channels a group can use", 0, authz.ActionGroupLLMUpstreamsView),
 		func(ctx context.Context, in *GroupPathInput) (*GroupChannelsOutput, error) {
 			v, err := svc.ListForGroup(ctx, grantedGroupID(ctx, in.GroupID))
 			if err != nil {
@@ -175,31 +175,31 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 			return &GroupChannelsOutput{Body: groupLLMUpstreamsBody(v)}, nil
 		})
 
-	huma.Register(api, op("createGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels", "Create a group channel", http.StatusCreated, authz.ActionGroupChannelsManage),
+	huma.Register(api, op("createGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels", "Create a group channel", http.StatusCreated, authz.ActionGroupLLMUpstreamsManage),
 		func(ctx context.Context, in *CreateGroupChannelInput) (*GroupChannelOutput, error) {
 			return groupLLMUpstreamOutput(svc.CreateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), llmupstreams.CreateGroupLLMUpstreamInput{
 				TemplateID: in.Body.TemplateID, Name: in.Body.Name, Key: in.Body.Key,
 			}))
 		})
 
-	huma.Register(api, op("updateGroupChannel", http.MethodPatch, "/api/groups/{group_id}/channels/{group_channel_id}", "Update a group channel", 0, authz.ActionGroupChannelsManage),
+	huma.Register(api, op("updateGroupChannel", http.MethodPatch, "/api/groups/{group_id}/channels/{group_channel_id}", "Update a group channel", 0, authz.ActionGroupLLMUpstreamsManage),
 		func(ctx context.Context, in *UpdateGroupChannelInput) (*GroupChannelOutput, error) {
 			return groupLLMUpstreamOutput(svc.UpdateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), in.GroupChannelID, llmupstreams.UpdateGroupLLMUpstreamInput{
 				Name: in.Body.Name, Key: in.Body.Key,
 			}))
 		})
 
-	huma.Register(api, op("deleteGroupChannel", http.MethodDelete, "/api/groups/{group_id}/channels/{group_channel_id}", "Delete a group channel and its key", http.StatusNoContent, authz.ActionGroupChannelsManage),
+	huma.Register(api, op("deleteGroupChannel", http.MethodDelete, "/api/groups/{group_id}/channels/{group_channel_id}", "Delete a group channel and its key", http.StatusNoContent, authz.ActionGroupLLMUpstreamsManage),
 		func(ctx context.Context, in *GroupChannelPathInput) (*struct{}, error) {
 			return nil, mapErr(svc.DeleteGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
 		})
 
-	huma.Register(api, op("testGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels/{group_channel_id}/test", "Test a group channel's connection", 0, authz.ActionGroupChannelsManage),
+	huma.Register(api, op("testGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels/{group_channel_id}/test", "Test a group channel's connection", 0, authz.ActionGroupLLMUpstreamsManage),
 		func(ctx context.Context, in *GroupChannelPathInput) (*ChannelTestOutput, error) {
 			return testOutput(svc.TestGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
 		})
 
-	huma.Register(api, op("setChannelDelegation", http.MethodPut, "/api/groups/{group_id}/channel-delegation", "Allow or disallow group admins to manage group channels", 0, authz.ActionGroupChannelsDelegate),
+	huma.Register(api, op("setChannelDelegation", http.MethodPut, "/api/groups/{group_id}/channel-delegation", "Allow or disallow group admins to manage group channels", 0, authz.ActionGroupLLMUpstreamsDelegate),
 		func(ctx context.Context, in *SetChannelDelegationInput) (*ChannelDelegationOutput, error) {
 			if err := grp.SetLLMUpstreamDelegation(ctx, grantedGroupID(ctx, in.GroupID), in.Body.Enabled); err != nil {
 				return nil, mapErr(err)

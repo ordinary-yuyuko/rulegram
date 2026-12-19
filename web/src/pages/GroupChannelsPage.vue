@@ -15,8 +15,8 @@ import GroupChannelCreate from '../components/channels/GroupChannelCreate.vue'
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string; lines?: string[] }
 type Editing = { id: number; mode: 'rename' | 'key' }
 
-const MANAGE = 'group.channels.manage'
-const DELEGATE = 'group.channels.delegate'
+const MANAGE = 'group.llm_upstreams.manage'
+const DELEGATE = 'group.llm_upstreams.delegate'
 
 const { t } = useI18n()
 const dialog = useDialog()

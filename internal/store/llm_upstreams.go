@@ -11,15 +11,15 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func CountStoredSecrets(ctx context.Context, db *gorm.DB) (platformKeys, groupChannels int64, err error) {
+func CountStoredSecrets(ctx context.Context, db *gorm.DB) (platformKeys, groupLLMUpstreams int64, err error) {
 	db = db.WithContext(ctx)
 	if err = db.Model(&LLMUpstream{}).Where("key_ciphertext IS NOT NULL").Count(&platformKeys).Error; err != nil {
 		return 0, 0, err
 	}
-	if err = db.Model(&GroupLLMUpstream{}).Count(&groupChannels).Error; err != nil {
+	if err = db.Model(&GroupLLMUpstream{}).Count(&groupLLMUpstreams).Error; err != nil {
 		return 0, 0, err
 	}
-	return platformKeys, groupChannels, nil
+	return platformKeys, groupLLMUpstreams, nil
 }
 
 func ResetSecrets(ctx context.Context, db *gorm.DB) (cleared, deleted int64, err error) {

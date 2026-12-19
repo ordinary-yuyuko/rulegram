@@ -73,20 +73,20 @@ func TestTake(t *testing.T) {
 	}
 }
 
-func TestChannelKeys(t *testing.T) {
-	if k := kv.ChannelTestKey('p', 3); k != "rg:ch:test:p:3" {
+func TestLLMUpstreamKeys(t *testing.T) {
+	if k := kv.LLMUpstreamTestKey('p', 3); k != "rg:llm:test:p:3" {
 		t.Fatalf("test key = %q", k)
 	}
-	if k := kv.ChannelTestKey('t', 4); k != "rg:ch:test:t:4" {
+	if k := kv.LLMUpstreamTestKey('t', 4); k != "rg:llm:test:t:4" {
 		t.Fatalf("test key = %q", k)
 	}
-	if k := kv.ChannelTestKey('g', 5); k != "rg:ch:test:g:5" {
+	if k := kv.LLMUpstreamTestKey('g', 5); k != "rg:llm:test:g:5" {
 		t.Fatalf("test key = %q", k)
 	}
-	if k := kv.ToolModeKey('p', 3, 7, "gpt-4o"); k != "rg:ch:toolmode:p:3:7:gpt-4o" {
+	if k := kv.ToolModeKey('p', 3, 7, "gpt-4o"); k != "rg:llm:toolmode:p:3:7:gpt-4o" {
 		t.Fatalf("toolmode key = %q", k)
 	}
-	if k := kv.ToolModeKey('g', 5, 0, "ns:model:v1"); k != "rg:ch:toolmode:g:5:0:ns:model:v1" {
+	if k := kv.ToolModeKey('g', 5, 0, "ns:model:v1"); k != "rg:llm:toolmode:g:5:0:ns:model:v1" {
 		t.Fatalf("toolmode key = %q", k)
 	}
 }

@@ -66,7 +66,7 @@ func TestRecordUsageDBFailureLogs(t *testing.T) {
 	}
 	e.svc.recordUsage(42, LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: 9}, "group", "m", "", []llmclient.RequestRecord{{At: time.Now(), Outcome: "ok"}})
 	s := logs.String()
-	if !strings.Contains(s, "level=ERROR") || !strings.Contains(s, "group=42") || !strings.Contains(s, "channel=9") {
+	if !strings.Contains(s, "level=ERROR") || !strings.Contains(s, "group=42") || !strings.Contains(s, "llm_upstream=9") {
 		t.Fatalf("logs: %s", s)
 	}
 }

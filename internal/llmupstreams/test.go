@@ -41,7 +41,7 @@ func (s *Service) TestLLMUpstream(ctx context.Context, id int64) (TestResult, er
 		return TestResult{}, err
 	}
 	t := llmclient.Target{Protocol: c.Protocol, BaseURL: c.BaseURL}
-	return s.runTest(ctx, kv.ChannelTestKey('p', id), "channel", id, t, func() (string, error) {
+	return s.runTest(ctx, kv.LLMUpstreamTestKey('p', id), "llm_upstream", id, t, func() (string, error) {
 		if len(c.KeyCiphertext) == 0 {
 			return "", nil
 		}
@@ -56,7 +56,7 @@ func (s *Service) TestTemplate(ctx context.Context, id int64) (TestResult, error
 		return TestResult{}, err
 	}
 	t := llmclient.Target{Protocol: tpl.Protocol, BaseURL: tpl.BaseURL}
-	return s.runTest(ctx, kv.ChannelTestKey('t', id), "template", id, t, func() (string, error) { return "", nil })
+	return s.runTest(ctx, kv.LLMUpstreamTestKey('t', id), "template", id, t, func() (string, error) { return "", nil })
 }
 
 func (s *Service) TestGroupLLMUpstream(ctx context.Context, groupID, id int64) (TestResult, error) {
@@ -68,7 +68,7 @@ func (s *Service) TestGroupLLMUpstream(ctx context.Context, groupID, id int64) (
 		return TestResult{}, &OpError{Reason: ReasonTemplateDisabled}
 	}
 	t := llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL}
-	return s.runTest(ctx, kv.ChannelTestKey('g', id), "group_channel", id, t, func() (string, error) {
+	return s.runTest(ctx, kv.LLMUpstreamTestKey('g', id), "group_llm_upstream", id, t, func() (string, error) {
 		key, err := s.o.Key.Open(secrets.GroupLLMUpstreamOwner(id), gc.KeyCiphertext)
 		return string(key), err
 	})
@@ -95,7 +95,7 @@ func (s *Service) runTest(ctx context.Context, cooldownKey, kind string, id int6
 	if res.UpstreamStatus != nil {
 		status = *res.UpstreamStatus
 	}
-	s.o.Log.InfoContext(ctx, "channel test", "kind", kind, "id", id, "result", res.Result, "duration_ms", *res.DurationMs, "status", status)
+	s.o.Log.InfoContext(ctx, "LLM upstream test", "kind", kind, "id", id, "result", res.Result, "duration_ms", *res.DurationMs, "status", status)
 	return res, nil
 }
 

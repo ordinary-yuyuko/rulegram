@@ -47,7 +47,7 @@ func (s *Service) recordUsage(groupID int64, ref LLMUpstreamRef, keyType, reques
 		return nil
 	})
 	if err != nil {
-		s.o.Log.Error("write usage records", "group", groupID, "channel_kind", ref.Kind, "channel", ref.ID, "err", err)
+		s.o.Log.Error("write usage records", "group", groupID, "llm_upstream_kind", ref.Kind, "llm_upstream", ref.ID, "err", err)
 	}
 }
 

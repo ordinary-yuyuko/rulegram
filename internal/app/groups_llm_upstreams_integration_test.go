@@ -428,7 +428,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e.call(t, e.owner, http.MethodPost, "/api/root/channels", map[string]any{"name": "x", "protocol": "jev", "base_url": "https://a.example", "key": gcKey1}).
 			want(t, "createChannel as owner", http.StatusNotFound)
 		if r, err := store.GetLLMUpstream(context.Background(), e.DB, p); err != nil || len(r.KeyCiphertext) != 0 {
-			t.Fatalf("platform channel = %+v, %v", r, err)
+			t.Fatalf("platform LLM upstream = %+v, %v", r, err)
 		}
 	})
 
@@ -524,7 +524,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		}
 		code, g, body := getGroup(t, e.AppEnv, e.admin, e.gid)
 		wantStatus(t, "getGroup as admin", code, body, http.StatusOK)
-		if slices.Contains(g.AllowedActions, "group.channels.manage") || !slices.Contains(g.AllowedActions, "group.channels.view") {
+		if slices.Contains(g.AllowedActions, "group.llm_upstreams.manage") || !slices.Contains(g.AllowedActions, "group.llm_upstreams.view") {
 			t.Fatalf("allowed_actions = %v", g.AllowedActions)
 		}
 		if len(e.modelRequests()) != 0 || e.row(t, id).Name != "a" {
@@ -548,7 +548,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 			t.Fatal("delegation not shown")
 		}
 		_, g, _ := getGroup(t, e.AppEnv, e.admin, e.gid)
-		if !slices.Contains(g.AllowedActions, "group.channels.manage") || slices.Contains(g.AllowedActions, "group.channels.delegate") {
+		if !slices.Contains(g.AllowedActions, "group.llm_upstreams.manage") || slices.Contains(g.AllowedActions, "group.llm_upstreams.delegate") {
 			t.Fatalf("allowed_actions = %v", g.AllowedActions)
 		}
 		want := map[string]int{"create": http.StatusCreated, "rename": http.StatusOK, "overwrite key": http.StatusOK, "test": http.StatusOK, "delete": http.StatusNoContent}
@@ -699,13 +699,13 @@ func TestGroupLLMUpstreams(t *testing.T) {
 			t.Fatalf("merged row = %+v", g)
 		}
 		if n := countRows(t, e.AppEnv, &store.GroupLLMUpstream{}, "group_id = ?", newRow.ID); n != 0 {
-			t.Fatalf("%d group channels survive on the deleted row", n)
+			t.Fatalf("%d group LLM upstreams survive on the deleted row", n)
 		}
 		if n := countRows(t, e.AppEnv, &store.UsageRecord{}, "id = ?", u.ID); n != 1 {
 			t.Fatal("usage record was deleted")
 		}
 		if l, _ := e.list(t, e.owner, oldID); len(l.GroupChannels) != 0 {
-			t.Fatalf("merged group's channels = %+v", l.GroupChannels)
+			t.Fatalf("merged group's LLM upstreams = %+v", l.GroupChannels)
 		}
 	})
 }

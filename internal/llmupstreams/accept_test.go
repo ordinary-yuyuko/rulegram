@@ -37,7 +37,7 @@ func TestAccept(t *testing.T) {
 		{"platform preset and model id", plat, oai, ModelChoice{PresetID: preID, ModelID: "m"}, preset, ReasonPresetRequired, nil, "", ""},
 		{"platform no preset protected params", plat, oai, ModelChoice{ExtraParams: json.RawMessage(`{"model":"x"}`)}, preset, ReasonPresetRequired, nil, "", ""},
 		{"platform preset missing", plat, oai, ModelChoice{PresetID: preID}, nil, ReasonPresetNotFound, nil, "", ""},
-		{"platform preset other channel", plat, oai, ModelChoice{PresetID: preID}, other, ReasonPresetNotFound, nil, "", ""},
+		{"platform preset other LLM upstream", plat, oai, ModelChoice{PresetID: preID}, other, ReasonPresetNotFound, nil, "", ""},
 		{"platform preset id mismatch", plat, oai, ModelChoice{PresetID: 4}, preset, ReasonPresetNotFound, nil, "", ""},
 		{"platform preset missing invalid params", plat, oai, ModelChoice{PresetID: preID, ExtraParams: json.RawMessage(`[]`)}, nil, ReasonPresetNotFound, nil, "", ""},
 		{"group preset given", grp, oai, ModelChoice{PresetID: preID, ModelID: "m"}, nil, ReasonModelIDRequired, nil, "", ""},

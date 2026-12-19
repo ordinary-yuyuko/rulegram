@@ -21,14 +21,14 @@ var (
 )
 
 const (
-	ActionGroupView             = "group.view"
-	ActionGroupInfoRefresh      = "group.info.refresh"
-	ActionGroupChannelsView     = "group.channels.view"
-	ActionGroupChannelsManage   = "group.channels.manage"
-	ActionGroupChannelsDelegate = "group.channels.delegate"
-	ActionInstanceGroups        = "instance.groups.list"
-	ActionInstanceAccessMgr     = "instance.access.manage"
-	ActionInstanceChannels      = "instance.channels.manage"
+	ActionGroupView                 = "group.view"
+	ActionGroupInfoRefresh          = "group.info.refresh"
+	ActionGroupLLMUpstreamsView     = "group.llm_upstreams.view"
+	ActionGroupLLMUpstreamsManage   = "group.llm_upstreams.manage"
+	ActionGroupLLMUpstreamsDelegate = "group.llm_upstreams.delegate"
+	ActionInstanceGroups            = "instance.groups.list"
+	ActionInstanceAccessMgr         = "instance.access.manage"
+	ActionInstanceLLMUpstreams      = "instance.llm_upstreams.manage"
 )
 
 const SwitchLLMUpstreamDelegation = "llm_upstream_delegation"
@@ -41,19 +41,19 @@ type Entry struct {
 }
 
 var Table = map[string]Entry{
-	ActionGroupView:             {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupInfoRefresh:      {Types: []string{store.AdminTypeOwner}},
-	ActionGroupChannelsView:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupChannelsManage:   {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchLLMUpstreamDelegation},
-	ActionGroupChannelsDelegate: {Types: []string{store.AdminTypeOwner}},
-	ActionInstanceGroups:        {},
-	ActionInstanceAccessMgr:     {},
-	ActionInstanceChannels:      {},
+	ActionGroupView:                 {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupInfoRefresh:          {Types: []string{store.AdminTypeOwner}},
+	ActionGroupLLMUpstreamsView:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupLLMUpstreamsManage:   {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchLLMUpstreamDelegation},
+	ActionGroupLLMUpstreamsDelegate: {Types: []string{store.AdminTypeOwner}},
+	ActionInstanceGroups:            {},
+	ActionInstanceAccessMgr:         {},
+	ActionInstanceLLMUpstreams:      {},
 }
 
 var groupActions = []string{
 	ActionGroupView, ActionGroupInfoRefresh,
-	ActionGroupChannelsView, ActionGroupChannelsManage, ActionGroupChannelsDelegate,
+	ActionGroupLLMUpstreamsView, ActionGroupLLMUpstreamsManage, ActionGroupLLMUpstreamsDelegate,
 }
 
 func switchOn(g *store.Group, name string) bool {

@@ -37,7 +37,7 @@ function group(actions: string[]): GroupBody {
     admins_synced_at: '2026-12-18T10:00:00Z',
     admins_stale: false,
     admin_type: 'owner',
-    allowed_actions: ['group.view', 'group.channels.view', ...actions],
+    allowed_actions: ['group.view', 'group.llm_upstreams.view', ...actions],
     admins: [],
   }
 }
@@ -126,7 +126,7 @@ describe('GroupChannelsPage', () => {
     expect(wrapper.get('[data-testid="own-8"]').text()).toContain('the channel template is disabled')
   })
 
-  it('renders no management buttons without group.channels.manage', async () => {
+  it('renders no management buttons without group.llm_upstreams.manage', async () => {
     const { wrapper } = await mountPage([])
     expect(wrapper.find('[data-testid="create"]').exists()).toBe(false)
     for (const kind of ['test', 'rename', 'rekey', 'delete']) {
@@ -136,8 +136,8 @@ describe('GroupChannelsPage', () => {
     expect(wrapper.get('[data-testid="delegation-state"]').text()).toContain('Only the owner')
   })
 
-  it('shows management buttons with group.channels.manage and disables testing on a disabled template', async () => {
-    const { wrapper } = await mountPage(['group.channels.manage'])
+  it('shows management buttons with group.llm_upstreams.manage and disables testing on a disabled template', async () => {
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
     expect(wrapper.find('[data-testid="create"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="own-test-7"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get('[data-testid="own-test-8"]').attributes('disabled')).toBeDefined()
@@ -151,9 +151,9 @@ describe('GroupChannelsPage', () => {
     expect(wrapper.get('[data-testid="test-headline"]').text()).toBe('Invalid key')
   })
 
-  it('shows the delegation switch with group.channels.delegate and calls reload after toggling', async () => {
+  it('shows the delegation switch with group.llm_upstreams.delegate and calls reload after toggling', async () => {
     api.setChannelDelegation.mockResolvedValue(res({ enabled: true }))
-    const { wrapper, reload } = await mountPage(['group.channels.manage', 'group.channels.delegate'])
+    const { wrapper, reload } = await mountPage(['group.llm_upstreams.manage', 'group.llm_upstreams.delegate'])
     const toggle = wrapper.get('[data-testid="delegation-toggle"]')
     expect((toggle.element as HTMLInputElement).checked).toBe(false)
     api.listGroupChannels.mockResolvedValue(res(body({ delegation: true })))
@@ -166,7 +166,7 @@ describe('GroupChannelsPage', () => {
 
   it('shows the limit text when creating hits limit_reached', async () => {
     api.createGroupChannel.mockResolvedValue(failed(409, 'limit_reached'))
-    const { wrapper } = await mountPage(['group.channels.manage'])
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
     await wrapper.get('[data-testid="create"]').trigger('click')
     await wrapper.get('[data-testid="create-name"]').setValue('Another')
     await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
@@ -181,7 +181,7 @@ describe('GroupChannelsPage', () => {
 
   it('disables creating when the group is already at the limit', async () => {
     api.listGroupChannels.mockResolvedValue(res(body({ group_channel_count: 10 })))
-    const { wrapper } = await mountPage(['group.channels.manage'])
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
     expect(wrapper.get('[data-testid="create"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="limit-hint"]').text()).toContain('(10)')
   })

@@ -159,7 +159,7 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 			return err
 		}
 		if n >= int64(limit) {
-			return &OpError{Reason: ReasonLimitReached, Msg: fmt.Sprintf("group channel limit is %d", limit)}
+			return &OpError{Reason: ReasonLimitReached, Msg: fmt.Sprintf("group LLM upstream limit is %d", limit)}
 		}
 		now := s.o.Clock()
 		gc := store.GroupLLMUpstream{

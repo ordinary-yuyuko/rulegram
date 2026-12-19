@@ -46,7 +46,7 @@ type invokeTarget struct {
 }
 
 func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
-	log := s.o.Log.With("group", req.GroupID, "channel_kind", req.LLMUpstream.Kind, "channel", req.LLMUpstream.ID)
+	log := s.o.Log.With("group", req.GroupID, "llm_upstream_kind", req.LLMUpstream.Kind, "llm_upstream", req.LLMUpstream.ID)
 	rejected := func(r *Rejection) (InvokeResult, error) {
 		log.DebugContext(ctx, "invoke rejected", "reason", r.Reason)
 		return InvokeResult{}, r
@@ -74,8 +74,8 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 
 	key, err := s.o.Key.Open(it.owner, it.ct)
 	if err != nil {
-		log.ErrorContext(ctx, "decrypt channel key failed")
-		return InvokeResult{}, fmt.Errorf("channels: open key of %s: %w", it.owner, err)
+		log.ErrorContext(ctx, "decrypt LLM upstream key failed")
+		return InvokeResult{}, fmt.Errorf("llmupstreams: open key of %s: %w", it.owner, err)
 	}
 	it.target.Key = string(key)
 

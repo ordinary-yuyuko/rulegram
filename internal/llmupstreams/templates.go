@@ -129,7 +129,7 @@ func (s *Service) DeleteTemplate(ctx context.Context, by int64, id int64) error 
 			return err
 		}
 		if groups > 0 {
-			return &OpError{Reason: ReasonTemplateInUse, Msg: fmt.Sprintf("template is used by group channels in %d group(s)", groups)}
+			return &OpError{Reason: ReasonTemplateInUse, Msg: fmt.Sprintf("template is used by group LLM upstreams in %d group(s)", groups)}
 		}
 		return store.DeleteTemplate(ctx, tx, id)
 	})

@@ -1,0 +1,271 @@
+package channels
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"sync"
+	"testing"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type fakeNodeUsage []NodeRef
+
+func (f fakeNodeUsage) GroupChannelUsers(context.Context, int64, int64) ([]NodeRef, error) {
+	return f, nil
+}
+
+func (e *tplEnv) template(t *testing.T, name, baseURL string) int64 {
+	t.Helper()
+	tpl, err := e.svc.CreateTemplate(context.Background(), 1, TemplateInput{Name: name, Protocol: store.ProtocolOpenAI, BaseURL: baseURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tpl.ID
+}
+
+func opReason(err error) string {
+	var op *OpError
+	if errors.As(err, &op) {
+		return op.Reason
+	}
+	return ""
+}
+
+func isTemplateUnavailable(err error) bool {
+	var op *OpError
+	return errors.As(err, &op) && op.Reason == ReasonInvalidInput && len(op.Fields) == 1 &&
+		op.Fields[0] == (FieldError{Field: "template_id", Code: CodeTemplateUnavailable})
+}
+
+const gcKey = "sk-group-key-abcdef123456"
+
+func TestGroupChannelLimit(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	gid := e.group(t, -100)
+	tid := e.template(t, "t", "https://a.example.com")
+	if _, err := e.svc.SetSettings(ctx, 1, 3); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 12)
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "c" + string(rune('a'+i)), Key: gcKey})
+		}()
+	}
+	wg.Wait()
+	ok := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case opReason(err) != ReasonLimitReached:
+			t.Fatalf("unexpected: %v", err)
+		}
+	}
+	n, err := store.CountGroupChannels(ctx, e.db, gid)
+	if err != nil || n != 3 || ok != 3 {
+		t.Fatalf("rows %d ok %d %v", n, ok, err)
+	}
+
+	if _, err := e.svc.SetSettings(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	v, err := e.svc.ListForGroup(ctx, gid)
+	if err != nil || v.GroupChannelCount != 3 || v.GroupChannelLimit != 2 {
+		t.Fatalf("after lowering: %+v %v", v, err)
+	}
+	if _, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "more", Key: gcKey}); opReason(err) != ReasonLimitReached {
+		t.Fatalf("create over lowered limit: %v", err)
+	}
+}
+
+func TestCreateGroupChannelTemplateUnavailable(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	gid := e.group(t, -100)
+	tid := e.template(t, "t", "https://a.example.com")
+	off := false
+	if _, err := e.svc.UpdateTemplate(ctx, 1, tid, TemplateUpdate{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{tid, 999999} {
+		if _, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: id, Name: "c", Key: gcKey}); !isTemplateUnavailable(err) {
+			t.Fatalf("template %d: %v", id, err)
+		}
+	}
+}
+
+func TestDeleteTemplateRace(t *testing.T) {
+	ctx := context.Background()
+	t.Run("create first", func(t *testing.T) {
+		e := tplSetup(t)
+		gid := e.group(t, -100)
+		tid := e.template(t, "t", "https://a.example.com")
+		tx := e.db.Begin()
+		gc := store.GroupChannel{GroupID: gid, TemplateID: tid, Name: "c"}
+		if err := store.CreateGroupChannel(ctx, tx, &gc); err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		done := make(chan error)
+		go func() { done <- e.svc.DeleteTemplate(ctx, 1, tid) }()
+		if err := tx.Commit().Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; opReason(err) != ReasonTemplateInUse {
+			t.Fatalf("delete: %v", err)
+		}
+	})
+	t.Run("delete first", func(t *testing.T) {
+		e := tplSetup(t)
+		gid := e.group(t, -100)
+		tid := e.template(t, "t", "https://a.example.com")
+		tx := e.db.Begin()
+		if _, err := store.LockTemplate(ctx, tx, tid); err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		done := make(chan error)
+		go func() {
+			_, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "c", Key: gcKey})
+			done <- err
+		}()
+		if err := store.DeleteTemplate(ctx, tx, tid); err != nil {
+			tx.Rollback()
+			t.Fatal(err)
+		}
+		if err := tx.Commit().Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; !isTemplateUnavailable(err) {
+			t.Fatalf("create: %v", err)
+		}
+	})
+}
+
+func TestGroupChannelNamesAndKey(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	g1, g2 := e.group(t, -100), e.group(t, -200)
+	tid := e.template(t, "t", "https://API.example.com:443/v1")
+	v, err := e.svc.CreateGroupChannel(ctx, 1, g1, CreateGroupChannelInput{TemplateID: tid, Name: "same", Key: gcKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Host != "https://api.example.com" || v.Protocol != store.ProtocolOpenAI || v.Template.ID != tid || !v.Usable || v.KeyLast4 == nil || *v.KeyLast4 != "3456" {
+		t.Fatalf("view: %+v", v)
+	}
+	if _, err := e.svc.CreateGroupChannel(ctx, 1, g1, CreateGroupChannelInput{TemplateID: tid, Name: "same", Key: gcKey}); opReason(err) != ReasonNameTaken {
+		t.Fatalf("dup in group: %v", err)
+	}
+	v2, err := e.svc.CreateGroupChannel(ctx, 1, g2, CreateGroupChannelInput{TemplateID: tid, Name: "same", Key: gcKey})
+	if err != nil {
+		t.Fatalf("same name other group: %v", err)
+	}
+
+	gc, err := store.GetGroupChannel(ctx, e.db, g1, v.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(gc.KeyCiphertext, []byte{0x00}) || len(gc.KeyCiphertext) < 2 {
+		t.Fatalf("placeholder left: %x", gc.KeyCiphertext)
+	}
+	if pt, err := e.key.Open(secrets.GroupChannelOwner(v.ID), gc.KeyCiphertext); err != nil || string(pt) != gcKey {
+		t.Fatalf("open own: %q %v", pt, err)
+	}
+	if _, err := e.key.Open(secrets.GroupChannelOwner(v2.ID), gc.KeyCiphertext); err == nil {
+		t.Fatal("opened with another owner")
+	}
+
+	empty, newKey, renamed := "", "sk-new-group-key-zzzz9999", "renamed"
+	if _, err := e.svc.UpdateGroupChannel(ctx, 2, g1, v.ID, UpdateGroupChannelInput{Key: &empty}); opReason(err) != ReasonInvalidInput {
+		t.Fatalf("empty key: %v", err)
+	}
+	off := false
+	if _, err := e.svc.UpdateTemplate(ctx, 1, tid, TemplateUpdate{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	u, err := e.svc.UpdateGroupChannel(ctx, 2, g1, v.ID, UpdateGroupChannelInput{Name: &renamed, Key: &newKey})
+	if err != nil || u.Name != renamed || *u.KeyLast4 != "9999" || u.Usable || u.UnusableReason == nil || *u.UnusableReason != ReasonTemplateDisabled {
+		t.Fatalf("update with template disabled: %+v %v", u, err)
+	}
+	gc, _ = store.GetGroupChannel(ctx, e.db, g1, v.ID)
+	if pt, err := e.key.Open(secrets.GroupChannelOwner(v.ID), gc.KeyCiphertext); err != nil || string(pt) != newKey {
+		t.Fatalf("new key: %q %v", pt, err)
+	}
+	if _, err := e.svc.UpdateGroupChannel(ctx, 2, g2, v.ID, UpdateGroupChannelInput{Name: &renamed}); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("other group: %v", err)
+	}
+}
+
+func TestDeleteGroupChannel(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	gid := e.group(t, -100)
+	tid := e.template(t, "t", "https://a.example.com")
+	v, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "c", Key: gcKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.svc.o.NodeUsage = fakeNodeUsage{{BlueprintID: 4, NodeID: 9, BlueprintName: "BP", NodeName: "Judge"}}
+	err = e.svc.DeleteGroupChannel(ctx, gid, v.ID)
+	var op *OpError
+	if !errors.As(err, &op) || op.Reason != ReasonInUse || len(op.Fields) != 1 ||
+		op.Fields[0] != (FieldError{Field: "blueprints/4/nodes/9", Code: "BP / Judge"}) {
+		t.Fatalf("in use: %v", err)
+	}
+	if _, err := store.GetGroupChannel(ctx, e.db, gid, v.ID); err != nil {
+		t.Fatalf("deleted anyway: %v", err)
+	}
+	e.svc.o.NodeUsage = NoNodeUsage
+	if err := e.svc.DeleteGroupChannel(ctx, e.group(t, -200), v.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("other group: %v", err)
+	}
+	if err := e.svc.DeleteGroupChannel(ctx, gid, v.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetGroupChannel(ctx, e.db, gid, v.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("still there: %v", err)
+	}
+}
+
+func TestListForGroup(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	gid := e.group(t, -100)
+	e.channel(t, "")
+	on := e.template(t, "on", "https://a.example.com/v1")
+	off := e.template(t, "off", "https://b.example.com")
+	v, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: off, Name: "c", Key: gcKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	disabled := false
+	if _, err := e.svc.UpdateTemplate(ctx, 1, off, TemplateUpdate{Enabled: &disabled}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := e.svc.ListForGroup(ctx, gid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l.PlatformChannels) != 1 || l.PlatformChannels[0].Usable || *l.PlatformChannels[0].UnusableReason != ReasonChannelDisabled || len(l.PlatformChannels[0].Models) != 0 {
+		t.Fatalf("platform: %+v", l.PlatformChannels)
+	}
+	if len(l.Templates) != 1 || l.Templates[0] != (GroupTemplateView{ID: on, Name: "on", Protocol: store.ProtocolOpenAI, Host: "https://a.example.com"}) {
+		t.Fatalf("templates: %+v", l.Templates)
+	}
+	if len(l.GroupChannels) != 1 || l.GroupChannels[0].ID != v.ID || l.GroupChannels[0].Usable || l.GroupChannelCount != 1 ||
+		l.GroupChannelLimit != store.DefaultGroupChannelLimit || l.Delegation {
+		t.Fatalf("group: %+v", l)
+	}
+	if _, err := e.svc.ListForGroup(ctx, 999999); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing group: %v", err)
+	}
+}

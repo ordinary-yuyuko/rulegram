@@ -15,6 +15,8 @@ func chatOf(u *models.Update) models.Chat {
 	switch {
 	case u.Message != nil:
 		return u.Message.Chat
+	case u.EditedMessage != nil:
+		return u.EditedMessage.Chat
 	case u.MyChatMember != nil:
 		return u.MyChatMember.Chat
 	case u.ChatMember != nil:
@@ -85,6 +87,10 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 		h.logErr("observe group info failed", chat.ID, h.groups.Observe(ctx, obs))
 	}
 
+	if u.Message != nil {
+		h.accept(ctx, chat, u.Message)
+	}
+
 	if cm := u.ChatMember; cm != nil {
 		user := telegram.MemberUser(cm.NewChatMember)
 		if user == nil || user.IsBot {
@@ -99,6 +105,21 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 		}
 		h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
 	}
+}
+
+func (h *handler) onGroupEdit(ctx context.Context, m *models.Message) {
+	h.accept(ctx, m.Chat, m)
+}
+
+func (h *handler) accept(ctx context.Context, chat models.Chat, m *models.Message) {
+	if h.intake == nil {
+		return
+	}
+	snap, ok := messageSnapshot(chat, m)
+	if !ok {
+		return
+	}
+	h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, chat.ID, snap))
 }
 
 func (h *handler) onChannelMembership(ctx context.Context, cm *models.ChatMemberUpdated) {

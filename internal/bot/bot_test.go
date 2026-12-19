@@ -25,7 +25,9 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
@@ -55,6 +57,11 @@ func newEnvWith(t *testing.T, el auth.Eligibility) *env {
 
 func newEnvLog(t *testing.T, el auth.Eligibility, log *slog.Logger) *env {
 	t.Helper()
+	return newEnvIntake(t, el, log, nil)
+}
+
+func newEnvIntake(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.Accepter) *env {
+	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -71,7 +78,7 @@ func newEnvLog(t *testing.T, el auth.Eligibility, log *slog.Logger) *env {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client}, bot.Config{
+		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Intake: in}, bot.Config{
 			Token: faketg.Token, Endpoint: fake.URL(), PublicURL: publicURL,
 			Log: log,
 		})
@@ -210,7 +217,7 @@ func TestStartTokenSendsConfirmAndCorrectPickSucceeds(t *testing.T) {
 }
 
 func TestAllowedUpdatesLocked(t *testing.T) {
-	want := []string{"message", "callback_query", "my_chat_member", "chat_member"}
+	want := []string{"message", "edited_message", "callback_query", "my_chat_member", "chat_member"}
 	if !slices.Equal(bot.AllowedUpdates, want) {
 		t.Fatalf("AllowedUpdates = %v, want %v", bot.AllowedUpdates, want)
 	}
@@ -444,5 +451,50 @@ func TestCorrectPickEligibilityUnknown(t *testing.T) {
 	}
 	if got := e.tg.Calls("editMessageText"); len(got) != 0 {
 		t.Fatalf("message edited: %+v", got)
+	}
+}
+
+type fakeIntake struct {
+	mu    sync.Mutex
+	snaps []material.Snapshot
+	chats []int64
+}
+
+func (f *fakeIntake) Accept(_ context.Context, chatID int64, snap material.Snapshot) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.chats = append(f.chats, chatID)
+	f.snaps = append(f.snaps, snap)
+	return nil
+}
+
+func (f *fakeIntake) taken() ([]int64, []material.Snapshot) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.chats), slices.Clone(f.snaps)
+}
+
+func TestEditedMessagesReachIntake(t *testing.T) {
+	const chat = int64(-1007001)
+	in := &fakeIntake{}
+	e := newEnvIntake(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in)
+	from := &models.User{ID: 51, FirstName: "Dee"}
+	e.tg.PushGroupEdit(chat, models.Message{ID: 7, From: from, LeftChatMember: &models.User{ID: 9}}, 100)
+	e.tg.PushUpdateTwice(models.Update{EditedMessage: &models.Message{ID: 8, From: from, Chat: models.Chat{ID: 51, Type: models.ChatTypePrivate}, Text: "private edit", EditDate: 100}})
+	e.tg.PushGroupEdit(chat, models.Message{ID: 9, From: from, Text: "edited"}, 200)
+
+	deadline := time.Now().Add(wait)
+	for {
+		chats, snaps := in.taken()
+		if len(snaps) > 0 {
+			if len(snaps) != 1 || chats[0] != chat || snaps[0].Message == nil || snaps[0].Message.ID != 9 || snaps[0].Message.EditDate != 200 || snaps[0].Message.Text != "edited" {
+				t.Fatalf("intake got %v %+v", chats, snaps)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("edited group message never reached intake")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }

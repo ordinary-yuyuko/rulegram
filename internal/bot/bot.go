@@ -14,6 +14,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
@@ -32,19 +33,22 @@ type Config struct {
 }
 
 // AllowedUpdates is sent with every getUpdates. Telegram only delivers chat_member when it is
-// asked for explicitly, so dropping an entry silently stops admin-list updates.
-var AllowedUpdates = []string{"message", "callback_query", "my_chat_member", "chat_member"}
+// asked for explicitly, and an explicit list replaces the default one, so dropping an entry silently
+// stops admin-list updates (chat_member) or edited messages reaching blueprints (edited_message).
+var AllowedUpdates = []string{"message", "edited_message", "callback_query", "my_chat_member", "chat_member"}
 
 type Deps struct {
 	Auth   *auth.Service
 	TG     *telegram.Client
 	Groups *groups.Service
+	Intake intake.Accepter
 }
 
 type handler struct {
 	svc       *auth.Service
 	tg        *telegram.Client
 	groups    *groups.Service
+	intake    intake.Accepter
 	publicURL string
 	log       *slog.Logger
 	queues    *dispatcher
@@ -55,7 +59,7 @@ func Start(ctx context.Context, deps Deps, cfg Config) error {
 	if log == nil {
 		log = slog.Default()
 	}
-	h := &handler{svc: deps.Auth, tg: deps.TG, groups: deps.Groups, publicURL: cfg.PublicURL, log: log, queues: newDispatcher()}
+	h := &handler{svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queues: newDispatcher()}
 	opts := []tgbot.Option{
 		tgbot.WithServerURL(cfg.Endpoint),
 		tgbot.WithSkipGetMe(),
@@ -118,6 +122,10 @@ func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
 			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onMessage(ctx, b, m) })
 		case isGroup(m.Chat.Type):
 			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+		}
+	case u.EditedMessage != nil:
+		if m := u.EditedMessage; isGroup(m.Chat.Type) {
+			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onGroupEdit(ctx, m) })
 		}
 	case u.CallbackQuery != nil:
 		q := u.CallbackQuery

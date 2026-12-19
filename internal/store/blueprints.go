@@ -185,3 +185,40 @@ func updateScoped(ctx context.Context, tx *gorm.DB, model any, id, groupID int64
 	}
 	return nil
 }
+
+const gcCond = "replaced_at IS NOT NULL AND replaced_at < ? AND NOT EXISTS (SELECT 1 FROM execution_records r WHERE r.version_id = blueprint_versions.id)"
+
+func CountGCVersions(ctx context.Context, db *gorm.DB, groupID int64, cutoff time.Time) (int64, error) {
+	var n int64
+	err := db.WithContext(ctx).Model(&BlueprintVersion{}).Where("group_id = ? AND "+gcCond, groupID, cutoff).Count(&n).Error
+	return n, translate(err)
+}
+
+func CountAllGCVersions(ctx context.Context, db *gorm.DB, cutoff time.Time) (groups, versions int64, err error) {
+	var row struct {
+		Groups   int64
+		Versions int64
+	}
+	err = db.WithContext(ctx).Model(&BlueprintVersion{}).
+		Select("COUNT(DISTINCT group_id) AS groups, COUNT(*) AS versions").
+		Where(gcCond, cutoff).Scan(&row).Error
+	return row.Groups, row.Versions, translate(err)
+}
+
+type GCGroup struct {
+	ID    int64
+	Title string
+}
+
+func ListGCGroups(ctx context.Context, db *gorm.DB, cutoff time.Time) ([]GCGroup, error) {
+	var out []GCGroup
+	err := db.WithContext(ctx).Model(&Group{}).Select("id, title").
+		Where("id IN (?)", db.Model(&BlueprintVersion{}).Distinct("group_id").Where(gcCond, cutoff)).
+		Order("id").Scan(&out).Error
+	return out, translate(err)
+}
+
+func DeleteGCVersions(ctx context.Context, tx *gorm.DB, groupID int64, cutoff time.Time) (int64, error) {
+	res := tx.WithContext(ctx).Exec("DELETE FROM blueprint_versions WHERE group_id = ? AND "+gcCond, groupID, cutoff)
+	return res.RowsAffected, translate(res.Error)
+}

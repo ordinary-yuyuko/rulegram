@@ -1,0 +1,360 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, h, ref, type PropType } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { i18n } from '../i18n'
+import { groupKey } from '../composables/useGroup'
+import type { BlueprintDetail, BlueprintOptions, GroupBody, Graph } from '../api/gen/types.gen'
+import type { CanvasNode } from '../blueprint/flow'
+import BlueprintEditorPage from './BlueprintEditorPage.vue'
+
+const api = vi.hoisted(() => ({
+  getBlueprint: vi.fn(),
+  getBlueprintOptions: vi.fn(),
+  getBlueprintVersion: vi.fn(),
+  listBlueprintVersions: vi.fn(),
+  saveBlueprintVersion: vi.fn(),
+  updateBlueprint: vi.fn(),
+}))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
+vi.mock('naive-ui', async (orig) => ({
+  ...(await orig<typeof import('naive-ui')>()),
+  useDialog: () => dialog,
+  useMessage: () => ({ success: vi.fn() }),
+}))
+
+const CanvasStub = defineComponent({
+  props: { nodes: { type: Array as PropType<CanvasNode[]>, required: true }, readonly: Boolean },
+  emits: ['select'],
+  setup(props, { emit }) {
+    return () =>
+      h(
+        'div',
+        { 'data-testid': 'canvas', 'data-readonly': String(props.readonly) },
+        props.nodes.map((n) =>
+          h('button', { 'data-testid': `pick-${n.id}`, onClick: () => emit('select', { node: n.id, edge: null }) }, n.data.name),
+        ),
+      )
+  },
+})
+
+const Show = defineComponent({
+  props: { show: Boolean },
+  setup(props, { slots }) {
+    return () => (props.show ? h('div', slots.default?.()) : null)
+  },
+})
+const Pass = defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) })
+
+function group(actions: string[]): GroupBody {
+  return {
+    id: 12,
+    chat_id: -1001234567890,
+    title: 'Example group',
+    type: 'supergroup',
+    bot_status: 'present',
+    serving: true,
+    joined_at: '2026-12-18T10:00:00Z',
+    left_at: null,
+    admins_synced_at: '2026-12-18T10:00:00Z',
+    admins_stale: false,
+    admin_type: 'owner',
+    allowed_actions: ['group.view', 'group.blueprints.view', ...actions],
+    admins: [],
+  }
+}
+
+const GRAPH: Graph = {
+  schema: 1,
+  nodes: [
+    {
+      id: 'src',
+      kind: 'event_source',
+      name: '消息源',
+      position: { x: 0, y: 0 },
+      config: { event: 'message', edits: false, exclude: { admins: true, bots: true, channel_forwards: true }, sender_profile: true },
+    },
+    {
+      id: 'k1',
+      kind: 'decision',
+      name: 'money',
+      position: { x: 240, y: 0 },
+      config: { llm_upstream: { kind: 'platform', id: 3 }, model: { preset_id: 11 }, blocks: ['message'], questions: [{ name: 'q1', type: 'yes_no', instructions: '', options: [] }] },
+    },
+    { id: 'r1', kind: 'record_sink', name: 'record', position: { x: 480, y: 0 }, config: { label: null } },
+  ],
+  edges: [{ id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } }],
+}
+
+const OLD: Graph = { schema: 1, nodes: [GRAPH.nodes![0]], edges: [] }
+
+const SAVER = { telegram_id: 111, display_name: 'Alice' }
+
+function detail(over: Partial<BlueprintDetail> = {}): BlueprintDetail {
+  return {
+    id: 5,
+    name: 'ad-check',
+    event: 'message',
+    enabled: true,
+    debug_until: null,
+    on_failure: 'continue',
+    folder_id: 7,
+    current_version: 3,
+    version: { version: 3, saved_by: SAVER, saved_at: '2026-12-19T10:05:00Z' },
+    graph: GRAPH,
+    warnings: [{ location: 'nodes/k1', code: 'no_key' }],
+    created_by: SAVER,
+    created_at: '2026-12-19T10:00:00Z',
+    updated_at: '2026-12-19T10:05:00Z',
+    ...over,
+  }
+}
+
+const OPTIONS: BlueprintOptions = {
+  node_kinds: [
+    { kind: 'event_source', inputs: [], outputs: ['out'] },
+    { kind: 'decision', inputs: ['in'], outputs: ['out'] },
+    { kind: 'record_sink', inputs: ['in'], outputs: [] },
+    { kind: 'stop', inputs: ['in'], outputs: ['out'] },
+  ],
+  events: [
+    { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'] },
+    { event: 'member_join', blocks: ['member', 'join'], default_blocks: ['member', 'join'] },
+  ],
+  llm_upstreams: {
+    platform: [{ id: 3, name: 'Jev', protocol: 'jev', usable: false, reason: 'no_key', presets: [{ id: 11, display_name: 'Jev default' }] }],
+    group: [],
+  },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32 },
+}
+
+function res(data: unknown, status = 200) {
+  return { data, response: new Response(null, { status }) }
+}
+
+function failed(status: number, reason: string, errors: unknown[] = [], detail?: string) {
+  return { data: undefined, error: { status, errors, detail }, response: new Response(null, { status, headers: { 'X-Rulegram-Reason': reason } }) }
+}
+
+async function mountPage(actions: string[]) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [{ path: '/groups/:groupId/blueprints/:blueprintId', component: BlueprintEditorPage }],
+  })
+  await router.push('/groups/12/blueprints/5')
+  const wrapper = mount(BlueprintEditorPage, {
+    global: {
+      plugins: [i18n, router],
+      stubs: { BlueprintCanvas: CanvasStub, NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass },
+      provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+async function rename(wrapper: Awaited<ReturnType<typeof mountPage>>, id: string, name: string) {
+  await wrapper.get(`[data-testid="pick-${id}"]`).trigger('click')
+  await wrapper.get('[data-testid="node-name"]').setValue(name)
+}
+
+enableAutoUnmount(afterEach)
+
+describe('BlueprintEditorPage', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'en'
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error]) fn.mockReset()
+    api.getBlueprint.mockResolvedValue(res(detail()))
+    api.getBlueprintOptions.mockResolvedValue(res(OPTIONS))
+    api.listBlueprintVersions.mockResolvedValue(
+      res({ items: [{ version: 3, saved_by: SAVER, saved_at: '2026-12-19T10:05:00Z' }, { version: 2, saved_by: SAVER, saved_at: '2026-12-19T10:01:00Z' }], next_cursor: null }),
+    )
+  })
+
+  it('loads the blueprint, its options and the current graph', async () => {
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    expect(api.getBlueprint).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 } })
+    expect(api.getBlueprintOptions).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    expect(wrapper.get('[data-testid="editor-title"]').text()).toBe('ad-check')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('v3')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+    expect(wrapper.findAll('[data-testid^="pick-"]').map((b) => b.text())).toEqual(['消息源', 'money', 'record'])
+    expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('is read-only without group.blueprints.manage', async () => {
+    const wrapper = await mountPage([])
+    expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="readonly-notice"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="canvas"]').attributes('data-readonly')).toBe('true')
+    for (const k of ['event_source', 'decision', 'record_sink', 'stop']) {
+      expect(wrapper.get(`[data-testid="palette-${k}"]`).attributes('disabled')).toBeDefined()
+    }
+    for (const s of ['toggle-enabled', 'toggle-debug', 'on-failure']) {
+      expect(wrapper.get(`[data-testid="${s}"]`).attributes('disabled')).toBeDefined()
+    }
+    await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+    expect(wrapper.get('[data-testid="node-name"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="decision-upstream"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="delete-node"]').exists()).toBe(false)
+  })
+
+  it('shows notices from the server on the node and names why', async () => {
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+    expect(wrapper.get('[data-testid="inspector-warnings"]').text()).toContain('no platform key')
+    expect(wrapper.get('[data-testid="decision-upstream-reason"]').text()).toContain('no platform key')
+  })
+
+  it('does not offer a second event source', async () => {
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    expect(wrapper.get('[data-testid="palette-event_source"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="palette-stop"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('[data-testid="pick-src"]').trigger('click')
+    expect(wrapper.find('[data-testid="delete-node"]').exists()).toBe(false)
+  })
+
+  it('adds a decision node with the default blocks for the event kind and an empty question', async () => {
+    api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="palette-decision"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+    const added = graph.nodes!.find((n) => n.kind === 'decision' && n.id !== 'k1')!
+    expect(added.name).toBe('Decision node')
+    expect(added.id).toMatch(/^[a-z0-9]{6}$/)
+    expect(added.config).toEqual({ blocks: ['message', 'sender'], questions: [{ name: 'q1', type: 'yes_no', instructions: '', options: [] }] })
+  })
+
+  it('saves on top of the current version and marks the result as applied', async () => {
+    api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await rename(wrapper, 'r1', 'ads')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    const call = api.saveBlueprintVersion.mock.calls[0][0]
+    expect(call.path).toEqual({ group_id: 12, blueprint_id: 5 })
+    expect(call.body.base_version).toBe(3)
+    expect(call.body.graph.edges).toEqual(GRAPH.edges)
+    expect(call.body.graph.nodes.find((n: { id: string }) => n.id === 'r1').name).toBe('ads')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('v4')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+  })
+
+  it('puts structural errors from a refused save on the nodes and fields they belong to', async () => {
+    api.saveBlueprintVersion.mockResolvedValue(
+      failed(422, 'graph_invalid', [
+        { location: 'nodes/k1/config/questions/0/instructions', message: 'required' },
+        { location: 'nodes/r1', message: 'input_unconnected' },
+        { location: 'graph', message: 'too_many_nodes' },
+      ]),
+    )
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await rename(wrapper, 'r1', 'ads')
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('3 problems')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+
+    const k1 = wrapper.get('[data-testid="inspector-k1"]')
+    expect(k1.get('[data-testid="question-0"]').text()).toContain('Required')
+    expect(k1.get('[data-testid="question-0-instructions"]').attributes('aria-invalid')).toBe('true')
+
+    await wrapper.get('[data-testid="pick-r1"]').trigger('click')
+    expect(wrapper.get('[data-testid="inspector-r1"]').text()).toContain('The input port has no edge')
+
+    const canvas = wrapper.getComponent(CanvasStub)
+    canvas.vm.$emit('select', { node: null, edge: null })
+    await flushPromises()
+    const all = wrapper.get('[data-testid="graph-issues"]')
+    expect(all.text()).toContain('Too many nodes')
+    expect(all.find('[data-testid="flagged-k1"]').exists()).toBe(true)
+    expect(all.find('[data-testid="flagged-r1"]').exists()).toBe(true)
+  })
+
+  it('tells the user someone else saved first and reloads on request', async () => {
+    api.saveBlueprintVersion.mockResolvedValue(failed(409, 'version_conflict', [], 'current version 5'))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await rename(wrapper, 'r1', 'ads')
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('version 5')
+
+    api.getBlueprint.mockResolvedValue(res(detail({ current_version: 5, version: { version: 5, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' } })))
+    await wrapper.get('[data-testid="reload"]').trigger('click')
+    await flushPromises()
+    expect(api.getBlueprint).toHaveBeenCalledTimes(2)
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('v5')
+    expect(wrapper.find('[data-testid="editor-notice"]').exists()).toBe(false)
+  })
+
+  it('restores an old version by saving its graph on top of the current version', async () => {
+    api.getBlueprintVersion.mockResolvedValue(res({ version: 2, saved_by: SAVER, saved_at: '2026-12-19T10:01:00Z', graph: OLD }))
+    api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="open-history"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="restore-3"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="restore-2"]').trigger('click')
+    expect(dialog.warning).toHaveBeenCalledTimes(1)
+    dialog.warning.mock.calls[0][0].onPositiveClick()
+    await flushPromises()
+    expect(api.getBlueprintVersion).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5, version: 2 } })
+    expect(api.saveBlueprintVersion).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { base_version: 3, graph: OLD } })
+    expect(wrapper.findAll('[data-testid^="pick-"]').map((b) => b.text())).toEqual(['消息源'])
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('v4')
+  })
+
+  it('offers to open a version that no longer passes validation in the editor', async () => {
+    api.getBlueprintVersion.mockResolvedValue(res({ version: 2, saved_by: SAVER, saved_at: '2026-12-19T10:01:00Z', graph: GRAPH }))
+    api.saveBlueprintVersion.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'nodes/k1/config/llm_upstream', message: 'llm_upstream_not_found' }]))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="open-history"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="view-2"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="viewing-banner"]').text()).toContain('version 2')
+    expect(wrapper.get('[data-testid="canvas"]').attributes('data-readonly')).toBe('true')
+
+    await wrapper.get('[data-testid="restore-viewing"]').trigger('click')
+    dialog.warning.mock.calls[0][0].onPositiveClick()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('version 2 no longer passes validation')
+
+    await wrapper.get('[data-testid="open-failed-version"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="viewing-banner"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="canvas"]').attributes('data-readonly')).toBe('false')
+    await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+    expect(wrapper.get('[data-testid="inspector-k1"]').text()).toContain('does not exist or does not belong to this group')
+  })
+
+  it('changes settings without saving a new version', async () => {
+    api.updateBlueprint.mockResolvedValue(res(detail({ debug_until: new Date(Date.now() + 24 * 3600_000).toISOString() })))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    const debug = wrapper.get('[data-testid="toggle-debug"]')
+    ;(debug.element as HTMLInputElement).checked = true
+    await debug.trigger('change')
+    await flushPromises()
+    expect(api.updateBlueprint).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { debug: true } })
+    expect(wrapper.get('[data-testid="debug-left"]').text()).toMatch(/^2[34]h \d+m left$/)
+    expect(api.saveBlueprintVersion).not.toHaveBeenCalled()
+
+    api.updateBlueprint.mockResolvedValue(res(detail({ on_failure: 'stop' })))
+    await wrapper.get('[data-testid="on-failure"]').setValue('stop')
+    await flushPromises()
+    expect(api.updateBlueprint).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { on_failure: 'stop' } })
+  })
+
+  it('shows not found for a blueprint of another group', async () => {
+    api.getBlueprint.mockResolvedValue(failed(404, ''))
+    const wrapper = await mountPage([])
+    expect(wrapper.find('[data-testid="editor-not-found"]').exists()).toBe(true)
+  })
+})

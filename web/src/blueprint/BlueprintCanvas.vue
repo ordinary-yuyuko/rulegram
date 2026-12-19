@@ -1,0 +1,298 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { Background, VueFlow, type Connection, type VueFlowInstance } from '@xyflow/vue'
+import '@xyflow/vue/style.css'
+import AppIcon from '../components/AppIcon.vue'
+import { usePrefsStore } from '../stores/prefs'
+import { CATEGORY } from './context'
+import { DROP_TYPE, isValidConnection, NODE_HEIGHT, NODE_WIDTH, type CanvasEdge, type CanvasNode, type NodeKind, type PortLookup } from './flow'
+import { nodeTypes } from './nodes'
+
+const MIN_ZOOM = 0.28
+const MAX_ZOOM = 1.65
+
+const props = defineProps<{
+  readonly?: boolean
+  ports: PortLookup
+  edgeErrors?: Set<string>
+  label?: string
+}>()
+const nodes = defineModel<CanvasNode[]>('nodes', { required: true })
+const edges = defineModel<CanvasEdge[]>('edges', { required: true })
+const emit = defineEmits<{
+  connect: [conn: Connection]
+  select: [sel: { node: string | null; edge: string | null }]
+  dropKind: [kind: NodeKind, position: { x: number; y: number }]
+}>()
+
+const { t } = useI18n()
+const prefs = usePrefsStore()
+const root = ref<HTMLElement | null>(null)
+const instance = ref<VueFlowInstance | null>(null)
+const zoom = ref(1)
+
+const dotSize = computed(() => (prefs.effectiveTheme === 'light' ? 0.75 : 1))
+
+const kindOf = computed(() => new Map(nodes.value.map((n) => [n.id, n.type])))
+
+function edgeClass(e: CanvasEdge) {
+  const kind = kindOf.value.get(e.source)
+  const cat = kind ? CATEGORY[kind] : 'action'
+  return `bp-edge cat-${cat}${props.edgeErrors?.has(e.id) ? ' has-error' : ''}`
+}
+
+watch(
+  [edges, kindOf, () => props.edgeErrors],
+  () => {
+    if (edges.value.every((e) => e.class === edgeClass(e))) return
+    edges.value = edges.value.map((e) => ({ ...e, class: edgeClass(e) }))
+  },
+  { immediate: true },
+)
+
+function validate(c: Connection | CanvasEdge) {
+  return isValidConnection(c, edges.value, props.ports)
+}
+
+function onInit(vf: VueFlowInstance) {
+  instance.value = vf
+  void vf.fitView({ maxZoom: 1, padding: 0.2 }).then(() => (zoom.value = vf.getViewport().zoom))
+}
+
+function onSelection(e: { nodes: CanvasNode[]; edges: CanvasEdge[] }) {
+  emit('select', { node: e.nodes[0]?.id ?? null, edge: e.nodes.length ? null : (e.edges[0]?.id ?? null) })
+}
+
+function onDragOver(e: DragEvent) {
+  if (props.readonly || !e.dataTransfer?.types.includes(DROP_TYPE)) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = 'copy'
+}
+
+function onDrop(e: DragEvent) {
+  const kind = e.dataTransfer?.getData(DROP_TYPE) as NodeKind | ''
+  if (props.readonly || !kind || !instance.value) return
+  e.preventDefault()
+  const p = instance.value.screenToFlowPosition({ x: e.clientX, y: e.clientY })
+  emit('dropKind', kind, { x: Math.round(p.x - NODE_WIDTH / 2), y: Math.round(p.y - NODE_HEIGHT / 2) })
+}
+
+function centerPosition(): { x: number; y: number } {
+  const vf = instance.value
+  const el = root.value
+  if (!vf || !el) return { x: 0, y: 0 }
+  const r = el.getBoundingClientRect()
+  const p = vf.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
+  return { x: Math.round(p.x - NODE_WIDTH / 2), y: Math.round(p.y - NODE_HEIGHT / 2) }
+}
+
+async function zoomBy(factor: number) {
+  const vf = instance.value
+  if (!vf) return
+  const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, vf.getViewport().zoom * factor))
+  await vf.zoomTo(next)
+  zoom.value = vf.getViewport().zoom
+}
+
+async function fit() {
+  const vf = instance.value
+  if (!vf) return
+  await vf.fitView({ maxZoom: 1, padding: 0.2 })
+  zoom.value = vf.getViewport().zoom
+}
+
+function reveal(id: string) {
+  const vf = instance.value
+  const n = nodes.value.find((x) => x.id === id)
+  if (!vf || !n) return
+  void vf.setCenter(n.position.x + NODE_WIDTH / 2, n.position.y + NODE_HEIGHT / 2, { zoom: vf.getViewport().zoom })
+}
+
+defineExpose({ fit, reveal, centerPosition })
+</script>
+
+<template>
+  <div ref="root" class="bp-canvas" :aria-label="t('blueprintEditor.canvas')" role="region" @dragover="onDragOver" @drop="onDrop">
+    <VueFlow
+      v-model:nodes="nodes"
+      v-model:edges="edges"
+      :node-types="nodeTypes"
+      :is-valid-connection="validate"
+      :nodes-draggable="!readonly"
+      :nodes-connectable="!readonly"
+      :elements-selectable="true"
+      :edges-reconnectable="false"
+      :delete-key-code="readonly ? null : ['Backspace', 'Delete']"
+      :snap-to-grid="true"
+      :snap-grid="[4, 4]"
+      :min-zoom="MIN_ZOOM"
+      :max-zoom="MAX_ZOOM"
+      :zoom-on-double-click="false"
+      attribution-position="top-right"
+      @init="onInit"
+      @connect="(c) => emit('connect', c)"
+      @selection-change="onSelection"
+      @viewport-change="(v) => (zoom = v.zoom)"
+    >
+      <Background variant="dots" :gap="17" :size="dotSize" :offset="[2, 2]" color="var(--grid)" />
+    </VueFlow>
+    <div class="bp-canvas-label mono">
+      <AppIcon name="blueprint" :size="12" />
+      <span>{{ label }}</span>
+    </div>
+    <div class="bp-canvas-counts mono" data-testid="canvas-counts">
+      {{ t('blueprintEditor.counts', { nodes: nodes.length, edges: edges.length }) }}
+    </div>
+    <div class="bp-zoom" role="group">
+      <button type="button" :aria-label="t('blueprintEditor.zoomOut')" :title="t('blueprintEditor.zoomOut')" @click="zoomBy(1 / 1.2)">
+        <AppIcon name="minus" :size="12" />
+      </button>
+      <span class="bp-zoom-value mono" aria-live="polite">{{ Math.round(zoom * 100) }}%</span>
+      <button type="button" :aria-label="t('blueprintEditor.zoomIn')" :title="t('blueprintEditor.zoomIn')" @click="zoomBy(1.2)">
+        <AppIcon name="plus" :size="12" />
+      </button>
+      <button type="button" :aria-label="t('blueprintEditor.fit')" :title="t('blueprintEditor.fit')" @click="fit">
+        <AppIcon name="fit" :size="12" />
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.bp-canvas {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--canvas);
+  --xy-edge-stroke: var(--edge-strong);
+  --xy-edge-stroke-width: 2;
+  --xy-edge-stroke-selected: var(--ink);
+  --xy-connectionline-stroke: var(--accent);
+  --xy-connectionline-stroke-width: 2;
+  --xy-selection-background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+  --xy-selection-border: 1px dotted var(--accent);
+  --xy-attribution-background-color: transparent;
+}
+:root[data-theme='light'] .bp-canvas {
+  background: var(--paper-grain), linear-gradient(var(--canvas-from), var(--canvas));
+}
+.bp-canvas :deep(.vue-flow) {
+  --xy-background-color: transparent;
+  color-scheme: inherit;
+}
+.bp-canvas :deep(.vue-flow__node) {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.bp-canvas :deep(.vue-flow__node:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 7px;
+}
+.bp-canvas :deep(.vue-flow__attribution) {
+  color: var(--muted);
+  font-size: 9px;
+}
+.bp-canvas :deep(.vue-flow__attribution a) {
+  color: var(--muted);
+}
+.bp-canvas :deep(.bp-edge .vue-flow__edge-path) {
+  stroke-width: 2;
+  fill: none;
+}
+.bp-canvas :deep(.bp-edge.cat-trigger .vue-flow__edge-path) {
+  stroke: var(--accent);
+}
+.bp-canvas :deep(.bp-edge.cat-condition .vue-flow__edge-path) {
+  stroke: var(--violet);
+}
+.bp-canvas :deep(.bp-edge.cat-action .vue-flow__edge-path) {
+  stroke: var(--coral);
+  stroke-opacity: 0.76;
+}
+.bp-canvas :deep(.bp-edge.has-error .vue-flow__edge-path) {
+  stroke: var(--red);
+  stroke-dasharray: 4 4;
+  stroke-opacity: 1;
+}
+.bp-canvas :deep(.bp-edge.selected .vue-flow__edge-path) {
+  stroke-width: 3;
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ink) 40%, transparent));
+}
+.bp-canvas-label,
+.bp-canvas-counts {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--muted);
+  font-size: 10px;
+  pointer-events: none;
+}
+.bp-canvas-label {
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 140px);
+}
+.bp-canvas-label span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bp-canvas-counts {
+  bottom: 10px;
+  left: 10px;
+}
+.bp-zoom {
+  position: absolute;
+  z-index: 4;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--edge-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.bp-zoom button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 25px;
+  padding: 0;
+  border: 0;
+  border-left: 1px solid var(--edge);
+  background: transparent;
+  color: var(--soft);
+  cursor: pointer;
+  transition: background-color 0.16s;
+}
+.bp-zoom button:first-child {
+  border-left: 0;
+}
+.bp-zoom button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.bp-zoom button:focus-visible {
+  outline-offset: -2px;
+}
+.bp-zoom-value {
+  min-width: 42px;
+  border-left: 1px solid var(--edge);
+  color: var(--soft);
+  font-size: 10px;
+  line-height: 25px;
+  text-align: center;
+}
+</style>

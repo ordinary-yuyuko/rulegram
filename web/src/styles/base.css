@@ -122,6 +122,9 @@ kbd {
 .n-button {
   transition-duration: 0.16s;
 }
+.n-button .n-button__content {
+  gap: 6px;
+}
 .n-button.rg-subtle {
   --n-color: transparent !important;
   --n-color-hover: var(--hover) !important;

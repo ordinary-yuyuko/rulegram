@@ -10,6 +10,7 @@ export class HttpError extends Error {
     readonly status: number,
     readonly reason: string | null = null,
     readonly errors: FieldError[] = [],
+    readonly detail: string | null = null,
   ) {
     super(`HTTP ${status}`)
   }
@@ -19,6 +20,12 @@ interface ApiResult<T> {
   data?: T
   error?: unknown
   response?: Response
+}
+
+function detailOf(body: unknown): string | null {
+  if (typeof body !== 'object' || body === null) return null
+  const detail = (body as { detail?: unknown }).detail
+  return typeof detail === 'string' && detail ? detail : null
 }
 
 function fieldErrorsOf(body: unknown): FieldError[] {
@@ -36,7 +43,7 @@ function fieldErrorsOf(body: unknown): FieldError[] {
 export function unwrap<T>(result: ApiResult<T>): T {
   const response = result.response
   if (!response?.ok || result.data === undefined) {
-    throw new HttpError(response?.status ?? 0, response?.headers.get(REASON_HEADER) ?? null, fieldErrorsOf(result.error))
+    throw new HttpError(response?.status ?? 0, response?.headers.get(REASON_HEADER) ?? null, fieldErrorsOf(result.error), detailOf(result.error))
   }
   return result.data
 }

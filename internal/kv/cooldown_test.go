@@ -54,3 +54,21 @@ func TestBackoff(t *testing.T) {
 		t.Fatal("key names")
 	}
 }
+
+func TestTake(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	key := kv.GroupNoticeKey(-1)
+	if ok, err := s.Take(ctx, key); err != nil || ok {
+		t.Fatalf("Take unset = %v, %v", ok, err)
+	}
+	if err := s.SetBackoff(ctx, key, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.Take(ctx, key); err != nil || !ok {
+		t.Fatalf("Take set = %v, %v", ok, err)
+	}
+	if ok, _ := s.Take(ctx, key); ok {
+		t.Fatal("second Take succeeded")
+	}
+}

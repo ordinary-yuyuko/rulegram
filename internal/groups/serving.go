@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"errors"
+	"time"
 
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -53,13 +54,23 @@ func (s *Service) IsServing(ctx context.Context, g *store.Group) (bool, error) {
 // group sees the leave notice at most once per leave.
 func (s *Service) Enforce(ctx context.Context, chatID int64, notice bool) {
 	ctx = context.WithoutCancel(ctx)
-	if wait, err := s.o.KV.Remaining(ctx, kv.GroupBackoffKey(chatID)); err != nil || wait > 0 {
+	wait, err := s.o.KV.Remaining(ctx, kv.GroupBackoffKey(chatID))
+	if err != nil {
+		s.o.Log.Warn("read group backoff failed", "chat_id", chatID, "err", err)
+	}
+	if err != nil || wait > 0 {
+		// Retries come with notice=false, so a skipped noticed leave must leave its notice pending.
+		if notice && s.o.LeaveNotice {
+			if perr := s.o.KV.SetBackoff(ctx, kv.GroupNoticeKey(chatID), pendingNoticeTTL); perr != nil {
+				s.o.Log.Warn("keep leave notice pending failed", "chat_id", chatID, "err", perr)
+			}
+		}
 		return
 	}
-	if notice && s.o.LeaveNotice {
+	if s.o.LeaveNotice && s.takeNotice(ctx, chatID, notice) {
 		s.Notify(ctx, chatID, botmsg.KindLeaveNotice)
 	}
-	err := s.o.TG.LeaveChat(ctx, chatID)
+	err = s.o.TG.LeaveChat(ctx, chatID)
 	if err != nil {
 		kind, _, retry := telegram.Classify(err)
 		if kind != telegram.KindGone {
@@ -77,6 +88,18 @@ func (s *Service) Enforce(ctx context.Context, chatID int64, notice bool) {
 	if err := s.Observe(ctx, Observation{ChatID: chatID, Present: boolPtr(false), Source: SourceProbe}); err != nil {
 		s.o.Log.Warn("record leave failed", "chat_id", chatID, "err", err)
 	}
+}
+
+const pendingNoticeTTL = time.Hour
+
+// takeNotice says whether this leave carries the notice: an explicit one, or one a leave skipped by
+// backoff left pending. Taking the pending marker either way keeps it to one notice per leave.
+func (s *Service) takeNotice(ctx context.Context, chatID int64, notice bool) bool {
+	pending, err := s.o.KV.Take(ctx, kv.GroupNoticeKey(chatID))
+	if err != nil {
+		s.o.Log.Warn("take pending leave notice failed", "chat_id", chatID, "err", err)
+	}
+	return notice || pending
 }
 
 func (s *Service) EnforceRemoved(ctx context.Context, chatID int64) {

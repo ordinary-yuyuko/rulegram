@@ -140,6 +140,11 @@ type RefreshResult struct {
 	RetryAfter time.Duration
 }
 
+// ManualCooldown is how long 刷新群信息 of g is still cooling down; 0 when it can run.
+func (s *Service) ManualCooldown(ctx context.Context, g *store.Group) (time.Duration, error) {
+	return s.o.KV.Remaining(ctx, kv.GroupManualKey(g.ID))
+}
+
 // RefreshInfo is 刷新群信息. A failed refresh still holds the cooldown, so retrying cannot hammer Telegram.
 func (s *Service) RefreshInfo(ctx context.Context, g *store.Group) (RefreshResult, error) {
 	key := kv.GroupManualKey(g.ID)

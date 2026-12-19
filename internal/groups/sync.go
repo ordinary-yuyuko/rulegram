@@ -41,11 +41,17 @@ type inflight struct {
 
 type flights struct {
 	mu sync.Mutex
-	m  map[int64]*inflight
+	m  map[flightKey]*inflight
+}
+
+// flightKey keeps 刷新群信息 out of plain syncs: joining one would skip getChat.
+type flightKey struct {
+	id       int64
+	withInfo bool
 }
 
 func (s *Service) Sync(ctx context.Context, g *store.Group, opts SyncOptions) (SyncResult, error) {
-	return s.shared(ctx, g.ID, func(c context.Context) (SyncResult, error) { return s.syncChat(c, g.ChatID, opts) })
+	return s.shared(ctx, flightKey{g.ID, opts.WithChatInfo}, func(c context.Context) (SyncResult, error) { return s.syncChat(c, g.ChatID, opts) })
 }
 
 // SyncChat is Sync for a chat that may not be registered yet. An unregistered chat is keyed by its
@@ -54,10 +60,10 @@ func (s *Service) SyncChat(ctx context.Context, chatID int64, opts SyncOptions) 
 	if g, err := s.GroupByChatID(ctx, chatID); err == nil && g != nil {
 		return s.Sync(ctx, g, opts)
 	}
-	return s.shared(ctx, chatID, func(c context.Context) (SyncResult, error) { return s.syncChat(c, chatID, opts) })
+	return s.shared(ctx, flightKey{chatID, opts.WithChatInfo}, func(c context.Context) (SyncResult, error) { return s.syncChat(c, chatID, opts) })
 }
 
-func (s *Service) shared(ctx context.Context, key int64, run func(context.Context) (SyncResult, error)) (SyncResult, error) {
+func (s *Service) shared(ctx context.Context, key flightKey, run func(context.Context) (SyncResult, error)) (SyncResult, error) {
 	s.flights.mu.Lock()
 	f, ok := s.flights.m[key]
 	if !ok {
@@ -139,11 +145,12 @@ func (s *Service) syncOnce(ctx context.Context, chatID int64, opts SyncOptions) 
 			present = false
 		}
 	}
-	obs := Observation{ChatID: chatID, Present: boolPtr(present), Source: SourceProbe, Type: opts.Type}
-	if opts.Title != "" {
-		obs.Title = &opts.Title
-	}
+	obs := Observation{ChatID: chatID, Present: boolPtr(present), Source: SourceProbe}
 	if present {
+		obs.Type = opts.Type
+		if opts.Title != "" {
+			obs.Title = &opts.Title
+		}
 		obs.Admins, obs.HasAdmin, obs.AdminsAt = list, true, start
 	}
 	if opts.WithChatInfo && present {

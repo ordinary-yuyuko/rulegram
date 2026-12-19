@@ -634,3 +634,104 @@ func TestSweepOnce(t *testing.T) {
 		t.Fatalf("synced groups swept again: %v", h.tg.calls)
 	}
 }
+
+func TestRefreshInfoDoesNotJoinPlainSync(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	g := h.seed(t, -110, store.BotStatusPresent, -1)
+	h.tg.set(func() {
+		h.tg.admins[-110] = []telegram.ChatMember{botMember(), owner(1, "Ann")}
+		h.tg.chat[-110] = telegram.ChatInfo{ID: -110, Type: "supergroup", Title: "Renamed"}
+	})
+	gate := h.gate()
+	entered := make(chan struct{}, 4)
+	h.tg.set(func() { h.tg.entered = entered })
+	plain := make(chan error, 1)
+	go func() {
+		_, err := h.svc.Sync(ctx, g, SyncOptions{})
+		plain <- err
+	}()
+	<-entered
+	refreshed := make(chan RefreshResult, 1)
+	go func() {
+		r, _ := h.svc.RefreshInfo(ctx, g)
+		refreshed <- r
+	}()
+	<-entered
+	close(gate)
+	if err := <-plain; err != nil {
+		t.Fatal(err)
+	}
+	if r := <-refreshed; r.Result != RefreshDone {
+		t.Fatalf("refresh = %+v", r)
+	}
+	if h.tg.count("chat:-110") != 1 || h.group(t, -110).Title != "Renamed" {
+		t.Fatal("刷新群信息 joined a plain sync and skipped getChat")
+	}
+}
+
+func TestEnforceKeepsNoticeThroughBackoff(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.seed(t, -120, store.BotStatusPresent, -1)
+	if err := h.kv.SetBackoff(ctx, kv.GroupBackoffKey(-120), 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	h.svc.Enforce(ctx, -120, true)
+	if len(h.tg.calls) != 0 {
+		t.Fatalf("backed off enforce called Telegram: %v", h.tg.calls)
+	}
+	h.mr.FastForward(6 * time.Second)
+	h.tg.set(func() { h.tg.leaveErr[-120] = errNetwork })
+	h.svc.Enforce(ctx, -120, false)
+	if h.tg.count("send:-120") != 1 || h.tg.count("leave:-120") != 1 {
+		t.Fatalf("first leave that ran: %v", h.tg.calls)
+	}
+	h.mr.FastForward(6 * time.Second)
+	h.tg.set(func() { delete(h.tg.leaveErr, -120) })
+	h.svc.Enforce(ctx, -120, false)
+	if h.tg.count("send:-120") != 1 || h.tg.count("leave:-120") != 2 || h.group(t, -120).BotStatus != store.BotStatusLeft {
+		t.Fatalf("notice must go out once per leave: %v", h.tg.calls)
+	}
+
+	h.seed(t, -121, store.BotStatusPresent, -1)
+	h.svc.Enforce(ctx, -121, false)
+	if h.tg.count("send:-121") != 0 {
+		t.Fatal("a leave without a pending notice sent one")
+	}
+
+	quiet := newHarness(t, func(o *Options) { o.LeaveNotice = false })
+	_ = quiet.kv.SetBackoff(ctx, kv.GroupBackoffKey(-122), 5*time.Second)
+	quiet.svc.Enforce(ctx, -122, true)
+	quiet.mr.FastForward(6 * time.Second)
+	quiet.svc.Enforce(ctx, -122, false)
+	if quiet.tg.count("send:") != 0 || quiet.tg.count("leave:-122") != 1 {
+		t.Fatalf("leave_notice=false: %v", quiet.tg.calls)
+	}
+
+	broken := newHarness(t)
+	broken.mr.Close()
+	broken.svc.Enforce(ctx, -123, true)
+	if len(broken.tg.calls) != 0 {
+		t.Fatalf("unreadable backoff must not leave: %v", broken.tg.calls)
+	}
+}
+
+func TestProbeOfAbsentBotKeepsRegistration(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	h.seed(t, -130, store.BotStatusLeft, -1)
+	g := h.group(t, -130)
+	h.tg.set(func() { h.tg.adminsErr[-130] = errForbidden })
+	if _, err := h.svc.SyncChat(ctx, -130, SyncOptions{Title: "From update", Type: "group"}); err != nil {
+		t.Fatal(err)
+	}
+	h.tg.set(func() { delete(h.tg.adminsErr, -130); h.tg.admins[-130] = []telegram.ChatMember{owner(1, "Ann")} })
+	if _, err := h.svc.SyncChat(ctx, -130, SyncOptions{Title: "From update", Type: "group"}); err != nil {
+		t.Fatal(err)
+	}
+	got := h.group(t, -130)
+	if got.Title != g.Title || got.Type != g.Type || !got.UpdatedAt.Equal(g.UpdatedAt) {
+		t.Fatalf("probe that found the bot absent changed the registration: %+v", got)
+	}
+}

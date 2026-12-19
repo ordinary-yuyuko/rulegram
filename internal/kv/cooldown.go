@@ -12,6 +12,7 @@ import (
 func GroupBackoffKey(chatID int64) string { return "rg:grp:backoff:" + strconv.FormatInt(chatID, 10) }
 func GroupProbeKey(chatID int64) string   { return "rg:grp:probe:" + strconv.FormatInt(chatID, 10) }
 func GroupManualKey(groupID int64) string { return "rg:grp:manual:" + strconv.FormatInt(groupID, 10) }
+func GroupNoticeKey(chatID int64) string  { return "rg:grp:notice:" + strconv.FormatInt(chatID, 10) }
 
 // TakeCooldown claims key for d. When it is already held, wait is the time left on it.
 func (s *Store) TakeCooldown(ctx context.Context, key string, d time.Duration) (ok bool, wait time.Duration, err error) {
@@ -39,4 +40,10 @@ func (s *Store) Remaining(ctx context.Context, key string) (time.Duration, error
 		return 0, nil
 	}
 	return d, nil
+}
+
+// Take deletes key and reports whether it was set, so only one caller can consume it.
+func (s *Store) Take(ctx context.Context, key string) (bool, error) {
+	n, err := s.c.Del(ctx, key).Result()
+	return n > 0, err
 }

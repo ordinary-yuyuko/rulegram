@@ -1,0 +1,357 @@
+package channels
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/logx"
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
+	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
+)
+
+const (
+	invModel   = "gpt-invoke-1"
+	invContent = "CONTENT-MARK-buy-cheap-coins"
+	invOption  = "OPTION-MARK-spam"
+)
+
+type logBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *logBuf) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logBuf) lines() []string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Split(strings.TrimSpace(l.b.String()), "\n")
+}
+
+func (l *logBuf) has(level, msg string) bool {
+	for _, ln := range l.lines() {
+		if strings.Contains(ln, "level="+level) && strings.Contains(ln, msg) {
+			return true
+		}
+	}
+	return false
+}
+
+type invEnv struct {
+	*tplEnv
+	logs *logBuf
+}
+
+func invSetup(t *testing.T) *invEnv {
+	t.Helper()
+	e := tplSetup(t)
+	e.fake.SetKeys(fakeupstream.Key)
+	logs := &logBuf{}
+	e.svc.o.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: logx.LevelTrace}))
+	return &invEnv{tplEnv: e, logs: logs}
+}
+
+func (e *invEnv) platform(t *testing.T, protocol, baseURL, key string) (int64, int64) {
+	t.Helper()
+	ctx := context.Background()
+	now := time.Now()
+	c := store.Channel{Name: "p" + now.Format("150405.000000000"), Protocol: protocol, BaseURL: baseURL, Enabled: true, CreatedAt: now, UpdatedAt: now}
+	if err := store.CreateChannel(ctx, e.db, &c); err != nil {
+		t.Fatal(err)
+	}
+	c.KeyCiphertext = e.key.Seal(secrets.ChannelOwner(c.ID), []byte(key))
+	if err := store.UpdateChannel(ctx, e.db, &c, "key_ciphertext"); err != nil {
+		t.Fatal(err)
+	}
+	m := store.ChannelModel{ChannelID: c.ID, DisplayName: "m", ModelID: invModel, ExtraParams: "{}", CreatedAt: now, UpdatedAt: now}
+	if err := store.CreateChannelModel(ctx, e.db, &m); err != nil {
+		t.Fatal(err)
+	}
+	return c.ID, m.ID
+}
+
+func invQuestions() []upstream.Question {
+	return []upstream.Question{
+		{ID: "is_ad", Type: upstream.TypeYesNo, Instructions: "Is this an ad?"},
+		{ID: "kind", Type: upstream.TypeChoice, Instructions: "Which kind?", Options: []upstream.Option{{Name: invOption}, {Name: "other"}}},
+	}
+}
+
+func platformReq(gid, cid, pid int64) InvokeRequest {
+	return InvokeRequest{
+		GroupID: gid, Channel: ChannelRef{Kind: store.ChannelKindPlatform, ID: cid},
+		Model: ModelChoice{PresetID: pid}, Content: invContent, Questions: invQuestions(),
+	}
+}
+
+func (e *invEnv) usage(t *testing.T) []store.UsageRecord {
+	t.Helper()
+	var rows []store.UsageRecord
+	if err := e.db.Order("id").Find(&rows).Error; err != nil {
+		t.Fatal(err)
+	}
+	return rows
+}
+
+func (e *invEnv) decisions() int {
+	n := 0
+	for _, r := range e.fake.Requests() {
+		if r.Method == "POST" {
+			n++
+		}
+	}
+	return n
+}
+
+func TestInvokeToolModeMark(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	req := platformReq(gid, cid, pid)
+	mark := func(rev int64) string { return kv.ToolModeKey('p', cid, rev, invModel) }
+
+	e.fake.SetStructured(fakeupstream.StructuredReject400)
+	res, err := e.svc.Invoke(ctx, req)
+	if err != nil || res.Answers["is_ad"].Yes != true || res.Answers["kind"].Choice != invOption || res.KeyType != KeyTypePlatform {
+		t.Fatalf("switch: %+v %v", res, err)
+	}
+	rows := e.usage(t)
+	if e.decisions() != 2 || len(rows) != 2 || rows[0].Outcome != upstream.KindBadRequest || rows[1].Outcome != store.OutcomeOK {
+		t.Fatalf("rows %+v", rows)
+	}
+	if !e.mr.Exists(mark(0)) || !e.logs.has("INFO", "switched to tool calling") {
+		t.Fatal("mark not written")
+	}
+
+	if _, err := e.svc.Invoke(ctx, req); err != nil || e.decisions() != 3 {
+		t.Fatalf("with mark: %v, %d requests", err, e.decisions())
+	}
+
+	if err := store.BumpChannelRev(ctx, e.db, cid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Invoke(ctx, req); err != nil || e.decisions() != 5 || !e.mr.Exists(mark(1)) {
+		t.Fatalf("after rev bump: %v, %d requests", err, e.decisions())
+	}
+
+	e.fake.SetTool(fakeupstream.ToolReject422)
+	_, err = e.svc.Invoke(ctx, req)
+	var ue *upstream.Error
+	if !errors.As(err, &ue) || ue.Status != 422 || e.decisions() != 6 || e.mr.Exists(mark(1)) {
+		t.Fatalf("tool also failed: %v, %d requests, mark %v", err, e.decisions(), e.mr.Exists(mark(1)))
+	}
+	if !e.logs.has("INFO", "mark removed") {
+		t.Fatal("no info log for removed mark")
+	}
+	e.fake.SetTool(fakeupstream.ToolCall)
+	if _, err := e.svc.Invoke(ctx, req); err != nil || e.decisions() != 8 {
+		t.Fatalf("structured first again: %v, %d requests", err, e.decisions())
+	}
+	if n := len(e.usage(t)); n != e.decisions() {
+		t.Fatalf("usage %d != requests %d", n, e.decisions())
+	}
+}
+
+func TestInvokeGroupChannelMarkRevZero(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	tid := e.template(t, "t", e.fake.AnthropicURL())
+	if err := e.db.Model(&store.ChannelTemplate{}).Where("id = ?", tid).Update("protocol", store.ProtocolAnthropic).Error; err != nil {
+		t.Fatal(err)
+	}
+	gc, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "g", Key: fakeupstream.Key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.fake.SetStructured(fakeupstream.StructuredIgnorePlain)
+	res, err := e.svc.Invoke(ctx, InvokeRequest{
+		GroupID: gid, Channel: ChannelRef{Kind: store.ChannelKindGroup, ID: gc.ID},
+		Model: ModelChoice{ModelID: "claude-x"}, Content: invContent, Questions: invQuestions(),
+	})
+	if err != nil || res.KeyType != KeyTypeGroup || res.Model != "claude-x" {
+		t.Fatalf("invoke: %+v %v", res, err)
+	}
+	if !e.mr.Exists(kv.ToolModeKey('g', gc.ID, 0, "claude-x")) {
+		t.Fatal("group mark missing")
+	}
+	rows := e.usage(t)
+	if len(rows) != 2 || rows[0].Outcome != upstream.KindUnparseable || rows[0].KeyType != KeyTypeGroup || rows[0].ChannelKind != store.ChannelKindGroup {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+func TestInvokeValkeyDown(t *testing.T) {
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	e.mr.Close()
+	if _, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid)); err != nil {
+		t.Fatal(err)
+	}
+	if !e.logs.has("WARN", "read tool mode mark failed") {
+		t.Fatal("no warn")
+	}
+}
+
+func TestInvokeUsageRecord(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	e.fake.SetUsage(true, "gpt-actual")
+	req := platformReq(gid, cid, pid)
+	req.TaskRef = "task-1"
+	res, err := e.svc.Invoke(ctx, req)
+	if err != nil || res.Model != "gpt-actual" || res.InputTokens == nil || *res.InputTokens != 120 || *res.OutputTokens != 12 {
+		t.Fatalf("invoke: %+v %v", res, err)
+	}
+	rows := e.usage(t)
+	if len(rows) != 1 {
+		t.Fatalf("rows %d", len(rows))
+	}
+	r := rows[0]
+	if r.GroupID != gid || r.ChannelKind != store.ChannelKindPlatform || r.ChannelID != cid || r.RequestedModel != invModel ||
+		r.ResponseModel == nil || *r.ResponseModel != "gpt-actual" || r.KeyType != KeyTypePlatform ||
+		*r.InputTokens != 120 || *r.OutputTokens != 12 || r.Outcome != store.OutcomeOK ||
+		r.UpstreamStatus == nil || *r.UpstreamStatus != 200 || r.TaskRef == nil || *r.TaskRef != "task-1" {
+		t.Fatalf("row %+v", r)
+	}
+
+	bad := req
+	bad.Content = "  "
+	_, err = e.svc.Invoke(ctx, bad)
+	var rej *Rejection
+	if !errors.As(err, &rej) || rej.Reason != ReasonContentEmpty || len(e.usage(t)) != 1 {
+		t.Fatalf("rejected: %v", err)
+	}
+	if !e.logs.has("DEBUG", "invoke rejected") {
+		t.Fatal("no debug log for rejection")
+	}
+}
+
+func TestInvokeCanceledAfterSend(t *testing.T) {
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	arrived := make(chan struct{}, 1)
+	e.fake.Script(fakeupstream.Step{Delay: 10 * time.Second, Arrived: arrived})
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-arrived; cancel() }()
+	_, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err %v", err)
+	}
+	rows := e.usage(t)
+	if len(rows) != 1 || rows[0].Outcome != store.OutcomeCanceled || rows[0].UpstreamStatus != nil {
+		t.Fatalf("rows %+v", rows)
+	}
+}
+
+func TestInvokeCallerDeadline(t *testing.T) {
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	e.fake.Script(fakeupstream.Step{Delay: 10 * time.Second})
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
+	defer cancel()
+	if _, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid)); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestInvokeUsageWriteFails(t *testing.T) {
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	if err := e.db.Migrator().DropTable(&store.UsageRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
+	if err != nil || res.Answers["kind"].Choice != invOption {
+		t.Fatalf("invoke: %+v %v", res, err)
+	}
+	if !e.logs.has("ERROR", "write usage records") {
+		t.Fatal("no error log")
+	}
+}
+
+func TestInvokeCopiedCiphertext(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	a, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	b, pb := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), "sk-other-key-000000")
+	ca, err := store.GetChannel(ctx, e.db, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cb := store.Channel{ID: b, KeyCiphertext: ca.KeyCiphertext}
+	if err := store.UpdateChannel(ctx, e.db, &cb, "key_ciphertext"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.svc.Invoke(ctx, platformReq(gid, b, pb))
+	var rej *Rejection
+	var ue *upstream.Error
+	if err == nil || errors.As(err, &rej) || errors.As(err, &ue) {
+		t.Fatalf("err %v", err)
+	}
+	if len(e.fake.Requests()) != 0 || len(e.usage(t)) != 0 || !e.logs.has("ERROR", "decrypt channel key failed") {
+		t.Fatal("request sent or no error log")
+	}
+}
+
+func TestInvokeLogsHideSecrets(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	req := platformReq(gid, cid, pid)
+	if _, err := e.svc.Invoke(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	e.fake.Script(fakeupstream.Step{Status: 413, Body: `{"error":"SNIPPET-MARK"}`})
+	_, err := e.svc.Invoke(ctx, req)
+	var ue *upstream.Error
+	if !errors.As(err, &ue) || ue.Kind != upstream.KindBadRequest {
+		t.Fatalf("err %v", err)
+	}
+	e.fake.SetStructured(fakeupstream.StructuredReject400)
+	if _, err := e.svc.Invoke(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if !e.logs.has("WARN", "upstream error") {
+		t.Fatal("no warn for upstream error")
+	}
+	sawSnippet := false
+	for _, ln := range e.logs.lines() {
+		for _, s := range []string{fakeupstream.Key, invContent, invOption, "Bearer", "Is this an ad?"} {
+			if strings.Contains(ln, s) {
+				t.Fatalf("log leaks %q: %s", s, ln)
+			}
+		}
+		if strings.Contains(ln, "SNIPPET-MARK") {
+			sawSnippet = true
+			if !strings.Contains(ln, "level=DEBUG") {
+				t.Fatalf("snippet outside debug: %s", ln)
+			}
+		}
+	}
+	if !sawSnippet {
+		t.Fatal("snippet not logged at debug")
+	}
+}

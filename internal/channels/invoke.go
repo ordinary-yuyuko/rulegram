@@ -1,0 +1,202 @@
+package channels
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
+)
+
+const (
+	KeyTypePlatform = "platform"
+	KeyTypeGroup    = "group"
+)
+
+type InvokeRequest struct {
+	GroupID   int64
+	Channel   ChannelRef
+	Model     ModelChoice
+	Content   string
+	Questions []upstream.Question
+	TaskRef   string
+}
+
+type InvokeResult struct {
+	Answers      map[string]upstream.Answer
+	Model        string
+	InputTokens  *int64
+	OutputTokens *int64
+	Duration     time.Duration
+	KeyType      string
+}
+
+type invokeTarget struct {
+	target  upstream.Target
+	owner   string
+	ct      []byte
+	kindTag byte
+	rev     int64
+	preset  *store.ChannelModel
+}
+
+func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
+	log := s.o.Log.With("group", req.GroupID, "channel_kind", req.Channel.Kind, "channel", req.Channel.ID)
+	rejected := func(r *Rejection) (InvokeResult, error) {
+		log.DebugContext(ctx, "invoke rejected", "reason", r.Reason)
+		return InvokeResult{}, r
+	}
+
+	if strings.TrimSpace(req.Content) == "" {
+		return rejected(reject(ReasonContentEmpty))
+	}
+	if upstream.ValidateQuestions(req.Questions) != nil {
+		return rejected(reject(ReasonQuestionsInvalid))
+	}
+
+	it, rej, err := s.resolveInvoke(ctx, req)
+	if err != nil {
+		return InvokeResult{}, err
+	}
+	if rej != nil {
+		return rejected(rej)
+	}
+
+	modelID, params, rej := Accept(req.Channel.Kind, it.target.Protocol, req.Model, it.preset, req.Channel.ID)
+	if rej != nil {
+		return rejected(rej)
+	}
+
+	key, err := s.o.Key.Open(it.owner, it.ct)
+	if err != nil {
+		log.ErrorContext(ctx, "decrypt channel key failed")
+		return InvokeResult{}, fmt.Errorf("channels: open key of %s: %w", it.owner, err)
+	}
+	it.target.Key = string(key)
+
+	keyType := KeyTypePlatform
+	if req.Channel.Kind == store.ChannelKindGroup {
+		keyType = KeyTypeGroup
+	}
+	llm := it.target.Protocol != store.ProtocolJev
+	markKey := kv.ToolModeKey(it.kindTag, req.Channel.ID, it.rev, modelID)
+	toolMode := false
+	if llm {
+		ok, err := s.o.KV.Exists(ctx, markKey)
+		if err != nil {
+			log.WarnContext(ctx, "read tool mode mark failed", "model", modelID, "err", err)
+		}
+		toolMode = ok && err == nil
+	}
+
+	res, derr := s.o.Upstream.Decide(ctx, it.target, upstream.DecisionRequest{
+		ModelID: modelID, Params: params, Content: req.Content, Questions: req.Questions, ToolMode: toolMode,
+	})
+
+	if res.SwitchedToTool {
+		log.InfoContext(ctx, "switched to tool calling", "model", modelID)
+		if err := s.o.KV.SetTTL(context.WithoutCancel(ctx), markKey, s.o.ToolModeTTL); err != nil {
+			log.WarnContext(ctx, "write tool mode mark failed", "model", modelID, "err", err)
+		}
+	}
+	if res.ToolAlsoFailed {
+		log.InfoContext(ctx, "tool calling also failed, mark removed", "model", modelID)
+		if err := s.o.KV.Del(context.WithoutCancel(ctx), markKey); err != nil {
+			log.WarnContext(ctx, "delete tool mode mark failed", "model", modelID, "err", err)
+		}
+	}
+
+	s.recordUsage(req.GroupID, req.Channel, keyType, modelID, req.TaskRef, res.Records)
+
+	var total time.Duration
+	mode := ""
+	for _, r := range res.Records {
+		total += r.Duration
+		mode = r.Mode
+	}
+
+	if derr != nil {
+		var ue *upstream.Error
+		if errors.As(derr, &ue) {
+			attrs := []any{"model", modelID, "mode", mode, "kind", ue.Kind, "status", ue.Status, "reason", ue.Reason, "duration_ms", total.Milliseconds()}
+			log.WarnContext(ctx, "upstream error", attrs...)
+			if ue.Snippet != "" {
+				log.DebugContext(ctx, "upstream error snippet", append(attrs, "snippet", ue.Snippet)...)
+			}
+		}
+		return InvokeResult{}, derr
+	}
+
+	out := InvokeResult{
+		Answers:      res.Answers,
+		Model:        res.Model,
+		InputTokens:  res.InputTokens,
+		OutputTokens: res.OutputTokens,
+		Duration:     total,
+		KeyType:      keyType,
+	}
+	if out.Model == "" {
+		out.Model = modelID
+	}
+	return out, nil
+}
+
+func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invokeTarget, *Rejection, error) {
+	switch req.Channel.Kind {
+	case store.ChannelKindPlatform:
+		c, err := store.GetChannel(ctx, s.o.DB, req.Channel.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, reject(ReasonChannelNotFound), nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		presets, err := store.ListChannelModels(ctx, s.o.DB, c.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if ok, reason := ResolvePlatform(*c, len(presets)); !ok {
+			return nil, reject(reason), nil
+		}
+		it := &invokeTarget{
+			target:  upstream.Target{Protocol: c.Protocol, BaseURL: c.BaseURL},
+			owner:   secrets.ChannelOwner(c.ID),
+			ct:      c.KeyCiphertext,
+			kindTag: 'p',
+			rev:     c.Rev,
+		}
+		for i := range presets {
+			if req.Model.PresetID != 0 && presets[i].ID == req.Model.PresetID {
+				it.preset = &presets[i]
+			}
+		}
+		return it, nil, nil
+	case store.ChannelKindGroup:
+		gc, err := store.GetGroupChannel(ctx, s.o.DB, req.GroupID, req.Channel.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, reject(ReasonChannelNotFound), nil
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		found, ok, reason := ResolveGroup(*gc, gc.Template, req.GroupID)
+		if !found {
+			return nil, reject(ReasonChannelNotFound), nil
+		}
+		if !ok {
+			return nil, reject(reason), nil
+		}
+		return &invokeTarget{
+			target:  upstream.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL},
+			owner:   secrets.GroupChannelOwner(gc.ID),
+			ct:      gc.KeyCiphertext,
+			kindTag: 'g',
+		}, nil, nil
+	}
+	return nil, reject(ReasonChannelNotFound), nil
+}

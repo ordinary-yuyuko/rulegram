@@ -1,0 +1,134 @@
+package profiles
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+)
+
+type stubFetcher struct {
+	mu     sync.Mutex
+	calls  int
+	status string
+}
+
+func (f *stubFetcher) Fetch(ctx context.Context, target string) (json.RawMessage, string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.status != StatusOK {
+		return nil, f.status
+	}
+	return json.RawMessage(`{"bio":"hi"}`), StatusOK
+}
+
+type env struct {
+	s   *Service
+	f   *stubFetcher
+	mr  *miniredis.Miniredis
+	db  *gorm.DB
+	now time.Time
+}
+
+func newEnv(t *testing.T) *env {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	c := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = c.Close() })
+	e := &env{f: &stubFetcher{status: StatusOK}, mr: mr, db: testdb.Open(t), now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+	e.s = New(Options{DB: e.db, KV: kv.NewStore(c), Fetchers: map[Kind]Fetcher{KindSender: e.f}, Clock: func() time.Time { return e.now }})
+	return e
+}
+
+func (e *env) advance(d time.Duration) {
+	e.now = e.now.Add(d)
+	e.mr.FastForward(d)
+}
+
+func (e *env) setTTL(t *testing.T, v string) {
+	t.Helper()
+	if err := store.PutSetting(context.Background(), e.db, store.SettingProfileTTLPrefix+"sender", v, 1, e.now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestReuseWithinTTL(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	if ttl, err := e.s.TTL(ctx, KindSender); err != nil || ttl != 300*time.Second {
+		t.Fatalf("default ttl = %v %v", ttl, err)
+	}
+	r := e.s.Get(ctx, KindSender, "42")
+	if r.Status != StatusOK || r.FromCache || string(r.Data) != `{"bio":"hi"}` {
+		t.Fatalf("first = %+v", r)
+	}
+	e.advance(299 * time.Second)
+	r = e.s.Get(ctx, KindSender, "42")
+	if !r.FromCache || string(r.Data) != `{"bio":"hi"}` || e.f.calls != 1 {
+		t.Fatalf("second = %+v calls=%d", r, e.f.calls)
+	}
+	e.advance(2 * time.Second)
+	if r = e.s.Get(ctx, KindSender, "42"); r.FromCache || e.f.calls != 2 {
+		t.Fatalf("expired = %+v calls=%d", r, e.f.calls)
+	}
+}
+
+func TestFailureCachedSixtySeconds(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.f.status = StatusNotFound
+	e.s.Get(ctx, KindSender, "42")
+	e.advance(59 * time.Second)
+	if r := e.s.Get(ctx, KindSender, "42"); !r.FromCache || r.Status != StatusNotFound {
+		t.Fatalf("cached failure = %+v", r)
+	}
+	e.advance(2 * time.Second)
+	e.f.status = StatusOK
+	if r := e.s.Get(ctx, KindSender, "42"); r.FromCache || r.Status != StatusOK || e.f.calls != 2 {
+		t.Fatalf("after 60s = %+v calls=%d", r, e.f.calls)
+	}
+}
+
+func TestZeroTTLNoCache(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.setTTL(t, "0")
+	e.s.Get(ctx, KindSender, "42")
+	if r := e.s.Get(ctx, KindSender, "42"); r.FromCache || e.f.calls != 2 {
+		t.Fatalf("= %+v calls=%d", r, e.f.calls)
+	}
+	if keys := e.mr.Keys(); len(keys) != 0 {
+		t.Fatalf("keys = %v", keys)
+	}
+}
+
+func TestShortenedTTLAppliesImmediately(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.s.Get(ctx, KindSender, "42")
+	e.advance(20 * time.Second)
+	e.setTTL(t, "10")
+	if r := e.s.Get(ctx, KindSender, "42"); r.FromCache || e.f.calls != 2 {
+		t.Fatalf("= %+v calls=%d", r, e.f.calls)
+	}
+}
+
+func TestValkeyDownFetchesDirectly(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.mr.Close()
+	r := e.s.Get(ctx, KindSender, "42")
+	if r.Status != StatusOK || r.FromCache || e.f.calls != 1 {
+		t.Fatalf("= %+v calls=%d", r, e.f.calls)
+	}
+}

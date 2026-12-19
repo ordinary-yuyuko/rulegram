@@ -1,0 +1,153 @@
+package profiles
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type Kind string
+
+const KindSender Kind = "sender"
+
+const (
+	StatusOK       = "ok"
+	StatusNotFound = "not_found"
+	StatusFailed   = "failed"
+)
+
+var defaultTTL = map[Kind]time.Duration{KindSender: 300 * time.Second}
+
+type Fetcher interface {
+	Fetch(ctx context.Context, target string) (data json.RawMessage, status string)
+}
+
+type Result struct {
+	Data      json.RawMessage
+	Status    string
+	FromCache bool
+	FetchedAt time.Time
+}
+
+type Options struct {
+	DB           *gorm.DB
+	KV           *kv.Store
+	Fetchers     map[Kind]Fetcher
+	Clock        func() time.Time
+	FailureTTL   time.Duration
+	FetchTimeout time.Duration
+	Log          *slog.Logger
+}
+
+type Service struct{ o Options }
+
+func New(o Options) *Service {
+	if o.Clock == nil {
+		o.Clock = time.Now
+	}
+	if o.FailureTTL == 0 {
+		o.FailureTTL = time.Minute
+	}
+	if o.FetchTimeout == 0 {
+		o.FetchTimeout = 5 * time.Second
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	return &Service{o: o}
+}
+
+type entry struct {
+	Status    string          `json:"status"`
+	FetchedAt time.Time       `json:"fetched_at"`
+	Data      json.RawMessage `json:"data"`
+}
+
+// TTL is read from instance_settings on every call instead of being cached in the process, so a
+// Root shortening it takes effect immediately; Get likewise judges expiry against the current TTL
+// rather than the one the entry was written with.
+func (s *Service) TTL(ctx context.Context, kind Kind) (time.Duration, error) {
+	def := defaultTTL[kind]
+	st, err := store.GetSetting(ctx, s.o.DB, store.SettingProfileTTLPrefix+string(kind))
+	if err != nil {
+		return def, err
+	}
+	if st == nil {
+		return def, nil
+	}
+	n, err := strconv.ParseInt(st.Value, 10, 64)
+	if err != nil || n < 0 {
+		return def, nil
+	}
+	return time.Duration(n) * time.Second, nil
+}
+
+func (s *Service) entryTTL(ttl time.Duration, status string) time.Duration {
+	if status != StatusOK && s.o.FailureTTL < ttl {
+		return s.o.FailureTTL
+	}
+	return ttl
+}
+
+func (s *Service) Get(ctx context.Context, kind Kind, target string) Result {
+	f := s.o.Fetchers[kind]
+	if f == nil {
+		return Result{Status: StatusFailed}
+	}
+	ttl, err := s.TTL(ctx, kind)
+	if err != nil {
+		s.o.Log.Warn("profiles: read ttl", "kind", kind, "err", err)
+	}
+	key, cacheOK := "", false
+	if ttl > 0 {
+		key, cacheOK = s.cacheKey(ctx, kind, target)
+	}
+	if cacheOK {
+		b, found, err := s.o.KV.GetBytes(ctx, key)
+		if err != nil {
+			s.o.Log.Warn("profiles: read cache", "kind", kind, "err", err)
+		} else if found {
+			var e entry
+			if json.Unmarshal(b, &e) == nil && e.FetchedAt.Add(s.entryTTL(ttl, e.Status)).After(s.o.Clock()) {
+				return Result{Data: e.Data, Status: e.Status, FromCache: true, FetchedAt: e.FetchedAt}
+			}
+		}
+	}
+
+	fctx, cancel := context.WithTimeout(ctx, s.o.FetchTimeout)
+	data, status := f.Fetch(fctx, target)
+	cancel()
+	now := s.o.Clock().UTC()
+	if cacheOK {
+		b, err := json.Marshal(entry{Status: status, FetchedAt: now, Data: data})
+		if err == nil {
+			err = s.o.KV.SetJSON(ctx, key, b, s.entryTTL(ttl, status))
+		}
+		if err != nil {
+			s.o.Log.Warn("profiles: write cache", "kind", kind, "err", err)
+		}
+	}
+	return Result{Data: data, Status: status, FetchedAt: now}
+}
+
+func (s *Service) cacheKey(ctx context.Context, kind Kind, target string) (string, bool) {
+	var gen int64
+	b, found, err := s.o.KV.GetBytes(ctx, kv.ProfileGenKey(string(kind)))
+	if err != nil {
+		s.o.Log.Warn("profiles: read generation", "kind", kind, "err", err)
+		return "", false
+	}
+	if found {
+		if gen, err = strconv.ParseInt(string(b), 10, 64); err != nil {
+			return "", false
+		}
+	}
+	return kv.ProfileKey(gen, string(kind), target), true
+}

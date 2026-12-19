@@ -14,7 +14,7 @@
 
 ## 供应链
 
-- 不引入 GitHub star 少于 1000 的依赖，Go 和前端都适用。唯一的例外是 SQLite 驱动，它按可靠性单独评估过。要再开例外，先停下来问用户。
+- 不引入 GitHub star 少于 1000 的依赖，Go 和前端都适用。star 按依赖所属的项目算：monorepo 里的包，以及一个项目在自己的组织下拆出来发布的模块，按这个项目的主仓库算。例如 d3 的 `d3-*` 按 `d3/d3` 算，`golang.org/x/*` 按 Go 算，`gorm.io/driver/postgres` 按 GORM 算。唯一的例外是 SQLite 驱动，它按可靠性单独评估过。要再开例外，先停下来问用户。
 - 依赖锁定精确版本：前端 `package.json` 不用 `^`、`~` 或范围版本；`go.sum` 和 `pnpm-lock.yaml` 一并提交。
 - CI 里不得改动锁文件：前端用 `pnpm install --frozen-lockfile`。
 - 前端只用 pnpm，不用 npm 或 yarn。关闭依赖的安装脚本，最小发布时长设为 2 天，不要为了装某个包放宽这两项。

@@ -30,6 +30,10 @@ func Open(t testing.TB) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open test db: %v", err)
 	}
+	// 测试按空表写断言；默认模板由 store 自己的测试覆盖
+	if err := db.Where("1 = 1").Delete(&store.LLMUpstreamTemplate{}).Error; err != nil {
+		t.Fatalf("clear default templates: %v", err)
+	}
 	t.Cleanup(func() {
 		if sqlDB, err := db.DB(); err == nil {
 			_ = sqlDB.Close()

@@ -68,13 +68,42 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
-	// 进群和切换实例准入模式的事务都靠锁住这一行互斥，所以它必须一开始就在
-	seed := InstanceSetting{Key: SettingAccessMode, Value: AccessModeOpen, UpdatedAt: time.Now().UTC()}
-	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; err != nil {
+	if err := seed(db); err != nil {
 		_ = sqlDB.Close()
-		return nil, fmt.Errorf("seed instance settings: %w", err)
+		return nil, err
 	}
 	return db, nil
+}
+
+var DefaultTemplates = []LLMUpstreamTemplate{
+	{Name: "OpenAI", Protocol: ProtocolOpenAI, BaseURL: "https://api.openai.com/v1"},
+	{Name: "DeepSeek", Protocol: ProtocolOpenAI, BaseURL: "https://api.deepseek.com"},
+	{Name: "Claude", Protocol: ProtocolAnthropic, BaseURL: "https://api.anthropic.com"},
+	{Name: "JEV/Decision", Protocol: ProtocolJev, BaseURL: "https://api.typesafe.ai"},
+}
+
+func seed(db *gorm.DB) error {
+	return db.Transaction(func(tx *gorm.DB) error {
+		now := time.Now().UTC()
+		// 进群和切换实例准入模式的事务都靠锁住这一行互斥，所以它必须一开始就在
+		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&InstanceSetting{Key: SettingAccessMode, Value: AccessModeOpen, UpdatedAt: now})
+		if res.Error != nil {
+			return fmt.Errorf("seed instance settings: %w", res.Error)
+		}
+		// 这一行是这次才插进去的，才算新库。默认模板只在新库里建一次：Root 删掉的模板重启后不能再冒出来
+		if res.RowsAffected == 0 {
+			return nil
+		}
+		tpls := make([]LLMUpstreamTemplate, len(DefaultTemplates))
+		for i, t := range DefaultTemplates {
+			t.Enabled, t.CreatedAt, t.UpdatedAt = true, now, now
+			tpls[i] = t
+		}
+		if err := tx.Create(&tpls).Error; err != nil {
+			return fmt.Errorf("seed LLM upstream templates: %w", err)
+		}
+		return nil
+	})
 }
 
 // SQLite 只会建库文件，不会建目录；默认 dsn 是 data/rulegram.db，干净的 checkout 里没有 data/

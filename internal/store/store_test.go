@@ -201,6 +201,46 @@ func TestOpenSQLiteCreatesDir(t *testing.T) {
 	}
 }
 
+func TestOpenSeedsDefaultTemplatesOnce(t *testing.T) {
+	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "rulegram.db")}
+	open := func() *gorm.DB {
+		t.Helper()
+		db, err := store.Open(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if sqlDB, err := db.DB(); err == nil {
+				_ = sqlDB.Close()
+			}
+		})
+		return db
+	}
+	db := open()
+	var got []store.LLMUpstreamTemplate
+	if err := db.Order("id").Find(&got).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(store.DefaultTemplates) {
+		t.Fatalf("templates = %+v", got)
+	}
+	for i, w := range store.DefaultTemplates {
+		if g := got[i]; g.Name != w.Name || g.Protocol != w.Protocol || g.BaseURL != w.BaseURL || !g.Enabled {
+			t.Fatalf("template %d = %+v", i, g)
+		}
+	}
+
+	if err := db.Delete(&store.LLMUpstreamTemplate{}, got[0].ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := db.DB()
+	_ = sqlDB.Close()
+	var n int64
+	if err := open().Model(&store.LLMUpstreamTemplate{}).Count(&n).Error; err != nil || n != int64(len(store.DefaultTemplates)-1) {
+		t.Fatalf("after reopen: %d %v", n, err)
+	}
+}
+
 func TestLLMUpstreamTables(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t).WithContext(ctx)

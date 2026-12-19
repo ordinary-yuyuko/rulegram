@@ -96,7 +96,7 @@ func groupBody(ctx context.Context, svc *groups.Service, groupID int64, grant au
 		ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, BotStatus: g.BotStatus, Serving: d.Serving,
 		AddedBy: addedBy(g.AddedByID, g.AddedByName), JoinedAt: g.JoinedAt, LeftAt: g.LeftAt,
 		AdminsSyncedAt: g.AdminsSyncedAt, AdminsStale: grant.Stale,
-		AllowedActions: authz.AllowedActions(caller, grant.AdminType),
+		AllowedActions: authz.AllowedActions(caller, grant.AdminType, grant.Group),
 		Admins:         make([]GroupAdminItem, 0, len(d.Admins)),
 	}
 	if grant.AdminType != "" {

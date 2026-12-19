@@ -98,12 +98,12 @@ func TestGroupAccess(t *testing.T) {
 			t.Fatalf("群管理名单 = %+v, want %+v", g.Admins, want)
 		}
 		if g.AdminType == nil || *g.AdminType != store.AdminTypeOwner || g.AdminsStale || g.AdminsSyncedAt == nil ||
-			!slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh"}) ||
+			!slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh", "group.channels.view", "group.channels.manage", "group.channels.delegate"}) ||
 			g.AddedBy == nil || g.AddedBy.TelegramID != groupOwnerID || g.BotStatus != store.BotStatusPresent || !g.Serving {
 			t.Fatalf("群主's group = %+v", g)
 		}
 		ga := f.wantGet(t, "群管理员", f.admin, http.StatusOK)
-		if ga.AdminType == nil || *ga.AdminType != store.AdminTypeAdmin || !slices.Equal(ga.AllowedActions, []string{"group.view"}) {
+		if ga.AdminType == nil || *ga.AdminType != store.AdminTypeAdmin || !slices.Equal(ga.AllowedActions, []string{"group.view", "group.channels.view"}) {
 			t.Fatalf("群管理员's group = %+v", ga)
 		}
 		if mine := myGroups(t, f.env.AppEnv, f.plain); len(mine) != 0 {
@@ -340,7 +340,7 @@ func TestGroupAccess(t *testing.T) {
 	t.Run("Root 不在名单里也能进群首页和刷新群信息；普通用户 404", func(t *testing.T) {
 		f := newAdminFixture(t, chat, models.ChatTypeSupergroup, true, nil)
 		g := f.wantGet(t, "Root", f.root, http.StatusOK)
-		if g.AdminType != nil || !slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh"}) {
+		if g.AdminType != nil || !slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh", "group.channels.view", "group.channels.manage", "group.channels.delegate"}) {
 			t.Fatalf("Root's group = %+v", g)
 		}
 		code, r, body := refreshGroup(t, f.env.AppEnv, f.root, f.id)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -156,17 +157,22 @@ func adminOf(id int64) store.GroupAdmin {
 func idOf(g *store.Group) string { return strconv.FormatInt(g.ID, 10) }
 
 func TestTable(t *testing.T) {
-	want := map[string][]string{
-		"group.view":               {"owner", "admin"},
-		"group.info.refresh":       {"owner"},
-		"instance.groups.list":     nil,
-		"instance.access.manage":   nil,
-		"instance.channels.manage": nil,
+	want := map[string]authz.Entry{
+		"group.view":               {Types: []string{"owner", "admin"}},
+		"group.info.refresh":       {Types: []string{"owner"}},
+		"group.channels.view":      {Types: []string{"owner", "admin"}},
+		"group.channels.manage":    {Types: []string{"owner"}, AdminSwitch: "channel_delegation"},
+		"group.channels.delegate":  {Types: []string{"owner"}},
+		"instance.groups.list":     {},
+		"instance.access.manage":   {},
+		"instance.channels.manage": {},
 	}
 	if !reflect.DeepEqual(authz.Table, want) {
 		t.Fatalf("Table = %v", authz.Table)
 	}
 	if authz.ActionGroupView != "group.view" || authz.ActionGroupInfoRefresh != "group.info.refresh" ||
+		authz.ActionGroupChannelsView != "group.channels.view" || authz.ActionGroupChannelsManage != "group.channels.manage" ||
+		authz.ActionGroupChannelsDelegate != "group.channels.delegate" ||
 		authz.ActionInstanceGroups != "instance.groups.list" || authz.ActionInstanceAccessMgr != "instance.access.manage" ||
 		authz.ActionInstanceChannels != "instance.channels.manage" {
 		t.Fatal("action names changed")
@@ -174,21 +180,73 @@ func TestTable(t *testing.T) {
 }
 
 func TestAllowedActions(t *testing.T) {
+	off := &store.Group{}
+	on := &store.Group{ChannelDelegation: true}
+	all := []string{"group.view", "group.info.refresh", "group.channels.view", "group.channels.manage", "group.channels.delegate"}
 	cases := []struct {
 		c    authz.Caller
 		typ  string
+		g    *store.Group
 		want []string
 	}{
-		{authz.Caller{IsRoot: true}, "", []string{"group.view", "group.info.refresh"}},
-		{authz.Caller{}, store.AdminTypeOwner, []string{"group.view", "group.info.refresh"}},
-		{authz.Caller{}, store.AdminTypeAdmin, []string{"group.view"}},
-		{authz.Caller{}, "", []string{}},
+		{authz.Caller{IsRoot: true}, "", off, all},
+		{authz.Caller{}, store.AdminTypeOwner, off, all},
+		{authz.Caller{}, store.AdminTypeAdmin, off, []string{"group.view", "group.channels.view"}},
+		{authz.Caller{}, store.AdminTypeAdmin, on, []string{"group.view", "group.channels.view", "group.channels.manage"}},
+		{authz.Caller{}, store.AdminTypeAdmin, nil, []string{"group.view", "group.channels.view"}},
+		{authz.Caller{}, "", on, []string{}},
 	}
 	for _, c := range cases {
-		if got := authz.AllowedActions(c.c, c.typ); !reflect.DeepEqual(got, c.want) {
-			t.Fatalf("AllowedActions(%+v, %q) = %v", c.c, c.typ, got)
+		if got := authz.AllowedActions(c.c, c.typ, c.g); !reflect.DeepEqual(got, c.want) {
+			t.Fatalf("AllowedActions(%+v, %q, %+v) = %v", c.c, c.typ, c.g, got)
 		}
 	}
+}
+
+func TestAuthorizeChannelDelegation(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	own := authz.Caller{TelegramID: ownerA}
+	adm := authz.Caller{TelegramID: adminB}
+	g := e.seed(t, -1, store.BotStatusPresent, time.Minute, ownerOf(ownerA), adminOf(adminB))
+	actions := []string{authz.ActionGroupChannelsView, authz.ActionGroupChannelsManage, authz.ActionGroupChannelsDelegate}
+
+	check := func(t *testing.T, delegation bool, wantAdmin map[string]error) {
+		t.Helper()
+		if err := e.db.Model(&store.Group{}).Where("id = ?", g.ID).Update("channel_delegation", delegation).Error; err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range actions {
+			if _, err := e.authz.Authorize(ctx, own, a, idOf(g)); err != nil {
+				t.Fatalf("owner %s: %v", a, err)
+			}
+			grant, err := e.authz.Authorize(ctx, adm, a, idOf(g))
+			if !errors.Is(err, wantAdmin[a]) {
+				t.Fatalf("admin %s (delegation=%v): err = %v, want %v", a, delegation, err, wantAdmin[a])
+			}
+			cur := &store.Group{ChannelDelegation: delegation}
+			if err == nil {
+				cur = grant.Group
+			}
+			if listed := slices.Contains(authz.AllowedActions(adm, store.AdminTypeAdmin, cur), a); listed != (err == nil) {
+				t.Fatalf("admin %s (delegation=%v): AllowedActions lists=%v, Authorize err=%v", a, delegation, listed, err)
+			}
+		}
+	}
+	t.Run("off", func(t *testing.T) {
+		check(t, false, map[string]error{
+			authz.ActionGroupChannelsView:     nil,
+			authz.ActionGroupChannelsManage:   authz.ErrForbidden,
+			authz.ActionGroupChannelsDelegate: authz.ErrForbidden,
+		})
+	})
+	t.Run("on", func(t *testing.T) {
+		check(t, true, map[string]error{
+			authz.ActionGroupChannelsView:     nil,
+			authz.ActionGroupChannelsManage:   nil,
+			authz.ActionGroupChannelsDelegate: authz.ErrForbidden,
+		})
+	})
 }
 
 func TestAuthorize(t *testing.T) {

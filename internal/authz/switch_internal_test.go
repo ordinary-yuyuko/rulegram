@@ -1,0 +1,19 @@
+package authz
+
+import (
+	"testing"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+func TestTableSwitchesKnown(t *testing.T) {
+	g := &store.Group{ChannelDelegation: true}
+	for action, e := range Table {
+		if e.AdminSwitch != "" && !switchOn(g, e.AdminSwitch) {
+			t.Fatalf("%s: switch %q not recognised", action, e.AdminSwitch)
+		}
+	}
+	if switchOn(g, "nope") || switchOn(&store.Group{}, SwitchChannelDelegation) {
+		t.Fatal("switchOn")
+	}
+}

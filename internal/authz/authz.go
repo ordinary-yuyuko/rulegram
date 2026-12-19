@@ -21,23 +21,58 @@ var (
 )
 
 const (
-	ActionGroupView         = "group.view"
-	ActionGroupInfoRefresh  = "group.info.refresh"
-	ActionInstanceGroups    = "instance.groups.list"
-	ActionInstanceAccessMgr = "instance.access.manage"
-	ActionInstanceChannels  = "instance.channels.manage"
+	ActionGroupView             = "group.view"
+	ActionGroupInfoRefresh      = "group.info.refresh"
+	ActionGroupChannelsView     = "group.channels.view"
+	ActionGroupChannelsManage   = "group.channels.manage"
+	ActionGroupChannelsDelegate = "group.channels.delegate"
+	ActionInstanceGroups        = "instance.groups.list"
+	ActionInstanceAccessMgr     = "instance.access.manage"
+	ActionInstanceChannels      = "instance.channels.manage"
 )
 
-// Table maps each 群操作 to the 群管理类型 allowed to do it; an empty entry means Root only.
-var Table = map[string][]string{
-	ActionGroupView:         {store.AdminTypeOwner, store.AdminTypeAdmin},
-	ActionGroupInfoRefresh:  {store.AdminTypeOwner},
-	ActionInstanceGroups:    nil,
-	ActionInstanceAccessMgr: nil,
-	ActionInstanceChannels:  nil,
+const SwitchChannelDelegation = "channel_delegation"
+
+// Entry is one 群操作: the 群管理类型 allowed to do it (empty means Root only), plus an optional
+// group switch that, when on, also allows 群管理员.
+type Entry struct {
+	Types       []string
+	AdminSwitch string
 }
 
-var groupActions = []string{ActionGroupView, ActionGroupInfoRefresh}
+var Table = map[string]Entry{
+	ActionGroupView:             {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupInfoRefresh:      {Types: []string{store.AdminTypeOwner}},
+	ActionGroupChannelsView:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupChannelsManage:   {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchChannelDelegation},
+	ActionGroupChannelsDelegate: {Types: []string{store.AdminTypeOwner}},
+	ActionInstanceGroups:        {},
+	ActionInstanceAccessMgr:     {},
+	ActionInstanceChannels:      {},
+}
+
+var groupActions = []string{
+	ActionGroupView, ActionGroupInfoRefresh,
+	ActionGroupChannelsView, ActionGroupChannelsManage, ActionGroupChannelsDelegate,
+}
+
+func switchOn(g *store.Group, name string) bool {
+	if g == nil {
+		return false
+	}
+	switch name {
+	case SwitchChannelDelegation:
+		return g.ChannelDelegation
+	}
+	return false
+}
+
+func allowed(e Entry, adminType string, g *store.Group) bool {
+	if slices.Contains(e.Types, adminType) {
+		return true
+	}
+	return adminType == store.AdminTypeAdmin && e.AdminSwitch != "" && switchOn(g, e.AdminSwitch)
+}
 
 type Caller struct {
 	TelegramID int64
@@ -93,7 +128,7 @@ func (s *Service) IsRoot(id int64) bool {
 }
 
 func (s *Service) Authorize(ctx context.Context, c Caller, action, groupIDParam string) (Grant, error) {
-	allowed, known := Table[action]
+	entry, known := Table[action]
 	if !known {
 		return Grant{}, ErrNotFound
 	}
@@ -122,7 +157,7 @@ func (s *Service) Authorize(ctx context.Context, c Caller, action, groupIDParam 
 		}
 		return Grant{Group: g, AdminType: t, SyncedAt: g.AdminsSyncedAt}, nil
 	}
-	if g.BotStatus != store.BotStatusPresent || len(allowed) == 0 {
+	if g.BotStatus != store.BotStatusPresent || (len(entry.Types) == 0 && entry.AdminSwitch == "") {
 		return Grant{}, ErrNotFound
 	}
 	fr, err := s.freshness(ctx, action, g)
@@ -143,7 +178,7 @@ func (s *Service) Authorize(ctx context.Context, c Caller, action, groupIDParam 
 	if err != nil {
 		return Grant{}, err
 	}
-	if !slices.Contains(allowed, admin.AdminType) {
+	if !allowed(entry, admin.AdminType, g) {
 		return Grant{}, ErrForbidden
 	}
 	return Grant{Group: g, AdminType: admin.AdminType, SyncedAt: g.AdminsSyncedAt, Stale: fr.Stale}, nil
@@ -166,10 +201,10 @@ func (s *Service) freshness(ctx context.Context, action string, g *store.Group) 
 }
 
 // AllowedActions is the group-scoped actions a caller may perform, for the frontend's buttons.
-func AllowedActions(c Caller, adminType string) []string {
+func AllowedActions(c Caller, adminType string, g *store.Group) []string {
 	out := []string{}
 	for _, a := range groupActions {
-		if c.IsRoot || slices.Contains(Table[a], adminType) {
+		if c.IsRoot || allowed(Table[a], adminType, g) {
 			out = append(out, a)
 		}
 	}

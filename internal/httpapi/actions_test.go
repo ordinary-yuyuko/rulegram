@@ -129,7 +129,7 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
 	doc := api.OpenAPI()
-	allowed := map[string]bool{"has_key": true, "key_last4": true}
+	allowed := map[string]bool{"has_key": true, "key_last4": true, "key_type": true}
 	seen := map[*huma.Schema]bool{}
 	var walk func(where string, s *huma.Schema)
 	walk = func(where string, s *huma.Schema) {

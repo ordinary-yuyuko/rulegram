@@ -25,8 +25,13 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/runner"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
 )
@@ -41,6 +46,10 @@ type AppOptions struct {
 	LLM              *fakellm.Server
 	TuneLLMUpstreams func(*llmupstreams.Options)
 	TuneBlueprint    func(*blueprint.Options)
+	TuneIntake       func(*intake.Options)
+	TuneRunner       func(*runner.Options)
+	TuneRecords      func(*records.Options)
+	TuneProfiles     func(*profiles.Options)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
 	ExtraLLMHosts []string
@@ -60,6 +69,8 @@ type AppEnv struct {
 	Groups       *groups.Service
 	LLMUpstreams *llmupstreams.Service
 	Blueprints   *blueprint.Service
+	Records      *records.Service
+	StartRoles   func(t *testing.T, roles ...string)
 }
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
@@ -130,8 +141,8 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	if opts.LogWriter != nil {
 		logW = opts.LogWriter
 	}
-	go func() {
-		done <- app.Run(ctx, cfg, nil, app.Options{
+	appOpts := func(ln net.Listener, started func(app.Started)) app.Options {
+		return app.Options{
 			TelegramHTTPClient: tgClient,
 			Version:            "test",
 			Stderr:             logW,
@@ -141,8 +152,15 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			LLMTransport:       upTransport,
 			TuneLLMUpstreams:   opts.TuneLLMUpstreams,
 			TuneBlueprint:      opts.TuneBlueprint,
-			Started:            func(s app.Started) { started <- s },
-		})
+			TuneIntake:         opts.TuneIntake,
+			TuneRunner:         opts.TuneRunner,
+			TuneRecords:        opts.TuneRecords,
+			TuneProfiles:       opts.TuneProfiles,
+			Started:            started,
+		}
+	}
+	go func() {
+		done <- app.Run(ctx, cfg, nil, appOpts(ln, func(s app.Started) { started <- s }))
 	}()
 	t.Cleanup(func() {
 		// The client transport can leave a dialed-but-unused connection, which http.Server.Shutdown only
@@ -158,6 +176,25 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			t.Errorf("app.Run did not stop")
 		}
 	})
+	env.StartRoles = func(t *testing.T, roles ...string) {
+		t.Helper()
+		c := *cfg
+		c.App.Roles = nil
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- app.Run(ctx, &c, roles, appOpts(nil, nil)) }()
+		t.Cleanup(func() {
+			cancel()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Errorf("app.Run %v: %v", roles, err)
+				}
+			case <-time.After(15 * time.Second):
+				t.Errorf("app.Run %v did not stop", roles)
+			}
+		})
+	}
 
 	if err := waitHealthy(env.BaseURL, done); err != nil {
 		t.Fatal(err)
@@ -166,6 +203,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.Groups = st.Groups
 	env.LLMUpstreams = st.LLMUpstreams
 	env.Blueprints = st.Blueprints
+	env.Records = st.Records
 
 	env.NewBrowser = func() *http.Client {
 		jar, _ := cookiejar.New(nil)
@@ -218,4 +256,45 @@ func (o onlyHost) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, fmt.Errorf("outbound request to %s blocked in tests", req.URL.Host)
 	}
 	return o.next.RoundTrip(req)
+}
+
+func (e *AppEnv) WaitRecords(t *testing.T, groupID int64, n int, timeout time.Duration) []store.ExecutionRecord {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		var rs []store.ExecutionRecord
+		if err := e.DB.Where("group_id = ?", groupID).Order("id").Find(&rs).Error; err != nil {
+			t.Fatal(err)
+		}
+		if len(rs) >= n {
+			return rs
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("group %d has %d execution records after %v, want %d", groupID, len(rs), timeout, n)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func (e *AppEnv) WaitIdle(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		pending, err := e.Valkey.LLen(ctx, "asynq:{default}:pending").Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		active, err := e.Valkey.LLen(ctx, "asynq:{default}:active").Result()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if pending == 0 && active == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("asynq still has %d pending and %d active tasks", pending, active)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }

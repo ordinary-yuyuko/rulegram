@@ -137,3 +137,11 @@ func (s *Service) GetVersion(ctx context.Context, groupID, id int64, version int
 	}
 	return &VersionView{VersionMeta: VersionMeta{Version: v.Version, SavedBy: actor(v.SavedBy), SavedAt: v.SavedAt}, Graph: g}, nil
 }
+
+func (s *Service) VersionGraph(ctx context.Context, groupID, versionID int64) (Graph, error) {
+	v, err := store.GetVersionByID(ctx, s.o.DB, groupID, versionID)
+	if err != nil {
+		return Graph{}, err
+	}
+	return decodeGraph(v.Graph)
+}

@@ -55,6 +55,24 @@ export type AllowlistItem = {
     title: string | null;
 };
 
+export type Answer = {
+    choice?: string;
+    confidence?: number;
+    probabilities?: {
+        [key: string]: number;
+    };
+    probability?: number;
+    uncertain?: boolean;
+    yes?: boolean;
+};
+
+export type AnswerSummary = {
+    answer: string;
+    node: string;
+    probability?: number;
+    question: string;
+};
+
 export type BlueprintDetail = {
     created_at: string;
     created_by: RootRef;
@@ -179,6 +197,18 @@ export type BlueprintWarning = {
     location: string;
 };
 
+export type Button = {
+    text: string;
+    url: string | null;
+};
+
+export type Chat = {
+    id: number;
+    title?: string;
+    type: string;
+    username?: string;
+};
+
 export type CreateBlueprintInputBody = {
     /**
      * message or member_join
@@ -247,10 +277,32 @@ export type DecisionNode = {
     };
 };
 
+export type DecisionStep = {
+    answers: {
+        [key: string]: Answer;
+    };
+    input_tokens: number | null;
+    key_type: string;
+    llm_upstream: LlmUpstreamRef;
+    material: unknown;
+    missing: Array<Missing> | null;
+    model: string;
+    output_tokens: number | null;
+    requests: number;
+};
+
 export type Edge = {
     from: PortRef;
     id: string;
     to: PortRef;
+};
+
+export type Entity = {
+    length: number;
+    offset: number;
+    type: string;
+    url?: string;
+    user?: Person;
 };
 
 export type ErrorDetail = {
@@ -314,6 +366,40 @@ export type EventSourceNode = {
         x?: number;
         y?: number;
     };
+};
+
+export type ExecutionRecordDetail = {
+    blueprint_id: number;
+    blueprint_name: string;
+    created_at: string;
+    edited: boolean;
+    event: 'message' | 'member_join';
+    graph: Graph;
+    id: number;
+    label: string | null;
+    summary: Summary;
+    trace: Trace;
+    trigger: string;
+    version: number;
+};
+
+export type ExecutionRecordItem = {
+    blueprint_id: number;
+    blueprint_name: string;
+    created_at: string;
+    edited: boolean;
+    event: 'message' | 'member_join';
+    id: number;
+    label: string | null;
+    summary: Summary;
+    trigger: string;
+    version: number;
+};
+
+export type Facts = {
+    automatic_forward: boolean;
+    sender_is_admin: boolean;
+    sender_is_bot: boolean;
 };
 
 export type Graph = {
@@ -404,6 +490,20 @@ export type GroupTemplateRef = {
     name: string;
 };
 
+export type InviteLink = {
+    creator: Person;
+    name?: string;
+};
+
+export type Join = {
+    actor: Person;
+    date: number;
+    invite_link: InviteLink;
+    member: Person;
+    via_chat_folder_invite_link: boolean;
+    via_join_request: boolean;
+};
+
 export type LlmUpstreamDelegationBody = {
     enabled: boolean;
 };
@@ -415,6 +515,12 @@ export type LlmUpstreamPreset = {
     id: number;
     model_id: string;
     updated_at: string;
+};
+
+export type LlmUpstreamRef = {
+    id: number;
+    kind: string;
+    name: string;
 };
 
 export type LlmUpstreamSettingsBody = {
@@ -470,6 +576,42 @@ export type MeBody = {
     username?: string;
 };
 
+export type Media = {
+    duration?: number;
+    emoji?: string;
+    file_name?: string;
+    mime_type?: string;
+    performer?: string;
+    question?: string;
+    set_name?: string;
+    title?: string;
+    type: string;
+};
+
+export type Message = {
+    buttons: Array<Array<Button> | null> | null;
+    caption: string;
+    caption_entities: Array<Entity> | null;
+    date: number;
+    edit_date: number;
+    entities: Array<Entity> | null;
+    forward_origin: Origin;
+    from: Person;
+    id: number;
+    is_automatic_forward: boolean;
+    media: Array<Media> | null;
+    quote: string | null;
+    reply: Message;
+    sender_chat: Chat;
+    text: string;
+    via_bot: Person;
+};
+
+export type Missing = {
+    kind: string;
+    status: string;
+};
+
 export type MyGroupItem = {
     admin_type: 'owner' | 'admin';
     chat_id: number;
@@ -481,6 +623,12 @@ export type MyGroupItem = {
 
 export type MyGroupsOutputBody = {
     items: Array<MyGroupItem> | null;
+};
+
+export type Origin = {
+    name: string;
+    type: string;
+    username?: string;
 };
 
 export type PageAdmissionRequestItem = {
@@ -498,9 +646,22 @@ export type PageBlueprintVersionMeta = {
     next_cursor: string | null;
 };
 
+export type PageExecutionRecordItem = {
+    items: Array<ExecutionRecordItem> | null;
+    next_cursor: string | null;
+};
+
 export type PageRootGroupItem = {
     items: Array<RootGroupItem> | null;
     next_cursor: string | null;
+};
+
+export type Person = {
+    id: number;
+    is_bot: boolean;
+    is_premium: boolean;
+    name: string;
+    username: string | null;
 };
 
 export type PlatformLlmUpstream = {
@@ -541,6 +702,19 @@ export type PollBody = {
 export type PortRef = {
     node: string;
     port: string;
+};
+
+export type ProfileUse = {
+    fetched_at: string;
+    kind: string;
+    source: string;
+    status: string;
+    target: string;
+};
+
+export type RecordHit = {
+    label: string | null;
+    node_id: string;
 };
 
 export type RecordSinkNode = {
@@ -618,6 +792,31 @@ export type SetLlmUpstreamSettingsInputBody = {
     group_llm_upstream_limit: number;
 };
 
+export type Snapshot = {
+    chat: Chat;
+    event: string;
+    join?: Join;
+    message?: Message;
+    v: number;
+};
+
+export type Step = {
+    decision?: DecisionStep;
+    duration_ms: number;
+    error?: StepError;
+    kind: string;
+    name: string;
+    node_id: string;
+    port: string | null;
+    started_at: string;
+    status: string;
+};
+
+export type StepError = {
+    category: string;
+    reason: string;
+};
+
 export type StopNode = {
     config?: {
         [key: string]: never;
@@ -629,6 +828,43 @@ export type StopNode = {
         x?: number;
         y?: number;
     };
+};
+
+export type Subject = {
+    name: string;
+    username: string | null;
+};
+
+export type Summary = {
+    answers: Array<AnswerSummary> | null;
+    excerpt: string;
+    link: string | null;
+    subject: Subject;
+};
+
+export type Trace = {
+    blueprint_id: number;
+    blueprint_name: string;
+    duration_ms: number;
+    edit_date: string | null;
+    edited: boolean;
+    event: string;
+    facts: Facts;
+    group_id: number;
+    id: string;
+    kept_for?: string;
+    outcome: string;
+    profiles: Array<ProfileUse> | null;
+    record: RecordHit;
+    snapshot: Snapshot;
+    started_at: string;
+    steps: Array<Step> | null;
+    stopped_folder: boolean;
+    task_id: string;
+    trigger: string;
+    v: number;
+    version: number;
+    version_id: number;
 };
 
 export type UpdateBlueprintInputBody = {
@@ -1703,6 +1939,135 @@ export type TestGroupLlmUpstreamResponses = {
 };
 
 export type TestGroupLlmUpstreamResponse = TestGroupLlmUpstreamResponses[keyof TestGroupLlmUpstreamResponses];
+
+export type ListExecutionRecordsData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: {
+        /**
+         * Only records of this blueprint
+         */
+        blueprint_id?: number;
+        /**
+         * Only records of this event kind
+         */
+        event?: 'message' | 'member_join';
+        /**
+         * Only records with exactly this label
+         */
+        label?: string;
+        /**
+         * Only records created at or after this time
+         */
+        since?: string;
+        /**
+         * Only records created at or before this time
+         */
+        until?: string;
+        /**
+         * Opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        limit?: number;
+    };
+    url: '/api/groups/{group_id}/records';
+};
+
+export type ListExecutionRecordsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListExecutionRecordsError = ListExecutionRecordsErrors[keyof ListExecutionRecordsErrors];
+
+export type ListExecutionRecordsResponses = {
+    /**
+     * OK
+     */
+    200: PageExecutionRecordItem;
+};
+
+export type ListExecutionRecordsResponse = ListExecutionRecordsResponses[keyof ListExecutionRecordsResponses];
+
+export type GetExecutionRecordData = {
+    body?: never;
+    path: {
+        group_id: number;
+        record_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/records/{record_id}';
+};
+
+export type GetExecutionRecordErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetExecutionRecordError = GetExecutionRecordErrors[keyof GetExecutionRecordErrors];
+
+export type GetExecutionRecordResponses = {
+    /**
+     * OK
+     */
+    200: ExecutionRecordDetail;
+};
+
+export type GetExecutionRecordResponse = GetExecutionRecordResponses[keyof GetExecutionRecordResponses];
 
 export type RefreshGroupInfoData = {
     body?: never;

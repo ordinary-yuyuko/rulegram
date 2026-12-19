@@ -28,6 +28,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/web"
 )
@@ -51,6 +52,7 @@ type Deps struct {
 	Access       *access.Service
 	LLMUpstreams *llmupstreams.Service
 	Blueprints   *blueprint.Service
+	Records      *records.Service
 }
 
 type Authorizer interface {
@@ -107,6 +109,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
 	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
 	ops.RegisterBlueprints(api, deps.Blueprints)
+	ops.RegisterRecords(api, deps.Records, deps.Blueprints)
 }
 
 func NewRouter(deps Deps) http.Handler {

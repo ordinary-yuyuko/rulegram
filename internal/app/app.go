@@ -28,11 +28,16 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
+	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
+	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/queue"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/runner"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
@@ -61,6 +66,10 @@ type Options struct {
 	LLMTransport     http.RoundTripper
 	TuneLLMUpstreams func(*llmupstreams.Options)
 	TuneBlueprint    func(*blueprint.Options)
+	TuneIntake       func(*intake.Options)
+	TuneRunner       func(*runner.Options)
+	TuneRecords      func(*records.Options)
+	TuneProfiles     func(*profiles.Options)
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }
@@ -69,6 +78,7 @@ type Started struct {
 	Groups       *groups.Service
 	LLMUpstreams *llmupstreams.Service
 	Blueprints   *blueprint.Service
+	Records      *records.Service
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -200,8 +210,20 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	bps := blueprint.New(bopts)
 	usage.u = bps
+	ropts := records.Options{DB: db, KV: kv.NewStore(rdb), Log: log}
+	if o.TuneRecords != nil {
+		o.TuneRecords(&ropts)
+	}
+	recs := records.New(ropts)
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs})
+	}
+	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, Log: log}
+	if o.TuneRunner != nil {
+		o.TuneRunner(&rnopts)
+	}
+	if rnopts.TaskTimeout == 0 {
+		rnopts.TaskTimeout = 2 * time.Minute
 	}
 
 	errc := make(chan error, 1)
@@ -224,6 +246,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Access:       acc,
 				LLMUpstreams: chs,
 				Blueprints:   bps,
+				Records:      recs,
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -244,10 +267,15 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	var botDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "bot") {
+		iopts := intake.Options{DB: db, KV: kv.NewStore(rdb), Queue: queue.NewClient(rdb, rnopts.TaskTimeout), Groups: grp, Log: log}
+		if o.TuneIntake != nil {
+			o.TuneIntake(&iopts)
+		}
+		in := intake.New(iopts)
 		botDone = make(chan struct{})
 		go func() {
 			defer close(botDone)
-			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg, Groups: grp}, bot.Config{
+			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg, Groups: grp, Intake: in}, bot.Config{
 				Token:      cfg.Telegram.Token,
 				Endpoint:   cfg.Telegram.APIEndpoint,
 				PublicURL:  cfg.App.PublicURL,
@@ -264,10 +292,17 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	var workerDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "worker") {
+		popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
+		if o.TuneProfiles != nil {
+			o.TuneProfiles(&popts)
+		}
+		rnopts.Profiles = profiles.New(popts)
+		run := runner.New(rnopts)
+		qsrv := queue.NewServer(rdb, queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, Log: log})
 		workerDone = make(chan struct{})
 		go func() {
 			defer close(workerDone)
-			worker.Run(ctx, log, jobs.Job{
+			worker.Run(ctx, log, func(ctx context.Context) error { return qsrv.Serve(ctx, run.Handle) }, jobs.Job{
 				Name:  "group-sync-sweep",
 				Every: cfg.Groups.AdminSweepInterval,
 				Run:   func(ctx context.Context) error { return grp.SweepOnce(ctx, cfg.Groups.AdminSweepConcurrency) },

@@ -1,0 +1,140 @@
+package ops
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type ExecutionRecordItem struct {
+	ID            int64           `json:"id"`
+	CreatedAt     time.Time       `json:"created_at"`
+	BlueprintID   int64           `json:"blueprint_id"`
+	BlueprintName string          `json:"blueprint_name"`
+	Version       int             `json:"version"`
+	Event         string          `json:"event" enum:"message,member_join"`
+	Trigger       string          `json:"trigger"`
+	Edited        bool            `json:"edited"`
+	Label         *string         `json:"label" nullable:"true"`
+	Summary       records.Summary `json:"summary"`
+}
+
+type ExecutionRecordDetail struct {
+	ExecutionRecordItem
+	Trace records.Trace   `json:"trace"`
+	Graph blueprint.Graph `json:"graph"`
+}
+
+type ListExecutionRecordsInput struct {
+	GroupID     int64     `path:"group_id"`
+	BlueprintID int64     `query:"blueprint_id" doc:"Only records of this blueprint"`
+	Event       string    `query:"event" enum:"message,member_join" doc:"Only records of this event kind"`
+	Label       string    `query:"label" doc:"Only records with exactly this label"`
+	Since       time.Time `query:"since" doc:"Only records created at or after this time"`
+	Until       time.Time `query:"until" doc:"Only records created at or before this time"`
+	PageInput
+}
+
+type ExecutionRecordPathInput struct {
+	GroupID  int64 `path:"group_id"`
+	RecordID int64 `path:"record_id"`
+}
+
+type ExecutionRecordsOutput struct{ Body Page[ExecutionRecordItem] }
+type ExecutionRecordOutput struct{ Body ExecutionRecordDetail }
+
+func recordFilter(in *ListExecutionRecordsInput) store.RecordFilter {
+	var f store.RecordFilter
+	if in.BlueprintID != 0 {
+		f.BlueprintID = &in.BlueprintID
+	}
+	f.Event = in.Event
+	if in.Label != "" {
+		f.Label = &in.Label
+	}
+	if !in.Since.IsZero() {
+		f.Since = &in.Since
+	}
+	if !in.Until.IsZero() {
+		f.Until = &in.Until
+	}
+	return f
+}
+
+func recordItem(id int64, createdAt time.Time, blueprintID int64, blueprintName string, version int, event, trigger string, edited bool, label *string, summary string) (ExecutionRecordItem, error) {
+	it := ExecutionRecordItem{
+		ID: id, CreatedAt: createdAt.UTC(), BlueprintID: blueprintID, BlueprintName: blueprintName, Version: version,
+		Event: event, Trigger: trigger, Edited: edited, Label: label,
+	}
+	if err := json.Unmarshal([]byte(summary), &it.Summary); err != nil {
+		return it, err
+	}
+	if it.Summary.Answers == nil {
+		it.Summary.Answers = []records.AnswerSummary{}
+	}
+	return it, nil
+}
+
+func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service) {
+	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
+	op := func(id, path, summary string) huma.Operation {
+		return Action(huma.Operation{
+			OperationID: id, Method: http.MethodGet, Path: path, Summary: summary,
+			Tags: []string{"records"}, Errors: errs,
+		}, authz.ActionGroupRecordsView)
+	}
+	const base = "/api/groups/{group_id}/records"
+
+	huma.Register(api, op("listExecutionRecords", base, "List a group's execution records, newest first"),
+		func(ctx context.Context, in *ListExecutionRecordsInput) (*ExecutionRecordsOutput, error) {
+			var before int64
+			if _, err := DecodeCursor(in.Cursor, &before); err != nil {
+				return nil, err
+			}
+			rs, err := svc.ListRecords(ctx, grantedGroupID(ctx, in.GroupID), recordFilter(in), before, in.Limit+1)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			page := Page[ExecutionRecordItem]{Items: []ExecutionRecordItem{}}
+			if len(rs) > in.Limit {
+				rs = rs[:in.Limit]
+				if page.NextCursor, err = EncodeCursor(rs[len(rs)-1].ID); err != nil {
+					return nil, mapErr(err)
+				}
+			}
+			for _, r := range rs {
+				it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, r.Version, r.Event, r.Trigger, r.Edited, r.Label, r.Summary)
+				if err != nil {
+					return nil, mapErr(err)
+				}
+				page.Items = append(page.Items, it)
+			}
+			return &ExecutionRecordsOutput{Body: page}, nil
+		})
+
+	huma.Register(api, op("getExecutionRecord", base+"/{record_id}", "Get an execution record with its trace and the graph it ran"),
+		func(ctx context.Context, in *ExecutionRecordPathInput) (*ExecutionRecordOutput, error) {
+			gid := grantedGroupID(ctx, in.GroupID)
+			r, tr, err := svc.GetRecord(ctx, gid, in.RecordID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			g, err := bps.VersionGraph(ctx, gid, r.VersionID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, tr.Version, r.Event, r.Trigger, r.Edited, r.Label, r.Summary)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &ExecutionRecordOutput{Body: ExecutionRecordDetail{ExecutionRecordItem: it, Trace: *tr, Graph: g}}, nil
+		})
+}

@@ -55,6 +55,66 @@ export type AllowlistItem = {
     title: string | null;
 };
 
+export type ChannelPreset = {
+    created_at: string;
+    display_name: string;
+    extra_params: string;
+    id: number;
+    model_id: string;
+    updated_at: string;
+};
+
+export type ChannelSettingsBody = {
+    group_channel_limit: number;
+    updated_at: string | null;
+    /**
+     * null when never changed
+     */
+    updated_by?: RootRef;
+};
+
+export type ChannelTemplate = {
+    base_url: string;
+    created_at: string;
+    created_by: RootRef;
+    enabled: boolean;
+    group_count: number;
+    id: number;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    updated_at: string;
+    updated_by: RootRef;
+};
+
+export type ChannelTestResult = {
+    detail: string | null;
+    duration_ms: number | null;
+    models: Array<string> | null;
+    result: 'ok' | 'no_model_list' | 'reachable' | 'cooldown' | 'invalid_key' | 'bad_request' | 'rate_limited' | 'upstream_error' | 'timeout_network' | 'unparseable';
+    retry_after_seconds: number;
+    timed_out: boolean;
+    upstream_status: number | null;
+};
+
+export type CreateChannelInputBody = {
+    base_url: string;
+    key?: string;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+};
+
+export type CreatePresetInputBody = {
+    display_name: string;
+    extra_params?: string;
+    model_id: string;
+};
+
+export type CreateTemplateInputBody = {
+    base_url: string;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+};
+
 export type ErrorDetail = {
     /**
      * Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
@@ -123,6 +183,14 @@ export type GroupBody = {
     type: 'group' | 'supergroup';
 };
 
+export type ListChannelsOutputBody = {
+    items: Array<PlatformChannel> | null;
+};
+
+export type ListTemplatesOutputBody = {
+    items: Array<ChannelTemplate> | null;
+};
+
 export type LoginRequestBody = {
     deep_link: string;
     digits: number;
@@ -162,6 +230,37 @@ export type PageAllowlistItem = {
 export type PageRootGroupItem = {
     items: Array<RootGroupItem> | null;
     next_cursor: string | null;
+};
+
+export type PlatformChannel = {
+    base_url: string;
+    created_at: string;
+    created_by: RootRef;
+    enabled: boolean;
+    has_key: boolean;
+    id: number;
+    key_last4: string | null;
+    model_count: number;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    updated_at: string;
+    updated_by: RootRef;
+};
+
+export type PlatformChannelDetail = {
+    base_url: string;
+    created_at: string;
+    created_by: RootRef;
+    enabled: boolean;
+    has_key: boolean;
+    id: number;
+    key_last4: string | null;
+    model_count: number;
+    models: Array<ChannelPreset> | null;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    updated_at: string;
+    updated_by: RootRef;
 };
 
 export type PollBody = {
@@ -214,6 +313,29 @@ export type SetAccessModeInputBody = {
 export type SetAccessModeOutputBody = {
     added_to_allowlist: number;
     mode: 'open' | 'allowlist';
+};
+
+export type SetChannelSettingsInputBody = {
+    group_channel_limit: number;
+};
+
+export type UpdateChannelInputBody = {
+    base_url?: string;
+    confirm_clear_key?: boolean;
+    enabled?: boolean;
+    key?: string;
+    name?: string;
+};
+
+export type UpdatePresetInputBody = {
+    display_name?: string;
+    extra_params?: string;
+    model_id?: string;
+};
+
+export type UpdateTemplateInputBody = {
+    enabled?: boolean;
+    name?: string;
 };
 
 export type CreateLoginRequestData = {
@@ -950,6 +1072,812 @@ export type RemoveAllowlistEntryResponses = {
 };
 
 export type RemoveAllowlistEntryResponse = RemoveAllowlistEntryResponses[keyof RemoveAllowlistEntryResponses];
+
+export type GetChannelSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/channel-settings';
+};
+
+export type GetChannelSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetChannelSettingsError = GetChannelSettingsErrors[keyof GetChannelSettingsErrors];
+
+export type GetChannelSettingsResponses = {
+    /**
+     * OK
+     */
+    200: ChannelSettingsBody;
+};
+
+export type GetChannelSettingsResponse = GetChannelSettingsResponses[keyof GetChannelSettingsResponses];
+
+export type SetChannelSettingsData = {
+    body: SetChannelSettingsInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/channel-settings';
+};
+
+export type SetChannelSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetChannelSettingsError = SetChannelSettingsErrors[keyof SetChannelSettingsErrors];
+
+export type SetChannelSettingsResponses = {
+    /**
+     * OK
+     */
+    200: ChannelSettingsBody;
+};
+
+export type SetChannelSettingsResponse = SetChannelSettingsResponses[keyof SetChannelSettingsResponses];
+
+export type ListChannelTemplatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/channel-templates';
+};
+
+export type ListChannelTemplatesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListChannelTemplatesError = ListChannelTemplatesErrors[keyof ListChannelTemplatesErrors];
+
+export type ListChannelTemplatesResponses = {
+    /**
+     * OK
+     */
+    200: ListTemplatesOutputBody;
+};
+
+export type ListChannelTemplatesResponse = ListChannelTemplatesResponses[keyof ListChannelTemplatesResponses];
+
+export type CreateChannelTemplateData = {
+    body: CreateTemplateInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/channel-templates';
+};
+
+export type CreateChannelTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateChannelTemplateError = CreateChannelTemplateErrors[keyof CreateChannelTemplateErrors];
+
+export type CreateChannelTemplateResponses = {
+    /**
+     * Created
+     */
+    201: ChannelTemplate;
+};
+
+export type CreateChannelTemplateResponse = CreateChannelTemplateResponses[keyof CreateChannelTemplateResponses];
+
+export type DeleteChannelTemplateData = {
+    body?: never;
+    path: {
+        template_id: number;
+    };
+    query?: never;
+    url: '/api/root/channel-templates/{template_id}';
+};
+
+export type DeleteChannelTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteChannelTemplateError = DeleteChannelTemplateErrors[keyof DeleteChannelTemplateErrors];
+
+export type DeleteChannelTemplateResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteChannelTemplateResponse = DeleteChannelTemplateResponses[keyof DeleteChannelTemplateResponses];
+
+export type UpdateChannelTemplateData = {
+    body: UpdateTemplateInputBody;
+    path: {
+        template_id: number;
+    };
+    query?: never;
+    url: '/api/root/channel-templates/{template_id}';
+};
+
+export type UpdateChannelTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateChannelTemplateError = UpdateChannelTemplateErrors[keyof UpdateChannelTemplateErrors];
+
+export type UpdateChannelTemplateResponses = {
+    /**
+     * OK
+     */
+    200: ChannelTemplate;
+};
+
+export type UpdateChannelTemplateResponse = UpdateChannelTemplateResponses[keyof UpdateChannelTemplateResponses];
+
+export type TestChannelTemplateData = {
+    body?: never;
+    path: {
+        template_id: number;
+    };
+    query?: never;
+    url: '/api/root/channel-templates/{template_id}/test';
+};
+
+export type TestChannelTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type TestChannelTemplateError = TestChannelTemplateErrors[keyof TestChannelTemplateErrors];
+
+export type TestChannelTemplateResponses = {
+    /**
+     * OK
+     */
+    200: ChannelTestResult;
+};
+
+export type TestChannelTemplateResponse = TestChannelTemplateResponses[keyof TestChannelTemplateResponses];
+
+export type ListChannelsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/channels';
+};
+
+export type ListChannelsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListChannelsError = ListChannelsErrors[keyof ListChannelsErrors];
+
+export type ListChannelsResponses = {
+    /**
+     * OK
+     */
+    200: ListChannelsOutputBody;
+};
+
+export type ListChannelsResponse = ListChannelsResponses[keyof ListChannelsResponses];
+
+export type CreateChannelData = {
+    body: CreateChannelInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/channels';
+};
+
+export type CreateChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateChannelError = CreateChannelErrors[keyof CreateChannelErrors];
+
+export type CreateChannelResponses = {
+    /**
+     * Created
+     */
+    201: PlatformChannelDetail;
+};
+
+export type CreateChannelResponse = CreateChannelResponses[keyof CreateChannelResponses];
+
+export type GetChannelData = {
+    body?: never;
+    path: {
+        channel_id: number;
+    };
+    query?: never;
+    url: '/api/root/channels/{channel_id}';
+};
+
+export type GetChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetChannelError = GetChannelErrors[keyof GetChannelErrors];
+
+export type GetChannelResponses = {
+    /**
+     * OK
+     */
+    200: PlatformChannelDetail;
+};
+
+export type GetChannelResponse = GetChannelResponses[keyof GetChannelResponses];
+
+export type UpdateChannelData = {
+    body: UpdateChannelInputBody;
+    path: {
+        channel_id: number;
+    };
+    query?: never;
+    url: '/api/root/channels/{channel_id}';
+};
+
+export type UpdateChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateChannelError = UpdateChannelErrors[keyof UpdateChannelErrors];
+
+export type UpdateChannelResponses = {
+    /**
+     * OK
+     */
+    200: PlatformChannelDetail;
+};
+
+export type UpdateChannelResponse = UpdateChannelResponses[keyof UpdateChannelResponses];
+
+export type DeleteChannelKeyData = {
+    body?: never;
+    path: {
+        channel_id: number;
+    };
+    query?: never;
+    url: '/api/root/channels/{channel_id}/key';
+};
+
+export type DeleteChannelKeyErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteChannelKeyError = DeleteChannelKeyErrors[keyof DeleteChannelKeyErrors];
+
+export type DeleteChannelKeyResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteChannelKeyResponse = DeleteChannelKeyResponses[keyof DeleteChannelKeyResponses];
+
+export type CreateChannelModelData = {
+    body: CreatePresetInputBody;
+    path: {
+        channel_id: number;
+    };
+    query?: never;
+    url: '/api/root/channels/{channel_id}/models';
+};
+
+export type CreateChannelModelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateChannelModelError = CreateChannelModelErrors[keyof CreateChannelModelErrors];
+
+export type CreateChannelModelResponses = {
+    /**
+     * Created
+     */
+    201: ChannelPreset;
+};
+
+export type CreateChannelModelResponse = CreateChannelModelResponses[keyof CreateChannelModelResponses];
+
+export type DeleteChannelModelData = {
+    body?: never;
+    path: {
+        channel_id: number;
+        preset_id: number;
+    };
+    query?: never;
+    url: '/api/root/channels/{channel_id}/models/{preset_id}';
+};
+
+export type DeleteChannelModelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteChannelModelError = DeleteChannelModelErrors[keyof DeleteChannelModelErrors];
+
+export type DeleteChannelModelResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteChannelModelResponse = DeleteChannelModelResponses[keyof DeleteChannelModelResponses];
+
+export type UpdateChannelModelData = {
+    body: UpdatePresetInputBody;
+    path: {
+        channel_id: number;
+        preset_id: number;
+    };
+    query?: never;
+    url: '/api/root/channels/{channel_id}/models/{preset_id}';
+};
+
+export type UpdateChannelModelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateChannelModelError = UpdateChannelModelErrors[keyof UpdateChannelModelErrors];
+
+export type UpdateChannelModelResponses = {
+    /**
+     * OK
+     */
+    200: ChannelPreset;
+};
+
+export type UpdateChannelModelResponse = UpdateChannelModelResponses[keyof UpdateChannelModelResponses];
+
+export type TestChannelData = {
+    body?: never;
+    path: {
+        channel_id: number;
+    };
+    query?: never;
+    url: '/api/root/channels/{channel_id}/test';
+};
+
+export type TestChannelErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type TestChannelError = TestChannelErrors[keyof TestChannelErrors];
+
+export type TestChannelResponses = {
+    /**
+     * OK
+     */
+    200: ChannelTestResult;
+};
+
+export type TestChannelResponse = TestChannelResponses[keyof TestChannelResponses];
 
 export type ListAllGroupsData = {
     body?: never;

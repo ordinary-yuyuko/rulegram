@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateChannelData, CreateChannelErrors, CreateChannelModelData, CreateChannelModelErrors, CreateChannelModelResponses, CreateChannelResponses, CreateChannelTemplateData, CreateChannelTemplateErrors, CreateChannelTemplateResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteChannelKeyData, DeleteChannelKeyErrors, DeleteChannelKeyResponses, DeleteChannelModelData, DeleteChannelModelErrors, DeleteChannelModelResponses, DeleteChannelTemplateData, DeleteChannelTemplateErrors, DeleteChannelTemplateResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetChannelData, GetChannelErrors, GetChannelResponses, GetChannelSettingsData, GetChannelSettingsErrors, GetChannelSettingsResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListChannelTemplatesData, ListChannelTemplatesErrors, ListChannelTemplatesResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetChannelSettingsData, SetChannelSettingsErrors, SetChannelSettingsResponses, TestChannelData, TestChannelErrors, TestChannelResponses, TestChannelTemplateData, TestChannelTemplateErrors, TestChannelTemplateResponses, UpdateChannelData, UpdateChannelErrors, UpdateChannelModelData, UpdateChannelModelErrors, UpdateChannelModelResponses, UpdateChannelResponses, UpdateChannelTemplateData, UpdateChannelTemplateErrors, UpdateChannelTemplateResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -215,6 +215,242 @@ export const removeAllowlistEntry = <ThrowOnError extends boolean = false>(optio
             type: 'apiKey'
         }],
     url: '/api/root/allowlist/{chat_id}',
+    ...options
+});
+
+/**
+ * Get the group channel limit
+ */
+export const getChannelSettings = <ThrowOnError extends boolean = false>(options?: Options<GetChannelSettingsData, ThrowOnError>): RequestResult<GetChannelSettingsResponses, GetChannelSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetChannelSettingsResponses, GetChannelSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channel-settings',
+    ...options
+});
+
+/**
+ * Set the group channel limit
+ */
+export const setChannelSettings = <ThrowOnError extends boolean = false>(options: Options<SetChannelSettingsData, ThrowOnError>): RequestResult<SetChannelSettingsResponses, SetChannelSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetChannelSettingsResponses, SetChannelSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channel-settings',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List channel templates
+ */
+export const listChannelTemplates = <ThrowOnError extends boolean = false>(options?: Options<ListChannelTemplatesData, ThrowOnError>): RequestResult<ListChannelTemplatesResponses, ListChannelTemplatesErrors, ThrowOnError> => (options?.client ?? client).get<ListChannelTemplatesResponses, ListChannelTemplatesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channel-templates',
+    ...options
+});
+
+/**
+ * Create a channel template
+ */
+export const createChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<CreateChannelTemplateData, ThrowOnError>): RequestResult<CreateChannelTemplateResponses, CreateChannelTemplateErrors, ThrowOnError> => (options.client ?? client).post<CreateChannelTemplateResponses, CreateChannelTemplateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channel-templates',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a channel template
+ */
+export const deleteChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<DeleteChannelTemplateData, ThrowOnError>): RequestResult<DeleteChannelTemplateResponses, DeleteChannelTemplateErrors, ThrowOnError> => (options.client ?? client).delete<DeleteChannelTemplateResponses, DeleteChannelTemplateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channel-templates/{template_id}',
+    ...options
+});
+
+/**
+ * Update a channel template
+ */
+export const updateChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<UpdateChannelTemplateData, ThrowOnError>): RequestResult<UpdateChannelTemplateResponses, UpdateChannelTemplateErrors, ThrowOnError> => (options.client ?? client).patch<UpdateChannelTemplateResponses, UpdateChannelTemplateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channel-templates/{template_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Test a channel template's address
+ */
+export const testChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<TestChannelTemplateData, ThrowOnError>): RequestResult<TestChannelTemplateResponses, TestChannelTemplateErrors, ThrowOnError> => (options.client ?? client).post<TestChannelTemplateResponses, TestChannelTemplateErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channel-templates/{template_id}/test',
+    ...options
+});
+
+/**
+ * List platform channels
+ */
+export const listChannels = <ThrowOnError extends boolean = false>(options?: Options<ListChannelsData, ThrowOnError>): RequestResult<ListChannelsResponses, ListChannelsErrors, ThrowOnError> => (options?.client ?? client).get<ListChannelsResponses, ListChannelsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels',
+    ...options
+});
+
+/**
+ * Create a platform channel
+ */
+export const createChannel = <ThrowOnError extends boolean = false>(options: Options<CreateChannelData, ThrowOnError>): RequestResult<CreateChannelResponses, CreateChannelErrors, ThrowOnError> => (options.client ?? client).post<CreateChannelResponses, CreateChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get a platform channel with its model presets
+ */
+export const getChannel = <ThrowOnError extends boolean = false>(options: Options<GetChannelData, ThrowOnError>): RequestResult<GetChannelResponses, GetChannelErrors, ThrowOnError> => (options.client ?? client).get<GetChannelResponses, GetChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels/{channel_id}',
+    ...options
+});
+
+/**
+ * Update a platform channel
+ */
+export const updateChannel = <ThrowOnError extends boolean = false>(options: Options<UpdateChannelData, ThrowOnError>): RequestResult<UpdateChannelResponses, UpdateChannelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateChannelResponses, UpdateChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels/{channel_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a platform channel's key
+ */
+export const deleteChannelKey = <ThrowOnError extends boolean = false>(options: Options<DeleteChannelKeyData, ThrowOnError>): RequestResult<DeleteChannelKeyResponses, DeleteChannelKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteChannelKeyResponses, DeleteChannelKeyErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels/{channel_id}/key',
+    ...options
+});
+
+/**
+ * Create a model preset
+ */
+export const createChannelModel = <ThrowOnError extends boolean = false>(options: Options<CreateChannelModelData, ThrowOnError>): RequestResult<CreateChannelModelResponses, CreateChannelModelErrors, ThrowOnError> => (options.client ?? client).post<CreateChannelModelResponses, CreateChannelModelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels/{channel_id}/models',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete a model preset
+ */
+export const deleteChannelModel = <ThrowOnError extends boolean = false>(options: Options<DeleteChannelModelData, ThrowOnError>): RequestResult<DeleteChannelModelResponses, DeleteChannelModelErrors, ThrowOnError> => (options.client ?? client).delete<DeleteChannelModelResponses, DeleteChannelModelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels/{channel_id}/models/{preset_id}',
+    ...options
+});
+
+/**
+ * Update a model preset
+ */
+export const updateChannelModel = <ThrowOnError extends boolean = false>(options: Options<UpdateChannelModelData, ThrowOnError>): RequestResult<UpdateChannelModelResponses, UpdateChannelModelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateChannelModelResponses, UpdateChannelModelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels/{channel_id}/models/{preset_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Test a platform channel's connection
+ */
+export const testChannel = <ThrowOnError extends boolean = false>(options: Options<TestChannelData, ThrowOnError>): RequestResult<TestChannelResponses, TestChannelErrors, ThrowOnError> => (options.client ?? client).post<TestChannelResponses, TestChannelErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/channels/{channel_id}/test',
     ...options
 });
 

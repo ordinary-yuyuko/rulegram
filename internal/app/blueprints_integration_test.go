@@ -318,6 +318,8 @@ func TestBlueprintsCRUD(t *testing.T) {
 	// 别的群的蓝图 ID 查不到。
 	other := e.addGroup(t, -100402, models.ChatTypeSupergroup, groupOwnerID)
 	e.call(t, e.owner, http.MethodGet, bpPath(other, gcIDs(d.ID)), nil).want(t, "cross group", http.StatusNotFound)
+	otherGL := e.mustCreate(t, e.owner, other, "别群的", gcKey1)
+	e.bpSave(t, e.owner, d.ID, 5, chainGraph(otherGL)).wantGraphError(t, "other group's llm upstream", "nodes/d1/config/llm_upstream", "llm_upstream_not_found")
 
 	// blueprint-options。
 	or := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/blueprint-options", nil)

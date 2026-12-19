@@ -72,6 +72,17 @@ describe('router guard', () => {
     expect(router.currentRoute.value.path).toBe('/login')
   })
 
+  it('has the blueprints page and the editor inside a group', () => {
+    const list = router.resolve('/groups/12/blueprints')
+    expect(list.name).toBe('groupBlueprints')
+    expect(list.meta.nav).toBe('groups')
+    const editor = router.resolve('/groups/12/blueprints/5')
+    expect(editor.name).toBe('blueprintEditor')
+    expect(editor.params).toEqual({ groupId: '12', blueprintId: '5' })
+    expect(editor.meta.wide).toBe(true)
+    expect(editor.meta.requiresAuth).toBe(true)
+  })
+
   it('records the reason from a 401 on /api/me and lands on the login page', async () => {
     // beforeEach 重置了模块，要拿和 router 同一份 client 实例，只能在这里动态导入
     const { client } = await import('./api/gen/client.gen')

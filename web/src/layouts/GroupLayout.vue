@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { provide, ref, watch, type Ref } from 'vue'
+import { computed, provide, ref, watch, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
 import { NButton, NSpin } from 'naive-ui'
@@ -16,6 +16,9 @@ const route = useRoute()
 const group = ref<GroupBody | null>(null)
 const loading = ref(false)
 const errorStatus = ref<number | null>(null)
+
+const canViewBlueprints = computed(() => (group.value?.allowed_actions ?? []).includes('group.blueprints.view'))
+const inBlueprints = computed(() => route.name === 'groupBlueprints' || route.name === 'blueprintEditor')
 
 let generation = 0
 
@@ -59,6 +62,16 @@ watch(() => route.params.groupId, () => void load(), { immediate: true })
       </RouterLink>
       <RouterLink :to="`/groups/${route.params.groupId}/llm-upstreams`" class="group-subnav-link" exact-active-class="is-current">
         {{ t('groupNav.llmUpstreams') }}
+      </RouterLink>
+      <RouterLink
+        v-if="canViewBlueprints"
+        :to="`/groups/${route.params.groupId}/blueprints`"
+        class="group-subnav-link"
+        :class="{ 'is-current': inBlueprints }"
+        :aria-current="inBlueprints ? 'page' : undefined"
+        data-testid="subnav-blueprints"
+      >
+        {{ t('groupNav.blueprints') }}
       </RouterLink>
     </nav>
     <RouterView />

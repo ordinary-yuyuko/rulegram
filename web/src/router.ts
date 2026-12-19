@@ -20,6 +20,13 @@ export const router = createRouter({
           children: [
             { path: '', name: 'groupHome', component: () => import('./pages/GroupHomePage.vue') },
             { path: 'llm-upstreams', name: 'groupLLMUpstreams', component: () => import('./pages/GroupLLMUpstreamsPage.vue') },
+            { path: 'blueprints', name: 'groupBlueprints', component: () => import('./pages/GroupBlueprintsPage.vue') },
+            {
+              path: 'blueprints/:blueprintId',
+              name: 'blueprintEditor',
+              component: () => import('./pages/BlueprintEditorPage.vue'),
+              meta: { wide: true },
+            },
           ],
         },
         { path: 'root/groups', name: 'rootGroups', component: () => import('./pages/RootGroupsPage.vue') },

@@ -269,3 +269,62 @@ func TestListForGroup(t *testing.T) {
 		t.Fatalf("missing group: %v", err)
 	}
 }
+
+func TestGroupLLMUpstreamCustomLimit(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	tid := e.template(t, "t", "https://a.example.com")
+	if _, err := e.svc.SetSettings(ctx, 1, 2); err != nil {
+		t.Fatal(err)
+	}
+	setCustom := func(gid int64, n *int) {
+		t.Helper()
+		if err := e.db.Model(&store.Group{}).Where("id = ?", gid).UpdateColumn("llm_upstream_limit", n).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	fill := func(gid int64, prefix string, want int) {
+		t.Helper()
+		for i := 0; i < want; i++ {
+			if _, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: prefix + string(rune('a'+i)), Key: gcKey}); err != nil {
+				t.Fatalf("create %d: %v", i, err)
+			}
+		}
+		if _, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: prefix + "over", Key: gcKey}); opReason(err) != ReasonLimitReached {
+			t.Fatalf("create over limit %d: %v", want, err)
+		}
+		v, err := e.svc.ListForGroup(ctx, gid)
+		if err != nil || v.GroupLLMUpstreamCount != want || v.GroupLLMUpstreamLimit != want {
+			t.Fatalf("list: %+v %v", v, err)
+		}
+	}
+	effective := func(gid int64, wantLimit int, wantCustom bool) {
+		t.Helper()
+		var g store.Group
+		if err := e.db.First(&g, gid).Error; err != nil {
+			t.Fatal(err)
+		}
+		l, c, err := e.svc.EffectiveGroupLimit(ctx, &g)
+		if err != nil || l != wantLimit || c != wantCustom {
+			t.Fatalf("effective: %d %v %v", l, c, err)
+		}
+	}
+
+	higher, lower, dflt := e.group(t, -101), e.group(t, -102), e.group(t, -103)
+	four, one := 4, 1
+	setCustom(higher, &four)
+	setCustom(lower, &one)
+	effective(higher, 4, true)
+	effective(lower, 1, true)
+	effective(dflt, 2, false)
+	fill(higher, "h", 4)
+	fill(lower, "l", 1)
+	fill(dflt, "d", 2)
+
+	setCustom(higher, nil)
+	effective(higher, 2, false)
+	v, err := e.svc.ListForGroup(ctx, higher)
+	if err != nil || v.GroupLLMUpstreamCount != 4 || v.GroupLLMUpstreamLimit != 2 {
+		t.Fatalf("after clearing: %+v %v", v, err)
+	}
+}

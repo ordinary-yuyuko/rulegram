@@ -140,7 +140,8 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Lock the group row first: without it concurrent creates on PostgreSQL all see the
 		// same count and overshoot the limit (research R15).
-		if _, err := store.LockGroupByID(ctx, tx, groupID); err != nil {
+		g, err := store.LockGroupByID(ctx, tx, groupID)
+		if err != nil {
 			return err
 		}
 		tpl, err := store.GetTemplate(ctx, tx, in.TemplateID)
@@ -150,7 +151,7 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 		if err != nil {
 			return err
 		}
-		limit, _, _, err := store.GetGroupLLMUpstreamLimit(ctx, tx)
+		limit, _, err := effectiveGroupLimit(ctx, tx, g)
 		if err != nil {
 			return err
 		}
@@ -307,7 +308,7 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 		out.GroupLLMUpstreams = append(out.GroupLLMUpstreams, buildGroupLLMUpstreamView(gc, names))
 	}
 	out.GroupLLMUpstreamCount = len(gcs)
-	if out.GroupLLMUpstreamLimit, _, _, err = store.GetGroupLLMUpstreamLimit(ctx, s.o.DB); err != nil {
+	if out.GroupLLMUpstreamLimit, _, err = effectiveGroupLimit(ctx, s.o.DB, &g); err != nil {
 		return out, err
 	}
 	return out, nil

@@ -1,0 +1,416 @@
+package faketg
+
+import (
+	"net/http"
+	"sort"
+	"strconv"
+	"time"
+
+	"github.com/go-telegram/bot/models"
+)
+
+type Member struct {
+	ID        int64
+	FirstName string
+	IsBot     bool
+	Status    models.ChatMemberType
+	IsMember  bool
+}
+
+type Group struct {
+	ID         int64
+	Title      string
+	Type       models.ChatType
+	Public     bool
+	Members    map[int64]Member
+	Bot        Member
+	MigratedTo int64
+}
+
+type failRule struct {
+	method     string
+	chatID     int64
+	n          int
+	code       int
+	retryAfter int
+}
+
+func botMember(status models.ChatMemberType) Member {
+	return Member{ID: BotID, FirstName: "Rulegram", IsBot: true, Status: status}
+}
+
+func (m Member) present() bool {
+	switch m.Status {
+	case models.ChatMemberTypeOwner, models.ChatMemberTypeAdministrator, models.ChatMemberTypeMember:
+		return true
+	case models.ChatMemberTypeRestricted:
+		return m.IsMember
+	}
+	return false
+}
+
+func (m Member) user() *models.User {
+	u := &models.User{ID: m.ID, IsBot: m.IsBot, FirstName: m.FirstName}
+	if m.ID == BotID {
+		u.Username = BotUsername
+	}
+	return u
+}
+
+func (m Member) chatMember() models.ChatMember {
+	u := m.user()
+	cm := models.ChatMember{Type: m.Status}
+	switch m.Status {
+	case models.ChatMemberTypeOwner:
+		cm.Owner = &models.ChatMemberOwner{User: u}
+	case models.ChatMemberTypeAdministrator:
+		cm.Administrator = &models.ChatMemberAdministrator{User: *u}
+	case models.ChatMemberTypeMember:
+		cm.Member = &models.ChatMemberMember{User: u}
+	case models.ChatMemberTypeRestricted:
+		cm.Restricted = &models.ChatMemberRestricted{User: u, IsMember: m.IsMember}
+	case models.ChatMemberTypeBanned:
+		cm.Banned = &models.ChatMemberBanned{User: u}
+	default:
+		cm.Type = models.ChatMemberTypeLeft
+		cm.Left = &models.ChatMemberLeft{User: u}
+	}
+	return cm
+}
+
+func (g *Group) chat() models.Chat {
+	return models.Chat{ID: g.ID, Type: g.Type, Title: g.Title}
+}
+
+func (g *Group) member(id int64) Member {
+	if id == BotID {
+		return g.Bot
+	}
+	if m, ok := g.Members[id]; ok {
+		return m
+	}
+	return Member{ID: id, FirstName: "u" + strconv.FormatInt(id, 10), Status: models.ChatMemberTypeLeft}
+}
+
+func (g *Group) ownerID() int64 {
+	var best int64
+	for id, m := range g.Members {
+		if m.Status == models.ChatMemberTypeOwner && (best == 0 || id < best) {
+			best = id
+		}
+	}
+	return best
+}
+
+func (s *Server) groupLocked(chatID int64) *Group {
+	g := s.groups[chatID]
+	if g == nil {
+		panic("faketg: unknown group " + strconv.FormatInt(chatID, 10))
+	}
+	return g
+}
+
+func (s *Server) NewGroup(id int64, title string, typ models.ChatType) *Group {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g := &Group{ID: id, Title: title, Type: typ, Members: map[int64]Member{}, Bot: botMember(models.ChatMemberTypeLeft)}
+	s.groups[id] = g
+	return g
+}
+
+func (s *Server) SetPublic(chatID int64, public bool) {
+	s.mu.Lock()
+	s.groupLocked(chatID).Public = public
+	s.mu.Unlock()
+}
+
+func (s *Server) Group(chatID int64) (Group, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, ok := s.groups[chatID]
+	if !ok {
+		return Group{}, false
+	}
+	cp := *g
+	cp.Members = make(map[int64]Member, len(g.Members))
+	for k, v := range g.Members {
+		cp.Members[k] = v
+	}
+	return cp, true
+}
+
+func (s *Server) myChatMemberLocked(g *Group, by int64, old Member) {
+	s.pushLocked(models.Update{MyChatMember: &models.ChatMemberUpdated{
+		Chat:          g.chat(),
+		From:          *g.member(by).user(),
+		Date:          int(time.Now().Unix()),
+		OldChatMember: old.chatMember(),
+		NewChatMember: g.Bot.chatMember(),
+	}})
+}
+
+func (s *Server) setBotLocked(chatID, by int64, status models.ChatMemberType, notify bool) {
+	g := s.groupLocked(chatID)
+	old := g.Bot
+	g.Bot = botMember(status)
+	if notify {
+		s.myChatMemberLocked(g, by, old)
+	}
+}
+
+func (s *Server) AddBot(chatID, by int64) {
+	s.withLock(func() { s.setBotLocked(chatID, by, models.ChatMemberTypeMember, true) })
+}
+func (s *Server) AddBotSilently(chatID, by int64) {
+	s.withLock(func() { s.setBotLocked(chatID, by, models.ChatMemberTypeMember, false) })
+}
+func (s *Server) KickBot(chatID, by int64) {
+	s.withLock(func() { s.setBotLocked(chatID, by, models.ChatMemberTypeBanned, true) })
+}
+func (s *Server) KickBotSilently(chatID, by int64) {
+	s.withLock(func() { s.setBotLocked(chatID, by, models.ChatMemberTypeBanned, false) })
+}
+
+func (s *Server) setBotAdmin(chatID int64, on, notify bool) {
+	s.withLock(func() {
+		st := models.ChatMemberTypeMember
+		if on {
+			st = models.ChatMemberTypeAdministrator
+		}
+		s.setBotLocked(chatID, s.groupLocked(chatID).ownerID(), st, notify)
+	})
+}
+
+func (s *Server) SetBotAdmin(chatID int64, on bool)         { s.setBotAdmin(chatID, on, true) }
+func (s *Server) SetBotAdminSilently(chatID int64, on bool) { s.setBotAdmin(chatID, on, false) }
+
+func (s *Server) setMember(chatID, userID int64, status models.ChatMemberType, notify bool) {
+	s.withLock(func() {
+		g := s.groupLocked(chatID)
+		old := g.member(userID)
+		m := old
+		m.Status = status
+		m.IsMember = status == models.ChatMemberTypeRestricted && old.present()
+		if userID == BotID {
+			g.Bot = m
+		} else {
+			g.Members[userID] = m
+		}
+		if !notify {
+			return
+		}
+		if userID == BotID {
+			s.myChatMemberLocked(g, g.ownerID(), old)
+			return
+		}
+		// Telegram only delivers chat_member updates to bots that administer the chat.
+		if g.Bot.Status != models.ChatMemberTypeAdministrator {
+			return
+		}
+		s.pushLocked(models.Update{ChatMember: &models.ChatMemberUpdated{
+			Chat:          g.chat(),
+			From:          *m.user(),
+			Date:          int(time.Now().Unix()),
+			OldChatMember: old.chatMember(),
+			NewChatMember: m.chatMember(),
+		}})
+	})
+}
+
+func (s *Server) AddMember(chatID, userID int64, status models.ChatMemberType) {
+	s.setMember(chatID, userID, status, true)
+}
+func (s *Server) AddMemberSilently(chatID, userID int64, status models.ChatMemberType) {
+	s.setMember(chatID, userID, status, false)
+}
+func (s *Server) SetMemberStatus(chatID, userID int64, status models.ChatMemberType) {
+	s.setMember(chatID, userID, status, true)
+}
+func (s *Server) SetMemberStatusSilently(chatID, userID int64, status models.ChatMemberType) {
+	s.setMember(chatID, userID, status, false)
+}
+
+func (s *Server) groupMessageLocked(g *Group, fromID int64, fill func(*models.Message)) {
+	s.nextMsg++
+	msg := &models.Message{ID: s.nextMsg, Date: int(time.Now().Unix()), Chat: g.chat(), From: g.member(fromID).user()}
+	fill(msg)
+	s.pushLocked(models.Update{Message: msg})
+}
+
+func (s *Server) rename(chatID int64, title string, notify bool) {
+	s.withLock(func() {
+		g := s.groupLocked(chatID)
+		g.Title = title
+		if notify {
+			s.groupMessageLocked(g, g.ownerID(), func(m *models.Message) { m.NewChatTitle = title })
+		}
+	})
+}
+
+func (s *Server) Rename(chatID int64, title string)         { s.rename(chatID, title, true) }
+func (s *Server) RenameSilently(chatID int64, title string) { s.rename(chatID, title, false) }
+
+func (s *Server) migrate(oldID, newID int64, newFirst, notify bool) {
+	s.withLock(func() {
+		old := s.groupLocked(oldID)
+		ng := &Group{ID: newID, Title: old.Title, Type: models.ChatTypeSupergroup, Members: map[int64]Member{}, Bot: old.Bot}
+		for k, v := range old.Members {
+			ng.Members[k] = v
+		}
+		old.MigratedTo = newID
+		s.groups[newID] = ng
+		if !notify {
+			return
+		}
+		by := old.ownerID()
+		pushOld := func() {
+			s.groupMessageLocked(old, by, func(m *models.Message) { m.MigrateToChatID = newID })
+		}
+		pushNew := func() {
+			s.groupMessageLocked(ng, by, func(m *models.Message) { m.MigrateFromChatID = oldID })
+		}
+		if newFirst {
+			pushNew()
+			pushOld()
+		} else {
+			pushOld()
+			pushNew()
+		}
+	})
+}
+
+func (s *Server) Migrate(oldID, newID int64, newFirst bool) { s.migrate(oldID, newID, newFirst, true) }
+func (s *Server) MigrateSilently(oldID, newID int64)        { s.migrate(oldID, newID, false, false) }
+
+func (s *Server) PushGroupText(chatID, fromID int64, text string) {
+	s.withLock(func() {
+		s.groupMessageLocked(s.groupLocked(chatID), fromID, func(m *models.Message) { m.Text = text })
+	})
+}
+
+func (s *Server) FailNext(method string, chatID int64, n int, code int, retryAfter int) {
+	s.withLock(func() {
+		s.fails = append(s.fails, &failRule{method: method, chatID: chatID, n: n, code: code, retryAfter: retryAfter})
+	})
+}
+
+func (s *Server) takeFailLocked(method string, chatID int64) *failRule {
+	for i, f := range s.fails {
+		if f.method == method && (f.chatID == 0 || f.chatID == chatID) {
+			f.n--
+			if f.n <= 0 {
+				s.fails = append(s.fails[:i], s.fails[i+1:]...)
+			}
+			return f
+		}
+	}
+	return nil
+}
+
+func writeFail(w http.ResponseWriter, f *failRule) {
+	switch {
+	case f.code == http.StatusTooManyRequests:
+		writeErrParams(w, f.code, "Too Many Requests: retry after "+strconv.Itoa(f.retryAfter), map[string]any{"retry_after": f.retryAfter})
+	case f.code == http.StatusForbidden:
+		writeErr(w, f.code, "Forbidden: bot is not a member of the group chat")
+	case f.code == http.StatusBadRequest:
+		writeErr(w, f.code, "Bad Request: injected failure")
+	default:
+		writeErr(w, f.code, http.StatusText(f.code))
+	}
+}
+
+func notMember(w http.ResponseWriter, g *Group) {
+	switch {
+	case g.Bot.Status == models.ChatMemberTypeBanned && g.Type == models.ChatTypeSupergroup:
+		writeErr(w, http.StatusForbidden, "Forbidden: bot was kicked from the supergroup chat")
+	case g.Bot.Status == models.ChatMemberTypeBanned:
+		writeErr(w, http.StatusForbidden, "Forbidden: bot was kicked from the group chat")
+	case g.Type == models.ChatTypeSupergroup:
+		writeErr(w, http.StatusForbidden, "Forbidden: bot is not a member of the supergroup chat")
+	default:
+		writeErr(w, http.StatusForbidden, "Forbidden: bot is not a member of the group chat")
+	}
+}
+
+func chatNotFound(w http.ResponseWriter) {
+	writeErr(w, http.StatusBadRequest, "Bad Request: chat not found")
+}
+
+func migrated(w http.ResponseWriter, g *Group) {
+	writeErrParams(w, http.StatusBadRequest, "Bad Request: group chat was upgraded to a supergroup chat", map[string]any{"migrate_to_chat_id": g.MigratedTo})
+}
+
+// handleGroupLocked answers per research R1; ok=false means chatID is not a fake group.
+func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params map[string]string, msgID int) bool {
+	chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
+	g := s.groups[chatID]
+	if g == nil {
+		switch method {
+		case "getChatAdministrators", "getChatMember", "getChat", "leaveChat":
+			chatNotFound(w)
+			return true
+		}
+		return false
+	}
+	readable := g.Bot.present() || (g.Type == models.ChatTypeSupergroup && g.Public && g.Bot.Status != models.ChatMemberTypeBanned)
+	switch method {
+	case "getChatAdministrators":
+		if g.MigratedTo != 0 {
+			migrated(w, g)
+			return true
+		}
+		if !readable {
+			notMember(w, g)
+			return true
+		}
+		all := []Member{g.Bot}
+		for _, m := range g.Members {
+			all = append(all, m)
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+		out := []models.ChatMember{}
+		for _, m := range all {
+			if m.Status == models.ChatMemberTypeOwner || m.Status == models.ChatMemberTypeAdministrator {
+				out = append(out, m.chatMember())
+			}
+		}
+		writeOK(w, out)
+	case "getChatMember":
+		if g.Type == models.ChatTypeSupergroup && !g.Public && !g.Bot.present() {
+			notMember(w, g)
+			return true
+		}
+		uid, _ := strconv.ParseInt(params["user_id"], 10, 64)
+		cm := g.member(uid).chatMember()
+		writeOK(w, &cm)
+	case "getChat":
+		if g.MigratedTo == 0 && !readable {
+			notMember(w, g)
+			return true
+		}
+		writeOK(w, models.ChatFullInfo{ID: g.ID, Type: g.Type, Title: g.Title})
+	case "leaveChat":
+		if !g.Bot.present() {
+			notMember(w, g)
+			return true
+		}
+		old := g.Bot
+		g.Bot = botMember(models.ChatMemberTypeLeft)
+		s.myChatMemberLocked(g, BotID, old)
+		writeOK(w, true)
+	case "sendMessage":
+		if g.MigratedTo != 0 {
+			migrated(w, g)
+			return true
+		}
+		if !g.Bot.present() {
+			notMember(w, g)
+			return true
+		}
+		writeOK(w, models.Message{ID: msgID, Date: int(time.Now().Unix()), Chat: g.chat(), From: g.Bot.user(), Text: params["text"]})
+	default:
+		return false
+	}
+	return true
+}

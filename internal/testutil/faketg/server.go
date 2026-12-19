@@ -20,9 +20,9 @@ const (
 )
 
 type Call struct {
-	Method string
-	Params map[string]string
-	At     time.Time
+	Method    string
+	Params    map[string]string
+	At        time.Time
 	MessageID int
 }
 
@@ -36,10 +36,12 @@ type Server struct {
 	nextMsg   int
 	calls     []Call
 	failGetMe int
+	groups    map[int64]*Group
+	fails     []*failRule
 }
 
 func New(t testing.TB) *Server {
-	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000}
+	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	if t != nil {
 		t.Cleanup(s.Close)
@@ -60,13 +62,32 @@ func (s *Server) notifyLocked() {
 	s.changed = make(chan struct{})
 }
 
-func (s *Server) push(u models.Update) {
+func (s *Server) withLock(fn func()) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+	fn()
+}
+
+func (s *Server) push(u models.Update) { s.withLock(func() { s.pushLocked(u) }) }
+
+func (s *Server) pushLocked(u models.Update) {
 	u.ID = s.nextUpd
 	s.nextUpd++
 	s.updates = append(s.updates, u)
 	s.notifyLocked()
-	s.mu.Unlock()
+}
+
+func (s *Server) AllowedUpdates() []string {
+	calls := s.Calls("getUpdates")
+	if len(calls) == 0 {
+		return nil
+	}
+	raw := calls[len(calls)-1].Params["allowed_updates"]
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil && raw != "" {
+		out = strings.Split(raw, ",")
+	}
+	return out
 }
 
 func (s *Server) PushMessage(chatType models.ChatType, fromID int64, lang, text string) {
@@ -162,6 +183,16 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	if fail {
 		s.failGetMe--
 	}
+	chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
+	if f := s.takeFailLocked(method, chatID); f != nil {
+		s.mu.Unlock()
+		writeFail(w, f)
+		return
+	}
+	if s.handleGroupLocked(w, method, params, call.MessageID) {
+		s.mu.Unlock()
+		return
+	}
 	s.mu.Unlock()
 
 	switch method {
@@ -177,11 +208,9 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		s.getUpdates(w, r, params)
 	case "sendMessage":
 		id := call.MessageID
-		chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
 		writeOK(w, models.Message{ID: id, Date: int(time.Now().Unix()), Chat: models.Chat{ID: chatID, Type: models.ChatTypePrivate}, Text: params["text"]})
 	case "editMessageText":
 		id, _ := strconv.Atoi(params["message_id"])
-		chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
 		writeOK(w, models.Message{ID: id, Date: int(time.Now().Unix()), Chat: models.Chat{ID: chatID, Type: models.ChatTypePrivate}, Text: params["text"]})
 	default:
 		writeErr(w, http.StatusNotFound, "Not Found: method not implemented by faketg")
@@ -228,8 +257,14 @@ func writeOK(w http.ResponseWriter, result any) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "result": result})
 }
 
-func writeErr(w http.ResponseWriter, code int, desc string) {
+func writeErr(w http.ResponseWriter, code int, desc string) { writeErrParams(w, code, desc, nil) }
+
+func writeErrParams(w http.ResponseWriter, code int, desc string, params map[string]any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "error_code": code, "description": desc})
+	body := map[string]any{"ok": false, "error_code": code, "description": desc}
+	if params != nil {
+		body["parameters"] = params
+	}
+	_ = json.NewEncoder(w).Encode(body)
 }

@@ -12,13 +12,13 @@ import {
 } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamTestResult, PlatformLlmUpstreamDetail, UpdateLlmUpstreamInputBody } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
-import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../channels'
+import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
-import ChannelPresets from './ChannelPresets.vue'
+import LLMUpstreamPresets from './LLMUpstreamPresets.vue'
 
-const props = defineProps<{ channelId: number | null }>()
-const emit = defineEmits<{ saved: [channel: PlatformLlmUpstreamDetail]; close: [] }>()
+const props = defineProps<{ llmUpstreamId: number | null }>()
+const emit = defineEmits<{ saved: [llmUpstream: PlatformLlmUpstreamDetail]; close: [] }>()
 
 const { t } = useI18n()
 const dialog = useDialog()
@@ -44,7 +44,7 @@ const testError = ref<string | null>(null)
 const picking = ref(false)
 const pickNotice = ref<{ tone: string; text: string } | null>(null)
 
-const isNew = computed(() => props.channelId === null)
+const isNew = computed(() => props.llmUpstreamId === null)
 const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || overwriting.value)
 const dirty = computed(() => {
   const d = detail.value
@@ -101,7 +101,7 @@ async function reload() {
 }
 
 watch(
-  () => props.channelId,
+  () => props.llmUpstreamId,
   (id) => {
     if (id !== null && detail.value?.id === id) return
     reset()
@@ -118,7 +118,7 @@ async function save() {
       const body = { name: name.value, protocol: protocol.value, base_url: baseUrl.value, ...(key.value ? { key: key.value } : {}) }
       const d = unwrap(await createLlmUpstream({ body }))
       apply(d)
-      message.success(t('channels.created'))
+      message.success(t('llmUpstreams.created'))
       emit('saved', d)
     } catch (err) {
       formError.value = describeError(t, err, FORM_FIELDS)
@@ -141,7 +141,7 @@ async function send(id: number, body: UpdateLlmUpstreamInputBody) {
   try {
     const d = unwrap(await updateLlmUpstream({ path: { llm_upstream_id: id }, body }))
     apply(d)
-    message.success(t('channels.saved'))
+    message.success(t('llmUpstreams.saved'))
     emit('saved', d)
   } catch (err) {
     if (err instanceof HttpError && err.reason === 'key_will_be_cleared' && !body.confirm_clear_key) {
@@ -156,14 +156,14 @@ async function send(id: number, body: UpdateLlmUpstreamInputBody) {
 
 function askClearKey(id: number, body: UpdateLlmUpstreamInputBody) {
   dialog.warning({
-    title: t('channels.clearKeyTitle'),
+    title: t('llmUpstreams.clearKeyTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
-        h('p', t('channels.clearKeyBody')),
+        h('p', t('llmUpstreams.clearKeyBody')),
         h('div', { class: 'dialog-target mono' }, `${detail.value?.base_url ?? ''} → ${body.base_url ?? ''}`),
-        h('p', t(body.key ? 'channels.clearKeyBodyNewKey' : 'channels.clearKeyBodyNoKey')),
+        h('p', t(body.key ? 'llmUpstreams.clearKeyBodyNewKey' : 'llmUpstreams.clearKeyBodyNoKey')),
       ]),
-    positiveText: t('channels.clearKeyConfirm'),
+    positiveText: t('llmUpstreams.clearKeyConfirm'),
     negativeText: t('common.cancel'),
     onPositiveClick: () => send(id, { ...body, confirm_clear_key: true }),
   })
@@ -173,15 +173,15 @@ function askDeleteKey() {
   const d = detail.value
   if (!d) return
   dialog.error({
-    title: t('channels.keyDeleteTitle'),
-    content: () => h('div', { class: 'dialog-body' }, [h('p', t('channels.keyDeleteConfirm')), h('div', { class: 'dialog-target' }, d.name)]),
-    positiveText: t('channels.keyDelete'),
+    title: t('llmUpstreams.keyDeleteTitle'),
+    content: () => h('div', { class: 'dialog-body' }, [h('p', t('llmUpstreams.keyDeleteConfirm')), h('div', { class: 'dialog-target' }, d.name)]),
+    positiveText: t('llmUpstreams.keyDelete'),
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       formError.value = null
       const { response } = await deleteLlmUpstreamKey({ path: { llm_upstream_id: d.id } })
       if (response?.status === 204) {
-        message.success(t('channels.keyDeleted'))
+        message.success(t('llmUpstreams.keyDeleted'))
         await reload()
       } else {
         formError.value = describeError(t, new HttpError(response?.status ?? 0))
@@ -238,29 +238,29 @@ function maskText(last4: string | null) {
 </script>
 
 <template>
-  <section class="rg-panel editor" data-testid="channel-editor" :aria-busy="loading">
+  <section class="rg-panel editor" data-testid="llm-upstream-editor" :aria-busy="loading">
     <div class="rg-panel-head">
       <div>
         <h2 class="rg-panel-title">
           <AppIcon name="plug" :size="16" />
-          <template v-if="isNew">{{ t('channels.addPlatform') }}</template>
-          <template v-else>{{ t('channels.editPlatform', { name: detail?.name ?? '…' }) }}</template>
+          <template v-if="isNew">{{ t('llmUpstreams.addPlatform') }}</template>
+          <template v-else>{{ t('llmUpstreams.editPlatform', { name: detail?.name ?? '…' }) }}</template>
         </h2>
-        <p class="rg-panel-desc">{{ t(isNew ? 'channels.editorNewDesc' : 'channels.editorDesc') }}</p>
+        <p class="rg-panel-desc">{{ t(isNew ? 'llmUpstreams.editorNewDesc' : 'llmUpstreams.editorDesc') }}</p>
       </div>
-      <NButton size="small" class="rg-subtle" data-testid="editor-close" @click="emit('close')">{{ t('channels.close') }}</NButton>
+      <NButton size="small" class="rg-subtle" data-testid="editor-close" @click="emit('close')">{{ t('llmUpstreams.close') }}</NButton>
     </div>
 
     <div v-if="loadError" class="rg-notice tone-red" role="alert" data-testid="editor-load-error">
       <AppIcon name="warn" :size="16" />
       <span>{{ loadError.summary }}</span>
-      <NButton v-if="loadError.status !== 404 && channelId !== null" size="small" @click="load(channelId)">{{ t('common.retry') }}</NButton>
+      <NButton v-if="loadError.status !== 404 && llmUpstreamId !== null" size="small" @click="load(llmUpstreamId)">{{ t('common.retry') }}</NButton>
     </div>
     <div v-else-if="loading && !detail" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
 
     <div v-if="isNew || detail" class="columns">
       <div class="column">
-        <form class="rg-form" data-testid="channel-form" @submit.prevent="save">
+        <form class="rg-form" data-testid="llm-upstream-form" @submit.prevent="save">
           <div v-if="formError" class="rg-notice tone-red form-notice" role="alert" data-testid="form-error">
             <AppIcon name="warn" :size="16" />
             <span>
@@ -270,19 +270,19 @@ function maskText(last4: string | null) {
           </div>
           <div class="rg-form-grid">
             <label class="rg-field">
-              <span class="label">{{ t('channels.name') }}</span>
+              <span class="label">{{ t('llmUpstreams.name') }}</span>
               <input
                 v-model="name"
                 class="rg-input"
                 autocomplete="off"
                 :aria-invalid="!!formError?.fields.name"
-                data-testid="channel-name"
+                data-testid="llm-upstream-name"
               />
               <span v-if="formError?.fields.name" class="error">{{ formError.fields.name }}</span>
             </label>
             <div class="rg-field">
-              <span class="label">{{ t('channels.protocol') }}</span>
-              <div v-if="isNew" class="rg-seg protocol-seg" role="group" :aria-label="t('channels.protocol')">
+              <span class="label">{{ t('llmUpstreams.protocol') }}</span>
+              <div v-if="isNew" class="rg-seg protocol-seg" role="group" :aria-label="t('llmUpstreams.protocol')">
                 <button
                   v-for="p in PROTOCOLS"
                   :key="p"
@@ -294,14 +294,14 @@ function maskText(last4: string | null) {
                   {{ t(`protocols.${protocolKey(p)}`) }}
                 </button>
               </div>
-              <div v-else class="rg-readonly" data-testid="channel-protocol">
+              <div v-else class="rg-readonly" data-testid="llm-upstream-protocol">
                 <AppIcon name="lock" :size="13" />{{ t(`protocols.${protocolKey(protocol)}`) }}
               </div>
-              <span v-if="!isNew" class="hint">{{ t('channels.protocolFixed') }}</span>
+              <span v-if="!isNew" class="hint">{{ t('llmUpstreams.protocolFixed') }}</span>
               <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
             </div>
             <label class="rg-field wide">
-              <span class="label">{{ t('channels.baseUrl') }}</span>
+              <span class="label">{{ t('llmUpstreams.baseUrl') }}</span>
               <input
                 v-model="baseUrl"
                 class="rg-input mono"
@@ -310,25 +310,25 @@ function maskText(last4: string | null) {
                 spellcheck="false"
                 :placeholder="examples[0]"
                 :aria-invalid="!!formError?.fields.base_url"
-                data-testid="channel-base-url"
+                data-testid="llm-upstream-base-url"
               />
               <span v-if="formError?.fields.base_url" class="error">{{ formError.fields.base_url }}</span>
               <span class="hint examples">
-                {{ t(`channels.baseUrlHint.${protocolKey(protocol)}`) }}
-                <span>{{ t('channels.examples') }}</span>
+                {{ t(`llmUpstreams.baseUrlHint.${protocolKey(protocol)}`) }}
+                <span>{{ t('llmUpstreams.examples') }}</span>
                 <button v-for="ex in examples" :key="ex" type="button" class="example mono" @click="baseUrl = ex">{{ ex }}</button>
               </span>
             </label>
             <div class="rg-field wide">
-              <span class="label">{{ t('channels.key') }}</span>
+              <span class="label">{{ t('llmUpstreams.key') }}</span>
               <div v-if="!keyInputShown && detail" class="key-row">
                 <div class="rg-readonly key-mask" data-testid="key-mask">
                   <AppIcon name="key" :size="13" />
                   <span class="mono">{{ maskText(detail.key_last4) }}</span>
-                  <span class="muted">{{ t(detail.key_last4 ? 'channels.keySaved' : 'channels.keySavedShort') }}</span>
+                  <span class="muted">{{ t(detail.key_last4 ? 'llmUpstreams.keySaved' : 'llmUpstreams.keySavedShort') }}</span>
                 </div>
-                <NButton size="small" class="rg-subtle" data-testid="key-overwrite" @click="overwriting = true">{{ t('channels.keyOverwrite') }}</NButton>
-                <NButton size="small" class="rg-danger" data-testid="key-delete" @click="askDeleteKey">{{ t('channels.keyDelete') }}</NButton>
+                <NButton size="small" class="rg-subtle" data-testid="key-overwrite" @click="overwriting = true">{{ t('llmUpstreams.keyOverwrite') }}</NButton>
+                <NButton size="small" class="rg-danger" data-testid="key-delete" @click="askDeleteKey">{{ t('llmUpstreams.keyDelete') }}</NButton>
               </div>
               <div v-else class="key-row">
                 <input
@@ -337,30 +337,30 @@ function maskText(last4: string | null) {
                   type="password"
                   autocomplete="new-password"
                   spellcheck="false"
-                  :aria-label="t('channels.key')"
-                  :placeholder="t(overwriting ? 'channels.keyOverwritePlaceholder' : 'channels.keyPlaceholder')"
+                  :aria-label="t('llmUpstreams.key')"
+                  :placeholder="t(overwriting ? 'llmUpstreams.keyOverwritePlaceholder' : 'llmUpstreams.keyPlaceholder')"
                   :aria-invalid="!!formError?.fields.key"
-                  data-testid="channel-key"
+                  data-testid="llm-upstream-key"
                 />
                 <NButton v-if="overwriting" size="small" class="rg-subtle" @click="cancelOverwrite">
-                  {{ t('channels.keyKeep') }}
+                  {{ t('llmUpstreams.keyKeep') }}
                 </NButton>
               </div>
               <span v-if="formError?.fields.key" class="error">{{ formError.fields.key }}</span>
-              <span class="hint">{{ t('channels.keyHint') }}</span>
+              <span class="hint">{{ t('llmUpstreams.keyHint') }}</span>
             </div>
           </div>
           <div class="rg-form-actions">
-            <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('channels.unsaved') }}</span>
-            <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('channels.discard') }}</NButton>
+            <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('llmUpstreams.unsaved') }}</span>
+            <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('llmUpstreams.discard') }}</NButton>
             <NButton
               attr-type="submit"
               type="primary"
               :loading="saving"
               :disabled="saving || !dirty"
-              data-testid="channel-save"
+              data-testid="llm-upstream-save"
             >
-              {{ t(isNew ? 'channels.create' : 'channels.save') }}
+              {{ t(isNew ? 'llmUpstreams.create' : 'llmUpstreams.save') }}
             </NButton>
           </div>
         </form>
@@ -368,20 +368,20 @@ function maskText(last4: string | null) {
         <div v-if="detail" class="test-block" data-testid="test-block">
           <div class="test-head">
             <div>
-              <h3><AppIcon name="refresh" :size="14" />{{ t('channels.test') }}</h3>
-              <p>{{ t(detail.has_key ? 'channels.testDesc' : 'channels.testDescNoKey') }}</p>
+              <h3><AppIcon name="refresh" :size="14" />{{ t('llmUpstreams.test') }}</h3>
+              <p>{{ t(detail.has_key ? 'llmUpstreams.testDesc' : 'llmUpstreams.testDescNoKey') }}</p>
             </div>
             <NButton
               :disabled="dirty || testing"
               :loading="testing"
-              :title="dirty ? t('channels.testDirty') : undefined"
+              :title="dirty ? t('llmUpstreams.testDirty') : undefined"
               data-testid="test"
               @click="runTest"
             >
-              {{ t('channels.test') }}
+              {{ t('llmUpstreams.test') }}
             </NButton>
           </div>
-          <p v-if="dirty" class="dirty-hint" data-testid="test-dirty"><AppIcon name="warn" :size="13" />{{ t('channels.testDirty') }}</p>
+          <p v-if="dirty" class="dirty-hint" data-testid="test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
           <div v-if="testError" class="rg-notice tone-red flush" role="alert" data-testid="test-error">
             <AppIcon name="warn" :size="16" /><span>{{ testError }}</span>
           </div>
@@ -393,11 +393,11 @@ function maskText(last4: string | null) {
       </div>
 
       <div v-if="detail" class="column presets-column">
-        <ChannelPresets :channel="detail" @changed="reload" />
+        <LLMUpstreamPresets :llm-upstream="detail" @changed="reload" />
       </div>
       <div v-else class="column presets-column placeholder-column">
         <AppIcon name="sliders" :size="20" />
-        <p>{{ t('channels.presetsAfterCreate') }}</p>
+        <p>{{ t('llmUpstreams.presetsAfterCreate') }}</p>
       </div>
     </div>
   </section>

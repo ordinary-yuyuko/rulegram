@@ -5,12 +5,12 @@ import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import { deleteGroupLlmUpstream, listGroupLlmUpstreams, setLlmUpstreamDelegation, testGroupLlmUpstream, updateGroupLlmUpstream } from '../api/gen/sdk.gen'
 import type { LlmUpstreamTestResult, GroupLlmUpstream, GroupLlmUpstreamsBody, UpdateGroupLlmUpstreamInputBody } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
-import { describeError, protocolKey, type ErrorText } from '../channels'
+import { describeError, protocolKey, type ErrorText } from '../llmUpstreams'
 import { useGroup } from '../composables/useGroup'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import TestResult from '../components/TestResult.vue'
-import GroupChannelCreate from '../components/channels/GroupChannelCreate.vue'
+import GroupLLMUpstreamCreate from '../components/llm-upstreams/GroupLLMUpstreamCreate.vue'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string; lines?: string[] }
 type Editing = { id: number; mode: 'rename' | 'key' }
@@ -63,7 +63,7 @@ function mask(last4: string | null) {
 
 function onCreated(ch: GroupLlmUpstream) {
   creating.value = false
-  message.success(t('groupChannels.created', { name: ch.name }))
+  message.success(t('groupLLMUpstreams.created', { name: ch.name }))
   void load()
 }
 
@@ -81,7 +81,7 @@ async function saveEdit(ch: GroupLlmUpstream) {
   saving.value = true
   try {
     unwrap(await updateGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id }, body }))
-    message.success(t(e.mode === 'rename' ? 'groupChannels.renamed' : 'groupChannels.keyReplaced'))
+    message.success(t(e.mode === 'rename' ? 'groupLLMUpstreams.renamed' : 'groupLLMUpstreams.keyReplaced'))
     editing.value = null
     delete results.value[ch.id]
     void load()
@@ -107,13 +107,13 @@ async function runTest(ch: GroupLlmUpstream) {
 
 function askDelete(ch: GroupLlmUpstream) {
   dialog.error({
-    title: t('groupChannels.deleteTitle'),
+    title: t('groupLLMUpstreams.deleteTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
-        h('p', t('groupChannels.deleteConfirm')),
+        h('p', t('groupLLMUpstreams.deleteConfirm')),
         h('div', { class: 'dialog-target' }, `${ch.name} · ${ch.template.name}`),
       ]),
-    positiveText: t('channels.delete'),
+    positiveText: t('llmUpstreams.delete'),
     negativeText: t('common.cancel'),
     onPositiveClick: () => remove(ch),
   })
@@ -123,7 +123,7 @@ async function remove(ch: GroupLlmUpstream) {
   notice.value = null
   const { response, error } = await deleteGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id } })
   if (response?.status === 204) {
-    message.success(t('groupChannels.deleted'))
+    message.success(t('groupLLMUpstreams.deleted'))
   } else {
     const reason = response?.headers.get(REASON_HEADER) ?? null
     const errors = Array.isArray((error as { errors?: unknown })?.errors)
@@ -140,7 +140,7 @@ async function toggleDelegation(enabled: boolean) {
   delegating.value = true
   try {
     unwrap(await setLlmUpstreamDelegation({ path: { group_id: groupId.value }, body: { enabled } }))
-    message.success(t(enabled ? 'groupChannels.delegationOn' : 'groupChannels.delegationOff'))
+    message.success(t(enabled ? 'groupLLMUpstreams.delegationOn' : 'groupLLMUpstreams.delegationOff'))
   } catch (err) {
     notice.value = { tone: 'tone-red', text: describeError(t, err).summary }
   } finally {
@@ -154,19 +154,19 @@ onMounted(load)
 </script>
 
 <template>
-  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('groupChannels.title')">
-    {{ t('groupChannels.desc') }}
+  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('groupLLMUpstreams.title')">
+    {{ t('groupLLMUpstreams.desc') }}
   </PageHead>
 
-  <section v-if="loadError === 404 || loadError === 403" class="rg-state" data-testid="channels-not-found">
+  <section v-if="loadError === 404 || loadError === 403" class="rg-state" data-testid="llm-upstreams-not-found">
     <AppIcon name="search" :size="22" />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('group.notFoundDesc') }}</p>
   </section>
 
-  <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="channels-load-error">
+  <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="llm-upstreams-load-error">
     <AppIcon name="warn" :size="22" />
-    <h2>{{ loadError === 503 ? t('common.unavailable') : t('groupChannels.loadFailed') }}</h2>
+    <h2>{{ loadError === 503 ? t('common.unavailable') : t('groupLLMUpstreams.loadFailed') }}</h2>
     <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
   </section>
 
@@ -176,41 +176,41 @@ onMounted(load)
     <section class="rg-panel" data-testid="platform-panel">
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="plug" :size="16" />{{ t('channels.platformTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('groupChannels.platformDesc') }}</p>
+          <h2 class="rg-panel-title"><AppIcon name="plug" :size="16" />{{ t('llmUpstreams.platformTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('groupLLMUpstreams.platformDesc') }}</p>
         </div>
       </div>
       <div class="rg-table-wrap">
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('channels.name') }}</th>
-              <th scope="col">{{ t('channels.protocol') }}</th>
-              <th scope="col">{{ t('channels.presetsTitle') }}</th>
-              <th scope="col">{{ t('groupChannels.status') }}</th>
+              <th scope="col">{{ t('llmUpstreams.name') }}</th>
+              <th scope="col">{{ t('llmUpstreams.protocol') }}</th>
+              <th scope="col">{{ t('llmUpstreams.presetsTitle') }}</th>
+              <th scope="col">{{ t('groupLLMUpstreams.status') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="c in platform" :key="c.id" :class="{ off: !c.usable }" :data-testid="`platform-${c.id}`">
               <td class="lead"><span class="title">{{ c.name }}</span></td>
-              <td :data-label="t('channels.protocol')"><span class="badge proto">{{ t(`protocols.${protocolKey(c.protocol)}`) }}</span></td>
-              <td :data-label="t('channels.presetsTitle')">
-                <span v-if="c.models?.length" class="presets">
-                  <span v-for="m in c.models" :key="m.id" class="preset" :title="m.model_id">
+              <td :data-label="t('llmUpstreams.protocol')"><span class="badge proto">{{ t(`protocols.${protocolKey(c.protocol)}`) }}</span></td>
+              <td :data-label="t('llmUpstreams.presetsTitle')">
+                <span v-if="c.presets?.length" class="presets">
+                  <span v-for="m in c.presets" :key="m.id" class="preset" :title="m.model_id">
                     {{ m.display_name }}<small class="mono">{{ m.model_id }}</small>
                   </span>
                 </span>
-                <span v-else class="muted">{{ t('channels.presetsEmpty') }}</span>
+                <span v-else class="muted">{{ t('llmUpstreams.presetsEmpty') }}</span>
               </td>
-              <td :data-label="t('groupChannels.status')">
-                <span v-if="c.usable" class="badge tone-good"><i class="dot" />{{ t('groupChannels.usable') }}</span>
+              <td :data-label="t('groupLLMUpstreams.status')">
+                <span v-if="c.usable" class="badge tone-good"><i class="dot" />{{ t('groupLLMUpstreams.usable') }}</span>
                 <span v-else class="badge tone-warning" :data-testid="`platform-reason-${c.id}`">
-                  <AppIcon name="warn" :size="11" />{{ t(`groupChannels.unusable.${c.unusable_reason ?? 'unknown'}`) }}
+                  <AppIcon name="warn" :size="11" />{{ t(`groupLLMUpstreams.unusable.${c.unusable_reason ?? 'unknown'}`) }}
                 </span>
               </td>
             </tr>
             <tr v-if="platform.length === 0" class="placeholder">
-              <td colspan="4">{{ t('groupChannels.platformEmpty') }}</td>
+              <td colspan="4">{{ t('groupLLMUpstreams.platformEmpty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -221,26 +221,26 @@ onMounted(load)
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title">
-            <AppIcon name="key" :size="16" />{{ t('groupChannels.ownTitle') }}
+            <AppIcon name="key" :size="16" />{{ t('groupLLMUpstreams.ownTitle') }}
             <span class="badge compact tone-accent">BYOK</span>
           </h2>
-          <p class="rg-panel-desc">{{ t('groupChannels.ownDesc') }}</p>
+          <p class="rg-panel-desc">{{ t('groupLLMUpstreams.ownDesc') }}</p>
         </div>
         <div class="rg-panel-tools">
           <div class="quota" :class="{ full: atLimit }" data-testid="quota">
-            <span>{{ t('groupChannels.quota', { n: data.group_llm_upstream_count, limit: data.group_llm_upstream_limit }) }}</span>
+            <span>{{ t('groupLLMUpstreams.quota', { n: data.group_llm_upstream_count, limit: data.group_llm_upstream_limit }) }}</span>
             <span class="meter" aria-hidden="true"><i :style="{ width: `${usage}%` }" /></span>
           </div>
           <NButton
             v-if="canManage"
             type="primary"
             :disabled="creating || atLimit"
-            :title="atLimit ? t('groupChannels.limitReached', { limit: data.group_llm_upstream_limit }) : undefined"
+            :title="atLimit ? t('groupLLMUpstreams.limitReached', { limit: data.group_llm_upstream_limit }) : undefined"
             data-testid="create"
             @click="creating = true"
           >
             <template #icon><AppIcon name="plus" :size="14" /></template>
-            {{ t('groupChannels.create') }}
+            {{ t('groupLLMUpstreams.create') }}
           </NButton>
         </div>
       </div>
@@ -257,18 +257,18 @@ onMounted(load)
             @change="toggleDelegation(($event.target as HTMLInputElement).checked)"
           />
           <span>
-            <b>{{ t('groupChannels.delegation') }}</b>
-            <small>{{ t('groupChannels.delegationDesc') }}</small>
+            <b>{{ t('groupLLMUpstreams.delegation') }}</b>
+            <small>{{ t('groupLLMUpstreams.delegationDesc') }}</small>
           </span>
         </label>
         <p v-else class="muted" data-testid="delegation-state">
           <AppIcon :name="data.delegation ? 'check' : 'lock'" :size="13" />
-          {{ t(data.delegation ? 'groupChannels.delegationStateOn' : 'groupChannels.delegationStateOff') }}
+          {{ t(data.delegation ? 'groupLLMUpstreams.delegationStateOn' : 'groupLLMUpstreams.delegationStateOff') }}
         </p>
       </div>
 
       <div v-if="atLimit && canManage" class="rg-notice tone-warning" data-testid="limit-hint">
-        <AppIcon name="warn" :size="16" /><span>{{ t('groupChannels.limitReached', { limit: data.group_llm_upstream_limit }) }}</span>
+        <AppIcon name="warn" :size="16" /><span>{{ t('groupLLMUpstreams.limitReached', { limit: data.group_llm_upstream_limit }) }}</span>
       </div>
       <div v-if="notice" class="rg-notice" :class="notice.tone" role="alert" data-testid="own-notice">
         <AppIcon name="warn" :size="16" />
@@ -278,7 +278,7 @@ onMounted(load)
         </span>
       </div>
 
-      <GroupChannelCreate
+      <GroupLLMUpstreamCreate
         v-if="creating && canManage"
         :group-id="groupId"
         :templates="data.templates ?? []"
@@ -292,12 +292,12 @@ onMounted(load)
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('channels.name') }}</th>
-              <th scope="col">{{ t('groupChannels.template') }}</th>
-              <th scope="col">{{ t('groupChannels.host') }}</th>
-              <th scope="col">{{ t('groupChannels.key') }}</th>
-              <th scope="col">{{ t('groupChannels.status') }}</th>
-              <th v-if="canManage" scope="col" class="end"><span class="sr-only">{{ t('channels.actions') }}</span></th>
+              <th scope="col">{{ t('llmUpstreams.name') }}</th>
+              <th scope="col">{{ t('groupLLMUpstreams.template') }}</th>
+              <th scope="col">{{ t('groupLLMUpstreams.host') }}</th>
+              <th scope="col">{{ t('groupLLMUpstreams.key') }}</th>
+              <th scope="col">{{ t('groupLLMUpstreams.status') }}</th>
+              <th v-if="canManage" scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -305,20 +305,20 @@ onMounted(load)
               <tr :class="{ off: !ch.usable, selected: editing?.id === ch.id }" :data-testid="`own-${ch.id}`">
                 <td class="lead">
                   <span class="title"><span class="badge compact tone-accent byok">BYOK</span>{{ ch.name }}</span>
-                  <small>{{ t('groupChannels.createdBy', { name: ch.created_by.display_name || ch.created_by.telegram_id }) }}</small>
+                  <small>{{ t('groupLLMUpstreams.createdBy', { name: ch.created_by.display_name || ch.created_by.telegram_id }) }}</small>
                 </td>
-                <td :data-label="t('groupChannels.template')">
+                <td :data-label="t('groupLLMUpstreams.template')">
                   {{ ch.template.name }}
                   <small>{{ t(`protocols.${protocolKey(ch.protocol)}`) }}</small>
                 </td>
-                <td class="mono host" :data-label="t('groupChannels.host')">{{ ch.host }}</td>
-                <td :data-label="t('groupChannels.key')">
+                <td class="mono host" :data-label="t('groupLLMUpstreams.host')">{{ ch.host }}</td>
+                <td :data-label="t('groupLLMUpstreams.key')">
                   <span class="mono key" :data-testid="`own-key-${ch.id}`">{{ mask(ch.key_last4) }}</span>
-                  <small v-if="!ch.key_last4">{{ t('groupChannels.keyHidden') }}</small>
+                  <small v-if="!ch.key_last4">{{ t('groupLLMUpstreams.keyHidden') }}</small>
                 </td>
-                <td :data-label="t('groupChannels.status')">
-                  <span v-if="ch.usable" class="badge tone-good"><i class="dot" />{{ t('groupChannels.usable') }}</span>
-                  <span v-else class="badge tone-warning"><AppIcon name="warn" :size="11" />{{ t(`groupChannels.unusable.${ch.unusable_reason ?? 'unknown'}`) }}</span>
+                <td :data-label="t('groupLLMUpstreams.status')">
+                  <span v-if="ch.usable" class="badge tone-good"><i class="dot" />{{ t('groupLLMUpstreams.usable') }}</span>
+                  <span v-else class="badge tone-warning"><AppIcon name="warn" :size="11" />{{ t(`groupLLMUpstreams.unusable.${ch.unusable_reason ?? 'unknown'}`) }}</span>
                 </td>
                 <td v-if="canManage" class="end">
                   <span class="rg-actions">
@@ -326,15 +326,15 @@ onMounted(load)
                       size="small"
                       :disabled="ch.unusable_reason === 'template_disabled' || testing === ch.id"
                       :loading="testing === ch.id"
-                      :title="ch.unusable_reason === 'template_disabled' ? t('channels.reason.template_disabled') : undefined"
+                      :title="ch.unusable_reason === 'template_disabled' ? t('llmUpstreams.reason.template_disabled') : undefined"
                       :data-testid="`own-test-${ch.id}`"
                       @click="runTest(ch)"
                     >
-                      {{ t('channels.test') }}
+                      {{ t('llmUpstreams.test') }}
                     </NButton>
-                    <NButton size="small" class="rg-subtle" :data-testid="`own-rename-${ch.id}`" @click="startEdit(ch, 'rename')">{{ t('groupChannels.rename') }}</NButton>
-                    <NButton size="small" class="rg-subtle" :data-testid="`own-rekey-${ch.id}`" @click="startEdit(ch, 'key')">{{ t('groupChannels.replaceKey') }}</NButton>
-                    <NButton size="small" class="rg-danger" :data-testid="`own-delete-${ch.id}`" @click="askDelete(ch)">{{ t('channels.delete') }}</NButton>
+                    <NButton size="small" class="rg-subtle" :data-testid="`own-rename-${ch.id}`" @click="startEdit(ch, 'rename')">{{ t('groupLLMUpstreams.rename') }}</NButton>
+                    <NButton size="small" class="rg-subtle" :data-testid="`own-rekey-${ch.id}`" @click="startEdit(ch, 'key')">{{ t('groupLLMUpstreams.replaceKey') }}</NButton>
+                    <NButton size="small" class="rg-danger" :data-testid="`own-delete-${ch.id}`" @click="askDelete(ch)">{{ t('llmUpstreams.delete') }}</NButton>
                   </span>
                 </td>
               </tr>
@@ -342,7 +342,7 @@ onMounted(load)
                 <td :colspan="6">
                   <form v-if="editing?.id === ch.id" class="inline-edit" :data-testid="`own-edit-${ch.id}`" @submit.prevent="saveEdit(ch)">
                     <label class="rg-field">
-                      <span class="label">{{ t(editing.mode === 'rename' ? 'channels.name' : 'groupChannels.newKey') }}</span>
+                      <span class="label">{{ t(editing.mode === 'rename' ? 'llmUpstreams.name' : 'groupLLMUpstreams.newKey') }}</span>
                       <input
                         v-model="editValue"
                         class="rg-input"
@@ -355,7 +355,7 @@ onMounted(load)
                       <span v-if="editError" class="error">{{ editError.fields.name ?? editError.fields.key ?? editError.summary }}</span>
                     </label>
                     <NButton class="rg-subtle" :disabled="saving" @click="editing = null">{{ t('common.cancel') }}</NButton>
-                    <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !editValue" data-testid="edit-save">{{ t('channels.save') }}</NButton>
+                    <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !editValue" data-testid="edit-save">{{ t('llmUpstreams.save') }}</NButton>
                   </form>
                   <template v-if="results[ch.id]">
                     <div v-if="typeof results[ch.id] === 'string'" class="rg-notice tone-red flush" role="alert" :data-testid="`own-test-error-${ch.id}`">
@@ -367,7 +367,7 @@ onMounted(load)
               </tr>
             </template>
             <tr v-if="own.length === 0" class="placeholder" data-testid="own-empty">
-              <td :colspan="canManage ? 6 : 5">{{ t('groupChannels.ownEmpty') }}</td>
+              <td :colspan="canManage ? 6 : 5">{{ t('groupLLMUpstreams.ownEmpty') }}</td>
             </tr>
           </tbody>
         </table>

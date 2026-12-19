@@ -73,9 +73,9 @@ type gcListJSON struct {
 		Name           string  `json:"name"`
 		Usable         bool    `json:"usable"`
 		UnusableReason *string `json:"unusable_reason"`
-		Models         []struct {
+		Presets        []struct {
 			ID int64 `json:"id"`
-		} `json:"models"`
+		} `json:"presets"`
 	} `json:"platform_llm_upstreams"`
 	Templates []struct {
 		ID       int64  `json:"id"`

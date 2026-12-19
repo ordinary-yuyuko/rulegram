@@ -24,7 +24,7 @@ type GroupPlatformLLMUpstream struct {
 	Protocol       string        `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
 	Usable         bool          `json:"usable"`
 	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"llm_upstream_disabled, no_key or no_models; null when usable"`
-	Models         []GroupPreset `json:"models"`
+	Presets        []GroupPreset `json:"presets"`
 }
 
 type GroupTemplate struct {
@@ -131,11 +131,11 @@ func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView) GroupLLMUpstrea
 		Delegation:            v.Delegation,
 	}
 	for i, c := range v.PlatformLLMUpstreams {
-		models := make([]GroupPreset, len(c.Models))
-		for j, m := range c.Models {
+		models := make([]GroupPreset, len(c.Presets))
+		for j, m := range c.Presets {
 			models[j] = GroupPreset{ID: m.ID, DisplayName: m.DisplayName, ModelID: m.ModelID}
 		}
-		b.PlatformLLMUpstreams[i] = GroupPlatformLLMUpstream{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: c.Usable, UnusableReason: c.UnusableReason, Models: models}
+		b.PlatformLLMUpstreams[i] = GroupPlatformLLMUpstream{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: c.Usable, UnusableReason: c.UnusableReason, Presets: models}
 	}
 	for i, t := range v.Templates {
 		b.Templates[i] = GroupTemplate{ID: t.ID, Name: t.Name, Protocol: t.Protocol, Host: t.Host}

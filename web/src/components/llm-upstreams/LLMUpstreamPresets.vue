@@ -5,10 +5,10 @@ import { NButton, useDialog, useMessage } from 'naive-ui'
 import { createLlmUpstreamPreset, deleteLlmUpstreamPreset, updateLlmUpstreamPreset } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamPreset, PlatformLlmUpstreamDetail } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
-import { EXTRA_PARAM_EXAMPLES, describeError, jsonObjectHint, type ErrorText } from '../../channels'
+import { EXTRA_PARAM_EXAMPLES, describeError, jsonObjectHint, type ErrorText } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 
-const props = defineProps<{ channel: PlatformLlmUpstreamDetail }>()
+const props = defineProps<{ llmUpstream: PlatformLlmUpstreamDetail }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
@@ -25,13 +25,13 @@ const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
 const listNotice = ref<string | null>(null)
 
-const presets = computed(() => props.channel.models ?? [])
-const isJev = computed(() => props.channel.protocol === 'jev')
-const examples = computed(() => EXTRA_PARAM_EXAMPLES[props.channel.protocol])
+const presets = computed(() => props.llmUpstream.presets ?? [])
+const isJev = computed(() => props.llmUpstream.protocol === 'jev')
+const examples = computed(() => EXTRA_PARAM_EXAMPLES[props.llmUpstream.protocol])
 const extraHint = computed(() => jsonObjectHint(extra.value))
 
 watch(
-  () => props.channel.id,
+  () => props.llmUpstream.id,
   () => close(),
 )
 
@@ -53,7 +53,7 @@ async function save() {
   if (!target) return
   formError.value = null
   saving.value = true
-  const path = { llm_upstream_id: props.channel.id }
+  const path = { llm_upstream_id: props.llmUpstream.id }
   try {
     if (target === 'new') {
       const body = {
@@ -62,7 +62,7 @@ async function save() {
         ...(!isJev.value && extra.value.trim() ? { extra_params: extra.value } : {}),
       }
       unwrap(await createLlmUpstreamPreset({ path, body }))
-      message.success(t('channels.presetCreated'))
+      message.success(t('llmUpstreams.presetCreated'))
     } else {
       const body = {
         display_name: displayName.value,
@@ -70,7 +70,7 @@ async function save() {
         ...(!isJev.value ? { extra_params: extra.value.trim() ? extra.value : '{}' } : {}),
       }
       unwrap(await updateLlmUpstreamPreset({ path: { ...path, preset_id: target.id }, body }))
-      message.success(t('channels.presetSaved'))
+      message.success(t('llmUpstreams.presetSaved'))
     }
     close()
     emit('changed')
@@ -84,18 +84,18 @@ async function save() {
 
 function askDelete(p: LlmUpstreamPreset) {
   dialog.error({
-    title: t('channels.presetDeleteTitle'),
+    title: t('llmUpstreams.presetDeleteTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
-        h('p', t('channels.presetDeleteConfirm')),
+        h('p', t('llmUpstreams.presetDeleteConfirm')),
         h('div', { class: 'dialog-target' }, `${p.display_name} · ${p.model_id}`),
       ]),
-    positiveText: t('channels.delete'),
+    positiveText: t('llmUpstreams.delete'),
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       listNotice.value = null
-      const { response } = await deleteLlmUpstreamPreset({ path: { llm_upstream_id: props.channel.id, preset_id: p.id } })
-      if (response?.status === 204) message.success(t('channels.presetDeleted'))
+      const { response } = await deleteLlmUpstreamPreset({ path: { llm_upstream_id: props.llmUpstream.id, preset_id: p.id } })
+      if (response?.status === 204) message.success(t('llmUpstreams.presetDeleted'))
       else listNotice.value = describeError(t, new HttpError(response?.status ?? 0)).summary
       if (editing.value !== 'new' && editing.value?.id === p.id) close()
       emit('changed')
@@ -108,19 +108,19 @@ function askDelete(p: LlmUpstreamPreset) {
   <div class="presets" data-testid="presets">
     <div class="head">
       <div>
-        <h3><AppIcon name="sliders" :size="14" />{{ t('channels.presetsTitle') }}<span class="count mono">{{ presets.length }}</span></h3>
-        <p>{{ t('channels.presetsDesc') }}</p>
+        <h3><AppIcon name="sliders" :size="14" />{{ t('llmUpstreams.presetsTitle') }}<span class="count mono">{{ presets.length }}</span></h3>
+        <p>{{ t('llmUpstreams.presetsDesc') }}</p>
       </div>
       <NButton v-if="editing !== 'new'" size="small" type="primary" data-testid="preset-add" @click="open('new')">
         <template #icon><AppIcon name="plus" :size="14" /></template>
-        {{ t('channels.addPreset') }}
+        {{ t('llmUpstreams.addPreset') }}
       </NButton>
     </div>
 
     <div v-if="listNotice" class="rg-notice tone-red flush" role="alert"><AppIcon name="warn" :size="16" /><span>{{ listNotice }}</span></div>
 
     <form v-if="editing" class="preset-form" data-testid="preset-form" @submit.prevent="save">
-      <b class="form-title">{{ editing === 'new' ? t('channels.addPreset') : t('channels.editPreset', { name: editing.display_name }) }}</b>
+      <b class="form-title">{{ editing === 'new' ? t('llmUpstreams.addPreset') : t('llmUpstreams.editPreset', { name: editing.display_name }) }}</b>
       <div v-if="formError" class="rg-notice tone-red flush" role="alert" data-testid="preset-error">
         <AppIcon name="warn" :size="16" />
         <span>
@@ -130,17 +130,17 @@ function askDelete(p: LlmUpstreamPreset) {
       </div>
       <div class="rg-form-grid">
         <label class="rg-field">
-          <span class="label">{{ t('channels.displayName') }}</span>
+          <span class="label">{{ t('llmUpstreams.displayName') }}</span>
           <input v-model="displayName" class="rg-input" autocomplete="off" :aria-invalid="!!formError?.fields.display_name" data-testid="preset-display-name" />
           <span v-if="formError?.fields.display_name" class="error">{{ formError.fields.display_name }}</span>
         </label>
         <label class="rg-field">
-          <span class="label">{{ t('channels.modelId') }}</span>
+          <span class="label">{{ t('llmUpstreams.modelId') }}</span>
           <input v-model="modelId" class="rg-input mono" autocomplete="off" spellcheck="false" :aria-invalid="!!formError?.fields.model_id" data-testid="preset-model-id" />
           <span v-if="formError?.fields.model_id" class="error">{{ formError.fields.model_id }}</span>
         </label>
         <div v-if="!isJev" class="rg-field wide" data-testid="preset-extra-field">
-          <label class="label" for="preset-extra">{{ t('channels.extraParams') }}</label>
+          <label class="label" for="preset-extra">{{ t('llmUpstreams.extraParams') }}</label>
           <textarea
             id="preset-extra"
             v-model="extra"
@@ -154,28 +154,28 @@ function askDelete(p: LlmUpstreamPreset) {
           <span v-if="formError?.fields.extra_params" class="error">{{ formError.fields.extra_params }}</span>
           <span class="hint json-hint" :class="extraHint" data-testid="extra-hint">
             <AppIcon :name="extraHint === 'bad' ? 'warn' : extraHint === 'ok' ? 'check' : 'box'" :size="12" />
-            {{ t(`channels.extraHint.${extraHint}`) }}
+            {{ t(`llmUpstreams.extraHint.${extraHint}`) }}
           </span>
           <span class="hint examples">
-            <span>{{ t('channels.extraExamples') }}</span>
+            <span>{{ t('llmUpstreams.extraExamples') }}</span>
             <button
               v-for="ex in examples"
               :key="ex"
               type="button"
               class="example mono"
-              :aria-label="t('channels.fillExample', { example: ex })"
+              :aria-label="t('llmUpstreams.fillExample', { example: ex })"
               @click="extra = ex"
             >
               {{ ex }}
             </button>
           </span>
         </div>
-        <p v-else class="hint wide jev-note" data-testid="jev-note">{{ t('channels.jevNoExtra') }}</p>
+        <p v-else class="hint wide jev-note" data-testid="jev-note">{{ t('llmUpstreams.jevNoExtra') }}</p>
       </div>
       <div class="rg-form-actions">
         <NButton class="rg-subtle" :disabled="saving" @click="close">{{ t('common.cancel') }}</NButton>
         <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving" data-testid="preset-save">
-          {{ t(editing === 'new' ? 'channels.create' : 'channels.save') }}
+          {{ t(editing === 'new' ? 'llmUpstreams.create' : 'llmUpstreams.save') }}
         </NButton>
       </div>
     </form>
@@ -184,10 +184,10 @@ function askDelete(p: LlmUpstreamPreset) {
       <table class="rg-table">
         <thead>
           <tr>
-            <th scope="col">{{ t('channels.displayName') }}</th>
-            <th scope="col">{{ t('channels.modelId') }}</th>
-            <th v-if="!isJev" scope="col">{{ t('channels.extraParams') }}</th>
-            <th scope="col" class="end"><span class="sr-only">{{ t('channels.actions') }}</span></th>
+            <th scope="col">{{ t('llmUpstreams.displayName') }}</th>
+            <th scope="col">{{ t('llmUpstreams.modelId') }}</th>
+            <th v-if="!isJev" scope="col">{{ t('llmUpstreams.extraParams') }}</th>
+            <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
           </tr>
         </thead>
         <tbody>
@@ -198,20 +198,20 @@ function askDelete(p: LlmUpstreamPreset) {
             :data-testid="`preset-${p.id}`"
           >
             <td class="lead"><span class="title">{{ p.display_name }}</span></td>
-            <td class="mono" :data-label="t('channels.modelId')">{{ p.model_id }}</td>
-            <td v-if="!isJev" :data-label="t('channels.extraParams')">
+            <td class="mono" :data-label="t('llmUpstreams.modelId')">{{ p.model_id }}</td>
+            <td v-if="!isJev" :data-label="t('llmUpstreams.extraParams')">
               <code v-if="p.extra_params !== '{}'" class="params mono">{{ p.extra_params }}</code>
-              <span v-else class="muted">{{ t('channels.noExtra') }}</span>
+              <span v-else class="muted">{{ t('llmUpstreams.noExtra') }}</span>
             </td>
             <td class="end">
               <span class="rg-actions">
-                <NButton size="small" class="rg-subtle" :data-testid="`preset-edit-${p.id}`" @click="open(p)">{{ t('channels.edit') }}</NButton>
-                <NButton size="small" class="rg-danger" :data-testid="`preset-delete-${p.id}`" @click="askDelete(p)">{{ t('channels.delete') }}</NButton>
+                <NButton size="small" class="rg-subtle" :data-testid="`preset-edit-${p.id}`" @click="open(p)">{{ t('llmUpstreams.edit') }}</NButton>
+                <NButton size="small" class="rg-danger" :data-testid="`preset-delete-${p.id}`" @click="askDelete(p)">{{ t('llmUpstreams.delete') }}</NButton>
               </span>
             </td>
           </tr>
           <tr v-if="presets.length === 0" class="placeholder" data-testid="presets-empty">
-            <td :colspan="isJev ? 3 : 4">{{ t('channels.presetsEmpty') }}</td>
+            <td :colspan="isJev ? 3 : 4">{{ t('llmUpstreams.presetsEmpty') }}</td>
           </tr>
         </tbody>
       </table>

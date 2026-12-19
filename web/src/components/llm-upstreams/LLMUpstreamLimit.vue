@@ -5,7 +5,7 @@ import { NButton, useMessage } from 'naive-ui'
 import { getLlmUpstreamSettings, setLlmUpstreamSettings } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamSettingsBody } from '../../api/gen/types.gen'
 import { statusOf, unwrap } from '../../api/result'
-import { describeError, type ErrorText } from '../../channels'
+import { describeError, type ErrorText } from '../../llmUpstreams'
 import { dateTime } from '../../format'
 import AppIcon from '../AppIcon.vue'
 
@@ -51,7 +51,7 @@ async function save() {
   try {
     settings.value = unwrap(await setLlmUpstreamSettings({ body: { group_llm_upstream_limit: n } }))
     value.value = String(settings.value.group_llm_upstream_limit)
-    message.success(t('channels.limitSaved'))
+    message.success(t('llmUpstreams.limitSaved'))
   } catch (err) {
     error.value = describeError(t, err, ['group_llm_upstream_limit'])
   } finally {
@@ -70,12 +70,12 @@ onMounted(load)
   <section class="rg-panel" data-testid="limit-panel" :aria-busy="loading">
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('channels.limitTitle') }}</h2>
-        <p class="rg-panel-desc">{{ t('channels.limitDesc') }}</p>
+        <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('llmUpstreams.limitTitle') }}</h2>
+        <p class="rg-panel-desc">{{ t('llmUpstreams.limitDesc') }}</p>
       </div>
       <span v-if="settings" class="muted meta" data-testid="limit-updated">
-        <template v-if="settings.updated_by && settings.updated_at">{{ t('channels.updatedBy', { name: who(settings), time: dateTime(settings.updated_at) }) }}</template>
-        <template v-else>{{ t('channels.neverUpdated') }}</template>
+        <template v-if="settings.updated_by && settings.updated_at">{{ t('llmUpstreams.updatedBy', { name: who(settings), time: dateTime(settings.updated_at) }) }}</template>
+        <template v-else>{{ t('llmUpstreams.neverUpdated') }}</template>
       </span>
     </div>
     <div v-if="loadFailed" class="rg-notice tone-red" role="alert">
@@ -85,7 +85,7 @@ onMounted(load)
     </div>
     <form v-else class="limit" @submit.prevent="save">
       <label class="rg-field">
-        <span class="label">{{ t('channels.limitInput') }}</span>
+        <span class="label">{{ t('llmUpstreams.limitInput') }}</span>
         <span class="limit-row">
           <input
             v-model="value"
@@ -96,10 +96,10 @@ onMounted(load)
             :aria-invalid="localError || !!error?.fields.group_llm_upstream_limit"
             data-testid="limit-input"
           />
-          <span class="muted unit">{{ t('channels.limitUnit') }}</span>
-          <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !dirty" data-testid="limit-save">{{ t('channels.save') }}</NButton>
+          <span class="muted unit">{{ t('llmUpstreams.limitUnit') }}</span>
+          <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !dirty" data-testid="limit-save">{{ t('llmUpstreams.save') }}</NButton>
         </span>
-        <span v-if="localError" class="error" data-testid="limit-range">{{ t('channels.limitRange') }}</span>
+        <span v-if="localError" class="error" data-testid="limit-range">{{ t('llmUpstreams.limitRange') }}</span>
         <span v-else-if="error" class="error" role="alert">{{ error.fields.group_llm_upstream_limit ?? error.summary }}</span>
       </label>
     </form>

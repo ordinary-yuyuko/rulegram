@@ -37,16 +37,16 @@ type rcPreset struct {
 }
 
 type rcLLMUpstream struct {
-	ID         int64        `json:"id"`
-	Name       string       `json:"name"`
-	Protocol   string       `json:"protocol"`
-	BaseURL    string       `json:"base_url"`
-	Enabled    bool         `json:"enabled"`
-	HasKey     bool         `json:"has_key"`
-	KeyLast4   *string      `json:"key_last4"`
-	ModelCount int          `json:"model_count"`
-	UpdatedBy  *addedByJSON `json:"updated_by"`
-	Models     []rcPreset   `json:"models"`
+	ID          int64        `json:"id"`
+	Name        string       `json:"name"`
+	Protocol    string       `json:"protocol"`
+	BaseURL     string       `json:"base_url"`
+	Enabled     bool         `json:"enabled"`
+	HasKey      bool         `json:"has_key"`
+	KeyLast4    *string      `json:"key_last4"`
+	PresetCount int          `json:"preset_count"`
+	UpdatedBy   *addedByJSON `json:"updated_by"`
+	Presets     []rcPreset   `json:"presets"`
 }
 
 type rcTemplate struct {
@@ -249,7 +249,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			e.want(t, "preset "+m, e.createPreset(t, ch.ID, m, m, ""), 201, "", nil)
 		}
 		got := e.getLLMUpstream(t, ch.ID)
-		if len(got.Models) != 2 || got.ModelCount != 2 || got.Models[0].ModelID != "jev-a" || got.Models[1].DisplayName != "jev-b" {
+		if len(got.Presets) != 2 || got.PresetCount != 2 || got.Presets[0].ModelID != "jev-a" || got.Presets[1].DisplayName != "jev-b" {
 			t.Fatalf("LLM upstream = %+v", got)
 		}
 	})
@@ -455,11 +455,11 @@ func TestRootLLMUpstreams(t *testing.T) {
 		e.want(t, "preset", e.createPreset(t, ch.ID, "P", "gpt-test", ""), 201, "", nil)
 		var got rcLLMUpstream
 		e.want(t, "disable", e.patchLLMUpstream(t, ch.ID, map[string]any{"enabled": false}), 200, "", &got)
-		if got.Enabled || !got.HasKey || got.ModelCount != 1 {
+		if got.Enabled || !got.HasKey || got.PresetCount != 1 {
 			t.Fatalf("disabled: %+v", got)
 		}
 		e.want(t, "enable", e.patchLLMUpstream(t, ch.ID, map[string]any{"enabled": true}), 200, "", &got)
-		if got = e.getLLMUpstream(t, ch.ID); !got.Enabled || !got.HasKey || len(got.Models) != 1 {
+		if got = e.getLLMUpstream(t, ch.ID); !got.Enabled || !got.HasKey || len(got.Presets) != 1 {
 			t.Fatalf("re-enabled: %+v", got)
 		}
 	})
@@ -614,7 +614,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 		if len(e.up.Requests()) != before {
 			t.Fatal("non-root call reached upstream")
 		}
-		if got := e.getLLMUpstream(t, ch.ID); got.Name != "AS21" || len(got.Models) != 1 {
+		if got := e.getLLMUpstream(t, ch.ID); got.Name != "AS21" || len(got.Presets) != 1 {
 			t.Fatalf("LLM upstream changed: %+v", got)
 		}
 	})

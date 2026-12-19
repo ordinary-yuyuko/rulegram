@@ -10,7 +10,7 @@ func TestValidName(t *testing.T) {
 		in, want, code string
 	}{
 		{"  ok name  ", "ok name", ""},
-		{"渠道", "渠道", ""},
+		{"上游", "上游", ""},
 		{strings.Repeat("名", 64), strings.Repeat("名", 64), ""},
 		{"", "", CodeRequired},
 		{"   ", "", CodeRequired},

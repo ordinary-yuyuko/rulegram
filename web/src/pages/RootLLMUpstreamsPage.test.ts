@@ -3,7 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
-import RootChannelsPage from './RootChannelsPage.vue'
+import RootLLMUpstreamsPage from './RootLLMUpstreamsPage.vue'
 
 const api = vi.hoisted(() => ({
   listLlmUpstreams: vi.fn(),
@@ -46,10 +46,10 @@ const DEEPSEEK = {
   enabled: true,
   has_key: true,
   key_last4: '9f2c',
-  model_count: 1,
+  preset_count: 1,
   ...STAMP,
 }
-const JEV = { ...DEEPSEEK, id: 4, name: 'Jev', protocol: 'jev', base_url: 'https://api.typesafe.ai', has_key: false, key_last4: null, model_count: 0, enabled: false }
+const JEV = { ...DEEPSEEK, id: 4, name: 'Jev', protocol: 'jev', base_url: 'https://api.typesafe.ai', has_key: false, key_last4: null, preset_count: 0, enabled: false }
 const PRESET = {
   id: 11,
   display_name: 'DeepSeek low',
@@ -60,8 +60,8 @@ const PRESET = {
 }
 const TEMPLATE = { id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', base_url: 'https://api.deepseek.com', enabled: true, group_count: 3, ...STAMP }
 
-function detail(c: typeof DEEPSEEK | typeof JEV, models: unknown[] = []) {
-  return { ...c, models }
+function detail(c: typeof DEEPSEEK | typeof JEV, presets: unknown[] = []) {
+  return { ...c, presets }
 }
 
 function res(data: unknown, status = 200) {
@@ -87,22 +87,22 @@ function testResult(over: Record<string, unknown> = {}) {
 }
 
 async function mountPage() {
-  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/root/channels', component: RootChannelsPage }] })
-  await router.push('/root/channels')
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/root/llm-upstreams', component: RootLLMUpstreamsPage }] })
+  await router.push('/root/llm-upstreams')
   await router.isReady()
-  const wrapper = mount(RootChannelsPage, { global: { plugins: [router, i18n] } })
+  const wrapper = mount(RootLLMUpstreamsPage, { global: { plugins: [router, i18n] } })
   await flushPromises()
   return wrapper
 }
 
-async function openChannel(wrapper: Awaited<ReturnType<typeof mountPage>>, id: number) {
-  await wrapper.get(`[data-testid="channel-edit-${id}"]`).trigger('click')
+async function openLLMUpstream(wrapper: Awaited<ReturnType<typeof mountPage>>, id: number) {
+  await wrapper.get(`[data-testid="llm-upstream-edit-${id}"]`).trigger('click')
   await flushPromises()
 }
 
 enableAutoUnmount(afterEach)
 
-describe('RootChannelsPage', () => {
+describe('RootLLMUpstreamsPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
@@ -117,17 +117,17 @@ describe('RootChannelsPage', () => {
     )
   })
 
-  it('renders the platform channel and channel template lists', async () => {
+  it('renders the platform LLM upstream and LLM upstream template lists', async () => {
     const wrapper = await mountPage()
-    const deepseek = wrapper.get('[data-testid="channel-3"]').text()
+    const deepseek = wrapper.get('[data-testid="llm-upstream-3"]').text()
     expect(deepseek).toContain('DeepSeek')
     expect(deepseek).toContain('OpenAI-compatible')
     expect(deepseek).toContain('••••9f2c')
     expect(deepseek).toContain('1')
-    const jev = wrapper.get('[data-testid="channel-4"]')
+    const jev = wrapper.get('[data-testid="llm-upstream-4"]')
     expect(jev.text()).toContain('No platform key')
     expect(jev.text()).toContain('Disabled')
-    expect((wrapper.get('[data-testid="channel-toggle-4"]').element as HTMLInputElement).checked).toBe(false)
+    expect((wrapper.get('[data-testid="llm-upstream-toggle-4"]').element as HTMLInputElement).checked).toBe(false)
 
     const tpl = wrapper.get('[data-testid="template-2"]').text()
     expect(tpl).toContain('DeepSeek BYOK')
@@ -138,15 +138,15 @@ describe('RootChannelsPage', () => {
 
   it('disables test connection while the form has unsaved changes', async () => {
     const wrapper = await mountPage()
-    await openChannel(wrapper, 3)
+    await openLLMUpstream(wrapper, 3)
     const test = () => wrapper.get('[data-testid="test"]')
     expect(test().attributes('disabled')).toBeUndefined()
 
-    await wrapper.get('[data-testid="channel-name"]').setValue('DeepSeek 2')
+    await wrapper.get('[data-testid="llm-upstream-name"]').setValue('DeepSeek 2')
     expect(test().attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="test-dirty"]').text()).toContain('Save before testing')
 
-    await wrapper.get('[data-testid="channel-name"]').setValue('DeepSeek')
+    await wrapper.get('[data-testid="llm-upstream-name"]').setValue('DeepSeek')
     expect(test().attributes('disabled')).toBeUndefined()
 
     api.testLlmUpstream.mockResolvedValue(res(testResult()))
@@ -170,7 +170,7 @@ describe('RootChannelsPage', () => {
 
   it('shows each test result, telling a timeout from an unreachable address', async () => {
     const wrapper = await mountPage()
-    await openChannel(wrapper, 3)
+    await openLLMUpstream(wrapper, 3)
     const cases: [Record<string, unknown>, string][] = [
       [{ result: 'timeout_network', timed_out: true, duration_ms: null, upstream_status: null, models: null }, 'Timed out'],
       [{ result: 'timeout_network', timed_out: false, duration_ms: null, upstream_status: null, models: null }, 'Address unreachable'],
@@ -188,10 +188,10 @@ describe('RootChannelsPage', () => {
 
   it('asks before clearing the platform key and resends with confirm_clear_key', async () => {
     const wrapper = await mountPage()
-    await openChannel(wrapper, 3)
+    await openLLMUpstream(wrapper, 3)
     api.updateLlmUpstream.mockResolvedValueOnce(failed(409, 'key_will_be_cleared'))
-    await wrapper.get('[data-testid="channel-base-url"]').setValue('https://api.other.example')
-    await wrapper.get('[data-testid="channel-form"]').trigger('submit')
+    await wrapper.get('[data-testid="llm-upstream-base-url"]').setValue('https://api.other.example')
+    await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
     await flushPromises()
 
     expect(api.updateLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 }, body: { base_url: 'https://api.other.example' } })
@@ -211,14 +211,14 @@ describe('RootChannelsPage', () => {
       path: { llm_upstream_id: 3 },
       body: { base_url: 'https://api.other.example', confirm_clear_key: true },
     })
-    expect(wrapper.get('[data-testid="channel-3"]').text()).toContain('No platform key')
+    expect(wrapper.get('[data-testid="llm-upstream-3"]').text()).toContain('No platform key')
   })
 
   it('submits extra_params exactly as typed', async () => {
     const raw = '{ "seed": 12345678901234567890,\n  "temperature": 0 }'
     api.createLlmUpstreamPreset.mockResolvedValue(res({ ...PRESET, id: 12 }, 201))
     const wrapper = await mountPage()
-    await openChannel(wrapper, 3)
+    await openLLMUpstream(wrapper, 3)
     await wrapper.get('[data-testid="preset-add"]').trigger('click')
     await wrapper.get('[data-testid="preset-display-name"]').setValue('Seeded')
     await wrapper.get('[data-testid="preset-model-id"]').setValue('deepseek-chat')
@@ -237,7 +237,7 @@ describe('RootChannelsPage', () => {
       failed(422, 'invalid_input', [{ location: 'body.extra_params.model', message: 'protected_field' }]),
     )
     const wrapper = await mountPage()
-    await openChannel(wrapper, 3)
+    await openLLMUpstream(wrapper, 3)
     await wrapper.get('[data-testid="preset-add"]').trigger('click')
     await wrapper.get('[data-testid="preset-extra"]').setValue('{"model":"x"}')
     await wrapper.get('[data-testid="preset-form"]').trigger('submit')
@@ -247,10 +247,10 @@ describe('RootChannelsPage', () => {
     expect(text).toContain('model is a protected field')
   })
 
-  it('has no extra request parameters field on jev channels', async () => {
+  it('has no extra request parameters field on jev LLM upstreams', async () => {
     api.createLlmUpstreamPreset.mockResolvedValue(res({ ...PRESET, id: 13, extra_params: '{}' }, 201))
     const wrapper = await mountPage()
-    await openChannel(wrapper, 4)
+    await openLLMUpstream(wrapper, 4)
     await wrapper.get('[data-testid="preset-add"]').trigger('click')
     expect(wrapper.find('[data-testid="preset-extra-field"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="preset-extra"]').exists()).toBe(false)
@@ -261,7 +261,7 @@ describe('RootChannelsPage', () => {
     expect(api.createLlmUpstreamPreset).toHaveBeenCalledWith({ path: { llm_upstream_id: 4 }, body: { display_name: 'Jev default', model_id: 'jev-1' } })
   })
 
-  it('tells Root a channel template in use can only be disabled', async () => {
+  it('tells Root a LLM upstream template in use can only be disabled', async () => {
     api.deleteLlmUpstreamTemplate.mockResolvedValue(failed(409, 'template_in_use'))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="template-delete-2"]').trigger('click')
@@ -277,6 +277,6 @@ describe('RootChannelsPage', () => {
     api.getLlmUpstreamSettings.mockResolvedValue(failed(404))
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="not-found"]').text()).toContain('Not found')
-    expect(wrapper.find('[data-testid="channels-panel"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="llm-upstreams-panel"]').exists()).toBe(false)
   })
 })

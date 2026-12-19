@@ -324,7 +324,7 @@ func TestValidationNeverEchoesKey(t *testing.T) {
 		})
 	}
 	status, body := send(http.MethodPost, "/api/root/llm-upstreams", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":"`+secret+`"}`)
-	if status != 201 || strings.Contains(body, "NEVER-ECHO") || !strings.Contains(body, `"key_last4":"xxxx"`) || !strings.Contains(body, `"models":[]`) {
+	if status != 201 || strings.Contains(body, "NEVER-ECHO") || !strings.Contains(body, `"key_last4":"xxxx"`) || !strings.Contains(body, `"presets":[]`) {
 		t.Fatalf("create: %d %s", status, body)
 	}
 	status, body = send(http.MethodPut, "/api/root/access-mode", `{"mode":"`+secret+`"}`)

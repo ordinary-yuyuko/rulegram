@@ -5,12 +5,12 @@ import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import { deleteLlmUpstreamTemplate, listLlmUpstreamTemplates, listLlmUpstreams, updateLlmUpstream, updateLlmUpstreamTemplate } from '../api/gen/sdk.gen'
 import type { LlmUpstreamTemplate, PlatformLlmUpstream, PlatformLlmUpstreamDetail } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
-import { describeError, protocolKey } from '../channels'
+import { describeError, protocolKey } from '../llmUpstreams'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
-import ChannelLimit from '../components/channels/ChannelLimit.vue'
-import PlatformChannelEditor from '../components/channels/PlatformChannelEditor.vue'
-import TemplateEditor from '../components/channels/TemplateEditor.vue'
+import LLMUpstreamLimit from '../components/llm-upstreams/LLMUpstreamLimit.vue'
+import PlatformLLMUpstreamEditor from '../components/llm-upstreams/PlatformLLMUpstreamEditor.vue'
+import TemplateEditor from '../components/llm-upstreams/TemplateEditor.vue'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string }
 
@@ -18,11 +18,11 @@ const { t } = useI18n()
 const dialog = useDialog()
 const message = useMessage()
 
-const channels = ref<PlatformLlmUpstream[] | null>(null)
-const channelsError = ref<number | null>(null)
-const channelsLoading = ref(false)
-const channelsNotice = ref<Notice | null>(null)
-const editingChannel = ref<number | 'new' | null>(null)
+const llmUpstreams = ref<PlatformLlmUpstream[] | null>(null)
+const llmUpstreamsError = ref<number | null>(null)
+const llmUpstreamsLoading = ref(false)
+const llmUpstreamsNotice = ref<Notice | null>(null)
+const editingLLMUpstream = ref<number | 'new' | null>(null)
 
 const templates = ref<LlmUpstreamTemplate[] | null>(null)
 const templatesError = ref<number | null>(null)
@@ -33,20 +33,20 @@ const editingTemplate = ref<number | 'new' | null>(null)
 const limitNotFound = ref(false)
 const busy = ref<string | null>(null)
 
-const notFound = computed(() => channelsError.value === 404 || templatesError.value === 404 || limitNotFound.value)
+const notFound = computed(() => llmUpstreamsError.value === 404 || templatesError.value === 404 || limitNotFound.value)
 const editingTemplateObj = computed(() =>
   typeof editingTemplate.value === 'number' ? (templates.value?.find((x) => x.id === editingTemplate.value) ?? null) : null,
 )
 
-async function loadChannels() {
-  channelsLoading.value = true
+async function loadLLMUpstreams() {
+  llmUpstreamsLoading.value = true
   try {
-    channels.value = unwrap(await listLlmUpstreams()).items ?? []
-    channelsError.value = null
+    llmUpstreams.value = unwrap(await listLlmUpstreams()).items ?? []
+    llmUpstreamsError.value = null
   } catch (err) {
-    channelsError.value = statusOf(err)
+    llmUpstreamsError.value = statusOf(err)
   } finally {
-    channelsLoading.value = false
+    llmUpstreamsLoading.value = false
   }
 }
 
@@ -67,10 +67,10 @@ function upsert<T extends { id: number }>(list: T[] | null, item: T): T[] {
   return [...rest, item].sort((a, b) => a.id - b.id)
 }
 
-function onChannelSaved(d: PlatformLlmUpstreamDetail) {
-  const { models: _models, ...item } = d
-  channels.value = upsert(channels.value, item)
-  editingChannel.value = d.id
+function onLLMUpstreamSaved(d: PlatformLlmUpstreamDetail) {
+  const { presets: _presets, ...item } = d
+  llmUpstreams.value = upsert(llmUpstreams.value, item)
+  editingLLMUpstream.value = d.id
 }
 
 function onTemplateSaved(tpl: LlmUpstreamTemplate) {
@@ -78,16 +78,16 @@ function onTemplateSaved(tpl: LlmUpstreamTemplate) {
   editingTemplate.value = tpl.id
 }
 
-async function toggleChannel(c: PlatformLlmUpstream, enabled: boolean) {
-  channelsNotice.value = null
-  busy.value = `channel:${c.id}`
+async function toggleLLMUpstream(c: PlatformLlmUpstream, enabled: boolean) {
+  llmUpstreamsNotice.value = null
+  busy.value = `llm-upstream:${c.id}`
   try {
     const d = unwrap(await updateLlmUpstream({ path: { llm_upstream_id: c.id }, body: { enabled } }))
-    const { models: _models, ...item } = d
-    channels.value = upsert(channels.value, item)
+    const { presets: _presets, ...item } = d
+    llmUpstreams.value = upsert(llmUpstreams.value, item)
   } catch (err) {
-    channelsNotice.value = { tone: 'tone-red', text: describeError(t, err).summary }
-    if (statusOf(err) === 404) void loadChannels()
+    llmUpstreamsNotice.value = { tone: 'tone-red', text: describeError(t, err).summary }
+    if (statusOf(err) === 404) void loadLLMUpstreams()
   } finally {
     busy.value = null
   }
@@ -108,13 +108,13 @@ async function toggleTemplate(tpl: LlmUpstreamTemplate, enabled: boolean) {
 
 function askDeleteTemplate(tpl: LlmUpstreamTemplate) {
   dialog.error({
-    title: t('channels.templateDeleteTitle'),
+    title: t('llmUpstreams.templateDeleteTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
-        h('p', t('channels.templateDeleteConfirm')),
+        h('p', t('llmUpstreams.templateDeleteConfirm')),
         h('div', { class: 'dialog-target mono' }, `${tpl.name} · ${tpl.base_url}`),
       ]),
-    positiveText: t('channels.delete'),
+    positiveText: t('llmUpstreams.delete'),
     negativeText: t('common.cancel'),
     onPositiveClick: () => removeTemplate(tpl),
   })
@@ -124,7 +124,7 @@ async function removeTemplate(tpl: LlmUpstreamTemplate) {
   templatesNotice.value = null
   const { response } = await deleteLlmUpstreamTemplate({ path: { template_id: tpl.id } })
   if (response?.status === 204) {
-    message.success(t('channels.templateDeleted'))
+    message.success(t('llmUpstreams.templateDeleted'))
     if (editingTemplate.value === tpl.id) editingTemplate.value = null
   } else {
     const reason = response?.headers.get(REASON_HEADER) ?? null
@@ -137,101 +137,101 @@ async function removeTemplate(tpl: LlmUpstreamTemplate) {
 }
 
 function keyLabel(c: PlatformLlmUpstream) {
-  if (!c.has_key) return t('channels.noKey')
+  if (!c.has_key) return t('llmUpstreams.noKey')
   return c.key_last4 ? `••••${c.key_last4}` : '••••••••'
 }
 
 onMounted(() => {
-  void loadChannels()
+  void loadLLMUpstreams()
   void loadTemplates()
 })
 </script>
 
 <template>
-  <PageHead index="07" :section="t('nav.root')" :title="t('channels.title')">
-    {{ t('channels.desc') }}
+  <PageHead index="07" :section="t('nav.root')" :title="t('llmUpstreams.title')">
+    {{ t('llmUpstreams.desc') }}
   </PageHead>
 
   <section v-if="notFound" class="rg-state" data-testid="not-found">
     <AppIcon name="search" :size="22" />
     <h2>{{ t('common.notFound') }}</h2>
-    <p>{{ t('channels.notFoundDesc') }}</p>
+    <p>{{ t('llmUpstreams.notFoundDesc') }}</p>
   </section>
 
   <template v-else>
-    <section class="rg-panel" data-testid="channels-panel" :aria-busy="channelsLoading">
+    <section class="rg-panel" data-testid="llm-upstreams-panel" :aria-busy="llmUpstreamsLoading">
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="plug" :size="16" />{{ t('channels.platformTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('channels.platformDesc') }}</p>
+          <h2 class="rg-panel-title"><AppIcon name="plug" :size="16" />{{ t('llmUpstreams.platformTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('llmUpstreams.platformDesc') }}</p>
         </div>
-        <NButton type="primary" :disabled="editingChannel === 'new'" data-testid="channel-add" @click="editingChannel = 'new'">
+        <NButton type="primary" :disabled="editingLLMUpstream === 'new'" data-testid="llm-upstream-add" @click="editingLLMUpstream = 'new'">
           <template #icon><AppIcon name="plus" :size="14" /></template>
-          {{ t('channels.addPlatform') }}
+          {{ t('llmUpstreams.addPlatform') }}
         </NButton>
       </div>
-      <div v-if="channelsNotice" class="rg-notice" :class="channelsNotice.tone" role="alert" data-testid="channels-notice">
-        <AppIcon name="warn" :size="16" /><span>{{ channelsNotice.text }}</span>
+      <div v-if="llmUpstreamsNotice" class="rg-notice" :class="llmUpstreamsNotice.tone" role="alert" data-testid="llm-upstreams-notice">
+        <AppIcon name="warn" :size="16" /><span>{{ llmUpstreamsNotice.text }}</span>
       </div>
-      <div v-if="channelsError !== null" class="rg-notice tone-red" role="alert" data-testid="channels-error">
+      <div v-if="llmUpstreamsError !== null" class="rg-notice tone-red" role="alert" data-testid="llm-upstreams-error">
         <AppIcon name="warn" :size="16" />
-        <span>{{ channelsError === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="channelsLoading" @click="loadChannels">{{ t('common.retry') }}</NButton>
+        <span>{{ llmUpstreamsError === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
+        <NButton size="small" :loading="llmUpstreamsLoading" @click="loadLLMUpstreams">{{ t('common.retry') }}</NButton>
       </div>
       <div class="rg-table-wrap">
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('channels.name') }}</th>
-              <th scope="col">{{ t('channels.protocol') }}</th>
-              <th scope="col">{{ t('channels.enabled') }}</th>
-              <th scope="col">{{ t('channels.key') }}</th>
-              <th scope="col">{{ t('channels.presetCount') }}</th>
-              <th scope="col" class="end"><span class="sr-only">{{ t('channels.actions') }}</span></th>
+              <th scope="col">{{ t('llmUpstreams.name') }}</th>
+              <th scope="col">{{ t('llmUpstreams.protocol') }}</th>
+              <th scope="col">{{ t('llmUpstreams.enabled') }}</th>
+              <th scope="col">{{ t('llmUpstreams.key') }}</th>
+              <th scope="col">{{ t('llmUpstreams.presetCount') }}</th>
+              <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
             </tr>
           </thead>
           <tbody>
             <tr
-              v-for="c in channels ?? []"
+              v-for="c in llmUpstreams ?? []"
               :key="c.id"
-              :class="{ selected: editingChannel === c.id, off: !c.enabled }"
-              :data-testid="`channel-${c.id}`"
+              :class="{ selected: editingLLMUpstream === c.id, off: !c.enabled }"
+              :data-testid="`llm-upstream-${c.id}`"
             >
               <td class="lead">
                 <span class="title">{{ c.name }}</span>
                 <small class="mono">{{ c.base_url }}</small>
               </td>
-              <td :data-label="t('channels.protocol')">
+              <td :data-label="t('llmUpstreams.protocol')">
                 <span class="badge proto">{{ t(`protocols.${protocolKey(c.protocol)}`) }}</span>
               </td>
-              <td :data-label="t('channels.enabled')">
+              <td :data-label="t('llmUpstreams.enabled')">
                 <label class="toggle">
                   <input
                     type="checkbox"
                     role="switch"
                     class="rg-switch"
                     :checked="c.enabled"
-                    :disabled="busy === `channel:${c.id}`"
-                    :aria-label="t('channels.toggle', { name: c.name })"
-                    :data-testid="`channel-toggle-${c.id}`"
-                    @change="toggleChannel(c, ($event.target as HTMLInputElement).checked)"
+                    :disabled="busy === `llm-upstream:${c.id}`"
+                    :aria-label="t('llmUpstreams.toggle', { name: c.name })"
+                    :data-testid="`llm-upstream-toggle-${c.id}`"
+                    @change="toggleLLMUpstream(c, ($event.target as HTMLInputElement).checked)"
                   />
-                  <span :class="c.enabled ? 'on' : 'muted'">{{ t(c.enabled ? 'channels.on' : 'channels.off') }}</span>
+                  <span :class="c.enabled ? 'on' : 'muted'">{{ t(c.enabled ? 'llmUpstreams.on' : 'llmUpstreams.off') }}</span>
                 </label>
               </td>
-              <td :data-label="t('channels.key')">
-                <span v-if="c.has_key" class="badge tone-good" :data-testid="`channel-key-${c.id}`"><AppIcon name="key" :size="11" /><span class="mono">{{ keyLabel(c) }}</span></span>
-                <span v-else class="badge tone-warning" :data-testid="`channel-key-${c.id}`">{{ keyLabel(c) }}</span>
+              <td :data-label="t('llmUpstreams.key')">
+                <span v-if="c.has_key" class="badge tone-good" :data-testid="`llm-upstream-key-${c.id}`"><AppIcon name="key" :size="11" /><span class="mono">{{ keyLabel(c) }}</span></span>
+                <span v-else class="badge tone-warning" :data-testid="`llm-upstream-key-${c.id}`">{{ keyLabel(c) }}</span>
               </td>
-              <td class="mono" :data-label="t('channels.presetCount')">{{ c.model_count }}</td>
+              <td class="mono" :data-label="t('llmUpstreams.presetCount')">{{ c.preset_count }}</td>
               <td class="end">
-                <NButton size="small" class="rg-subtle" :data-testid="`channel-edit-${c.id}`" @click="editingChannel = c.id">{{ t('channels.edit') }}</NButton>
+                <NButton size="small" class="rg-subtle" :data-testid="`llm-upstream-edit-${c.id}`" @click="editingLLMUpstream = c.id">{{ t('llmUpstreams.edit') }}</NButton>
               </td>
             </tr>
-            <tr v-if="channels && channels.length === 0" class="placeholder" data-testid="channels-empty">
-              <td colspan="6">{{ t('channels.platformEmpty') }}</td>
+            <tr v-if="llmUpstreams && llmUpstreams.length === 0" class="placeholder" data-testid="llm-upstreams-empty">
+              <td colspan="6">{{ t('llmUpstreams.platformEmpty') }}</td>
             </tr>
-            <tr v-else-if="!channels && channelsLoading" class="placeholder">
+            <tr v-else-if="!llmUpstreams && llmUpstreamsLoading" class="placeholder">
               <td colspan="6"><NSpin size="small" /></td>
             </tr>
           </tbody>
@@ -239,22 +239,22 @@ onMounted(() => {
       </div>
     </section>
 
-    <PlatformChannelEditor
-      v-if="editingChannel !== null"
-      :channel-id="editingChannel === 'new' ? null : editingChannel"
-      @saved="onChannelSaved"
-      @close="editingChannel = null"
+    <PlatformLLMUpstreamEditor
+      v-if="editingLLMUpstream !== null"
+      :llm-upstream-id="editingLLMUpstream === 'new' ? null : editingLLMUpstream"
+      @saved="onLLMUpstreamSaved"
+      @close="editingLLMUpstream = null"
     />
 
     <section class="rg-panel" data-testid="templates-panel" :aria-busy="templatesLoading">
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="stack" :size="16" />{{ t('channels.templatesTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('channels.templatesDesc') }}</p>
+          <h2 class="rg-panel-title"><AppIcon name="stack" :size="16" />{{ t('llmUpstreams.templatesTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('llmUpstreams.templatesDesc') }}</p>
         </div>
         <NButton type="primary" :disabled="editingTemplate === 'new'" data-testid="template-add" @click="editingTemplate = 'new'">
           <template #icon><AppIcon name="plus" :size="14" /></template>
-          {{ t('channels.addTemplate') }}
+          {{ t('llmUpstreams.addTemplate') }}
         </NButton>
       </div>
       <div v-if="templatesNotice" class="rg-notice" :class="templatesNotice.tone" role="alert" data-testid="templates-notice">
@@ -269,12 +269,12 @@ onMounted(() => {
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('channels.name') }}</th>
-              <th scope="col">{{ t('channels.protocol') }}</th>
-              <th scope="col">{{ t('channels.baseUrl') }}</th>
-              <th scope="col">{{ t('channels.enabled') }}</th>
-              <th scope="col">{{ t('channels.groupCount') }}</th>
-              <th scope="col" class="end"><span class="sr-only">{{ t('channels.actions') }}</span></th>
+              <th scope="col">{{ t('llmUpstreams.name') }}</th>
+              <th scope="col">{{ t('llmUpstreams.protocol') }}</th>
+              <th scope="col">{{ t('llmUpstreams.baseUrl') }}</th>
+              <th scope="col">{{ t('llmUpstreams.enabled') }}</th>
+              <th scope="col">{{ t('llmUpstreams.groupCount') }}</th>
+              <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -285,11 +285,11 @@ onMounted(() => {
               :data-testid="`template-${tpl.id}`"
             >
               <td class="lead"><span class="title">{{ tpl.name }}</span></td>
-              <td :data-label="t('channels.protocol')">
+              <td :data-label="t('llmUpstreams.protocol')">
                 <span class="badge proto">{{ t(`protocols.${protocolKey(tpl.protocol)}`) }}</span>
               </td>
-              <td class="mono url" :data-label="t('channels.baseUrl')">{{ tpl.base_url }}</td>
-              <td :data-label="t('channels.enabled')">
+              <td class="mono url" :data-label="t('llmUpstreams.baseUrl')">{{ tpl.base_url }}</td>
+              <td :data-label="t('llmUpstreams.enabled')">
                 <label class="toggle">
                   <input
                     type="checkbox"
@@ -297,25 +297,25 @@ onMounted(() => {
                     class="rg-switch"
                     :checked="tpl.enabled"
                     :disabled="busy === `template:${tpl.id}`"
-                    :aria-label="t('channels.toggle', { name: tpl.name })"
+                    :aria-label="t('llmUpstreams.toggle', { name: tpl.name })"
                     :data-testid="`template-toggle-${tpl.id}`"
                     @change="toggleTemplate(tpl, ($event.target as HTMLInputElement).checked)"
                   />
-                  <span :class="tpl.enabled ? 'on' : 'muted'">{{ t(tpl.enabled ? 'channels.on' : 'channels.off') }}</span>
+                  <span :class="tpl.enabled ? 'on' : 'muted'">{{ t(tpl.enabled ? 'llmUpstreams.on' : 'llmUpstreams.off') }}</span>
                 </label>
               </td>
-              <td :data-label="t('channels.groupCount')">
+              <td :data-label="t('llmUpstreams.groupCount')">
                 <span class="mono">{{ tpl.group_count }}</span>
               </td>
               <td class="end">
                 <span class="rg-actions">
-                  <NButton size="small" class="rg-subtle" :data-testid="`template-edit-${tpl.id}`" @click="editingTemplate = tpl.id">{{ t('channels.edit') }}</NButton>
-                  <NButton size="small" class="rg-danger" :data-testid="`template-delete-${tpl.id}`" @click="askDeleteTemplate(tpl)">{{ t('channels.delete') }}</NButton>
+                  <NButton size="small" class="rg-subtle" :data-testid="`template-edit-${tpl.id}`" @click="editingTemplate = tpl.id">{{ t('llmUpstreams.edit') }}</NButton>
+                  <NButton size="small" class="rg-danger" :data-testid="`template-delete-${tpl.id}`" @click="askDeleteTemplate(tpl)">{{ t('llmUpstreams.delete') }}</NButton>
                 </span>
               </td>
             </tr>
             <tr v-if="templates && templates.length === 0" class="placeholder" data-testid="templates-empty">
-              <td colspan="6">{{ t('channels.templatesEmpty') }}</td>
+              <td colspan="6">{{ t('llmUpstreams.templatesEmpty') }}</td>
             </tr>
             <tr v-else-if="!templates && templatesLoading" class="placeholder">
               <td colspan="6"><NSpin size="small" /></td>
@@ -332,7 +332,7 @@ onMounted(() => {
       @close="editingTemplate = null"
     />
 
-    <ChannelLimit @not-found="limitNotFound = true" />
+    <LLMUpstreamLimit @not-found="limitNotFound = true" />
   </template>
 </template>
 

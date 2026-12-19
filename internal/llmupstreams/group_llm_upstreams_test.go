@@ -255,7 +255,7 @@ func TestListForGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(l.PlatformLLMUpstreams) != 1 || l.PlatformLLMUpstreams[0].Usable || *l.PlatformLLMUpstreams[0].UnusableReason != ReasonLLMUpstreamDisabled || len(l.PlatformLLMUpstreams[0].Models) != 0 {
+	if len(l.PlatformLLMUpstreams) != 1 || l.PlatformLLMUpstreams[0].Usable || *l.PlatformLLMUpstreams[0].UnusableReason != ReasonLLMUpstreamDisabled || len(l.PlatformLLMUpstreams[0].Presets) != 0 {
 		t.Fatalf("platform: %+v", l.PlatformLLMUpstreams)
 	}
 	if len(l.Templates) != 1 || l.Templates[0] != (GroupTemplateView{ID: on, Name: "on", Protocol: store.ProtocolOpenAI, Host: "https://a.example.com"}) {

@@ -5,11 +5,11 @@ import { NButton } from 'naive-ui'
 import { createGroupLlmUpstream } from '../../api/gen/sdk.gen'
 import type { GroupLlmUpstream, GroupTemplate } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
-import { describeError, protocolKey, type ErrorText } from '../../channels'
+import { describeError, protocolKey, type ErrorText } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 
 const props = defineProps<{ groupId: number; templates: GroupTemplate[]; limit: number }>()
-const emit = defineEmits<{ created: [channel: GroupLlmUpstream]; refresh: []; close: [] }>()
+const emit = defineEmits<{ created: [llmUpstream: GroupLlmUpstream]; refresh: []; close: [] }>()
 
 const { t } = useI18n()
 
@@ -43,7 +43,7 @@ async function save() {
     emit('created', ch)
   } catch (err) {
     const e = describeError(t, err, FORM_FIELDS)
-    if (err instanceof HttpError && err.reason === 'limit_reached') e.summary = t('groupChannels.limitReached', { limit: props.limit })
+    if (err instanceof HttpError && err.reason === 'limit_reached') e.summary = t('groupLLMUpstreams.limitReached', { limit: props.limit })
     error.value = e
     if (err instanceof HttpError && (err.reason === 'limit_reached' || e.fields.template_id)) emit('refresh')
   } finally {
@@ -54,7 +54,7 @@ async function save() {
 
 <template>
   <form class="create" data-testid="create-form" @submit.prevent="save">
-    <b class="form-title"><AppIcon name="plus" :size="14" />{{ t('groupChannels.create') }}</b>
+    <b class="form-title"><AppIcon name="plus" :size="14" />{{ t('groupLLMUpstreams.create') }}</b>
     <div v-if="error" class="rg-notice tone-red flush" role="alert" data-testid="create-error">
       <AppIcon name="warn" :size="16" />
       <span>
@@ -62,10 +62,10 @@ async function save() {
         <template v-for="line in error.extra" :key="line"><br /><span class="mono">{{ line }}</span></template>
       </span>
     </div>
-    <p v-if="templates.length === 0" class="muted empty" data-testid="no-templates">{{ t('groupChannels.noTemplates') }}</p>
+    <p v-if="templates.length === 0" class="muted empty" data-testid="no-templates">{{ t('groupLLMUpstreams.noTemplates') }}</p>
     <div v-else class="rg-form-grid">
       <label class="rg-field">
-        <span class="label">{{ t('groupChannels.template') }}</span>
+        <span class="label">{{ t('groupLLMUpstreams.template') }}</span>
         <select v-model="templateId" class="rg-input" :aria-invalid="!!error?.fields.template_id" data-testid="create-template">
           <option v-for="tpl in templates" :key="tpl.id" :value="tpl.id">{{ tpl.name }}</option>
         </select>
@@ -75,12 +75,12 @@ async function save() {
         <span v-if="error?.fields.template_id" class="error">{{ error.fields.template_id }}</span>
       </label>
       <label class="rg-field">
-        <span class="label">{{ t('channels.name') }}</span>
+        <span class="label">{{ t('llmUpstreams.name') }}</span>
         <input v-model="name" class="rg-input" autocomplete="off" :aria-invalid="!!error?.fields.name" data-testid="create-name" />
         <span v-if="error?.fields.name" class="error">{{ error.fields.name }}</span>
       </label>
       <label class="rg-field wide">
-        <span class="label">{{ t('groupChannels.key') }}</span>
+        <span class="label">{{ t('groupLLMUpstreams.key') }}</span>
         <input
           v-model="key"
           class="rg-input mono"
@@ -91,7 +91,7 @@ async function save() {
           data-testid="create-key"
         />
         <span v-if="error?.fields.key" class="error">{{ error.fields.key }}</span>
-        <span class="hint">{{ t('groupChannels.keyHint') }}</span>
+        <span class="hint">{{ t('groupLLMUpstreams.keyHint') }}</span>
       </label>
     </div>
     <div class="rg-form-actions">
@@ -103,7 +103,7 @@ async function save() {
         :disabled="saving || templateId === null || !name.trim() || !key"
         data-testid="create-save"
       >
-        {{ t('channels.create') }}
+        {{ t('llmUpstreams.create') }}
       </NButton>
     </div>
   </form>

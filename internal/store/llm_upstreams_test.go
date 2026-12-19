@@ -60,7 +60,7 @@ func TestPlatformLLMUpstreamsAndPresets(t *testing.T) {
 	}
 
 	rows, err := store.ListLLMUpstreams(ctx, db)
-	if err != nil || len(rows) != 2 || rows[0].ID != b.ID || rows[1].ID != a.ID || rows[0].ModelCount != 2 || rows[1].ModelCount != 0 {
+	if err != nil || len(rows) != 2 || rows[0].ID != b.ID || rows[1].ID != a.ID || rows[0].PresetCount != 2 || rows[1].PresetCount != 0 {
 		t.Fatalf("list LLM upstreams: %+v %v", rows, err)
 	}
 	ms, err := store.ListLLMUpstreamPresets(ctx, db, b.ID)

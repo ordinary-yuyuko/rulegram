@@ -5,7 +5,7 @@ import { NButton, useMessage } from 'naive-ui'
 import { createLlmUpstreamTemplate, testLlmUpstreamTemplate, updateLlmUpstreamTemplate } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamTemplate, LlmUpstreamTestResult } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
-import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../channels'
+import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 
@@ -64,7 +64,7 @@ async function save() {
     const tpl = current.value
       ? unwrap(await updateLlmUpstreamTemplate({ path: { template_id: current.value.id }, body: { name: name.value } }))
       : unwrap(await createLlmUpstreamTemplate({ body: { name: name.value, protocol: protocol.value, base_url: baseUrl.value } }))
-    message.success(t(current.value ? 'channels.saved' : 'channels.templateCreated'))
+    message.success(t(current.value ? 'llmUpstreams.saved' : 'llmUpstreams.templateCreated'))
     apply(tpl)
     emit('saved', tpl)
   } catch (err) {
@@ -96,12 +96,12 @@ async function runTest() {
       <div>
         <h2 class="rg-panel-title">
           <AppIcon name="stack" :size="16" />
-          <template v-if="isNew">{{ t('channels.addTemplate') }}</template>
-          <template v-else>{{ t('channels.editTemplate', { name: current?.name }) }}</template>
+          <template v-if="isNew">{{ t('llmUpstreams.addTemplate') }}</template>
+          <template v-else>{{ t('llmUpstreams.editTemplate', { name: current?.name }) }}</template>
         </h2>
-        <p class="rg-panel-desc">{{ t('channels.templateFixed') }}</p>
+        <p class="rg-panel-desc">{{ t('llmUpstreams.templateFixed') }}</p>
       </div>
-      <NButton size="small" class="rg-subtle" data-testid="template-close" @click="emit('close')">{{ t('channels.close') }}</NButton>
+      <NButton size="small" class="rg-subtle" data-testid="template-close" @click="emit('close')">{{ t('llmUpstreams.close') }}</NButton>
     </div>
     <div class="columns">
       <form class="rg-form" data-testid="template-form" @submit.prevent="save">
@@ -114,13 +114,13 @@ async function runTest() {
         </div>
         <div class="rg-form-grid">
           <label class="rg-field">
-            <span class="label">{{ t('channels.name') }}</span>
+            <span class="label">{{ t('llmUpstreams.name') }}</span>
             <input v-model="name" class="rg-input" autocomplete="off" :aria-invalid="!!formError?.fields.name" data-testid="template-name" />
             <span v-if="formError?.fields.name" class="error">{{ formError.fields.name }}</span>
           </label>
           <div class="rg-field">
-            <span class="label">{{ t('channels.protocol') }}</span>
-            <div v-if="isNew" class="rg-seg protocol-seg" role="group" :aria-label="t('channels.protocol')">
+            <span class="label">{{ t('llmUpstreams.protocol') }}</span>
+            <div v-if="isNew" class="rg-seg protocol-seg" role="group" :aria-label="t('llmUpstreams.protocol')">
               <button
                 v-for="p in PROTOCOLS"
                 :key="p"
@@ -136,7 +136,7 @@ async function runTest() {
             <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
           </div>
           <div class="rg-field wide">
-            <label class="label" for="template-base-url">{{ t('channels.baseUrl') }}</label>
+            <label class="label" for="template-base-url">{{ t('llmUpstreams.baseUrl') }}</label>
             <input
               v-if="isNew"
               id="template-base-url"
@@ -152,28 +152,28 @@ async function runTest() {
             <div v-else id="template-base-url" class="rg-readonly mono"><AppIcon name="lock" :size="13" />{{ baseUrl }}</div>
             <span v-if="formError?.fields.base_url" class="error">{{ formError.fields.base_url }}</span>
             <span v-if="isNew" class="hint examples">
-              {{ t(`channels.baseUrlHint.${protocolKey(protocol)}`) }}
-              <span>{{ t('channels.examples') }}</span>
+              {{ t(`llmUpstreams.baseUrlHint.${protocolKey(protocol)}`) }}
+              <span>{{ t('llmUpstreams.examples') }}</span>
               <button v-for="ex in examples" :key="ex" type="button" class="example mono" @click="baseUrl = ex">{{ ex }}</button>
             </span>
           </div>
         </div>
         <div class="rg-form-actions">
           <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !dirty" data-testid="template-save">
-            {{ t(isNew ? 'channels.create' : 'channels.save') }}
+            {{ t(isNew ? 'llmUpstreams.create' : 'llmUpstreams.save') }}
           </NButton>
         </div>
       </form>
       <div class="test-block">
         <div class="test-head">
           <div>
-            <h3><AppIcon name="refresh" :size="14" />{{ t('channels.test') }}</h3>
-            <p>{{ t('channels.templateTestDesc') }}</p>
+            <h3><AppIcon name="refresh" :size="14" />{{ t('llmUpstreams.test') }}</h3>
+            <p>{{ t('llmUpstreams.templateTestDesc') }}</p>
           </div>
-          <NButton :disabled="isNew || dirty || testing" :loading="testing" data-testid="template-test" @click="runTest">{{ t('channels.test') }}</NButton>
+          <NButton :disabled="isNew || dirty || testing" :loading="testing" data-testid="template-test" @click="runTest">{{ t('llmUpstreams.test') }}</NButton>
         </div>
-        <p v-if="isNew" class="muted small">{{ t('channels.testAfterCreate') }}</p>
-        <p v-else-if="dirty" class="dirty-hint" data-testid="template-test-dirty"><AppIcon name="warn" :size="13" />{{ t('channels.testDirty') }}</p>
+        <p v-if="isNew" class="muted small">{{ t('llmUpstreams.testAfterCreate') }}</p>
+        <p v-else-if="dirty" class="dirty-hint" data-testid="template-test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
         <div v-if="testError" class="rg-notice tone-red flush" role="alert"><AppIcon name="warn" :size="16" /><span>{{ testError }}</span></div>
         <TestResult v-if="testResult" :result="testResult" />
       </div>

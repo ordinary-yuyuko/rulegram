@@ -176,8 +176,8 @@ export type GroupLlmUpstreamsBody = {
 
 export type GroupPlatformLlmUpstream = {
     id: number;
-    models: Array<GroupPreset> | null;
     name: string;
+    presets: Array<GroupPreset> | null;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     /**
      * llm_upstream_disabled, no_key or no_models; null when usable
@@ -306,8 +306,8 @@ export type PlatformLlmUpstream = {
     has_key: boolean;
     id: number;
     key_last4: string | null;
-    model_count: number;
     name: string;
+    preset_count: number;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     updated_at: string;
     updated_by: RootRef;
@@ -321,9 +321,9 @@ export type PlatformLlmUpstreamDetail = {
     has_key: boolean;
     id: number;
     key_last4: string | null;
-    model_count: number;
-    models: Array<LlmUpstreamPreset> | null;
     name: string;
+    preset_count: number;
+    presets: Array<LlmUpstreamPreset> | null;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     updated_at: string;
     updated_by: RootRef;

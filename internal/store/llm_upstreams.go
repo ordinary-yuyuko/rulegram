@@ -45,7 +45,7 @@ func ResetSecrets(ctx context.Context, db *gorm.DB) (cleared, deleted int64, err
 
 type LLMUpstreamRow struct {
 	LLMUpstream
-	ModelCount int64
+	PresetCount int64
 }
 
 type TemplateRow struct {
@@ -124,7 +124,7 @@ func ListLLMUpstreams(ctx context.Context, db *gorm.DB) ([]LLMUpstreamRow, error
 	}
 	out := make([]LLMUpstreamRow, len(chs))
 	for i, c := range chs {
-		out[i] = LLMUpstreamRow{LLMUpstream: c, ModelCount: byID[c.ID]}
+		out[i] = LLMUpstreamRow{LLMUpstream: c, PresetCount: byID[c.ID]}
 	}
 	return out, nil
 }

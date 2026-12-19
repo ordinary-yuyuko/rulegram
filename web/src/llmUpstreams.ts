@@ -72,16 +72,16 @@ export function describeError(t: T, err: unknown, formFields: string[] = []): Er
     const path = e.location.startsWith('body.') ? e.location.slice(5) : e.location
     const [field, ...rest] = path.split('.')
     let text: string
-    if (e.message === 'protected_field') text = t('channels.field.protected_field', { field: rest.join('.') || field })
-    else if (FIELD_CODES.has(e.message)) text = t(`channels.field.${e.message}`)
-    else text = t('channels.field.invalid')
+    if (e.message === 'protected_field') text = t('llmUpstreams.field.protected_field', { field: rest.join('.') || field })
+    else if (FIELD_CODES.has(e.message)) text = t(`llmUpstreams.field.${e.message}`)
+    else text = t('llmUpstreams.field.invalid')
     if (formFields.includes(field)) fields[field] = fields[field] ? `${fields[field]} · ${text}` : text
     else extra.push(`${field}: ${text}`)
   }
   let summary: string
-  if (status === 404) summary = t('channels.gone')
-  else if (reason && REASONS.has(reason)) summary = t(`channels.reason.${reason}`)
-  else if (status === 422) summary = t('channels.reason.invalid_input')
+  if (status === 404) summary = t('llmUpstreams.gone')
+  else if (reason && REASONS.has(reason)) summary = t(`llmUpstreams.reason.${reason}`)
+  else if (status === 422) summary = t('llmUpstreams.reason.invalid_input')
   else if (status === 503) summary = t('common.unavailable')
   else summary = t('common.actionFailed')
   return { status, summary, fields, extra }

@@ -46,7 +46,7 @@ func TestCreateLLMUpstream(t *testing.T) {
 	e := newTestService(t)
 	ctx := context.Background()
 	v := e.mkLLMUpstream(t, " DeepSeek ", store.ProtocolOpenAI, "https://API.deepseek.com/", ptr("  sk-0123456789abcd  "))
-	if v.Name != "DeepSeek" || v.BaseURL != "https://api.deepseek.com" || !v.Enabled || !v.HasKey || v.KeyLast4 == nil || *v.KeyLast4 != "abcd" || v.ModelCount != 0 || len(v.Models) != 0 {
+	if v.Name != "DeepSeek" || v.BaseURL != "https://api.deepseek.com" || !v.Enabled || !v.HasKey || v.KeyLast4 == nil || *v.KeyLast4 != "abcd" || v.PresetCount != 0 || len(v.Presets) != 0 {
 		t.Fatalf("view = %+v", v)
 	}
 	if v.CreatedBy.TelegramID != rootID || v.CreatedBy.DisplayName != nil {
@@ -277,7 +277,7 @@ func TestPresets(t *testing.T) {
 	wantOp(t, err, ReasonNameTaken)
 
 	d, err := e.svc.GetLLMUpstream(ctx, oa.ID)
-	if err != nil || d.ModelCount != 2 || len(d.Models) != 2 || d.Models[0].ID != p.ID {
+	if err != nil || d.PresetCount != 2 || len(d.Presets) != 2 || d.Presets[0].ID != p.ID {
 		t.Fatalf("detail = %+v, %v", d, err)
 	}
 

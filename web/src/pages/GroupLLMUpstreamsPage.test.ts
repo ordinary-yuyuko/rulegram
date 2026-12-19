@@ -5,7 +5,7 @@ import { ref } from 'vue'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { GroupBody } from '../api/gen/types.gen'
-import GroupChannelsPage from './GroupChannelsPage.vue'
+import GroupLLMUpstreamsPage from './GroupLLMUpstreamsPage.vue'
 
 const api = vi.hoisted(() => ({
   listGroupLlmUpstreams: vi.fn(),
@@ -60,8 +60,8 @@ const SHORT = { ...OWN, id: 8, name: 'Short key', key_last4: null, usable: false
 function body(over: Record<string, unknown> = {}) {
   return {
     platform_llm_upstreams: [
-      { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', usable: true, unusable_reason: null, models: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
-      { id: 4, name: 'Jev', protocol: 'jev', usable: false, unusable_reason: 'no_key', models: [] },
+      { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', usable: true, unusable_reason: null, presets: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
+      { id: 4, name: 'Jev', protocol: 'jev', usable: false, unusable_reason: 'no_key', presets: [] },
     ],
     templates: [{ id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', host: 'https://api.deepseek.com' }],
     group_llm_upstreams: [OWN, SHORT],
@@ -83,7 +83,7 @@ function failed(status: number, reason?: string) {
 
 async function mountPage(actions: string[]) {
   const reload = vi.fn().mockResolvedValue(undefined)
-  const wrapper = mount(GroupChannelsPage, {
+  const wrapper = mount(GroupLLMUpstreamsPage, {
     global: {
       plugins: [i18n],
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload } },
@@ -95,7 +95,7 @@ async function mountPage(actions: string[]) {
 
 enableAutoUnmount(afterEach)
 
-describe('GroupChannelsPage', () => {
+describe('GroupLLMUpstreamsPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
@@ -103,7 +103,7 @@ describe('GroupChannelsPage', () => {
     api.listGroupLlmUpstreams.mockResolvedValue(res(body()))
   })
 
-  it('lists platform channels without base URL or key, and group channels with BYOK and the quota', async () => {
+  it('lists platform LLM upstreams without base URL or key, and group LLM upstreams with BYOK and the quota', async () => {
     const { wrapper } = await mountPage([])
     expect(api.listGroupLlmUpstreams).toHaveBeenCalledWith({ path: { group_id: 12 } })
     const deepseek = wrapper.get('[data-testid="platform-3"]').text()
@@ -123,7 +123,7 @@ describe('GroupChannelsPage', () => {
   it('fully hides a key whose key_last4 is null', async () => {
     const { wrapper } = await mountPage([])
     expect(wrapper.get('[data-testid="own-key-8"]').text()).toBe('••••••••')
-    expect(wrapper.get('[data-testid="own-8"]').text()).toContain('the channel template is disabled')
+    expect(wrapper.get('[data-testid="own-8"]').text()).toContain('the LLM upstream template is disabled')
   })
 
   it('renders no management buttons without group.llm_upstreams.manage', async () => {
@@ -176,7 +176,7 @@ describe('GroupChannelsPage', () => {
       path: { group_id: 12 },
       body: { template_id: 2, name: 'Another', key: 'sk-secret-value' },
     })
-    expect(wrapper.get('[data-testid="create-error"]').text()).toContain('reached the group channel limit (10)')
+    expect(wrapper.get('[data-testid="create-error"]').text()).toContain('reached the group LLM upstream limit (10)')
   })
 
   it('disables creating when the group is already at the limit', async () => {

@@ -424,14 +424,14 @@ components:
         id:
           format: int64
           type: integer
-        models:
+        name:
+          type: string
+        presets:
           items:
             $ref: "#/components/schemas/GroupPreset"
           type:
             - array
             - "null"
-        name:
-          type: string
         protocol:
           enum:
             - jev
@@ -451,7 +451,7 @@ components:
         - protocol
         - usable
         - unusable_reason
-        - models
+        - presets
       type: object
     GroupPreset:
       additionalProperties: false
@@ -819,11 +819,11 @@ components:
           type:
             - string
             - "null"
-        model_count:
-          format: int64
-          type: integer
         name:
           type: string
+        preset_count:
+          format: int64
+          type: integer
         protocol:
           enum:
             - jev
@@ -843,7 +843,7 @@ components:
         - enabled
         - has_key
         - key_last4
-        - model_count
+        - preset_count
         - created_by
         - updated_by
         - created_at
@@ -870,17 +870,17 @@ components:
           type:
             - string
             - "null"
-        model_count:
+        name:
+          type: string
+        preset_count:
           format: int64
           type: integer
-        models:
+        presets:
           items:
             $ref: "#/components/schemas/LLMUpstreamPreset"
           type:
             - array
             - "null"
-        name:
-          type: string
         protocol:
           enum:
             - jev
@@ -893,7 +893,7 @@ components:
         updated_by:
           $ref: "#/components/schemas/RootRef"
       required:
-        - models
+        - presets
         - id
         - name
         - protocol
@@ -901,7 +901,7 @@ components:
         - enabled
         - has_key
         - key_last4
-        - model_count
+        - preset_count
         - created_by
         - updated_by
         - created_at

@@ -22,23 +22,23 @@ type LLMUpstreamPreset struct {
 }
 
 type PlatformLLMUpstream struct {
-	ID         int64     `json:"id"`
-	Name       string    `json:"name"`
-	Protocol   string    `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-	BaseURL    string    `json:"base_url"`
-	Enabled    bool      `json:"enabled"`
-	HasKey     bool      `json:"has_key"`
-	KeyLast4   *string   `json:"key_last4" nullable:"true"`
-	ModelCount int64     `json:"model_count"`
-	CreatedBy  RootRef   `json:"created_by"`
-	UpdatedBy  RootRef   `json:"updated_by"`
-	CreatedAt  time.Time `json:"created_at"`
-	UpdatedAt  time.Time `json:"updated_at"`
+	ID          int64     `json:"id"`
+	Name        string    `json:"name"`
+	Protocol    string    `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	BaseURL     string    `json:"base_url"`
+	Enabled     bool      `json:"enabled"`
+	HasKey      bool      `json:"has_key"`
+	KeyLast4    *string   `json:"key_last4" nullable:"true"`
+	PresetCount int64     `json:"preset_count"`
+	CreatedBy   RootRef   `json:"created_by"`
+	UpdatedBy   RootRef   `json:"updated_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type PlatformLLMUpstreamDetail struct {
 	PlatformLLMUpstream
-	Models []LLMUpstreamPreset `json:"models"`
+	Presets []LLMUpstreamPreset `json:"presets"`
 }
 
 type LLMUpstreamTemplate struct {
@@ -183,15 +183,15 @@ func rootRef(a llmupstreams.Actor) RootRef {
 func platformLLMUpstream(v llmupstreams.LLMUpstreamView) PlatformLLMUpstream {
 	return PlatformLLMUpstream{
 		ID: v.ID, Name: v.Name, Protocol: v.Protocol, BaseURL: v.BaseURL, Enabled: v.Enabled,
-		HasKey: v.HasKey, KeyLast4: v.KeyLast4, ModelCount: v.ModelCount,
+		HasKey: v.HasKey, KeyLast4: v.KeyLast4, PresetCount: v.PresetCount,
 		CreatedBy: rootRef(v.CreatedBy), UpdatedBy: rootRef(v.UpdatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
 }
 
 func llmUpstreamDetail(v *llmupstreams.LLMUpstreamView) PlatformLLMUpstreamDetail {
-	out := PlatformLLMUpstreamDetail{PlatformLLMUpstream: platformLLMUpstream(*v), Models: make([]LLMUpstreamPreset, len(v.Models))}
-	for i, m := range v.Models {
-		out.Models[i] = llmUpstreamPreset(m)
+	out := PlatformLLMUpstreamDetail{PlatformLLMUpstream: platformLLMUpstream(*v), Presets: make([]LLMUpstreamPreset, len(v.Presets))}
+	for i, m := range v.Presets {
+		out.Presets[i] = llmUpstreamPreset(m)
 	}
 	return out
 }

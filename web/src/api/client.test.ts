@@ -26,7 +26,7 @@ describe('api client response interceptor', () => {
 
   it('does not record a logout reason for a 409 with a reason', async () => {
     respond(409, 'name_taken')
-    const result = await client.get({ url: '/api/root/channels' })
+    const result = await client.get({ url: '/api/root/llm-upstreams' })
     expect(useAuthStore().takeLogoutReason()).toBeNull()
     expect(onUnauthorized).not.toHaveBeenCalled()
     let err: unknown
@@ -41,7 +41,7 @@ describe('api client response interceptor', () => {
 
   it('does not record a logout reason for a 422 and exposes field errors', async () => {
     respond(422, 'invalid_input', { errors: [{ location: 'body.base_url', message: 'invalid_url' }] })
-    const result = await client.post({ url: '/api/root/channels' })
+    const result = await client.post({ url: '/api/root/llm-upstreams' })
     expect(useAuthStore().takeLogoutReason()).toBeNull()
     expect(() => unwrap(result)).toThrow(HttpError)
     try {

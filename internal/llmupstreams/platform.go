@@ -26,19 +26,19 @@ type PresetView struct {
 }
 
 type LLMUpstreamView struct {
-	ID         int64
-	Name       string
-	Protocol   string
-	BaseURL    string
-	Enabled    bool
-	HasKey     bool
-	KeyLast4   *string
-	ModelCount int64
-	CreatedBy  Actor
-	UpdatedBy  Actor
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Models     []PresetView
+	ID          int64
+	Name        string
+	Protocol    string
+	BaseURL     string
+	Enabled     bool
+	HasKey      bool
+	KeyLast4    *string
+	PresetCount int64
+	CreatedBy   Actor
+	UpdatedBy   Actor
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Presets     []PresetView
 }
 
 type CreateLLMUpstreamInput struct {
@@ -70,20 +70,20 @@ func (s *Service) actors(ctx context.Context, ids ...int64) (func(int64) Actor, 
 	}, nil
 }
 
-func llmUpstreamView(c store.LLMUpstream, modelCount int64, actor func(int64) Actor) LLMUpstreamView {
+func llmUpstreamView(c store.LLMUpstream, presetCount int64, actor func(int64) Actor) LLMUpstreamView {
 	return LLMUpstreamView{
-		ID:         c.ID,
-		Name:       c.Name,
-		Protocol:   c.Protocol,
-		BaseURL:    c.BaseURL,
-		Enabled:    c.Enabled,
-		HasKey:     len(c.KeyCiphertext) > 0,
-		KeyLast4:   c.KeyLast4,
-		ModelCount: modelCount,
-		CreatedBy:  actor(c.CreatedBy),
-		UpdatedBy:  actor(c.UpdatedBy),
-		CreatedAt:  c.CreatedAt,
-		UpdatedAt:  c.UpdatedAt,
+		ID:          c.ID,
+		Name:        c.Name,
+		Protocol:    c.Protocol,
+		BaseURL:     c.BaseURL,
+		Enabled:     c.Enabled,
+		HasKey:      len(c.KeyCiphertext) > 0,
+		KeyLast4:    c.KeyLast4,
+		PresetCount: presetCount,
+		CreatedBy:   actor(c.CreatedBy),
+		UpdatedBy:   actor(c.UpdatedBy),
+		CreatedAt:   c.CreatedAt,
+		UpdatedAt:   c.UpdatedAt,
 	}
 }
 
@@ -113,7 +113,7 @@ func (s *Service) ListLLMUpstreams(ctx context.Context) ([]LLMUpstreamView, erro
 	}
 	out := make([]LLMUpstreamView, len(rows))
 	for i, r := range rows {
-		out[i] = llmUpstreamView(r.LLMUpstream, r.ModelCount, actor)
+		out[i] = llmUpstreamView(r.LLMUpstream, r.PresetCount, actor)
 	}
 	return out, nil
 }
@@ -132,9 +132,9 @@ func (s *Service) GetLLMUpstream(ctx context.Context, id int64) (*LLMUpstreamVie
 		return nil, err
 	}
 	v := llmUpstreamView(*c, int64(len(models)), actor)
-	v.Models = make([]PresetView, len(models))
+	v.Presets = make([]PresetView, len(models))
 	for i, m := range models {
-		v.Models[i] = presetView(m)
+		v.Presets[i] = presetView(m)
 	}
 	return &v, nil
 }

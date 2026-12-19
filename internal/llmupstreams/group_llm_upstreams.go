@@ -35,7 +35,7 @@ type GroupPlatformLLMUpstreamView struct {
 	Protocol       string
 	Usable         bool
 	UnusableReason *string
-	Models         []GroupPresetView
+	Presets        []GroupPresetView
 }
 
 type GroupTemplateView struct {
@@ -276,9 +276,9 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 			return out, err
 		}
 		usable, reason := ResolvePlatform(c.LLMUpstream, len(presets))
-		v := GroupPlatformLLMUpstreamView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: usable, UnusableReason: reasonPtr(reason), Models: []GroupPresetView{}}
+		v := GroupPlatformLLMUpstreamView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: usable, UnusableReason: reasonPtr(reason), Presets: []GroupPresetView{}}
 		for _, p := range presets {
-			v.Models = append(v.Models, GroupPresetView{ID: p.ID, DisplayName: p.DisplayName, ModelID: p.ModelID})
+			v.Presets = append(v.Presets, GroupPresetView{ID: p.ID, DisplayName: p.DisplayName, ModelID: p.ModelID})
 		}
 		out.PlatformLLMUpstreams = append(out.PlatformLLMUpstreams, v)
 	}

@@ -57,8 +57,8 @@ watch(() => route.params.groupId, () => void load(), { immediate: true })
       <RouterLink :to="`/groups/${route.params.groupId}`" class="group-subnav-link" exact-active-class="is-current">
         {{ t('groupNav.home') }}
       </RouterLink>
-      <RouterLink :to="`/groups/${route.params.groupId}/channels`" class="group-subnav-link" exact-active-class="is-current">
-        {{ t('groupNav.channels') }}
+      <RouterLink :to="`/groups/${route.params.groupId}/llm-upstreams`" class="group-subnav-link" exact-active-class="is-current">
+        {{ t('groupNav.llmUpstreams') }}
       </RouterLink>
     </nav>
     <RouterView />

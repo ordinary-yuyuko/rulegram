@@ -858,7 +858,7 @@ export default {
     joinWay: '入群方式',
     facts: '事实',
     profiles: '取过的资料',
-    noFacts: '这次执行没有记下事实。',
+    noFacts: '都不成立。',
     noProfiles: '这次执行没有取资料。',
     outcome: {
       recorded: '到达记录节点',

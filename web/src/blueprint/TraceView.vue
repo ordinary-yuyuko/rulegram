@@ -149,7 +149,7 @@ const FACTS: Record<string, string[]> = {
 const facts = computed(() => {
   const f = (props.trace.facts ?? {}) as unknown as Record<string, unknown>
   const known = FACTS[props.trace.event] ?? Object.keys(f)
-  return known.filter((k) => k in f).map((k) => ({ key: k, value: !!f[k] }))
+  return known.filter((k) => f[k] === true)
 })
 
 function json(v: unknown) {
@@ -371,9 +371,8 @@ function json(v: unknown) {
         <h3 class="tv-h">{{ t('trace.facts') }}</h3>
         <p v-if="!facts.length" class="muted tv-note">{{ t('trace.noFacts') }}</p>
         <ul v-else class="tv-facts">
-          <li v-for="f in facts" :key="f.key" :class="{ on: f.value }" :data-testid="`fact-${f.key}`">
-            <span>{{ te(`trace.fact.${f.key}`) ? t(`trace.fact.${f.key}`) : f.key }}</span>
-            <strong>{{ f.value ? t('trace.answer.yes') : t('trace.answer.no') }}</strong>
+          <li v-for="k in facts" :key="k" :data-testid="`fact-${k}`">
+            {{ te(`trace.fact.${k}`) ? t(`trace.fact.${k}`) : k }}
           </li>
         </ul>
         <h3 class="tv-h">{{ t('trace.profiles') }}</h3>
@@ -808,24 +807,13 @@ function json(v: unknown) {
 .tv-facts li {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
   padding: 3px 8px;
-  border: 1px solid var(--edge);
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--edge));
   border-radius: 12px;
-  color: var(--muted);
-  font-size: 11px;
-}
-.tv-facts li strong {
-  color: var(--ink);
-  font-weight: 600;
-}
-.tv-facts li.on {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
   background: var(--accent-soft);
   color: var(--accent);
-}
-.tv-facts li.on strong {
-  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
 }
 .tv-profiles {
   display: grid;

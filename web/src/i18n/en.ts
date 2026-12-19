@@ -862,7 +862,7 @@ const en: Widen<typeof zhCN> = {
     joinWay: 'How they joined',
     facts: 'Facts',
     profiles: 'Profiles fetched',
-    noFacts: 'No facts were recorded for this execution.',
+    noFacts: 'None of them apply.',
     noProfiles: 'This execution fetched no profiles.',
     outcome: {
       recorded: 'Reached a record node',

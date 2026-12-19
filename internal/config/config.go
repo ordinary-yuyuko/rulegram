@@ -99,7 +99,13 @@ func Load(path string) (*Config, error) {
 			return nil, err
 		}
 	}
+	fileSecretsKey := cfg.Secrets.Key
 	cfg.applyEnv(os.LookupEnv)
+	// Unlike every other key, secrets.key from the file beats the env: the key can never be rotated,
+	// so a stray RULEGRAM_SECRETS_KEY must not silently replace the one pinned in the config.
+	if fileSecretsKey != "" {
+		cfg.Secrets.Key = fileSecretsKey
+	}
 	// The SQLite default DSN is applied last so that driver=postgres without a dsn is still caught by Validate.
 	if cfg.Database.Driver == "sqlite" && cfg.Database.DSN == "" {
 		cfg.Database.DSN = DefaultSQLiteDSN

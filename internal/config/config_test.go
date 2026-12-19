@@ -39,6 +39,8 @@ url = "redis://valkey:6379/0"
 key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 `
 
+var noSecretsKeyTOML = strings.Replace(validTOML, "[secrets]", "[x]", 1)
+
 func TestDefaults(t *testing.T) {
 	clearEnv(t)
 	cfg, err := Load(filepath.Join(t.TempDir(), "missing.toml"))
@@ -206,9 +208,9 @@ func TestValidate(t *testing.T) {
 			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY", "invalid integer"}},
 		{"secrets.key missing with empty root_ids", strings.Replace(strings.Replace(validTOML, "root_ids = [111]", "", 1), "[secrets]", "[x]", 1), nil, 2,
 			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) is required; generate one with: openssl rand -base64 32", "auth.root_ids"}},
-		{"secrets.key not base64", validTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "not base64!"}, 1,
+		{"secrets.key not base64", noSecretsKeyTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "not base64!"}, 1,
 			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) is not valid base64"}},
-		{"secrets.key 4 bytes", validTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "dGVzdA=="}, 1,
+		{"secrets.key 4 bytes", noSecretsKeyTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "dGVzdA=="}, 1,
 			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) must be base64 of exactly 32 bytes, got 4 bytes"}},
 		{"llm.timeout too short", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "500ms"}, 1,
 			[]string{"config error: llm.timeout (RULEGRAM_LLM_TIMEOUT) must be between 1s and 10m, got 500ms"}},
@@ -253,19 +255,29 @@ func TestValidate(t *testing.T) {
 	}
 }
 
-func TestSecretsKeyEnvOverride(t *testing.T) {
-	clearEnv(t)
-	const k = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4="
-	t.Setenv("RULEGRAM_SECRETS_KEY", k)
-	c, err := Load(writeTOML(t, validTOML))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.Secrets.Key != k {
-		t.Errorf("secrets.key = %q", c.Secrets.Key)
-	}
-	if errs := c.Validate(); len(errs) != 0 {
-		t.Errorf("unexpected errors %v", errs)
+func TestSecretsKeyPrecedence(t *testing.T) {
+	const fileKey = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+	const envKey = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4="
+	for _, tc := range []struct {
+		name, toml, want string
+	}{
+		{"file wins over env", validTOML, fileKey},
+		{"env used when file has none", noSecretsKeyTOML, envKey},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			clearEnv(t)
+			t.Setenv("RULEGRAM_SECRETS_KEY", envKey)
+			c, err := Load(writeTOML(t, tc.toml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.Secrets.Key != tc.want {
+				t.Errorf("secrets.key = %q, want %q", c.Secrets.Key, tc.want)
+			}
+			if errs := c.Validate(); len(errs) != 0 {
+				t.Errorf("unexpected errors %v", errs)
+			}
+		})
 	}
 }
 

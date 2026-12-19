@@ -31,7 +31,7 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 默认使用 SQLite，数据存放在 `data` 卷的 `/data/rulegram.db`。改用 PostgreSQL：在 `.env` 中设置 `POSTGRES_PASSWORD`、`RULEGRAM_DATABASE_DRIVER=postgres` 和 `RULEGRAM_DATABASE_DSN`，然后加上 `--profile pg` 启动。
 
-`RULEGRAM_SECRETS_KEY` 必填，用 `openssl rand -base64 32` 生成，不论开了哪些运行角色都要设。它是加密密钥，用来加密保存在数据库里的平台密钥和群自带密钥，不支持更换，请另行备份。
+`RULEGRAM_SECRETS_KEY` 必填（或写在配置文件 `[secrets]` 的 `key` 下，配置文件里有值时以它为准、忽略环境变量），用 `openssl rand -base64 32` 生成，不论开了哪些运行角色都要设。它是加密密钥，用来加密保存在数据库里的平台密钥和群自带密钥，不支持更换，请另行备份。
 
 ### 加密密钥丢失
 

@@ -32,7 +32,8 @@ admin_sweep_concurrency = 2
 default_locale = "en"
 
 [secrets]
-# 加密密钥（key）不写在这里，用环境变量 RULEGRAM_SECRETS_KEY 传入。生成：openssl rand -base64 32
+# 加密密钥。生成：openssl rand -base64 32
+# 这里填了就用这里的，忽略环境变量 RULEGRAM_SECRETS_KEY；留空才读环境变量。
 # 不支持更换。丢了就解不开已保存的密钥，只能停掉所有进程后运行 rulegram secrets reset --yes 清空，再重填。
 
 [llm]

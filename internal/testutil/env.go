@@ -13,6 +13,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -38,6 +39,9 @@ type AppOptions struct {
 	SecretsKey   string
 	Upstream     *fakeupstream.Server
 	TuneChannels func(*channels.Options)
+	// ExtraUpstreamHosts are host:port pairs besides Upstream that the upstream transport may dial,
+	// e.g. a second fakeupstream or a closed port.
+	ExtraUpstreamHosts []string
 }
 
 type AppEnv struct {
@@ -112,7 +116,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	if opts.Upstream != nil {
 		upHost = opts.Upstream.Host()
 	}
-	upTransport := onlyHost{t: t, host: upHost, next: http.DefaultTransport}
+	upTransport := onlyHost{t: t, host: upHost, extra: opts.ExtraUpstreamHosts, next: http.DefaultTransport}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -190,13 +194,14 @@ func waitHealthy(base string, done <-chan error) error {
 }
 
 type onlyHost struct {
-	t    *testing.T
-	host string
-	next http.RoundTripper
+	t     *testing.T
+	host  string
+	extra []string
+	next  http.RoundTripper
 }
 
 func (o onlyHost) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Host != o.host {
+	if req.URL.Host != o.host && !slices.Contains(o.extra, req.URL.Host) {
 		o.t.Errorf("unexpected outbound request to %s", req.URL)
 		return nil, fmt.Errorf("outbound request to %s blocked in tests", req.URL.Host)
 	}

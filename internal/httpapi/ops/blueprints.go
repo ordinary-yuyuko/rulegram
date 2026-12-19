@@ -2,6 +2,7 @@ package ops
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -9,6 +10,8 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
 type BlueprintItem struct {
@@ -171,6 +174,78 @@ type BlueprintVersionPathInput struct {
 	Version     int   `path:"version"`
 }
 
+type FolderPathInput struct {
+	GroupID  int64 `path:"group_id"`
+	FolderID int64 `path:"folder_id"`
+}
+
+type CreateBlueprintFolderInput struct {
+	GroupID int64 `path:"group_id"`
+	Body    struct {
+		Name string `json:"name"`
+	}
+}
+
+type UpdateBlueprintFolderInput struct {
+	GroupID  int64 `path:"group_id"`
+	FolderID int64 `path:"folder_id"`
+	Body     struct {
+		Name    *string `json:"name,omitempty"`
+		Enabled *bool   `json:"enabled,omitempty"`
+	}
+}
+
+type LayoutFolderInput struct {
+	ID           int64   `json:"id"`
+	BlueprintIDs []int64 `json:"blueprint_ids"`
+}
+
+type SetBlueprintLayoutInput struct {
+	GroupID int64 `path:"group_id"`
+	Body    struct {
+		Folders []LayoutFolderInput `json:"folders"`
+	}
+}
+
+type BlueprintTracePathInput struct {
+	GroupID     int64  `path:"group_id"`
+	BlueprintID int64  `path:"blueprint_id"`
+	TraceID     string `path:"trace_id"`
+}
+
+type BlueprintTraceSummary struct {
+	ID         string             `json:"id"`
+	StartedAt  time.Time          `json:"started_at"`
+	Outcome    string             `json:"outcome" enum:"recorded,ended,failed"`
+	KeptFor    string             `json:"kept_for" enum:"failed,debug"`
+	Edited     bool               `json:"edited"`
+	FailedNode *string            `json:"failed_node" nullable:"true"`
+	Error      *records.StepError `json:"error" required:"false" doc:"null unless a node failed"`
+}
+
+type BlueprintTraceList struct {
+	Items []BlueprintTraceSummary `json:"items"`
+}
+
+type BlueprintTrace struct {
+	Trace records.Trace    `json:"trace"`
+	Graph *blueprint.Graph `json:"graph" required:"false" doc:"null when the version has been deleted"`
+}
+
+type BlueprintGCPreview struct {
+	Versions int `json:"versions"`
+}
+
+type BlueprintGCRun struct {
+	Deleted int `json:"deleted"`
+}
+
+type BlueprintFolderOutput struct{ Body BlueprintFolder }
+type BlueprintTracesOutput struct{ Body BlueprintTraceList }
+type BlueprintTraceOutput struct{ Body BlueprintTrace }
+type BlueprintGCPreviewOutput struct{ Body BlueprintGCPreview }
+type BlueprintGCRunOutput struct{ Body BlueprintGCRun }
+
 type BlueprintLayoutOutput struct{ Body BlueprintLayout }
 type BlueprintDetailOutput struct{ Body BlueprintDetail }
 type SavedBlueprintVersionOutput struct{ Body SavedBlueprintVersion }
@@ -201,6 +276,21 @@ func warnings(ws []blueprint.Warning) []BlueprintWarning {
 	return out
 }
 
+func blueprintFolder(f blueprint.FolderView) BlueprintFolder {
+	bs := make([]BlueprintItem, len(f.Blueprints))
+	for j, b := range f.Blueprints {
+		bs[j] = blueprintItem(b)
+	}
+	return BlueprintFolder{ID: f.ID, Name: f.Name, Enabled: f.Enabled, IsDefault: f.IsDefault, Blueprints: bs}
+}
+
+func blueprintFolderOutput(v *blueprint.FolderView, err error) (*BlueprintFolderOutput, error) {
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &BlueprintFolderOutput{Body: blueprintFolder(*v)}, nil
+}
+
 func blueprintLayout(v *blueprint.LayoutView) BlueprintLayout {
 	out := BlueprintLayout{
 		Folders:        make([]BlueprintFolder, len(v.Folders)),
@@ -208,11 +298,7 @@ func blueprintLayout(v *blueprint.LayoutView) BlueprintLayout {
 		FolderCount: v.FolderCount, FolderLimit: v.FolderLimit,
 	}
 	for i, f := range v.Folders {
-		bs := make([]BlueprintItem, len(f.Blueprints))
-		for j, b := range f.Blueprints {
-			bs[j] = blueprintItem(b)
-		}
-		out.Folders[i] = BlueprintFolder{ID: f.ID, Name: f.Name, Enabled: f.Enabled, IsDefault: f.IsDefault, Blueprints: bs}
+		out.Folders[i] = blueprintFolder(f)
 	}
 	return out
 }
@@ -259,7 +345,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 	return out
 }
 
-func RegisterBlueprints(api huma.API, svc *blueprint.Service) {
+func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Service) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	op := func(id, method, path, summary string, status int, action string) huma.Operation {
 		return Action(huma.Operation{
@@ -352,5 +438,96 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service) {
 				return nil, mapErr(err)
 			}
 			return &BlueprintOptionsOutput{Body: blueprintOptions(v)}, nil
+		})
+
+	const folders = "/api/groups/{group_id}/blueprint-folders"
+
+	huma.Register(api, op("createBlueprintFolder", http.MethodPost, folders, "Create a blueprint folder", http.StatusCreated, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *CreateBlueprintFolderInput) (*BlueprintFolderOutput, error) {
+			return blueprintFolderOutput(svc.CreateFolder(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name))
+		})
+
+	huma.Register(api, op("updateBlueprintFolder", http.MethodPatch, folders+"/{folder_id}", "Rename, enable or disable a blueprint folder", 0, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *UpdateBlueprintFolderInput) (*BlueprintFolderOutput, error) {
+			return blueprintFolderOutput(svc.UpdateFolder(ctx, grantedGroupID(ctx, in.GroupID), in.FolderID, blueprint.FolderPatch{
+				Name: in.Body.Name, Enabled: in.Body.Enabled,
+			}))
+		})
+
+	huma.Register(api, op("deleteBlueprintFolder", http.MethodDelete, folders+"/{folder_id}", "Delete an empty blueprint folder", http.StatusNoContent, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *FolderPathInput) (*struct{}, error) {
+			return nil, mapErr(svc.DeleteFolder(ctx, grantedGroupID(ctx, in.GroupID), in.FolderID))
+		})
+
+	huma.Register(api, op("setBlueprintLayout", http.MethodPut, "/api/groups/{group_id}/blueprint-layout", "Set the order of all folders and blueprints at once", 0, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *SetBlueprintLayoutInput) (*BlueprintLayoutOutput, error) {
+			layout := make([]blueprint.LayoutFolder, len(in.Body.Folders))
+			for i, f := range in.Body.Folders {
+				layout[i] = blueprint.LayoutFolder{ID: f.ID, BlueprintIDs: f.BlueprintIDs}
+			}
+			v, err := svc.SetLayout(ctx, grantedGroupID(ctx, in.GroupID), layout)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintLayoutOutput{Body: blueprintLayout(v)}, nil
+		})
+
+	huma.Register(api, op("listBlueprintTraces", http.MethodGet, base+"/{blueprint_id}/traces", "List a blueprint's recent temporary execution logs, newest first", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *BlueprintPathInput) (*BlueprintTracesOutput, error) {
+			if _, err := svc.Get(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID); err != nil {
+				return nil, mapErr(err)
+			}
+			ts, err := recs.ListTraces(ctx, in.BlueprintID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &BlueprintTracesOutput{Body: BlueprintTraceList{Items: make([]BlueprintTraceSummary, len(ts))}}
+			for i, t := range ts {
+				out.Body.Items[i] = BlueprintTraceSummary{
+					ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Edited: t.Edited, FailedNode: t.FailedNode, Error: t.Error,
+				}
+			}
+			return out, nil
+		})
+
+	huma.Register(api, op("getBlueprintTrace", http.MethodGet, base+"/{blueprint_id}/traces/{trace_id}", "Get a temporary execution log with the graph it ran", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *BlueprintTracePathInput) (*BlueprintTraceOutput, error) {
+			gid := grantedGroupID(ctx, in.GroupID)
+			if _, err := svc.Get(ctx, gid, in.BlueprintID); err != nil {
+				return nil, mapErr(err)
+			}
+			t, err := recs.GetTrace(ctx, in.BlueprintID, in.TraceID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &BlueprintTraceOutput{Body: BlueprintTrace{Trace: *t}}
+			g, err := svc.VersionGraph(ctx, gid, t.VersionID)
+			switch {
+			case err == nil:
+				out.Body.Graph = &g
+			case !errors.Is(err, store.ErrNotFound):
+				return nil, mapErr(err)
+			}
+			return out, nil
+		})
+
+	const gc = "/api/groups/{group_id}/blueprint-gc"
+
+	huma.Register(api, op("previewBlueprintGC", http.MethodGet, gc, "Count the group's old blueprint versions that can be deleted", 0, authz.ActionGroupBlueprintsGC),
+		func(ctx context.Context, in *GroupPathInput) (*BlueprintGCPreviewOutput, error) {
+			n, err := svc.PreviewGC(ctx, grantedGroupID(ctx, in.GroupID))
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintGCPreviewOutput{Body: BlueprintGCPreview{Versions: n}}, nil
+		})
+
+	huma.Register(api, op("runBlueprintGC", http.MethodPost, gc, "Delete the group's old blueprint versions", 0, authz.ActionGroupBlueprintsGC),
+		func(ctx context.Context, in *GroupPathInput) (*BlueprintGCRunOutput, error) {
+			n, err := svc.RunGC(ctx, grantedGroupID(ctx, in.GroupID))
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintGCRunOutput{Body: BlueprintGCRun{Deleted: n}}, nil
 		})
 }

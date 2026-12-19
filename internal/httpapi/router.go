@@ -28,12 +28,15 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/web"
 )
 
 const CookieAuth = ops.CookieAuth
+
+type BotStatus = ops.BotStatus
 
 type Deps struct {
 	Version   string
@@ -53,6 +56,8 @@ type Deps struct {
 	LLMUpstreams *llmupstreams.Service
 	Blueprints   *blueprint.Service
 	Records      *records.Service
+	Profiles     *profiles.Service
+	BotStatus    ops.BotStatus
 }
 
 type Authorizer interface {
@@ -104,12 +109,14 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterMe(api, deps.Auth, deps.Secure)
 	ops.RegisterSessions(api, deps.Auth, deps.Secure)
 	ops.RegisterGroups(api, deps.Groups)
-	ops.RegisterRootGroups(api, deps.Groups)
+	ops.RegisterRootGroups(api, deps.Groups, deps.Blueprints)
 	ops.RegisterRootAccess(api, deps.Access)
 	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
 	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
-	ops.RegisterBlueprints(api, deps.Blueprints)
+	ops.RegisterBlueprints(api, deps.Blueprints, deps.Records)
 	ops.RegisterRecords(api, deps.Records, deps.Blueprints)
+	ops.RegisterRootBlueprints(api, deps.Blueprints, deps.Groups, deps.BotStatus)
+	ops.RegisterRootProfiles(api, deps.Profiles)
 }
 
 func NewRouter(deps Deps) http.Handler {

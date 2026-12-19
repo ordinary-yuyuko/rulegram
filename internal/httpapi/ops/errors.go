@@ -11,7 +11,9 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -24,6 +26,7 @@ func mapErr(err error) error {
 	var se huma.StatusError
 	var oe *llmupstreams.OpError
 	var be *blueprint.OpError
+	var pe *profiles.InvalidInputError
 	switch {
 	case err == nil:
 		return nil
@@ -49,6 +52,10 @@ func mapErr(err error) error {
 		return opErr(oe)
 	case errors.As(err, &be):
 		return blueprintOpErr(be)
+	case errors.Is(err, groups.ErrInvalidLimit):
+		return invalidInput("body", "out_of_range")
+	case errors.As(err, &pe):
+		return invalidInput("body.kinds", pe.Code)
 	default:
 		// 业务层只会把 Valkey 或数据库故障往上抛，契约统一按 503 处理。
 		return huma.Error503ServiceUnavailable("service unavailable")
@@ -90,5 +97,12 @@ func blueprintOpErr(e *blueprint.OpError) error {
 	return huma.ErrorWithHeaders(
 		huma.NewError(status, e.Msg, details...),
 		http.Header{"X-Rulegram-Reason": {e.Reason}},
+	)
+}
+
+func invalidInput(loc, code string) error {
+	return huma.ErrorWithHeaders(
+		huma.NewError(http.StatusUnprocessableEntity, "invalid input", &huma.ErrorDetail{Location: loc, Message: code}),
+		http.Header{"X-Rulegram-Reason": {"invalid_input"}},
 	)
 }

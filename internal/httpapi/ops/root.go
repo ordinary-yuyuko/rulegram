@@ -9,6 +9,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
@@ -23,6 +24,7 @@ type RootGroupItem struct {
 	AddedBy   *AddedBy   `json:"added_by" required:"false" doc:"null when unknown"`
 	JoinedAt  time.Time  `json:"joined_at"`
 	LeftAt    *time.Time `json:"left_at" nullable:"true"`
+	GroupLimitsBody
 }
 
 type ListAllGroupsInput struct {
@@ -40,7 +42,7 @@ type idKey struct {
 	ID int64 `json:"id"`
 }
 
-func RegisterRootGroups(api huma.API, svc *groups.Service) {
+func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Service) {
 	huma.Register(api, Action(huma.Operation{
 		OperationID: "listAllGroups",
 		Method:      http.MethodGet,
@@ -62,12 +64,21 @@ func RegisterRootGroups(api huma.API, svc *groups.Service) {
 		if err != nil {
 			return nil, mapErr(err)
 		}
+		ids := make([]int64, len(list))
+		for i, g := range list {
+			ids[i] = g.ID
+		}
+		limits, err := bps.GroupLimitsFor(ctx, ids)
+		if err != nil {
+			return nil, mapErr(err)
+		}
 		out := &ListAllGroupsOutput{}
 		out.Body.Items = make([]RootGroupItem, 0, len(list))
 		for _, g := range list {
 			out.Body.Items = append(out.Body.Items, RootGroupItem{
 				ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, BotStatus: g.BotStatus, Serving: g.Serving,
 				AddedBy: addedBy(g.AddedByID, g.AddedByName), JoinedAt: g.JoinedAt, LeftAt: g.LeftAt,
+				GroupLimitsBody: groupLimits(limits[g.ID]),
 			})
 		}
 		if more {

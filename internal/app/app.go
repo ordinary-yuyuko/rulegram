@@ -148,6 +148,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if err != nil {
 		return startupErr(o.Stderr, "%v", err)
 	}
+	if !me.CanReadAllGroupMessages {
+		log.Warn("bot privacy mode is on; turn it off in BotFather or make the bot a group admin", "bot", me.Username)
+	}
 
 	trusted := make([]netip.Prefix, 0, len(cfg.Net.TrustedProxies))
 	for _, p := range cfg.Net.TrustedProxies {
@@ -226,6 +229,12 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		rnopts.TaskTimeout = 2 * time.Minute
 	}
 
+	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
+	if o.TuneProfiles != nil {
+		o.TuneProfiles(&popts)
+	}
+	profs := profiles.New(popts)
+
 	errc := make(chan error, 1)
 	var srv *http.Server
 	if slices.Contains(cfg.App.Roles, "http") {
@@ -247,6 +256,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				LLMUpstreams: chs,
 				Blueprints:   bps,
 				Records:      recs,
+				Profiles:     profs,
+				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -292,11 +303,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	var workerDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "worker") {
-		popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
-		if o.TuneProfiles != nil {
-			o.TuneProfiles(&popts)
-		}
-		rnopts.Profiles = profiles.New(popts)
+		rnopts.Profiles = profs
 		run := runner.New(rnopts)
 		qsrv := queue.NewServer(rdb, queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, Log: log})
 		workerDone = make(chan struct{})

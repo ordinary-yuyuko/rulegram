@@ -10,7 +10,9 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 )
 
 func TestMapErrOpError(t *testing.T) {
@@ -121,6 +123,31 @@ func TestMapErrBlueprintOpError(t *testing.T) {
 		}
 		if !reflect.DeepEqual(locs, c.locs) || !reflect.DeepEqual(msgs, c.msgs) {
 			t.Fatalf("%s: errors = %+v", c.in.Reason, m.Errors)
+		}
+	}
+}
+
+func TestMapErrInvalidInput(t *testing.T) {
+	cases := []struct {
+		in       error
+		loc, msg string
+	}{
+		{fmt.Errorf("w: %w", groups.ErrInvalidLimit), "body", "out_of_range"},
+		{&profiles.InvalidInputError{Kind: profiles.KindSender, Code: profiles.CodeOutOfRange}, "body.kinds", "out_of_range"},
+		{&profiles.InvalidInputError{Kind: "x", Code: profiles.CodeUnknownKind}, "body.kinds", "unknown_kind"},
+	}
+	for _, c := range cases {
+		err := mapErr(c.in)
+		var hw huma.HeadersError
+		if !errors.As(err, &hw) || hw.GetHeaders().Get("X-Rulegram-Reason") != "invalid_input" {
+			t.Fatalf("%v: reason header missing: %T", c.in, err)
+		}
+		var m *huma.ErrorModel
+		if !errors.As(err, &m) || m.Status != http.StatusUnprocessableEntity || len(m.Errors) != 1 {
+			t.Fatalf("%v: %+v", c.in, m)
+		}
+		if m.Errors[0].Location != c.loc || m.Errors[0].Message != c.msg {
+			t.Fatalf("%v: %+v", c.in, m.Errors[0])
 		}
 	}
 }

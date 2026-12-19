@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateBlueprintData, CreateBlueprintErrors, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamErrors, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamErrors, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetErrors, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateErrors, CreateLlmUpstreamTemplateResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteBlueprintData, DeleteBlueprintErrors, DeleteBlueprintResponses, DeleteGroupLlmUpstreamData, DeleteGroupLlmUpstreamErrors, DeleteGroupLlmUpstreamResponses, DeleteLlmUpstreamData, DeleteLlmUpstreamErrors, DeleteLlmUpstreamKeyData, DeleteLlmUpstreamKeyErrors, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetData, DeleteLlmUpstreamPresetErrors, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateData, DeleteLlmUpstreamTemplateErrors, DeleteLlmUpstreamTemplateResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetBlueprintData, GetBlueprintErrors, GetBlueprintOptionsData, GetBlueprintOptionsErrors, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintVersionData, GetBlueprintVersionErrors, GetBlueprintVersionResponses, GetExecutionRecordData, GetExecutionRecordErrors, GetExecutionRecordResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetLlmUpstreamData, GetLlmUpstreamErrors, GetLlmUpstreamResponses, GetLlmUpstreamSettingsData, GetLlmUpstreamSettingsErrors, GetLlmUpstreamSettingsResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListBlueprintsData, ListBlueprintsErrors, ListBlueprintsResponses, ListBlueprintVersionsData, ListBlueprintVersionsErrors, ListBlueprintVersionsResponses, ListExecutionRecordsData, ListExecutionRecordsErrors, ListExecutionRecordsResponses, ListGroupLlmUpstreamsData, ListGroupLlmUpstreamsErrors, ListGroupLlmUpstreamsResponses, ListLlmUpstreamsData, ListLlmUpstreamsErrors, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesData, ListLlmUpstreamTemplatesErrors, ListLlmUpstreamTemplatesResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SaveBlueprintVersionData, SaveBlueprintVersionErrors, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationErrors, SetLlmUpstreamDelegationResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsErrors, SetLlmUpstreamSettingsResponses, TestGroupLlmUpstreamData, TestGroupLlmUpstreamErrors, TestGroupLlmUpstreamResponses, TestLlmUpstreamData, TestLlmUpstreamErrors, TestLlmUpstreamResponses, TestLlmUpstreamTemplateData, TestLlmUpstreamTemplateErrors, TestLlmUpstreamTemplateResponses, UpdateBlueprintData, UpdateBlueprintErrors, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamErrors, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamErrors, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetErrors, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateErrors, UpdateLlmUpstreamTemplateResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, ClearProfileCacheData, ClearProfileCacheErrors, ClearProfileCacheResponses, CreateBlueprintData, CreateBlueprintErrors, CreateBlueprintFolderData, CreateBlueprintFolderErrors, CreateBlueprintFolderResponses, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamErrors, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamErrors, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetErrors, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateErrors, CreateLlmUpstreamTemplateResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteBlueprintData, DeleteBlueprintErrors, DeleteBlueprintFolderData, DeleteBlueprintFolderErrors, DeleteBlueprintFolderResponses, DeleteBlueprintResponses, DeleteGroupLlmUpstreamData, DeleteGroupLlmUpstreamErrors, DeleteGroupLlmUpstreamResponses, DeleteLlmUpstreamData, DeleteLlmUpstreamErrors, DeleteLlmUpstreamKeyData, DeleteLlmUpstreamKeyErrors, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetData, DeleteLlmUpstreamPresetErrors, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateData, DeleteLlmUpstreamTemplateErrors, DeleteLlmUpstreamTemplateResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetBlueprintData, GetBlueprintErrors, GetBlueprintOptionsData, GetBlueprintOptionsErrors, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsData, GetBlueprintSettingsErrors, GetBlueprintSettingsResponses, GetBlueprintTraceData, GetBlueprintTraceErrors, GetBlueprintTraceResponses, GetBlueprintVersionData, GetBlueprintVersionErrors, GetBlueprintVersionResponses, GetBotStatusData, GetBotStatusErrors, GetBotStatusResponses, GetExecutionRecordData, GetExecutionRecordErrors, GetExecutionRecordResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetLlmUpstreamData, GetLlmUpstreamErrors, GetLlmUpstreamResponses, GetLlmUpstreamSettingsData, GetLlmUpstreamSettingsErrors, GetLlmUpstreamSettingsResponses, GetMeData, GetMeErrors, GetMeResponses, GetProfileCacheData, GetProfileCacheErrors, GetProfileCacheResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListBlueprintsData, ListBlueprintsErrors, ListBlueprintsResponses, ListBlueprintTracesData, ListBlueprintTracesErrors, ListBlueprintTracesResponses, ListBlueprintVersionsData, ListBlueprintVersionsErrors, ListBlueprintVersionsResponses, ListExecutionRecordsData, ListExecutionRecordsErrors, ListExecutionRecordsResponses, ListGroupLlmUpstreamsData, ListGroupLlmUpstreamsErrors, ListGroupLlmUpstreamsResponses, ListLlmUpstreamsData, ListLlmUpstreamsErrors, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesData, ListLlmUpstreamTemplatesErrors, ListLlmUpstreamTemplatesResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, PreviewAllBlueprintGcData, PreviewAllBlueprintGcErrors, PreviewAllBlueprintGcResponses, PreviewBlueprintGcData, PreviewBlueprintGcErrors, PreviewBlueprintGcResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, RunAllBlueprintGcData, RunAllBlueprintGcErrors, RunAllBlueprintGcResponses, RunBlueprintGcData, RunBlueprintGcErrors, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionErrors, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutErrors, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsErrors, SetBlueprintSettingsResponses, SetGroupLimitsData, SetGroupLimitsErrors, SetGroupLimitsResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationErrors, SetLlmUpstreamDelegationResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsErrors, SetLlmUpstreamSettingsResponses, SetProfileCacheData, SetProfileCacheErrors, SetProfileCacheResponses, TestGroupLlmUpstreamData, TestGroupLlmUpstreamErrors, TestGroupLlmUpstreamResponses, TestLlmUpstreamData, TestLlmUpstreamErrors, TestLlmUpstreamResponses, TestLlmUpstreamTemplateData, TestLlmUpstreamTemplateErrors, TestLlmUpstreamTemplateResponses, UpdateBlueprintData, UpdateBlueprintErrors, UpdateBlueprintFolderData, UpdateBlueprintFolderErrors, UpdateBlueprintFolderResponses, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamErrors, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamErrors, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetErrors, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateErrors, UpdateLlmUpstreamTemplateResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -65,6 +65,96 @@ export const getGroup = <ThrowOnError extends boolean = false>(options: Options<
         }],
     url: '/api/groups/{group_id}',
     ...options
+});
+
+/**
+ * Create a blueprint folder
+ */
+export const createBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<CreateBlueprintFolderData, ThrowOnError>): RequestResult<CreateBlueprintFolderResponses, CreateBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).post<CreateBlueprintFolderResponses, CreateBlueprintFolderErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprint-folders',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Delete an empty blueprint folder
+ */
+export const deleteBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<DeleteBlueprintFolderData, ThrowOnError>): RequestResult<DeleteBlueprintFolderResponses, DeleteBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBlueprintFolderResponses, DeleteBlueprintFolderErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprint-folders/{folder_id}',
+    ...options
+});
+
+/**
+ * Rename, enable or disable a blueprint folder
+ */
+export const updateBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<UpdateBlueprintFolderData, ThrowOnError>): RequestResult<UpdateBlueprintFolderResponses, UpdateBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).patch<UpdateBlueprintFolderResponses, UpdateBlueprintFolderErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprint-folders/{folder_id}',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Count the group's old blueprint versions that can be deleted
+ */
+export const previewBlueprintGc = <ThrowOnError extends boolean = false>(options: Options<PreviewBlueprintGcData, ThrowOnError>): RequestResult<PreviewBlueprintGcResponses, PreviewBlueprintGcErrors, ThrowOnError> => (options.client ?? client).get<PreviewBlueprintGcResponses, PreviewBlueprintGcErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprint-gc',
+    ...options
+});
+
+/**
+ * Delete the group's old blueprint versions
+ */
+export const runBlueprintGc = <ThrowOnError extends boolean = false>(options: Options<RunBlueprintGcData, ThrowOnError>): RequestResult<RunBlueprintGcResponses, RunBlueprintGcErrors, ThrowOnError> => (options.client ?? client).post<RunBlueprintGcResponses, RunBlueprintGcErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprint-gc',
+    ...options
+});
+
+/**
+ * Set the order of all folders and blueprints at once
+ */
+export const setBlueprintLayout = <ThrowOnError extends boolean = false>(options: Options<SetBlueprintLayoutData, ThrowOnError>): RequestResult<SetBlueprintLayoutResponses, SetBlueprintLayoutErrors, ThrowOnError> => (options.client ?? client).put<SetBlueprintLayoutResponses, SetBlueprintLayoutErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprint-layout',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -151,6 +241,32 @@ export const updateBlueprint = <ThrowOnError extends boolean = false>(options: O
         'Content-Type': 'application/json',
         ...options.headers
     }
+});
+
+/**
+ * List a blueprint's recent temporary execution logs, newest first
+ */
+export const listBlueprintTraces = <ThrowOnError extends boolean = false>(options: Options<ListBlueprintTracesData, ThrowOnError>): RequestResult<ListBlueprintTracesResponses, ListBlueprintTracesErrors, ThrowOnError> => (options.client ?? client).get<ListBlueprintTracesResponses, ListBlueprintTracesErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces',
+    ...options
+});
+
+/**
+ * Get a temporary execution log with the graph it ran
+ */
+export const getBlueprintTrace = <ThrowOnError extends boolean = false>(options: Options<GetBlueprintTraceData, ThrowOnError>): RequestResult<GetBlueprintTraceResponses, GetBlueprintTraceErrors, ThrowOnError> => (options.client ?? client).get<GetBlueprintTraceResponses, GetBlueprintTraceErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces/{trace_id}',
+    ...options
 });
 
 /**
@@ -464,6 +580,75 @@ export const removeAllowlistEntry = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
+ * Count old blueprint versions that can be deleted in every group
+ */
+export const previewAllBlueprintGc = <ThrowOnError extends boolean = false>(options?: Options<PreviewAllBlueprintGcData, ThrowOnError>): RequestResult<PreviewAllBlueprintGcResponses, PreviewAllBlueprintGcErrors, ThrowOnError> => (options?.client ?? client).get<PreviewAllBlueprintGcResponses, PreviewAllBlueprintGcErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/blueprint-gc',
+    ...options
+});
+
+/**
+ * Delete old blueprint versions in every group
+ */
+export const runAllBlueprintGc = <ThrowOnError extends boolean = false>(options?: Options<RunAllBlueprintGcData, ThrowOnError>): RequestResult<RunAllBlueprintGcResponses, RunAllBlueprintGcErrors, ThrowOnError> => (options?.client ?? client).post<RunAllBlueprintGcResponses, RunAllBlueprintGcErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/blueprint-gc',
+    ...options
+});
+
+/**
+ * Get the default per-group blueprint limit
+ */
+export const getBlueprintSettings = <ThrowOnError extends boolean = false>(options?: Options<GetBlueprintSettingsData, ThrowOnError>): RequestResult<GetBlueprintSettingsResponses, GetBlueprintSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetBlueprintSettingsResponses, GetBlueprintSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/blueprint-settings',
+    ...options
+});
+
+/**
+ * Set the default per-group blueprint limit
+ */
+export const setBlueprintSettings = <ThrowOnError extends boolean = false>(options: Options<SetBlueprintSettingsData, ThrowOnError>): RequestResult<SetBlueprintSettingsResponses, SetBlueprintSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetBlueprintSettingsResponses, SetBlueprintSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/blueprint-settings',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * The bot's getMe result at process start
+ */
+export const getBotStatus = <ThrowOnError extends boolean = false>(options?: Options<GetBotStatusData, ThrowOnError>): RequestResult<GetBotStatusResponses, GetBotStatusErrors, ThrowOnError> => (options?.client ?? client).get<GetBotStatusResponses, GetBotStatusErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/bot-status',
+    ...options
+});
+
+/**
  * List every registered group
  */
 export const listAllGroups = <ThrowOnError extends boolean = false>(options?: Options<ListAllGroupsData, ThrowOnError>): RequestResult<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError>({
@@ -474,6 +659,23 @@ export const listAllGroups = <ThrowOnError extends boolean = false>(options?: Op
         }],
     url: '/api/root/groups',
     ...options
+});
+
+/**
+ * Set or clear a group's own blueprint and group LLM upstream limits
+ */
+export const setGroupLimits = <ThrowOnError extends boolean = false>(options: Options<SetGroupLimitsData, ThrowOnError>): RequestResult<SetGroupLimitsResponses, SetGroupLimitsErrors, ThrowOnError> => (options.client ?? client).put<SetGroupLimitsResponses, SetGroupLimitsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/groups/{group_id}/limits',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**
@@ -723,6 +925,53 @@ export const testLlmUpstream = <ThrowOnError extends boolean = false>(options: O
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/test',
     ...options
+});
+
+/**
+ * Get the profile cache time of each kind
+ */
+export const getProfileCache = <ThrowOnError extends boolean = false>(options?: Options<GetProfileCacheData, ThrowOnError>): RequestResult<GetProfileCacheResponses, GetProfileCacheErrors, ThrowOnError> => (options?.client ?? client).get<GetProfileCacheResponses, GetProfileCacheErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/profile-cache',
+    ...options
+});
+
+/**
+ * Set the profile cache time of the listed kinds
+ */
+export const setProfileCache = <ThrowOnError extends boolean = false>(options: Options<SetProfileCacheData, ThrowOnError>): RequestResult<SetProfileCacheResponses, SetProfileCacheErrors, ThrowOnError> => (options.client ?? client).put<SetProfileCacheResponses, SetProfileCacheErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/profile-cache',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Clear cached profiles of one kind, or of every kind
+ */
+export const clearProfileCache = <ThrowOnError extends boolean = false>(options: Options<ClearProfileCacheData, ThrowOnError>): RequestResult<ClearProfileCacheResponses, ClearProfileCacheErrors, ThrowOnError> => (options.client ?? client).post<ClearProfileCacheResponses, ClearProfileCacheErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/profile-cache/clear',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
 });
 
 /**

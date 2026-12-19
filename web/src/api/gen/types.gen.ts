@@ -38,6 +38,15 @@ export type AdmissionRequestItem = {
     title: string;
 };
 
+export type AllBlueprintGcPreview = {
+    groups: number;
+    versions: number;
+};
+
+export type AllBlueprintGcRun = {
+    results: Array<GroupGcResult> | null;
+};
+
 export type AllowlistGroupRef = {
     bot_status: 'present' | 'left';
     id: number;
@@ -105,6 +114,14 @@ export type BlueprintFolder = {
     id: number;
     is_default: boolean;
     name: string;
+};
+
+export type BlueprintGcPreview = {
+    versions: number;
+};
+
+export type BlueprintGcRun = {
+    deleted: number;
 };
 
 export type BlueprintGroupLlmUpstream = {
@@ -179,6 +196,38 @@ export type BlueprintPresetOption = {
     id: number;
 };
 
+export type BlueprintSettings = {
+    /**
+     * 1 to 1000
+     */
+    group_limit: number;
+};
+
+export type BlueprintTrace = {
+    /**
+     * null when the version has been deleted
+     */
+    graph?: Graph;
+    trace: Trace;
+};
+
+export type BlueprintTraceList = {
+    items: Array<BlueprintTraceSummary> | null;
+};
+
+export type BlueprintTraceSummary = {
+    edited: boolean;
+    /**
+     * null unless a node failed
+     */
+    error?: StepError;
+    failed_node: string | null;
+    id: string;
+    kept_for: 'failed' | 'debug';
+    outcome: 'recorded' | 'ended' | 'failed';
+    started_at: string;
+};
+
 export type BlueprintVersion = {
     graph: Graph;
     saved_at: string;
@@ -197,6 +246,11 @@ export type BlueprintWarning = {
     location: string;
 };
 
+export type BotStatus = {
+    can_read_all_group_messages: boolean;
+    username: string;
+};
+
 export type Button = {
     text: string;
     url: string | null;
@@ -207,6 +261,17 @@ export type Chat = {
     title?: string;
     type: string;
     username?: string;
+};
+
+export type ClearProfileCacheInputBody = {
+    /**
+     * null clears every kind
+     */
+    kind: string | null;
+};
+
+export type CreateBlueprintFolderInputBody = {
+    name: string;
 };
 
 export type CreateBlueprintInputBody = {
@@ -434,6 +499,13 @@ export type GroupBody = {
     type: 'group' | 'supergroup';
 };
 
+export type GroupGcResult = {
+    deleted: number;
+    error: 'internal';
+    group_id: number;
+    title: string;
+};
+
 export type GroupLlmUpstream = {
     created_at: string;
     created_by: RootRef;
@@ -458,6 +530,17 @@ export type GroupLlmUpstreamsBody = {
     group_llm_upstreams: Array<GroupLlmUpstream> | null;
     platform_llm_upstreams: Array<GroupPlatformLlmUpstream> | null;
     templates: Array<GroupTemplate> | null;
+};
+
+export type GroupLimit = {
+    count: number;
+    custom: boolean;
+    limit: number;
+};
+
+export type GroupLimitsBody = {
+    blueprints: GroupLimit;
+    group_llm_upstreams: GroupLimit;
 };
 
 export type GroupPlatformLlmUpstream = {
@@ -553,6 +636,11 @@ export type LlmUpstreamTestResult = {
     retry_after_seconds: number;
     timed_out: boolean;
     upstream_status: number | null;
+};
+
+export type LayoutFolderInput = {
+    blueprint_ids: Array<number> | null;
+    id: number;
 };
 
 export type ListLlmUpstreamsOutputBody = {
@@ -704,6 +792,22 @@ export type PortRef = {
     port: string;
 };
 
+export type ProfileCache = {
+    kinds: Array<ProfileCacheKind> | null;
+};
+
+export type ProfileCacheKind = {
+    default_seconds: number;
+    kind: 'sender';
+    max_seconds: number;
+    ttl_seconds: number;
+};
+
+export type ProfileCacheTtl = {
+    kind: string;
+    ttl_seconds: number;
+};
+
 export type ProfileUse = {
     fetched_at: string;
     kind: string;
@@ -741,8 +845,10 @@ export type RootGroupItem = {
      * null when unknown
      */
     added_by?: AddedBy;
+    blueprints: GroupLimit;
     bot_status: 'present' | 'left';
     chat_id: number;
+    group_llm_upstreams: GroupLimit;
     id: number;
     joined_at: string;
     left_at: string | null;
@@ -788,8 +894,27 @@ export type SetAccessModeOutputBody = {
     mode: 'open' | 'allowlist';
 };
 
+export type SetBlueprintLayoutInputBody = {
+    folders: Array<LayoutFolderInput> | null;
+};
+
+export type SetGroupLimitsInputBody = {
+    /**
+     * null falls back to the default
+     */
+    blueprint_limit: number | null;
+    /**
+     * null falls back to the default
+     */
+    llm_upstream_limit: number | null;
+};
+
 export type SetLlmUpstreamSettingsInputBody = {
     group_llm_upstream_limit: number;
+};
+
+export type SetProfileCacheInputBody = {
+    kinds: Array<ProfileCacheTtl> | null;
 };
 
 export type Snapshot = {
@@ -865,6 +990,11 @@ export type Trace = {
     v: number;
     version: number;
     version_id: number;
+};
+
+export type UpdateBlueprintFolderInputBody = {
+    enabled?: boolean;
+    name?: string;
 };
 
 export type UpdateBlueprintInputBody = {
@@ -1089,6 +1219,344 @@ export type GetGroupResponses = {
 };
 
 export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
+
+export type CreateBlueprintFolderData = {
+    body: CreateBlueprintFolderInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-folders';
+};
+
+export type CreateBlueprintFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateBlueprintFolderError = CreateBlueprintFolderErrors[keyof CreateBlueprintFolderErrors];
+
+export type CreateBlueprintFolderResponses = {
+    /**
+     * Created
+     */
+    201: BlueprintFolder;
+};
+
+export type CreateBlueprintFolderResponse = CreateBlueprintFolderResponses[keyof CreateBlueprintFolderResponses];
+
+export type DeleteBlueprintFolderData = {
+    body?: never;
+    path: {
+        group_id: number;
+        folder_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-folders/{folder_id}';
+};
+
+export type DeleteBlueprintFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteBlueprintFolderError = DeleteBlueprintFolderErrors[keyof DeleteBlueprintFolderErrors];
+
+export type DeleteBlueprintFolderResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteBlueprintFolderResponse = DeleteBlueprintFolderResponses[keyof DeleteBlueprintFolderResponses];
+
+export type UpdateBlueprintFolderData = {
+    body: UpdateBlueprintFolderInputBody;
+    path: {
+        group_id: number;
+        folder_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-folders/{folder_id}';
+};
+
+export type UpdateBlueprintFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateBlueprintFolderError = UpdateBlueprintFolderErrors[keyof UpdateBlueprintFolderErrors];
+
+export type UpdateBlueprintFolderResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintFolder;
+};
+
+export type UpdateBlueprintFolderResponse = UpdateBlueprintFolderResponses[keyof UpdateBlueprintFolderResponses];
+
+export type PreviewBlueprintGcData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-gc';
+};
+
+export type PreviewBlueprintGcErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type PreviewBlueprintGcError = PreviewBlueprintGcErrors[keyof PreviewBlueprintGcErrors];
+
+export type PreviewBlueprintGcResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintGcPreview;
+};
+
+export type PreviewBlueprintGcResponse = PreviewBlueprintGcResponses[keyof PreviewBlueprintGcResponses];
+
+export type RunBlueprintGcData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-gc';
+};
+
+export type RunBlueprintGcErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RunBlueprintGcError = RunBlueprintGcErrors[keyof RunBlueprintGcErrors];
+
+export type RunBlueprintGcResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintGcRun;
+};
+
+export type RunBlueprintGcResponse = RunBlueprintGcResponses[keyof RunBlueprintGcResponses];
+
+export type SetBlueprintLayoutData = {
+    body: SetBlueprintLayoutInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-layout';
+};
+
+export type SetBlueprintLayoutErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetBlueprintLayoutError = SetBlueprintLayoutErrors[keyof SetBlueprintLayoutErrors];
+
+export type SetBlueprintLayoutResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintLayout;
+};
+
+export type SetBlueprintLayoutResponse = SetBlueprintLayoutResponses[keyof SetBlueprintLayoutResponses];
 
 export type GetBlueprintOptionsData = {
     body?: never;
@@ -1428,6 +1896,119 @@ export type UpdateBlueprintResponses = {
 };
 
 export type UpdateBlueprintResponse = UpdateBlueprintResponses[keyof UpdateBlueprintResponses];
+
+export type ListBlueprintTracesData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces';
+};
+
+export type ListBlueprintTracesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListBlueprintTracesError = ListBlueprintTracesErrors[keyof ListBlueprintTracesErrors];
+
+export type ListBlueprintTracesResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintTraceList;
+};
+
+export type ListBlueprintTracesResponse = ListBlueprintTracesResponses[keyof ListBlueprintTracesResponses];
+
+export type GetBlueprintTraceData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+        trace_id: string;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces/{trace_id}';
+};
+
+export type GetBlueprintTraceErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBlueprintTraceError = GetBlueprintTraceErrors[keyof GetBlueprintTraceErrors];
+
+export type GetBlueprintTraceResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintTrace;
+};
+
+export type GetBlueprintTraceResponse = GetBlueprintTraceResponses[keyof GetBlueprintTraceResponses];
 
 export type ListBlueprintVersionsData = {
     body?: never;
@@ -2618,6 +3199,231 @@ export type RemoveAllowlistEntryResponses = {
 
 export type RemoveAllowlistEntryResponse = RemoveAllowlistEntryResponses[keyof RemoveAllowlistEntryResponses];
 
+export type PreviewAllBlueprintGcData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/blueprint-gc';
+};
+
+export type PreviewAllBlueprintGcErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type PreviewAllBlueprintGcError = PreviewAllBlueprintGcErrors[keyof PreviewAllBlueprintGcErrors];
+
+export type PreviewAllBlueprintGcResponses = {
+    /**
+     * OK
+     */
+    200: AllBlueprintGcPreview;
+};
+
+export type PreviewAllBlueprintGcResponse = PreviewAllBlueprintGcResponses[keyof PreviewAllBlueprintGcResponses];
+
+export type RunAllBlueprintGcData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/blueprint-gc';
+};
+
+export type RunAllBlueprintGcErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RunAllBlueprintGcError = RunAllBlueprintGcErrors[keyof RunAllBlueprintGcErrors];
+
+export type RunAllBlueprintGcResponses = {
+    /**
+     * OK
+     */
+    200: AllBlueprintGcRun;
+};
+
+export type RunAllBlueprintGcResponse = RunAllBlueprintGcResponses[keyof RunAllBlueprintGcResponses];
+
+export type GetBlueprintSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/blueprint-settings';
+};
+
+export type GetBlueprintSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBlueprintSettingsError = GetBlueprintSettingsErrors[keyof GetBlueprintSettingsErrors];
+
+export type GetBlueprintSettingsResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintSettings;
+};
+
+export type GetBlueprintSettingsResponse = GetBlueprintSettingsResponses[keyof GetBlueprintSettingsResponses];
+
+export type SetBlueprintSettingsData = {
+    body: BlueprintSettings;
+    path?: never;
+    query?: never;
+    url: '/api/root/blueprint-settings';
+};
+
+export type SetBlueprintSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetBlueprintSettingsError = SetBlueprintSettingsErrors[keyof SetBlueprintSettingsErrors];
+
+export type SetBlueprintSettingsResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintSettings;
+};
+
+export type SetBlueprintSettingsResponse = SetBlueprintSettingsResponses[keyof SetBlueprintSettingsResponses];
+
+export type GetBotStatusData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/bot-status';
+};
+
+export type GetBotStatusErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBotStatusError = GetBotStatusErrors[keyof GetBotStatusErrors];
+
+export type GetBotStatusResponses = {
+    /**
+     * OK
+     */
+    200: BotStatus;
+};
+
+export type GetBotStatusResponse = GetBotStatusResponses[keyof GetBotStatusResponses];
+
 export type ListAllGroupsData = {
     body?: never;
     path?: never;
@@ -2674,6 +3480,53 @@ export type ListAllGroupsResponses = {
 };
 
 export type ListAllGroupsResponse = ListAllGroupsResponses[keyof ListAllGroupsResponses];
+
+export type SetGroupLimitsData = {
+    body: SetGroupLimitsInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/limits';
+};
+
+export type SetGroupLimitsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupLimitsError = SetGroupLimitsErrors[keyof SetGroupLimitsErrors];
+
+export type SetGroupLimitsResponses = {
+    /**
+     * OK
+     */
+    200: GroupLimitsBody;
+};
+
+export type SetGroupLimitsResponse = SetGroupLimitsResponses[keyof SetGroupLimitsResponses];
 
 export type GetLlmUpstreamSettingsData = {
     body?: never;
@@ -3531,6 +4384,141 @@ export type TestLlmUpstreamResponses = {
 };
 
 export type TestLlmUpstreamResponse = TestLlmUpstreamResponses[keyof TestLlmUpstreamResponses];
+
+export type GetProfileCacheData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/profile-cache';
+};
+
+export type GetProfileCacheErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetProfileCacheError = GetProfileCacheErrors[keyof GetProfileCacheErrors];
+
+export type GetProfileCacheResponses = {
+    /**
+     * OK
+     */
+    200: ProfileCache;
+};
+
+export type GetProfileCacheResponse = GetProfileCacheResponses[keyof GetProfileCacheResponses];
+
+export type SetProfileCacheData = {
+    body: SetProfileCacheInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/profile-cache';
+};
+
+export type SetProfileCacheErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetProfileCacheError = SetProfileCacheErrors[keyof SetProfileCacheErrors];
+
+export type SetProfileCacheResponses = {
+    /**
+     * OK
+     */
+    200: ProfileCache;
+};
+
+export type SetProfileCacheResponse = SetProfileCacheResponses[keyof SetProfileCacheResponses];
+
+export type ClearProfileCacheData = {
+    body: ClearProfileCacheInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/profile-cache/clear';
+};
+
+export type ClearProfileCacheErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ClearProfileCacheError = ClearProfileCacheErrors[keyof ClearProfileCacheErrors];
+
+export type ClearProfileCacheResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ClearProfileCacheResponse = ClearProfileCacheResponses[keyof ClearProfileCacheResponses];
 
 export type DeleteAllSessionsData = {
     body?: never;

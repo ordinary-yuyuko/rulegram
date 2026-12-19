@@ -49,3 +49,18 @@ func UpsertUserByTelegramID(ctx context.Context, db *gorm.DB, p Profile) (User, 
 	}
 	return u, nil
 }
+
+func GetUserDisplayNames(ctx context.Context, db *gorm.DB, ids []int64) (map[int64]string, error) {
+	out := make(map[int64]string, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var users []User
+	if err := db.WithContext(ctx).Select("telegram_id", "display_name").Where("telegram_id IN ?", ids).Find(&users).Error; err != nil {
+		return nil, translate(err)
+	}
+	for _, u := range users {
+		out[u.TelegramID] = u.DisplayName
+	}
+	return out, nil
+}

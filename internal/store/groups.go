@@ -104,3 +104,15 @@ func GetGroupAdmin(ctx context.Context, db *gorm.DB, groupID, telegramID int64) 
 	}
 	return &a, nil
 }
+
+func LockGroupByID(ctx context.Context, tx *gorm.DB, id int64) (*Group, error) {
+	var g Group
+	err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Take(&g, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &g, nil
+}

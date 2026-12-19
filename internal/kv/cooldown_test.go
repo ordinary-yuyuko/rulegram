@@ -1,0 +1,56 @@
+package kv_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+)
+
+func TestTakeCooldown(t *testing.T) {
+	ctx := context.Background()
+	s, mr := newStore(t)
+	key := kv.GroupProbeKey(-100)
+	if key != "rg:grp:probe:-100" {
+		t.Fatalf("key = %q", key)
+	}
+	ok, _, err := s.TakeCooldown(ctx, key, time.Minute)
+	if err != nil || !ok {
+		t.Fatalf("first take: ok=%v err=%v", ok, err)
+	}
+	mr.FastForward(20 * time.Second)
+	ok, wait, err := s.TakeCooldown(ctx, key, time.Minute)
+	if err != nil || ok || wait != 40*time.Second {
+		t.Fatalf("second take: ok=%v wait=%v err=%v", ok, wait, err)
+	}
+	mr.FastForward(41 * time.Second)
+	if ok, _, err := s.TakeCooldown(ctx, key, time.Minute); err != nil || !ok {
+		t.Fatalf("after expiry: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestBackoff(t *testing.T) {
+	ctx := context.Background()
+	s, mr := newStore(t)
+	key := kv.GroupBackoffKey(-200)
+	if d, err := s.Remaining(ctx, key); err != nil || d != 0 {
+		t.Fatalf("missing key: d=%v err=%v", d, err)
+	}
+	if err := s.SetBackoff(ctx, key, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetBackoff(ctx, key, 30*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := s.Remaining(ctx, key); d != 30*time.Second {
+		t.Fatalf("backoff not overwritten: %v", d)
+	}
+	mr.FastForward(31 * time.Second)
+	if d, _ := s.Remaining(ctx, key); d != 0 {
+		t.Fatalf("after expiry: %v", d)
+	}
+	if kv.GroupManualKey(7) != "rg:grp:manual:7" || kv.GroupBackoffKey(-1) != "rg:grp:backoff:-1" {
+		t.Fatal("key names")
+	}
+}

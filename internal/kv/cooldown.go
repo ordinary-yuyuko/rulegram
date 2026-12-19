@@ -1,0 +1,42 @@
+package kv
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+func GroupBackoffKey(chatID int64) string { return "rg:grp:backoff:" + strconv.FormatInt(chatID, 10) }
+func GroupProbeKey(chatID int64) string   { return "rg:grp:probe:" + strconv.FormatInt(chatID, 10) }
+func GroupManualKey(groupID int64) string { return "rg:grp:manual:" + strconv.FormatInt(groupID, 10) }
+
+// TakeCooldown claims key for d. When it is already held, wait is the time left on it.
+func (s *Store) TakeCooldown(ctx context.Context, key string, d time.Duration) (ok bool, wait time.Duration, err error) {
+	err = s.c.SetArgs(ctx, key, "1", redis.SetArgs{Mode: "NX", TTL: d}).Err()
+	if err == nil {
+		return true, 0, nil
+	}
+	if !errors.Is(err, redis.Nil) {
+		return false, 0, err
+	}
+	wait, err = s.Remaining(ctx, key)
+	return false, wait, err
+}
+
+func (s *Store) SetBackoff(ctx context.Context, key string, d time.Duration) error {
+	return s.c.Set(ctx, key, "1", d).Err()
+}
+
+func (s *Store) Remaining(ctx context.Context, key string) (time.Duration, error) {
+	d, err := s.c.PTTL(ctx, key).Result()
+	if err != nil {
+		return 0, err
+	}
+	if d < 0 {
+		return 0, nil
+	}
+	return d, nil
+}

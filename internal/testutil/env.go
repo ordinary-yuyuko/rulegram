@@ -20,23 +20,28 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
 )
 
 type AppOptions struct {
 	UseMiniredis bool
-	Configure func(*config.Config)
+	Configure    func(*config.Config)
+	// TuneGroups sets groups.Options fields such as Clock or shorter cooldowns.
+	TuneGroups func(*groups.Options)
 }
 
 type AppEnv struct {
-	BaseURL   string
-	TG        *faketg.Server
-	Client    *http.Client
-	Miniredis *miniredis.Miniredis
-	DB     *gorm.DB
-	Valkey *redis.Client
+	BaseURL    string
+	TG         *faketg.Server
+	Client     *http.Client
+	Miniredis  *miniredis.Miniredis
+	DB         *gorm.DB
+	Valkey     *redis.Client
 	NewBrowser func() *http.Client
+	// Groups is the running app's groups service, for calling SweepOnce directly.
+	Groups *groups.Service
 }
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
@@ -92,6 +97,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	started := make(chan *groups.Service, 1)
 	go func() {
 		done <- app.Run(ctx, cfg, nil, app.Options{
 			TelegramHTTPClient: tgClient,
@@ -99,6 +105,8 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			Stderr:             io.Discard,
 			DB:                 db,
 			Listener:           ln,
+			TuneGroups:         opts.TuneGroups,
+			Started:            func(g *groups.Service) { started <- g },
 		})
 	}()
 	t.Cleanup(func() {
@@ -119,6 +127,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	if err := waitHealthy(env.BaseURL, done); err != nil {
 		t.Fatal(err)
 	}
+	env.Groups = <-started
 
 	env.NewBrowser = func() *http.Client {
 		jar, _ := cookiejar.New(nil)

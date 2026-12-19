@@ -19,6 +19,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
@@ -49,6 +50,10 @@ type Options struct {
 	DB *gorm.DB
 	// Listener, when set, replaces listening on app.listen; tests use it to bind a random port.
 	Listener net.Listener
+	// TuneGroups lets tests inject a clock and shorten cooldowns; Valkey's clock cannot be moved.
+	TuneGroups func(*groups.Options)
+	// Started receives the groups service so tests can run one sweep directly.
+	Started func(*groups.Service)
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -116,7 +121,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	grp := groups.New(groups.Options{
+	acc := access.New(access.Options{DB: db})
+	gopts := groups.Options{
 		DB:            db,
 		KV:            kv.NewStore(rdb),
 		TG:            tg,
@@ -126,12 +132,26 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		AdminRefresh:  cfg.Groups.AdminRefresh,
 		DefaultLocale: cfg.Groups.DefaultLocale,
 		Lifetime:      ctx,
+	}
+	if o.TuneGroups != nil {
+		o.TuneGroups(&gopts)
+	}
+	grp := groups.New(gopts)
+	if o.Started != nil {
+		o.Started(grp)
+	}
+	acc.SetEnforcer(grp)
+	az := authz.New(authz.Options{
+		DB:               db,
+		Groups:           grp,
+		RootIDs:          cfg.Auth.RootIDs,
+		LoginConcurrency: cfg.Groups.AdminSweepConcurrency,
 	})
-	az := authz.RootOnly{}
 	svc := auth.NewService(auth.Options{
 		DB:          db,
 		Redis:       rdb,
 		Notifier:    tg,
+		Eligibility: loginEligibility{az},
 		RootIDs:     cfg.Auth.RootIDs,
 		PublicURL:   cfg.App.PublicURL,
 		BotUsername: me.Username,
@@ -143,16 +163,18 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		srv = &http.Server{
 			Addr: cfg.App.Listen,
 			Handler: httpapi.NewRouter(httpapi.Deps{
-				Version:   o.Version,
-				Log:       log,
-				DB:        db,
-				Redis:     rdb,
-				Auth:      svc,
-				Resolver:  clientinfo.NewResolver(trusted),
-				PublicURL: cfg.App.PublicURL,
-				Secure:    isHTTPS(cfg.App.PublicURL),
-				Authz:     az,
-				Groups:    grp,
+				Version:     o.Version,
+				Log:         log,
+				DB:          db,
+				Redis:       rdb,
+				Auth:        svc,
+				Resolver:    clientinfo.NewResolver(trusted),
+				PublicURL:   cfg.App.PublicURL,
+				Secure:      isHTTPS(cfg.App.PublicURL),
+				Authz:       az,
+				Eligibility: az,
+				Groups:      grp,
+				Access:      acc,
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -196,7 +218,11 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		workerDone = make(chan struct{})
 		go func() {
 			defer close(workerDone)
-			worker.Run(ctx, log)
+			worker.Run(ctx, log, jobs.Job{
+				Name:  "group-sync-sweep",
+				Every: cfg.Groups.AdminSweepInterval,
+				Run:   func(ctx context.Context) error { return grp.SweepOnce(ctx, cfg.Groups.AdminSweepConcurrency) },
+			})
 		}()
 	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username)
@@ -245,4 +271,18 @@ func sessionCleanup(log *slog.Logger, db *gorm.DB) jobs.Job {
 		}
 		return nil
 	}}
+}
+
+type loginEligibility struct{ az *authz.Service }
+
+func (l loginEligibility) Eligible(ctx context.Context, telegramID int64, atLogin bool) (auth.EligibilityResult, error) {
+	el, err := l.az.Eligible(ctx, telegramID, atLogin)
+	switch el {
+	case authz.Yes:
+		return auth.EligibleYes, err
+	case authz.No:
+		return auth.EligibleNo, err
+	default:
+		return auth.EligibleUnknown, err
+	}
 }

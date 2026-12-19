@@ -1,0 +1,114 @@
+package telegram
+
+import (
+	"context"
+	"strings"
+
+	"github.com/go-telegram/bot"
+	"github.com/go-telegram/bot/models"
+)
+
+type ChatMember struct {
+	UserID    int64
+	IsBot     bool
+	Status    string
+	FirstName string
+	LastName  string
+}
+
+type ChatInfo struct {
+	ID    int64
+	Type  string
+	Title string
+}
+
+func (c *Client) GetChatAdministrators(ctx context.Context, chatID int64) ([]ChatMember, error) {
+	ms, err := c.Bot.GetChatAdministrators(ctx, &bot.GetChatAdministratorsParams{ChatID: chatID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChatMember, 0, len(ms))
+	for _, m := range ms {
+		u := MemberUser(m)
+		if u == nil {
+			continue
+		}
+		out = append(out, ChatMember{UserID: u.ID, IsBot: u.IsBot, Status: string(m.Type), FirstName: u.FirstName, LastName: u.LastName})
+	}
+	return out, nil
+}
+
+// GetMyMembership asks for the bot's own membership. A private supergroup answers 403 when the
+// bot is not a member, which the caller classifies as gone.
+func (c *Client) GetMyMembership(ctx context.Context, chatID, botID int64) (bool, error) {
+	m, err := c.Bot.GetChatMember(ctx, &bot.GetChatMemberParams{ChatID: chatID, UserID: botID})
+	if err != nil {
+		return false, err
+	}
+	return MemberPresent(*m), nil
+}
+
+func (c *Client) GetChat(ctx context.Context, chatID int64) (ChatInfo, error) {
+	ch, err := c.Bot.GetChat(ctx, &bot.GetChatParams{ChatID: chatID})
+	if err != nil {
+		return ChatInfo{}, err
+	}
+	return ChatInfo{ID: ch.ID, Type: string(ch.Type), Title: ch.Title}, nil
+}
+
+func (c *Client) LeaveChat(ctx context.Context, chatID int64) error {
+	_, err := c.Bot.LeaveChat(ctx, &bot.LeaveChatParams{ChatID: chatID})
+	return err
+}
+
+func (c *Client) SendGroupMessage(ctx context.Context, chatID int64, text string) error {
+	_, err := c.Bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: chatID, Text: text})
+	return err
+}
+
+// MemberPresent: a restricted member is still in the chat unless is_member is false, so restricted
+// must not be read as having left.
+func MemberPresent(m models.ChatMember) bool {
+	switch m.Type {
+	case models.ChatMemberTypeOwner, models.ChatMemberTypeAdministrator, models.ChatMemberTypeMember:
+		return true
+	case models.ChatMemberTypeRestricted:
+		return m.Restricted != nil && m.Restricted.IsMember
+	default:
+		return false
+	}
+}
+
+func MemberUser(m models.ChatMember) *models.User {
+	switch m.Type {
+	case models.ChatMemberTypeOwner:
+		if m.Owner != nil {
+			return m.Owner.User
+		}
+	case models.ChatMemberTypeAdministrator:
+		if m.Administrator != nil {
+			return &m.Administrator.User
+		}
+	case models.ChatMemberTypeMember:
+		if m.Member != nil {
+			return m.Member.User
+		}
+	case models.ChatMemberTypeRestricted:
+		if m.Restricted != nil {
+			return m.Restricted.User
+		}
+	case models.ChatMemberTypeLeft:
+		if m.Left != nil {
+			return m.Left.User
+		}
+	case models.ChatMemberTypeBanned:
+		if m.Banned != nil {
+			return m.Banned.User
+		}
+	}
+	return nil
+}
+
+func DisplayName(first, last string) string {
+	return strings.TrimSpace(first + " " + last)
+}

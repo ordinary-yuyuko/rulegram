@@ -99,7 +99,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if err != nil {
 		return startupErr(o.Stderr, "%v", err)
 	}
-	botUsername, err := tg.GetMeWithRetry(ctx)
+	me, err := tg.GetMeWithRetry(ctx)
 	if err != nil {
 		return startupErr(o.Stderr, "%v", err)
 	}
@@ -115,7 +115,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		Notifier:    tg,
 		RootIDs:     cfg.Auth.RootIDs,
 		PublicURL:   cfg.App.PublicURL,
-		BotUsername: botUsername,
+		BotUsername: me.Username,
 	})
 
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
@@ -180,7 +180,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			worker.Run(ctx, log)
 		}()
 	}
-	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", botUsername)
+	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username)
 
 	var runErr error
 	select {

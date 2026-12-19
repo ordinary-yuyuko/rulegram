@@ -24,12 +24,12 @@ func TestGetMeWithRetry(t *testing.T) {
 	fake := faketg.New(t)
 	fake.FailGetMe(2)
 	c := newTestClient(t, fake)
-	name, err := c.GetMeWithRetry(context.Background())
+	me, err := c.GetMeWithRetry(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if name != faketg.BotUsername {
-		t.Errorf("username = %q", name)
+	if me.Username != faketg.BotUsername || me.ID != faketg.BotID {
+		t.Errorf("me = %+v", me)
 	}
 	if n := len(fake.Calls("getMe")); n != 3 {
 		t.Errorf("getMe calls = %d", n)

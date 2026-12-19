@@ -33,15 +33,20 @@ func New(token, endpoint string, httpClient *http.Client) (*Client, error) {
 	return &Client{Bot: b, endpoint: endpoint, retry: []time.Duration{time.Second, 2 * time.Second}}, nil
 }
 
-func (c *Client) GetMeWithRetry(ctx context.Context) (string, error) {
+type Me struct {
+	ID       int64
+	Username string
+}
+
+func (c *Client) GetMeWithRetry(ctx context.Context) (Me, error) {
 	var lastErr error
 	for attempt := 0; ; attempt++ {
 		me, err := c.Bot.GetMe(ctx)
 		if err == nil {
-			return me.Username, nil
+			return Me{ID: me.ID, Username: me.Username}, nil
 		}
 		if errors.Is(err, bot.ErrorUnauthorized) {
-			return "", fmt.Errorf("telegram getMe at %s: token rejected: %w", c.endpoint, err)
+			return Me{}, fmt.Errorf("telegram getMe at %s: token rejected: %w", c.endpoint, err)
 		}
 		lastErr = err
 		if attempt >= len(c.retry) {
@@ -50,10 +55,10 @@ func (c *Client) GetMeWithRetry(ctx context.Context) (string, error) {
 		select {
 		case <-time.After(c.retry[attempt]):
 		case <-ctx.Done():
-			return "", fmt.Errorf("telegram getMe at %s: %w", c.endpoint, ctx.Err())
+			return Me{}, fmt.Errorf("telegram getMe at %s: %w", c.endpoint, ctx.Err())
 		}
 	}
-	return "", fmt.Errorf("telegram getMe at %s failed after %d attempts: %w", c.endpoint, len(c.retry)+1, lastErr)
+	return Me{}, fmt.Errorf("telegram getMe at %s failed after %d attempts: %w", c.endpoint, len(c.retry)+1, lastErr)
 }
 
 func (c *Client) EditLoginMessage(ctx context.Context, chatID, messageID int64, lang string, kind botmsg.MessageKind) error {

@@ -354,6 +354,17 @@ function maskText(last4: string | null) {
             <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('llmUpstreams.unsaved') }}</span>
             <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('llmUpstreams.discard') }}</NButton>
             <NButton
+              v-if="detail"
+              :disabled="dirty || testing"
+              :loading="testing"
+              :title="dirty ? t('llmUpstreams.testDirty') : undefined"
+              data-testid="test"
+              @click="runTest"
+            >
+              <template #icon><AppIcon name="refresh" :size="14" /></template>
+              {{ t('llmUpstreams.test') }}
+            </NButton>
+            <NButton
               attr-type="submit"
               type="primary"
               :loading="saving"
@@ -365,18 +376,7 @@ function maskText(last4: string | null) {
           </div>
         </form>
 
-        <div v-if="detail" class="test-block" data-testid="test-block">
-          <NButton
-            class="test-button"
-            :disabled="dirty || testing"
-            :loading="testing"
-            :title="dirty ? t('llmUpstreams.testDirty') : undefined"
-            data-testid="test"
-            @click="runTest"
-          >
-            <template #icon><AppIcon name="refresh" :size="14" /></template>
-            {{ t('llmUpstreams.test') }}
-          </NButton>
+        <div v-if="detail && (dirty || testError || testResult || pickNotice)" class="test-block" data-testid="test-block">
           <p v-if="dirty" class="dirty-hint" data-testid="test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
           <div v-if="testError" class="rg-notice tone-red flush" role="alert" data-testid="test-error">
             <AppIcon name="warn" :size="16" /><span>{{ testError }}</span>
@@ -483,9 +483,6 @@ function maskText(last4: string | null) {
 }
 .key-mask .muted {
   font-size: 11px;
-}
-.test-button {
-  justify-self: start;
 }
 .test-block {
   display: grid;

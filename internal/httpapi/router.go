@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -20,6 +21,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
@@ -46,6 +48,7 @@ type Deps struct {
 	Eligibility Eligibility
 	Groups      *groups.Service
 	Access      *access.Service
+	Channels    *channels.Service
 }
 
 type Authorizer interface {
@@ -56,7 +59,30 @@ type Eligibility interface {
 	Eligible(ctx context.Context, telegramID int64, atLogin bool) (authz.Eligibility, error)
 }
 
+var wrapNewErrorOnce sync.Once
+
+// huma echoes request values (whole request bodies, raw bytes of broken JSON, the field itself)
+// into errors[].value of validation and parse errors, which would leak secrets such as channel
+// keys; huma has no switch for this and every error goes through huma.NewError (research R14).
+func wrapNewError() {
+	wrapNewErrorOnce.Do(func() {
+		orig := huma.NewError
+		huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
+			se := orig(status, msg, errs...)
+			if m, ok := se.(*huma.ErrorModel); ok {
+				for _, d := range m.Errors {
+					if d != nil {
+						d.Value = nil
+					}
+				}
+			}
+			return se
+		}
+	})
+}
+
 func NewAPIConfig(version string) huma.Config {
+	wrapNewError()
 	cfg := huma.DefaultConfig("Rulegram API", version)
 	cfg.OpenAPIPath = ""
 	cfg.DocsPath = ""

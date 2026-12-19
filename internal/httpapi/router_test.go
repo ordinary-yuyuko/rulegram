@@ -230,3 +230,27 @@ func TestCookieConstructors(t *testing.T) {
 		}
 	}
 }
+
+func TestNewErrorDropsValues(t *testing.T) {
+	httpapi.NewAPIConfig("test")
+	err := huma.NewError(http.StatusUnprocessableEntity, "validation failed",
+		&huma.ErrorDetail{Location: "body.key", Message: "too long", Value: "sk-NEVER-ECHO"},
+		&huma.ErrorDetail{Location: "body", Message: "unexpected property", Value: map[string]any{"key": "sk-NEVER-ECHO"}},
+	)
+	m, ok := err.(*huma.ErrorModel)
+	if !ok {
+		t.Fatalf("NewError returned %T", err)
+	}
+	if len(m.Errors) != 2 {
+		t.Fatalf("errors = %+v", m.Errors)
+	}
+	for _, d := range m.Errors {
+		if d.Value != nil {
+			t.Fatalf("value kept: %+v", d)
+		}
+	}
+	b, _ := json.Marshal(m)
+	if strings.Contains(string(b), "sk-NEVER-ECHO") || strings.Contains(string(b), `"value"`) {
+		t.Fatalf("body = %s", b)
+	}
+}

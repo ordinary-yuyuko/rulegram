@@ -90,6 +90,10 @@ const shownNodes = computed(() => viewing.value?.nodes ?? nodes.value)
 const ports = computed(() => portLookup(shownNodes.value, table.value))
 const source = computed(() => nodes.value.find((n) => n.type === 'event_source'))
 const event = computed<EventKind>(() => ((source.value?.data.config as SourceConfig | undefined)?.event ?? detail.value?.event ?? 'message'))
+const shownEvent = computed<EventKind>(() => {
+  const src = viewing.value?.nodes.find((n) => n.type === 'event_source')
+  return src ? ((src.data.config as SourceConfig).event ?? event.value) : event.value
+})
 const warningMap = computed(() => locateWarnings(viewing.value ? [] : warnings.value))
 const activeIssues = computed(() => (viewing.value ? NO_ISSUES : issues.value))
 const edgeErrors = computed(() => new Set(activeIssues.value.edges.keys()))
@@ -463,7 +467,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           </p>
           <h1 data-testid="editor-title">{{ detail.name }}</h1>
           <p class="bp-meta">
-            <span class="badge">{{ t(`blueprintTerms.event.${detail.event}`) }}</span>
+            <span class="badge" data-testid="editor-event">{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
             <span class="muted">{{ t('blueprintEditor.savedBy', { name: rootName(detail.version.saved_by), time: dateTime(detail.version.saved_at) }) }}</span>
           </p>
         </div>
@@ -545,6 +549,9 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
         <NButton v-else-if="notice.action === 'openVersion'" size="small" data-testid="open-failed-version" @click="onNoticeAction">
           {{ t('blueprintEditor.openInEditor') }}
         </NButton>
+      </div>
+      <div v-if="shownEvent === 'member_join'" class="rg-notice tone-warning" role="status" data-testid="member-join-hint">
+        <AppIcon name="warn" :size="16" /><span>{{ t('blueprintEditor.memberJoinHint') }}</span>
       </div>
       <div v-if="viewing" class="rg-notice tone-accent" role="status" data-testid="viewing-banner">
         <AppIcon name="eye" :size="16" />

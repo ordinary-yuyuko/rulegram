@@ -17,7 +17,7 @@ const props = defineProps<{
   readonly?: boolean
 }>()
 const emit = defineEmits<{ update: [config: DecisionConfig] }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const text = useIssueText()
 
 const platform = computed(() => props.options.llm_upstreams.platform ?? [])
@@ -35,6 +35,7 @@ const selectedUpstream = computed(() =>
 )
 const available = computed(() => props.options.events?.find((e) => e.event === props.event)?.blocks ?? [])
 const blocks = computed(() => props.config.blocks ?? [])
+const stray = computed(() => blocks.value.filter((b) => !available.value.includes(b)))
 const questions = computed(() => props.config.questions ?? [])
 const blockIssues = computed(() => issuesUnder(props.issues, 'config/blocks').map((i) => i.code))
 
@@ -208,6 +209,18 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
         />
         <span>{{ t(`blueprintTerms.block.${b}`) }}</span>
         <code class="bp-code">{{ b }}</code>
+      </label>
+      <label v-for="b in stray" :key="b" class="bp-check stray" :data-testid="`decision-stray-${b}`">
+        <input
+          type="checkbox"
+          checked
+          :disabled="readonly"
+          :data-testid="`decision-block-${b}`"
+          @change="toggleBlock(b, ($event.target as HTMLInputElement).checked)"
+        />
+        <span>{{ te(`blueprintTerms.block.${b}`) ? t(`blueprintTerms.block.${b}`) : b }}</span>
+        <code class="bp-code">{{ b }}</code>
+        <span class="hint tone-warning">{{ t('blueprintEditor.decision.strayBlock', { event: t(`blueprintTerms.event.${event}`) }) }}</span>
       </label>
       <FieldIssues :codes="blockIssues" />
     </fieldset>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { SourceConfig } from '../config'
+import { defaultSourceConfig, EVENTS, type EventKind, type SourceConfig } from '../config'
 import { fieldIssues, type Issue } from '../issues'
 import FieldIssues from './FieldIssues.vue'
 
@@ -43,6 +43,11 @@ const switches = computed(() => {
       ]
 })
 
+function switchEvent(e: EventKind) {
+  if (props.readonly || e === event.value) return
+  emit('update', defaultSourceConfig(e))
+}
+
 function edit(fn: (c: SourceConfig) => void) {
   const c = JSON.parse(JSON.stringify(props.config)) as SourceConfig
   fn(c)
@@ -52,12 +57,26 @@ function edit(fn: (c: SourceConfig) => void) {
 
 <template>
   <div class="bp-fields">
-    <div class="rg-field">
-      <span class="label">{{ t('blueprintEditor.source.event') }}</span>
-      <span class="rg-readonly" data-testid="source-event">{{ t(`blueprintTerms.event.${event}`) }}</span>
-      <span class="hint">{{ t('blueprintEditor.source.eventFixed') }}</span>
+    <fieldset class="rg-field bp-event">
+      <legend class="label">{{ t('blueprintEditor.source.event') }}</legend>
+      <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.source.event')">
+        <button
+          v-for="e in EVENTS"
+          :key="e"
+          type="button"
+          role="radio"
+          :aria-checked="event === e"
+          :aria-pressed="event === e"
+          :disabled="readonly"
+          :data-testid="`source-event-${e}`"
+          @click="switchEvent(e)"
+        >
+          {{ t(`blueprintTerms.event.${e}`) }}
+        </button>
+      </div>
+      <span class="hint">{{ t('blueprintEditor.source.eventHint') }}</span>
       <FieldIssues :codes="fieldIssues(issues, 'config/event')" />
-    </div>
+    </fieldset>
     <div v-for="s in switches" :key="s.key" class="bp-switch-row">
       <label class="bp-switch">
         <input
@@ -75,3 +94,20 @@ function edit(fn: (c: SourceConfig) => void) {
     </div>
   </div>
 </template>
+
+<style scoped>
+.bp-event {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bp-event .rg-seg {
+  justify-self: start;
+}
+.bp-event .rg-seg button:disabled {
+  cursor: default;
+}
+.bp-event .rg-seg button:disabled:not([aria-pressed='true']) {
+  opacity: 0.55;
+}
+</style>

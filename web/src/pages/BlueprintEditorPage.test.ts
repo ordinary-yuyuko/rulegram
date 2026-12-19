@@ -352,6 +352,61 @@ describe('BlueprintEditorPage', () => {
     expect(api.updateBlueprint).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { on_failure: 'stop' } })
   })
 
+  it('tells the user the bot must be an admin to receive member joins', async () => {
+    let wrapper = await mountPage(['group.blueprints.manage'])
+    expect(wrapper.find('[data-testid="member-join-hint"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    const join = { ...GRAPH, nodes: [{ ...GRAPH.nodes![0], config: { event: 'member_join', exclude: { bots: true, added_by_admins: true }, sender_profile: true } }] } as Graph
+    api.getBlueprint.mockResolvedValue(res(detail({ event: 'member_join', graph: join })))
+    wrapper = await mountPage([])
+    expect(wrapper.get('[data-testid="member-join-hint"]').text()).toContain('The bot must be a group admin to receive member join events')
+    expect(wrapper.get('[data-testid="editor-event"]').text()).toBe('Member join')
+  })
+
+  it('switches the event source to member join with its default settings and fields', async () => {
+    api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="pick-src"]').trigger('click')
+    expect(wrapper.find('[data-testid="source-edits"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="source-event-message"]').attributes('aria-checked')).toBe('true')
+
+    await wrapper.get('[data-testid="source-exclude-bots"]').setValue(false)
+    await wrapper.get('[data-testid="source-event-member_join"]').trigger('click')
+    expect(wrapper.get('[data-testid="source-event-member_join"]').attributes('aria-checked')).toBe('true')
+    const fields = wrapper.findAll('[data-testid^="source-"]').map((f) => f.attributes('data-testid')).filter((id) => !id!.startsWith('source-event'))
+    expect(fields).toEqual(['source-exclude-bots', 'source-exclude-added_by_admins', 'source-sender_profile'])
+    expect((wrapper.get('[data-testid="source-exclude-bots"]').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[data-testid="member-join-hint"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="editor-event"]').text()).toBe('Member join')
+
+    await wrapper.get('[data-testid="palette-decision"]').trigger('click')
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+    expect(graph.nodes!.find((n) => n.id === 'src')!.config).toEqual({ event: 'member_join', exclude: { bots: true, added_by_admins: true }, sender_profile: true })
+    const added = graph.nodes!.find((n) => n.kind === 'decision' && n.id !== 'k1')!
+    expect((added.config as { blocks: string[] }).blocks).toEqual(['member', 'join'])
+  })
+
+  it('keeps material the new event kind does not have visible so it can be unticked', async () => {
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="pick-src"]').trigger('click')
+    await wrapper.get('[data-testid="source-event-member_join"]').trigger('click')
+    await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+    expect(wrapper.find('[data-testid="decision-block-member"]').exists()).toBe(true)
+    const stray = wrapper.get('[data-testid="decision-stray-message"]')
+    expect(stray.text()).toContain('Member join has no such material')
+    await wrapper.get('[data-testid="decision-block-message"]').setValue(false)
+    expect(wrapper.find('[data-testid="decision-stray-message"]').exists()).toBe(false)
+  })
+
+  it('does not let a read-only user switch the event kind', async () => {
+    const wrapper = await mountPage([])
+    await wrapper.get('[data-testid="pick-src"]').trigger('click')
+    expect(wrapper.get('[data-testid="source-event-member_join"]').attributes('disabled')).toBeDefined()
+  })
+
   it('shows not found for a blueprint of another group', async () => {
     api.getBlueprint.mockResolvedValue(failed(404, ''))
     const wrapper = await mountPage([])

@@ -14,6 +14,14 @@ export function newQuestion(taken: string[]): Question {
   return { name: `q${i}`, type: 'yes_no', instructions: '', options: [] }
 }
 
+export const EVENTS: EventKind[] = ['message', 'member_join']
+
+export function defaultSourceConfig(event: EventKind): SourceConfig {
+  return event === 'member_join'
+    ? { event, exclude: { bots: true, added_by_admins: true }, sender_profile: true }
+    : { event, edits: false, exclude: { admins: true, bots: true, channel_forwards: true }, sender_profile: true }
+}
+
 export function defaultConfig(kind: NodeKind, event: EventKind, events: BlueprintEvent[] | null | undefined): Record<string, unknown> {
   switch (kind) {
     case 'decision': {

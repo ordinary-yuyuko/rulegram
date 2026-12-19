@@ -10,6 +10,7 @@
     "gen": "openapi-ts"
   },
   "dependencies": {
+    "@xyflow/vue": "2.1.0",
     "naive-ui": "2.45.3",
     "pinia": "4.1.0",
     "vue": "3.5.47",

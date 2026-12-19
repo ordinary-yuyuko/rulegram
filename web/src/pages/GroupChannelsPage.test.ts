@@ -1,0 +1,188 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { ref } from 'vue'
+import { i18n } from '../i18n'
+import { groupKey } from '../composables/useGroup'
+import type { GroupBody } from '../api/gen/types.gen'
+import GroupChannelsPage from './GroupChannelsPage.vue'
+
+const api = vi.hoisted(() => ({
+  listGroupChannels: vi.fn(),
+  createGroupChannel: vi.fn(),
+  updateGroupChannel: vi.fn(),
+  deleteGroupChannel: vi.fn(),
+  testGroupChannel: vi.fn(),
+  setChannelDelegation: vi.fn(),
+  getMe: vi.fn(),
+}))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+vi.mock('naive-ui', async (orig) => ({
+  ...(await orig<typeof import('naive-ui')>()),
+  useDialog: () => ({ warning: vi.fn(), error: vi.fn() }),
+  useMessage: () => ({ success: vi.fn() }),
+}))
+
+function group(actions: string[]): GroupBody {
+  return {
+    id: 12,
+    chat_id: -1001234567890,
+    title: 'Example group',
+    type: 'supergroup',
+    bot_status: 'present',
+    serving: true,
+    joined_at: '2026-12-18T10:00:00Z',
+    left_at: null,
+    admins_synced_at: '2026-12-18T10:00:00Z',
+    admins_stale: false,
+    admin_type: 'owner',
+    allowed_actions: ['group.view', 'group.channels.view', ...actions],
+    admins: [],
+  }
+}
+
+const OWN = {
+  id: 7,
+  name: 'Our DeepSeek',
+  template: { id: 2, name: 'DeepSeek BYOK' },
+  protocol: 'openai-compatible',
+  host: 'https://api.deepseek.com',
+  key_last4: 'a1b2',
+  usable: true,
+  unusable_reason: null,
+  created_by: { telegram_id: 111, display_name: 'Alice' },
+  created_at: '2026-12-19T11:00:00Z',
+  updated_at: '2026-12-19T11:00:00Z',
+}
+const SHORT = { ...OWN, id: 8, name: 'Short key', key_last4: null, usable: false, unusable_reason: 'template_disabled' }
+
+function body(over: Record<string, unknown> = {}) {
+  return {
+    platform_channels: [
+      { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', usable: true, unusable_reason: null, models: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
+      { id: 4, name: 'Jev', protocol: 'jev', usable: false, unusable_reason: 'no_key', models: [] },
+    ],
+    templates: [{ id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', host: 'https://api.deepseek.com' }],
+    group_channels: [OWN, SHORT],
+    group_channel_count: 2,
+    group_channel_limit: 10,
+    delegation: false,
+    ...over,
+  }
+}
+
+function res(data: unknown, status = 200) {
+  return { data, response: new Response(null, { status }) }
+}
+
+function failed(status: number, reason?: string) {
+  const headers = reason ? { 'X-Rulegram-Reason': reason } : undefined
+  return { data: undefined, error: { status }, response: new Response(null, { status, headers }) }
+}
+
+async function mountPage(actions: string[]) {
+  const reload = vi.fn().mockResolvedValue(undefined)
+  const wrapper = mount(GroupChannelsPage, {
+    global: {
+      plugins: [i18n],
+      provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload } },
+    },
+  })
+  await flushPromises()
+  return { wrapper, reload }
+}
+
+enableAutoUnmount(afterEach)
+
+describe('GroupChannelsPage', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'en'
+    for (const fn of Object.values(api)) fn.mockReset()
+    api.listGroupChannels.mockResolvedValue(res(body()))
+  })
+
+  it('lists platform channels without base URL or key, and group channels with BYOK and the quota', async () => {
+    const { wrapper } = await mountPage([])
+    expect(api.listGroupChannels).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const deepseek = wrapper.get('[data-testid="platform-3"]').text()
+    expect(deepseek).toContain('DeepSeek low')
+    expect(deepseek).toContain('Available')
+    expect(deepseek).not.toContain('https://')
+    expect(wrapper.get('[data-testid="platform-reason-4"]').text()).toContain('no platform key')
+
+    const own = wrapper.get('[data-testid="own-7"]').text()
+    expect(own).toContain('BYOK')
+    expect(own).toContain('DeepSeek BYOK')
+    expect(own).toContain('https://api.deepseek.com')
+    expect(wrapper.get('[data-testid="own-key-7"]').text()).toBe('••••a1b2')
+    expect(wrapper.get('[data-testid="quota"]').text()).toContain('2 of 10 created')
+  })
+
+  it('fully hides a key whose key_last4 is null', async () => {
+    const { wrapper } = await mountPage([])
+    expect(wrapper.get('[data-testid="own-key-8"]').text()).toBe('••••••••')
+    expect(wrapper.get('[data-testid="own-8"]').text()).toContain('the channel template is disabled')
+  })
+
+  it('renders no management buttons without group.channels.manage', async () => {
+    const { wrapper } = await mountPage([])
+    expect(wrapper.find('[data-testid="create"]').exists()).toBe(false)
+    for (const kind of ['test', 'rename', 'rekey', 'delete']) {
+      expect(wrapper.find(`[data-testid="own-${kind}-7"]`).exists()).toBe(false)
+    }
+    expect(wrapper.find('[data-testid="delegation-toggle"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="delegation-state"]').text()).toContain('Only the owner')
+  })
+
+  it('shows management buttons with group.channels.manage and disables testing on a disabled template', async () => {
+    const { wrapper } = await mountPage(['group.channels.manage'])
+    expect(wrapper.find('[data-testid="create"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="own-test-7"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.get('[data-testid="own-test-8"]').attributes('disabled')).toBeDefined()
+
+    api.testGroupChannel.mockResolvedValue(
+      res({ result: 'invalid_key', duration_ms: 90, upstream_status: 401, models: null, timed_out: false, retry_after_seconds: 0, detail: 'bad key' }),
+    )
+    await wrapper.get('[data-testid="own-test-7"]').trigger('click')
+    await flushPromises()
+    expect(api.testGroupChannel).toHaveBeenCalledWith({ path: { group_id: 12, group_channel_id: 7 } })
+    expect(wrapper.get('[data-testid="test-headline"]').text()).toBe('Invalid key')
+  })
+
+  it('shows the delegation switch with group.channels.delegate and calls reload after toggling', async () => {
+    api.setChannelDelegation.mockResolvedValue(res({ enabled: true }))
+    const { wrapper, reload } = await mountPage(['group.channels.manage', 'group.channels.delegate'])
+    const toggle = wrapper.get('[data-testid="delegation-toggle"]')
+    expect((toggle.element as HTMLInputElement).checked).toBe(false)
+    api.listGroupChannels.mockResolvedValue(res(body({ delegation: true })))
+    await toggle.setValue(true)
+    await flushPromises()
+    expect(api.setChannelDelegation).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { enabled: true } })
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect((wrapper.get('[data-testid="delegation-toggle"]').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('shows the limit text when creating hits limit_reached', async () => {
+    api.createGroupChannel.mockResolvedValue(failed(409, 'limit_reached'))
+    const { wrapper } = await mountPage(['group.channels.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    await wrapper.get('[data-testid="create-name"]').setValue('Another')
+    await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
+    await wrapper.get('[data-testid="create-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.createGroupChannel).toHaveBeenCalledWith({
+      path: { group_id: 12 },
+      body: { template_id: 2, name: 'Another', key: 'sk-secret-value' },
+    })
+    expect(wrapper.get('[data-testid="create-error"]').text()).toContain('reached the group channel limit (10)')
+  })
+
+  it('disables creating when the group is already at the limit', async () => {
+    api.listGroupChannels.mockResolvedValue(res(body({ group_channel_count: 10 })))
+    const { wrapper } = await mountPage(['group.channels.manage'])
+    expect(wrapper.get('[data-testid="create"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="limit-hint"]').text()).toContain('(10)')
+  })
+})

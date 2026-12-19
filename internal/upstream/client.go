@@ -1,0 +1,374 @@
+package upstream
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"time"
+)
+
+const (
+	ModeStructured = "structured"
+	ModeTool       = "tool"
+
+	OutcomeOK       = "ok"
+	OutcomeCanceled = "canceled"
+
+	AnthropicVersion = "2026-10-21"
+	DefaultTimeout   = 30 * time.Second
+	maxResponseBytes = 8 << 20
+)
+
+type Options struct {
+	Transport http.RoundTripper
+	Timeout   time.Duration
+	Version   string
+	Clock     func() time.Time
+}
+
+type Client struct {
+	hc      *http.Client
+	timeout time.Duration
+	version string
+	clock   func() time.Time
+}
+
+func New(o Options) *Client {
+	tr := o.Transport
+	if tr == nil {
+		tr = http.DefaultTransport.(*http.Transport).Clone()
+	}
+	if o.Timeout <= 0 {
+		o.Timeout = DefaultTimeout
+	}
+	if o.Clock == nil {
+		o.Clock = time.Now
+	}
+	return &Client{
+		hc: &http.Client{
+			Transport:     tr,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
+		timeout: o.Timeout,
+		version: o.Version,
+		clock:   o.Clock,
+	}
+}
+
+type Target struct {
+	Protocol string
+	BaseURL  string
+	Key      string
+}
+
+type RequestRecord struct {
+	Mode          string
+	At            time.Time
+	Duration      time.Duration
+	Status        int
+	ResponseModel string
+	InputTokens   *int64
+	OutputTokens  *int64
+	Outcome       string
+}
+
+type rawResponse struct {
+	Status int
+	Header http.Header
+	Body   []byte
+}
+
+type ModelList struct {
+	Models   []string
+	Status   int
+	Duration time.Duration
+}
+
+type DecisionRequest struct {
+	ModelID   string
+	Params    json.RawMessage
+	Content   string
+	Questions []Question
+	ToolMode  bool
+}
+
+type DecisionResult struct {
+	Answers        map[string]Answer
+	Model          string
+	InputTokens    *int64
+	OutputTokens   *int64
+	Records        []RequestRecord
+	SwitchedToTool bool
+	ToolAlsoFailed bool
+}
+
+type decoded struct {
+	answers map[string]Answer
+	model   string
+	in, out *int64
+}
+
+var ErrUnknownProtocol = errors.New("upstream: unknown protocol")
+
+func (c *Client) do(ctx context.Context, t Target, method, path string, body []byte) (*rawResponse, RequestRecord, error) {
+	rec := RequestRecord{At: c.clock()}
+	start := time.Now()
+	finish := func(outcome string) { rec.Outcome = outcome; rec.Duration = time.Since(start) }
+
+	// 每个请求用自己从 ctx 派生的期限而不是 http.Client.Timeout：这样才分得清期限是我们的（timeout_network、TimedOut）
+	// 还是调用者的（原样返回 ctx.Err()、记为 canceled），切换作答方式时第二个请求也有完整的一段期限。
+	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	defer cancel()
+
+	var rd io.Reader
+	if body != nil {
+		rd = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(reqCtx, method, t.BaseURL+path, rd)
+	if err != nil {
+		finish(KindTimeoutNetwork)
+		return nil, rec, &Error{Kind: KindTimeoutNetwork}
+	}
+	if t.Key != "" {
+		req.Header.Set("Authorization", "Bearer "+t.Key)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "rulegram/"+c.version)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if t.Protocol == ProtocolAnthropic {
+		req.Header.Set("anthropic-version", AnthropicVersion)
+	}
+
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			finish(OutcomeCanceled)
+			return nil, rec, ctx.Err()
+		}
+		finish(KindTimeoutNetwork)
+		return nil, rec, &Error{Kind: KindTimeoutNetwork, TimedOut: reqCtx.Err() != nil}
+	}
+	defer resp.Body.Close()
+	rec.Status = resp.StatusCode
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	if readErr != nil && ctx.Err() != nil {
+		finish(OutcomeCanceled)
+		return nil, rec, ctx.Err()
+	}
+	if kind, bad := classifyStatus(resp.StatusCode); bad {
+		e := &Error{Kind: kind, Status: resp.StatusCode, Snippet: snippet(data, t.Key)}
+		if kind == KindRateLimited {
+			e.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), c.clock())
+		}
+		finish(kind)
+		return nil, rec, e
+	}
+	if readErr != nil {
+		finish(KindTimeoutNetwork)
+		return nil, rec, &Error{Kind: KindTimeoutNetwork, Status: resp.StatusCode, TimedOut: reqCtx.Err() != nil}
+	}
+	if len(data) > maxResponseBytes {
+		finish(KindUnparseable)
+		return nil, rec, &Error{Kind: KindUnparseable, Status: resp.StatusCode, Reason: ReasonTooLarge}
+	}
+	finish(OutcomeOK)
+	return &rawResponse{Status: resp.StatusCode, Header: resp.Header, Body: data}, rec, nil
+}
+
+func modelsPath(protocol string) (string, bool) {
+	switch protocol {
+	case ProtocolJev:
+		return "/v1/models", true
+	case ProtocolOpenAI:
+		return "/models", true
+	case ProtocolAnthropic:
+		return "/v1/models?limit=1000", true
+	}
+	return "", false
+}
+
+func (c *Client) ListModels(ctx context.Context, t Target) (ModelList, error) {
+	path, ok := modelsPath(t.Protocol)
+	if !ok {
+		return ModelList{}, ErrUnknownProtocol
+	}
+	raw, rec, err := c.do(ctx, t, http.MethodGet, path, nil)
+	ml := ModelList{Status: rec.Status, Duration: rec.Duration}
+	if err != nil {
+		return ml, err
+	}
+	ids, reason := parseModelList(t.Protocol, raw.Body)
+	if reason != "" {
+		return ml, &Error{Kind: KindUnparseable, Status: raw.Status, Reason: reason}
+	}
+	seen := map[string]bool{}
+	ml.Models = []string{}
+	for _, id := range ids {
+		if ValidModelID(id) && !seen[id] {
+			seen[id] = true
+			ml.Models = append(ml.Models, id)
+		}
+	}
+	return ml, nil
+}
+
+func parseModelList(protocol string, body []byte) ([]string, string) {
+	if !json.Valid(body) {
+		return nil, ReasonNotJSON
+	}
+	var doc struct {
+		Models *[]struct {
+			Name json.RawMessage `json:"name"`
+		} `json:"models"`
+		Data *[]struct {
+			ID json.RawMessage `json:"id"`
+		} `json:"data"`
+	}
+	if json.Unmarshal(body, &doc) != nil {
+		return nil, ReasonWrongShape
+	}
+	var ids []string
+	add := func(raw json.RawMessage) {
+		var s string
+		if json.Unmarshal(raw, &s) == nil {
+			ids = append(ids, s)
+		}
+	}
+	if protocol == ProtocolJev {
+		if doc.Models == nil {
+			return nil, ReasonWrongShape
+		}
+		for _, m := range *doc.Models {
+			add(m.Name)
+		}
+		return ids, ""
+	}
+	if doc.Data == nil {
+		return nil, ReasonWrongShape
+	}
+	for _, m := range *doc.Data {
+		add(m.ID)
+	}
+	return ids, ""
+}
+
+func (c *Client) Decide(ctx context.Context, t Target, req DecisionRequest) (DecisionResult, error) {
+	var res DecisionResult
+	if err := ValidateQuestions(req.Questions); err != nil {
+		return res, err
+	}
+	switch t.Protocol {
+	case ProtocolJev:
+		return c.finishDecision(res, c.attempt(ctx, t, req, ""))
+	case ProtocolOpenAI, ProtocolAnthropic:
+	default:
+		return res, ErrUnknownProtocol
+	}
+	if req.ToolMode {
+		a := c.attempt(ctx, t, req, ModeTool)
+		if switchable(a.err) {
+			res.ToolAlsoFailed = true
+		}
+		return c.finishDecision(res, a)
+	}
+	first := c.attempt(ctx, t, req, ModeStructured)
+	if !switchable(first.err) {
+		return c.finishDecision(res, first)
+	}
+	if first.sent {
+		res.Records = append(res.Records, first.rec)
+	}
+	if ctx.Err() != nil {
+		return res, ctx.Err()
+	}
+	second := c.attempt(ctx, t, req, ModeTool)
+	if second.err == nil {
+		res.SwitchedToTool = true
+	}
+	return c.finishDecision(res, second)
+}
+
+type attemptResult struct {
+	dec  decoded
+	rec  RequestRecord
+	sent bool
+	err  error
+}
+
+func (c *Client) finishDecision(res DecisionResult, a attemptResult) (DecisionResult, error) {
+	if a.sent {
+		res.Records = append(res.Records, a.rec)
+	}
+	if a.err != nil {
+		return res, a.err
+	}
+	res.Answers = a.dec.answers
+	res.Model = a.dec.model
+	res.InputTokens = a.dec.in
+	res.OutputTokens = a.dec.out
+	return res, nil
+}
+
+func switchable(err error) bool {
+	var e *Error
+	if !errors.As(err, &e) {
+		return false
+	}
+	return e.Kind == KindUnparseable || (e.Kind == KindBadRequest && (e.Status == 400 || e.Status == 422))
+}
+
+func (c *Client) attempt(ctx context.Context, t Target, req DecisionRequest, mode string) attemptResult {
+	var (
+		path  string
+		body  []byte
+		err   error
+		parse func([]byte) (decoded, string)
+	)
+	structured := mode == ModeStructured
+	switch t.Protocol {
+	case ProtocolJev:
+		path = jevDecidePath
+		body, err = jevBody(req)
+		parse = func(b []byte) (decoded, string) { return jevParse(b, req.Questions) }
+	case ProtocolOpenAI:
+		path = openaiDecidePath
+		body, err = openaiBody(req, structured)
+		parse = func(b []byte) (decoded, string) { return openaiParse(b, req.Questions, structured) }
+	case ProtocolAnthropic:
+		path = anthropicDecidePath
+		body, err = anthropicBody(req, structured)
+		parse = func(b []byte) (decoded, string) { return anthropicParse(b, req.Questions, structured) }
+	}
+	if err != nil {
+		return attemptResult{err: err}
+	}
+	raw, rec, err := c.do(ctx, t, http.MethodPost, path, body)
+	rec.Mode = mode
+	if err != nil {
+		return attemptResult{rec: rec, sent: true, err: err}
+	}
+	dec, reason := parse(raw.Body)
+	rec.ResponseModel, rec.InputTokens, rec.OutputTokens = dec.model, dec.in, dec.out
+	if reason != "" {
+		rec.Outcome = KindUnparseable
+		return attemptResult{rec: rec, sent: true, err: &Error{Kind: KindUnparseable, Status: raw.Status, Reason: reason}}
+	}
+	return attemptResult{dec: dec, rec: rec, sent: true}
+}
+
+func decodeAnswerObject(raw []byte) (map[string]json.RawMessage, bool) {
+	return decodeObject(bytes.TrimSpace(raw))
+}
+
+func marshalNoHTML(v any) json.RawMessage {
+	b, err := encodeNoHTML(v)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}

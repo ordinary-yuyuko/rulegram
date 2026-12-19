@@ -1,0 +1,82 @@
+package upstream
+
+import (
+	"encoding/json"
+	"strings"
+)
+
+const anthropicDecidePath = "/v1/messages"
+
+func anthropicBody(req DecisionRequest, structured bool) ([]byte, error) {
+	schema := answerSchema(req.Questions)
+	gen := map[string]json.RawMessage{
+		"model":    marshalNoHTML(req.ModelID),
+		"system":   marshalNoHTML(systemPrompt(req.Questions, structured)),
+		"messages": marshalNoHTML([]map[string]string{{"role": "user", "content": req.Content}}),
+	}
+	if structured {
+		gen[outputConfigKey] = marshalNoHTML(map[string]any{
+			"format": map[string]any{"type": "json_schema", "schema": schema},
+		})
+	} else {
+		gen["tools"] = marshalNoHTML([]any{map[string]any{
+			"name": toolName, "description": toolDescription, "input_schema": schema,
+		}})
+		gen["tool_choice"] = json.RawMessage(`{"type":"auto"}`)
+	}
+	return buildBody(req.Params, ProtocolAnthropic, gen, structured)
+}
+
+func anthropicParse(body []byte, qs []Question, structured bool) (decoded, string) {
+	var d decoded
+	if !json.Valid(body) {
+		return d, ReasonNotJSON
+	}
+	var doc struct {
+		Model      string `json:"model"`
+		StopReason string `json:"stop_reason"`
+		Content    *[]struct {
+			Type  string          `json:"type"`
+			Text  string          `json:"text"`
+			Name  string          `json:"name"`
+			Input json.RawMessage `json:"input"`
+		} `json:"content"`
+		Usage struct {
+			In  *int64 `json:"input_tokens"`
+			Out *int64 `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	if json.Unmarshal(body, &doc) != nil {
+		return d, ReasonWrongShape
+	}
+	d.model, d.in, d.out = doc.Model, doc.Usage.In, doc.Usage.Out
+	if doc.Content == nil {
+		return d, ReasonWrongShape
+	}
+	reason := ""
+	if structured {
+		var b strings.Builder
+		for _, blk := range *doc.Content {
+			if blk.Type == "text" {
+				b.WriteString(blk.Text)
+			}
+		}
+		if strings.TrimSpace(b.String()) == "" {
+			reason = ReasonNoOutput
+		} else {
+			d.answers, reason = answersFrom([]byte(b.String()), qs)
+		}
+	} else {
+		reason = ReasonNoToolCall
+		for _, blk := range *doc.Content {
+			if blk.Type == "tool_use" && blk.Name == toolName {
+				d.answers, reason = answersFrom(blk.Input, qs)
+				break
+			}
+		}
+	}
+	if reason != "" && doc.StopReason == "max_tokens" {
+		reason = ReasonTruncated
+	}
+	return d, reason
+}

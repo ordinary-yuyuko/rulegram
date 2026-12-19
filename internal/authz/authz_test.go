@@ -90,6 +90,7 @@ type env struct {
 	tg     *fakeTG
 	groups *groups.Service
 	authz  *authz.Service
+	kv     *kv.Store
 }
 
 func newEnv(t *testing.T, tweak ...func(*authz.Options)) *env {
@@ -99,12 +100,13 @@ func newEnv(t *testing.T, tweak ...func(*authz.Options)) *env {
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
 	tg := &fakeTG{admins: map[int64][]telegram.ChatMember{}, errs: map[int64]error{}, calls: map[int64]int{}}
-	gs := groups.New(groups.Options{DB: db, KV: kv.NewStore(rc), TG: tg, Clock: func() time.Time { return tNow }, BotID: botID, AdminRefresh: refresh, DefaultLocale: "en"})
+	ks := kv.NewStore(rc)
+	gs := groups.New(groups.Options{DB: db, KV: ks, TG: tg, Clock: func() time.Time { return tNow }, BotID: botID, AdminRefresh: refresh, DefaultLocale: "en"})
 	o := authz.Options{DB: db, Groups: gs, RootIDs: []int64{rootID}, LoginConcurrency: 2}
 	for _, f := range tweak {
 		f(&o)
 	}
-	return &env{db: db, tg: tg, groups: gs, authz: authz.New(o)}
+	return &env{db: db, tg: tg, groups: gs, authz: authz.New(o), kv: ks}
 }
 
 // seed registers a group; syncedAgo < 0 means never synced.
@@ -267,5 +269,34 @@ func TestRootOnly(t *testing.T) {
 	}
 	if _, err := r.Authorize(context.Background(), authz.Caller{}, authz.ActionGroupView, "1"); !errors.Is(err, authz.ErrNotFound) {
 		t.Fatal(err)
+	}
+}
+
+func TestAuthorizeRefreshDuringCooldown(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	g := e.seed(t, -7, store.BotStatusPresent, 4*refresh, ownerOf(ownerA), adminOf(adminB))
+	e.tg.set(-7, errNetwork)
+	own := authz.Caller{TelegramID: ownerA}
+
+	if _, err := e.authz.Authorize(ctx, own, authz.ActionGroupInfoRefresh, idOf(g)); !errors.Is(err, authz.ErrUnknown) {
+		t.Fatalf("no cooldown, unusable list: %v", err)
+	}
+	if _, _, err := e.kv.TakeCooldown(ctx, kv.GroupManualKey(g.ID), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	n := e.tg.count(-7)
+	gr, err := e.authz.Authorize(ctx, own, authz.ActionGroupInfoRefresh, idOf(g))
+	if err != nil || gr.AdminType != store.AdminTypeOwner || !gr.Stale || e.tg.count(-7) != n {
+		t.Fatalf("cooldown: %+v %v, calls %d → %d", gr, err, n, e.tg.count(-7))
+	}
+	if _, err := e.authz.Authorize(ctx, authz.Caller{TelegramID: adminB}, authz.ActionGroupInfoRefresh, idOf(g)); !errors.Is(err, authz.ErrForbidden) {
+		t.Fatalf("群管理员 during cooldown: %v", err)
+	}
+	if _, err := e.authz.Authorize(ctx, authz.Caller{TelegramID: 77}, authz.ActionGroupInfoRefresh, idOf(g)); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatalf("outsider during cooldown: %v", err)
+	}
+	if _, err := e.authz.Authorize(ctx, own, authz.ActionGroupView, idOf(g)); !errors.Is(err, authz.ErrUnknown) {
+		t.Fatalf("group.view is not covered by the cooldown: %v", err)
 	}
 }

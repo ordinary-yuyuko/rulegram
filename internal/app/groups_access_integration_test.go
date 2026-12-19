@@ -267,6 +267,29 @@ func TestGroupAccess(t *testing.T) {
 		wantStatus(t, "refreshGroupInfo as 群管理员", code, body, http.StatusForbidden)
 	})
 
+	t.Run("刷新群信息冷却期内：名单超过 3 倍刷新间隔也不调 Telegram、不返回 503", func(t *testing.T) {
+		f := newAdminFixture(t, chat, models.ChatTypeSupergroup, true, nil)
+		code, r, body := refreshGroup(t, f.env.AppEnv, f.owner, f.id)
+		wantStatus(t, "refreshGroupInfo", code, body, http.StatusOK)
+		if r.Result != groups.RefreshDone {
+			t.Fatalf("first refresh = %+v", r)
+		}
+		f.env.Clock.Advance(3*adminRefresh + time.Minute)
+		admins, chats := f.adminCalls(), len(chatCalls(f.env.AppEnv, "getChat", chat))
+		code, r, body = refreshGroup(t, f.env.AppEnv, f.owner, f.id)
+		wantStatus(t, "refreshGroupInfo in cooldown", code, body, http.StatusOK)
+		if r.Result != groups.RefreshCooldown || r.RetryAfterSeconds < 1 || r.RetryAfterSeconds > 60 {
+			t.Fatalf("refresh in cooldown = %+v", r)
+		}
+		code, _, body = refreshGroup(t, f.env.AppEnv, f.admin, f.id)
+		wantStatus(t, "refreshGroupInfo as 群管理员 in cooldown", code, body, http.StatusForbidden)
+		code, _, body = refreshGroup(t, f.env.AppEnv, f.plain, f.id)
+		wantStatus(t, "refreshGroupInfo as outsider in cooldown", code, body, http.StatusNotFound)
+		if a, c := f.adminCalls(), len(chatCalls(f.env.AppEnv, "getChat", chat)); a != admins || c != chats {
+			t.Fatalf("Telegram called during cooldown: getChatAdministrators %d → %d, getChat %d → %d", admins, a, chats, c)
+		}
+	})
+
 	t.Run("改名通知丢失：群主刷新群信息后显示新名字", func(t *testing.T) {
 		f := newAdminFixture(t, chat, models.ChatTypeSupergroup, true, nil)
 		f.env.TG.RenameSilently(chat, "Renamed quietly")

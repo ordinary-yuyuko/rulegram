@@ -123,7 +123,7 @@ func (s *Service) Authorize(ctx context.Context, c Caller, action, groupIDParam 
 	if g.BotStatus != store.BotStatusPresent || len(allowed) == 0 {
 		return Grant{}, ErrNotFound
 	}
-	fr, err := s.o.Groups.EnsureFresh(ctx, g)
+	fr, err := s.freshness(ctx, action, g)
 	if err != nil {
 		if errors.Is(err, groups.ErrAdminsUnavailable) {
 			return Grant{}, ErrUnknown
@@ -145,6 +145,22 @@ func (s *Service) Authorize(ctx context.Context, c Caller, action, groupIDParam 
 		return Grant{}, ErrForbidden
 	}
 	return Grant{Group: g, AdminType: admin.AdminType, SyncedAt: g.AdminsSyncedAt, Stale: fr.Stale}, nil
+}
+
+// freshness decides 刷新群信息 on the current list while its cooldown runs: the refresh itself will
+// answer "cooldown" without Telegram, and refreshing the list here would call Telegram anyway or
+// turn a list older than three intervals into 503.
+func (s *Service) freshness(ctx context.Context, action string, g *store.Group) (groups.Freshness, error) {
+	if action == ActionGroupInfoRefresh {
+		wait, err := s.o.Groups.ManualCooldown(ctx, g)
+		if err != nil {
+			return groups.Freshness{}, err
+		}
+		if wait > 0 {
+			return groups.Freshness{Group: g, Stale: s.o.Groups.Stale(g)}, nil
+		}
+	}
+	return s.o.Groups.EnsureFresh(ctx, g)
 }
 
 // AllowedActions is the group-scoped actions a caller may perform, for the frontend's buttons.

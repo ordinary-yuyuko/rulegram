@@ -3,6 +3,7 @@ package profiles
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"time"
@@ -24,6 +25,31 @@ const (
 )
 
 var defaultTTL = map[Kind]time.Duration{KindSender: 300 * time.Second}
+
+var maxTTL = map[Kind]time.Duration{KindSender: 3600 * time.Second}
+
+var allKinds = []Kind{KindSender}
+
+const (
+	CodeOutOfRange  = "out_of_range"
+	CodeUnknownKind = "unknown_kind"
+)
+
+type InvalidInputError struct {
+	Kind Kind
+	Code string
+}
+
+func (e *InvalidInputError) Error() string {
+	return fmt.Sprintf("invalid_input: %s: %s", e.Kind, e.Code)
+}
+
+type KindInfo struct {
+	Kind    Kind
+	TTL     time.Duration
+	Default time.Duration
+	Max     time.Duration
+}
 
 type Fetcher interface {
 	Fetch(ctx context.Context, target string) (data json.RawMessage, status string)
@@ -150,4 +176,47 @@ func (s *Service) cacheKey(ctx context.Context, kind Kind, target string) (strin
 		}
 	}
 	return kv.ProfileKey(gen, string(kind), target), true
+}
+
+func (s *Service) Kinds(ctx context.Context) ([]KindInfo, error) {
+	out := make([]KindInfo, 0, len(allKinds))
+	for _, k := range allKinds {
+		ttl, err := s.TTL(ctx, k)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, KindInfo{Kind: k, TTL: ttl, Default: defaultTTL[k], Max: maxTTL[k]})
+	}
+	return out, nil
+}
+
+func (s *Service) SetTTL(ctx context.Context, kind Kind, ttl time.Duration, by int64) error {
+	max, ok := maxTTL[kind]
+	if !ok {
+		return &InvalidInputError{Kind: kind, Code: CodeUnknownKind}
+	}
+	if ttl < 0 || ttl > max || ttl%time.Second != 0 {
+		return &InvalidInputError{Kind: kind, Code: CodeOutOfRange}
+	}
+	v := strconv.FormatInt(int64(ttl/time.Second), 10)
+	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return store.PutSetting(ctx, tx, store.SettingProfileTTLPrefix+string(kind), v, by, s.o.Clock())
+	})
+}
+
+func (s *Service) Clear(ctx context.Context, kinds ...Kind) error {
+	if len(kinds) == 0 {
+		kinds = allKinds
+	}
+	for _, k := range kinds {
+		if _, ok := maxTTL[k]; !ok {
+			return &InvalidInputError{Kind: k, Code: CodeUnknownKind}
+		}
+	}
+	for _, k := range kinds {
+		if err := s.o.KV.Incr(ctx, kv.ProfileGenKey(string(k))); err != nil {
+			return err
+		}
+	}
+	return nil
 }

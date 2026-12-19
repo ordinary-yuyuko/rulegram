@@ -3,6 +3,7 @@ package profiles
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -130,5 +131,62 @@ func TestValkeyDownFetchesDirectly(t *testing.T) {
 	r := e.s.Get(ctx, KindSender, "42")
 	if r.Status != StatusOK || r.FromCache || e.f.calls != 1 {
 		t.Fatalf("= %+v calls=%d", r, e.f.calls)
+	}
+}
+
+func TestSetTTLRange(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for _, bad := range []time.Duration{-time.Second, 3601 * time.Second} {
+		var ie *InvalidInputError
+		if err := e.s.SetTTL(ctx, KindSender, bad, 1); !errors.As(err, &ie) || ie.Code != CodeOutOfRange {
+			t.Fatalf("SetTTL(%v) = %v", bad, err)
+		}
+	}
+	var ie *InvalidInputError
+	if err := e.s.SetTTL(ctx, "nope", time.Second, 1); !errors.As(err, &ie) || ie.Code != CodeUnknownKind {
+		t.Fatalf("unknown kind = %v", err)
+	}
+	for _, ok := range []time.Duration{0, 3600 * time.Second, 60 * time.Second} {
+		if err := e.s.SetTTL(ctx, KindSender, ok, 1); err != nil {
+			t.Fatalf("SetTTL(%v) = %v", ok, err)
+		}
+	}
+	ks, err := e.s.Kinds(ctx)
+	if err != nil || len(ks) != 1 || ks[0] != (KindInfo{Kind: KindSender, TTL: 60 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second}) {
+		t.Fatalf("Kinds = %+v %v", ks, err)
+	}
+}
+
+func TestKindsDefault(t *testing.T) {
+	e := newEnv(t)
+	ks, err := e.s.Kinds(context.Background())
+	if err != nil || len(ks) != 1 || ks[0].TTL != 300*time.Second {
+		t.Fatalf("Kinds = %+v %v", ks, err)
+	}
+}
+
+func TestClearForcesRefetch(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for _, kinds := range [][]Kind{{KindSender}, nil} {
+		e.s.Get(ctx, KindSender, "9")
+		before := e.f.calls
+		if r := e.s.Get(ctx, KindSender, "9"); !r.FromCache {
+			t.Fatal("expected cache hit")
+		}
+		if err := e.s.Clear(ctx, kinds...); err != nil {
+			t.Fatal(err)
+		}
+		if r := e.s.Get(ctx, KindSender, "9"); r.FromCache || e.f.calls != before+1 {
+			t.Fatalf("after clear %v: %+v calls=%d", kinds, r, e.f.calls)
+		}
+	}
+	if g, _ := e.mr.Get(kv.ProfileGenKey("sender")); g != "2" {
+		t.Fatalf("gen = %q", g)
+	}
+	var ie *InvalidInputError
+	if err := e.s.Clear(ctx, "nope"); !errors.As(err, &ie) {
+		t.Fatalf("unknown kind = %v", err)
 	}
 }

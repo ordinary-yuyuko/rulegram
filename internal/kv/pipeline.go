@@ -35,6 +35,10 @@ func (s *Store) SetNX(ctx context.Context, key string, ttl time.Duration) (bool,
 	return s.c.SetNX(ctx, key, "", ttl).Result()
 }
 
+func (s *Store) Incr(ctx context.Context, key string) error {
+	return s.c.Incr(ctx, key).Err()
+}
+
 func (s *Store) SetJSON(ctx context.Context, key string, v []byte, ttl time.Duration) error {
 	return s.c.Set(ctx, key, v, ttl).Err()
 }

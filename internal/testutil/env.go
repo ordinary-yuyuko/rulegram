@@ -21,10 +21,12 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
+	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
 )
 
 type AppOptions struct {
@@ -33,7 +35,9 @@ type AppOptions struct {
 	// TuneGroups sets groups.Options fields such as Clock or shorter cooldowns.
 	TuneGroups func(*groups.Options)
 	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
-	SecretsKey string
+	SecretsKey   string
+	Upstream     *fakeupstream.Server
+	TuneChannels func(*channels.Options)
 }
 
 type AppEnv struct {
@@ -45,7 +49,8 @@ type AppEnv struct {
 	Valkey     *redis.Client
 	NewBrowser func() *http.Client
 	// Groups is the running app's groups service, for calling SweepOnce directly.
-	Groups *groups.Service
+	Groups   *groups.Service
+	Channels *channels.Service
 }
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
@@ -103,9 +108,15 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	tgURL, _ := url.Parse(env.TG.URL())
 	tgClient := &http.Client{Transport: onlyHost{t: t, host: tgURL.Host, next: http.DefaultTransport}}
 
+	upHost := ""
+	if opts.Upstream != nil {
+		upHost = opts.Upstream.Host()
+	}
+	upTransport := onlyHost{t: t, host: upHost, next: http.DefaultTransport}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	started := make(chan *groups.Service, 1)
+	started := make(chan app.Started, 1)
 	go func() {
 		done <- app.Run(ctx, cfg, nil, app.Options{
 			TelegramHTTPClient: tgClient,
@@ -114,7 +125,9 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			DB:                 db,
 			Listener:           ln,
 			TuneGroups:         opts.TuneGroups,
-			Started:            func(g *groups.Service) { started <- g },
+			UpstreamTransport:  upTransport,
+			TuneChannels:       opts.TuneChannels,
+			Started:            func(s app.Started) { started <- s },
 		})
 	}()
 	t.Cleanup(func() {
@@ -135,7 +148,9 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	if err := waitHealthy(env.BaseURL, done); err != nil {
 		t.Fatal(err)
 	}
-	env.Groups = <-started
+	st := <-started
+	env.Groups = st.Groups
+	env.Channels = st.Channels
 
 	env.NewBrowser = func() *http.Client {
 		jar, _ := cookiejar.New(nil)

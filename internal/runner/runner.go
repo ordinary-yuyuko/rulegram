@@ -29,6 +29,7 @@ type Groups interface {
 
 type Records interface {
 	WriteRecord(ctx context.Context, t records.Trace) error
+	WriteTrace(ctx context.Context, t records.Trace, keptFor string) error
 }
 
 type Profiles interface {
@@ -133,6 +134,7 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 	if trigger == "" {
 		trigger = records.TriggerAuto
 	}
+	stopped := map[int64]bool{}
 	for _, c := range cands {
 		if ctx.Err() != nil {
 			break
@@ -144,20 +146,24 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 		if errors.Is(err, store.ErrNotFound) {
 			continue
 		}
-		if err == nil && !b.Enabled {
+		if err == nil && (!b.Enabled || stopped[b.FolderID]) {
 			continue
 		}
 		if b == nil {
 			b = &store.Blueprint{ID: c.BlueprintID, GroupID: g.ID}
 		}
 		tr := r.newTrace(taskID, trigger, g.ID, b, &st, edited)
+		debugOn := b.DebugUntil != nil && b.DebugUntil.After(r.o.Clock())
 		if err != nil {
 			log.Error("runner read blueprint failed", "blueprint_id", c.BlueprintID, "err", err)
 			r.failNoVersion(&tr)
 		} else {
 			r.execute(ctx, &tr, b, &st, c.SourceConfig, log)
 		}
-		r.finish(&tr, log)
+		r.finish(&tr, b, debugOn, log)
+		if err == nil && tr.StoppedFolder {
+			stopped[b.FolderID] = true
+		}
 	}
 }
 
@@ -237,7 +243,10 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 		next[e.From] = e.To.Node
 	}
 	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, outputs: map[string]nodes.StepOutput{}}
-	defer func() { tr.Profiles = append(tr.Profiles, ev.profiles...) }()
+	defer func() {
+		tr.Profiles = append(tr.Profiles, ev.profiles...)
+		tr.StoppedFolder = tr.StoppedFolder || ev.stopped
+	}()
 
 	for steps := 1; ; steps++ {
 		step := records.Step{NodeID: node.ID, Kind: node.Kind, Name: node.Name, StartedAt: r.now()}
@@ -315,7 +324,7 @@ func (r *Runner) run(ctx context.Context, ev *env, n *blueprint.GraphNode, src n
 	return port, out, cfg, err
 }
 
-func (r *Runner) finish(tr *records.Trace, log *slog.Logger) {
+func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, log *slog.Logger) {
 	tr.DurationMS = r.now().Sub(tr.StartedAt).Milliseconds()
 	if tr.Outcome == records.OutcomeRecorded && r.o.Records != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
@@ -327,6 +336,21 @@ func (r *Runner) finish(tr *records.Trace, log *slog.Logger) {
 			last := &tr.Steps[len(tr.Steps)-1]
 			last.Status, last.Error, last.Port = records.StatusFailed, &e, nil
 			tr.Outcome, tr.Record = records.OutcomeFailed, nil
+		}
+	}
+	if tr.Outcome == records.OutcomeFailed && b.OnFailure == store.OnFailureStop {
+		tr.StoppedFolder = true
+	}
+	if (tr.Outcome == records.OutcomeFailed || debugOn) && r.o.Records != nil {
+		kept := records.KeptForDebug
+		if tr.Outcome == records.OutcomeFailed {
+			kept = records.KeptForFailed
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
+		err := r.o.Records.WriteTrace(ctx, *tr, kept)
+		cancel()
+		if err != nil {
+			log.Error("runner write trace failed", "blueprint_id", tr.BlueprintID, "err", err)
 		}
 	}
 	attrs := []any{"blueprint_id", tr.BlueprintID, "version", tr.Version, "outcome", tr.Outcome, "duration_ms", tr.DurationMS}

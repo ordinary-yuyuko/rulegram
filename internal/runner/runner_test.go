@@ -100,6 +100,22 @@ type recordSink struct {
 	mu     sync.Mutex
 	traces []records.Trace
 	err    error
+	logs   []records.Trace
+	logErr error
+}
+
+func (r *recordSink) WriteTrace(ctx context.Context, t records.Trace, keptFor string) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.logErr != nil {
+		return r.logErr
+	}
+	t.KeptFor = keptFor
+	r.logs = append(r.logs, t)
+	return nil
 }
 
 func (r *recordSink) WriteRecord(ctx context.Context, t records.Trace) error {
@@ -183,6 +199,8 @@ type bp struct {
 	src       nodes.EventSourceConfig
 	disabled  bool
 	noVersion bool
+	onFailure string
+	debug     *time.Time
 	nodes     []blueprint.GraphNode
 	edges     [][2]string
 }
@@ -216,8 +234,11 @@ func (h *harness) add(t *testing.T, b bp) int64 {
 	}
 	h.n++
 	raw, _ := json.Marshal(b.src)
+	if b.onFailure == "" {
+		b.onFailure = store.OnFailureContinue
+	}
 	row := &store.Blueprint{GroupID: h.group.ID, FolderID: b.folder.ID, Position: h.n, Name: fmt.Sprintf("b%d", h.n),
-		Event: b.src.Event, Enabled: true, OnFailure: "continue", CurrentVersion: 1, SourceConfig: string(raw), CreatedBy: 1}
+		Event: b.src.Event, Enabled: true, OnFailure: b.onFailure, DebugUntil: b.debug, CurrentVersion: 1, SourceConfig: string(raw), CreatedBy: 1}
 	if err := h.db.Omit("Group", "Folder").Create(row).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -579,5 +600,210 @@ func TestUpstreamNameAndNullLabel(t *testing.T) {
 	}
 	if u := tr.Steps[1].Decision.LLMUpstream; u == nil || u.Name != "Jev" || u.Kind != "group" || u.ID != 3 {
 		t.Fatalf("llm_upstream = %+v", u)
+	}
+}
+
+func stopNode(id string) blueprint.GraphNode {
+	return blueprint.GraphNode{ID: id, Kind: nodes.KindStop, Name: "终结", Config: json.RawMessage(`{}`)}
+}
+
+func stopFlow(h *harness, t *testing.T, label string, extra ...func(*bp)) int64 {
+	b := bp{nodes: []blueprint.GraphNode{stopNode("s"), recordNode("r", label)}, edges: [][2]string{{"src", "s"}, {"s", "r"}}}
+	for _, f := range extra {
+		f(&b)
+	}
+	return h.add(t, b)
+}
+
+func (h *harness) labels() string {
+	var out []string
+	for _, tr := range h.recs.traces {
+		out = append(out, *tr.Record.Label)
+	}
+	return strings.Join(out, ",")
+}
+
+func TestStopNodeStopsFolder(t *testing.T) {
+	h := newHarness(t)
+	other := h.addFolder(t, "other", true)
+	s := stopFlow(h, t, "stop")
+	skipped := recordFlow(h, t, "after")
+	recordFlow(h, t, "next folder", func(b *bp) { b.folder = other })
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if got := h.labels(); got != "stop,next folder" {
+		t.Fatalf("labels = %q", got)
+	}
+	tr := h.recs.traces[0]
+	if tr.BlueprintID != s || !tr.StoppedFolder || len(tr.Steps) != 3 || tr.Steps[1].Kind != nodes.KindStop {
+		t.Fatalf("trace = %+v", tr)
+	}
+	if h.recs.traces[1].StoppedFolder {
+		t.Fatal("next folder stopped")
+	}
+	if _, ok := h.outcomes()[skipped]; ok {
+		t.Fatal("skipped blueprint logged")
+	}
+	if len(h.recs.logs) != 0 {
+		t.Fatalf("logs = %+v", h.recs.logs)
+	}
+}
+
+func TestStopThenFail(t *testing.T) {
+	h := newHarness(t)
+	id := h.add(t, bp{nodes: []blueprint.GraphNode{stopNode("s"), decisionNode("d"), recordNode("r", "x")}, edges: [][2]string{{"src", "s"}, {"s", "d"}, {"d", "r"}}})
+	after := recordFlow(h, t, "after")
+	h.invoke = func(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	o := h.outcomes()
+	if o[id].attrs["outcome"] != records.OutcomeFailed {
+		t.Fatalf("outcome = %+v", o[id])
+	}
+	if _, ok := o[after]; ok {
+		t.Fatal("after executed")
+	}
+	if len(h.recs.logs) != 1 || !h.recs.logs[0].StoppedFolder || h.recs.logs[0].KeptFor != records.KeptForFailed {
+		t.Fatalf("logs = %+v", h.recs.logs)
+	}
+}
+
+func TestOnFailure(t *testing.T) {
+	for _, tc := range []struct {
+		mode    string
+		stopped bool
+		want    string
+	}{{store.OnFailureContinue, false, "after"}, {store.OnFailureStop, true, ""}} {
+		t.Run(tc.mode, func(t *testing.T) {
+			h := newHarness(t)
+			h.add(t, bp{onFailure: tc.mode, nodes: []blueprint.GraphNode{decisionNode("d")}, edges: [][2]string{{"src", "d"}}})
+			recordFlow(h, t, "after")
+			first := true
+			h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+				if first {
+					first = false
+					return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+				}
+				return yes(ctx, req)
+			}
+			h.stage(t, "t1", nodes.MessageFacts{}, 0)
+			h.run(t, "t1")
+			if got := h.labels(); got != tc.want {
+				t.Fatalf("labels = %q", got)
+			}
+			if len(h.recs.logs) != 1 || h.recs.logs[0].StoppedFolder != tc.stopped {
+				t.Fatalf("logs = %+v", h.recs.logs)
+			}
+		})
+	}
+}
+
+func TestMultipleStopNodes(t *testing.T) {
+	h := newHarness(t)
+	h.add(t, bp{nodes: []blueprint.GraphNode{stopNode("s1"), stopNode("s2"), recordNode("r", "x")}, edges: [][2]string{{"src", "s1"}, {"s1", "s2"}, {"s2", "r"}}})
+	recordFlow(h, t, "after")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if got := h.labels(); got != "x" || !h.recs.traces[0].StoppedFolder {
+		t.Fatalf("labels = %q traces = %+v", got, h.recs.traces)
+	}
+}
+
+func TestDisabledFolderResumes(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "on")
+	recordFlow(h, t, "off", func(b *bp) { b.disabled = true })
+	if err := h.db.Model(h.folder).Update("enabled", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.log.executed()) != 0 || len(h.recs.traces) != 0 {
+		t.Fatal("disabled folder executed")
+	}
+	if err := h.db.Model(h.folder).Update("enabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	h.stage(t, "t2", nodes.MessageFacts{}, 0)
+	h.run(t, "t2")
+	if got := h.labels(); got != "on" {
+		t.Fatalf("labels = %q", got)
+	}
+}
+
+func TestDebugTraces(t *testing.T) {
+	h := newHarness(t)
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	future, past := now.Add(time.Hour), now.Add(-time.Second)
+	dbg := recordFlow(h, t, "dbg", func(b *bp) { b.debug = &future })
+	recordFlow(h, t, "expired", func(b *bp) { b.debug = &past })
+	recordFlow(h, t, "plain")
+	h.tune = func(o *runner.Options) { o.Clock = func() time.Time { return now } }
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 || h.recs.logs[0].BlueprintID != dbg || h.recs.logs[0].KeptFor != records.KeptForDebug || h.recs.logs[0].Outcome != records.OutcomeRecorded {
+		t.Fatalf("logs = %+v", h.recs.logs)
+	}
+}
+
+func TestFailedTraceKeptForFailedEvenInDebug(t *testing.T) {
+	h := newHarness(t)
+	future := time.Now().Add(time.Hour)
+	h.add(t, bp{debug: &future, nodes: []blueprint.GraphNode{decisionNode("d")}, edges: [][2]string{{"src", "d"}}})
+	h.invoke = func(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed {
+		t.Fatalf("logs = %+v", h.recs.logs)
+	}
+}
+
+func TestWriteRecordFailureWritesTrace(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "x")
+	h.recs.err = errors.New("db down")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed || h.recs.logs[0].Record != nil {
+		t.Fatalf("logs = %+v", h.recs.logs)
+	}
+}
+
+func TestWriteTraceFailureOnlyLogs(t *testing.T) {
+	h := newHarness(t)
+	h.add(t, bp{nodes: []blueprint.GraphNode{decisionNode("d")}, edges: [][2]string{{"src", "d"}}})
+	recordFlow(h, t, "after")
+	first := true
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		if first {
+			first = false
+			return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+		}
+		return yes(ctx, req)
+	}
+	h.recs.logErr = errors.New("valkey down")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if h.log.has("runner write trace failed") == nil || h.labels() != "after" {
+		t.Fatalf("labels = %q", h.labels())
+	}
+}
+
+func TestTimeoutWritesTrace(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "x")
+	h.tune = func(o *runner.Options) { o.TaskTimeout = 50 * time.Millisecond }
+	h.invoke = func(ctx context.Context, _ llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		<-ctx.Done()
+		return llmupstreams.InvokeResult{}, ctx.Err()
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 || h.recs.logs[0].Steps[1].Error.Category != runner.CategoryTimeout {
+		t.Fatalf("logs = %+v", h.recs.logs)
 	}
 }

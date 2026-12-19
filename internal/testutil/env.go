@@ -42,6 +42,8 @@ type AppOptions struct {
 	// ExtraUpstreamHosts are host:port pairs besides Upstream that the upstream transport may dial,
 	// e.g. a second fakeupstream or a closed port.
 	ExtraUpstreamHosts []string
+	// LogWriter receives the app's log output; nil discards it.
+	LogWriter io.Writer
 }
 
 type AppEnv struct {
@@ -121,11 +123,15 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	started := make(chan app.Started, 1)
+	logW := io.Writer(io.Discard)
+	if opts.LogWriter != nil {
+		logW = opts.LogWriter
+	}
 	go func() {
 		done <- app.Run(ctx, cfg, nil, app.Options{
 			TelegramHTTPClient: tgClient,
 			Version:            "test",
-			Stderr:             io.Discard,
+			Stderr:             logW,
 			DB:                 db,
 			Listener:           ln,
 			TuneGroups:         opts.TuneGroups,

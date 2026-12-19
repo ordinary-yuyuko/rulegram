@@ -30,6 +30,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/worker"
@@ -47,6 +48,7 @@ type Options struct {
 	TelegramHTTPClient *http.Client
 	Version            string
 	Stderr             io.Writer
+	Stdout             io.Writer
 	// DB, when set, is used instead of opening cfg.Database, so integration tests can share testutil.OpenTestDB.
 	DB *gorm.DB
 	// Listener, when set, replaces listening on app.listen; tests use it to bind a random port.
@@ -82,6 +84,11 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		return &ExitError{Code: 2, Err: errors.Join(errs...)}
 	}
 
+	key, err := secrets.ParseKey(cfg.Secrets.Key)
+	if err != nil {
+		return startupErr(o.Stderr, "%v", err)
+	}
+
 	log := logx.New(cfg.Log.Level, o.Stderr)
 
 	rdb, err := kv.New(cfg.Valkey.URL)
@@ -102,6 +109,13 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		if sqlDB, err := db.DB(); err == nil {
 			defer sqlDB.Close()
 		}
+	}
+
+	if err := checkSecrets(ctx, db, key); err != nil {
+		if errors.Is(err, errSecretsMismatch) {
+			return startupErr(o.Stderr, "%v", err)
+		}
+		return startupErr(o.Stderr, "cannot open %s database: %v", cfg.Database.Driver, err)
 	}
 
 	tg, err := telegram.New(cfg.Telegram.Token, cfg.Telegram.APIEndpoint, o.TelegramHTTPClient)

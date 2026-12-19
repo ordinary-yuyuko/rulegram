@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -15,9 +16,12 @@ import (
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
 )
 
@@ -203,4 +207,137 @@ func contains(s []string, v string) bool {
 		}
 	}
 	return false
+}
+
+const secretsMismatchErr = `startup error: secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys`
+
+func startAndStop(t *testing.T, stderr *syncBuffer) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- runFromEnv(t, ctx, []string{"http"}, stderr) }()
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(stderr.String(), "rulegram started") {
+		select {
+		case err := <-done:
+			t.Fatalf("Run exited early: %v; stderr %s", err, stderr.String())
+		default:
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("never started; stderr %s", stderr.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("Run: %v", err)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("Run did not stop")
+	}
+}
+
+func openEnvDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := store.Open(config.Database{Driver: "sqlite", DSN: os.Getenv("RULEGRAM_DATABASE_DSN")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	return db
+}
+
+func seedForeignPlatformKey(t *testing.T, db *gorm.DB) {
+	t.Helper()
+	other, err := secrets.ParseKey(base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	ch := store.Channel{Name: "p", Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid", Enabled: true,
+		KeyCiphertext: []byte{0}, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
+	if err := db.Create(&ch).Error; err != nil {
+		t.Fatal(err)
+	}
+	ct := other.Seal(secrets.ChannelOwner(ch.ID), []byte("sk-foreign-key-value"))
+	if err := db.Model(&ch).Update("key_ciphertext", ct).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSecretsKeyStartup(t *testing.T) {
+	for _, roles := range [][]string{nil, {"bot"}} {
+		t.Run("missing key "+strings.Join(roles, ","), func(t *testing.T) {
+			tg := faketg.New(t)
+			setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+			t.Setenv("RULEGRAM_SECRETS_KEY", "")
+			var stderr syncBuffer
+			err := runFromEnv(t, context.Background(), roles, &stderr)
+			wantExit2(t, err, &stderr, "secrets.key", "RULEGRAM_SECRETS_KEY")
+		})
+	}
+
+	t.Run("short key", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		t.Setenv("RULEGRAM_SECRETS_KEY", "dGVzdA==")
+		var stderr syncBuffer
+		err := runFromEnv(t, context.Background(), nil, &stderr)
+		wantExit2(t, err, &stderr, "got 4 bytes")
+		if strings.Contains(stderr.String(), "dGVzdA==") {
+			t.Errorf("stderr leaks the key: %s", stderr.String())
+		}
+	})
+
+	t.Run("fresh database then restart", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		var first, second syncBuffer
+		startAndStop(t, &first)
+		startAndStop(t, &second)
+		s, err := store.GetSetting(context.Background(), openEnvDB(t), store.SettingSecretsCheck)
+		if err != nil || s == nil {
+			t.Fatalf("secrets.check = %v, %v", s, err)
+		}
+	})
+
+	t.Run("ciphertext from another key", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		db := openEnvDB(t)
+		seedForeignPlatformKey(t, db)
+		var stderr syncBuffer
+		err := runFromEnv(t, context.Background(), nil, &stderr)
+		wantExit2(t, err, &stderr, secretsMismatchErr)
+		if n := len(tg.Calls("getMe")); n != 0 {
+			t.Errorf("getMe called %d times before the secrets check passed", n)
+		}
+	})
+
+	t.Run("check value deleted while ciphertext remains", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		var stderr syncBuffer
+		startAndStop(t, &stderr)
+		db := openEnvDB(t)
+		seedForeignPlatformKey(t, db)
+		if err := store.DeleteSetting(context.Background(), db, store.SettingSecretsCheck); err != nil {
+			t.Fatal(err)
+		}
+		tg2 := faketg.New(t)
+		t.Setenv("RULEGRAM_TELEGRAM_API_ENDPOINT", tg2.URL())
+		var stderr2 syncBuffer
+		err := runFromEnv(t, context.Background(), nil, &stderr2)
+		wantExit2(t, err, &stderr2, secretsMismatchErr)
+		if n := len(tg2.Calls("getMe")); n != 0 {
+			t.Errorf("getMe called %d times before the secrets check passed", n)
+		}
+	})
 }

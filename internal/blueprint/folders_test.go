@@ -1,0 +1,118 @@
+package blueprint_test
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+func TestFolderRejections(t *testing.T) {
+	ctx := context.Background()
+	svc, _, gid := newService(t)
+	lv, err := svc.Layout(ctx, gid, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	def := lv.Folders[0]
+	if !def.IsDefault {
+		t.Fatalf("default: %+v", def)
+	}
+	if err := svc.DeleteFolder(ctx, gid, def.ID); reason(err) != blueprint.ReasonFolderIsDefault {
+		t.Fatalf("delete default: %v", err)
+	}
+	off := false
+	name := "主"
+	if u, err := svc.UpdateFolder(ctx, gid, def.ID, blueprint.FolderPatch{Name: &name, Enabled: &off}); err != nil || u.Name != "主" || u.Enabled {
+		t.Fatalf("update default: %+v %v", u, err)
+	}
+
+	f, err := svc.CreateFolder(ctx, gid, 7, "广告")
+	if err != nil || !f.Enabled || len(f.Blueprints) != 0 {
+		t.Fatalf("create: %+v %v", f, err)
+	}
+	if _, err := svc.CreateFolder(ctx, gid, 7, "广告"); reason(err) != blueprint.ReasonNameTaken {
+		t.Fatalf("dup name: %v", err)
+	}
+	if _, err := svc.CreateFolder(ctx, gid, 7, "a b"); reason(err) != blueprint.ReasonInvalidInput {
+		t.Fatalf("bad name: %v", err)
+	}
+
+	d, err := svc.Create(ctx, gid, 7, "bp", "message", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: def.ID}, {ID: f.ID, BlueprintIDs: []int64{d.ID}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteFolder(ctx, gid, f.ID); reason(err) != blueprint.ReasonFolderNotEmpty {
+		t.Fatalf("delete non-empty: %v", err)
+	}
+
+	for i := 2; i < blueprint.MaxFolders; i++ {
+		if _, err := svc.CreateFolder(ctx, gid, 7, fmt.Sprintf("f%d", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.CreateFolder(ctx, gid, 7, "over"); reason(err) != blueprint.ReasonLimitReached {
+		t.Fatalf("over limit: %v", err)
+	}
+	if err := svc.DeleteFolder(ctx, gid, 1<<40); err != store.ErrNotFound {
+		t.Fatalf("missing: %v", err)
+	}
+}
+
+func TestSetLayout(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	a, err := svc.Create(ctx, gid, 7, "a", "message", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := svc.Create(ctx, gid, 7, "b", "message", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := svc.CreateFolder(ctx, gid, 7, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lv, _ := svc.Layout(ctx, gid, 7)
+	def := lv.Folders[0].ID
+
+	if _, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: def, BlueprintIDs: []int64{a.ID}}, {ID: f.ID}}); reason(err) != blueprint.ReasonLayoutChanged {
+		t.Fatalf("missing blueprint: %v", err)
+	}
+	if _, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: def, BlueprintIDs: []int64{a.ID, b.ID}}}); reason(err) != blueprint.ReasonLayoutChanged {
+		t.Fatalf("missing folder: %v", err)
+	}
+	if _, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: def, BlueprintIDs: []int64{a.ID, b.ID, 1 << 40}}, {ID: f.ID}}); reason(err) != blueprint.ReasonLayoutChanged {
+		t.Fatalf("extra blueprint: %v", err)
+	}
+	if _, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: def, BlueprintIDs: []int64{a.ID}}, {ID: f.ID, BlueprintIDs: []int64{a.ID, b.ID}}}); reason(err) != blueprint.ReasonInvalidInput {
+		t.Fatalf("dup blueprint: %v", err)
+	}
+	if _, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: def, BlueprintIDs: []int64{a.ID, b.ID}}, {ID: def}}); reason(err) != blueprint.ReasonInvalidInput {
+		t.Fatalf("dup folder: %v", err)
+	}
+
+	out, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: f.ID, BlueprintIDs: []int64{b.ID, a.ID}}, {ID: def}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Folders[0].ID != f.ID || len(out.Folders[0].Blueprints) != 2 || out.Folders[0].Blueprints[0].ID != b.ID || len(out.Folders[1].Blueprints) != 0 {
+		t.Fatalf("layout: %+v", out)
+	}
+	var fs []store.BlueprintFolder
+	db.Where("group_id = ?", gid).Order("position").Find(&fs)
+	var bs []store.Blueprint
+	db.Where("group_id = ?", gid).Order("position").Find(&bs)
+	if fs[0].ID != f.ID || fs[0].Position != 0 || fs[1].Position != 1 {
+		t.Fatalf("folder positions: %+v", fs)
+	}
+	if bs[0].ID != b.ID || bs[0].Position != 0 || bs[1].ID != a.ID || bs[1].Position != 1 || bs[0].FolderID != f.ID || bs[1].FolderID != f.ID {
+		t.Fatalf("blueprint positions: %+v", bs)
+	}
+}

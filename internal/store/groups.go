@@ -75,6 +75,18 @@ func GetGroup(ctx context.Context, db *gorm.DB, id int64) (*Group, error) {
 	return &g, nil
 }
 
+func GetGroupByChatID(ctx context.Context, db *gorm.DB, chatID int64) (*Group, error) {
+	var g Group
+	err := db.WithContext(ctx).Where("chat_id = ?", chatID).Take(&g).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &g, nil
+}
+
 func ListGroupAdmins(ctx context.Context, db *gorm.DB, groupID int64) ([]GroupAdmin, error) {
 	var out []GroupAdmin
 	err := db.WithContext(ctx).Where("group_id = ?", groupID).Order("admin_type DESC, telegram_id").Find(&out).Error

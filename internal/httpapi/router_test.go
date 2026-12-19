@@ -18,11 +18,11 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
@@ -271,8 +271,8 @@ func TestValidationNeverEchoesKey(t *testing.T) {
 	}
 	h, _ := httpapi.Build(httpapi.Deps{
 		DB: db, Auth: authSvc, PublicURL: testPublicURL, Static: fstest.MapFS{},
-		Access:   access.New(access.Options{DB: db}),
-		Channels: channels.New(channels.Options{DB: db, Key: key}),
+		Access:       access.New(access.Options{DB: db}),
+		LLMUpstreams: llmupstreams.New(llmupstreams.Options{DB: db, Key: key}),
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)

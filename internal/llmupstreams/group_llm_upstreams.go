@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -12,13 +12,13 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
-type CreateGroupChannelInput struct {
+type CreateGroupLLMUpstreamInput struct {
 	TemplateID int64
 	Name       string
 	Key        string
 }
 
-type UpdateGroupChannelInput struct {
+type UpdateGroupLLMUpstreamInput struct {
 	Name *string
 	Key  *string
 }
@@ -29,7 +29,7 @@ type GroupPresetView struct {
 	ModelID     string
 }
 
-type GroupPlatformChannelView struct {
+type GroupPlatformLLMUpstreamView struct {
 	ID             int64
 	Name           string
 	Protocol       string
@@ -50,7 +50,7 @@ type TemplateRef struct {
 	Name string
 }
 
-type GroupChannelView struct {
+type GroupLLMUpstreamView struct {
 	ID             int64
 	Name           string
 	Template       TemplateRef
@@ -64,13 +64,13 @@ type GroupChannelView struct {
 	UpdatedAt      time.Time
 }
 
-type GroupChannelsView struct {
-	PlatformChannels  []GroupPlatformChannelView
-	Templates         []GroupTemplateView
-	GroupChannels     []GroupChannelView
-	GroupChannelCount int
-	GroupChannelLimit int
-	Delegation        bool
+type GroupLLMUpstreamsView struct {
+	PlatformLLMUpstreams  []GroupPlatformLLMUpstreamView
+	Templates             []GroupTemplateView
+	GroupLLMUpstreams     []GroupLLMUpstreamView
+	GroupLLMUpstreamCount int
+	GroupLLMUpstreamLimit int
+	Delegation            bool
 }
 
 func reasonPtr(r string) *string {
@@ -84,7 +84,7 @@ func templateUnavailable() *OpError {
 	return &OpError{Reason: ReasonInvalidInput, Fields: []FieldError{{Field: "template_id", Code: CodeTemplateUnavailable}}}
 }
 
-func groupChannelErr(err error) error {
+func groupLLMUpstreamErr(err error) error {
 	switch {
 	case errors.Is(err, store.ErrDuplicate):
 		return &OpError{Reason: ReasonNameTaken}
@@ -94,21 +94,21 @@ func groupChannelErr(err error) error {
 	return err
 }
 
-func (s *Service) groupChannelView(ctx context.Context, gc store.GroupChannel) (GroupChannelView, error) {
+func (s *Service) groupLLMUpstreamView(ctx context.Context, gc store.GroupChannel) (GroupLLMUpstreamView, error) {
 	names, err := store.GetUserDisplayNames(ctx, s.o.DB, []int64{gc.CreatedBy})
 	if err != nil {
-		return GroupChannelView{}, err
+		return GroupLLMUpstreamView{}, err
 	}
-	return buildGroupChannelView(gc, names), nil
+	return buildGroupLLMUpstreamView(gc, names), nil
 }
 
-func buildGroupChannelView(gc store.GroupChannel, names map[int64]string) GroupChannelView {
+func buildGroupLLMUpstreamView(gc store.GroupChannel, names map[int64]string) GroupLLMUpstreamView {
 	_, usable, reason := ResolveGroup(gc, gc.Template, gc.GroupID)
 	by := Actor{TelegramID: gc.CreatedBy}
 	if n, ok := names[gc.CreatedBy]; ok {
 		by.DisplayName = &n
 	}
-	return GroupChannelView{
+	return GroupLLMUpstreamView{
 		ID:             gc.ID,
 		Name:           gc.Name,
 		Template:       TemplateRef{ID: gc.Template.ID, Name: gc.Template.Name},
@@ -123,7 +123,7 @@ func buildGroupChannelView(gc store.GroupChannel, names map[int64]string) GroupC
 	}
 }
 
-func (s *Service) CreateGroupChannel(ctx context.Context, by, groupID int64, in CreateGroupChannelInput) (*GroupChannelView, error) {
+func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64, in CreateGroupLLMUpstreamInput) (*GroupLLMUpstreamView, error) {
 	var fe []FieldError
 	name, code := validName(in.Name)
 	if code != "" {
@@ -176,24 +176,24 @@ func (s *Service) CreateGroupChannel(ctx context.Context, by, groupID int64, in 
 		return store.SetGroupChannelKey(ctx, tx, gc.ID, ct, secrets.Last4(key))
 	})
 	if err != nil {
-		return nil, groupChannelErr(err)
+		return nil, groupLLMUpstreamErr(err)
 	}
-	return s.getGroupChannelView(ctx, groupID, id)
+	return s.getGroupLLMUpstreamView(ctx, groupID, id)
 }
 
-func (s *Service) getGroupChannelView(ctx context.Context, groupID, id int64) (*GroupChannelView, error) {
+func (s *Service) getGroupLLMUpstreamView(ctx context.Context, groupID, id int64) (*GroupLLMUpstreamView, error) {
 	gc, err := store.GetGroupChannel(ctx, s.o.DB, groupID, id)
 	if err != nil {
 		return nil, err
 	}
-	v, err := s.groupChannelView(ctx, *gc)
+	v, err := s.groupLLMUpstreamView(ctx, *gc)
 	if err != nil {
 		return nil, err
 	}
 	return &v, nil
 }
 
-func (s *Service) UpdateGroupChannel(ctx context.Context, by, groupID, id int64, in UpdateGroupChannelInput) (*GroupChannelView, error) {
+func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id int64, in UpdateGroupLLMUpstreamInput) (*GroupLLMUpstreamView, error) {
 	var fe []FieldError
 	var name, key string
 	if in.Name != nil {
@@ -231,16 +231,16 @@ func (s *Service) UpdateGroupChannel(ctx context.Context, by, groupID, id int64,
 		return store.UpdateGroupChannel(ctx, tx, gc, fields...)
 	})
 	if err != nil {
-		return nil, groupChannelErr(err)
+		return nil, groupLLMUpstreamErr(err)
 	}
-	return s.getGroupChannelView(ctx, groupID, id)
+	return s.getGroupLLMUpstreamView(ctx, groupID, id)
 }
 
-func (s *Service) DeleteGroupChannel(ctx context.Context, groupID, id int64) error {
+func (s *Service) DeleteGroupLLMUpstream(ctx context.Context, groupID, id int64) error {
 	if _, err := store.GetGroupChannel(ctx, s.o.DB, groupID, id); err != nil {
 		return err
 	}
-	refs, err := s.o.NodeUsage.GroupChannelUsers(ctx, groupID, id)
+	refs, err := s.o.NodeUsage.GroupLLMUpstreamUsers(ctx, groupID, id)
 	if err != nil {
 		return err
 	}
@@ -252,19 +252,19 @@ func (s *Service) DeleteGroupChannel(ctx context.Context, groupID, id int64) err
 	})
 }
 
-func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupChannelsView, error) {
+func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpstreamsView, error) {
 	var g store.Group
 	if err := s.o.DB.WithContext(ctx).Take(&g, groupID).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return GroupChannelsView{}, store.ErrNotFound
+			return GroupLLMUpstreamsView{}, store.ErrNotFound
 		}
-		return GroupChannelsView{}, err
+		return GroupLLMUpstreamsView{}, err
 	}
-	out := GroupChannelsView{
-		PlatformChannels: []GroupPlatformChannelView{},
-		Templates:        []GroupTemplateView{},
-		GroupChannels:    []GroupChannelView{},
-		Delegation:       g.ChannelDelegation,
+	out := GroupLLMUpstreamsView{
+		PlatformLLMUpstreams: []GroupPlatformLLMUpstreamView{},
+		Templates:            []GroupTemplateView{},
+		GroupLLMUpstreams:    []GroupLLMUpstreamView{},
+		Delegation:           g.ChannelDelegation,
 	}
 	chans, err := store.ListChannels(ctx, s.o.DB)
 	if err != nil {
@@ -276,11 +276,11 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupChannel
 			return out, err
 		}
 		usable, reason := ResolvePlatform(c.Channel, len(presets))
-		v := GroupPlatformChannelView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: usable, UnusableReason: reasonPtr(reason), Models: []GroupPresetView{}}
+		v := GroupPlatformLLMUpstreamView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: usable, UnusableReason: reasonPtr(reason), Models: []GroupPresetView{}}
 		for _, p := range presets {
 			v.Models = append(v.Models, GroupPresetView{ID: p.ID, DisplayName: p.DisplayName, ModelID: p.ModelID})
 		}
-		out.PlatformChannels = append(out.PlatformChannels, v)
+		out.PlatformLLMUpstreams = append(out.PlatformLLMUpstreams, v)
 	}
 	tpls, err := store.ListTemplates(ctx, s.o.DB)
 	if err != nil {
@@ -304,10 +304,10 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupChannel
 		return out, err
 	}
 	for _, gc := range gcs {
-		out.GroupChannels = append(out.GroupChannels, buildGroupChannelView(gc, names))
+		out.GroupLLMUpstreams = append(out.GroupLLMUpstreams, buildGroupLLMUpstreamView(gc, names))
 	}
-	out.GroupChannelCount = len(gcs)
-	if out.GroupChannelLimit, _, _, err = store.GetGroupChannelLimit(ctx, s.o.DB); err != nil {
+	out.GroupLLMUpstreamCount = len(gcs)
+	if out.GroupLLMUpstreamLimit, _, _, err = store.GetGroupChannelLimit(ctx, s.o.DB); err != nil {
 		return out, err
 	}
 	return out, nil

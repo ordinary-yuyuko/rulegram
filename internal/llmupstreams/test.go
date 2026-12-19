@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -35,7 +35,7 @@ func ceilSeconds(d time.Duration) int {
 	return int((d + time.Second - 1) / time.Second)
 }
 
-func (s *Service) TestChannel(ctx context.Context, id int64) (TestResult, error) {
+func (s *Service) TestLLMUpstream(ctx context.Context, id int64) (TestResult, error) {
 	c, err := store.GetChannel(ctx, s.o.DB, id)
 	if err != nil {
 		return TestResult{}, err
@@ -59,7 +59,7 @@ func (s *Service) TestTemplate(ctx context.Context, id int64) (TestResult, error
 	return s.runTest(ctx, kv.ChannelTestKey('t', id), "template", id, t, func() (string, error) { return "", nil })
 }
 
-func (s *Service) TestGroupChannel(ctx context.Context, groupID, id int64) (TestResult, error) {
+func (s *Service) TestGroupLLMUpstream(ctx context.Context, groupID, id int64) (TestResult, error) {
 	gc, err := store.GetGroupChannel(ctx, s.o.DB, groupID, id)
 	if err != nil {
 		return TestResult{}, err

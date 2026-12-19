@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -19,12 +19,12 @@ const (
 )
 
 type InvokeRequest struct {
-	GroupID   int64
-	Channel   ChannelRef
-	Model     ModelChoice
-	Content   string
-	Questions []llmclient.Question
-	TaskRef   string
+	GroupID     int64
+	LLMUpstream LLMUpstreamRef
+	Model       ModelChoice
+	Content     string
+	Questions   []llmclient.Question
+	TaskRef     string
 }
 
 type InvokeResult struct {
@@ -46,7 +46,7 @@ type invokeTarget struct {
 }
 
 func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
-	log := s.o.Log.With("group", req.GroupID, "channel_kind", req.Channel.Kind, "channel", req.Channel.ID)
+	log := s.o.Log.With("group", req.GroupID, "channel_kind", req.LLMUpstream.Kind, "channel", req.LLMUpstream.ID)
 	rejected := func(r *Rejection) (InvokeResult, error) {
 		log.DebugContext(ctx, "invoke rejected", "reason", r.Reason)
 		return InvokeResult{}, r
@@ -67,7 +67,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		return rejected(rej)
 	}
 
-	modelID, params, rej := Accept(req.Channel.Kind, it.target.Protocol, req.Model, it.preset, req.Channel.ID)
+	modelID, params, rej := Accept(req.LLMUpstream.Kind, it.target.Protocol, req.Model, it.preset, req.LLMUpstream.ID)
 	if rej != nil {
 		return rejected(rej)
 	}
@@ -80,11 +80,11 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	it.target.Key = string(key)
 
 	keyType := KeyTypePlatform
-	if req.Channel.Kind == store.ChannelKindGroup {
+	if req.LLMUpstream.Kind == store.ChannelKindGroup {
 		keyType = KeyTypeGroup
 	}
 	llm := it.target.Protocol != store.ProtocolJev
-	markKey := kv.ToolModeKey(it.kindTag, req.Channel.ID, it.rev, modelID)
+	markKey := kv.ToolModeKey(it.kindTag, req.LLMUpstream.ID, it.rev, modelID)
 	toolMode := false
 	if llm {
 		ok, err := s.o.KV.Exists(ctx, markKey)
@@ -111,7 +111,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		}
 	}
 
-	s.recordUsage(req.GroupID, req.Channel, keyType, modelID, req.TaskRef, res.Records)
+	s.recordUsage(req.GroupID, req.LLMUpstream, keyType, modelID, req.TaskRef, res.Records)
 
 	var total time.Duration
 	mode := ""
@@ -147,11 +147,11 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 }
 
 func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invokeTarget, *Rejection, error) {
-	switch req.Channel.Kind {
+	switch req.LLMUpstream.Kind {
 	case store.ChannelKindPlatform:
-		c, err := store.GetChannel(ctx, s.o.DB, req.Channel.ID)
+		c, err := store.GetChannel(ctx, s.o.DB, req.LLMUpstream.ID)
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, reject(ReasonChannelNotFound), nil
+			return nil, reject(ReasonLLMUpstreamNotFound), nil
 		}
 		if err != nil {
 			return nil, nil, err
@@ -177,16 +177,16 @@ func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invoke
 		}
 		return it, nil, nil
 	case store.ChannelKindGroup:
-		gc, err := store.GetGroupChannel(ctx, s.o.DB, req.GroupID, req.Channel.ID)
+		gc, err := store.GetGroupChannel(ctx, s.o.DB, req.GroupID, req.LLMUpstream.ID)
 		if errors.Is(err, store.ErrNotFound) {
-			return nil, reject(ReasonChannelNotFound), nil
+			return nil, reject(ReasonLLMUpstreamNotFound), nil
 		}
 		if err != nil {
 			return nil, nil, err
 		}
 		found, ok, reason := ResolveGroup(*gc, gc.Template, req.GroupID)
 		if !found {
-			return nil, reject(ReasonChannelNotFound), nil
+			return nil, reject(ReasonLLMUpstreamNotFound), nil
 		}
 		if !ok {
 			return nil, reject(reason), nil
@@ -198,5 +198,5 @@ func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invoke
 			kindTag: 'g',
 		}, nil, nil
 	}
-	return nil, reject(ReasonChannelNotFound), nil
+	return nil, reject(ReasonLLMUpstreamNotFound), nil
 }

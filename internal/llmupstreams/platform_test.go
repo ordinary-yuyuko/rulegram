@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -33,19 +33,19 @@ func (e *testEnv) row(t *testing.T, id int64) *store.Channel {
 	return c
 }
 
-func (e *testEnv) mkChannel(t *testing.T, name, protocol, baseURL string, key *string) *ChannelView {
+func (e *testEnv) mkLLMUpstream(t *testing.T, name, protocol, baseURL string, key *string) *LLMUpstreamView {
 	t.Helper()
-	v, err := e.svc.CreateChannel(context.Background(), rootID, CreateChannelInput{Name: name, Protocol: protocol, BaseURL: baseURL, Key: key})
+	v, err := e.svc.CreateLLMUpstream(context.Background(), rootID, CreateLLMUpstreamInput{Name: name, Protocol: protocol, BaseURL: baseURL, Key: key})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return v
 }
 
-func TestCreateChannel(t *testing.T) {
+func TestCreateLLMUpstream(t *testing.T) {
 	e := newTestService(t)
 	ctx := context.Background()
-	v := e.mkChannel(t, " DeepSeek ", store.ProtocolOpenAI, "https://API.deepseek.com/", ptr("  sk-0123456789abcd  "))
+	v := e.mkLLMUpstream(t, " DeepSeek ", store.ProtocolOpenAI, "https://API.deepseek.com/", ptr("  sk-0123456789abcd  "))
 	if v.Name != "DeepSeek" || v.BaseURL != "https://api.deepseek.com" || !v.Enabled || !v.HasKey || v.KeyLast4 == nil || *v.KeyLast4 != "abcd" || v.ModelCount != 0 || len(v.Models) != 0 {
 		t.Fatalf("view = %+v", v)
 	}
@@ -56,10 +56,10 @@ func TestCreateChannel(t *testing.T) {
 		t.Fatalf("rev = %d", r.Rev)
 	}
 
-	_, err := e.svc.CreateChannel(ctx, rootID, CreateChannelInput{Name: "DeepSeek", Protocol: store.ProtocolJev, BaseURL: "https://x.com"})
+	_, err := e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "DeepSeek", Protocol: store.ProtocolJev, BaseURL: "https://x.com"})
 	wantOp(t, err, ReasonNameTaken)
 
-	_, err = e.svc.CreateChannel(ctx, rootID, CreateChannelInput{Name: "", Protocol: "openai", BaseURL: "ftp://x", Key: ptr("sk-SECRET bad")})
+	_, err = e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "", Protocol: "openai", BaseURL: "ftp://x", Key: ptr("sk-SECRET bad")})
 	op := wantOp(t, err, ReasonInvalidInput)
 	want := []FieldError{{"name", CodeRequired}, {"protocol", CodeNotSupported}, {"base_url", CodeInvalidURL}, {"key", CodeInvalidChars}}
 	if !reflect.DeepEqual(op.Fields, want) {
@@ -69,7 +69,7 @@ func TestCreateChannel(t *testing.T) {
 		t.Fatalf("error leaks key: %v", err)
 	}
 
-	list, err := e.svc.ListChannels(ctx)
+	list, err := e.svc.ListLLMUpstreams(ctx)
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
@@ -77,9 +77,9 @@ func TestCreateChannel(t *testing.T) {
 
 func TestRenameNameTaken(t *testing.T) {
 	e := newTestService(t)
-	e.mkChannel(t, "a", store.ProtocolJev, "https://a.com", nil)
-	b := e.mkChannel(t, "b", store.ProtocolJev, "https://b.com", nil)
-	_, err := e.svc.UpdateChannel(context.Background(), rootID, b.ID, UpdateChannelInput{Name: ptr("a")})
+	e.mkLLMUpstream(t, "a", store.ProtocolJev, "https://a.com", nil)
+	b := e.mkLLMUpstream(t, "b", store.ProtocolJev, "https://b.com", nil)
+	_, err := e.svc.UpdateLLMUpstream(context.Background(), rootID, b.ID, UpdateLLMUpstreamInput{Name: ptr("a")})
 	wantOp(t, err, ReasonNameTaken)
 	if r := e.row(t, b.ID); r.Name != "b" || r.Rev != 0 {
 		t.Fatalf("row changed: %+v", r)
@@ -89,7 +89,7 @@ func TestRenameNameTaken(t *testing.T) {
 func TestKeyOwnerAndLast4(t *testing.T) {
 	e := newTestService(t)
 	const k = "sk-abcdefgh1234"
-	v := e.mkChannel(t, "c", store.ProtocolOpenAI, "https://a.com", ptr(k))
+	v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com", ptr(k))
 	r := e.row(t, v.ID)
 	pt, err := e.key.Open(secrets.ChannelOwner(v.ID), r.KeyCiphertext)
 	if err != nil || string(pt) != k {
@@ -111,7 +111,7 @@ func TestKeyOwnerAndLast4(t *testing.T) {
 		{"  sk-12345678  ", nil},
 	}
 	for _, c := range cases {
-		got, err := e.svc.UpdateChannel(context.Background(), rootID, v.ID, UpdateChannelInput{Key: ptr(c.key)})
+		got, err := e.svc.UpdateLLMUpstream(context.Background(), rootID, v.ID, UpdateLLMUpstreamInput{Key: ptr(c.key)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -120,7 +120,7 @@ func TestKeyOwnerAndLast4(t *testing.T) {
 		}
 	}
 
-	_, err = e.svc.UpdateChannel(context.Background(), rootID, v.ID, UpdateChannelInput{Key: ptr("  ")})
+	_, err = e.svc.UpdateLLMUpstream(context.Background(), rootID, v.ID, UpdateLLMUpstreamInput{Key: ptr("  ")})
 	op := wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"key", CodeRequired}}) {
 		t.Fatalf("fields = %+v", op.Fields)
@@ -133,9 +133,9 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("key unconfirmed", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkChannel(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
 		before := e.row(t, v.ID)
-		_, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{Name: ptr("renamed"), BaseURL: ptr("https://b.com/v1")})
+		_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("renamed"), BaseURL: ptr("https://b.com/v1")})
 		wantOp(t, err, ReasonKeyWillBeCleared)
 		if strings.Contains(err.Error(), k) {
 			t.Fatal("error leaks key")
@@ -147,8 +147,8 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("key confirmed clears", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkChannel(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
-		got, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{BaseURL: ptr("https://a.com:8443/v1"), ConfirmClearKey: true})
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
+		got, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://a.com:8443/v1"), ConfirmClearKey: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -160,9 +160,9 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("key confirmed with new key", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkChannel(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
 		const nk = "sk-brand-new-key-9999"
-		got, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{BaseURL: ptr("http://a.com/v1"), Key: ptr(nk), ConfirmClearKey: true})
+		got, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("http://a.com/v1"), Key: ptr(nk), ConfirmClearKey: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,9 +174,9 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("path only keeps key", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkChannel(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
 		before := e.row(t, v.ID)
-		if _, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{BaseURL: ptr("https://A.com:443/v2")}); err != nil {
+		if _, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://A.com:443/v2")}); err != nil {
 			t.Fatal(err)
 		}
 		after := e.row(t, v.ID)
@@ -187,8 +187,8 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("no key no confirm needed", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkChannel(t, "c", store.ProtocolOpenAI, "https://a.com/v1", nil)
-		if _, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{BaseURL: ptr("https://b.com")}); err != nil {
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", nil)
+		if _, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://b.com")}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -197,30 +197,30 @@ func TestHostChange(t *testing.T) {
 func TestRevBumps(t *testing.T) {
 	e := newTestService(t)
 	ctx := context.Background()
-	v := e.mkChannel(t, "c", store.ProtocolOpenAI, "https://a.com", nil)
+	v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com", nil)
 	var presetID int64
 	steps := []struct {
 		name string
 		do   func() error
 	}{
 		{"rename", func() error {
-			_, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{Name: ptr("d")})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("d")})
 			return err
 		}},
 		{"disable", func() error {
-			_, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{Enabled: ptr(false)})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Enabled: ptr(false)})
 			return err
 		}},
 		{"base url", func() error {
-			_, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{BaseURL: ptr("https://a.com/v1")})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://a.com/v1")})
 			return err
 		}},
 		{"set key", func() error {
-			_, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{Key: ptr("sk-0000000000000")})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Key: ptr("sk-0000000000000")})
 			return err
 		}},
-		{"delete key", func() error { return e.svc.DeleteChannelKey(ctx, rootID, v.ID) }},
-		{"delete absent key", func() error { return e.svc.DeleteChannelKey(ctx, rootID, v.ID) }},
+		{"delete key", func() error { return e.svc.DeleteLLMUpstreamKey(ctx, rootID, v.ID) }},
+		{"delete absent key", func() error { return e.svc.DeleteLLMUpstreamKey(ctx, rootID, v.ID) }},
 		{"create preset", func() error {
 			p, err := e.svc.CreatePreset(ctx, rootID, v.ID, CreatePresetInput{DisplayName: "p", ModelID: "m"})
 			if p != nil {
@@ -243,14 +243,14 @@ func TestRevBumps(t *testing.T) {
 		}
 	}
 
-	_, err := e.svc.UpdateChannel(ctx, rootID, v.ID, UpdateChannelInput{Name: ptr("")})
+	_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("")})
 	wantOp(t, err, ReasonInvalidInput)
 	_, err = e.svc.CreatePreset(ctx, rootID, v.ID, CreatePresetInput{DisplayName: "", ModelID: "m"})
 	wantOp(t, err, ReasonInvalidInput)
 	if r := e.row(t, v.ID); r.Rev != int64(len(steps)) {
 		t.Fatalf("rejected edits bumped rev: %d", r.Rev)
 	}
-	if err := e.svc.DeleteChannelKey(ctx, rootID, v.ID+100); !errors.Is(err, store.ErrNotFound) {
+	if err := e.svc.DeleteLLMUpstreamKey(ctx, rootID, v.ID+100); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing channel: %v", err)
 	}
 }
@@ -258,7 +258,7 @@ func TestRevBumps(t *testing.T) {
 func TestPresets(t *testing.T) {
 	e := newTestService(t)
 	ctx := context.Background()
-	oa := e.mkChannel(t, "oa", store.ProtocolOpenAI, "https://a.com", nil)
+	oa := e.mkLLMUpstream(t, "oa", store.ProtocolOpenAI, "https://a.com", nil)
 
 	p, err := e.svc.CreatePreset(ctx, rootID, oa.ID, CreatePresetInput{DisplayName: " low ", ModelID: " deepseek-chat ", ExtraParams: ptr(`{ "reasoning_effort" : "low", "n": 1.0 }`)})
 	if err != nil {
@@ -276,12 +276,12 @@ func TestPresets(t *testing.T) {
 	_, err = e.svc.UpdatePreset(ctx, rootID, oa.ID, q.ID, UpdatePresetInput{DisplayName: ptr("low")})
 	wantOp(t, err, ReasonNameTaken)
 
-	d, err := e.svc.GetChannel(ctx, oa.ID)
+	d, err := e.svc.GetLLMUpstream(ctx, oa.ID)
 	if err != nil || d.ModelCount != 2 || len(d.Models) != 2 || d.Models[0].ID != p.ID {
 		t.Fatalf("detail = %+v, %v", d, err)
 	}
 
-	other := e.mkChannel(t, "other", store.ProtocolOpenAI, "https://b.com", nil)
+	other := e.mkLLMUpstream(t, "other", store.ProtocolOpenAI, "https://b.com", nil)
 	if _, err := e.svc.UpdatePreset(ctx, rootID, other.ID, p.ID, UpdatePresetInput{ModelID: ptr("y")}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("foreign preset update: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestPresets(t *testing.T) {
 		t.Fatalf("fields = %+v", op.Fields)
 	}
 
-	an := e.mkChannel(t, "an", store.ProtocolAnthropic, "https://c.com", nil)
+	an := e.mkLLMUpstream(t, "an", store.ProtocolAnthropic, "https://c.com", nil)
 	_, err = e.svc.CreatePreset(ctx, rootID, an.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: ptr(`{"system":"s","output_config":{"format":{}}}`)})
 	op = wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"extra_params.system", CodeProtectedField}, {"extra_params.output_config.format", CodeProtectedField}}) {
@@ -320,7 +320,7 @@ func TestPresets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	jev := e.mkChannel(t, "jev", store.ProtocolJev, "https://d.com", nil)
+	jev := e.mkLLMUpstream(t, "jev", store.ProtocolJev, "https://d.com", nil)
 	_, err = e.svc.CreatePreset(ctx, rootID, jev.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: ptr(`{"temperature":1}`)})
 	op = wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"extra_params", CodeNotSupported}}) {

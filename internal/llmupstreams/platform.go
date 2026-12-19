@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -25,7 +25,7 @@ type PresetView struct {
 	UpdatedAt   time.Time
 }
 
-type ChannelView struct {
+type LLMUpstreamView struct {
 	ID         int64
 	Name       string
 	Protocol   string
@@ -41,14 +41,14 @@ type ChannelView struct {
 	Models     []PresetView
 }
 
-type CreateChannelInput struct {
+type CreateLLMUpstreamInput struct {
 	Name     string
 	Protocol string
 	BaseURL  string
 	Key      *string
 }
 
-type UpdateChannelInput struct {
+type UpdateLLMUpstreamInput struct {
 	Name            *string
 	BaseURL         *string
 	Enabled         *bool
@@ -70,8 +70,8 @@ func (s *Service) actors(ctx context.Context, ids ...int64) (func(int64) Actor, 
 	}, nil
 }
 
-func channelView(c store.Channel, modelCount int64, actor func(int64) Actor) ChannelView {
-	return ChannelView{
+func llmUpstreamView(c store.Channel, modelCount int64, actor func(int64) Actor) LLMUpstreamView {
+	return LLMUpstreamView{
 		ID:         c.ID,
 		Name:       c.Name,
 		Protocol:   c.Protocol,
@@ -98,7 +98,7 @@ func presetView(m store.ChannelModel) PresetView {
 	}
 }
 
-func (s *Service) ListChannels(ctx context.Context) ([]ChannelView, error) {
+func (s *Service) ListLLMUpstreams(ctx context.Context) ([]LLMUpstreamView, error) {
 	rows, err := store.ListChannels(ctx, s.o.DB)
 	if err != nil {
 		return nil, err
@@ -111,14 +111,14 @@ func (s *Service) ListChannels(ctx context.Context) ([]ChannelView, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := make([]ChannelView, len(rows))
+	out := make([]LLMUpstreamView, len(rows))
 	for i, r := range rows {
-		out[i] = channelView(r.Channel, r.ModelCount, actor)
+		out[i] = llmUpstreamView(r.Channel, r.ModelCount, actor)
 	}
 	return out, nil
 }
 
-func (s *Service) GetChannel(ctx context.Context, id int64) (*ChannelView, error) {
+func (s *Service) GetLLMUpstream(ctx context.Context, id int64) (*LLMUpstreamView, error) {
 	c, err := store.GetChannel(ctx, s.o.DB, id)
 	if err != nil {
 		return nil, err
@@ -131,7 +131,7 @@ func (s *Service) GetChannel(ctx context.Context, id int64) (*ChannelView, error
 	if err != nil {
 		return nil, err
 	}
-	v := channelView(*c, int64(len(models)), actor)
+	v := llmUpstreamView(*c, int64(len(models)), actor)
 	v.Models = make([]PresetView, len(models))
 	for i, m := range models {
 		v.Models[i] = presetView(m)
@@ -153,12 +153,12 @@ func nameTaken(err error) error {
 	return err
 }
 
-func (s *Service) sealChannelKey(c *store.Channel, key string) {
+func (s *Service) sealLLMUpstreamKey(c *store.Channel, key string) {
 	c.KeyCiphertext = s.o.Key.Seal(secrets.ChannelOwner(c.ID), []byte(key))
 	c.KeyLast4 = secrets.Last4(key)
 }
 
-func (s *Service) CreateChannel(ctx context.Context, by int64, in CreateChannelInput) (*ChannelView, error) {
+func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMUpstreamInput) (*LLMUpstreamView, error) {
 	var fields []FieldError
 	name, code := validName(in.Name)
 	if code != "" {
@@ -194,16 +194,16 @@ func (s *Service) CreateChannel(ctx context.Context, by int64, in CreateChannelI
 		if in.Key == nil {
 			return nil
 		}
-		s.sealChannelKey(&c, key)
+		s.sealLLMUpstreamKey(&c, key)
 		return store.UpdateChannel(ctx, tx, &c, "key_ciphertext", "key_last4")
 	})
 	if err != nil {
 		return nil, err
 	}
-	return s.GetChannel(ctx, c.ID)
+	return s.GetLLMUpstream(ctx, c.ID)
 }
 
-func (s *Service) UpdateChannel(ctx context.Context, by, id int64, in UpdateChannelInput) (*ChannelView, error) {
+func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in UpdateLLMUpstreamInput) (*LLMUpstreamView, error) {
 	var fields []FieldError
 	var name, baseURL, key, code string
 	if in.Name != nil {
@@ -251,7 +251,7 @@ func (s *Service) UpdateChannel(ctx context.Context, by, id int64, in UpdateChan
 			cols = append(cols, "enabled")
 		}
 		if in.Key != nil {
-			s.sealChannelKey(c, key)
+			s.sealLLMUpstreamKey(c, key)
 			cols = append(cols, "key_ciphertext", "key_last4")
 		}
 		if len(cols) == 0 {
@@ -266,10 +266,10 @@ func (s *Service) UpdateChannel(ctx context.Context, by, id int64, in UpdateChan
 	if err != nil {
 		return nil, err
 	}
-	return s.GetChannel(ctx, id)
+	return s.GetLLMUpstream(ctx, id)
 }
 
-func (s *Service) DeleteChannelKey(ctx context.Context, by, id int64) error {
+func (s *Service) DeleteLLMUpstreamKey(ctx context.Context, by, id int64) error {
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		c, err := store.LockChannel(ctx, tx, id)
 		if err != nil {

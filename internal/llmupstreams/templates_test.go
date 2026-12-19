@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -75,11 +75,11 @@ func TestTemplateNameTaken(t *testing.T) {
 	}
 }
 
-func TestGroupChannelLimitSettings(t *testing.T) {
+func TestGroupLLMUpstreamLimitSettings(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	s, err := e.svc.GetSettings(ctx)
-	if err != nil || s.GroupChannelLimit != store.DefaultGroupChannelLimit || s.UpdatedBy != nil {
+	if err != nil || s.GroupLLMUpstreamLimit != store.DefaultGroupChannelLimit || s.UpdatedBy != nil {
 		t.Fatalf("default: %+v %v", s, err)
 	}
 	for _, n := range []int{0, 1001} {
@@ -95,7 +95,7 @@ func TestGroupChannelLimitSettings(t *testing.T) {
 			t.Fatalf("limit %d: %v", n, err)
 		}
 		s, err := e.svc.GetSettings(ctx)
-		if err != nil || s.GroupChannelLimit != n || s.UpdatedBy == nil || *s.UpdatedBy != 7 {
+		if err != nil || s.GroupLLMUpstreamLimit != n || s.UpdatedBy == nil || *s.UpdatedBy != 7 {
 			t.Fatalf("after set %d: %+v %v", n, s, err)
 		}
 	}

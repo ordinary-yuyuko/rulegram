@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"strings"

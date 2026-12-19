@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 
 const usageWriteTimeout = 5 * time.Second
 
-func (s *Service) recordUsage(groupID int64, ref ChannelRef, keyType, requestedModel, taskRef string, recs []llmclient.RequestRecord) {
+func (s *Service) recordUsage(groupID int64, ref LLMUpstreamRef, keyType, requestedModel, taskRef string, recs []llmclient.RequestRecord) {
 	if len(recs) == 0 {
 		return
 	}

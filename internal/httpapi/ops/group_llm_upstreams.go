@@ -8,8 +8,8 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 )
 
 type GroupPreset struct {
@@ -113,7 +113,7 @@ func grantedGroupID(ctx context.Context, fallback int64) int64 {
 	return fallback
 }
 
-func groupChannel(v channels.GroupChannelView) GroupChannel {
+func groupLLMUpstream(v llmupstreams.GroupLLMUpstreamView) GroupChannel {
 	return GroupChannel{
 		ID: v.ID, Name: v.Name, Template: GroupTemplateRef{ID: v.Template.ID, Name: v.Template.Name},
 		Protocol: v.Protocol, Host: v.Host, KeyLast4: v.KeyLast4, Usable: v.Usable, UnusableReason: v.UnusableReason,
@@ -121,16 +121,16 @@ func groupChannel(v channels.GroupChannelView) GroupChannel {
 	}
 }
 
-func groupChannelsBody(v channels.GroupChannelsView) GroupChannelsBody {
+func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView) GroupChannelsBody {
 	b := GroupChannelsBody{
-		PlatformChannels:  make([]GroupPlatformChannel, len(v.PlatformChannels)),
+		PlatformChannels:  make([]GroupPlatformChannel, len(v.PlatformLLMUpstreams)),
 		Templates:         make([]GroupTemplate, len(v.Templates)),
-		GroupChannels:     make([]GroupChannel, len(v.GroupChannels)),
-		GroupChannelCount: v.GroupChannelCount,
-		GroupChannelLimit: v.GroupChannelLimit,
+		GroupChannels:     make([]GroupChannel, len(v.GroupLLMUpstreams)),
+		GroupChannelCount: v.GroupLLMUpstreamCount,
+		GroupChannelLimit: v.GroupLLMUpstreamLimit,
 		Delegation:        v.Delegation,
 	}
-	for i, c := range v.PlatformChannels {
+	for i, c := range v.PlatformLLMUpstreams {
 		models := make([]GroupPreset, len(c.Models))
 		for j, m := range c.Models {
 			models[j] = GroupPreset{ID: m.ID, DisplayName: m.DisplayName, ModelID: m.ModelID}
@@ -140,20 +140,20 @@ func groupChannelsBody(v channels.GroupChannelsView) GroupChannelsBody {
 	for i, t := range v.Templates {
 		b.Templates[i] = GroupTemplate{ID: t.ID, Name: t.Name, Protocol: t.Protocol, Host: t.Host}
 	}
-	for i, c := range v.GroupChannels {
-		b.GroupChannels[i] = groupChannel(c)
+	for i, c := range v.GroupLLMUpstreams {
+		b.GroupChannels[i] = groupLLMUpstream(c)
 	}
 	return b
 }
 
-func groupChannelOutput(v *channels.GroupChannelView, err error) (*GroupChannelOutput, error) {
+func groupLLMUpstreamOutput(v *llmupstreams.GroupLLMUpstreamView, err error) (*GroupChannelOutput, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return &GroupChannelOutput{Body: groupChannel(*v)}, nil
+	return &GroupChannelOutput{Body: groupLLMUpstream(*v)}, nil
 }
 
-func RegisterGroupChannels(api huma.API, svc *channels.Service, grp *groups.Service) {
+func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *groups.Service) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	op := func(id, method, path, summary string, status int, action string) huma.Operation {
 		return Action(huma.Operation{
@@ -172,31 +172,31 @@ func RegisterGroupChannels(api huma.API, svc *channels.Service, grp *groups.Serv
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &GroupChannelsOutput{Body: groupChannelsBody(v)}, nil
+			return &GroupChannelsOutput{Body: groupLLMUpstreamsBody(v)}, nil
 		})
 
 	huma.Register(api, op("createGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels", "Create a group channel", http.StatusCreated, authz.ActionGroupChannelsManage),
 		func(ctx context.Context, in *CreateGroupChannelInput) (*GroupChannelOutput, error) {
-			return groupChannelOutput(svc.CreateGroupChannel(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), channels.CreateGroupChannelInput{
+			return groupLLMUpstreamOutput(svc.CreateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), llmupstreams.CreateGroupLLMUpstreamInput{
 				TemplateID: in.Body.TemplateID, Name: in.Body.Name, Key: in.Body.Key,
 			}))
 		})
 
 	huma.Register(api, op("updateGroupChannel", http.MethodPatch, "/api/groups/{group_id}/channels/{group_channel_id}", "Update a group channel", 0, authz.ActionGroupChannelsManage),
 		func(ctx context.Context, in *UpdateGroupChannelInput) (*GroupChannelOutput, error) {
-			return groupChannelOutput(svc.UpdateGroupChannel(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), in.GroupChannelID, channels.UpdateGroupChannelInput{
+			return groupLLMUpstreamOutput(svc.UpdateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), in.GroupChannelID, llmupstreams.UpdateGroupLLMUpstreamInput{
 				Name: in.Body.Name, Key: in.Body.Key,
 			}))
 		})
 
 	huma.Register(api, op("deleteGroupChannel", http.MethodDelete, "/api/groups/{group_id}/channels/{group_channel_id}", "Delete a group channel and its key", http.StatusNoContent, authz.ActionGroupChannelsManage),
 		func(ctx context.Context, in *GroupChannelPathInput) (*struct{}, error) {
-			return nil, mapErr(svc.DeleteGroupChannel(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
+			return nil, mapErr(svc.DeleteGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
 		})
 
 	huma.Register(api, op("testGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels/{group_channel_id}/test", "Test a group channel's connection", 0, authz.ActionGroupChannelsManage),
 		func(ctx context.Context, in *GroupChannelPathInput) (*ChannelTestOutput, error) {
-			return testOutput(svc.TestGroupChannel(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
+			return testOutput(svc.TestGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
 		})
 
 	huma.Register(api, op("setChannelDelegation", http.MethodPut, "/api/groups/{group_id}/channel-delegation", "Allow or disallow group admins to manage group channels", 0, authz.ActionGroupChannelsDelegate),

@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 
 type fakeNodeUsage []NodeRef
 
-func (f fakeNodeUsage) GroupChannelUsers(context.Context, int64, int64) ([]NodeRef, error) {
+func (f fakeNodeUsage) GroupLLMUpstreamUsers(context.Context, int64, int64) ([]NodeRef, error) {
 	return f, nil
 }
 
@@ -42,7 +42,7 @@ func isTemplateUnavailable(err error) bool {
 
 const gcKey = "sk-group-key-abcdef123456"
 
-func TestGroupChannelLimit(t *testing.T) {
+func TestGroupLLMUpstreamLimit(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	gid := e.group(t, -100)
@@ -56,7 +56,7 @@ func TestGroupChannelLimit(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, errs[i] = e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "c" + string(rune('a'+i)), Key: gcKey})
+			_, errs[i] = e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c" + string(rune('a'+i)), Key: gcKey})
 		}()
 	}
 	wg.Wait()
@@ -78,15 +78,15 @@ func TestGroupChannelLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := e.svc.ListForGroup(ctx, gid)
-	if err != nil || v.GroupChannelCount != 3 || v.GroupChannelLimit != 2 {
+	if err != nil || v.GroupLLMUpstreamCount != 3 || v.GroupLLMUpstreamLimit != 2 {
 		t.Fatalf("after lowering: %+v %v", v, err)
 	}
-	if _, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "more", Key: gcKey}); opReason(err) != ReasonLimitReached {
+	if _, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "more", Key: gcKey}); opReason(err) != ReasonLimitReached {
 		t.Fatalf("create over lowered limit: %v", err)
 	}
 }
 
-func TestCreateGroupChannelTemplateUnavailable(t *testing.T) {
+func TestCreateGroupLLMUpstreamTemplateUnavailable(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	gid := e.group(t, -100)
@@ -96,7 +96,7 @@ func TestCreateGroupChannelTemplateUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, id := range []int64{tid, 999999} {
-		if _, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: id, Name: "c", Key: gcKey}); !isTemplateUnavailable(err) {
+		if _, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: id, Name: "c", Key: gcKey}); !isTemplateUnavailable(err) {
 			t.Fatalf("template %d: %v", id, err)
 		}
 	}
@@ -134,7 +134,7 @@ func TestDeleteTemplateRace(t *testing.T) {
 		}
 		done := make(chan error)
 		go func() {
-			_, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "c", Key: gcKey})
+			_, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c", Key: gcKey})
 			done <- err
 		}()
 		if err := store.DeleteTemplate(ctx, tx, tid); err != nil {
@@ -150,22 +150,22 @@ func TestDeleteTemplateRace(t *testing.T) {
 	})
 }
 
-func TestGroupChannelNamesAndKey(t *testing.T) {
+func TestGroupLLMUpstreamNamesAndKey(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	g1, g2 := e.group(t, -100), e.group(t, -200)
 	tid := e.template(t, "t", "https://API.example.com:443/v1")
-	v, err := e.svc.CreateGroupChannel(ctx, 1, g1, CreateGroupChannelInput{TemplateID: tid, Name: "same", Key: gcKey})
+	v, err := e.svc.CreateGroupLLMUpstream(ctx, 1, g1, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "same", Key: gcKey})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if v.Host != "https://api.example.com" || v.Protocol != store.ProtocolOpenAI || v.Template.ID != tid || !v.Usable || v.KeyLast4 == nil || *v.KeyLast4 != "3456" {
 		t.Fatalf("view: %+v", v)
 	}
-	if _, err := e.svc.CreateGroupChannel(ctx, 1, g1, CreateGroupChannelInput{TemplateID: tid, Name: "same", Key: gcKey}); opReason(err) != ReasonNameTaken {
+	if _, err := e.svc.CreateGroupLLMUpstream(ctx, 1, g1, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "same", Key: gcKey}); opReason(err) != ReasonNameTaken {
 		t.Fatalf("dup in group: %v", err)
 	}
-	v2, err := e.svc.CreateGroupChannel(ctx, 1, g2, CreateGroupChannelInput{TemplateID: tid, Name: "same", Key: gcKey})
+	v2, err := e.svc.CreateGroupLLMUpstream(ctx, 1, g2, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "same", Key: gcKey})
 	if err != nil {
 		t.Fatalf("same name other group: %v", err)
 	}
@@ -185,14 +185,14 @@ func TestGroupChannelNamesAndKey(t *testing.T) {
 	}
 
 	empty, newKey, renamed := "", "sk-new-group-key-zzzz9999", "renamed"
-	if _, err := e.svc.UpdateGroupChannel(ctx, 2, g1, v.ID, UpdateGroupChannelInput{Key: &empty}); opReason(err) != ReasonInvalidInput {
+	if _, err := e.svc.UpdateGroupLLMUpstream(ctx, 2, g1, v.ID, UpdateGroupLLMUpstreamInput{Key: &empty}); opReason(err) != ReasonInvalidInput {
 		t.Fatalf("empty key: %v", err)
 	}
 	off := false
 	if _, err := e.svc.UpdateTemplate(ctx, 1, tid, TemplateUpdate{Enabled: &off}); err != nil {
 		t.Fatal(err)
 	}
-	u, err := e.svc.UpdateGroupChannel(ctx, 2, g1, v.ID, UpdateGroupChannelInput{Name: &renamed, Key: &newKey})
+	u, err := e.svc.UpdateGroupLLMUpstream(ctx, 2, g1, v.ID, UpdateGroupLLMUpstreamInput{Name: &renamed, Key: &newKey})
 	if err != nil || u.Name != renamed || *u.KeyLast4 != "9999" || u.Usable || u.UnusableReason == nil || *u.UnusableReason != ReasonTemplateDisabled {
 		t.Fatalf("update with template disabled: %+v %v", u, err)
 	}
@@ -200,22 +200,22 @@ func TestGroupChannelNamesAndKey(t *testing.T) {
 	if pt, err := e.key.Open(secrets.GroupChannelOwner(v.ID), gc.KeyCiphertext); err != nil || string(pt) != newKey {
 		t.Fatalf("new key: %q %v", pt, err)
 	}
-	if _, err := e.svc.UpdateGroupChannel(ctx, 2, g2, v.ID, UpdateGroupChannelInput{Name: &renamed}); !errors.Is(err, store.ErrNotFound) {
+	if _, err := e.svc.UpdateGroupLLMUpstream(ctx, 2, g2, v.ID, UpdateGroupLLMUpstreamInput{Name: &renamed}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("other group: %v", err)
 	}
 }
 
-func TestDeleteGroupChannel(t *testing.T) {
+func TestDeleteGroupLLMUpstream(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	gid := e.group(t, -100)
 	tid := e.template(t, "t", "https://a.example.com")
-	v, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "c", Key: gcKey})
+	v, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c", Key: gcKey})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.svc.o.NodeUsage = fakeNodeUsage{{BlueprintID: 4, NodeID: 9, BlueprintName: "BP", NodeName: "Judge"}}
-	err = e.svc.DeleteGroupChannel(ctx, gid, v.ID)
+	err = e.svc.DeleteGroupLLMUpstream(ctx, gid, v.ID)
 	var op *OpError
 	if !errors.As(err, &op) || op.Reason != ReasonInUse || len(op.Fields) != 1 ||
 		op.Fields[0] != (FieldError{Field: "blueprints/4/nodes/9", Code: "BP / Judge"}) {
@@ -225,10 +225,10 @@ func TestDeleteGroupChannel(t *testing.T) {
 		t.Fatalf("deleted anyway: %v", err)
 	}
 	e.svc.o.NodeUsage = NoNodeUsage
-	if err := e.svc.DeleteGroupChannel(ctx, e.group(t, -200), v.ID); !errors.Is(err, store.ErrNotFound) {
+	if err := e.svc.DeleteGroupLLMUpstream(ctx, e.group(t, -200), v.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("other group: %v", err)
 	}
-	if err := e.svc.DeleteGroupChannel(ctx, gid, v.ID); err != nil {
+	if err := e.svc.DeleteGroupLLMUpstream(ctx, gid, v.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := store.GetGroupChannel(ctx, e.db, gid, v.ID); !errors.Is(err, store.ErrNotFound) {
@@ -240,10 +240,10 @@ func TestListForGroup(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	gid := e.group(t, -100)
-	e.channel(t, "")
+	e.llmUpstream(t, "")
 	on := e.template(t, "on", "https://a.example.com/v1")
 	off := e.template(t, "off", "https://b.example.com")
-	v, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: off, Name: "c", Key: gcKey})
+	v, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: off, Name: "c", Key: gcKey})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,14 +255,14 @@ func TestListForGroup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(l.PlatformChannels) != 1 || l.PlatformChannels[0].Usable || *l.PlatformChannels[0].UnusableReason != ReasonChannelDisabled || len(l.PlatformChannels[0].Models) != 0 {
-		t.Fatalf("platform: %+v", l.PlatformChannels)
+	if len(l.PlatformLLMUpstreams) != 1 || l.PlatformLLMUpstreams[0].Usable || *l.PlatformLLMUpstreams[0].UnusableReason != ReasonLLMUpstreamDisabled || len(l.PlatformLLMUpstreams[0].Models) != 0 {
+		t.Fatalf("platform: %+v", l.PlatformLLMUpstreams)
 	}
 	if len(l.Templates) != 1 || l.Templates[0] != (GroupTemplateView{ID: on, Name: "on", Protocol: store.ProtocolOpenAI, Host: "https://a.example.com"}) {
 		t.Fatalf("templates: %+v", l.Templates)
 	}
-	if len(l.GroupChannels) != 1 || l.GroupChannels[0].ID != v.ID || l.GroupChannels[0].Usable || l.GroupChannelCount != 1 ||
-		l.GroupChannelLimit != store.DefaultGroupChannelLimit || l.Delegation {
+	if len(l.GroupLLMUpstreams) != 1 || l.GroupLLMUpstreams[0].ID != v.ID || l.GroupLLMUpstreams[0].Usable || l.GroupLLMUpstreamCount != 1 ||
+		l.GroupLLMUpstreamLimit != store.DefaultGroupChannelLimit || l.Delegation {
 		t.Fatalf("group: %+v", l)
 	}
 	if _, err := e.svc.ListForGroup(ctx, 999999); !errors.Is(err, store.ErrNotFound) {

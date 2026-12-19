@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -56,7 +56,7 @@ func (e *tplEnv) group(t *testing.T, chatID int64) int64 {
 	return g.ID
 }
 
-func (e *tplEnv) channel(t *testing.T, key string) int64 {
+func (e *tplEnv) llmUpstream(t *testing.T, key string) int64 {
 	t.Helper()
 	now := time.Now()
 	c := store.Channel{Name: "c" + now.Format("150405.000000000"), Protocol: store.ProtocolOpenAI, BaseURL: e.fake.OpenAIURL(), CreatedAt: now, UpdatedAt: now}

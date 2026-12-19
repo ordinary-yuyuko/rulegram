@@ -19,9 +19,9 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
@@ -111,7 +111,7 @@ func (e *msEnv) testConn(t *testing.T, path, want string) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		mustJSON(t, e.call(t, e.root, http.MethodPost, path, nil, http.StatusOK), &r)
-		if r.Result != channels.TestResultCooldown || want == channels.TestResultCooldown || time.Now().After(deadline) {
+		if r.Result != llmupstreams.TestResultCooldown || want == llmupstreams.TestResultCooldown || time.Now().After(deadline) {
 			break
 		}
 	}
@@ -187,7 +187,7 @@ func TestMS3Acceptance(t *testing.T) {
 			c.Log.Level = "trace"
 			c.LLM.Timeout = time.Second
 		},
-		TuneChannels: func(o *channels.Options) { o.TestCooldown = time.Millisecond },
+		TuneLLMUpstreams: func(o *llmupstreams.Options) { o.TestCooldown = time.Millisecond },
 	})
 	newBrowser := env.NewBrowser
 	env.NewBrowser = func() *http.Client {
@@ -223,14 +223,14 @@ func TestMS3Acceptance(t *testing.T) {
 	e.call(t, e.root, http.MethodPatch, fmt.Sprintf("/api/root/channels/%d", plats[1].id), map[string]any{"key": pkOpenAI}, http.StatusOK)
 	plats[1].key = pkOpenAI
 	for _, p := range plats[:3] {
-		e.testConn(t, fmt.Sprintf("/api/root/channels/%d/test", p.id), channels.TestResultOK)
+		e.testConn(t, fmt.Sprintf("/api/root/channels/%d/test", p.id), llmupstreams.TestResultOK)
 	}
 	e.testConn(t, fmt.Sprintf("/api/root/channels/%d/test", plats[3].id), llmclient.KindInvalidKey)
 	e.call(t, e.root, http.MethodGet, "/api/root/channels", nil, http.StatusOK)
 
 	tpl := e.id(t, e.call(t, e.root, http.MethodPost, "/api/root/channel-templates",
 		map[string]any{"name": "BYOK", "protocol": store.ProtocolOpenAI, "base_url": up.OpenAIURL()}, http.StatusCreated))
-	e.testConn(t, fmt.Sprintf("/api/root/channel-templates/%d/test", tpl), channels.TestResultReachable)
+	e.testConn(t, fmt.Sprintf("/api/root/channel-templates/%d/test", tpl), llmupstreams.TestResultReachable)
 
 	gcPathOf := func(rest string) string { return fmt.Sprintf("/api/groups/%d/channels%s", gid, rest) }
 	gc1 := e.id(t, e.call(t, e.owner, http.MethodPost, gcPathOf(""), map[string]any{"template_id": tpl, "name": "ours", "key": gk1Old}, http.StatusCreated))
@@ -242,11 +242,11 @@ func TestMS3Acceptance(t *testing.T) {
 	}
 	for deadline := time.Now().Add(5 * time.Second); ; {
 		mustJSON(t, e.call(t, e.owner, http.MethodPost, gcPathOf(fmt.Sprintf("/%d/test", gc1)), nil, http.StatusOK), &gt)
-		if gt.Result != channels.TestResultCooldown || time.Now().After(deadline) {
+		if gt.Result != llmupstreams.TestResultCooldown || time.Now().After(deadline) {
 			break
 		}
 	}
-	if gt.Result != channels.TestResultOK {
+	if gt.Result != llmupstreams.TestResultOK {
 		t.Fatalf("group channel test %q", gt.Result)
 	}
 	e.call(t, e.owner, http.MethodPost, gcPathOf(fmt.Sprintf("/%d/test", gc2)), nil, http.StatusOK)
@@ -256,23 +256,23 @@ func TestMS3Acceptance(t *testing.T) {
 		{ID: "ad", Type: llmclient.TypeYesNo, Instructions: "Is it an ad?"},
 		{ID: "kind", Type: llmclient.TypeChoice, Instructions: "Kind?", Options: []llmclient.Option{{Name: "spam"}, {Name: "scam"}}},
 	}
-	invoke := func(ref channels.ChannelRef, m channels.ModelChoice) error {
-		_, err := env.Channels.Invoke(ctx, channels.InvokeRequest{GroupID: gid, Channel: ref, Model: m, Content: "cheap coins", Questions: questions})
+	invoke := func(ref llmupstreams.LLMUpstreamRef, m llmupstreams.ModelChoice) error {
+		_, err := env.LLMUpstreams.Invoke(ctx, llmupstreams.InvokeRequest{GroupID: gid, LLMUpstream: ref, Model: m, Content: "cheap coins", Questions: questions})
 		return err
 	}
 	for _, p := range plats[:3] {
-		if err := invoke(channels.ChannelRef{Kind: store.ChannelKindPlatform, ID: p.id}, channels.ModelChoice{PresetID: p.preset}); err != nil {
+		if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: p.id}, llmupstreams.ModelChoice{PresetID: p.preset}); err != nil {
 			t.Fatalf("%s invoke: %v", p.protocol, err)
 		}
 	}
-	if err := invoke(channels.ChannelRef{Kind: store.ChannelKindGroup, ID: gc1}, channels.ModelChoice{ModelID: "gpt-own"}); err != nil {
+	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gc1}, llmupstreams.ModelChoice{ModelID: "gpt-own"}); err != nil {
 		t.Fatalf("group invoke: %v", err)
 	}
 	var ue *llmclient.Error
-	if err := invoke(channels.ChannelRef{Kind: store.ChannelKindPlatform, ID: plats[3].id}, channels.ModelChoice{PresetID: plats[3].preset}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
+	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: plats[3].id}, llmupstreams.ModelChoice{PresetID: plats[3].preset}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
 		t.Fatalf("platform 401: %v", err)
 	}
-	if err := invoke(channels.ChannelRef{Kind: store.ChannelKindGroup, ID: gc2}, channels.ModelChoice{ModelID: "gpt-own"}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
+	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gc2}, llmupstreams.ModelChoice{ModelID: "gpt-own"}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
 		t.Fatalf("group 401: %v", err)
 	}
 

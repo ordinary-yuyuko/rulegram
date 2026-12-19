@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -77,12 +77,12 @@ type NodeRef struct {
 }
 
 type NodeUsage interface {
-	GroupChannelUsers(ctx context.Context, groupID, groupChannelID int64) ([]NodeRef, error)
+	GroupLLMUpstreamUsers(ctx context.Context, groupID, groupLLMUpstreamID int64) ([]NodeRef, error)
 }
 
 type noNodeUsage struct{}
 
-func (noNodeUsage) GroupChannelUsers(context.Context, int64, int64) ([]NodeRef, error) {
+func (noNodeUsage) GroupLLMUpstreamUsers(context.Context, int64, int64) ([]NodeRef, error) {
 	return nil, nil
 }
 

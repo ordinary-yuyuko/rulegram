@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
@@ -31,7 +31,7 @@ type invFixture struct {
 	t    *testing.T
 	env  *testutil.AppEnv
 	fake *fakellm.Server
-	svc  *channels.Service
+	svc  *llmupstreams.Service
 	ctx  context.Context
 	seq  int
 }
@@ -66,7 +66,7 @@ func (f *invFixture) platform(t *testing.T, protocol, baseURL string, key *strin
 	if baseURL == "" {
 		baseURL = f.url(protocol)
 	}
-	c, err := f.svc.CreateChannel(f.ctx, 1, channels.CreateChannelInput{Name: f.name("p"), Protocol: protocol, BaseURL: baseURL, Key: key})
+	c, err := f.svc.CreateLLMUpstream(f.ctx, 1, llmupstreams.CreateLLMUpstreamInput{Name: f.name("p"), Protocol: protocol, BaseURL: baseURL, Key: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func (f *invFixture) platform(t *testing.T, protocol, baseURL string, key *strin
 
 func (f *invFixture) preset(t *testing.T, channelID int64, modelID, params string) int64 {
 	t.Helper()
-	in := channels.CreatePresetInput{DisplayName: f.name("m"), ModelID: modelID}
+	in := llmupstreams.CreatePresetInput{DisplayName: f.name("m"), ModelID: modelID}
 	if params != "" {
 		in.ExtraParams = &params
 	}
@@ -86,13 +86,13 @@ func (f *invFixture) preset(t *testing.T, channelID int64, modelID, params strin
 	return p.ID
 }
 
-func (f *invFixture) groupChannel(t *testing.T, groupID int64, protocol, key string) (gcID, tplID int64) {
+func (f *invFixture) groupLLMUpstream(t *testing.T, groupID int64, protocol, key string) (gcID, tplID int64) {
 	t.Helper()
-	tpl, err := f.svc.CreateTemplate(f.ctx, 1, channels.TemplateInput{Name: f.name("t"), Protocol: protocol, BaseURL: f.url(protocol)})
+	tpl, err := f.svc.CreateTemplate(f.ctx, 1, llmupstreams.TemplateInput{Name: f.name("t"), Protocol: protocol, BaseURL: f.url(protocol)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	gc, err := f.svc.CreateGroupChannel(f.ctx, 1, groupID, channels.CreateGroupChannelInput{TemplateID: tpl.ID, Name: f.name("g"), Key: key})
+	gc, err := f.svc.CreateGroupLLMUpstream(f.ctx, 1, groupID, llmupstreams.CreateGroupLLMUpstreamInput{TemplateID: tpl.ID, Name: f.name("g"), Key: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,23 +155,23 @@ func invQuestions() []llmclient.Question {
 	}
 }
 
-func platformCall(groupID, channelID, presetID int64) channels.InvokeRequest {
-	return channels.InvokeRequest{
-		GroupID: groupID, Channel: channels.ChannelRef{Kind: store.ChannelKindPlatform, ID: channelID},
-		Model: channels.ModelChoice{PresetID: presetID}, Content: invContent, Questions: invQuestions(),
+func platformCall(groupID, channelID, presetID int64) llmupstreams.InvokeRequest {
+	return llmupstreams.InvokeRequest{
+		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: channelID},
+		Model: llmupstreams.ModelChoice{PresetID: presetID}, Content: invContent, Questions: invQuestions(),
 	}
 }
 
-func groupCall(groupID, gcID int64, modelID, params string) channels.InvokeRequest {
-	return channels.InvokeRequest{
-		GroupID: groupID, Channel: channels.ChannelRef{Kind: store.ChannelKindGroup, ID: gcID},
-		Model: channels.ModelChoice{ModelID: modelID, ExtraParams: json.RawMessage(params)}, Content: invContent, Questions: invQuestions(),
+func groupCall(groupID, gcID int64, modelID, params string) llmupstreams.InvokeRequest {
+	return llmupstreams.InvokeRequest{
+		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gcID},
+		Model: llmupstreams.ModelChoice{ModelID: modelID, ExtraParams: json.RawMessage(params)}, Content: invContent, Questions: invQuestions(),
 	}
 }
 
 func wantReject(t *testing.T, err error, reason string, params ...string) {
 	t.Helper()
-	var rej *channels.Rejection
+	var rej *llmupstreams.Rejection
 	if !errors.As(err, &rej) || rej.Reason != reason {
 		t.Fatalf("want rejection %s, got %v", reason, err)
 	}
@@ -215,15 +215,15 @@ func TestInvokeAcceptance(t *testing.T) {
 		ExtraLLMHosts: []string{closedAddr},
 		Configure:     func(c *config.Config) { c.LLM.Timeout = time.Second },
 	})
-	f := &invFixture{t: t, env: env, fake: fake, svc: env.Channels, ctx: context.Background()}
+	f := &invFixture{t: t, env: env, fake: fake, svc: env.LLMUpstreams, ctx: context.Background()}
 	g1, g2 := f.group(-1001), f.group(-1002)
 
 	openaiCh := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
 	openaiPreset := f.preset(t, openaiCh, "gpt-plain", "")
 
 	t.Run("AS1 group channel uses template address and group key", func(t *testing.T) {
-		gc, _ := f.groupChannel(t, g1, store.ProtocolOpenAI, invGroupKey)
-		var res channels.InvokeResult
+		gc, _ := f.groupLLMUpstream(t, g1, store.ProtocolOpenAI, invGroupKey)
+		var res llmupstreams.InvokeResult
 		d := f.measure(t, 0, func() {
 			var err error
 			if res, err = f.svc.Invoke(f.ctx, groupCall(g1, gc, "gpt-own", "")); err != nil {
@@ -233,7 +233,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		if len(d.reqs) != 1 || !strings.HasPrefix(d.reqs[0].Path, "/openai/v1/") || d.reqs[0].Header.Get("Authorization") != "Bearer "+invGroupKey {
 			t.Fatalf("requests %+v", d.reqs)
 		}
-		if res.KeyType != channels.KeyTypeGroup || d.rows[0].KeyType != channels.KeyTypeGroup || d.rows[0].ChannelKind != store.ChannelKindGroup || d.rows[0].ChannelID != gc {
+		if res.KeyType != llmupstreams.KeyTypeGroup || d.rows[0].KeyType != llmupstreams.KeyTypeGroup || d.rows[0].ChannelKind != store.ChannelKindGroup || d.rows[0].ChannelID != gc {
 			t.Fatalf("key type %q row %+v", res.KeyType, d.rows[0])
 		}
 	})
@@ -244,7 +244,7 @@ func TestInvokeAcceptance(t *testing.T) {
 				t.Fatal(err)
 			}
 		})
-		if len(d.reqs) != 1 || d.reqs[0].Header.Get("Authorization") != "Bearer "+invPlatformKey || d.rows[0].KeyType != channels.KeyTypePlatform {
+		if len(d.reqs) != 1 || d.reqs[0].Header.Get("Authorization") != "Bearer "+invPlatformKey || d.rows[0].KeyType != llmupstreams.KeyTypePlatform {
 			t.Fatalf("requests %+v rows %+v", d.reqs, d.rows)
 		}
 	})
@@ -252,25 +252,25 @@ func TestInvokeAcceptance(t *testing.T) {
 	t.Run("AS3 unusable channels are rejected", func(t *testing.T) {
 		disabled := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
 		dp := f.preset(t, disabled, "gpt-x", "")
-		if _, err := f.svc.UpdateChannel(f.ctx, 1, disabled, channels.UpdateChannelInput{Enabled: ptr(false)}); err != nil {
+		if _, err := f.svc.UpdateLLMUpstream(f.ctx, 1, disabled, llmupstreams.UpdateLLMUpstreamInput{Enabled: ptr(false)}); err != nil {
 			t.Fatal(err)
 		}
 		noKey := f.platform(t, store.ProtocolOpenAI, "", nil)
 		nkp := f.preset(t, noKey, "gpt-x", "")
 		noModels := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
-		gc, tpl := f.groupChannel(t, g1, store.ProtocolOpenAI, invGroupKey)
-		if _, err := f.svc.UpdateTemplate(f.ctx, 1, tpl, channels.TemplateUpdate{Enabled: ptr(false)}); err != nil {
+		gc, tpl := f.groupLLMUpstream(t, g1, store.ProtocolOpenAI, invGroupKey)
+		if _, err := f.svc.UpdateTemplate(f.ctx, 1, tpl, llmupstreams.TemplateUpdate{Enabled: ptr(false)}); err != nil {
 			t.Fatal(err)
 		}
 		d := f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, platformCall(g1, disabled, dp))
-			wantReject(t, err, channels.ReasonChannelDisabled)
+			wantReject(t, err, llmupstreams.ReasonLLMUpstreamDisabled)
 			_, err = f.svc.Invoke(f.ctx, platformCall(g1, noKey, nkp))
-			wantReject(t, err, channels.ReasonNoKey)
+			wantReject(t, err, llmupstreams.ReasonNoKey)
 			_, err = f.svc.Invoke(f.ctx, platformCall(g1, noModels, openaiPreset))
-			wantReject(t, err, channels.ReasonNoModels)
+			wantReject(t, err, llmupstreams.ReasonNoModels)
 			_, err = f.svc.Invoke(f.ctx, groupCall(g1, gc, "gpt-own", ""))
-			wantReject(t, err, channels.ReasonTemplateDisabled)
+			wantReject(t, err, llmupstreams.ReasonTemplateDisabled)
 		})
 		if len(d.reqs) != 0 || len(d.rows) != 0 {
 			t.Fatal("rejected calls reached upstream")
@@ -278,7 +278,7 @@ func TestInvokeAcceptance(t *testing.T) {
 	})
 
 	t.Run("AS4 invalid group key does not fall back to platform key", func(t *testing.T) {
-		gc, _ := f.groupChannel(t, g1, store.ProtocolOpenAI, "sk-revoked-group-key-0000")
+		gc, _ := f.groupLLMUpstream(t, g1, store.ProtocolOpenAI, "sk-revoked-group-key-0000")
 		d := f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, groupCall(g1, gc, "gpt-own", ""))
 			wantKind(t, err, llmclient.KindInvalidKey)
@@ -329,9 +329,9 @@ func TestInvokeAcceptance(t *testing.T) {
 				req.Model.ExtraParams = json.RawMessage(p)
 				_, err := f.svc.Invoke(f.ctx, req)
 				if strings.Contains(p, "top_p") {
-					wantReject(t, err, channels.ReasonParamsNotInPreset, "seed", "top_p")
+					wantReject(t, err, llmupstreams.ReasonParamsNotInPreset, "seed", "top_p")
 				} else {
-					wantReject(t, err, channels.ReasonParamsNotInPreset, "temperature")
+					wantReject(t, err, llmupstreams.ReasonParamsNotInPreset, "temperature")
 				}
 			}
 		})
@@ -345,14 +345,14 @@ func TestInvokeAcceptance(t *testing.T) {
 			req := platformCall(g1, openaiCh, 0)
 			req.Model.ModelID = "gpt-own"
 			_, err := f.svc.Invoke(f.ctx, req)
-			wantReject(t, err, channels.ReasonPresetRequired)
+			wantReject(t, err, llmupstreams.ReasonPresetRequired)
 			_, err = f.svc.Invoke(f.ctx, platformCall(g1, openaiCh, paramsPreset))
-			wantReject(t, err, channels.ReasonPresetNotFound)
+			wantReject(t, err, llmupstreams.ReasonPresetNotFound)
 		})
 	})
 
 	t.Run("AS9 group channel sends node model and params verbatim", func(t *testing.T) {
-		gc, _ := f.groupChannel(t, g1, store.ProtocolOpenAI, invGroupKey)
+		gc, _ := f.groupLLMUpstream(t, g1, store.ProtocolOpenAI, invGroupKey)
 		d := f.measure(t, 0, func() {
 			if _, err := f.svc.Invoke(f.ctx, groupCall(g1, gc, "my-model-v2", `{"temperature":0.70,"seed":1e2}`)); err != nil {
 				t.Fatal(err)
@@ -365,22 +365,22 @@ func TestInvokeAcceptance(t *testing.T) {
 	})
 
 	t.Run("AS10 another group's channel is not found", func(t *testing.T) {
-		gc, _ := f.groupChannel(t, g2, store.ProtocolOpenAI, invGroupKey)
+		gc, _ := f.groupLLMUpstream(t, g2, store.ProtocolOpenAI, invGroupKey)
 		f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, groupCall(g1, gc, "gpt-own", ""))
-			wantReject(t, err, channels.ReasonChannelNotFound)
+			wantReject(t, err, llmupstreams.ReasonLLMUpstreamNotFound)
 		})
 	})
 
 	t.Run("AS11 protected fields are rejected", func(t *testing.T) {
-		gc, _ := f.groupChannel(t, g1, store.ProtocolAnthropic, invGroupKey)
+		gc, _ := f.groupLLMUpstream(t, g1, store.ProtocolAnthropic, invGroupKey)
 		f.measure(t, 0, func() {
 			req := platformCall(g1, openaiCh, openaiPreset)
 			req.Model.ExtraParams = json.RawMessage(`{"model":"x"}`)
 			_, err := f.svc.Invoke(f.ctx, req)
-			wantReject(t, err, channels.ReasonParamsProtected, "model")
+			wantReject(t, err, llmupstreams.ReasonParamsProtected, "model")
 			_, err = f.svc.Invoke(f.ctx, groupCall(g1, gc, "claude-x", `{"tools":[]}`))
-			wantReject(t, err, channels.ReasonParamsProtected, "tools")
+			wantReject(t, err, llmupstreams.ReasonParamsProtected, "tools")
 		})
 	})
 
@@ -446,7 +446,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		}
 	})
 
-	plainGC, _ := f.groupChannel(t, g1, store.ProtocolAnthropic, invGroupKey)
+	plainGC, _ := f.groupLLMUpstream(t, g1, store.ProtocolAnthropic, invGroupKey)
 
 	t.Run("AS14 plain text reply switches to tool", func(t *testing.T) {
 		defer f.reset()
@@ -474,7 +474,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		cases := []struct {
 			name string
 			tool string
-			call channels.InvokeRequest
+			call llmupstreams.InvokeRequest
 			kind string
 		}{
 			{"platform reject400", fakellm.ToolReject400, platformCall(g1, switchCh, switchPreset), llmclient.KindBadRequest},
@@ -610,7 +610,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		jevCh := f.platform(t, store.ProtocolJev, "", ptr(invPlatformKey))
 		jevPreset := f.preset(t, jevCh, "jev-alias", "")
 		f.fake.SetUsage(true, "jev-2026-12-01")
-		var res channels.InvokeResult
+		var res llmupstreams.InvokeResult
 		d := f.measure(t, 0, func() {
 			var err error
 			if res, err = f.svc.Invoke(f.ctx, platformCall(g1, jevCh, jevPreset)); err != nil {
@@ -648,7 +648,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		req.Questions = []llmclient.Question{{ID: "k", Type: llmclient.TypeChoice, Instructions: "pick", Options: opts}}
 		d := f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, req)
-			wantReject(t, err, channels.ReasonQuestionsInvalid)
+			wantReject(t, err, llmupstreams.ReasonQuestionsInvalid)
 		})
 		if len(d.reqs) != 0 {
 			t.Fatal("request sent")

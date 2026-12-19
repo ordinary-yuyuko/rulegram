@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
@@ -36,7 +36,7 @@ type rcPreset struct {
 	ExtraParams string `json:"extra_params"`
 }
 
-type rcChannel struct {
+type rcLLMUpstream struct {
 	ID         int64        `json:"id"`
 	Name       string       `json:"name"`
 	Protocol   string       `json:"protocol"`
@@ -85,7 +85,7 @@ var channelRejections = map[string]bool{
 	"limit_reached": true, "template_disabled": true, "in_use": true,
 }
 
-func startRootChannels(t *testing.T) *rcEnv {
+func startRootLLMUpstreams(t *testing.T) *rcEnv {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -95,10 +95,10 @@ func startRootChannels(t *testing.T) *rcEnv {
 	ln.Close()
 	e := &rcEnv{up: fakellm.New(t), other: fakellm.New(t), closed: closed}
 	e.AppEnv = testutil.StartApp(t, testutil.AppOptions{
-		LLM:           e.up,
-		ExtraLLMHosts: []string{e.other.Host(), closed},
-		Configure:     func(c *config.Config) { c.LLM.Timeout = time.Second },
-		TuneChannels:  func(o *channels.Options) { o.TestCooldown = rcCooldown },
+		LLM:              e.up,
+		ExtraLLMHosts:    []string{e.other.Host(), closed},
+		Configure:        func(c *config.Config) { c.LLM.Timeout = time.Second },
+		TuneLLMUpstreams: func(o *llmupstreams.Options) { o.TestCooldown = rcCooldown },
 	})
 	e.root = browserFor(t, e.AppEnv, rootID)
 	return e
@@ -146,25 +146,25 @@ func (e *rcEnv) want(t *testing.T, what string, r rcResp, code int, reason strin
 	}
 }
 
-func (e *rcEnv) createChannel(t *testing.T, name, protocol, baseURL, key string) rcChannel {
+func (e *rcEnv) createLLMUpstream(t *testing.T, name, protocol, baseURL, key string) rcLLMUpstream {
 	t.Helper()
 	body := map[string]any{"name": name, "protocol": protocol, "base_url": baseURL}
 	if key != "" {
 		body["key"] = key
 	}
-	var ch rcChannel
+	var ch rcLLMUpstream
 	e.want(t, "createChannel "+name, e.call(t, e.root, http.MethodPost, "/api/root/channels", body), 201, "", &ch)
 	return ch
 }
 
-func (e *rcEnv) getChannel(t *testing.T, id int64) rcChannel {
+func (e *rcEnv) getLLMUpstream(t *testing.T, id int64) rcLLMUpstream {
 	t.Helper()
-	var ch rcChannel
+	var ch rcLLMUpstream
 	e.want(t, "getChannel", e.call(t, e.root, http.MethodGet, fmt.Sprintf("/api/root/channels/%d", id), nil), 200, "", &ch)
 	return ch
 }
 
-func (e *rcEnv) patchChannel(t *testing.T, id int64, body any) rcResp {
+func (e *rcEnv) patchLLMUpstream(t *testing.T, id int64, body any) rcResp {
 	t.Helper()
 	return e.call(t, e.root, http.MethodPatch, fmt.Sprintf("/api/root/channels/%d", id), body)
 }
@@ -233,13 +233,13 @@ func wantFieldError(t *testing.T, r rcResp, location, message string) {
 	t.Fatalf("errors %+v lack {%s %s}", p.Errors, location, message)
 }
 
-func TestRootChannels(t *testing.T) {
-	e := startRootChannels(t)
+func TestRootLLMUpstreams(t *testing.T) {
+	e := startRootLLMUpstreams(t)
 	const wrongKey = "sk-wrong-key-000000000"
 
-	t.Run("AS1 jev 渠道测试连接列出模型，勾选两个建成预设", func(t *testing.T) {
+	t.Run("AS1 jev LLM上游测试连接列出模型，勾选两个建成预设", func(t *testing.T) {
 		e.up.SetModels(fakellm.ProtocolJev, []string{"jev-a", "jev-b", "jev-c"})
-		ch := e.createChannel(t, "Jev", fakellm.ProtocolJev, e.up.JevURL(), fakellm.Key)
+		ch := e.createLLMUpstream(t, "Jev", fakellm.ProtocolJev, e.up.JevURL(), fakellm.Key)
 		res := e.test(t, chTest(ch.ID))
 		if res.Result != "ok" || res.DurationMs == nil || res.UpstreamStatus == nil || *res.UpstreamStatus != 200 ||
 			strings.Join(res.Models, ",") != "jev-a,jev-b,jev-c" {
@@ -248,7 +248,7 @@ func TestRootChannels(t *testing.T) {
 		for _, m := range res.Models[:2] {
 			e.want(t, "preset "+m, e.createPreset(t, ch.ID, m, m, ""), 201, "", nil)
 		}
-		got := e.getChannel(t, ch.ID)
+		got := e.getLLMUpstream(t, ch.ID)
 		if len(got.Models) != 2 || got.ModelCount != 2 || got.Models[0].ModelID != "jev-a" || got.Models[1].DisplayName != "jev-b" {
 			t.Fatalf("channel = %+v", got)
 		}
@@ -259,11 +259,11 @@ func TestRootChannels(t *testing.T) {
 			{fakellm.ProtocolOpenAI, e.up.OpenAIURL()},
 			{fakellm.ProtocolAnthropic, e.up.AnthropicURL()},
 		} {
-			ch := e.createChannel(t, "AS2 "+c.proto, c.proto, c.url, wrongKey)
+			ch := e.createLLMUpstream(t, "AS2 "+c.proto, c.proto, c.url, wrongKey)
 			if res := e.test(t, chTest(ch.ID)); res.Result != "invalid_key" {
 				t.Fatalf("%s wrong key: %+v", c.proto, res)
 			}
-			e.want(t, "patch key", e.patchChannel(t, ch.ID, map[string]any{"key": fakellm.Key}), 200, "", nil)
+			e.want(t, "patch key", e.patchLLMUpstream(t, ch.ID, map[string]any{"key": fakellm.Key}), 200, "", nil)
 			if res := e.test(t, chTest(ch.ID)); res.Result != "ok" || len(res.Models) == 0 {
 				t.Fatalf("%s right key: %+v", c.proto, res)
 			}
@@ -278,12 +278,12 @@ func TestRootChannels(t *testing.T) {
 	})
 
 	t.Run("AS3 地址不通 timed_out=false，不响应 timed_out=true", func(t *testing.T) {
-		ch := e.createChannel(t, "AS3 closed", fakellm.ProtocolOpenAI, "http://"+e.closed+"/v1", fakellm.Key)
+		ch := e.createLLMUpstream(t, "AS3 closed", fakellm.ProtocolOpenAI, "http://"+e.closed+"/v1", fakellm.Key)
 		res := e.test(t, chTest(ch.ID))
 		if res.Result != "timeout_network" || res.TimedOut || res.UpstreamStatus != nil {
 			t.Fatalf("closed port: %+v", res)
 		}
-		ch = e.createChannel(t, "AS3 silent", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
+		ch = e.createLLMUpstream(t, "AS3 silent", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
 		e.up.Script(fakellm.Step{Delay: 10 * time.Second})
 		res = e.test(t, chTest(ch.ID))
 		if res.Result != "timeout_network" || !res.TimedOut || res.UpstreamStatus != nil {
@@ -294,7 +294,7 @@ func TestRootChannels(t *testing.T) {
 	t.Run("AS4 404 no_model_list，之后手动建预设", func(t *testing.T) {
 		e.up.SetNoModelList(fakellm.ProtocolOpenAI)
 		defer e.up.SetModels(fakellm.ProtocolOpenAI, []string{"gpt-test"})
-		ch := e.createChannel(t, "AS4", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
+		ch := e.createLLMUpstream(t, "AS4", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
 		if res := e.test(t, chTest(ch.ID)); res.Result != "no_model_list" || res.UpstreamStatus == nil || *res.UpstreamStatus != 404 {
 			t.Fatalf("test = %+v", res)
 		}
@@ -302,16 +302,16 @@ func TestRootChannels(t *testing.T) {
 	})
 
 	t.Run("AS5 测试只用已保存的值", func(t *testing.T) {
-		ch := e.createChannel(t, "AS5", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
-		e.want(t, "patch base_url", e.patchChannel(t, ch.ID, map[string]any{"base_url": e.up.URL + "/saved/v1"}), 200, "", nil)
+		ch := e.createLLMUpstream(t, "AS5", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
+		e.want(t, "patch base_url", e.patchLLMUpstream(t, ch.ID, map[string]any{"base_url": e.up.URL + "/saved/v1"}), 200, "", nil)
 		e.test(t, chTest(ch.ID))
 		if p := e.lastRequest(t, e.up).Path; p != "/saved/v1/models" {
 			t.Fatalf("upstream path %q", p)
 		}
 	})
 
-	t.Run("AS6 无平台密钥的渠道和模板 reachable，不带 Authorization", func(t *testing.T) {
-		ch := e.createChannel(t, "AS6", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
+	t.Run("AS6 无平台密钥的LLM上游和模板 reachable，不带 Authorization", func(t *testing.T) {
+		ch := e.createLLMUpstream(t, "AS6", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
 		if res := e.test(t, chTest(ch.ID)); res.Result != "reachable" {
 			t.Fatalf("channel: %+v", res)
 		}
@@ -328,7 +328,7 @@ func TestRootChannels(t *testing.T) {
 	})
 
 	t.Run("AS7 重名 409 name_taken", func(t *testing.T) {
-		e.createChannel(t, "AS7", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
+		e.createLLMUpstream(t, "AS7", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
 		e.want(t, "dup channel", e.call(t, e.root, http.MethodPost, "/api/root/channels",
 			map[string]any{"name": "AS7", "protocol": fakellm.ProtocolJev, "base_url": e.up.JevURL()}), 409, "name_taken", nil)
 		e.createTemplate(t, "AS7 tpl", fakellm.ProtocolOpenAI, e.up.OpenAIURL())
@@ -337,9 +337,9 @@ func TestRootChannels(t *testing.T) {
 	})
 
 	t.Run("AS8 PATCH 带 protocol 422", func(t *testing.T) {
-		ch := e.createChannel(t, "AS8", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
-		e.want(t, "patch protocol", e.patchChannel(t, ch.ID, map[string]any{"protocol": fakellm.ProtocolAnthropic}), 422, "", nil)
-		if got := e.getChannel(t, ch.ID); got.Protocol != fakellm.ProtocolOpenAI {
+		ch := e.createLLMUpstream(t, "AS8", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
+		e.want(t, "patch protocol", e.patchLLMUpstream(t, ch.ID, map[string]any{"protocol": fakellm.ProtocolAnthropic}), 422, "", nil)
+		if got := e.getLLMUpstream(t, ch.ID); got.Protocol != fakellm.ProtocolOpenAI {
 			t.Fatalf("protocol changed to %q", got.Protocol)
 		}
 	})
@@ -348,7 +348,7 @@ func TestRootChannels(t *testing.T) {
 		const k1, k2 = "sk-plaintext-AS9-aaaa1111", "sk-plaintext-AS9-bbbb2222"
 		r := e.call(t, e.root, http.MethodPost, "/api/root/channels",
 			map[string]any{"name": "AS9", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL(), "key": k1})
-		var ch rcChannel
+		var ch rcLLMUpstream
 		e.want(t, "create", r, 201, "", &ch)
 		if bytes.Contains(r.body, []byte(k1)) || !ch.HasKey || ch.KeyLast4 == nil || *ch.KeyLast4 != "1111" {
 			t.Fatalf("create response %s", r.body)
@@ -364,30 +364,30 @@ func TestRootChannels(t *testing.T) {
 		if err := e.DB.Model(&store.Channel{}).Where("name LIKE ? OR base_url LIKE ? OR key_last4 LIKE ?", "%aaaa%", "%aaaa%", "%aaaa%").Count(&hits).Error; err != nil || hits != 0 {
 			t.Fatalf("plaintext search: %d %v", hits, err)
 		}
-		r = e.patchChannel(t, ch.ID, map[string]any{"key": k2})
+		r = e.patchLLMUpstream(t, ch.ID, map[string]any{"key": k2})
 		e.want(t, "overwrite", r, 200, "", &ch)
 		if bytes.Contains(r.body, []byte(k2)) || ch.KeyLast4 == nil || *ch.KeyLast4 != "2222" {
 			t.Fatalf("overwrite response %s", r.body)
 		}
 		e.want(t, "deleteChannelKey", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/channels/%d/key", ch.ID), nil), 204, "", nil)
-		if got := e.getChannel(t, ch.ID); got.HasKey || got.KeyLast4 != nil {
+		if got := e.getLLMUpstream(t, ch.ID); got.HasKey || got.KeyLast4 != nil {
 			t.Fatalf("after delete: %+v", got)
 		}
 		e.want(t, "deleteChannelKey again", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/channels/%d/key", ch.ID), nil), 204, "", nil)
 	})
 
 	t.Run("AS10 改主机需确认并清空密钥，新主机收不到旧密钥；只改路径密钥不动", func(t *testing.T) {
-		ch := e.createChannel(t, "AS10", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
+		ch := e.createLLMUpstream(t, "AS10", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
 		var before store.Channel
 		e.DB.First(&before, ch.ID)
-		e.want(t, "unconfirmed", e.patchChannel(t, ch.ID, map[string]any{"base_url": e.other.OpenAIURL(), "name": "AS10 renamed"}), 409, "key_will_be_cleared", nil)
+		e.want(t, "unconfirmed", e.patchLLMUpstream(t, ch.ID, map[string]any{"base_url": e.other.OpenAIURL(), "name": "AS10 renamed"}), 409, "key_will_be_cleared", nil)
 		var after store.Channel
 		e.DB.First(&after, ch.ID)
 		if after.BaseURL != before.BaseURL || after.Name != before.Name || !bytes.Equal(after.KeyCiphertext, before.KeyCiphertext) || after.Rev != before.Rev {
 			t.Fatalf("row changed: %+v -> %+v", before, after)
 		}
-		var got rcChannel
-		e.want(t, "confirmed", e.patchChannel(t, ch.ID, map[string]any{"base_url": e.other.OpenAIURL(), "confirm_clear_key": true}), 200, "", &got)
+		var got rcLLMUpstream
+		e.want(t, "confirmed", e.patchLLMUpstream(t, ch.ID, map[string]any{"base_url": e.other.OpenAIURL(), "confirm_clear_key": true}), 200, "", &got)
 		if got.HasKey || got.BaseURL != e.other.OpenAIURL() {
 			t.Fatalf("after confirm: %+v", got)
 		}
@@ -404,16 +404,16 @@ func TestRootChannels(t *testing.T) {
 			}
 		}
 
-		ch = e.createChannel(t, "AS10 path", fakellm.ProtocolOpenAI, e.up.URL+"/openai", fakellm.Key)
-		e.want(t, "path only", e.patchChannel(t, ch.ID, map[string]any{"base_url": e.up.OpenAIURL()}), 200, "", &got)
+		ch = e.createLLMUpstream(t, "AS10 path", fakellm.ProtocolOpenAI, e.up.URL+"/openai", fakellm.Key)
+		e.want(t, "path only", e.patchLLMUpstream(t, ch.ID, map[string]any{"base_url": e.up.OpenAIURL()}), 200, "", &got)
 		if !got.HasKey || got.BaseURL != e.up.OpenAIURL() {
 			t.Fatalf("path change: %+v", got)
 		}
 	})
 
 	t.Run("AS11 带参数的预设成功，受保护字段 422 并指出字段", func(t *testing.T) {
-		oa := e.createChannel(t, "AS11 openai", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
-		an := e.createChannel(t, "AS11 anthropic", fakellm.ProtocolAnthropic, e.up.AnthropicURL(), "")
+		oa := e.createLLMUpstream(t, "AS11 openai", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
+		an := e.createLLMUpstream(t, "AS11 anthropic", fakellm.ProtocolAnthropic, e.up.AnthropicURL(), "")
 		var p rcPreset
 		e.want(t, "with params", e.createPreset(t, oa.ID, "low", "gpt-test", `{"reasoning_effort": "low"}`), 201, "", &p)
 		if p.ExtraParams != `{"reasoning_effort":"low"}` {
@@ -436,7 +436,7 @@ func TestRootChannels(t *testing.T) {
 	})
 
 	t.Run("AS12 jev 预设带参数 422 not_supported", func(t *testing.T) {
-		ch := e.createChannel(t, "AS12", fakellm.ProtocolJev, e.up.JevURL(), "")
+		ch := e.createLLMUpstream(t, "AS12", fakellm.ProtocolJev, e.up.JevURL(), "")
 		r := e.createPreset(t, ch.ID, "p", "jev-latest", `{"temperature":0}`)
 		e.want(t, "jev params", r, 422, "invalid_input", nil)
 		wantFieldError(t, r, "body.extra_params", "not_supported")
@@ -444,22 +444,22 @@ func TestRootChannels(t *testing.T) {
 	})
 
 	t.Run("AS13 同模型 ID 两个预设成功，显示名重复 409", func(t *testing.T) {
-		ch := e.createChannel(t, "AS13", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
+		ch := e.createLLMUpstream(t, "AS13", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
 		e.want(t, "a", e.createPreset(t, ch.ID, "A", "gpt-test", `{"temperature":0}`), 201, "", nil)
 		e.want(t, "b", e.createPreset(t, ch.ID, "B", "gpt-test", `{"temperature":1}`), 201, "", nil)
 		e.want(t, "dup", e.createPreset(t, ch.ID, "A", "other", ""), 409, "name_taken", nil)
 	})
 
 	t.Run("AS14 停用/启用后预设和密钥都在", func(t *testing.T) {
-		ch := e.createChannel(t, "AS14", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
+		ch := e.createLLMUpstream(t, "AS14", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
 		e.want(t, "preset", e.createPreset(t, ch.ID, "P", "gpt-test", ""), 201, "", nil)
-		var got rcChannel
-		e.want(t, "disable", e.patchChannel(t, ch.ID, map[string]any{"enabled": false}), 200, "", &got)
+		var got rcLLMUpstream
+		e.want(t, "disable", e.patchLLMUpstream(t, ch.ID, map[string]any{"enabled": false}), 200, "", &got)
 		if got.Enabled || !got.HasKey || got.ModelCount != 1 {
 			t.Fatalf("disabled: %+v", got)
 		}
-		e.want(t, "enable", e.patchChannel(t, ch.ID, map[string]any{"enabled": true}), 200, "", &got)
-		if got = e.getChannel(t, ch.ID); !got.Enabled || !got.HasKey || len(got.Models) != 1 {
+		e.want(t, "enable", e.patchLLMUpstream(t, ch.ID, map[string]any{"enabled": true}), 200, "", &got)
+		if got = e.getLLMUpstream(t, ch.ID); !got.Enabled || !got.HasKey || len(got.Models) != 1 {
 			t.Fatalf("re-enabled: %+v", got)
 		}
 	})
@@ -562,7 +562,7 @@ func TestRootChannels(t *testing.T) {
 	})
 
 	t.Run("AS20 冷却内第二次 cooldown，上游计数不变", func(t *testing.T) {
-		ch := e.createChannel(t, "AS20", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
+		ch := e.createLLMUpstream(t, "AS20", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
 		if res := e.testOnce(t, chTest(ch.ID)); res.Result != "ok" {
 			t.Fatalf("first: %+v", res)
 		}
@@ -581,7 +581,7 @@ func TestRootChannels(t *testing.T) {
 
 	t.Run("AS21 非 Root 调全部 16 个接口 404", func(t *testing.T) {
 		other := browserFor(t, e.AppEnv, otherID)
-		ch := e.createChannel(t, "AS21", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
+		ch := e.createLLMUpstream(t, "AS21", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
 		var p rcPreset
 		e.want(t, "preset", e.createPreset(t, ch.ID, "P", "gpt-test", ""), 201, "", &p)
 		tp := e.createTemplate(t, "AS21", fakellm.ProtocolOpenAI, e.up.OpenAIURL())
@@ -614,7 +614,7 @@ func TestRootChannels(t *testing.T) {
 		if len(e.up.Requests()) != before {
 			t.Fatal("non-root call reached upstream")
 		}
-		if got := e.getChannel(t, ch.ID); got.Name != "AS21" || len(got.Models) != 1 {
+		if got := e.getLLMUpstream(t, ch.ID); got.Name != "AS21" || len(got.Models) != 1 {
 			t.Fatalf("channel changed: %+v", got)
 		}
 	})

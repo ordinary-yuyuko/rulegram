@@ -8,7 +8,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -176,11 +176,11 @@ type SetChannelSettingsInput struct {
 	}
 }
 
-func rootRef(a channels.Actor) RootRef {
+func rootRef(a llmupstreams.Actor) RootRef {
 	return RootRef{TelegramID: a.TelegramID, DisplayName: a.DisplayName}
 }
 
-func platformChannel(v channels.ChannelView) PlatformChannel {
+func platformLLMUpstream(v llmupstreams.LLMUpstreamView) PlatformChannel {
 	return PlatformChannel{
 		ID: v.ID, Name: v.Name, Protocol: v.Protocol, BaseURL: v.BaseURL, Enabled: v.Enabled,
 		HasKey: v.HasKey, KeyLast4: v.KeyLast4, ModelCount: v.ModelCount,
@@ -188,19 +188,19 @@ func platformChannel(v channels.ChannelView) PlatformChannel {
 	}
 }
 
-func channelDetail(v *channels.ChannelView) PlatformChannelDetail {
-	out := PlatformChannelDetail{PlatformChannel: platformChannel(*v), Models: make([]ChannelPreset, len(v.Models))}
+func llmUpstreamDetail(v *llmupstreams.LLMUpstreamView) PlatformChannelDetail {
+	out := PlatformChannelDetail{PlatformChannel: platformLLMUpstream(*v), Models: make([]ChannelPreset, len(v.Models))}
 	for i, m := range v.Models {
-		out.Models[i] = channelPreset(m)
+		out.Models[i] = llmUpstreamPreset(m)
 	}
 	return out
 }
 
-func channelPreset(m channels.PresetView) ChannelPreset {
+func llmUpstreamPreset(m llmupstreams.PresetView) ChannelPreset {
 	return ChannelPreset{ID: m.ID, DisplayName: m.DisplayName, ModelID: m.ModelID, ExtraParams: m.ExtraParams, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt}
 }
 
-func channelTestResult(r channels.TestResult) ChannelTestResult {
+func llmUpstreamTestResult(r llmupstreams.TestResult) ChannelTestResult {
 	models := r.Models
 	if models == nil {
 		models = []string{}
@@ -211,7 +211,7 @@ func channelTestResult(r channels.TestResult) ChannelTestResult {
 	}
 }
 
-func templateViews(ctx context.Context, svc *channels.Service, rows ...store.TemplateRow) ([]ChannelTemplate, error) {
+func templateViews(ctx context.Context, svc *llmupstreams.Service, rows ...store.TemplateRow) ([]ChannelTemplate, error) {
 	ids := make([]int64, 0, 2*len(rows))
 	for _, r := range rows {
 		ids = append(ids, r.CreatedBy, r.UpdatedBy)
@@ -230,7 +230,7 @@ func templateViews(ctx context.Context, svc *channels.Service, rows ...store.Tem
 	return out, nil
 }
 
-func templateOutput(ctx context.Context, svc *channels.Service, row *store.TemplateRow, err error) (*TemplateOutput, error) {
+func templateOutput(ctx context.Context, svc *llmupstreams.Service, row *store.TemplateRow, err error) (*TemplateOutput, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -241,11 +241,11 @@ func templateOutput(ctx context.Context, svc *channels.Service, row *store.Templ
 	return &TemplateOutput{Body: views[0]}, nil
 }
 
-func settingsOutput(ctx context.Context, svc *channels.Service, s channels.Settings, err error) (*ChannelSettingsOutput, error) {
+func settingsOutput(ctx context.Context, svc *llmupstreams.Service, s llmupstreams.Settings, err error) (*ChannelSettingsOutput, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	out := &ChannelSettingsOutput{Body: ChannelSettingsBody{GroupChannelLimit: s.GroupChannelLimit, UpdatedAt: s.UpdatedAt}}
+	out := &ChannelSettingsOutput{Body: ChannelSettingsBody{GroupChannelLimit: s.GroupLLMUpstreamLimit, UpdatedAt: s.UpdatedAt}}
 	if s.UpdatedBy != nil {
 		actor, err := svc.Actors(ctx, *s.UpdatedBy)
 		if err != nil {
@@ -257,28 +257,28 @@ func settingsOutput(ctx context.Context, svc *channels.Service, s channels.Setti
 	return out, nil
 }
 
-func channelOutput(v *channels.ChannelView, err error) (*ChannelOutput, error) {
+func llmUpstreamOutput(v *llmupstreams.LLMUpstreamView, err error) (*ChannelOutput, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return &ChannelOutput{Body: channelDetail(v)}, nil
+	return &ChannelOutput{Body: llmUpstreamDetail(v)}, nil
 }
 
-func presetOutput(p *channels.PresetView, err error) (*PresetOutput, error) {
+func presetOutput(p *llmupstreams.PresetView, err error) (*PresetOutput, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return &PresetOutput{Body: channelPreset(*p)}, nil
+	return &PresetOutput{Body: llmUpstreamPreset(*p)}, nil
 }
 
-func testOutput(r channels.TestResult, err error) (*ChannelTestOutput, error) {
+func testOutput(r llmupstreams.TestResult, err error) (*ChannelTestOutput, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return &ChannelTestOutput{Body: channelTestResult(r)}, nil
+	return &ChannelTestOutput{Body: llmUpstreamTestResult(r)}, nil
 }
 
-func RegisterRootChannels(api huma.API, svc *channels.Service) {
+func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	op := func(id, method, path, summary string, status int) huma.Operation {
 		return Action(huma.Operation{
@@ -293,33 +293,33 @@ func RegisterRootChannels(api huma.API, svc *channels.Service) {
 
 	huma.Register(api, op("listChannels", http.MethodGet, "/api/root/channels", "List platform channels", 0),
 		func(ctx context.Context, _ *struct{}) (*ListChannelsOutput, error) {
-			list, err := svc.ListChannels(ctx)
+			list, err := svc.ListLLMUpstreams(ctx)
 			if err != nil {
 				return nil, mapErr(err)
 			}
 			out := &ListChannelsOutput{}
 			out.Body.Items = make([]PlatformChannel, len(list))
 			for i, v := range list {
-				out.Body.Items[i] = platformChannel(v)
+				out.Body.Items[i] = platformLLMUpstream(v)
 			}
 			return out, nil
 		})
 
 	huma.Register(api, op("createChannel", http.MethodPost, "/api/root/channels", "Create a platform channel", http.StatusCreated),
 		func(ctx context.Context, in *CreateChannelInput) (*ChannelOutput, error) {
-			return channelOutput(svc.CreateChannel(ctx, root(ctx), channels.CreateChannelInput{
+			return llmUpstreamOutput(svc.CreateLLMUpstream(ctx, root(ctx), llmupstreams.CreateLLMUpstreamInput{
 				Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL, Key: in.Body.Key,
 			}))
 		})
 
 	huma.Register(api, op("getChannel", http.MethodGet, "/api/root/channels/{channel_id}", "Get a platform channel with its model presets", 0),
 		func(ctx context.Context, in *ChannelPathInput) (*ChannelOutput, error) {
-			return channelOutput(svc.GetChannel(ctx, in.ChannelID))
+			return llmUpstreamOutput(svc.GetLLMUpstream(ctx, in.ChannelID))
 		})
 
 	huma.Register(api, op("updateChannel", http.MethodPatch, "/api/root/channels/{channel_id}", "Update a platform channel", 0),
 		func(ctx context.Context, in *UpdateChannelInput) (*ChannelOutput, error) {
-			return channelOutput(svc.UpdateChannel(ctx, root(ctx), in.ChannelID, channels.UpdateChannelInput{
+			return llmUpstreamOutput(svc.UpdateLLMUpstream(ctx, root(ctx), in.ChannelID, llmupstreams.UpdateLLMUpstreamInput{
 				Name: in.Body.Name, BaseURL: in.Body.BaseURL, Enabled: in.Body.Enabled, Key: in.Body.Key,
 				ConfirmClearKey: in.Body.ConfirmClearKey != nil && *in.Body.ConfirmClearKey,
 			}))
@@ -327,19 +327,19 @@ func RegisterRootChannels(api huma.API, svc *channels.Service) {
 
 	huma.Register(api, op("deleteChannelKey", http.MethodDelete, "/api/root/channels/{channel_id}/key", "Delete a platform channel's key", http.StatusNoContent),
 		func(ctx context.Context, in *ChannelPathInput) (*struct{}, error) {
-			return nil, mapErr(svc.DeleteChannelKey(ctx, root(ctx), in.ChannelID))
+			return nil, mapErr(svc.DeleteLLMUpstreamKey(ctx, root(ctx), in.ChannelID))
 		})
 
 	huma.Register(api, op("createChannelModel", http.MethodPost, "/api/root/channels/{channel_id}/models", "Create a model preset", http.StatusCreated),
 		func(ctx context.Context, in *CreatePresetInput) (*PresetOutput, error) {
-			return presetOutput(svc.CreatePreset(ctx, root(ctx), in.ChannelID, channels.CreatePresetInput{
+			return presetOutput(svc.CreatePreset(ctx, root(ctx), in.ChannelID, llmupstreams.CreatePresetInput{
 				DisplayName: in.Body.DisplayName, ModelID: in.Body.ModelID, ExtraParams: in.Body.ExtraParams,
 			}))
 		})
 
 	huma.Register(api, op("updateChannelModel", http.MethodPatch, "/api/root/channels/{channel_id}/models/{preset_id}", "Update a model preset", 0),
 		func(ctx context.Context, in *UpdatePresetInput) (*PresetOutput, error) {
-			return presetOutput(svc.UpdatePreset(ctx, root(ctx), in.ChannelID, in.PresetID, channels.UpdatePresetInput{
+			return presetOutput(svc.UpdatePreset(ctx, root(ctx), in.ChannelID, in.PresetID, llmupstreams.UpdatePresetInput{
 				DisplayName: in.Body.DisplayName, ModelID: in.Body.ModelID, ExtraParams: in.Body.ExtraParams,
 			}))
 		})
@@ -351,7 +351,7 @@ func RegisterRootChannels(api huma.API, svc *channels.Service) {
 
 	huma.Register(api, op("testChannel", http.MethodPost, "/api/root/channels/{channel_id}/test", "Test a platform channel's connection", 0),
 		func(ctx context.Context, in *ChannelPathInput) (*ChannelTestOutput, error) {
-			return testOutput(svc.TestChannel(ctx, in.ChannelID))
+			return testOutput(svc.TestLLMUpstream(ctx, in.ChannelID))
 		})
 
 	huma.Register(api, op("listChannelTemplates", http.MethodGet, "/api/root/channel-templates", "List channel templates", 0),
@@ -371,13 +371,13 @@ func RegisterRootChannels(api huma.API, svc *channels.Service) {
 
 	huma.Register(api, op("createChannelTemplate", http.MethodPost, "/api/root/channel-templates", "Create a channel template", http.StatusCreated),
 		func(ctx context.Context, in *CreateTemplateInput) (*TemplateOutput, error) {
-			row, err := svc.CreateTemplate(ctx, root(ctx), channels.TemplateInput{Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL})
+			row, err := svc.CreateTemplate(ctx, root(ctx), llmupstreams.TemplateInput{Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL})
 			return templateOutput(ctx, svc, row, err)
 		})
 
 	huma.Register(api, op("updateChannelTemplate", http.MethodPatch, "/api/root/channel-templates/{template_id}", "Update a channel template", 0),
 		func(ctx context.Context, in *UpdateTemplateInput) (*TemplateOutput, error) {
-			row, err := svc.UpdateTemplate(ctx, root(ctx), in.TemplateID, channels.TemplateUpdate{Name: in.Body.Name, Enabled: in.Body.Enabled})
+			row, err := svc.UpdateTemplate(ctx, root(ctx), in.TemplateID, llmupstreams.TemplateUpdate{Name: in.Body.Name, Enabled: in.Body.Enabled})
 			return templateOutput(ctx, svc, row, err)
 		})
 

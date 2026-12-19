@@ -9,31 +9,31 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 )
 
 func TestMapErrOpError(t *testing.T) {
 	cases := []struct {
-		in     *channels.OpError
+		in     *llmupstreams.OpError
 		status int
 		locs   []string
 		msgs   []string
 	}{
 		{
-			in: &channels.OpError{Reason: channels.ReasonInvalidInput, Fields: []channels.FieldError{
-				{Field: "name", Code: channels.CodeRequired},
-				{Field: "extra_params.model", Code: channels.CodeProtectedField},
+			in: &llmupstreams.OpError{Reason: llmupstreams.ReasonInvalidInput, Fields: []llmupstreams.FieldError{
+				{Field: "name", Code: llmupstreams.CodeRequired},
+				{Field: "extra_params.model", Code: llmupstreams.CodeProtectedField},
 			}},
 			status: http.StatusUnprocessableEntity,
 			locs:   []string{"body.name", "body.extra_params.model"},
 			msgs:   []string{"required", "protected_field"},
 		},
 		{
-			in:     &channels.OpError{Reason: channels.ReasonTemplateInUse, Msg: "used by 3 groups"},
+			in:     &llmupstreams.OpError{Reason: llmupstreams.ReasonTemplateInUse, Msg: "used by 3 groups"},
 			status: http.StatusConflict,
 		},
 		{
-			in: &channels.OpError{Reason: channels.ReasonInUse, Fields: []channels.FieldError{
+			in: &llmupstreams.OpError{Reason: llmupstreams.ReasonInUse, Fields: []llmupstreams.FieldError{
 				{Field: "blueprints/1/nodes/2", Code: "BP / Node"},
 			}},
 			status: http.StatusConflict,

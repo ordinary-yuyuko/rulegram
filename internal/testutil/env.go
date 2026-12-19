@@ -22,10 +22,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
 )
@@ -36,9 +36,9 @@ type AppOptions struct {
 	// TuneGroups sets groups.Options fields such as Clock or shorter cooldowns.
 	TuneGroups func(*groups.Options)
 	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
-	SecretsKey   string
-	LLM          *fakellm.Server
-	TuneChannels func(*channels.Options)
+	SecretsKey       string
+	LLM              *fakellm.Server
+	TuneLLMUpstreams func(*llmupstreams.Options)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
 	ExtraLLMHosts []string
@@ -55,8 +55,8 @@ type AppEnv struct {
 	Valkey     *redis.Client
 	NewBrowser func() *http.Client
 	// Groups is the running app's groups service, for calling SweepOnce directly.
-	Groups   *groups.Service
-	Channels *channels.Service
+	Groups       *groups.Service
+	LLMUpstreams *llmupstreams.Service
 }
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
@@ -136,7 +136,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			Listener:           ln,
 			TuneGroups:         opts.TuneGroups,
 			LLMTransport:       upTransport,
-			TuneChannels:       opts.TuneChannels,
+			TuneLLMUpstreams:   opts.TuneLLMUpstreams,
 			Started:            func(s app.Started) { started <- s },
 		})
 	}()
@@ -160,7 +160,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	}
 	st := <-started
 	env.Groups = st.Groups
-	env.Channels = st.Channels
+	env.LLMUpstreams = st.LLMUpstreams
 
 	env.NewBrowser = func() *http.Client {
 		jar, _ := cookiejar.New(nil)

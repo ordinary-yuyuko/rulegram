@@ -303,7 +303,7 @@ func (e *gcEnv) noPlaintextInDB(t *testing.T) {
 	}
 }
 
-func (e *gcEnv) platformChannel(t *testing.T, name string, key bool, presets int) int64 {
+func (e *gcEnv) platformLLMUpstream(t *testing.T, name string, key bool, presets int) int64 {
 	t.Helper()
 	body := map[string]any{"name": name, "protocol": "openai-compatible", "base_url": gcPlatURL}
 	if key {
@@ -319,14 +319,14 @@ func (e *gcEnv) platformChannel(t *testing.T, name string, key bool, presets int
 	return id
 }
 
-func TestGroupChannels(t *testing.T) {
+func TestGroupLLMUpstreams(t *testing.T) {
 	const chat = int64(-1005901)
 
-	t.Run("AS1-2 平台渠道没有密钥 no_key、没有预设 no_models", func(t *testing.T) {
+	t.Run("AS1-2 平台LLM上游没有密钥 no_key、没有预设 no_models", func(t *testing.T) {
 		e := gcStart(t, chat)
-		noKey := e.platformChannel(t, "nokey", false, 1)
-		noModels := e.platformChannel(t, "nomodels", true, 0)
-		ok := e.platformChannel(t, "ok", true, 1)
+		noKey := e.platformLLMUpstream(t, "nokey", false, 1)
+		noModels := e.platformLLMUpstream(t, "nomodels", true, 0)
+		ok := e.platformLLMUpstream(t, "ok", true, 1)
 		l, _ := e.list(t, e.owner, e.gid)
 		want := map[int64]string{noKey: "no_key", noModels: "no_models", ok: ""}
 		if len(l.PlatformChannels) != 3 {
@@ -421,9 +421,9 @@ func TestGroupChannels(t *testing.T) {
 		}
 	})
 
-	t.Run("AS8 群主没有给平台渠道填密钥的接口", func(t *testing.T) {
+	t.Run("AS8 群主没有给平台LLM上游填密钥的接口", func(t *testing.T) {
 		e := gcStart(t, chat)
-		p := e.platformChannel(t, "plat", false, 0)
+		p := e.platformLLMUpstream(t, "plat", false, 0)
 		e.call(t, e.owner, http.MethodPatch, "/api/root/channels/"+gcIDs(p), map[string]any{"key": gcKey1}).want(t, "updateChannel as owner", http.StatusNotFound)
 		e.call(t, e.owner, http.MethodPost, "/api/root/channels", map[string]any{"name": "x", "protocol": "jev", "base_url": "https://a.example", "key": gcKey1}).
 			want(t, "createChannel as owner", http.StatusNotFound)
@@ -593,7 +593,7 @@ func TestGroupChannels(t *testing.T) {
 		}
 	})
 
-	t.Run("AS15 另一个群看不到也用不了本群的群自带渠道", func(t *testing.T) {
+	t.Run("AS15 另一个群看不到也用不了本群的群自带LLM上游", func(t *testing.T) {
 		e := gcStart(t, chat)
 		id := e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		other := browserFor(t, e.AppEnv, gcOtherOwner)
@@ -629,7 +629,7 @@ func TestGroupChannels(t *testing.T) {
 			t.Fatal(err)
 		}
 		e.call(t, e.owner, http.MethodPost, gcPath(e.gid, gcIDs(b), "test"), nil).want(t, "test copied group key", http.StatusServiceUnavailable)
-		p := e.platformChannel(t, "plat", true, 1)
+		p := e.platformLLMUpstream(t, "plat", true, 1)
 		if err := e.DB.Model(&store.Channel{}).Where("id = ?", p).Update("key_ciphertext", ct).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -639,9 +639,9 @@ func TestGroupChannels(t *testing.T) {
 		}
 	})
 
-	t.Run("AS17 群渠道页没有平台渠道的 base_url 和掩码，模板和群自带渠道显示主机", func(t *testing.T) {
+	t.Run("AS17 群LLM上游页没有平台LLM上游的 base_url 和掩码，模板和群自带LLM上游显示主机", func(t *testing.T) {
 		e := gcStart(t, chat)
-		e.platformChannel(t, "plat", true, 1)
+		e.platformLLMUpstream(t, "plat", true, 1)
 		e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		l, body := e.list(t, e.owner, e.gid)
 		s := string(body)
@@ -671,7 +671,7 @@ func TestGroupChannels(t *testing.T) {
 		e.call(t, e.plain, http.MethodGet, gcPath(e.gid), nil).want(t, "plain user list", http.StatusNotFound)
 	})
 
-	t.Run("边界情况 1 群迁移合并两行时新行上的群自带渠道被级联删除，用量记录保留", func(t *testing.T) {
+	t.Run("边界情况 1 群迁移合并两行时新行上的群自带LLM上游被级联删除，用量记录保留", func(t *testing.T) {
 		const old, newID = int64(-5903), int64(-1005903)
 		e := gcStart(t, chat)
 		oldID := e.addGroup(t, old, models.ChatTypeGroup, groupOwnerID, groupAdminID)

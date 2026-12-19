@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 )
 
-func TestTestChannelResults(t *testing.T) {
+func TestTestLLMUpstreamResults(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	e.fake.SetKeys(fakellm.Key)
@@ -55,14 +55,14 @@ func TestTestChannelResults(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			id := e.channel(t, tc.key)
+			id := e.llmUpstream(t, tc.key)
 			if tc.step != nil {
 				e.fake.Script(*tc.step)
 			}
 			if tc.noList {
 				e.fake.SetNoModelList(fakellm.ProtocolOpenAI)
 			}
-			r, err := e.svc.TestChannel(ctx, id)
+			r, err := e.svc.TestLLMUpstream(ctx, id)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -82,12 +82,12 @@ func TestTestChannelResults(t *testing.T) {
 	}
 }
 
-func TestTestChannelReachableOnlyWithoutKey(t *testing.T) {
+func TestTestLLMUpstreamReachableOnlyWithoutKey(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	e.fake.SetKeys(fakellm.Key)
-	withKey := e.channel(t, "sk-wrong-key-123456")
-	r, err := e.svc.TestChannel(ctx, withKey)
+	withKey := e.llmUpstream(t, "sk-wrong-key-123456")
+	r, err := e.svc.TestLLMUpstream(ctx, withKey)
 	if err != nil || r.Result != llmclient.KindInvalidKey {
 		t.Fatalf("with key: %+v %v", r, err)
 	}
@@ -109,12 +109,12 @@ func TestTestCooldown(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	e.fake.SetKeys(fakellm.Key)
-	id := e.channel(t, fakellm.Key)
-	if r, err := e.svc.TestChannel(ctx, id); err != nil || r.Result != TestResultOK {
+	id := e.llmUpstream(t, fakellm.Key)
+	if r, err := e.svc.TestLLMUpstream(ctx, id); err != nil || r.Result != TestResultOK {
 		t.Fatalf("first: %+v %v", r, err)
 	}
 	n := len(e.fake.Requests())
-	r, err := e.svc.TestChannel(ctx, id)
+	r, err := e.svc.TestLLMUpstream(ctx, id)
 	if err != nil || r.Result != TestResultCooldown || r.RetryAfterSeconds != 5 || r.DurationMs != nil {
 		t.Fatalf("second: %+v %v", r, err)
 	}
@@ -144,26 +144,26 @@ func TestTestCooldown(t *testing.T) {
 	}
 
 	e.mr.SetError("boom")
-	if _, err := e.svc.TestChannel(ctx, id); err == nil {
+	if _, err := e.svc.TestLLMUpstream(ctx, id); err == nil {
 		t.Fatal("kv error not returned")
 	}
 	e.mr.SetError("")
-	if _, err := e.svc.TestChannel(ctx, 999999); !errors.Is(err, store.ErrNotFound) {
+	if _, err := e.svc.TestLLMUpstream(ctx, 999999); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
 }
 
-func TestTestGroupChannel(t *testing.T) {
+func TestTestGroupLLMUpstream(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	e.fake.SetKeys(fakellm.Key)
 	g1, g2 := e.group(t, -100), e.group(t, -200)
 	tid := e.template(t, "t", e.fake.OpenAIURL())
-	v, err := e.svc.CreateGroupChannel(ctx, 1, g1, CreateGroupChannelInput{TemplateID: tid, Name: "c", Key: fakellm.Key})
+	v, err := e.svc.CreateGroupLLMUpstream(ctx, 1, g1, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c", Key: fakellm.Key})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.TestGroupChannel(ctx, g2, v.ID); !errors.Is(err, store.ErrNotFound) {
+	if _, err := e.svc.TestGroupLLMUpstream(ctx, g2, v.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("other group: %v", err)
 	}
 
@@ -171,7 +171,7 @@ func TestTestGroupChannel(t *testing.T) {
 	if _, err := e.svc.UpdateTemplate(ctx, 1, tid, TemplateUpdate{Enabled: &off}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.TestGroupChannel(ctx, g1, v.ID); opReason(err) != ReasonTemplateDisabled {
+	if _, err := e.svc.TestGroupLLMUpstream(ctx, g1, v.ID); opReason(err) != ReasonTemplateDisabled {
 		t.Fatalf("template disabled: %v", err)
 	}
 	if len(e.fake.Requests()) != 0 {
@@ -181,7 +181,7 @@ func TestTestGroupChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	r, err := e.svc.TestGroupChannel(ctx, g1, v.ID)
+	r, err := e.svc.TestGroupLLMUpstream(ctx, g1, v.ID)
 	if err != nil || r.Result != TestResultOK {
 		t.Fatalf("test: %+v %v", r, err)
 	}
@@ -189,14 +189,14 @@ func TestTestGroupChannel(t *testing.T) {
 	if len(reqs) != 1 || reqs[0].Header.Get("Authorization") != "Bearer "+fakellm.Key {
 		t.Fatalf("requests: %+v", reqs)
 	}
-	r, err = e.svc.TestGroupChannel(ctx, g1, v.ID)
+	r, err = e.svc.TestGroupLLMUpstream(ctx, g1, v.ID)
 	if err != nil || r.Result != TestResultCooldown || len(e.fake.Requests()) != 1 {
 		t.Fatalf("cooldown: %+v %v", r, err)
 	}
 
 	e.fake.SetKeys("someone-else-key-0000")
 	e.mr.FastForward(10 * time.Second)
-	r, err = e.svc.TestGroupChannel(ctx, g1, v.ID)
+	r, err = e.svc.TestGroupLLMUpstream(ctx, g1, v.ID)
 	if err != nil || r.Result != llmclient.KindInvalidKey {
 		t.Fatalf("invalid key: %+v %v", r, err)
 	}

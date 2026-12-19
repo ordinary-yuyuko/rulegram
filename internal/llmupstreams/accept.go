@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"bytes"
@@ -11,18 +11,18 @@ import (
 )
 
 const (
-	ReasonContentEmpty      = "content_empty"
-	ReasonQuestionsInvalid  = "questions_invalid"
-	ReasonChannelNotFound   = "channel_not_found"
-	ReasonPresetRequired    = "preset_required"
-	ReasonPresetNotFound    = "preset_not_found"
-	ReasonModelIDRequired   = "model_id_required"
-	ReasonParamsInvalid     = "params_invalid"
-	ReasonParamsProtected   = "params_protected"
-	ReasonParamsNotInPreset = "params_not_in_preset"
+	ReasonContentEmpty        = "content_empty"
+	ReasonQuestionsInvalid    = "questions_invalid"
+	ReasonLLMUpstreamNotFound = "channel_not_found"
+	ReasonPresetRequired      = "preset_required"
+	ReasonPresetNotFound      = "preset_not_found"
+	ReasonModelIDRequired     = "model_id_required"
+	ReasonParamsInvalid       = "params_invalid"
+	ReasonParamsProtected     = "params_protected"
+	ReasonParamsNotInPreset   = "params_not_in_preset"
 )
 
-type ChannelRef struct {
+type LLMUpstreamRef struct {
 	Kind string
 	ID   int64
 }
@@ -46,14 +46,14 @@ func reject(reason string, params ...string) *Rejection {
 	return &Rejection{Reason: reason, Params: params}
 }
 
-func Accept(kind, protocol string, m ModelChoice, preset *store.ChannelModel, channelID int64) (string, json.RawMessage, *Rejection) {
+func Accept(kind, protocol string, m ModelChoice, preset *store.ChannelModel, llmUpstreamID int64) (string, json.RawMessage, *Rejection) {
 	var modelID string
 	switch kind {
 	case store.ChannelKindPlatform:
 		if m.PresetID == 0 || m.ModelID != "" {
 			return "", nil, reject(ReasonPresetRequired)
 		}
-		if preset == nil || preset.ID != m.PresetID || preset.ChannelID != channelID {
+		if preset == nil || preset.ID != m.PresetID || preset.ChannelID != llmUpstreamID {
 			return "", nil, reject(ReasonPresetNotFound)
 		}
 	case store.ChannelKindGroup:
@@ -66,7 +66,7 @@ func Accept(kind, protocol string, m ModelChoice, preset *store.ChannelModel, ch
 		}
 		modelID = id
 	default:
-		return "", nil, reject(ReasonChannelNotFound)
+		return "", nil, reject(ReasonLLMUpstreamNotFound)
 	}
 
 	norm, code := llmclient.NormalizeParams(string(m.ExtraParams))

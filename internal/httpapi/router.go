@@ -21,12 +21,12 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/web"
 )
@@ -45,10 +45,10 @@ type Deps struct {
 	Static    fs.FS
 	Authz     Authorizer
 	// Eligibility 为 nil 时不复查登录权限
-	Eligibility Eligibility
-	Groups      *groups.Service
-	Access      *access.Service
-	Channels    *channels.Service
+	Eligibility  Eligibility
+	Groups       *groups.Service
+	Access       *access.Service
+	LLMUpstreams *llmupstreams.Service
 }
 
 type Authorizer interface {
@@ -102,8 +102,8 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterGroups(api, deps.Groups)
 	ops.RegisterRootGroups(api, deps.Groups)
 	ops.RegisterRootAccess(api, deps.Access)
-	ops.RegisterRootChannels(api, deps.Channels)
-	ops.RegisterGroupChannels(api, deps.Channels, deps.Groups)
+	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
+	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
 }
 
 func NewRouter(deps Deps) http.Handler {

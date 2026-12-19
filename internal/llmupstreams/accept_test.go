@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"encoding/json"
@@ -58,7 +58,7 @@ func TestAccept(t *testing.T) {
 		{"platform ok no params", plat, oai, ModelChoice{PresetID: preID}, preset, "", nil, "gpt-x", preset.ExtraParams},
 		{"group ok", grp, oai, ModelChoice{ModelID: " my-model ", ExtraParams: json.RawMessage(`{ "temperature": 1.50 }`)}, nil, "", nil, "my-model", `{"temperature":1.50}`},
 		{"group ok empty params", grp, jev, ModelChoice{ModelID: "m"}, nil, "", nil, "m", `{}`},
-		{"unknown kind", "x", oai, ModelChoice{ModelID: "m"}, nil, ReasonChannelNotFound, nil, "", ""},
+		{"unknown kind", "x", oai, ModelChoice{ModelID: "m"}, nil, ReasonLLMUpstreamNotFound, nil, "", ""},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

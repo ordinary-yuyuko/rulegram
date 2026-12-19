@@ -10,7 +10,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -21,7 +21,7 @@ var secured = []map[string][]string{{CookieAuth: {}}}
 func mapErr(err error) error {
 	var rl *auth.ErrRateLimited
 	var se huma.StatusError
-	var oe *channels.OpError
+	var oe *llmupstreams.OpError
 	switch {
 	case err == nil:
 		return nil
@@ -51,15 +51,15 @@ func mapErr(err error) error {
 	}
 }
 
-func opErr(e *channels.OpError) error {
+func opErr(e *llmupstreams.OpError) error {
 	status := http.StatusConflict
-	if e.Reason == channels.ReasonInvalidInput {
+	if e.Reason == llmupstreams.ReasonInvalidInput {
 		status = http.StatusUnprocessableEntity
 	}
 	details := make([]error, 0, len(e.Fields))
 	for _, f := range e.Fields {
 		loc := "body." + f.Field
-		if e.Reason == channels.ReasonInUse {
+		if e.Reason == llmupstreams.ReasonInUse {
 			loc = f.Field
 		}
 		details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})

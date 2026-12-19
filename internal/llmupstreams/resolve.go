@@ -1,18 +1,18 @@
-package channels
+package llmupstreams
 
 import "github.com/ordinary-yuyuko/rulegram/internal/store"
 
 const (
-	ReasonChannelDisabled  = "channel_disabled"
-	ReasonNoKey            = "no_key"
-	ReasonNoModels         = "no_models"
-	ReasonTemplateDisabled = "template_disabled"
+	ReasonLLMUpstreamDisabled = "channel_disabled"
+	ReasonNoKey               = "no_key"
+	ReasonNoModels            = "no_models"
+	ReasonTemplateDisabled    = "template_disabled"
 )
 
 func ResolvePlatform(c store.Channel, presetCount int) (usable bool, reason string) {
 	switch {
 	case !c.Enabled:
-		return false, ReasonChannelDisabled
+		return false, ReasonLLMUpstreamDisabled
 	case len(c.KeyCiphertext) == 0:
 		return false, ReasonNoKey
 	case presetCount <= 0:

@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"testing"
@@ -15,8 +15,8 @@ func TestResolvePlatform(t *testing.T) {
 		usable  bool
 		reason  string
 	}{
-		{"disabled, no key, no models", store.Channel{}, 0, false, ReasonChannelDisabled},
-		{"disabled with key and models", store.Channel{KeyCiphertext: key}, 2, false, ReasonChannelDisabled},
+		{"disabled, no key, no models", store.Channel{}, 0, false, ReasonLLMUpstreamDisabled},
+		{"disabled with key and models", store.Channel{KeyCiphertext: key}, 2, false, ReasonLLMUpstreamDisabled},
 		{"no key, no models", store.Channel{Enabled: true}, 0, false, ReasonNoKey},
 		{"no key with models", store.Channel{Enabled: true}, 1, false, ReasonNoKey},
 		{"no models", store.Channel{Enabled: true, KeyCiphertext: key}, 0, false, ReasonNoModels},

@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"context"
@@ -23,9 +23,9 @@ type TemplateUpdate struct {
 }
 
 type Settings struct {
-	GroupChannelLimit int
-	UpdatedBy         *int64
-	UpdatedAt         *time.Time
+	GroupLLMUpstreamLimit int
+	UpdatedBy             *int64
+	UpdatedAt             *time.Time
 }
 
 func tplNameTaken(err error) error {
@@ -140,7 +140,7 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{GroupChannelLimit: limit, UpdatedBy: by, UpdatedAt: at}, nil
+	return Settings{GroupLLMUpstreamLimit: limit, UpdatedBy: by, UpdatedAt: at}, nil
 }
 
 func (s *Service) SetSettings(ctx context.Context, by int64, limit int) (Settings, error) {
@@ -154,7 +154,7 @@ func (s *Service) SetSettings(ctx context.Context, by int64, limit int) (Setting
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{GroupChannelLimit: limit, UpdatedBy: &by, UpdatedAt: &now}, nil
+	return Settings{GroupLLMUpstreamLimit: limit, UpdatedBy: &by, UpdatedAt: &now}, nil
 }
 
 func (s *Service) Actors(ctx context.Context, ids ...int64) (func(int64) Actor, error) {

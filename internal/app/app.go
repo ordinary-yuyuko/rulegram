@@ -23,7 +23,6 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
-	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
@@ -31,6 +30,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -56,16 +56,16 @@ type Options struct {
 	// Listener, when set, replaces listening on app.listen; tests use it to bind a random port.
 	Listener net.Listener
 	// TuneGroups lets tests inject a clock and shorten cooldowns; Valkey's clock cannot be moved.
-	TuneGroups   func(*groups.Options)
-	LLMTransport http.RoundTripper
-	TuneChannels func(*channels.Options)
+	TuneGroups       func(*groups.Options)
+	LLMTransport     http.RoundTripper
+	TuneLLMUpstreams func(*llmupstreams.Options)
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }
 
 type Started struct {
-	Groups   *groups.Service
-	Channels *channels.Service
+	Groups       *groups.Service
+	LLMUpstreams *llmupstreams.Service
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -178,20 +178,20 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		BotUsername: me.Username,
 	})
 	up := llmclient.New(llmclient.Options{Transport: o.LLMTransport, Timeout: cfg.LLM.Timeout, Version: o.Version})
-	copts := channels.Options{
+	copts := llmupstreams.Options{
 		DB:        db,
 		KV:        kv.NewStore(rdb),
 		Upstream:  up,
 		Key:       key,
 		Log:       log,
-		NodeUsage: channels.NoNodeUsage,
+		NodeUsage: llmupstreams.NoNodeUsage,
 	}
-	if o.TuneChannels != nil {
-		o.TuneChannels(&copts)
+	if o.TuneLLMUpstreams != nil {
+		o.TuneLLMUpstreams(&copts)
 	}
-	chs := channels.New(copts)
+	chs := llmupstreams.New(copts)
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, Channels: chs})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs})
 	}
 
 	errc := make(chan error, 1)
@@ -200,19 +200,19 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		srv = &http.Server{
 			Addr: cfg.App.Listen,
 			Handler: httpapi.NewRouter(httpapi.Deps{
-				Version:     o.Version,
-				Log:         log,
-				DB:          db,
-				Redis:       rdb,
-				Auth:        svc,
-				Resolver:    clientinfo.NewResolver(trusted),
-				PublicURL:   cfg.App.PublicURL,
-				Secure:      isHTTPS(cfg.App.PublicURL),
-				Authz:       az,
-				Eligibility: az,
-				Groups:      grp,
-				Access:      acc,
-				Channels:    chs,
+				Version:      o.Version,
+				Log:          log,
+				DB:           db,
+				Redis:        rdb,
+				Auth:         svc,
+				Resolver:     clientinfo.NewResolver(trusted),
+				PublicURL:    cfg.App.PublicURL,
+				Secure:       isHTTPS(cfg.App.PublicURL),
+				Authz:        az,
+				Eligibility:  az,
+				Groups:       grp,
+				Access:       acc,
+				LLMUpstreams: chs,
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}

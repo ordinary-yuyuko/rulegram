@@ -1,4 +1,4 @@
-package channels
+package llmupstreams
 
 import (
 	"bytes"
@@ -92,7 +92,7 @@ func invQuestions() []llmclient.Question {
 
 func platformReq(gid, cid, pid int64) InvokeRequest {
 	return InvokeRequest{
-		GroupID: gid, Channel: ChannelRef{Kind: store.ChannelKindPlatform, ID: cid},
+		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: cid},
 		Model: ModelChoice{PresetID: pid}, Content: invContent, Questions: invQuestions(),
 	}
 }
@@ -166,7 +166,7 @@ func TestInvokeToolModeMark(t *testing.T) {
 	}
 }
 
-func TestInvokeGroupChannelMarkRevZero(t *testing.T) {
+func TestInvokeGroupLLMUpstreamMarkRevZero(t *testing.T) {
 	ctx := context.Background()
 	e := invSetup(t)
 	gid := e.group(t, -100)
@@ -174,13 +174,13 @@ func TestInvokeGroupChannelMarkRevZero(t *testing.T) {
 	if err := e.db.Model(&store.ChannelTemplate{}).Where("id = ?", tid).Update("protocol", store.ProtocolAnthropic).Error; err != nil {
 		t.Fatal(err)
 	}
-	gc, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "g", Key: fakellm.Key})
+	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.fake.SetStructured(fakellm.StructuredIgnorePlain)
 	res, err := e.svc.Invoke(ctx, InvokeRequest{
-		GroupID: gid, Channel: ChannelRef{Kind: store.ChannelKindGroup, ID: gc.ID},
+		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gc.ID},
 		Model: ModelChoice{ModelID: "claude-x"}, Content: invContent, Questions: invQuestions(),
 	})
 	if err != nil || res.KeyType != KeyTypeGroup || res.Model != "claude-x" {

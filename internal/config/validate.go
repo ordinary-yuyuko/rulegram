@@ -56,9 +56,9 @@ func (c *Config) Validate() []error {
 		}
 	}
 	switch c.Log.Level {
-	case "debug", "info", "warn", "error":
+	case "trace", "debug", "info", "warn", "error":
 	default:
-		fail("log", "level", "must be one of debug, info, warn, error, got %q", c.Log.Level)
+		fail("log", "level", "must be one of trace, debug, info, warn, error, got %q", c.Log.Level)
 	}
 	if c.Groups.AdminRefresh < 30*time.Second {
 		fail("groups", "admin_refresh", "must be at least 30s, got %s", c.Groups.AdminRefresh)

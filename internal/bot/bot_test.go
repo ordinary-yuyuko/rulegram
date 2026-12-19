@@ -1,6 +1,7 @@
 package bot_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,6 +11,8 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -22,6 +25,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
@@ -46,6 +50,11 @@ func newEnv(t *testing.T) *env {
 
 func newEnvWith(t *testing.T, el auth.Eligibility) *env {
 	t.Helper()
+	return newEnvLog(t, el, slog.New(slog.NewTextHandler(io.Discard, nil)))
+}
+
+func newEnvLog(t *testing.T, el auth.Eligibility, log *slog.Logger) *env {
+	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -64,7 +73,7 @@ func newEnvWith(t *testing.T, el auth.Eligibility) *env {
 	go func() {
 		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client}, bot.Config{
 			Token: faketg.Token, Endpoint: fake.URL(), PublicURL: publicURL,
-			Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+			Log: log,
 		})
 	}()
 	t.Cleanup(func() {
@@ -225,6 +234,39 @@ func TestGroupStartIgnored(t *testing.T) {
 	calls := e.tg.Calls("sendMessage")
 	if len(calls) != 1 || calls[0].Params["chat_id"] != "42" {
 		t.Fatalf("sendMessage %+v", calls)
+	}
+}
+
+type syncBuf struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (s *syncBuf) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.Write(p)
+}
+
+func (s *syncBuf) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.b.String()
+}
+
+func TestTraceLogsEveryUpdate(t *testing.T) {
+	for _, level := range []string{"trace", "debug"} {
+		t.Run(level, func(t *testing.T) {
+			var out syncBuf
+			e := newEnvLog(t, nil, logx.New(level, &out))
+			e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
+			e.tg.WaitFor("sendMessage", 1, wait)
+			traced := strings.Contains(out.String(), `"level":"TRACE","msg":"telegram update received"`) &&
+				strings.Contains(out.String(), `"text":"/start"`)
+			if traced != (level == "trace") {
+				t.Fatalf("level %s, log:\n%s", level, out.String())
+			}
+		})
 	}
 }
 

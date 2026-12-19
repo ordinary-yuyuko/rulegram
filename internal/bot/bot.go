@@ -2,6 +2,7 @@ package bot
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
 
@@ -107,6 +109,7 @@ func isGroup(t models.ChatType) bool {
 // handle must stay fast: it runs on the library's single polling worker. Keys are chat IDs for
 // groups (negative) and user IDs for private chats (positive), so they never collide.
 func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
+	h.trace(ctx, u)
 	switch {
 	case u.Message != nil:
 		m := u.Message
@@ -131,4 +134,15 @@ func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
 			h.queues.Submit(ctx, u.ChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
 		}
 	}
+}
+
+func (h *handler) trace(ctx context.Context, u *models.Update) {
+	if !h.log.Enabled(ctx, logx.LevelTrace) {
+		return
+	}
+	raw, err := json.Marshal(u)
+	if err != nil {
+		raw = []byte(err.Error())
+	}
+	h.log.Log(ctx, logx.LevelTrace, "telegram update received", "update_id", u.ID, "update", json.RawMessage(raw))
 }

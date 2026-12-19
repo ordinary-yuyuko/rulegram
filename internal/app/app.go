@@ -29,6 +29,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/worker"
@@ -81,7 +82,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		return &ExitError{Code: 2, Err: errors.Join(errs...)}
 	}
 
-	log := newLogger(cfg.Log.Level, o.Stderr)
+	log := logx.New(cfg.Log.Level, o.Stderr)
 
 	rdb, err := kv.New(cfg.Valkey.URL)
 	if err != nil {
@@ -252,12 +253,6 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 func isHTTPS(publicURL string) bool {
 	u, err := url.Parse(publicURL)
 	return err == nil && strings.EqualFold(u.Scheme, "https")
-}
-
-func newLogger(level string, w io.Writer) *slog.Logger {
-	var l slog.Level
-	_ = l.UnmarshalText([]byte(level))
-	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l}))
 }
 
 func sessionCleanup(log *slog.Logger, db *gorm.DB) jobs.Job {

@@ -1,0 +1,135 @@
+package blueprint_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+)
+
+func newService(t *testing.T) (*blueprint.Service, *gorm.DB, int64) {
+	t.Helper()
+	db := testutil.OpenTestDB(t)
+	g := store.Group{ChatID: -1001, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
+	if err := db.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	return blueprint.New(blueprint.Options{DB: db}), db, g.ID
+}
+
+func raw(v any) json.RawMessage {
+	b, _ := json.Marshal(v)
+	return b
+}
+
+func src(event string) blueprint.GraphNode {
+	cfg := map[string]any{"event": "message", "edits": true,
+		"exclude":        map[string]any{"admins": false, "bots": true, "channel_forwards": true},
+		"sender_profile": false}
+	if event == "member_join" {
+		cfg = map[string]any{"event": "member_join", "exclude": map[string]any{"bots": true, "added_by_admins": false}, "sender_profile": true}
+	}
+	return blueprint.GraphNode{ID: "src", Kind: "event_source", Name: "消息源", Config: raw(cfg)}
+}
+
+func sink() blueprint.GraphNode {
+	return blueprint.GraphNode{ID: "r1", Kind: "record_sink", Name: "记录", Config: raw(map[string]any{"label": nil})}
+}
+
+func decision(id string, glID int64, event string) blueprint.GraphNode {
+	blocks := []string{"message"}
+	if event == "member_join" {
+		blocks = []string{"member"}
+	}
+	return blueprint.GraphNode{ID: id, Kind: "decision", Name: "判断" + id, Config: raw(map[string]any{
+		"llm_upstream": map[string]any{"kind": "group", "id": glID},
+		"model":        map[string]any{"model_id": "m", "extra_params": ""},
+		"blocks":       blocks,
+		"questions":    []any{map[string]any{"name": "q", "type": "yes_no", "instructions": "x", "options": []any{}}},
+	})}
+}
+
+func link(id, from, to string) blueprint.Edge {
+	return blueprint.Edge{ID: id, From: blueprint.PortRef{Node: from, Port: "out"}, To: blueprint.PortRef{Node: to, Port: "in"}}
+}
+
+func simple(event string) blueprint.Graph {
+	return blueprint.Graph{Schema: 1, Nodes: []blueprint.GraphNode{src(event), sink()}, Edges: []blueprint.Edge{link("e1", "src", "r1")}}
+}
+
+func reason(err error) string {
+	var oe *blueprint.OpError
+	if errors.As(err, &oe) {
+		return oe.Reason
+	}
+	return ""
+}
+
+func TestSaveVersions(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	d, err := svc.Create(ctx, gid, 7, "bp", "message", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.CurrentVersion != 1 || d.Graph.Nodes[0].Name != blueprint.DefaultSourceName {
+		t.Fatalf("created: %+v", d)
+	}
+
+	res, err := svc.Save(ctx, gid, d.ID, 8, 1, simple("message"))
+	if err != nil || res.Version.Version != 2 || res.Version.SavedBy.TelegramID != 8 {
+		t.Fatalf("save: %+v %v", res, err)
+	}
+	b, _ := store.GetBlueprint(ctx, db, gid, d.ID)
+	if b.CurrentVersion != 2 || b.Event != "message" || !strings.Contains(b.SourceConfig, `"edits":true`) || !strings.Contains(b.SourceConfig, `"admins":false`) {
+		t.Fatalf("after v2: %+v", b)
+	}
+	v1, _ := store.GetVersion(ctx, db, gid, d.ID, 1)
+	if v1.ReplacedAt == nil {
+		t.Fatal("v1 not marked replaced")
+	}
+
+	if _, err := svc.Save(ctx, gid, d.ID, 8, 1, simple("message")); reason(err) != blueprint.ReasonVersionConflict ||
+		!strings.Contains(err.Error(), "current version is 2") {
+		t.Fatalf("stale save: %v", err)
+	}
+
+	if _, err := svc.Save(ctx, gid, d.ID, 8, 2, simple("member_join")); err != nil {
+		t.Fatal(err)
+	}
+	b, _ = store.GetBlueprint(ctx, db, gid, d.ID)
+	if b.CurrentVersion != 3 || b.Event != "member_join" || !strings.Contains(b.SourceConfig, `"added_by_admins":false`) {
+		t.Fatalf("after v3: %+v", b)
+	}
+
+	bad := simple("message")
+	bad.Edges = nil
+	_, err = svc.Save(ctx, gid, d.ID, 8, 3, bad)
+	var oe *blueprint.OpError
+	if !errors.As(err, &oe) || oe.Reason != blueprint.ReasonGraphInvalid || len(oe.Fields) == 0 || oe.Fields[0].Field != "nodes/r1" {
+		t.Fatalf("invalid graph: %v", err)
+	}
+
+	err = db.Transaction(func(tx *gorm.DB) error {
+		return store.InsertVersion(ctx, tx, &store.BlueprintVersion{BlueprintID: d.ID, GroupID: gid, Version: 3, Graph: "{}", SavedBy: 1, SavedAt: time.Now()})
+	})
+	if !errors.Is(err, store.ErrDuplicate) {
+		t.Fatalf("duplicate version insert: %v", err)
+	}
+
+	vs, err := svc.ListVersions(ctx, gid, d.ID, 0, 10)
+	if err != nil || len(vs) != 3 || vs[0].Version != 3 || vs[2].Version != 1 {
+		t.Fatalf("versions: %+v %v", vs, err)
+	}
+	if _, err := svc.GetVersion(ctx, gid, d.ID, 9); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing version: %v", err)
+	}
+}

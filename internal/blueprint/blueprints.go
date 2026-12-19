@@ -1,0 +1,338 @@
+package blueprint
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type Item struct {
+	ID             int64
+	Name           string
+	Event          string
+	Enabled        bool
+	DebugUntil     *time.Time
+	OnFailure      string
+	CurrentVersion int
+	UpdatedAt      time.Time
+}
+
+type FolderView struct {
+	ID         int64
+	Name       string
+	Enabled    bool
+	IsDefault  bool
+	Blueprints []Item
+}
+
+type LayoutView struct {
+	Folders              []FolderView
+	BlueprintCount       int
+	BlueprintLimit       int
+	BlueprintLimitCustom bool
+	FolderCount          int
+	FolderLimit          int
+}
+
+type VersionMeta struct {
+	Version int
+	SavedBy Actor
+	SavedAt time.Time
+}
+
+type Detail struct {
+	Item
+	FolderID  int64
+	Version   VersionMeta
+	Graph     Graph
+	Warnings  []Warning
+	CreatedBy Actor
+	CreatedAt time.Time
+}
+
+type Patch struct {
+	Name      *string
+	Enabled   *bool
+	Debug     *bool
+	OnFailure *string
+}
+
+func item(b store.Blueprint) Item {
+	return Item{
+		ID: b.ID, Name: b.Name, Event: b.Event, Enabled: b.Enabled, DebugUntil: b.DebugUntil,
+		OnFailure: b.OnFailure, CurrentVersion: b.CurrentVersion, UpdatedAt: b.UpdatedAt,
+	}
+}
+
+func nameTaken(err error) error {
+	if errors.Is(err, store.ErrDuplicate) {
+		return &OpError{Reason: ReasonNameTaken}
+	}
+	return err
+}
+
+func firstGraph(event, sourceName string) (Graph, string, error) {
+	cfg, err := json.Marshal(nodes.DefaultSourceConfig(event))
+	if err != nil {
+		return Graph{}, "", err
+	}
+	return Graph{
+		Schema: GraphSchemaVersion,
+		Nodes: []GraphNode{{
+			ID: "source", Kind: nodes.KindEventSource, Name: sourceName,
+			Position: Position{}, Config: cfg,
+		}},
+		Edges: []Edge{},
+	}, string(cfg), nil
+}
+
+func encodeGraph(g Graph) (string, error) {
+	if g.Nodes == nil {
+		g.Nodes = []GraphNode{}
+	}
+	if g.Edges == nil {
+		g.Edges = []Edge{}
+	}
+	b, err := json.Marshal(g)
+	return string(b), err
+}
+
+func decodeGraph(s string) (Graph, error) {
+	var g Graph
+	if err := json.Unmarshal([]byte(s), &g); err != nil {
+		return Graph{}, err
+	}
+	if g.Nodes == nil {
+		g.Nodes = []GraphNode{}
+	}
+	if g.Edges == nil {
+		g.Edges = []Edge{}
+	}
+	return g, nil
+}
+
+func (s *Service) Create(ctx context.Context, groupID, by int64, name, event, sourceName string) (*Detail, error) {
+	var fe []FieldError
+	if code := ValidName(name); code != "" {
+		fe = append(fe, FieldError{Field: "name", Code: code})
+	}
+	if event != nodes.EventMessage && event != nodes.EventMemberJoin {
+		fe = append(fe, FieldError{Field: "event", Code: nodes.CodeUnknownValue})
+	}
+	if sourceName == "" {
+		sourceName = DefaultSourceName
+	} else if !nodes.ValidNodeName(sourceName) {
+		fe = append(fe, FieldError{Field: "source_name", Code: nodes.CodeInvalidChars})
+	}
+	if len(fe) > 0 {
+		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
+	}
+	g, srcCfg, err := firstGraph(event, sourceName)
+	if err != nil {
+		return nil, err
+	}
+	doc, err := encodeGraph(g)
+	if err != nil {
+		return nil, err
+	}
+	var id int64
+	err = s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		grp, err := store.LockGroupByID(ctx, tx, groupID)
+		if err != nil {
+			return err
+		}
+		folder, err := store.EnsureDefaultFolder(ctx, tx, groupID, by)
+		if err != nil {
+			return err
+		}
+		limit, _, err := effectiveLimit(ctx, tx, grp)
+		if err != nil {
+			return err
+		}
+		n, err := store.CountBlueprints(ctx, tx, groupID)
+		if err != nil {
+			return err
+		}
+		if n >= int64(limit) {
+			return &OpError{Reason: ReasonLimitReached, Msg: fmt.Sprintf("blueprint limit is %d", limit)}
+		}
+		pos, err := store.MaxPositionInFolder(ctx, tx, groupID, folder.ID)
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		b := store.Blueprint{
+			GroupID: groupID, FolderID: folder.ID, Position: pos + 1, Name: name, Event: event,
+			Enabled: true, OnFailure: OnFailureContinue, CurrentVersion: 1, SourceConfig: srcCfg,
+			CreatedBy: by, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := store.InsertBlueprint(ctx, tx, &b); err != nil {
+			return err
+		}
+		id = b.ID
+		return store.InsertVersion(ctx, tx, &store.BlueprintVersion{
+			BlueprintID: b.ID, GroupID: groupID, Version: 1, Graph: doc, SavedBy: by, SavedAt: now,
+		})
+	})
+	if err != nil {
+		return nil, nameTaken(err)
+	}
+	return s.Get(ctx, groupID, id)
+}
+
+func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
+	b, err := store.GetBlueprint(ctx, s.o.DB, groupID, id)
+	if err != nil {
+		return nil, err
+	}
+	v, err := store.GetVersion(ctx, s.o.DB, groupID, id, b.CurrentVersion)
+	if err != nil {
+		return nil, err
+	}
+	g, err := decodeGraph(v.Graph)
+	if err != nil {
+		return nil, err
+	}
+	_, warns, err := ValidateGraph(ctx, g, groupID, s.checker())
+	if err != nil {
+		return nil, err
+	}
+	actor, err := s.actors(ctx, b.CreatedBy, v.SavedBy)
+	if err != nil {
+		return nil, err
+	}
+	if warns == nil {
+		warns = []Warning{}
+	}
+	return &Detail{
+		Item:      item(*b),
+		FolderID:  b.FolderID,
+		Version:   VersionMeta{Version: v.Version, SavedBy: actor(v.SavedBy), SavedAt: v.SavedAt},
+		Graph:     g,
+		Warnings:  warns,
+		CreatedBy: actor(b.CreatedBy),
+		CreatedAt: b.CreatedAt,
+	}, nil
+}
+
+func (s *Service) Update(ctx context.Context, groupID, id int64, p Patch) (*Detail, error) {
+	var fe []FieldError
+	if p.Name != nil {
+		if code := ValidName(*p.Name); code != "" {
+			fe = append(fe, FieldError{Field: "name", Code: code})
+		}
+	}
+	if p.OnFailure != nil && *p.OnFailure != OnFailureContinue && *p.OnFailure != OnFailureStop {
+		fe = append(fe, FieldError{Field: "on_failure", Code: nodes.CodeUnknownValue})
+	}
+	if len(fe) > 0 {
+		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
+	}
+	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := store.LockBlueprint(ctx, tx, groupID, id); err != nil {
+			return err
+		}
+		now := s.now()
+		cols := map[string]any{"updated_at": now}
+		if p.Name != nil {
+			cols["name"] = *p.Name
+		}
+		if p.Enabled != nil {
+			cols["enabled"] = *p.Enabled
+		}
+		if p.OnFailure != nil {
+			cols["on_failure"] = *p.OnFailure
+		}
+		if p.Debug != nil {
+			if *p.Debug {
+				cols["debug_until"] = now.Add(s.o.DebugDuration)
+			} else {
+				cols["debug_until"] = nil
+			}
+		}
+		return store.UpdateBlueprintFields(ctx, tx, groupID, id, cols)
+	})
+	if err != nil {
+		return nil, nameTaken(err)
+	}
+	return s.Get(ctx, groupID, id)
+}
+
+func (s *Service) Delete(ctx context.Context, groupID, id int64) error {
+	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		b, err := store.LockBlueprint(ctx, tx, groupID, id)
+		if err != nil {
+			return err
+		}
+		if err := store.MarkReplaced(ctx, tx, groupID, id, b.CurrentVersion, s.now()); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		return store.DeleteBlueprint(ctx, tx, groupID, id)
+	})
+}
+
+func (s *Service) ensureDefaultFolder(ctx context.Context, groupID, by int64) error {
+	fs, err := store.ListFolders(ctx, s.o.DB, groupID)
+	if err != nil {
+		return err
+	}
+	for _, f := range fs {
+		if f.IsDefault != nil && *f.IsDefault {
+			return nil
+		}
+	}
+	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := store.LockGroupByID(ctx, tx, groupID); err != nil {
+			return err
+		}
+		_, err := store.EnsureDefaultFolder(ctx, tx, groupID, by)
+		return err
+	})
+}
+
+func (s *Service) Layout(ctx context.Context, groupID, by int64) (*LayoutView, error) {
+	if err := s.ensureDefaultFolder(ctx, groupID, by); err != nil {
+		return nil, err
+	}
+	grp, err := store.GetGroup(ctx, s.o.DB, groupID)
+	if err != nil {
+		return nil, err
+	}
+	fs, err := store.ListFolders(ctx, s.o.DB, groupID)
+	if err != nil {
+		return nil, err
+	}
+	bs, err := store.ListBlueprints(ctx, s.o.DB, groupID)
+	if err != nil {
+		return nil, err
+	}
+	limit, custom, err := effectiveLimit(ctx, s.o.DB, grp)
+	if err != nil {
+		return nil, err
+	}
+	out := &LayoutView{
+		Folders:        make([]FolderView, 0, len(fs)),
+		BlueprintCount: len(bs), BlueprintLimit: limit, BlueprintLimitCustom: custom,
+		FolderCount: len(fs), FolderLimit: MaxFolders,
+	}
+	idx := map[int64]int{}
+	for _, f := range fs {
+		idx[f.ID] = len(out.Folders)
+		out.Folders = append(out.Folders, FolderView{
+			ID: f.ID, Name: f.Name, Enabled: f.Enabled, IsDefault: f.IsDefault != nil && *f.IsDefault, Blueprints: []Item{},
+		})
+	}
+	for _, b := range bs {
+		if i, ok := idx[b.FolderID]; ok {
+			out.Folders[i].Blueprints = append(out.Folders[i].Blueprints, item(b))
+		}
+	}
+	return out, nil
+}

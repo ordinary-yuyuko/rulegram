@@ -676,75 +676,80 @@ watch(groupId, () => void load(), { immediate: true })
     </section>
   </template>
 
+  <!-- NModal 的焦点陷阱只把默认插槽里第一个 div 当作弹窗内容；根节点换成 form 等其他元素，里面的输入框一获得焦点就会被抢走 -->
   <NModal v-model:show="creating" :auto-focus="false" :mask-closable="!submitting">
-    <form class="create-dialog" role="dialog" aria-labelledby="create-title" data-testid="create-form" @submit.prevent="submitCreate">
-      <h2 id="create-title">{{ t('blueprints.createTitle') }}</h2>
-      <p class="create-desc">{{ t('blueprints.createDesc') }}</p>
-      <div v-if="createError" class="rg-notice tone-red" role="alert" data-testid="create-error">
-        <AppIcon name="warn" :size="16" /><span>{{ createError.summary }}</span>
-      </div>
-      <label class="rg-field">
-        <span class="label">{{ t('blueprints.name') }}</span>
-        <input
-          ref="nameInput"
-          v-model="newName"
-          class="rg-input"
-          maxlength="32"
-          autocomplete="off"
-          :aria-invalid="!!createError?.name"
-          data-testid="create-name"
-        />
-        <span v-if="createError?.name" class="error">{{ createError.name }}</span>
-        <span v-else class="hint">{{ t('blueprints.nameHint') }}</span>
-      </label>
-      <fieldset class="rg-field events">
-        <legend class="label">{{ t('blueprints.event') }}</legend>
-        <div class="rg-seg" role="radiogroup">
-          <button
-            v-for="e in EVENTS"
-            :key="e"
-            type="button"
-            role="radio"
-            :aria-checked="newEvent === e"
-            :aria-pressed="newEvent === e"
-            :data-testid="`create-event-${e}`"
-            @click="newEvent = e"
-          >
-            {{ t(`blueprintTerms.event.${e}`) }}
-          </button>
+    <div class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-title">
+      <form data-testid="create-form" @submit.prevent="submitCreate">
+        <h2 id="create-title">{{ t('blueprints.createTitle') }}</h2>
+        <p class="create-desc">{{ t('blueprints.createDesc') }}</p>
+        <div v-if="createError" class="rg-notice tone-red" role="alert" data-testid="create-error">
+          <AppIcon name="warn" :size="16" /><span>{{ createError.summary }}</span>
         </div>
-        <span v-if="createError?.event" class="error">{{ createError.event }}</span>
-        <span v-else class="hint">{{ t('blueprints.eventHint') }}</span>
-      </fieldset>
-      <div class="rg-form-actions">
-        <NButton class="rg-subtle" :disabled="submitting" @click="creating = false">{{ t('common.cancel') }}</NButton>
-        <NButton attr-type="submit" type="primary" :loading="submitting" :disabled="submitting || !newName" data-testid="create-submit">
-          {{ t('blueprints.create') }}
-        </NButton>
-      </div>
-    </form>
+        <label class="rg-field">
+          <span class="label">{{ t('blueprints.name') }}</span>
+          <input
+            ref="nameInput"
+            v-model="newName"
+            class="rg-input"
+            maxlength="32"
+            autocomplete="off"
+            :aria-invalid="!!createError?.name"
+            data-testid="create-name"
+          />
+          <span v-if="createError?.name" class="error">{{ createError.name }}</span>
+          <span v-else class="hint">{{ t('blueprints.nameHint') }}</span>
+        </label>
+        <fieldset class="rg-field events">
+          <legend class="label">{{ t('blueprints.event') }}</legend>
+          <div class="rg-seg" role="radiogroup">
+            <button
+              v-for="e in EVENTS"
+              :key="e"
+              type="button"
+              role="radio"
+              :aria-checked="newEvent === e"
+              :aria-pressed="newEvent === e"
+              :data-testid="`create-event-${e}`"
+              @click="newEvent = e"
+            >
+              {{ t(`blueprintTerms.event.${e}`) }}
+            </button>
+          </div>
+          <span v-if="createError?.event" class="error">{{ createError.event }}</span>
+          <span v-else class="hint">{{ t('blueprints.eventHint') }}</span>
+        </fieldset>
+        <div class="rg-form-actions">
+          <NButton class="rg-subtle" :disabled="submitting" @click="creating = false">{{ t('common.cancel') }}</NButton>
+          <NButton attr-type="submit" type="primary" :loading="submitting" :disabled="submitting || !newName" data-testid="create-submit">
+            {{ t('blueprints.create') }}
+          </NButton>
+        </div>
+      </form>
+    </div>
   </NModal>
 
   <NModal v-model:show="folderCreating" :auto-focus="false" :mask-closable="!submitting">
-    <form class="create-dialog" role="dialog" aria-labelledby="folder-title" data-testid="folder-form" @submit.prevent="submitFolder">
-      <h2 id="folder-title">{{ t('blueprints.folderCreate') }}</h2>
-      <p class="create-desc">{{ t('blueprints.folderCreateDesc', { n: layout?.folder_count ?? 0, limit: layout?.folder_limit ?? 0 }) }}</p>
-      <div v-if="folderError" class="rg-notice tone-red" role="alert" data-testid="folder-error">
-        <AppIcon name="warn" :size="16" /><span>{{ folderError.summary }}</span>
-      </div>
-      <label class="rg-field">
-        <span class="label">{{ t('blueprints.folderName') }}</span>
-        <input ref="folderInput" v-model="folderName" class="rg-input" maxlength="32" autocomplete="off" :aria-invalid="!!folderError?.name" data-testid="folder-name" />
-        <span v-if="folderError?.name" class="error">{{ folderError.name }}</span>
-        <span v-else class="hint">{{ t('blueprints.folderNameHint') }}</span>
-      </label>
-      <div class="rg-form-actions">
-        <NButton class="rg-subtle" :disabled="submitting" @click="folderCreating = false">{{ t('common.cancel') }}</NButton>
-        <NButton attr-type="submit" type="primary" :loading="submitting" :disabled="submitting || !folderName" data-testid="folder-submit">
-          {{ t('blueprints.folderCreate') }}
-        </NButton>
-      </div>
-    </form>
+    <div class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="folder-title">
+      <form data-testid="folder-form" @submit.prevent="submitFolder">
+        <h2 id="folder-title">{{ t('blueprints.folderCreate') }}</h2>
+        <p class="create-desc">{{ t('blueprints.folderCreateDesc', { n: layout?.folder_count ?? 0, limit: layout?.folder_limit ?? 0 }) }}</p>
+        <div v-if="folderError" class="rg-notice tone-red" role="alert" data-testid="folder-error">
+          <AppIcon name="warn" :size="16" /><span>{{ folderError.summary }}</span>
+        </div>
+        <label class="rg-field">
+          <span class="label">{{ t('blueprints.folderName') }}</span>
+          <input ref="folderInput" v-model="folderName" class="rg-input" maxlength="32" autocomplete="off" :aria-invalid="!!folderError?.name" data-testid="folder-name" />
+          <span v-if="folderError?.name" class="error">{{ folderError.name }}</span>
+          <span v-else class="hint">{{ t('blueprints.folderNameHint') }}</span>
+        </label>
+        <div class="rg-form-actions">
+          <NButton class="rg-subtle" :disabled="submitting" @click="folderCreating = false">{{ t('common.cancel') }}</NButton>
+          <NButton attr-type="submit" type="primary" :loading="submitting" :disabled="submitting || !folderName" data-testid="folder-submit">
+            {{ t('blueprints.folderCreate') }}
+          </NButton>
+        </div>
+      </form>
+    </div>
   </NModal>
 </template>
 
@@ -891,14 +896,16 @@ watch(groupId, () => void load(), { immediate: true })
   color: var(--accent);
 }
 .create-dialog {
-  display: grid;
-  gap: 15px;
   width: min(430px, calc(100vw - 30px));
   padding: 17px 19px 19px;
   border: 1px solid var(--edge-strong);
   border-radius: 11px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+.create-dialog > form {
+  display: grid;
+  gap: 15px;
 }
 .create-dialog h2 {
   font-size: 18px;

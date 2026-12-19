@@ -284,48 +284,51 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
     </section>
   </template>
 
+  <!-- NModal 的焦点陷阱只把默认插槽里第一个 div 当作弹窗内容；根节点换成 form 等其他元素，里面的输入框一获得焦点就会被抢走 -->
   <NModal :show="limitsOpen" :auto-focus="false" :mask-closable="!savingLimits" @update:show="(v: boolean) => (limitsOpen = v)">
-    <form v-if="editing" class="limits-dialog" role="dialog" aria-labelledby="limits-title" data-testid="limits-form" @submit.prevent="saveLimits">
-      <h2 id="limits-title">{{ t('rootGroups.limitsTitle') }}</h2>
-      <p class="limits-target">{{ editing.title || t('groupTerms.untitled') }} <span class="mono muted">{{ editing.chat_id }}</span></p>
-      <div v-if="limitSummary" class="rg-notice tone-red" role="alert" data-testid="limits-error">
-        <AppIcon name="warn" :size="16" /><span>{{ limitSummary }}</span>
-      </div>
-      <fieldset v-for="f in LIMIT_FIELDS" :key="f.key" class="limit-field">
-        <legend>
-          {{ t(f.label) }}
-          <span class="muted mono">{{ t('rootGroups.inUse', { n: editing[f.item]?.count ?? 0 }) }}</span>
-        </legend>
-        <div class="rg-seg" role="radiogroup" :aria-label="t(f.label)">
-          <button type="button" role="radio" :aria-checked="!drafts[f.key].custom" :aria-pressed="!drafts[f.key].custom" :data-testid="`default-${f.key}`" @click="setCustom(f.key, false)">
-            {{ t('rootGroups.followDefault') }}
-          </button>
-          <button type="button" role="radio" :aria-checked="drafts[f.key].custom" :aria-pressed="drafts[f.key].custom" :data-testid="`custom-${f.key}`" @click="setCustom(f.key, true)">
-            {{ t('rootGroups.setCustom') }}
-          </button>
+    <div v-if="editing" class="limits-dialog" role="dialog" aria-modal="true" aria-labelledby="limits-title">
+      <form data-testid="limits-form" @submit.prevent="saveLimits">
+        <h2 id="limits-title">{{ t('rootGroups.limitsTitle') }}</h2>
+        <p class="limits-target">{{ editing.title || t('groupTerms.untitled') }} <span class="mono muted">{{ editing.chat_id }}</span></p>
+        <div v-if="limitSummary" class="rg-notice tone-red" role="alert" data-testid="limits-error">
+          <AppIcon name="warn" :size="16" /><span>{{ limitSummary }}</span>
         </div>
-        <span v-if="drafts[f.key].custom" class="limit-row">
-          <input
-            v-model="drafts[f.key].value"
-            class="rg-input mono"
-            inputmode="numeric"
-            autocomplete="off"
-            :aria-label="t(f.label)"
-            :aria-invalid="!!limitErrors[f.key]"
-            :data-testid="`limit-${f.key}`"
-          />
-        </span>
-        <span v-if="limitErrors[f.key]" class="error" :data-testid="`limit-error-${f.key}`">{{ limitErrors[f.key] }}</span>
-        <span v-else-if="drafts[f.key].custom && Number(drafts[f.key].value) < (editing[f.item]?.count ?? 0)" class="hint tone-warning">
-          {{ t('rootGroups.belowCount', { n: editing[f.item]?.count ?? 0 }) }}
-        </span>
-        <span v-else-if="!drafts[f.key].custom" class="hint">{{ t('rootGroups.followDefaultHint') }}</span>
-      </fieldset>
-      <div class="rg-form-actions">
-        <NButton class="rg-subtle" :disabled="savingLimits" @click="limitsOpen = false">{{ t('common.cancel') }}</NButton>
-        <NButton attr-type="submit" type="primary" :loading="savingLimits" data-testid="limits-save">{{ t('rootGroups.saveLimits') }}</NButton>
-      </div>
-    </form>
+        <fieldset v-for="f in LIMIT_FIELDS" :key="f.key" class="limit-field">
+          <legend>
+            {{ t(f.label) }}
+            <span class="muted mono">{{ t('rootGroups.inUse', { n: editing[f.item]?.count ?? 0 }) }}</span>
+          </legend>
+          <div class="rg-seg" role="radiogroup" :aria-label="t(f.label)">
+            <button type="button" role="radio" :aria-checked="!drafts[f.key].custom" :aria-pressed="!drafts[f.key].custom" :data-testid="`default-${f.key}`" @click="setCustom(f.key, false)">
+              {{ t('rootGroups.followDefault') }}
+            </button>
+            <button type="button" role="radio" :aria-checked="drafts[f.key].custom" :aria-pressed="drafts[f.key].custom" :data-testid="`custom-${f.key}`" @click="setCustom(f.key, true)">
+              {{ t('rootGroups.setCustom') }}
+            </button>
+          </div>
+          <span v-if="drafts[f.key].custom" class="limit-row">
+            <input
+              v-model="drafts[f.key].value"
+              class="rg-input mono"
+              inputmode="numeric"
+              autocomplete="off"
+              :aria-label="t(f.label)"
+              :aria-invalid="!!limitErrors[f.key]"
+              :data-testid="`limit-${f.key}`"
+            />
+          </span>
+          <span v-if="limitErrors[f.key]" class="error" :data-testid="`limit-error-${f.key}`">{{ limitErrors[f.key] }}</span>
+          <span v-else-if="drafts[f.key].custom && Number(drafts[f.key].value) < (editing[f.item]?.count ?? 0)" class="hint tone-warning">
+            {{ t('rootGroups.belowCount', { n: editing[f.item]?.count ?? 0 }) }}
+          </span>
+          <span v-else-if="!drafts[f.key].custom" class="hint">{{ t('rootGroups.followDefaultHint') }}</span>
+        </fieldset>
+        <div class="rg-form-actions">
+          <NButton class="rg-subtle" :disabled="savingLimits" @click="limitsOpen = false">{{ t('common.cancel') }}</NButton>
+          <NButton attr-type="submit" type="primary" :loading="savingLimits" data-testid="limits-save">{{ t('rootGroups.saveLimits') }}</NButton>
+        </div>
+      </form>
+    </div>
   </NModal>
 </template>
 
@@ -358,14 +361,16 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   font-weight: 650;
 }
 .limits-dialog {
-  display: grid;
-  gap: 14px;
   width: min(440px, calc(100vw - 30px));
   padding: 17px 19px 19px;
   border: 1px solid var(--edge-strong);
   border-radius: 11px;
   background: var(--surface);
   box-shadow: var(--shadow);
+}
+.limits-dialog > form {
+  display: grid;
+  gap: 14px;
 }
 .limits-dialog h2 {
   font-size: 18px;

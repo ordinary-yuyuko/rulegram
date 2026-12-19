@@ -112,7 +112,7 @@ function failed(status: number, reason?: string, errors: unknown[] = []) {
   return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers }) }
 }
 
-async function mountPage(actions: string[]) {
+async function mountPage(actions: string[], { realModal = false } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -124,9 +124,10 @@ async function mountPage(actions: string[]) {
   const wrapper = mount(GroupBlueprintsPage, {
     global: {
       plugins: [i18n, router],
-      stubs: { NModal: ModalStub, Modal: ModalStub, NDropdown: DropdownStub, Dropdown: DropdownStub },
+      stubs: { ...(realModal ? { transition: false } : { NModal: ModalStub, Modal: ModalStub }), NDropdown: DropdownStub, Dropdown: DropdownStub },
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
     },
+    attachTo: realModal ? document.body : undefined,
   })
   await flushPromises()
   return { wrapper, router }
@@ -456,5 +457,21 @@ describe('GroupBlueprintsPage', () => {
     expect(wrapper.find('[data-testid="folder-grip-7"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="blueprint-5"]').attributes('draggable')).toBe('false')
     expect(wrapper.get('[data-testid="folder-toggle-7"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('lets the name fields in the real modals take focus', async () => {
+    const { wrapper } = await mountPage(['group.blueprints.manage'], { realModal: true })
+    for (const [button, field] of [
+      ['create', 'create-name'],
+      ['create-folder', 'folder-name'],
+    ]) {
+      await wrapper.get(`[data-testid="${button}"]`).trigger('click')
+      await flushPromises()
+      const input = document.querySelector<HTMLInputElement>(`[data-testid="${field}"]`)!
+      input.focus()
+      expect(document.activeElement).toBe(input)
+      document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }))
+      await flushPromises()
+    }
   })
 })

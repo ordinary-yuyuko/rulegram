@@ -45,7 +45,7 @@ function failed(status: number) {
   return { data: undefined, error: {}, response: new Response(null, { status }) }
 }
 
-async function mountPage() {
+async function mountPage({ realModal = false } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -55,7 +55,10 @@ async function mountPage() {
   })
   await router.push('/root/groups')
   await router.isReady()
-  const wrapper = mount(RootGroupsPage, { global: { plugins: [router, i18n], stubs: { NModal: ModalStub, Modal: ModalStub } } })
+  const wrapper = mount(RootGroupsPage, {
+    global: { plugins: [router, i18n], stubs: realModal ? { transition: false } : { NModal: ModalStub, Modal: ModalStub } },
+    attachTo: realModal ? document.body : undefined,
+  })
   await flushPromises()
   return { wrapper, router }
 }
@@ -185,5 +188,16 @@ describe('RootGroupsPage', () => {
     await flushPromises()
     expect(api.setGroupLimits).not.toHaveBeenCalled()
     expect(wrapper.get('[data-testid="limit-error-blueprint_limit"]').text()).toContain('1 to 1000')
+  })
+
+  it('lets the limit field in the real modal take focus', async () => {
+    const { wrapper } = await mountPage({ realModal: true })
+    await wrapper.get('[data-testid="edit-limits-2"]').trigger('click')
+    await flushPromises()
+    document.querySelector<HTMLButtonElement>('[data-testid="custom-blueprint_limit"]')!.click()
+    await flushPromises()
+    const input = document.querySelector<HTMLInputElement>('[data-testid="limit-blueprint_limit"]')!
+    input.focus()
+    expect(document.activeElement).toBe(input)
   })
 })

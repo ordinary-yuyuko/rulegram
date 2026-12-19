@@ -25,6 +25,7 @@ const (
 	ActionGroupInfoRefresh  = "group.info.refresh"
 	ActionInstanceGroups    = "instance.groups.list"
 	ActionInstanceAccessMgr = "instance.access.manage"
+	ActionInstanceChannels  = "instance.channels.manage"
 )
 
 // Table maps each 群操作 to the 群管理类型 allowed to do it; an empty entry means Root only.
@@ -33,6 +34,7 @@ var Table = map[string][]string{
 	ActionGroupInfoRefresh:  {store.AdminTypeOwner},
 	ActionInstanceGroups:    nil,
 	ActionInstanceAccessMgr: nil,
+	ActionInstanceChannels:  nil,
 }
 
 var groupActions = []string{ActionGroupView, ActionGroupInfoRefresh}

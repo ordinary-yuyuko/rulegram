@@ -157,16 +157,18 @@ func idOf(g *store.Group) string { return strconv.FormatInt(g.ID, 10) }
 
 func TestTable(t *testing.T) {
 	want := map[string][]string{
-		"group.view":             {"owner", "admin"},
-		"group.info.refresh":     {"owner"},
-		"instance.groups.list":   nil,
-		"instance.access.manage": nil,
+		"group.view":               {"owner", "admin"},
+		"group.info.refresh":       {"owner"},
+		"instance.groups.list":     nil,
+		"instance.access.manage":   nil,
+		"instance.channels.manage": nil,
 	}
 	if !reflect.DeepEqual(authz.Table, want) {
 		t.Fatalf("Table = %v", authz.Table)
 	}
 	if authz.ActionGroupView != "group.view" || authz.ActionGroupInfoRefresh != "group.info.refresh" ||
-		authz.ActionInstanceGroups != "instance.groups.list" || authz.ActionInstanceAccessMgr != "instance.access.manage" {
+		authz.ActionInstanceGroups != "instance.groups.list" || authz.ActionInstanceAccessMgr != "instance.access.manage" ||
+		authz.ActionInstanceChannels != "instance.channels.manage" {
 		t.Fatal("action names changed")
 	}
 }

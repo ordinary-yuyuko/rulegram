@@ -10,6 +10,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -20,6 +21,7 @@ var secured = []map[string][]string{{CookieAuth: {}}}
 func mapErr(err error) error {
 	var rl *auth.ErrRateLimited
 	var se huma.StatusError
+	var oe *channels.OpError
 	switch {
 	case err == nil:
 		return nil
@@ -41,8 +43,29 @@ func mapErr(err error) error {
 		return huma.Error409Conflict("conflict")
 	case errors.Is(err, access.ErrInvalid):
 		return huma.Error400BadRequest("invalid request")
+	case errors.As(err, &oe):
+		return opErr(oe)
 	default:
 		// 业务层只会把 Valkey 或数据库故障往上抛，契约统一按 503 处理。
 		return huma.Error503ServiceUnavailable("service unavailable")
 	}
+}
+
+func opErr(e *channels.OpError) error {
+	status := http.StatusConflict
+	if e.Reason == channels.ReasonInvalidInput {
+		status = http.StatusUnprocessableEntity
+	}
+	details := make([]error, 0, len(e.Fields))
+	for _, f := range e.Fields {
+		loc := "body." + f.Field
+		if e.Reason == channels.ReasonInUse {
+			loc = f.Field
+		}
+		details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})
+	}
+	return huma.ErrorWithHeaders(
+		huma.NewError(status, e.Msg, details...),
+		http.Header{"X-Rulegram-Reason": {e.Reason}},
+	)
 }

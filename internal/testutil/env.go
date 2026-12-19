@@ -50,8 +50,7 @@ type AppOptions struct {
 	TuneRunner       func(*runner.Options)
 	TuneRecords      func(*records.Options)
 	TuneProfiles     func(*profiles.Options)
-	// TuneTG configures the fake Telegram before the app starts, e.g. privacy mode read once by getMe.
-	TuneTG func(*faketg.Server)
+	TuneTG           func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
 	ExtraLLMHosts []string

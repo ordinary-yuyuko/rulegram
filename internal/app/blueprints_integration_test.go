@@ -161,7 +161,6 @@ func TestBlueprintsCRUD(t *testing.T) {
 	e := gcStart(t, -100401)
 	gl := e.mustCreate(t, e.owner, e.gid, "我的", gcKey1)
 
-	// 场景 1：新建后在默认蓝图组的最后，第 1 版只有消息源。
 	first := e.bpCreate(t, e.owner, "first")
 	d := e.bpCreate(t, e.owner, "ad-check")
 	if !d.Enabled || d.CurrentVersion != 1 || d.OnFailure != "continue" || d.Event != "message" ||
@@ -183,7 +182,6 @@ func TestBlueprintsCRUD(t *testing.T) {
 		t.Fatalf("member_join source: %+v", ed.Graph.Nodes[0])
 	}
 
-	// 场景 2：画「消息源 → 决策节点 → 记录节点」保存成第 2 版，版本历史有保存的人和时间。
 	r := e.bpSave(t, e.owner, d.ID, 1, chainGraph(gl))
 	r.want(t, "save v2", http.StatusCreated)
 	var sv bpSavedJSON
@@ -212,7 +210,6 @@ func TestBlueprintsCRUD(t *testing.T) {
 		t.Fatalf("history page 2: %s", hr.body)
 	}
 
-	// 场景 3：结构错误被拒绝，errors 定位到节点或连线。
 	bad := []struct {
 		name, loc, code string
 		g               map[string]any
@@ -229,7 +226,6 @@ func TestBlueprintsCRUD(t *testing.T) {
 		e.bpSave(t, e.owner, d.ID, 2, b.g).wantGraphError(t, b.name, b.loc, b.code)
 	}
 
-	// 场景 4：可用性问题保存成功并带 warnings。
 	e.setTemplateEnabled(t, false)
 	r = e.bpSave(t, e.owner, d.ID, 2, chainGraph(gl))
 	r.want(t, "save with warning", http.StatusCreated)
@@ -245,11 +241,9 @@ func TestBlueprintsCRUD(t *testing.T) {
 		t.Fatalf("warnings recomputed on read: %+v", got.Warnings)
 	}
 
-	// 场景 5：两个保存基于同一版，后者 409 version_conflict。
 	e.bpSave(t, e.owner, d.ID, 3, chainGraph(gl)).want(t, "save v4", http.StatusCreated)
 	e.bpSave(t, e.admin, d.ID, 3, chainGraph(gl)).wantReason(t, "stale save", http.StatusConflict, "version_conflict")
 
-	// 场景 6：恢复第 2 版产生新版本。
 	vr := e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(d.ID), "versions", "2"), nil)
 	vr.want(t, "getBlueprintVersion", http.StatusOK)
 	var v2 bpVersionJSON
@@ -262,7 +256,6 @@ func TestBlueprintsCRUD(t *testing.T) {
 	}
 	e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(d.ID), "versions", "99"), nil).want(t, "missing version", http.StatusNotFound)
 
-	// 场景 7：PATCH 不产生新版本。
 	for _, p := range []map[string]any{{"enabled": false}, {"enabled": true}, {"name": "ad-check-2"}, {"debug": true}, {"on_failure": "stop"}} {
 		pr := e.call(t, e.owner, http.MethodPatch, bpPath(e.gid, gcIDs(d.ID)), p)
 		pr.want(t, "updateBlueprint", http.StatusOK)
@@ -282,14 +275,12 @@ func TestBlueprintsCRUD(t *testing.T) {
 	}
 	e.call(t, e.owner, http.MethodPatch, bpPath(e.gid, gcIDs(d.ID)), map[string]any{"on_failure": "x"}).wantField(t, "bad on_failure", "body.on_failure", "unknown_value")
 
-	// 场景 8：重名、含空白、超过 32 个字符被拒绝。
 	e.call(t, e.owner, http.MethodPost, bpPath(e.gid), map[string]any{"name": "first", "event": "message"}).wantReason(t, "dup", http.StatusConflict, "name_taken")
 	e.call(t, e.owner, http.MethodPatch, bpPath(e.gid, gcIDs(d.ID)), map[string]any{"name": "first"}).wantReason(t, "dup rename", http.StatusConflict, "name_taken")
 	e.call(t, e.owner, http.MethodPost, bpPath(e.gid), map[string]any{"name": "a b", "event": "message"}).wantField(t, "space", "body.name", "invalid_chars")
 	e.call(t, e.owner, http.MethodPost, bpPath(e.gid), map[string]any{"name": strings.Repeat("名", 33), "event": "message"}).wantField(t, "long", "body.name", "too_long")
 	e.call(t, e.owner, http.MethodPost, bpPath(e.gid), map[string]any{"name": strings.Repeat("名", 32), "event": "message"}).want(t, "32 chars", http.StatusCreated)
 
-	// 场景 9：删除后名字可再用，版本保留。
 	e.call(t, e.owner, http.MethodDelete, bpPath(e.gid, gcIDs(first.ID)), nil).want(t, "deleteBlueprint", http.StatusNoContent)
 	e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(first.ID)), nil).want(t, "deleted", http.StatusNotFound)
 	if n := countRows(t, e.AppEnv, &store.BlueprintVersion{}, "blueprint_id = ? AND replaced_at IS NOT NULL", first.ID); n != 1 {
@@ -297,7 +288,6 @@ func TestBlueprintsCRUD(t *testing.T) {
 	}
 	e.bpCreate(t, e.owner, "first")
 
-	// 场景 11–12：群管理员和群主一样；无关用户 404；不在名单里的 Root 可以操作。
 	ad := e.bpCreate(t, e.admin, "by-admin")
 	e.call(t, e.admin, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/blueprint-options", nil).want(t, "options admin", http.StatusOK)
 	for _, c := range []struct {
@@ -315,13 +305,11 @@ func TestBlueprintsCRUD(t *testing.T) {
 	e.bpSave(t, e.root, rb.ID, 1, chainGraph(gl)).want(t, "root save", http.StatusCreated)
 	e.call(t, e.root, http.MethodDelete, bpPath(e.gid, gcIDs(rb.ID)), nil).want(t, "root delete", http.StatusNoContent)
 
-	// 别的群的蓝图 ID 查不到。
 	other := e.addGroup(t, -100402, models.ChatTypeSupergroup, groupOwnerID)
 	e.call(t, e.owner, http.MethodGet, bpPath(other, gcIDs(d.ID)), nil).want(t, "cross group", http.StatusNotFound)
 	otherGL := e.mustCreate(t, e.owner, other, "别群的", gcKey1)
 	e.bpSave(t, e.owner, d.ID, 5, chainGraph(otherGL)).wantGraphError(t, "other group's llm upstream", "nodes/d1/config/llm_upstream", "llm_upstream_not_found")
 
-	// blueprint-options。
 	or := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/blueprint-options", nil)
 	or.want(t, "getBlueprintOptions", http.StatusOK)
 	var opts struct {
@@ -347,7 +335,6 @@ func TestBlueprintsCRUD(t *testing.T) {
 		t.Fatalf("options: %s", or.body)
 	}
 
-	// 场景 13：删除被当前版本使用的群自带LLM上游返回 409 in_use；只在旧版本里用过的不算。
 	dr := e.call(t, e.owner, http.MethodDelete, gcPath(e.gid, gcIDs(gl)), nil)
 	dr.wantReason(t, "in use", http.StatusConflict, "in_use")
 	var de gcErrJSON

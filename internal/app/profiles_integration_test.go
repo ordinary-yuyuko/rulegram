@@ -39,8 +39,6 @@ func (e *pfEnv) setTTL(t *testing.T, seconds int) []pfKindJSON {
 	return out.Kinds
 }
 
-// say pushes one message from user and returns the sender profile's source in its record, plus how
-// many getChat calls for user it caused.
 func (e *pfEnv) say(t *testing.T, user int64) (source string, fetches int) {
 	t.Helper()
 	before := len(e.TG.Calls("getChat", user))

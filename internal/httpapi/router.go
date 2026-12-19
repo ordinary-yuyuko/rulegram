@@ -103,6 +103,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterRootGroups(api, deps.Groups)
 	ops.RegisterRootAccess(api, deps.Access)
 	ops.RegisterRootChannels(api, deps.Channels)
+	ops.RegisterGroupChannels(api, deps.Channels, deps.Groups)
 }
 
 func NewRouter(deps Deps) http.Handler {

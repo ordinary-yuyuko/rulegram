@@ -10,7 +10,7 @@ vi.mock('../api/gen/sdk.gen', () => ({ getMe: vi.fn(), logout: vi.fn() }))
 
 const Page = { template: '<div />' }
 
-async function mountLayout() {
+async function mountLayout(path = '/devices') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -20,12 +20,15 @@ async function mountLayout() {
         children: [
           { path: '', name: 'home', component: Page },
           { path: 'devices', name: 'devices', component: Page },
+          { path: 'groups', name: 'groups', component: Page },
+          { path: 'groups/:groupId', name: 'groupHome', component: Page, meta: { nav: 'groups' } },
+          { path: 'root/groups', name: 'rootGroups', component: Page },
         ],
       },
       { path: '/login', component: Page },
     ],
   })
-  await router.push('/devices')
+  await router.push(path)
   await router.isReady()
   const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [router, i18n] }, attachTo: document.body })
   await flushPromises()
@@ -107,5 +110,25 @@ describe('AdminLayout', () => {
     input.dispatchEvent(new Event('input'))
     await flushPromises()
     expect(document.querySelector('[data-testid="command-palette"]')?.textContent).toContain('没有匹配的页面')
+  })
+
+  it('shows the Root navigation group only to Root', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper } = await mountLayout()
+    expect(wrapper.find('a[href="/root/groups"]').exists()).toBe(true)
+    expect(wrapper.find('a[href="/root/access"]').exists()).toBe(true)
+    wrapper.unmount()
+    useAuthStore().me = { telegram_id: 2, display_name: 'bob', is_root: false }
+    const { wrapper: plain } = await mountLayout()
+    expect(plain.find('a[href="/root/groups"]').exists()).toBe(false)
+    expect(plain.find('a[href="/root/access"]').exists()).toBe(false)
+    expect(plain.find('a[href="/groups"]').exists()).toBe(true)
+  })
+
+  it('marks My groups while inside a group', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper } = await mountLayout('/groups/12')
+    expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('我的群')
+    expect(wrapper.get('.crumb b').text()).toBe('我的群')
   })
 })

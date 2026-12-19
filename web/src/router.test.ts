@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 
 const getMe = vi.hoisted(() => vi.fn())
-vi.mock('./api/gen/sdk.gen', () => ({ getMe }))
+vi.mock('./api/gen/sdk.gen', async (orig) => ({ ...(await orig<typeof import('./api/gen/sdk.gen')>()), getMe }))
 
 function mockMe(loggedIn: boolean) {
   getMe.mockResolvedValue(
@@ -30,5 +30,23 @@ describe('router guard', () => {
     mockMe(true)
     await router.push('/login?next=/devices')
     expect(router.currentRoute.value.fullPath).toBe('/devices')
+  })
+
+  it('records the reason from a 401 on /api/me and lands on the login page', async () => {
+    // beforeEach 重置了模块，要拿和 router 同一份 client 实例，只能在这里动态导入
+    const { client } = await import('./api/gen/client.gen')
+    const { setupApiClient } = await import('./api/client')
+    const { useAuthStore } = await import('./stores/auth')
+    const actual = await vi.importActual<typeof import('./api/gen/sdk.gen')>('./api/gen/sdk.gen')
+    getMe.mockImplementation((opts) => actual.getMe(opts))
+    setupApiClient(() => {})
+    client.setConfig({
+      baseUrl: 'http://localhost',
+      fetch: () =>
+        Promise.resolve(new Response('{}', { status: 401, headers: { 'X-Rulegram-Reason': 'not_eligible', 'Content-Type': 'application/json' } })),
+    })
+    await router.push('/devices')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(useAuthStore().takeLogoutReason()).toBe('not_eligible')
   })
 })

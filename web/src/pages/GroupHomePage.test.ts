@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { i18n } from '../i18n'
+import { useAuthStore } from '../stores/auth'
+import GroupLayout from '../layouts/GroupLayout.vue'
+import GroupHomePage from './GroupHomePage.vue'
+
+const api = vi.hoisted(() => ({ getGroup: vi.fn(), refreshGroupInfo: vi.fn(), getMe: vi.fn() }))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+const messageSuccess = vi.hoisted(() => vi.fn())
+vi.mock('naive-ui', async (orig) => ({
+  ...(await orig<typeof import('naive-ui')>()),
+  useMessage: () => ({ success: messageSuccess }),
+}))
+
+const now = Date.now()
+
+function group(extra: Record<string, unknown> = {}) {
+  return {
+    id: 12,
+    chat_id: -1001234567890,
+    title: 'Example group',
+    type: 'supergroup',
+    bot_status: 'present',
+    serving: true,
+    added_by: { telegram_id: 111, display_name: 'Alice' },
+    joined_at: '2026-12-18T10:00:00Z',
+    left_at: null,
+    admins_synced_at: new Date(now - 60_000).toISOString(),
+    admins_stale: false,
+    admin_type: 'owner',
+    allowed_actions: ['group.view', 'group.info.refresh'],
+    admins: [
+      { telegram_id: 222, display_name: 'Bob', admin_type: 'admin' },
+      { telegram_id: 111, display_name: 'Alice', admin_type: 'owner' },
+    ],
+    ...extra,
+  }
+}
+
+function ok(data: unknown) {
+  return { data, response: new Response(null, { status: 200 }) }
+}
+
+function failed(status: number) {
+  return { data: undefined, error: {}, response: new Response(null, { status }) }
+}
+
+async function mountPage(path = '/groups/12') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/groups', component: { template: '<div />' } },
+      { path: '/groups/:groupId', component: GroupLayout, children: [{ path: '', component: GroupHomePage }] },
+    ],
+  })
+  await router.push(path)
+  await router.isReady()
+  const wrapper = mount({ template: '<RouterView />' }, { global: { plugins: [router, i18n] } })
+  await flushPromises()
+  return { wrapper, router }
+}
+
+enableAutoUnmount(afterEach)
+
+describe('GroupHomePage', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'en'
+    messageSuccess.mockReset()
+    api.getGroup.mockReset().mockResolvedValue(ok(group()))
+    api.refreshGroupInfo.mockReset()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('shows basic info and the group admin list with the owner first', async () => {
+    const { wrapper } = await mountPage()
+    expect(api.getGroup).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    expect(wrapper.get('h1').text()).toBe('Example group')
+    expect(wrapper.get('[data-testid="chat-id"]').text()).toBe('-1001234567890')
+    expect(wrapper.get('[data-testid="your-type"]').text()).toBe('Owner')
+    const rows = wrapper.findAll('tbody tr').map((r) => r.text())
+    expect(rows[0]).toContain('Alice')
+    expect(rows[1]).toContain('Bob')
+    expect(wrapper.get('[data-testid="synced-at"]').text()).toContain('1 minute ago')
+    expect(wrapper.find('[data-testid="stale"]').exists()).toBe(false)
+  })
+
+  it('shows the refresh button only when allowed_actions has group.info.refresh', async () => {
+    api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ['group.view'] })))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="refresh"]').exists()).toBe(false)
+  })
+
+  it('says how long ago the list was synced when admins_stale', async () => {
+    api.getGroup.mockResolvedValue(ok(group({ admins_stale: true, admins_synced_at: new Date(now - 7 * 60_000).toISOString() })))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="stale"]').text()).toContain('synced 7 min ago')
+  })
+
+  it('updates the page after a refresh and waits out the cooldown', async () => {
+    api.refreshGroupInfo.mockResolvedValue(ok({ result: 'refreshed', retry_after_seconds: 60, group: group({ title: 'Renamed' }) }))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="refresh"]').trigger('click')
+    await flushPromises()
+    expect(api.refreshGroupInfo).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    expect(wrapper.get('h1').text()).toBe('Renamed')
+    expect(messageSuccess).toHaveBeenCalledWith('Group info refreshed')
+    expect(wrapper.get('[data-testid="refresh"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="wait"]').text()).toContain('60s')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(wrapper.get('[data-testid="refresh"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('says how long to wait on cooldown', async () => {
+    api.refreshGroupInfo.mockResolvedValue(ok({ result: 'cooldown', retry_after_seconds: 42, group: group() }))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="refresh-notice"]').text()).toContain('Wait 42s more')
+    expect(messageSuccess).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(wrapper.get('[data-testid="refresh-notice"]').text()).toContain('Wait 40s more')
+  })
+
+  it('says the refresh failed', async () => {
+    api.refreshGroupInfo.mockResolvedValue(ok({ result: 'failed', retry_after_seconds: 60, group: group() }))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="refresh-notice"]').text()).toContain('Refreshing group info from Telegram failed')
+  })
+
+  it('names Root when Root is not on the group admin list', async () => {
+    const auth = useAuthStore()
+    auth.me = { telegram_id: 999, display_name: 'root', is_root: true }
+    api.getGroup.mockResolvedValue(ok(group({ admin_type: null, bot_status: 'left', serving: false })))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="your-type"]').text()).toBe('Root (not on the group admin list)')
+    expect(wrapper.find('[data-testid="left-notice"]').exists()).toBe(true)
+  })
+
+  it('shows not found on 404', async () => {
+    api.getGroup.mockResolvedValue(failed(404))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="not-found"]').text()).toContain('Not found')
+    expect(wrapper.find('h1').exists()).toBe(false)
+  })
+
+  it('shows not found for a malformed group ID without calling the API', async () => {
+    const { wrapper } = await mountPage('/groups/abc')
+    expect(api.getGroup).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="not-found"]').exists()).toBe(true)
+  })
+
+  it('shows service unavailable on 503 and retries', async () => {
+    api.getGroup.mockResolvedValueOnce(failed(503))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="unavailable"]').text()).toContain('Service unavailable')
+    await wrapper.get('[data-testid="retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toBe('Example group')
+  })
+
+  it('reloads the group when refreshing returns 404', async () => {
+    api.refreshGroupInfo.mockResolvedValue(failed(404))
+    const { wrapper } = await mountPage()
+    api.getGroup.mockResolvedValue(failed(404))
+    await wrapper.get('[data-testid="refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="not-found"]').exists()).toBe(true)
+  })
+})

@@ -1,4 +1,7 @@
 import { client } from './gen/client.gen'
+import { useAuthStore } from '../stores/auth'
+
+export const REASON_HEADER = 'X-Rulegram-Reason'
 
 // getMe 的 401 由守卫自己处理，登录页请求的 401 本就发生在 /login 上；这两类再跳转会循环
 function skipsUnauthorizedRedirect(path: string): boolean {
@@ -8,6 +11,9 @@ function skipsUnauthorizedRedirect(path: string): boolean {
 export function setupApiClient(onUnauthorized: () => void) {
   client.setConfig({ baseUrl: '', credentials: 'same-origin' })
   client.interceptors.response.use((response, request) => {
+    // 服务端只在删会话的那一次 401 带原因，之后的 401 不再带；所以 /api/me 的 401 也要在这里记下
+    const reason = response.headers.get(REASON_HEADER)
+    if (reason) useAuthStore().setLogoutReason(reason)
     if (response.status === 401 && !skipsUnauthorizedRedirect(new URL(request.url, location.origin).pathname)) {
       onUnauthorized()
     }

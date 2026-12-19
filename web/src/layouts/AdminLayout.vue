@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { logout as logoutApi } from '../api/gen/sdk.gen'
 import { useAuthStore } from '../stores/auth'
-import { navGroups, navItems } from '../nav'
+import { navItems, visibleNavGroups } from '../nav'
 import AppIcon from '../components/AppIcon.vue'
 import BrandMark from '../components/BrandMark.vue'
 import CommandPalette from '../components/CommandPalette.vue'
@@ -26,7 +26,9 @@ const keyHint = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
 const paletteOpen = ref(false)
 const health = ref<Health | null>(null)
 
-const current = computed(() => navItems.find((i) => i.name === route.name))
+const groups = computed(() => visibleNavGroups(auth.me?.is_root ?? false))
+const currentName = computed(() => (route.meta.nav as string | undefined) ?? route.name)
+const current = computed(() => navItems.find((i) => i.name === currentName.value))
 const initial = computed(() => Array.from(auth.me?.display_name ?? '?')[0]?.toUpperCase() ?? '?')
 
 let healthTimer: ReturnType<typeof setInterval> | undefined
@@ -80,18 +82,18 @@ onBeforeUnmount(() => {
         </span>
       </div>
       <nav :aria-label="t('nav.label')">
-        <div v-for="g in navGroups" :key="g.label" class="nav-group">
+        <div v-for="g in groups" :key="g.label" class="nav-group">
           <p>{{ t(g.label) }}</p>
           <RouterLink
             v-for="item in g.items"
             :key="item.path"
             :to="item.path"
             class="nav-link"
-            :aria-current="route.name === item.name ? 'page' : undefined"
+            :aria-current="currentName === item.name ? 'page' : undefined"
           >
             <AppIcon :name="item.icon" :size="17" />
             <span>{{ t(`nav.${item.name}`) }}</span>
-            <i v-if="route.name === item.name" class="indicator" />
+            <i v-if="currentName === item.name" class="indicator" />
           </RouterLink>
         </div>
       </nav>

@@ -4,19 +4,23 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { NModal } from 'naive-ui'
 import AppIcon from './AppIcon.vue'
-import { navItems } from '../nav'
+import { visibleNavGroups } from '../nav'
+import { useAuthStore } from '../stores/auth'
 
 const show = defineModel<boolean>('show', { required: true })
 
 const { t } = useI18n()
 const router = useRouter()
+const auth = useAuthStore()
 const query = ref('')
 const active = ref(0)
 const input = ref<HTMLInputElement | null>(null)
 
 const rows = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return navItems.filter((item) => `${t(`nav.${item.name}`)} ${item.path} ${item.name}`.toLowerCase().includes(q))
+  return visibleNavGroups(auth.me?.is_root ?? false)
+    .flatMap((g) => g.items)
+    .filter((item) => `${t(`nav.${item.name}`)} ${item.path} ${item.name}`.toLowerCase().includes(q))
 })
 
 watch(show, (open) => {

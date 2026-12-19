@@ -6,6 +6,7 @@ export const useAuthStore = defineStore('auth', {
   state: () => ({
     me: null as MeBody | null,
     loaded: false,
+    logoutReason: null as string | null,
   }),
   actions: {
     async fetchMe() {
@@ -21,6 +22,14 @@ export const useAuthStore = defineStore('auth', {
     clear() {
       this.me = null
       this.loaded = false
+    },
+    setLogoutReason(reason: string) {
+      this.logoutReason = reason
+    },
+    takeLogoutReason(): string | null {
+      const reason = this.logoutReason
+      this.logoutReason = null
+      return reason
     },
   },
 })

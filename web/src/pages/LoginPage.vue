@@ -13,7 +13,7 @@ import LoginSteps from '../components/LoginSteps.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 
-type Phase = 'idle' | 'waiting' | 'confirmed' | 'cancelled' | 'expired' | 'unavailable'
+type Phase = 'idle' | 'waiting' | 'confirmed' | 'cancelled' | 'expired' | 'not_eligible' | 'unavailable'
 
 const POLL_MS = 4000
 
@@ -21,6 +21,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const lostEligibility = ref(auth.takeLogoutReason() === 'not_eligible')
 
 const phase = ref<Phase>('idle')
 const request = ref<LoginRequestBody | null>(null)
@@ -94,6 +95,7 @@ function startRetryCountdown(seconds: number) {
 
 async function start() {
   stopWaiting()
+  lostEligibility.value = false
   starting.value = true
   try {
     const { data, response } = await createLoginRequest()
@@ -146,7 +148,7 @@ async function poll() {
       return
     }
     await router.replace(safeNext(route.query.next))
-  } else if (status === 'cancelled' || status === 'expired') {
+  } else if (status === 'cancelled' || status === 'expired' || status === 'not_eligible') {
     stopWaiting()
     phase.value = status
   }
@@ -241,6 +243,20 @@ onBeforeUnmount(() => {
               <div v-else-if="phase === 'expired'" class="feedback tone-warning" role="status" data-testid="expired">
                 <AppIcon name="clock" :size="24" />
                 <div><h3>{{ t('login.expired') }}</h3></div>
+              </div>
+              <div v-else-if="phase === 'not_eligible'" class="feedback tone-red" role="alert" data-testid="not-eligible">
+                <AppIcon name="lock" :size="24" />
+                <div>
+                  <h3>{{ t('login.notEligible') }}</h3>
+                  <p>{{ t('login.notEligibleHint') }}</p>
+                </div>
+              </div>
+              <div v-else-if="lostEligibility" class="feedback tone-warning" role="alert" data-testid="lost-eligibility">
+                <AppIcon name="lock" :size="24" />
+                <div>
+                  <h3>{{ t('login.lostEligibility') }}</h3>
+                  <p>{{ t('login.lostEligibilityHint') }}</p>
+                </div>
               </div>
               <div v-else-if="phase === 'unavailable'" class="feedback tone-red" role="alert" data-testid="unavailable">
                 <AppIcon name="warn" :size="24" />

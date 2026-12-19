@@ -8,12 +8,31 @@ export interface NavItem {
 
 export interface NavGroup {
   label: string
+  rootOnly?: boolean
   items: NavItem[]
 }
 
 export const navGroups: NavGroup[] = [
-  { label: 'nav.workspace', items: [{ name: 'home', path: '/', icon: 'home' }] },
+  {
+    label: 'nav.workspace',
+    items: [
+      { name: 'home', path: '/', icon: 'home' },
+      { name: 'groups', path: '/groups', icon: 'groups' },
+    ],
+  },
   { label: 'nav.access', items: [{ name: 'devices', path: '/devices', icon: 'devices' }] },
+  {
+    label: 'nav.root',
+    rootOnly: true,
+    items: [
+      { name: 'rootGroups', path: '/root/groups', icon: 'globe' },
+      { name: 'rootAccess', path: '/root/access', icon: 'gate' },
+    ],
+  },
 ]
 
 export const navItems: NavItem[] = navGroups.flatMap((g) => g.items)
+
+export function visibleNavGroups(isRoot: boolean): NavGroup[] {
+  return navGroups.filter((g) => isRoot || !g.rootOnly)
+}

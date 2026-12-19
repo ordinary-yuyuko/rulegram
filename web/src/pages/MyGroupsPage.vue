@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
+import { NButton, NSpin } from 'naive-ui'
+import { listMyGroups } from '../api/gen/sdk.gen'
+import type { MyGroupItem } from '../api/gen/types.gen'
+import { statusOf, unwrap } from '../api/result'
+import AppIcon from '../components/AppIcon.vue'
+import PageHead from '../components/PageHead.vue'
+
+const { t } = useI18n()
+
+const groups = ref<MyGroupItem[]>([])
+const loading = ref(false)
+const loaded = ref(false)
+const error = ref<number | null>(null)
+
+async function load() {
+  loading.value = true
+  try {
+    groups.value = unwrap(await listMyGroups()).items ?? []
+    error.value = null
+  } catch (err) {
+    error.value = statusOf(err)
+  } finally {
+    loading.value = false
+    loaded.value = true
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <PageHead index="04" :section="t('nav.workspace')" :title="t('myGroups.title')">
+    {{ t('myGroups.desc') }}
+  </PageHead>
+
+  <div v-if="error !== null" class="rg-notice tone-red" role="alert" data-testid="load-error">
+    <AppIcon name="warn" :size="16" />
+    <span>{{ error === 503 ? t('common.unavailable') : t('myGroups.loadFailed') }}</span>
+    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+  </div>
+
+  <section v-if="loaded && error === null && groups.length === 0" class="rg-state" data-testid="empty">
+    <AppIcon name="groups" :size="22" />
+    <h2>{{ t('myGroups.empty') }}</h2>
+    <p>{{ t('myGroups.emptyHint') }}</p>
+  </section>
+
+  <section v-else class="rg-panel" :aria-busy="loading">
+    <div class="rg-panel-head">
+      <h2 class="rg-panel-title"><AppIcon name="groups" :size="16" />{{ t('myGroups.title') }}</h2>
+      <span class="mono muted count">{{ loaded && error === null ? t('myGroups.count', { n: groups.length }) : '--' }}</span>
+    </div>
+    <div class="rg-table-wrap">
+      <table class="rg-table">
+        <thead>
+          <tr>
+            <th scope="col">{{ t('groupTerms.title') }}</th>
+            <th scope="col">{{ t('groupTerms.chatId') }}</th>
+            <th scope="col">{{ t('groupTerms.adminType') }}</th>
+            <th scope="col">{{ t('groupTerms.servingStatus') }}</th>
+            <th scope="col" class="end"><span class="sr-only">{{ t('myGroups.open') }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="g in groups" :key="g.id" :data-testid="`group-${g.id}`">
+            <td class="lead">
+              <RouterLink :to="`/groups/${g.id}`" class="group-link">
+                <span class="group-mark" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
+                <span>
+                  <span class="title">{{ g.title || t('groupTerms.untitled') }}</span>
+                  <small>{{ t(`groupTerms.${g.type}`) }}</small>
+                </span>
+              </RouterLink>
+            </td>
+            <td class="mono" :data-label="t('groupTerms.chatId')">{{ g.chat_id }}</td>
+            <td :data-label="t('groupTerms.adminType')">
+              <span class="badge" :class="g.admin_type === 'owner' ? 'tone-accent' : ''" data-testid="admin-type">{{ t(`groupTerms.${g.admin_type}`) }}</span>
+            </td>
+            <td :data-label="t('groupTerms.servingStatus')">
+              <span class="badge" :class="g.serving ? 'tone-good' : 'tone-warning'"><i class="dot" />{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
+            </td>
+            <td class="end">
+              <RouterLink :to="`/groups/${g.id}`" class="rg-link" :aria-label="t('myGroups.openGroup', { name: g.title })">
+                {{ t('myGroups.open') }}<AppIcon name="arrow" :size="13" />
+              </RouterLink>
+            </td>
+          </tr>
+          <tr v-if="loading && !loaded" class="placeholder">
+            <td colspan="5"><NSpin size="small" /></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.count {
+  font-size: 11px;
+}
+.group-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.group-link:hover .title {
+  color: var(--accent);
+}
+.group-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--edge));
+  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface));
+  color: var(--accent);
+  font-weight: 650;
+  font-size: 13px;
+}
+</style>

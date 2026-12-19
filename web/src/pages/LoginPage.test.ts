@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
+import { useAuthStore } from '../stores/auth'
 import LoginPage from './LoginPage.vue'
 
 const api = vi.hoisted(() => ({
@@ -177,6 +178,36 @@ describe('LoginPage', () => {
     await advance(1000)
     expect(wrapper.find('[data-testid="rate-limited"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="start"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows not eligible with a restart button and stops polling', async () => {
+    api.pollLoginRequest.mockResolvedValue(polled('not_eligible'))
+    const { wrapper, router } = await mountPage()
+    await clickStart(wrapper)
+    await advance(4000)
+    expect(wrapper.get('[data-testid="not-eligible"]').text()).toContain('Login failed: no login permission')
+    expect(wrapper.get('[data-testid="not-eligible"]').text()).toContain('allowlist mode')
+    expect(wrapper.find('[data-testid="digits"]').exists()).toBe(false)
+    expect(api.getMe).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(wrapper.get('[data-testid="start"]').text()).toBe('Start again')
+    await advance(8000)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells a logged-out user they lost login permission, once', async () => {
+    useAuthStore().setLogoutReason('not_eligible')
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="lost-eligibility"]').text()).toContain('You no longer have login permission')
+    expect(useAuthStore().logoutReason).toBeNull()
+    await clickStart(wrapper)
+    expect(wrapper.find('[data-testid="lost-eligibility"]').exists()).toBe(false)
+  })
+
+  it('shows no notice for other reasons', async () => {
+    useAuthStore().setLogoutReason('something_else')
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="lost-eligibility"]').exists()).toBe(false)
   })
 
   it('shows unavailable on 503', async () => {

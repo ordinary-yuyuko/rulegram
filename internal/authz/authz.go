@@ -29,6 +29,12 @@ const (
 	ActionInstanceGroups            = "instance.groups.list"
 	ActionInstanceAccessMgr         = "instance.access.manage"
 	ActionInstanceLLMUpstreams      = "instance.llm_upstreams.manage"
+	ActionGroupBlueprintsView       = "group.blueprints.view"
+	ActionGroupBlueprintsManage     = "group.blueprints.manage"
+	ActionGroupRecordsView          = "group.records.view"
+	ActionGroupBlueprintsGC         = "group.blueprints.gc"
+	ActionInstanceBlueprints        = "instance.blueprints.manage"
+	ActionInstanceProfiles          = "instance.profiles.manage"
 )
 
 const SwitchLLMUpstreamDelegation = "llm_upstream_delegation"
@@ -49,11 +55,18 @@ var Table = map[string]Entry{
 	ActionInstanceGroups:            {},
 	ActionInstanceAccessMgr:         {},
 	ActionInstanceLLMUpstreams:      {},
+	ActionGroupBlueprintsView:       {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupBlueprintsManage:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupRecordsView:          {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupBlueprintsGC:         {Types: []string{store.AdminTypeOwner}},
+	ActionInstanceBlueprints:        {},
+	ActionInstanceProfiles:          {},
 }
 
 var groupActions = []string{
 	ActionGroupView, ActionGroupInfoRefresh,
 	ActionGroupLLMUpstreamsView, ActionGroupLLMUpstreamsManage, ActionGroupLLMUpstreamsDelegate,
+	ActionGroupBlueprintsView, ActionGroupBlueprintsManage, ActionGroupRecordsView, ActionGroupBlueprintsGC,
 }
 
 func switchOn(g *store.Group, name string) bool {

@@ -166,6 +166,12 @@ func TestTable(t *testing.T) {
 		"instance.groups.list":          {},
 		"instance.access.manage":        {},
 		"instance.llm_upstreams.manage": {},
+		"group.blueprints.view":         {Types: []string{"owner", "admin"}},
+		"group.blueprints.manage":       {Types: []string{"owner", "admin"}},
+		"group.records.view":            {Types: []string{"owner", "admin"}},
+		"group.blueprints.gc":           {Types: []string{"owner"}},
+		"instance.blueprints.manage":    {},
+		"instance.profiles.manage":      {},
 	}
 	if !reflect.DeepEqual(authz.Table, want) {
 		t.Fatalf("Table = %v", authz.Table)
@@ -174,7 +180,10 @@ func TestTable(t *testing.T) {
 		authz.ActionGroupLLMUpstreamsView != "group.llm_upstreams.view" || authz.ActionGroupLLMUpstreamsManage != "group.llm_upstreams.manage" ||
 		authz.ActionGroupLLMUpstreamsDelegate != "group.llm_upstreams.delegate" ||
 		authz.ActionInstanceGroups != "instance.groups.list" || authz.ActionInstanceAccessMgr != "instance.access.manage" ||
-		authz.ActionInstanceLLMUpstreams != "instance.llm_upstreams.manage" {
+		authz.ActionInstanceLLMUpstreams != "instance.llm_upstreams.manage" ||
+		authz.ActionGroupBlueprintsView != "group.blueprints.view" || authz.ActionGroupBlueprintsManage != "group.blueprints.manage" ||
+		authz.ActionGroupRecordsView != "group.records.view" || authz.ActionGroupBlueprintsGC != "group.blueprints.gc" ||
+		authz.ActionInstanceBlueprints != "instance.blueprints.manage" || authz.ActionInstanceProfiles != "instance.profiles.manage" {
 		t.Fatal("action names changed")
 	}
 }
@@ -182,7 +191,10 @@ func TestTable(t *testing.T) {
 func TestAllowedActions(t *testing.T) {
 	off := &store.Group{}
 	on := &store.Group{LLMUpstreamDelegation: true}
-	all := []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate"}
+	all := []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate",
+		"group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.blueprints.gc"}
+	adm := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view"}
+	admOn := []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.blueprints.view", "group.blueprints.manage", "group.records.view"}
 	cases := []struct {
 		c    authz.Caller
 		typ  string
@@ -191,9 +203,9 @@ func TestAllowedActions(t *testing.T) {
 	}{
 		{authz.Caller{IsRoot: true}, "", off, all},
 		{authz.Caller{}, store.AdminTypeOwner, off, all},
-		{authz.Caller{}, store.AdminTypeAdmin, off, []string{"group.view", "group.llm_upstreams.view"}},
-		{authz.Caller{}, store.AdminTypeAdmin, on, []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage"}},
-		{authz.Caller{}, store.AdminTypeAdmin, nil, []string{"group.view", "group.llm_upstreams.view"}},
+		{authz.Caller{}, store.AdminTypeAdmin, off, adm},
+		{authz.Caller{}, store.AdminTypeAdmin, on, admOn},
+		{authz.Caller{}, store.AdminTypeAdmin, nil, adm},
 		{authz.Caller{}, "", on, []string{}},
 	}
 	for _, c := range cases {

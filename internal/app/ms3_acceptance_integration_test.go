@@ -108,7 +108,13 @@ func (e *msEnv) testConn(t *testing.T, path, want string) {
 	var r struct {
 		Result string `json:"result"`
 	}
-	mustJSON(t, e.call(t, e.root, http.MethodPost, path, nil, http.StatusOK), &r)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mustJSON(t, e.call(t, e.root, http.MethodPost, path, nil, http.StatusOK), &r)
+		if r.Result != channels.TestResultCooldown || want == channels.TestResultCooldown || time.Now().After(deadline) {
+			break
+		}
+	}
 	if r.Result != want {
 		t.Fatalf("%s: result %q, want %q", path, r.Result, want)
 	}
@@ -234,7 +240,12 @@ func TestMS3Acceptance(t *testing.T) {
 	var gt struct {
 		Result string `json:"result"`
 	}
-	mustJSON(t, e.call(t, e.owner, http.MethodPost, gcPathOf(fmt.Sprintf("/%d/test", gc1)), nil, http.StatusOK), &gt)
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		mustJSON(t, e.call(t, e.owner, http.MethodPost, gcPathOf(fmt.Sprintf("/%d/test", gc1)), nil, http.StatusOK), &gt)
+		if gt.Result != channels.TestResultCooldown || time.Now().After(deadline) {
+			break
+		}
+	}
 	if gt.Result != channels.TestResultOK {
 		t.Fatalf("group channel test %q", gt.Result)
 	}

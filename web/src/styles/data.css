@@ -263,6 +263,137 @@
   overflow-wrap: anywhere;
 }
 
+.rg-form {
+  display: grid;
+  gap: 15px;
+  padding: 15px;
+}
+.rg-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px 16px;
+}
+.rg-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.rg-field.wide {
+  grid-column: 1 / -1;
+}
+.rg-field > .label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+}
+.rg-field .hint {
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.rg-field .error {
+  color: var(--red);
+  font-size: 11px;
+}
+.rg-input {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink);
+  font: 12px / 1.5 var(--sans);
+  outline: none;
+  transition: border-color 0.16s;
+}
+.rg-input::placeholder {
+  color: var(--muted);
+}
+.rg-input:focus {
+  border-color: var(--accent);
+  outline: 1px solid var(--accent);
+}
+.rg-input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--red) 60%, var(--edge));
+}
+.rg-input.mono {
+  font-family: var(--mono);
+}
+textarea.rg-input {
+  min-height: 92px;
+  resize: vertical;
+  font-family: var(--mono);
+}
+.rg-readonly {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 8px;
+  border: 1px dashed var(--edge);
+  border-radius: 5px;
+  color: var(--soft);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.rg-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.rg-form-actions .grow {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 11px;
+}
+.rg-switch {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 17px;
+  margin: 0;
+  border: 1px solid var(--edge-strong);
+  border-radius: 9px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background-color 0.16s, border-color 0.16s;
+}
+.rg-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition: transform 0.16s, background-color 0.16s;
+}
+.rg-switch:checked {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.rg-switch:checked::after {
+  transform: translateX(13px);
+  background: var(--accent);
+}
+.rg-switch:disabled {
+  cursor: default;
+  opacity: 0.48;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rg-input,
+  .rg-switch,
+  .rg-switch::after {
+    transition: none;
+  }
+}
+
 @media (max-width: 1150px) {
   .rg-dl {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -322,6 +453,12 @@
   }
   .rg-actions {
     justify-content: flex-start;
+  }
+  .rg-form {
+    padding: 9px;
+  }
+  .rg-form-grid {
+    grid-template-columns: 1fr;
   }
   .rg-dl {
     grid-template-columns: 1fr;

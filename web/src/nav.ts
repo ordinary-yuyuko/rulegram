@@ -27,6 +27,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { name: 'rootGroups', path: '/root/groups', icon: 'globe' },
       { name: 'rootAccess', path: '/root/access', icon: 'gate' },
+      { name: 'rootChannels', path: '/root/channels', icon: 'plug' },
     ],
   },
 ]

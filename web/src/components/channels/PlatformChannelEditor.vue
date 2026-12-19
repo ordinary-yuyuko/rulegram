@@ -1,0 +1,527 @@
+<script setup lang="ts">
+import { computed, h, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import {
+  createChannel,
+  createChannelModel,
+  deleteChannelKey,
+  getChannel,
+  testChannel,
+  updateChannel,
+} from '../../api/gen/sdk.gen'
+import type { ChannelTestResult, PlatformChannelDetail, UpdateChannelInputBody } from '../../api/gen/types.gen'
+import { HttpError, unwrap } from '../../api/result'
+import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../channels'
+import AppIcon from '../AppIcon.vue'
+import TestResult from '../TestResult.vue'
+import ChannelPresets from './ChannelPresets.vue'
+
+const props = defineProps<{ channelId: number | null }>()
+const emit = defineEmits<{ saved: [channel: PlatformChannelDetail]; close: [] }>()
+
+const { t } = useI18n()
+const dialog = useDialog()
+const message = useMessage()
+
+const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key']
+
+const detail = ref<PlatformChannelDetail | null>(null)
+const loading = ref(false)
+const loadError = ref<ErrorText | null>(null)
+
+const name = ref('')
+const protocol = ref<Protocol>('openai-compatible')
+const baseUrl = ref('')
+const key = ref('')
+const overwriting = ref(false)
+const saving = ref(false)
+const formError = ref<ErrorText | null>(null)
+
+const testing = ref(false)
+const testResult = ref<ChannelTestResult | null>(null)
+const testError = ref<string | null>(null)
+const picking = ref(false)
+const pickNotice = ref<{ tone: string; text: string } | null>(null)
+
+const isNew = computed(() => props.channelId === null)
+const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || overwriting.value)
+const dirty = computed(() => {
+  const d = detail.value
+  if (!d) return true
+  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== ''
+})
+const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
+
+function apply(d: PlatformChannelDetail) {
+  detail.value = d
+  name.value = d.name
+  protocol.value = d.protocol
+  baseUrl.value = d.base_url
+  key.value = ''
+  overwriting.value = false
+}
+
+function reset() {
+  detail.value = null
+  name.value = ''
+  protocol.value = 'openai-compatible'
+  baseUrl.value = ''
+  key.value = ''
+  overwriting.value = false
+  formError.value = null
+  testResult.value = null
+  testError.value = null
+  pickNotice.value = null
+}
+
+async function load(id: number) {
+  loading.value = true
+  try {
+    apply(unwrap(await getChannel({ path: { channel_id: id } })))
+    loadError.value = null
+  } catch (err) {
+    loadError.value = describeError(t, err)
+  } finally {
+    loading.value = false
+  }
+}
+
+async function reload() {
+  if (!detail.value) return
+  try {
+    const d = unwrap(await getChannel({ path: { channel_id: detail.value.id } }))
+    const keepForm = dirty.value
+    if (keepForm) detail.value = d
+    else apply(d)
+    emit('saved', d)
+  } catch (err) {
+    loadError.value = describeError(t, err)
+  }
+}
+
+watch(
+  () => props.channelId,
+  (id) => {
+    if (id !== null && detail.value?.id === id) return
+    reset()
+    if (id !== null) void load(id)
+  },
+  { immediate: true },
+)
+
+async function save() {
+  formError.value = null
+  if (isNew.value) {
+    saving.value = true
+    try {
+      const body = { name: name.value, protocol: protocol.value, base_url: baseUrl.value, ...(key.value ? { key: key.value } : {}) }
+      const d = unwrap(await createChannel({ body }))
+      apply(d)
+      message.success(t('channels.created'))
+      emit('saved', d)
+    } catch (err) {
+      formError.value = describeError(t, err, FORM_FIELDS)
+    } finally {
+      saving.value = false
+    }
+    return
+  }
+  const d = detail.value
+  if (!d) return
+  const body: UpdateChannelInputBody = {}
+  if (name.value !== d.name) body.name = name.value
+  if (baseUrl.value !== d.base_url) body.base_url = baseUrl.value
+  if (key.value !== '') body.key = key.value
+  await send(d.id, body)
+}
+
+async function send(id: number, body: UpdateChannelInputBody) {
+  saving.value = true
+  try {
+    const d = unwrap(await updateChannel({ path: { channel_id: id }, body }))
+    apply(d)
+    message.success(t('channels.saved'))
+    emit('saved', d)
+  } catch (err) {
+    if (err instanceof HttpError && err.reason === 'key_will_be_cleared' && !body.confirm_clear_key) {
+      askClearKey(id, body)
+      return
+    }
+    formError.value = describeError(t, err, FORM_FIELDS)
+  } finally {
+    saving.value = false
+  }
+}
+
+function askClearKey(id: number, body: UpdateChannelInputBody) {
+  dialog.warning({
+    title: t('channels.clearKeyTitle'),
+    content: () =>
+      h('div', { class: 'dialog-body' }, [
+        h('p', t('channels.clearKeyBody')),
+        h('div', { class: 'dialog-target mono' }, `${detail.value?.base_url ?? ''} → ${body.base_url ?? ''}`),
+        h('p', t(body.key ? 'channels.clearKeyBodyNewKey' : 'channels.clearKeyBodyNoKey')),
+      ]),
+    positiveText: t('channels.clearKeyConfirm'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => send(id, { ...body, confirm_clear_key: true }),
+  })
+}
+
+function askDeleteKey() {
+  const d = detail.value
+  if (!d) return
+  dialog.error({
+    title: t('channels.keyDeleteTitle'),
+    content: () => h('div', { class: 'dialog-body' }, [h('p', t('channels.keyDeleteConfirm')), h('div', { class: 'dialog-target' }, d.name)]),
+    positiveText: t('channels.keyDelete'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: async () => {
+      formError.value = null
+      const { response } = await deleteChannelKey({ path: { channel_id: d.id } })
+      if (response?.status === 204) {
+        message.success(t('channels.keyDeleted'))
+        await reload()
+      } else {
+        formError.value = describeError(t, new HttpError(response?.status ?? 0))
+      }
+    },
+  })
+}
+
+async function runTest() {
+  const d = detail.value
+  if (!d || dirty.value) return
+  testing.value = true
+  testError.value = null
+  pickNotice.value = null
+  try {
+    testResult.value = unwrap(await testChannel({ path: { channel_id: d.id } }))
+  } catch (err) {
+    testResult.value = null
+    testError.value = describeError(t, err).summary
+  } finally {
+    testing.value = false
+  }
+}
+
+async function pickModels(models: string[]) {
+  const d = detail.value
+  if (!d) return
+  picking.value = true
+  pickNotice.value = null
+  const failed: string[] = []
+  for (const m of models) {
+    try {
+      unwrap(await createChannelModel({ path: { channel_id: d.id }, body: { display_name: m, model_id: m } }))
+    } catch (err) {
+      failed.push(`${m}（${describeError(t, err).summary}）`)
+    }
+  }
+  picking.value = false
+  const ok = models.length - failed.length
+  pickNotice.value = failed.length
+    ? { tone: ok ? 'tone-warning' : 'tone-red', text: t('testResult.createPartial', { ok, failed: failed.length, list: failed.join('、') }) }
+    : { tone: 'tone-good', text: t('testResult.createdPresets', { n: ok }) }
+  if (ok) await reload()
+}
+
+function cancelOverwrite() {
+  overwriting.value = false
+  key.value = ''
+}
+
+function maskText(last4: string | null) {
+  return last4 ? `••••${last4}` : '••••••••'
+}
+</script>
+
+<template>
+  <section class="rg-panel editor" data-testid="channel-editor" :aria-busy="loading">
+    <div class="rg-panel-head">
+      <div>
+        <h2 class="rg-panel-title">
+          <AppIcon name="plug" :size="16" />
+          <template v-if="isNew">{{ t('channels.addPlatform') }}</template>
+          <template v-else>{{ t('channels.editPlatform', { name: detail?.name ?? '…' }) }}</template>
+        </h2>
+        <p class="rg-panel-desc">{{ t(isNew ? 'channels.editorNewDesc' : 'channels.editorDesc') }}</p>
+      </div>
+      <NButton size="small" class="rg-subtle" data-testid="editor-close" @click="emit('close')">{{ t('channels.close') }}</NButton>
+    </div>
+
+    <div v-if="loadError" class="rg-notice tone-red" role="alert" data-testid="editor-load-error">
+      <AppIcon name="warn" :size="16" />
+      <span>{{ loadError.summary }}</span>
+      <NButton v-if="loadError.status !== 404 && channelId !== null" size="small" @click="load(channelId)">{{ t('common.retry') }}</NButton>
+    </div>
+    <div v-else-if="loading && !detail" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
+
+    <div v-if="isNew || detail" class="columns">
+      <div class="column">
+        <form class="rg-form" data-testid="channel-form" @submit.prevent="save">
+          <div v-if="formError" class="rg-notice tone-red form-notice" role="alert" data-testid="form-error">
+            <AppIcon name="warn" :size="16" />
+            <span>
+              {{ formError.summary }}
+              <template v-for="line in formError.extra" :key="line"><br /><span class="mono">{{ line }}</span></template>
+            </span>
+          </div>
+          <div class="rg-form-grid">
+            <label class="rg-field">
+              <span class="label">{{ t('channels.name') }}</span>
+              <input
+                v-model="name"
+                class="rg-input"
+                autocomplete="off"
+                :aria-invalid="!!formError?.fields.name"
+                data-testid="channel-name"
+              />
+              <span v-if="formError?.fields.name" class="error">{{ formError.fields.name }}</span>
+            </label>
+            <div class="rg-field">
+              <span class="label">{{ t('channels.protocol') }}</span>
+              <div v-if="isNew" class="rg-seg protocol-seg" role="group" :aria-label="t('channels.protocol')">
+                <button
+                  v-for="p in PROTOCOLS"
+                  :key="p"
+                  type="button"
+                  :aria-pressed="protocol === p"
+                  :data-testid="`protocol-${p}`"
+                  @click="protocol = p"
+                >
+                  {{ t(`protocols.${protocolKey(p)}`) }}
+                </button>
+              </div>
+              <div v-else class="rg-readonly" data-testid="channel-protocol">
+                <AppIcon name="lock" :size="13" />{{ t(`protocols.${protocolKey(protocol)}`) }}
+              </div>
+              <span v-if="!isNew" class="hint">{{ t('channels.protocolFixed') }}</span>
+              <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
+            </div>
+            <label class="rg-field wide">
+              <span class="label">{{ t('channels.baseUrl') }}</span>
+              <input
+                v-model="baseUrl"
+                class="rg-input mono"
+                autocomplete="off"
+                inputmode="url"
+                spellcheck="false"
+                :placeholder="examples[0]"
+                :aria-invalid="!!formError?.fields.base_url"
+                data-testid="channel-base-url"
+              />
+              <span v-if="formError?.fields.base_url" class="error">{{ formError.fields.base_url }}</span>
+              <span class="hint examples">
+                {{ t(`channels.baseUrlHint.${protocolKey(protocol)}`) }}
+                <span>{{ t('channels.examples') }}</span>
+                <button v-for="ex in examples" :key="ex" type="button" class="example mono" @click="baseUrl = ex">{{ ex }}</button>
+              </span>
+            </label>
+            <div class="rg-field wide">
+              <span class="label">{{ t('channels.key') }}</span>
+              <div v-if="!keyInputShown && detail" class="key-row">
+                <div class="rg-readonly key-mask" data-testid="key-mask">
+                  <AppIcon name="key" :size="13" />
+                  <span class="mono">{{ maskText(detail.key_last4) }}</span>
+                  <span class="muted">{{ t(detail.key_last4 ? 'channels.keySaved' : 'channels.keySavedShort') }}</span>
+                </div>
+                <NButton size="small" class="rg-subtle" data-testid="key-overwrite" @click="overwriting = true">{{ t('channels.keyOverwrite') }}</NButton>
+                <NButton size="small" class="rg-danger" data-testid="key-delete" @click="askDeleteKey">{{ t('channels.keyDelete') }}</NButton>
+              </div>
+              <div v-else class="key-row">
+                <input
+                  v-model="key"
+                  class="rg-input mono"
+                  type="password"
+                  autocomplete="new-password"
+                  spellcheck="false"
+                  :aria-label="t('channels.key')"
+                  :placeholder="t(overwriting ? 'channels.keyOverwritePlaceholder' : 'channels.keyPlaceholder')"
+                  :aria-invalid="!!formError?.fields.key"
+                  data-testid="channel-key"
+                />
+                <NButton v-if="overwriting" size="small" class="rg-subtle" @click="cancelOverwrite">
+                  {{ t('channels.keyKeep') }}
+                </NButton>
+              </div>
+              <span v-if="formError?.fields.key" class="error">{{ formError.fields.key }}</span>
+              <span class="hint">{{ t('channels.keyHint') }}</span>
+            </div>
+          </div>
+          <div class="rg-form-actions">
+            <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('channels.unsaved') }}</span>
+            <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('channels.discard') }}</NButton>
+            <NButton
+              attr-type="submit"
+              type="primary"
+              :loading="saving"
+              :disabled="saving || !dirty"
+              data-testid="channel-save"
+            >
+              {{ t(isNew ? 'channels.create' : 'channels.save') }}
+            </NButton>
+          </div>
+        </form>
+
+        <div v-if="detail" class="test-block" data-testid="test-block">
+          <div class="test-head">
+            <div>
+              <h3><AppIcon name="refresh" :size="14" />{{ t('channels.test') }}</h3>
+              <p>{{ t(detail.has_key ? 'channels.testDesc' : 'channels.testDescNoKey') }}</p>
+            </div>
+            <NButton
+              :disabled="dirty || testing"
+              :loading="testing"
+              :title="dirty ? t('channels.testDirty') : undefined"
+              data-testid="test"
+              @click="runTest"
+            >
+              {{ t('channels.test') }}
+            </NButton>
+          </div>
+          <p v-if="dirty" class="dirty-hint" data-testid="test-dirty"><AppIcon name="warn" :size="13" />{{ t('channels.testDirty') }}</p>
+          <div v-if="testError" class="rg-notice tone-red flush" role="alert" data-testid="test-error">
+            <AppIcon name="warn" :size="16" /><span>{{ testError }}</span>
+          </div>
+          <TestResult v-if="testResult" :result="testResult" pickable :picking="picking" @pick="pickModels" />
+          <div v-if="pickNotice" class="rg-notice flush" :class="pickNotice.tone" role="status" data-testid="pick-notice">
+            <AppIcon :name="pickNotice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" /><span>{{ pickNotice.text }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div v-if="detail" class="column presets-column">
+        <ChannelPresets :channel="detail" @changed="reload" />
+      </div>
+      <div v-else class="column presets-column placeholder-column">
+        <AppIcon name="sliders" :size="20" />
+        <p>{{ t('channels.presetsAfterCreate') }}</p>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.editor {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--edge));
+  box-shadow: inset 2px 0 var(--accent);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.column {
+  min-width: 0;
+}
+.presets-column {
+  border-left: 1px solid var(--edge);
+}
+.placeholder-column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.rg-notice.form-notice {
+  margin: 0;
+}
+.protocol-seg {
+  align-self: start;
+  flex-wrap: wrap;
+}
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.example {
+  padding: 1px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--soft);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.16s, color 0.16s;
+}
+.example:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.key-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.key-row > .rg-input,
+.key-mask {
+  flex: 1;
+  min-width: 0;
+}
+.key-mask .muted {
+  font-size: 11px;
+}
+.test-block {
+  display: grid;
+  gap: 10px;
+  padding: 15px;
+  border-top: 1px solid var(--edge);
+}
+.test-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.test-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.test-head h3 .icon {
+  color: var(--accent);
+}
+.test-head p {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.dirty-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warning);
+  font-size: 11px;
+}
+.rg-notice.flush {
+  margin: 0;
+}
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+  .presets-column {
+    border-left: 0;
+    border-top: 1px solid var(--edge);
+  }
+}
+@media (max-width: 650px) {
+  .key-row {
+    flex-wrap: wrap;
+  }
+  .test-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+</style>

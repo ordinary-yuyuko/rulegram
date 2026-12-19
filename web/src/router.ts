@@ -24,6 +24,7 @@ export const router = createRouter({
         },
         { path: 'root/groups', name: 'rootGroups', component: () => import('./pages/RootGroupsPage.vue') },
         { path: 'root/access', name: 'rootAccess', component: () => import('./pages/RootAccessPage.vue') },
+        { path: 'root/channels', name: 'rootChannels', component: () => import('./pages/RootChannelsPage.vue') },
       ],
     },
   ],

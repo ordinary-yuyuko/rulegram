@@ -1,0 +1,185 @@
+package ops
+
+import (
+	"context"
+	"math"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type AddedBy struct {
+	TelegramID  int64  `json:"telegram_id"`
+	DisplayName string `json:"display_name"`
+}
+
+func addedBy(id *int64, name *string) *AddedBy {
+	if id == nil {
+		return nil
+	}
+	a := &AddedBy{TelegramID: *id}
+	if name != nil {
+		a.DisplayName = *name
+	}
+	return a
+}
+
+type MyGroupItem struct {
+	ID        int64  `json:"id"`
+	ChatID    int64  `json:"chat_id"`
+	Title     string `json:"title"`
+	Type      string `json:"type" enum:"group,supergroup"`
+	AdminType string `json:"admin_type" enum:"owner,admin"`
+	Serving   bool   `json:"serving"`
+}
+
+type MyGroupsOutput struct {
+	Body struct {
+		Items []MyGroupItem `json:"items"`
+	}
+}
+
+type GroupAdminItem struct {
+	TelegramID  int64  `json:"telegram_id"`
+	DisplayName string `json:"display_name"`
+	AdminType   string `json:"admin_type" enum:"owner,admin"`
+}
+
+type GroupBody struct {
+	ID             int64            `json:"id"`
+	ChatID         int64            `json:"chat_id"`
+	Title          string           `json:"title"`
+	Type           string           `json:"type" enum:"group,supergroup"`
+	BotStatus      string           `json:"bot_status" enum:"present,left"`
+	Serving        bool             `json:"serving"`
+	AddedBy        *AddedBy         `json:"added_by" required:"false" doc:"null when unknown"`
+	JoinedAt       time.Time        `json:"joined_at"`
+	LeftAt         *time.Time       `json:"left_at" nullable:"true"`
+	AdminsSyncedAt *time.Time       `json:"admins_synced_at" nullable:"true"`
+	AdminsStale    bool             `json:"admins_stale"`
+	AdminType      *string          `json:"admin_type" enum:"owner,admin" nullable:"true"`
+	AllowedActions []string         `json:"allowed_actions"`
+	Admins         []GroupAdminItem `json:"admins"`
+}
+
+type GroupPathInput struct {
+	GroupID int64 `path:"group_id" doc:"Internal group ID; stays the same when a group is upgraded to a supergroup"`
+}
+
+type GroupOutput struct {
+	Body GroupBody
+}
+
+type RefreshBody struct {
+	Result            string    `json:"result" enum:"refreshed,cooldown,failed"`
+	RetryAfterSeconds int       `json:"retry_after_seconds"`
+	Group             GroupBody `json:"group"`
+}
+
+type RefreshOutput struct {
+	Body RefreshBody
+}
+
+func groupBody(ctx context.Context, svc *groups.Service, groupID int64, grant authz.Grant) (GroupBody, error) {
+	d, err := svc.Detail(ctx, groupID)
+	if err != nil {
+		return GroupBody{}, err
+	}
+	caller, _ := Caller(ctx)
+	g := d.Group
+	b := GroupBody{
+		ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, BotStatus: g.BotStatus, Serving: d.Serving,
+		AddedBy: addedBy(g.AddedByID, g.AddedByName), JoinedAt: g.JoinedAt, LeftAt: g.LeftAt,
+		AdminsSyncedAt: g.AdminsSyncedAt, AdminsStale: grant.Stale,
+		AllowedActions: authz.AllowedActions(caller, grant.AdminType),
+		Admins:         make([]GroupAdminItem, 0, len(d.Admins)),
+	}
+	if grant.AdminType != "" {
+		t := grant.AdminType
+		b.AdminType = &t
+	}
+	for _, a := range d.Admins {
+		b.Admins = append(b.Admins, GroupAdminItem{TelegramID: a.TelegramID, DisplayName: a.DisplayName, AdminType: a.AdminType})
+	}
+	return b, nil
+}
+
+func RegisterGroups(api huma.API, svc *groups.Service) {
+	huma.Register(api, huma.Operation{
+		OperationID: "listMyGroups",
+		Method:      http.MethodGet,
+		Path:        "/api/groups",
+		Summary:     "List the groups the current user administers",
+		Tags:        []string{"groups"},
+		Security:    secured,
+		Errors:      []int{http.StatusUnauthorized, http.StatusServiceUnavailable},
+	}, func(ctx context.Context, _ *struct{}) (*MyGroupsOutput, error) {
+		caller, _ := Caller(ctx)
+		list, err := svc.ListMine(ctx, caller.TelegramID)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		out := &MyGroupsOutput{}
+		out.Body.Items = make([]MyGroupItem, 0, len(list))
+		for _, g := range list {
+			out.Body.Items = append(out.Body.Items, MyGroupItem{ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, AdminType: g.AdminType, Serving: g.Serving})
+		}
+		return out, nil
+	})
+
+	huma.Register(api, Action(huma.Operation{
+		OperationID: "getGroup",
+		Method:      http.MethodGet,
+		Path:        "/api/groups/{group_id}",
+		Summary:     "Get a group's home page data",
+		Tags:        []string{"groups"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
+	}, authz.ActionGroupView), func(ctx context.Context, in *GroupPathInput) (*GroupOutput, error) {
+		grant, _ := Granted(ctx)
+		b, err := groupBody(ctx, svc, in.GroupID, grant)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		return &GroupOutput{Body: b}, nil
+	})
+
+	huma.Register(api, Action(huma.Operation{
+		OperationID: "refreshGroupInfo",
+		Method:      http.MethodPost,
+		Path:        "/api/groups/{group_id}/refresh",
+		Summary:     "Refresh the group's title, type and admin list from Telegram",
+		Tags:        []string{"groups"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
+	}, authz.ActionGroupInfoRefresh), func(ctx context.Context, in *GroupPathInput) (*RefreshOutput, error) {
+		grant, _ := Granted(ctx)
+		g := grant.Group
+		if g == nil {
+			var err error
+			if g, err = svc.Group(ctx, in.GroupID); err != nil {
+				return nil, mapErr(err)
+			}
+		}
+		res, err := svc.RefreshInfo(ctx, g)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		if res.Result == groups.RefreshDone {
+			grant.Stale = false
+		}
+		b, err := groupBody(ctx, svc, in.GroupID, grant)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		if b.BotStatus != store.BotStatusPresent {
+			b.AdminType = nil
+		}
+		return &RefreshOutput{Body: RefreshBody{
+			Result: res.Result, RetryAfterSeconds: int(math.Ceil(res.RetryAfter.Seconds())), Group: b,
+		}}, nil
+	})
+}

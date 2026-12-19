@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetMeData, GetMeErrors, GetMeResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -42,6 +42,45 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
 });
 
 /**
+ * List the groups the current user administers
+ */
+export const listMyGroups = <ThrowOnError extends boolean = false>(options?: Options<ListMyGroupsData, ThrowOnError>): RequestResult<ListMyGroupsResponses, ListMyGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyGroupsResponses, ListMyGroupsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups',
+    ...options
+});
+
+/**
+ * Get a group's home page data
+ */
+export const getGroup = <ThrowOnError extends boolean = false>(options: Options<GetGroupData, ThrowOnError>): RequestResult<GetGroupResponses, GetGroupErrors, ThrowOnError> => (options.client ?? client).get<GetGroupResponses, GetGroupErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}',
+    ...options
+});
+
+/**
+ * Refresh the group's title, type and admin list from Telegram
+ */
+export const refreshGroupInfo = <ThrowOnError extends boolean = false>(options: Options<RefreshGroupInfoData, ThrowOnError>): RequestResult<RefreshGroupInfoResponses, RefreshGroupInfoErrors, ThrowOnError> => (options.client ?? client).post<RefreshGroupInfoResponses, RefreshGroupInfoErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/refresh',
+    ...options
+});
+
+/**
  * Get the current user
  */
 export const getMe = <ThrowOnError extends boolean = false>(options?: Options<GetMeData, ThrowOnError>): RequestResult<GetMeResponses, GetMeErrors, ThrowOnError> => (options?.client ?? client).get<GetMeResponses, GetMeErrors, ThrowOnError>({
@@ -51,6 +90,144 @@ export const getMe = <ThrowOnError extends boolean = false>(options?: Options<Ge
             type: 'apiKey'
         }],
     url: '/api/me',
+    ...options
+});
+
+/**
+ * Get the instance access mode
+ */
+export const getAccessMode = <ThrowOnError extends boolean = false>(options?: Options<GetAccessModeData, ThrowOnError>): RequestResult<GetAccessModeResponses, GetAccessModeErrors, ThrowOnError> => (options?.client ?? client).get<GetAccessModeResponses, GetAccessModeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/access-mode',
+    ...options
+});
+
+/**
+ * Set the instance access mode
+ */
+export const setAccessMode = <ThrowOnError extends boolean = false>(options: Options<SetAccessModeData, ThrowOnError>): RequestResult<SetAccessModeResponses, SetAccessModeErrors, ThrowOnError> => (options.client ?? client).put<SetAccessModeResponses, SetAccessModeErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/access-mode',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List admission requests
+ */
+export const listAdmissionRequests = <ThrowOnError extends boolean = false>(options: Options<ListAdmissionRequestsData, ThrowOnError>): RequestResult<ListAdmissionRequestsResponses, ListAdmissionRequestsErrors, ThrowOnError> => (options.client ?? client).get<ListAdmissionRequestsResponses, ListAdmissionRequestsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/admission-requests',
+    ...options
+});
+
+/**
+ * Approve an admission request
+ */
+export const approveAdmissionRequest = <ThrowOnError extends boolean = false>(options: Options<ApproveAdmissionRequestData, ThrowOnError>): RequestResult<ApproveAdmissionRequestResponses, ApproveAdmissionRequestErrors, ThrowOnError> => (options.client ?? client).post<ApproveAdmissionRequestResponses, ApproveAdmissionRequestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/admission-requests/{chat_id}/approve',
+    ...options
+});
+
+/**
+ * Reject an admission request
+ */
+export const rejectAdmissionRequest = <ThrowOnError extends boolean = false>(options: Options<RejectAdmissionRequestData, ThrowOnError>): RequestResult<RejectAdmissionRequestResponses, RejectAdmissionRequestErrors, ThrowOnError> => (options.client ?? client).post<RejectAdmissionRequestResponses, RejectAdmissionRequestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/admission-requests/{chat_id}/reject',
+    ...options
+});
+
+/**
+ * Undo the rejection of an admission request
+ */
+export const restoreAdmissionRequest = <ThrowOnError extends boolean = false>(options: Options<RestoreAdmissionRequestData, ThrowOnError>): RequestResult<RestoreAdmissionRequestResponses, RestoreAdmissionRequestErrors, ThrowOnError> => (options.client ?? client).post<RestoreAdmissionRequestResponses, RestoreAdmissionRequestErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/admission-requests/{chat_id}/restore',
+    ...options
+});
+
+/**
+ * List the group allowlist
+ */
+export const listAllowlist = <ThrowOnError extends boolean = false>(options?: Options<ListAllowlistData, ThrowOnError>): RequestResult<ListAllowlistResponses, ListAllowlistErrors, ThrowOnError> => (options?.client ?? client).get<ListAllowlistResponses, ListAllowlistErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/allowlist',
+    ...options
+});
+
+/**
+ * Add a group to the allowlist by chat ID
+ */
+export const addAllowlistEntry = <ThrowOnError extends boolean = false>(options: Options<AddAllowlistEntryData, ThrowOnError>): RequestResult<AddAllowlistEntryResponses, AddAllowlistEntryErrors, ThrowOnError> => (options.client ?? client).post<AddAllowlistEntryResponses, AddAllowlistEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/allowlist',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Remove a group from the allowlist
+ */
+export const removeAllowlistEntry = <ThrowOnError extends boolean = false>(options: Options<RemoveAllowlistEntryData, ThrowOnError>): RequestResult<RemoveAllowlistEntryResponses, RemoveAllowlistEntryErrors, ThrowOnError> => (options.client ?? client).delete<RemoveAllowlistEntryResponses, RemoveAllowlistEntryErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/allowlist/{chat_id}',
+    ...options
+});
+
+/**
+ * List every registered group
+ */
+export const listAllGroups = <ThrowOnError extends boolean = false>(options?: Options<ListAllGroupsData, ThrowOnError>): RequestResult<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/groups',
     ...options
 });
 

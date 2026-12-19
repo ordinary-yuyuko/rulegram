@@ -4,6 +4,57 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AccessModeBody = {
+    mode: 'open' | 'allowlist';
+    updated_at: string;
+    /**
+     * null when unknown
+     */
+    updated_by?: RootRef;
+};
+
+export type AddAllowlistInputBody = {
+    /**
+     * Telegram chat ID of the group (negative)
+     */
+    chat_id: number;
+};
+
+export type AddedBy = {
+    display_name: string;
+    telegram_id: number;
+};
+
+export type AdmissionRequestItem = {
+    /**
+     * null when unknown
+     */
+    added_by?: AddedBy;
+    chat_id: number;
+    count: number;
+    first_seen_at: string;
+    last_seen_at: string;
+    status: 'pending' | 'rejected';
+    title: string;
+};
+
+export type AllowlistGroupRef = {
+    bot_status: 'present' | 'left';
+    id: number;
+};
+
+export type AllowlistItem = {
+    chat_id: number;
+    created_at: string;
+    created_by: RootRef;
+    /**
+     * null when unknown
+     */
+    group?: AllowlistGroupRef;
+    source: 'approved' | 'manual' | 'mode_switch';
+    title: string | null;
+};
+
 export type ErrorDetail = {
     /**
      * Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id'
@@ -46,6 +97,32 @@ export type ErrorModel = {
     type?: string;
 };
 
+export type GroupAdminItem = {
+    admin_type: 'owner' | 'admin';
+    display_name: string;
+    telegram_id: number;
+};
+
+export type GroupBody = {
+    /**
+     * null when unknown
+     */
+    added_by?: AddedBy;
+    admin_type: 'owner' | 'admin';
+    admins: Array<GroupAdminItem> | null;
+    admins_stale: boolean;
+    admins_synced_at: string | null;
+    allowed_actions: Array<string> | null;
+    bot_status: 'present' | 'left';
+    chat_id: number;
+    id: number;
+    joined_at: string;
+    left_at: string | null;
+    serving: boolean;
+    title: string;
+    type: 'group' | 'supergroup';
+};
+
 export type LoginRequestBody = {
     deep_link: string;
     digits: number;
@@ -59,8 +136,62 @@ export type MeBody = {
     username?: string;
 };
 
+export type MyGroupItem = {
+    admin_type: 'owner' | 'admin';
+    chat_id: number;
+    id: number;
+    serving: boolean;
+    title: string;
+    type: 'group' | 'supergroup';
+};
+
+export type MyGroupsOutputBody = {
+    items: Array<MyGroupItem> | null;
+};
+
+export type PageAdmissionRequestItem = {
+    items: Array<AdmissionRequestItem> | null;
+    next_cursor: string | null;
+};
+
+export type PageAllowlistItem = {
+    items: Array<AllowlistItem> | null;
+    next_cursor: string | null;
+};
+
+export type PageRootGroupItem = {
+    items: Array<RootGroupItem> | null;
+    next_cursor: string | null;
+};
+
 export type PollBody = {
-    status: 'pending' | 'confirmed' | 'cancelled' | 'expired';
+    status: 'pending' | 'confirmed' | 'cancelled' | 'expired' | 'not_eligible';
+};
+
+export type RefreshBody = {
+    group: GroupBody;
+    result: 'refreshed' | 'cooldown' | 'failed';
+    retry_after_seconds: number;
+};
+
+export type RootGroupItem = {
+    /**
+     * null when unknown
+     */
+    added_by?: AddedBy;
+    bot_status: 'present' | 'left';
+    chat_id: number;
+    id: number;
+    joined_at: string;
+    left_at: string | null;
+    serving: boolean;
+    title: string;
+    type: 'group' | 'supergroup';
+};
+
+export type RootRef = {
+    display_name: string | null;
+    telegram_id: number;
 };
 
 export type SessionItem = {
@@ -74,6 +205,15 @@ export type SessionItem = {
 
 export type SessionsOutputBody = {
     sessions: Array<SessionItem> | null;
+};
+
+export type SetAccessModeInputBody = {
+    mode: 'open' | 'allowlist';
+};
+
+export type SetAccessModeOutputBody = {
+    added_to_allowlist: number;
+    mode: 'open' | 'allowlist';
 };
 
 export type CreateLoginRequestData = {
@@ -179,6 +319,139 @@ export type LogoutResponses = {
 
 export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
 
+export type ListMyGroupsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/groups';
+};
+
+export type ListMyGroupsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListMyGroupsError = ListMyGroupsErrors[keyof ListMyGroupsErrors];
+
+export type ListMyGroupsResponses = {
+    /**
+     * OK
+     */
+    200: MyGroupsOutputBody;
+};
+
+export type ListMyGroupsResponse = ListMyGroupsResponses[keyof ListMyGroupsResponses];
+
+export type GetGroupData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}';
+};
+
+export type GetGroupErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupError = GetGroupErrors[keyof GetGroupErrors];
+
+export type GetGroupResponses = {
+    /**
+     * OK
+     */
+    200: GroupBody;
+};
+
+export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
+
+export type RefreshGroupInfoData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/refresh';
+};
+
+export type RefreshGroupInfoErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RefreshGroupInfoError = RefreshGroupInfoErrors[keyof RefreshGroupInfoErrors];
+
+export type RefreshGroupInfoResponses = {
+    /**
+     * OK
+     */
+    200: RefreshBody;
+};
+
+export type RefreshGroupInfoResponse = RefreshGroupInfoResponses[keyof RefreshGroupInfoResponses];
+
 export type GetMeData = {
     body?: never;
     path?: never;
@@ -207,6 +480,533 @@ export type GetMeResponses = {
 };
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
+
+export type GetAccessModeData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/access-mode';
+};
+
+export type GetAccessModeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetAccessModeError = GetAccessModeErrors[keyof GetAccessModeErrors];
+
+export type GetAccessModeResponses = {
+    /**
+     * OK
+     */
+    200: AccessModeBody;
+};
+
+export type GetAccessModeResponse = GetAccessModeResponses[keyof GetAccessModeResponses];
+
+export type SetAccessModeData = {
+    body: SetAccessModeInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/access-mode';
+};
+
+export type SetAccessModeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetAccessModeError = SetAccessModeErrors[keyof SetAccessModeErrors];
+
+export type SetAccessModeResponses = {
+    /**
+     * OK
+     */
+    200: SetAccessModeOutputBody;
+};
+
+export type SetAccessModeResponse = SetAccessModeResponses[keyof SetAccessModeResponses];
+
+export type ListAdmissionRequestsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        limit?: number;
+        status: 'pending' | 'rejected';
+    };
+    url: '/api/root/admission-requests';
+};
+
+export type ListAdmissionRequestsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListAdmissionRequestsError = ListAdmissionRequestsErrors[keyof ListAdmissionRequestsErrors];
+
+export type ListAdmissionRequestsResponses = {
+    /**
+     * OK
+     */
+    200: PageAdmissionRequestItem;
+};
+
+export type ListAdmissionRequestsResponse = ListAdmissionRequestsResponses[keyof ListAdmissionRequestsResponses];
+
+export type ApproveAdmissionRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Telegram chat ID of the group
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/root/admission-requests/{chat_id}/approve';
+};
+
+export type ApproveAdmissionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ApproveAdmissionRequestError = ApproveAdmissionRequestErrors[keyof ApproveAdmissionRequestErrors];
+
+export type ApproveAdmissionRequestResponses = {
+    /**
+     * OK
+     */
+    200: AllowlistItem;
+};
+
+export type ApproveAdmissionRequestResponse = ApproveAdmissionRequestResponses[keyof ApproveAdmissionRequestResponses];
+
+export type RejectAdmissionRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Telegram chat ID of the group
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/root/admission-requests/{chat_id}/reject';
+};
+
+export type RejectAdmissionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RejectAdmissionRequestError = RejectAdmissionRequestErrors[keyof RejectAdmissionRequestErrors];
+
+export type RejectAdmissionRequestResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RejectAdmissionRequestResponse = RejectAdmissionRequestResponses[keyof RejectAdmissionRequestResponses];
+
+export type RestoreAdmissionRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Telegram chat ID of the group
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/root/admission-requests/{chat_id}/restore';
+};
+
+export type RestoreAdmissionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RestoreAdmissionRequestError = RestoreAdmissionRequestErrors[keyof RestoreAdmissionRequestErrors];
+
+export type RestoreAdmissionRequestResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RestoreAdmissionRequestResponse = RestoreAdmissionRequestResponses[keyof RestoreAdmissionRequestResponses];
+
+export type ListAllowlistData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        limit?: number;
+    };
+    url: '/api/root/allowlist';
+};
+
+export type ListAllowlistErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListAllowlistError = ListAllowlistErrors[keyof ListAllowlistErrors];
+
+export type ListAllowlistResponses = {
+    /**
+     * OK
+     */
+    200: PageAllowlistItem;
+};
+
+export type ListAllowlistResponse = ListAllowlistResponses[keyof ListAllowlistResponses];
+
+export type AddAllowlistEntryData = {
+    body: AddAllowlistInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/allowlist';
+};
+
+export type AddAllowlistEntryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type AddAllowlistEntryError = AddAllowlistEntryErrors[keyof AddAllowlistEntryErrors];
+
+export type AddAllowlistEntryResponses = {
+    /**
+     * Created
+     */
+    201: AllowlistItem;
+};
+
+export type AddAllowlistEntryResponse = AddAllowlistEntryResponses[keyof AddAllowlistEntryResponses];
+
+export type RemoveAllowlistEntryData = {
+    body?: never;
+    path: {
+        /**
+         * Telegram chat ID of the group
+         */
+        chat_id: number;
+    };
+    query?: never;
+    url: '/api/root/allowlist/{chat_id}';
+};
+
+export type RemoveAllowlistEntryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RemoveAllowlistEntryError = RemoveAllowlistEntryErrors[keyof RemoveAllowlistEntryErrors];
+
+export type RemoveAllowlistEntryResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RemoveAllowlistEntryResponse = RemoveAllowlistEntryResponses[keyof RemoveAllowlistEntryResponses];
+
+export type ListAllGroupsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        limit?: number;
+        /**
+         * Part of the group title, or a full chat ID
+         */
+        q?: string;
+        bot_status?: 'present' | 'left';
+        serving?: 'true' | 'false';
+    };
+    url: '/api/root/groups';
+};
+
+export type ListAllGroupsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListAllGroupsError = ListAllGroupsErrors[keyof ListAllGroupsErrors];
+
+export type ListAllGroupsResponses = {
+    /**
+     * OK
+     */
+    200: PageRootGroupItem;
+};
+
+export type ListAllGroupsResponse = ListAllGroupsResponses[keyof ListAllGroupsResponses];
 
 export type DeleteAllSessionsData = {
     body?: never;

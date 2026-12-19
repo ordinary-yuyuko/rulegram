@@ -28,7 +28,7 @@ type CreateLoginRequestOutput struct {
 }
 
 type PollBody struct {
-	Status string `json:"status" enum:"pending,confirmed,cancelled,expired"`
+	Status string `json:"status" enum:"pending,confirmed,cancelled,expired,not_eligible"`
 }
 
 type PollOutput struct {

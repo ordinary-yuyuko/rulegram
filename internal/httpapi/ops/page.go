@@ -14,7 +14,7 @@ type PageInput struct {
 
 type Page[T any] struct {
 	Items      []T     `json:"items"`
-	NextCursor *string `json:"next_cursor"`
+	NextCursor *string `json:"next_cursor" nullable:"true"`
 }
 
 // EncodeCursor turns a sort key into an opaque cursor.

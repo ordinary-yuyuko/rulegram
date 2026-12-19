@@ -17,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
@@ -41,11 +42,18 @@ type Deps struct {
 	Secure    bool
 	Static    fs.FS
 	Authz     Authorizer
-	Groups    *groups.Service
+	// Eligibility 为 nil 时不复查登录权限
+	Eligibility Eligibility
+	Groups      *groups.Service
+	Access      *access.Service
 }
 
 type Authorizer interface {
 	Authorize(ctx context.Context, caller authz.Caller, action, groupIDParam string) (authz.Grant, error)
+}
+
+type Eligibility interface {
+	Eligible(ctx context.Context, telegramID int64, atLogin bool) (authz.Eligibility, error)
 }
 
 func NewAPIConfig(version string) huma.Config {
@@ -65,6 +73,9 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterAuth(api, deps.Auth, deps.Secure)
 	ops.RegisterMe(api, deps.Auth, deps.Secure)
 	ops.RegisterSessions(api, deps.Auth, deps.Secure)
+	ops.RegisterGroups(api, deps.Groups)
+	ops.RegisterRootGroups(api, deps.Groups)
+	ops.RegisterRootAccess(api, deps.Access)
 }
 
 func NewRouter(deps Deps) http.Handler {
@@ -112,6 +123,9 @@ func Build(deps Deps) (http.Handler, huma.API) {
 			return
 		}
 		caller := authz.Caller{TelegramID: cur.User.TelegramID, IsRoot: deps.Auth != nil && deps.Auth.IsRoot(cur.User.TelegramID)}
+		if deps.Eligibility != nil && !caller.IsRoot && !checkEligible(api, ctx, deps, caller.TelegramID) {
+			return
+		}
 		ctx = ops.WithCaller(ctx, caller)
 		action, _ := op.Metadata[ops.MetaAction].(string)
 		if action == "" {
@@ -130,6 +144,30 @@ func Build(deps Deps) (http.Handler, huma.API) {
 	r.Get("/healthz", healthz(deps))
 	r.NotFound(spa(deps.Static))
 	return r, api
+}
+
+func checkEligible(api huma.API, ctx huma.Context, deps Deps, telegramID int64) bool {
+	el, err := deps.Eligibility.Eligible(ctx.Context(), telegramID, false)
+	switch {
+	case err != nil || el == authz.Unknown:
+		if err != nil && !errors.Is(err, authz.ErrUnknown) {
+			deps.Log.Warn("check login eligibility failed", "err", err)
+		}
+		_ = huma.WriteErr(api, ctx, http.StatusServiceUnavailable, "service unavailable")
+		return false
+	case el == authz.No:
+		if err := deps.Auth.Logout(ctx.Context()); err != nil {
+			deps.Log.Error("revoke ineligible session failed", "err", err)
+			_ = huma.WriteErr(api, ctx, http.StatusServiceUnavailable, "service unavailable")
+			return false
+		}
+		c := middleware.ClearSessionCookie(deps.Secure)
+		ctx.AppendHeader("Set-Cookie", c.String())
+		ctx.SetHeader("X-Rulegram-Reason", "not_eligible")
+		_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "login eligibility lost")
+		return false
+	}
+	return true
 }
 
 func writeAuthzErr(api huma.API, ctx huma.Context, log *slog.Logger, err error) {

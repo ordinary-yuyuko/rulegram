@@ -10,6 +10,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
@@ -22,6 +23,7 @@ func mapErr(err error) error {
 	var rl *auth.ErrRateLimited
 	var se huma.StatusError
 	var oe *llmupstreams.OpError
+	var be *blueprint.OpError
 	switch {
 	case err == nil:
 		return nil
@@ -45,6 +47,8 @@ func mapErr(err error) error {
 		return huma.Error400BadRequest("invalid request")
 	case errors.As(err, &oe):
 		return opErr(oe)
+	case errors.As(err, &be):
+		return blueprintOpErr(be)
 	default:
 		// 业务层只会把 Valkey 或数据库故障往上抛，契约统一按 503 处理。
 		return huma.Error503ServiceUnavailable("service unavailable")
@@ -61,6 +65,25 @@ func opErr(e *llmupstreams.OpError) error {
 		loc := "body." + f.Field
 		if e.Reason == llmupstreams.ReasonInUse {
 			loc = f.Field
+		}
+		details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})
+	}
+	return huma.ErrorWithHeaders(
+		huma.NewError(status, e.Msg, details...),
+		http.Header{"X-Rulegram-Reason": {e.Reason}},
+	)
+}
+
+func blueprintOpErr(e *blueprint.OpError) error {
+	status := http.StatusConflict
+	if e.Reason == blueprint.ReasonInvalidInput || e.Reason == blueprint.ReasonGraphInvalid {
+		status = http.StatusUnprocessableEntity
+	}
+	details := make([]error, 0, len(e.Fields))
+	for _, f := range e.Fields {
+		loc := f.Field
+		if e.Reason == blueprint.ReasonInvalidInput {
+			loc = "body." + f.Field
 		}
 		details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})
 	}

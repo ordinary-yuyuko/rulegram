@@ -9,6 +9,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 )
 
@@ -40,6 +41,62 @@ func TestMapErrOpError(t *testing.T) {
 			locs:   []string{"blueprints/1/nodes/2"},
 			msgs:   []string{"BP / Node"},
 		},
+	}
+	for _, c := range cases {
+		err := mapErr(fmt.Errorf("wrapped: %w", c.in))
+		var hw huma.HeadersError
+		if !errors.As(err, &hw) {
+			t.Fatalf("%s: no headers: %T", c.in.Reason, err)
+		}
+		if got := hw.GetHeaders().Get("X-Rulegram-Reason"); got != c.in.Reason {
+			t.Fatalf("%s: reason header = %q", c.in.Reason, got)
+		}
+		var m *huma.ErrorModel
+		if !errors.As(err, &m) {
+			t.Fatalf("%s: not ErrorModel: %T", c.in.Reason, err)
+		}
+		if m.Status != c.status || m.Detail != c.in.Msg {
+			t.Fatalf("%s: status=%d detail=%q", c.in.Reason, m.Status, m.Detail)
+		}
+		var locs, msgs []string
+		for _, d := range m.Errors {
+			locs = append(locs, d.Location)
+			msgs = append(msgs, d.Message)
+		}
+		if !reflect.DeepEqual(locs, c.locs) || !reflect.DeepEqual(msgs, c.msgs) {
+			t.Fatalf("%s: errors = %+v", c.in.Reason, m.Errors)
+		}
+	}
+}
+
+func TestMapErrBlueprintOpError(t *testing.T) {
+	cases := []struct {
+		in     *blueprint.OpError
+		status int
+		locs   []string
+		msgs   []string
+	}{
+		{
+			in:     &blueprint.OpError{Reason: blueprint.ReasonInvalidInput, Fields: []blueprint.FieldError{{Field: "name", Code: "required"}}},
+			status: http.StatusUnprocessableEntity,
+			locs:   []string{"body.name"},
+			msgs:   []string{"required"},
+		},
+		{
+			in: &blueprint.OpError{Reason: blueprint.ReasonGraphInvalid, Fields: []blueprint.FieldError{
+				{Field: "nodes/k3f9a2/config/questions/0/instructions", Code: "required"},
+				{Field: "edges", Code: "cycle"},
+			}},
+			status: http.StatusUnprocessableEntity,
+			locs:   []string{"nodes/k3f9a2/config/questions/0/instructions", "edges"},
+			msgs:   []string{"required", "cycle"},
+		},
+		{in: &blueprint.OpError{Reason: blueprint.ReasonNameTaken}, status: http.StatusConflict},
+		{in: &blueprint.OpError{Reason: blueprint.ReasonLimitReached, Msg: "blueprints: 50"}, status: http.StatusConflict},
+		{in: &blueprint.OpError{Reason: blueprint.ReasonVersionConflict, Msg: "current version 3"}, status: http.StatusConflict},
+		{in: &blueprint.OpError{Reason: blueprint.ReasonLayoutChanged}, status: http.StatusConflict},
+		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderNotEmpty}, status: http.StatusConflict},
+		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderIsDefault}, status: http.StatusConflict},
 	}
 	for _, c := range cases {
 		err := mapErr(fmt.Errorf("wrapped: %w", c.in))

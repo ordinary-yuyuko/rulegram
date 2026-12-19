@@ -166,6 +166,11 @@ kbd {
 .n-dialog .n-dialog__title {
   letter-spacing: -0.01em;
 }
+.dialog-warn {
+  margin-top: 8px;
+  color: var(--warning);
+  font-weight: 550;
+}
 .dialog-target {
   margin-top: 12px;
   background: var(--side);

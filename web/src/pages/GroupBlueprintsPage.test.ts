@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, ref, type PropType } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
@@ -13,6 +13,12 @@ const api = vi.hoisted(() => ({
   createBlueprint: vi.fn(),
   updateBlueprint: vi.fn(),
   deleteBlueprint: vi.fn(),
+  createBlueprintFolder: vi.fn(),
+  updateBlueprintFolder: vi.fn(),
+  deleteBlueprintFolder: vi.fn(),
+  setBlueprintLayout: vi.fn(),
+  previewBlueprintGc: vi.fn(),
+  runBlueprintGc: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -20,8 +26,26 @@ const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({
   ...(await orig<typeof import('naive-ui')>()),
   useDialog: () => dialog,
-  useMessage: () => ({ success: vi.fn() }),
+  useMessage: () => toast,
 }))
+
+const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn() }))
+
+type Opt = { key: string; label: string; disabled?: boolean; children?: Opt[]; type?: string }
+const DropdownStub = defineComponent({
+  props: { options: { type: Array as PropType<Opt[]>, default: () => [] }, disabled: Boolean },
+  emits: ['select'],
+  setup(props, { slots, emit }) {
+    const flat = (o: Opt[]): Opt[] => o.flatMap((x) => (x.children ? [x, ...flat(x.children)] : [x]))
+    return () =>
+      h('span', [
+        slots.default?.(),
+        ...flat(props.options)
+          .filter((o) => o.type !== 'divider' && !o.children)
+          .map((o) => h('button', { 'data-testid': `opt-${o.key}`, disabled: o.disabled || props.disabled, onClick: () => emit('select', o.key) }, o.label)),
+      ])
+  },
+})
 
 const ModalStub = defineComponent({
   props: { show: Boolean },
@@ -100,7 +124,7 @@ async function mountPage(actions: string[]) {
   const wrapper = mount(GroupBlueprintsPage, {
     global: {
       plugins: [i18n, router],
-      stubs: { NModal: ModalStub, Modal: ModalStub },
+      stubs: { NModal: ModalStub, Modal: ModalStub, NDropdown: DropdownStub, Dropdown: DropdownStub },
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
     },
   })
@@ -115,7 +139,7 @@ describe('GroupBlueprintsPage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-    for (const fn of [...Object.values(api), dialog.warning, dialog.error]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.info]) fn.mockReset()
     api.listBlueprints.mockResolvedValue(res(layout()))
   })
   afterEach(() => vi.useRealTimers())
@@ -123,7 +147,7 @@ describe('GroupBlueprintsPage', () => {
   it('lists blueprint folders and their blueprints in order with each setting', async () => {
     const { wrapper } = await mountPage([])
     expect(api.listBlueprints).toHaveBeenCalledWith({ path: { group_id: 12 } })
-    const folders = wrapper.findAll('[data-testid^="folder-"]').map((f) => f.attributes('data-testid'))
+    const folders = wrapper.findAll('section[data-testid^="folder-"]').map((f) => f.attributes('data-testid'))
     expect(folders).toEqual(['folder-7', 'folder-8'])
     const rows = wrapper.get('[data-testid="folder-7"]').findAll('[data-testid^="blueprint-"]').map((r) => r.attributes('data-testid'))
     expect(rows).toEqual(['blueprint-5', 'blueprint-9'])
@@ -234,5 +258,203 @@ describe('GroupBlueprintsPage', () => {
     api.listBlueprints.mockResolvedValue(failed(404))
     const { wrapper } = await mountPage([])
     expect(wrapper.find('[data-testid="blueprints-not-found"]').exists()).toBe(true)
+  })
+
+  it('shows how many blueprints the group has against its limit', async () => {
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    expect(wrapper.get('[data-testid="quota"]').text()).toBe('3 created / limit 10')
+    expect(wrapper.find('[data-testid="quota-custom"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="create"]').attributes('disabled')).toBeUndefined()
+    expect(wrapper.find('[data-testid="at-limit"]').exists()).toBe(false)
+  })
+
+  it('disables creating at the limit and says how far to delete when over it', async () => {
+    api.listBlueprints.mockResolvedValue(res({ ...layout(), blueprint_count: 3, blueprint_limit: 3, blueprint_limit_custom: true }))
+    let { wrapper } = await mountPage(['group.blueprints.manage'])
+    expect(wrapper.get('[data-testid="create"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="at-limit"]').text()).toContain('limit (3)')
+    expect(wrapper.get('[data-testid="quota-custom"]').text()).toBe('Set by Root')
+    wrapper.unmount()
+
+    api.listBlueprints.mockResolvedValue(res({ ...layout(), blueprint_count: 3, blueprint_limit: 2, blueprint_limit_custom: true }))
+    ;({ wrapper } = await mountPage(['group.blueprints.manage']))
+    expect(wrapper.get('[data-testid="create"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="over-limit"]').text()).toContain('Delete down to 2 or fewer')
+    expect((wrapper.get('[data-testid="toggle-5"]').element as HTMLInputElement).disabled).toBe(false)
+  })
+
+  it('offers cleaning up old versions only with group.blueprints.gc, previewing first', async () => {
+    let { wrapper } = await mountPage(['group.blueprints.manage'])
+    expect(wrapper.find('[data-testid="gc"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    api.previewBlueprintGc.mockResolvedValue(res({ versions: 2 }))
+    api.runBlueprintGc.mockResolvedValue(res({ deleted: 1 }))
+    ;({ wrapper } = await mountPage(['group.blueprints.manage', 'group.blueprints.gc']))
+    await wrapper.get('[data-testid="gc"]').trigger('click')
+    await flushPromises()
+    expect(api.previewBlueprintGc).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    expect(api.runBlueprintGc).not.toHaveBeenCalled()
+    const opts = dialog.warning.mock.calls[0][0]
+    const body = mount({ render: opts.content }, { global: { plugins: [i18n] } }).text()
+    expect(body).toContain('2 old versions will be deleted')
+    expect(body).toContain('Deleted versions cannot be restored')
+    opts.onPositiveClick()
+    await flushPromises()
+    expect(api.runBlueprintGc).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    expect(toast.success).toHaveBeenCalledWith('Deleted 1 old versions')
+  })
+
+  it('says so when there is nothing to clean up', async () => {
+    api.previewBlueprintGc.mockResolvedValue(res({ versions: 0 }))
+    const { wrapper } = await mountPage(['group.blueprints.gc'])
+    await wrapper.get('[data-testid="gc"]').trigger('click')
+    await flushPromises()
+    expect(dialog.warning).not.toHaveBeenCalled()
+    expect(toast.info).toHaveBeenCalledWith('There are no old versions to clean up.')
+  })
+
+  it('moves a blueprint with the menu and submits the whole layout', async () => {
+    api.setBlueprintLayout.mockImplementation(async ({ body }: { body: { folders: { id: number; blueprint_ids: number[] }[] } }) => {
+      const all = layout().folders!.flatMap((f) => f.blueprints!)
+      return res({ ...layout(), folders: body.folders.map((f) => ({ ...layout().folders!.find((x) => x.id === f.id)!, blueprints: f.blueprint_ids.map((id) => all.find((b) => b.id === id)!) })) })
+    })
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    const row = () => wrapper.get('[data-testid="blueprint-5"]')
+    expect(row().get('[data-testid="opt-up"]').attributes('disabled')).toBeDefined()
+    await row().get('[data-testid="opt-down"]').trigger('click')
+    await flushPromises()
+    expect(api.setBlueprintLayout).toHaveBeenLastCalledWith({
+      path: { group_id: 12 },
+      body: { folders: [{ id: 7, blueprint_ids: [9, 5] }, { id: 8, blueprint_ids: [11] }] },
+    })
+    expect(wrapper.get('[data-testid="announce"]').text()).toBe('ad-check: moved to position 2 in “默认”')
+
+    await row().get('[data-testid="opt-to:8"]').trigger('click')
+    await flushPromises()
+    expect(api.setBlueprintLayout).toHaveBeenLastCalledWith({
+      path: { group_id: 12 },
+      body: { folders: [{ id: 7, blueprint_ids: [9] }, { id: 8, blueprint_ids: [11, 5] }] },
+    })
+    const inLater = wrapper.get('section[data-testid="folder-8"]').findAll('[data-testid^="blueprint-"]').map((r) => r.attributes('data-testid'))
+    expect(inLater).toEqual(['blueprint-11', 'blueprint-5'])
+  })
+
+  it('moves a blueprint folder with its menu', async () => {
+    api.setBlueprintLayout.mockResolvedValue(res(layout()))
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('section[data-testid="folder-8"] .rg-panel-head [data-testid="opt-up"]').trigger('click')
+    await flushPromises()
+    expect(api.setBlueprintLayout.mock.calls[0][0].body.folders.map((f: { id: number }) => f.id)).toEqual([8, 7])
+  })
+
+  it('drags a blueprint into another folder and a folder above another', async () => {
+    api.setBlueprintLayout.mockResolvedValue(res(layout()))
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    const dataTransfer = { setData: vi.fn(), types: [] as string[], effectAllowed: '', dropEffect: '' }
+    await wrapper.get('[data-testid="blueprint-5"]').trigger('dragstart', { dataTransfer })
+    expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-rulegram-blueprint', '5')
+    await wrapper.get('section[data-testid="folder-8"]').trigger('dragover', { dataTransfer })
+    await wrapper.get('section[data-testid="folder-8"]').trigger('drop', { dataTransfer })
+    await flushPromises()
+    expect(api.setBlueprintLayout.mock.calls[0][0].body.folders).toEqual([
+      { id: 7, blueprint_ids: [9] },
+      { id: 8, blueprint_ids: [11, 5] },
+    ])
+
+    api.listBlueprints.mockResolvedValue(res(layout()))
+    await wrapper.get('[data-testid="folder-grip-8"]').trigger('dragstart', { dataTransfer })
+    await wrapper.get('section[data-testid="folder-7"]').trigger('dragover', { dataTransfer, clientY: 0 })
+    await wrapper.get('section[data-testid="folder-7"]').trigger('drop', { dataTransfer })
+    await flushPromises()
+    expect(api.setBlueprintLayout.mock.calls[1][0].body.folders.map((f: { id: number }) => f.id)).toEqual([8, 7])
+  })
+
+  it('reloads and asks to arrange again when the layout changed meanwhile', async () => {
+    api.setBlueprintLayout.mockResolvedValue(failed(409, 'layout_changed'))
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="blueprint-5"] [data-testid="opt-down"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toContain('please arrange again')
+    expect(api.listBlueprints).toHaveBeenCalledTimes(2)
+    const rows = wrapper.get('section[data-testid="folder-7"]').findAll('[data-testid^="blueprint-"]').map((r) => r.attributes('data-testid'))
+    expect(rows).toEqual(['blueprint-5', 'blueprint-9'])
+  })
+
+  it('creates a blueprint folder and explains a duplicate name', async () => {
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="create-folder"]').trigger('click')
+    expect(wrapper.get('[data-testid="folder-form"]').text()).toContain('2 / 20')
+    await wrapper.get('[data-testid="folder-name"]').setValue('广告')
+    api.createBlueprintFolder.mockResolvedValueOnce(failed(409, 'name_taken'))
+    await wrapper.get('[data-testid="folder-form"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="folder-error"]').text()).toContain('already has a blueprint folder with that name')
+
+    api.createBlueprintFolder.mockResolvedValueOnce(res({ id: 9, name: '广告', enabled: true, is_default: false, blueprints: [] }, 201))
+    await wrapper.get('[data-testid="folder-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.createBlueprintFolder).toHaveBeenLastCalledWith({ path: { group_id: 12 }, body: { name: '广告' } })
+    expect(wrapper.find('[data-testid="folder-form"]').exists()).toBe(false)
+    expect(api.listBlueprints).toHaveBeenCalledTimes(2)
+  })
+
+  it('cannot create a blueprint folder past the folder limit', async () => {
+    api.listBlueprints.mockResolvedValue(res({ ...layout(), folder_count: 20, folder_limit: 20 }))
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    expect(wrapper.get('[data-testid="create-folder"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('renames, disables and deletes a blueprint folder', async () => {
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    const later = () => wrapper.get('section[data-testid="folder-8"]')
+
+    await later().get('[data-testid="opt-rename"]').trigger('click')
+    await wrapper.get('[data-testid="rename-input-8"]').setValue('ads')
+    api.updateBlueprintFolder.mockResolvedValueOnce(failed(409, 'name_taken'))
+    await wrapper.get('[data-testid="rename-8"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="rename-error-8"]').text()).toContain('already has a blueprint folder')
+    api.updateBlueprintFolder.mockResolvedValueOnce(res({ id: 8, name: 'ads', enabled: false, is_default: false, blueprints: [] }))
+    await wrapper.get('[data-testid="rename-8"]').trigger('submit')
+    await flushPromises()
+    expect(api.updateBlueprintFolder).toHaveBeenLastCalledWith({ path: { group_id: 12, folder_id: 8 }, body: { name: 'ads' } })
+    expect(later().get('.rg-panel-title').text()).toContain('ads')
+
+    api.updateBlueprintFolder.mockResolvedValueOnce(res({ id: 7, name: '默认', enabled: false, is_default: true, blueprints: [] }))
+    const toggle = wrapper.get('[data-testid="folder-toggle-7"]')
+    ;(toggle.element as HTMLInputElement).checked = false
+    await toggle.trigger('change')
+    await flushPromises()
+    expect(api.updateBlueprintFolder).toHaveBeenLastCalledWith({ path: { group_id: 12, folder_id: 7 }, body: { enabled: false } })
+    expect(wrapper.get('section[data-testid="folder-7"]').classes()).toContain('off')
+
+    expect(wrapper.get('section[data-testid="folder-7"] .rg-panel-head').find('[data-testid="opt-delete"]').exists()).toBe(false)
+    expect(later().get('[data-testid="opt-delete"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('deletes an empty blueprint folder after confirming and explains a refusal', async () => {
+    api.listBlueprints.mockResolvedValue(res({ ...layout(), folders: [layout().folders![0], { id: 8, name: 'later', enabled: true, is_default: false, blueprints: [] }] }))
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    api.deleteBlueprintFolder.mockResolvedValueOnce(failed(409, 'folder_not_empty'))
+    await wrapper.get('section[data-testid="folder-8"] [data-testid="opt-delete"]').trigger('click')
+    dialog.error.mock.calls[0][0].onPositiveClick()
+    await flushPromises()
+    expect(api.deleteBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
+    expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toContain('still has blueprints')
+
+    api.deleteBlueprintFolder.mockResolvedValueOnce({ data: undefined, response: new Response(null, { status: 204 }) })
+    await wrapper.get('section[data-testid="folder-8"] [data-testid="opt-delete"]').trigger('click')
+    dialog.error.mock.calls[1][0].onPositiveClick()
+    await flushPromises()
+    expect(toast.success).toHaveBeenCalledWith('Blueprint folder deleted')
+  })
+
+  it('offers no moving to users who cannot manage', async () => {
+    const { wrapper } = await mountPage([])
+    expect(wrapper.find('[data-testid="menu-5"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="folder-grip-7"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="blueprint-5"]').attributes('draggable')).toBe('false')
+    expect(wrapper.get('[data-testid="folder-toggle-7"]').attributes('disabled')).toBeDefined()
   })
 })

@@ -22,6 +22,7 @@ const sqliteParams = "_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL&_
 func Open(cfg config.Database) (*gorm.DB, error) {
 	gcfg := &gorm.Config{
 		SkipDefaultTransaction: true,
+		TranslateError:         true,
 		NowFunc:                func() time.Time { return time.Now().UTC() },
 		Logger:                 logger.Default.LogMode(logger.Silent),
 	}
@@ -62,7 +63,8 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		sqlDB.SetMaxIdleConns(5)
 		sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	}
-	if err := db.AutoMigrate(&User{}, &Session{}, &Group{}, &GroupAdmin{}, &GroupAllowlistEntry{}, &AdmissionRequest{}, &InstanceSetting{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &Session{}, &Group{}, &GroupAdmin{}, &GroupAllowlistEntry{}, &AdmissionRequest{}, &InstanceSetting{},
+		&Channel{}, &ChannelModel{}, &ChannelTemplate{}, &GroupChannel{}, &UsageRecord{}); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}

@@ -1,0 +1,51 @@
+package kv
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+)
+
+func TaskKey(taskID string) string { return "rg:task:" + taskID }
+
+func SeenMsgKey(groupID, msgID, editDate int64) string {
+	return fmt.Sprintf("rg:seen:msg:%d:%d:%d", groupID, msgID, editDate)
+}
+
+func SeenJoinKey(groupID, memberID, date int64) string {
+	return fmt.Sprintf("rg:seen:join:%d:%d:%d", groupID, memberID, date)
+}
+
+func TraceKey(traceID string) string { return "rg:trace:" + traceID }
+
+func BlueprintTracesKey(blueprintID int64) string {
+	return fmt.Sprintf("rg:bp:traces:%d", blueprintID)
+}
+
+func ProfileGenKey(kind string) string { return "rg:prof:gen:" + kind }
+
+func ProfileKey(gen int64, kind, target string) string {
+	return fmt.Sprintf("rg:prof:%d:%s:%s", gen, kind, target)
+}
+
+func (s *Store) SetNX(ctx context.Context, key string, ttl time.Duration) (bool, error) {
+	return s.c.SetNX(ctx, key, "", ttl).Result()
+}
+
+func (s *Store) SetJSON(ctx context.Context, key string, v []byte, ttl time.Duration) error {
+	return s.c.Set(ctx, key, v, ttl).Err()
+}
+
+func (s *Store) GetBytes(ctx context.Context, key string) ([]byte, bool, error) {
+	b, err := s.c.Get(ctx, key).Bytes()
+	if errors.Is(err, redis.Nil) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return b, true, nil
+}

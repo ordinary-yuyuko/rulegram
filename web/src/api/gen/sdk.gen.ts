@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateChannelData, CreateChannelErrors, CreateChannelModelData, CreateChannelModelErrors, CreateChannelModelResponses, CreateChannelResponses, CreateChannelTemplateData, CreateChannelTemplateErrors, CreateChannelTemplateResponses, CreateGroupChannelData, CreateGroupChannelErrors, CreateGroupChannelResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteChannelKeyData, DeleteChannelKeyErrors, DeleteChannelKeyResponses, DeleteChannelModelData, DeleteChannelModelErrors, DeleteChannelModelResponses, DeleteChannelTemplateData, DeleteChannelTemplateErrors, DeleteChannelTemplateResponses, DeleteGroupChannelData, DeleteGroupChannelErrors, DeleteGroupChannelResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetChannelData, GetChannelErrors, GetChannelResponses, GetChannelSettingsData, GetChannelSettingsErrors, GetChannelSettingsResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListChannelsData, ListChannelsErrors, ListChannelsResponses, ListChannelTemplatesData, ListChannelTemplatesErrors, ListChannelTemplatesResponses, ListGroupChannelsData, ListGroupChannelsErrors, ListGroupChannelsResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetChannelDelegationData, SetChannelDelegationErrors, SetChannelDelegationResponses, SetChannelSettingsData, SetChannelSettingsErrors, SetChannelSettingsResponses, TestChannelData, TestChannelErrors, TestChannelResponses, TestChannelTemplateData, TestChannelTemplateErrors, TestChannelTemplateResponses, TestGroupChannelData, TestGroupChannelErrors, TestGroupChannelResponses, UpdateChannelData, UpdateChannelErrors, UpdateChannelModelData, UpdateChannelModelErrors, UpdateChannelModelResponses, UpdateChannelResponses, UpdateChannelTemplateData, UpdateChannelTemplateErrors, UpdateChannelTemplateResponses, UpdateGroupChannelData, UpdateGroupChannelErrors, UpdateGroupChannelResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamErrors, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamErrors, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetErrors, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateErrors, CreateLlmUpstreamTemplateResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteGroupLlmUpstreamData, DeleteGroupLlmUpstreamErrors, DeleteGroupLlmUpstreamResponses, DeleteLlmUpstreamKeyData, DeleteLlmUpstreamKeyErrors, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetData, DeleteLlmUpstreamPresetErrors, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamTemplateData, DeleteLlmUpstreamTemplateErrors, DeleteLlmUpstreamTemplateResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetGroupData, GetGroupErrors, GetGroupResponses, GetLlmUpstreamData, GetLlmUpstreamErrors, GetLlmUpstreamResponses, GetLlmUpstreamSettingsData, GetLlmUpstreamSettingsErrors, GetLlmUpstreamSettingsResponses, GetMeData, GetMeErrors, GetMeResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListGroupLlmUpstreamsData, ListGroupLlmUpstreamsErrors, ListGroupLlmUpstreamsResponses, ListLlmUpstreamsData, ListLlmUpstreamsErrors, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesData, ListLlmUpstreamTemplatesErrors, ListLlmUpstreamTemplatesResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationErrors, SetLlmUpstreamDelegationResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsErrors, SetLlmUpstreamSettingsResponses, TestGroupLlmUpstreamData, TestGroupLlmUpstreamErrors, TestGroupLlmUpstreamResponses, TestLlmUpstreamData, TestLlmUpstreamErrors, TestLlmUpstreamResponses, TestLlmUpstreamTemplateData, TestLlmUpstreamTemplateErrors, TestLlmUpstreamTemplateResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamErrors, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamErrors, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetErrors, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateErrors, UpdateLlmUpstreamTemplateResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -68,15 +68,15 @@ export const getGroup = <ThrowOnError extends boolean = false>(options: Options<
 });
 
 /**
- * Allow or disallow group admins to manage group channels
+ * Allow or disallow group admins to manage group LLM upstreams
  */
-export const setChannelDelegation = <ThrowOnError extends boolean = false>(options: Options<SetChannelDelegationData, ThrowOnError>): RequestResult<SetChannelDelegationResponses, SetChannelDelegationErrors, ThrowOnError> => (options.client ?? client).put<SetChannelDelegationResponses, SetChannelDelegationErrors, ThrowOnError>({
+export const setLlmUpstreamDelegation = <ThrowOnError extends boolean = false>(options: Options<SetLlmUpstreamDelegationData, ThrowOnError>): RequestResult<SetLlmUpstreamDelegationResponses, SetLlmUpstreamDelegationErrors, ThrowOnError> => (options.client ?? client).put<SetLlmUpstreamDelegationResponses, SetLlmUpstreamDelegationErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/groups/{group_id}/channel-delegation',
+    url: '/api/groups/{group_id}/llm-upstream-delegation',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -85,28 +85,28 @@ export const setChannelDelegation = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * List the channels a group can use
+ * List the LLM upstreams a group can use
  */
-export const listGroupChannels = <ThrowOnError extends boolean = false>(options: Options<ListGroupChannelsData, ThrowOnError>): RequestResult<ListGroupChannelsResponses, ListGroupChannelsErrors, ThrowOnError> => (options.client ?? client).get<ListGroupChannelsResponses, ListGroupChannelsErrors, ThrowOnError>({
+export const listGroupLlmUpstreams = <ThrowOnError extends boolean = false>(options: Options<ListGroupLlmUpstreamsData, ThrowOnError>): RequestResult<ListGroupLlmUpstreamsResponses, ListGroupLlmUpstreamsErrors, ThrowOnError> => (options.client ?? client).get<ListGroupLlmUpstreamsResponses, ListGroupLlmUpstreamsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/groups/{group_id}/channels',
+    url: '/api/groups/{group_id}/llm-upstreams',
     ...options
 });
 
 /**
- * Create a group channel
+ * Create a group LLM upstream
  */
-export const createGroupChannel = <ThrowOnError extends boolean = false>(options: Options<CreateGroupChannelData, ThrowOnError>): RequestResult<CreateGroupChannelResponses, CreateGroupChannelErrors, ThrowOnError> => (options.client ?? client).post<CreateGroupChannelResponses, CreateGroupChannelErrors, ThrowOnError>({
+export const createGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<CreateGroupLlmUpstreamData, ThrowOnError>): RequestResult<CreateGroupLlmUpstreamResponses, CreateGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<CreateGroupLlmUpstreamResponses, CreateGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/groups/{group_id}/channels',
+    url: '/api/groups/{group_id}/llm-upstreams',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -115,28 +115,28 @@ export const createGroupChannel = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Delete a group channel and its key
+ * Delete a group LLM upstream and its key
  */
-export const deleteGroupChannel = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupChannelData, ThrowOnError>): RequestResult<DeleteGroupChannelResponses, DeleteGroupChannelErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupChannelResponses, DeleteGroupChannelErrors, ThrowOnError>({
+export const deleteGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupLlmUpstreamData, ThrowOnError>): RequestResult<DeleteGroupLlmUpstreamResponses, DeleteGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupLlmUpstreamResponses, DeleteGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/groups/{group_id}/channels/{group_channel_id}',
+    url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}',
     ...options
 });
 
 /**
- * Update a group channel
+ * Update a group LLM upstream
  */
-export const updateGroupChannel = <ThrowOnError extends boolean = false>(options: Options<UpdateGroupChannelData, ThrowOnError>): RequestResult<UpdateGroupChannelResponses, UpdateGroupChannelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateGroupChannelResponses, UpdateGroupChannelErrors, ThrowOnError>({
+export const updateGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<UpdateGroupLlmUpstreamData, ThrowOnError>): RequestResult<UpdateGroupLlmUpstreamResponses, UpdateGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).patch<UpdateGroupLlmUpstreamResponses, UpdateGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/groups/{group_id}/channels/{group_channel_id}',
+    url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -145,15 +145,15 @@ export const updateGroupChannel = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Test a group channel's connection
+ * Test a group LLM upstream's connection
  */
-export const testGroupChannel = <ThrowOnError extends boolean = false>(options: Options<TestGroupChannelData, ThrowOnError>): RequestResult<TestGroupChannelResponses, TestGroupChannelErrors, ThrowOnError> => (options.client ?? client).post<TestGroupChannelResponses, TestGroupChannelErrors, ThrowOnError>({
+export const testGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<TestGroupLlmUpstreamData, ThrowOnError>): RequestResult<TestGroupLlmUpstreamResponses, TestGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<TestGroupLlmUpstreamResponses, TestGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/groups/{group_id}/channels/{group_channel_id}/test',
+    url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}/test',
     ...options
 });
 
@@ -309,28 +309,41 @@ export const removeAllowlistEntry = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * Get the group channel limit
+ * List every registered group
  */
-export const getChannelSettings = <ThrowOnError extends boolean = false>(options?: Options<GetChannelSettingsData, ThrowOnError>): RequestResult<GetChannelSettingsResponses, GetChannelSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetChannelSettingsResponses, GetChannelSettingsErrors, ThrowOnError>({
+export const listAllGroups = <ThrowOnError extends boolean = false>(options?: Options<ListAllGroupsData, ThrowOnError>): RequestResult<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channel-settings',
+    url: '/api/root/groups',
     ...options
 });
 
 /**
- * Set the group channel limit
+ * Get the group LLM upstream limit
  */
-export const setChannelSettings = <ThrowOnError extends boolean = false>(options: Options<SetChannelSettingsData, ThrowOnError>): RequestResult<SetChannelSettingsResponses, SetChannelSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetChannelSettingsResponses, SetChannelSettingsErrors, ThrowOnError>({
+export const getLlmUpstreamSettings = <ThrowOnError extends boolean = false>(options?: Options<GetLlmUpstreamSettingsData, ThrowOnError>): RequestResult<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channel-settings',
+    url: '/api/root/llm-upstream-settings',
+    ...options
+});
+
+/**
+ * Set the group LLM upstream limit
+ */
+export const setLlmUpstreamSettings = <ThrowOnError extends boolean = false>(options: Options<SetLlmUpstreamSettingsData, ThrowOnError>): RequestResult<SetLlmUpstreamSettingsResponses, SetLlmUpstreamSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetLlmUpstreamSettingsResponses, SetLlmUpstreamSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/llm-upstream-settings',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -339,28 +352,28 @@ export const setChannelSettings = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * List channel templates
+ * List LLM upstream templates
  */
-export const listChannelTemplates = <ThrowOnError extends boolean = false>(options?: Options<ListChannelTemplatesData, ThrowOnError>): RequestResult<ListChannelTemplatesResponses, ListChannelTemplatesErrors, ThrowOnError> => (options?.client ?? client).get<ListChannelTemplatesResponses, ListChannelTemplatesErrors, ThrowOnError>({
+export const listLlmUpstreamTemplates = <ThrowOnError extends boolean = false>(options?: Options<ListLlmUpstreamTemplatesData, ThrowOnError>): RequestResult<ListLlmUpstreamTemplatesResponses, ListLlmUpstreamTemplatesErrors, ThrowOnError> => (options?.client ?? client).get<ListLlmUpstreamTemplatesResponses, ListLlmUpstreamTemplatesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channel-templates',
+    url: '/api/root/llm-upstream-templates',
     ...options
 });
 
 /**
- * Create a channel template
+ * Create a LLM upstream template
  */
-export const createChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<CreateChannelTemplateData, ThrowOnError>): RequestResult<CreateChannelTemplateResponses, CreateChannelTemplateErrors, ThrowOnError> => (options.client ?? client).post<CreateChannelTemplateResponses, CreateChannelTemplateErrors, ThrowOnError>({
+export const createLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<CreateLlmUpstreamTemplateData, ThrowOnError>): RequestResult<CreateLlmUpstreamTemplateResponses, CreateLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).post<CreateLlmUpstreamTemplateResponses, CreateLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channel-templates',
+    url: '/api/root/llm-upstream-templates',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -369,28 +382,28 @@ export const createChannelTemplate = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * Delete a channel template
+ * Delete a LLM upstream template
  */
-export const deleteChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<DeleteChannelTemplateData, ThrowOnError>): RequestResult<DeleteChannelTemplateResponses, DeleteChannelTemplateErrors, ThrowOnError> => (options.client ?? client).delete<DeleteChannelTemplateResponses, DeleteChannelTemplateErrors, ThrowOnError>({
+export const deleteLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamTemplateData, ThrowOnError>): RequestResult<DeleteLlmUpstreamTemplateResponses, DeleteLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamTemplateResponses, DeleteLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channel-templates/{template_id}',
+    url: '/api/root/llm-upstream-templates/{template_id}',
     ...options
 });
 
 /**
- * Update a channel template
+ * Update a LLM upstream template
  */
-export const updateChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<UpdateChannelTemplateData, ThrowOnError>): RequestResult<UpdateChannelTemplateResponses, UpdateChannelTemplateErrors, ThrowOnError> => (options.client ?? client).patch<UpdateChannelTemplateResponses, UpdateChannelTemplateErrors, ThrowOnError>({
+export const updateLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<UpdateLlmUpstreamTemplateData, ThrowOnError>): RequestResult<UpdateLlmUpstreamTemplateResponses, UpdateLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLlmUpstreamTemplateResponses, UpdateLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channel-templates/{template_id}',
+    url: '/api/root/llm-upstream-templates/{template_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -399,41 +412,41 @@ export const updateChannelTemplate = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * Test a channel template's address
+ * Test a LLM upstream template's address
  */
-export const testChannelTemplate = <ThrowOnError extends boolean = false>(options: Options<TestChannelTemplateData, ThrowOnError>): RequestResult<TestChannelTemplateResponses, TestChannelTemplateErrors, ThrowOnError> => (options.client ?? client).post<TestChannelTemplateResponses, TestChannelTemplateErrors, ThrowOnError>({
+export const testLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<TestLlmUpstreamTemplateData, ThrowOnError>): RequestResult<TestLlmUpstreamTemplateResponses, TestLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).post<TestLlmUpstreamTemplateResponses, TestLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channel-templates/{template_id}/test',
+    url: '/api/root/llm-upstream-templates/{template_id}/test',
     ...options
 });
 
 /**
- * List platform channels
+ * List platform LLM upstreams
  */
-export const listChannels = <ThrowOnError extends boolean = false>(options?: Options<ListChannelsData, ThrowOnError>): RequestResult<ListChannelsResponses, ListChannelsErrors, ThrowOnError> => (options?.client ?? client).get<ListChannelsResponses, ListChannelsErrors, ThrowOnError>({
+export const listLlmUpstreams = <ThrowOnError extends boolean = false>(options?: Options<ListLlmUpstreamsData, ThrowOnError>): RequestResult<ListLlmUpstreamsResponses, ListLlmUpstreamsErrors, ThrowOnError> => (options?.client ?? client).get<ListLlmUpstreamsResponses, ListLlmUpstreamsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels',
+    url: '/api/root/llm-upstreams',
     ...options
 });
 
 /**
- * Create a platform channel
+ * Create a platform LLM upstream
  */
-export const createChannel = <ThrowOnError extends boolean = false>(options: Options<CreateChannelData, ThrowOnError>): RequestResult<CreateChannelResponses, CreateChannelErrors, ThrowOnError> => (options.client ?? client).post<CreateChannelResponses, CreateChannelErrors, ThrowOnError>({
+export const createLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<CreateLlmUpstreamData, ThrowOnError>): RequestResult<CreateLlmUpstreamResponses, CreateLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<CreateLlmUpstreamResponses, CreateLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels',
+    url: '/api/root/llm-upstreams',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -442,28 +455,28 @@ export const createChannel = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * Get a platform channel with its model presets
+ * Get a platform LLM upstream with its model presets
  */
-export const getChannel = <ThrowOnError extends boolean = false>(options: Options<GetChannelData, ThrowOnError>): RequestResult<GetChannelResponses, GetChannelErrors, ThrowOnError> => (options.client ?? client).get<GetChannelResponses, GetChannelErrors, ThrowOnError>({
+export const getLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<GetLlmUpstreamData, ThrowOnError>): RequestResult<GetLlmUpstreamResponses, GetLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).get<GetLlmUpstreamResponses, GetLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels/{channel_id}',
+    url: '/api/root/llm-upstreams/{llm_upstream_id}',
     ...options
 });
 
 /**
- * Update a platform channel
+ * Update a platform LLM upstream
  */
-export const updateChannel = <ThrowOnError extends boolean = false>(options: Options<UpdateChannelData, ThrowOnError>): RequestResult<UpdateChannelResponses, UpdateChannelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateChannelResponses, UpdateChannelErrors, ThrowOnError>({
+export const updateLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<UpdateLlmUpstreamData, ThrowOnError>): RequestResult<UpdateLlmUpstreamResponses, UpdateLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLlmUpstreamResponses, UpdateLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels/{channel_id}',
+    url: '/api/root/llm-upstreams/{llm_upstream_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -472,28 +485,28 @@ export const updateChannel = <ThrowOnError extends boolean = false>(options: Opt
 });
 
 /**
- * Delete a platform channel's key
+ * Delete a platform LLM upstream's key
  */
-export const deleteChannelKey = <ThrowOnError extends boolean = false>(options: Options<DeleteChannelKeyData, ThrowOnError>): RequestResult<DeleteChannelKeyResponses, DeleteChannelKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteChannelKeyResponses, DeleteChannelKeyErrors, ThrowOnError>({
+export const deleteLlmUpstreamKey = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamKeyData, ThrowOnError>): RequestResult<DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamKeyErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels/{channel_id}/key',
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/key',
     ...options
 });
 
 /**
  * Create a model preset
  */
-export const createChannelModel = <ThrowOnError extends boolean = false>(options: Options<CreateChannelModelData, ThrowOnError>): RequestResult<CreateChannelModelResponses, CreateChannelModelErrors, ThrowOnError> => (options.client ?? client).post<CreateChannelModelResponses, CreateChannelModelErrors, ThrowOnError>({
+export const createLlmUpstreamPreset = <ThrowOnError extends boolean = false>(options: Options<CreateLlmUpstreamPresetData, ThrowOnError>): RequestResult<CreateLlmUpstreamPresetResponses, CreateLlmUpstreamPresetErrors, ThrowOnError> => (options.client ?? client).post<CreateLlmUpstreamPresetResponses, CreateLlmUpstreamPresetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels/{channel_id}/models',
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/presets',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -504,26 +517,26 @@ export const createChannelModel = <ThrowOnError extends boolean = false>(options
 /**
  * Delete a model preset
  */
-export const deleteChannelModel = <ThrowOnError extends boolean = false>(options: Options<DeleteChannelModelData, ThrowOnError>): RequestResult<DeleteChannelModelResponses, DeleteChannelModelErrors, ThrowOnError> => (options.client ?? client).delete<DeleteChannelModelResponses, DeleteChannelModelErrors, ThrowOnError>({
+export const deleteLlmUpstreamPreset = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamPresetData, ThrowOnError>): RequestResult<DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamPresetErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamPresetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels/{channel_id}/models/{preset_id}',
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/presets/{preset_id}',
     ...options
 });
 
 /**
  * Update a model preset
  */
-export const updateChannelModel = <ThrowOnError extends boolean = false>(options: Options<UpdateChannelModelData, ThrowOnError>): RequestResult<UpdateChannelModelResponses, UpdateChannelModelErrors, ThrowOnError> => (options.client ?? client).patch<UpdateChannelModelResponses, UpdateChannelModelErrors, ThrowOnError>({
+export const updateLlmUpstreamPreset = <ThrowOnError extends boolean = false>(options: Options<UpdateLlmUpstreamPresetData, ThrowOnError>): RequestResult<UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamPresetErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamPresetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels/{channel_id}/models/{preset_id}',
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/presets/{preset_id}',
     ...options,
     headers: {
         'Content-Type': 'application/json',
@@ -532,28 +545,15 @@ export const updateChannelModel = <ThrowOnError extends boolean = false>(options
 });
 
 /**
- * Test a platform channel's connection
+ * Test a platform LLM upstream's connection
  */
-export const testChannel = <ThrowOnError extends boolean = false>(options: Options<TestChannelData, ThrowOnError>): RequestResult<TestChannelResponses, TestChannelErrors, ThrowOnError> => (options.client ?? client).post<TestChannelResponses, TestChannelErrors, ThrowOnError>({
+export const testLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<TestLlmUpstreamData, ThrowOnError>): RequestResult<TestLlmUpstreamResponses, TestLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<TestLlmUpstreamResponses, TestLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/root/channels/{channel_id}/test',
-    ...options
-});
-
-/**
- * List every registered group
- */
-export const listAllGroups = <ThrowOnError extends boolean = false>(options?: Options<ListAllGroupsData, ThrowOnError>): RequestResult<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError>({
-    security: [{
-            in: 'cookie',
-            name: 'rg_session',
-            type: 'apiKey'
-        }],
-    url: '/api/root/groups',
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/test',
     ...options
 });
 

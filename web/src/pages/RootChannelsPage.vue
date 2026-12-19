@@ -2,8 +2,8 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { deleteChannelTemplate, listChannelTemplates, listChannels, updateChannel, updateChannelTemplate } from '../api/gen/sdk.gen'
-import type { ChannelTemplate, PlatformChannel, PlatformChannelDetail } from '../api/gen/types.gen'
+import { deleteLlmUpstreamTemplate, listLlmUpstreamTemplates, listLlmUpstreams, updateLlmUpstream, updateLlmUpstreamTemplate } from '../api/gen/sdk.gen'
+import type { LlmUpstreamTemplate, PlatformLlmUpstream, PlatformLlmUpstreamDetail } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
 import { describeError, protocolKey } from '../channels'
 import AppIcon from '../components/AppIcon.vue'
@@ -18,13 +18,13 @@ const { t } = useI18n()
 const dialog = useDialog()
 const message = useMessage()
 
-const channels = ref<PlatformChannel[] | null>(null)
+const channels = ref<PlatformLlmUpstream[] | null>(null)
 const channelsError = ref<number | null>(null)
 const channelsLoading = ref(false)
 const channelsNotice = ref<Notice | null>(null)
 const editingChannel = ref<number | 'new' | null>(null)
 
-const templates = ref<ChannelTemplate[] | null>(null)
+const templates = ref<LlmUpstreamTemplate[] | null>(null)
 const templatesError = ref<number | null>(null)
 const templatesLoading = ref(false)
 const templatesNotice = ref<Notice | null>(null)
@@ -41,7 +41,7 @@ const editingTemplateObj = computed(() =>
 async function loadChannels() {
   channelsLoading.value = true
   try {
-    channels.value = unwrap(await listChannels()).items ?? []
+    channels.value = unwrap(await listLlmUpstreams()).items ?? []
     channelsError.value = null
   } catch (err) {
     channelsError.value = statusOf(err)
@@ -53,7 +53,7 @@ async function loadChannels() {
 async function loadTemplates() {
   templatesLoading.value = true
   try {
-    templates.value = unwrap(await listChannelTemplates()).items ?? []
+    templates.value = unwrap(await listLlmUpstreamTemplates()).items ?? []
     templatesError.value = null
   } catch (err) {
     templatesError.value = statusOf(err)
@@ -67,22 +67,22 @@ function upsert<T extends { id: number }>(list: T[] | null, item: T): T[] {
   return [...rest, item].sort((a, b) => a.id - b.id)
 }
 
-function onChannelSaved(d: PlatformChannelDetail) {
+function onChannelSaved(d: PlatformLlmUpstreamDetail) {
   const { models: _models, ...item } = d
   channels.value = upsert(channels.value, item)
   editingChannel.value = d.id
 }
 
-function onTemplateSaved(tpl: ChannelTemplate) {
+function onTemplateSaved(tpl: LlmUpstreamTemplate) {
   templates.value = upsert(templates.value, tpl)
   editingTemplate.value = tpl.id
 }
 
-async function toggleChannel(c: PlatformChannel, enabled: boolean) {
+async function toggleChannel(c: PlatformLlmUpstream, enabled: boolean) {
   channelsNotice.value = null
   busy.value = `channel:${c.id}`
   try {
-    const d = unwrap(await updateChannel({ path: { channel_id: c.id }, body: { enabled } }))
+    const d = unwrap(await updateLlmUpstream({ path: { llm_upstream_id: c.id }, body: { enabled } }))
     const { models: _models, ...item } = d
     channels.value = upsert(channels.value, item)
   } catch (err) {
@@ -93,11 +93,11 @@ async function toggleChannel(c: PlatformChannel, enabled: boolean) {
   }
 }
 
-async function toggleTemplate(tpl: ChannelTemplate, enabled: boolean) {
+async function toggleTemplate(tpl: LlmUpstreamTemplate, enabled: boolean) {
   templatesNotice.value = null
   busy.value = `template:${tpl.id}`
   try {
-    templates.value = upsert(templates.value, unwrap(await updateChannelTemplate({ path: { template_id: tpl.id }, body: { enabled } })))
+    templates.value = upsert(templates.value, unwrap(await updateLlmUpstreamTemplate({ path: { template_id: tpl.id }, body: { enabled } })))
   } catch (err) {
     templatesNotice.value = { tone: 'tone-red', text: describeError(t, err).summary }
     if (statusOf(err) === 404) void loadTemplates()
@@ -106,7 +106,7 @@ async function toggleTemplate(tpl: ChannelTemplate, enabled: boolean) {
   }
 }
 
-function askDeleteTemplate(tpl: ChannelTemplate) {
+function askDeleteTemplate(tpl: LlmUpstreamTemplate) {
   dialog.error({
     title: t('channels.templateDeleteTitle'),
     content: () =>
@@ -120,9 +120,9 @@ function askDeleteTemplate(tpl: ChannelTemplate) {
   })
 }
 
-async function removeTemplate(tpl: ChannelTemplate) {
+async function removeTemplate(tpl: LlmUpstreamTemplate) {
   templatesNotice.value = null
-  const { response } = await deleteChannelTemplate({ path: { template_id: tpl.id } })
+  const { response } = await deleteLlmUpstreamTemplate({ path: { template_id: tpl.id } })
   if (response?.status === 204) {
     message.success(t('channels.templateDeleted'))
     if (editingTemplate.value === tpl.id) editingTemplate.value = null
@@ -136,7 +136,7 @@ async function removeTemplate(tpl: ChannelTemplate) {
   void loadTemplates()
 }
 
-function keyLabel(c: PlatformChannel) {
+function keyLabel(c: PlatformLlmUpstream) {
   if (!c.has_key) return t('channels.noKey')
   return c.key_last4 ? `••••${c.key_last4}` : '••••••••'
 }

@@ -68,7 +68,7 @@ type gcItemJSON struct {
 }
 
 type gcListJSON struct {
-	PlatformChannels []struct {
+	PlatformLLMUpstreams []struct {
 		ID             int64   `json:"id"`
 		Name           string  `json:"name"`
 		Usable         bool    `json:"usable"`
@@ -76,17 +76,17 @@ type gcListJSON struct {
 		Models         []struct {
 			ID int64 `json:"id"`
 		} `json:"models"`
-	} `json:"platform_channels"`
+	} `json:"platform_llm_upstreams"`
 	Templates []struct {
 		ID       int64  `json:"id"`
 		Name     string `json:"name"`
 		Protocol string `json:"protocol"`
 		Host     string `json:"host"`
 	} `json:"templates"`
-	GroupChannels     []gcItemJSON `json:"group_channels"`
-	GroupChannelCount int          `json:"group_channel_count"`
-	GroupChannelLimit int          `json:"group_channel_limit"`
-	Delegation        bool         `json:"delegation"`
+	GroupLLMUpstreams     []gcItemJSON `json:"group_llm_upstreams"`
+	GroupLLMUpstreamCount int          `json:"group_llm_upstream_count"`
+	GroupLLMUpstreamLimit int          `json:"group_llm_upstream_limit"`
+	Delegation            bool         `json:"delegation"`
 }
 
 type gcTestJSON struct {
@@ -118,8 +118,8 @@ func gcStart(t *testing.T, chat int64) *gcEnv {
 	e.plain = browserFor(t, ge.AppEnv, plainUserID)
 	e.root = browserFor(t, ge.AppEnv, rootID)
 	e.gid = e.addGroup(t, chat, models.ChatTypeSupergroup, groupOwnerID, groupAdminID)
-	r := e.call(t, e.root, http.MethodPost, "/api/root/channel-templates", map[string]any{"name": "BYOK OpenAI", "protocol": "openai-compatible", "base_url": up.OpenAIURL()})
-	r.want(t, "createChannelTemplate", http.StatusCreated)
+	r := e.call(t, e.root, http.MethodPost, "/api/root/llm-upstream-templates", map[string]any{"name": "BYOK OpenAI", "protocol": "openai-compatible", "base_url": up.OpenAIURL()})
+	r.want(t, "createLLMUpstreamTemplate", http.StatusCreated)
 	e.tpl = gcID(t, r.body)
 	return e
 }
@@ -209,7 +209,7 @@ func gcID(t *testing.T, body []byte) int64 {
 }
 
 func gcPath(gid int64, rest ...string) string {
-	p := "/api/groups/" + strconv.FormatInt(gid, 10) + "/channels"
+	p := "/api/groups/" + strconv.FormatInt(gid, 10) + "/llm-upstreams"
 	for _, r := range rest {
 		p += "/" + r
 	}
@@ -221,7 +221,7 @@ func gcIDs(id int64) string { return strconv.FormatInt(id, 10) }
 func (e *gcEnv) list(t *testing.T, c *http.Client, gid int64) (gcListJSON, []byte) {
 	t.Helper()
 	r := e.call(t, c, http.MethodGet, gcPath(gid), nil)
-	r.want(t, "listGroupChannels", http.StatusOK)
+	r.want(t, "listGroupLLMUpstreams", http.StatusOK)
 	var l gcListJSON
 	mustJSON(t, r.body, &l)
 	return l, r.body
@@ -235,18 +235,18 @@ func (e *gcEnv) create(t *testing.T, c *http.Client, gid int64, name, key string
 func (e *gcEnv) mustCreate(t *testing.T, c *http.Client, gid int64, name, key string) int64 {
 	t.Helper()
 	r := e.create(t, c, gid, name, key)
-	r.want(t, "createGroupChannel "+name, http.StatusCreated)
+	r.want(t, "createGroupLLMUpstream "+name, http.StatusCreated)
 	return gcID(t, r.body)
 }
 
 func (e *gcEnv) setLimit(t *testing.T, n int) {
 	t.Helper()
-	e.call(t, e.root, http.MethodPut, "/api/root/channel-settings", map[string]any{"group_channel_limit": n}).want(t, "setChannelSettings", http.StatusOK)
+	e.call(t, e.root, http.MethodPut, "/api/root/llm-upstream-settings", map[string]any{"group_llm_upstream_limit": n}).want(t, "setLLMUpstreamSettings", http.StatusOK)
 }
 
 func (e *gcEnv) setTemplateEnabled(t *testing.T, on bool) {
 	t.Helper()
-	e.call(t, e.root, http.MethodPatch, "/api/root/channel-templates/"+gcIDs(e.tpl), map[string]any{"enabled": on}).want(t, "updateChannelTemplate", http.StatusOK)
+	e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstream-templates/"+gcIDs(e.tpl), map[string]any{"enabled": on}).want(t, "updateLLMUpstreamTemplate", http.StatusOK)
 }
 
 func (e *gcEnv) modelRequests() []fakellm.Request {
@@ -260,9 +260,9 @@ func (e *gcEnv) modelRequests() []fakellm.Request {
 }
 
 func gcFind(l gcListJSON, id int64) *gcItemJSON {
-	for i := range l.GroupChannels {
-		if l.GroupChannels[i].ID == id {
-			return &l.GroupChannels[i]
+	for i := range l.GroupLLMUpstreams {
+		if l.GroupLLMUpstreams[i].ID == id {
+			return &l.GroupLLMUpstreams[i]
 		}
 	}
 	return nil
@@ -309,12 +309,12 @@ func (e *gcEnv) platformLLMUpstream(t *testing.T, name string, key bool, presets
 	if key {
 		body["key"] = gcPlatKey
 	}
-	r := e.call(t, e.root, http.MethodPost, "/api/root/channels", body)
-	r.want(t, "createChannel", http.StatusCreated)
+	r := e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams", body)
+	r.want(t, "createLLMUpstream", http.StatusCreated)
 	id := gcID(t, r.body)
 	for i := range presets {
-		e.call(t, e.root, http.MethodPost, "/api/root/channels/"+gcIDs(id)+"/models",
-			map[string]any{"display_name": "p" + strconv.Itoa(i), "model_id": "m"}).want(t, "createChannelModel", http.StatusCreated)
+		e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams/"+gcIDs(id)+"/presets",
+			map[string]any{"display_name": "p" + strconv.Itoa(i), "model_id": "m"}).want(t, "createLLMUpstreamPreset", http.StatusCreated)
 	}
 	return id
 }
@@ -329,10 +329,10 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		ok := e.platformLLMUpstream(t, "ok", true, 1)
 		l, _ := e.list(t, e.owner, e.gid)
 		want := map[int64]string{noKey: "no_key", noModels: "no_models", ok: ""}
-		if len(l.PlatformChannels) != 3 {
-			t.Fatalf("platform_channels = %+v", l.PlatformChannels)
+		if len(l.PlatformLLMUpstreams) != 3 {
+			t.Fatalf("platform_llm_upstreams = %+v", l.PlatformLLMUpstreams)
 		}
-		for _, p := range l.PlatformChannels {
+		for _, p := range l.PlatformLLMUpstreams {
 			got := ""
 			if p.UnusableReason != nil {
 				got = *p.UnusableReason
@@ -346,7 +346,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 	t.Run("AS3 新建后列表显示模板名、协议、主机、掩码，接口和数据库里都没有明文", func(t *testing.T) {
 		e := gcStart(t, chat)
 		r := e.create(t, e.owner, e.gid, "我们的", gcKey1)
-		r.want(t, "createGroupChannel", http.StatusCreated)
+		r.want(t, "createGroupLLMUpstream", http.StatusCreated)
 		id := gcID(t, r.body)
 		l, _ := e.list(t, e.owner, e.gid)
 		it := gcFind(l, id)
@@ -355,7 +355,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 			it.Host != wantHost || it.KeyLast4 == nil || *it.KeyLast4 != "1111" || !it.Usable || it.UnusableReason != nil {
 			t.Fatalf("item = %+v (host want %s)", it, wantHost)
 		}
-		if l.GroupChannelCount != 1 || l.GroupChannelLimit != 10 || l.Delegation {
+		if l.GroupLLMUpstreamCount != 1 || l.GroupLLMUpstreamLimit != 10 || l.Delegation {
 			t.Fatalf("list = %+v", l)
 		}
 		e.noPlaintextInDB(t)
@@ -366,8 +366,8 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		e.mustCreate(t, e.owner, e.gid, "b", gcKey2)
 		e.create(t, e.owner, e.gid, "a", gcKey2).wantReason(t, "duplicate", http.StatusConflict, "name_taken")
-		if l, _ := e.list(t, e.owner, e.gid); len(l.GroupChannels) != 2 || l.GroupChannels[0].Template.ID != l.GroupChannels[1].Template.ID {
-			t.Fatalf("list = %+v", l.GroupChannels)
+		if l, _ := e.list(t, e.owner, e.gid); len(l.GroupLLMUpstreams) != 2 || l.GroupLLMUpstreams[0].Template.ID != l.GroupLLMUpstreams[1].Template.ID {
+			t.Fatalf("list = %+v", l.GroupLLMUpstreams)
 		}
 	})
 
@@ -394,10 +394,10 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		}
 		e.setLimit(t, 1)
 		l, _ := e.list(t, e.owner, e.gid)
-		if len(l.GroupChannels) != 3 || l.GroupChannelCount != 3 || l.GroupChannelLimit != 1 {
+		if len(l.GroupLLMUpstreams) != 3 || l.GroupLLMUpstreamCount != 3 || l.GroupLLMUpstreamLimit != 1 {
 			t.Fatalf("list = %+v", l)
 		}
-		for _, it := range l.GroupChannels {
+		for _, it := range l.GroupLLMUpstreams {
 			if !it.Usable {
 				t.Fatalf("%s not usable", it.Name)
 			}
@@ -424,9 +424,9 @@ func TestGroupLLMUpstreams(t *testing.T) {
 	t.Run("AS8 群主没有给平台LLM上游填密钥的接口", func(t *testing.T) {
 		e := gcStart(t, chat)
 		p := e.platformLLMUpstream(t, "plat", false, 0)
-		e.call(t, e.owner, http.MethodPatch, "/api/root/channels/"+gcIDs(p), map[string]any{"key": gcKey1}).want(t, "updateChannel as owner", http.StatusNotFound)
-		e.call(t, e.owner, http.MethodPost, "/api/root/channels", map[string]any{"name": "x", "protocol": "jev", "base_url": "https://a.example", "key": gcKey1}).
-			want(t, "createChannel as owner", http.StatusNotFound)
+		e.call(t, e.owner, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(p), map[string]any{"key": gcKey1}).want(t, "updateLLMUpstream as owner", http.StatusNotFound)
+		e.call(t, e.owner, http.MethodPost, "/api/root/llm-upstreams", map[string]any{"name": "x", "protocol": "jev", "base_url": "https://a.example", "key": gcKey1}).
+			want(t, "createLLMUpstream as owner", http.StatusNotFound)
 		if r, err := store.GetLLMUpstream(context.Background(), e.DB, p); err != nil || len(r.KeyCiphertext) != 0 {
 			t.Fatalf("platform LLM upstream = %+v, %v", r, err)
 		}
@@ -487,7 +487,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e := gcStart(t, chat)
 		id := e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		e.call(t, e.owner, http.MethodDelete, gcPath(e.gid, gcIDs(id)), nil).want(t, "delete", http.StatusNoContent)
-		if l, _ := e.list(t, e.owner, e.gid); len(l.GroupChannels) != 0 || l.GroupChannelCount != 0 {
+		if l, _ := e.list(t, e.owner, e.gid); len(l.GroupLLMUpstreams) != 0 || l.GroupLLMUpstreamCount != 0 {
 			t.Fatalf("list = %+v", l)
 		}
 		if n := countRows(t, e.AppEnv, &store.GroupLLMUpstream{}, "id = ?", id); n != 0 {
@@ -516,7 +516,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e := gcStart(t, chat)
 		id := e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		l, _ := e.list(t, e.admin, e.gid)
-		if len(l.GroupChannels) != 1 || l.Delegation {
+		if len(l.GroupLLMUpstreams) != 1 || l.Delegation {
 			t.Fatalf("admin list = %+v", l)
 		}
 		for _, op := range adminOps(e, id) {
@@ -536,7 +536,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e := gcStart(t, chat)
 		id := e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		deleg := func(c *http.Client, on bool) gcResp {
-			return e.call(t, c, http.MethodPut, "/api/groups/"+gcIDs(e.gid)+"/channel-delegation", map[string]any{"enabled": on})
+			return e.call(t, c, http.MethodPut, "/api/groups/"+gcIDs(e.gid)+"/llm-upstream-delegation", map[string]any{"enabled": on})
 		}
 		deleg(e.admin, true).want(t, "admin sets delegation", http.StatusForbidden)
 		r := deleg(e.owner, true)
@@ -600,8 +600,8 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		g2 := e.addGroup(t, -1005902, models.ChatTypeSupergroup, gcOtherOwner)
 		e.mustCreate(t, other, g2, "theirs", gcKey2)
 		l, _ := e.list(t, other, g2)
-		if len(l.GroupChannels) != 1 || l.GroupChannels[0].Name != "theirs" {
-			t.Fatalf("other group's list = %+v", l.GroupChannels)
+		if len(l.GroupLLMUpstreams) != 1 || l.GroupLLMUpstreams[0].Name != "theirs" {
+			t.Fatalf("other group's list = %+v", l.GroupLLMUpstreams)
 		}
 		for _, op := range []struct {
 			method, path string
@@ -633,7 +633,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		if err := e.DB.Model(&store.LLMUpstream{}).Where("id = ?", p).Update("key_ciphertext", ct).Error; err != nil {
 			t.Fatal(err)
 		}
-		e.call(t, e.root, http.MethodPost, "/api/root/channels/"+gcIDs(p)+"/test", nil).want(t, "test copied platform key", http.StatusServiceUnavailable)
+		e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams/"+gcIDs(p)+"/test", nil).want(t, "test copied platform key", http.StatusServiceUnavailable)
 		if n := len(e.up.Requests()); n != 0 {
 			t.Fatalf("upstream got %d requests", n)
 		}
@@ -651,8 +651,8 @@ func TestGroupLLMUpstreams(t *testing.T) {
 			}
 		}
 		host := "http://" + e.up.Host()
-		if len(l.Templates) != 1 || l.Templates[0].Host != host || l.GroupChannels[0].Host != host {
-			t.Fatalf("hosts: %+v %+v", l.Templates, l.GroupChannels)
+		if len(l.Templates) != 1 || l.Templates[0].Host != host || l.GroupLLMUpstreams[0].Host != host {
+			t.Fatalf("hosts: %+v %+v", l.Templates, l.GroupLLMUpstreams)
 		}
 	})
 
@@ -660,13 +660,13 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e := gcStart(t, chat)
 		e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		l, _ := e.list(t, e.root, e.gid)
-		if len(l.GroupChannels) != 1 {
+		if len(l.GroupLLMUpstreams) != 1 {
 			t.Fatalf("root list = %+v", l)
 		}
 		id := e.mustCreate(t, e.root, e.gid, "by-root", gcKey2)
 		e.call(t, e.root, http.MethodPatch, gcPath(e.gid, gcIDs(id)), map[string]any{"name": "root-renamed", "key": gcKey1}).want(t, "root update", http.StatusOK)
 		e.call(t, e.root, http.MethodPost, gcPath(e.gid, gcIDs(id), "test"), nil).want(t, "root test", http.StatusOK)
-		e.call(t, e.root, http.MethodPut, "/api/groups/"+gcIDs(e.gid)+"/channel-delegation", map[string]any{"enabled": true}).want(t, "root delegation", http.StatusOK)
+		e.call(t, e.root, http.MethodPut, "/api/groups/"+gcIDs(e.gid)+"/llm-upstream-delegation", map[string]any{"enabled": true}).want(t, "root delegation", http.StatusOK)
 		e.call(t, e.root, http.MethodDelete, gcPath(e.gid, gcIDs(id)), nil).want(t, "root delete", http.StatusNoContent)
 		e.call(t, e.plain, http.MethodGet, gcPath(e.gid), nil).want(t, "plain user list", http.StatusNotFound)
 	})
@@ -704,8 +704,8 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		if n := countRows(t, e.AppEnv, &store.UsageRecord{}, "id = ?", u.ID); n != 1 {
 			t.Fatal("usage record was deleted")
 		}
-		if l, _ := e.list(t, e.owner, oldID); len(l.GroupChannels) != 0 {
-			t.Fatalf("merged group's LLM upstreams = %+v", l.GroupChannels)
+		if l, _ := e.list(t, e.owner, oldID); len(l.GroupLLMUpstreams) != 0 {
+			t.Fatalf("merged group's LLM upstreams = %+v", l.GroupLLMUpstreams)
 		}
 	})
 }

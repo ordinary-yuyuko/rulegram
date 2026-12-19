@@ -167,7 +167,7 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 			}
 		}
 	}
-	if n == 0 || !seen[doc.Components.Schemas.SchemaFromRef("#/components/schemas/PlatformChannelDetail")] {
-		t.Fatalf("walked %d responses, PlatformChannelDetail not reached", n)
+	if n == 0 || !seen[doc.Components.Schemas.SchemaFromRef("#/components/schemas/PlatformLLMUpstreamDetail")] {
+		t.Fatalf("walked %d responses, PlatformLLMUpstreamDetail not reached", n)
 	}
 }

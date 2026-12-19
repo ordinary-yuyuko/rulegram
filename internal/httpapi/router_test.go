@@ -311,7 +311,7 @@ func TestValidationNeverEchoesKey(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			status, body := send(http.MethodPost, "/api/root/channels", c.body)
+			status, body := send(http.MethodPost, "/api/root/llm-upstreams", c.body)
 			if status != c.status && !(c.status == 400 && status == 422) {
 				t.Fatalf("status %d, body %s", status, body)
 			}
@@ -323,7 +323,7 @@ func TestValidationNeverEchoesKey(t *testing.T) {
 			}
 		})
 	}
-	status, body := send(http.MethodPost, "/api/root/channels", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":"`+secret+`"}`)
+	status, body := send(http.MethodPost, "/api/root/llm-upstreams", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":"`+secret+`"}`)
 	if status != 201 || strings.Contains(body, "NEVER-ECHO") || !strings.Contains(body, `"key_last4":"xxxx"`) || !strings.Contains(body, `"models":[]`) {
 		t.Fatalf("create: %d %s", status, body)
 	}

@@ -2,8 +2,8 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { deleteGroupChannel, listGroupChannels, setChannelDelegation, testGroupChannel, updateGroupChannel } from '../api/gen/sdk.gen'
-import type { ChannelTestResult, GroupChannel, GroupChannelsBody, UpdateGroupChannelInputBody } from '../api/gen/types.gen'
+import { deleteGroupLlmUpstream, listGroupLlmUpstreams, setLlmUpstreamDelegation, testGroupLlmUpstream, updateGroupLlmUpstream } from '../api/gen/sdk.gen'
+import type { LlmUpstreamTestResult, GroupLlmUpstream, GroupLlmUpstreamsBody, UpdateGroupLlmUpstreamInputBody } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
 import { describeError, protocolKey, type ErrorText } from '../channels'
 import { useGroup } from '../composables/useGroup'
@@ -23,7 +23,7 @@ const dialog = useDialog()
 const message = useMessage()
 const { group, reload } = useGroup()
 
-const data = ref<GroupChannelsBody | null>(null)
+const data = ref<GroupLlmUpstreamsBody | null>(null)
 const loadError = ref<number | null>(null)
 const loading = ref(false)
 const notice = ref<Notice | null>(null)
@@ -33,22 +33,22 @@ const editValue = ref('')
 const editError = ref<ErrorText | null>(null)
 const saving = ref(false)
 const testing = ref<number | null>(null)
-const results = ref<Record<number, ChannelTestResult | string>>({})
+const results = ref<Record<number, LlmUpstreamTestResult | string>>({})
 const delegating = ref(false)
 
 const actions = computed(() => group.value.allowed_actions ?? [])
 const canManage = computed(() => actions.value.includes(MANAGE))
 const canDelegate = computed(() => actions.value.includes(DELEGATE))
 const groupId = computed(() => group.value.id)
-const platform = computed(() => data.value?.platform_channels ?? [])
-const own = computed(() => data.value?.group_channels ?? [])
-const atLimit = computed(() => !!data.value && data.value.group_channel_count >= data.value.group_channel_limit)
-const usage = computed(() => (data.value ? Math.min(100, (data.value.group_channel_count / Math.max(1, data.value.group_channel_limit)) * 100) : 0))
+const platform = computed(() => data.value?.platform_llm_upstreams ?? [])
+const own = computed(() => data.value?.group_llm_upstreams ?? [])
+const atLimit = computed(() => !!data.value && data.value.group_llm_upstream_count >= data.value.group_llm_upstream_limit)
+const usage = computed(() => (data.value ? Math.min(100, (data.value.group_llm_upstream_count / Math.max(1, data.value.group_llm_upstream_limit)) * 100) : 0))
 
 async function load() {
   loading.value = true
   try {
-    data.value = unwrap(await listGroupChannels({ path: { group_id: groupId.value } }))
+    data.value = unwrap(await listGroupLlmUpstreams({ path: { group_id: groupId.value } }))
     loadError.value = null
   } catch (err) {
     loadError.value = statusOf(err)
@@ -61,26 +61,26 @@ function mask(last4: string | null) {
   return last4 ? `••••${last4}` : '••••••••'
 }
 
-function onCreated(ch: GroupChannel) {
+function onCreated(ch: GroupLlmUpstream) {
   creating.value = false
   message.success(t('groupChannels.created', { name: ch.name }))
   void load()
 }
 
-function startEdit(ch: GroupChannel, mode: Editing['mode']) {
+function startEdit(ch: GroupLlmUpstream, mode: Editing['mode']) {
   editing.value = { id: ch.id, mode }
   editValue.value = mode === 'rename' ? ch.name : ''
   editError.value = null
 }
 
-async function saveEdit(ch: GroupChannel) {
+async function saveEdit(ch: GroupLlmUpstream) {
   const e = editing.value
   if (!e) return
-  const body: UpdateGroupChannelInputBody = e.mode === 'rename' ? { name: editValue.value } : { key: editValue.value }
+  const body: UpdateGroupLlmUpstreamInputBody = e.mode === 'rename' ? { name: editValue.value } : { key: editValue.value }
   editError.value = null
   saving.value = true
   try {
-    unwrap(await updateGroupChannel({ path: { group_id: groupId.value, group_channel_id: ch.id }, body }))
+    unwrap(await updateGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id }, body }))
     message.success(t(e.mode === 'rename' ? 'groupChannels.renamed' : 'groupChannels.keyReplaced'))
     editing.value = null
     delete results.value[ch.id]
@@ -93,10 +93,10 @@ async function saveEdit(ch: GroupChannel) {
   }
 }
 
-async function runTest(ch: GroupChannel) {
+async function runTest(ch: GroupLlmUpstream) {
   testing.value = ch.id
   try {
-    results.value[ch.id] = unwrap(await testGroupChannel({ path: { group_id: groupId.value, group_channel_id: ch.id } }))
+    results.value[ch.id] = unwrap(await testGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id } }))
   } catch (err) {
     results.value[ch.id] = describeError(t, err).summary
     if (err instanceof HttpError && (err.reason === 'template_disabled' || err.status === 404)) void load()
@@ -105,7 +105,7 @@ async function runTest(ch: GroupChannel) {
   }
 }
 
-function askDelete(ch: GroupChannel) {
+function askDelete(ch: GroupLlmUpstream) {
   dialog.error({
     title: t('groupChannels.deleteTitle'),
     content: () =>
@@ -119,9 +119,9 @@ function askDelete(ch: GroupChannel) {
   })
 }
 
-async function remove(ch: GroupChannel) {
+async function remove(ch: GroupLlmUpstream) {
   notice.value = null
-  const { response, error } = await deleteGroupChannel({ path: { group_id: groupId.value, group_channel_id: ch.id } })
+  const { response, error } = await deleteGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id } })
   if (response?.status === 204) {
     message.success(t('groupChannels.deleted'))
   } else {
@@ -139,7 +139,7 @@ async function toggleDelegation(enabled: boolean) {
   notice.value = null
   delegating.value = true
   try {
-    unwrap(await setChannelDelegation({ path: { group_id: groupId.value }, body: { enabled } }))
+    unwrap(await setLlmUpstreamDelegation({ path: { group_id: groupId.value }, body: { enabled } }))
     message.success(t(enabled ? 'groupChannels.delegationOn' : 'groupChannels.delegationOff'))
   } catch (err) {
     notice.value = { tone: 'tone-red', text: describeError(t, err).summary }
@@ -228,14 +228,14 @@ onMounted(load)
         </div>
         <div class="rg-panel-tools">
           <div class="quota" :class="{ full: atLimit }" data-testid="quota">
-            <span>{{ t('groupChannels.quota', { n: data.group_channel_count, limit: data.group_channel_limit }) }}</span>
+            <span>{{ t('groupChannels.quota', { n: data.group_llm_upstream_count, limit: data.group_llm_upstream_limit }) }}</span>
             <span class="meter" aria-hidden="true"><i :style="{ width: `${usage}%` }" /></span>
           </div>
           <NButton
             v-if="canManage"
             type="primary"
             :disabled="creating || atLimit"
-            :title="atLimit ? t('groupChannels.limitReached', { limit: data.group_channel_limit }) : undefined"
+            :title="atLimit ? t('groupChannels.limitReached', { limit: data.group_llm_upstream_limit }) : undefined"
             data-testid="create"
             @click="creating = true"
           >
@@ -268,7 +268,7 @@ onMounted(load)
       </div>
 
       <div v-if="atLimit && canManage" class="rg-notice tone-warning" data-testid="limit-hint">
-        <AppIcon name="warn" :size="16" /><span>{{ t('groupChannels.limitReached', { limit: data.group_channel_limit }) }}</span>
+        <AppIcon name="warn" :size="16" /><span>{{ t('groupChannels.limitReached', { limit: data.group_llm_upstream_limit }) }}</span>
       </div>
       <div v-if="notice" class="rg-notice" :class="notice.tone" role="alert" data-testid="own-notice">
         <AppIcon name="warn" :size="16" />
@@ -282,7 +282,7 @@ onMounted(load)
         v-if="creating && canManage"
         :group-id="groupId"
         :templates="data.templates ?? []"
-        :limit="data.group_channel_limit"
+        :limit="data.group_llm_upstream_limit"
         @created="onCreated"
         @refresh="load"
         @close="creating = false"
@@ -361,7 +361,7 @@ onMounted(load)
                     <div v-if="typeof results[ch.id] === 'string'" class="rg-notice tone-red flush" role="alert" :data-testid="`own-test-error-${ch.id}`">
                       <AppIcon name="warn" :size="16" /><span>{{ results[ch.id] }}</span>
                     </div>
-                    <TestResult v-else :result="results[ch.id] as ChannelTestResult" />
+                    <TestResult v-else :result="results[ch.id] as LlmUpstreamTestResult" />
                   </template>
                 </td>
               </tr>

@@ -2,14 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import { createGroupChannel } from '../../api/gen/sdk.gen'
-import type { GroupChannel, GroupTemplate } from '../../api/gen/types.gen'
+import { createGroupLlmUpstream } from '../../api/gen/sdk.gen'
+import type { GroupLlmUpstream, GroupTemplate } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
 import { describeError, protocolKey, type ErrorText } from '../../channels'
 import AppIcon from '../AppIcon.vue'
 
 const props = defineProps<{ groupId: number; templates: GroupTemplate[]; limit: number }>()
-const emit = defineEmits<{ created: [channel: GroupChannel]; refresh: []; close: [] }>()
+const emit = defineEmits<{ created: [channel: GroupLlmUpstream]; refresh: []; close: [] }>()
 
 const { t } = useI18n()
 
@@ -36,7 +36,7 @@ async function save() {
   saving.value = true
   try {
     const ch = unwrap(
-      await createGroupChannel({ path: { group_id: props.groupId }, body: { template_id: templateId.value, name: name.value, key: key.value } }),
+      await createGroupLlmUpstream({ path: { group_id: props.groupId }, body: { template_id: templateId.value, name: name.value, key: key.value } }),
     )
     name.value = ''
     key.value = ''

@@ -6,22 +6,22 @@ import { i18n } from '../i18n'
 import RootChannelsPage from './RootChannelsPage.vue'
 
 const api = vi.hoisted(() => ({
-  listChannels: vi.fn(),
-  createChannel: vi.fn(),
-  getChannel: vi.fn(),
-  updateChannel: vi.fn(),
-  deleteChannelKey: vi.fn(),
-  createChannelModel: vi.fn(),
-  updateChannelModel: vi.fn(),
-  deleteChannelModel: vi.fn(),
-  testChannel: vi.fn(),
-  listChannelTemplates: vi.fn(),
-  createChannelTemplate: vi.fn(),
-  updateChannelTemplate: vi.fn(),
-  deleteChannelTemplate: vi.fn(),
-  testChannelTemplate: vi.fn(),
-  getChannelSettings: vi.fn(),
-  setChannelSettings: vi.fn(),
+  listLlmUpstreams: vi.fn(),
+  createLlmUpstream: vi.fn(),
+  getLlmUpstream: vi.fn(),
+  updateLlmUpstream: vi.fn(),
+  deleteLlmUpstreamKey: vi.fn(),
+  createLlmUpstreamPreset: vi.fn(),
+  updateLlmUpstreamPreset: vi.fn(),
+  deleteLlmUpstreamPreset: vi.fn(),
+  testLlmUpstream: vi.fn(),
+  listLlmUpstreamTemplates: vi.fn(),
+  createLlmUpstreamTemplate: vi.fn(),
+  updateLlmUpstreamTemplate: vi.fn(),
+  deleteLlmUpstreamTemplate: vi.fn(),
+  testLlmUpstreamTemplate: vi.fn(),
+  getLlmUpstreamSettings: vi.fn(),
+  setLlmUpstreamSettings: vi.fn(),
   getMe: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
@@ -109,11 +109,11 @@ describe('RootChannelsPage', () => {
     for (const fn of Object.values(api)) fn.mockReset()
     dialogWarning.mockReset()
     dialogError.mockReset()
-    api.listChannels.mockResolvedValue(res({ items: [DEEPSEEK, JEV] }))
-    api.listChannelTemplates.mockResolvedValue(res({ items: [TEMPLATE] }))
-    api.getChannelSettings.mockResolvedValue(res({ group_channel_limit: 10, updated_by: null, updated_at: null }))
-    api.getChannel.mockImplementation(({ path }: { path: { channel_id: number } }) =>
-      Promise.resolve(res(path.channel_id === 3 ? detail(DEEPSEEK, [PRESET]) : detail(JEV))),
+    api.listLlmUpstreams.mockResolvedValue(res({ items: [DEEPSEEK, JEV] }))
+    api.listLlmUpstreamTemplates.mockResolvedValue(res({ items: [TEMPLATE] }))
+    api.getLlmUpstreamSettings.mockResolvedValue(res({ group_llm_upstream_limit: 10, updated_by: null, updated_at: null }))
+    api.getLlmUpstream.mockImplementation(({ path }: { path: { llm_upstream_id: number } }) =>
+      Promise.resolve(res(path.llm_upstream_id === 3 ? detail(DEEPSEEK, [PRESET]) : detail(JEV))),
     )
   })
 
@@ -149,21 +149,21 @@ describe('RootChannelsPage', () => {
     await wrapper.get('[data-testid="channel-name"]').setValue('DeepSeek')
     expect(test().attributes('disabled')).toBeUndefined()
 
-    api.testChannel.mockResolvedValue(res(testResult()))
-    api.createChannelModel.mockImplementation(({ body }: { body: { model_id: string } }) => Promise.resolve(res({ ...PRESET, id: 20, ...body }, 201)))
+    api.testLlmUpstream.mockResolvedValue(res(testResult()))
+    api.createLlmUpstreamPreset.mockImplementation(({ body }: { body: { model_id: string } }) => Promise.resolve(res({ ...PRESET, id: 20, ...body }, 201)))
     await test().trigger('click')
     await flushPromises()
-    expect(api.testChannel).toHaveBeenCalledWith({ path: { channel_id: 3 } })
+    expect(api.testLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 } })
     expect(wrapper.get('[data-testid="test-headline"]').text()).toBe('Connected')
 
     await wrapper.get('[data-testid="pick-deepseek-chat"]').setValue(true)
     await wrapper.get('[data-testid="pick-deepseek-reasoner"]').setValue(true)
     await wrapper.get('[data-testid="create-presets"]').trigger('click')
     await flushPromises()
-    expect(api.createChannelModel).toHaveBeenCalledTimes(2)
-    expect(api.createChannelModel).toHaveBeenCalledWith({ path: { channel_id: 3 }, body: { display_name: 'deepseek-chat', model_id: 'deepseek-chat' } })
-    expect(api.createChannelModel).toHaveBeenCalledWith({
-      path: { channel_id: 3 },
+    expect(api.createLlmUpstreamPreset).toHaveBeenCalledTimes(2)
+    expect(api.createLlmUpstreamPreset).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 }, body: { display_name: 'deepseek-chat', model_id: 'deepseek-chat' } })
+    expect(api.createLlmUpstreamPreset).toHaveBeenCalledWith({
+      path: { llm_upstream_id: 3 },
       body: { display_name: 'deepseek-reasoner', model_id: 'deepseek-reasoner' },
     })
   })
@@ -178,7 +178,7 @@ describe('RootChannelsPage', () => {
       [{ result: 'no_model_list', upstream_status: 404, models: null }, 'This service does not list models'],
     ]
     for (const [over, headline] of cases) {
-      api.testChannel.mockResolvedValueOnce(res(testResult(over)))
+      api.testLlmUpstream.mockResolvedValueOnce(res(testResult(over)))
       await wrapper.get('[data-testid="test"]').trigger('click')
       await flushPromises()
       expect(wrapper.get('[data-testid="test-headline"]').text()).toBe(headline)
@@ -189,12 +189,12 @@ describe('RootChannelsPage', () => {
   it('asks before clearing the platform key and resends with confirm_clear_key', async () => {
     const wrapper = await mountPage()
     await openChannel(wrapper, 3)
-    api.updateChannel.mockResolvedValueOnce(failed(409, 'key_will_be_cleared'))
+    api.updateLlmUpstream.mockResolvedValueOnce(failed(409, 'key_will_be_cleared'))
     await wrapper.get('[data-testid="channel-base-url"]').setValue('https://api.other.example')
     await wrapper.get('[data-testid="channel-form"]').trigger('submit')
     await flushPromises()
 
-    expect(api.updateChannel).toHaveBeenCalledWith({ path: { channel_id: 3 }, body: { base_url: 'https://api.other.example' } })
+    expect(api.updateLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 }, body: { base_url: 'https://api.other.example' } })
     expect(dialogWarning).toHaveBeenCalledTimes(1)
     const opts = dialogWarning.mock.calls[0][0] as DialogOptions
     expect(opts.title).toBe('Changing the host clears the platform key')
@@ -202,13 +202,13 @@ describe('RootChannelsPage', () => {
     expect(body.text()).toContain('different host')
     body.unmount()
 
-    api.updateChannel.mockResolvedValueOnce(
+    api.updateLlmUpstream.mockResolvedValueOnce(
       res(detail({ ...DEEPSEEK, base_url: 'https://api.other.example', has_key: false, key_last4: null }, [PRESET])),
     )
     await opts.onPositiveClick()
     await flushPromises()
-    expect(api.updateChannel).toHaveBeenLastCalledWith({
-      path: { channel_id: 3 },
+    expect(api.updateLlmUpstream).toHaveBeenLastCalledWith({
+      path: { llm_upstream_id: 3 },
       body: { base_url: 'https://api.other.example', confirm_clear_key: true },
     })
     expect(wrapper.get('[data-testid="channel-3"]').text()).toContain('No platform key')
@@ -216,7 +216,7 @@ describe('RootChannelsPage', () => {
 
   it('submits extra_params exactly as typed', async () => {
     const raw = '{ "seed": 12345678901234567890,\n  "temperature": 0 }'
-    api.createChannelModel.mockResolvedValue(res({ ...PRESET, id: 12 }, 201))
+    api.createLlmUpstreamPreset.mockResolvedValue(res({ ...PRESET, id: 12 }, 201))
     const wrapper = await mountPage()
     await openChannel(wrapper, 3)
     await wrapper.get('[data-testid="preset-add"]').trigger('click')
@@ -226,14 +226,14 @@ describe('RootChannelsPage', () => {
     expect(wrapper.get('[data-testid="extra-hint"]').text()).toContain('A JSON object')
     await wrapper.get('[data-testid="preset-form"]').trigger('submit')
     await flushPromises()
-    expect(api.createChannelModel).toHaveBeenCalledWith({
-      path: { channel_id: 3 },
+    expect(api.createLlmUpstreamPreset).toHaveBeenCalledWith({
+      path: { llm_upstream_id: 3 },
       body: { display_name: 'Seeded', model_id: 'deepseek-chat', extra_params: raw },
     })
   })
 
   it('shows field errors from the server by code', async () => {
-    api.createChannelModel.mockResolvedValue(
+    api.createLlmUpstreamPreset.mockResolvedValue(
       failed(422, 'invalid_input', [{ location: 'body.extra_params.model', message: 'protected_field' }]),
     )
     const wrapper = await mountPage()
@@ -248,7 +248,7 @@ describe('RootChannelsPage', () => {
   })
 
   it('has no extra request parameters field on jev channels', async () => {
-    api.createChannelModel.mockResolvedValue(res({ ...PRESET, id: 13, extra_params: '{}' }, 201))
+    api.createLlmUpstreamPreset.mockResolvedValue(res({ ...PRESET, id: 13, extra_params: '{}' }, 201))
     const wrapper = await mountPage()
     await openChannel(wrapper, 4)
     await wrapper.get('[data-testid="preset-add"]').trigger('click')
@@ -258,11 +258,11 @@ describe('RootChannelsPage', () => {
     await wrapper.get('[data-testid="preset-model-id"]').setValue('jev-1')
     await wrapper.get('[data-testid="preset-form"]').trigger('submit')
     await flushPromises()
-    expect(api.createChannelModel).toHaveBeenCalledWith({ path: { channel_id: 4 }, body: { display_name: 'Jev default', model_id: 'jev-1' } })
+    expect(api.createLlmUpstreamPreset).toHaveBeenCalledWith({ path: { llm_upstream_id: 4 }, body: { display_name: 'Jev default', model_id: 'jev-1' } })
   })
 
   it('tells Root a channel template in use can only be disabled', async () => {
-    api.deleteChannelTemplate.mockResolvedValue(failed(409, 'template_in_use'))
+    api.deleteLlmUpstreamTemplate.mockResolvedValue(failed(409, 'template_in_use'))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="template-delete-2"]').trigger('click')
     const opts = dialogError.mock.calls[0][0] as DialogOptions
@@ -272,9 +272,9 @@ describe('RootChannelsPage', () => {
   })
 
   it('shows not found when the API answers 404', async () => {
-    api.listChannels.mockResolvedValue(failed(404))
-    api.listChannelTemplates.mockResolvedValue(failed(404))
-    api.getChannelSettings.mockResolvedValue(failed(404))
+    api.listLlmUpstreams.mockResolvedValue(failed(404))
+    api.listLlmUpstreamTemplates.mockResolvedValue(failed(404))
+    api.getLlmUpstreamSettings.mockResolvedValue(failed(404))
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="not-found"]').text()).toContain('Not found')
     expect(wrapper.find('[data-testid="channels-panel"]').exists()).toBe(false)

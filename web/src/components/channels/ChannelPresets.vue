@@ -2,13 +2,13 @@
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, useDialog, useMessage } from 'naive-ui'
-import { createChannelModel, deleteChannelModel, updateChannelModel } from '../../api/gen/sdk.gen'
-import type { ChannelPreset, PlatformChannelDetail } from '../../api/gen/types.gen'
+import { createLlmUpstreamPreset, deleteLlmUpstreamPreset, updateLlmUpstreamPreset } from '../../api/gen/sdk.gen'
+import type { LlmUpstreamPreset, PlatformLlmUpstreamDetail } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
 import { EXTRA_PARAM_EXAMPLES, describeError, jsonObjectHint, type ErrorText } from '../../channels'
 import AppIcon from '../AppIcon.vue'
 
-const props = defineProps<{ channel: PlatformChannelDetail }>()
+const props = defineProps<{ channel: PlatformLlmUpstreamDetail }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
@@ -17,7 +17,7 @@ const message = useMessage()
 
 const FORM_FIELDS = ['display_name', 'model_id', 'extra_params']
 
-const editing = ref<ChannelPreset | 'new' | null>(null)
+const editing = ref<LlmUpstreamPreset | 'new' | null>(null)
 const displayName = ref('')
 const modelId = ref('')
 const extra = ref('')
@@ -35,7 +35,7 @@ watch(
   () => close(),
 )
 
-function open(p: ChannelPreset | 'new') {
+function open(p: LlmUpstreamPreset | 'new') {
   editing.value = p
   formError.value = null
   displayName.value = p === 'new' ? '' : p.display_name
@@ -53,7 +53,7 @@ async function save() {
   if (!target) return
   formError.value = null
   saving.value = true
-  const path = { channel_id: props.channel.id }
+  const path = { llm_upstream_id: props.channel.id }
   try {
     if (target === 'new') {
       const body = {
@@ -61,7 +61,7 @@ async function save() {
         model_id: modelId.value,
         ...(!isJev.value && extra.value.trim() ? { extra_params: extra.value } : {}),
       }
-      unwrap(await createChannelModel({ path, body }))
+      unwrap(await createLlmUpstreamPreset({ path, body }))
       message.success(t('channels.presetCreated'))
     } else {
       const body = {
@@ -69,7 +69,7 @@ async function save() {
         model_id: modelId.value,
         ...(!isJev.value ? { extra_params: extra.value.trim() ? extra.value : '{}' } : {}),
       }
-      unwrap(await updateChannelModel({ path: { ...path, preset_id: target.id }, body }))
+      unwrap(await updateLlmUpstreamPreset({ path: { ...path, preset_id: target.id }, body }))
       message.success(t('channels.presetSaved'))
     }
     close()
@@ -82,7 +82,7 @@ async function save() {
   }
 }
 
-function askDelete(p: ChannelPreset) {
+function askDelete(p: LlmUpstreamPreset) {
   dialog.error({
     title: t('channels.presetDeleteTitle'),
     content: () =>
@@ -94,7 +94,7 @@ function askDelete(p: ChannelPreset) {
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       listNotice.value = null
-      const { response } = await deleteChannelModel({ path: { channel_id: props.channel.id, preset_id: p.id } })
+      const { response } = await deleteLlmUpstreamPreset({ path: { llm_upstream_id: props.channel.id, preset_id: p.id } })
       if (response?.status === 204) message.success(t('channels.presetDeleted'))
       else listNotice.value = describeError(t, new HttpError(response?.status ?? 0)).summary
       if (editing.value !== 'new' && editing.value?.id === p.id) close()

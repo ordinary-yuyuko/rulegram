@@ -184,7 +184,7 @@ const en: Widen<typeof zhCN> = {
     status: 'Availability',
     usable: 'Available',
     unusable: {
-      channel_disabled: 'Unavailable: Root disabled this channel',
+      llm_upstream_disabled: 'Unavailable: Root disabled this channel',
       no_key: 'Unavailable: no platform key',
       no_models: 'Unavailable: no model presets yet',
       template_disabled: 'Unavailable: the channel template is disabled',

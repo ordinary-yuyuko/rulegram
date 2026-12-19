@@ -213,26 +213,26 @@ func TestMS3Acceptance(t *testing.T) {
 		{protocol: store.ProtocolOpenAI, url: up.OpenAIURL(), key: pkBad, model: "gpt-bad"},
 	}
 	for i, p := range plats {
-		b := e.call(t, e.root, http.MethodPost, "/api/root/channels",
+		b := e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams",
 			map[string]any{"name": fmt.Sprintf("P%d %s", i, p.protocol), "protocol": p.protocol, "base_url": p.url, "key": p.key}, http.StatusCreated)
 		p.id = e.id(t, b)
-		p.preset = e.id(t, e.call(t, e.root, http.MethodPost, fmt.Sprintf("/api/root/channels/%d/models", p.id),
+		p.preset = e.id(t, e.call(t, e.root, http.MethodPost, fmt.Sprintf("/api/root/llm-upstreams/%d/presets", p.id),
 			map[string]any{"display_name": p.model, "model_id": p.model}, http.StatusCreated))
 	}
-	e.testConn(t, fmt.Sprintf("/api/root/channels/%d/test", plats[1].id), llmclient.KindInvalidKey)
-	e.call(t, e.root, http.MethodPatch, fmt.Sprintf("/api/root/channels/%d", plats[1].id), map[string]any{"key": pkOpenAI}, http.StatusOK)
+	e.testConn(t, fmt.Sprintf("/api/root/llm-upstreams/%d/test", plats[1].id), llmclient.KindInvalidKey)
+	e.call(t, e.root, http.MethodPatch, fmt.Sprintf("/api/root/llm-upstreams/%d", plats[1].id), map[string]any{"key": pkOpenAI}, http.StatusOK)
 	plats[1].key = pkOpenAI
 	for _, p := range plats[:3] {
-		e.testConn(t, fmt.Sprintf("/api/root/channels/%d/test", p.id), llmupstreams.TestResultOK)
+		e.testConn(t, fmt.Sprintf("/api/root/llm-upstreams/%d/test", p.id), llmupstreams.TestResultOK)
 	}
-	e.testConn(t, fmt.Sprintf("/api/root/channels/%d/test", plats[3].id), llmclient.KindInvalidKey)
-	e.call(t, e.root, http.MethodGet, "/api/root/channels", nil, http.StatusOK)
+	e.testConn(t, fmt.Sprintf("/api/root/llm-upstreams/%d/test", plats[3].id), llmclient.KindInvalidKey)
+	e.call(t, e.root, http.MethodGet, "/api/root/llm-upstreams", nil, http.StatusOK)
 
-	tpl := e.id(t, e.call(t, e.root, http.MethodPost, "/api/root/channel-templates",
+	tpl := e.id(t, e.call(t, e.root, http.MethodPost, "/api/root/llm-upstream-templates",
 		map[string]any{"name": "BYOK", "protocol": store.ProtocolOpenAI, "base_url": up.OpenAIURL()}, http.StatusCreated))
-	e.testConn(t, fmt.Sprintf("/api/root/channel-templates/%d/test", tpl), llmupstreams.TestResultReachable)
+	e.testConn(t, fmt.Sprintf("/api/root/llm-upstream-templates/%d/test", tpl), llmupstreams.TestResultReachable)
 
-	gcPathOf := func(rest string) string { return fmt.Sprintf("/api/groups/%d/channels%s", gid, rest) }
+	gcPathOf := func(rest string) string { return fmt.Sprintf("/api/groups/%d/llm-upstreams%s", gid, rest) }
 	gc1 := e.id(t, e.call(t, e.owner, http.MethodPost, gcPathOf(""), map[string]any{"template_id": tpl, "name": "ours", "key": gk1Old}, http.StatusCreated))
 	gc2 := e.id(t, e.call(t, e.owner, http.MethodPost, gcPathOf(""), map[string]any{"template_id": tpl, "name": "revoked", "key": gkBad}, http.StatusCreated))
 	e.call(t, e.owner, http.MethodPost, gcPathOf(fmt.Sprintf("/%d/test", gc1)), nil, http.StatusOK)
@@ -290,7 +290,7 @@ func TestMS3Acceptance(t *testing.T) {
 	if !strings.Contains(logText, `"level":"TRACE"`) || !strings.Contains(logText, `"level":"DEBUG"`) {
 		t.Fatal("trace/debug logs not captured")
 	}
-	if !strings.Contains(respText, "/channels") || !strings.Contains(dbText, "usage_records") {
+	if !strings.Contains(respText, "/llm-upstreams") || !strings.Contains(dbText, "usage_records") {
 		t.Fatal("responses or db dump empty")
 	}
 	for _, k := range allKeys {

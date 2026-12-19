@@ -145,7 +145,7 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 
 func (s *Service) SetSettings(ctx context.Context, by int64, limit int) (Settings, error) {
 	if !validLimit(limit) {
-		return Settings{}, tplInvalid(FieldError{Field: "group_channel_limit", Code: CodeOutOfRange})
+		return Settings{}, tplInvalid(FieldError{Field: "group_llm_upstream_limit", Code: CodeOutOfRange})
 	}
 	now := s.o.Clock()
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

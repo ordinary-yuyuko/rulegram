@@ -1,7 +1,7 @@
-import type { ChannelTemplate } from './api/gen/types.gen'
+import type { LlmUpstreamTemplate } from './api/gen/types.gen'
 import { HttpError } from './api/result'
 
-export type Protocol = ChannelTemplate['protocol']
+export type Protocol = LlmUpstreamTemplate['protocol']
 
 export const PROTOCOLS: Protocol[] = ['jev', 'openai-compatible', 'anthropic-compatible']
 

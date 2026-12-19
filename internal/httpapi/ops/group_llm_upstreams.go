@@ -18,12 +18,12 @@ type GroupPreset struct {
 	ModelID     string `json:"model_id"`
 }
 
-type GroupPlatformChannel struct {
+type GroupPlatformLLMUpstream struct {
 	ID             int64         `json:"id"`
 	Name           string        `json:"name"`
 	Protocol       string        `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
 	Usable         bool          `json:"usable"`
-	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"channel_disabled, no_key or no_models; null when usable"`
+	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"llm_upstream_disabled, no_key or no_models; null when usable"`
 	Models         []GroupPreset `json:"models"`
 }
 
@@ -39,7 +39,7 @@ type GroupTemplateRef struct {
 	Name string `json:"name"`
 }
 
-type GroupChannel struct {
+type GroupLLMUpstream struct {
 	ID             int64            `json:"id"`
 	Name           string           `json:"name"`
 	Template       GroupTemplateRef `json:"template"`
@@ -53,29 +53,29 @@ type GroupChannel struct {
 	UpdatedAt      time.Time        `json:"updated_at"`
 }
 
-type GroupChannelsBody struct {
-	PlatformChannels  []GroupPlatformChannel `json:"platform_channels"`
-	Templates         []GroupTemplate        `json:"templates"`
-	GroupChannels     []GroupChannel         `json:"group_channels"`
-	GroupChannelCount int                    `json:"group_channel_count"`
-	GroupChannelLimit int                    `json:"group_channel_limit"`
-	Delegation        bool                   `json:"delegation"`
+type GroupLLMUpstreamsBody struct {
+	PlatformLLMUpstreams  []GroupPlatformLLMUpstream `json:"platform_llm_upstreams"`
+	Templates             []GroupTemplate            `json:"templates"`
+	GroupLLMUpstreams     []GroupLLMUpstream         `json:"group_llm_upstreams"`
+	GroupLLMUpstreamCount int                        `json:"group_llm_upstream_count"`
+	GroupLLMUpstreamLimit int                        `json:"group_llm_upstream_limit"`
+	Delegation            bool                       `json:"delegation"`
 }
 
-type GroupChannelsOutput struct {
-	Body GroupChannelsBody
+type GroupLLMUpstreamsOutput struct {
+	Body GroupLLMUpstreamsBody
 }
 
-type GroupChannelOutput struct {
-	Body GroupChannel
+type GroupLLMUpstreamOutput struct {
+	Body GroupLLMUpstream
 }
 
-type GroupChannelPathInput struct {
-	GroupID        int64 `path:"group_id"`
-	GroupChannelID int64 `path:"group_channel_id"`
+type GroupLLMUpstreamPathInput struct {
+	GroupID            int64 `path:"group_id"`
+	GroupLLMUpstreamID int64 `path:"group_llm_upstream_id"`
 }
 
-type CreateGroupChannelInput struct {
+type CreateGroupLLMUpstreamInput struct {
 	GroupID int64 `path:"group_id"`
 	Body    struct {
 		TemplateID int64  `json:"template_id"`
@@ -84,26 +84,26 @@ type CreateGroupChannelInput struct {
 	}
 }
 
-type UpdateGroupChannelInput struct {
-	GroupID        int64 `path:"group_id"`
-	GroupChannelID int64 `path:"group_channel_id"`
-	Body           struct {
+type UpdateGroupLLMUpstreamInput struct {
+	GroupID            int64 `path:"group_id"`
+	GroupLLMUpstreamID int64 `path:"group_llm_upstream_id"`
+	Body               struct {
 		Name *string `json:"name,omitempty"`
 		Key  *string `json:"key,omitempty"`
 	}
 }
 
-type ChannelDelegationBody struct {
+type LLMUpstreamDelegationBody struct {
 	Enabled bool `json:"enabled"`
 }
 
-type SetChannelDelegationInput struct {
+type SetLLMUpstreamDelegationInput struct {
 	GroupID int64 `path:"group_id"`
-	Body    ChannelDelegationBody
+	Body    LLMUpstreamDelegationBody
 }
 
-type ChannelDelegationOutput struct {
-	Body ChannelDelegationBody
+type LLMUpstreamDelegationOutput struct {
+	Body LLMUpstreamDelegationBody
 }
 
 func grantedGroupID(ctx context.Context, fallback int64) int64 {
@@ -113,44 +113,44 @@ func grantedGroupID(ctx context.Context, fallback int64) int64 {
 	return fallback
 }
 
-func groupLLMUpstream(v llmupstreams.GroupLLMUpstreamView) GroupChannel {
-	return GroupChannel{
+func groupLLMUpstream(v llmupstreams.GroupLLMUpstreamView) GroupLLMUpstream {
+	return GroupLLMUpstream{
 		ID: v.ID, Name: v.Name, Template: GroupTemplateRef{ID: v.Template.ID, Name: v.Template.Name},
 		Protocol: v.Protocol, Host: v.Host, KeyLast4: v.KeyLast4, Usable: v.Usable, UnusableReason: v.UnusableReason,
 		CreatedBy: rootRef(v.CreatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
 }
 
-func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView) GroupChannelsBody {
-	b := GroupChannelsBody{
-		PlatformChannels:  make([]GroupPlatformChannel, len(v.PlatformLLMUpstreams)),
-		Templates:         make([]GroupTemplate, len(v.Templates)),
-		GroupChannels:     make([]GroupChannel, len(v.GroupLLMUpstreams)),
-		GroupChannelCount: v.GroupLLMUpstreamCount,
-		GroupChannelLimit: v.GroupLLMUpstreamLimit,
-		Delegation:        v.Delegation,
+func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView) GroupLLMUpstreamsBody {
+	b := GroupLLMUpstreamsBody{
+		PlatformLLMUpstreams:  make([]GroupPlatformLLMUpstream, len(v.PlatformLLMUpstreams)),
+		Templates:             make([]GroupTemplate, len(v.Templates)),
+		GroupLLMUpstreams:     make([]GroupLLMUpstream, len(v.GroupLLMUpstreams)),
+		GroupLLMUpstreamCount: v.GroupLLMUpstreamCount,
+		GroupLLMUpstreamLimit: v.GroupLLMUpstreamLimit,
+		Delegation:            v.Delegation,
 	}
 	for i, c := range v.PlatformLLMUpstreams {
 		models := make([]GroupPreset, len(c.Models))
 		for j, m := range c.Models {
 			models[j] = GroupPreset{ID: m.ID, DisplayName: m.DisplayName, ModelID: m.ModelID}
 		}
-		b.PlatformChannels[i] = GroupPlatformChannel{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: c.Usable, UnusableReason: c.UnusableReason, Models: models}
+		b.PlatformLLMUpstreams[i] = GroupPlatformLLMUpstream{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: c.Usable, UnusableReason: c.UnusableReason, Models: models}
 	}
 	for i, t := range v.Templates {
 		b.Templates[i] = GroupTemplate{ID: t.ID, Name: t.Name, Protocol: t.Protocol, Host: t.Host}
 	}
 	for i, c := range v.GroupLLMUpstreams {
-		b.GroupChannels[i] = groupLLMUpstream(c)
+		b.GroupLLMUpstreams[i] = groupLLMUpstream(c)
 	}
 	return b
 }
 
-func groupLLMUpstreamOutput(v *llmupstreams.GroupLLMUpstreamView, err error) (*GroupChannelOutput, error) {
+func groupLLMUpstreamOutput(v *llmupstreams.GroupLLMUpstreamView, err error) (*GroupLLMUpstreamOutput, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	return &GroupChannelOutput{Body: groupLLMUpstream(*v)}, nil
+	return &GroupLLMUpstreamOutput{Body: groupLLMUpstream(*v)}, nil
 }
 
 func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *groups.Service) {
@@ -166,44 +166,44 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 		return c.TelegramID
 	}
 
-	huma.Register(api, op("listGroupChannels", http.MethodGet, "/api/groups/{group_id}/channels", "List the channels a group can use", 0, authz.ActionGroupLLMUpstreamsView),
-		func(ctx context.Context, in *GroupPathInput) (*GroupChannelsOutput, error) {
+	huma.Register(api, op("listGroupLLMUpstreams", http.MethodGet, "/api/groups/{group_id}/llm-upstreams", "List the LLM upstreams a group can use", 0, authz.ActionGroupLLMUpstreamsView),
+		func(ctx context.Context, in *GroupPathInput) (*GroupLLMUpstreamsOutput, error) {
 			v, err := svc.ListForGroup(ctx, grantedGroupID(ctx, in.GroupID))
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &GroupChannelsOutput{Body: groupLLMUpstreamsBody(v)}, nil
+			return &GroupLLMUpstreamsOutput{Body: groupLLMUpstreamsBody(v)}, nil
 		})
 
-	huma.Register(api, op("createGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels", "Create a group channel", http.StatusCreated, authz.ActionGroupLLMUpstreamsManage),
-		func(ctx context.Context, in *CreateGroupChannelInput) (*GroupChannelOutput, error) {
+	huma.Register(api, op("createGroupLLMUpstream", http.MethodPost, "/api/groups/{group_id}/llm-upstreams", "Create a group LLM upstream", http.StatusCreated, authz.ActionGroupLLMUpstreamsManage),
+		func(ctx context.Context, in *CreateGroupLLMUpstreamInput) (*GroupLLMUpstreamOutput, error) {
 			return groupLLMUpstreamOutput(svc.CreateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), llmupstreams.CreateGroupLLMUpstreamInput{
 				TemplateID: in.Body.TemplateID, Name: in.Body.Name, Key: in.Body.Key,
 			}))
 		})
 
-	huma.Register(api, op("updateGroupChannel", http.MethodPatch, "/api/groups/{group_id}/channels/{group_channel_id}", "Update a group channel", 0, authz.ActionGroupLLMUpstreamsManage),
-		func(ctx context.Context, in *UpdateGroupChannelInput) (*GroupChannelOutput, error) {
-			return groupLLMUpstreamOutput(svc.UpdateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), in.GroupChannelID, llmupstreams.UpdateGroupLLMUpstreamInput{
+	huma.Register(api, op("updateGroupLLMUpstream", http.MethodPatch, "/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}", "Update a group LLM upstream", 0, authz.ActionGroupLLMUpstreamsManage),
+		func(ctx context.Context, in *UpdateGroupLLMUpstreamInput) (*GroupLLMUpstreamOutput, error) {
+			return groupLLMUpstreamOutput(svc.UpdateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), in.GroupLLMUpstreamID, llmupstreams.UpdateGroupLLMUpstreamInput{
 				Name: in.Body.Name, Key: in.Body.Key,
 			}))
 		})
 
-	huma.Register(api, op("deleteGroupChannel", http.MethodDelete, "/api/groups/{group_id}/channels/{group_channel_id}", "Delete a group channel and its key", http.StatusNoContent, authz.ActionGroupLLMUpstreamsManage),
-		func(ctx context.Context, in *GroupChannelPathInput) (*struct{}, error) {
-			return nil, mapErr(svc.DeleteGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
+	huma.Register(api, op("deleteGroupLLMUpstream", http.MethodDelete, "/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}", "Delete a group LLM upstream and its key", http.StatusNoContent, authz.ActionGroupLLMUpstreamsManage),
+		func(ctx context.Context, in *GroupLLMUpstreamPathInput) (*struct{}, error) {
+			return nil, mapErr(svc.DeleteGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupLLMUpstreamID))
 		})
 
-	huma.Register(api, op("testGroupChannel", http.MethodPost, "/api/groups/{group_id}/channels/{group_channel_id}/test", "Test a group channel's connection", 0, authz.ActionGroupLLMUpstreamsManage),
-		func(ctx context.Context, in *GroupChannelPathInput) (*ChannelTestOutput, error) {
-			return testOutput(svc.TestGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupChannelID))
+	huma.Register(api, op("testGroupLLMUpstream", http.MethodPost, "/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}/test", "Test a group LLM upstream's connection", 0, authz.ActionGroupLLMUpstreamsManage),
+		func(ctx context.Context, in *GroupLLMUpstreamPathInput) (*LLMUpstreamTestOutput, error) {
+			return testOutput(svc.TestGroupLLMUpstream(ctx, grantedGroupID(ctx, in.GroupID), in.GroupLLMUpstreamID))
 		})
 
-	huma.Register(api, op("setChannelDelegation", http.MethodPut, "/api/groups/{group_id}/channel-delegation", "Allow or disallow group admins to manage group channels", 0, authz.ActionGroupLLMUpstreamsDelegate),
-		func(ctx context.Context, in *SetChannelDelegationInput) (*ChannelDelegationOutput, error) {
+	huma.Register(api, op("setLLMUpstreamDelegation", http.MethodPut, "/api/groups/{group_id}/llm-upstream-delegation", "Allow or disallow group admins to manage group LLM upstreams", 0, authz.ActionGroupLLMUpstreamsDelegate),
+		func(ctx context.Context, in *SetLLMUpstreamDelegationInput) (*LLMUpstreamDelegationOutput, error) {
 			if err := grp.SetLLMUpstreamDelegation(ctx, grantedGroupID(ctx, in.GroupID), in.Body.Enabled); err != nil {
 				return nil, mapErr(err)
 			}
-			return &ChannelDelegationOutput{Body: ChannelDelegationBody{Enabled: in.Body.Enabled}}, nil
+			return &LLMUpstreamDelegationOutput{Body: LLMUpstreamDelegationBody{Enabled: in.Body.Enabled}}, nil
 		})
 }

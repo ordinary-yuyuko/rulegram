@@ -13,7 +13,7 @@ import (
 const (
 	ReasonContentEmpty        = "content_empty"
 	ReasonQuestionsInvalid    = "questions_invalid"
-	ReasonLLMUpstreamNotFound = "channel_not_found"
+	ReasonLLMUpstreamNotFound = "llm_upstream_not_found"
 	ReasonPresetRequired      = "preset_required"
 	ReasonPresetNotFound      = "preset_not_found"
 	ReasonModelIDRequired     = "model_id_required"

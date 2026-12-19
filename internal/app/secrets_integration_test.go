@@ -133,19 +133,19 @@ func seedSecrets(t *testing.T, db *gorm.DB, k secrets.Key) int64 {
 		}
 	}
 	last4 := "abcd"
-	var channelIDs []int64
+	var llmUpstreamIDs []int64
 	for i := range 4 {
 		ch := store.LLMUpstream{Name: fmt.Sprintf("p%d", i), Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid",
 			Enabled: true, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 		must(db.Create(&ch).Error)
-		channelIDs = append(channelIDs, ch.ID)
+		llmUpstreamIDs = append(llmUpstreamIDs, ch.ID)
 		if i < 3 {
 			must(db.Model(&ch).Select("KeyCiphertext", "KeyLast4").Updates(&store.LLMUpstream{
 				KeyCiphertext: k.Seal(secrets.LLMUpstreamOwner(ch.ID), []byte("sk-platform-key-abcd")), KeyLast4: &last4}).Error)
 		}
 	}
 	for i := range 2 {
-		must(db.Create(&store.LLMUpstreamPreset{LLMUpstreamID: channelIDs[0], DisplayName: fmt.Sprintf("m%d", i), ModelID: "gpt",
+		must(db.Create(&store.LLMUpstreamPreset{LLMUpstreamID: llmUpstreamIDs[0], DisplayName: fmt.Sprintf("m%d", i), ModelID: "gpt",
 			ExtraParams: "{}", CreatedBy: 1, CreatedAt: now, UpdatedAt: now}).Error)
 	}
 	tpl := store.LLMUpstreamTemplate{Name: "tpl", Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid",
@@ -161,7 +161,7 @@ func seedSecrets(t *testing.T, db *gorm.DB, k secrets.Key) int64 {
 		must(db.Model(&gc).Update("key_ciphertext", k.Seal(secrets.GroupLLMUpstreamOwner(gc.ID), []byte("sk-group-key"))).Error)
 	}
 	for range 3 {
-		must(db.Create(&store.UsageRecord{At: now, GroupID: g.ID, LLMUpstreamKind: "platform", LLMUpstreamID: channelIDs[0],
+		must(db.Create(&store.UsageRecord{At: now, GroupID: g.ID, LLMUpstreamKind: "platform", LLMUpstreamID: llmUpstreamIDs[0],
 			RequestedModel: "gpt", KeyType: "platform", DurationMS: 10, Outcome: "ok"}).Error)
 	}
 	return g.ID

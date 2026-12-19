@@ -180,7 +180,7 @@ export default {
     status: '能不能用',
     usable: '可用',
     unusable: {
-      channel_disabled: '不可用：Root 已停用这个渠道',
+      llm_upstream_disabled: '不可用：Root 已停用这个渠道',
       no_key: '不可用：没有平台密钥',
       no_models: '不可用：还没有模型预设',
       template_disabled: '不可用：渠道模板已停用',

@@ -8,12 +8,12 @@ import type { GroupBody } from '../api/gen/types.gen'
 import GroupChannelsPage from './GroupChannelsPage.vue'
 
 const api = vi.hoisted(() => ({
-  listGroupChannels: vi.fn(),
-  createGroupChannel: vi.fn(),
-  updateGroupChannel: vi.fn(),
-  deleteGroupChannel: vi.fn(),
-  testGroupChannel: vi.fn(),
-  setChannelDelegation: vi.fn(),
+  listGroupLlmUpstreams: vi.fn(),
+  createGroupLlmUpstream: vi.fn(),
+  updateGroupLlmUpstream: vi.fn(),
+  deleteGroupLlmUpstream: vi.fn(),
+  testGroupLlmUpstream: vi.fn(),
+  setLlmUpstreamDelegation: vi.fn(),
   getMe: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
@@ -59,14 +59,14 @@ const SHORT = { ...OWN, id: 8, name: 'Short key', key_last4: null, usable: false
 
 function body(over: Record<string, unknown> = {}) {
   return {
-    platform_channels: [
+    platform_llm_upstreams: [
       { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', usable: true, unusable_reason: null, models: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
       { id: 4, name: 'Jev', protocol: 'jev', usable: false, unusable_reason: 'no_key', models: [] },
     ],
     templates: [{ id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', host: 'https://api.deepseek.com' }],
-    group_channels: [OWN, SHORT],
-    group_channel_count: 2,
-    group_channel_limit: 10,
+    group_llm_upstreams: [OWN, SHORT],
+    group_llm_upstream_count: 2,
+    group_llm_upstream_limit: 10,
     delegation: false,
     ...over,
   }
@@ -100,12 +100,12 @@ describe('GroupChannelsPage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     for (const fn of Object.values(api)) fn.mockReset()
-    api.listGroupChannels.mockResolvedValue(res(body()))
+    api.listGroupLlmUpstreams.mockResolvedValue(res(body()))
   })
 
   it('lists platform channels without base URL or key, and group channels with BYOK and the quota', async () => {
     const { wrapper } = await mountPage([])
-    expect(api.listGroupChannels).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    expect(api.listGroupLlmUpstreams).toHaveBeenCalledWith({ path: { group_id: 12 } })
     const deepseek = wrapper.get('[data-testid="platform-3"]').text()
     expect(deepseek).toContain('DeepSeek low')
     expect(deepseek).toContain('Available')
@@ -142,37 +142,37 @@ describe('GroupChannelsPage', () => {
     expect(wrapper.get('[data-testid="own-test-7"]').attributes('disabled')).toBeUndefined()
     expect(wrapper.get('[data-testid="own-test-8"]').attributes('disabled')).toBeDefined()
 
-    api.testGroupChannel.mockResolvedValue(
+    api.testGroupLlmUpstream.mockResolvedValue(
       res({ result: 'invalid_key', duration_ms: 90, upstream_status: 401, models: null, timed_out: false, retry_after_seconds: 0, detail: 'bad key' }),
     )
     await wrapper.get('[data-testid="own-test-7"]').trigger('click')
     await flushPromises()
-    expect(api.testGroupChannel).toHaveBeenCalledWith({ path: { group_id: 12, group_channel_id: 7 } })
+    expect(api.testGroupLlmUpstream).toHaveBeenCalledWith({ path: { group_id: 12, group_llm_upstream_id: 7 } })
     expect(wrapper.get('[data-testid="test-headline"]').text()).toBe('Invalid key')
   })
 
   it('shows the delegation switch with group.llm_upstreams.delegate and calls reload after toggling', async () => {
-    api.setChannelDelegation.mockResolvedValue(res({ enabled: true }))
+    api.setLlmUpstreamDelegation.mockResolvedValue(res({ enabled: true }))
     const { wrapper, reload } = await mountPage(['group.llm_upstreams.manage', 'group.llm_upstreams.delegate'])
     const toggle = wrapper.get('[data-testid="delegation-toggle"]')
     expect((toggle.element as HTMLInputElement).checked).toBe(false)
-    api.listGroupChannels.mockResolvedValue(res(body({ delegation: true })))
+    api.listGroupLlmUpstreams.mockResolvedValue(res(body({ delegation: true })))
     await toggle.setValue(true)
     await flushPromises()
-    expect(api.setChannelDelegation).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { enabled: true } })
+    expect(api.setLlmUpstreamDelegation).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { enabled: true } })
     expect(reload).toHaveBeenCalledTimes(1)
     expect((wrapper.get('[data-testid="delegation-toggle"]').element as HTMLInputElement).checked).toBe(true)
   })
 
   it('shows the limit text when creating hits limit_reached', async () => {
-    api.createGroupChannel.mockResolvedValue(failed(409, 'limit_reached'))
+    api.createGroupLlmUpstream.mockResolvedValue(failed(409, 'limit_reached'))
     const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
     await wrapper.get('[data-testid="create"]').trigger('click')
     await wrapper.get('[data-testid="create-name"]').setValue('Another')
     await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
     await wrapper.get('[data-testid="create-form"]').trigger('submit')
     await flushPromises()
-    expect(api.createGroupChannel).toHaveBeenCalledWith({
+    expect(api.createGroupLlmUpstream).toHaveBeenCalledWith({
       path: { group_id: 12 },
       body: { template_id: 2, name: 'Another', key: 'sk-secret-value' },
     })
@@ -180,7 +180,7 @@ describe('GroupChannelsPage', () => {
   })
 
   it('disables creating when the group is already at the limit', async () => {
-    api.listGroupChannels.mockResolvedValue(res(body({ group_channel_count: 10 })))
+    api.listGroupLlmUpstreams.mockResolvedValue(res(body({ group_llm_upstream_count: 10 })))
     const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
     expect(wrapper.get('[data-testid="create"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="limit-hint"]').text()).toContain('(10)')

@@ -2,10 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
-import type { ChannelTestResult } from '../api/gen/types.gen'
+import type { LlmUpstreamTestResult } from '../api/gen/types.gen'
 import AppIcon from './AppIcon.vue'
 
-const props = defineProps<{ result: ChannelTestResult; pickable?: boolean; picking?: boolean }>()
+const props = defineProps<{ result: LlmUpstreamTestResult; pickable?: boolean; picking?: boolean }>()
 const emit = defineEmits<{ pick: [models: string[]] }>()
 
 const { t } = useI18n()

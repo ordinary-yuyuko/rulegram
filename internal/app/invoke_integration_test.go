@@ -73,13 +73,13 @@ func (f *invFixture) platform(t *testing.T, protocol, baseURL string, key *strin
 	return c.ID
 }
 
-func (f *invFixture) preset(t *testing.T, channelID int64, modelID, params string) int64 {
+func (f *invFixture) preset(t *testing.T, llmUpstreamID int64, modelID, params string) int64 {
 	t.Helper()
 	in := llmupstreams.CreatePresetInput{DisplayName: f.name("m"), ModelID: modelID}
 	if params != "" {
 		in.ExtraParams = &params
 	}
-	p, err := f.svc.CreatePreset(f.ctx, 1, channelID, in)
+	p, err := f.svc.CreatePreset(f.ctx, 1, llmUpstreamID, in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,9 +155,9 @@ func invQuestions() []llmclient.Question {
 	}
 }
 
-func platformCall(groupID, channelID, presetID int64) llmupstreams.InvokeRequest {
+func platformCall(groupID, llmUpstreamID, presetID int64) llmupstreams.InvokeRequest {
 	return llmupstreams.InvokeRequest{
-		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: channelID},
+		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: llmUpstreamID},
 		Model: llmupstreams.ModelChoice{PresetID: presetID}, Content: invContent, Questions: invQuestions(),
 	}
 }
@@ -221,7 +221,7 @@ func TestInvokeAcceptance(t *testing.T) {
 	openaiCh := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
 	openaiPreset := f.preset(t, openaiCh, "gpt-plain", "")
 
-	t.Run("AS1 group channel uses template address and group key", func(t *testing.T) {
+	t.Run("AS1 group LLM upstream uses template address and group key", func(t *testing.T) {
 		gc, _ := f.groupLLMUpstream(t, g1, store.ProtocolOpenAI, invGroupKey)
 		var res llmupstreams.InvokeResult
 		d := f.measure(t, 0, func() {
@@ -238,7 +238,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		}
 	})
 
-	t.Run("AS2 platform channel uses platform key", func(t *testing.T) {
+	t.Run("AS2 platform LLM upstream uses platform key", func(t *testing.T) {
 		d := f.measure(t, 0, func() {
 			if _, err := f.svc.Invoke(f.ctx, platformCall(g1, openaiCh, openaiPreset)); err != nil {
 				t.Fatal(err)
@@ -249,7 +249,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		}
 	})
 
-	t.Run("AS3 unusable channels are rejected", func(t *testing.T) {
+	t.Run("AS3 unusable LLM upstreams are rejected", func(t *testing.T) {
 		disabled := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
 		dp := f.preset(t, disabled, "gpt-x", "")
 		if _, err := f.svc.UpdateLLMUpstream(f.ctx, 1, disabled, llmupstreams.UpdateLLMUpstreamInput{Enabled: ptr(false)}); err != nil {
@@ -340,7 +340,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		}
 	})
 
-	t.Run("AS8 platform channel needs its own preset", func(t *testing.T) {
+	t.Run("AS8 platform LLM upstream needs its own preset", func(t *testing.T) {
 		f.measure(t, 0, func() {
 			req := platformCall(g1, openaiCh, 0)
 			req.Model.ModelID = "gpt-own"
@@ -351,7 +351,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		})
 	})
 
-	t.Run("AS9 group channel sends node model and params verbatim", func(t *testing.T) {
+	t.Run("AS9 group LLM upstream sends node model and params verbatim", func(t *testing.T) {
 		gc, _ := f.groupLLMUpstream(t, g1, store.ProtocolOpenAI, invGroupKey)
 		d := f.measure(t, 0, func() {
 			if _, err := f.svc.Invoke(f.ctx, groupCall(g1, gc, "my-model-v2", `{"temperature":0.70,"seed":1e2}`)); err != nil {
@@ -364,7 +364,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		}
 	})
 
-	t.Run("AS10 another group's channel is not found", func(t *testing.T) {
+	t.Run("AS10 another group's LLM upstream is not found", func(t *testing.T) {
 		gc, _ := f.groupLLMUpstream(t, g2, store.ProtocolOpenAI, invGroupKey)
 		f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, groupCall(g1, gc, "gpt-own", ""))

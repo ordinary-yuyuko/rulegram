@@ -55,62 +55,17 @@ export type AllowlistItem = {
     title: string | null;
 };
 
-export type ChannelDelegationBody = {
-    enabled: boolean;
-};
-
-export type ChannelPreset = {
-    created_at: string;
-    display_name: string;
-    extra_params: string;
-    id: number;
-    model_id: string;
-    updated_at: string;
-};
-
-export type ChannelSettingsBody = {
-    group_channel_limit: number;
-    updated_at: string | null;
-    /**
-     * null when never changed
-     */
-    updated_by?: RootRef;
-};
-
-export type ChannelTemplate = {
-    base_url: string;
-    created_at: string;
-    created_by: RootRef;
-    enabled: boolean;
-    group_count: number;
-    id: number;
+export type CreateGroupLlmUpstreamInputBody = {
+    key: string;
     name: string;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
-    updated_at: string;
-    updated_by: RootRef;
+    template_id: number;
 };
 
-export type ChannelTestResult = {
-    detail: string | null;
-    duration_ms: number | null;
-    models: Array<string> | null;
-    result: 'ok' | 'no_model_list' | 'reachable' | 'cooldown' | 'invalid_key' | 'bad_request' | 'rate_limited' | 'upstream_error' | 'timeout_network' | 'unparseable';
-    retry_after_seconds: number;
-    timed_out: boolean;
-    upstream_status: number | null;
-};
-
-export type CreateChannelInputBody = {
+export type CreateLlmUpstreamInputBody = {
     base_url: string;
     key?: string;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
-};
-
-export type CreateGroupChannelInputBody = {
-    key: string;
-    name: string;
-    template_id: number;
 };
 
 export type CreatePresetInputBody = {
@@ -193,7 +148,7 @@ export type GroupBody = {
     type: 'group' | 'supergroup';
 };
 
-export type GroupChannel = {
+export type GroupLlmUpstream = {
     created_at: string;
     created_by: RootRef;
     host: string;
@@ -210,22 +165,22 @@ export type GroupChannel = {
     usable: boolean;
 };
 
-export type GroupChannelsBody = {
+export type GroupLlmUpstreamsBody = {
     delegation: boolean;
-    group_channel_count: number;
-    group_channel_limit: number;
-    group_channels: Array<GroupChannel> | null;
-    platform_channels: Array<GroupPlatformChannel> | null;
+    group_llm_upstream_count: number;
+    group_llm_upstream_limit: number;
+    group_llm_upstreams: Array<GroupLlmUpstream> | null;
+    platform_llm_upstreams: Array<GroupPlatformLlmUpstream> | null;
     templates: Array<GroupTemplate> | null;
 };
 
-export type GroupPlatformChannel = {
+export type GroupPlatformLlmUpstream = {
     id: number;
     models: Array<GroupPreset> | null;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     /**
-     * channel_disabled, no_key or no_models; null when usable
+     * llm_upstream_disabled, no_key or no_models; null when usable
      */
     unusable_reason: string | null;
     usable: boolean;
@@ -249,12 +204,57 @@ export type GroupTemplateRef = {
     name: string;
 };
 
-export type ListChannelsOutputBody = {
-    items: Array<PlatformChannel> | null;
+export type LlmUpstreamDelegationBody = {
+    enabled: boolean;
+};
+
+export type LlmUpstreamPreset = {
+    created_at: string;
+    display_name: string;
+    extra_params: string;
+    id: number;
+    model_id: string;
+    updated_at: string;
+};
+
+export type LlmUpstreamSettingsBody = {
+    group_llm_upstream_limit: number;
+    updated_at: string | null;
+    /**
+     * null when never changed
+     */
+    updated_by?: RootRef;
+};
+
+export type LlmUpstreamTemplate = {
+    base_url: string;
+    created_at: string;
+    created_by: RootRef;
+    enabled: boolean;
+    group_count: number;
+    id: number;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    updated_at: string;
+    updated_by: RootRef;
+};
+
+export type LlmUpstreamTestResult = {
+    detail: string | null;
+    duration_ms: number | null;
+    models: Array<string> | null;
+    result: 'ok' | 'no_model_list' | 'reachable' | 'cooldown' | 'invalid_key' | 'bad_request' | 'rate_limited' | 'upstream_error' | 'timeout_network' | 'unparseable';
+    retry_after_seconds: number;
+    timed_out: boolean;
+    upstream_status: number | null;
+};
+
+export type ListLlmUpstreamsOutputBody = {
+    items: Array<PlatformLlmUpstream> | null;
 };
 
 export type ListTemplatesOutputBody = {
-    items: Array<ChannelTemplate> | null;
+    items: Array<LlmUpstreamTemplate> | null;
 };
 
 export type LoginRequestBody = {
@@ -298,7 +298,7 @@ export type PageRootGroupItem = {
     next_cursor: string | null;
 };
 
-export type PlatformChannel = {
+export type PlatformLlmUpstream = {
     base_url: string;
     created_at: string;
     created_by: RootRef;
@@ -313,7 +313,7 @@ export type PlatformChannel = {
     updated_by: RootRef;
 };
 
-export type PlatformChannelDetail = {
+export type PlatformLlmUpstreamDetail = {
     base_url: string;
     created_at: string;
     created_by: RootRef;
@@ -322,7 +322,7 @@ export type PlatformChannelDetail = {
     id: number;
     key_last4: string | null;
     model_count: number;
-    models: Array<ChannelPreset> | null;
+    models: Array<LlmUpstreamPreset> | null;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     updated_at: string;
@@ -381,19 +381,19 @@ export type SetAccessModeOutputBody = {
     mode: 'open' | 'allowlist';
 };
 
-export type SetChannelSettingsInputBody = {
-    group_channel_limit: number;
+export type SetLlmUpstreamSettingsInputBody = {
+    group_llm_upstream_limit: number;
 };
 
-export type UpdateChannelInputBody = {
-    base_url?: string;
-    confirm_clear_key?: boolean;
-    enabled?: boolean;
+export type UpdateGroupLlmUpstreamInputBody = {
     key?: string;
     name?: string;
 };
 
-export type UpdateGroupChannelInputBody = {
+export type UpdateLlmUpstreamInputBody = {
+    base_url?: string;
+    confirm_clear_key?: boolean;
+    enabled?: boolean;
     key?: string;
     name?: string;
 };
@@ -595,16 +595,16 @@ export type GetGroupResponses = {
 
 export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
 
-export type SetChannelDelegationData = {
-    body: ChannelDelegationBody;
+export type SetLlmUpstreamDelegationData = {
+    body: LlmUpstreamDelegationBody;
     path: {
         group_id: number;
     };
     query?: never;
-    url: '/api/groups/{group_id}/channel-delegation';
+    url: '/api/groups/{group_id}/llm-upstream-delegation';
 };
 
-export type SetChannelDelegationErrors = {
+export type SetLlmUpstreamDelegationErrors = {
     /**
      * Bad Request
      */
@@ -639,18 +639,18 @@ export type SetChannelDelegationErrors = {
     503: ErrorModel;
 };
 
-export type SetChannelDelegationError = SetChannelDelegationErrors[keyof SetChannelDelegationErrors];
+export type SetLlmUpstreamDelegationError = SetLlmUpstreamDelegationErrors[keyof SetLlmUpstreamDelegationErrors];
 
-export type SetChannelDelegationResponses = {
+export type SetLlmUpstreamDelegationResponses = {
     /**
      * OK
      */
-    200: ChannelDelegationBody;
+    200: LlmUpstreamDelegationBody;
 };
 
-export type SetChannelDelegationResponse = SetChannelDelegationResponses[keyof SetChannelDelegationResponses];
+export type SetLlmUpstreamDelegationResponse = SetLlmUpstreamDelegationResponses[keyof SetLlmUpstreamDelegationResponses];
 
-export type ListGroupChannelsData = {
+export type ListGroupLlmUpstreamsData = {
     body?: never;
     path: {
         /**
@@ -659,10 +659,10 @@ export type ListGroupChannelsData = {
         group_id: number;
     };
     query?: never;
-    url: '/api/groups/{group_id}/channels';
+    url: '/api/groups/{group_id}/llm-upstreams';
 };
 
-export type ListGroupChannelsErrors = {
+export type ListGroupLlmUpstreamsErrors = {
     /**
      * Bad Request
      */
@@ -697,27 +697,27 @@ export type ListGroupChannelsErrors = {
     503: ErrorModel;
 };
 
-export type ListGroupChannelsError = ListGroupChannelsErrors[keyof ListGroupChannelsErrors];
+export type ListGroupLlmUpstreamsError = ListGroupLlmUpstreamsErrors[keyof ListGroupLlmUpstreamsErrors];
 
-export type ListGroupChannelsResponses = {
+export type ListGroupLlmUpstreamsResponses = {
     /**
      * OK
      */
-    200: GroupChannelsBody;
+    200: GroupLlmUpstreamsBody;
 };
 
-export type ListGroupChannelsResponse = ListGroupChannelsResponses[keyof ListGroupChannelsResponses];
+export type ListGroupLlmUpstreamsResponse = ListGroupLlmUpstreamsResponses[keyof ListGroupLlmUpstreamsResponses];
 
-export type CreateGroupChannelData = {
-    body: CreateGroupChannelInputBody;
+export type CreateGroupLlmUpstreamData = {
+    body: CreateGroupLlmUpstreamInputBody;
     path: {
         group_id: number;
     };
     query?: never;
-    url: '/api/groups/{group_id}/channels';
+    url: '/api/groups/{group_id}/llm-upstreams';
 };
 
-export type CreateGroupChannelErrors = {
+export type CreateGroupLlmUpstreamErrors = {
     /**
      * Bad Request
      */
@@ -752,28 +752,28 @@ export type CreateGroupChannelErrors = {
     503: ErrorModel;
 };
 
-export type CreateGroupChannelError = CreateGroupChannelErrors[keyof CreateGroupChannelErrors];
+export type CreateGroupLlmUpstreamError = CreateGroupLlmUpstreamErrors[keyof CreateGroupLlmUpstreamErrors];
 
-export type CreateGroupChannelResponses = {
+export type CreateGroupLlmUpstreamResponses = {
     /**
      * Created
      */
-    201: GroupChannel;
+    201: GroupLlmUpstream;
 };
 
-export type CreateGroupChannelResponse = CreateGroupChannelResponses[keyof CreateGroupChannelResponses];
+export type CreateGroupLlmUpstreamResponse = CreateGroupLlmUpstreamResponses[keyof CreateGroupLlmUpstreamResponses];
 
-export type DeleteGroupChannelData = {
+export type DeleteGroupLlmUpstreamData = {
     body?: never;
     path: {
         group_id: number;
-        group_channel_id: number;
+        group_llm_upstream_id: number;
     };
     query?: never;
-    url: '/api/groups/{group_id}/channels/{group_channel_id}';
+    url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}';
 };
 
-export type DeleteGroupChannelErrors = {
+export type DeleteGroupLlmUpstreamErrors = {
     /**
      * Bad Request
      */
@@ -808,28 +808,28 @@ export type DeleteGroupChannelErrors = {
     503: ErrorModel;
 };
 
-export type DeleteGroupChannelError = DeleteGroupChannelErrors[keyof DeleteGroupChannelErrors];
+export type DeleteGroupLlmUpstreamError = DeleteGroupLlmUpstreamErrors[keyof DeleteGroupLlmUpstreamErrors];
 
-export type DeleteGroupChannelResponses = {
+export type DeleteGroupLlmUpstreamResponses = {
     /**
      * No Content
      */
     204: void;
 };
 
-export type DeleteGroupChannelResponse = DeleteGroupChannelResponses[keyof DeleteGroupChannelResponses];
+export type DeleteGroupLlmUpstreamResponse = DeleteGroupLlmUpstreamResponses[keyof DeleteGroupLlmUpstreamResponses];
 
-export type UpdateGroupChannelData = {
-    body: UpdateGroupChannelInputBody;
+export type UpdateGroupLlmUpstreamData = {
+    body: UpdateGroupLlmUpstreamInputBody;
     path: {
         group_id: number;
-        group_channel_id: number;
+        group_llm_upstream_id: number;
     };
     query?: never;
-    url: '/api/groups/{group_id}/channels/{group_channel_id}';
+    url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}';
 };
 
-export type UpdateGroupChannelErrors = {
+export type UpdateGroupLlmUpstreamErrors = {
     /**
      * Bad Request
      */
@@ -864,28 +864,28 @@ export type UpdateGroupChannelErrors = {
     503: ErrorModel;
 };
 
-export type UpdateGroupChannelError = UpdateGroupChannelErrors[keyof UpdateGroupChannelErrors];
+export type UpdateGroupLlmUpstreamError = UpdateGroupLlmUpstreamErrors[keyof UpdateGroupLlmUpstreamErrors];
 
-export type UpdateGroupChannelResponses = {
+export type UpdateGroupLlmUpstreamResponses = {
     /**
      * OK
      */
-    200: GroupChannel;
+    200: GroupLlmUpstream;
 };
 
-export type UpdateGroupChannelResponse = UpdateGroupChannelResponses[keyof UpdateGroupChannelResponses];
+export type UpdateGroupLlmUpstreamResponse = UpdateGroupLlmUpstreamResponses[keyof UpdateGroupLlmUpstreamResponses];
 
-export type TestGroupChannelData = {
+export type TestGroupLlmUpstreamData = {
     body?: never;
     path: {
         group_id: number;
-        group_channel_id: number;
+        group_llm_upstream_id: number;
     };
     query?: never;
-    url: '/api/groups/{group_id}/channels/{group_channel_id}/test';
+    url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}/test';
 };
 
-export type TestGroupChannelErrors = {
+export type TestGroupLlmUpstreamErrors = {
     /**
      * Bad Request
      */
@@ -920,16 +920,16 @@ export type TestGroupChannelErrors = {
     503: ErrorModel;
 };
 
-export type TestGroupChannelError = TestGroupChannelErrors[keyof TestGroupChannelErrors];
+export type TestGroupLlmUpstreamError = TestGroupLlmUpstreamErrors[keyof TestGroupLlmUpstreamErrors];
 
-export type TestGroupChannelResponses = {
+export type TestGroupLlmUpstreamResponses = {
     /**
      * OK
      */
-    200: ChannelTestResult;
+    200: LlmUpstreamTestResult;
 };
 
-export type TestGroupChannelResponse = TestGroupChannelResponses[keyof TestGroupChannelResponses];
+export type TestGroupLlmUpstreamResponse = TestGroupLlmUpstreamResponses[keyof TestGroupLlmUpstreamResponses];
 
 export type RefreshGroupInfoData = {
     body?: never;
@@ -1480,812 +1480,6 @@ export type RemoveAllowlistEntryResponses = {
 
 export type RemoveAllowlistEntryResponse = RemoveAllowlistEntryResponses[keyof RemoveAllowlistEntryResponses];
 
-export type GetChannelSettingsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/root/channel-settings';
-};
-
-export type GetChannelSettingsErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type GetChannelSettingsError = GetChannelSettingsErrors[keyof GetChannelSettingsErrors];
-
-export type GetChannelSettingsResponses = {
-    /**
-     * OK
-     */
-    200: ChannelSettingsBody;
-};
-
-export type GetChannelSettingsResponse = GetChannelSettingsResponses[keyof GetChannelSettingsResponses];
-
-export type SetChannelSettingsData = {
-    body: SetChannelSettingsInputBody;
-    path?: never;
-    query?: never;
-    url: '/api/root/channel-settings';
-};
-
-export type SetChannelSettingsErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type SetChannelSettingsError = SetChannelSettingsErrors[keyof SetChannelSettingsErrors];
-
-export type SetChannelSettingsResponses = {
-    /**
-     * OK
-     */
-    200: ChannelSettingsBody;
-};
-
-export type SetChannelSettingsResponse = SetChannelSettingsResponses[keyof SetChannelSettingsResponses];
-
-export type ListChannelTemplatesData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/root/channel-templates';
-};
-
-export type ListChannelTemplatesErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type ListChannelTemplatesError = ListChannelTemplatesErrors[keyof ListChannelTemplatesErrors];
-
-export type ListChannelTemplatesResponses = {
-    /**
-     * OK
-     */
-    200: ListTemplatesOutputBody;
-};
-
-export type ListChannelTemplatesResponse = ListChannelTemplatesResponses[keyof ListChannelTemplatesResponses];
-
-export type CreateChannelTemplateData = {
-    body: CreateTemplateInputBody;
-    path?: never;
-    query?: never;
-    url: '/api/root/channel-templates';
-};
-
-export type CreateChannelTemplateErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type CreateChannelTemplateError = CreateChannelTemplateErrors[keyof CreateChannelTemplateErrors];
-
-export type CreateChannelTemplateResponses = {
-    /**
-     * Created
-     */
-    201: ChannelTemplate;
-};
-
-export type CreateChannelTemplateResponse = CreateChannelTemplateResponses[keyof CreateChannelTemplateResponses];
-
-export type DeleteChannelTemplateData = {
-    body?: never;
-    path: {
-        template_id: number;
-    };
-    query?: never;
-    url: '/api/root/channel-templates/{template_id}';
-};
-
-export type DeleteChannelTemplateErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type DeleteChannelTemplateError = DeleteChannelTemplateErrors[keyof DeleteChannelTemplateErrors];
-
-export type DeleteChannelTemplateResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type DeleteChannelTemplateResponse = DeleteChannelTemplateResponses[keyof DeleteChannelTemplateResponses];
-
-export type UpdateChannelTemplateData = {
-    body: UpdateTemplateInputBody;
-    path: {
-        template_id: number;
-    };
-    query?: never;
-    url: '/api/root/channel-templates/{template_id}';
-};
-
-export type UpdateChannelTemplateErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type UpdateChannelTemplateError = UpdateChannelTemplateErrors[keyof UpdateChannelTemplateErrors];
-
-export type UpdateChannelTemplateResponses = {
-    /**
-     * OK
-     */
-    200: ChannelTemplate;
-};
-
-export type UpdateChannelTemplateResponse = UpdateChannelTemplateResponses[keyof UpdateChannelTemplateResponses];
-
-export type TestChannelTemplateData = {
-    body?: never;
-    path: {
-        template_id: number;
-    };
-    query?: never;
-    url: '/api/root/channel-templates/{template_id}/test';
-};
-
-export type TestChannelTemplateErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type TestChannelTemplateError = TestChannelTemplateErrors[keyof TestChannelTemplateErrors];
-
-export type TestChannelTemplateResponses = {
-    /**
-     * OK
-     */
-    200: ChannelTestResult;
-};
-
-export type TestChannelTemplateResponse = TestChannelTemplateResponses[keyof TestChannelTemplateResponses];
-
-export type ListChannelsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/root/channels';
-};
-
-export type ListChannelsErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type ListChannelsError = ListChannelsErrors[keyof ListChannelsErrors];
-
-export type ListChannelsResponses = {
-    /**
-     * OK
-     */
-    200: ListChannelsOutputBody;
-};
-
-export type ListChannelsResponse = ListChannelsResponses[keyof ListChannelsResponses];
-
-export type CreateChannelData = {
-    body: CreateChannelInputBody;
-    path?: never;
-    query?: never;
-    url: '/api/root/channels';
-};
-
-export type CreateChannelErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type CreateChannelError = CreateChannelErrors[keyof CreateChannelErrors];
-
-export type CreateChannelResponses = {
-    /**
-     * Created
-     */
-    201: PlatformChannelDetail;
-};
-
-export type CreateChannelResponse = CreateChannelResponses[keyof CreateChannelResponses];
-
-export type GetChannelData = {
-    body?: never;
-    path: {
-        channel_id: number;
-    };
-    query?: never;
-    url: '/api/root/channels/{channel_id}';
-};
-
-export type GetChannelErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type GetChannelError = GetChannelErrors[keyof GetChannelErrors];
-
-export type GetChannelResponses = {
-    /**
-     * OK
-     */
-    200: PlatformChannelDetail;
-};
-
-export type GetChannelResponse = GetChannelResponses[keyof GetChannelResponses];
-
-export type UpdateChannelData = {
-    body: UpdateChannelInputBody;
-    path: {
-        channel_id: number;
-    };
-    query?: never;
-    url: '/api/root/channels/{channel_id}';
-};
-
-export type UpdateChannelErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type UpdateChannelError = UpdateChannelErrors[keyof UpdateChannelErrors];
-
-export type UpdateChannelResponses = {
-    /**
-     * OK
-     */
-    200: PlatformChannelDetail;
-};
-
-export type UpdateChannelResponse = UpdateChannelResponses[keyof UpdateChannelResponses];
-
-export type DeleteChannelKeyData = {
-    body?: never;
-    path: {
-        channel_id: number;
-    };
-    query?: never;
-    url: '/api/root/channels/{channel_id}/key';
-};
-
-export type DeleteChannelKeyErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type DeleteChannelKeyError = DeleteChannelKeyErrors[keyof DeleteChannelKeyErrors];
-
-export type DeleteChannelKeyResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type DeleteChannelKeyResponse = DeleteChannelKeyResponses[keyof DeleteChannelKeyResponses];
-
-export type CreateChannelModelData = {
-    body: CreatePresetInputBody;
-    path: {
-        channel_id: number;
-    };
-    query?: never;
-    url: '/api/root/channels/{channel_id}/models';
-};
-
-export type CreateChannelModelErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type CreateChannelModelError = CreateChannelModelErrors[keyof CreateChannelModelErrors];
-
-export type CreateChannelModelResponses = {
-    /**
-     * Created
-     */
-    201: ChannelPreset;
-};
-
-export type CreateChannelModelResponse = CreateChannelModelResponses[keyof CreateChannelModelResponses];
-
-export type DeleteChannelModelData = {
-    body?: never;
-    path: {
-        channel_id: number;
-        preset_id: number;
-    };
-    query?: never;
-    url: '/api/root/channels/{channel_id}/models/{preset_id}';
-};
-
-export type DeleteChannelModelErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type DeleteChannelModelError = DeleteChannelModelErrors[keyof DeleteChannelModelErrors];
-
-export type DeleteChannelModelResponses = {
-    /**
-     * No Content
-     */
-    204: void;
-};
-
-export type DeleteChannelModelResponse = DeleteChannelModelResponses[keyof DeleteChannelModelResponses];
-
-export type UpdateChannelModelData = {
-    body: UpdatePresetInputBody;
-    path: {
-        channel_id: number;
-        preset_id: number;
-    };
-    query?: never;
-    url: '/api/root/channels/{channel_id}/models/{preset_id}';
-};
-
-export type UpdateChannelModelErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type UpdateChannelModelError = UpdateChannelModelErrors[keyof UpdateChannelModelErrors];
-
-export type UpdateChannelModelResponses = {
-    /**
-     * OK
-     */
-    200: ChannelPreset;
-};
-
-export type UpdateChannelModelResponse = UpdateChannelModelResponses[keyof UpdateChannelModelResponses];
-
-export type TestChannelData = {
-    body?: never;
-    path: {
-        channel_id: number;
-    };
-    query?: never;
-    url: '/api/root/channels/{channel_id}/test';
-};
-
-export type TestChannelErrors = {
-    /**
-     * Bad Request
-     */
-    400: ErrorModel;
-    /**
-     * Unauthorized
-     */
-    401: ErrorModel;
-    /**
-     * Not Found
-     */
-    404: ErrorModel;
-    /**
-     * Conflict
-     */
-    409: ErrorModel;
-    /**
-     * Unprocessable Entity
-     */
-    422: ErrorModel;
-    /**
-     * Internal Server Error
-     */
-    500: ErrorModel;
-    /**
-     * Service Unavailable
-     */
-    503: ErrorModel;
-};
-
-export type TestChannelError = TestChannelErrors[keyof TestChannelErrors];
-
-export type TestChannelResponses = {
-    /**
-     * OK
-     */
-    200: ChannelTestResult;
-};
-
-export type TestChannelResponse = TestChannelResponses[keyof TestChannelResponses];
-
 export type ListAllGroupsData = {
     body?: never;
     path?: never;
@@ -2342,6 +1536,812 @@ export type ListAllGroupsResponses = {
 };
 
 export type ListAllGroupsResponse = ListAllGroupsResponses[keyof ListAllGroupsResponses];
+
+export type GetLlmUpstreamSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/llm-upstream-settings';
+};
+
+export type GetLlmUpstreamSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetLlmUpstreamSettingsError = GetLlmUpstreamSettingsErrors[keyof GetLlmUpstreamSettingsErrors];
+
+export type GetLlmUpstreamSettingsResponses = {
+    /**
+     * OK
+     */
+    200: LlmUpstreamSettingsBody;
+};
+
+export type GetLlmUpstreamSettingsResponse = GetLlmUpstreamSettingsResponses[keyof GetLlmUpstreamSettingsResponses];
+
+export type SetLlmUpstreamSettingsData = {
+    body: SetLlmUpstreamSettingsInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/llm-upstream-settings';
+};
+
+export type SetLlmUpstreamSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetLlmUpstreamSettingsError = SetLlmUpstreamSettingsErrors[keyof SetLlmUpstreamSettingsErrors];
+
+export type SetLlmUpstreamSettingsResponses = {
+    /**
+     * OK
+     */
+    200: LlmUpstreamSettingsBody;
+};
+
+export type SetLlmUpstreamSettingsResponse = SetLlmUpstreamSettingsResponses[keyof SetLlmUpstreamSettingsResponses];
+
+export type ListLlmUpstreamTemplatesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/llm-upstream-templates';
+};
+
+export type ListLlmUpstreamTemplatesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListLlmUpstreamTemplatesError = ListLlmUpstreamTemplatesErrors[keyof ListLlmUpstreamTemplatesErrors];
+
+export type ListLlmUpstreamTemplatesResponses = {
+    /**
+     * OK
+     */
+    200: ListTemplatesOutputBody;
+};
+
+export type ListLlmUpstreamTemplatesResponse = ListLlmUpstreamTemplatesResponses[keyof ListLlmUpstreamTemplatesResponses];
+
+export type CreateLlmUpstreamTemplateData = {
+    body: CreateTemplateInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/llm-upstream-templates';
+};
+
+export type CreateLlmUpstreamTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateLlmUpstreamTemplateError = CreateLlmUpstreamTemplateErrors[keyof CreateLlmUpstreamTemplateErrors];
+
+export type CreateLlmUpstreamTemplateResponses = {
+    /**
+     * Created
+     */
+    201: LlmUpstreamTemplate;
+};
+
+export type CreateLlmUpstreamTemplateResponse = CreateLlmUpstreamTemplateResponses[keyof CreateLlmUpstreamTemplateResponses];
+
+export type DeleteLlmUpstreamTemplateData = {
+    body?: never;
+    path: {
+        template_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstream-templates/{template_id}';
+};
+
+export type DeleteLlmUpstreamTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteLlmUpstreamTemplateError = DeleteLlmUpstreamTemplateErrors[keyof DeleteLlmUpstreamTemplateErrors];
+
+export type DeleteLlmUpstreamTemplateResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLlmUpstreamTemplateResponse = DeleteLlmUpstreamTemplateResponses[keyof DeleteLlmUpstreamTemplateResponses];
+
+export type UpdateLlmUpstreamTemplateData = {
+    body: UpdateTemplateInputBody;
+    path: {
+        template_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstream-templates/{template_id}';
+};
+
+export type UpdateLlmUpstreamTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateLlmUpstreamTemplateError = UpdateLlmUpstreamTemplateErrors[keyof UpdateLlmUpstreamTemplateErrors];
+
+export type UpdateLlmUpstreamTemplateResponses = {
+    /**
+     * OK
+     */
+    200: LlmUpstreamTemplate;
+};
+
+export type UpdateLlmUpstreamTemplateResponse = UpdateLlmUpstreamTemplateResponses[keyof UpdateLlmUpstreamTemplateResponses];
+
+export type TestLlmUpstreamTemplateData = {
+    body?: never;
+    path: {
+        template_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstream-templates/{template_id}/test';
+};
+
+export type TestLlmUpstreamTemplateErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type TestLlmUpstreamTemplateError = TestLlmUpstreamTemplateErrors[keyof TestLlmUpstreamTemplateErrors];
+
+export type TestLlmUpstreamTemplateResponses = {
+    /**
+     * OK
+     */
+    200: LlmUpstreamTestResult;
+};
+
+export type TestLlmUpstreamTemplateResponse = TestLlmUpstreamTemplateResponses[keyof TestLlmUpstreamTemplateResponses];
+
+export type ListLlmUpstreamsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/llm-upstreams';
+};
+
+export type ListLlmUpstreamsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListLlmUpstreamsError = ListLlmUpstreamsErrors[keyof ListLlmUpstreamsErrors];
+
+export type ListLlmUpstreamsResponses = {
+    /**
+     * OK
+     */
+    200: ListLlmUpstreamsOutputBody;
+};
+
+export type ListLlmUpstreamsResponse = ListLlmUpstreamsResponses[keyof ListLlmUpstreamsResponses];
+
+export type CreateLlmUpstreamData = {
+    body: CreateLlmUpstreamInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/llm-upstreams';
+};
+
+export type CreateLlmUpstreamErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateLlmUpstreamError = CreateLlmUpstreamErrors[keyof CreateLlmUpstreamErrors];
+
+export type CreateLlmUpstreamResponses = {
+    /**
+     * Created
+     */
+    201: PlatformLlmUpstreamDetail;
+};
+
+export type CreateLlmUpstreamResponse = CreateLlmUpstreamResponses[keyof CreateLlmUpstreamResponses];
+
+export type GetLlmUpstreamData = {
+    body?: never;
+    path: {
+        llm_upstream_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}';
+};
+
+export type GetLlmUpstreamErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetLlmUpstreamError = GetLlmUpstreamErrors[keyof GetLlmUpstreamErrors];
+
+export type GetLlmUpstreamResponses = {
+    /**
+     * OK
+     */
+    200: PlatformLlmUpstreamDetail;
+};
+
+export type GetLlmUpstreamResponse = GetLlmUpstreamResponses[keyof GetLlmUpstreamResponses];
+
+export type UpdateLlmUpstreamData = {
+    body: UpdateLlmUpstreamInputBody;
+    path: {
+        llm_upstream_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}';
+};
+
+export type UpdateLlmUpstreamErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateLlmUpstreamError = UpdateLlmUpstreamErrors[keyof UpdateLlmUpstreamErrors];
+
+export type UpdateLlmUpstreamResponses = {
+    /**
+     * OK
+     */
+    200: PlatformLlmUpstreamDetail;
+};
+
+export type UpdateLlmUpstreamResponse = UpdateLlmUpstreamResponses[keyof UpdateLlmUpstreamResponses];
+
+export type DeleteLlmUpstreamKeyData = {
+    body?: never;
+    path: {
+        llm_upstream_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/key';
+};
+
+export type DeleteLlmUpstreamKeyErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteLlmUpstreamKeyError = DeleteLlmUpstreamKeyErrors[keyof DeleteLlmUpstreamKeyErrors];
+
+export type DeleteLlmUpstreamKeyResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLlmUpstreamKeyResponse = DeleteLlmUpstreamKeyResponses[keyof DeleteLlmUpstreamKeyResponses];
+
+export type CreateLlmUpstreamPresetData = {
+    body: CreatePresetInputBody;
+    path: {
+        llm_upstream_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/presets';
+};
+
+export type CreateLlmUpstreamPresetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateLlmUpstreamPresetError = CreateLlmUpstreamPresetErrors[keyof CreateLlmUpstreamPresetErrors];
+
+export type CreateLlmUpstreamPresetResponses = {
+    /**
+     * Created
+     */
+    201: LlmUpstreamPreset;
+};
+
+export type CreateLlmUpstreamPresetResponse = CreateLlmUpstreamPresetResponses[keyof CreateLlmUpstreamPresetResponses];
+
+export type DeleteLlmUpstreamPresetData = {
+    body?: never;
+    path: {
+        llm_upstream_id: number;
+        preset_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/presets/{preset_id}';
+};
+
+export type DeleteLlmUpstreamPresetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteLlmUpstreamPresetError = DeleteLlmUpstreamPresetErrors[keyof DeleteLlmUpstreamPresetErrors];
+
+export type DeleteLlmUpstreamPresetResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLlmUpstreamPresetResponse = DeleteLlmUpstreamPresetResponses[keyof DeleteLlmUpstreamPresetResponses];
+
+export type UpdateLlmUpstreamPresetData = {
+    body: UpdatePresetInputBody;
+    path: {
+        llm_upstream_id: number;
+        preset_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/presets/{preset_id}';
+};
+
+export type UpdateLlmUpstreamPresetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateLlmUpstreamPresetError = UpdateLlmUpstreamPresetErrors[keyof UpdateLlmUpstreamPresetErrors];
+
+export type UpdateLlmUpstreamPresetResponses = {
+    /**
+     * OK
+     */
+    200: LlmUpstreamPreset;
+};
+
+export type UpdateLlmUpstreamPresetResponse = UpdateLlmUpstreamPresetResponses[keyof UpdateLlmUpstreamPresetResponses];
+
+export type TestLlmUpstreamData = {
+    body?: never;
+    path: {
+        llm_upstream_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/test';
+};
+
+export type TestLlmUpstreamErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type TestLlmUpstreamError = TestLlmUpstreamErrors[keyof TestLlmUpstreamErrors];
+
+export type TestLlmUpstreamResponses = {
+    /**
+     * OK
+     */
+    200: LlmUpstreamTestResult;
+};
+
+export type TestLlmUpstreamResponse = TestLlmUpstreamResponses[keyof TestLlmUpstreamResponses];
 
 export type DeleteAllSessionsData = {
     body?: never;

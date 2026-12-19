@@ -80,7 +80,7 @@ type rcResp struct {
 	body   []byte
 }
 
-var channelRejections = map[string]bool{
+var llmUpstreamRejections = map[string]bool{
 	"invalid_input": true, "name_taken": true, "key_will_be_cleared": true, "template_in_use": true,
 	"limit_reached": true, "template_disabled": true, "in_use": true,
 }
@@ -104,7 +104,7 @@ func startRootLLMUpstreams(t *testing.T) *rcEnv {
 	return e
 }
 
-// call checks the X-Rulegram-Reason contract on every response: only a 409/422 channels rejection carries
+// call checks the X-Rulegram-Reason contract on every response: only a 409/422 llmupstreams rejection carries
 // it, and then its value is one of the documented codes.
 func (e *rcEnv) call(t *testing.T, c *http.Client, method, path string, body any) rcResp {
 	t.Helper()
@@ -130,7 +130,7 @@ func (e *rcEnv) call(t *testing.T, c *http.Client, method, path string, body any
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(resp.Body)
 	r := rcResp{code: resp.StatusCode, reason: resp.Header.Get("X-Rulegram-Reason"), body: out}
-	if r.reason != "" && ((r.code != 409 && r.code != 422) || !channelRejections[r.reason]) {
+	if r.reason != "" && ((r.code != 409 && r.code != 422) || !llmUpstreamRejections[r.reason]) {
 		t.Errorf("%s %s: status %d with X-Rulegram-Reason %q", method, path, r.code, r.reason)
 	}
 	return r
@@ -153,26 +153,26 @@ func (e *rcEnv) createLLMUpstream(t *testing.T, name, protocol, baseURL, key str
 		body["key"] = key
 	}
 	var ch rcLLMUpstream
-	e.want(t, "createChannel "+name, e.call(t, e.root, http.MethodPost, "/api/root/channels", body), 201, "", &ch)
+	e.want(t, "createLLMUpstream "+name, e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams", body), 201, "", &ch)
 	return ch
 }
 
 func (e *rcEnv) getLLMUpstream(t *testing.T, id int64) rcLLMUpstream {
 	t.Helper()
 	var ch rcLLMUpstream
-	e.want(t, "getChannel", e.call(t, e.root, http.MethodGet, fmt.Sprintf("/api/root/channels/%d", id), nil), 200, "", &ch)
+	e.want(t, "getLLMUpstream", e.call(t, e.root, http.MethodGet, fmt.Sprintf("/api/root/llm-upstreams/%d", id), nil), 200, "", &ch)
 	return ch
 }
 
 func (e *rcEnv) patchLLMUpstream(t *testing.T, id int64, body any) rcResp {
 	t.Helper()
-	return e.call(t, e.root, http.MethodPatch, fmt.Sprintf("/api/root/channels/%d", id), body)
+	return e.call(t, e.root, http.MethodPatch, fmt.Sprintf("/api/root/llm-upstreams/%d", id), body)
 }
 
 func (e *rcEnv) createTemplate(t *testing.T, name, protocol, baseURL string) rcTemplate {
 	t.Helper()
 	var tp rcTemplate
-	e.want(t, "createChannelTemplate "+name, e.call(t, e.root, http.MethodPost, "/api/root/channel-templates",
+	e.want(t, "createLLMUpstreamTemplate "+name, e.call(t, e.root, http.MethodPost, "/api/root/llm-upstream-templates",
 		map[string]any{"name": name, "protocol": protocol, "base_url": baseURL}), 201, "", &tp)
 	return tp
 }
@@ -201,7 +201,7 @@ func (e *rcEnv) test(t *testing.T, path string) rcTest {
 	}
 }
 
-func chTest(id int64) string { return fmt.Sprintf("/api/root/channels/%d/test", id) }
+func chTest(id int64) string { return fmt.Sprintf("/api/root/llm-upstreams/%d/test", id) }
 
 func (e *rcEnv) lastRequest(t *testing.T, s *fakellm.Server) fakellm.Request {
 	t.Helper()
@@ -218,7 +218,7 @@ func (e *rcEnv) createPreset(t *testing.T, chID int64, display, model, extra str
 	if extra != "" {
 		body["extra_params"] = extra
 	}
-	return e.call(t, e.root, http.MethodPost, fmt.Sprintf("/api/root/channels/%d/models", chID), body)
+	return e.call(t, e.root, http.MethodPost, fmt.Sprintf("/api/root/llm-upstreams/%d/presets", chID), body)
 }
 
 func wantFieldError(t *testing.T, r rcResp, location, message string) {
@@ -319,7 +319,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			t.Fatalf("LLM upstream test sent Authorization %q", a)
 		}
 		tp := e.createTemplate(t, "AS6 tpl", fakellm.ProtocolAnthropic, e.up.AnthropicURL())
-		if res := e.test(t, fmt.Sprintf("/api/root/channel-templates/%d/test", tp.ID)); res.Result != "reachable" {
+		if res := e.test(t, fmt.Sprintf("/api/root/llm-upstream-templates/%d/test", tp.ID)); res.Result != "reachable" {
 			t.Fatalf("template: %+v", res)
 		}
 		if a := e.lastRequest(t, e.up).Header.Get("Authorization"); a != "" {
@@ -329,10 +329,10 @@ func TestRootLLMUpstreams(t *testing.T) {
 
 	t.Run("AS7 重名 409 name_taken", func(t *testing.T) {
 		e.createLLMUpstream(t, "AS7", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
-		e.want(t, "dup channel", e.call(t, e.root, http.MethodPost, "/api/root/channels",
+		e.want(t, "dup LLM upstream", e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams",
 			map[string]any{"name": "AS7", "protocol": fakellm.ProtocolJev, "base_url": e.up.JevURL()}), 409, "name_taken", nil)
 		e.createTemplate(t, "AS7 tpl", fakellm.ProtocolOpenAI, e.up.OpenAIURL())
-		e.want(t, "dup template", e.call(t, e.root, http.MethodPost, "/api/root/channel-templates",
+		e.want(t, "dup template", e.call(t, e.root, http.MethodPost, "/api/root/llm-upstream-templates",
 			map[string]any{"name": "AS7 tpl", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL()}), 409, "name_taken", nil)
 	})
 
@@ -346,7 +346,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 
 	t.Run("AS9 只返回 key_last4，库里无明文，覆盖后掩码变化，删除后 has_key=false", func(t *testing.T) {
 		const k1, k2 = "sk-plaintext-AS9-aaaa1111", "sk-plaintext-AS9-bbbb2222"
-		r := e.call(t, e.root, http.MethodPost, "/api/root/channels",
+		r := e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams",
 			map[string]any{"name": "AS9", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL(), "key": k1})
 		var ch rcLLMUpstream
 		e.want(t, "create", r, 201, "", &ch)
@@ -369,11 +369,11 @@ func TestRootLLMUpstreams(t *testing.T) {
 		if bytes.Contains(r.body, []byte(k2)) || ch.KeyLast4 == nil || *ch.KeyLast4 != "2222" {
 			t.Fatalf("overwrite response %s", r.body)
 		}
-		e.want(t, "deleteChannelKey", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/channels/%d/key", ch.ID), nil), 204, "", nil)
+		e.want(t, "deleteLLMUpstreamKey", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/llm-upstreams/%d/key", ch.ID), nil), 204, "", nil)
 		if got := e.getLLMUpstream(t, ch.ID); got.HasKey || got.KeyLast4 != nil {
 			t.Fatalf("after delete: %+v", got)
 		}
-		e.want(t, "deleteChannelKey again", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/channels/%d/key", ch.ID), nil), 204, "", nil)
+		e.want(t, "deleteLLMUpstreamKey again", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/llm-upstreams/%d/key", ch.ID), nil), 204, "", nil)
 	})
 
 	t.Run("AS10 改主机需确认并清空密钥，新主机收不到旧密钥；只改路径密钥不动", func(t *testing.T) {
@@ -471,7 +471,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			t.Fatalf("template = %+v", tpl)
 		}
 		var list struct{ Items []rcTemplate }
-		e.want(t, "list", e.call(t, e.root, http.MethodGet, "/api/root/channel-templates", nil), 200, "", &list)
+		e.want(t, "list", e.call(t, e.root, http.MethodGet, "/api/root/llm-upstream-templates", nil), 200, "", &list)
 		found := false
 		for _, it := range list.Items {
 			found = found || it.ID == tpl.ID
@@ -482,7 +482,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 	})
 
 	t.Run("AS16 模板不能改协议和 base_url，能改名和停用", func(t *testing.T) {
-		path := fmt.Sprintf("/api/root/channel-templates/%d", tpl.ID)
+		path := fmt.Sprintf("/api/root/llm-upstream-templates/%d", tpl.ID)
 		e.want(t, "patch base_url", e.call(t, e.root, http.MethodPatch, path, map[string]any{"base_url": e.other.OpenAIURL()}), 422, "", nil)
 		e.want(t, "patch protocol", e.call(t, e.root, http.MethodPatch, path, map[string]any{"protocol": fakellm.ProtocolJev}), 422, "", nil)
 		var got rcTemplate
@@ -498,7 +498,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 
 	t.Run("AS17 无群在用删除 204，有群在用 409 template_in_use", func(t *testing.T) {
 		free := e.createTemplate(t, "AS17 free", fakellm.ProtocolOpenAI, e.up.OpenAIURL())
-		e.want(t, "delete free", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/channel-templates/%d", free.ID), nil), 204, "", nil)
+		e.want(t, "delete free", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/llm-upstream-templates/%d", free.ID), nil), 204, "", nil)
 
 		used := e.createTemplate(t, "AS17 used", fakellm.ProtocolOpenAI, e.up.OpenAIURL())
 		g := store.Group{ChatID: -1004500000017, Title: "AS17", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
@@ -510,14 +510,14 @@ func TestRootLLMUpstreams(t *testing.T) {
 		if err := e.DB.Create(&gc).Error; err != nil {
 			t.Fatal(err)
 		}
-		e.want(t, "delete used", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/channel-templates/%d", used.ID), nil), 409, "template_in_use", nil)
+		e.want(t, "delete used", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/llm-upstream-templates/%d", used.ID), nil), 409, "template_in_use", nil)
 		var n int64
 		e.DB.Model(&store.LLMUpstreamTemplate{}).Where("id = ?", used.ID).Count(&n)
 		if n != 1 {
 			t.Fatal("used template deleted")
 		}
 		var list struct{ Items []rcTemplate }
-		e.want(t, "list", e.call(t, e.root, http.MethodGet, "/api/root/channel-templates", nil), 200, "", &list)
+		e.want(t, "list", e.call(t, e.root, http.MethodGet, "/api/root/llm-upstream-templates", nil), 200, "", &list)
 		for _, it := range list.Items {
 			if it.ID == used.ID && it.GroupCount != 1 {
 				t.Fatalf("group_count = %d", it.GroupCount)
@@ -527,7 +527,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 
 	t.Run("AS18 停用模板", func(t *testing.T) {
 		tp := e.createTemplate(t, "AS18", fakellm.ProtocolOpenAI, e.up.OpenAIURL())
-		path := fmt.Sprintf("/api/root/channel-templates/%d", tp.ID)
+		path := fmt.Sprintf("/api/root/llm-upstream-templates/%d", tp.ID)
 		var got rcTemplate
 		e.want(t, "disable", e.call(t, e.root, http.MethodPatch, path, map[string]any{"enabled": false}), 200, "", &got)
 		var row store.LLMUpstreamTemplate
@@ -541,21 +541,21 @@ func TestRootLLMUpstreams(t *testing.T) {
 		}
 	})
 
-	t.Run("AS19 改上限后 getChannelSettings 返回新值和 updated_by", func(t *testing.T) {
+	t.Run("AS19 改上限后 getLLMUpstreamSettings 返回新值和 updated_by", func(t *testing.T) {
 		var s struct {
-			Limit     int          `json:"group_channel_limit"`
+			Limit     int          `json:"group_llm_upstream_limit"`
 			UpdatedBy *addedByJSON `json:"updated_by"`
 			UpdatedAt *time.Time   `json:"updated_at"`
 		}
-		e.want(t, "get default", e.call(t, e.root, http.MethodGet, "/api/root/channel-settings", nil), 200, "", &s)
+		e.want(t, "get default", e.call(t, e.root, http.MethodGet, "/api/root/llm-upstream-settings", nil), 200, "", &s)
 		if s.Limit != 10 || s.UpdatedBy != nil || s.UpdatedAt != nil {
 			t.Fatalf("default = %+v", s)
 		}
-		r := e.call(t, e.root, http.MethodPut, "/api/root/channel-settings", map[string]any{"group_channel_limit": 1001})
+		r := e.call(t, e.root, http.MethodPut, "/api/root/llm-upstream-settings", map[string]any{"group_llm_upstream_limit": 1001})
 		e.want(t, "out of range", r, 422, "invalid_input", nil)
-		wantFieldError(t, r, "body.group_channel_limit", "out_of_range")
-		e.want(t, "set", e.call(t, e.root, http.MethodPut, "/api/root/channel-settings", map[string]any{"group_channel_limit": 20}), 200, "", nil)
-		e.want(t, "get", e.call(t, e.root, http.MethodGet, "/api/root/channel-settings", nil), 200, "", &s)
+		wantFieldError(t, r, "body.group_llm_upstream_limit", "out_of_range")
+		e.want(t, "set", e.call(t, e.root, http.MethodPut, "/api/root/llm-upstream-settings", map[string]any{"group_llm_upstream_limit": 20}), 200, "", nil)
+		e.want(t, "get", e.call(t, e.root, http.MethodGet, "/api/root/llm-upstream-settings", nil), 200, "", &s)
 		if s.Limit != 20 || s.UpdatedBy == nil || s.UpdatedBy.TelegramID != rootID || s.UpdatedAt == nil {
 			t.Fatalf("after set = %+v", s)
 		}
@@ -585,27 +585,27 @@ func TestRootLLMUpstreams(t *testing.T) {
 		var p rcPreset
 		e.want(t, "preset", e.createPreset(t, ch.ID, "P", "gpt-test", ""), 201, "", &p)
 		tp := e.createTemplate(t, "AS21", fakellm.ProtocolOpenAI, e.up.OpenAIURL())
-		c, m, tt := fmt.Sprintf("/api/root/channels/%d", ch.ID), fmt.Sprintf("/api/root/channels/%d/models/%d", ch.ID, p.ID), fmt.Sprintf("/api/root/channel-templates/%d", tp.ID)
+		c, m, tt := fmt.Sprintf("/api/root/llm-upstreams/%d", ch.ID), fmt.Sprintf("/api/root/llm-upstreams/%d/presets/%d", ch.ID, p.ID), fmt.Sprintf("/api/root/llm-upstream-templates/%d", tp.ID)
 		calls := []struct {
 			method, path string
 			body         any
 		}{
-			{http.MethodGet, "/api/root/channels", nil},
-			{http.MethodPost, "/api/root/channels", map[string]any{"name": "x", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL()}},
+			{http.MethodGet, "/api/root/llm-upstreams", nil},
+			{http.MethodPost, "/api/root/llm-upstreams", map[string]any{"name": "x", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL()}},
 			{http.MethodGet, c, nil},
 			{http.MethodPatch, c, map[string]any{"name": "x"}},
 			{http.MethodDelete, c + "/key", nil},
-			{http.MethodPost, c + "/models", map[string]any{"display_name": "x", "model_id": "x"}},
+			{http.MethodPost, c + "/presets", map[string]any{"display_name": "x", "model_id": "x"}},
 			{http.MethodPatch, m, map[string]any{"display_name": "x"}},
 			{http.MethodDelete, m, nil},
 			{http.MethodPost, c + "/test", nil},
-			{http.MethodGet, "/api/root/channel-templates", nil},
-			{http.MethodPost, "/api/root/channel-templates", map[string]any{"name": "x", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL()}},
+			{http.MethodGet, "/api/root/llm-upstream-templates", nil},
+			{http.MethodPost, "/api/root/llm-upstream-templates", map[string]any{"name": "x", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL()}},
 			{http.MethodPatch, tt, map[string]any{"name": "x"}},
 			{http.MethodDelete, tt, nil},
 			{http.MethodPost, tt + "/test", nil},
-			{http.MethodGet, "/api/root/channel-settings", nil},
-			{http.MethodPut, "/api/root/channel-settings", map[string]any{"group_channel_limit": 5}},
+			{http.MethodGet, "/api/root/llm-upstream-settings", nil},
+			{http.MethodPut, "/api/root/llm-upstream-settings", map[string]any{"group_llm_upstream_limit": 5}},
 		}
 		before := len(e.up.Requests())
 		for _, k := range calls {

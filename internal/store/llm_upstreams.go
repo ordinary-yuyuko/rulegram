@@ -142,13 +142,13 @@ func CreateLLMUpstreamPreset(ctx context.Context, tx *gorm.DB, m *LLMUpstreamPre
 	return translate(tx.WithContext(ctx).Omit(clause.Associations).Create(m).Error)
 }
 
-func GetLLMUpstreamPreset(ctx context.Context, db *gorm.DB, channelID, presetID int64) (*LLMUpstreamPreset, error) {
-	return takeOne[LLMUpstreamPreset](ctx, db, false, "id = ? AND llm_upstream_id = ?", presetID, channelID)
+func GetLLMUpstreamPreset(ctx context.Context, db *gorm.DB, llmUpstreamID, presetID int64) (*LLMUpstreamPreset, error) {
+	return takeOne[LLMUpstreamPreset](ctx, db, false, "id = ? AND llm_upstream_id = ?", presetID, llmUpstreamID)
 }
 
-func ListLLMUpstreamPresets(ctx context.Context, db *gorm.DB, channelID int64) ([]LLMUpstreamPreset, error) {
+func ListLLMUpstreamPresets(ctx context.Context, db *gorm.DB, llmUpstreamID int64) ([]LLMUpstreamPreset, error) {
 	var out []LLMUpstreamPreset
-	err := db.WithContext(ctx).Where("llm_upstream_id = ?", channelID).Order("id").Find(&out).Error
+	err := db.WithContext(ctx).Where("llm_upstream_id = ?", llmUpstreamID).Order("id").Find(&out).Error
 	return out, translate(err)
 }
 
@@ -156,8 +156,8 @@ func UpdateLLMUpstreamPreset(ctx context.Context, tx *gorm.DB, m *LLMUpstreamPre
 	return updateFields(ctx, tx, m, fields)
 }
 
-func DeleteLLMUpstreamPreset(ctx context.Context, tx *gorm.DB, channelID, presetID int64) error {
-	return deleteWhere(ctx, tx, &LLMUpstreamPreset{}, "id = ? AND llm_upstream_id = ?", presetID, channelID)
+func DeleteLLMUpstreamPreset(ctx context.Context, tx *gorm.DB, llmUpstreamID, presetID int64) error {
+	return deleteWhere(ctx, tx, &LLMUpstreamPreset{}, "id = ? AND llm_upstream_id = ?", presetID, llmUpstreamID)
 }
 
 func CreateTemplate(ctx context.Context, tx *gorm.DB, t *LLMUpstreamTemplate) error {
@@ -201,7 +201,7 @@ func DeleteTemplate(ctx context.Context, tx *gorm.DB, id int64) error {
 	return deleteWhere(ctx, tx, &LLMUpstreamTemplate{}, "id = ?", id)
 }
 
-func CountGroupLLMUpstreamsOfTemplate(ctx context.Context, tx *gorm.DB, templateID int64) (channels, groups int64, err error) {
+func CountGroupLLMUpstreamsOfTemplate(ctx context.Context, tx *gorm.DB, templateID int64) (llmUpstreams, groups int64, err error) {
 	var r struct {
 		C int64
 		G int64

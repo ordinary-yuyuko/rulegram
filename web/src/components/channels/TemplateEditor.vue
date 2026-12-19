@@ -2,36 +2,36 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, useMessage } from 'naive-ui'
-import { createChannelTemplate, testChannelTemplate, updateChannelTemplate } from '../../api/gen/sdk.gen'
-import type { ChannelTemplate, ChannelTestResult } from '../../api/gen/types.gen'
+import { createLlmUpstreamTemplate, testLlmUpstreamTemplate, updateLlmUpstreamTemplate } from '../../api/gen/sdk.gen'
+import type { LlmUpstreamTemplate, LlmUpstreamTestResult } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
 import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../channels'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 
-const props = defineProps<{ template: ChannelTemplate | null }>()
-const emit = defineEmits<{ saved: [template: ChannelTemplate]; close: [] }>()
+const props = defineProps<{ template: LlmUpstreamTemplate | null }>()
+const emit = defineEmits<{ saved: [template: LlmUpstreamTemplate]; close: [] }>()
 
 const { t } = useI18n()
 const message = useMessage()
 
 const FORM_FIELDS = ['name', 'protocol', 'base_url']
 
-const current = ref<ChannelTemplate | null>(null)
+const current = ref<LlmUpstreamTemplate | null>(null)
 const name = ref('')
 const protocol = ref<Protocol>('openai-compatible')
 const baseUrl = ref('')
 const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
 const testing = ref(false)
-const testResult = ref<ChannelTestResult | null>(null)
+const testResult = ref<LlmUpstreamTestResult | null>(null)
 const testError = ref<string | null>(null)
 
 const isNew = computed(() => current.value === null)
 const dirty = computed(() => !current.value || name.value !== current.value.name)
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 
-function apply(tpl: ChannelTemplate | null) {
+function apply(tpl: LlmUpstreamTemplate | null) {
   current.value = tpl
   name.value = tpl?.name ?? ''
   protocol.value = tpl?.protocol ?? 'openai-compatible'
@@ -62,8 +62,8 @@ async function save() {
   saving.value = true
   try {
     const tpl = current.value
-      ? unwrap(await updateChannelTemplate({ path: { template_id: current.value.id }, body: { name: name.value } }))
-      : unwrap(await createChannelTemplate({ body: { name: name.value, protocol: protocol.value, base_url: baseUrl.value } }))
+      ? unwrap(await updateLlmUpstreamTemplate({ path: { template_id: current.value.id }, body: { name: name.value } }))
+      : unwrap(await createLlmUpstreamTemplate({ body: { name: name.value, protocol: protocol.value, base_url: baseUrl.value } }))
     message.success(t(current.value ? 'channels.saved' : 'channels.templateCreated'))
     apply(tpl)
     emit('saved', tpl)
@@ -80,7 +80,7 @@ async function runTest() {
   testing.value = true
   testError.value = null
   try {
-    testResult.value = unwrap(await testChannelTemplate({ path: { template_id: tpl.id } }))
+    testResult.value = unwrap(await testLlmUpstreamTemplate({ path: { template_id: tpl.id } }))
   } catch (err) {
     testResult.value = null
     testError.value = describeError(t, err).summary

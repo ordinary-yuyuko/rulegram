@@ -2,8 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, useMessage } from 'naive-ui'
-import { getChannelSettings, setChannelSettings } from '../../api/gen/sdk.gen'
-import type { ChannelSettingsBody } from '../../api/gen/types.gen'
+import { getLlmUpstreamSettings, setLlmUpstreamSettings } from '../../api/gen/sdk.gen'
+import type { LlmUpstreamSettingsBody } from '../../api/gen/types.gen'
 import { statusOf, unwrap } from '../../api/result'
 import { describeError, type ErrorText } from '../../channels'
 import { dateTime } from '../../format'
@@ -14,7 +14,7 @@ const emit = defineEmits<{ notFound: [] }>()
 const { t } = useI18n()
 const message = useMessage()
 
-const settings = ref<ChannelSettingsBody | null>(null)
+const settings = ref<LlmUpstreamSettingsBody | null>(null)
 const loadFailed = ref(false)
 const loading = ref(false)
 const value = ref('')
@@ -23,13 +23,13 @@ const error = ref<ErrorText | null>(null)
 const localError = ref(false)
 
 const parsed = computed(() => (/^\d+$/.test(value.value.trim()) ? Number(value.value.trim()) : NaN))
-const dirty = computed(() => settings.value !== null && parsed.value !== settings.value.group_channel_limit)
+const dirty = computed(() => settings.value !== null && parsed.value !== settings.value.group_llm_upstream_limit)
 
 async function load() {
   loading.value = true
   try {
-    settings.value = unwrap(await getChannelSettings())
-    value.value = String(settings.value.group_channel_limit)
+    settings.value = unwrap(await getLlmUpstreamSettings())
+    value.value = String(settings.value.group_llm_upstream_limit)
     loadFailed.value = false
   } catch (err) {
     if (statusOf(err) === 404) emit('notFound')
@@ -49,17 +49,17 @@ async function save() {
   }
   saving.value = true
   try {
-    settings.value = unwrap(await setChannelSettings({ body: { group_channel_limit: n } }))
-    value.value = String(settings.value.group_channel_limit)
+    settings.value = unwrap(await setLlmUpstreamSettings({ body: { group_llm_upstream_limit: n } }))
+    value.value = String(settings.value.group_llm_upstream_limit)
     message.success(t('channels.limitSaved'))
   } catch (err) {
-    error.value = describeError(t, err, ['group_channel_limit'])
+    error.value = describeError(t, err, ['group_llm_upstream_limit'])
   } finally {
     saving.value = false
   }
 }
 
-function who(s: ChannelSettingsBody) {
+function who(s: LlmUpstreamSettingsBody) {
   return s.updated_by?.display_name || String(s.updated_by?.telegram_id ?? '')
 }
 
@@ -93,14 +93,14 @@ onMounted(load)
             inputmode="numeric"
             autocomplete="off"
             :disabled="!settings"
-            :aria-invalid="localError || !!error?.fields.group_channel_limit"
+            :aria-invalid="localError || !!error?.fields.group_llm_upstream_limit"
             data-testid="limit-input"
           />
           <span class="muted unit">{{ t('channels.limitUnit') }}</span>
           <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !dirty" data-testid="limit-save">{{ t('channels.save') }}</NButton>
         </span>
         <span v-if="localError" class="error" data-testid="limit-range">{{ t('channels.limitRange') }}</span>
-        <span v-else-if="error" class="error" role="alert">{{ error.fields.group_channel_limit ?? error.summary }}</span>
+        <span v-else-if="error" class="error" role="alert">{{ error.fields.group_llm_upstream_limit ?? error.summary }}</span>
       </label>
     </form>
   </section>

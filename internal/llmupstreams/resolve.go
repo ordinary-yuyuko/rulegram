@@ -3,7 +3,7 @@ package llmupstreams
 import "github.com/ordinary-yuyuko/rulegram/internal/store"
 
 const (
-	ReasonLLMUpstreamDisabled = "channel_disabled"
+	ReasonLLMUpstreamDisabled = "llm_upstream_disabled"
 	ReasonNoKey               = "no_key"
 	ReasonNoModels            = "no_models"
 	ReasonTemplateDisabled    = "template_disabled"

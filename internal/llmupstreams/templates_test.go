@@ -86,7 +86,7 @@ func TestGroupLLMUpstreamLimitSettings(t *testing.T) {
 		_, err := e.svc.SetSettings(ctx, 1, n)
 		var op *OpError
 		if !errors.As(err, &op) || op.Reason != ReasonInvalidInput || len(op.Fields) != 1 ||
-			op.Fields[0] != (FieldError{Field: "group_channel_limit", Code: CodeOutOfRange}) {
+			op.Fields[0] != (FieldError{Field: "group_llm_upstream_limit", Code: CodeOutOfRange}) {
 			t.Fatalf("limit %d: %v", n, err)
 		}
 	}

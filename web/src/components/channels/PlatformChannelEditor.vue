@@ -3,14 +3,14 @@ import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import {
-  createChannel,
-  createChannelModel,
-  deleteChannelKey,
-  getChannel,
-  testChannel,
-  updateChannel,
+  createLlmUpstream,
+  createLlmUpstreamPreset,
+  deleteLlmUpstreamKey,
+  getLlmUpstream,
+  testLlmUpstream,
+  updateLlmUpstream,
 } from '../../api/gen/sdk.gen'
-import type { ChannelTestResult, PlatformChannelDetail, UpdateChannelInputBody } from '../../api/gen/types.gen'
+import type { LlmUpstreamTestResult, PlatformLlmUpstreamDetail, UpdateLlmUpstreamInputBody } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
 import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../channels'
 import AppIcon from '../AppIcon.vue'
@@ -18,7 +18,7 @@ import TestResult from '../TestResult.vue'
 import ChannelPresets from './ChannelPresets.vue'
 
 const props = defineProps<{ channelId: number | null }>()
-const emit = defineEmits<{ saved: [channel: PlatformChannelDetail]; close: [] }>()
+const emit = defineEmits<{ saved: [channel: PlatformLlmUpstreamDetail]; close: [] }>()
 
 const { t } = useI18n()
 const dialog = useDialog()
@@ -26,7 +26,7 @@ const message = useMessage()
 
 const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key']
 
-const detail = ref<PlatformChannelDetail | null>(null)
+const detail = ref<PlatformLlmUpstreamDetail | null>(null)
 const loading = ref(false)
 const loadError = ref<ErrorText | null>(null)
 
@@ -39,7 +39,7 @@ const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
 
 const testing = ref(false)
-const testResult = ref<ChannelTestResult | null>(null)
+const testResult = ref<LlmUpstreamTestResult | null>(null)
 const testError = ref<string | null>(null)
 const picking = ref(false)
 const pickNotice = ref<{ tone: string; text: string } | null>(null)
@@ -53,7 +53,7 @@ const dirty = computed(() => {
 })
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 
-function apply(d: PlatformChannelDetail) {
+function apply(d: PlatformLlmUpstreamDetail) {
   detail.value = d
   name.value = d.name
   protocol.value = d.protocol
@@ -78,7 +78,7 @@ function reset() {
 async function load(id: number) {
   loading.value = true
   try {
-    apply(unwrap(await getChannel({ path: { channel_id: id } })))
+    apply(unwrap(await getLlmUpstream({ path: { llm_upstream_id: id } })))
     loadError.value = null
   } catch (err) {
     loadError.value = describeError(t, err)
@@ -90,7 +90,7 @@ async function load(id: number) {
 async function reload() {
   if (!detail.value) return
   try {
-    const d = unwrap(await getChannel({ path: { channel_id: detail.value.id } }))
+    const d = unwrap(await getLlmUpstream({ path: { llm_upstream_id: detail.value.id } }))
     const keepForm = dirty.value
     if (keepForm) detail.value = d
     else apply(d)
@@ -116,7 +116,7 @@ async function save() {
     saving.value = true
     try {
       const body = { name: name.value, protocol: protocol.value, base_url: baseUrl.value, ...(key.value ? { key: key.value } : {}) }
-      const d = unwrap(await createChannel({ body }))
+      const d = unwrap(await createLlmUpstream({ body }))
       apply(d)
       message.success(t('channels.created'))
       emit('saved', d)
@@ -129,17 +129,17 @@ async function save() {
   }
   const d = detail.value
   if (!d) return
-  const body: UpdateChannelInputBody = {}
+  const body: UpdateLlmUpstreamInputBody = {}
   if (name.value !== d.name) body.name = name.value
   if (baseUrl.value !== d.base_url) body.base_url = baseUrl.value
   if (key.value !== '') body.key = key.value
   await send(d.id, body)
 }
 
-async function send(id: number, body: UpdateChannelInputBody) {
+async function send(id: number, body: UpdateLlmUpstreamInputBody) {
   saving.value = true
   try {
-    const d = unwrap(await updateChannel({ path: { channel_id: id }, body }))
+    const d = unwrap(await updateLlmUpstream({ path: { llm_upstream_id: id }, body }))
     apply(d)
     message.success(t('channels.saved'))
     emit('saved', d)
@@ -154,7 +154,7 @@ async function send(id: number, body: UpdateChannelInputBody) {
   }
 }
 
-function askClearKey(id: number, body: UpdateChannelInputBody) {
+function askClearKey(id: number, body: UpdateLlmUpstreamInputBody) {
   dialog.warning({
     title: t('channels.clearKeyTitle'),
     content: () =>
@@ -179,7 +179,7 @@ function askDeleteKey() {
     negativeText: t('common.cancel'),
     onPositiveClick: async () => {
       formError.value = null
-      const { response } = await deleteChannelKey({ path: { channel_id: d.id } })
+      const { response } = await deleteLlmUpstreamKey({ path: { llm_upstream_id: d.id } })
       if (response?.status === 204) {
         message.success(t('channels.keyDeleted'))
         await reload()
@@ -197,7 +197,7 @@ async function runTest() {
   testError.value = null
   pickNotice.value = null
   try {
-    testResult.value = unwrap(await testChannel({ path: { channel_id: d.id } }))
+    testResult.value = unwrap(await testLlmUpstream({ path: { llm_upstream_id: d.id } }))
   } catch (err) {
     testResult.value = null
     testError.value = describeError(t, err).summary
@@ -214,7 +214,7 @@ async function pickModels(models: string[]) {
   const failed: string[] = []
   for (const m of models) {
     try {
-      unwrap(await createChannelModel({ path: { channel_id: d.id }, body: { display_name: m, model_id: m } }))
+      unwrap(await createLlmUpstreamPreset({ path: { llm_upstream_id: d.id }, body: { display_name: m, model_id: m } }))
     } catch (err) {
       failed.push(`${m}（${describeError(t, err).summary}）`)
     }

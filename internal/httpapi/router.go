@@ -62,7 +62,7 @@ type Eligibility interface {
 var wrapNewErrorOnce sync.Once
 
 // huma echoes request values (whole request bodies, raw bytes of broken JSON, the field itself)
-// into errors[].value of validation and parse errors, which would leak secrets such as channel
+// into errors[].value of validation and parse errors, which would leak secrets such as LLM upstream
 // keys; huma has no switch for this and every error goes through huma.NewError (research R14).
 func wrapNewError() {
 	wrapNewErrorOnce.Do(func() {

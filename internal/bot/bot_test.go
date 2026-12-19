@@ -57,7 +57,7 @@ func newEnv(t *testing.T) *env {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- bot.Start(ctx, svc, client, bot.Config{
+		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client}, bot.Config{
 			Token: faketg.Token, Endpoint: fake.URL(), PublicURL: publicURL,
 			Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		})
@@ -192,6 +192,19 @@ func TestStartTokenSendsConfirmAndCorrectPickSucceeds(t *testing.T) {
 	}
 	if kb := keyboard(t, ed); len(kb) != 0 {
 		t.Fatalf("buttons not removed: %+v", kb)
+	}
+}
+
+func TestAllowedUpdatesLocked(t *testing.T) {
+	want := []string{"message", "callback_query", "my_chat_member", "chat_member"}
+	if !slices.Equal(bot.AllowedUpdates, want) {
+		t.Fatalf("AllowedUpdates = %v, want %v", bot.AllowedUpdates, want)
+	}
+	e := newEnv(t)
+	calls := e.tg.WaitFor("getUpdates", 1, wait)
+	var got []string
+	if len(calls) == 0 || json.Unmarshal([]byte(calls[0].Params["allowed_updates"]), &got) != nil || !slices.Equal(got, want) {
+		t.Fatalf("getUpdates allowed_updates = %+v", calls)
 	}
 }
 

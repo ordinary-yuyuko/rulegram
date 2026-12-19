@@ -157,7 +157,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		botDone = make(chan struct{})
 		go func() {
 			defer close(botDone)
-			err := bot.Start(ctx, svc, tg, bot.Config{
+			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg}, bot.Config{
 				Token:      cfg.Telegram.Token,
 				Endpoint:   cfg.Telegram.APIEndpoint,
 				PublicURL:  cfg.App.PublicURL,

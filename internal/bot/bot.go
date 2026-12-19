@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strings"
 	"time"
 
 	tgbot "github.com/go-telegram/bot"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
 
@@ -29,22 +29,38 @@ type Config struct {
 	Log        *slog.Logger
 }
 
+// AllowedUpdates is sent with every getUpdates. Telegram only delivers chat_member when it is
+// asked for explicitly, so dropping an entry silently stops admin-list updates.
+var AllowedUpdates = []string{"message", "callback_query", "my_chat_member", "chat_member"}
+
+type Deps struct {
+	Auth   *auth.Service
+	TG     *telegram.Client
+	Groups *groups.Service
+}
+
 type handler struct {
 	svc       *auth.Service
 	tg        *telegram.Client
+	groups    *groups.Service
 	publicURL string
 	log       *slog.Logger
+	queues    *dispatcher
 }
 
-func Start(ctx context.Context, svc *auth.Service, tg *telegram.Client, cfg Config) error {
+func Start(ctx context.Context, deps Deps, cfg Config) error {
 	log := cfg.Log
 	if log == nil {
 		log = slog.Default()
 	}
-	h := &handler{svc: svc, tg: tg, publicURL: cfg.PublicURL, log: log}
+	h := &handler{svc: deps.Auth, tg: deps.TG, groups: deps.Groups, publicURL: cfg.PublicURL, log: log, queues: newDispatcher()}
 	opts := []tgbot.Option{
 		tgbot.WithServerURL(cfg.Endpoint),
 		tgbot.WithSkipGetMe(),
+		tgbot.WithAllowedUpdates(AllowedUpdates),
+		// The library hands updates over one at a time in arrival order only with synchronous
+		// handlers; handle then fans them out per chat through the dispatcher.
+		tgbot.WithNotAsyncHandlers(),
 		tgbot.WithDefaultHandler(h.handle),
 		tgbot.WithErrorsHandler(func(err error) { log.Warn("telegram polling error", "err", err) }),
 	}
@@ -62,6 +78,7 @@ func Start(ctx context.Context, svc *auth.Service, tg *telegram.Client, cfg Conf
 	}
 	h.registerCommands(ctx, b)
 	b.Start(ctx)
+	h.queues.Wait()
 	return nil
 }
 
@@ -83,153 +100,32 @@ func (h *handler) registerCommands(ctx context.Context, b *tgbot.Bot) {
 	}
 }
 
+func isGroup(t models.ChatType) bool {
+	return t == models.ChatTypeGroup || t == models.ChatTypeSupergroup
+}
+
+// handle must stay fast: it runs on the library's single polling worker. Keys are chat IDs for
+// groups (negative) and user IDs for private chats (positive), so they never collide.
 func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
 	switch {
 	case u.Message != nil:
-		h.onMessage(ctx, b, u.Message)
-	case u.CallbackQuery != nil:
-		h.onCallback(ctx, b, u.CallbackQuery)
-	}
-}
-
-func parseCommand(text string) (cmd, arg string) {
-	cmd, arg, _ = strings.Cut(strings.TrimSpace(text), " ")
-	cmd, _, _ = strings.Cut(cmd, "@")
-	return cmd, strings.TrimSpace(arg)
-}
-
-func tgUser(u models.User) auth.TelegramUser {
-	return auth.TelegramUser{
-		ID:           u.ID,
-		Username:     u.Username,
-		FirstName:    u.FirstName,
-		LastName:     u.LastName,
-		LanguageCode: u.LanguageCode,
-	}
-}
-
-func (h *handler) onMessage(ctx context.Context, b *tgbot.Bot, m *models.Message) {
-	cmd, arg := parseCommand(m.Text)
-	if m.From == nil {
-		return
-	}
-	// 群里的人都能看到 /start 后面的登录参数，回复（哪怕只是「无效」）只会让更多人注意到它，
-	// 所以非私聊一律不回复，带参数也一样。
-	if m.Chat.Type != models.ChatTypePrivate {
-		return
-	}
-	switch cmd {
-	case "/start":
-		h.onStart(ctx, b, m, arg)
-	case "/logout":
-		h.onLogout(ctx, b, m)
-	}
-}
-
-func (h *handler) onLogout(ctx context.Context, b *tgbot.Bot, m *models.Message) {
-	if _, err := h.svc.RevokeAllSessionsByTelegramID(ctx, m.From.ID); err != nil {
-		h.log.Error("revoke all sessions failed", "err", err)
-		return
-	}
-	h.send(ctx, b, m.Chat.ID, botmsg.Text(m.From.LanguageCode, botmsg.KindLoggedOutAll, nil), nil)
-}
-
-func (h *handler) onStart(ctx context.Context, b *tgbot.Bot, m *models.Message, token string) {
-	lang := m.From.LanguageCode
-	chatID := m.Chat.ID
-	if token == "" {
-		h.send(ctx, b, chatID, botmsg.Text(lang, botmsg.KindIntro, map[string]string{"public_url": h.publicURL}), nil)
-		return
-	}
-	res, err := h.svc.OpenLink(ctx, token, tgUser(*m.From), chatID)
-	if err != nil {
-		h.log.Error("open login link failed", "err", err)
-		return
-	}
-	if res.Kind != botmsg.KindConfirm {
-		h.send(ctx, b, chatID, botmsg.Text(lang, res.Kind, nil), nil)
-		return
-	}
-	// 必须先改旧消息再发新消息：旧消息上的按钮仍然有效，用户应当在新消息里继续。
-	if res.EditFirst != nil {
-		if err := h.tg.EditLoginMessage(ctx, res.EditFirst.ChatID, res.EditFirst.MessageID, res.EditFirst.Lang, res.EditFirstKind); err != nil {
-			h.log.Warn("edit previous login message failed", "err", err)
+		m := u.Message
+		switch {
+		case m.Chat.Type == models.ChatTypePrivate:
+			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onMessage(ctx, b, m) })
+		case isGroup(m.Chat.Type):
+			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
 		}
-	}
-	text := botmsg.Text(lang, botmsg.KindConfirm, map[string]string{"ip": res.IP, "browser": res.Browser})
-	msg := h.send(ctx, b, chatID, text, confirmKeyboard(lang, res.RequestID, res.Buttons))
-	if msg == nil {
-		return
-	}
-	if err := h.svc.RecordLoginMessage(ctx, res.RequestID, chatID, int64(msg.ID), lang); err != nil {
-		h.log.Error("record login message failed", "err", err)
-	}
-}
-
-func confirmKeyboard(lang, id string, digits [3]int) *models.InlineKeyboardMarkup {
-	row := make([]models.InlineKeyboardButton, 0, len(digits))
-	for _, d := range digits {
-		n := fmt.Sprintf("%02d", d)
-		row = append(row, models.InlineKeyboardButton{Text: n, CallbackData: callbackPrefix + id + ":" + n})
-	}
-	return &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{
-		row,
-		{{Text: botmsg.Text(lang, botmsg.KindNotMeButton, nil), CallbackData: callbackPrefix + id + ":" + auth.ChoiceNotMe}},
-	}}
-}
-
-func (h *handler) send(ctx context.Context, b *tgbot.Bot, chatID int64, text string, kb *models.InlineKeyboardMarkup) *models.Message {
-	p := &tgbot.SendMessageParams{ChatID: chatID, Text: text}
-	if kb != nil {
-		p.ReplyMarkup = kb
-	}
-	msg, err := b.SendMessage(ctx, p)
-	if err != nil {
-		h.log.Warn("telegram sendMessage failed", "err", err)
-		return nil
-	}
-	return msg
-}
-
-func (h *handler) onCallback(ctx context.Context, b *tgbot.Bot, q *models.CallbackQuery) {
-	rest, ok := strings.CutPrefix(q.Data, callbackPrefix)
-	if !ok {
-		return
-	}
-	id, choice, _ := strings.Cut(rest, ":")
-	lang := q.From.LanguageCode
-	res, err := h.svc.Choose(ctx, id, tgUser(q.From), choice)
-	if err != nil {
-		h.log.Error("choose login failed", "err", err)
-		h.answer(ctx, b, q.ID, "")
-		return
-	}
-	toast := ""
-	if res.ShowToast {
-		toast = botmsg.Text(lang, res.Toast, nil)
-	}
-	// 回调必须先应答，否则客户端按钮会一直转圈；编辑消息可能较慢或失败，不能挡在前面。
-	h.answer(ctx, b, q.ID, toast)
-	if !res.EditMessage || q.Message.Message == nil {
-		return
-	}
-	var args map[string]string
-	if res.Message == botmsg.KindSuccess {
-		args = map[string]string{"public_url": h.publicURL}
-	}
-	_, err = b.EditMessageText(ctx, &tgbot.EditMessageTextParams{
-		ChatID:      q.Message.Message.Chat.ID,
-		MessageID:   q.Message.Message.ID,
-		Text:        botmsg.Text(lang, res.Message, args),
-		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
-	})
-	if err != nil {
-		h.log.Warn("telegram editMessageText failed", "err", err)
-	}
-}
-
-func (h *handler) answer(ctx context.Context, b *tgbot.Bot, id, text string) {
-	if _, err := b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: id, Text: text}); err != nil {
-		h.log.Warn("telegram answerCallbackQuery failed", "err", err)
+	case u.CallbackQuery != nil:
+		q := u.CallbackQuery
+		h.queues.Submit(ctx, q.From.ID, func(ctx context.Context) { h.onCallback(ctx, b, q) })
+	case u.MyChatMember != nil:
+		if isGroup(u.MyChatMember.Chat.Type) {
+			h.queues.Submit(ctx, u.MyChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+		}
+	case u.ChatMember != nil:
+		if isGroup(u.ChatMember.Chat.Type) {
+			h.queues.Submit(ctx, u.ChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+		}
 	}
 }

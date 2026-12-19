@@ -105,7 +105,7 @@ func UpdateBlueprintFields(ctx context.Context, tx *gorm.DB, groupID, id int64, 
 	if len(cols) == 0 {
 		return nil
 	}
-	res := tx.WithContext(ctx).Model(&Blueprint{}).Where("id = ? AND group_id = ?", id, groupID).Updates(cols)
+	res := tx.WithContext(ctx).Model(&Blueprint{}).Where("id = ? AND group_id = ?", id, groupID).UpdateColumns(cols)
 	if res.Error != nil {
 		return translate(res.Error)
 	}

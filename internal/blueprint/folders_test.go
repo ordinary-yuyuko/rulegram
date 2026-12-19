@@ -98,9 +98,20 @@ func TestSetLayout(t *testing.T) {
 		t.Fatalf("dup folder: %v", err)
 	}
 
+	before, err := store.GetBlueprint(ctx, db, gid, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	out, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: f.ID, BlueprintIDs: []int64{b.ID, a.ID}}, {ID: def}})
 	if err != nil {
 		t.Fatal(err)
+	}
+	after, err := store.GetBlueprint(ctx, db, gid, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("moving a blueprint changed updated_at: %v → %v", before.UpdatedAt, after.UpdatedAt)
 	}
 	if out.Folders[0].ID != f.ID || len(out.Folders[0].Blueprints) != 2 || out.Folders[0].Blueprints[0].ID != b.ID || len(out.Folders[1].Blueprints) != 0 {
 		t.Fatalf("layout: %+v", out)

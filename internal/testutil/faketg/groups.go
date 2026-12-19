@@ -25,6 +25,7 @@ type Group struct {
 	Members    map[int64]Member
 	Bot        Member
 	MigratedTo int64
+	Desc       string
 }
 
 type failRule struct {
@@ -346,6 +347,16 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 	chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
 	g := s.groups[chatID]
 	if g == nil {
+		if method == "getChat" {
+			if bio, ok := s.bios[chatID]; ok {
+				writeOK(w, models.ChatFullInfo{ID: chatID, Type: models.ChatTypePrivate, Bio: bio})
+				return true
+			}
+			if desc, ok := s.channels[chatID]; ok {
+				writeOK(w, models.ChatFullInfo{ID: chatID, Type: models.ChatTypeChannel, Description: desc})
+				return true
+			}
+		}
 		switch method {
 		case "getChatAdministrators", "getChatMember", "getChat", "leaveChat":
 			chatNotFound(w)
@@ -389,7 +400,7 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 			notMember(w, g)
 			return true
 		}
-		writeOK(w, models.ChatFullInfo{ID: g.ID, Type: g.Type, Title: g.Title})
+		writeOK(w, models.ChatFullInfo{ID: g.ID, Type: g.Type, Title: g.Title, Description: g.Desc})
 	case "leaveChat":
 		if !g.Bot.present() {
 			notMember(w, g)

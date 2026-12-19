@@ -37,11 +37,13 @@ type Server struct {
 	calls     []Call
 	failGetMe int
 	groups    map[int64]*Group
+	bios      map[int64]string
+	channels  map[int64]string
 	fails     []*failRule
 }
 
 func New(t testing.TB) *Server {
-	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}}
+	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	if t != nil {
 		t.Cleanup(s.Close)
@@ -119,12 +121,12 @@ func (s *Server) PushCallback(fromID int64, messageID int, data string) {
 	}})
 }
 
-func (s *Server) Calls(method string) []Call {
+func (s *Server) Calls(method string, chatID ...int64) []Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Call
 	for _, c := range s.calls {
-		if c.Method == method {
+		if c.Method == method && (len(chatID) == 0 || c.Params["chat_id"] == strconv.FormatInt(chatID[0], 10)) {
 			out = append(out, c)
 		}
 	}

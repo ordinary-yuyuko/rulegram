@@ -349,3 +349,84 @@ func TestAllowedUpdates(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestPushGroupMessageKeepsFields(t *testing.T) {
+	s := setup(t, -1001, models.ChatTypeSupergroup)
+	s.PushGroupMessage(-1001, models.Message{
+		SenderChat:     &models.Chat{ID: -100777, Type: models.ChatTypeChannel},
+		Text:           "hi",
+		Entities:       []models.MessageEntity{{Type: models.MessageEntityTypeURL, Offset: 0, Length: 2}},
+		ReplyToMessage: &models.Message{ID: 5},
+	})
+	ups := drain(t, s)
+	if len(ups) != 1 || ups[0].Message == nil {
+		t.Fatalf("updates %+v", ups)
+	}
+	m := ups[0].Message
+	if m.ID == 0 || m.Date == 0 || m.Chat.ID != -1001 || m.Chat.Type != models.ChatTypeSupergroup || m.SenderChat.ID != -100777 || len(m.Entities) != 1 || m.ReplyToMessage.ID != 5 {
+		t.Fatalf("message %+v", m)
+	}
+}
+
+func TestPushGroupEdit(t *testing.T) {
+	s := setup(t, -1001, models.ChatTypeSupergroup)
+	s.PushGroupEdit(-1001, models.Message{ID: 9, Text: "x"}, 1234)
+	ups := drain(t, s)
+	if len(ups) != 1 || ups[0].EditedMessage == nil || ups[0].Message != nil {
+		t.Fatalf("updates %+v", ups)
+	}
+	if e := ups[0].EditedMessage; e.ID != 9 || e.EditDate != 1234 || e.Chat.ID != -1001 {
+		t.Fatalf("edit %+v", e)
+	}
+}
+
+func TestPushUpdateTwice(t *testing.T) {
+	s := New(t)
+	s.PushUpdateTwice(models.Update{Message: &models.Message{ID: 1, Chat: models.Chat{ID: -1}}})
+	ups := drain(t, s)
+	if len(ups) != 2 || ups[0].ID != ups[1].ID {
+		t.Fatalf("updates %+v", ups)
+	}
+}
+
+func TestGetChatProfiles(t *testing.T) {
+	s := setup(t, -1001, models.ChatTypeSupergroup)
+	s.AddBotSilently(-1001, owner)
+	s.SetUserBio(7, "hello")
+	s.SetChatDescription(-100777, "chan")
+	s.SetChatDescription(-1001, "grp")
+
+	var info models.ChatFullInfo
+	_, r := call(t, s, "getChat", "chat_id", "7")
+	if err := json.Unmarshal(r.Result, &info); err != nil || !r.OK || info.ID != 7 || info.Type != models.ChatTypePrivate || info.Bio != "hello" {
+		t.Fatalf("user %+v %v", info, err)
+	}
+	info = models.ChatFullInfo{}
+	_, r = call(t, s, "getChat", "chat_id", "-100777")
+	if err := json.Unmarshal(r.Result, &info); err != nil || info.Type != models.ChatTypeChannel || info.Description != "chan" {
+		t.Fatalf("channel %+v %v", info, err)
+	}
+	info = models.ChatFullInfo{}
+	_, r = call(t, s, "getChat", "chat_id", "-1001")
+	if err := json.Unmarshal(r.Result, &info); err != nil || info.Title != "g" || info.Description != "grp" {
+		t.Fatalf("group %+v %v", info, err)
+	}
+	code, r := call(t, s, "getChat", "chat_id", "8")
+	if code != 400 || r.Description != "Bad Request: chat not found" {
+		t.Fatalf("unknown %d %+v", code, r)
+	}
+}
+
+func TestCallsByChat(t *testing.T) {
+	s := New(t)
+	s.SetUserBio(7, "")
+	call(t, s, "getChat", "chat_id", "7")
+	call(t, s, "getChat", "chat_id", "7")
+	call(t, s, "getChat", "chat_id", "8")
+	if n := len(s.Calls("getChat", 7)); n != 2 {
+		t.Fatalf("chat 7: %d", n)
+	}
+	if n := len(s.Calls("getChat")); n != 3 {
+		t.Fatalf("all: %d", n)
+	}
+}

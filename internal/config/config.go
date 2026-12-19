@@ -20,8 +20,18 @@ type Config struct {
 	Net      Net      `toml:"net"`
 	Log      Log      `toml:"log"`
 	Groups   Groups   `toml:"groups"`
+	Secrets  Secrets  `toml:"secrets"`
+	Upstream Upstream `toml:"upstream"`
 
 	envErrs []error
+}
+
+type Secrets struct {
+	Key string `toml:"key"`
+}
+
+type Upstream struct {
+	Timeout time.Duration `toml:"timeout"`
 }
 
 type App struct {
@@ -77,6 +87,7 @@ func Default() *Config {
 			AdminSweepConcurrency: 2,
 			DefaultLocale:         "en",
 		},
+		Upstream: Upstream{Timeout: 30 * time.Second},
 	}
 }
 

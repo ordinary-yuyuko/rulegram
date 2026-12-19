@@ -1,0 +1,356 @@
+package ops
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+)
+
+type BlueprintItem struct {
+	ID             int64      `json:"id"`
+	Name           string     `json:"name"`
+	Event          string     `json:"event" enum:"message,member_join"`
+	Enabled        bool       `json:"enabled"`
+	DebugUntil     *time.Time `json:"debug_until" nullable:"true" doc:"Debug mode is on while this is in the future"`
+	OnFailure      string     `json:"on_failure" enum:"continue,stop"`
+	CurrentVersion int        `json:"current_version"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+type BlueprintFolder struct {
+	ID         int64           `json:"id"`
+	Name       string          `json:"name"`
+	Enabled    bool            `json:"enabled"`
+	IsDefault  bool            `json:"is_default"`
+	Blueprints []BlueprintItem `json:"blueprints"`
+}
+
+type BlueprintLayout struct {
+	Folders              []BlueprintFolder `json:"folders"`
+	BlueprintCount       int               `json:"blueprint_count"`
+	BlueprintLimit       int               `json:"blueprint_limit"`
+	BlueprintLimitCustom bool              `json:"blueprint_limit_custom"`
+	FolderCount          int               `json:"folder_count"`
+	FolderLimit          int               `json:"folder_limit"`
+}
+
+type BlueprintWarning struct {
+	Location string `json:"location"`
+	Code     string `json:"code"`
+}
+
+type BlueprintVersionMeta struct {
+	Version int       `json:"version"`
+	SavedBy RootRef   `json:"saved_by"`
+	SavedAt time.Time `json:"saved_at"`
+}
+
+type BlueprintDetail struct {
+	BlueprintItem
+	FolderID  int64                `json:"folder_id"`
+	Version   BlueprintVersionMeta `json:"version"`
+	Graph     blueprint.Graph      `json:"graph"`
+	Warnings  []BlueprintWarning   `json:"warnings"`
+	CreatedBy RootRef              `json:"created_by"`
+	CreatedAt time.Time            `json:"created_at"`
+}
+
+type BlueprintVersion struct {
+	BlueprintVersionMeta
+	Graph blueprint.Graph `json:"graph"`
+}
+
+type SavedBlueprintVersion struct {
+	Version  BlueprintVersionMeta `json:"version"`
+	Warnings []BlueprintWarning   `json:"warnings"`
+}
+
+type BlueprintNodeKind struct {
+	Kind    string   `json:"kind"`
+	Inputs  []string `json:"inputs"`
+	Outputs []string `json:"outputs"`
+}
+
+type BlueprintEvent struct {
+	Event         string   `json:"event" enum:"message,member_join"`
+	Blocks        []string `json:"blocks"`
+	DefaultBlocks []string `json:"default_blocks"`
+}
+
+type BlueprintPresetOption struct {
+	ID          int64  `json:"id"`
+	DisplayName string `json:"display_name"`
+}
+
+type BlueprintPlatformLLMUpstream struct {
+	ID       int64                   `json:"id"`
+	Name     string                  `json:"name"`
+	Protocol string                  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Usable   bool                    `json:"usable"`
+	Reason   *string                 `json:"reason" nullable:"true"`
+	Presets  []BlueprintPresetOption `json:"presets"`
+}
+
+type BlueprintGroupLLMUpstream struct {
+	ID       int64   `json:"id"`
+	Name     string  `json:"name"`
+	Protocol string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Usable   bool    `json:"usable"`
+	Reason   *string `json:"reason" nullable:"true"`
+}
+
+type BlueprintLLMUpstreamOptions struct {
+	Platform []BlueprintPlatformLLMUpstream `json:"platform"`
+	Group    []BlueprintGroupLLMUpstream    `json:"group"`
+}
+
+type BlueprintLimits struct {
+	Nodes        int `json:"nodes"`
+	Questions    int `json:"questions"`
+	Options      int `json:"options"`
+	Instructions int `json:"instructions"`
+	Name         int `json:"name"`
+	Label        int `json:"label"`
+}
+
+type BlueprintOptions struct {
+	NodeKinds    []BlueprintNodeKind         `json:"node_kinds"`
+	Events       []BlueprintEvent            `json:"events"`
+	LLMUpstreams BlueprintLLMUpstreamOptions `json:"llm_upstreams"`
+	Limits       BlueprintLimits             `json:"limits"`
+}
+
+type BlueprintPathInput struct {
+	GroupID     int64 `path:"group_id"`
+	BlueprintID int64 `path:"blueprint_id"`
+}
+
+type CreateBlueprintInput struct {
+	GroupID int64 `path:"group_id"`
+	Body    struct {
+		Name       string `json:"name"`
+		Event      string `json:"event" doc:"message or member_join"`
+		SourceName string `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源"`
+	}
+}
+
+type UpdateBlueprintInput struct {
+	GroupID     int64 `path:"group_id"`
+	BlueprintID int64 `path:"blueprint_id"`
+	Body        struct {
+		Name      *string `json:"name,omitempty"`
+		Enabled   *bool   `json:"enabled,omitempty"`
+		Debug     *bool   `json:"debug,omitempty" doc:"true turns debug mode on for 24 hours from now; false turns it off"`
+		OnFailure *string `json:"on_failure,omitempty" doc:"continue or stop"`
+	}
+}
+
+type SaveBlueprintVersionInput struct {
+	GroupID     int64 `path:"group_id"`
+	BlueprintID int64 `path:"blueprint_id"`
+	Body        struct {
+		BaseVersion int             `json:"base_version"`
+		Graph       blueprint.Graph `json:"graph"`
+	}
+}
+
+type ListBlueprintVersionsInput struct {
+	GroupID     int64 `path:"group_id"`
+	BlueprintID int64 `path:"blueprint_id"`
+	PageInput
+}
+
+type BlueprintVersionPathInput struct {
+	GroupID     int64 `path:"group_id"`
+	BlueprintID int64 `path:"blueprint_id"`
+	Version     int   `path:"version"`
+}
+
+type BlueprintLayoutOutput struct{ Body BlueprintLayout }
+type BlueprintDetailOutput struct{ Body BlueprintDetail }
+type SavedBlueprintVersionOutput struct{ Body SavedBlueprintVersion }
+type BlueprintVersionsOutput struct{ Body Page[BlueprintVersionMeta] }
+type BlueprintVersionOutput struct{ Body BlueprintVersion }
+type BlueprintOptionsOutput struct{ Body BlueprintOptions }
+
+func actorRef(a blueprint.Actor) RootRef {
+	return RootRef{TelegramID: a.TelegramID, DisplayName: a.DisplayName}
+}
+
+func blueprintItem(v blueprint.Item) BlueprintItem {
+	return BlueprintItem{
+		ID: v.ID, Name: v.Name, Event: v.Event, Enabled: v.Enabled, DebugUntil: v.DebugUntil,
+		OnFailure: v.OnFailure, CurrentVersion: v.CurrentVersion, UpdatedAt: v.UpdatedAt,
+	}
+}
+
+func versionMeta(v blueprint.VersionMeta) BlueprintVersionMeta {
+	return BlueprintVersionMeta{Version: v.Version, SavedBy: actorRef(v.SavedBy), SavedAt: v.SavedAt}
+}
+
+func warnings(ws []blueprint.Warning) []BlueprintWarning {
+	out := make([]BlueprintWarning, len(ws))
+	for i, w := range ws {
+		out[i] = BlueprintWarning{Location: w.Location, Code: w.Code}
+	}
+	return out
+}
+
+func blueprintLayout(v *blueprint.LayoutView) BlueprintLayout {
+	out := BlueprintLayout{
+		Folders:        make([]BlueprintFolder, len(v.Folders)),
+		BlueprintCount: v.BlueprintCount, BlueprintLimit: v.BlueprintLimit, BlueprintLimitCustom: v.BlueprintLimitCustom,
+		FolderCount: v.FolderCount, FolderLimit: v.FolderLimit,
+	}
+	for i, f := range v.Folders {
+		bs := make([]BlueprintItem, len(f.Blueprints))
+		for j, b := range f.Blueprints {
+			bs[j] = blueprintItem(b)
+		}
+		out.Folders[i] = BlueprintFolder{ID: f.ID, Name: f.Name, Enabled: f.Enabled, IsDefault: f.IsDefault, Blueprints: bs}
+	}
+	return out
+}
+
+func blueprintDetailOutput(v *blueprint.Detail, err error) (*BlueprintDetailOutput, error) {
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	return &BlueprintDetailOutput{Body: BlueprintDetail{
+		BlueprintItem: blueprintItem(v.Item), FolderID: v.FolderID, Version: versionMeta(v.Version),
+		Graph: v.Graph, Warnings: warnings(v.Warnings), CreatedBy: actorRef(v.CreatedBy), CreatedAt: v.CreatedAt,
+	}}, nil
+}
+
+func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
+	out := BlueprintOptions{
+		NodeKinds: make([]BlueprintNodeKind, len(v.NodeKinds)),
+		Events:    make([]BlueprintEvent, len(v.Events)),
+		LLMUpstreams: BlueprintLLMUpstreamOptions{
+			Platform: make([]BlueprintPlatformLLMUpstream, len(v.PlatformUpstreams)),
+			Group:    make([]BlueprintGroupLLMUpstream, len(v.GroupUpstreams)),
+		},
+		Limits: BlueprintLimits{
+			Nodes: v.Limits.Nodes, Questions: v.Limits.Questions, Options: v.Limits.Options,
+			Instructions: v.Limits.Instructions, Name: v.Limits.Name, Label: v.Limits.Label,
+		},
+	}
+	for i, k := range v.NodeKinds {
+		out.NodeKinds[i] = BlueprintNodeKind{Kind: k.Kind, Inputs: k.Inputs, Outputs: k.Outputs}
+	}
+	for i, e := range v.Events {
+		out.Events[i] = BlueprintEvent{Event: e.Event, Blocks: e.Blocks, DefaultBlocks: e.DefaultBlocks}
+	}
+	for i, p := range v.PlatformUpstreams {
+		ps := make([]BlueprintPresetOption, len(p.Presets))
+		for j, m := range p.Presets {
+			ps[j] = BlueprintPresetOption{ID: m.ID, DisplayName: m.DisplayName}
+		}
+		out.LLMUpstreams.Platform[i] = BlueprintPlatformLLMUpstream{ID: p.ID, Name: p.Name, Protocol: p.Protocol, Usable: p.Usable, Reason: p.Reason, Presets: ps}
+	}
+	for i, g := range v.GroupUpstreams {
+		out.LLMUpstreams.Group[i] = BlueprintGroupLLMUpstream{ID: g.ID, Name: g.Name, Protocol: g.Protocol, Usable: g.Usable, Reason: g.Reason}
+	}
+	return out
+}
+
+func RegisterBlueprints(api huma.API, svc *blueprint.Service) {
+	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
+	op := func(id, method, path, summary string, status int, action string) huma.Operation {
+		return Action(huma.Operation{
+			OperationID: id, Method: method, Path: path, Summary: summary,
+			Tags: []string{"blueprints"}, Errors: errs, DefaultStatus: status,
+		}, action)
+	}
+	caller := func(ctx context.Context) int64 {
+		c, _ := Caller(ctx)
+		return c.TelegramID
+	}
+	const base = "/api/groups/{group_id}/blueprints"
+
+	huma.Register(api, op("listBlueprints", http.MethodGet, base, "List a group's blueprint folders and blueprints", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *GroupPathInput) (*BlueprintLayoutOutput, error) {
+			v, err := svc.Layout(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx))
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintLayoutOutput{Body: blueprintLayout(v)}, nil
+		})
+
+	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *CreateBlueprintInput) (*BlueprintDetailOutput, error) {
+			return blueprintDetailOutput(svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name, in.Body.Event, in.Body.SourceName))
+		})
+
+	huma.Register(api, op("getBlueprint", http.MethodGet, base+"/{blueprint_id}", "Get a blueprint with its current version", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *BlueprintPathInput) (*BlueprintDetailOutput, error) {
+			return blueprintDetailOutput(svc.Get(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID))
+		})
+
+	huma.Register(api, op("updateBlueprint", http.MethodPatch, base+"/{blueprint_id}", "Update a blueprint's settings without a new version", 0, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *UpdateBlueprintInput) (*BlueprintDetailOutput, error) {
+			return blueprintDetailOutput(svc.Update(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, blueprint.Patch{
+				Name: in.Body.Name, Enabled: in.Body.Enabled, Debug: in.Body.Debug, OnFailure: in.Body.OnFailure,
+			}))
+		})
+
+	huma.Register(api, op("deleteBlueprint", http.MethodDelete, base+"/{blueprint_id}", "Delete a blueprint; its versions and records stay", http.StatusNoContent, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *BlueprintPathInput) (*struct{}, error) {
+			return nil, mapErr(svc.Delete(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID))
+		})
+
+	huma.Register(api, op("saveBlueprintVersion", http.MethodPost, base+"/{blueprint_id}/versions", "Save a new version of a blueprint's graph", http.StatusCreated, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *SaveBlueprintVersionInput) (*SavedBlueprintVersionOutput, error) {
+			v, err := svc.Save(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, caller(ctx), in.Body.BaseVersion, in.Body.Graph)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &SavedBlueprintVersionOutput{Body: SavedBlueprintVersion{Version: versionMeta(v.Version), Warnings: warnings(v.Warnings)}}, nil
+		})
+
+	huma.Register(api, op("listBlueprintVersions", http.MethodGet, base+"/{blueprint_id}/versions", "List a blueprint's versions, newest first", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *ListBlueprintVersionsInput) (*BlueprintVersionsOutput, error) {
+			var before int
+			if _, err := DecodeCursor(in.Cursor, &before); err != nil {
+				return nil, err
+			}
+			vs, err := svc.ListVersions(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, before, in.Limit+1)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			page := Page[BlueprintVersionMeta]{Items: []BlueprintVersionMeta{}}
+			if len(vs) > in.Limit {
+				vs = vs[:in.Limit]
+				if page.NextCursor, err = EncodeCursor(vs[len(vs)-1].Version); err != nil {
+					return nil, mapErr(err)
+				}
+			}
+			for _, v := range vs {
+				page.Items = append(page.Items, versionMeta(v))
+			}
+			return &BlueprintVersionsOutput{Body: page}, nil
+		})
+
+	huma.Register(api, op("getBlueprintVersion", http.MethodGet, base+"/{blueprint_id}/versions/{version}", "Get one version of a blueprint", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *BlueprintVersionPathInput) (*BlueprintVersionOutput, error) {
+			v, err := svc.GetVersion(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, in.Version)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintVersionOutput{Body: BlueprintVersion{BlueprintVersionMeta: versionMeta(v.VersionMeta), Graph: v.Graph}}, nil
+		})
+
+	huma.Register(api, op("getBlueprintOptions", http.MethodGet, "/api/groups/{group_id}/blueprint-options", "Options for the blueprint editor", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *GroupPathInput) (*BlueprintOptionsOutput, error) {
+			v, err := svc.Options(ctx, grantedGroupID(ctx, in.GroupID))
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintOptionsOutput{Body: blueprintOptions(v)}, nil
+		})
+}

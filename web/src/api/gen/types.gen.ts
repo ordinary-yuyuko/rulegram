@@ -55,6 +55,142 @@ export type AllowlistItem = {
     title: string | null;
 };
 
+export type BlueprintDetail = {
+    created_at: string;
+    created_by: RootRef;
+    current_version: number;
+    /**
+     * Debug mode is on while this is in the future
+     */
+    debug_until: string | null;
+    enabled: boolean;
+    event: 'message' | 'member_join';
+    folder_id: number;
+    graph: Graph;
+    id: number;
+    name: string;
+    on_failure: 'continue' | 'stop';
+    updated_at: string;
+    version: BlueprintVersionMeta;
+    warnings: Array<BlueprintWarning> | null;
+};
+
+export type BlueprintEvent = {
+    blocks: Array<string> | null;
+    default_blocks: Array<string> | null;
+    event: 'message' | 'member_join';
+};
+
+export type BlueprintFolder = {
+    blueprints: Array<BlueprintItem> | null;
+    enabled: boolean;
+    id: number;
+    is_default: boolean;
+    name: string;
+};
+
+export type BlueprintGroupLlmUpstream = {
+    id: number;
+    name: string;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    reason: string | null;
+    usable: boolean;
+};
+
+export type BlueprintItem = {
+    current_version: number;
+    /**
+     * Debug mode is on while this is in the future
+     */
+    debug_until: string | null;
+    enabled: boolean;
+    event: 'message' | 'member_join';
+    id: number;
+    name: string;
+    on_failure: 'continue' | 'stop';
+    updated_at: string;
+};
+
+export type BlueprintLlmUpstreamOptions = {
+    group: Array<BlueprintGroupLlmUpstream> | null;
+    platform: Array<BlueprintPlatformLlmUpstream> | null;
+};
+
+export type BlueprintLayout = {
+    blueprint_count: number;
+    blueprint_limit: number;
+    blueprint_limit_custom: boolean;
+    folder_count: number;
+    folder_limit: number;
+    folders: Array<BlueprintFolder> | null;
+};
+
+export type BlueprintLimits = {
+    instructions: number;
+    label: number;
+    name: number;
+    nodes: number;
+    options: number;
+    questions: number;
+};
+
+export type BlueprintNodeKind = {
+    inputs: Array<string> | null;
+    kind: string;
+    outputs: Array<string> | null;
+};
+
+export type BlueprintOptions = {
+    events: Array<BlueprintEvent> | null;
+    limits: BlueprintLimits;
+    llm_upstreams: BlueprintLlmUpstreamOptions;
+    node_kinds: Array<BlueprintNodeKind> | null;
+};
+
+export type BlueprintPlatformLlmUpstream = {
+    id: number;
+    name: string;
+    presets: Array<BlueprintPresetOption> | null;
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    reason: string | null;
+    usable: boolean;
+};
+
+export type BlueprintPresetOption = {
+    display_name: string;
+    id: number;
+};
+
+export type BlueprintVersion = {
+    graph: Graph;
+    saved_at: string;
+    saved_by: RootRef;
+    version: number;
+};
+
+export type BlueprintVersionMeta = {
+    saved_at: string;
+    saved_by: RootRef;
+    version: number;
+};
+
+export type BlueprintWarning = {
+    code: string;
+    location: string;
+};
+
+export type CreateBlueprintInputBody = {
+    /**
+     * message or member_join
+     */
+    event: string;
+    name: string;
+    /**
+     * Name of the event source node in version 1; defaults to 消息源
+     */
+    source_name?: string;
+};
+
 export type CreateGroupLlmUpstreamInputBody = {
     key: string;
     name: string;
@@ -78,6 +214,43 @@ export type CreateTemplateInputBody = {
     base_url: string;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+};
+
+export type DecisionNode = {
+    config?: {
+        blocks?: Array<string>;
+        llm_upstream?: {
+            id?: number;
+            kind?: 'platform' | 'group';
+        };
+        model?: {
+            extra_params?: string;
+            model_id?: string;
+            preset_id?: number;
+        };
+        questions?: Array<{
+            instructions?: string;
+            name?: string;
+            options?: Array<{
+                description?: string;
+                name?: string;
+            }>;
+            type?: 'yes_no' | 'choice';
+        }>;
+    };
+    id?: string;
+    kind: 'decision';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+};
+
+export type Edge = {
+    from: PortRef;
+    id: string;
+    to: PortRef;
 };
 
 export type ErrorDetail = {
@@ -120,6 +293,33 @@ export type ErrorModel = {
      * A URI reference to human-readable documentation for the error.
      */
     type?: string;
+};
+
+export type EventSourceNode = {
+    config?: {
+        edits?: boolean;
+        event?: 'message' | 'member_join';
+        exclude?: {
+            added_by_admins?: boolean;
+            admins?: boolean;
+            bots?: boolean;
+            channel_forwards?: boolean;
+        };
+        sender_profile?: boolean;
+    };
+    id?: string;
+    kind: 'event_source';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+};
+
+export type Graph = {
+    edges: Array<Edge> | null;
+    nodes: Array<EventSourceNode | DecisionNode | RecordSinkNode | StopNode> | null;
+    schema: number;
 };
 
 export type GroupAdminItem = {
@@ -293,6 +493,11 @@ export type PageAllowlistItem = {
     next_cursor: string | null;
 };
 
+export type PageBlueprintVersionMeta = {
+    items: Array<BlueprintVersionMeta> | null;
+    next_cursor: string | null;
+};
+
 export type PageRootGroupItem = {
     items: Array<RootGroupItem> | null;
     next_cursor: string | null;
@@ -333,6 +538,24 @@ export type PollBody = {
     status: 'pending' | 'confirmed' | 'cancelled' | 'expired' | 'not_eligible';
 };
 
+export type PortRef = {
+    node: string;
+    port: string;
+};
+
+export type RecordSinkNode = {
+    config?: {
+        label?: string | null;
+    };
+    id?: string;
+    kind: 'record_sink';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+};
+
 export type RefreshBody = {
     group: GroupBody;
     result: 'refreshed' | 'cooldown' | 'failed';
@@ -359,6 +582,16 @@ export type RootRef = {
     telegram_id: number;
 };
 
+export type SaveBlueprintVersionInputBody = {
+    base_version: number;
+    graph: Graph;
+};
+
+export type SavedBlueprintVersion = {
+    version: BlueprintVersionMeta;
+    warnings: Array<BlueprintWarning> | null;
+};
+
 export type SessionItem = {
     browser: string;
     created_at: string;
@@ -383,6 +616,32 @@ export type SetAccessModeOutputBody = {
 
 export type SetLlmUpstreamSettingsInputBody = {
     group_llm_upstream_limit: number;
+};
+
+export type StopNode = {
+    config?: {
+        [key: string]: never;
+    };
+    id?: string;
+    kind: 'stop';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+};
+
+export type UpdateBlueprintInputBody = {
+    /**
+     * true turns debug mode on for 24 hours from now; false turns it off
+     */
+    debug?: boolean;
+    enabled?: boolean;
+    name?: string;
+    /**
+     * continue or stop
+     */
+    on_failure?: string;
 };
 
 export type UpdateGroupLlmUpstreamInputBody = {
@@ -594,6 +853,520 @@ export type GetGroupResponses = {
 };
 
 export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
+
+export type GetBlueprintOptionsData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-options';
+};
+
+export type GetBlueprintOptionsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBlueprintOptionsError = GetBlueprintOptionsErrors[keyof GetBlueprintOptionsErrors];
+
+export type GetBlueprintOptionsResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintOptions;
+};
+
+export type GetBlueprintOptionsResponse = GetBlueprintOptionsResponses[keyof GetBlueprintOptionsResponses];
+
+export type ListBlueprintsData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints';
+};
+
+export type ListBlueprintsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListBlueprintsError = ListBlueprintsErrors[keyof ListBlueprintsErrors];
+
+export type ListBlueprintsResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintLayout;
+};
+
+export type ListBlueprintsResponse = ListBlueprintsResponses[keyof ListBlueprintsResponses];
+
+export type CreateBlueprintData = {
+    body: CreateBlueprintInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints';
+};
+
+export type CreateBlueprintErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateBlueprintError = CreateBlueprintErrors[keyof CreateBlueprintErrors];
+
+export type CreateBlueprintResponses = {
+    /**
+     * Created
+     */
+    201: BlueprintDetail;
+};
+
+export type CreateBlueprintResponse = CreateBlueprintResponses[keyof CreateBlueprintResponses];
+
+export type DeleteBlueprintData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}';
+};
+
+export type DeleteBlueprintErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteBlueprintError = DeleteBlueprintErrors[keyof DeleteBlueprintErrors];
+
+export type DeleteBlueprintResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteBlueprintResponse = DeleteBlueprintResponses[keyof DeleteBlueprintResponses];
+
+export type GetBlueprintData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}';
+};
+
+export type GetBlueprintErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBlueprintError = GetBlueprintErrors[keyof GetBlueprintErrors];
+
+export type GetBlueprintResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintDetail;
+};
+
+export type GetBlueprintResponse = GetBlueprintResponses[keyof GetBlueprintResponses];
+
+export type UpdateBlueprintData = {
+    body: UpdateBlueprintInputBody;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}';
+};
+
+export type UpdateBlueprintErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UpdateBlueprintError = UpdateBlueprintErrors[keyof UpdateBlueprintErrors];
+
+export type UpdateBlueprintResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintDetail;
+};
+
+export type UpdateBlueprintResponse = UpdateBlueprintResponses[keyof UpdateBlueprintResponses];
+
+export type ListBlueprintVersionsData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: {
+        /**
+         * Opaque cursor from next_cursor of the previous page
+         */
+        cursor?: string;
+        limit?: number;
+    };
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/versions';
+};
+
+export type ListBlueprintVersionsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListBlueprintVersionsError = ListBlueprintVersionsErrors[keyof ListBlueprintVersionsErrors];
+
+export type ListBlueprintVersionsResponses = {
+    /**
+     * OK
+     */
+    200: PageBlueprintVersionMeta;
+};
+
+export type ListBlueprintVersionsResponse = ListBlueprintVersionsResponses[keyof ListBlueprintVersionsResponses];
+
+export type SaveBlueprintVersionData = {
+    body: SaveBlueprintVersionInputBody;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/versions';
+};
+
+export type SaveBlueprintVersionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SaveBlueprintVersionError = SaveBlueprintVersionErrors[keyof SaveBlueprintVersionErrors];
+
+export type SaveBlueprintVersionResponses = {
+    /**
+     * Created
+     */
+    201: SavedBlueprintVersion;
+};
+
+export type SaveBlueprintVersionResponse = SaveBlueprintVersionResponses[keyof SaveBlueprintVersionResponses];
+
+export type GetBlueprintVersionData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+        version: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/versions/{version}';
+};
+
+export type GetBlueprintVersionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBlueprintVersionError = GetBlueprintVersionErrors[keyof GetBlueprintVersionErrors];
+
+export type GetBlueprintVersionResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintVersion;
+};
+
+export type GetBlueprintVersionResponse = GetBlueprintVersionResponses[keyof GetBlueprintVersionResponses];
 
 export type SetLlmUpstreamDelegationData = {
     body: LlmUpstreamDelegationBody;

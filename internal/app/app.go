@@ -22,6 +22,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
@@ -59,6 +60,7 @@ type Options struct {
 	TuneGroups       func(*groups.Options)
 	LLMTransport     http.RoundTripper
 	TuneLLMUpstreams func(*llmupstreams.Options)
+	TuneBlueprint    func(*blueprint.Options)
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }
@@ -66,6 +68,7 @@ type Options struct {
 type Started struct {
 	Groups       *groups.Service
 	LLMUpstreams *llmupstreams.Service
+	Blueprints   *blueprint.Service
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -178,20 +181,27 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		BotUsername: me.Username,
 	})
 	up := llmclient.New(llmclient.Options{Transport: o.LLMTransport, Timeout: cfg.LLM.Timeout, Version: o.Version})
+	usage := &lateNodeUsage{}
 	copts := llmupstreams.Options{
 		DB:        db,
 		KV:        kv.NewStore(rdb),
 		Upstream:  up,
 		Key:       key,
 		Log:       log,
-		NodeUsage: llmupstreams.NoNodeUsage,
+		NodeUsage: usage,
 	}
 	if o.TuneLLMUpstreams != nil {
 		o.TuneLLMUpstreams(&copts)
 	}
 	chs := llmupstreams.New(copts)
+	bopts := blueprint.Options{DB: db, LLMUpstreams: chs}
+	if o.TuneBlueprint != nil {
+		o.TuneBlueprint(&bopts)
+	}
+	bps := blueprint.New(bopts)
+	usage.u = bps
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps})
 	}
 
 	errc := make(chan error, 1)
@@ -213,6 +223,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Groups:       grp,
 				Access:       acc,
 				LLMUpstreams: chs,
+				Blueprints:   bps,
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -317,4 +328,12 @@ func (l loginEligibility) Eligible(ctx context.Context, telegramID int64, atLogi
 	default:
 		return auth.EligibleUnknown, err
 	}
+}
+
+// llmupstreams and blueprint need each other: deleting a group LLM upstream asks blueprint who uses
+// it, and blueprint checks nodes against llmupstreams. u is set once, before any request is served.
+type lateNodeUsage struct{ u llmupstreams.NodeUsage }
+
+func (l *lateNodeUsage) GroupLLMUpstreamUsers(ctx context.Context, groupID, id int64) ([]llmupstreams.NodeRef, error) {
+	return l.u.GroupLLMUpstreamUsers(ctx, groupID, id)
 }

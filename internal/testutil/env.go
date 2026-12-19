@@ -22,6 +22,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
@@ -39,6 +40,7 @@ type AppOptions struct {
 	SecretsKey       string
 	LLM              *fakellm.Server
 	TuneLLMUpstreams func(*llmupstreams.Options)
+	TuneBlueprint    func(*blueprint.Options)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
 	ExtraLLMHosts []string
@@ -57,6 +59,7 @@ type AppEnv struct {
 	// Groups is the running app's groups service, for calling SweepOnce directly.
 	Groups       *groups.Service
 	LLMUpstreams *llmupstreams.Service
+	Blueprints   *blueprint.Service
 }
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
@@ -137,6 +140,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneGroups:         opts.TuneGroups,
 			LLMTransport:       upTransport,
 			TuneLLMUpstreams:   opts.TuneLLMUpstreams,
+			TuneBlueprint:      opts.TuneBlueprint,
 			Started:            func(s app.Started) { started <- s },
 		})
 	}()
@@ -161,6 +165,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	st := <-started
 	env.Groups = st.Groups
 	env.LLMUpstreams = st.LLMUpstreams
+	env.Blueprints = st.Blueprints
 
 	env.NewBrowser = func() *http.Client {
 		jar, _ := cookiejar.New(nil)

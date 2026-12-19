@@ -299,8 +299,6 @@ const en: Widen<typeof zhCN> = {
     },
     examples: 'Examples:',
     enabled: 'Status',
-    on: 'Enabled',
-    off: 'Disabled',
     toggle: 'Enable or disable: {name}',
     key: 'Platform key',
     noKey: 'No platform key',

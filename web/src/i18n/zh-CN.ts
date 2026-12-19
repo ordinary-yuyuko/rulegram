@@ -295,8 +295,6 @@ export default {
     },
     examples: '示例：',
     enabled: '启用状态',
-    on: '启用',
-    off: '停用',
     toggle: '启用或停用：{name}',
     key: '平台密钥',
     noKey: '没有平台密钥',

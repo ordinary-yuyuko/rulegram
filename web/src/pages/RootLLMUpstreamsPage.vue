@@ -231,22 +231,19 @@ onMounted(() => {
                 <span class="badge proto">{{ t(`protocols.${protocolKey(c.protocol)}`) }}</span>
               </td>
               <td :data-label="t('llmUpstreams.enabled')">
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    class="rg-switch"
-                    :checked="c.enabled"
-                    :disabled="busy === `llm-upstream:${c.id}`"
-                    :aria-label="t('llmUpstreams.toggle', { name: c.name })"
-                    :data-testid="`llm-upstream-toggle-${c.id}`"
-                    @change="toggleLLMUpstream(c, ($event.target as HTMLInputElement).checked)"
-                  />
-                  <span :class="c.enabled ? 'on' : 'muted'">{{ t(c.enabled ? 'llmUpstreams.on' : 'llmUpstreams.off') }}</span>
-                </label>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  class="rg-switch"
+                  :checked="c.enabled"
+                  :disabled="busy === `llm-upstream:${c.id}`"
+                  :aria-label="t('llmUpstreams.toggle', { name: c.name })"
+                  :data-testid="`llm-upstream-toggle-${c.id}`"
+                  @change="toggleLLMUpstream(c, ($event.target as HTMLInputElement).checked)"
+                />
               </td>
               <td :data-label="t('llmUpstreams.key')">
-                <span v-if="c.has_key" class="badge tone-good" :data-testid="`llm-upstream-key-${c.id}`"><AppIcon name="key" :size="11" /><span class="mono">{{ keyLabel(c) }}</span></span>
+                <span v-if="c.has_key" class="badge" :data-testid="`llm-upstream-key-${c.id}`"><AppIcon name="key" :size="11" /><span class="mono">{{ keyLabel(c) }}</span></span>
                 <span v-else class="badge tone-warning" :data-testid="`llm-upstream-key-${c.id}`">{{ keyLabel(c) }}</span>
               </td>
               <td class="mono" :data-label="t('llmUpstreams.presetCount')">{{ c.preset_count }}</td>
@@ -319,19 +316,16 @@ onMounted(() => {
               </td>
               <td class="mono url" :data-label="t('llmUpstreams.baseUrl')">{{ tpl.base_url }}</td>
               <td :data-label="t('llmUpstreams.enabled')">
-                <label class="toggle">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    class="rg-switch"
-                    :checked="tpl.enabled"
-                    :disabled="busy === `template:${tpl.id}`"
-                    :aria-label="t('llmUpstreams.toggle', { name: tpl.name })"
-                    :data-testid="`template-toggle-${tpl.id}`"
-                    @change="toggleTemplate(tpl, ($event.target as HTMLInputElement).checked)"
-                  />
-                  <span :class="tpl.enabled ? 'on' : 'muted'">{{ t(tpl.enabled ? 'llmUpstreams.on' : 'llmUpstreams.off') }}</span>
-                </label>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  class="rg-switch"
+                  :checked="tpl.enabled"
+                  :disabled="busy === `template:${tpl.id}`"
+                  :aria-label="t('llmUpstreams.toggle', { name: tpl.name })"
+                  :data-testid="`template-toggle-${tpl.id}`"
+                  @change="toggleTemplate(tpl, ($event.target as HTMLInputElement).checked)"
+                />
               </td>
               <td :data-label="t('llmUpstreams.groupCount')">
                 <span class="mono">{{ tpl.group_count }}</span>
@@ -382,16 +376,5 @@ onMounted(() => {
 .url {
   overflow-wrap: anywhere;
   color: var(--soft);
-}
-.toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 11px;
-  cursor: pointer;
-}
-.toggle .on {
-  color: var(--good);
-  font-weight: 550;
 }
 </style>

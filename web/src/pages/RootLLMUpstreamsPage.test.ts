@@ -127,7 +127,6 @@ describe('RootLLMUpstreamsPage', () => {
     expect(deepseek).toContain('1')
     const jev = wrapper.get('[data-testid="llm-upstream-4"]')
     expect(jev.text()).toContain('No platform key')
-    expect(jev.text()).toContain('Disabled')
     expect((wrapper.get('[data-testid="llm-upstream-toggle-4"]').element as HTMLInputElement).checked).toBe(false)
 
     const tpl = wrapper.get('[data-testid="template-2"]').text()

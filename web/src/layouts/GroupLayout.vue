@@ -19,6 +19,8 @@ const errorStatus = ref<number | null>(null)
 
 const canViewBlueprints = computed(() => (group.value?.allowed_actions ?? []).includes('group.blueprints.view'))
 const inBlueprints = computed(() => route.name === 'groupBlueprints' || route.name === 'blueprintEditor')
+const canViewRecords = computed(() => (group.value?.allowed_actions ?? []).includes('group.records.view'))
+const inRecords = computed(() => route.name === 'groupRecords' || route.name === 'executionRecord')
 
 let generation = 0
 
@@ -72,6 +74,16 @@ watch(() => route.params.groupId, () => void load(), { immediate: true })
         data-testid="subnav-blueprints"
       >
         {{ t('groupNav.blueprints') }}
+      </RouterLink>
+      <RouterLink
+        v-if="canViewRecords"
+        :to="`/groups/${route.params.groupId}/records`"
+        class="group-subnav-link"
+        :class="{ 'is-current': inRecords }"
+        :aria-current="inRecords ? 'page' : undefined"
+        data-testid="subnav-records"
+      >
+        {{ t('groupNav.records') }}
       </RouterLink>
     </nav>
     <RouterView />

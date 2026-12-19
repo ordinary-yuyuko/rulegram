@@ -39,6 +39,8 @@ async function mountAt(path: string) {
           { path: '', name: 'groupHome', component: page },
           { path: 'blueprints', name: 'groupBlueprints', component: page },
           { path: 'blueprints/:blueprintId', name: 'blueprintEditor', component: page },
+          { path: 'records', name: 'groupRecords', component: page },
+          { path: 'records/:recordId', name: 'executionRecord', component: page },
         ],
       },
     ],
@@ -75,5 +77,19 @@ describe('GroupLayout', () => {
     const link = wrapper.get('[data-testid="subnav-blueprints"]')
     expect(link.classes()).toContain('is-current')
     expect(link.attributes('aria-current')).toBe('page')
+  })
+
+  it('shows the execution records page only with group.records.view', async () => {
+    api.getGroup.mockResolvedValue({ data: group(['group.blueprints.view']), response: new Response(null, { status: 200 }) })
+    let wrapper = await mountAt('/groups/12')
+    expect(wrapper.find('[data-testid="subnav-records"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    api.getGroup.mockResolvedValue({ data: group(['group.records.view']), response: new Response(null, { status: 200 }) })
+    wrapper = await mountAt('/groups/12/records/1001')
+    const link = wrapper.get('[data-testid="subnav-records"]')
+    expect(link.attributes('href')).toBe('/groups/12/records')
+    expect(link.classes()).toContain('is-current')
+    expect(wrapper.find('[data-testid="subnav-blueprints"]').exists()).toBe(false)
   })
 })

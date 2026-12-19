@@ -1,0 +1,153 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, h, ref, type PropType } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { i18n } from '../i18n'
+import { groupKey } from '../composables/useGroup'
+import type { BlueprintNodeKind, ExecutionRecordDetail, Graph, GroupBody, Trace } from '../api/gen/types.gen'
+import ExecutionRecordPage from './ExecutionRecordPage.vue'
+
+const api = vi.hoisted(() => ({ getExecutionRecord: vi.fn(), getBlueprintOptions: vi.fn() }))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+const TraceStub = defineComponent({
+  name: 'TraceView',
+  props: {
+    trace: { type: Object as PropType<Trace>, required: true },
+    graph: { type: Object as PropType<Graph>, default: null },
+    nodeKinds: { type: Array as PropType<BlueprintNodeKind[]>, default: null },
+  },
+  setup(props) {
+    return () =>
+      h('div', {
+        'data-testid': 'trace-view',
+        'data-trace': props.trace.id,
+        'data-graph': String(props.graph?.nodes?.length ?? 'none'),
+        'data-kinds': (props.nodeKinds ?? []).map((k) => k.kind).join(','),
+      })
+  },
+})
+
+function group(actions: string[]): GroupBody {
+  return {
+    id: 12,
+    chat_id: -1001234567890,
+    title: 'Example group',
+    type: 'supergroup',
+    bot_status: 'present',
+    serving: true,
+    joined_at: '2026-12-18T10:00:00Z',
+    left_at: null,
+    admins_synced_at: '2026-12-18T10:00:00Z',
+    admins_stale: false,
+    admin_type: 'owner',
+    allowed_actions: ['group.view', 'group.records.view', ...actions],
+    admins: [],
+  }
+}
+
+const GRAPH: Graph = { schema: 1, nodes: [{ id: 'src', kind: 'event_source', name: '消息源', position: { x: 0, y: 0 }, config: {} }], edges: [] }
+
+function detail(link: string | null): ExecutionRecordDetail {
+  return {
+    id: 1001,
+    created_at: '2026-12-19T10:00:00Z',
+    blueprint_id: 5,
+    blueprint_name: 'ad-check',
+    version: 3,
+    event: 'message',
+    trigger: 'auto',
+    edited: false,
+    label: '疑似广告',
+    summary: { excerpt: 'hi', subject: { name: 'Alice', username: null }, answers: null, link },
+    trace: { id: 'task1-5' } as Trace,
+    graph: GRAPH,
+  }
+}
+
+function res(data: unknown, status = 200) {
+  return { data, response: new Response(null, { status }) }
+}
+
+async function mountPage(actions: string[] = [], path = '/groups/12/records/1001?label=x') {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/groups/:groupId/records/:recordId', component: ExecutionRecordPage },
+      { path: '/groups/:groupId/records', component: { render: () => h('div') } },
+      { path: '/groups/:groupId/blueprints/:blueprintId', component: { render: () => h('div') } },
+    ],
+  })
+  await router.push(path)
+  const wrapper = mount(ExecutionRecordPage, {
+    global: {
+      plugins: [i18n, router],
+      stubs: { TraceView: TraceStub },
+      provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
+    },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+enableAutoUnmount(afterEach)
+
+describe('ExecutionRecordPage', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'en'
+    api.getExecutionRecord.mockReset()
+    api.getBlueprintOptions.mockReset()
+    api.getExecutionRecord.mockResolvedValue(res(detail('https://t.me/c/1234567890/42')))
+    api.getBlueprintOptions.mockResolvedValue(res({ node_kinds: [{ kind: 'event_source', inputs: [], outputs: ['out'] }] }))
+  })
+
+  it('shows the trace with the graph it ran', async () => {
+    const w = await mountPage()
+    expect(api.getExecutionRecord).toHaveBeenCalledWith({ path: { group_id: 12, record_id: 1001 } })
+    expect(w.text()).toContain('Execution record #1001')
+    const view = w.get('[data-testid="trace-view"]')
+    expect(view.attributes('data-trace')).toBe('task1-5')
+    expect(view.attributes('data-graph')).toBe('1')
+    expect(w.get('[data-testid="back"]').attributes('href')).toBe('/groups/12/records?label=x')
+  })
+
+  it('links to the message in Telegram for a supergroup', async () => {
+    const w = await mountPage()
+    const a = w.get('[data-testid="open-in-telegram"]')
+    expect(a.attributes('href')).toBe('https://t.me/c/1234567890/42')
+    expect(a.attributes('target')).toBe('_blank')
+    expect(a.attributes('rel')).toContain('noopener')
+  })
+
+  it('has no Telegram link when the record has none', async () => {
+    api.getExecutionRecord.mockResolvedValue(res(detail(null)))
+    const w = await mountPage()
+    expect(w.find('[data-testid="open-in-telegram"]').exists()).toBe(false)
+  })
+
+  it('uses the current port table and links the blueprint with group.blueprints.view', async () => {
+    const w = await mountPage(['group.blueprints.view'])
+    expect(w.get('[data-testid="trace-view"]').attributes('data-kinds')).toBe('event_source')
+    expect(w.get('[data-testid="open-blueprint"]').attributes('href')).toBe('/groups/12/blueprints/5')
+  })
+
+  it('does not ask for blueprint options without group.blueprints.view', async () => {
+    const w = await mountPage()
+    expect(api.getBlueprintOptions).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="open-blueprint"]').exists()).toBe(false)
+  })
+
+  it('shows not found for a record of another group', async () => {
+    api.getExecutionRecord.mockResolvedValue({ data: undefined, error: { status: 404 }, response: new Response(null, { status: 404 }) })
+    const w = await mountPage()
+    expect(w.find('[data-testid="record-not-found"]').exists()).toBe(true)
+  })
+
+  it('shows not found for an id that is not a number', async () => {
+    const w = await mountPage([], '/groups/12/records/abc')
+    expect(api.getExecutionRecord).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="record-not-found"]').exists()).toBe(true)
+  })
+})

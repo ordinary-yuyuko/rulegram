@@ -83,6 +83,16 @@ describe('router guard', () => {
     expect(editor.meta.requiresAuth).toBe(true)
   })
 
+  it('has the execution records list and detail inside a group', () => {
+    const list = router.resolve('/groups/12/records')
+    expect(list.name).toBe('groupRecords')
+    expect(list.meta.nav).toBe('groups')
+    const detail = router.resolve('/groups/12/records/1001')
+    expect(detail.name).toBe('executionRecord')
+    expect(detail.params).toEqual({ groupId: '12', recordId: '1001' })
+    expect(detail.meta.requiresAuth).toBe(true)
+  })
+
   it('records the reason from a 401 on /api/me and lands on the login page', async () => {
     // beforeEach 重置了模块，要拿和 router 同一份 client 实例，只能在这里动态导入
     const { client } = await import('./api/gen/client.gen')

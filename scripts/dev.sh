@@ -16,8 +16,8 @@ fi
 
 if [[ ! -f dev.toml ]]; then
 	key=$(openssl rand -base64 32)
-	awk -v key="$key" '{ print } $0 == "[secrets]" { print "key = \"" key "\"" }' config.example.toml >dev.toml
-	grep -qxF "key = \"$key\"" dev.toml || { rm -f dev.toml; echo "dev.sh: config.example.toml has no [secrets] section" >&2; exit 1; }
+	awk -v key="$key" '/^\[/ { s = ($0 == "[secrets]") } s && $0 == "key = \"\"" { $0 = "key = \"" key "\"" } { print }' config.example.toml >dev.toml
+	grep -qxF "key = \"$key\"" dev.toml || { rm -f dev.toml; echo "dev.sh: config.example.toml has no key = \"\" under [secrets]" >&2; exit 1; }
 	echo "dev.sh: created dev.toml from config.example.toml with a generated secrets.key; fill in app.public_url, auth.root_ids and valkey.url, and export RULEGRAM_TELEGRAM_TOKEN, then rerun." >&2
 	exit 1
 fi

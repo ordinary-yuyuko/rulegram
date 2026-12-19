@@ -33,8 +33,9 @@ default_locale = "en"
 
 [secrets]
 # 加密密钥。生成：openssl rand -base64 32
-# 这里填了就用这里的，忽略环境变量 RULEGRAM_SECRETS_KEY；留空才读环境变量。
-# 不支持更换。丢了就解不开已保存的密钥，只能停掉所有进程后运行 rulegram secrets reset --yes 清空，再重填。
+# 留空才读环境变量 RULEGRAM_SECRETS_KEY
+# 丢了运行 rulegram secrets reset --yes 清空，再重填。
+key = ""
 
 [llm]
 # 发往LLM上游的每个请求的总超时，所有LLM上游共用，范围 1s–10m。

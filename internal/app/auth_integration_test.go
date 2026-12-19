@@ -78,10 +78,12 @@ func TestAuthGuard(t *testing.T) {
 
 	t.Run("public routes without session", func(t *testing.T) {
 		env := testutil.StartApp(t, testutil.AppOptions{})
-		for _, path := range []string{"/healthz", "/"} {
-			if resp, body := do(t, bare(), http.MethodGet, env.BaseURL+path, nil); resp.StatusCode != http.StatusOK {
-				t.Fatalf("GET %s: %d %s", path, resp.StatusCode, body)
-			}
+		if resp, body := do(t, bare(), http.MethodGet, env.BaseURL+"/healthz", nil); resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /healthz: %d %s", resp.StatusCode, body)
+		}
+		// go test 不先构建前端，web/dist 里只有 .gitkeep 时 / 会是 404；这里只验证它不被登录拦截。
+		if resp, body := do(t, bare(), http.MethodGet, env.BaseURL+"/", nil); resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+			t.Fatalf("GET /: %d %s", resp.StatusCode, body)
 		}
 		createLogin(t, env, bare(), nil)
 	})

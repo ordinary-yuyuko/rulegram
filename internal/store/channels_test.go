@@ -268,3 +268,31 @@ func TestGetUserDisplayNames(t *testing.T) {
 		t.Fatalf("empty: %v %v", got, err)
 	}
 }
+
+func TestInsertUsageRecordNulls(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	at := time.Date(2026, 12, 19, 1, 2, 3, 0, time.UTC)
+	in, st := int64(5), 200
+	full := store.UsageRecord{At: at, GroupID: 1, ChannelKind: "platform", ChannelID: 2, RequestedModel: "m", ResponseModel: ptr("r"), KeyType: "platform", InputTokens: &in, DurationMS: 9, Outcome: "ok", UpstreamStatus: &st, TaskRef: ptr("t")}
+	bare := store.UsageRecord{At: at, GroupID: 1, ChannelKind: "group", ChannelID: 3, RequestedModel: "m", KeyType: "group", DurationMS: 1, Outcome: "timeout_network"}
+	for _, r := range []*store.UsageRecord{&full, &bare} {
+		if err := tx(t, db, func(tx *gorm.DB) error { return store.InsertUsageRecord(ctx, tx, r) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []store.UsageRecord
+	if err := db.Order("id").Find(&got).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("rows: %d", len(got))
+	}
+	f, b := got[0], got[1]
+	if f.ResponseModel == nil || *f.ResponseModel != "r" || f.InputTokens == nil || *f.InputTokens != 5 || f.OutputTokens != nil || f.UpstreamStatus == nil || *f.UpstreamStatus != 200 || f.TaskRef == nil || *f.TaskRef != "t" || !f.At.Equal(at) {
+		t.Fatalf("full: %+v", f)
+	}
+	if b.ResponseModel != nil || b.InputTokens != nil || b.OutputTokens != nil || b.UpstreamStatus != nil || b.TaskRef != nil {
+		t.Fatalf("bare: %+v", b)
+	}
+}

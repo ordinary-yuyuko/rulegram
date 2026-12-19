@@ -268,3 +268,7 @@ func UpdateGroupChannel(ctx context.Context, tx *gorm.DB, c *GroupChannel, field
 func DeleteGroupChannel(ctx context.Context, tx *gorm.DB, groupID, id int64) error {
 	return deleteWhere(ctx, tx, &GroupChannel{}, "id = ? AND group_id = ?", id, groupID)
 }
+
+func InsertUsageRecord(ctx context.Context, db *gorm.DB, r *UsageRecord) error {
+	return translate(db.WithContext(ctx).Create(r).Error)
+}

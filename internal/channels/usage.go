@@ -1,0 +1,58 @@
+package channels
+
+import (
+	"context"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
+)
+
+const usageWriteTimeout = 5 * time.Second
+
+func (s *Service) recordUsage(groupID int64, ref ChannelRef, keyType, requestedModel, taskRef string, recs []upstream.RequestRecord) {
+	if len(recs) == 0 {
+		return
+	}
+	// 请求已经发出，调用者这时取消了用量也要记下来，所以不用调用者的 context。
+	ctx, cancel := context.WithTimeout(context.Background(), usageWriteTimeout)
+	defer cancel()
+	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, rec := range recs {
+			row := store.UsageRecord{
+				At:             rec.At.UTC(),
+				GroupID:        groupID,
+				ChannelKind:    ref.Kind,
+				ChannelID:      ref.ID,
+				RequestedModel: requestedModel,
+				ResponseModel:  optString(rec.ResponseModel),
+				KeyType:        keyType,
+				InputTokens:    rec.InputTokens,
+				OutputTokens:   rec.OutputTokens,
+				DurationMS:     rec.Duration.Milliseconds(),
+				Outcome:        rec.Outcome,
+				TaskRef:        optString(taskRef),
+			}
+			if rec.Status != 0 {
+				st := rec.Status
+				row.UpstreamStatus = &st
+			}
+			if err := store.InsertUsageRecord(ctx, tx, &row); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		s.o.Log.Error("write usage records", "group", groupID, "channel_kind", ref.Kind, "channel", ref.ID, "err", err)
+	}
+}
+
+func optString(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
+}

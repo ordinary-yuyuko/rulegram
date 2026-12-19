@@ -5,6 +5,105 @@ import (
 
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
 
-func (h *handler) onGroupUpdate(ctx context.Context, b *tgbot.Bot, u *models.Update) {}
+func chatOf(u *models.Update) models.Chat {
+	switch {
+	case u.Message != nil:
+		return u.Message.Chat
+	case u.MyChatMember != nil:
+		return u.MyChatMember.Chat
+	case u.ChatMember != nil:
+		return u.ChatMember.Chat
+	}
+	return models.Chat{}
+}
+
+func (h *handler) logErr(msg string, chatID int64, err error) {
+	if err != nil {
+		h.log.Warn(msg, "chat_id", chatID, "err", err)
+	}
+}
+
+// onGroupUpdate runs the stages in contracts/bot.md in order; each stage either ends the update
+// or lets it fall through.
+func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Update) {
+	if h.groups == nil {
+		return
+	}
+	chat := chatOf(u)
+	if m := u.Message; m != nil && (m.MigrateToChatID != 0 || m.MigrateFromChatID != 0) {
+		oldID, newID := m.Chat.ID, m.MigrateToChatID
+		if m.MigrateFromChatID != 0 {
+			oldID, newID = m.MigrateFromChatID, m.Chat.ID
+		}
+		h.logErr("group migration failed", chat.ID, h.groups.ObserveMigration(ctx, oldID, newID))
+		return
+	}
+	if cm := u.MyChatMember; cm != nil {
+		present := telegram.MemberPresent(cm.NewChatMember)
+		obs := groups.Observation{ChatID: chat.ID, Type: string(chat.Type), Title: &chat.Title, Present: &present, Source: groups.SourceUpdate}
+		if present && !telegram.MemberPresent(cm.OldChatMember) {
+			obs.AddedBy = &groups.Person{ID: cm.From.ID, Name: telegram.DisplayName(cm.From.FirstName, cm.From.LastName)}
+		}
+		h.logErr("observe bot membership failed", chat.ID, h.groups.Observe(ctx, obs))
+		return
+	}
+
+	g, err := h.groups.GroupByChatID(ctx, chat.ID)
+	if err != nil {
+		h.logErr("load group failed", chat.ID, err)
+		return
+	}
+	if g == nil || g.BotStatus != store.BotStatusPresent {
+		h.groups.Probe(ctx, chat.ID, chat.Title, string(chat.Type))
+		return
+	}
+	serving, err := h.groups.IsServing(ctx, g)
+	if err != nil {
+		h.logErr("check serving failed", chat.ID, err)
+		return
+	}
+	if !serving {
+		h.groups.Enforce(ctx, chat.ID, false)
+		return
+	}
+
+	title := chat.Title
+	if u.Message != nil && u.Message.NewChatTitle != "" {
+		title = u.Message.NewChatTitle
+	}
+	if (title != "" && title != g.Title) || (chat.Type != "" && string(chat.Type) != g.Type) {
+		obs := groups.Observation{ChatID: chat.ID, Type: string(chat.Type)}
+		if title != "" {
+			obs.Title = &title
+		}
+		h.logErr("observe group info failed", chat.ID, h.groups.Observe(ctx, obs))
+	}
+
+	if cm := u.ChatMember; cm != nil {
+		user := telegram.MemberUser(cm.NewChatMember)
+		if user == nil || user.IsBot {
+			return
+		}
+		change := &groups.MemberChange{TelegramID: user.ID, DisplayName: telegram.DisplayName(user.FirstName, user.LastName)}
+		switch cm.NewChatMember.Type {
+		case models.ChatMemberTypeOwner:
+			change.AdminType = store.AdminTypeOwner
+		case models.ChatMemberTypeAdministrator:
+			change.AdminType = store.AdminTypeAdmin
+		}
+		h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
+	}
+}
+
+func (h *handler) onChannelMembership(ctx context.Context, cm *models.ChatMemberUpdated) {
+	if !telegram.MemberPresent(cm.NewChatMember) || telegram.MemberPresent(cm.OldChatMember) {
+		return
+	}
+	h.logErr("leave channel failed", cm.Chat.ID, h.tg.LeaveChat(ctx, cm.Chat.ID))
+}

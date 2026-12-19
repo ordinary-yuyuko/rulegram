@@ -120,8 +120,11 @@ func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
 		q := u.CallbackQuery
 		h.queues.Submit(ctx, q.From.ID, func(ctx context.Context) { h.onCallback(ctx, b, q) })
 	case u.MyChatMember != nil:
-		if isGroup(u.MyChatMember.Chat.Type) {
+		switch t := u.MyChatMember.Chat.Type; {
+		case isGroup(t):
 			h.queues.Submit(ctx, u.MyChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+		case t == models.ChatTypeChannel:
+			h.queues.Submit(ctx, u.MyChatMember.Chat.ID, func(ctx context.Context) { h.onChannelMembership(ctx, u.MyChatMember) })
 		}
 	case u.ChatMember != nil:
 		if isGroup(u.ChatMember.Chat.Type) {

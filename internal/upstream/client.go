@@ -118,8 +118,9 @@ func (c *Client) do(ctx context.Context, t Target, method, path string, body []b
 	start := time.Now()
 	finish := func(outcome string) { rec.Outcome = outcome; rec.Duration = time.Since(start) }
 
-	// 每个请求用自己从 ctx 派生的期限而不是 http.Client.Timeout：这样才分得清期限是我们的（timeout_network、TimedOut）
-	// 还是调用者的（原样返回 ctx.Err()、记为 canceled），切换作答方式时第二个请求也有完整的一段期限。
+	// Each request gets its own deadline derived from ctx instead of http.Client.Timeout: only then can we
+	// tell our deadline (timeout_network, TimedOut) from the caller's (ctx.Err() as is, recorded as
+	// canceled), and the second request after switching 作答方式 still gets a full timeout.
 	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
 	defer cancel()
 

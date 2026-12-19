@@ -16,7 +16,8 @@ func (s *Service) recordUsage(groupID int64, ref ChannelRef, keyType, requestedM
 	if len(recs) == 0 {
 		return
 	}
-	// 请求已经发出，调用者这时取消了用量也要记下来，所以不用调用者的 context。
+	// Not the caller's context: the request has already been sent, so it is recorded even if the
+	// caller has cancelled by now.
 	ctx, cancel := context.WithTimeout(context.Background(), usageWriteTimeout)
 	defer cancel()
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {

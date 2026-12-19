@@ -124,7 +124,8 @@ func keySpellings(key string) []string {
 	return out
 }
 
-// 必须对整个响应体先去密钥再截断：先截一段再替换时，截断点落在密钥中间，前半段会留在片段里（research R3 W10c）。
+// Redact the key from the whole body before truncating: truncating first can cut the key in half
+// and leave its first part in the snippet (research R3 W10c).
 func snippet(body []byte, key string) string {
 	s := string(body)
 	if key != "" {

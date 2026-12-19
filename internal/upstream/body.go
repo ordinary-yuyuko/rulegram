@@ -93,8 +93,9 @@ func ProtectedIn(protocol string, params json.RawMessage) []string {
 	return hit
 }
 
-// 用 json.RawMessage 只解顶层、再用关掉 HTML 转义的编码器输出，额外请求参数里的数字写法和字符串字节才能原样发出；
-// 换成 map[string]any 或 json.Marshal 会把大整数变成 float64、把 <>& 改写成 \u003c（research R5）。
+// Decode only the top level into json.RawMessage and encode with HTML escaping off, so numbers and
+// string bytes in 额外请求参数 go out exactly as written; map[string]any or json.Marshal would turn big
+// integers into float64 and rewrite <>& as \u003c (research R5).
 func buildBody(params json.RawMessage, protocol string, generated map[string]json.RawMessage, structured bool) ([]byte, error) {
 	m := map[string]json.RawMessage{}
 	if len(bytes.TrimSpace(params)) > 0 {

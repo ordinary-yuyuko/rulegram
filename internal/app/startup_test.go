@@ -178,7 +178,7 @@ func TestRoles(t *testing.T) {
 			out := stderr.String()
 			checks := map[string]string{
 				"http":   "http listening",
-				"worker": "worker role started (no tasks in milestone 1)",
+				"worker": "worker role started",
 			}
 			for role, line := range checks {
 				if got := strings.Contains(out, line); got != contains(roles, role) {

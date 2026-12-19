@@ -20,10 +20,13 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
+	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
@@ -109,6 +112,22 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		pfx, _ := config.ParsePrefix(p)
 		trusted = append(trusted, pfx)
 	}
+
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	grp := groups.New(groups.Options{
+		DB:            db,
+		KV:            kv.NewStore(rdb),
+		TG:            tg,
+		BotID:         me.ID,
+		Log:           log,
+		LeaveNotice:   cfg.Groups.LeaveNotice,
+		AdminRefresh:  cfg.Groups.AdminRefresh,
+		DefaultLocale: cfg.Groups.DefaultLocale,
+		Lifetime:      ctx,
+	})
+	az := authz.RootOnly{}
 	svc := auth.NewService(auth.Options{
 		DB:          db,
 		Redis:       rdb,
@@ -117,9 +136,6 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		PublicURL:   cfg.App.PublicURL,
 		BotUsername: me.Username,
 	})
-
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	defer stop()
 
 	errc := make(chan error, 1)
 	var srv *http.Server
@@ -135,6 +151,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Resolver:  clientinfo.NewResolver(trusted),
 				PublicURL: cfg.App.PublicURL,
 				Secure:    isHTTPS(cfg.App.PublicURL),
+				Authz:     az,
+				Groups:    grp,
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -150,14 +168,15 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			}
 		}()
 		log.Info("http listening", "addr", cfg.App.Listen)
-		go cleanupExpiredSessions(ctx, log, db)
+		httpJobs := jobs.Start(ctx, log, sessionCleanup(log, db))
+		defer httpJobs()
 	}
 	var botDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "bot") {
 		botDone = make(chan struct{})
 		go func() {
 			defer close(botDone)
-			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg}, bot.Config{
+			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg, Groups: grp}, bot.Config{
 				Token:      cfg.Telegram.Token,
 				Endpoint:   cfg.Telegram.APIEndpoint,
 				PublicURL:  cfg.App.PublicURL,
@@ -215,19 +234,15 @@ func newLogger(level string, w io.Writer) *slog.Logger {
 	return slog.New(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: l}))
 }
 
-func cleanupExpiredSessions(ctx context.Context, log *slog.Logger, db *gorm.DB) {
-	t := time.NewTicker(time.Hour)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case now := <-t.C:
-			if n, err := store.DeleteExpiredSessions(ctx, db, now); err != nil {
-				log.Warn("delete expired sessions failed", "err", err)
-			} else if n > 0 {
-				log.Info("deleted expired sessions", "count", n)
-			}
+func sessionCleanup(log *slog.Logger, db *gorm.DB) jobs.Job {
+	return jobs.Job{Name: "session-cleanup", Every: time.Hour, Run: func(ctx context.Context) error {
+		n, err := store.DeleteExpiredSessions(ctx, db, time.Now())
+		if err != nil {
+			return err
 		}
-	}
+		if n > 0 {
+			log.Info("deleted expired sessions", "count", n)
+		}
+		return nil
+	}}
 }

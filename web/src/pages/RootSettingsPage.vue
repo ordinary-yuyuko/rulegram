@@ -1,0 +1,485 @@
+<script setup lang="ts">
+import { computed, h, onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
+import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import {
+  clearProfileCache,
+  getBlueprintSettings,
+  getProfileCache,
+  previewAllBlueprintGc,
+  runAllBlueprintGc,
+  setBlueprintSettings,
+  setProfileCache,
+} from '../api/gen/sdk.gen'
+import type { AllBlueprintGcPreview, GroupGcResult, ProfileCacheKind } from '../api/gen/types.gen'
+import { HttpError, statusOf, unwrap } from '../api/result'
+import AppIcon from '../components/AppIcon.vue'
+import PageHead from '../components/PageHead.vue'
+
+const MAX_GROUP_LIMIT = 1000
+// 本里程碑只开放发言者资料，其余资料种类在里程碑 5 才有
+const SHOWN_KINDS = ['sender']
+
+const { t, te } = useI18n()
+const dialog = useDialog()
+const message = useMessage()
+
+const notFound = ref(false)
+
+const limit = ref<number | null>(null)
+const limitValue = ref('')
+const limitLoading = ref(false)
+const limitLoadFailed = ref(false)
+const limitSaving = ref(false)
+const limitError = ref<string | null>(null)
+
+const preview = ref<AllBlueprintGcPreview | null>(null)
+const previewing = ref(false)
+const running = ref(false)
+const gcError = ref<string | null>(null)
+const results = ref<GroupGcResult[] | null>(null)
+
+const kinds = ref<ProfileCacheKind[] | null>(null)
+const ttlValues = ref<Record<string, string>>({})
+const ttlErrors = ref<Record<string, string>>({})
+const cacheLoading = ref(false)
+const cacheLoadFailed = ref(false)
+const cacheBusy = ref<string | null>(null)
+
+const parsedLimit = computed(() => (/^\d+$/.test(limitValue.value.trim()) ? Number(limitValue.value.trim()) : NaN))
+const limitDirty = computed(() => limit.value !== null && parsedLimit.value !== limit.value)
+const shownKinds = computed(() => (kinds.value ?? []).filter((k) => SHOWN_KINDS.includes(k.kind)))
+const resultTotal = computed(() => (results.value ?? []).reduce((n, r) => n + r.deleted, 0))
+const resultFailed = computed(() => (results.value ?? []).filter((r) => r.error).length)
+
+function failed(err: unknown) {
+  if (statusOf(err) === 404) notFound.value = true
+  if (statusOf(err) === 503) return t('common.unavailable')
+  return t('common.actionFailed')
+}
+
+function kindName(kind: string) {
+  return te(`rootSettings.kind.${kind}`) ? t(`rootSettings.kind.${kind}`) : kind
+}
+
+function seconds(n: number) {
+  if (n === 0) return t('rootSettings.noCache')
+  if (n % 3600 === 0) return t('rootSettings.hours', { n: n / 3600 })
+  if (n % 60 === 0) return t('rootSettings.minutes', { n: n / 60 })
+  return t('rootSettings.seconds', { n })
+}
+
+async function loadLimit() {
+  limitLoading.value = true
+  try {
+    limit.value = unwrap(await getBlueprintSettings()).group_limit
+    limitValue.value = String(limit.value)
+    limitLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    limitLoadFailed.value = true
+  } finally {
+    limitLoading.value = false
+  }
+}
+
+async function saveLimit() {
+  limitError.value = null
+  const n = parsedLimit.value
+  if (!Number.isInteger(n) || n < 1 || n > MAX_GROUP_LIMIT) {
+    limitError.value = t('rootSettings.limitRange')
+    return
+  }
+  limitSaving.value = true
+  try {
+    limit.value = unwrap(await setBlueprintSettings({ body: { group_limit: n } })).group_limit
+    limitValue.value = String(limit.value)
+    message.success(t('rootSettings.limitSaved'))
+  } catch (err) {
+    limitError.value = err instanceof HttpError && err.status === 422 ? t('rootSettings.limitRange') : failed(err)
+  } finally {
+    limitSaving.value = false
+  }
+}
+
+async function loadPreview() {
+  gcError.value = null
+  previewing.value = true
+  try {
+    preview.value = unwrap(await previewAllBlueprintGc())
+  } catch (err) {
+    gcError.value = failed(err)
+  } finally {
+    previewing.value = false
+  }
+}
+
+function askRun() {
+  const p = preview.value
+  if (!p?.versions) return
+  dialog.warning({
+    title: t('rootSettings.gcTitle'),
+    content: () =>
+      h('div', { class: 'dialog-body' }, [
+        h('p', t('rootSettings.gcConfirm', { groups: p.groups, versions: p.versions })),
+        h('p', { class: 'dialog-warn' }, t('blueprints.gcIrreversible')),
+      ]),
+    positiveText: t('rootSettings.gcRun'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      void run()
+    },
+  })
+}
+
+async function run() {
+  gcError.value = null
+  running.value = true
+  try {
+    results.value = unwrap(await runAllBlueprintGc()).results ?? []
+    preview.value = null
+  } catch (err) {
+    gcError.value = failed(err)
+  } finally {
+    running.value = false
+  }
+}
+
+async function loadCache() {
+  cacheLoading.value = true
+  try {
+    kinds.value = unwrap(await getProfileCache()).kinds ?? []
+    ttlValues.value = Object.fromEntries(kinds.value.map((k) => [k.kind, String(k.ttl_seconds)]))
+    cacheLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    cacheLoadFailed.value = true
+  } finally {
+    cacheLoading.value = false
+  }
+}
+
+function ttlDirty(k: ProfileCacheKind) {
+  return ttlValues.value[k.kind]?.trim() !== String(k.ttl_seconds)
+}
+
+async function saveTtl(k: ProfileCacheKind) {
+  ttlErrors.value = { ...ttlErrors.value, [k.kind]: '' }
+  const raw = ttlValues.value[k.kind]?.trim() ?? ''
+  const n = /^\d+$/.test(raw) ? Number(raw) : NaN
+  if (!Number.isInteger(n) || n < 0 || n > k.max_seconds) {
+    ttlErrors.value = { ...ttlErrors.value, [k.kind]: t('rootSettings.ttlRange', { max: k.max_seconds }) }
+    return
+  }
+  cacheBusy.value = `ttl:${k.kind}`
+  try {
+    const next = unwrap(await setProfileCache({ body: { kinds: [{ kind: k.kind, ttl_seconds: n }] } })).kinds ?? []
+    kinds.value = next
+    ttlValues.value = { ...ttlValues.value, ...Object.fromEntries(next.map((x) => [x.kind, String(x.ttl_seconds)])) }
+    message.success(t('rootSettings.ttlSaved', { kind: kindName(k.kind) }))
+  } catch (err) {
+    ttlErrors.value = {
+      ...ttlErrors.value,
+      [k.kind]: err instanceof HttpError && err.status === 422 ? t('rootSettings.ttlRange', { max: k.max_seconds }) : failed(err),
+    }
+  } finally {
+    cacheBusy.value = null
+  }
+}
+
+function askClear(kind: string | null) {
+  dialog.warning({
+    title: kind ? t('rootSettings.clearTitle', { kind: kindName(kind) }) : t('rootSettings.clearAllTitle'),
+    content: kind ? t('rootSettings.clearConfirm', { kind: kindName(kind) }) : t('rootSettings.clearAllConfirm'),
+    positiveText: kind ? t('rootSettings.clear') : t('rootSettings.clearAll'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      void clear(kind)
+    },
+  })
+}
+
+async function clear(kind: string | null) {
+  cacheBusy.value = `clear:${kind ?? 'all'}`
+  try {
+    const res = await clearProfileCache({ body: { kind } })
+    if (res.response?.status !== 204) unwrap(res)
+    message.success(kind ? t('rootSettings.cleared', { kind: kindName(kind) }) : t('rootSettings.clearedAll'))
+  } catch (err) {
+    message.error(failed(err))
+  } finally {
+    cacheBusy.value = null
+  }
+}
+
+onMounted(() => {
+  void loadLimit()
+  void loadPreview()
+  void loadCache()
+})
+</script>
+
+<template>
+  <PageHead index="08" :section="t('nav.root')" :title="t('rootSettings.title')">
+    {{ t('rootSettings.desc') }}
+  </PageHead>
+
+  <section v-if="notFound" class="rg-state" data-testid="not-found">
+    <AppIcon name="search" :size="22" />
+    <h2>{{ t('common.notFound') }}</h2>
+    <p>{{ t('common.notFoundDesc') }}</p>
+  </section>
+
+  <div v-else class="settings">
+    <section class="rg-panel" data-testid="limit-panel" :aria-busy="limitLoading">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="blueprint" :size="16" />{{ t('rootSettings.limitTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.limitDesc') }}</p>
+        </div>
+        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.perGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+      </div>
+      <div v-if="limitLoadFailed" class="rg-panel-body">
+        <div class="rg-notice tone-red" role="alert">
+          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+          <NButton size="small" :loading="limitLoading" @click="loadLimit">{{ t('common.retry') }}</NButton>
+        </div>
+      </div>
+      <form v-else class="rg-panel-body" @submit.prevent="saveLimit">
+        <label class="rg-field">
+          <span class="label">{{ t('rootSettings.limitInput') }}</span>
+          <span class="row">
+            <input
+              v-model="limitValue"
+              class="rg-input mono num"
+              inputmode="numeric"
+              autocomplete="off"
+              :disabled="limit === null"
+              :aria-invalid="!!limitError"
+              data-testid="limit-input"
+            />
+            <span class="muted unit">{{ t('rootSettings.limitUnit') }}</span>
+            <NButton attr-type="submit" type="primary" :loading="limitSaving" :disabled="limitSaving || !limitDirty" data-testid="limit-save">{{ t('rootSettings.save') }}</NButton>
+          </span>
+          <span v-if="limitError" class="error" role="alert" data-testid="limit-error">{{ limitError }}</span>
+          <span v-else class="hint">{{ t('rootSettings.limitHint') }}</span>
+        </label>
+      </form>
+    </section>
+
+    <section class="rg-panel" data-testid="gc-panel">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="sweep" :size="16" />{{ t('rootSettings.gcTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.gcDesc') }}</p>
+        </div>
+      </div>
+      <div class="rg-panel-body gc">
+        <div v-if="gcError" class="rg-notice tone-red" role="alert" data-testid="gc-error">
+          <AppIcon name="warn" :size="16" /><span>{{ gcError }}</span>
+        </div>
+        <div class="gc-preview" data-testid="gc-preview">
+          <template v-if="previewing"><NSpin size="small" /><span class="muted">{{ t('common.loading') }}</span></template>
+          <template v-else-if="preview">
+            <span class="gc-figure"><b class="mono">{{ preview.groups }}</b>{{ t('rootSettings.gcGroups') }}</span>
+            <span class="gc-figure"><b class="mono">{{ preview.versions }}</b>{{ t('rootSettings.gcVersions') }}</span>
+            <span v-if="!preview.versions" class="muted">{{ t('blueprints.gcNothing') }}</span>
+          </template>
+          <span class="gc-actions">
+            <NButton size="small" class="rg-subtle" :loading="previewing" data-testid="gc-refresh" @click="loadPreview">
+              <AppIcon name="refresh" :size="13" />{{ t('rootSettings.gcPreview') }}
+            </NButton>
+            <NButton size="small" class="rg-danger" :loading="running" :disabled="!preview?.versions || running" data-testid="gc-run" @click="askRun">
+              {{ t('rootSettings.gcRun') }}
+            </NButton>
+          </span>
+        </div>
+        <template v-if="results">
+          <p class="gc-summary" data-testid="gc-summary">
+            {{ t('rootSettings.gcResult', { n: resultTotal, groups: results.length }) }}
+            <span v-if="resultFailed" class="badge compact tone-red">{{ t('rootSettings.gcFailedGroups', { n: resultFailed }) }}</span>
+          </p>
+          <div v-if="results.length" class="rg-table-wrap bordered">
+            <table class="rg-table" data-testid="gc-results">
+              <thead>
+                <tr>
+                  <th scope="col">{{ t('groupTerms.title') }}</th>
+                  <th scope="col" class="end">{{ t('rootSettings.gcDeleted') }}</th>
+                  <th scope="col">{{ t('rootSettings.gcStatus') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="r in results" :key="r.group_id" :data-testid="`gc-result-${r.group_id}`">
+                  <td class="lead">
+                    <RouterLink :to="`/groups/${r.group_id}/blueprints`" class="title">{{ r.title || t('groupTerms.untitled') }}</RouterLink>
+                    <small class="mono">#{{ r.group_id }}</small>
+                  </td>
+                  <td class="end mono" :data-label="t('rootSettings.gcDeleted')">{{ r.deleted }}</td>
+                  <td :data-label="t('rootSettings.gcStatus')">
+                    <span v-if="r.error" class="badge compact tone-red">{{ t('rootSettings.gcGroupError') }}</span>
+                    <span v-else class="badge compact tone-good">{{ t('rootSettings.gcGroupOk') }}</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <section class="rg-panel" data-testid="cache-panel" :aria-busy="cacheLoading">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="clock" :size="16" />{{ t('rootSettings.cacheTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.cacheDesc') }}</p>
+        </div>
+        <NButton size="small" class="rg-danger" :disabled="!kinds" :loading="cacheBusy === 'clear:all'" data-testid="clear-all" @click="askClear(null)">
+          {{ t('rootSettings.clearAll') }}
+        </NButton>
+      </div>
+      <div v-if="cacheLoadFailed" class="rg-panel-body">
+        <div class="rg-notice tone-red" role="alert">
+          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+          <NButton size="small" :loading="cacheLoading" @click="loadCache">{{ t('common.retry') }}</NButton>
+        </div>
+      </div>
+      <div v-else-if="!kinds" class="rg-more"><NSpin size="small" /></div>
+      <form v-for="k in shownKinds" v-else :key="k.kind" class="rg-panel-body cache-kind" :data-testid="`kind-${k.kind}`" @submit.prevent="saveTtl(k)">
+        <div class="cache-name">
+          <strong>{{ kindName(k.kind) }}</strong>
+          <span class="muted">{{ t(`rootSettings.kindDesc.${k.kind}`) }}</span>
+        </div>
+        <label class="rg-field">
+          <span class="label">{{ t('rootSettings.ttl') }}</span>
+          <span class="row">
+            <input
+              v-model="ttlValues[k.kind]"
+              class="rg-input mono num"
+              inputmode="numeric"
+              autocomplete="off"
+              :aria-invalid="!!ttlErrors[k.kind]"
+              :data-testid="`ttl-${k.kind}`"
+            />
+            <span class="muted unit">{{ t('rootSettings.secondsUnit') }}</span>
+            <NButton attr-type="submit" type="primary" size="small" :loading="cacheBusy === `ttl:${k.kind}`" :disabled="!ttlDirty(k)" :data-testid="`ttl-save-${k.kind}`">
+              {{ t('rootSettings.save') }}
+            </NButton>
+          </span>
+          <span v-if="ttlErrors[k.kind]" class="error" role="alert" :data-testid="`ttl-error-${k.kind}`">{{ ttlErrors[k.kind] }}</span>
+          <span v-else class="hint" :data-testid="`ttl-hint-${k.kind}`">
+            {{ t('rootSettings.ttlHint', { now: seconds(k.ttl_seconds), def: seconds(k.default_seconds), max: seconds(k.max_seconds) }) }}
+          </span>
+        </label>
+        <NButton size="small" class="rg-subtle cache-clear" :loading="cacheBusy === `clear:${k.kind}`" :data-testid="`clear-${k.kind}`" @click="askClear(k.kind)">
+          {{ t('rootSettings.clear') }}
+        </NButton>
+      </form>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.settings {
+  display: grid;
+  gap: 15px;
+}
+.settings .rg-panel + .rg-panel {
+  margin-top: 0;
+}
+.meta {
+  font-size: 12px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.num {
+  width: 110px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.unit {
+  font-size: 12px;
+}
+.gc {
+  display: grid;
+  gap: 13px;
+}
+.gc .rg-notice {
+  margin: 0;
+}
+.gc-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  min-height: 46px;
+  padding: 10px 13px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.gc-figure {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.gc-figure b {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1;
+}
+.gc-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+.gc-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--soft);
+  font-size: 12px;
+}
+.bordered {
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.cache-kind {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr) auto;
+  align-items: start;
+  gap: 12px 20px;
+}
+.cache-name {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+}
+.cache-name strong {
+  color: var(--ink);
+  font-size: 13px;
+}
+.cache-clear {
+  margin-top: 20px;
+}
+@media (max-width: 650px) {
+  .cache-kind {
+    grid-template-columns: 1fr;
+  }
+  .cache-clear {
+    margin-top: 0;
+    justify-self: start;
+  }
+  .gc-actions {
+    margin-left: 0;
+  }
+}
+</style>

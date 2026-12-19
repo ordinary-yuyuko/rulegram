@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { logout as logoutApi } from '../api/gen/sdk.gen'
@@ -33,6 +33,22 @@ const current = computed(() => navItems.find((i) => i.name === currentName.value
 const initial = computed(() => Array.from(auth.me?.display_name ?? '?')[0]?.toUpperCase() ?? '?')
 
 let healthTimer: ReturnType<typeof setInterval> | undefined
+
+const sideNav = ref<HTMLElement | null>(null)
+
+// 窄屏下侧栏变成一行可横向滚动的导航，当前页可能在可视区外，需要把它滚进来
+function revealCurrentNav() {
+  const nav = sideNav.value
+  const link = nav?.querySelector<HTMLElement>('[aria-current="page"]')
+  if (!nav || !link || nav.scrollWidth <= nav.clientWidth) return
+  const box = nav.getBoundingClientRect()
+  const at = link.getBoundingClientRect()
+  if (at.left < box.left || at.right > box.right) {
+    nav.scrollLeft += at.left - box.left - (box.width - at.width) / 2
+  }
+}
+
+watch(currentName, revealCurrentNav, { flush: 'post' })
 
 async function checkHealth() {
   try {
@@ -75,6 +91,7 @@ onMounted(() => {
   document.addEventListener('keydown', onKeydown)
   void checkHealth()
   healthTimer = setInterval(checkHealth, HEALTH_MS)
+  revealCurrentNav()
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
@@ -93,7 +110,7 @@ onBeforeUnmount(() => {
           <small>{{ t('shell.instance') }}</small>
         </span>
       </div>
-      <nav :aria-label="t('nav.label')">
+      <nav ref="sideNav" :aria-label="t('nav.label')">
         <div v-for="g in groups" :key="g.label" class="nav-group">
           <p>{{ t(g.label) }}</p>
           <RouterLink
@@ -449,10 +466,12 @@ onBeforeUnmount(() => {
   }
   .sidebar nav {
     display: flex;
-    justify-content: flex-end;
+    justify-content: safe flex-end;
     align-items: center;
     gap: 2px;
     min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .nav-group {
     display: flex;

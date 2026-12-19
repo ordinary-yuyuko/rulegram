@@ -93,6 +93,12 @@ describe('router guard', () => {
     expect(detail.meta.requiresAuth).toBe(true)
   })
 
+  it('has the Root system settings page', () => {
+    const r = router.resolve('/root/settings')
+    expect(r.name).toBe('rootSettings')
+    expect(r.meta.requiresAuth).toBe(true)
+  })
+
   it('records the reason from a 401 on /api/me and lands on the login page', async () => {
     // beforeEach 重置了模块，要拿和 router 同一份 client 实例，只能在这里动态导入
     const { client } = await import('./api/gen/client.gen')

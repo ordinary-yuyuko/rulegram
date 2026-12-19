@@ -34,6 +34,7 @@ export const router = createRouter({
         { path: 'root/groups', name: 'rootGroups', component: () => import('./pages/RootGroupsPage.vue') },
         { path: 'root/access', name: 'rootAccess', component: () => import('./pages/RootAccessPage.vue') },
         { path: 'root/llm-upstreams', name: 'rootLLMUpstreams', component: () => import('./pages/RootLLMUpstreamsPage.vue') },
+        { path: 'root/settings', name: 'rootSettings', component: () => import('./pages/RootSettingsPage.vue') },
       ],
     },
   ],

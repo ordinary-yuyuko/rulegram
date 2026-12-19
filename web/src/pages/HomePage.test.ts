@@ -1,39 +1,68 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { vi } from 'vitest'
 import { i18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import HomePage from './HomePage.vue'
 
-vi.mock('../api/gen/sdk.gen', () => ({ getMe: vi.fn() }))
+const api = vi.hoisted(() => ({ getMe: vi.fn(), getBotStatus: vi.fn() }))
+vi.mock('../api/gen/sdk.gen', () => api)
 
-function mountAs(isRoot: boolean) {
+function botStatus(canRead: boolean) {
+  return { data: { username: 'rulegram_bot', can_read_all_group_messages: canRead }, response: new Response(null, { status: 200 }) }
+}
+
+async function mountAs(isRoot: boolean) {
   const auth = useAuthStore()
   auth.me = { telegram_id: 1, display_name: 'alice', is_root: isRoot }
   auth.loaded = true
-  return mount(HomePage, { global: { plugins: [i18n] } })
+  const w = mount(HomePage, { global: { plugins: [i18n] } })
+  await flushPromises()
+  return w
 }
 
 describe('HomePage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'zh-CN'
+    api.getBotStatus.mockReset()
+    api.getBotStatus.mockResolvedValue(botStatus(true))
   })
 
-  it('shows the Root text for Root users', () => {
-    const w = mountAs(true)
+  it('shows the Root text for Root users', async () => {
+    const w = await mountAs(true)
     expect(w.get('[data-testid="welcome"]').text()).toContain('alice')
     expect(w.find('[data-testid="is-root"]').exists()).toBe(true)
     expect(w.text()).toContain('这里暂时还没有内容')
   })
 
-  it('shows a neutral empty state without Root text for non-Root users', () => {
-    const w = mountAs(false)
+  it('shows a neutral empty state without Root text for non-Root users', async () => {
+    const w = await mountAs(false)
     expect(w.get('[data-testid="welcome"]').text()).toContain('alice')
     expect(w.find('[data-testid="is-root"]').exists()).toBe(false)
     expect(w.text()).not.toContain('Root')
     expect(w.text()).toContain('这里暂时还没有内容')
     expect(w.text()).not.toContain('没有权限')
+  })
+
+  it('warns Root when the bot has privacy mode on', async () => {
+    api.getBotStatus.mockResolvedValue(botStatus(false))
+    const w = await mountAs(true)
+    const notice = w.get('[data-testid="privacy-mode"]').text()
+    expect(notice).toContain('@rulegram_bot')
+    expect(notice).toContain('BotFather')
+  })
+
+  it('shows no privacy warning when the bot can read group messages', async () => {
+    const w = await mountAs(true)
+    expect(api.getBotStatus).toHaveBeenCalledTimes(1)
+    expect(w.find('[data-testid="privacy-mode"]').exists()).toBe(false)
+  })
+
+  it('does not ask for the bot status for non-Root users', async () => {
+    api.getBotStatus.mockResolvedValue(botStatus(false))
+    const w = await mountAs(false)
+    expect(api.getBotStatus).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="privacy-mode"]').exists()).toBe(false)
   })
 })

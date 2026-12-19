@@ -23,18 +23,18 @@ func (s *Service) recordUsage(groupID int64, ref LLMUpstreamRef, keyType, reques
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		for _, rec := range recs {
 			row := store.UsageRecord{
-				At:             rec.At.UTC(),
-				GroupID:        groupID,
-				ChannelKind:    ref.Kind,
-				ChannelID:      ref.ID,
-				RequestedModel: requestedModel,
-				ResponseModel:  optString(rec.ResponseModel),
-				KeyType:        keyType,
-				InputTokens:    rec.InputTokens,
-				OutputTokens:   rec.OutputTokens,
-				DurationMS:     rec.Duration.Milliseconds(),
-				Outcome:        rec.Outcome,
-				TaskRef:        optString(taskRef),
+				At:              rec.At.UTC(),
+				GroupID:         groupID,
+				LLMUpstreamKind: ref.Kind,
+				LLMUpstreamID:   ref.ID,
+				RequestedModel:  requestedModel,
+				ResponseModel:   optString(rec.ResponseModel),
+				KeyType:         keyType,
+				InputTokens:     rec.InputTokens,
+				OutputTokens:    rec.OutputTokens,
+				DurationMS:      rec.Duration.Milliseconds(),
+				Outcome:         rec.Outcome,
+				TaskRef:         optString(taskRef),
 			}
 			if rec.Status != 0 {
 				st := rec.Status

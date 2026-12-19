@@ -353,7 +353,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 		if bytes.Contains(r.body, []byte(k1)) || !ch.HasKey || ch.KeyLast4 == nil || *ch.KeyLast4 != "1111" {
 			t.Fatalf("create response %s", r.body)
 		}
-		var row store.Channel
+		var row store.LLMUpstream
 		if err := e.DB.First(&row, ch.ID).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -361,7 +361,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			t.Fatalf("ciphertext holds plaintext")
 		}
 		var hits int64
-		if err := e.DB.Model(&store.Channel{}).Where("name LIKE ? OR base_url LIKE ? OR key_last4 LIKE ?", "%aaaa%", "%aaaa%", "%aaaa%").Count(&hits).Error; err != nil || hits != 0 {
+		if err := e.DB.Model(&store.LLMUpstream{}).Where("name LIKE ? OR base_url LIKE ? OR key_last4 LIKE ?", "%aaaa%", "%aaaa%", "%aaaa%").Count(&hits).Error; err != nil || hits != 0 {
 			t.Fatalf("plaintext search: %d %v", hits, err)
 		}
 		r = e.patchLLMUpstream(t, ch.ID, map[string]any{"key": k2})
@@ -378,10 +378,10 @@ func TestRootLLMUpstreams(t *testing.T) {
 
 	t.Run("AS10 改主机需确认并清空密钥，新主机收不到旧密钥；只改路径密钥不动", func(t *testing.T) {
 		ch := e.createLLMUpstream(t, "AS10", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
-		var before store.Channel
+		var before store.LLMUpstream
 		e.DB.First(&before, ch.ID)
 		e.want(t, "unconfirmed", e.patchLLMUpstream(t, ch.ID, map[string]any{"base_url": e.other.OpenAIURL(), "name": "AS10 renamed"}), 409, "key_will_be_cleared", nil)
-		var after store.Channel
+		var after store.LLMUpstream
 		e.DB.First(&after, ch.ID)
 		if after.BaseURL != before.BaseURL || after.Name != before.Name || !bytes.Equal(after.KeyCiphertext, before.KeyCiphertext) || after.Rev != before.Rev {
 			t.Fatalf("row changed: %+v -> %+v", before, after)
@@ -506,13 +506,13 @@ func TestRootLLMUpstreams(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := time.Now().UTC()
-		gc := store.GroupChannel{GroupID: g.ID, TemplateID: used.ID, Name: "ours", KeyCiphertext: []byte{1}, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
+		gc := store.GroupLLMUpstream{GroupID: g.ID, TemplateID: used.ID, Name: "ours", KeyCiphertext: []byte{1}, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 		if err := e.DB.Create(&gc).Error; err != nil {
 			t.Fatal(err)
 		}
 		e.want(t, "delete used", e.call(t, e.root, http.MethodDelete, fmt.Sprintf("/api/root/channel-templates/%d", used.ID), nil), 409, "template_in_use", nil)
 		var n int64
-		e.DB.Model(&store.ChannelTemplate{}).Where("id = ?", used.ID).Count(&n)
+		e.DB.Model(&store.LLMUpstreamTemplate{}).Where("id = ?", used.ID).Count(&n)
 		if n != 1 {
 			t.Fatal("used template deleted")
 		}
@@ -530,7 +530,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 		path := fmt.Sprintf("/api/root/channel-templates/%d", tp.ID)
 		var got rcTemplate
 		e.want(t, "disable", e.call(t, e.root, http.MethodPatch, path, map[string]any{"enabled": false}), 200, "", &got)
-		var row store.ChannelTemplate
+		var row store.LLMUpstreamTemplate
 		e.DB.First(&row, tp.ID)
 		if got.Enabled || row.Enabled {
 			t.Fatalf("still enabled: %+v %+v", got, row)

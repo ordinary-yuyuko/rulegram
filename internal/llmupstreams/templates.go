@@ -62,7 +62,7 @@ func (s *Service) CreateTemplate(ctx context.Context, by int64, in TemplateInput
 		return nil, tplInvalid(fe...)
 	}
 	now := s.o.Clock()
-	t := store.ChannelTemplate{
+	t := store.LLMUpstreamTemplate{
 		Name: name, Protocol: in.Protocol, BaseURL: baseURL, Enabled: true,
 		CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
 	}
@@ -72,7 +72,7 @@ func (s *Service) CreateTemplate(ctx context.Context, by int64, in TemplateInput
 	if err != nil {
 		return nil, tplNameTaken(err)
 	}
-	return &store.TemplateRow{ChannelTemplate: t}, nil
+	return &store.TemplateRow{LLMUpstreamTemplate: t}, nil
 }
 
 func (s *Service) UpdateTemplate(ctx context.Context, by int64, id int64, in TemplateUpdate) (*store.TemplateRow, error) {
@@ -104,11 +104,11 @@ func (s *Service) UpdateTemplate(ctx context.Context, by int64, id int64, in Tem
 		if err := store.UpdateTemplate(ctx, tx, t, fields...); err != nil {
 			return err
 		}
-		_, groups, err := store.CountGroupChannelsOfTemplate(ctx, tx, id)
+		_, groups, err := store.CountGroupLLMUpstreamsOfTemplate(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		row = store.TemplateRow{ChannelTemplate: *t, GroupCount: groups}
+		row = store.TemplateRow{LLMUpstreamTemplate: *t, GroupCount: groups}
 		return nil
 	})
 	if err != nil {
@@ -124,7 +124,7 @@ func (s *Service) DeleteTemplate(ctx context.Context, by int64, id int64) error 
 		if _, err := store.LockTemplate(ctx, tx, id); err != nil {
 			return err
 		}
-		_, groups, err := store.CountGroupChannelsOfTemplate(ctx, tx, id)
+		_, groups, err := store.CountGroupLLMUpstreamsOfTemplate(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -136,7 +136,7 @@ func (s *Service) DeleteTemplate(ctx context.Context, by int64, id int64) error 
 }
 
 func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
-	limit, by, at, err := store.GetGroupChannelLimit(ctx, s.o.DB)
+	limit, by, at, err := store.GetGroupLLMUpstreamLimit(ctx, s.o.DB)
 	if err != nil {
 		return Settings{}, err
 	}
@@ -149,7 +149,7 @@ func (s *Service) SetSettings(ctx context.Context, by int64, limit int) (Setting
 	}
 	now := s.o.Clock()
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return store.SetGroupChannelLimit(ctx, tx, limit, by, now)
+		return store.SetGroupLLMUpstreamLimit(ctx, tx, limit, by, now)
 	})
 	if err != nil {
 		return Settings{}, err

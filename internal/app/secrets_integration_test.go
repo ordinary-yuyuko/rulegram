@@ -104,18 +104,18 @@ type resetCounts struct {
 func readResetCounts(t *testing.T, db *gorm.DB, groupID int64) resetCounts {
 	t.Helper()
 	var c resetCounts
-	db.Model(&store.Channel{}).Where("key_ciphertext IS NOT NULL OR key_last4 IS NOT NULL").Count(&c.keyed)
-	db.Model(&store.Channel{}).Count(&c.channels)
-	db.Model(&store.ChannelTemplate{}).Count(&c.templates)
-	db.Model(&store.ChannelModel{}).Count(&c.presets)
-	db.Model(&store.GroupChannel{}).Count(&c.groupChannels)
+	db.Model(&store.LLMUpstream{}).Where("key_ciphertext IS NOT NULL OR key_last4 IS NOT NULL").Count(&c.keyed)
+	db.Model(&store.LLMUpstream{}).Count(&c.channels)
+	db.Model(&store.LLMUpstreamTemplate{}).Count(&c.templates)
+	db.Model(&store.LLMUpstreamPreset{}).Count(&c.presets)
+	db.Model(&store.GroupLLMUpstream{}).Count(&c.groupChannels)
 	db.Model(&store.UsageRecord{}).Count(&c.usage)
 	c.checks = countChecks(t, db)
 	var g store.Group
 	if err := db.First(&g, groupID).Error; err != nil {
 		t.Fatal(err)
 	}
-	c.delegation = g.ChannelDelegation
+	c.delegation = g.LLMUpstreamDelegation
 	return c
 }
 
@@ -135,33 +135,33 @@ func seedSecrets(t *testing.T, db *gorm.DB, k secrets.Key) int64 {
 	last4 := "abcd"
 	var channelIDs []int64
 	for i := range 4 {
-		ch := store.Channel{Name: fmt.Sprintf("p%d", i), Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid",
+		ch := store.LLMUpstream{Name: fmt.Sprintf("p%d", i), Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid",
 			Enabled: true, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 		must(db.Create(&ch).Error)
 		channelIDs = append(channelIDs, ch.ID)
 		if i < 3 {
-			must(db.Model(&ch).Select("KeyCiphertext", "KeyLast4").Updates(&store.Channel{
-				KeyCiphertext: k.Seal(secrets.ChannelOwner(ch.ID), []byte("sk-platform-key-abcd")), KeyLast4: &last4}).Error)
+			must(db.Model(&ch).Select("KeyCiphertext", "KeyLast4").Updates(&store.LLMUpstream{
+				KeyCiphertext: k.Seal(secrets.LLMUpstreamOwner(ch.ID), []byte("sk-platform-key-abcd")), KeyLast4: &last4}).Error)
 		}
 	}
 	for i := range 2 {
-		must(db.Create(&store.ChannelModel{ChannelID: channelIDs[0], DisplayName: fmt.Sprintf("m%d", i), ModelID: "gpt",
+		must(db.Create(&store.LLMUpstreamPreset{LLMUpstreamID: channelIDs[0], DisplayName: fmt.Sprintf("m%d", i), ModelID: "gpt",
 			ExtraParams: "{}", CreatedBy: 1, CreatedAt: now, UpdatedAt: now}).Error)
 	}
-	tpl := store.ChannelTemplate{Name: "tpl", Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid",
+	tpl := store.LLMUpstreamTemplate{Name: "tpl", Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid",
 		Enabled: true, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 	must(db.Create(&tpl).Error)
 	g := store.Group{ChatID: -1001, Title: "g", Type: "supergroup", BotStatus: "member", JoinedAt: now,
-		CreatedAt: now, UpdatedAt: now, ChannelDelegation: true}
+		CreatedAt: now, UpdatedAt: now, LLMUpstreamDelegation: true}
 	must(db.Create(&g).Error)
 	for i := range 5 {
-		gc := store.GroupChannel{GroupID: g.ID, TemplateID: tpl.ID, Name: fmt.Sprintf("gc%d", i), KeyCiphertext: []byte{0},
+		gc := store.GroupLLMUpstream{GroupID: g.ID, TemplateID: tpl.ID, Name: fmt.Sprintf("gc%d", i), KeyCiphertext: []byte{0},
 			CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 		must(db.Create(&gc).Error)
-		must(db.Model(&gc).Update("key_ciphertext", k.Seal(secrets.GroupChannelOwner(gc.ID), []byte("sk-group-key"))).Error)
+		must(db.Model(&gc).Update("key_ciphertext", k.Seal(secrets.GroupLLMUpstreamOwner(gc.ID), []byte("sk-group-key"))).Error)
 	}
 	for range 3 {
-		must(db.Create(&store.UsageRecord{At: now, GroupID: g.ID, ChannelKind: "platform", ChannelID: channelIDs[0],
+		must(db.Create(&store.UsageRecord{At: now, GroupID: g.ID, LLMUpstreamKind: "platform", LLMUpstreamID: channelIDs[0],
 			RequestedModel: "gpt", KeyType: "platform", DurationMS: 10, Outcome: "ok"}).Error)
 	}
 	return g.ID
@@ -183,7 +183,7 @@ func TestSecretsReset(t *testing.T) {
 	if err := app.ResetSecrets(ctx, cfg, false, app.Options{DB: db, Stdout: &out, Stderr: &errOut}); err != nil {
 		t.Fatalf("dry run: %v; stderr %s", err, errOut.String())
 	}
-	wantOut := "would clear 3 platform keys and delete 5 group channels with their keys\nnothing changed; run again with --yes to proceed\n"
+	wantOut := "would clear 3 platform LLM upstream keys and delete 5 group LLM upstreams with their keys\nnothing changed; run again with --yes to proceed\n"
 	if out.String() != wantOut {
 		t.Errorf("dry run stdout = %q", out.String())
 	}

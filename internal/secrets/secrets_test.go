@@ -20,7 +20,7 @@ func testKey(t *testing.T) Key {
 func TestSealOpen(t *testing.T) {
 	k := testKey(t)
 	pt := []byte("sk-secret-value")
-	owner := ChannelOwner(1)
+	owner := LLMUpstreamOwner(1)
 	ct := k.Seal(owner, pt)
 
 	if got, err := k.Open(owner, ct); err != nil || !bytes.Equal(got, pt) {
@@ -32,7 +32,7 @@ func TestSealOpen(t *testing.T) {
 	if ct[0] != 1 {
 		t.Errorf("version = %d", ct[0])
 	}
-	if _, err := k.Open(GroupChannelOwner(1), ct); !errors.Is(err, ErrCorrupt) {
+	if _, err := k.Open(GroupLLMUpstreamOwner(1), ct); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("other owner: %v", err)
 	}
 	for i := range ct {
@@ -56,7 +56,7 @@ func TestSealOpen(t *testing.T) {
 }
 
 func TestOwners(t *testing.T) {
-	if ChannelOwner(5) != "channel:5" || GroupChannelOwner(9) != "group_channel:9" || CheckOwner != "check" {
+	if LLMUpstreamOwner(5) != "llm_upstream:5" || GroupLLMUpstreamOwner(9) != "group_llm_upstream:9" || CheckOwner != "check" {
 		t.Error("unexpected owner strings")
 	}
 }

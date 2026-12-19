@@ -7,13 +7,13 @@ import (
 )
 
 func TestTableSwitchesKnown(t *testing.T) {
-	g := &store.Group{ChannelDelegation: true}
+	g := &store.Group{LLMUpstreamDelegation: true}
 	for action, e := range Table {
 		if e.AdminSwitch != "" && !switchOn(g, e.AdminSwitch) {
 			t.Fatalf("%s: switch %q not recognised", action, e.AdminSwitch)
 		}
 	}
-	if switchOn(g, "nope") || switchOn(&store.Group{}, SwitchChannelDelegation) {
+	if switchOn(g, "nope") || switchOn(&store.Group{}, SwitchLLMUpstreamDelegation) {
 		t.Fatal("switchOn")
 	}
 }

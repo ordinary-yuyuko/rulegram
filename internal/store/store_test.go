@@ -201,7 +201,7 @@ func TestOpenSQLiteCreatesDir(t *testing.T) {
 	}
 }
 
-func TestChannelTables(t *testing.T) {
+func TestLLMUpstreamTables(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t).WithContext(ctx)
 	now := time.Now().UTC()
@@ -215,25 +215,25 @@ func TestChannelTables(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ch := store.Channel{Name: "p", Protocol: store.ProtocolOpenAI, BaseURL: "https://x", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	ch := store.LLMUpstream{Name: "p", Protocol: store.ProtocolOpenAI, BaseURL: "https://x", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
 	if err := db.Create(&ch).Error; err != nil {
 		t.Fatal(err)
 	}
-	dup := store.Channel{Name: "p", Protocol: store.ProtocolJev, BaseURL: "https://y", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	dup := store.LLMUpstream{Name: "p", Protocol: store.ProtocolJev, BaseURL: "https://y", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
 	if err := store.Translate(db.Create(&dup).Error); !errors.Is(err, store.ErrDuplicate) {
 		t.Fatalf("duplicate channel: %v", err)
 	}
-	m := store.ChannelModel{ChannelID: ch.ID, DisplayName: "m", ModelID: "gpt", ExtraParams: "{}", CreatedBy: 1}
+	m := store.LLMUpstreamPreset{LLMUpstreamID: ch.ID, DisplayName: "m", ModelID: "gpt", ExtraParams: "{}", CreatedBy: 1}
 	if err := db.Create(&m).Error; err != nil {
 		t.Fatal(err)
 	}
-	tpl := store.ChannelTemplate{Name: "t", Protocol: store.ProtocolAnthropic, BaseURL: "https://z", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	tpl := store.LLMUpstreamTemplate{Name: "t", Protocol: store.ProtocolAnthropic, BaseURL: "https://z", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
 	if err := db.Create(&tpl).Error; err != nil {
 		t.Fatal(err)
 	}
 
 	gc := func(groupID, templateID int64, name string) error {
-		return store.Translate(db.Create(&store.GroupChannel{
+		return store.Translate(db.Create(&store.GroupLLMUpstream{
 			GroupID: groupID, TemplateID: templateID, Name: name, KeyCiphertext: []byte{0}, CreatedBy: 1, UpdatedBy: 1,
 		}).Error)
 	}
@@ -251,8 +251,8 @@ func TestChannelTables(t *testing.T) {
 	}
 
 	in := int64(3)
-	u := store.UsageRecord{At: now, GroupID: g1.ID, ChannelKind: store.ChannelKindGroup, ChannelID: 1, RequestedModel: "gpt",
-		KeyType: store.ChannelKindGroup, InputTokens: &in, DurationMS: 12, Outcome: store.OutcomeOK}
+	u := store.UsageRecord{At: now, GroupID: g1.ID, LLMUpstreamKind: store.LLMUpstreamKindGroup, LLMUpstreamID: 1, RequestedModel: "gpt",
+		KeyType: store.LLMUpstreamKindGroup, InputTokens: &in, DurationMS: 12, Outcome: store.OutcomeOK}
 	if err := db.Create(&u).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestChannelTables(t *testing.T) {
 	if err := db.First(&got, u.ID).Error; err != nil || got.InputTokens == nil || *got.InputTokens != 3 || got.OutputTokens != nil {
 		t.Fatalf("usage read: %+v %v", got, err)
 	}
-	var gotM store.ChannelModel
+	var gotM store.LLMUpstreamPreset
 	if err := db.First(&gotM, m.ID).Error; err != nil || gotM.ExtraParams != "{}" {
 		t.Fatalf("model read: %+v %v", gotM, err)
 	}
@@ -269,23 +269,23 @@ func TestChannelTables(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int64
-	db.Model(&store.GroupChannel{}).Where("group_id = ?", g1.ID).Count(&n)
+	db.Model(&store.GroupLLMUpstream{}).Where("group_id = ?", g1.ID).Count(&n)
 	if n != 0 {
-		t.Fatalf("group_channels after group delete = %d", n)
+		t.Fatalf("group_llm_upstreams after group delete = %d", n)
 	}
-	db.Model(&store.GroupChannel{}).Count(&n)
+	db.Model(&store.GroupLLMUpstream{}).Count(&n)
 	if n != 1 {
-		t.Fatalf("remaining group_channels = %d", n)
+		t.Fatalf("remaining group_llm_upstreams = %d", n)
 	}
 }
 
-func TestAddChannelDelegationToNonEmptyGroups(t *testing.T) {
+func TestAddLLMUpstreamDelegationToNonEmptyGroups(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	m := db.Migrator()
-	if err := m.DropColumn(&store.Group{}, "channel_delegation"); err != nil {
+	if err := m.DropColumn(&store.Group{}, "llm_upstream_delegation"); err != nil {
 		t.Fatal(err)
 	}
-	if m.HasColumn(&store.Group{}, "channel_delegation") {
+	if m.HasColumn(&store.Group{}, "llm_upstream_delegation") {
 		t.Fatal("column not dropped")
 	}
 	now := time.Now().UTC()
@@ -300,7 +300,7 @@ func TestAddChannelDelegationToNonEmptyGroups(t *testing.T) {
 	if err := db.Where("chat_id = ?", -42).First(&g).Error; err != nil {
 		t.Fatal(err)
 	}
-	if g.ChannelDelegation {
-		t.Fatal("old row channel_delegation = true")
+	if g.LLMUpstreamDelegation {
+		t.Fatal("old row llm_upstream_delegation = true")
 	}
 }

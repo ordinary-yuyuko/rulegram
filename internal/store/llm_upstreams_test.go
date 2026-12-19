@@ -17,114 +17,114 @@ func tx(t *testing.T, db *gorm.DB, fn func(tx *gorm.DB) error) error {
 	return db.Transaction(fn)
 }
 
-func TestPlatformChannelsAndModels(t *testing.T) {
+func TestPlatformLLMUpstreamsAndPresets(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
 
-	var a, b store.Channel
+	var a, b store.LLMUpstream
 	err := tx(t, db, func(tx *gorm.DB) error {
-		b = store.Channel{Name: "b", Protocol: store.ProtocolOpenAI, BaseURL: "https://b", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
-		if err := store.CreateChannel(ctx, tx, &b); err != nil {
+		b = store.LLMUpstream{Name: "b", Protocol: store.ProtocolOpenAI, BaseURL: "https://b", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+		if err := store.CreateLLMUpstream(ctx, tx, &b); err != nil {
 			return err
 		}
-		a = store.Channel{Name: "a", Protocol: store.ProtocolJev, BaseURL: "https://a", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
-		return store.CreateChannel(ctx, tx, &a)
+		a = store.LLMUpstream{Name: "a", Protocol: store.ProtocolJev, BaseURL: "https://a", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+		return store.CreateLLMUpstream(ctx, tx, &a)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = tx(t, db, func(tx *gorm.DB) error {
-		return store.CreateChannel(ctx, tx, &store.Channel{Name: "a", Protocol: store.ProtocolJev, BaseURL: "https://x", CreatedBy: 1, UpdatedBy: 1})
+		return store.CreateLLMUpstream(ctx, tx, &store.LLMUpstream{Name: "a", Protocol: store.ProtocolJev, BaseURL: "https://x", CreatedBy: 1, UpdatedBy: 1})
 	})
 	if !errors.Is(err, store.ErrDuplicate) {
 		t.Fatalf("dup channel: %v", err)
 	}
 
-	var m1, m2 store.ChannelModel
+	var m1, m2 store.LLMUpstreamPreset
 	err = tx(t, db, func(tx *gorm.DB) error {
-		m1 = store.ChannelModel{ChannelID: b.ID, DisplayName: "m1", ModelID: "x", ExtraParams: "{}", CreatedBy: 1}
-		m2 = store.ChannelModel{ChannelID: b.ID, DisplayName: "m2", ModelID: "x", ExtraParams: "{}", CreatedBy: 1}
-		if err := store.CreateChannelModel(ctx, tx, &m1); err != nil {
+		m1 = store.LLMUpstreamPreset{LLMUpstreamID: b.ID, DisplayName: "m1", ModelID: "x", ExtraParams: "{}", CreatedBy: 1}
+		m2 = store.LLMUpstreamPreset{LLMUpstreamID: b.ID, DisplayName: "m2", ModelID: "x", ExtraParams: "{}", CreatedBy: 1}
+		if err := store.CreateLLMUpstreamPreset(ctx, tx, &m1); err != nil {
 			return err
 		}
-		return store.CreateChannelModel(ctx, tx, &m2)
+		return store.CreateLLMUpstreamPreset(ctx, tx, &m2)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	err = tx(t, db, func(tx *gorm.DB) error {
-		return store.CreateChannelModel(ctx, tx, &store.ChannelModel{ChannelID: b.ID, DisplayName: "m1", ModelID: "y", ExtraParams: "{}", CreatedBy: 1})
+		return store.CreateLLMUpstreamPreset(ctx, tx, &store.LLMUpstreamPreset{LLMUpstreamID: b.ID, DisplayName: "m1", ModelID: "y", ExtraParams: "{}", CreatedBy: 1})
 	})
 	if !errors.Is(err, store.ErrDuplicate) {
 		t.Fatalf("dup model: %v", err)
 	}
 
-	rows, err := store.ListChannels(ctx, db)
+	rows, err := store.ListLLMUpstreams(ctx, db)
 	if err != nil || len(rows) != 2 || rows[0].ID != b.ID || rows[1].ID != a.ID || rows[0].ModelCount != 2 || rows[1].ModelCount != 0 {
 		t.Fatalf("list channels: %+v %v", rows, err)
 	}
-	ms, err := store.ListChannelModels(ctx, db, b.ID)
+	ms, err := store.ListLLMUpstreamPresets(ctx, db, b.ID)
 	if err != nil || len(ms) != 2 || ms[0].ID != m1.ID || ms[1].ID != m2.ID {
 		t.Fatalf("list models: %+v %v", ms, err)
 	}
-	if got, err := store.GetChannelModel(ctx, db, b.ID, m1.ID); err != nil || got.DisplayName != "m1" {
+	if got, err := store.GetLLMUpstreamPreset(ctx, db, b.ID, m1.ID); err != nil || got.DisplayName != "m1" {
 		t.Fatalf("get model: %+v %v", got, err)
 	}
-	if _, err := store.GetChannelModel(ctx, db, a.ID, m1.ID); !errors.Is(err, store.ErrNotFound) {
+	if _, err := store.GetLLMUpstreamPreset(ctx, db, a.ID, m1.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("get model wrong channel: %v", err)
 	}
-	if _, err := store.GetChannel(ctx, db, a.ID+b.ID+100); !errors.Is(err, store.ErrNotFound) {
+	if _, err := store.GetLLMUpstream(ctx, db, a.ID+b.ID+100); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("get missing channel: %v", err)
 	}
 
 	err = tx(t, db, func(tx *gorm.DB) error {
-		c, err := store.LockChannel(ctx, tx, a.ID)
+		c, err := store.LockLLMUpstream(ctx, tx, a.ID)
 		if err != nil {
 			return err
 		}
 		c.Name, c.BaseURL, c.Enabled = "a2", "https://ignored", false
-		if err := store.UpdateChannel(ctx, tx, c, "Name", "Enabled"); err != nil {
+		if err := store.UpdateLLMUpstream(ctx, tx, c, "Name", "Enabled"); err != nil {
 			return err
 		}
-		return store.BumpChannelRev(ctx, tx, a.ID)
+		return store.BumpLLMUpstreamRev(ctx, tx, a.ID)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := store.GetChannel(ctx, db, a.ID)
+	got, err := store.GetLLMUpstream(ctx, db, a.ID)
 	if err != nil || got.Name != "a2" || got.BaseURL != "https://a" || got.Enabled || got.Rev != 1 {
 		t.Fatalf("after update: %+v %v", got, err)
 	}
 
 	err = tx(t, db, func(tx *gorm.DB) error {
 		m1.ModelID = "z"
-		if err := store.UpdateChannelModel(ctx, tx, &m1, "ModelID"); err != nil {
+		if err := store.UpdateLLMUpstreamPreset(ctx, tx, &m1, "ModelID"); err != nil {
 			return err
 		}
-		if err := store.DeleteChannelModel(ctx, tx, a.ID, m2.ID); !errors.Is(err, store.ErrNotFound) {
+		if err := store.DeleteLLMUpstreamPreset(ctx, tx, a.ID, m2.ID); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("delete model wrong channel: %v", err)
 		}
-		return store.DeleteChannelModel(ctx, tx, b.ID, m2.ID)
+		return store.DeleteLLMUpstreamPreset(ctx, tx, b.ID, m2.ID)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ms, _ = store.ListChannelModels(ctx, db, b.ID)
+	ms, _ = store.ListLLMUpstreamPresets(ctx, db, b.ID)
 	if len(ms) != 1 || ms[0].ModelID != "z" {
 		t.Fatalf("models after: %+v", ms)
 	}
 }
 
-func TestTemplatesAndGroupChannels(t *testing.T) {
+func TestTemplatesAndGroupLLMUpstreams(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
 	g1 := newGroup(t, db, -2001)
 	g2 := newGroup(t, db, -2002)
 
-	var t1, t2 store.ChannelTemplate
+	var t1, t2 store.LLMUpstreamTemplate
 	err := tx(t, db, func(tx *gorm.DB) error {
-		t1 = store.ChannelTemplate{Name: "t1", Protocol: store.ProtocolOpenAI, BaseURL: "https://t1", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
-		t2 = store.ChannelTemplate{Name: "t2", Protocol: store.ProtocolAnthropic, BaseURL: "https://t2", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+		t1 = store.LLMUpstreamTemplate{Name: "t1", Protocol: store.ProtocolOpenAI, BaseURL: "https://t1", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+		t2 = store.LLMUpstreamTemplate{Name: "t2", Protocol: store.ProtocolAnthropic, BaseURL: "https://t2", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
 		if err := store.CreateTemplate(ctx, tx, &t1); err != nil {
 			return err
 		}
@@ -134,19 +134,19 @@ func TestTemplatesAndGroupChannels(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = tx(t, db, func(tx *gorm.DB) error {
-		return store.CreateTemplate(ctx, tx, &store.ChannelTemplate{Name: "t1", Protocol: store.ProtocolJev, BaseURL: "https://x", CreatedBy: 1, UpdatedBy: 1})
+		return store.CreateTemplate(ctx, tx, &store.LLMUpstreamTemplate{Name: "t1", Protocol: store.ProtocolJev, BaseURL: "https://x", CreatedBy: 1, UpdatedBy: 1})
 	})
 	if !errors.Is(err, store.ErrDuplicate) {
 		t.Fatalf("dup template: %v", err)
 	}
 
-	mk := func(groupID, templateID int64, name string) (*store.GroupChannel, error) {
-		c := &store.GroupChannel{GroupID: groupID, TemplateID: templateID, Name: name, CreatedBy: 1, UpdatedBy: 1}
+	mk := func(groupID, templateID int64, name string) (*store.GroupLLMUpstream, error) {
+		c := &store.GroupLLMUpstream{GroupID: groupID, TemplateID: templateID, Name: name, CreatedBy: 1, UpdatedBy: 1}
 		return c, tx(t, db, func(tx *gorm.DB) error {
 			if _, err := store.LockGroupByID(ctx, tx, groupID); err != nil {
 				return err
 			}
-			return store.CreateGroupChannel(ctx, tx, c)
+			return store.CreateGroupLLMUpstream(ctx, tx, c)
 		})
 	}
 	c1, err := mk(g1.ID, t1.ID, "x")
@@ -171,49 +171,49 @@ func TestTemplatesAndGroupChannels(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].ID != t1.ID || rows[0].GroupCount != 2 || rows[1].GroupCount != 0 {
 		t.Fatalf("list templates: %+v %v", rows, err)
 	}
-	if n, g, err := store.CountGroupChannelsOfTemplate(ctx, db, t1.ID); err != nil || n != 3 || g != 2 {
+	if n, g, err := store.CountGroupLLMUpstreamsOfTemplate(ctx, db, t1.ID); err != nil || n != 3 || g != 2 {
 		t.Fatalf("count of t1: %d %d %v", n, g, err)
 	}
-	if n, g, err := store.CountGroupChannelsOfTemplate(ctx, db, t2.ID); err != nil || n != 0 || g != 0 {
+	if n, g, err := store.CountGroupLLMUpstreamsOfTemplate(ctx, db, t2.ID); err != nil || n != 0 || g != 0 {
 		t.Fatalf("count of t2: %d %d %v", n, g, err)
 	}
 
 	l4 := "abcd"
 	err = tx(t, db, func(tx *gorm.DB) error {
-		return store.SetGroupChannelKey(ctx, tx, c1.ID, []byte{1, 2, 3}, &l4)
+		return store.SetGroupLLMUpstreamKey(ctx, tx, c1.ID, []byte{1, 2, 3}, &l4)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := store.GetGroupChannel(ctx, db, g1.ID, c1.ID)
+	got, err := store.GetGroupLLMUpstream(ctx, db, g1.ID, c1.ID)
 	if err != nil || string(got.KeyCiphertext) != "\x01\x02\x03" || got.KeyLast4 == nil || *got.KeyLast4 != "abcd" || got.Template.Name != "t1" {
 		t.Fatalf("get group channel: %+v %v", got, err)
 	}
-	if _, err := store.GetGroupChannel(ctx, db, g2.ID, c1.ID); !errors.Is(err, store.ErrNotFound) {
+	if _, err := store.GetGroupLLMUpstream(ctx, db, g2.ID, c1.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("get group channel wrong group: %v", err)
 	}
-	list, err := store.ListGroupChannels(ctx, db, g1.ID)
+	list, err := store.ListGroupLLMUpstreams(ctx, db, g1.ID)
 	if err != nil || len(list) != 2 || list[0].ID != c1.ID || list[1].ID != c2.ID || list[1].Template.BaseURL != "https://t1" || !list[1].Template.Enabled || string(list[1].KeyCiphertext) != "\x00" {
 		t.Fatalf("list group channels: %+v %v", list, err)
 	}
-	if n, err := store.CountGroupChannels(ctx, db, g1.ID); err != nil || n != 2 {
+	if n, err := store.CountGroupLLMUpstreams(ctx, db, g1.ID); err != nil || n != 2 {
 		t.Fatalf("count group channels: %d %v", n, err)
 	}
 
 	err = tx(t, db, func(tx *gorm.DB) error {
 		c2.Name, c2.UpdatedBy = "y2", 7
-		if err := store.UpdateGroupChannel(ctx, tx, c2, "Name", "UpdatedBy"); err != nil {
+		if err := store.UpdateGroupLLMUpstream(ctx, tx, c2, "Name", "UpdatedBy"); err != nil {
 			return err
 		}
-		if err := store.DeleteGroupChannel(ctx, tx, g2.ID, c1.ID); !errors.Is(err, store.ErrNotFound) {
+		if err := store.DeleteGroupLLMUpstream(ctx, tx, g2.ID, c1.ID); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("delete wrong group: %v", err)
 		}
-		return store.DeleteGroupChannel(ctx, tx, g1.ID, c1.ID)
+		return store.DeleteGroupLLMUpstream(ctx, tx, g1.ID, c1.ID)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	list, _ = store.ListGroupChannels(ctx, db, g1.ID)
+	list, _ = store.ListGroupLLMUpstreams(ctx, db, g1.ID)
 	if len(list) != 1 || list[0].Name != "y2" || list[0].UpdatedBy != 7 {
 		t.Fatalf("after update: %+v", list)
 	}
@@ -237,18 +237,18 @@ func TestTemplatesAndGroupChannels(t *testing.T) {
 	}
 }
 
-func TestGroupChannelLimit(t *testing.T) {
+func TestGroupLLMUpstreamLimit(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
-	n, by, at, err := store.GetGroupChannelLimit(ctx, db)
-	if err != nil || n != store.DefaultGroupChannelLimit || by != nil || at != nil {
+	n, by, at, err := store.GetGroupLLMUpstreamLimit(ctx, db)
+	if err != nil || n != store.DefaultGroupLLMUpstreamLimit || by != nil || at != nil {
 		t.Fatalf("default: %d %v %v %v", n, by, at, err)
 	}
 	when := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	if err := tx(t, db, func(tx *gorm.DB) error { return store.SetGroupChannelLimit(ctx, tx, 3, 42, when) }); err != nil {
+	if err := tx(t, db, func(tx *gorm.DB) error { return store.SetGroupLLMUpstreamLimit(ctx, tx, 3, 42, when) }); err != nil {
 		t.Fatal(err)
 	}
-	n, by, at, err = store.GetGroupChannelLimit(ctx, db)
+	n, by, at, err = store.GetGroupLLMUpstreamLimit(ctx, db)
 	if err != nil || n != 3 || by == nil || *by != 42 || at == nil || !at.Equal(when) {
 		t.Fatalf("set: %d %v %v %v", n, by, at, err)
 	}
@@ -274,8 +274,8 @@ func TestInsertUsageRecordNulls(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	at := time.Date(2026, 12, 19, 1, 2, 3, 0, time.UTC)
 	in, st := int64(5), 200
-	full := store.UsageRecord{At: at, GroupID: 1, ChannelKind: "platform", ChannelID: 2, RequestedModel: "m", ResponseModel: ptr("r"), KeyType: "platform", InputTokens: &in, DurationMS: 9, Outcome: "ok", UpstreamStatus: &st, TaskRef: ptr("t")}
-	bare := store.UsageRecord{At: at, GroupID: 1, ChannelKind: "group", ChannelID: 3, RequestedModel: "m", KeyType: "group", DurationMS: 1, Outcome: "timeout_network"}
+	full := store.UsageRecord{At: at, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 2, RequestedModel: "m", ResponseModel: ptr("r"), KeyType: "platform", InputTokens: &in, DurationMS: 9, Outcome: "ok", UpstreamStatus: &st, TaskRef: ptr("t")}
+	bare := store.UsageRecord{At: at, GroupID: 1, LLMUpstreamKind: "group", LLMUpstreamID: 3, RequestedModel: "m", KeyType: "group", DurationMS: 1, Outcome: "timeout_network"}
 	for _, r := range []*store.UsageRecord{&full, &bare} {
 		if err := tx(t, db, func(tx *gorm.DB) error { return store.InsertUsageRecord(ctx, tx, r) }); err != nil {
 			t.Fatal(err)

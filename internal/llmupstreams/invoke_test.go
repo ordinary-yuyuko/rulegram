@@ -68,16 +68,16 @@ func (e *invEnv) platform(t *testing.T, protocol, baseURL, key string) (int64, i
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now()
-	c := store.Channel{Name: "p" + now.Format("150405.000000000"), Protocol: protocol, BaseURL: baseURL, Enabled: true, CreatedAt: now, UpdatedAt: now}
-	if err := store.CreateChannel(ctx, e.db, &c); err != nil {
+	c := store.LLMUpstream{Name: "p" + now.Format("150405.000000000"), Protocol: protocol, BaseURL: baseURL, Enabled: true, CreatedAt: now, UpdatedAt: now}
+	if err := store.CreateLLMUpstream(ctx, e.db, &c); err != nil {
 		t.Fatal(err)
 	}
-	c.KeyCiphertext = e.key.Seal(secrets.ChannelOwner(c.ID), []byte(key))
-	if err := store.UpdateChannel(ctx, e.db, &c, "key_ciphertext"); err != nil {
+	c.KeyCiphertext = e.key.Seal(secrets.LLMUpstreamOwner(c.ID), []byte(key))
+	if err := store.UpdateLLMUpstream(ctx, e.db, &c, "key_ciphertext"); err != nil {
 		t.Fatal(err)
 	}
-	m := store.ChannelModel{ChannelID: c.ID, DisplayName: "m", ModelID: invModel, ExtraParams: "{}", CreatedAt: now, UpdatedAt: now}
-	if err := store.CreateChannelModel(ctx, e.db, &m); err != nil {
+	m := store.LLMUpstreamPreset{LLMUpstreamID: c.ID, DisplayName: "m", ModelID: invModel, ExtraParams: "{}", CreatedAt: now, UpdatedAt: now}
+	if err := store.CreateLLMUpstreamPreset(ctx, e.db, &m); err != nil {
 		t.Fatal(err)
 	}
 	return c.ID, m.ID
@@ -92,7 +92,7 @@ func invQuestions() []llmclient.Question {
 
 func platformReq(gid, cid, pid int64) InvokeRequest {
 	return InvokeRequest{
-		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: cid},
+		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: cid},
 		Model: ModelChoice{PresetID: pid}, Content: invContent, Questions: invQuestions(),
 	}
 }
@@ -141,7 +141,7 @@ func TestInvokeToolModeMark(t *testing.T) {
 		t.Fatalf("with mark: %v, %d requests", err, e.decisions())
 	}
 
-	if err := store.BumpChannelRev(ctx, e.db, cid); err != nil {
+	if err := store.BumpLLMUpstreamRev(ctx, e.db, cid); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.Invoke(ctx, req); err != nil || e.decisions() != 5 || !e.mr.Exists(mark(1)) {
@@ -171,7 +171,7 @@ func TestInvokeGroupLLMUpstreamMarkRevZero(t *testing.T) {
 	e := invSetup(t)
 	gid := e.group(t, -100)
 	tid := e.template(t, "t", e.fake.AnthropicURL())
-	if err := e.db.Model(&store.ChannelTemplate{}).Where("id = ?", tid).Update("protocol", store.ProtocolAnthropic).Error; err != nil {
+	if err := e.db.Model(&store.LLMUpstreamTemplate{}).Where("id = ?", tid).Update("protocol", store.ProtocolAnthropic).Error; err != nil {
 		t.Fatal(err)
 	}
 	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key})
@@ -180,7 +180,7 @@ func TestInvokeGroupLLMUpstreamMarkRevZero(t *testing.T) {
 	}
 	e.fake.SetStructured(fakellm.StructuredIgnorePlain)
 	res, err := e.svc.Invoke(ctx, InvokeRequest{
-		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gc.ID},
+		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc.ID},
 		Model: ModelChoice{ModelID: "claude-x"}, Content: invContent, Questions: invQuestions(),
 	})
 	if err != nil || res.KeyType != KeyTypeGroup || res.Model != "claude-x" {
@@ -190,7 +190,7 @@ func TestInvokeGroupLLMUpstreamMarkRevZero(t *testing.T) {
 		t.Fatal("group mark missing")
 	}
 	rows := e.usage(t)
-	if len(rows) != 2 || rows[0].Outcome != llmclient.KindUnparseable || rows[0].KeyType != KeyTypeGroup || rows[0].ChannelKind != store.ChannelKindGroup {
+	if len(rows) != 2 || rows[0].Outcome != llmclient.KindUnparseable || rows[0].KeyType != KeyTypeGroup || rows[0].LLMUpstreamKind != store.LLMUpstreamKindGroup {
 		t.Fatalf("rows %+v", rows)
 	}
 }
@@ -225,7 +225,7 @@ func TestInvokeUsageRecord(t *testing.T) {
 		t.Fatalf("rows %d", len(rows))
 	}
 	r := rows[0]
-	if r.GroupID != gid || r.ChannelKind != store.ChannelKindPlatform || r.ChannelID != cid || r.RequestedModel != invModel ||
+	if r.GroupID != gid || r.LLMUpstreamKind != store.LLMUpstreamKindPlatform || r.LLMUpstreamID != cid || r.RequestedModel != invModel ||
 		r.ResponseModel == nil || *r.ResponseModel != "gpt-actual" || r.KeyType != KeyTypePlatform ||
 		*r.InputTokens != 120 || *r.OutputTokens != 12 || r.Outcome != store.OutcomeOK ||
 		r.UpstreamStatus == nil || *r.UpstreamStatus != 200 || r.TaskRef == nil || *r.TaskRef != "task-1" {
@@ -296,12 +296,12 @@ func TestInvokeCopiedCiphertext(t *testing.T) {
 	gid := e.group(t, -100)
 	a, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	b, pb := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), "sk-other-key-000000")
-	ca, err := store.GetChannel(ctx, e.db, a)
+	ca, err := store.GetLLMUpstream(ctx, e.db, a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cb := store.Channel{ID: b, KeyCiphertext: ca.KeyCiphertext}
-	if err := store.UpdateChannel(ctx, e.db, &cb, "key_ciphertext"); err != nil {
+	cb := store.LLMUpstream{ID: b, KeyCiphertext: ca.KeyCiphertext}
+	if err := store.UpdateLLMUpstream(ctx, e.db, &cb, "key_ciphertext"); err != nil {
 		t.Fatal(err)
 	}
 	_, err = e.svc.Invoke(ctx, platformReq(gid, b, pb))

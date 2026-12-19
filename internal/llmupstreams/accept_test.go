@@ -11,23 +11,23 @@ import (
 
 func TestAccept(t *testing.T) {
 	const (
-		plat  = store.ChannelKindPlatform
-		grp   = store.ChannelKindGroup
+		plat  = store.LLMUpstreamKindPlatform
+		grp   = store.LLMUpstreamKindGroup
 		oai   = store.ProtocolOpenAI
 		anth  = store.ProtocolAnthropic
 		jev   = store.ProtocolJev
 		chID  = int64(7)
 		preID = int64(3)
 	)
-	preset := &store.ChannelModel{ID: preID, ChannelID: chID, ModelID: "gpt-x", ExtraParams: `{"temperature":0.2,"top_p":1,"meta":{"a":1,"b":[1,2]}}`}
-	other := &store.ChannelModel{ID: preID, ChannelID: 99, ModelID: "gpt-x", ExtraParams: `{}`}
+	preset := &store.LLMUpstreamPreset{ID: preID, LLMUpstreamID: chID, ModelID: "gpt-x", ExtraParams: `{"temperature":0.2,"top_p":1,"meta":{"a":1,"b":[1,2]}}`}
+	other := &store.LLMUpstreamPreset{ID: preID, LLMUpstreamID: 99, ModelID: "gpt-x", ExtraParams: `{}`}
 	big := `{"x":"` + strings.Repeat("a", 17*1024) + `"}`
 
 	cases := []struct {
 		name       string
 		kind, prot string
 		m          ModelChoice
-		preset     *store.ChannelModel
+		preset     *store.LLMUpstreamPreset
 		reason     string
 		params     []string
 		model      string

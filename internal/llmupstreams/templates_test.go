@@ -20,8 +20,8 @@ func TestDeleteTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, gid := range []int64{e.group(t, -100), e.group(t, -200)} {
-		gc := store.GroupChannel{GroupID: gid, TemplateID: used.ID, Name: "gc" + string(rune('a'+i))}
-		if err := store.CreateGroupChannel(ctx, e.db, &gc); err != nil {
+		gc := store.GroupLLMUpstream{GroupID: gid, TemplateID: used.ID, Name: "gc" + string(rune('a'+i))}
+		if err := store.CreateGroupLLMUpstream(ctx, e.db, &gc); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -79,7 +79,7 @@ func TestGroupLLMUpstreamLimitSettings(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	s, err := e.svc.GetSettings(ctx)
-	if err != nil || s.GroupLLMUpstreamLimit != store.DefaultGroupChannelLimit || s.UpdatedBy != nil {
+	if err != nil || s.GroupLLMUpstreamLimit != store.DefaultGroupLLMUpstreamLimit || s.UpdatedBy != nil {
 		t.Fatalf("default: %+v %v", s, err)
 	}
 	for _, n := range []int{0, 1001} {

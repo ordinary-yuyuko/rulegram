@@ -121,7 +121,7 @@ func secretsCmd(args []string) int {
 	fs := flag.NewFlagSet("secrets reset", flag.ContinueOnError)
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), secretsUsage+`
-Clears every stored upstream key: platform keys are emptied, group channels are deleted,
+Clears every stored upstream key: platform LLM upstream keys are emptied, group LLM upstreams are deleted,
 and the secrets check value is removed. Use it when secrets.key is lost.
 Stop all rulegram processes before running it: a process still running with the old
 key would save keys that make the next startup fail.

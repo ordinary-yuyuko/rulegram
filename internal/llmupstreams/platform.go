@@ -70,7 +70,7 @@ func (s *Service) actors(ctx context.Context, ids ...int64) (func(int64) Actor, 
 	}, nil
 }
 
-func llmUpstreamView(c store.Channel, modelCount int64, actor func(int64) Actor) LLMUpstreamView {
+func llmUpstreamView(c store.LLMUpstream, modelCount int64, actor func(int64) Actor) LLMUpstreamView {
 	return LLMUpstreamView{
 		ID:         c.ID,
 		Name:       c.Name,
@@ -87,7 +87,7 @@ func llmUpstreamView(c store.Channel, modelCount int64, actor func(int64) Actor)
 	}
 }
 
-func presetView(m store.ChannelModel) PresetView {
+func presetView(m store.LLMUpstreamPreset) PresetView {
 	return PresetView{
 		ID:          m.ID,
 		DisplayName: m.DisplayName,
@@ -99,7 +99,7 @@ func presetView(m store.ChannelModel) PresetView {
 }
 
 func (s *Service) ListLLMUpstreams(ctx context.Context) ([]LLMUpstreamView, error) {
-	rows, err := store.ListChannels(ctx, s.o.DB)
+	rows, err := store.ListLLMUpstreams(ctx, s.o.DB)
 	if err != nil {
 		return nil, err
 	}
@@ -113,17 +113,17 @@ func (s *Service) ListLLMUpstreams(ctx context.Context) ([]LLMUpstreamView, erro
 	}
 	out := make([]LLMUpstreamView, len(rows))
 	for i, r := range rows {
-		out[i] = llmUpstreamView(r.Channel, r.ModelCount, actor)
+		out[i] = llmUpstreamView(r.LLMUpstream, r.ModelCount, actor)
 	}
 	return out, nil
 }
 
 func (s *Service) GetLLMUpstream(ctx context.Context, id int64) (*LLMUpstreamView, error) {
-	c, err := store.GetChannel(ctx, s.o.DB, id)
+	c, err := store.GetLLMUpstream(ctx, s.o.DB, id)
 	if err != nil {
 		return nil, err
 	}
-	models, err := store.ListChannelModels(ctx, s.o.DB, id)
+	models, err := store.ListLLMUpstreamPresets(ctx, s.o.DB, id)
 	if err != nil {
 		return nil, err
 	}
@@ -153,8 +153,8 @@ func nameTaken(err error) error {
 	return err
 }
 
-func (s *Service) sealLLMUpstreamKey(c *store.Channel, key string) {
-	c.KeyCiphertext = s.o.Key.Seal(secrets.ChannelOwner(c.ID), []byte(key))
+func (s *Service) sealLLMUpstreamKey(c *store.LLMUpstream, key string) {
+	c.KeyCiphertext = s.o.Key.Seal(secrets.LLMUpstreamOwner(c.ID), []byte(key))
 	c.KeyLast4 = secrets.Last4(key)
 }
 
@@ -183,19 +183,19 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 		return nil, err
 	}
 	now := s.o.Clock()
-	c := store.Channel{
+	c := store.LLMUpstream{
 		Name: name, Protocol: in.Protocol, BaseURL: baseURL, Enabled: true,
 		CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
 	}
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if err := store.CreateChannel(ctx, tx, &c); err != nil {
+		if err := store.CreateLLMUpstream(ctx, tx, &c); err != nil {
 			return nameTaken(err)
 		}
 		if in.Key == nil {
 			return nil
 		}
 		s.sealLLMUpstreamKey(&c, key)
-		return store.UpdateChannel(ctx, tx, &c, "key_ciphertext", "key_last4")
+		return store.UpdateLLMUpstream(ctx, tx, &c, "key_ciphertext", "key_last4")
 	})
 	if err != nil {
 		return nil, err
@@ -225,7 +225,7 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 		return nil, err
 	}
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		c, err := store.LockChannel(ctx, tx, id)
+		c, err := store.LockLLMUpstream(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -261,7 +261,7 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 		c.UpdatedBy = by
 		c.UpdatedAt = s.o.Clock()
 		cols = append(cols, "rev", "updated_by", "updated_at")
-		return nameTaken(store.UpdateChannel(ctx, tx, c, cols...))
+		return nameTaken(store.UpdateLLMUpstream(ctx, tx, c, cols...))
 	})
 	if err != nil {
 		return nil, err
@@ -271,7 +271,7 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 
 func (s *Service) DeleteLLMUpstreamKey(ctx context.Context, by, id int64) error {
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		c, err := store.LockChannel(ctx, tx, id)
+		c, err := store.LockLLMUpstream(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -280,6 +280,6 @@ func (s *Service) DeleteLLMUpstreamKey(ctx context.Context, by, id int64) error 
 		c.Rev++
 		c.UpdatedBy = by
 		c.UpdatedAt = s.o.Clock()
-		return store.UpdateChannel(ctx, tx, c, "key_ciphertext", "key_last4", "rev", "updated_by", "updated_at")
+		return store.UpdateLLMUpstream(ctx, tx, c, "key_ciphertext", "key_last4", "rev", "updated_by", "updated_at")
 	})
 }

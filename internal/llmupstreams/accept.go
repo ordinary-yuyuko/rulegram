@@ -46,17 +46,17 @@ func reject(reason string, params ...string) *Rejection {
 	return &Rejection{Reason: reason, Params: params}
 }
 
-func Accept(kind, protocol string, m ModelChoice, preset *store.ChannelModel, llmUpstreamID int64) (string, json.RawMessage, *Rejection) {
+func Accept(kind, protocol string, m ModelChoice, preset *store.LLMUpstreamPreset, llmUpstreamID int64) (string, json.RawMessage, *Rejection) {
 	var modelID string
 	switch kind {
-	case store.ChannelKindPlatform:
+	case store.LLMUpstreamKindPlatform:
 		if m.PresetID == 0 || m.ModelID != "" {
 			return "", nil, reject(ReasonPresetRequired)
 		}
-		if preset == nil || preset.ID != m.PresetID || preset.ChannelID != llmUpstreamID {
+		if preset == nil || preset.ID != m.PresetID || preset.LLMUpstreamID != llmUpstreamID {
 			return "", nil, reject(ReasonPresetNotFound)
 		}
-	case store.ChannelKindGroup:
+	case store.LLMUpstreamKindGroup:
 		if m.PresetID != 0 {
 			return "", nil, reject(ReasonModelIDRequired)
 		}
@@ -78,7 +78,7 @@ func Accept(kind, protocol string, m ModelChoice, preset *store.ChannelModel, ll
 		return "", nil, reject(ReasonParamsProtected, hit...)
 	}
 
-	if kind == store.ChannelKindGroup {
+	if kind == store.LLMUpstreamKindGroup {
 		return modelID, params, nil
 	}
 

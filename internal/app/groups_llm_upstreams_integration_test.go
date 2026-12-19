@@ -268,9 +268,9 @@ func gcFind(l gcListJSON, id int64) *gcItemJSON {
 	return nil
 }
 
-func (e *gcEnv) row(t *testing.T, id int64) store.GroupChannel {
+func (e *gcEnv) row(t *testing.T, id int64) store.GroupLLMUpstream {
 	t.Helper()
-	var gc store.GroupChannel
+	var gc store.GroupLLMUpstream
 	if err := e.DB.Where("id = ?", id).Take(&gc).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -279,11 +279,11 @@ func (e *gcEnv) row(t *testing.T, id int64) store.GroupChannel {
 
 func (e *gcEnv) noPlaintextInDB(t *testing.T) {
 	t.Helper()
-	var gcs []store.GroupChannel
+	var gcs []store.GroupLLMUpstream
 	if err := e.DB.Find(&gcs).Error; err != nil {
 		t.Fatal(err)
 	}
-	var chs []store.Channel
+	var chs []store.LLMUpstream
 	if err := e.DB.Find(&chs).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 			body := map[string]any{"template_id": e.tpl, "name": "x", "key": gcKey1, extra: "https://x.example"}
 			e.call(t, e.owner, http.MethodPost, gcPath(e.gid), body).want(t, "with "+extra, http.StatusUnprocessableEntity)
 		}
-		if n := countRows(t, e.AppEnv, &store.GroupChannel{}, "group_id = ?", e.gid); n != 0 {
+		if n := countRows(t, e.AppEnv, &store.GroupLLMUpstream{}, "group_id = ?", e.gid); n != 0 {
 			t.Fatalf("%d rows created", n)
 		}
 	})
@@ -427,7 +427,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e.call(t, e.owner, http.MethodPatch, "/api/root/channels/"+gcIDs(p), map[string]any{"key": gcKey1}).want(t, "updateChannel as owner", http.StatusNotFound)
 		e.call(t, e.owner, http.MethodPost, "/api/root/channels", map[string]any{"name": "x", "protocol": "jev", "base_url": "https://a.example", "key": gcKey1}).
 			want(t, "createChannel as owner", http.StatusNotFound)
-		if r, err := store.GetChannel(context.Background(), e.DB, p); err != nil || len(r.KeyCiphertext) != 0 {
+		if r, err := store.GetLLMUpstream(context.Background(), e.DB, p); err != nil || len(r.KeyCiphertext) != 0 {
 			t.Fatalf("platform channel = %+v, %v", r, err)
 		}
 	})
@@ -490,7 +490,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		if l, _ := e.list(t, e.owner, e.gid); len(l.GroupChannels) != 0 || l.GroupChannelCount != 0 {
 			t.Fatalf("list = %+v", l)
 		}
-		if n := countRows(t, e.AppEnv, &store.GroupChannel{}, "id = ?", id); n != 0 {
+		if n := countRows(t, e.AppEnv, &store.GroupLLMUpstream{}, "id = ?", id); n != 0 {
 			t.Fatal("row still present")
 		}
 		e.call(t, e.owner, http.MethodDelete, gcPath(e.gid, gcIDs(id)), nil).want(t, "delete again", http.StatusNotFound)
@@ -625,12 +625,12 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		a := e.mustCreate(t, e.owner, e.gid, "a", gcKey1)
 		b := e.mustCreate(t, e.owner, e.gid, "b", gcKey2)
 		ct := e.row(t, a).KeyCiphertext
-		if err := e.DB.Model(&store.GroupChannel{}).Where("id = ?", b).Update("key_ciphertext", ct).Error; err != nil {
+		if err := e.DB.Model(&store.GroupLLMUpstream{}).Where("id = ?", b).Update("key_ciphertext", ct).Error; err != nil {
 			t.Fatal(err)
 		}
 		e.call(t, e.owner, http.MethodPost, gcPath(e.gid, gcIDs(b), "test"), nil).want(t, "test copied group key", http.StatusServiceUnavailable)
 		p := e.platformLLMUpstream(t, "plat", true, 1)
-		if err := e.DB.Model(&store.Channel{}).Where("id = ?", p).Update("key_ciphertext", ct).Error; err != nil {
+		if err := e.DB.Model(&store.LLMUpstream{}).Where("id = ?", p).Update("key_ciphertext", ct).Error; err != nil {
 			t.Fatal(err)
 		}
 		e.call(t, e.root, http.MethodPost, "/api/root/channels/"+gcIDs(p)+"/test", nil).want(t, "test copied platform key", http.StatusServiceUnavailable)
@@ -686,7 +686,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 			return countRows(t, e.AppEnv, &store.GroupAdmin{}, "group_id = ? AND telegram_id = ?", newRow.ID, groupOwnerID) == 1
 		})
 		gc := e.mustCreate(t, e.owner, newRow.ID, "on-new-row", gcKey1)
-		u := store.UsageRecord{At: time.Now().UTC(), GroupID: newRow.ID, ChannelKind: "group", ChannelID: gc, RequestedModel: "m", KeyType: "group", Outcome: "ok"}
+		u := store.UsageRecord{At: time.Now().UTC(), GroupID: newRow.ID, LLMUpstreamKind: "group", LLMUpstreamID: gc, RequestedModel: "m", KeyType: "group", Outcome: "ok"}
 		if err := e.DB.Create(&u).Error; err != nil {
 			t.Fatal(err)
 		}
@@ -698,7 +698,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		if g := dbGroup(t, e.AppEnv, newID); g == nil || g.ID != oldID {
 			t.Fatalf("merged row = %+v", g)
 		}
-		if n := countRows(t, e.AppEnv, &store.GroupChannel{}, "group_id = ?", newRow.ID); n != 0 {
+		if n := countRows(t, e.AppEnv, &store.GroupLLMUpstream{}, "group_id = ?", newRow.ID); n != 0 {
 			t.Fatalf("%d group channels survive on the deleted row", n)
 		}
 		if n := countRows(t, e.AppEnv, &store.UsageRecord{}, "id = ?", u.ID); n != 1 {

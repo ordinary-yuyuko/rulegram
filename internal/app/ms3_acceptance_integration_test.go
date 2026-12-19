@@ -261,18 +261,18 @@ func TestMS3Acceptance(t *testing.T) {
 		return err
 	}
 	for _, p := range plats[:3] {
-		if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: p.id}, llmupstreams.ModelChoice{PresetID: p.preset}); err != nil {
+		if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: p.id}, llmupstreams.ModelChoice{PresetID: p.preset}); err != nil {
 			t.Fatalf("%s invoke: %v", p.protocol, err)
 		}
 	}
-	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gc1}, llmupstreams.ModelChoice{ModelID: "gpt-own"}); err != nil {
+	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc1}, llmupstreams.ModelChoice{ModelID: "gpt-own"}); err != nil {
 		t.Fatalf("group invoke: %v", err)
 	}
 	var ue *llmclient.Error
-	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: plats[3].id}, llmupstreams.ModelChoice{PresetID: plats[3].preset}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
+	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: plats[3].id}, llmupstreams.ModelChoice{PresetID: plats[3].preset}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
 		t.Fatalf("platform 401: %v", err)
 	}
-	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gc2}, llmupstreams.ModelChoice{ModelID: "gpt-own"}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
+	if err := invoke(llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc2}, llmupstreams.ModelChoice{ModelID: "gpt-own"}); !errors.As(err, &ue) || ue.Kind != llmclient.KindInvalidKey {
 		t.Fatalf("group 401: %v", err)
 	}
 

@@ -69,7 +69,7 @@ func TestGroupLLMUpstreamLimit(t *testing.T) {
 			t.Fatalf("unexpected: %v", err)
 		}
 	}
-	n, err := store.CountGroupChannels(ctx, e.db, gid)
+	n, err := store.CountGroupLLMUpstreams(ctx, e.db, gid)
 	if err != nil || n != 3 || ok != 3 {
 		t.Fatalf("rows %d ok %d %v", n, ok, err)
 	}
@@ -109,8 +109,8 @@ func TestDeleteTemplateRace(t *testing.T) {
 		gid := e.group(t, -100)
 		tid := e.template(t, "t", "https://a.example.com")
 		tx := e.db.Begin()
-		gc := store.GroupChannel{GroupID: gid, TemplateID: tid, Name: "c"}
-		if err := store.CreateGroupChannel(ctx, tx, &gc); err != nil {
+		gc := store.GroupLLMUpstream{GroupID: gid, TemplateID: tid, Name: "c"}
+		if err := store.CreateGroupLLMUpstream(ctx, tx, &gc); err != nil {
 			tx.Rollback()
 			t.Fatal(err)
 		}
@@ -170,17 +170,17 @@ func TestGroupLLMUpstreamNamesAndKey(t *testing.T) {
 		t.Fatalf("same name other group: %v", err)
 	}
 
-	gc, err := store.GetGroupChannel(ctx, e.db, g1, v.ID)
+	gc, err := store.GetGroupLLMUpstream(ctx, e.db, g1, v.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if bytes.Equal(gc.KeyCiphertext, []byte{0x00}) || len(gc.KeyCiphertext) < 2 {
 		t.Fatalf("placeholder left: %x", gc.KeyCiphertext)
 	}
-	if pt, err := e.key.Open(secrets.GroupChannelOwner(v.ID), gc.KeyCiphertext); err != nil || string(pt) != gcKey {
+	if pt, err := e.key.Open(secrets.GroupLLMUpstreamOwner(v.ID), gc.KeyCiphertext); err != nil || string(pt) != gcKey {
 		t.Fatalf("open own: %q %v", pt, err)
 	}
-	if _, err := e.key.Open(secrets.GroupChannelOwner(v2.ID), gc.KeyCiphertext); err == nil {
+	if _, err := e.key.Open(secrets.GroupLLMUpstreamOwner(v2.ID), gc.KeyCiphertext); err == nil {
 		t.Fatal("opened with another owner")
 	}
 
@@ -196,8 +196,8 @@ func TestGroupLLMUpstreamNamesAndKey(t *testing.T) {
 	if err != nil || u.Name != renamed || *u.KeyLast4 != "9999" || u.Usable || u.UnusableReason == nil || *u.UnusableReason != ReasonTemplateDisabled {
 		t.Fatalf("update with template disabled: %+v %v", u, err)
 	}
-	gc, _ = store.GetGroupChannel(ctx, e.db, g1, v.ID)
-	if pt, err := e.key.Open(secrets.GroupChannelOwner(v.ID), gc.KeyCiphertext); err != nil || string(pt) != newKey {
+	gc, _ = store.GetGroupLLMUpstream(ctx, e.db, g1, v.ID)
+	if pt, err := e.key.Open(secrets.GroupLLMUpstreamOwner(v.ID), gc.KeyCiphertext); err != nil || string(pt) != newKey {
 		t.Fatalf("new key: %q %v", pt, err)
 	}
 	if _, err := e.svc.UpdateGroupLLMUpstream(ctx, 2, g2, v.ID, UpdateGroupLLMUpstreamInput{Name: &renamed}); !errors.Is(err, store.ErrNotFound) {
@@ -221,7 +221,7 @@ func TestDeleteGroupLLMUpstream(t *testing.T) {
 		op.Fields[0] != (FieldError{Field: "blueprints/4/nodes/9", Code: "BP / Judge"}) {
 		t.Fatalf("in use: %v", err)
 	}
-	if _, err := store.GetGroupChannel(ctx, e.db, gid, v.ID); err != nil {
+	if _, err := store.GetGroupLLMUpstream(ctx, e.db, gid, v.ID); err != nil {
 		t.Fatalf("deleted anyway: %v", err)
 	}
 	e.svc.o.NodeUsage = NoNodeUsage
@@ -231,7 +231,7 @@ func TestDeleteGroupLLMUpstream(t *testing.T) {
 	if err := e.svc.DeleteGroupLLMUpstream(ctx, gid, v.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.GetGroupChannel(ctx, e.db, gid, v.ID); !errors.Is(err, store.ErrNotFound) {
+	if _, err := store.GetGroupLLMUpstream(ctx, e.db, gid, v.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("still there: %v", err)
 	}
 }
@@ -262,7 +262,7 @@ func TestListForGroup(t *testing.T) {
 		t.Fatalf("templates: %+v", l.Templates)
 	}
 	if len(l.GroupLLMUpstreams) != 1 || l.GroupLLMUpstreams[0].ID != v.ID || l.GroupLLMUpstreams[0].Usable || l.GroupLLMUpstreamCount != 1 ||
-		l.GroupLLMUpstreamLimit != store.DefaultGroupChannelLimit || l.Delegation {
+		l.GroupLLMUpstreamLimit != store.DefaultGroupLLMUpstreamLimit || l.Delegation {
 		t.Fatalf("group: %+v", l)
 	}
 	if _, err := e.svc.ListForGroup(ctx, 999999); !errors.Is(err, store.ErrNotFound) {

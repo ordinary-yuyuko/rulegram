@@ -81,7 +81,7 @@ func ResetSecrets(ctx context.Context, cfg *config.Config, yes bool, o Options) 
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "would clear %d platform keys and delete %d group channels with their keys\n", platform, group)
+		fmt.Fprintf(o.Stdout, "would clear %d platform LLM upstream keys and delete %d group LLM upstreams with their keys\n", platform, group)
 		fmt.Fprintln(o.Stdout, "nothing changed; run again with --yes to proceed")
 		return nil
 	}
@@ -89,6 +89,6 @@ func ResetSecrets(ctx context.Context, cfg *config.Config, yes bool, o Options) 
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "cleared %d platform keys and deleted %d group channels with their keys\n", cleared, deleted)
+	fmt.Fprintf(o.Stdout, "cleared %d platform LLM upstream keys and deleted %d group LLM upstreams with their keys\n", cleared, deleted)
 	return nil
 }

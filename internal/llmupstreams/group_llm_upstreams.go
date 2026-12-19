@@ -94,7 +94,7 @@ func groupLLMUpstreamErr(err error) error {
 	return err
 }
 
-func (s *Service) groupLLMUpstreamView(ctx context.Context, gc store.GroupChannel) (GroupLLMUpstreamView, error) {
+func (s *Service) groupLLMUpstreamView(ctx context.Context, gc store.GroupLLMUpstream) (GroupLLMUpstreamView, error) {
 	names, err := store.GetUserDisplayNames(ctx, s.o.DB, []int64{gc.CreatedBy})
 	if err != nil {
 		return GroupLLMUpstreamView{}, err
@@ -102,7 +102,7 @@ func (s *Service) groupLLMUpstreamView(ctx context.Context, gc store.GroupChanne
 	return buildGroupLLMUpstreamView(gc, names), nil
 }
 
-func buildGroupLLMUpstreamView(gc store.GroupChannel, names map[int64]string) GroupLLMUpstreamView {
+func buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map[int64]string) GroupLLMUpstreamView {
 	_, usable, reason := ResolveGroup(gc, gc.Template, gc.GroupID)
 	by := Actor{TelegramID: gc.CreatedBy}
 	if n, ok := names[gc.CreatedBy]; ok {
@@ -150,11 +150,11 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 		if err != nil {
 			return err
 		}
-		limit, _, _, err := store.GetGroupChannelLimit(ctx, tx)
+		limit, _, _, err := store.GetGroupLLMUpstreamLimit(ctx, tx)
 		if err != nil {
 			return err
 		}
-		n, err := store.CountGroupChannels(ctx, tx, groupID)
+		n, err := store.CountGroupLLMUpstreams(ctx, tx, groupID)
 		if err != nil {
 			return err
 		}
@@ -162,18 +162,18 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 			return &OpError{Reason: ReasonLimitReached, Msg: fmt.Sprintf("group channel limit is %d", limit)}
 		}
 		now := s.o.Clock()
-		gc := store.GroupChannel{
+		gc := store.GroupLLMUpstream{
 			GroupID: groupID, TemplateID: tpl.ID, Name: name,
 			CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
 		}
 		// Insert a placeholder first and seal afterwards: the ciphertext's owner contains the
 		// row id, which only exists after the insert (research R2).
-		if err := store.CreateGroupChannel(ctx, tx, &gc); err != nil {
+		if err := store.CreateGroupLLMUpstream(ctx, tx, &gc); err != nil {
 			return err
 		}
-		ct := s.o.Key.Seal(secrets.GroupChannelOwner(gc.ID), []byte(key))
+		ct := s.o.Key.Seal(secrets.GroupLLMUpstreamOwner(gc.ID), []byte(key))
 		id = gc.ID
-		return store.SetGroupChannelKey(ctx, tx, gc.ID, ct, secrets.Last4(key))
+		return store.SetGroupLLMUpstreamKey(ctx, tx, gc.ID, ct, secrets.Last4(key))
 	})
 	if err != nil {
 		return nil, groupLLMUpstreamErr(err)
@@ -182,7 +182,7 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 }
 
 func (s *Service) getGroupLLMUpstreamView(ctx context.Context, groupID, id int64) (*GroupLLMUpstreamView, error) {
-	gc, err := store.GetGroupChannel(ctx, s.o.DB, groupID, id)
+	gc, err := store.GetGroupLLMUpstream(ctx, s.o.DB, groupID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +212,7 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
 	}
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		gc, err := store.GetGroupChannel(ctx, tx, groupID, id)
+		gc, err := store.GetGroupLLMUpstream(ctx, tx, groupID, id)
 		if err != nil {
 			return err
 		}
@@ -222,13 +222,13 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 			fields = append(fields, "name")
 		}
 		if in.Key != nil {
-			gc.KeyCiphertext = s.o.Key.Seal(secrets.GroupChannelOwner(id), []byte(key))
+			gc.KeyCiphertext = s.o.Key.Seal(secrets.GroupLLMUpstreamOwner(id), []byte(key))
 			gc.KeyLast4 = secrets.Last4(key)
 			fields = append(fields, "key_ciphertext", "key_last4")
 		}
 		gc.UpdatedBy = by
 		gc.UpdatedAt = s.o.Clock()
-		return store.UpdateGroupChannel(ctx, tx, gc, fields...)
+		return store.UpdateGroupLLMUpstream(ctx, tx, gc, fields...)
 	})
 	if err != nil {
 		return nil, groupLLMUpstreamErr(err)
@@ -237,7 +237,7 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 }
 
 func (s *Service) DeleteGroupLLMUpstream(ctx context.Context, groupID, id int64) error {
-	if _, err := store.GetGroupChannel(ctx, s.o.DB, groupID, id); err != nil {
+	if _, err := store.GetGroupLLMUpstream(ctx, s.o.DB, groupID, id); err != nil {
 		return err
 	}
 	refs, err := s.o.NodeUsage.GroupLLMUpstreamUsers(ctx, groupID, id)
@@ -248,7 +248,7 @@ func (s *Service) DeleteGroupLLMUpstream(ctx context.Context, groupID, id int64)
 		return inUseError(refs)
 	}
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return store.DeleteGroupChannel(ctx, tx, groupID, id)
+		return store.DeleteGroupLLMUpstream(ctx, tx, groupID, id)
 	})
 }
 
@@ -264,18 +264,18 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 		PlatformLLMUpstreams: []GroupPlatformLLMUpstreamView{},
 		Templates:            []GroupTemplateView{},
 		GroupLLMUpstreams:    []GroupLLMUpstreamView{},
-		Delegation:           g.ChannelDelegation,
+		Delegation:           g.LLMUpstreamDelegation,
 	}
-	chans, err := store.ListChannels(ctx, s.o.DB)
+	chans, err := store.ListLLMUpstreams(ctx, s.o.DB)
 	if err != nil {
 		return out, err
 	}
 	for _, c := range chans {
-		presets, err := store.ListChannelModels(ctx, s.o.DB, c.ID)
+		presets, err := store.ListLLMUpstreamPresets(ctx, s.o.DB, c.ID)
 		if err != nil {
 			return out, err
 		}
-		usable, reason := ResolvePlatform(c.Channel, len(presets))
+		usable, reason := ResolvePlatform(c.LLMUpstream, len(presets))
 		v := GroupPlatformLLMUpstreamView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: usable, UnusableReason: reasonPtr(reason), Models: []GroupPresetView{}}
 		for _, p := range presets {
 			v.Models = append(v.Models, GroupPresetView{ID: p.ID, DisplayName: p.DisplayName, ModelID: p.ModelID})
@@ -291,7 +291,7 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 			out.Templates = append(out.Templates, GroupTemplateView{ID: t.ID, Name: t.Name, Protocol: t.Protocol, Host: displayHost(t.BaseURL)})
 		}
 	}
-	gcs, err := store.ListGroupChannels(ctx, s.o.DB, groupID)
+	gcs, err := store.ListGroupLLMUpstreams(ctx, s.o.DB, groupID)
 	if err != nil {
 		return out, err
 	}
@@ -307,7 +307,7 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 		out.GroupLLMUpstreams = append(out.GroupLLMUpstreams, buildGroupLLMUpstreamView(gc, names))
 	}
 	out.GroupLLMUpstreamCount = len(gcs)
-	if out.GroupLLMUpstreamLimit, _, _, err = store.GetGroupChannelLimit(ctx, s.o.DB); err != nil {
+	if out.GroupLLMUpstreamLimit, _, _, err = store.GetGroupLLMUpstreamLimit(ctx, s.o.DB); err != nil {
 		return out, err
 	}
 	return out, nil

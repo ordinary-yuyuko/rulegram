@@ -61,7 +61,7 @@ type Group struct {
 	CreatedAt      time.Time  `gorm:"not null"`
 	UpdatedAt      time.Time  `gorm:"not null"`
 
-	ChannelDelegation bool `gorm:"not null;default:false"`
+	LLMUpstreamDelegation bool `gorm:"not null;default:false"`
 }
 
 type GroupAdmin struct {
@@ -107,19 +107,19 @@ const (
 	ProtocolOpenAI    = "openai-compatible"
 	ProtocolAnthropic = "anthropic-compatible"
 
-	ChannelKindPlatform = "platform"
-	ChannelKindGroup    = "group"
+	LLMUpstreamKindPlatform = "platform"
+	LLMUpstreamKindGroup    = "group"
 
 	OutcomeOK       = "ok"
 	OutcomeCanceled = "canceled"
 
-	SettingSecretsCheck      = "secrets.check"
-	SettingGroupChannelLimit = "channels.group_limit"
+	SettingSecretsCheck          = "secrets.check"
+	SettingGroupLLMUpstreamLimit = "llm_upstreams.group_limit"
 
-	DefaultGroupChannelLimit = 10
+	DefaultGroupLLMUpstreamLimit = 10
 )
 
-type Channel struct {
+type LLMUpstream struct {
 	ID            int64  `gorm:"primaryKey;autoIncrement"`
 	Name          string `gorm:"size:64;not null;uniqueIndex"`
 	Protocol      string `gorm:"size:32;not null"`
@@ -134,19 +134,19 @@ type Channel struct {
 	UpdatedAt     time.Time `gorm:"not null"`
 }
 
-type ChannelModel struct {
-	ID          int64     `gorm:"primaryKey;autoIncrement"`
-	ChannelID   int64     `gorm:"not null;uniqueIndex:idx_channel_models_name,priority:1"`
-	Channel     Channel   `gorm:"constraint:OnDelete:CASCADE"`
-	DisplayName string    `gorm:"size:64;not null;uniqueIndex:idx_channel_models_name,priority:2"`
-	ModelID     string    `gorm:"size:200;not null"`
-	ExtraParams string    `gorm:"type:text;not null"`
-	CreatedBy   int64     `gorm:"not null"`
-	CreatedAt   time.Time `gorm:"not null"`
-	UpdatedAt   time.Time `gorm:"not null"`
+type LLMUpstreamPreset struct {
+	ID            int64       `gorm:"primaryKey;autoIncrement"`
+	LLMUpstreamID int64       `gorm:"not null;uniqueIndex:idx_llm_upstream_presets_name,priority:1"`
+	LLMUpstream   LLMUpstream `gorm:"constraint:OnDelete:CASCADE"`
+	DisplayName   string      `gorm:"size:64;not null;uniqueIndex:idx_llm_upstream_presets_name,priority:2"`
+	ModelID       string      `gorm:"size:200;not null"`
+	ExtraParams   string      `gorm:"type:text;not null"`
+	CreatedBy     int64       `gorm:"not null"`
+	CreatedAt     time.Time   `gorm:"not null"`
+	UpdatedAt     time.Time   `gorm:"not null"`
 }
 
-type ChannelTemplate struct {
+type LLMUpstreamTemplate struct {
 	ID        int64     `gorm:"primaryKey;autoIncrement"`
 	Name      string    `gorm:"size:64;not null;uniqueIndex"`
 	Protocol  string    `gorm:"size:32;not null"`
@@ -158,34 +158,34 @@ type ChannelTemplate struct {
 	UpdatedAt time.Time `gorm:"not null"`
 }
 
-type GroupChannel struct {
-	ID            int64           `gorm:"primaryKey;autoIncrement"`
-	GroupID       int64           `gorm:"not null;uniqueIndex:idx_group_channels_name,priority:1"`
-	Group         Group           `gorm:"constraint:OnDelete:CASCADE"`
-	TemplateID    int64           `gorm:"not null;index"`
-	Template      ChannelTemplate `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
-	Name          string          `gorm:"size:64;not null;uniqueIndex:idx_group_channels_name,priority:2"`
-	KeyCiphertext []byte          `gorm:"not null"`
-	KeyLast4      *string         `gorm:"size:4"`
-	CreatedBy     int64           `gorm:"not null"`
-	UpdatedBy     int64           `gorm:"not null"`
-	CreatedAt     time.Time       `gorm:"not null"`
-	UpdatedAt     time.Time       `gorm:"not null"`
+type GroupLLMUpstream struct {
+	ID            int64               `gorm:"primaryKey;autoIncrement"`
+	GroupID       int64               `gorm:"not null;uniqueIndex:idx_group_llm_upstreams_name,priority:1"`
+	Group         Group               `gorm:"constraint:OnDelete:CASCADE"`
+	TemplateID    int64               `gorm:"not null;index"`
+	Template      LLMUpstreamTemplate `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
+	Name          string              `gorm:"size:64;not null;uniqueIndex:idx_group_llm_upstreams_name,priority:2"`
+	KeyCiphertext []byte              `gorm:"not null"`
+	KeyLast4      *string             `gorm:"size:4"`
+	CreatedBy     int64               `gorm:"not null"`
+	UpdatedBy     int64               `gorm:"not null"`
+	CreatedAt     time.Time           `gorm:"not null"`
+	UpdatedAt     time.Time           `gorm:"not null"`
 }
 
 type UsageRecord struct {
-	ID             int64     `gorm:"primaryKey;autoIncrement"`
-	At             time.Time `gorm:"not null;index:idx_usage_channel,priority:3;index:idx_usage_group,priority:2"`
-	GroupID        int64     `gorm:"not null;index:idx_usage_group,priority:1"`
-	ChannelKind    string    `gorm:"size:8;not null;index:idx_usage_channel,priority:1"`
-	ChannelID      int64     `gorm:"not null;index:idx_usage_channel,priority:2"`
-	RequestedModel string    `gorm:"size:200;not null"`
-	ResponseModel  *string   `gorm:"size:200"`
-	KeyType        string    `gorm:"size:8;not null"`
-	InputTokens    *int64
-	OutputTokens   *int64
-	DurationMS     int64  `gorm:"column:duration_ms;not null"`
-	Outcome        string `gorm:"size:16;not null"`
-	UpstreamStatus *int
-	TaskRef        *string `gorm:"size:64"`
+	ID              int64     `gorm:"primaryKey;autoIncrement"`
+	At              time.Time `gorm:"not null;index:idx_usage_llm_upstream,priority:3;index:idx_usage_group,priority:2"`
+	GroupID         int64     `gorm:"not null;index:idx_usage_group,priority:1"`
+	LLMUpstreamKind string    `gorm:"size:8;not null;index:idx_usage_llm_upstream,priority:1"`
+	LLMUpstreamID   int64     `gorm:"not null;index:idx_usage_llm_upstream,priority:2"`
+	RequestedModel  string    `gorm:"size:200;not null"`
+	ResponseModel   *string   `gorm:"size:200"`
+	KeyType         string    `gorm:"size:8;not null"`
+	InputTokens     *int64
+	OutputTokens    *int64
+	DurationMS      int64  `gorm:"column:duration_ms;not null"`
+	Outcome         string `gorm:"size:16;not null"`
+	UpstreamStatus  *int
+	TaskRef         *string `gorm:"size:64"`
 }

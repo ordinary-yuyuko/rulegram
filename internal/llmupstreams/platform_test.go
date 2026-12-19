@@ -24,9 +24,9 @@ func wantOp(t *testing.T, err error, reason string) *OpError {
 	return op
 }
 
-func (e *testEnv) row(t *testing.T, id int64) *store.Channel {
+func (e *testEnv) row(t *testing.T, id int64) *store.LLMUpstream {
 	t.Helper()
-	c, err := store.GetChannel(context.Background(), e.db, id)
+	c, err := store.GetLLMUpstream(context.Background(), e.db, id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,11 +91,11 @@ func TestKeyOwnerAndLast4(t *testing.T) {
 	const k = "sk-abcdefgh1234"
 	v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com", ptr(k))
 	r := e.row(t, v.ID)
-	pt, err := e.key.Open(secrets.ChannelOwner(v.ID), r.KeyCiphertext)
+	pt, err := e.key.Open(secrets.LLMUpstreamOwner(v.ID), r.KeyCiphertext)
 	if err != nil || string(pt) != k {
 		t.Fatalf("open = %q, %v", pt, err)
 	}
-	if _, err := e.key.Open(secrets.ChannelOwner(v.ID+1), r.KeyCiphertext); err == nil {
+	if _, err := e.key.Open(secrets.LLMUpstreamOwner(v.ID+1), r.KeyCiphertext); err == nil {
 		t.Fatal("ciphertext opened under another owner")
 	}
 	if strings.Contains(string(r.KeyCiphertext), k) {
@@ -166,7 +166,7 @@ func TestHostChange(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		pt, err := e.key.Open(secrets.ChannelOwner(v.ID), e.row(t, v.ID).KeyCiphertext)
+		pt, err := e.key.Open(secrets.LLMUpstreamOwner(v.ID), e.row(t, v.ID).KeyCiphertext)
 		if err != nil || string(pt) != nk || *got.KeyLast4 != "9999" {
 			t.Fatalf("pt=%q err=%v last4=%v", pt, err, got.KeyLast4)
 		}

@@ -31,7 +31,7 @@ const (
 	ActionInstanceChannels      = "instance.channels.manage"
 )
 
-const SwitchChannelDelegation = "channel_delegation"
+const SwitchLLMUpstreamDelegation = "llm_upstream_delegation"
 
 // Entry is one 群操作: the 群管理类型 allowed to do it (empty means Root only), plus an optional
 // group switch that, when on, also allows 群管理员.
@@ -44,7 +44,7 @@ var Table = map[string]Entry{
 	ActionGroupView:             {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
 	ActionGroupInfoRefresh:      {Types: []string{store.AdminTypeOwner}},
 	ActionGroupChannelsView:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupChannelsManage:   {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchChannelDelegation},
+	ActionGroupChannelsManage:   {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchLLMUpstreamDelegation},
 	ActionGroupChannelsDelegate: {Types: []string{store.AdminTypeOwner}},
 	ActionInstanceGroups:        {},
 	ActionInstanceAccessMgr:     {},
@@ -61,8 +61,8 @@ func switchOn(g *store.Group, name string) bool {
 		return false
 	}
 	switch name {
-	case SwitchChannelDelegation:
-		return g.ChannelDelegation
+	case SwitchLLMUpstreamDelegation:
+		return g.LLMUpstreamDelegation
 	}
 	return false
 }

@@ -157,14 +157,14 @@ func invQuestions() []llmclient.Question {
 
 func platformCall(groupID, channelID, presetID int64) llmupstreams.InvokeRequest {
 	return llmupstreams.InvokeRequest{
-		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindPlatform, ID: channelID},
+		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: channelID},
 		Model: llmupstreams.ModelChoice{PresetID: presetID}, Content: invContent, Questions: invQuestions(),
 	}
 }
 
 func groupCall(groupID, gcID int64, modelID, params string) llmupstreams.InvokeRequest {
 	return llmupstreams.InvokeRequest{
-		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.ChannelKindGroup, ID: gcID},
+		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gcID},
 		Model: llmupstreams.ModelChoice{ModelID: modelID, ExtraParams: json.RawMessage(params)}, Content: invContent, Questions: invQuestions(),
 	}
 }
@@ -233,7 +233,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		if len(d.reqs) != 1 || !strings.HasPrefix(d.reqs[0].Path, "/openai/v1/") || d.reqs[0].Header.Get("Authorization") != "Bearer "+invGroupKey {
 			t.Fatalf("requests %+v", d.reqs)
 		}
-		if res.KeyType != llmupstreams.KeyTypeGroup || d.rows[0].KeyType != llmupstreams.KeyTypeGroup || d.rows[0].ChannelKind != store.ChannelKindGroup || d.rows[0].ChannelID != gc {
+		if res.KeyType != llmupstreams.KeyTypeGroup || d.rows[0].KeyType != llmupstreams.KeyTypeGroup || d.rows[0].LLMUpstreamKind != store.LLMUpstreamKindGroup || d.rows[0].LLMUpstreamID != gc {
 			t.Fatalf("key type %q row %+v", res.KeyType, d.rows[0])
 		}
 	})

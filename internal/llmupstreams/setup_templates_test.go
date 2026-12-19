@@ -59,13 +59,13 @@ func (e *tplEnv) group(t *testing.T, chatID int64) int64 {
 func (e *tplEnv) llmUpstream(t *testing.T, key string) int64 {
 	t.Helper()
 	now := time.Now()
-	c := store.Channel{Name: "c" + now.Format("150405.000000000"), Protocol: store.ProtocolOpenAI, BaseURL: e.fake.OpenAIURL(), CreatedAt: now, UpdatedAt: now}
-	if err := store.CreateChannel(context.Background(), e.db, &c); err != nil {
+	c := store.LLMUpstream{Name: "c" + now.Format("150405.000000000"), Protocol: store.ProtocolOpenAI, BaseURL: e.fake.OpenAIURL(), CreatedAt: now, UpdatedAt: now}
+	if err := store.CreateLLMUpstream(context.Background(), e.db, &c); err != nil {
 		t.Fatal(err)
 	}
 	if key != "" {
-		c.KeyCiphertext = e.key.Seal(secrets.ChannelOwner(c.ID), []byte(key))
-		if err := store.UpdateChannel(context.Background(), e.db, &c, "key_ciphertext"); err != nil {
+		c.KeyCiphertext = e.key.Seal(secrets.LLMUpstreamOwner(c.ID), []byte(key))
+		if err := store.UpdateLLMUpstream(context.Background(), e.db, &c, "key_ciphertext"); err != nil {
 			t.Fatal(err)
 		}
 	}

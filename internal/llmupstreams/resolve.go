@@ -9,7 +9,7 @@ const (
 	ReasonTemplateDisabled    = "template_disabled"
 )
 
-func ResolvePlatform(c store.Channel, presetCount int) (usable bool, reason string) {
+func ResolvePlatform(c store.LLMUpstream, presetCount int) (usable bool, reason string) {
 	switch {
 	case !c.Enabled:
 		return false, ReasonLLMUpstreamDisabled
@@ -21,7 +21,7 @@ func ResolvePlatform(c store.Channel, presetCount int) (usable bool, reason stri
 	return true, ""
 }
 
-func ResolveGroup(gc store.GroupChannel, tmpl store.ChannelTemplate, groupID int64) (found, usable bool, reason string) {
+func ResolveGroup(gc store.GroupLLMUpstream, tmpl store.LLMUpstreamTemplate, groupID int64) (found, usable bool, reason string) {
 	if gc.GroupID != groupID {
 		return false, false, ""
 	}

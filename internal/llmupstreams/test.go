@@ -36,7 +36,7 @@ func ceilSeconds(d time.Duration) int {
 }
 
 func (s *Service) TestLLMUpstream(ctx context.Context, id int64) (TestResult, error) {
-	c, err := store.GetChannel(ctx, s.o.DB, id)
+	c, err := store.GetLLMUpstream(ctx, s.o.DB, id)
 	if err != nil {
 		return TestResult{}, err
 	}
@@ -45,7 +45,7 @@ func (s *Service) TestLLMUpstream(ctx context.Context, id int64) (TestResult, er
 		if len(c.KeyCiphertext) == 0 {
 			return "", nil
 		}
-		key, err := s.o.Key.Open(secrets.ChannelOwner(id), c.KeyCiphertext)
+		key, err := s.o.Key.Open(secrets.LLMUpstreamOwner(id), c.KeyCiphertext)
 		return string(key), err
 	})
 }
@@ -60,7 +60,7 @@ func (s *Service) TestTemplate(ctx context.Context, id int64) (TestResult, error
 }
 
 func (s *Service) TestGroupLLMUpstream(ctx context.Context, groupID, id int64) (TestResult, error) {
-	gc, err := store.GetGroupChannel(ctx, s.o.DB, groupID, id)
+	gc, err := store.GetGroupLLMUpstream(ctx, s.o.DB, groupID, id)
 	if err != nil {
 		return TestResult{}, err
 	}
@@ -69,7 +69,7 @@ func (s *Service) TestGroupLLMUpstream(ctx context.Context, groupID, id int64) (
 	}
 	t := llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL}
 	return s.runTest(ctx, kv.ChannelTestKey('g', id), "group_channel", id, t, func() (string, error) {
-		key, err := s.o.Key.Open(secrets.GroupChannelOwner(id), gc.KeyCiphertext)
+		key, err := s.o.Key.Open(secrets.GroupLLMUpstreamOwner(id), gc.KeyCiphertext)
 		return string(key), err
 	})
 }

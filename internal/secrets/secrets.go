@@ -81,9 +81,9 @@ func (k Key) Open(owner string, ct []byte) ([]byte, error) {
 	return pt, nil
 }
 
-func ChannelOwner(id int64) string { return "channel:" + strconv.FormatInt(id, 10) }
+func LLMUpstreamOwner(id int64) string { return "llm_upstream:" + strconv.FormatInt(id, 10) }
 
-func GroupChannelOwner(id int64) string { return "group_channel:" + strconv.FormatInt(id, 10) }
+func GroupLLMUpstreamOwner(id int64) string { return "group_llm_upstream:" + strconv.FormatInt(id, 10) }
 
 func Last4(key string) *string {
 	r := []rune(key)

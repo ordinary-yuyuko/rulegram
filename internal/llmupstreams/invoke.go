@@ -42,7 +42,7 @@ type invokeTarget struct {
 	ct      []byte
 	kindTag byte
 	rev     int64
-	preset  *store.ChannelModel
+	preset  *store.LLMUpstreamPreset
 }
 
 func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
@@ -80,7 +80,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	it.target.Key = string(key)
 
 	keyType := KeyTypePlatform
-	if req.LLMUpstream.Kind == store.ChannelKindGroup {
+	if req.LLMUpstream.Kind == store.LLMUpstreamKindGroup {
 		keyType = KeyTypeGroup
 	}
 	llm := it.target.Protocol != store.ProtocolJev
@@ -148,15 +148,15 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 
 func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invokeTarget, *Rejection, error) {
 	switch req.LLMUpstream.Kind {
-	case store.ChannelKindPlatform:
-		c, err := store.GetChannel(ctx, s.o.DB, req.LLMUpstream.ID)
+	case store.LLMUpstreamKindPlatform:
+		c, err := store.GetLLMUpstream(ctx, s.o.DB, req.LLMUpstream.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, reject(ReasonLLMUpstreamNotFound), nil
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		presets, err := store.ListChannelModels(ctx, s.o.DB, c.ID)
+		presets, err := store.ListLLMUpstreamPresets(ctx, s.o.DB, c.ID)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -165,7 +165,7 @@ func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invoke
 		}
 		it := &invokeTarget{
 			target:  llmclient.Target{Protocol: c.Protocol, BaseURL: c.BaseURL},
-			owner:   secrets.ChannelOwner(c.ID),
+			owner:   secrets.LLMUpstreamOwner(c.ID),
 			ct:      c.KeyCiphertext,
 			kindTag: 'p',
 			rev:     c.Rev,
@@ -176,8 +176,8 @@ func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invoke
 			}
 		}
 		return it, nil, nil
-	case store.ChannelKindGroup:
-		gc, err := store.GetGroupChannel(ctx, s.o.DB, req.GroupID, req.LLMUpstream.ID)
+	case store.LLMUpstreamKindGroup:
+		gc, err := store.GetGroupLLMUpstream(ctx, s.o.DB, req.GroupID, req.LLMUpstream.ID)
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, reject(ReasonLLMUpstreamNotFound), nil
 		}
@@ -193,7 +193,7 @@ func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invoke
 		}
 		return &invokeTarget{
 			target:  llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL},
-			owner:   secrets.GroupChannelOwner(gc.ID),
+			owner:   secrets.GroupLLMUpstreamOwner(gc.ID),
 			ct:      gc.KeyCiphertext,
 			kindTag: 'g',
 		}, nil, nil

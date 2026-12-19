@@ -201,7 +201,7 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 
 	huma.Register(api, op("setChannelDelegation", http.MethodPut, "/api/groups/{group_id}/channel-delegation", "Allow or disallow group admins to manage group channels", 0, authz.ActionGroupChannelsDelegate),
 		func(ctx context.Context, in *SetChannelDelegationInput) (*ChannelDelegationOutput, error) {
-			if err := grp.SetChannelDelegation(ctx, grantedGroupID(ctx, in.GroupID), in.Body.Enabled); err != nil {
+			if err := grp.SetLLMUpstreamDelegation(ctx, grantedGroupID(ctx, in.GroupID), in.Body.Enabled); err != nil {
 				return nil, mapErr(err)
 			}
 			return &ChannelDelegationOutput{Body: ChannelDelegationBody{Enabled: in.Body.Enabled}}, nil

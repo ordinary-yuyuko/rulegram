@@ -64,9 +64,9 @@ func (s *Service) CreatePreset(ctx context.Context, by, llmUpstreamID int64, in 
 	if code != "" {
 		fields = append(fields, FieldError{"model_id", code})
 	}
-	var m store.ChannelModel
+	var m store.LLMUpstreamPreset
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		c, err := store.LockChannel(ctx, tx, llmUpstreamID)
+		c, err := store.LockLLMUpstream(ctx, tx, llmUpstreamID)
 		if err != nil {
 			return err
 		}
@@ -80,14 +80,14 @@ func (s *Service) CreatePreset(ctx context.Context, by, llmUpstreamID int64, in 
 			return err
 		}
 		now := s.o.Clock()
-		m = store.ChannelModel{
-			ChannelID: llmUpstreamID, DisplayName: name, ModelID: modelID, ExtraParams: params,
+		m = store.LLMUpstreamPreset{
+			LLMUpstreamID: llmUpstreamID, DisplayName: name, ModelID: modelID, ExtraParams: params,
 			CreatedBy: by, CreatedAt: now, UpdatedAt: now,
 		}
-		if err := store.CreateChannelModel(ctx, tx, &m); err != nil {
+		if err := store.CreateLLMUpstreamPreset(ctx, tx, &m); err != nil {
 			return nameTaken(err)
 		}
-		return store.BumpChannelRev(ctx, tx, llmUpstreamID)
+		return store.BumpLLMUpstreamRev(ctx, tx, llmUpstreamID)
 	})
 	if err != nil {
 		return nil, err
@@ -109,13 +109,13 @@ func (s *Service) UpdatePreset(ctx context.Context, by, llmUpstreamID, presetID 
 			fields = append(fields, FieldError{"model_id", code})
 		}
 	}
-	var m *store.ChannelModel
+	var m *store.LLMUpstreamPreset
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		c, err := store.LockChannel(ctx, tx, llmUpstreamID)
+		c, err := store.LockLLMUpstream(ctx, tx, llmUpstreamID)
 		if err != nil {
 			return err
 		}
-		m, err = store.GetChannelModel(ctx, tx, llmUpstreamID, presetID)
+		m, err = store.GetLLMUpstreamPreset(ctx, tx, llmUpstreamID, presetID)
 		if err != nil {
 			return err
 		}
@@ -146,10 +146,10 @@ func (s *Service) UpdatePreset(ctx context.Context, by, llmUpstreamID, presetID 
 		}
 		m.UpdatedAt = s.o.Clock()
 		cols = append(cols, "updated_at")
-		if err := store.UpdateChannelModel(ctx, tx, m, cols...); err != nil {
+		if err := store.UpdateLLMUpstreamPreset(ctx, tx, m, cols...); err != nil {
 			return nameTaken(err)
 		}
-		return store.BumpChannelRev(ctx, tx, llmUpstreamID)
+		return store.BumpLLMUpstreamRev(ctx, tx, llmUpstreamID)
 	})
 	if err != nil {
 		return nil, err
@@ -160,12 +160,12 @@ func (s *Service) UpdatePreset(ctx context.Context, by, llmUpstreamID, presetID 
 
 func (s *Service) DeletePreset(ctx context.Context, by, llmUpstreamID, presetID int64) error {
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		if _, err := store.LockChannel(ctx, tx, llmUpstreamID); err != nil {
+		if _, err := store.LockLLMUpstream(ctx, tx, llmUpstreamID); err != nil {
 			return err
 		}
-		if err := store.DeleteChannelModel(ctx, tx, llmUpstreamID, presetID); err != nil {
+		if err := store.DeleteLLMUpstreamPreset(ctx, tx, llmUpstreamID, presetID); err != nil {
 			return err
 		}
-		return store.BumpChannelRev(ctx, tx, llmUpstreamID)
+		return store.BumpLLMUpstreamRev(ctx, tx, llmUpstreamID)
 	})
 }

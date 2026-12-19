@@ -261,12 +261,12 @@ func seedForeignPlatformKey(t *testing.T, db *gorm.DB) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	ch := store.Channel{Name: "p", Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid", Enabled: true,
+	ch := store.LLMUpstream{Name: "p", Protocol: store.ProtocolOpenAI, BaseURL: "https://example.invalid", Enabled: true,
 		KeyCiphertext: []byte{0}, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 	if err := db.Create(&ch).Error; err != nil {
 		t.Fatal(err)
 	}
-	ct := other.Seal(secrets.ChannelOwner(ch.ID), []byte("sk-foreign-key-value"))
+	ct := other.Seal(secrets.LLMUpstreamOwner(ch.ID), []byte("sk-foreign-key-value"))
 	if err := db.Model(&ch).Update("key_ciphertext", ct).Error; err != nil {
 		t.Fatal(err)
 	}

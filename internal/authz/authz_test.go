@@ -161,7 +161,7 @@ func TestTable(t *testing.T) {
 		"group.view":               {Types: []string{"owner", "admin"}},
 		"group.info.refresh":       {Types: []string{"owner"}},
 		"group.channels.view":      {Types: []string{"owner", "admin"}},
-		"group.channels.manage":    {Types: []string{"owner"}, AdminSwitch: "channel_delegation"},
+		"group.channels.manage":    {Types: []string{"owner"}, AdminSwitch: "llm_upstream_delegation"},
 		"group.channels.delegate":  {Types: []string{"owner"}},
 		"instance.groups.list":     {},
 		"instance.access.manage":   {},
@@ -181,7 +181,7 @@ func TestTable(t *testing.T) {
 
 func TestAllowedActions(t *testing.T) {
 	off := &store.Group{}
-	on := &store.Group{ChannelDelegation: true}
+	on := &store.Group{LLMUpstreamDelegation: true}
 	all := []string{"group.view", "group.info.refresh", "group.channels.view", "group.channels.manage", "group.channels.delegate"}
 	cases := []struct {
 		c    authz.Caller
@@ -203,7 +203,7 @@ func TestAllowedActions(t *testing.T) {
 	}
 }
 
-func TestAuthorizeChannelDelegation(t *testing.T) {
+func TestAuthorizeLLMUpstreamDelegation(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
 	own := authz.Caller{TelegramID: ownerA}
@@ -213,7 +213,7 @@ func TestAuthorizeChannelDelegation(t *testing.T) {
 
 	check := func(t *testing.T, delegation bool, wantAdmin map[string]error) {
 		t.Helper()
-		if err := e.db.Model(&store.Group{}).Where("id = ?", g.ID).Update("channel_delegation", delegation).Error; err != nil {
+		if err := e.db.Model(&store.Group{}).Where("id = ?", g.ID).Update("llm_upstream_delegation", delegation).Error; err != nil {
 			t.Fatal(err)
 		}
 		for _, a := range actions {
@@ -224,7 +224,7 @@ func TestAuthorizeChannelDelegation(t *testing.T) {
 			if !errors.Is(err, wantAdmin[a]) {
 				t.Fatalf("admin %s (delegation=%v): err = %v, want %v", a, delegation, err, wantAdmin[a])
 			}
-			cur := &store.Group{ChannelDelegation: delegation}
+			cur := &store.Group{LLMUpstreamDelegation: delegation}
 			if err == nil {
 				cur = grant.Group
 			}

@@ -378,3 +378,83 @@ func TestAdminLookupOnlyWhenNeeded(t *testing.T) {
 		t.Fatalf("lookups = %d", h.lookups)
 	}
 }
+
+func (h *harness) join(t *testing.T, j material.Join) {
+	t.Helper()
+	if err := h.svc.Accept(context.Background(), chatID, material.Snapshot{V: 1, Event: material.EventMemberJoin, Chat: material.Chat{ID: chatID, Type: "supergroup"}, Join: &j}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func joinOf(member, actor int64, bot bool) material.Join {
+	return material.Join{Date: 100, Member: material.Person{ID: member, Name: "m", IsBot: bot}, Actor: material.Person{ID: actor, Name: "a"}}
+}
+
+func TestJoinFacts(t *testing.T) {
+	viaRequest := joinOf(20, 7, false)
+	viaRequest.ViaJoinRequest = true
+	viaLink := joinOf(20, 7, false)
+	viaLink.InviteLink = &material.InviteLink{Creator: material.Person{ID: 7}}
+	cases := []struct {
+		name string
+		j    material.Join
+		want nodes.JoinFacts
+	}{
+		{"self", joinOf(20, 20, false), nodes.JoinFacts{}},
+		{"added by admin", joinOf(20, 7, false), nodes.JoinFacts{AddedByAdmin: true}},
+		{"added by member", joinOf(20, 30, false), nodes.JoinFacts{}},
+		{"approved request", viaRequest, nodes.JoinFacts{}},
+		{"invite link", viaLink, nodes.JoinFacts{}},
+		{"bot", joinOf(21, 30, true), nodes.JoinFacts{MemberIsBot: true}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.blueprint(t, nodes.EventSourceConfig{Event: nodes.EventMemberJoin, Exclude: nodes.Exclude{AddedByAdmins: true}})
+			src := nodes.EventSourceConfig{Event: nodes.EventMemberJoin}
+			h.blueprint(t, src)
+			h.join(t, c.j)
+			s := h.staged(t)
+			if s.Snapshot.Join == nil || s.Facts.Join == nil || *s.Facts.Join != c.want || s.Facts.Message != nil {
+				t.Fatalf("staged = %+v facts = %+v", s, s.Facts.Join)
+			}
+		})
+	}
+}
+
+func TestJoinExcludeAndDedup(t *testing.T) {
+	h := newHarness(t)
+	h.blueprint(t, nodes.DefaultSourceConfig(nodes.EventMemberJoin))
+	h.join(t, joinOf(20, 7, false))
+	if h.lastReason() != intake.ReasonExcluded || h.lookups != 1 {
+		t.Fatalf("reason = %q lookups = %d", h.lastReason(), h.lookups)
+	}
+	h.join(t, joinOf(21, 30, true))
+	if h.lastReason() != intake.ReasonExcluded {
+		t.Fatalf("reason = %q", h.lastReason())
+	}
+
+	h = newHarness(t)
+	h.blueprint(t, nodes.EventSourceConfig{Event: nodes.EventMemberJoin})
+	h.join(t, joinOf(20, 20, false))
+	h.join(t, joinOf(20, 20, false))
+	if h.lastReason() != intake.ReasonDuplicate || len(h.q.tasks) != 1 || h.lookups != 0 {
+		t.Fatalf("reason = %q tasks = %d lookups = %d", h.lastReason(), len(h.q.tasks), h.lookups)
+	}
+	if ttl := h.mr.TTL(kv.SeenJoinKey(h.group.ID, 20, 100)); ttl != 24*time.Hour {
+		t.Fatalf("dedup ttl = %v", ttl)
+	}
+	again := joinOf(20, 20, false)
+	again.Date = 200
+	h.join(t, again)
+	if len(h.q.tasks) != 2 {
+		t.Fatal("rejoin not accepted")
+	}
+
+	h = newHarness(t)
+	h.blueprint(t, noExclude())
+	h.join(t, joinOf(20, 20, false))
+	if h.lastReason() != intake.ReasonNoBlueprint {
+		t.Fatalf("reason = %q", h.lastReason())
+	}
+}

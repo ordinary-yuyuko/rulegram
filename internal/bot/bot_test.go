@@ -25,7 +25,9 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -62,6 +64,11 @@ func newEnvLog(t *testing.T, el auth.Eligibility, log *slog.Logger) *env {
 
 func newEnvIntake(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.Accepter) *env {
 	t.Helper()
+	return newEnvFull(t, el, log, in, false)
+}
+
+func newEnvFull(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.Accepter, withGroups bool) *env {
+	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -76,9 +83,13 @@ func newEnvIntake(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake
 		PublicURL: publicURL, BotUsername: faketg.BotUsername, Eligibility: el,
 	})
 	ctx, cancel := context.WithCancel(context.Background())
+	var gs *groups.Service
+	if withGroups {
+		gs = groups.New(groups.Options{DB: db, KV: kv.NewStore(rdb), TG: client, BotID: faketg.BotID, Log: log, AdminRefresh: time.Hour, DefaultLocale: "en", Lifetime: ctx})
+	}
 	done := make(chan error, 1)
 	go func() {
-		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Intake: in}, bot.Config{
+		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Groups: gs, Intake: in}, bot.Config{
 			Token: faketg.Token, Endpoint: fake.URL(), PublicURL: publicURL,
 			Log: log,
 		})
@@ -494,6 +505,48 @@ func TestEditedMessagesReachIntake(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("edited group message never reached intake")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestMemberJoinsReachIntake(t *testing.T) {
+	const chat = int64(-1007002)
+	in := &fakeIntake{}
+	e := newEnvFull(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in, true)
+	e.tg.NewGroup(chat, "G", models.ChatTypeSupergroup)
+	e.tg.AddMemberSilently(chat, 40, models.ChatMemberTypeAdministrator)
+	e.tg.AddMemberSilently(chat, 41, models.ChatMemberTypeMember)
+	e.tg.AddBotSilently(chat, 40)
+	e.tg.SetBotAdminSilently(chat, true)
+	if err := e.db.Create(&store.Group{ChatID: chat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now()}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	e.tg.SetMemberStatus(chat, 41, models.ChatMemberTypeAdministrator)
+	e.tg.SetMemberStatus(chat, 41, models.ChatMemberTypeRestricted)
+	e.tg.SetUserKind(chat, 60, true, false)
+	e.tg.JoinMember(chat, 60, faketg.JoinOptions{By: 40})
+	e.tg.JoinMember(chat, 50, faketg.JoinOptions{ViaJoinRequest: true, By: 40})
+
+	deadline := time.Now().Add(wait)
+	for {
+		chats, snaps := in.taken()
+		if len(snaps) >= 2 {
+			if len(snaps) != 2 || chats[0] != chat || chats[1] != chat {
+				t.Fatalf("intake got %v %+v", chats, snaps)
+			}
+			bot, req := snaps[0].Join, snaps[1].Join
+			if snaps[0].Event != material.EventMemberJoin || bot == nil || bot.Member.ID != 60 || !bot.Member.IsBot || bot.Actor.ID != 40 || material.JoinMethod(*bot) != material.JoinByAdded {
+				t.Fatalf("bot join %+v", snaps[0])
+			}
+			if req == nil || req.Member.ID != 50 || material.JoinMethod(*req) != material.JoinByRequest || snaps[1].Chat.ID != chat {
+				t.Fatalf("request join %+v", snaps[1])
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("joins never reached intake: %d", len(snaps))
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

@@ -93,13 +93,23 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 	ctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
 	defer cancel()
 
-	m := snap.Message
-	if snap.Event != material.EventMessage || m == nil {
+	var (
+		evID   int64
+		seen   string
+		edited bool
+	)
+	switch {
+	case snap.Event == material.EventMessage && snap.Message != nil:
+		evID = int64(snap.Message.ID)
+		edited = snap.Message.EditDate != 0
+	case snap.Event == material.EventMemberJoin && snap.Join != nil:
+		evID = snap.Join.Member.ID
+	default:
 		return nil
 	}
 	g, err := store.GetGroupByChatID(ctx, s.o.DB, chatID)
 	if errors.Is(err, store.ErrNotFound) {
-		s.drop(chatID, 0, m.ID, ReasonNotServing)
+		s.drop(chatID, 0, evID, ReasonNotServing)
 		return nil
 	}
 	if err != nil {
@@ -110,7 +120,7 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		return err
 	}
 	if !serving {
-		s.drop(chatID, g.ID, m.ID, ReasonNotServing)
+		s.drop(chatID, g.ID, evID, ReasonNotServing)
 		return nil
 	}
 
@@ -119,19 +129,25 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		return err
 	}
 	if len(cands) == 0 {
-		s.drop(chatID, g.ID, m.ID, ReasonNoBlueprint)
+		s.drop(chatID, g.ID, evID, ReasonNoBlueprint)
 		return nil
 	}
 
 	needAdmins := false
 	for _, c := range cands {
-		needAdmins = needAdmins || c.SourceConfig.Exclude.Admins
+		needAdmins = needAdmins || c.SourceConfig.Exclude.Admins || c.SourceConfig.Exclude.AddedByAdmins
 	}
-	facts, err := s.messageFacts(ctx, g, m, needAdmins)
+	var facts nodes.Facts
+	if snap.Join != nil {
+		facts, err = s.joinFacts(ctx, g, snap.Join, needAdmins)
+		seen = kv.SeenJoinKey(g.ID, snap.Join.Member.ID, int64(snap.Join.Date))
+	} else {
+		facts, err = s.messageFacts(ctx, g, snap.Message, needAdmins)
+		seen = kv.SeenMsgKey(g.ID, int64(snap.Message.ID), int64(snap.Message.EditDate))
+	}
 	if err != nil {
 		return err
 	}
-	edited := m.EditDate != 0
 	accepted := false
 	for _, c := range cands {
 		if !blueprint.Excluded(c.SourceConfig, facts, edited) {
@@ -140,17 +156,16 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		}
 	}
 	if !accepted {
-		s.drop(chatID, g.ID, m.ID, ReasonExcluded)
+		s.drop(chatID, g.ID, evID, ReasonExcluded)
 		return nil
 	}
 
-	seen := kv.SeenMsgKey(g.ID, int64(m.ID), int64(m.EditDate))
 	fresh, err := s.o.KV.SetNX(ctx, seen, s.o.DedupTTL)
 	if err != nil {
 		return err
 	}
 	if !fresh {
-		s.drop(chatID, g.ID, m.ID, ReasonDuplicate)
+		s.drop(chatID, g.ID, evID, ReasonDuplicate)
 		return nil
 	}
 
@@ -163,12 +178,12 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		}
 	}
 	if err != nil {
-		s.fail(ctx, seen, g.ID, m.ID, ReasonStageFailed, err)
+		s.fail(ctx, seen, g.ID, evID, ReasonStageFailed, err)
 		return nil
 	}
 	t := queue.Task{ID: taskID, Payload: queue.EventPayload{TaskID: taskID, GroupID: g.ID, Trigger: TriggerAuto}}
 	if err := s.o.Queue.Enqueue(ctx, t); err != nil {
-		s.fail(ctx, seen, g.ID, m.ID, ReasonEnqueueFailed, err)
+		s.fail(ctx, seen, g.ID, evID, ReasonEnqueueFailed, err)
 	}
 	return nil
 }
@@ -191,15 +206,27 @@ func (s *Service) messageFacts(ctx context.Context, g *store.Group, m *material.
 	return nodes.Facts{Message: &f}, nil
 }
 
-func (s *Service) drop(chatID, groupID int64, msgID int, reason string) {
-	s.o.Log.Debug("intake dropped event", "chat_id", chatID, "group_id", groupID, "message_id", msgID, "reason", reason)
+func (s *Service) joinFacts(ctx context.Context, g *store.Group, j *material.Join, needAdmins bool) (nodes.Facts, error) {
+	f := nodes.JoinFacts{MemberIsBot: j.Member.IsBot}
+	if needAdmins && material.JoinMethod(*j) == material.JoinByAdded {
+		_, err := store.GetGroupAdmin(ctx, s.o.DB, g.ID, j.Actor.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nodes.Facts{}, err
+		}
+		f.AddedByAdmin = err == nil
+	}
+	return nodes.Facts{Join: &f}, nil
 }
 
-func (s *Service) fail(ctx context.Context, seen string, groupID int64, msgID int, reason string, err error) {
+func (s *Service) drop(chatID, groupID, eventID int64, reason string) {
+	s.o.Log.Debug("intake dropped event", "chat_id", chatID, "group_id", groupID, "event_id", eventID, "reason", reason)
+}
+
+func (s *Service) fail(ctx context.Context, seen string, groupID, eventID int64, reason string, err error) {
 	if derr := s.o.KV.Del(context.WithoutCancel(ctx), seen); derr != nil {
-		s.o.Log.Warn("intake release dedup key failed", "group_id", groupID, "message_id", msgID, "err", derr)
+		s.o.Log.Warn("intake release dedup key failed", "group_id", groupID, "event_id", eventID, "err", derr)
 	}
-	s.o.Log.Warn("intake failed", "group_id", groupID, "message_id", msgID, "step", reason, "err", err)
+	s.o.Log.Warn("intake failed", "group_id", groupID, "event_id", eventID, "step", reason, "err", err)
 }
 
 func newTaskID() (string, error) {

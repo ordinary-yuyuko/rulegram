@@ -93,17 +93,22 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 
 	if cm := u.ChatMember; cm != nil {
 		user := telegram.MemberUser(cm.NewChatMember)
-		if user == nil || user.IsBot {
+		if user == nil {
 			return
 		}
-		change := &groups.MemberChange{TelegramID: user.ID, DisplayName: telegram.DisplayName(user.FirstName, user.LastName)}
-		switch cm.NewChatMember.Type {
-		case models.ChatMemberTypeOwner:
-			change.AdminType = store.AdminTypeOwner
-		case models.ChatMemberTypeAdministrator:
-			change.AdminType = store.AdminTypeAdmin
+		if !user.IsBot {
+			change := &groups.MemberChange{TelegramID: user.ID, DisplayName: telegram.DisplayName(user.FirstName, user.LastName)}
+			switch cm.NewChatMember.Type {
+			case models.ChatMemberTypeOwner:
+				change.AdminType = store.AdminTypeOwner
+			case models.ChatMemberTypeAdministrator:
+				change.AdminType = store.AdminTypeAdmin
+			}
+			h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
 		}
-		h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
+		if h.intake != nil && telegram.MemberPresent(cm.NewChatMember) && !telegram.MemberPresent(cm.OldChatMember) {
+			h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, chat.ID, joinSnapshot(chat, cm)))
+		}
 	}
 }
 

@@ -203,7 +203,7 @@ func (s *Service) Probe(ctx context.Context, chatID int64, title, typ string) {
 type Freshness struct {
 	Group *store.Group
 	Stale bool
-	Gone bool
+	Gone  bool
 }
 
 var ErrAdminsUnavailable = errors.New("admin list unavailable")

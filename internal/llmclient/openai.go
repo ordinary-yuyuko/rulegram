@@ -12,12 +12,16 @@ const (
 )
 
 func openaiBody(req DecisionRequest, structured bool) ([]byte, error) {
+	text, err := contentText(req.Content)
+	if err != nil {
+		return nil, err
+	}
 	schema := answerSchema(req.Questions)
 	gen := map[string]json.RawMessage{
 		"model": marshalNoHTML(req.ModelID),
 		"messages": marshalNoHTML([]map[string]string{
 			{"role": "system", "content": systemPrompt(req.Questions, structured)},
-			{"role": "user", "content": req.Content},
+			{"role": "user", "content": text},
 		}),
 	}
 	if structured {

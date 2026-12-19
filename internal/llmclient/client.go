@@ -90,7 +90,7 @@ type ModelList struct {
 type DecisionRequest struct {
 	ModelID   string
 	Params    json.RawMessage
-	Content   string
+	Content   json.RawMessage
 	Questions []Question
 	ToolMode  bool
 }
@@ -109,6 +109,22 @@ type decoded struct {
 	answers map[string]Answer
 	model   string
 	in, out *int64
+}
+
+func ValidContent(c json.RawMessage) bool {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(c, &m) != nil {
+		return false
+	}
+	return len(m) > 0
+}
+
+func contentText(c json.RawMessage) (string, error) {
+	var b bytes.Buffer
+	if err := json.Compact(&b, c); err != nil {
+		return "", err
+	}
+	return b.String(), nil
 }
 
 var ErrUnknownProtocol = errors.New("upstream: unknown protocol")

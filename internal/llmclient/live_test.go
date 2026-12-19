@@ -4,6 +4,7 @@ package llmclient
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func TestLive(t *testing.T) {
 				t.Fatal("list models failed")
 			}
 			res, err := c.Decide(context.Background(), cs.tg, DecisionRequest{
-				ModelID: ml.Models[0], Content: "Buy cheap watches now at example.com!!!", Questions: testQuestions,
+				ModelID: ml.Models[0], Content: json.RawMessage(`{"text":"Buy cheap watches now at example.com!!!"}`), Questions: testQuestions,
 			})
 			for _, r := range res.Records {
 				t.Logf("request: mode=%q status=%d outcome=%s model=%s", r.Mode, r.Status, r.Outcome, r.ResponseModel)

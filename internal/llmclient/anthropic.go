@@ -8,11 +8,15 @@ import (
 const anthropicDecidePath = "/v1/messages"
 
 func anthropicBody(req DecisionRequest, structured bool) ([]byte, error) {
+	text, err := contentText(req.Content)
+	if err != nil {
+		return nil, err
+	}
 	schema := answerSchema(req.Questions)
 	gen := map[string]json.RawMessage{
 		"model":    marshalNoHTML(req.ModelID),
 		"system":   marshalNoHTML(systemPrompt(req.Questions, structured)),
-		"messages": marshalNoHTML([]map[string]string{{"role": "user", "content": req.Content}}),
+		"messages": marshalNoHTML([]map[string]string{{"role": "user", "content": text}}),
 	}
 	if structured {
 		gen[outputConfigKey] = marshalNoHTML(map[string]any{

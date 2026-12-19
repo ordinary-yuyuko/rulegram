@@ -107,7 +107,7 @@ func TestDefaultAnswersAndModes(t *testing.T) {
 func TestJevDefault(t *testing.T) {
 	s := New(t)
 	_, body := call(t, "POST", s.JevURL()+"/v1/systemone", Key,
-		`{"model":"jev-latest","state":"x","questions":{"q1":{"type":"noul","instructions":"a"},"q2":{"type":"choice","instructions":"b","criteria":{"zeta":null,"alpha":"d"}}}}`)
+		`{"model":"jev-latest","state":{"text":"x"},"questions":{"q1":{"type":"noul","instructions":"a"},"q2":{"type":"choice","instructions":"b","criteria":{"zeta":null,"alpha":"d"}}}}`)
 	ans := body["answers"].(map[string]any)
 	if ans["q2"].(map[string]any)["choice"] != "zeta" || ans["q1"].(map[string]any)["noul"] != 0.9 {
 		t.Fatalf("%v", ans)

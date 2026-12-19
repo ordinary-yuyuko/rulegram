@@ -71,7 +71,7 @@ func (e *OpError) Error() string {
 
 type NodeRef struct {
 	BlueprintID   int64
-	NodeID        int64
+	NodeID        string
 	BlueprintName string
 	NodeName      string
 }
@@ -127,7 +127,7 @@ func inUseError(refs []NodeRef) *OpError {
 	e := &OpError{Reason: ReasonInUse}
 	for _, r := range refs {
 		e.Fields = append(e.Fields, FieldError{
-			Field: "blueprints/" + strconv.FormatInt(r.BlueprintID, 10) + "/nodes/" + strconv.FormatInt(r.NodeID, 10),
+			Field: "blueprints/" + strconv.FormatInt(r.BlueprintID, 10) + "/nodes/" + r.NodeID,
 			Code:  r.BlueprintName + " / " + r.NodeName,
 		})
 	}

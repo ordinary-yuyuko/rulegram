@@ -257,7 +257,7 @@ func TestMS3Acceptance(t *testing.T) {
 		{ID: "kind", Type: llmclient.TypeChoice, Instructions: "Kind?", Options: []llmclient.Option{{Name: "spam"}, {Name: "scam"}}},
 	}
 	invoke := func(ref llmupstreams.LLMUpstreamRef, m llmupstreams.ModelChoice) error {
-		_, err := env.LLMUpstreams.Invoke(ctx, llmupstreams.InvokeRequest{GroupID: gid, LLMUpstream: ref, Model: m, Content: "cheap coins", Questions: questions})
+		_, err := env.LLMUpstreams.Invoke(ctx, llmupstreams.InvokeRequest{GroupID: gid, LLMUpstream: ref, Model: m, Content: json.RawMessage(`{"text":"cheap coins"}`), Questions: questions})
 		return err
 	}
 	for _, p := range plats[:3] {

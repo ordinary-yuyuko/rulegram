@@ -35,7 +35,7 @@ func targets(s *fakellm.Server) []Target {
 }
 
 func decision(model string) DecisionRequest {
-	return DecisionRequest{ModelID: model, Content: "Buy cheap <watches> & more", Questions: testQuestions}
+	return DecisionRequest{ModelID: model, Content: json.RawMessage(`{ "text": "Buy cheap <watches> & more" }`), Questions: testQuestions}
 }
 
 func asError(t *testing.T, err error) *Error {
@@ -119,7 +119,7 @@ func TestURLs(t *testing.T) {
 		cl := New(Options{Transport: rt, Timeout: time.Second})
 		tg := Target{Protocol: c.protocol, BaseURL: c.base, Key: "k"}
 		cl.ListModels(context.Background(), tg)
-		cl.Decide(context.Background(), tg, DecisionRequest{ModelID: "m", Content: "x", Questions: testQuestions, ToolMode: true})
+		cl.Decide(context.Background(), tg, DecisionRequest{ModelID: "m", Content: json.RawMessage(`{"text":"x"}`), Questions: testQuestions, ToolMode: true})
 		if len(rt.urls) != 2 || rt.urls[0] != c.models || rt.urls[1] != c.decide {
 			t.Errorf("%s %s: %v", c.protocol, c.base, rt.urls)
 		}
@@ -302,11 +302,26 @@ func lastBody(s *fakellm.Server) string {
 	return string(r[len(r)-1].Body)
 }
 
+func TestValidContent(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want bool
+	}{
+		{`{"a":1}`, true}, {` { "a" : null } `, true}, {`{}`, false}, {``, false}, {`null`, false},
+		{`"x"`, false}, {`[1]`, false}, {`{"a":`, false},
+	} {
+		if got := ValidContent(json.RawMessage(c.in)); got != c.want {
+			t.Errorf("ValidContent(%q) = %v", c.in, got)
+		}
+	}
+}
+
 func TestDecisionBodiesGolden(t *testing.T) {
 	s := fakellm.New(t)
 	c := newClient(time.Second)
 	schema := string(answerSchema(testQuestions))
-	content := `"Buy cheap <watches> & more"`
+	content := `"{\"text\":\"Buy cheap <watches> & more\"}"`
+	state := `{"text":"Buy cheap <watches> & more"}`
 	sysS, _ := encodeNoHTML(systemPrompt(testQuestions, true))
 	sysT, _ := encodeNoHTML(systemPrompt(testQuestions, false))
 	cases := []struct {
@@ -318,7 +333,7 @@ func TestDecisionBodiesGolden(t *testing.T) {
 		{targets(s)[1], true, `{"messages":[{"content":` + string(sysT) + `,"role":"system"},{"content":` + content + `,"role":"user"}],"model":"m","temperature":0,"tool_choice":"auto","tools":[{"function":{"description":"Submit one answer code for every question.","name":"submit_answers","parameters":` + schema + `},"type":"function"}]}`},
 		{targets(s)[2], false, `{"max_tokens":1024,"messages":[{"content":` + content + `,"role":"user"}],"model":"m","output_config":{"format":{"schema":` + schema + `,"type":"json_schema"}},"system":` + string(sysS) + `,"temperature":0}`},
 		{targets(s)[2], true, `{"max_tokens":1024,"messages":[{"content":` + content + `,"role":"user"}],"model":"m","system":` + string(sysT) + `,"temperature":0,"tool_choice":{"type":"auto"},"tools":[{"description":"Submit one answer code for every question.","input_schema":` + schema + `,"name":"submit_answers"}]}`},
-		{targets(s)[0], false, `{"model":"m","questions":{"q1":{"type":"noul","instructions":"Is this spam?"},"q2":{"type":"choice","instructions":"What kind?","criteria":{"ad":"An advertisement","other":null,"scam":null}}},"state":` + content + `}`},
+		{targets(s)[0], false, `{"model":"m","questions":{"q1":{"type":"noul","instructions":"Is this spam?"},"q2":{"type":"choice","instructions":"What kind?","criteria":{"ad":"An advertisement","other":null,"scam":null}}},"state":` + state + `}`},
 	}
 	for _, cs := range cases {
 		req := decision("m")

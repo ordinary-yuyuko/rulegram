@@ -24,7 +24,7 @@ import (
 const (
 	invPlatformKey = fakellm.Key
 	invGroupKey    = "sk-group-own-key-7777abcd"
-	invContent     = "buy cheap coins now"
+	invContent     = `{"text":"buy cheap coins now"}`
 )
 
 type invFixture struct {
@@ -158,14 +158,14 @@ func invQuestions() []llmclient.Question {
 func platformCall(groupID, llmUpstreamID, presetID int64) llmupstreams.InvokeRequest {
 	return llmupstreams.InvokeRequest{
 		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: llmUpstreamID},
-		Model: llmupstreams.ModelChoice{PresetID: presetID}, Content: invContent, Questions: invQuestions(),
+		Model: llmupstreams.ModelChoice{PresetID: presetID}, Content: json.RawMessage(invContent), Questions: invQuestions(),
 	}
 }
 
 func groupCall(groupID, gcID int64, modelID, params string) llmupstreams.InvokeRequest {
 	return llmupstreams.InvokeRequest{
 		GroupID: groupID, LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gcID},
-		Model: llmupstreams.ModelChoice{ModelID: modelID, ExtraParams: json.RawMessage(params)}, Content: invContent, Questions: invQuestions(),
+		Model: llmupstreams.ModelChoice{ModelID: modelID, ExtraParams: json.RawMessage(params)}, Content: json.RawMessage(invContent), Questions: invQuestions(),
 	}
 }
 

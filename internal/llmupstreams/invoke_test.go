@@ -3,6 +3,7 @@ package llmupstreams
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"strings"
@@ -20,7 +21,8 @@ import (
 
 const (
 	invModel   = "gpt-invoke-1"
-	invContent = "CONTENT-MARK-buy-cheap-coins"
+	invMark    = "CONTENT-MARK-buy-cheap-coins"
+	invContent = `{"text":"` + invMark + `"}`
 	invOption  = "OPTION-MARK-spam"
 )
 
@@ -93,7 +95,7 @@ func invQuestions() []llmclient.Question {
 func platformReq(gid, cid, pid int64) InvokeRequest {
 	return InvokeRequest{
 		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: cid},
-		Model: ModelChoice{PresetID: pid}, Content: invContent, Questions: invQuestions(),
+		Model: ModelChoice{PresetID: pid}, Content: json.RawMessage(invContent), Questions: invQuestions(),
 	}
 }
 
@@ -181,7 +183,7 @@ func TestInvokeGroupLLMUpstreamMarkRevZero(t *testing.T) {
 	e.fake.SetStructured(fakellm.StructuredIgnorePlain)
 	res, err := e.svc.Invoke(ctx, InvokeRequest{
 		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc.ID},
-		Model: ModelChoice{ModelID: "claude-x"}, Content: invContent, Questions: invQuestions(),
+		Model: ModelChoice{ModelID: "claude-x"}, Content: json.RawMessage(invContent), Questions: invQuestions(),
 	})
 	if err != nil || res.KeyType != KeyTypeGroup || res.Model != "claude-x" {
 		t.Fatalf("invoke: %+v %v", res, err)
@@ -232,12 +234,17 @@ func TestInvokeUsageRecord(t *testing.T) {
 		t.Fatalf("row %+v", r)
 	}
 
-	bad := req
-	bad.Content = "  "
-	_, err = e.svc.Invoke(ctx, bad)
-	var rej *Rejection
-	if !errors.As(err, &rej) || rej.Reason != ReasonContentEmpty || len(e.usage(t)) != 1 {
-		t.Fatalf("rejected: %v", err)
+	for _, c := range []string{"", "  ", "{}", " { } ", `"text"`, "[]", "null", "{"} {
+		bad := req
+		bad.Content = json.RawMessage(c)
+		res, err := e.svc.Invoke(ctx, bad)
+		var rej *Rejection
+		if !errors.As(err, &rej) || rej.Reason != ReasonContentEmpty || len(e.usage(t)) != 1 {
+			t.Fatalf("content %q rejected: %v", c, err)
+		}
+		if res.Requests != 0 || res.KeyType != KeyTypePlatform {
+			t.Fatalf("content %q result %+v", c, res)
+		}
 	}
 	if !e.logs.has("DEBUG", "invoke rejected") {
 		t.Fatal("no debug log for rejection")
@@ -339,7 +346,7 @@ func TestInvokeLogsHideSecrets(t *testing.T) {
 	}
 	sawSnippet := false
 	for _, ln := range e.logs.lines() {
-		for _, s := range []string{fakellm.Key, invContent, invOption, "Bearer", "Is this an ad?"} {
+		for _, s := range []string{fakellm.Key, invMark, invOption, "Bearer", "Is this an ad?"} {
 			if strings.Contains(ln, s) {
 				t.Fatalf("log leaks %q: %s", s, ln)
 			}
@@ -387,5 +394,40 @@ func TestDeleteLLMUpstream(t *testing.T) {
 	}
 	if err := e.svc.DeleteLLMUpstream(ctx, cid); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("delete missing: %v", err)
+	}
+}
+
+func TestInvokeErrorResult(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fakellm.Step{Status: 503, Body: `{"error":"down"}`})
+	res, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	var ue *llmclient.Error
+	if !errors.As(err, &ue) {
+		t.Fatalf("err %v", err)
+	}
+	if res.Requests != 1 || res.Duration <= 0 || res.KeyType != KeyTypePlatform || res.Model != invModel || res.Answers != nil {
+		t.Fatalf("result %+v", res)
+	}
+
+	req := platformReq(gid, cid, pid)
+	req.Model.ExtraParams = json.RawMessage(`{"temperature":1}`)
+	res, err = e.svc.Invoke(ctx, req)
+	var rej *Rejection
+	if !errors.As(err, &rej) || rej.Reason != ReasonParamsNotInPreset {
+		t.Fatalf("err %v", err)
+	}
+	if res.Requests != 0 || res.Duration != 0 || res.KeyType != KeyTypePlatform || res.Model != invModel {
+		t.Fatalf("rejected result %+v", res)
+	}
+
+	res, err = e.svc.Invoke(ctx, InvokeRequest{
+		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: 999999},
+		Model: ModelChoice{ModelID: "m-x"}, Content: json.RawMessage(invContent), Questions: invQuestions(),
+	})
+	if !errors.As(err, &rej) || rej.Reason != ReasonLLMUpstreamNotFound || res.Requests != 0 || res.KeyType != KeyTypeGroup || res.Model != "m-x" {
+		t.Fatalf("not found: %+v %v", res, err)
 	}
 }

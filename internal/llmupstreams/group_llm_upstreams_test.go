@@ -214,11 +214,11 @@ func TestDeleteGroupLLMUpstream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.svc.o.NodeUsage = fakeNodeUsage{{BlueprintID: 4, NodeID: 9, BlueprintName: "BP", NodeName: "Judge"}}
+	e.svc.o.NodeUsage = fakeNodeUsage{{BlueprintID: 4, NodeID: "n9", BlueprintName: "BP", NodeName: "Judge"}}
 	err = e.svc.DeleteGroupLLMUpstream(ctx, gid, v.ID)
 	var op *OpError
 	if !errors.As(err, &op) || op.Reason != ReasonInUse || len(op.Fields) != 1 ||
-		op.Fields[0] != (FieldError{Field: "blueprints/4/nodes/9", Code: "BP / Judge"}) {
+		op.Fields[0] != (FieldError{Field: "blueprints/4/nodes/n9", Code: "BP / Judge"}) {
 		t.Fatalf("in use: %v", err)
 	}
 	if _, err := store.GetGroupLLMUpstream(ctx, e.db, gid, v.ID); err != nil {

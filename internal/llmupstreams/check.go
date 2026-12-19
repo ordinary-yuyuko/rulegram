@@ -1,0 +1,115 @@
+package llmupstreams
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type NodeCheck struct {
+	Found       bool
+	PresetFound bool
+	Reason      string
+}
+
+type checked struct {
+	NodeCheck
+	rej     *Rejection
+	it      *invokeTarget
+	modelID string
+	params  json.RawMessage
+}
+
+func (s *Service) Check(ctx context.Context, groupID int64, ref LLMUpstreamRef, m ModelChoice) (NodeCheck, error) {
+	c, err := s.check(ctx, groupID, ref, m)
+	if err != nil {
+		return NodeCheck{}, err
+	}
+	return c.NodeCheck, nil
+}
+
+func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, m ModelChoice) (checked, error) {
+	notFound := checked{rej: reject(ReasonLLMUpstreamNotFound)}
+	var (
+		it           *invokeTarget
+		resolveRsn   string
+		presetsKnown bool
+	)
+	switch ref.Kind {
+	case store.LLMUpstreamKindPlatform:
+		c, err := store.GetLLMUpstream(ctx, s.o.DB, ref.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return notFound, nil
+		}
+		if err != nil {
+			return checked{}, err
+		}
+		presets, err := store.ListLLMUpstreamPresets(ctx, s.o.DB, c.ID)
+		if err != nil {
+			return checked{}, err
+		}
+		if ok, reason := ResolvePlatform(*c, len(presets)); !ok {
+			resolveRsn = reason
+		}
+		it = &invokeTarget{
+			target:  llmclient.Target{Protocol: c.Protocol, BaseURL: c.BaseURL},
+			owner:   secrets.LLMUpstreamOwner(c.ID),
+			ct:      c.KeyCiphertext,
+			kindTag: 'p',
+			rev:     c.Rev,
+		}
+		for i := range presets {
+			if m.PresetID != 0 && presets[i].ID == m.PresetID {
+				it.preset = &presets[i]
+			}
+		}
+		presetsKnown = true
+	case store.LLMUpstreamKindGroup:
+		gc, err := store.GetGroupLLMUpstream(ctx, s.o.DB, groupID, ref.ID)
+		if errors.Is(err, store.ErrNotFound) {
+			return notFound, nil
+		}
+		if err != nil {
+			return checked{}, err
+		}
+		found, ok, reason := ResolveGroup(*gc, gc.Template, groupID)
+		if !found {
+			return notFound, nil
+		}
+		if !ok {
+			resolveRsn = reason
+		}
+		it = &invokeTarget{
+			target:  llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL},
+			owner:   secrets.GroupLLMUpstreamOwner(gc.ID),
+			ct:      gc.KeyCiphertext,
+			kindTag: 'g',
+		}
+	default:
+		return notFound, nil
+	}
+
+	out := checked{NodeCheck: NodeCheck{Found: true, PresetFound: true}, it: it}
+	modelID, params, arej := Accept(ref.Kind, it.target.Protocol, m, it.preset, ref.ID)
+	if presetsKnown && arej != nil && arej.Reason == ReasonPresetNotFound {
+		out.PresetFound = false
+	}
+	switch {
+	case resolveRsn != "":
+		out.Reason = resolveRsn
+		out.rej = reject(resolveRsn)
+	case arej != nil:
+		out.rej = arej
+		switch arej.Reason {
+		case ReasonParamsInvalid, ReasonParamsProtected, ReasonParamsNotInPreset:
+			out.Reason = arej.Reason
+		}
+	default:
+		out.modelID, out.params = modelID, params
+	}
+	return out, nil
+}

@@ -20,6 +20,9 @@ const (
 	KindLoggedOutAll
 	KindStartCommand
 	KindLogoutCommand
+	KindLeaveNotice
+	KindNotEligible
+	KindEligibilityUnknown
 )
 
 var AllKinds = []MessageKind{
@@ -40,4 +43,7 @@ var AllKinds = []MessageKind{
 	KindLoggedOutAll,
 	KindStartCommand,
 	KindLogoutCommand,
+	KindLeaveNotice,
+	KindNotEligible,
+	KindEligibilityUnknown,
 }

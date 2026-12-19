@@ -5,6 +5,7 @@ services:
       dockerfile: deploy/Dockerfile
     image: ${RULEGRAM_IMAGE:-rulegram:local}
     env_file: .env
+    stop_grace_period: 150s
     ports:
       - "${RULEGRAM_HTTP_PORT:-8080}:8080"
     volumes:

@@ -40,3 +40,7 @@ key = ""
 [llm]
 # 发往LLM上游的每个请求的总超时，所有LLM上游共用，范围 1s–10m。
 timeout = "30s"
+
+[worker]
+# 任务执行器同时执行的任务数，范围 1–100。只有开着 worker 角色的进程才用它。
+concurrency = 10

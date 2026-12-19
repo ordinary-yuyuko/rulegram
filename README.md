@@ -33,6 +33,15 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 `RULEGRAM_SECRETS_KEY` 必填（或写在配置文件 `[secrets]` 的 `key` 下，配置文件里有值时以它为准、忽略环境变量），用 `openssl rand -base64 32` 生成，不论开了哪些运行角色都要设。它是加密密钥，用来加密保存在数据库里的平台密钥和群自带密钥，不支持更换，请另行备份。
 
+`deploy/compose.yaml` 给 `rulegram` 设了 `stop_grace_period: 150s`。worker 角色关闭时要等正在执行的任务做完，最长 2 分 10 秒（任务总超时 2 分钟加 10 秒）；Docker 默认 10 秒后就强杀，强杀时这些任务不会再执行，对应的消息就漏掉了。自己写编排时也要留够这个时间。
+
+### 蓝图的执行
+
+群里的普通消息和成员入群由 bot 角色收下、放进 Valkey 上的队列，worker 角色按蓝图组和蓝图的顺序执行蓝图。只开 bot 不开 worker 时，任务在队列里等，worker 起来后再执行。`worker.concurrency` 是同时执行的任务数，默认 10。
+
+- **隐私模式**：bot 在 BotFather 里开着隐私模式时，只收得到命令和回复它的消息，蓝图基本不会执行。到 BotFather 用 `/setprivacy` 关掉，或者把 bot 设为群管理员。开着时启动日志有一条警告，Root 登录后首页顶部也有提示。
+- **成员入群**：Telegram 只把成员状态的变化发给群管理员，所以 bot 要是群管理员，成员入群的蓝图才会执行。
+
 ### 加密密钥丢失
 
 ```bash

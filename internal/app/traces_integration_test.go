@@ -1,0 +1,204 @@
+//go:build integration
+
+package app_test
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-telegram/bot/models"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/runner"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
+)
+
+type trDetailJSON struct {
+	Trace records.Trace    `json:"trace"`
+	Graph *json.RawMessage `json:"graph"`
+}
+
+func (e *plEnv) traces(t *testing.T, id int64) []records.TraceSummary {
+	t.Helper()
+	r := e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(id), "traces"), nil)
+	r.want(t, "listBlueprintTraces", http.StatusOK)
+	var out struct {
+		Items []records.TraceSummary `json:"items"`
+	}
+	mustJSON(t, r.body, &out)
+	return out.Items
+}
+
+func (e *plEnv) waitTraces(t *testing.T, id int64, n int) []records.TraceSummary {
+	t.Helper()
+	var ts []records.TraceSummary
+	eventually(t, "temporary traces", func() bool { ts = e.traces(t, id); return len(ts) >= n })
+	return ts
+}
+
+func (e *plEnv) trace(t *testing.T, id int64, traceID string) trDetailJSON {
+	t.Helper()
+	r := e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(id), "traces", traceID), nil)
+	r.want(t, "getBlueprintTrace", http.StatusOK)
+	var out trDetailJSON
+	mustJSON(t, r.body, &out)
+	return out
+}
+
+func (e *plEnv) debug(t *testing.T, id int64, on bool) bpDetailJSON {
+	t.Helper()
+	r := e.call(t, e.owner, http.MethodPatch, bpPath(e.gid, gcIDs(id)), map[string]any{"debug": on})
+	r.want(t, "updateBlueprint debug", http.StatusOK)
+	var d bpDetailJSON
+	mustJSON(t, r.body, &d)
+	return d
+}
+
+func TestTraces(t *testing.T) {
+	const chat = int64(-1006901)
+	e := plStart(t, chat, models.ChatTypeSupergroup, nil)
+	bp, _ := e.only(t, e.jevChain("trace", plSource(false, true, false)))
+	const marker = "MARKER-9a3e5d71-trace"
+
+	t.Run("AS1 AS8 密钥无效：没有执行记录，临时执行日志有一条，日志里没有消息内容", func(t *testing.T) {
+		e.up.Script(fakellm.Step{Status: http.StatusUnauthorized, Body: `{"error":{"code":"unauthorized","message":"bad key"}}`, Delay: 30 * time.Millisecond})
+		e.push(models.Message{Text: "转账 " + marker})
+		ts := e.waitTraces(t, bp, 1)
+		e.WaitIdle(t)
+		if e.recordCount(t) != 0 {
+			t.Fatal("failed run wrote an execution record")
+		}
+		s := ts[0]
+		if s.KeptFor != records.KeptForFailed || s.Outcome != records.OutcomeFailed || s.FailedNode == nil || *s.FailedNode != "d1" ||
+			s.Error == nil || s.Error.Category != runner.CategoryUpstream || s.Error.Reason != "invalid_key" {
+			t.Fatalf("summary: %+v error %+v", s, s.Error)
+		}
+		d := e.trace(t, bp, s.ID)
+		tr := d.Trace
+		if tr.Snapshot.Message == nil || !strings.Contains(string(tr.Snapshot.Message.Text), marker) {
+			t.Fatalf("snapshot: %+v", tr.Snapshot)
+		}
+		last := tr.Steps[len(tr.Steps)-1]
+		if last.NodeID != "d1" || last.Status != records.StatusFailed || last.Decision == nil || len(last.Decision.Material) == 0 || last.Decision.KeyType != "platform" {
+			t.Fatalf("failed step: %+v decision %+v", last, last.Decision)
+		}
+		if tr.DurationMS < 30 || last.DurationMS < 30 {
+			t.Fatalf("durations %d / %d", tr.DurationMS, last.DurationMS)
+		}
+		if d.Graph == nil || !strings.Contains(string(*d.Graph), `"d1"`) {
+			t.Fatal("trace detail without the graph")
+		}
+		e.waitLog(t, `"category":"upstream"`, 1)
+		log := e.log.String()
+		if !strings.Contains(log, `"reason":"invalid_key"`) || strings.Contains(log, marker) {
+			t.Fatal("log lacks the failure category or contains the message")
+		}
+		e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(bp), "traces", "nope"), nil).want(t, "unknown trace", http.StatusNotFound)
+		e.call(t, e.plain, http.MethodGet, bpPath(e.gid, gcIDs(bp), "traces"), nil).want(t, "unrelated user", http.StatusNotFound)
+	})
+
+	t.Run("AS2 调试模式关着时成功的执行不留", func(t *testing.T) {
+		before := len(e.traces(t, bp))
+		e.push(models.Message{Text: "fine"})
+		e.WaitRecords(t, e.gid, 1, plWait)
+		e.WaitIdle(t)
+		if len(e.traces(t, bp)) != before {
+			t.Fatal("successful run left a temporary trace")
+		}
+	})
+
+	t.Run("AS3 调试模式开着时成功的都留", func(t *testing.T) {
+		ended := e.bp(t, "message", plGraph(plSource(false, true, false), plJevDecision("d1", "金钱", e.jev, e.jevPreset, "是否包含金钱相关内容")))
+		d := e.debug(t, bp, true)
+		if d.DebugUntil == nil {
+			t.Fatal("debug_until not set")
+		}
+		e.debug(t, ended, true)
+		before := len(e.traces(t, bp))
+		e.push(models.Message{Text: "debugging"})
+		e.WaitRecords(t, e.gid, 2, plWait)
+		ts := e.waitTraces(t, bp, before+1)
+		es := e.waitTraces(t, ended, 1)
+		if ts[0].KeptFor != records.KeptForDebug || ts[0].Outcome != records.OutcomeRecorded {
+			t.Fatalf("recorded debug trace: %+v", ts[0])
+		}
+		if es[0].KeptFor != records.KeptForDebug || es[0].Outcome != records.OutcomeEnded {
+			t.Fatalf("ended debug trace: %+v", es[0])
+		}
+		e.debug(t, bp, false)
+		e.setEnabled(t, ended, false)
+	})
+
+	t.Run("AS6 LLM上游不可用时这一步失败，上游没收到请求", func(t *testing.T) {
+		path := "/api/root/llm-upstreams/" + gcIDs(e.jev)
+		e.call(t, e.root, http.MethodPatch, path, map[string]any{"enabled": false}).want(t, "disable upstream", http.StatusOK)
+		before, calls := len(e.traces(t, bp)), e.decisions()
+		e.push(models.Message{Text: "nowhere"})
+		ts := e.waitTraces(t, bp, before+1)
+		e.WaitIdle(t)
+		if ts[0].Error == nil || ts[0].Error.Category != runner.CategoryUnavailable || ts[0].Error.Reason != "llm_upstream_disabled" {
+			t.Fatalf("unavailable: %+v", ts[0].Error)
+		}
+		if e.decisions() != calls {
+			t.Fatal("disabled upstream received a request")
+		}
+		e.call(t, e.root, http.MethodPatch, path, map[string]any{"enabled": true}).want(t, "enable upstream", http.StatusOK)
+	})
+}
+
+func TestTracesClockAndTimeout(t *testing.T) {
+	const chat = int64(-1006902)
+	clock := newTestClock()
+	e := plStart(t, chat, models.ChatTypeSupergroup, func(o *testutil.AppOptions) {
+		o.TuneBlueprint = func(b *blueprint.Options) { b.Clock = clock.Now }
+		o.TuneRunner = func(r *runner.Options) { r.Clock = clock.Now; r.TaskTimeout = 2 * time.Second }
+	})
+	bp, _ := e.only(t, e.jevChain("clock", plSource(false, true, false)))
+
+	t.Run("AS4 调试模式 24 小时后自动关", func(t *testing.T) {
+		d := e.debug(t, bp, true)
+		until, err := time.Parse(time.RFC3339, *d.DebugUntil)
+		if err != nil || until.Sub(clock.Now()) < 24*time.Hour-time.Second || until.Sub(clock.Now()) > 24*time.Hour {
+			t.Fatalf("debug_until %v (now %v)", d.DebugUntil, clock.Now())
+		}
+		e.push(models.Message{Text: "within"})
+		e.WaitRecords(t, e.gid, 1, plWait)
+		e.waitTraces(t, bp, 1)
+		clock.Advance(24*time.Hour + time.Second)
+		e.push(models.Message{Text: "after"})
+		e.WaitRecords(t, e.gid, 2, plWait)
+		e.WaitIdle(t)
+		if n := len(e.traces(t, bp)); n != 1 {
+			t.Fatalf("%d traces after debug expired, want 1", n)
+		}
+	})
+
+	t.Run("AS7 SC-011 上游不响应时按任务总超时结束", func(t *testing.T) {
+		arrived := make(chan struct{}, 1)
+		e.up.Script(fakellm.Step{Delay: 30 * time.Second, Arrived: arrived})
+		e.push(models.Message{Text: "hang"})
+		select {
+		case <-arrived:
+		case <-time.After(plWait):
+			t.Fatal("decision request never reached the upstream")
+		}
+		start := time.Now()
+		var ts []records.TraceSummary
+		for len(ts) < 2 {
+			if time.Since(start) > 3*time.Second {
+				t.Fatalf("run still going %v after the request reached the upstream", time.Since(start))
+			}
+			ts = e.traces(t, bp)
+			time.Sleep(20 * time.Millisecond)
+		}
+		if ts[0].Error == nil || ts[0].Error.Category != runner.CategoryTimeout || ts[0].FailedNode == nil || *ts[0].FailedNode != "d1" {
+			t.Fatalf("timeout trace: %+v error %+v", ts[0], ts[0].Error)
+		}
+		e.WaitIdle(t)
+	})
+}

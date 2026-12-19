@@ -11,6 +11,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
@@ -61,9 +62,15 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		sqlDB.SetMaxIdleConns(5)
 		sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	}
-	if err := db.AutoMigrate(&User{}, &Session{}); err != nil {
+	if err := db.AutoMigrate(&User{}, &Session{}, &Group{}, &GroupAdmin{}, &GroupAllowlistEntry{}, &AdmissionRequest{}, &InstanceSetting{}); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
+	}
+	// 进群和切换实例准入模式的事务都靠锁住这一行互斥，所以它必须一开始就在
+	seed := InstanceSetting{Key: SettingAccessMode, Value: AccessModeOpen, UpdatedAt: time.Now().UTC()}
+	if err := db.Clauses(clause.OnConflict{DoNothing: true}).Create(&seed).Error; err != nil {
+		_ = sqlDB.Close()
+		return nil, fmt.Errorf("seed instance settings: %w", err)
 	}
 	return db, nil
 }

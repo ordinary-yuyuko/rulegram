@@ -13,6 +13,7 @@ type Member struct {
 	ID        int64
 	FirstName string
 	IsBot     bool
+	IsPremium bool
 	Status    models.ChatMemberType
 	IsMember  bool
 }
@@ -51,7 +52,7 @@ func (m Member) present() bool {
 }
 
 func (m Member) user() *models.User {
-	u := &models.User{ID: m.ID, IsBot: m.IsBot, FirstName: m.FirstName}
+	u := &models.User{ID: m.ID, IsBot: m.IsBot, IsPremium: m.IsPremium, FirstName: m.FirstName}
 	if m.ID == BotID {
 		u.Username = BotUsername
 	}
@@ -229,6 +230,53 @@ func (s *Server) SetMemberStatus(chatID, userID int64, status models.ChatMemberT
 }
 func (s *Server) SetMemberStatusSilently(chatID, userID int64, status models.ChatMemberType) {
 	s.setMember(chatID, userID, status, false)
+}
+
+type JoinOptions struct {
+	By                      int64
+	InviteLink              *models.ChatInviteLink
+	ViaJoinRequest          bool
+	ViaChatFolderInviteLink bool
+}
+
+func (s *Server) SetUserKind(chatID, userID int64, isBot, premium bool) {
+	s.withLock(func() {
+		g := s.groupLocked(chatID)
+		m := g.member(userID)
+		m.IsBot = isBot
+		m.IsPremium = premium
+		g.Members[userID] = m
+	})
+}
+
+func (s *Server) JoinMember(chatID, userID int64, opts JoinOptions) {
+	s.withLock(func() {
+		g := s.groupLocked(chatID)
+		m := g.member(userID)
+		old := m
+		old.Status = models.ChatMemberTypeLeft
+		old.IsMember = false
+		m.Status = models.ChatMemberTypeMember
+		m.IsMember = false
+		g.Members[userID] = m
+		if g.Bot.Status != models.ChatMemberTypeAdministrator {
+			return
+		}
+		by := opts.By
+		if by == 0 {
+			by = userID
+		}
+		s.pushLocked(models.Update{ChatMember: &models.ChatMemberUpdated{
+			Chat:                    g.chat(),
+			From:                    *g.member(by).user(),
+			Date:                    int(time.Now().Unix()),
+			OldChatMember:           old.chatMember(),
+			NewChatMember:           m.chatMember(),
+			InviteLink:              opts.InviteLink,
+			ViaJoinRequest:          opts.ViaJoinRequest,
+			ViaChatFolderInviteLink: opts.ViaChatFolderInviteLink,
+		}})
+	})
 }
 
 func (s *Server) groupMessageLocked(g *Group, fromID int64, fill func(*models.Message)) {

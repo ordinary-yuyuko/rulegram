@@ -430,3 +430,75 @@ func TestCallsByChat(t *testing.T) {
 		t.Fatalf("all: %d", n)
 	}
 }
+
+func joinSetup(t *testing.T) *Server {
+	s := setup(t, -100, models.ChatTypeSupergroup)
+	s.AddBotSilently(-100, owner)
+	s.SetBotAdminSilently(-100, true)
+	return s
+}
+
+func TestJoinMemberSelf(t *testing.T) {
+	s := joinSetup(t)
+	s.SetUserKind(-100, 9, false, true)
+	link := &models.ChatInviteLink{InviteLink: "https://t.me/+x", Name: "spring", Creator: models.User{ID: owner}}
+	s.JoinMember(-100, 9, JoinOptions{InviteLink: link})
+	ups := drain(t, s)
+	if len(ups) != 1 || ups[0].ChatMember == nil {
+		t.Fatalf("updates = %+v", ups)
+	}
+	cm := ups[0].ChatMember
+	if cm.Chat.ID != -100 || cm.From.ID != 9 || cm.Date == 0 {
+		t.Fatalf("chat_member = %+v", cm)
+	}
+	if cm.OldChatMember.Type != models.ChatMemberTypeLeft || cm.NewChatMember.Type != models.ChatMemberTypeMember {
+		t.Fatalf("old=%s new=%s", cm.OldChatMember.Type, cm.NewChatMember.Type)
+	}
+	u := cm.NewChatMember.Member.User
+	if u.ID != 9 || !u.IsPremium || u.IsBot {
+		t.Fatalf("user = %+v", u)
+	}
+	if cm.InviteLink == nil || cm.InviteLink.Name != "spring" || cm.ViaJoinRequest || cm.ViaChatFolderInviteLink {
+		t.Fatalf("link fields = %+v", cm)
+	}
+	if g, _ := s.Group(-100); g.Members[9].Status != models.ChatMemberTypeMember {
+		t.Fatalf("status = %s", g.Members[9].Status)
+	}
+}
+
+func TestJoinMemberAddedBotAndFlags(t *testing.T) {
+	s := joinSetup(t)
+	s.SetUserKind(-100, 10, true, false)
+	s.JoinMember(-100, 10, JoinOptions{By: owner, ViaJoinRequest: true, ViaChatFolderInviteLink: true})
+	ups := drain(t, s)
+	if len(ups) != 1 || ups[0].ChatMember == nil {
+		t.Fatalf("updates = %+v", ups)
+	}
+	cm := ups[0].ChatMember
+	if cm.From.ID != owner || !cm.NewChatMember.Member.User.IsBot || !cm.ViaJoinRequest || !cm.ViaChatFolderInviteLink || cm.InviteLink != nil {
+		t.Fatalf("chat_member = %+v", cm)
+	}
+}
+
+func TestJoinMemberNotDeliveredWithoutAdmin(t *testing.T) {
+	s := setup(t, -100, models.ChatTypeSupergroup)
+	s.AddBotSilently(-100, owner)
+	s.JoinMember(-100, 9, JoinOptions{})
+	if ups := drain(t, s); len(ups) != 0 {
+		t.Fatalf("updates = %+v", ups)
+	}
+}
+
+func TestJoinMemberDeliveredTwice(t *testing.T) {
+	s := joinSetup(t)
+	s.JoinMember(-100, 9, JoinOptions{})
+	ups := drain(t, s)
+	if len(ups) != 1 {
+		t.Fatalf("updates = %+v", ups)
+	}
+	s.PushUpdateTwice(models.Update{ChatMember: ups[0].ChatMember})
+	again := drain(t, s)
+	if len(again) != 2 || again[0].ID != again[1].ID || again[0].ChatMember.NewChatMember.Member.User.ID != 9 || again[1].ChatMember.Date != ups[0].ChatMember.Date {
+		t.Fatalf("updates = %+v", again)
+	}
+}

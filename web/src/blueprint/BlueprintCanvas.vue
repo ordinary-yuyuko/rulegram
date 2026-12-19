@@ -11,11 +11,14 @@ import { nodeTypes } from './nodes'
 
 const MIN_ZOOM = 0.28
 const MAX_ZOOM = 1.65
+// @xyflow/system 1.x 把数字 padding 当像素（0.2 会被取整成 0），不是比例
+const FIT = { maxZoom: 1, padding: 28 }
 
 const props = defineProps<{
   readonly?: boolean
   ports: PortLookup
   edgeErrors?: Set<string>
+  walkedEdges?: Set<string>
   label?: string
 }>()
 const nodes = defineModel<CanvasNode[]>('nodes', { required: true })
@@ -39,11 +42,12 @@ const kindOf = computed(() => new Map(nodes.value.map((n) => [n.id, n.type])))
 function edgeClass(e: CanvasEdge) {
   const kind = kindOf.value.get(e.source)
   const cat = kind ? CATEGORY[kind] : 'action'
-  return `bp-edge cat-${cat}${props.edgeErrors?.has(e.id) ? ' has-error' : ''}`
+  const trail = props.walkedEdges ? (props.walkedEdges.has(e.id) ? ' walked' : ' dim') : ''
+  return `bp-edge cat-${cat}${props.edgeErrors?.has(e.id) ? ' has-error' : ''}${trail}`
 }
 
 watch(
-  [edges, kindOf, () => props.edgeErrors],
+  [edges, kindOf, () => props.edgeErrors, () => props.walkedEdges],
   () => {
     if (edges.value.every((e) => e.class === edgeClass(e))) return
     edges.value = edges.value.map((e) => ({ ...e, class: edgeClass(e) }))
@@ -57,7 +61,7 @@ function validate(c: Connection | CanvasEdge) {
 
 function onInit(vf: VueFlowInstance) {
   instance.value = vf
-  void vf.fitView({ maxZoom: 1, padding: 0.2 }).then(() => (zoom.value = vf.getViewport().zoom))
+  void vf.fitView(FIT).then(() => (zoom.value = vf.getViewport().zoom))
 }
 
 function onSelection(e: { nodes: CanvasNode[]; edges: CanvasEdge[] }) {
@@ -98,7 +102,7 @@ async function zoomBy(factor: number) {
 async function fit() {
   const vf = instance.value
   if (!vf) return
-  await vf.fitView({ maxZoom: 1, padding: 0.2 })
+  await vf.fitView(FIT)
   zoom.value = vf.getViewport().zoom
 }
 
@@ -218,6 +222,44 @@ defineExpose({ fit, reveal, centerPosition })
   stroke: var(--red);
   stroke-dasharray: 4 4;
   stroke-opacity: 1;
+}
+.bp-canvas :deep(.bp-edge.dim .vue-flow__edge-path) {
+  stroke: var(--edge-strong);
+  stroke-opacity: 0.55;
+  stroke-dasharray: 3 4;
+}
+.bp-canvas :deep(.bp-edge.walked .vue-flow__edge-path) {
+  stroke-width: 2.6;
+}
+.bp-canvas :deep(.vue-flow__node.trace-dim) {
+  opacity: 0.42;
+  filter: saturate(0.4);
+}
+.bp-canvas :deep(.vue-flow__node[data-step]::before) {
+  content: attr(data-step);
+  position: absolute;
+  z-index: 1;
+  top: -9px;
+  left: -9px;
+  display: grid;
+  place-items: center;
+  min-width: 19px;
+  height: 19px;
+  padding: 0 4px;
+  border: 2px solid var(--canvas);
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--surface);
+  font: 700 10px / 1 var(--mono);
+}
+.bp-canvas :deep(.vue-flow__node.trace-failed[data-step]::before) {
+  background: var(--red);
+}
+.bp-canvas :deep(.vue-flow__node.trace-failed .bp-node) {
+  border-color: var(--red);
+  box-shadow:
+    var(--node-shadow),
+    0 0 0 2px color-mix(in srgb, var(--red) 24%, transparent);
 }
 .bp-canvas :deep(.bp-edge.selected .vue-flow__edge-path) {
   stroke-width: 3;

@@ -26,3 +26,8 @@ export function dateTime(iso: string): string {
   const d = new Date(iso)
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
+
+export function dateTimeSeconds(iso: string): string {
+  const d = new Date(iso)
+  return `${dateTime(iso)}:${pad(d.getSeconds())}`
+}

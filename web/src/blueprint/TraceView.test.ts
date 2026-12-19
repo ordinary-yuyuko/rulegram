@@ -1,0 +1,278 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, h, type PropType } from 'vue'
+import { i18n } from '../i18n'
+import type { BlueprintNodeKind, Graph, Trace } from '../api/gen/types.gen'
+import type { CanvasNode } from './flow'
+import TraceView from './TraceView.vue'
+
+const CanvasStub = defineComponent({
+  name: 'BlueprintCanvas',
+  props: {
+    nodes: { type: Array as PropType<CanvasNode[]>, required: true },
+    walkedEdges: { type: Object as PropType<Set<string>>, default: undefined },
+    readonly: Boolean,
+    ports: { type: Function, required: true },
+  },
+  setup(props) {
+    return () =>
+      h(
+        'div',
+        { 'data-testid': 'canvas', 'data-readonly': String(props.readonly), 'data-walked': [...(props.walkedEdges ?? [])].join(',') },
+        props.nodes.map((n) =>
+          h('span', {
+            'data-testid': `canvas-${n.id}`,
+            class: n.class as string,
+            'data-step': (n.domAttributes as Record<string, string> | undefined)?.['data-step'],
+            'data-outputs': (props.ports as (id: string) => { outputs: string[] } | undefined)(n.id)?.outputs.join(','),
+          }),
+        ),
+      )
+  },
+})
+
+const GRAPH: Graph = {
+  schema: 1,
+  nodes: [
+    { id: 'src', kind: 'event_source', name: '消息源', position: { x: 0, y: 0 }, config: { event: 'message' } },
+    {
+      id: 'k1',
+      kind: 'decision',
+      name: '金钱',
+      position: { x: 240, y: 0 },
+      config: { questions: [{ name: 'money', type: 'yes_no', instructions: 'x', options: [] }, { name: 'kind', type: 'choice', instructions: 'y', options: [] }] },
+    },
+    { id: 'r1', kind: 'record_sink', name: '记录', position: { x: 480, y: 0 }, config: { label: '疑似广告' } },
+    { id: 's1', kind: 'stop', name: '终结', position: { x: 480, y: 160 }, config: {} },
+  ],
+  edges: [
+    { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } },
+    { id: 'e2', from: { node: 'k1', port: 'out' }, to: { node: 'r1', port: 'in' } },
+  ],
+}
+
+function trace(over: Partial<Trace> = {}): Trace {
+  return {
+    v: 1,
+    id: 'task1-5',
+    task_id: 'task1',
+    group_id: 12,
+    blueprint_id: 5,
+    blueprint_name: 'ad-check',
+    version_id: 31,
+    version: 3,
+    event: 'message',
+    trigger: 'auto',
+    edited: true,
+    edit_date: '2026-12-19T10:00:05Z',
+    started_at: '2026-12-19T10:00:00.120Z',
+    duration_ms: 1830,
+    outcome: 'recorded',
+    stopped_folder: false,
+    record: { node_id: 'r1', label: '疑似广告' },
+    snapshot: {
+      v: 1,
+      event: 'message',
+      chat: { id: -100123, type: 'supergroup' },
+      message: {
+        id: 42,
+        date: 0,
+        edit_date: 0,
+        text: '看看 这个',
+        caption: '',
+        entities: null,
+        caption_entities: null,
+        buttons: null,
+        media: [{ type: 'photo' }],
+        forward_origin: null as never,
+        from: { id: 111, name: 'Alice', username: 'alice', is_bot: false, is_premium: false },
+        is_automatic_forward: false,
+        quote: null,
+        reply: null as never,
+        sender_chat: null as never,
+        via_bot: null as never,
+      },
+    },
+    facts: { sender_is_admin: false, sender_is_bot: false, automatic_forward: true },
+    profiles: [{ kind: 'sender', target: '111', source: 'cache', fetched_at: '2026-12-19T09:58:00Z', status: 'ok' }],
+    steps: [
+      { node_id: 'src', kind: 'event_source', name: '消息源', started_at: '', duration_ms: 0, status: 'ok', port: 'out' },
+      {
+        node_id: 'k1',
+        kind: 'decision',
+        name: '金钱',
+        started_at: '',
+        duration_ms: 1702,
+        status: 'ok',
+        port: 'out',
+        decision: {
+          llm_upstream: { kind: 'platform', id: 3, name: 'Jev' },
+          model: 'jev-1',
+          key_type: 'platform',
+          requests: 1,
+          input_tokens: 321,
+          output_tokens: null,
+          material: { message: [{ text: '看看 这个' }] },
+          answers: { kind: { choice: 'ad', probabilities: { ad: 0.8, chat: 0.2 } }, money: { yes: true, probability: 0.93 } },
+          missing: [{ kind: 'sender', status: 'failed' }],
+        },
+      },
+      { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: '', duration_ms: 0, status: 'ok', port: null },
+    ],
+    ...over,
+  }
+}
+
+const KINDS: BlueprintNodeKind[] = [
+  { kind: 'event_source', inputs: [], outputs: ['out'] },
+  { kind: 'decision', inputs: ['in'], outputs: ['out'] },
+  { kind: 'record_sink', inputs: ['in'], outputs: [] },
+  { kind: 'stop', inputs: ['in'], outputs: ['out'] },
+]
+
+function mountView(t: Trace, graph: Graph | null = GRAPH, nodeKinds: BlueprintNodeKind[] | null = KINDS) {
+  return mount(TraceView, {
+    props: { trace: t, graph, nodeKinds },
+    global: { plugins: [i18n], stubs: { BlueprintCanvas: CanvasStub } },
+  })
+}
+
+enableAutoUnmount(afterEach)
+
+describe('TraceView', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'en'
+  })
+
+  it('shows how the execution ended and when it ran', () => {
+    const w = mountView(trace())
+    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Reached a record node')
+    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('疑似广告')
+    expect(w.get('[data-testid="trace-blueprint"]').text()).toBe('ad-check v3')
+    expect(w.get('[data-testid="trace-edited"]').text()).toContain('Edited')
+    expect(w.get('[data-testid="trace-duration"]').text()).toBe('1.83 s')
+    expect(w.text()).toContain('Automatic')
+    expect(w.find('[data-testid="trace-stopped-folder"]').exists()).toBe(false)
+  })
+
+  it('lists every step in order with its decision details', () => {
+    const w = mountView(trace())
+    const names = w.findAll('[data-testid^="step-"]').filter((s) => /^step-\d+$/.test(s.attributes('data-testid')!))
+    expect(names.map((s) => s.get('.tv-step-name').text())).toEqual(['消息源', '金钱', '记录'])
+    expect(names[0].text()).toContain('→ out')
+    expect(names[2].text()).toContain('No outgoing edge')
+
+    const d = w.get('[data-testid="decision-1"]')
+    expect(d.text()).toContain('Jev')
+    expect(d.text()).toContain('jev-1')
+    expect(d.text()).toContain('Platform key')
+    expect(d.text()).toContain('321 / —')
+    const answers = d.findAll('[data-testid^="answer-1-"]').map((a) => a.attributes('data-testid'))
+    expect(answers).toEqual(['answer-1-money', 'answer-1-kind'])
+    expect(d.get('[data-testid="answer-1-money"]').text()).toContain('Yes')
+    expect(d.get('[data-testid="answer-1-money"]').text()).toContain('93%')
+    expect(d.get('[data-testid="answer-1-kind"]').text()).toContain('ad')
+    expect(d.get('[data-testid="answer-1-kind"]').text()).toContain('80%')
+    expect(d.get('[data-testid="step-missing"]').text()).toContain('Sender profile · Not fetched')
+    expect(d.text()).toContain('Material sent to the LLM upstream')
+  })
+
+  it('names the failure category and reason of a failed step', () => {
+    const t = trace({
+      outcome: 'failed',
+      record: null as never,
+      kept_for: 'failed',
+      steps: [
+        trace().steps![0],
+        { ...trace().steps![1], status: 'failed', port: null, error: { category: 'upstream', reason: 'invalid_key' }, decision: { ...trace().steps![1].decision!, answers: null as never } },
+      ],
+    })
+    const w = mountView(t)
+    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('金钱 · LLM upstream error · Invalid key')
+    expect(w.get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('LLM upstream error · Invalid key')
+    expect(w.get('[data-testid="decision-1"]').text()).toContain('No answers came back')
+    expect(w.text()).toContain('Kept because')
+    expect(w.get('[data-testid="canvas-k1"]').classes()).toContain('trace-failed')
+  })
+
+  it.each([
+    ['unavailable', 'params_not_in_preset', 'LLM upstream unavailable · The node\'s parameters differ from the model preset'],
+    ['timeout', 'task_timeout', 'Timed out · The task ran past its total time limit'],
+    ['internal', 'internal', 'Internal error · Internal error. Details are in the server log'],
+  ])('describes %s / %s', (category, reason, expected) => {
+    const t = trace({ outcome: 'failed', steps: [{ ...trace().steps![1], status: 'failed', port: null, error: { category, reason } }] })
+    expect(mountView(t).get('[data-testid="step-error"]').text()).toContain(expected)
+  })
+
+  it('draws the graph of the time read-only with the walked nodes numbered', () => {
+    const w = mountView(trace())
+    const canvas = w.get('[data-testid="canvas"]')
+    expect(canvas.attributes('data-readonly')).toBe('true')
+    expect(canvas.attributes('data-walked')).toBe('e1,e2')
+    expect(w.get('[data-testid="canvas-src"]').attributes('data-step')).toBe('1')
+    expect(w.get('[data-testid="canvas-k1"]').attributes('data-step')).toBe('2')
+    expect(w.get('[data-testid="canvas-r1"]').classes()).toContain('trace-walked')
+    expect(w.get('[data-testid="canvas-s1"]').classes()).toContain('trace-dim')
+    expect(w.get('[data-testid="canvas-s1"]').attributes('data-step')).toBeUndefined()
+  })
+
+  it('still draws the ports the old graph used when the current options are not available', () => {
+    const w = mountView(trace(), GRAPH, null)
+    expect(w.get('[data-testid="canvas-src"]').attributes('data-outputs')).toBe('out')
+    expect(w.get('[data-testid="canvas-k1"]').attributes('data-outputs')).toBe('out')
+  })
+
+  it('says so when the version of the time has been cleaned up', () => {
+    const w = mountView(trace(), null)
+    expect(w.find('[data-testid="canvas"]').exists()).toBe(false)
+    expect(w.get('[data-testid="trace-graph-gone"]').text()).toContain('Version 3')
+  })
+
+  it('marks a blueprint that stopped its folder', () => {
+    const w = mountView(trace({ stopped_folder: true }))
+    expect(w.get('[data-testid="trace-stopped-folder"]').text()).toContain('stopped its blueprint folder')
+  })
+
+  it('shows the snapshot, facts and profiles', () => {
+    const w = mountView(trace())
+    expect(w.text()).toContain('Alice @alice')
+    expect(w.text()).toContain('看看 这个')
+    expect(w.text()).toContain('photo')
+    expect(w.get('[data-testid="fact-automatic_forward"]').classes()).toContain('on')
+    expect(w.get('[data-testid="fact-sender_is_bot"]').classes()).not.toContain('on')
+    const p = w.get('[data-testid="profile-0"]').text()
+    expect(p).toContain('Sender profile')
+    expect(p).toContain('Cache')
+    expect(p).toContain('Fetched')
+    expect(w.get('[data-testid="snapshot-raw"]').text()).toContain('"text": "看看 这个"')
+  })
+
+  it('shows how a member joined', () => {
+    const t = trace({
+      event: 'member_join',
+      snapshot: {
+        v: 1,
+        event: 'member_join',
+        chat: { id: -100123, type: 'supergroup' },
+        join: {
+          date: 0,
+          member: { id: 222, name: 'Bob', username: null, is_bot: false, is_premium: true },
+          actor: { id: 333, name: 'Carol', username: 'carol', is_bot: false, is_premium: false },
+          invite_link: null as never,
+          via_join_request: false,
+          via_chat_folder_invite_link: false,
+        },
+      },
+    })
+    i18n.global.locale.value = 'zh-CN'
+    const w = mountView({ ...t, facts: { member_is_bot: false, added_by_admin: true } as unknown as Trace['facts'] })
+    expect(w.find('[data-testid="fact-sender_is_admin"]').exists()).toBe(false)
+    expect(w.get('[data-testid="fact-added_by_admin"]').classes()).toContain('on')
+    expect(w.get('[data-testid="fact-member_is_bot"]').text()).toContain('入群的是 bot')
+    expect(w.text()).toContain('成员入群')
+    expect(w.text()).toContain('Bob')
+    expect(w.text()).toContain('被 Carol @carol 拉进来')
+  })
+})

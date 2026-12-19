@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { NButton, NSpin } from 'naive-ui'
-import { listAllGroups } from '../api/gen/sdk.gen'
-import type { RootGroupItem } from '../api/gen/types.gen'
-import { statusOf, unwrap } from '../api/result'
+import { NButton, NModal, NSpin, useMessage } from 'naive-ui'
+import { listAllGroups, setGroupLimits } from '../api/gen/sdk.gen'
+import type { GroupLimit, RootGroupItem } from '../api/gen/types.gen'
+import { HttpError, statusOf, unwrap } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
@@ -17,6 +17,21 @@ type ServingFilter = 'all' | 'true' | 'false'
 const SEARCH_DELAY_MS = 300
 
 const { t } = useI18n()
+const message = useMessage()
+
+type LimitKey = 'blueprint_limit' | 'llm_upstream_limit'
+type LimitDraft = { custom: boolean; value: string }
+const LIMIT_FIELDS: { key: LimitKey; item: 'blueprints' | 'group_llm_upstreams'; label: string }[] = [
+  { key: 'blueprint_limit', item: 'blueprints', label: 'rootGroups.blueprintLimit' },
+  { key: 'llm_upstream_limit', item: 'group_llm_upstreams', label: 'rootGroups.llmUpstreamLimit' },
+]
+
+const editing = ref<RootGroupItem | null>(null)
+const limitsOpen = ref(false)
+const drafts = ref<Record<LimitKey, LimitDraft>>({ blueprint_limit: { custom: false, value: '' }, llm_upstream_limit: { custom: false, value: '' } })
+const limitErrors = ref<Partial<Record<LimitKey, string>>>({})
+const limitSummary = ref<string | null>(null)
+const savingLimits = ref(false)
 
 const query = ref('')
 const applied = ref('')
@@ -69,6 +84,71 @@ watch([applied, botStatus, serving], () => void list.reset())
 function servingTone(g: RootGroupItem) {
   if (g.serving) return 'tone-good'
   return g.bot_status === 'present' ? 'tone-warning' : ''
+}
+
+function openLimits(g: RootGroupItem) {
+  editing.value = g
+  limitsOpen.value = true
+  limitErrors.value = {}
+  limitSummary.value = null
+  drafts.value = {
+    blueprint_limit: { custom: !!g.blueprints?.custom, value: String(g.blueprints?.limit ?? '') },
+    llm_upstream_limit: { custom: !!g.group_llm_upstreams?.custom, value: String(g.group_llm_upstreams?.limit ?? '') },
+  }
+}
+
+function setCustom(key: LimitKey, custom: boolean) {
+  drafts.value[key].custom = custom
+  if (custom) void nextTick(() => document.querySelector<HTMLInputElement>(`[data-testid="limit-${key}"]`)?.focus())
+}
+
+function limitValue(key: LimitKey): number | null | undefined {
+  const d = drafts.value[key]
+  if (!d.custom) return null
+  const raw = d.value.trim()
+  const n = /^\d+$/.test(raw) ? Number(raw) : NaN
+  return Number.isInteger(n) && n >= 1 && n <= 1000 ? n : undefined
+}
+
+async function saveLimits() {
+  const g = editing.value
+  if (!g) return
+  limitErrors.value = {}
+  limitSummary.value = null
+  const body = { blueprint_limit: limitValue('blueprint_limit'), llm_upstream_limit: limitValue('llm_upstream_limit') }
+  for (const f of LIMIT_FIELDS) if (body[f.key] === undefined) limitErrors.value[f.key] = t('rootGroups.limitRange')
+  if (Object.keys(limitErrors.value).length) return
+  savingLimits.value = true
+  try {
+    const next = unwrap(await setGroupLimits({ path: { group_id: g.id }, body: body as { blueprint_limit: number | null; llm_upstream_limit: number | null } }))
+    const row = items.value.find((x) => x.id === g.id)
+    if (row) {
+      row.blueprints = next.blueprints
+      row.group_llm_upstreams = next.group_llm_upstreams
+    }
+    limitsOpen.value = false
+    message.success(t('rootGroups.limitsSaved', { title: g.title || t('groupTerms.untitled') }))
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 422) {
+      for (const e of err.errors) {
+        const key = e.location.replace(/^body\./, '') as LimitKey
+        if (key in drafts.value) limitErrors.value[key] = t('rootGroups.limitRange')
+      }
+      limitSummary.value = t('rootGroups.limitInvalid')
+    } else if (statusOf(err) === 404) {
+      limitSummary.value = t('rootGroups.limitGone')
+    } else {
+      limitSummary.value = statusOf(err) === 503 ? t('common.unavailable') : t('common.actionFailed')
+    }
+  } finally {
+    savingLimits.value = false
+  }
+}
+
+function usageTone(l: GroupLimit | undefined) {
+  if (!l) return ''
+  if (l.count > l.limit) return 'tone-red'
+  return l.count >= l.limit ? 'tone-warning' : ''
 }
 
 onMounted(() => void list.reset())
@@ -143,6 +223,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               <th scope="col">{{ t('groupTerms.chatId') }}</th>
               <th scope="col">{{ t('groupTerms.botStatus') }}</th>
               <th scope="col">{{ t('groupTerms.servingStatus') }}</th>
+              <th scope="col">{{ t('rootGroups.limits') }}</th>
               <th scope="col">{{ t('groupTerms.addedBy') }}</th>
               <th scope="col">{{ t('groupTerms.joinedAt') }}</th>
               <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
@@ -163,6 +244,15 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               <td :data-label="t('groupTerms.servingStatus')">
                 <span class="badge" :class="servingTone(g)">{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
               </td>
+              <td :data-label="t('rootGroups.limits')" :data-testid="`limits-${g.id}`">
+                <ul class="usage">
+                  <li v-for="f in LIMIT_FIELDS" :key="f.key" :data-testid="`usage-${f.item}-${g.id}`">
+                    <span class="usage-name">{{ t(f.label) }}</span>
+                    <span class="mono usage-n" :class="usageTone(g[f.item])">{{ g[f.item]?.count ?? 0 }} / {{ g[f.item]?.limit ?? '—' }}</span>
+                    <span v-if="g[f.item]?.custom" class="badge compact tone-accent">{{ t('rootGroups.custom') }}</span>
+                  </li>
+                </ul>
+              </td>
               <td :data-label="t('groupTerms.addedBy')">
                 <template v-if="g.added_by">
                   {{ g.added_by.display_name || g.added_by.telegram_id }}
@@ -172,13 +262,16 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               </td>
               <td class="mono" :data-label="t('groupTerms.joinedAt')">{{ dateTime(g.joined_at) }}</td>
               <td class="end">
-                <RouterLink :to="`/groups/${g.id}`" class="rg-link" :data-testid="`open-${g.id}`">
-                  {{ t('rootGroups.open') }}<AppIcon name="arrow" :size="13" />
-                </RouterLink>
+                <span class="rg-actions">
+                  <NButton size="small" class="rg-subtle" :data-testid="`edit-limits-${g.id}`" @click="openLimits(g)">{{ t('rootGroups.editLimits') }}</NButton>
+                  <RouterLink :to="`/groups/${g.id}`" class="rg-link" :data-testid="`open-${g.id}`">
+                    {{ t('rootGroups.open') }}<AppIcon name="arrow" :size="13" />
+                  </RouterLink>
+                </span>
               </td>
             </tr>
             <tr v-if="done && items.length === 0" class="placeholder" data-testid="empty">
-              <td colspan="7">{{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}</td>
+              <td colspan="8">{{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -190,4 +283,143 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
       </div>
     </section>
   </template>
+
+  <NModal :show="limitsOpen" :auto-focus="false" :mask-closable="!savingLimits" @update:show="(v: boolean) => (limitsOpen = v)">
+    <form v-if="editing" class="limits-dialog" role="dialog" aria-labelledby="limits-title" data-testid="limits-form" @submit.prevent="saveLimits">
+      <h2 id="limits-title">{{ t('rootGroups.limitsTitle') }}</h2>
+      <p class="limits-target">{{ editing.title || t('groupTerms.untitled') }} <span class="mono muted">{{ editing.chat_id }}</span></p>
+      <div v-if="limitSummary" class="rg-notice tone-red" role="alert" data-testid="limits-error">
+        <AppIcon name="warn" :size="16" /><span>{{ limitSummary }}</span>
+      </div>
+      <fieldset v-for="f in LIMIT_FIELDS" :key="f.key" class="limit-field">
+        <legend>
+          {{ t(f.label) }}
+          <span class="muted mono">{{ t('rootGroups.inUse', { n: editing[f.item]?.count ?? 0 }) }}</span>
+        </legend>
+        <div class="rg-seg" role="radiogroup" :aria-label="t(f.label)">
+          <button type="button" role="radio" :aria-checked="!drafts[f.key].custom" :aria-pressed="!drafts[f.key].custom" :data-testid="`default-${f.key}`" @click="setCustom(f.key, false)">
+            {{ t('rootGroups.followDefault') }}
+          </button>
+          <button type="button" role="radio" :aria-checked="drafts[f.key].custom" :aria-pressed="drafts[f.key].custom" :data-testid="`custom-${f.key}`" @click="setCustom(f.key, true)">
+            {{ t('rootGroups.setCustom') }}
+          </button>
+        </div>
+        <span v-if="drafts[f.key].custom" class="limit-row">
+          <input
+            v-model="drafts[f.key].value"
+            class="rg-input mono"
+            inputmode="numeric"
+            autocomplete="off"
+            :aria-label="t(f.label)"
+            :aria-invalid="!!limitErrors[f.key]"
+            :data-testid="`limit-${f.key}`"
+          />
+        </span>
+        <span v-if="limitErrors[f.key]" class="error" :data-testid="`limit-error-${f.key}`">{{ limitErrors[f.key] }}</span>
+        <span v-else-if="drafts[f.key].custom && Number(drafts[f.key].value) < (editing[f.item]?.count ?? 0)" class="hint tone-warning">
+          {{ t('rootGroups.belowCount', { n: editing[f.item]?.count ?? 0 }) }}
+        </span>
+        <span v-else-if="!drafts[f.key].custom" class="hint">{{ t('rootGroups.followDefaultHint') }}</span>
+      </fieldset>
+      <div class="rg-form-actions">
+        <NButton class="rg-subtle" :disabled="savingLimits" @click="limitsOpen = false">{{ t('common.cancel') }}</NButton>
+        <NButton attr-type="submit" type="primary" :loading="savingLimits" data-testid="limits-save">{{ t('rootGroups.saveLimits') }}</NButton>
+      </div>
+    </form>
+  </NModal>
 </template>
+
+<style scoped>
+.usage {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.usage li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.usage-name {
+  min-width: 82px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.usage-n {
+  color: var(--ink);
+  font-size: 12px;
+}
+.usage-n.tone-warning,
+.usage-n.tone-red {
+  color: var(--tone);
+  font-weight: 650;
+}
+.limits-dialog {
+  display: grid;
+  gap: 14px;
+  width: min(440px, calc(100vw - 30px));
+  padding: 17px 19px 19px;
+  border: 1px solid var(--edge-strong);
+  border-radius: 11px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.limits-dialog h2 {
+  font-size: 18px;
+}
+.limits-target {
+  margin-top: -8px;
+  color: var(--soft);
+  font-size: 12px;
+}
+.limits-dialog .rg-notice {
+  margin: 0;
+}
+.limit-field {
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+.limit-field legend {
+  display: flex;
+  gap: 8px;
+  padding: 0 4px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.limit-field legend .muted {
+  font-weight: 400;
+}
+.limit-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.limit-row .rg-input {
+  width: 100px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.limit-field .hint,
+.limit-field .error {
+  font-size: 11px;
+}
+.limit-field .hint {
+  color: var(--muted);
+}
+.limit-field .hint.tone-warning {
+  color: var(--tone);
+}
+.limit-field .error {
+  color: var(--red);
+}
+</style>

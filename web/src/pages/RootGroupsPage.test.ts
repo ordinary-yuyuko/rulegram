@@ -1,13 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { installObserver } from '../testing/observer'
 import RootGroupsPage from './RootGroupsPage.vue'
 
-const api = vi.hoisted(() => ({ listAllGroups: vi.fn(), getMe: vi.fn() }))
+const api = vi.hoisted(() => ({ listAllGroups: vi.fn(), getMe: vi.fn(), setGroupLimits: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
+
+const toast = vi.hoisted(() => ({ success: vi.fn() }))
+vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast }))
+
+const ModalStub = defineComponent({
+  props: { show: Boolean },
+  setup(props, { slots }) {
+    return () => (props.show ? h('div', { 'data-testid': 'modal' }, slots.default?.()) : null)
+  },
+})
 
 function group(id: number, extra: Record<string, unknown> = {}) {
   return {
@@ -20,6 +31,8 @@ function group(id: number, extra: Record<string, unknown> = {}) {
     added_by: { telegram_id: 111, display_name: 'Alice' },
     joined_at: '2026-12-18T10:00:00Z',
     left_at: null,
+    blueprints: { count: 4, limit: 10, custom: false },
+    group_llm_upstreams: { count: 3, limit: 3, custom: true },
     ...extra,
   }
 }
@@ -42,7 +55,7 @@ async function mountPage() {
   })
   await router.push('/root/groups')
   await router.isReady()
-  const wrapper = mount(RootGroupsPage, { global: { plugins: [router, i18n] } })
+  const wrapper = mount(RootGroupsPage, { global: { plugins: [router, i18n], stubs: { NModal: ModalStub, Modal: ModalStub } } })
   await flushPromises()
   return { wrapper, router }
 }
@@ -127,5 +140,50 @@ describe('RootGroupsPage', () => {
     await wrapper.get('[data-testid="load-error"] button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="group-2"]').exists()).toBe(true)
+  })
+
+  it('shows the blueprint and group LLM upstream usage with their effective limits', async () => {
+    const { wrapper } = await mountPage()
+    const bp = wrapper.get('[data-testid="usage-blueprints-2"]').text()
+    expect(bp).toContain('4 / 10')
+    expect(bp).not.toContain('Custom')
+    const llm = wrapper.get('[data-testid="usage-group_llm_upstreams-2"]')
+    expect(llm.text()).toContain('3 / 3')
+    expect(llm.text()).toContain('Custom')
+    expect(llm.get('.usage-n').classes()).toContain('tone-warning')
+  })
+
+  it('sets a custom blueprint limit and removes the custom LLM upstream limit in one request', async () => {
+    api.setGroupLimits.mockResolvedValue({
+      data: { blueprints: { count: 4, limit: 30, custom: true }, group_llm_upstreams: { count: 3, limit: 5, custom: false } },
+      response: new Response(null, { status: 200 }),
+    })
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="edit-limits-2"]').trigger('click')
+    expect(wrapper.get('[data-testid="custom-llm_upstream_limit"]').attributes('aria-checked')).toBe('true')
+    expect((wrapper.get('[data-testid="limit-llm_upstream_limit"]').element as HTMLInputElement).value).toBe('3')
+
+    await wrapper.get('[data-testid="custom-blueprint_limit"]').trigger('click')
+    await wrapper.get('[data-testid="limit-blueprint_limit"]').setValue('2')
+    expect(wrapper.get('[data-testid="limits-form"]').text()).toContain('Lower than the 4 already created')
+    await wrapper.get('[data-testid="limit-blueprint_limit"]').setValue('30')
+    await wrapper.get('[data-testid="default-llm_upstream_limit"]').trigger('click')
+    await wrapper.get('[data-testid="limits-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.setGroupLimits).toHaveBeenCalledWith({ path: { group_id: 2 }, body: { blueprint_limit: 30, llm_upstream_limit: null } })
+    expect(wrapper.find('[data-testid="limits-form"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="usage-blueprints-2"]').text()).toContain('4 / 30')
+    expect(wrapper.get('[data-testid="usage-group_llm_upstreams-2"]').text()).not.toContain('Custom')
+  })
+
+  it('checks the range before saving limits', async () => {
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="edit-limits-2"]').trigger('click')
+    await wrapper.get('[data-testid="custom-blueprint_limit"]').trigger('click')
+    await wrapper.get('[data-testid="limit-blueprint_limit"]').setValue('1001')
+    await wrapper.get('[data-testid="limits-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.setGroupLimits).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="limit-error-blueprint_limit"]').text()).toContain('1 to 1000')
   })
 })

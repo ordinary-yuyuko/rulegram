@@ -1,0 +1,282 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { i18n } from '../i18n'
+import RootChannelsPage from './RootChannelsPage.vue'
+
+const api = vi.hoisted(() => ({
+  listChannels: vi.fn(),
+  createChannel: vi.fn(),
+  getChannel: vi.fn(),
+  updateChannel: vi.fn(),
+  deleteChannelKey: vi.fn(),
+  createChannelModel: vi.fn(),
+  updateChannelModel: vi.fn(),
+  deleteChannelModel: vi.fn(),
+  testChannel: vi.fn(),
+  listChannelTemplates: vi.fn(),
+  createChannelTemplate: vi.fn(),
+  updateChannelTemplate: vi.fn(),
+  deleteChannelTemplate: vi.fn(),
+  testChannelTemplate: vi.fn(),
+  getChannelSettings: vi.fn(),
+  setChannelSettings: vi.fn(),
+  getMe: vi.fn(),
+}))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+type DialogOptions = { title: string; content: () => unknown; positiveText: string; onPositiveClick: () => unknown }
+const dialogWarning = vi.hoisted(() => vi.fn())
+const dialogError = vi.hoisted(() => vi.fn())
+vi.mock('naive-ui', async (orig) => ({
+  ...(await orig<typeof import('naive-ui')>()),
+  useDialog: () => ({ warning: dialogWarning, error: dialogError }),
+  useMessage: () => ({ success: vi.fn() }),
+}))
+
+const ROOT = { telegram_id: 999, display_name: 'Root' }
+const STAMP = { created_by: ROOT, updated_by: ROOT, created_at: '2026-12-19T10:00:00Z', updated_at: '2026-12-19T10:05:00Z' }
+
+const DEEPSEEK = {
+  id: 3,
+  name: 'DeepSeek',
+  protocol: 'openai-compatible',
+  base_url: 'https://api.deepseek.com',
+  enabled: true,
+  has_key: true,
+  key_last4: '9f2c',
+  model_count: 1,
+  ...STAMP,
+}
+const JEV = { ...DEEPSEEK, id: 4, name: 'Jev', protocol: 'jev', base_url: 'https://api.typesafe.ai', has_key: false, key_last4: null, model_count: 0, enabled: false }
+const PRESET = {
+  id: 11,
+  display_name: 'DeepSeek low',
+  model_id: 'deepseek-chat',
+  extra_params: '{"reasoning_effort":"low"}',
+  created_at: STAMP.created_at,
+  updated_at: STAMP.updated_at,
+}
+const TEMPLATE = { id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', base_url: 'https://api.deepseek.com', enabled: true, group_count: 3, ...STAMP }
+
+function detail(c: typeof DEEPSEEK | typeof JEV, models: unknown[] = []) {
+  return { ...c, models }
+}
+
+function res(data: unknown, status = 200) {
+  return { data, response: new Response(null, { status }) }
+}
+
+function failed(status: number, reason?: string, errors: unknown[] = []) {
+  const headers = reason ? { 'X-Rulegram-Reason': reason } : undefined
+  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers }) }
+}
+
+function testResult(over: Record<string, unknown> = {}) {
+  return {
+    result: 'ok',
+    duration_ms: 182,
+    upstream_status: 200,
+    models: ['deepseek-chat', 'deepseek-reasoner'],
+    timed_out: false,
+    retry_after_seconds: 0,
+    detail: null,
+    ...over,
+  }
+}
+
+async function mountPage() {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/root/channels', component: RootChannelsPage }] })
+  await router.push('/root/channels')
+  await router.isReady()
+  const wrapper = mount(RootChannelsPage, { global: { plugins: [router, i18n] } })
+  await flushPromises()
+  return wrapper
+}
+
+async function openChannel(wrapper: Awaited<ReturnType<typeof mountPage>>, id: number) {
+  await wrapper.get(`[data-testid="channel-edit-${id}"]`).trigger('click')
+  await flushPromises()
+}
+
+enableAutoUnmount(afterEach)
+
+describe('RootChannelsPage', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    i18n.global.locale.value = 'en'
+    for (const fn of Object.values(api)) fn.mockReset()
+    dialogWarning.mockReset()
+    dialogError.mockReset()
+    api.listChannels.mockResolvedValue(res({ items: [DEEPSEEK, JEV] }))
+    api.listChannelTemplates.mockResolvedValue(res({ items: [TEMPLATE] }))
+    api.getChannelSettings.mockResolvedValue(res({ group_channel_limit: 10, updated_by: null, updated_at: null }))
+    api.getChannel.mockImplementation(({ path }: { path: { channel_id: number } }) =>
+      Promise.resolve(res(path.channel_id === 3 ? detail(DEEPSEEK, [PRESET]) : detail(JEV))),
+    )
+  })
+
+  it('renders the platform channel and channel template lists', async () => {
+    const wrapper = await mountPage()
+    const deepseek = wrapper.get('[data-testid="channel-3"]').text()
+    expect(deepseek).toContain('DeepSeek')
+    expect(deepseek).toContain('OpenAI-compatible')
+    expect(deepseek).toContain('••••9f2c')
+    expect(deepseek).toContain('1')
+    const jev = wrapper.get('[data-testid="channel-4"]')
+    expect(jev.text()).toContain('No platform key')
+    expect(jev.text()).toContain('Disabled')
+    expect((wrapper.get('[data-testid="channel-toggle-4"]').element as HTMLInputElement).checked).toBe(false)
+
+    const tpl = wrapper.get('[data-testid="template-2"]').text()
+    expect(tpl).toContain('DeepSeek BYOK')
+    expect(tpl).toContain('https://api.deepseek.com')
+    expect(tpl).toContain('3')
+    expect((wrapper.get('[data-testid="limit-input"]').element as HTMLInputElement).value).toBe('10')
+  })
+
+  it('disables test connection while the form has unsaved changes', async () => {
+    const wrapper = await mountPage()
+    await openChannel(wrapper, 3)
+    const test = () => wrapper.get('[data-testid="test"]')
+    expect(test().attributes('disabled')).toBeUndefined()
+
+    await wrapper.get('[data-testid="channel-name"]').setValue('DeepSeek 2')
+    expect(test().attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="test-dirty"]').text()).toContain('Save before testing')
+
+    await wrapper.get('[data-testid="channel-name"]').setValue('DeepSeek')
+    expect(test().attributes('disabled')).toBeUndefined()
+
+    api.testChannel.mockResolvedValue(res(testResult()))
+    api.createChannelModel.mockImplementation(({ body }: { body: { model_id: string } }) => Promise.resolve(res({ ...PRESET, id: 20, ...body }, 201)))
+    await test().trigger('click')
+    await flushPromises()
+    expect(api.testChannel).toHaveBeenCalledWith({ path: { channel_id: 3 } })
+    expect(wrapper.get('[data-testid="test-headline"]').text()).toBe('Connected')
+
+    await wrapper.get('[data-testid="pick-deepseek-chat"]').setValue(true)
+    await wrapper.get('[data-testid="pick-deepseek-reasoner"]').setValue(true)
+    await wrapper.get('[data-testid="create-presets"]').trigger('click')
+    await flushPromises()
+    expect(api.createChannelModel).toHaveBeenCalledTimes(2)
+    expect(api.createChannelModel).toHaveBeenCalledWith({ path: { channel_id: 3 }, body: { display_name: 'deepseek-chat', model_id: 'deepseek-chat' } })
+    expect(api.createChannelModel).toHaveBeenCalledWith({
+      path: { channel_id: 3 },
+      body: { display_name: 'deepseek-reasoner', model_id: 'deepseek-reasoner' },
+    })
+  })
+
+  it('shows each test result, telling a timeout from an unreachable address', async () => {
+    const wrapper = await mountPage()
+    await openChannel(wrapper, 3)
+    const cases: [Record<string, unknown>, string][] = [
+      [{ result: 'timeout_network', timed_out: true, duration_ms: null, upstream_status: null, models: null }, 'Timed out'],
+      [{ result: 'timeout_network', timed_out: false, duration_ms: null, upstream_status: null, models: null }, 'Address unreachable'],
+      [{ result: 'cooldown', retry_after_seconds: 4, duration_ms: null, upstream_status: null, models: null }, 'Try again shortly'],
+      [{ result: 'no_model_list', upstream_status: 404, models: null }, 'This service does not list models'],
+    ]
+    for (const [over, headline] of cases) {
+      api.testChannel.mockResolvedValueOnce(res(testResult(over)))
+      await wrapper.get('[data-testid="test"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="test-headline"]').text()).toBe(headline)
+    }
+    expect(wrapper.get('[data-testid="test-result"]').text()).toContain('check the base URL')
+  })
+
+  it('asks before clearing the platform key and resends with confirm_clear_key', async () => {
+    const wrapper = await mountPage()
+    await openChannel(wrapper, 3)
+    api.updateChannel.mockResolvedValueOnce(failed(409, 'key_will_be_cleared'))
+    await wrapper.get('[data-testid="channel-base-url"]').setValue('https://api.other.example')
+    await wrapper.get('[data-testid="channel-form"]').trigger('submit')
+    await flushPromises()
+
+    expect(api.updateChannel).toHaveBeenCalledWith({ path: { channel_id: 3 }, body: { base_url: 'https://api.other.example' } })
+    expect(dialogWarning).toHaveBeenCalledTimes(1)
+    const opts = dialogWarning.mock.calls[0][0] as DialogOptions
+    expect(opts.title).toBe('Changing the host clears the platform key')
+    const body = mount({ render: opts.content as () => never })
+    expect(body.text()).toContain('different host')
+    body.unmount()
+
+    api.updateChannel.mockResolvedValueOnce(
+      res(detail({ ...DEEPSEEK, base_url: 'https://api.other.example', has_key: false, key_last4: null }, [PRESET])),
+    )
+    await opts.onPositiveClick()
+    await flushPromises()
+    expect(api.updateChannel).toHaveBeenLastCalledWith({
+      path: { channel_id: 3 },
+      body: { base_url: 'https://api.other.example', confirm_clear_key: true },
+    })
+    expect(wrapper.get('[data-testid="channel-3"]').text()).toContain('No platform key')
+  })
+
+  it('submits extra_params exactly as typed', async () => {
+    const raw = '{ "seed": 12345678901234567890,\n  "temperature": 0 }'
+    api.createChannelModel.mockResolvedValue(res({ ...PRESET, id: 12 }, 201))
+    const wrapper = await mountPage()
+    await openChannel(wrapper, 3)
+    await wrapper.get('[data-testid="preset-add"]').trigger('click')
+    await wrapper.get('[data-testid="preset-display-name"]').setValue('Seeded')
+    await wrapper.get('[data-testid="preset-model-id"]').setValue('deepseek-chat')
+    await wrapper.get('[data-testid="preset-extra"]').setValue(raw)
+    expect(wrapper.get('[data-testid="extra-hint"]').text()).toContain('A JSON object')
+    await wrapper.get('[data-testid="preset-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.createChannelModel).toHaveBeenCalledWith({
+      path: { channel_id: 3 },
+      body: { display_name: 'Seeded', model_id: 'deepseek-chat', extra_params: raw },
+    })
+  })
+
+  it('shows field errors from the server by code', async () => {
+    api.createChannelModel.mockResolvedValue(
+      failed(422, 'invalid_input', [{ location: 'body.extra_params.model', message: 'protected_field' }]),
+    )
+    const wrapper = await mountPage()
+    await openChannel(wrapper, 3)
+    await wrapper.get('[data-testid="preset-add"]').trigger('click')
+    await wrapper.get('[data-testid="preset-extra"]').setValue('{"model":"x"}')
+    await wrapper.get('[data-testid="preset-form"]').trigger('submit')
+    await flushPromises()
+    const text = wrapper.get('[data-testid="preset-form"]').text()
+    expect(text).toContain('Some input is invalid')
+    expect(text).toContain('model is a protected field')
+  })
+
+  it('has no extra request parameters field on jev channels', async () => {
+    api.createChannelModel.mockResolvedValue(res({ ...PRESET, id: 13, extra_params: '{}' }, 201))
+    const wrapper = await mountPage()
+    await openChannel(wrapper, 4)
+    await wrapper.get('[data-testid="preset-add"]').trigger('click')
+    expect(wrapper.find('[data-testid="preset-extra-field"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="preset-extra"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="preset-display-name"]').setValue('Jev default')
+    await wrapper.get('[data-testid="preset-model-id"]').setValue('jev-1')
+    await wrapper.get('[data-testid="preset-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.createChannelModel).toHaveBeenCalledWith({ path: { channel_id: 4 }, body: { display_name: 'Jev default', model_id: 'jev-1' } })
+  })
+
+  it('tells Root a channel template in use can only be disabled', async () => {
+    api.deleteChannelTemplate.mockResolvedValue(failed(409, 'template_in_use'))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="template-delete-2"]').trigger('click')
+    const opts = dialogError.mock.calls[0][0] as DialogOptions
+    await opts.onPositiveClick()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="templates-notice"]').text()).toContain('Disable it instead')
+  })
+
+  it('shows not found when the API answers 404', async () => {
+    api.listChannels.mockResolvedValue(failed(404))
+    api.listChannelTemplates.mockResolvedValue(failed(404))
+    api.getChannelSettings.mockResolvedValue(failed(404))
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="not-found"]').text()).toContain('Not found')
+    expect(wrapper.find('[data-testid="channels-panel"]').exists()).toBe(false)
+  })
+})

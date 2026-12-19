@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -18,6 +19,7 @@ type Config struct {
 	Valkey   Valkey   `toml:"valkey"`
 	Net      Net      `toml:"net"`
 	Log      Log      `toml:"log"`
+	Groups   Groups   `toml:"groups"`
 
 	envErrs []error
 }
@@ -54,12 +56,27 @@ type Log struct {
 	Level string `toml:"level"`
 }
 
+type Groups struct {
+	LeaveNotice           bool          `toml:"leave_notice"`
+	AdminRefresh          time.Duration `toml:"admin_refresh"`
+	AdminSweepInterval    time.Duration `toml:"admin_sweep_interval"`
+	AdminSweepConcurrency int           `toml:"admin_sweep_concurrency"`
+	DefaultLocale         string        `toml:"default_locale"`
+}
+
 func Default() *Config {
 	return &Config{
 		App:      App{Listen: ":8080", Roles: []string{"http", "bot", "worker"}},
 		Telegram: Telegram{APIEndpoint: "https://api.telegram.org"},
 		Database: Database{Driver: "sqlite"},
 		Log:      Log{Level: "info"},
+		Groups: Groups{
+			LeaveNotice:           true,
+			AdminRefresh:          5 * time.Minute,
+			AdminSweepInterval:    time.Minute,
+			AdminSweepConcurrency: 2,
+			DefaultLocale:         "en",
+		},
 	}
 }
 

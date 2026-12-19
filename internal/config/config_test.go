@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func clearEnv(t *testing.T) {
@@ -53,6 +54,11 @@ func TestDefaults(t *testing.T) {
 		{"database.dsn", cfg.Database.DSN, "/data/rulegram.db"},
 		{"log.level", cfg.Log.Level, "info"},
 		{"net.trusted_proxies", len(cfg.Net.TrustedProxies), 0},
+		{"groups.leave_notice", cfg.Groups.LeaveNotice, true},
+		{"groups.admin_refresh", cfg.Groups.AdminRefresh, 5 * time.Minute},
+		{"groups.admin_sweep_interval", cfg.Groups.AdminSweepInterval, time.Minute},
+		{"groups.admin_sweep_concurrency", cfg.Groups.AdminSweepConcurrency, 2},
+		{"groups.default_locale", cfg.Groups.DefaultLocale, "en"},
 	}
 	for _, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -103,6 +109,20 @@ func TestLoadTOMLAndEnv(t *testing.T) {
 				t.Errorf("unexpected errors %v", errs)
 			}
 		}},
+		{"groups env overrides", map[string]string{
+			"RULEGRAM_GROUPS_LEAVE_NOTICE":            "false",
+			"RULEGRAM_GROUPS_ADMIN_REFRESH":           "90s",
+			"RULEGRAM_GROUPS_ADMIN_SWEEP_INTERVAL":    "15s",
+			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "4",
+		}, func(t *testing.T, c *Config) {
+			g := c.Groups
+			if g.LeaveNotice || g.AdminRefresh != 90*time.Second || g.AdminSweepInterval != 15*time.Second || g.AdminSweepConcurrency != 4 {
+				t.Errorf("groups env not applied: %+v", g)
+			}
+			if errs := c.Validate(); len(errs) != 0 {
+				t.Errorf("unexpected errors %v", errs)
+			}
+		}},
 		{"bad int64 in list", map[string]string{"RULEGRAM_AUTH_ROOT_IDS": "111,abc"}, func(t *testing.T, c *Config) {
 			errs := c.Validate()
 			if len(errs) != 1 || !strings.Contains(errs[0].Error(), "RULEGRAM_AUTH_ROOT_IDS") {
@@ -125,6 +145,28 @@ func TestLoadTOMLAndEnv(t *testing.T) {
 	}
 }
 
+func TestGroupsFromTOML(t *testing.T) {
+	clearEnv(t)
+	c, err := Load(writeTOML(t, validTOML+`
+[groups]
+leave_notice = false
+admin_refresh = "2m30s"
+admin_sweep_interval = "20s"
+admin_sweep_concurrency = 3
+default_locale = "zh-CN"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Groups{AdminRefresh: 150 * time.Second, AdminSweepInterval: 20 * time.Second, AdminSweepConcurrency: 3, DefaultLocale: "zh-CN"}
+	if c.Groups != want {
+		t.Errorf("groups = %+v, want %+v", c.Groups, want)
+	}
+	if errs := c.Validate(); len(errs) != 0 {
+		t.Errorf("unexpected errors %v", errs)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -141,6 +183,23 @@ func TestValidate(t *testing.T) {
 			[]string{"net.trusted_proxies (RULEGRAM_NET_TRUSTED_PROXIES)", "10.0.0.0/33", "nope"}},
 		{"postgres without dsn", validTOML, map[string]string{"RULEGRAM_DATABASE_DRIVER": "postgres"}, 1,
 			[]string{"database.dsn (RULEGRAM_DATABASE_DSN)"}},
+		{"groups bounds", validTOML, map[string]string{
+			"RULEGRAM_GROUPS_ADMIN_REFRESH":           "29s",
+			"RULEGRAM_GROUPS_ADMIN_SWEEP_INTERVAL":    "9s",
+			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "17",
+			"RULEGRAM_GROUPS_DEFAULT_LOCALE":          "fr",
+		}, 4, []string{
+			"groups.admin_refresh (RULEGRAM_GROUPS_ADMIN_REFRESH)", "groups.admin_sweep_interval (RULEGRAM_GROUPS_ADMIN_SWEEP_INTERVAL)",
+			"groups.admin_sweep_concurrency (RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY)", "groups.default_locale (RULEGRAM_GROUPS_DEFAULT_LOCALE)",
+		}},
+		{"groups concurrency zero", validTOML, map[string]string{"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "0"}, 1,
+			[]string{"groups.admin_sweep_concurrency", "between 1 and 16"}},
+		{"groups unparsable env", validTOML, map[string]string{
+			"RULEGRAM_GROUPS_LEAVE_NOTICE":            "maybe",
+			"RULEGRAM_GROUPS_ADMIN_REFRESH":           "5 minutes",
+			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "two",
+		}, 3, []string{"RULEGRAM_GROUPS_LEAVE_NOTICE", "invalid boolean", "RULEGRAM_GROUPS_ADMIN_REFRESH", "invalid duration",
+			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY", "invalid integer"}},
 		{"bad role and url", validTOML, map[string]string{"RULEGRAM_APP_ROLES": "http,admin", "RULEGRAM_APP_PUBLIC_URL": "not a url"}, 2,
 			[]string{"app.roles", "admin", "app.public_url"}},
 	}

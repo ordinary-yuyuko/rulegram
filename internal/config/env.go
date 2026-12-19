@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"time"
 )
 
 func envName(section, key string) string {
@@ -28,9 +29,33 @@ func (c *Config) applyEnv(lookup func(string) (string, bool)) {
 				continue
 			}
 			f := sv.Field(j)
+			bad := func(what string) {
+				c.envErrs = append(c.envErrs, fmt.Errorf("config error: %s.%s (%s) invalid %s %q", section, key, env, what, raw))
+			}
 			switch f.Interface().(type) {
 			case string:
 				f.SetString(raw)
+			case bool:
+				b, err := strconv.ParseBool(strings.TrimSpace(raw))
+				if err != nil {
+					bad("boolean")
+					continue
+				}
+				f.SetBool(b)
+			case time.Duration:
+				d, err := time.ParseDuration(strings.TrimSpace(raw))
+				if err != nil {
+					bad("duration")
+					continue
+				}
+				f.Set(reflect.ValueOf(d))
+			case int:
+				n, err := strconv.Atoi(strings.TrimSpace(raw))
+				if err != nil {
+					bad("integer")
+					continue
+				}
+				f.SetInt(int64(n))
 			case []string:
 				f.Set(reflect.ValueOf(splitList(raw)))
 			case []int64:

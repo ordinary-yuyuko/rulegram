@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"time"
 )
 
 func (c *Config) Validate() []error {
@@ -58,6 +59,20 @@ func (c *Config) Validate() []error {
 	case "debug", "info", "warn", "error":
 	default:
 		fail("log", "level", "must be one of debug, info, warn, error, got %q", c.Log.Level)
+	}
+	if c.Groups.AdminRefresh < 30*time.Second {
+		fail("groups", "admin_refresh", "must be at least 30s, got %s", c.Groups.AdminRefresh)
+	}
+	if c.Groups.AdminSweepInterval < 10*time.Second {
+		fail("groups", "admin_sweep_interval", "must be at least 10s, got %s", c.Groups.AdminSweepInterval)
+	}
+	if n := c.Groups.AdminSweepConcurrency; n < 1 || n > 16 {
+		fail("groups", "admin_sweep_concurrency", "must be between 1 and 16, got %d", n)
+	}
+	switch c.Groups.DefaultLocale {
+	case "zh-CN", "en":
+	default:
+		fail("groups", "default_locale", "must be zh-CN or en, got %q", c.Groups.DefaultLocale)
 	}
 	return errs
 }

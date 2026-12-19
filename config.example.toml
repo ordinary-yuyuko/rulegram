@@ -22,3 +22,10 @@ trusted_proxies = []
 
 [log]
 level = "info"
+
+[groups]
+leave_notice = true
+admin_refresh = "5m"
+admin_sweep_interval = "1m"
+admin_sweep_concurrency = 2
+default_locale = "en"

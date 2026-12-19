@@ -33,7 +33,7 @@ func TestHealthcheck(t *testing.T) {
 }
 
 func TestSecretsCommandUsage(t *testing.T) {
-	if !strings.Contains(usage, "  secrets reset  clear all stored upstream keys (when secrets.key is lost)\n") {
+	if !strings.Contains(usage, "  secrets reset  clear all stored LLM upstream keys (when secrets.key is lost)\n") {
 		t.Errorf("usage lacks secrets reset line:\n%s", usage)
 	}
 	r, w, err := os.Pipe()

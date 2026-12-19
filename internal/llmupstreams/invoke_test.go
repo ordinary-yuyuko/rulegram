@@ -402,13 +402,21 @@ func TestInvokeErrorResult(t *testing.T) {
 	e := invSetup(t)
 	gid := e.group(t, -100)
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.fake.Script(fakellm.Step{Status: 503, Body: `{"error":"down"}`})
+	up, err := store.GetLLMUpstream(ctx, e.db, cid)
+	if err != nil {
+		t.Fatal(err)
+	}
 	res, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	if err != nil || res.LLMUpstreamName != up.Name {
+		t.Fatalf("ok result %+v %v", res, err)
+	}
+	e.fake.Script(fakellm.Step{Status: 503, Body: `{"error":"down"}`})
+	res, err = e.svc.Invoke(ctx, platformReq(gid, cid, pid))
 	var ue *llmclient.Error
 	if !errors.As(err, &ue) {
 		t.Fatalf("err %v", err)
 	}
-	if res.Requests != 1 || res.Duration <= 0 || res.KeyType != KeyTypePlatform || res.Model != invModel || res.Answers != nil {
+	if res.Requests != 1 || res.Duration <= 0 || res.KeyType != KeyTypePlatform || res.Model != invModel || res.Answers != nil || res.LLMUpstreamName != up.Name {
 		t.Fatalf("result %+v", res)
 	}
 
@@ -419,7 +427,7 @@ func TestInvokeErrorResult(t *testing.T) {
 	if !errors.As(err, &rej) || rej.Reason != ReasonParamsNotInPreset {
 		t.Fatalf("err %v", err)
 	}
-	if res.Requests != 0 || res.Duration != 0 || res.KeyType != KeyTypePlatform || res.Model != invModel {
+	if res.Requests != 0 || res.Duration != 0 || res.KeyType != KeyTypePlatform || res.Model != invModel || res.LLMUpstreamName != up.Name {
 		t.Fatalf("rejected result %+v", res)
 	}
 
@@ -427,7 +435,7 @@ func TestInvokeErrorResult(t *testing.T) {
 		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: 999999},
 		Model: ModelChoice{ModelID: "m-x"}, Content: json.RawMessage(invContent), Questions: invQuestions(),
 	})
-	if !errors.As(err, &rej) || rej.Reason != ReasonLLMUpstreamNotFound || res.Requests != 0 || res.KeyType != KeyTypeGroup || res.Model != "m-x" {
+	if !errors.As(err, &rej) || rej.Reason != ReasonLLMUpstreamNotFound || res.Requests != 0 || res.KeyType != KeyTypeGroup || res.Model != "m-x" || res.LLMUpstreamName != "" {
 		t.Fatalf("not found: %+v %v", res, err)
 	}
 }

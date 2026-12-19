@@ -323,6 +323,7 @@ func (decision) Run(ctx context.Context, env Env, c Config) (string, StepOutput,
 	if res.Model != "" {
 		out.Model = res.Model
 	}
+	out.LLMUpstreamName = res.LLMUpstreamName
 	out.KeyType = res.KeyType
 	out.Requests = res.Requests
 	out.InputTokens = res.InputTokens

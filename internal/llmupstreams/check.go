@@ -61,6 +61,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			ct:      c.KeyCiphertext,
 			kindTag: 'p',
 			rev:     c.Rev,
+			name:    c.Name,
 		}
 		for i := range presets {
 			if m.PresetID != 0 && presets[i].ID == m.PresetID {
@@ -88,6 +89,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			owner:   secrets.GroupLLMUpstreamOwner(gc.ID),
 			ct:      gc.KeyCiphertext,
 			kindTag: 'g',
+			name:    gc.Name,
 		}
 	default:
 		return notFound, nil

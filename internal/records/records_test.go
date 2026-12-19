@@ -19,7 +19,7 @@ func msgTrace(chat material.Chat, text string) records.Trace {
 	return records.Trace{
 		V: records.TraceVersion, ID: "t1-5", TaskID: "t1", Event: material.EventMessage, Trigger: records.TriggerAuto,
 		Outcome:  records.OutcomeRecorded,
-		Record:   &records.RecordHit{NodeID: "r1", Label: "ad"},
+		Record:   &records.RecordHit{NodeID: "r1", Label: ptr("ad")},
 		Snapshot: material.Snapshot{V: 1, Event: material.EventMessage, Chat: chat, Message: &material.Message{ID: 42, Text: material.OptString(text), From: &material.Person{ID: 111, Name: "Alice", Username: ptr("alice")}}},
 		Profiles: []records.ProfileUse{},
 		Steps: []records.Step{
@@ -155,5 +155,14 @@ func TestWriteRecord(t *testing.T) {
 	}
 	if _, ok := raw["kept_for"]; ok {
 		t.Fatal("record trace has kept_for")
+	}
+
+	tr.ID, tr.Record = "t2-5", &records.RecordHit{NodeID: "r1"}
+	if err := svc.WriteRecord(ctx, tr); err != nil {
+		t.Fatal(err)
+	}
+	items, err = svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
+	if err != nil || len(items) != 2 || items[0].Label != nil {
+		t.Fatalf("null label: %+v %v", items, err)
 	}
 }

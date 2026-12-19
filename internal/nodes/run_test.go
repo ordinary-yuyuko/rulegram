@@ -82,7 +82,7 @@ func TestDecisionRunOK(t *testing.T) {
 	env := &fakeEnv{
 		snap:    runSnap(),
 		profile: ProfileLookup{Data: &material.Profile{Bio: &bio}, Status: "ok"},
-		res: llmupstreams.InvokeResult{Answers: ans, Model: "m-1", InputTokens: &in, OutputTokens: &outTok,
+		res: llmupstreams.InvokeResult{Answers: ans, Model: "m-1", LLMUpstreamName: "Jev", InputTokens: &in, OutputTokens: &outTok,
 			Duration: time.Second, KeyType: "group", Requests: 1},
 	}
 	cfg := decisionCfg("message", "sender")
@@ -113,7 +113,7 @@ func TestDecisionRunOK(t *testing.T) {
 		t.Fatalf("material = %s", d.Material)
 	}
 	if !reflect.DeepEqual(d.Answers, ans) || d.Model != "m-1" || d.KeyType != "group" || d.Requests != 1 ||
-		*d.InputTokens != 10 || *d.OutputTokens != 2 || d.Duration != time.Second || len(d.Missing) != 0 || d.LLMUpstream != cfg.LLMUpstream {
+		*d.InputTokens != 10 || *d.OutputTokens != 2 || d.Duration != time.Second || len(d.Missing) != 0 || d.LLMUpstream != cfg.LLMUpstream || d.LLMUpstreamName != "Jev" {
 		t.Fatalf("out = %+v", d)
 	}
 }

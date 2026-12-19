@@ -27,13 +27,14 @@ type InvokeRequest struct {
 }
 
 type InvokeResult struct {
-	Answers      map[string]llmclient.Answer
-	Model        string
-	InputTokens  *int64
-	OutputTokens *int64
-	Duration     time.Duration
-	KeyType      string
-	Requests     int
+	Answers         map[string]llmclient.Answer
+	Model           string
+	InputTokens     *int64
+	OutputTokens    *int64
+	Duration        time.Duration
+	KeyType         string
+	Requests        int
+	LLMUpstreamName string
 }
 
 type invokeTarget struct {
@@ -43,6 +44,7 @@ type invokeTarget struct {
 	kindTag byte
 	rev     int64
 	preset  *store.LLMUpstreamPreset
+	name    string
 }
 
 func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
@@ -69,6 +71,9 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	c, err := s.check(ctx, req.GroupID, req.LLMUpstream, req.Model)
 	if err != nil {
 		return base, err
+	}
+	if c.it != nil {
+		base.LLMUpstreamName = c.it.name
 	}
 	if c.it != nil && c.it.preset != nil {
 		base.Model = c.it.preset.ModelID
@@ -138,13 +143,14 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	}
 
 	out := InvokeResult{
-		Answers:      res.Answers,
-		Model:        res.Model,
-		InputTokens:  res.InputTokens,
-		OutputTokens: res.OutputTokens,
-		Duration:     total,
-		KeyType:      keyType,
-		Requests:     len(res.Records),
+		Answers:         res.Answers,
+		Model:           res.Model,
+		InputTokens:     res.InputTokens,
+		OutputTokens:    res.OutputTokens,
+		Duration:        total,
+		KeyType:         keyType,
+		Requests:        len(res.Records),
+		LLMUpstreamName: base.LLMUpstreamName,
 	}
 	if out.Model == "" {
 		out.Model = modelID

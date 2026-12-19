@@ -68,8 +68,8 @@ type Trace struct {
 }
 
 type RecordHit struct {
-	NodeID string `json:"node_id"`
-	Label  string `json:"label"`
+	NodeID string  `json:"node_id"`
+	Label  *string `json:"label"`
 }
 
 type Facts struct {
@@ -296,8 +296,7 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		r.Trigger = TriggerAuto
 	}
 	if t.Record != nil {
-		l := t.Record.Label
-		r.Label = &l
+		r.Label = t.Record.Label
 	}
 	snap := t.Snapshot
 	if snap.Message != nil {

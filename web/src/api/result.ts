@@ -1,17 +1,43 @@
+export const REASON_HEADER = 'X-Rulegram-Reason'
+
+export interface FieldError {
+  location: string
+  message: string
+}
+
 export class HttpError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly reason: string | null = null,
+    readonly errors: FieldError[] = [],
+  ) {
     super(`HTTP ${status}`)
   }
 }
 
 interface ApiResult<T> {
   data?: T
+  error?: unknown
   response?: Response
 }
 
+function fieldErrorsOf(body: unknown): FieldError[] {
+  if (typeof body !== 'object' || body === null) return []
+  const errors = (body as { errors?: unknown }).errors
+  if (!Array.isArray(errors)) return []
+  return errors
+    .filter((e): e is Record<string, unknown> => typeof e === 'object' && e !== null)
+    .map((e) => ({
+      location: typeof e.location === 'string' ? e.location : '',
+      message: typeof e.message === 'string' ? e.message : '',
+    }))
+}
+
 export function unwrap<T>(result: ApiResult<T>): T {
-  const status = result.response?.status ?? 0
-  if (!result.response?.ok || result.data === undefined) throw new HttpError(status)
+  const response = result.response
+  if (!response?.ok || result.data === undefined) {
+    throw new HttpError(response?.status ?? 0, response?.headers.get(REASON_HEADER) ?? null, fieldErrorsOf(result.error))
+  }
   return result.data
 }
 

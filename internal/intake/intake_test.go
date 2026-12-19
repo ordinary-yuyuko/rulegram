@@ -362,17 +362,9 @@ func TestEdits(t *testing.T) {
 	}
 }
 
-func TestAdminLookupOnlyWhenNeeded(t *testing.T) {
+func TestAdminFactWithoutExclusion(t *testing.T) {
 	h := newHarness(t)
 	h.blueprint(t, noExclude())
-	h.accept(t, msg(1, user(7, false)))
-	if h.lookups != 0 || h.staged(t).Facts.Message.SenderIsAdmin {
-		t.Fatalf("lookups = %d", h.lookups)
-	}
-
-	h = newHarness(t)
-	h.blueprint(t, noExclude())
-	h.blueprint(t, nodes.EventSourceConfig{Event: nodes.EventMessage, Exclude: nodes.Exclude{Admins: true}})
 	h.accept(t, msg(1, user(7, false)))
 	if h.lookups != 1 || !h.staged(t).Facts.Message.SenderIsAdmin {
 		t.Fatalf("lookups = %d", h.lookups)

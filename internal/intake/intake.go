@@ -133,16 +133,12 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		return nil
 	}
 
-	needAdmins := false
-	for _, c := range cands {
-		needAdmins = needAdmins || c.SourceConfig.Exclude.Admins || c.SourceConfig.Exclude.AddedByAdmins
-	}
 	var facts nodes.Facts
 	if snap.Join != nil {
-		facts, err = s.joinFacts(ctx, g, snap.Join, needAdmins)
+		facts, err = s.joinFacts(ctx, g, snap.Join)
 		seen = kv.SeenJoinKey(g.ID, snap.Join.Member.ID, int64(snap.Join.Date))
 	} else {
-		facts, err = s.messageFacts(ctx, g, snap.Message, needAdmins)
+		facts, err = s.messageFacts(ctx, g, snap.Message)
 		seen = kv.SeenMsgKey(g.ID, int64(snap.Message.ID), int64(snap.Message.EditDate))
 	}
 	if err != nil {
@@ -188,27 +184,25 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 	return nil
 }
 
-func (s *Service) messageFacts(ctx context.Context, g *store.Group, m *material.Message, needAdmins bool) (nodes.Facts, error) {
+func (s *Service) messageFacts(ctx context.Context, g *store.Group, m *material.Message) (nodes.Facts, error) {
 	f := nodes.MessageFacts{AutomaticForward: m.IsAutomaticForward}
 	switch {
 	case m.SenderChat != nil:
 		f.SenderIsAdmin = m.SenderChat.ID == g.ChatID
 	case m.From != nil:
 		f.SenderIsBot = m.From.IsBot
-		if needAdmins {
-			_, err := store.GetGroupAdmin(ctx, s.o.DB, g.ID, m.From.ID)
-			if err != nil && !errors.Is(err, store.ErrNotFound) {
-				return nodes.Facts{}, err
-			}
-			f.SenderIsAdmin = err == nil
+		_, err := store.GetGroupAdmin(ctx, s.o.DB, g.ID, m.From.ID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return nodes.Facts{}, err
 		}
+		f.SenderIsAdmin = err == nil
 	}
 	return nodes.Facts{Message: &f}, nil
 }
 
-func (s *Service) joinFacts(ctx context.Context, g *store.Group, j *material.Join, needAdmins bool) (nodes.Facts, error) {
+func (s *Service) joinFacts(ctx context.Context, g *store.Group, j *material.Join) (nodes.Facts, error) {
 	f := nodes.JoinFacts{MemberIsBot: j.Member.IsBot}
-	if needAdmins && material.JoinMethod(*j) == material.JoinByAdded {
+	if material.JoinMethod(*j) == material.JoinByAdded {
 		_, err := store.GetGroupAdmin(ctx, s.o.DB, g.ID, j.Actor.ID)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
 			return nodes.Facts{}, err

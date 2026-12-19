@@ -10,11 +10,6 @@ import (
 )
 
 const (
-	codeRequired     = "required"
-	codeTooLong      = "too_long"
-	codeInvalidChars = "invalid_chars"
-	codeInvalidURL   = "invalid_url"
-
 	maxNameLen    = 64
 	maxBaseURLLen = 512
 	maxKeyLen     = 4096
@@ -25,17 +20,17 @@ const (
 func validName(s string) (string, string) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return "", codeRequired
+		return "", CodeRequired
 	}
 	if !utf8.ValidString(s) {
-		return "", codeInvalidChars
+		return "", CodeInvalidChars
 	}
 	if utf8.RuneCountInString(s) > maxNameLen {
-		return "", codeTooLong
+		return "", CodeTooLong
 	}
 	for _, r := range s {
 		if unicode.IsControl(r) {
-			return "", codeInvalidChars
+			return "", CodeInvalidChars
 		}
 	}
 	return s, ""
@@ -44,25 +39,25 @@ func validName(s string) (string, string) {
 func normalizeBaseURL(s string) (string, string) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return "", codeRequired
+		return "", CodeRequired
 	}
 	if len(s) > maxBaseURLLen {
-		return "", codeTooLong
+		return "", CodeTooLong
 	}
 	u, err := url.Parse(s)
 	if err != nil || !u.IsAbs() || u.Opaque != "" {
-		return "", codeInvalidURL
+		return "", CodeInvalidURL
 	}
 	if u.Scheme != "http" && u.Scheme != "https" {
-		return "", codeInvalidURL
+		return "", CodeInvalidURL
 	}
 	if u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#") {
-		return "", codeInvalidURL
+		return "", CodeInvalidURL
 	}
 	u.Host = strings.ToLower(u.Host)
 	out := strings.TrimRight(u.String(), "/")
 	if len(out) > maxBaseURLLen {
-		return "", codeTooLong
+		return "", CodeTooLong
 	}
 	return out, ""
 }
@@ -112,14 +107,14 @@ func displayHost(raw string) string {
 func validKey(s string) (string, string) {
 	s = strings.TrimSpace(s)
 	if s == "" {
-		return "", codeRequired
+		return "", CodeRequired
 	}
 	if len(s) > maxKeyLen {
-		return "", codeTooLong
+		return "", CodeTooLong
 	}
 	for i := 0; i < len(s); i++ {
 		if s[i] < 0x21 || s[i] > 0x7E {
-			return "", codeInvalidChars
+			return "", CodeInvalidChars
 		}
 	}
 	return s, ""

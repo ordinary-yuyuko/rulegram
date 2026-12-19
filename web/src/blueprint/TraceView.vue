@@ -372,7 +372,8 @@ function json(v: unknown) {
         <p v-if="!facts.length" class="muted tv-note">{{ t('trace.noFacts') }}</p>
         <ul v-else class="tv-facts">
           <li v-for="f in facts" :key="f.key" :class="{ on: f.value }" :data-testid="`fact-${f.key}`">
-            <AppIcon :name="f.value ? 'check' : 'minus'" :size="12" />{{ te(`trace.fact.${f.key}`) ? t(`trace.fact.${f.key}`) : f.key }}
+            <span>{{ te(`trace.fact.${f.key}`) ? t(`trace.fact.${f.key}`) : f.key }}</span>
+            <strong>{{ f.value ? t('trace.answer.yes') : t('trace.answer.no') }}</strong>
           </li>
         </ul>
         <h3 class="tv-h">{{ t('trace.profiles') }}</h3>
@@ -814,11 +815,17 @@ function json(v: unknown) {
   color: var(--muted);
   font-size: 11px;
 }
+.tv-facts li strong {
+  color: var(--ink);
+  font-weight: 600;
+}
 .tv-facts li.on {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
   background: var(--accent-soft);
   color: var(--accent);
-  font-weight: 600;
+}
+.tv-facts li.on strong {
+  color: var(--accent);
 }
 .tv-profiles {
   display: grid;

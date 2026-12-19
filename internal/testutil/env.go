@@ -50,6 +50,8 @@ type AppOptions struct {
 	TuneRunner       func(*runner.Options)
 	TuneRecords      func(*records.Options)
 	TuneProfiles     func(*profiles.Options)
+	// TuneTG configures the fake Telegram before the app starts, e.g. privacy mode read once by getMe.
+	TuneTG func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
 	ExtraLLMHosts []string
@@ -76,6 +78,9 @@ type AppEnv struct {
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	t.Helper()
 	env := &AppEnv{TG: faketg.New(t)}
+	if opts.TuneTG != nil {
+		opts.TuneTG(env.TG)
+	}
 
 	valkeyURL := os.Getenv("RULEGRAM_TEST_VALKEY_URL")
 	// RULEGRAM_TEST_VALKEY_URL=miniredis runs every app on an in-process miniredis, for machines without Valkey.

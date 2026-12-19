@@ -366,21 +366,17 @@ function maskText(last4: string | null) {
         </form>
 
         <div v-if="detail" class="test-block" data-testid="test-block">
-          <div class="test-head">
-            <div>
-              <h3><AppIcon name="refresh" :size="14" />{{ t('llmUpstreams.test') }}</h3>
-              <p>{{ t(detail.has_key ? 'llmUpstreams.testDesc' : 'llmUpstreams.testDescNoKey') }}</p>
-            </div>
-            <NButton
-              :disabled="dirty || testing"
-              :loading="testing"
-              :title="dirty ? t('llmUpstreams.testDirty') : undefined"
-              data-testid="test"
-              @click="runTest"
-            >
-              {{ t('llmUpstreams.test') }}
-            </NButton>
-          </div>
+          <NButton
+            class="test-button"
+            :disabled="dirty || testing"
+            :loading="testing"
+            :title="dirty ? t('llmUpstreams.testDirty') : undefined"
+            data-testid="test"
+            @click="runTest"
+          >
+            <template #icon><AppIcon name="refresh" :size="14" /></template>
+            {{ t('llmUpstreams.test') }}
+          </NButton>
           <p v-if="dirty" class="dirty-hint" data-testid="test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
           <div v-if="testError" class="rg-notice tone-red flush" role="alert" data-testid="test-error">
             <AppIcon name="warn" :size="16" /><span>{{ testError }}</span>
@@ -488,32 +484,14 @@ function maskText(last4: string | null) {
 .key-mask .muted {
   font-size: 11px;
 }
+.test-button {
+  justify-self: start;
+}
 .test-block {
   display: grid;
   gap: 10px;
   padding: 15px;
   border-top: 1px solid var(--edge);
-}
-.test-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.test-head h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 650;
-}
-.test-head h3 .icon {
-  color: var(--accent);
-}
-.test-head p {
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 2px;
 }
 .dirty-hint {
   display: flex;
@@ -537,10 +515,6 @@ function maskText(last4: string | null) {
 @media (max-width: 650px) {
   .key-row {
     flex-wrap: wrap;
-  }
-  .test-head {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }
 </style>

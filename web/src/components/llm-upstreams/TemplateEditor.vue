@@ -165,13 +165,10 @@ async function runTest() {
         </div>
       </form>
       <div class="test-block">
-        <div class="test-head">
-          <div>
-            <h3><AppIcon name="refresh" :size="14" />{{ t('llmUpstreams.test') }}</h3>
-            <p>{{ t('llmUpstreams.templateTestDesc') }}</p>
-          </div>
-          <NButton :disabled="isNew || dirty || testing" :loading="testing" data-testid="template-test" @click="runTest">{{ t('llmUpstreams.test') }}</NButton>
-        </div>
+        <NButton class="test-button" :disabled="isNew || dirty || testing" :loading="testing" data-testid="template-test" @click="runTest">
+          <template #icon><AppIcon name="refresh" :size="14" /></template>
+          {{ t('llmUpstreams.test') }}
+        </NButton>
         <p v-if="isNew" class="muted small">{{ t('llmUpstreams.testAfterCreate') }}</p>
         <p v-else-if="dirty" class="dirty-hint" data-testid="template-test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
         <div v-if="testError" class="rg-notice tone-red flush" role="alert"><AppIcon name="warn" :size="16" /><span>{{ testError }}</span></div>
@@ -237,34 +234,20 @@ async function runTest() {
   border-color: var(--accent);
   color: var(--accent);
 }
+.test-button {
+  justify-self: start;
+}
+.small {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
 .test-block {
   display: grid;
   align-content: start;
   gap: 10px;
   padding: 15px;
   border-left: 1px solid var(--edge);
-}
-.test-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-.test-head h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 13px;
-  font-weight: 650;
-}
-.test-head h3 .icon {
-  color: var(--accent);
-}
-.test-head p,
-.small {
-  color: var(--muted);
-  font-size: 12px;
-  margin-top: 2px;
 }
 .dirty-hint {
   display: flex;

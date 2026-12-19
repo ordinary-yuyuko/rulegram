@@ -39,6 +39,7 @@ export default {
     statusUnavailable: '服务暂不可用',
     statusFailed: '{list} 不可用',
     timeZone: '时间按此时区显示',
+    authUnavailable: '暂时无法确认你的登录状态，你没有被登出。请稍后重试。',
   },
   login: {
     title: '登录 rulegram',

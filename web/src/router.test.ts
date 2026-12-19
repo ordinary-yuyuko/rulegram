@@ -4,10 +4,18 @@ import { createPinia, setActivePinia } from 'pinia'
 const getMe = vi.hoisted(() => vi.fn())
 vi.mock('./api/gen/sdk.gen', async (orig) => ({ ...(await orig<typeof import('./api/gen/sdk.gen')>()), getMe }))
 
+const ME = { telegram_id: 1, display_name: 'root', is_root: true }
+
 function mockMe(loggedIn: boolean) {
   getMe.mockResolvedValue(
-    loggedIn ? { data: { telegram_id: 1, display_name: 'root', is_root: true } } : { data: undefined, error: {} },
+    loggedIn
+      ? { data: ME, response: new Response(null, { status: 200 }) }
+      : { data: undefined, error: {}, response: new Response(null, { status: 401 }) },
   )
+}
+
+function mockMeFailing(status: number) {
+  getMe.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status }) })
 }
 
 describe('router guard', () => {
@@ -15,6 +23,7 @@ describe('router guard', () => {
   let router: typeof import('./router').router
   beforeEach(async () => {
     setActivePinia(createPinia())
+    getMe.mockReset()
     vi.resetModules()
     ;({ router } = await import('./router'))
   })
@@ -30,6 +39,37 @@ describe('router guard', () => {
     mockMe(true)
     await router.push('/login?next=/devices')
     expect(router.currentRoute.value.fullPath).toBe('/devices')
+  })
+
+  it('stays on the page instead of going to /login when /api/me returns 503', async () => {
+    mockMeFailing(503)
+    await router.push('/devices')
+    expect(router.currentRoute.value.path).toBe('/devices')
+    const { useAuthStore } = await import('./stores/auth')
+    expect(useAuthStore().status).toBe('unavailable')
+    expect(useAuthStore().me).toBeNull()
+  })
+
+  it('treats a network error on /api/me as unavailable, not logged out', async () => {
+    getMe.mockRejectedValue(new TypeError('offline'))
+    await router.push('/groups')
+    expect(router.currentRoute.value.path).toBe('/groups')
+  })
+
+  it('keeps the last known user when /api/me becomes unavailable mid-session', async () => {
+    mockMe(true)
+    await router.push('/devices')
+    mockMeFailing(503)
+    await router.push('/groups')
+    expect(router.currentRoute.value.path).toBe('/groups')
+    const { useAuthStore } = await import('./stores/auth')
+    expect(useAuthStore().me).toEqual(ME)
+  })
+
+  it('leaves /login alone while /api/me is unavailable', async () => {
+    mockMeFailing(503)
+    await router.push('/login?next=/devices')
+    expect(router.currentRoute.value.path).toBe('/login')
   })
 
   it('records the reason from a 401 on /api/me and lands on the login page', async () => {

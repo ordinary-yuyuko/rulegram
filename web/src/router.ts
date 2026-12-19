@@ -32,12 +32,11 @@ export function safeNext(next: unknown): string {
 }
 
 router.beforeEach(async (to) => {
-  const auth = useAuthStore()
-  await auth.fetchMe()
-  if (to.matched.some((r) => r.meta.requiresAuth) && !auth.me) {
+  const status = await useAuthStore().fetchMe()
+  if (to.matched.some((r) => r.meta.requiresAuth) && status === 'anonymous') {
     return { path: '/login', query: { next: to.fullPath } }
   }
-  if (to.name === 'login' && auth.me) {
+  if (to.name === 'login' && status === 'authenticated') {
     return safeNext(to.query.next)
   }
 })

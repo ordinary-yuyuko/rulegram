@@ -10,6 +10,7 @@ import BrandMark from '../components/BrandMark.vue'
 import CommandPalette from '../components/CommandPalette.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
+import UnavailableState from '../components/UnavailableState.vue'
 
 type Health = { ok: true } | { ok: false; failed: string[] }
 
@@ -47,6 +48,17 @@ function onKeydown(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault()
     paletteOpen.value = !paletteOpen.value
+  }
+}
+
+const retrying = ref(false)
+
+async function retryAuth() {
+  retrying.value = true
+  try {
+    if ((await auth.fetchMe()) === 'anonymous') await router.replace({ path: '/login', query: { next: route.fullPath } })
+  } finally {
+    retrying.value = false
   }
 }
 
@@ -136,7 +148,8 @@ onBeforeUnmount(() => {
     </header>
 
     <main class="main">
-      <RouterView />
+      <UnavailableState v-if="auth.status === 'unavailable'" :desc="t('shell.authUnavailable')" :loading="retrying" @retry="retryAuth" />
+      <RouterView v-else />
     </main>
 
     <footer class="statusbar">

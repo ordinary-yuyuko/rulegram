@@ -6,9 +6,10 @@ import { i18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import AdminLayout from './AdminLayout.vue'
 
-vi.mock('../api/gen/sdk.gen', () => ({ getMe: vi.fn(), logout: vi.fn() }))
+const api = vi.hoisted(() => ({ getMe: vi.fn(), logout: vi.fn() }))
+vi.mock('../api/gen/sdk.gen', () => api)
 
-const Page = { template: '<div />' }
+const Page = { template: '<div data-testid="page" />' }
 
 async function mountLayout(path = '/devices') {
   const router = createRouter({
@@ -130,5 +131,30 @@ describe('AdminLayout', () => {
     const { wrapper } = await mountLayout('/groups/12')
     expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('我的群')
     expect(wrapper.get('.crumb b').text()).toBe('我的群')
+  })
+
+  it('shows service unavailable with retry instead of the page when login status is unknown', async () => {
+    healthz(200, { status: 'ok' })
+    const auth = useAuthStore()
+    auth.status = 'unavailable'
+    const { wrapper } = await mountLayout()
+    expect(wrapper.get('[data-testid="unavailable"]').text()).toContain('服务暂不可用')
+    expect(wrapper.find('[data-testid="page"]').exists()).toBe(false)
+    api.getMe.mockResolvedValueOnce({ data: auth.me, response: new Response(null, { status: 200 }) })
+    await wrapper.get('[data-testid="retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="unavailable"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="page"]').exists()).toBe(true)
+  })
+
+  it('goes to the login page when the retry finds the session gone', async () => {
+    healthz(200, { status: 'ok' })
+    useAuthStore().status = 'unavailable'
+    const { wrapper, router } = await mountLayout()
+    api.getMe.mockResolvedValueOnce({ data: undefined, error: {}, response: new Response(null, { status: 401 }) })
+    await wrapper.get('[data-testid="retry"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.next).toBe('/devices')
   })
 })

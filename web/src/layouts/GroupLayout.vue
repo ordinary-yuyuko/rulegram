@@ -8,6 +8,7 @@ import type { GroupBody } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { groupKey } from '../composables/useGroup'
 import AppIcon from '../components/AppIcon.vue'
+import UnavailableState from '../components/UnavailableState.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -60,12 +61,7 @@ watch(() => route.params.groupId, () => void load(), { immediate: true })
     <RouterLink to="/groups" class="rg-link">{{ t('group.backToGroups') }}<AppIcon name="arrow" :size="13" /></RouterLink>
   </section>
 
-  <section v-else-if="errorStatus === 503" class="rg-state tone-warning" role="alert" data-testid="unavailable">
-    <AppIcon name="warn" :size="22" />
-    <h2>{{ t('common.unavailable') }}</h2>
-    <p>{{ t('group.unavailableDesc') }}</p>
-    <NButton size="small" :loading="loading" data-testid="retry" @click="load">{{ t('common.retry') }}</NButton>
-  </section>
+  <UnavailableState v-else-if="errorStatus === 503" :desc="t('group.unavailableDesc')" :loading="loading" @retry="load" />
 
   <section v-else-if="errorStatus !== null" class="rg-state tone-red" role="alert" data-testid="load-error">
     <AppIcon name="warn" :size="22" />

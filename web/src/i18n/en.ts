@@ -43,6 +43,7 @@ const en: Widen<typeof zhCN> = {
     statusUnavailable: 'Service unavailable',
     statusFailed: '{list} unavailable',
     timeZone: 'Times are shown in this time zone',
+    authUnavailable: 'Your login status cannot be confirmed right now. You have not been logged out; please try again later.',
   },
   login: {
     title: 'Log in to rulegram',

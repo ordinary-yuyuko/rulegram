@@ -1,0 +1,334 @@
+package records
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+const TraceVersion = 1
+
+const (
+	OutcomeRecorded = "recorded"
+	OutcomeEnded    = "ended"
+	OutcomeFailed   = "failed"
+
+	StatusOK     = "ok"
+	StatusFailed = "failed"
+
+	SourceCache   = "cache"
+	SourceFetched = "fetched"
+
+	KeptForFailed = "failed"
+	KeptForDebug  = "debug"
+
+	TriggerAuto = "auto"
+)
+
+const (
+	ExcerptRunes    = 100
+	SummaryMaxBytes = 2048
+)
+
+type Trace struct {
+	V             int               `json:"v"`
+	ID            string            `json:"id"`
+	TaskID        string            `json:"task_id"`
+	GroupID       int64             `json:"group_id"`
+	BlueprintID   int64             `json:"blueprint_id"`
+	BlueprintName string            `json:"blueprint_name"`
+	VersionID     int64             `json:"version_id"`
+	Version       int               `json:"version"`
+	Event         string            `json:"event"`
+	Trigger       string            `json:"trigger"`
+	Edited        bool              `json:"edited"`
+	EditDate      *time.Time        `json:"edit_date"`
+	StartedAt     time.Time         `json:"started_at"`
+	DurationMS    int64             `json:"duration_ms"`
+	Outcome       string            `json:"outcome"`
+	StoppedFolder bool              `json:"stopped_folder"`
+	Record        *RecordHit        `json:"record"`
+	Snapshot      material.Snapshot `json:"snapshot"`
+	Facts         Facts             `json:"facts"`
+	Profiles      []ProfileUse      `json:"profiles"`
+	Steps         []Step            `json:"steps"`
+	KeptFor       string            `json:"kept_for,omitempty"`
+}
+
+type RecordHit struct {
+	NodeID string `json:"node_id"`
+	Label  string `json:"label"`
+}
+
+type Facts struct {
+	SenderIsAdmin    bool `json:"sender_is_admin"`
+	SenderIsBot      bool `json:"sender_is_bot"`
+	AutomaticForward bool `json:"automatic_forward"`
+}
+
+type ProfileUse struct {
+	Kind      string    `json:"kind"`
+	Target    string    `json:"target"`
+	Source    string    `json:"source"`
+	FetchedAt time.Time `json:"fetched_at"`
+	Status    string    `json:"status"`
+}
+
+type Step struct {
+	NodeID     string        `json:"node_id"`
+	Kind       string        `json:"kind"`
+	Name       string        `json:"name"`
+	StartedAt  time.Time     `json:"started_at"`
+	DurationMS int64         `json:"duration_ms"`
+	Status     string        `json:"status"`
+	Port       *string       `json:"port"`
+	Error      *StepError    `json:"error,omitempty"`
+	Decision   *DecisionStep `json:"decision,omitempty"`
+}
+
+type StepError struct {
+	Category string `json:"category"`
+	Reason   string `json:"reason"`
+}
+
+type LLMUpstreamRef struct {
+	Kind string `json:"kind"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type DecisionStep struct {
+	LLMUpstream  *LLMUpstreamRef   `json:"llm_upstream"`
+	Model        string            `json:"model"`
+	KeyType      string            `json:"key_type"`
+	Requests     int               `json:"requests"`
+	InputTokens  *int64            `json:"input_tokens"`
+	OutputTokens *int64            `json:"output_tokens"`
+	Material     json.RawMessage   `json:"material"`
+	Answers      map[string]Answer `json:"answers"`
+	Missing      []Missing         `json:"missing"`
+}
+
+type Answer struct {
+	Yes           *bool              `json:"yes,omitempty"`
+	Choice        string             `json:"choice,omitempty"`
+	Uncertain     bool               `json:"uncertain,omitempty"`
+	Probability   *float64           `json:"probability,omitempty"`
+	Probabilities map[string]float64 `json:"probabilities,omitempty"`
+	Confidence    *float64           `json:"confidence,omitempty"`
+}
+
+type Missing struct {
+	Kind   string `json:"kind"`
+	Status string `json:"status"`
+}
+
+type Summary struct {
+	Excerpt string          `json:"excerpt"`
+	Subject *Subject        `json:"subject"`
+	Answers []AnswerSummary `json:"answers"`
+	Link    *string         `json:"link"`
+}
+
+type Subject struct {
+	Name     string  `json:"name"`
+	Username *string `json:"username"`
+}
+
+type AnswerSummary struct {
+	Node        string   `json:"node"`
+	Question    string   `json:"question"`
+	Answer      string   `json:"answer"`
+	Probability *float64 `json:"probability,omitempty"`
+}
+
+func BuildSummary(t Trace, chat material.Chat) Summary {
+	s := Summary{Answers: []AnswerSummary{}}
+	snap := t.Snapshot
+	switch {
+	case snap.Message != nil:
+		m := snap.Message
+		switch {
+		case m.Text != "":
+			s.Excerpt = cutRunes(string(m.Text), ExcerptRunes)
+		case m.Caption != "":
+			s.Excerpt = cutRunes(string(m.Caption), ExcerptRunes)
+		case len(m.Media) > 0:
+			s.Excerpt = "[" + m.Media[0].Type + "]"
+		}
+		if p, c := snap.Sender(); c != nil {
+			s.Subject = &Subject{Name: c.Title, Username: c.Username}
+		} else if p != nil {
+			s.Subject = &Subject{Name: p.Name, Username: p.Username}
+		}
+		if chat.Type == "supergroup" {
+			id := strconv.FormatInt(chat.ID, 10)
+			if rest, ok := strings.CutPrefix(id, "-100"); ok {
+				link := "https://t.me/c/" + rest + "/" + strconv.Itoa(m.ID)
+				s.Link = &link
+			}
+		}
+	case snap.Join != nil:
+		s.Excerpt = cutRunes(snap.Join.Member.Name, ExcerptRunes)
+		s.Subject = &Subject{Name: snap.Join.Member.Name, Username: snap.Join.Member.Username}
+	}
+	for _, st := range t.Steps {
+		if st.Decision == nil || st.Status != StatusOK {
+			continue
+		}
+		names := make([]string, 0, len(st.Decision.Answers))
+		for q := range st.Decision.Answers {
+			names = append(names, q)
+		}
+		slices.Sort(names)
+		for _, q := range names {
+			a := st.Decision.Answers[q]
+			s.Answers = append(s.Answers, AnswerSummary{Node: st.Name, Question: q, Answer: answerWord(a), Probability: a.Probability})
+		}
+	}
+	fit(&s)
+	return s
+}
+
+func answerWord(a Answer) string {
+	switch {
+	case a.Uncertain:
+		return "uncertain"
+	case a.Choice != "":
+		return a.Choice
+	case a.Yes != nil && *a.Yes:
+		return "yes"
+	default:
+		return "no"
+	}
+}
+
+func fit(s *Summary) {
+	size := func() int { b, _ := json.Marshal(s); return len(b) }
+	for size() > SummaryMaxBytes && s.Excerpt != "" {
+		n := utf8.RuneCountInString(s.Excerpt) / 2
+		s.Excerpt = cutRunes(s.Excerpt, n)
+	}
+	for size() > SummaryMaxBytes && len(s.Answers) > 0 {
+		s.Answers = s.Answers[:len(s.Answers)-1]
+	}
+}
+
+func cutRunes(s string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	i := 0
+	for j := range s {
+		if i == n {
+			return s[:j]
+		}
+		i++
+	}
+	return s
+}
+
+type Options struct {
+	DB       *gorm.DB
+	KV       *kv.Store
+	Clock    func() time.Time
+	TraceTTL time.Duration
+	TraceCap int
+	Log      *slog.Logger
+}
+
+type Service struct {
+	o Options
+}
+
+func New(o Options) *Service {
+	if o.Clock == nil {
+		o.Clock = time.Now
+	}
+	if o.TraceTTL == 0 {
+		o.TraceTTL = 24 * time.Hour
+	}
+	if o.TraceCap == 0 {
+		o.TraceCap = 50
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	return &Service{o: o}
+}
+
+func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
+	sum, err := json.Marshal(BuildSummary(t, t.Snapshot.Chat))
+	if err != nil {
+		return fmt.Errorf("summary: %w", err)
+	}
+	t.KeptFor = ""
+	tr, err := json.Marshal(t)
+	if err != nil {
+		return fmt.Errorf("trace: %w", err)
+	}
+	r := store.ExecutionRecord{
+		CreatedAt:     s.o.Clock().UTC(),
+		GroupID:       t.GroupID,
+		BlueprintID:   t.BlueprintID,
+		BlueprintName: t.BlueprintName,
+		VersionID:     t.VersionID,
+		Event:         t.Event,
+		Trigger:       t.Trigger,
+		Edited:        t.Edited,
+		TaskID:        t.TaskID,
+		Summary:       string(sum),
+		Trace:         string(tr),
+	}
+	if r.Trigger == "" {
+		r.Trigger = TriggerAuto
+	}
+	if t.Record != nil {
+		l := t.Record.Label
+		r.Label = &l
+	}
+	snap := t.Snapshot
+	if snap.Message != nil {
+		id := int64(snap.Message.ID)
+		r.TgMessageID = &id
+		if p, c := snap.Sender(); c != nil {
+			r.SubjectTgID = &c.ID
+		} else if p != nil {
+			r.SubjectTgID = &p.ID
+		}
+	} else if snap.Join != nil {
+		id := snap.Join.Member.ID
+		r.SubjectTgID = &id
+	}
+	return s.o.DB.Transaction(func(tx *gorm.DB) error {
+		return store.InsertRecord(ctx, tx, &r)
+	})
+}
+
+func (s *Service) ListRecords(ctx context.Context, groupID int64, f store.RecordFilter, beforeID int64, limit int) ([]store.RecordListItem, error) {
+	return store.ListRecords(ctx, s.o.DB, groupID, f, beforeID, limit)
+}
+
+func (s *Service) GetRecord(ctx context.Context, groupID, id int64) (*store.ExecutionRecord, *Trace, error) {
+	r, err := store.GetRecord(ctx, s.o.DB, groupID, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	var t Trace
+	if err := json.Unmarshal([]byte(r.Trace), &t); err != nil {
+		return nil, nil, fmt.Errorf("record %d trace: %w", id, err)
+	}
+	return r, &t, nil
+}

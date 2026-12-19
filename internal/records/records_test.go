@@ -1,0 +1,159 @@
+package records_test
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+)
+
+func ptr[T any](v T) *T { return &v }
+
+func msgTrace(chat material.Chat, text string) records.Trace {
+	return records.Trace{
+		V: records.TraceVersion, ID: "t1-5", TaskID: "t1", Event: material.EventMessage, Trigger: records.TriggerAuto,
+		Outcome:  records.OutcomeRecorded,
+		Record:   &records.RecordHit{NodeID: "r1", Label: "ad"},
+		Snapshot: material.Snapshot{V: 1, Event: material.EventMessage, Chat: chat, Message: &material.Message{ID: 42, Text: material.OptString(text), From: &material.Person{ID: 111, Name: "Alice", Username: ptr("alice")}}},
+		Profiles: []records.ProfileUse{},
+		Steps: []records.Step{
+			{NodeID: "src", Kind: "event_source", Name: "消息源", Status: records.StatusOK, Port: ptr("out")},
+			{NodeID: "k", Kind: "decision", Name: "金钱", Status: records.StatusOK, Port: ptr("out"), Decision: &records.DecisionStep{
+				Model: "m", Requests: 1, Material: json.RawMessage(`{}`), Missing: []records.Missing{},
+				Answers: map[string]records.Answer{"money": {Yes: ptr(true), Probability: ptr(0.93)}, "kind": {Choice: "spam"}, "x": {Uncertain: true}, "y": {Yes: ptr(false)}},
+			}},
+			{NodeID: "k2", Kind: "decision", Name: "失败", Status: records.StatusFailed, Error: &records.StepError{Category: "upstream", Reason: "timeout"}, Decision: &records.DecisionStep{}},
+			{NodeID: "r1", Kind: "record_sink", Name: "记录", Status: records.StatusOK},
+		},
+	}
+}
+
+func TestBuildSummary(t *testing.T) {
+	super := material.Chat{ID: -1001234567890, Type: "supergroup"}
+	s := records.BuildSummary(msgTrace(super, "看看 这个"), super)
+	if s.Excerpt != "看看 这个" || s.Subject == nil || s.Subject.Name != "Alice" || *s.Subject.Username != "alice" {
+		t.Fatalf("summary: %+v", s)
+	}
+	if s.Link == nil || *s.Link != "https://t.me/c/1234567890/42" {
+		t.Fatalf("link: %v", s.Link)
+	}
+	want := map[string]string{"money": "yes", "kind": "spam", "x": "uncertain", "y": "no"}
+	if len(s.Answers) != 4 {
+		t.Fatalf("answers: %+v", s.Answers)
+	}
+	for _, a := range s.Answers {
+		if a.Node != "金钱" || want[a.Question] != a.Answer {
+			t.Fatalf("answer: %+v", a)
+		}
+	}
+
+	basic := material.Chat{ID: -555, Type: "group"}
+	if s := records.BuildSummary(msgTrace(basic, "hi"), basic); s.Link != nil {
+		t.Fatalf("group link: %v", *s.Link)
+	}
+
+	long := strings.Repeat("字", 150)
+	if s := records.BuildSummary(msgTrace(super, long), super); s.Excerpt != strings.Repeat("字", 100) {
+		t.Fatalf("excerpt runes: %d", len([]rune(s.Excerpt)))
+	}
+
+	tr := msgTrace(super, "")
+	tr.Snapshot.Message.Media = []material.Media{{Type: "photo"}}
+	if s := records.BuildSummary(tr, super); s.Excerpt != "[photo]" {
+		t.Fatalf("media excerpt: %q", s.Excerpt)
+	}
+	tr.Snapshot.Message.Caption = "cap"
+	if s := records.BuildSummary(tr, super); s.Excerpt != "cap" {
+		t.Fatalf("caption excerpt: %q", s.Excerpt)
+	}
+
+	join := records.Trace{Event: material.EventMemberJoin, Snapshot: material.Snapshot{Event: material.EventMemberJoin, Chat: super,
+		Join: &material.Join{Member: material.Person{ID: 9, Name: "Bob"}}}}
+	if s := records.BuildSummary(join, super); s.Excerpt != "Bob" || s.Subject.Name != "Bob" || s.Link != nil {
+		t.Fatalf("join: %+v", s)
+	}
+}
+
+func TestBuildSummaryCap(t *testing.T) {
+	super := material.Chat{ID: -1001, Type: "supergroup"}
+	tr := msgTrace(super, strings.Repeat("长", 100))
+	answers := map[string]records.Answer{}
+	for i := range 60 {
+		answers["question_"+strings.Repeat("q", 10)+string(rune('A'+i))] = records.Answer{Yes: ptr(true), Probability: ptr(0.5)}
+	}
+	tr.Steps[1].Decision.Answers = answers
+	s := records.BuildSummary(tr, super)
+	b, _ := json.Marshal(s)
+	if len(b) > records.SummaryMaxBytes {
+		t.Fatalf("summary %d bytes", len(b))
+	}
+	if s.Excerpt != "" || len(s.Answers) == 0 || len(s.Answers) >= 60 {
+		t.Fatalf("excerpt %q, answers %d", s.Excerpt, len(s.Answers))
+	}
+	if !strings.HasSuffix(s.Answers[0].Question, "A") {
+		t.Fatalf("dropped from the front: %+v", s.Answers[0])
+	}
+
+	tr = msgTrace(super, strings.Repeat("长", 100))
+	for i := range 20 {
+		answers := tr.Steps[1].Decision.Answers
+		answers[strings.Repeat("p", 20)+string(rune('a'+i))] = records.Answer{Yes: ptr(true), Probability: ptr(0.5)}
+	}
+	s = records.BuildSummary(tr, super)
+	b, _ = json.Marshal(s)
+	if len(b) > records.SummaryMaxBytes || len(s.Answers) != 24 || s.Excerpt == "" || len([]rune(s.Excerpt)) >= 100 {
+		t.Fatalf("excerpt first: %d bytes, %d answers, %d runes", len(b), len(s.Answers), len([]rune(s.Excerpt)))
+	}
+}
+
+func TestWriteRecord(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := store.Group{ChatID: -1001234567890, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
+	if err := db.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	v := store.BlueprintVersion{BlueprintID: 5, GroupID: g.ID, Version: 3, Graph: "{}", SavedBy: 1, SavedAt: time.Now().UTC()}
+	if err := db.Omit("Group").Create(&v).Error; err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	svc := records.New(records.Options{DB: db, Clock: func() time.Time { return now }})
+
+	chat := material.Chat{ID: g.ChatID, Type: "supergroup"}
+	tr := msgTrace(chat, "hello")
+	tr.GroupID, tr.BlueprintID, tr.BlueprintName, tr.VersionID, tr.Version = g.ID, 5, "bp", v.ID, 3
+	if err := svc.WriteRecord(ctx, tr); err != nil {
+		t.Fatal(err)
+	}
+	items, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
+	if err != nil || len(items) != 1 || items[0].Version != 3 || items[0].Label == nil || *items[0].Label != "ad" || !items[0].CreatedAt.Equal(now) {
+		t.Fatalf("list: %+v %v", items, err)
+	}
+	var sum records.Summary
+	if err := json.Unmarshal([]byte(items[0].Summary), &sum); err != nil || sum.Excerpt != "hello" || sum.Link == nil {
+		t.Fatalf("summary: %+v %v", sum, err)
+	}
+	r, got, err := svc.GetRecord(ctx, g.ID, items[0].ID)
+	if err != nil || got.ID != "t1-5" || got.V != 1 || len(got.Steps) != 4 || *r.TgMessageID != 42 || *r.SubjectTgID != 111 || r.Trigger != "auto" {
+		t.Fatalf("get: %+v %+v %v", r, got, err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal([]byte(r.Trace), &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"v", "id", "task_id", "group_id", "blueprint_id", "blueprint_name", "version_id", "version", "event", "trigger", "edited", "edit_date", "started_at", "duration_ms", "outcome", "stopped_folder", "record", "snapshot", "facts", "profiles", "steps"} {
+		if _, ok := raw[k]; !ok {
+			t.Fatalf("trace missing %q", k)
+		}
+	}
+	if _, ok := raw["kept_for"]; ok {
+		t.Fatal("record trace has kept_for")
+	}
+}

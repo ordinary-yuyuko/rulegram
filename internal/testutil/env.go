@@ -175,13 +175,14 @@ func RandomSecretsKey(t *testing.T) string {
 
 func waitHealthy(base string, done <-chan error) error {
 	deadline := time.Now().Add(20 * time.Second)
+	client := &http.Client{Timeout: time.Second}
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-done:
 			return fmt.Errorf("app.Run exited before becoming healthy: %v", err)
 		default:
 		}
-		resp, err := http.Get(base + "/healthz")
+		resp, err := client.Get(base + "/healthz")
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {

@@ -2,7 +2,7 @@
 
 > 用途：统一我们交流时的用词。一个概念只用一个叫法；「别说」列里的词不再用来指这个概念。
 > 「代码名」是代码、接口、存储里用的英文名，取自 `specs/001-skeleton-login/`。
-> 只收已经逐条确认过的术语。目前范围：里程碑 1、里程碑 2。
+> 只收已经逐条确认过的术语。目前范围：里程碑 1、里程碑 2、里程碑 3。
 > 里程碑 2 的代码名是提议值，以对应 spec 定稿为准。
 
 ## 人与身份
@@ -67,7 +67,34 @@
 | 群管理名单刷新间隔 | `groups.admin_refresh`，默认 5m | 群管理名单距上次同步超过这个时间，下次访问该群时重新拉取 | 名单过期、缓存时间 |
 | 刷新群信息 | 群操作 `group.info.refresh` | 群主（和 Root）在群首页向 Telegram 刷新群名、群类型、群管理名单，并补上漏掉的群迁移。每个群 1 分钟冷却 | 手动刷新、同步群 |
 | 群操作 | `GroupAction`，如 `group.view` | 一项需要按群管理类型判断的操作 | 权限点 |
-| 权限表 | `authz` | 「群操作 → 允许的群管理类型」的表，所有判断的唯一入口 | ACL、规则表 |
+| 权限表 | `authz` | 「群操作 → 允许的群管理类型，加一个可选的群开关」的表，所有判断的唯一入口。群开关打开时，群管理员也能做这项群操作 | ACL、规则表 |
+
+## LLM上游
+
+| 术语 | 代码名 | 定义 | 别说 |
+|---|---|---|---|
+| LLM上游 | `internal/llmupstreams`；`LLMUpstreamRef{Kind, ID}` | 节点能选的、发出决策调用的地方，泛指平台LLM上游和群自带LLM上游 | 渠道、单说「上游」 |
+| 平台LLM上游 | `LLMUpstream` / `llm_upstreams` | Root 建的 LLM上游，带平台密钥和模型预设，所有群可用 | 平台渠道 |
+| LLM上游协议 | `protocol`：`jev` / `openai-compatible` / `anthropic-compatible` | LLM上游说的接口格式 | 渠道协议 |
+| LLM 协议 | `openai-compatible`、`anthropic-compatible` | 两种大模型协议的合称，与 `jev` 区分。不确定、作答方式只在 LLM 协议上有 | LLM 渠道 |
+| LLM上游模板 | `LLMUpstreamTemplate` / `llm_upstream_templates` | Root 建的「名称 + LLM上游协议 + base URL」，不带密钥。群自带密钥只能发往模板里的地址 | 渠道模板 |
+| 群自带LLM上游 | `GroupLLMUpstream` / `group_llm_upstreams` | 一个群基于LLM上游模板建的LLM上游，恰好一把群自带密钥，只属于这个群 | 群自带渠道、群渠道 |
+| 平台密钥 | 密钥类型 `platform` | Root 填在平台LLM上游上的密钥 | |
+| 群自带密钥 | 密钥类型 `group` | 群自带LLM上游上的那把密钥 | |
+| BYOK | 界面用词 | 网页上标在群自带LLM上游上 | |
+| 群自带LLM上游数量上限 | 实例设置 `llm_upstreams.group_limit` | 每个群最多能建多少个群自带LLM上游，所有群共用一个值 | |
+| 加密密钥 | `secrets.key`（`RULEGRAM_SECRETS_KEY`） | 配置里用来加密平台密钥和群自带密钥的那一把，不支持更换；丢了只能 `rulegram secrets reset` | |
+| 模型预设 | `LLMUpstreamPreset` / `llm_upstream_presets`；接口里是 `preset_id` | 属于一个平台LLM上游的「显示名 + 模型 ID + 额外请求参数」 | |
+| 额外请求参数 | `extra_params` | 原样并进发给LLM上游的请求体的一个 JSON 对象 | |
+| 受保护的字段 | `llmclient.ProtectedFields` | 额外请求参数里不能出现、总由程序写入的字段 | |
+| 群LLM上游页 | 界面用词；`/groups/:groupId/llm-upstreams` | 群里查看和管理LLM上游的页面 | 群渠道页 |
+| 测试连接 | `TestLLMUpstream`、`TestLLMUpstreamTemplate`、`TestGroupLLMUpstream` | 用已保存的设置向LLM上游列一次模型，看接不接得通 | |
+| 上游调用封装 | `llmupstreams.Invoke` | 所有发往LLM上游的决策调用的唯一入口 | |
+| 决策调用 | `Invoke` / `llmclient.Decide` | 上游调用封装唯一的一种调用：一段内容加一组问题，拿回每个问题的答案 | |
+| 是 / 否题、选项题 | `yes_no`、`choice` | 问题的两种类型 | |
+| 不确定 | `uncertain` | LLM 协议下每个问题多出来的一个答案 | |
+| 作答方式 | `structured`、`tool` | LLM 协议交回答案的两种办法：结构化输出、不强制的工具调用 | |
+| 用量记录 | `UsageRecord` / `usage_records` | 每个真的发出去的请求留下的一行 | |
 
 ## 运行与部署
 

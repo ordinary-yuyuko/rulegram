@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   listBlueprintVersions: vi.fn(),
   saveBlueprintVersion: vi.fn(),
   updateBlueprint: vi.fn(),
+  listBlueprintTraces: vi.fn(),
+  getBlueprintTrace: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -47,7 +49,20 @@ const Show = defineComponent({
     return () => (props.show ? h('div', slots.default?.()) : null)
   },
 })
-const Pass = defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) })
+const TraceStub = defineComponent({
+  name: 'TraceView',
+  props: { trace: { type: Object, required: true }, graph: { type: Object, default: null }, nodeKinds: { type: Array, default: null } },
+  setup(props) {
+    return () =>
+      h('div', {
+        'data-testid': 'trace-view',
+        'data-trace': (props.trace as { id: string }).id,
+        'data-graph': props.graph ? 'yes' : 'none',
+        'data-kinds': String((props.nodeKinds ?? []).length),
+      })
+  },
+})
+const Pass = defineComponent({ setup: (_, { slots }) => () => h('div', [slots.header?.(), slots.default?.()]) })
 
 function group(actions: string[]): GroupBody {
   return {
@@ -148,7 +163,7 @@ async function mountPage(actions: string[]) {
   const wrapper = mount(BlueprintEditorPage, {
     global: {
       plugins: [i18n, router],
-      stubs: { BlueprintCanvas: CanvasStub, NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass },
+      stubs: { BlueprintCanvas: CanvasStub, TraceView: TraceStub, NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass },
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
     },
   })
@@ -411,5 +426,73 @@ describe('BlueprintEditorPage', () => {
     api.getBlueprint.mockResolvedValue(failed(404, ''))
     const wrapper = await mountPage([])
     expect(wrapper.find('[data-testid="editor-not-found"]').exists()).toBe(true)
+  })
+
+  it('lists the temporary traces and opens one in the trace view', async () => {
+    api.listBlueprintTraces.mockResolvedValue(
+      res({
+        items: [
+          { id: 't2-5', started_at: '2026-12-19T10:02:00Z', outcome: 'failed', kept_for: 'failed', edited: false, failed_node: 'k1', error: { category: 'upstream', reason: 'invalid_key' } },
+          { id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'recorded', kept_for: 'debug', edited: true, failed_node: null },
+        ],
+      }),
+    )
+    api.getBlueprintTrace.mockResolvedValue(res({ trace: { id: 't2-5' }, graph: GRAPH }))
+    const wrapper = await mountPage([])
+    await wrapper.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    expect(api.listBlueprintTraces).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 } })
+    const failedRow = wrapper.get('[data-testid="trace-t2-5"]')
+    expect(failedRow.text()).toContain('Failed')
+    expect(failedRow.text()).toContain('Execution failed')
+    expect(wrapper.get('[data-testid="trace-error-t2-5"]').text()).toBe('money · LLM upstream error · Invalid key')
+    const debugRow = wrapper.get('[data-testid="trace-t1-5"]')
+    expect(debugRow.text()).toContain('Reached a record node')
+    expect(debugRow.text()).toContain('Debug mode')
+    expect(debugRow.text()).toContain('Edited message')
+
+    await failedRow.trigger('click')
+    await flushPromises()
+    expect(api.getBlueprintTrace).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5, trace_id: 't2-5' } })
+    const view = wrapper.get('[data-testid="trace-view"]')
+    expect(view.attributes('data-trace')).toBe('t2-5')
+    expect(view.attributes('data-graph')).toBe('yes')
+    expect(view.attributes('data-kinds')).toBe('4')
+
+    await wrapper.get('[data-testid="traces-back"]').trigger('click')
+    expect(wrapper.find('[data-testid="trace-view"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="traces"]').exists()).toBe(true)
+  })
+
+  it('says when there are no temporary traces and when one has expired', async () => {
+    api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [] }))
+    const wrapper = await mountPage([])
+    await wrapper.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="traces-empty"]').text()).toContain('No temporary traces in the last 24 hours')
+
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [{ id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', kept_for: 'debug', edited: false, failed_node: null }] }))
+    await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
+    await flushPromises()
+    api.getBlueprintTrace.mockResolvedValue(failed(404, ''))
+    await wrapper.get('[data-testid="trace-t1-5"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="trace-notice"]').text()).toContain('expired')
+    expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
+  })
+
+  it('refreshes the debug time left every minute', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'Date'] })
+    try {
+      vi.setSystemTime(Date.parse('2026-12-19T10:00:00Z'))
+      api.getBlueprint.mockResolvedValue(res(detail({ debug_until: '2026-12-19T12:00:00Z' })))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('[data-testid="debug-left"]').text()).toBe('2h 0m left')
+      vi.advanceTimersByTime(61_000)
+      await flushPromises()
+      expect(wrapper.get('[data-testid="debug-left"]').text()).toBe('1h 59m left')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

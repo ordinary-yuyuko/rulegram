@@ -7,19 +7,23 @@ import type { Connection } from '@xyflow/vue'
 import {
   getBlueprint,
   getBlueprintOptions,
+  getBlueprintTrace,
   getBlueprintVersion,
+  listBlueprintTraces,
   listBlueprintVersions,
   saveBlueprintVersion,
   updateBlueprint,
 } from '../api/gen/sdk.gen'
-import type { BlueprintDetail, BlueprintOptions, BlueprintVersionMeta, BlueprintWarning, Graph, RootRef, UpdateBlueprintInputBody } from '../api/gen/types.gen'
+import type { BlueprintDetail, BlueprintOptions, BlueprintTrace, BlueprintTraceSummary, BlueprintVersionMeta, BlueprintWarning, Graph, RootRef, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
 import { useGroup } from '../composables/useGroup'
-import { dateTime } from '../format'
+import { dateTime, dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import type { IconName } from '../components/icons'
 import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
+import TraceView from '../blueprint/TraceView.vue'
+import { OUTCOME_TONE, useTraceText } from '../blueprint/trace'
 import { defaultConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasKey, CATEGORY, KIND_ORDER, type Category } from '../blueprint/context'
 import {
@@ -58,6 +62,7 @@ const dialog = useDialog()
 const message = useMessage()
 const { group } = useGroup()
 const issueText = useIssueText()
+const traceText = useTraceText()
 
 const detail = ref<BlueprintDetail | null>(null)
 const options = ref<BlueprintOptions | null>(null)
@@ -75,6 +80,13 @@ const patching = ref<keyof UpdateBlueprintInputBody | null>(null)
 const viewing = shallowRef<Viewing | null>(null)
 const failedRestore = shallowRef<{ version: number; graph: Graph; issues: GraphIssues } | null>(null)
 const historyOpen = ref(false)
+const tracesOpen = ref(false)
+const traces = ref<BlueprintTraceSummary[] | null>(null)
+const tracesLoading = ref(false)
+const tracesError = ref<number | null>(null)
+const traceNotice = ref<string | null>(null)
+const openedTrace = shallowRef<BlueprintTrace | null>(null)
+const traceLoading = ref<string | null>(null)
 const paletteQuery = ref('')
 const canvas = ref<CanvasApi | null>(null)
 const now = ref(Date.now())
@@ -344,6 +356,43 @@ async function patch(body: UpdateBlueprintInputBody) {
   }
 }
 
+async function loadTraces() {
+  tracesLoading.value = true
+  try {
+    traces.value = unwrap(await listBlueprintTraces({ path: { group_id: groupId.value, blueprint_id: blueprintId.value } })).items ?? []
+    tracesError.value = null
+  } catch (err) {
+    tracesError.value = statusOf(err)
+  } finally {
+    tracesLoading.value = false
+  }
+}
+
+function openTraces() {
+  tracesOpen.value = true
+  openedTrace.value = null
+  traceNotice.value = null
+  void loadTraces()
+}
+
+async function openTrace(id: string) {
+  traceNotice.value = null
+  traceLoading.value = id
+  try {
+    openedTrace.value = unwrap(await getBlueprintTrace({ path: { group_id: groupId.value, blueprint_id: blueprintId.value, trace_id: id } }))
+  } catch (err) {
+    traceNotice.value = statusOf(err) === 404 ? t('blueprintEditor.traceExpired') : t('common.loadFailed')
+    if (statusOf(err) === 404) void loadTraces()
+  } finally {
+    traceLoading.value = null
+  }
+}
+
+function traceNodeName(id: string | null) {
+  if (!id) return null
+  return nodes.value.find((n) => n.id === id)?.data.name ?? id
+}
+
 function openHistory() {
   historyOpen.value = true
   void versions.reset()
@@ -522,6 +571,9 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
               <option value="stop">{{ t('blueprintTerms.onFailure.stop') }}</option>
             </select>
           </label>
+          <NButton size="small" class="rg-subtle" data-testid="open-traces" @click="openTraces">
+            <AppIcon name="lines" :size="14" />{{ t('blueprintEditor.traces') }}
+          </NButton>
           <NButton size="small" class="rg-subtle" data-testid="open-history" @click="openHistory">
             <AppIcon name="history" :size="14" />{{ t('blueprintEditor.history') }}
           </NButton>
@@ -751,6 +803,56 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           </div>
         </aside>
       </div>
+
+      <NDrawer v-model:show="tracesOpen" width="min(1180px, 100vw)" placement="right" :auto-focus="false">
+        <NDrawerContent closable :body-content-style="{ padding: '14px 16px' }">
+          <template #header>
+            <span class="bp-traces-title">
+              <NButton v-if="openedTrace" size="tiny" class="rg-subtle" data-testid="traces-back" @click="openedTrace = null">
+                <AppIcon name="arrow" :size="12" class="bp-flip" />{{ t('blueprintEditor.tracesBack') }}
+              </NButton>
+              {{ t('blueprintEditor.traces') }}
+            </span>
+          </template>
+          <div v-if="traceNotice" class="rg-notice tone-warning" role="alert" data-testid="trace-notice">
+            <AppIcon name="warn" :size="16" /><span>{{ traceNotice }}</span>
+          </div>
+          <TraceView v-if="openedTrace" :trace="openedTrace.trace" :graph="openedTrace.graph ?? null" :node-kinds="options.node_kinds" />
+          <template v-else>
+            <div class="bp-traces-head">
+              <p class="muted">{{ t('blueprintEditor.tracesDesc') }}</p>
+              <span v-if="debugLeft > 0" class="badge tone-warning mono">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+              <NButton size="small" class="rg-subtle" :loading="tracesLoading" data-testid="traces-refresh" @click="loadTraces">
+                <AppIcon name="refresh" :size="13" />{{ t('blueprintEditor.tracesRefresh') }}
+              </NButton>
+            </div>
+            <div v-if="tracesError !== null" class="rg-notice tone-red" role="alert">
+              <AppIcon name="warn" :size="16" /><span>{{ tracesError === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
+              <NButton size="small" @click="loadTraces">{{ t('common.retry') }}</NButton>
+            </div>
+            <div v-else-if="!traces" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
+            <p v-else-if="!traces.length" class="bp-traces-empty" data-testid="traces-empty">
+              <AppIcon name="lines" :size="18" />
+              <span>{{ t('blueprintEditor.tracesEmpty') }}</span>
+            </p>
+            <ol v-else class="bp-traces" data-testid="traces">
+              <li v-for="s in traces" :key="s.id">
+                <button type="button" class="bp-trace" :class="{ failed: s.outcome === 'failed' }" :aria-busy="traceLoading === s.id" :data-testid="`trace-${s.id}`" @click="openTrace(s.id)">
+                  <span class="mono bp-trace-time">{{ dateTimeSeconds(s.started_at) }}</span>
+                  <span class="badge compact" :class="OUTCOME_TONE[s.outcome]">{{ traceText.outcome(s.outcome) }}</span>
+                  <span class="badge compact" :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ traceText.keptFor(s.kept_for) }}</span>
+                  <span v-if="s.edited" class="badge compact">{{ t('trace.edited') }}</span>
+                  <span v-if="s.error" class="bp-trace-error" :data-testid="`trace-error-${s.id}`">
+                    <b>{{ traceNodeName(s.failed_node) }}</b> · {{ traceText.failure(s.error) }}
+                  </span>
+                  <NSpin v-if="traceLoading === s.id" size="small" class="bp-trace-spin" />
+                  <AppIcon v-else name="chevron" :size="13" class="bp-trace-go" />
+                </button>
+              </li>
+            </ol>
+          </template>
+        </NDrawerContent>
+      </NDrawer>
 
       <NDrawer v-model:show="historyOpen" :width="340" placement="right" :auto-focus="false">
         <NDrawerContent :title="t('blueprintEditor.history')" closable>

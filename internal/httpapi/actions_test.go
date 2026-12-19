@@ -1,0 +1,126 @@
+package httpapi_test
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+)
+
+func TestGroupAndRootOperationsDeclareAction(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
+	for p, item := range api.OpenAPI().Paths {
+		if !strings.HasPrefix(p, "/api/groups/{group_id}") && !strings.HasPrefix(p, "/api/root/") {
+			continue
+		}
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
+			if op == nil {
+				continue
+			}
+			if a, _ := op.Metadata[ops.MetaAction].(string); a == "" {
+				t.Errorf("%s (%s) does not declare %s", p, op.OperationID, ops.MetaAction)
+			}
+		}
+	}
+}
+
+type fakeAuthz struct {
+	err    error
+	called *[]string
+}
+
+func (f fakeAuthz) Authorize(_ context.Context, c authz.Caller, action, groupID string) (authz.Grant, error) {
+	*f.called = append(*f.called, action+" "+groupID)
+	if f.err != nil {
+		return authz.Grant{}, f.err
+	}
+	return authz.Grant{AdminType: store.AdminTypeOwner}, nil
+}
+
+func TestActionHook(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name   string
+		err    error
+		status int
+	}{
+		{"allowed", nil, 200},
+		{"not found", authz.ErrNotFound, 404},
+		{"forbidden", authz.ErrForbidden, 403},
+		{"unknown", authz.ErrUnknown, 503},
+		{"other", errors.New("db down"), 503},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := testutil.OpenTestDB(t)
+			svc := auth.NewService(auth.Options{DB: db, RootIDs: []int64{1}})
+			var called []string
+			h, api := httpapi.Build(httpapi.Deps{DB: db, Auth: svc, PublicURL: testPublicURL, Static: fstest.MapFS{}, Authz: fakeAuthz{err: tt.err, called: &called}})
+			var gotGrant authz.Grant
+			var gotCaller authz.Caller
+			huma.Register(api, ops.Action(huma.Operation{
+				OperationID: "testGroupOp", Method: http.MethodGet, Path: "/api/groups/{group_id}/test",
+			}, "group.view"), func(ctx context.Context, in *struct {
+				GroupID int64 `path:"group_id"`
+			}) (*struct{}, error) {
+				gotGrant, _ = ops.Granted(ctx)
+				gotCaller, _ = ops.Caller(ctx)
+				return nil, nil
+			})
+			srv := httptest.NewServer(h)
+			defer srv.Close()
+
+			resp, _ := http.Get(srv.URL + "/api/groups/12/test")
+			resp.Body.Close()
+			if resp.StatusCode != 401 || len(called) != 0 {
+				t.Fatalf("anonymous: %d, authorize calls %v", resp.StatusCode, called)
+			}
+
+			u, _ := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 2, DisplayName: "U"})
+			token, _, err := svc.IssueSession(ctx, db, u.ID, clientinfo.Info{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/groups/12/test", nil)
+			req.Header.Set("Cookie", "rg_session="+token)
+			resp, err = http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if resp.StatusCode != tt.status && !(tt.status == 200 && resp.StatusCode == 204) {
+				t.Fatalf("status %d, want %d", resp.StatusCode, tt.status)
+			}
+			if len(called) != 1 || called[0] != "group.view 12" {
+				t.Fatalf("authorize calls %v", called)
+			}
+			if tt.err == nil && (gotGrant.AdminType != store.AdminTypeOwner || gotCaller.TelegramID != 2 || gotCaller.IsRoot) {
+				t.Fatalf("grant %+v caller %+v", gotGrant, gotCaller)
+			}
+		})
+	}
+}
+
+func TestRootOnlyDefault(t *testing.T) {
+	ctx := context.Background()
+	if _, err := (authz.RootOnly{}).Authorize(ctx, authz.Caller{IsRoot: true}, "instance.groups.list", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (authz.RootOnly{}).Authorize(ctx, authz.Caller{}, "instance.groups.list", ""); !errors.Is(err, authz.ErrNotFound) {
+		t.Fatal(err)
+	}
+}

@@ -18,7 +18,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
@@ -37,7 +39,13 @@ type Deps struct {
 	Resolver  *clientinfo.Resolver
 	PublicURL string
 	Secure    bool
-	Static fs.FS
+	Static    fs.FS
+	Authz     Authorizer
+	Groups    *groups.Service
+}
+
+type Authorizer interface {
+	Authorize(ctx context.Context, caller authz.Caller, action, groupIDParam string) (authz.Grant, error)
 }
 
 func NewAPIConfig(version string) huma.Config {
@@ -71,6 +79,9 @@ func Build(deps Deps) (http.Handler, huma.API) {
 	if deps.Resolver == nil {
 		deps.Resolver = clientinfo.NewResolver(nil)
 	}
+	if deps.Authz == nil {
+		deps.Authz = authz.RootOnly{}
+	}
 	if deps.Static == nil {
 		sub, err := fs.Sub(web.Dist, "dist")
 		if err != nil {
@@ -90,19 +101,49 @@ func Build(deps Deps) (http.Handler, huma.API) {
 
 	api := humachi.New(r, NewAPIConfig(deps.Version))
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
-		if len(ctx.Operation().Security) > 0 {
-			if _, ok := auth.CurrentFrom(ctx.Context()); !ok {
-				_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "login required")
-				return
-			}
+		op := ctx.Operation()
+		if len(op.Security) == 0 {
+			next(ctx)
+			return
 		}
-		next(ctx)
+		cur, ok := auth.CurrentFrom(ctx.Context())
+		if !ok {
+			_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "login required")
+			return
+		}
+		caller := authz.Caller{TelegramID: cur.User.TelegramID, IsRoot: deps.Auth != nil && deps.Auth.IsRoot(cur.User.TelegramID)}
+		ctx = ops.WithCaller(ctx, caller)
+		action, _ := op.Metadata[ops.MetaAction].(string)
+		if action == "" {
+			next(ctx)
+			return
+		}
+		grant, err := deps.Authz.Authorize(ctx.Context(), caller, action, ctx.Param("group_id"))
+		if err != nil {
+			writeAuthzErr(api, ctx, deps.Log, err)
+			return
+		}
+		next(ops.WithGrant(ctx, grant))
 	})
 	RegisterOperations(api, deps)
 
 	r.Get("/healthz", healthz(deps))
 	r.NotFound(spa(deps.Static))
 	return r, api
+}
+
+func writeAuthzErr(api huma.API, ctx huma.Context, log *slog.Logger, err error) {
+	switch {
+	case errors.Is(err, authz.ErrNotFound):
+		_ = huma.WriteErr(api, ctx, http.StatusNotFound, "not found")
+	case errors.Is(err, authz.ErrForbidden):
+		_ = huma.WriteErr(api, ctx, http.StatusForbidden, "forbidden")
+	default:
+		if !errors.Is(err, authz.ErrUnknown) {
+			log.Warn("authorize failed", "err", err)
+		}
+		_ = huma.WriteErr(api, ctx, http.StatusServiceUnavailable, "service unavailable")
+	}
 }
 
 func healthz(deps Deps) http.HandlerFunc {

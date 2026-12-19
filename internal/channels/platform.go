@@ -1,0 +1,285 @@
+package channels
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type Actor struct {
+	TelegramID  int64
+	DisplayName *string
+}
+
+type PresetView struct {
+	ID          int64
+	DisplayName string
+	ModelID     string
+	ExtraParams string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type ChannelView struct {
+	ID         int64
+	Name       string
+	Protocol   string
+	BaseURL    string
+	Enabled    bool
+	HasKey     bool
+	KeyLast4   *string
+	ModelCount int64
+	CreatedBy  Actor
+	UpdatedBy  Actor
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	Models     []PresetView
+}
+
+type CreateChannelInput struct {
+	Name     string
+	Protocol string
+	BaseURL  string
+	Key      *string
+}
+
+type UpdateChannelInput struct {
+	Name            *string
+	BaseURL         *string
+	Enabled         *bool
+	Key             *string
+	ConfirmClearKey bool
+}
+
+func (s *Service) actors(ctx context.Context, ids ...int64) (func(int64) Actor, error) {
+	names, err := store.GetUserDisplayNames(ctx, s.o.DB, ids)
+	if err != nil {
+		return nil, err
+	}
+	return func(id int64) Actor {
+		a := Actor{TelegramID: id}
+		if n, ok := names[id]; ok {
+			a.DisplayName = &n
+		}
+		return a
+	}, nil
+}
+
+func channelView(c store.Channel, modelCount int64, actor func(int64) Actor) ChannelView {
+	return ChannelView{
+		ID:         c.ID,
+		Name:       c.Name,
+		Protocol:   c.Protocol,
+		BaseURL:    c.BaseURL,
+		Enabled:    c.Enabled,
+		HasKey:     len(c.KeyCiphertext) > 0,
+		KeyLast4:   c.KeyLast4,
+		ModelCount: modelCount,
+		CreatedBy:  actor(c.CreatedBy),
+		UpdatedBy:  actor(c.UpdatedBy),
+		CreatedAt:  c.CreatedAt,
+		UpdatedAt:  c.UpdatedAt,
+	}
+}
+
+func presetView(m store.ChannelModel) PresetView {
+	return PresetView{
+		ID:          m.ID,
+		DisplayName: m.DisplayName,
+		ModelID:     m.ModelID,
+		ExtraParams: m.ExtraParams,
+		CreatedAt:   m.CreatedAt,
+		UpdatedAt:   m.UpdatedAt,
+	}
+}
+
+func (s *Service) ListChannels(ctx context.Context) ([]ChannelView, error) {
+	rows, err := store.ListChannels(ctx, s.o.DB)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, 0, 2*len(rows))
+	for _, r := range rows {
+		ids = append(ids, r.CreatedBy, r.UpdatedBy)
+	}
+	actor, err := s.actors(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ChannelView, len(rows))
+	for i, r := range rows {
+		out[i] = channelView(r.Channel, r.ModelCount, actor)
+	}
+	return out, nil
+}
+
+func (s *Service) GetChannel(ctx context.Context, id int64) (*ChannelView, error) {
+	c, err := store.GetChannel(ctx, s.o.DB, id)
+	if err != nil {
+		return nil, err
+	}
+	models, err := store.ListChannelModels(ctx, s.o.DB, id)
+	if err != nil {
+		return nil, err
+	}
+	actor, err := s.actors(ctx, c.CreatedBy, c.UpdatedBy)
+	if err != nil {
+		return nil, err
+	}
+	v := channelView(*c, int64(len(models)), actor)
+	v.Models = make([]PresetView, len(models))
+	for i, m := range models {
+		v.Models[i] = presetView(m)
+	}
+	return &v, nil
+}
+
+func invalid(fields []FieldError) error {
+	if len(fields) == 0 {
+		return nil
+	}
+	return &OpError{Reason: ReasonInvalidInput, Fields: fields}
+}
+
+func nameTaken(err error) error {
+	if errors.Is(err, store.ErrDuplicate) {
+		return &OpError{Reason: ReasonNameTaken}
+	}
+	return err
+}
+
+func (s *Service) sealChannelKey(c *store.Channel, key string) {
+	c.KeyCiphertext = s.o.Key.Seal(secrets.ChannelOwner(c.ID), []byte(key))
+	c.KeyLast4 = secrets.Last4(key)
+}
+
+func (s *Service) CreateChannel(ctx context.Context, by int64, in CreateChannelInput) (*ChannelView, error) {
+	var fields []FieldError
+	name, code := validName(in.Name)
+	if code != "" {
+		fields = append(fields, FieldError{"name", code})
+	}
+	if in.Protocol == "" {
+		fields = append(fields, FieldError{"protocol", CodeRequired})
+	} else if !validProtocol(in.Protocol) {
+		fields = append(fields, FieldError{"protocol", CodeNotSupported})
+	}
+	baseURL, code := normalizeBaseURL(in.BaseURL)
+	if code != "" {
+		fields = append(fields, FieldError{"base_url", code})
+	}
+	var key string
+	if in.Key != nil {
+		if key, code = validKey(*in.Key); code != "" {
+			fields = append(fields, FieldError{"key", code})
+		}
+	}
+	if err := invalid(fields); err != nil {
+		return nil, err
+	}
+	now := s.o.Clock()
+	c := store.Channel{
+		Name: name, Protocol: in.Protocol, BaseURL: baseURL, Enabled: true,
+		CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
+	}
+	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := store.CreateChannel(ctx, tx, &c); err != nil {
+			return nameTaken(err)
+		}
+		if in.Key == nil {
+			return nil
+		}
+		s.sealChannelKey(&c, key)
+		return store.UpdateChannel(ctx, tx, &c, "key_ciphertext", "key_last4")
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.GetChannel(ctx, c.ID)
+}
+
+func (s *Service) UpdateChannel(ctx context.Context, by, id int64, in UpdateChannelInput) (*ChannelView, error) {
+	var fields []FieldError
+	var name, baseURL, key, code string
+	if in.Name != nil {
+		if name, code = validName(*in.Name); code != "" {
+			fields = append(fields, FieldError{"name", code})
+		}
+	}
+	if in.BaseURL != nil {
+		if baseURL, code = normalizeBaseURL(*in.BaseURL); code != "" {
+			fields = append(fields, FieldError{"base_url", code})
+		}
+	}
+	if in.Key != nil {
+		if key, code = validKey(*in.Key); code != "" {
+			fields = append(fields, FieldError{"key", code})
+		}
+	}
+	if err := invalid(fields); err != nil {
+		return nil, err
+	}
+	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		c, err := store.LockChannel(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		var cols []string
+		if in.Name != nil {
+			c.Name = name
+			cols = append(cols, "name")
+		}
+		if in.BaseURL != nil {
+			if len(c.KeyCiphertext) > 0 && !sameHost(c.BaseURL, baseURL) {
+				if !in.ConfirmClearKey {
+					return &OpError{Reason: ReasonKeyWillBeCleared, Msg: displayHost(c.BaseURL) + " -> " + displayHost(baseURL)}
+				}
+				c.KeyCiphertext = nil
+				c.KeyLast4 = nil
+				cols = append(cols, "key_ciphertext", "key_last4")
+			}
+			c.BaseURL = baseURL
+			cols = append(cols, "base_url")
+		}
+		if in.Enabled != nil {
+			c.Enabled = *in.Enabled
+			cols = append(cols, "enabled")
+		}
+		if in.Key != nil {
+			s.sealChannelKey(c, key)
+			cols = append(cols, "key_ciphertext", "key_last4")
+		}
+		if len(cols) == 0 {
+			return nil
+		}
+		c.Rev++
+		c.UpdatedBy = by
+		c.UpdatedAt = s.o.Clock()
+		cols = append(cols, "rev", "updated_by", "updated_at")
+		return nameTaken(store.UpdateChannel(ctx, tx, c, cols...))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return s.GetChannel(ctx, id)
+}
+
+func (s *Service) DeleteChannelKey(ctx context.Context, by, id int64) error {
+	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		c, err := store.LockChannel(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		c.KeyCiphertext = nil
+		c.KeyLast4 = nil
+		c.Rev++
+		c.UpdatedBy = by
+		c.UpdatedAt = s.o.Clock()
+		return store.UpdateChannel(ctx, tx, c, "key_ciphertext", "key_last4", "rev", "updated_by", "updated_at")
+	})
+}

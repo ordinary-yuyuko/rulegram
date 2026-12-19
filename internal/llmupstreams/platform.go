@@ -269,6 +269,14 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 	return s.GetLLMUpstream(ctx, id)
 }
 
+// Deliberately no in-use check against blueprint nodes: a node whose platform LLM upstream
+// is gone fails at run time with llm_upstream_not_found.
+func (s *Service) DeleteLLMUpstream(ctx context.Context, id int64) error {
+	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		return store.DeleteLLMUpstream(ctx, tx, id)
+	})
+}
+
 func (s *Service) DeleteLLMUpstreamKey(ctx context.Context, by, id int64) error {
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		c, err := store.LockLLMUpstream(ctx, tx, id)

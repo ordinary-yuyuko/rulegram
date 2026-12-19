@@ -2,7 +2,7 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { deleteLlmUpstreamTemplate, listLlmUpstreamTemplates, listLlmUpstreams, updateLlmUpstream, updateLlmUpstreamTemplate } from '../api/gen/sdk.gen'
+import { deleteLlmUpstream, deleteLlmUpstreamTemplate, listLlmUpstreamTemplates, listLlmUpstreams, updateLlmUpstream, updateLlmUpstreamTemplate } from '../api/gen/sdk.gen'
 import type { LlmUpstreamTemplate, PlatformLlmUpstream, PlatformLlmUpstreamDetail } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
 import { describeError, protocolKey } from '../llmUpstreams'
@@ -104,6 +104,32 @@ async function toggleTemplate(tpl: LlmUpstreamTemplate, enabled: boolean) {
   } finally {
     busy.value = null
   }
+}
+
+function askDeleteLLMUpstream(c: PlatformLlmUpstream) {
+  dialog.error({
+    title: t('llmUpstreams.platformDeleteTitle'),
+    content: () =>
+      h('div', { class: 'dialog-body' }, [
+        h('p', t('llmUpstreams.platformDeleteConfirm')),
+        h('div', { class: 'dialog-target mono' }, `${c.name} · ${c.base_url}`),
+      ]),
+    positiveText: t('llmUpstreams.delete'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => removeLLMUpstream(c),
+  })
+}
+
+async function removeLLMUpstream(c: PlatformLlmUpstream) {
+  llmUpstreamsNotice.value = null
+  const { response } = await deleteLlmUpstream({ path: { llm_upstream_id: c.id } })
+  if (response?.status === 204) {
+    message.success(t('llmUpstreams.platformDeleted'))
+    if (editingLLMUpstream.value === c.id) editingLLMUpstream.value = null
+  } else {
+    llmUpstreamsNotice.value = { tone: 'tone-red', text: describeError(t, new HttpError(response?.status ?? 0)).summary }
+  }
+  void loadLLMUpstreams()
 }
 
 function askDeleteTemplate(tpl: LlmUpstreamTemplate) {
@@ -225,7 +251,10 @@ onMounted(() => {
               </td>
               <td class="mono" :data-label="t('llmUpstreams.presetCount')">{{ c.preset_count }}</td>
               <td class="end">
-                <NButton size="small" class="rg-subtle" :data-testid="`llm-upstream-edit-${c.id}`" @click="editingLLMUpstream = c.id">{{ t('llmUpstreams.edit') }}</NButton>
+                <span class="rg-actions">
+                  <NButton size="small" class="rg-subtle" :data-testid="`llm-upstream-edit-${c.id}`" @click="editingLLMUpstream = c.id">{{ t('llmUpstreams.edit') }}</NButton>
+                  <NButton size="small" class="rg-danger" :data-testid="`llm-upstream-delete-${c.id}`" @click="askDeleteLLMUpstream(c)">{{ t('llmUpstreams.delete') }}</NButton>
+                </span>
               </td>
             </tr>
             <tr v-if="llmUpstreams && llmUpstreams.length === 0" class="placeholder" data-testid="llm-upstreams-empty">

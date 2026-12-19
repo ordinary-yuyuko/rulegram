@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   createLlmUpstream: vi.fn(),
   getLlmUpstream: vi.fn(),
   updateLlmUpstream: vi.fn(),
+  deleteLlmUpstream: vi.fn(),
   deleteLlmUpstreamKey: vi.fn(),
   createLlmUpstreamPreset: vi.fn(),
   updateLlmUpstreamPreset: vi.fn(),
@@ -259,6 +260,21 @@ describe('RootLLMUpstreamsPage', () => {
     await wrapper.get('[data-testid="preset-form"]').trigger('submit')
     await flushPromises()
     expect(api.createLlmUpstreamPreset).toHaveBeenCalledWith({ path: { llm_upstream_id: 4 }, body: { display_name: 'Jev default', model_id: 'jev-1' } })
+  })
+
+  it('deletes a platform LLM upstream after confirming and closes its editor', async () => {
+    api.deleteLlmUpstream.mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) })
+    const wrapper = await mountPage()
+    await openLLMUpstream(wrapper, 4)
+    api.listLlmUpstreams.mockResolvedValue(res({ items: [DEEPSEEK] }))
+    await wrapper.get('[data-testid="llm-upstream-delete-4"]').trigger('click')
+    expect(api.deleteLlmUpstream).not.toHaveBeenCalled()
+    const opts = dialogError.mock.calls[0][0] as DialogOptions
+    await opts.onPositiveClick()
+    await flushPromises()
+    expect(api.deleteLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 4 } })
+    expect(wrapper.find('[data-testid="llm-upstream-4"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="llm-upstream-name"]').exists()).toBe(false)
   })
 
   it('tells Root a LLM upstream template in use can only be disabled', async () => {

@@ -355,3 +355,37 @@ func TestInvokeLogsHideSecrets(t *testing.T) {
 		t.Fatal("snippet not logged at debug")
 	}
 }
+
+func TestDeleteLLMUpstream(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	req := platformReq(gid, cid, pid)
+	if _, err := e.svc.Invoke(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := e.svc.DeleteLLMUpstream(ctx, cid); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetLLMUpstream(ctx, e.db, cid); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("still there: %v", err)
+	}
+	if presets, err := store.ListLLMUpstreamPresets(ctx, e.db, cid); err != nil || len(presets) != 0 {
+		t.Fatalf("presets left: %+v %v", presets, err)
+	}
+	if n := len(e.usage(t)); n != 1 {
+		t.Fatalf("usage rows = %d", n)
+	}
+
+	sent := len(e.fake.Requests())
+	_, err := e.svc.Invoke(ctx, req)
+	var rej *Rejection
+	if !errors.As(err, &rej) || rej.Reason != ReasonLLMUpstreamNotFound || len(e.fake.Requests()) != sent || len(e.usage(t)) != 1 {
+		t.Fatalf("invoke after delete: %v", err)
+	}
+	if err := e.svc.DeleteLLMUpstream(ctx, cid); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("delete missing: %v", err)
+	}
+}

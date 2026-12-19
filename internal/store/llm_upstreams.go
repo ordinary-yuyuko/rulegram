@@ -129,6 +129,10 @@ func ListLLMUpstreams(ctx context.Context, db *gorm.DB) ([]LLMUpstreamRow, error
 	return out, nil
 }
 
+func DeleteLLMUpstream(ctx context.Context, tx *gorm.DB, id int64) error {
+	return deleteWhere(ctx, tx, &LLMUpstream{}, "id = ?", id)
+}
+
 func UpdateLLMUpstream(ctx context.Context, tx *gorm.DB, c *LLMUpstream, fields ...string) error {
 	return updateFields(ctx, tx, c, fields)
 }

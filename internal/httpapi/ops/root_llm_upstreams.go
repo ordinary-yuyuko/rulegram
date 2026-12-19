@@ -325,6 +325,11 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 			}))
 		})
 
+	huma.Register(api, op("deleteLLMUpstream", http.MethodDelete, "/api/root/llm-upstreams/{llm_upstream_id}", "Delete a platform LLM upstream with its key and model presets", http.StatusNoContent),
+		func(ctx context.Context, in *LLMUpstreamPathInput) (*struct{}, error) {
+			return nil, mapErr(svc.DeleteLLMUpstream(ctx, in.LLMUpstreamID))
+		})
+
 	huma.Register(api, op("deleteLLMUpstreamKey", http.MethodDelete, "/api/root/llm-upstreams/{llm_upstream_id}/key", "Delete a platform LLM upstream's key", http.StatusNoContent),
 		func(ctx context.Context, in *LLMUpstreamPathInput) (*struct{}, error) {
 			return nil, mapErr(svc.DeleteLLMUpstreamKey(ctx, root(ctx), in.LLMUpstreamID))

@@ -1984,6 +1984,57 @@ export type CreateLlmUpstreamResponses = {
 
 export type CreateLlmUpstreamResponse = CreateLlmUpstreamResponses[keyof CreateLlmUpstreamResponses];
 
+export type DeleteLlmUpstreamData = {
+    body?: never;
+    path: {
+        llm_upstream_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}';
+};
+
+export type DeleteLlmUpstreamErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteLlmUpstreamError = DeleteLlmUpstreamErrors[keyof DeleteLlmUpstreamErrors];
+
+export type DeleteLlmUpstreamResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLlmUpstreamResponse = DeleteLlmUpstreamResponses[keyof DeleteLlmUpstreamResponses];
+
 export type GetLlmUpstreamData = {
     body?: never;
     path: {

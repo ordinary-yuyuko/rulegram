@@ -169,6 +169,14 @@ const en: Widen<typeof zhCN> = {
     loaded: '{n} groups loaded',
     loadFailed: 'The group list did not load.',
   },
+  groupNav: {
+    label: 'Group pages',
+    home: 'Group home',
+    channels: 'Channels',
+  },
+  groupChannels: {
+    title: 'Channels',
+  },
   group: {
     section: 'Group home',
     info: 'Basic information',

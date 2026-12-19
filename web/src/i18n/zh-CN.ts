@@ -165,6 +165,14 @@ export default {
     loaded: '已加载 {n} 个群',
     loadFailed: '群列表没有加载成功。',
   },
+  groupNav: {
+    label: '群内页面',
+    home: '群首页',
+    channels: '渠道',
+  },
+  groupChannels: {
+    title: '渠道',
+  },
   group: {
     section: '群首页',
     info: '基本信息',

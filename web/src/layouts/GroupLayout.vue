@@ -52,7 +52,17 @@ watch(() => route.params.groupId, () => void load(), { immediate: true })
 </script>
 
 <template>
-  <RouterView v-if="group" />
+  <template v-if="group">
+    <nav class="group-subnav" :aria-label="t('groupNav.label')" data-testid="group-subnav">
+      <RouterLink :to="`/groups/${route.params.groupId}`" class="group-subnav-link" exact-active-class="is-current">
+        {{ t('groupNav.home') }}
+      </RouterLink>
+      <RouterLink :to="`/groups/${route.params.groupId}/channels`" class="group-subnav-link" exact-active-class="is-current">
+        {{ t('groupNav.channels') }}
+      </RouterLink>
+    </nav>
+    <RouterView />
+  </template>
 
   <section v-else-if="errorStatus === 404 || errorStatus === 403" class="rg-state" data-testid="not-found">
     <AppIcon name="search" :size="22" />
@@ -73,3 +83,33 @@ watch(() => route.params.groupId, () => void load(), { immediate: true })
     <NSpin size="small" />
   </section>
 </template>
+
+<style scoped>
+.group-subnav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid var(--edge);
+}
+.group-subnav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--soft);
+  font-weight: 550;
+  text-decoration: none;
+}
+.group-subnav-link:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.group-subnav-link.is-current {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+  font-weight: 650;
+}
+</style>

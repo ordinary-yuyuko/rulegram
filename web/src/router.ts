@@ -17,7 +17,10 @@ export const router = createRouter({
           path: 'groups/:groupId',
           component: () => import('./layouts/GroupLayout.vue'),
           meta: { nav: 'groups' },
-          children: [{ path: '', name: 'groupHome', component: () => import('./pages/GroupHomePage.vue') }],
+          children: [
+            { path: '', name: 'groupHome', component: () => import('./pages/GroupHomePage.vue') },
+            { path: 'channels', name: 'groupChannels', component: () => import('./pages/GroupChannelsPage.vue') },
+          ],
         },
         { path: 'root/groups', name: 'rootGroups', component: () => import('./pages/RootGroupsPage.vue') },
         { path: 'root/access', name: 'rootAccess', component: () => import('./pages/RootAccessPage.vue') },

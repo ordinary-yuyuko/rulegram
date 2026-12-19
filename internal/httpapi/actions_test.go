@@ -124,3 +124,50 @@ func TestRootOnlyDefault(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestResponseSchemasExposeNoSecrets(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
+	doc := api.OpenAPI()
+	allowed := map[string]bool{"has_key": true, "key_last4": true}
+	seen := map[*huma.Schema]bool{}
+	var walk func(where string, s *huma.Schema)
+	walk = func(where string, s *huma.Schema) {
+		if s == nil || seen[s] {
+			return
+		}
+		seen[s] = true
+		if s.Ref != "" {
+			walk(where, doc.Components.Schemas.SchemaFromRef(s.Ref))
+			return
+		}
+		walk(where, s.Items)
+		for _, sub := range append(append(append([]*huma.Schema{}, s.OneOf...), s.AnyOf...), s.AllOf...) {
+			walk(where, sub)
+		}
+		for name, p := range s.Properties {
+			l := strings.ToLower(name)
+			if (strings.Contains(l, "key") || strings.Contains(l, "secret") || strings.Contains(l, "cipher")) && !allowed[name] {
+				t.Errorf("%s: response field %q", where, name)
+			}
+			walk(where, p)
+		}
+	}
+	n := 0
+	for p, item := range doc.Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
+			if op == nil {
+				continue
+			}
+			for code, r := range op.Responses {
+				for _, mt := range r.Content {
+					n++
+					walk(p+" "+op.OperationID+" "+code, mt.Schema)
+				}
+			}
+		}
+	}
+	if n == 0 || !seen[doc.Components.Schemas.SchemaFromRef("#/components/schemas/PlatformChannelDetail")] {
+		t.Fatalf("walked %d responses, PlatformChannelDetail not reached", n)
+	}
+}

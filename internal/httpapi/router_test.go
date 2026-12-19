@@ -2,6 +2,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -15,10 +16,15 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/ordinary-yuyuko/rulegram/internal/channels"
+	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 )
 
@@ -252,5 +258,77 @@ func TestNewErrorDropsValues(t *testing.T) {
 	b, _ := json.Marshal(m)
 	if strings.Contains(string(b), "sk-NEVER-ECHO") || strings.Contains(string(b), `"value"`) {
 		t.Fatalf("body = %s", b)
+	}
+}
+
+func TestValidationNeverEchoesKey(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	authSvc := auth.NewService(auth.Options{DB: db, RootIDs: []int64{42}})
+	key, err := secrets.ParseKey(base64.StdEncoding.EncodeToString(make([]byte, secrets.KeySize)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, _ := httpapi.Build(httpapi.Deps{
+		DB: db, Auth: authSvc, PublicURL: testPublicURL, Static: fstest.MapFS{},
+		Access:   access.New(access.Options{DB: db}),
+		Channels: channels.New(channels.Options{DB: db, Key: key}),
+	})
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	u, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 42, DisplayName: "Root"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, _, err := authSvc.IssueSession(ctx, db, u.ID, clientinfo.Info{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(method, path, body string) (int, string) {
+		t.Helper()
+		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
+		req.Header.Set("Cookie", "rg_session="+token)
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	const secret = "sk-NEVER-ECHO-xxxx"
+	cases := []struct {
+		name, body string
+		status     int
+		message    string
+	}{
+		{"missing name", `{"protocol":"jev","base_url":"https://a.com","key":"` + secret + `"}`, 422, ""},
+		{"extra field", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":"` + secret + `","x":"` + secret + `"}`, 422, ""},
+		{"key is a number", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":12345678901234,"note":"` + secret + `"}`, 422, ""},
+		{"key too long", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":"` + secret + strings.Repeat("x", 5000) + `"}`, 422, "too_long"},
+		{"truncated json", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":"` + secret, 400, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			status, body := send(http.MethodPost, "/api/root/channels", c.body)
+			if status != c.status && !(c.status == 400 && status == 422) {
+				t.Fatalf("status %d, body %s", status, body)
+			}
+			if strings.Contains(body, "NEVER-ECHO") {
+				t.Fatalf("body echoes key: %s", body)
+			}
+			if c.message != "" && !strings.Contains(body, `"message":"`+c.message+`"`) {
+				t.Fatalf("body %s lacks %s", body, c.message)
+			}
+		})
+	}
+	status, body := send(http.MethodPost, "/api/root/channels", `{"name":"a","protocol":"jev","base_url":"https://a.com","key":"`+secret+`"}`)
+	if status != 201 || strings.Contains(body, "NEVER-ECHO") || !strings.Contains(body, `"key_last4":"xxxx"`) || !strings.Contains(body, `"models":[]`) {
+		t.Fatalf("create: %d %s", status, body)
+	}
+	status, body = send(http.MethodPut, "/api/root/access-mode", `{"mode":"`+secret+`"}`)
+	if status != 422 || strings.Contains(body, "NEVER-ECHO") || strings.Contains(body, `"value"`) {
+		t.Fatalf("access mode: %d %s", status, body)
 	}
 }

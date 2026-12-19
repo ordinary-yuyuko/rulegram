@@ -152,3 +152,52 @@ func TestTestCooldown(t *testing.T) {
 		t.Fatalf("missing: %v", err)
 	}
 }
+
+func TestTestGroupChannel(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	e.fake.SetKeys(fakeupstream.Key)
+	g1, g2 := e.group(t, -100), e.group(t, -200)
+	tid := e.template(t, "t", e.fake.OpenAIURL())
+	v, err := e.svc.CreateGroupChannel(ctx, 1, g1, CreateGroupChannelInput{TemplateID: tid, Name: "c", Key: fakeupstream.Key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.TestGroupChannel(ctx, g2, v.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("other group: %v", err)
+	}
+
+	off, on := false, true
+	if _, err := e.svc.UpdateTemplate(ctx, 1, tid, TemplateUpdate{Enabled: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.TestGroupChannel(ctx, g1, v.ID); opReason(err) != ReasonTemplateDisabled {
+		t.Fatalf("template disabled: %v", err)
+	}
+	if len(e.fake.Requests()) != 0 {
+		t.Fatal("request sent with template disabled")
+	}
+	if _, err := e.svc.UpdateTemplate(ctx, 1, tid, TemplateUpdate{Enabled: &on}); err != nil {
+		t.Fatal(err)
+	}
+
+	r, err := e.svc.TestGroupChannel(ctx, g1, v.ID)
+	if err != nil || r.Result != TestResultOK {
+		t.Fatalf("test: %+v %v", r, err)
+	}
+	reqs := e.fake.Requests()
+	if len(reqs) != 1 || reqs[0].Header.Get("Authorization") != "Bearer "+fakeupstream.Key {
+		t.Fatalf("requests: %+v", reqs)
+	}
+	r, err = e.svc.TestGroupChannel(ctx, g1, v.ID)
+	if err != nil || r.Result != TestResultCooldown || len(e.fake.Requests()) != 1 {
+		t.Fatalf("cooldown: %+v %v", r, err)
+	}
+
+	e.fake.SetKeys("someone-else-key-0000")
+	e.mr.FastForward(10 * time.Second)
+	r, err = e.svc.TestGroupChannel(ctx, g1, v.ID)
+	if err != nil || r.Result != upstream.KindInvalidKey {
+		t.Fatalf("invalid key: %+v %v", r, err)
+	}
+}

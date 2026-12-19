@@ -4,6 +4,8 @@ package testutil
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"net"
@@ -30,6 +32,8 @@ type AppOptions struct {
 	Configure    func(*config.Config)
 	// TuneGroups sets groups.Options fields such as Clock or shorter cooldowns.
 	TuneGroups func(*groups.Options)
+	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
+	SecretsKey string
 }
 
 type AppEnv struct {
@@ -88,6 +92,10 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	cfg.Auth.RootIDs = []int64{1}
 	cfg.Valkey.URL = valkeyURL
 	cfg.Log.Level = "warn"
+	if opts.SecretsKey == "" {
+		opts.SecretsKey = RandomSecretsKey(t)
+	}
+	cfg.Secrets.Key = opts.SecretsKey
 	if opts.Configure != nil {
 		opts.Configure(cfg)
 	}
@@ -135,6 +143,15 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	}
 	env.Client = env.NewBrowser()
 	return env
+}
+
+func RandomSecretsKey(t *testing.T) string {
+	t.Helper()
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(b)
 }
 
 func waitHealthy(base string, done <-chan error) error {

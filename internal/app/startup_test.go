@@ -3,6 +3,8 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
 	"net"
 	"path/filepath"
@@ -49,6 +51,11 @@ func setBaseEnv(t *testing.T, tg *faketg.Server, valkeyURL string) {
 	t.Setenv("RULEGRAM_DATABASE_DSN", filepath.Join(t.TempDir(), "rulegram.db"))
 	t.Setenv("RULEGRAM_NET_TRUSTED_PROXIES", "")
 	t.Setenv("RULEGRAM_LOG_LEVEL", "info")
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RULEGRAM_SECRETS_KEY", base64.StdEncoding.EncodeToString(key))
 }
 
 func runFromEnv(t *testing.T, ctx context.Context, roles []string, stderr *syncBuffer) error {

@@ -1,11 +1,14 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 )
 
 func (c *Config) Validate() []error {
@@ -41,14 +44,21 @@ func (c *Config) Validate() []error {
 	if len(c.Auth.RootIDs) == 0 {
 		fail("auth", "root_ids", "must contain at least one Telegram user ID")
 	}
-	switch c.Database.Driver {
-	case "sqlite":
-	case "postgres":
-		if c.Database.DSN == "" {
-			fail("database", "dsn", "is required when database.driver is postgres")
+	if err := ValidateDatabase(c); err != nil {
+		errs = append(errs, err)
+	}
+	if c.Secrets.Key == "" {
+		fail("secrets", "key", "is required; generate one with: openssl rand -base64 32")
+	} else if _, err := secrets.ParseKey(c.Secrets.Key); err != nil {
+		var le *secrets.KeyLengthError
+		if errors.As(err, &le) {
+			fail("secrets", "key", "must be base64 of exactly 32 bytes, got %d bytes", le.Got)
+		} else {
+			fail("secrets", "key", "is not valid base64")
 		}
-	default:
-		fail("database", "driver", "must be sqlite or postgres, got %q", c.Database.Driver)
+	}
+	if t := c.Upstream.Timeout; t < time.Second || t > 10*time.Minute {
+		fail("upstream", "timeout", "must be between 1s and 10m, got %s", t)
 	}
 	for _, p := range c.Net.TrustedProxies {
 		if _, err := ParsePrefix(p); err != nil {
@@ -75,6 +85,22 @@ func (c *Config) Validate() []error {
 		fail("groups", "default_locale", "must be zh-CN or en, got %q", c.Groups.DefaultLocale)
 	}
 	return errs
+}
+
+func ValidateDatabase(c *Config) error {
+	fail := func(key, format string, args ...any) error {
+		return fmt.Errorf("config error: database.%s (%s) %s", key, envName("database", key), fmt.Sprintf(format, args...))
+	}
+	switch c.Database.Driver {
+	case "sqlite":
+	case "postgres":
+		if c.Database.DSN == "" {
+			return fail("dsn", "is required when database.driver is postgres")
+		}
+	default:
+		return fail("driver", "must be sqlite or postgres, got %q", c.Database.Driver)
+	}
+	return nil
 }
 
 func ParsePrefix(s string) (netip.Prefix, error) {

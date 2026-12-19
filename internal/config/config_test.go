@@ -35,6 +35,8 @@ token = "123:abc"
 root_ids = [111]
 [valkey]
 url = "redis://valkey:6379/0"
+[secrets]
+key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 `
 
 func TestDefaults(t *testing.T) {
@@ -59,6 +61,8 @@ func TestDefaults(t *testing.T) {
 		{"groups.admin_sweep_interval", cfg.Groups.AdminSweepInterval, time.Minute},
 		{"groups.admin_sweep_concurrency", cfg.Groups.AdminSweepConcurrency, 2},
 		{"groups.default_locale", cfg.Groups.DefaultLocale, "en"},
+		{"upstream.timeout", cfg.Upstream.Timeout, 30 * time.Second},
+		{"secrets.key", cfg.Secrets.Key, ""},
 	}
 	for _, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -177,8 +181,8 @@ func TestValidate(t *testing.T) {
 	}{
 		{"missing root_ids", strings.Replace(validTOML, "root_ids = [111]", "", 1), nil, 1,
 			[]string{"auth.root_ids", "RULEGRAM_AUTH_ROOT_IDS", "at least one Telegram user ID"}},
-		{"all required missing at once", "", nil, 4,
-			[]string{"app.public_url", "telegram.token", "auth.root_ids", "valkey.url"}},
+		{"all required missing at once", "", nil, 5,
+			[]string{"app.public_url", "telegram.token", "auth.root_ids", "valkey.url", "secrets.key"}},
 		{"invalid cidr", validTOML, map[string]string{"RULEGRAM_NET_TRUSTED_PROXIES": "10.0.0.0/33,nope"}, 2,
 			[]string{"net.trusted_proxies (RULEGRAM_NET_TRUSTED_PROXIES)", "10.0.0.0/33", "nope"}},
 		{"postgres without dsn", validTOML, map[string]string{"RULEGRAM_DATABASE_DRIVER": "postgres"}, 1,
@@ -200,6 +204,17 @@ func TestValidate(t *testing.T) {
 			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "two",
 		}, 3, []string{"RULEGRAM_GROUPS_LEAVE_NOTICE", "invalid boolean", "RULEGRAM_GROUPS_ADMIN_REFRESH", "invalid duration",
 			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY", "invalid integer"}},
+		{"secrets.key missing with empty root_ids", strings.Replace(strings.Replace(validTOML, "root_ids = [111]", "", 1), "[secrets]", "[x]", 1), nil, 2,
+			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) is required; generate one with: openssl rand -base64 32", "auth.root_ids"}},
+		{"secrets.key not base64", validTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "not base64!"}, 1,
+			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) is not valid base64"}},
+		{"secrets.key 4 bytes", validTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "dGVzdA=="}, 1,
+			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) must be base64 of exactly 32 bytes, got 4 bytes"}},
+		{"upstream.timeout too short", validTOML, map[string]string{"RULEGRAM_UPSTREAM_TIMEOUT": "500ms"}, 1,
+			[]string{"config error: upstream.timeout (RULEGRAM_UPSTREAM_TIMEOUT) must be between 1s and 10m, got 500ms"}},
+		{"upstream.timeout too long", validTOML, map[string]string{"RULEGRAM_UPSTREAM_TIMEOUT": "11m"}, 1,
+			[]string{"upstream.timeout (RULEGRAM_UPSTREAM_TIMEOUT) must be between 1s and 10m"}},
+		{"upstream.timeout ok", validTOML, map[string]string{"RULEGRAM_UPSTREAM_TIMEOUT": "30s"}, 0, nil},
 		{"bad role and url", validTOML, map[string]string{"RULEGRAM_APP_ROLES": "http,admin", "RULEGRAM_APP_PUBLIC_URL": "not a url"}, 2,
 			[]string{"app.roles", "admin", "app.public_url"}},
 	}
@@ -229,6 +244,44 @@ func TestValidate(t *testing.T) {
 					t.Errorf("errors missing %q:\n%s", s, all.String())
 				}
 			}
+			for _, v := range tt.env {
+				if strings.Contains(tt.name, "secrets.key") && strings.Contains(all.String(), v) {
+					t.Errorf("errors leak secrets.key value %q:\n%s", v, all.String())
+				}
+			}
 		})
+	}
+}
+
+func TestSecretsKeyEnvOverride(t *testing.T) {
+	clearEnv(t)
+	const k = "HyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4="
+	t.Setenv("RULEGRAM_SECRETS_KEY", k)
+	c, err := Load(writeTOML(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Secrets.Key != k {
+		t.Errorf("secrets.key = %q", c.Secrets.Key)
+	}
+	if errs := c.Validate(); len(errs) != 0 {
+		t.Errorf("unexpected errors %v", errs)
+	}
+}
+
+func TestValidateDatabase(t *testing.T) {
+	c := Default()
+	c.Database.DSN = DefaultSQLiteDSN
+	if err := ValidateDatabase(c); err != nil {
+		t.Errorf("telegram and valkey unset: %v", err)
+	}
+	c.Database.Driver = "postgres"
+	c.Database.DSN = ""
+	if err := ValidateDatabase(c); err == nil || !strings.Contains(err.Error(), "database.dsn (RULEGRAM_DATABASE_DSN)") {
+		t.Errorf("postgres without dsn: %v", err)
+	}
+	c.Database.Driver = "mysql"
+	if err := ValidateDatabase(c); err == nil || !strings.Contains(err.Error(), "database.driver (RULEGRAM_DATABASE_DRIVER)") {
+		t.Errorf("bad driver: %v", err)
 	}
 }

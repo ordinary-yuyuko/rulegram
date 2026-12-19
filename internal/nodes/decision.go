@@ -3,15 +3,22 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 )
 
 const (
 	UpstreamPlatform = "platform"
 	UpstreamGroup    = "group"
+)
+
+const (
+	ProfileSkipped = "skipped"
+	ProfileFailed  = "failed"
 )
 
 const maxModelID = 200
@@ -278,6 +285,52 @@ func (decision) Warnings(ctx context.Context, chk Checker, groupID int64, c Conf
 	return []Warning{{Code: nc.Reason}}
 }
 
-func (decision) Run(context.Context, Env, Config) (string, StepOutput, error) {
-	return "", StepOutput{}, errNotImplemented
+func (decision) Run(ctx context.Context, env Env, c Config) (string, StepOutput, error) {
+	dc, ok := c.(*DecisionConfig)
+	if !ok {
+		return "", StepOutput{}, fmt.Errorf("nodes: decision config is %T", c)
+	}
+	out := &DecisionOutput{LLMUpstream: dc.LLMUpstream, Model: dc.Model.ModelID}
+	var extra material.Extra
+	if contains(dc.Blocks, "sender") || contains(dc.Blocks, "member") {
+		p := env.SenderProfile(ctx)
+		if p.Data != nil {
+			extra.SenderProfile = p.Data
+		} else if p.Status != ProfileSkipped {
+			out.Missing = append(out.Missing, Missing{Kind: "sender", Status: ProfileFailed})
+		}
+	}
+	mat, err := material.Render(env.Snapshot(), dc.Blocks, extra)
+	if err != nil {
+		return "", StepOutput{Decision: out}, err
+	}
+	out.Material = mat
+	qs := make([]llmclient.Question, len(dc.Questions))
+	for i, q := range dc.Questions {
+		qs[i] = llmclient.Question{ID: q.Name, Type: q.Type, Instructions: q.Instructions}
+		for _, o := range q.Options {
+			qs[i].Options = append(qs[i].Options, llmclient.Option{Name: o.Name, Description: o.Description})
+		}
+	}
+	res, err := env.Invoke(ctx, llmupstreams.InvokeRequest{
+		GroupID:     env.GroupID(),
+		LLMUpstream: dc.LLMUpstream,
+		Model:       dc.Model,
+		Content:     mat,
+		Questions:   qs,
+		TaskRef:     env.TaskID(),
+	})
+	if res.Model != "" {
+		out.Model = res.Model
+	}
+	out.KeyType = res.KeyType
+	out.Requests = res.Requests
+	out.InputTokens = res.InputTokens
+	out.OutputTokens = res.OutputTokens
+	out.Duration = res.Duration
+	if err != nil {
+		return "", StepOutput{Decision: out}, err
+	}
+	out.Answers = res.Answers
+	return PortOut, StepOutput{Decision: out}, nil
 }

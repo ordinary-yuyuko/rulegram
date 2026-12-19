@@ -126,5 +126,5 @@ func (eventSource) Outputs(Config) []string { return []string{PortOut} }
 func (eventSource) Warnings(context.Context, Checker, int64, Config) []Warning { return nil }
 
 func (eventSource) Run(context.Context, Env, Config) (string, StepOutput, error) {
-	return "", StepOutput{}, errNotImplemented
+	return PortOut, StepOutput{}, nil
 }

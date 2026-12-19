@@ -75,7 +75,27 @@ type Env interface {
 	GroupID() int64
 }
 
-type StepOutput struct{}
+type StepOutput struct {
+	Decision *DecisionOutput
+}
+
+type DecisionOutput struct {
+	LLMUpstream  llmupstreams.LLMUpstreamRef
+	Model        string
+	KeyType      string
+	Requests     int
+	InputTokens  *int64
+	OutputTokens *int64
+	Duration     time.Duration
+	Material     json.RawMessage
+	Answers      map[string]llmclient.Answer
+	Missing      []Missing
+}
+
+type Missing struct {
+	Kind   string
+	Status string
+}
 
 type Kind interface {
 	Name() string

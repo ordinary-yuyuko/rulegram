@@ -37,9 +37,6 @@ func TestRegistryAndPorts(t *testing.T) {
 		if !reflect.DeepEqual(k.Inputs(nil), w[0]) || !reflect.DeepEqual(k.Outputs(nil), w[1]) {
 			t.Errorf("%s ports = %v %v", k.Name(), k.Inputs(nil), k.Outputs(nil))
 		}
-		if _, _, err := k.Run(context.Background(), nil, nil); err == nil {
-			t.Errorf("%s Run should not be implemented", k.Name())
-		}
 	}
 	if _, ok := Get("nope"); ok {
 		t.Fatal("Get(nope) ok")

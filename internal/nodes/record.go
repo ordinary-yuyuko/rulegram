@@ -45,5 +45,5 @@ func (recordSink) Outputs(Config) []string { return nil }
 func (recordSink) Warnings(context.Context, Checker, int64, Config) []Warning { return nil }
 
 func (recordSink) Run(context.Context, Env, Config) (string, StepOutput, error) {
-	return "", StepOutput{}, errNotImplemented
+	return "", StepOutput{}, nil
 }

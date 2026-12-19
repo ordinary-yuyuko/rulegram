@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { NButton } from 'naive-ui'
+import { createGroupChannel } from '../../api/gen/sdk.gen'
+import type { GroupChannel, GroupTemplate } from '../../api/gen/types.gen'
+import { HttpError, unwrap } from '../../api/result'
+import { describeError, protocolKey, type ErrorText } from '../../channels'
+import AppIcon from '../AppIcon.vue'
+
+const props = defineProps<{ groupId: number; templates: GroupTemplate[]; limit: number }>()
+const emit = defineEmits<{ created: [channel: GroupChannel]; refresh: []; close: [] }>()
+
+const { t } = useI18n()
+
+const FORM_FIELDS = ['template_id', 'name', 'key']
+
+const templateId = ref<number | null>(props.templates[0]?.id ?? null)
+const name = ref('')
+const key = ref('')
+const saving = ref(false)
+const error = ref<ErrorText | null>(null)
+
+const selected = computed(() => props.templates.find((x) => x.id === templateId.value) ?? null)
+
+watch(
+  () => props.templates,
+  (list) => {
+    if (!list.some((x) => x.id === templateId.value)) templateId.value = list[0]?.id ?? null
+  },
+)
+
+async function save() {
+  if (templateId.value === null) return
+  error.value = null
+  saving.value = true
+  try {
+    const ch = unwrap(
+      await createGroupChannel({ path: { group_id: props.groupId }, body: { template_id: templateId.value, name: name.value, key: key.value } }),
+    )
+    name.value = ''
+    key.value = ''
+    emit('created', ch)
+  } catch (err) {
+    const e = describeError(t, err, FORM_FIELDS)
+    if (err instanceof HttpError && err.reason === 'limit_reached') e.summary = t('groupChannels.limitReached', { limit: props.limit })
+    error.value = e
+    if (err instanceof HttpError && (err.reason === 'limit_reached' || e.fields.template_id)) emit('refresh')
+  } finally {
+    saving.value = false
+  }
+}
+</script>
+
+<template>
+  <form class="create" data-testid="create-form" @submit.prevent="save">
+    <b class="form-title"><AppIcon name="plus" :size="14" />{{ t('groupChannels.create') }}</b>
+    <div v-if="error" class="rg-notice tone-red flush" role="alert" data-testid="create-error">
+      <AppIcon name="warn" :size="16" />
+      <span>
+        {{ error.summary }}
+        <template v-for="line in error.extra" :key="line"><br /><span class="mono">{{ line }}</span></template>
+      </span>
+    </div>
+    <p v-if="templates.length === 0" class="muted empty" data-testid="no-templates">{{ t('groupChannels.noTemplates') }}</p>
+    <div v-else class="rg-form-grid">
+      <label class="rg-field">
+        <span class="label">{{ t('groupChannels.template') }}</span>
+        <select v-model="templateId" class="rg-input" :aria-invalid="!!error?.fields.template_id" data-testid="create-template">
+          <option v-for="tpl in templates" :key="tpl.id" :value="tpl.id">{{ tpl.name }}</option>
+        </select>
+        <span v-if="selected" class="hint">
+          {{ t(`protocols.${protocolKey(selected.protocol)}`) }} · <span class="mono">{{ selected.host }}</span>
+        </span>
+        <span v-if="error?.fields.template_id" class="error">{{ error.fields.template_id }}</span>
+      </label>
+      <label class="rg-field">
+        <span class="label">{{ t('channels.name') }}</span>
+        <input v-model="name" class="rg-input" autocomplete="off" :aria-invalid="!!error?.fields.name" data-testid="create-name" />
+        <span v-if="error?.fields.name" class="error">{{ error.fields.name }}</span>
+      </label>
+      <label class="rg-field wide">
+        <span class="label">{{ t('groupChannels.key') }}</span>
+        <input
+          v-model="key"
+          class="rg-input mono"
+          type="password"
+          autocomplete="new-password"
+          spellcheck="false"
+          :aria-invalid="!!error?.fields.key"
+          data-testid="create-key"
+        />
+        <span v-if="error?.fields.key" class="error">{{ error.fields.key }}</span>
+        <span class="hint">{{ t('groupChannels.keyHint') }}</span>
+      </label>
+    </div>
+    <div class="rg-form-actions">
+      <NButton class="rg-subtle" :disabled="saving" @click="emit('close')">{{ t('common.cancel') }}</NButton>
+      <NButton
+        attr-type="submit"
+        type="primary"
+        :loading="saving"
+        :disabled="saving || templateId === null || !name.trim() || !key"
+        data-testid="create-save"
+      >
+        {{ t('channels.create') }}
+      </NButton>
+    </div>
+  </form>
+</template>
+
+<style scoped>
+.create {
+  display: grid;
+  gap: 12px;
+  margin: 11px 15px 15px;
+  padding: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--edge));
+  border-radius: 6px;
+  background: var(--surface-2);
+  box-shadow: inset 2px 0 var(--accent);
+  animation: enter 0.15s ease-out;
+}
+.form-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.form-title .icon {
+  color: var(--accent);
+}
+.rg-notice.flush {
+  margin: 0;
+}
+.empty {
+  font-size: 12px;
+}
+select.rg-input {
+  cursor: pointer;
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .create {
+    animation: none;
+  }
+}
+@media (max-width: 650px) {
+  .create {
+    margin: 9px;
+  }
+}
+</style>

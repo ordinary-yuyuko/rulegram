@@ -65,6 +65,10 @@ export function describeError(t: T, err: unknown, formFields: string[] = []): Er
   const fields: Record<string, string> = {}
   const extra: string[] = []
   for (const e of err instanceof HttpError ? err.errors : []) {
+    if (reason === 'in_use') {
+      extra.push(e.message)
+      continue
+    }
     const path = e.location.startsWith('body.') ? e.location.slice(5) : e.location
     const [field, ...rest] = path.split('.')
     let text: string

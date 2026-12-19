@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strconv"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 const (
@@ -69,12 +69,12 @@ func Accept(kind, protocol string, m ModelChoice, preset *store.ChannelModel, ch
 		return "", nil, reject(ReasonChannelNotFound)
 	}
 
-	norm, code := upstream.NormalizeParams(string(m.ExtraParams))
+	norm, code := llmclient.NormalizeParams(string(m.ExtraParams))
 	if code != "" || (protocol == store.ProtocolJev && norm != "{}") {
 		return "", nil, reject(ReasonParamsInvalid)
 	}
 	params := json.RawMessage(norm)
-	if hit := upstream.ProtectedIn(protocol, params); len(hit) > 0 {
+	if hit := llmclient.ProtectedIn(protocol, params); len(hit) > 0 {
 		return "", nil, reject(ReasonParamsProtected, hit...)
 	}
 

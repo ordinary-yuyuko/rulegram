@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 const (
@@ -23,12 +23,12 @@ type InvokeRequest struct {
 	Channel   ChannelRef
 	Model     ModelChoice
 	Content   string
-	Questions []upstream.Question
+	Questions []llmclient.Question
 	TaskRef   string
 }
 
 type InvokeResult struct {
-	Answers      map[string]upstream.Answer
+	Answers      map[string]llmclient.Answer
 	Model        string
 	InputTokens  *int64
 	OutputTokens *int64
@@ -37,7 +37,7 @@ type InvokeResult struct {
 }
 
 type invokeTarget struct {
-	target  upstream.Target
+	target  llmclient.Target
 	owner   string
 	ct      []byte
 	kindTag byte
@@ -55,7 +55,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	if strings.TrimSpace(req.Content) == "" {
 		return rejected(reject(ReasonContentEmpty))
 	}
-	if upstream.ValidateQuestions(req.Questions) != nil {
+	if llmclient.ValidateQuestions(req.Questions) != nil {
 		return rejected(reject(ReasonQuestionsInvalid))
 	}
 
@@ -94,7 +94,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		toolMode = ok && err == nil
 	}
 
-	res, derr := s.o.Upstream.Decide(ctx, it.target, upstream.DecisionRequest{
+	res, derr := s.o.Upstream.Decide(ctx, it.target, llmclient.DecisionRequest{
 		ModelID: modelID, Params: params, Content: req.Content, Questions: req.Questions, ToolMode: toolMode,
 	})
 
@@ -121,7 +121,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	}
 
 	if derr != nil {
-		var ue *upstream.Error
+		var ue *llmclient.Error
 		if errors.As(derr, &ue) {
 			attrs := []any{"model", modelID, "mode", mode, "kind", ue.Kind, "status", ue.Status, "reason", ue.Reason, "duration_ms", total.Milliseconds()}
 			log.WarnContext(ctx, "upstream error", attrs...)
@@ -164,7 +164,7 @@ func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invoke
 			return nil, reject(reason), nil
 		}
 		it := &invokeTarget{
-			target:  upstream.Target{Protocol: c.Protocol, BaseURL: c.BaseURL},
+			target:  llmclient.Target{Protocol: c.Protocol, BaseURL: c.BaseURL},
 			owner:   secrets.ChannelOwner(c.ID),
 			ct:      c.KeyCiphertext,
 			kindTag: 'p',
@@ -192,7 +192,7 @@ func (s *Service) resolveInvoke(ctx context.Context, req InvokeRequest) (*invoke
 			return nil, reject(reason), nil
 		}
 		return &invokeTarget{
-			target:  upstream.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL},
+			target:  llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL},
 			owner:   secrets.GroupChannelOwner(gc.ID),
 			ct:      gc.KeyCiphertext,
 			kindTag: 'g',

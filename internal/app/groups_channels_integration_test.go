@@ -21,7 +21,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 )
 
 const (
@@ -34,7 +34,7 @@ const (
 
 type gcEnv struct {
 	*groupsEnv
-	up                        *fakeupstream.Server
+	up                        *fakellm.Server
 	owner, admin, plain, root *http.Client
 	chat, gid, tpl            int64
 }
@@ -96,15 +96,15 @@ type gcTestJSON struct {
 
 func gcStart(t *testing.T, chat int64) *gcEnv {
 	t.Helper()
-	up := fakeupstream.New(t)
+	up := fakellm.New(t)
 	up.SetKeys(gcKey1, gcKey2)
-	up.SetModels(fakeupstream.ProtocolOpenAI, []string{"m-a", "m-b"})
+	up.SetModels(fakellm.ProtocolOpenAI, []string{"m-a", "m-b"})
 	ge := &groupsEnv{
 		Clock: newTestClock(),
 		Wrap:  &wrappedTG{gates: map[int64]chan struct{}{}, entered: make(chan int64, 16), extra: map[int64][]telegram.ChatMember{}},
 	}
 	ge.AppEnv = testutil.StartApp(t, testutil.AppOptions{
-		Upstream:  up,
+		LLM:       up,
 		Configure: func(c *config.Config) { c.Groups.AdminSweepInterval = time.Hour },
 		TuneGroups: func(g *groups.Options) {
 			g.Clock = ge.Clock.Now
@@ -249,8 +249,8 @@ func (e *gcEnv) setTemplateEnabled(t *testing.T, on bool) {
 	e.call(t, e.root, http.MethodPatch, "/api/root/channel-templates/"+gcIDs(e.tpl), map[string]any{"enabled": on}).want(t, "updateChannelTemplate", http.StatusOK)
 }
 
-func (e *gcEnv) modelRequests() []fakeupstream.Request {
-	var out []fakeupstream.Request
+func (e *gcEnv) modelRequests() []fakellm.Request {
+	var out []fakellm.Request
 	for _, r := range e.up.Requests() {
 		if strings.HasSuffix(r.Path, "/models") {
 			out = append(out, r)

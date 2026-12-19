@@ -1,4 +1,4 @@
-package upstream
+package llmclient
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 )
 
 var testQuestions = []Question{
@@ -26,11 +26,11 @@ func newClient(timeout time.Duration) *Client {
 	return New(Options{Timeout: timeout, Version: "test"})
 }
 
-func targets(s *fakeupstream.Server) []Target {
+func targets(s *fakellm.Server) []Target {
 	return []Target{
-		{Protocol: ProtocolJev, BaseURL: s.JevURL(), Key: fakeupstream.Key},
-		{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakeupstream.Key},
-		{Protocol: ProtocolAnthropic, BaseURL: s.AnthropicURL(), Key: fakeupstream.Key},
+		{Protocol: ProtocolJev, BaseURL: s.JevURL(), Key: fakellm.Key},
+		{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key},
+		{Protocol: ProtocolAnthropic, BaseURL: s.AnthropicURL(), Key: fakellm.Key},
 	}
 }
 
@@ -48,7 +48,7 @@ func asError(t *testing.T, err error) *Error {
 }
 
 func TestRequestHeaders(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	c := newClient(5 * time.Second)
 	for _, tg := range targets(s) {
 		if _, err := c.ListModels(context.Background(), tg); err != nil {
@@ -75,7 +75,7 @@ func TestRequestHeaders(t *testing.T) {
 		if strings.Join(names, ",") != strings.Join(want, ",") {
 			t.Errorf("%s %s headers %v, want %v", r.Method, r.Path, names, want)
 		}
-		if r.Header.Get("Authorization") != "Bearer "+fakeupstream.Key || r.Header.Get("User-Agent") != "rulegram/test" || r.Header.Get("Accept") != "application/json" {
+		if r.Header.Get("Authorization") != "Bearer "+fakellm.Key || r.Header.Get("User-Agent") != "rulegram/test" || r.Header.Get("Accept") != "application/json" {
 			t.Errorf("%s header values %v", r.Path, r.Header)
 		}
 		if strings.HasPrefix(r.Path, "/anthropic") && r.Header.Get("anthropic-version") != AnthropicVersion {
@@ -88,7 +88,7 @@ func TestRequestHeaders(t *testing.T) {
 }
 
 func TestNoKeyNoAuthorization(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	_, err := newClient(5*time.Second).ListModels(context.Background(), Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL()})
 	if e := asError(t, err); e.Kind != KindInvalidKey || e.Status != 401 {
 		t.Fatalf("%+v", e)
@@ -127,11 +127,11 @@ func TestURLs(t *testing.T) {
 }
 
 func TestPlainHTTPCarriesAuthorization(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	if !strings.HasPrefix(s.URL, "http://") {
 		t.Fatal("expected http")
 	}
-	newClient(time.Second).ListModels(context.Background(), Target{Protocol: ProtocolJev, BaseURL: s.JevURL(), Key: fakeupstream.Key})
+	newClient(time.Second).ListModels(context.Background(), Target{Protocol: ProtocolJev, BaseURL: s.JevURL(), Key: fakellm.Key})
 	if s.Requests()[0].Header.Get("Authorization") == "" {
 		t.Fatal("no Authorization on plain http")
 	}
@@ -141,8 +141,8 @@ func TestRedirectNotFollowed(t *testing.T) {
 	hits := 0
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
 	defer other.Close()
-	s := fakeupstream.New(t)
-	s.Script(fakeupstream.Step{Status: 302, Header: http.Header{"Location": {other.URL + "/models"}}})
+	s := fakellm.New(t)
+	s.Script(fakellm.Step{Status: 302, Header: http.Header{"Location": {other.URL + "/models"}}})
 	_, err := newClient(time.Second).ListModels(context.Background(), Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: "k"})
 	if e := asError(t, err); e.Kind != KindUpstreamError || e.Status != 302 {
 		t.Fatalf("%+v", e)
@@ -158,19 +158,19 @@ func bigModels(size int) string {
 }
 
 func TestResponseSizeLimit(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	c := newClient(10 * time.Second)
 	tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: "k"}
-	s.Script(fakeupstream.Step{Body: bigModels(8 << 20)})
+	s.Script(fakellm.Step{Body: bigModels(8 << 20)})
 	if _, err := c.ListModels(context.Background(), tg); err != nil {
 		t.Fatalf("exactly 8 MiB: %v", err)
 	}
-	s.Script(fakeupstream.Step{Body: bigModels(8<<20 + 1)})
+	s.Script(fakellm.Step{Body: bigModels(8<<20 + 1)})
 	_, err := c.ListModels(context.Background(), tg)
 	if e := asError(t, err); e.Kind != KindUnparseable || e.Reason != ReasonTooLarge {
 		t.Fatalf("%+v", e)
 	}
-	s.Script(fakeupstream.Step{Body: bigModels(8<<20 + 1), Gzip: true})
+	s.Script(fakellm.Step{Body: bigModels(8<<20 + 1), Gzip: true})
 	_, err = c.ListModels(context.Background(), tg)
 	if e := asError(t, err); e.Kind != KindUnparseable || e.Reason != ReasonTooLarge {
 		t.Fatalf("gzip: %+v", e)
@@ -178,17 +178,17 @@ func TestResponseSizeLimit(t *testing.T) {
 }
 
 func TestDeadlines(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: "k"}
 	c := newClient(100 * time.Millisecond)
 
-	s.Script(fakeupstream.Step{Delay: 10 * time.Second})
+	s.Script(fakellm.Step{Delay: 10 * time.Second})
 	_, err := c.ListModels(context.Background(), tg)
 	if e := asError(t, err); e.Kind != KindTimeoutNetwork || !e.TimedOut {
 		t.Fatalf("no response: %+v", e)
 	}
 
-	s.Script(fakeupstream.Step{Body: `{"data":[{"id":"a"}]}`, BodyDelay: 10 * time.Second})
+	s.Script(fakellm.Step{Body: `{"data":[{"id":"a"}]}`, BodyDelay: 10 * time.Second})
 	_, err = c.ListModels(context.Background(), tg)
 	if e := asError(t, err); e.Kind != KindTimeoutNetwork || !e.TimedOut || e.Status != 200 {
 		t.Fatalf("mid-body: %+v", e)
@@ -204,7 +204,7 @@ func TestDeadlines(t *testing.T) {
 
 	long := newClient(10 * time.Second)
 	arrived := make(chan struct{}, 1)
-	s.Script(fakeupstream.Step{Delay: 10 * time.Second, Arrived: arrived})
+	s.Script(fakellm.Step{Delay: 10 * time.Second, Arrived: arrived})
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { <-arrived; cancel() }()
 	res, err := long.Decide(ctx, tg, decision("m"))
@@ -212,7 +212,7 @@ func TestDeadlines(t *testing.T) {
 		t.Fatalf("cancel: %v %+v", err, res.Records)
 	}
 
-	s.Script(fakeupstream.Step{Delay: 10 * time.Second})
+	s.Script(fakellm.Step{Delay: 10 * time.Second})
 	dctx, dcancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer dcancel()
 	_, err = long.ListModels(dctx, tg)
@@ -229,7 +229,7 @@ func TestDeadlines(t *testing.T) {
 }
 
 func TestListModels(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	c := newClient(time.Second)
 	for _, tg := range targets(s) {
 		s.SetModels(tg.Protocol, []string{"a", "b", "a", "", "bad\nid", " c "})
@@ -243,7 +243,7 @@ func TestListModels(t *testing.T) {
 			t.Errorf("%s empty: %v %+v", tg.Protocol, err, ml)
 		}
 	}
-	s.Script(fakeupstream.Step{Body: `{"object":"list"}`})
+	s.Script(fakellm.Step{Body: `{"object":"list"}`})
 	_, err := c.ListModels(context.Background(), targets(s)[1])
 	if e := asError(t, err); e.Kind != KindUnparseable || e.Reason != ReasonWrongShape {
 		t.Fatalf("%+v", e)
@@ -256,7 +256,7 @@ func TestListModels(t *testing.T) {
 }
 
 func TestDecideShapes(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	c := newClient(time.Second)
 	for _, tg := range targets(s) {
 		res, err := c.Decide(context.Background(), tg, decision("m"))
@@ -297,13 +297,13 @@ func TestDecideShapes(t *testing.T) {
 	}
 }
 
-func lastBody(s *fakeupstream.Server) string {
+func lastBody(s *fakellm.Server) string {
 	r := s.Requests()
 	return string(r[len(r)-1].Body)
 }
 
 func TestDecisionBodiesGolden(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	c := newClient(time.Second)
 	schema := string(answerSchema(testQuestions))
 	content := `"Buy cheap <watches> & more"`
@@ -340,15 +340,15 @@ func TestDecisionBodiesGolden(t *testing.T) {
 }
 
 func TestModeSwitching(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	c := newClient(time.Second)
 	for _, tg := range targets(s)[1:] {
-		for _, mode := range []string{fakeupstream.StructuredReject400, fakeupstream.StructuredReject422, fakeupstream.StructuredIgnorePlain} {
+		for _, mode := range []string{fakellm.StructuredReject400, fakellm.StructuredReject422, fakellm.StructuredIgnorePlain} {
 			s.SetStructured(mode)
-			s.SetTool(fakeupstream.ToolCall)
+			s.SetTool(fakellm.ToolCall)
 			res, err := c.Decide(context.Background(), tg, decision("m"))
 			want := KindBadRequest
-			if mode == fakeupstream.StructuredIgnorePlain {
+			if mode == fakellm.StructuredIgnorePlain {
 				want = KindUnparseable
 			}
 			if err != nil || !res.SwitchedToTool || res.ToolAlsoFailed || len(res.Records) != 2 ||
@@ -356,13 +356,13 @@ func TestModeSwitching(t *testing.T) {
 				t.Errorf("%s %s: %v %+v", tg.Protocol, mode, err, res)
 			}
 		}
-		s.SetStructured(fakeupstream.StructuredReject400)
-		s.SetTool(fakeupstream.ToolNoCall)
+		s.SetStructured(fakellm.StructuredReject400)
+		s.SetTool(fakellm.ToolNoCall)
 		res, err := c.Decide(context.Background(), tg, decision("m"))
 		if e := asError(t, err); e.Reason != ReasonNoToolCall || res.SwitchedToTool || res.ToolAlsoFailed || len(res.Records) != 2 {
 			t.Errorf("%s both fail: %+v %+v", tg.Protocol, e, res)
 		}
-		for _, tm := range []string{fakeupstream.ToolReject400, fakeupstream.ToolReject422, fakeupstream.ToolBadArgs} {
+		for _, tm := range []string{fakellm.ToolReject400, fakellm.ToolReject422, fakellm.ToolBadArgs} {
 			s.SetTool(tm)
 			req := decision("m")
 			req.ToolMode = true
@@ -371,9 +371,9 @@ func TestModeSwitching(t *testing.T) {
 				t.Errorf("%s toolmode %s: %v %+v", tg.Protocol, tm, err, res)
 			}
 		}
-		s.SetStructured(fakeupstream.StructuredSupported)
-		s.SetTool(fakeupstream.ToolCall)
-		for _, st := range []fakeupstream.Step{{Status: 401}, {Status: 429}, {Status: 500}, {Status: 404}, {Delay: 5 * time.Second}} {
+		s.SetStructured(fakellm.StructuredSupported)
+		s.SetTool(fakellm.ToolCall)
+		for _, st := range []fakellm.Step{{Status: 401}, {Status: 429}, {Status: 500}, {Status: 404}, {Delay: 5 * time.Second}} {
 			s.Script(st)
 			short := newClient(100 * time.Millisecond)
 			res, err := short.Decide(context.Background(), tg, decision("m"))
@@ -390,9 +390,9 @@ func TestModeSwitching(t *testing.T) {
 }
 
 func TestRateLimitAndSnippet(t *testing.T) {
-	s := fakeupstream.New(t)
+	s := fakellm.New(t)
 	c := newClient(time.Second)
-	s.Script(fakeupstream.Step{Status: 429, Header: http.Header{"Retry-After": {"3"}}, Body: `{}`})
+	s.Script(fakellm.Step{Status: 429, Header: http.Header{"Retry-After": {"3"}}, Body: `{}`})
 	_, err := c.ListModels(context.Background(), targets(s)[1])
 	if e := asError(t, err); e.Kind != KindRateLimited || e.RetryAfter != 3*time.Second {
 		t.Fatalf("%+v", e)

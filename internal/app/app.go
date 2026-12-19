@@ -30,11 +30,11 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 	"github.com/ordinary-yuyuko/rulegram/internal/worker"
 )
 
@@ -56,9 +56,9 @@ type Options struct {
 	// Listener, when set, replaces listening on app.listen; tests use it to bind a random port.
 	Listener net.Listener
 	// TuneGroups lets tests inject a clock and shorten cooldowns; Valkey's clock cannot be moved.
-	TuneGroups        func(*groups.Options)
-	UpstreamTransport http.RoundTripper
-	TuneChannels      func(*channels.Options)
+	TuneGroups   func(*groups.Options)
+	LLMTransport http.RoundTripper
+	TuneChannels func(*channels.Options)
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }
@@ -177,7 +177,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		PublicURL:   cfg.App.PublicURL,
 		BotUsername: me.Username,
 	})
-	up := upstream.New(upstream.Options{Transport: o.UpstreamTransport, Timeout: cfg.Upstream.Timeout, Version: o.Version})
+	up := llmclient.New(llmclient.Options{Transport: o.LLMTransport, Timeout: cfg.LLM.Timeout, Version: o.Version})
 	copts := channels.Options{
 		DB:        db,
 		KV:        kv.NewStore(rdb),

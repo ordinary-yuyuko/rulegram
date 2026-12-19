@@ -10,8 +10,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 const (
@@ -91,7 +91,7 @@ var NoNodeUsage NodeUsage = noNodeUsage{}
 type Options struct {
 	DB           *gorm.DB
 	KV           *kv.Store
-	Upstream     *upstream.Client
+	Upstream     *llmclient.Client
 	Key          secrets.Key
 	Clock        func() time.Time
 	Log          *slog.Logger

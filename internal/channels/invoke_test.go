@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 )
 
 const (
@@ -58,7 +58,7 @@ type invEnv struct {
 func invSetup(t *testing.T) *invEnv {
 	t.Helper()
 	e := tplSetup(t)
-	e.fake.SetKeys(fakeupstream.Key)
+	e.fake.SetKeys(fakellm.Key)
 	logs := &logBuf{}
 	e.svc.o.Log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: logx.LevelTrace}))
 	return &invEnv{tplEnv: e, logs: logs}
@@ -83,10 +83,10 @@ func (e *invEnv) platform(t *testing.T, protocol, baseURL, key string) (int64, i
 	return c.ID, m.ID
 }
 
-func invQuestions() []upstream.Question {
-	return []upstream.Question{
-		{ID: "is_ad", Type: upstream.TypeYesNo, Instructions: "Is this an ad?"},
-		{ID: "kind", Type: upstream.TypeChoice, Instructions: "Which kind?", Options: []upstream.Option{{Name: invOption}, {Name: "other"}}},
+func invQuestions() []llmclient.Question {
+	return []llmclient.Question{
+		{ID: "is_ad", Type: llmclient.TypeYesNo, Instructions: "Is this an ad?"},
+		{ID: "kind", Type: llmclient.TypeChoice, Instructions: "Which kind?", Options: []llmclient.Option{{Name: invOption}, {Name: "other"}}},
 	}
 }
 
@@ -120,17 +120,17 @@ func TestInvokeToolModeMark(t *testing.T) {
 	ctx := context.Background()
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	req := platformReq(gid, cid, pid)
 	mark := func(rev int64) string { return kv.ToolModeKey('p', cid, rev, invModel) }
 
-	e.fake.SetStructured(fakeupstream.StructuredReject400)
+	e.fake.SetStructured(fakellm.StructuredReject400)
 	res, err := e.svc.Invoke(ctx, req)
 	if err != nil || res.Answers["is_ad"].Yes != true || res.Answers["kind"].Choice != invOption || res.KeyType != KeyTypePlatform {
 		t.Fatalf("switch: %+v %v", res, err)
 	}
 	rows := e.usage(t)
-	if e.decisions() != 2 || len(rows) != 2 || rows[0].Outcome != upstream.KindBadRequest || rows[1].Outcome != store.OutcomeOK {
+	if e.decisions() != 2 || len(rows) != 2 || rows[0].Outcome != llmclient.KindBadRequest || rows[1].Outcome != store.OutcomeOK {
 		t.Fatalf("rows %+v", rows)
 	}
 	if !e.mr.Exists(mark(0)) || !e.logs.has("INFO", "switched to tool calling") {
@@ -148,16 +148,16 @@ func TestInvokeToolModeMark(t *testing.T) {
 		t.Fatalf("after rev bump: %v, %d requests", err, e.decisions())
 	}
 
-	e.fake.SetTool(fakeupstream.ToolReject422)
+	e.fake.SetTool(fakellm.ToolReject422)
 	_, err = e.svc.Invoke(ctx, req)
-	var ue *upstream.Error
+	var ue *llmclient.Error
 	if !errors.As(err, &ue) || ue.Status != 422 || e.decisions() != 6 || e.mr.Exists(mark(1)) {
 		t.Fatalf("tool also failed: %v, %d requests, mark %v", err, e.decisions(), e.mr.Exists(mark(1)))
 	}
 	if !e.logs.has("INFO", "mark removed") {
 		t.Fatal("no info log for removed mark")
 	}
-	e.fake.SetTool(fakeupstream.ToolCall)
+	e.fake.SetTool(fakellm.ToolCall)
 	if _, err := e.svc.Invoke(ctx, req); err != nil || e.decisions() != 8 {
 		t.Fatalf("structured first again: %v, %d requests", err, e.decisions())
 	}
@@ -174,11 +174,11 @@ func TestInvokeGroupChannelMarkRevZero(t *testing.T) {
 	if err := e.db.Model(&store.ChannelTemplate{}).Where("id = ?", tid).Update("protocol", store.ProtocolAnthropic).Error; err != nil {
 		t.Fatal(err)
 	}
-	gc, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "g", Key: fakeupstream.Key})
+	gc, err := e.svc.CreateGroupChannel(ctx, 1, gid, CreateGroupChannelInput{TemplateID: tid, Name: "g", Key: fakellm.Key})
 	if err != nil {
 		t.Fatal(err)
 	}
-	e.fake.SetStructured(fakeupstream.StructuredIgnorePlain)
+	e.fake.SetStructured(fakellm.StructuredIgnorePlain)
 	res, err := e.svc.Invoke(ctx, InvokeRequest{
 		GroupID: gid, Channel: ChannelRef{Kind: store.ChannelKindGroup, ID: gc.ID},
 		Model: ModelChoice{ModelID: "claude-x"}, Content: invContent, Questions: invQuestions(),
@@ -190,7 +190,7 @@ func TestInvokeGroupChannelMarkRevZero(t *testing.T) {
 		t.Fatal("group mark missing")
 	}
 	rows := e.usage(t)
-	if len(rows) != 2 || rows[0].Outcome != upstream.KindUnparseable || rows[0].KeyType != KeyTypeGroup || rows[0].ChannelKind != store.ChannelKindGroup {
+	if len(rows) != 2 || rows[0].Outcome != llmclient.KindUnparseable || rows[0].KeyType != KeyTypeGroup || rows[0].ChannelKind != store.ChannelKindGroup {
 		t.Fatalf("rows %+v", rows)
 	}
 }
@@ -198,7 +198,7 @@ func TestInvokeGroupChannelMarkRevZero(t *testing.T) {
 func TestInvokeValkeyDown(t *testing.T) {
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	e.mr.Close()
 	if _, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid)); err != nil {
 		t.Fatal(err)
@@ -212,7 +212,7 @@ func TestInvokeUsageRecord(t *testing.T) {
 	ctx := context.Background()
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	e.fake.SetUsage(true, "gpt-actual")
 	req := platformReq(gid, cid, pid)
 	req.TaskRef = "task-1"
@@ -247,9 +247,9 @@ func TestInvokeUsageRecord(t *testing.T) {
 func TestInvokeCanceledAfterSend(t *testing.T) {
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	arrived := make(chan struct{}, 1)
-	e.fake.Script(fakeupstream.Step{Delay: 10 * time.Second, Arrived: arrived})
+	e.fake.Script(fakellm.Step{Delay: 10 * time.Second, Arrived: arrived})
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() { <-arrived; cancel() }()
 	_, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
@@ -265,8 +265,8 @@ func TestInvokeCanceledAfterSend(t *testing.T) {
 func TestInvokeCallerDeadline(t *testing.T) {
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
-	e.fake.Script(fakeupstream.Step{Delay: 10 * time.Second})
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fakellm.Step{Delay: 10 * time.Second})
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Millisecond)
 	defer cancel()
 	if _, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid)); !errors.Is(err, context.DeadlineExceeded) {
@@ -277,7 +277,7 @@ func TestInvokeCallerDeadline(t *testing.T) {
 func TestInvokeUsageWriteFails(t *testing.T) {
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	if err := e.db.Migrator().DropTable(&store.UsageRecord{}); err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestInvokeCopiedCiphertext(t *testing.T) {
 	ctx := context.Background()
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	a, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	a, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	b, pb := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), "sk-other-key-000000")
 	ca, err := store.GetChannel(ctx, e.db, a)
 	if err != nil {
@@ -306,7 +306,7 @@ func TestInvokeCopiedCiphertext(t *testing.T) {
 	}
 	_, err = e.svc.Invoke(ctx, platformReq(gid, b, pb))
 	var rej *Rejection
-	var ue *upstream.Error
+	var ue *llmclient.Error
 	if err == nil || errors.As(err, &rej) || errors.As(err, &ue) {
 		t.Fatalf("err %v", err)
 	}
@@ -319,18 +319,18 @@ func TestInvokeLogsHideSecrets(t *testing.T) {
 	ctx := context.Background()
 	e := invSetup(t)
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakeupstream.Key)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
 	req := platformReq(gid, cid, pid)
 	if _, err := e.svc.Invoke(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	e.fake.Script(fakeupstream.Step{Status: 413, Body: `{"error":"SNIPPET-MARK"}`})
+	e.fake.Script(fakellm.Step{Status: 413, Body: `{"error":"SNIPPET-MARK"}`})
 	_, err := e.svc.Invoke(ctx, req)
-	var ue *upstream.Error
-	if !errors.As(err, &ue) || ue.Kind != upstream.KindBadRequest {
+	var ue *llmclient.Error
+	if !errors.As(err, &ue) || ue.Kind != llmclient.KindBadRequest {
 		t.Fatalf("err %v", err)
 	}
-	e.fake.SetStructured(fakeupstream.StructuredReject400)
+	e.fake.SetStructured(fakellm.StructuredReject400)
 	if _, err := e.svc.Invoke(ctx, req); err != nil {
 		t.Fatal(err)
 	}
@@ -339,7 +339,7 @@ func TestInvokeLogsHideSecrets(t *testing.T) {
 	}
 	sawSnippet := false
 	for _, ln := range e.logs.lines() {
-		for _, s := range []string{fakeupstream.Key, invContent, invOption, "Bearer", "Is this an ad?"} {
+		for _, s := range []string{fakellm.Key, invContent, invOption, "Bearer", "Is this an ad?"} {
 			if strings.Contains(ln, s) {
 				t.Fatalf("log leaks %q: %s", s, ln)
 			}

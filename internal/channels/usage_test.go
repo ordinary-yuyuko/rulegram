@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 func TestRecordUsage(t *testing.T) {
@@ -16,8 +16,8 @@ func TestRecordUsage(t *testing.T) {
 	e := newTestService(t, func(o *Options) { o.Log = slog.New(slog.NewTextHandler(&logs, nil)) })
 	at := time.Date(2026, 12, 19, 3, 4, 5, 0, time.UTC)
 	in, out := int64(10), int64(0)
-	recs := []upstream.RequestRecord{
-		{Mode: "structured", At: at, Duration: 1500 * time.Millisecond, Status: 400, Outcome: upstream.KindBadRequest},
+	recs := []llmclient.RequestRecord{
+		{Mode: "structured", At: at, Duration: 1500 * time.Millisecond, Status: 400, Outcome: llmclient.KindBadRequest},
 		{Mode: "tool", At: at.Add(2 * time.Second), Duration: 20 * time.Millisecond, Status: 200, ResponseModel: "gpt-r", InputTokens: &in, OutputTokens: &out, Outcome: "ok"},
 		{Mode: "tool", At: at.Add(3 * time.Second), Duration: 7 * time.Millisecond, Outcome: "canceled"},
 	}
@@ -64,7 +64,7 @@ func TestRecordUsageDBFailureLogs(t *testing.T) {
 	if err := e.db.Migrator().DropTable(&store.UsageRecord{}); err != nil {
 		t.Fatal(err)
 	}
-	e.svc.recordUsage(42, ChannelRef{Kind: store.ChannelKindGroup, ID: 9}, "group", "m", "", []upstream.RequestRecord{{At: time.Now(), Outcome: "ok"}})
+	e.svc.recordUsage(42, ChannelRef{Kind: store.ChannelKindGroup, ID: 9}, "group", "m", "", []llmclient.RequestRecord{{At: time.Now(), Outcome: "ok"}})
 	s := logs.String()
 	if !strings.Contains(s, "level=ERROR") || !strings.Contains(s, "group=42") || !strings.Contains(s, "channel=9") {
 		t.Fatalf("logs: %s", s)

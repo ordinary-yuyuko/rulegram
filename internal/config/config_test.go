@@ -61,7 +61,7 @@ func TestDefaults(t *testing.T) {
 		{"groups.admin_sweep_interval", cfg.Groups.AdminSweepInterval, time.Minute},
 		{"groups.admin_sweep_concurrency", cfg.Groups.AdminSweepConcurrency, 2},
 		{"groups.default_locale", cfg.Groups.DefaultLocale, "en"},
-		{"upstream.timeout", cfg.Upstream.Timeout, 30 * time.Second},
+		{"llm.timeout", cfg.LLM.Timeout, 30 * time.Second},
 		{"secrets.key", cfg.Secrets.Key, ""},
 	}
 	for _, c := range checks {
@@ -210,11 +210,11 @@ func TestValidate(t *testing.T) {
 			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) is not valid base64"}},
 		{"secrets.key 4 bytes", validTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "dGVzdA=="}, 1,
 			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) must be base64 of exactly 32 bytes, got 4 bytes"}},
-		{"upstream.timeout too short", validTOML, map[string]string{"RULEGRAM_UPSTREAM_TIMEOUT": "500ms"}, 1,
-			[]string{"config error: upstream.timeout (RULEGRAM_UPSTREAM_TIMEOUT) must be between 1s and 10m, got 500ms"}},
-		{"upstream.timeout too long", validTOML, map[string]string{"RULEGRAM_UPSTREAM_TIMEOUT": "11m"}, 1,
-			[]string{"upstream.timeout (RULEGRAM_UPSTREAM_TIMEOUT) must be between 1s and 10m"}},
-		{"upstream.timeout ok", validTOML, map[string]string{"RULEGRAM_UPSTREAM_TIMEOUT": "30s"}, 0, nil},
+		{"llm.timeout too short", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "500ms"}, 1,
+			[]string{"config error: llm.timeout (RULEGRAM_LLM_TIMEOUT) must be between 1s and 10m, got 500ms"}},
+		{"llm.timeout too long", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "11m"}, 1,
+			[]string{"llm.timeout (RULEGRAM_LLM_TIMEOUT) must be between 1s and 10m"}},
+		{"llm.timeout ok", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "30s"}, 0, nil},
 		{"bad role and url", validTOML, map[string]string{"RULEGRAM_APP_ROLES": "http,admin", "RULEGRAM_APP_PUBLIC_URL": "not a url"}, 2,
 			[]string{"app.roles", "admin", "app.public_url"}},
 	}

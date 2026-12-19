@@ -1,4 +1,4 @@
-package upstream
+package llmclient
 
 import "encoding/json"
 

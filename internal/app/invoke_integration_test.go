@@ -15,14 +15,14 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/channels"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 )
 
 const (
-	invPlatformKey = fakeupstream.Key
+	invPlatformKey = fakellm.Key
 	invGroupKey    = "sk-group-own-key-7777abcd"
 	invContent     = "buy cheap coins now"
 )
@@ -30,7 +30,7 @@ const (
 type invFixture struct {
 	t    *testing.T
 	env  *testutil.AppEnv
-	fake *fakeupstream.Server
+	fake *fakellm.Server
 	svc  *channels.Service
 	ctx  context.Context
 	seq  int
@@ -119,7 +119,7 @@ func (f *invFixture) usage(t *testing.T) []store.UsageRecord {
 }
 
 type invDelta struct {
-	reqs []fakeupstream.Request
+	reqs []fakellm.Request
 	rows []store.UsageRecord
 }
 
@@ -129,7 +129,7 @@ func (f *invFixture) measure(t *testing.T, extraRows int, fn func()) invDelta {
 	fn()
 	reqs := f.fake.Requests()[reqs0:]
 	rows := f.usage(t)[rows0:]
-	var posts []fakeupstream.Request
+	var posts []fakellm.Request
 	for _, r := range reqs {
 		if r.Method == http.MethodPost {
 			posts = append(posts, r)
@@ -142,16 +142,16 @@ func (f *invFixture) measure(t *testing.T, extraRows int, fn func()) invDelta {
 }
 
 func (f *invFixture) reset() {
-	f.fake.SetStructured(fakeupstream.StructuredSupported)
-	f.fake.SetTool(fakeupstream.ToolCall)
+	f.fake.SetStructured(fakellm.StructuredSupported)
+	f.fake.SetTool(fakellm.ToolCall)
 	f.fake.SetAnswers(nil)
 	f.fake.SetUsage(false, "")
 }
 
-func invQuestions() []upstream.Question {
-	return []upstream.Question{
-		{ID: "is_ad", Type: upstream.TypeYesNo, Instructions: "Is this an advertisement?"},
-		{ID: "kind", Type: upstream.TypeChoice, Instructions: "What kind?", Options: []upstream.Option{{Name: "spam"}, {Name: "scam", Description: "fraud"}}},
+func invQuestions() []llmclient.Question {
+	return []llmclient.Question{
+		{ID: "is_ad", Type: llmclient.TypeYesNo, Instructions: "Is this an advertisement?"},
+		{ID: "kind", Type: llmclient.TypeChoice, Instructions: "What kind?", Options: []llmclient.Option{{Name: "spam"}, {Name: "scam", Description: "fraud"}}},
 	}
 }
 
@@ -180,16 +180,16 @@ func wantReject(t *testing.T, err error, reason string, params ...string) {
 	}
 }
 
-func wantKind(t *testing.T, err error, kind string) *upstream.Error {
+func wantKind(t *testing.T, err error, kind string) *llmclient.Error {
 	t.Helper()
-	var ue *upstream.Error
+	var ue *llmclient.Error
 	if !errors.As(err, &ue) || ue.Kind != kind {
 		t.Fatalf("want upstream %s, got %v", kind, err)
 	}
 	return ue
 }
 
-func body(t *testing.T, r fakeupstream.Request) map[string]json.RawMessage {
+func body(t *testing.T, r fakellm.Request) map[string]json.RawMessage {
 	t.Helper()
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(r.Body, &m); err != nil {
@@ -208,12 +208,12 @@ func TestInvokeAcceptance(t *testing.T) {
 	closedAddr := ln.Addr().String()
 	ln.Close()
 
-	fake := fakeupstream.New(t)
+	fake := fakellm.New(t)
 	fake.SetKeys(invPlatformKey, invGroupKey)
 	env := testutil.StartApp(t, testutil.AppOptions{
-		Upstream:           fake,
-		ExtraUpstreamHosts: []string{closedAddr},
-		Configure:          func(c *config.Config) { c.Upstream.Timeout = time.Second },
+		LLM:           fake,
+		ExtraLLMHosts: []string{closedAddr},
+		Configure:     func(c *config.Config) { c.LLM.Timeout = time.Second },
 	})
 	f := &invFixture{t: t, env: env, fake: fake, svc: env.Channels, ctx: context.Background()}
 	g1, g2 := f.group(-1001), f.group(-1002)
@@ -281,9 +281,9 @@ func TestInvokeAcceptance(t *testing.T) {
 		gc, _ := f.groupChannel(t, g1, store.ProtocolOpenAI, "sk-revoked-group-key-0000")
 		d := f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, groupCall(g1, gc, "gpt-own", ""))
-			wantKind(t, err, upstream.KindInvalidKey)
+			wantKind(t, err, llmclient.KindInvalidKey)
 		})
-		if len(d.reqs) != 1 || d.rows[0].Outcome != upstream.KindInvalidKey {
+		if len(d.reqs) != 1 || d.rows[0].Outcome != llmclient.KindInvalidKey {
 			t.Fatalf("requests %d rows %+v", len(d.reqs), d.rows)
 		}
 		if strings.Contains(d.reqs[0].Header.Get("Authorization"), invPlatformKey) {
@@ -419,10 +419,10 @@ func TestInvokeAcceptance(t *testing.T) {
 
 	t.Run("AS13 structured rejected switches to tool and remembers", func(t *testing.T) {
 		defer f.reset()
-		for _, mode := range []string{fakeupstream.StructuredReject400, fakeupstream.StructuredReject422} {
+		for _, mode := range []string{fakellm.StructuredReject400, fakellm.StructuredReject422} {
 			ch := switchCh
 			preset := switchPreset
-			if mode == fakeupstream.StructuredReject422 {
+			if mode == fakellm.StructuredReject422 {
 				ch = f.platform(t, store.ProtocolAnthropic, "", ptr(invPlatformKey))
 				preset = f.preset(t, ch, "claude-switch", "")
 			}
@@ -432,7 +432,7 @@ func TestInvokeAcceptance(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			if len(d.reqs) != 2 || d.rows[0].Outcome != upstream.KindBadRequest || d.rows[1].Outcome != store.OutcomeOK {
+			if len(d.reqs) != 2 || d.rows[0].Outcome != llmclient.KindBadRequest || d.rows[1].Outcome != store.OutcomeOK {
 				t.Fatalf("%s: rows %+v", mode, d.rows)
 			}
 			d = f.measure(t, 0, func() {
@@ -450,13 +450,13 @@ func TestInvokeAcceptance(t *testing.T) {
 
 	t.Run("AS14 plain text reply switches to tool", func(t *testing.T) {
 		defer f.reset()
-		f.fake.SetStructured(fakeupstream.StructuredIgnorePlain)
+		f.fake.SetStructured(fakellm.StructuredIgnorePlain)
 		d := f.measure(t, 0, func() {
 			if _, err := f.svc.Invoke(f.ctx, groupCall(g1, plainGC, "claude-plain", "")); err != nil {
 				t.Fatal(err)
 			}
 		})
-		if len(d.reqs) != 2 || d.rows[0].Outcome != upstream.KindUnparseable {
+		if len(d.reqs) != 2 || d.rows[0].Outcome != llmclient.KindUnparseable {
 			t.Fatalf("rows %+v", d.rows)
 		}
 		d = f.measure(t, 0, func() {
@@ -477,8 +477,8 @@ func TestInvokeAcceptance(t *testing.T) {
 			call channels.InvokeRequest
 			kind string
 		}{
-			{"platform reject400", fakeupstream.ToolReject400, platformCall(g1, switchCh, switchPreset), upstream.KindBadRequest},
-			{"group bad args", fakeupstream.ToolBadArgs, groupCall(g1, plainGC, "claude-plain", ""), upstream.KindUnparseable},
+			{"platform reject400", fakellm.ToolReject400, platformCall(g1, switchCh, switchPreset), llmclient.KindBadRequest},
+			{"group bad args", fakellm.ToolBadArgs, groupCall(g1, plainGC, "claude-plain", ""), llmclient.KindUnparseable},
 		}
 		for _, c := range cases {
 			f.fake.SetTool(c.tool)
@@ -489,7 +489,7 @@ func TestInvokeAcceptance(t *testing.T) {
 			if len(d.reqs) != 1 || body(t, d.reqs[0])["tools"] == nil {
 				t.Fatalf("%s: %d requests", c.name, len(d.reqs))
 			}
-			f.fake.SetTool(fakeupstream.ToolCall)
+			f.fake.SetTool(fakellm.ToolCall)
 			d = f.measure(t, 0, func() {
 				if _, err := f.svc.Invoke(f.ctx, c.call); err != nil {
 					t.Fatal(err)
@@ -505,11 +505,11 @@ func TestInvokeAcceptance(t *testing.T) {
 		defer f.reset()
 		ch := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
 		preset := f.preset(t, ch, "gpt-broken", "")
-		f.fake.SetStructured(fakeupstream.StructuredIgnorePlain)
-		f.fake.SetTool(fakeupstream.ToolNoCall)
+		f.fake.SetStructured(fakellm.StructuredIgnorePlain)
+		f.fake.SetTool(fakellm.ToolNoCall)
 		d := f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, platformCall(g1, ch, preset))
-			wantKind(t, err, upstream.KindUnparseable)
+			wantKind(t, err, llmclient.KindUnparseable)
 		})
 		if len(d.reqs) != 2 {
 			t.Fatalf("%d requests", len(d.reqs))
@@ -520,10 +520,10 @@ func TestInvokeAcceptance(t *testing.T) {
 			return `{"model":"gpt-broken","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":` + string(b) + `}}]}`
 		}
 		for _, answer := range []string{`{"q1":"yes"}`, `{"q1":"yes","q2":"o9"}`} {
-			f.fake.Script(fakeupstream.Step{Body: content(answer)}, fakeupstream.Step{Body: content(answer)})
+			f.fake.Script(fakellm.Step{Body: content(answer)}, fakellm.Step{Body: content(answer)})
 			d := f.measure(t, 0, func() {
 				_, err := f.svc.Invoke(f.ctx, platformCall(g1, ch, preset))
-				wantKind(t, err, upstream.KindUnparseable)
+				wantKind(t, err, llmclient.KindUnparseable)
 			})
 			if len(d.reqs) != 2 {
 				t.Fatalf("%s: %d requests", answer, len(d.reqs))
@@ -540,10 +540,10 @@ func TestInvokeAcceptance(t *testing.T) {
 		jevCh := f.platform(t, store.ProtocolJev, "", ptr(invPlatformKey))
 		jevPreset := f.preset(t, jevCh, "jev-default", "")
 		call := platformCall(g1, jevCh, jevPreset)
-		run := func(st fakeupstream.Step, kind string) *upstream.Error {
+		run := func(st fakellm.Step, kind string) *llmclient.Error {
 			t.Helper()
 			f.fake.Script(st)
-			var ue *upstream.Error
+			var ue *llmclient.Error
 			d := f.measure(t, 0, func() {
 				_, err := f.svc.Invoke(f.ctx, call)
 				ue = wantKind(t, err, kind)
@@ -553,42 +553,42 @@ func TestInvokeAcceptance(t *testing.T) {
 			}
 			return ue
 		}
-		if ue := run(fakeupstream.Step{Status: 429, Header: http.Header{"Retry-After": {"3"}}, Body: `{}`}, upstream.KindRateLimited); ue.RetryAfter != 3*time.Second {
+		if ue := run(fakellm.Step{Status: 429, Header: http.Header{"Retry-After": {"3"}}, Body: `{}`}, llmclient.KindRateLimited); ue.RetryAfter != 3*time.Second {
 			t.Fatalf("retry after %v", ue.RetryAfter)
 		}
 		date := time.Now().Add(5 * time.Second).UTC().Format(http.TimeFormat)
-		if ue := run(fakeupstream.Step{Status: 429, Header: http.Header{"Retry-After": {date}}, Body: `{}`}, upstream.KindRateLimited); ue.RetryAfter < 3*time.Second || ue.RetryAfter > 6*time.Second {
+		if ue := run(fakellm.Step{Status: 429, Header: http.Header{"Retry-After": {date}}, Body: `{}`}, llmclient.KindRateLimited); ue.RetryAfter < 3*time.Second || ue.RetryAfter > 6*time.Second {
 			t.Fatalf("retry after date %v", ue.RetryAfter)
 		}
 		for _, c := range []struct {
 			status int
 			kind   string
 		}{
-			{529, upstream.KindRateLimited}, {500, upstream.KindUpstreamError}, {503, upstream.KindUpstreamError},
-			{400, upstream.KindBadRequest}, {413, upstream.KindBadRequest}, {422, upstream.KindBadRequest},
-			{401, upstream.KindInvalidKey}, {403, upstream.KindInvalidKey},
+			{529, llmclient.KindRateLimited}, {500, llmclient.KindUpstreamError}, {503, llmclient.KindUpstreamError},
+			{400, llmclient.KindBadRequest}, {413, llmclient.KindBadRequest}, {422, llmclient.KindBadRequest},
+			{401, llmclient.KindInvalidKey}, {403, llmclient.KindInvalidKey},
 		} {
-			run(fakeupstream.Step{Status: c.status, Body: `{}`}, c.kind)
+			run(fakellm.Step{Status: c.status, Body: `{}`}, c.kind)
 		}
-		run(fakeupstream.Step{Status: 302, Header: http.Header{"Location": {"http://elsewhere.example/"}}}, upstream.KindUpstreamError)
-		if ue := run(fakeupstream.Step{Status: 200, Body: `{"unexpected":true}`}, upstream.KindUnparseable); ue.Reason == "" {
+		run(fakellm.Step{Status: 302, Header: http.Header{"Location": {"http://elsewhere.example/"}}}, llmclient.KindUpstreamError)
+		if ue := run(fakellm.Step{Status: 200, Body: `{"unexpected":true}`}, llmclient.KindUnparseable); ue.Reason == "" {
 			t.Fatal("no reason code")
 		}
 		huge := `{"model":"x","pad":"` + strings.Repeat("a", 9<<20) + `"}`
-		if ue := run(fakeupstream.Step{Status: 200, Body: huge}, upstream.KindUnparseable); ue.Reason != upstream.ReasonTooLarge {
+		if ue := run(fakellm.Step{Status: 200, Body: huge}, llmclient.KindUnparseable); ue.Reason != llmclient.ReasonTooLarge {
 			t.Fatalf("reason %q", ue.Reason)
 		}
 	})
 
 	t.Run("AS18 timeouts and unreachable addresses", func(t *testing.T) {
-		f.fake.Script(fakeupstream.Step{Delay: 10 * time.Second})
+		f.fake.Script(fakellm.Step{Delay: 10 * time.Second})
 		d := f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, platformCall(g1, openaiCh, openaiPreset))
-			if ue := wantKind(t, err, upstream.KindTimeoutNetwork); !ue.TimedOut {
+			if ue := wantKind(t, err, llmclient.KindTimeoutNetwork); !ue.TimedOut {
 				t.Fatal("TimedOut false")
 			}
 		})
-		if len(d.rows) != 1 || d.rows[0].Outcome != upstream.KindTimeoutNetwork || d.rows[0].UpstreamStatus != nil {
+		if len(d.rows) != 1 || d.rows[0].Outcome != llmclient.KindTimeoutNetwork || d.rows[0].UpstreamStatus != nil {
 			t.Fatalf("rows %+v", d.rows)
 		}
 
@@ -596,11 +596,11 @@ func TestInvokeAcceptance(t *testing.T) {
 		deadPreset := f.preset(t, dead, "gpt-dead", "")
 		d = f.measure(t, 1, func() {
 			_, err := f.svc.Invoke(f.ctx, platformCall(g1, dead, deadPreset))
-			if ue := wantKind(t, err, upstream.KindTimeoutNetwork); ue.TimedOut {
+			if ue := wantKind(t, err, llmclient.KindTimeoutNetwork); ue.TimedOut {
 				t.Fatal("TimedOut true for refused connection")
 			}
 		})
-		if len(d.reqs) != 0 || len(d.rows) != 1 || d.rows[0].Outcome != upstream.KindTimeoutNetwork {
+		if len(d.reqs) != 0 || len(d.rows) != 1 || d.rows[0].Outcome != llmclient.KindTimeoutNetwork {
 			t.Fatalf("reqs %d rows %+v", len(d.reqs), d.rows)
 		}
 	})
@@ -626,7 +626,7 @@ func TestInvokeAcceptance(t *testing.T) {
 
 	t.Run("canceled after send records canceled", func(t *testing.T) {
 		arrived := make(chan struct{}, 1)
-		f.fake.Script(fakeupstream.Step{Delay: 10 * time.Second, Arrived: arrived})
+		f.fake.Script(fakellm.Step{Delay: 10 * time.Second, Arrived: arrived})
 		ctx, cancel := context.WithCancel(f.ctx)
 		go func() { <-arrived; cancel() }()
 		d := f.measure(t, 0, func() {
@@ -640,12 +640,12 @@ func TestInvokeAcceptance(t *testing.T) {
 	})
 
 	t.Run("256 options are rejected", func(t *testing.T) {
-		opts := make([]upstream.Option, 256)
+		opts := make([]llmclient.Option, 256)
 		for i := range opts {
-			opts[i] = upstream.Option{Name: "o" + strconv.Itoa(i)}
+			opts[i] = llmclient.Option{Name: "o" + strconv.Itoa(i)}
 		}
 		req := platformCall(g1, openaiCh, openaiPreset)
-		req.Questions = []upstream.Question{{ID: "k", Type: upstream.TypeChoice, Instructions: "pick", Options: opts}}
+		req.Questions = []llmclient.Question{{ID: "k", Type: llmclient.TypeChoice, Instructions: "pick", Options: opts}}
 		d := f.measure(t, 0, func() {
 			_, err := f.svc.Invoke(f.ctx, req)
 			wantReject(t, err, channels.ReasonQuestionsInvalid)

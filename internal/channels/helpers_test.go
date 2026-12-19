@@ -11,10 +11,10 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 type testEnv struct {
@@ -22,7 +22,7 @@ type testEnv struct {
 	db   *gorm.DB
 	mr   *miniredis.Miniredis
 	kv   *kv.Store
-	fake *fakeupstream.Server
+	fake *fakellm.Server
 	key  secrets.Key
 }
 
@@ -45,11 +45,11 @@ func newTestService(t *testing.T, opts ...func(*Options)) *testEnv {
 	mr := miniredis.RunT(t)
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
-	e := &testEnv{db: db, mr: mr, kv: kv.NewStore(rc), fake: fakeupstream.New(t), key: randomKey(t)}
+	e := &testEnv{db: db, mr: mr, kv: kv.NewStore(rc), fake: fakellm.New(t), key: randomKey(t)}
 	o := Options{
 		DB:       db,
 		KV:       e.kv,
-		Upstream: upstream.New(upstream.Options{Timeout: 2 * time.Second}),
+		Upstream: llmclient.New(llmclient.Options{Timeout: 2 * time.Second}),
 		Key:      e.key,
 	}
 	for _, f := range opts {

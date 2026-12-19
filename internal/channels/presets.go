@@ -8,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 const maxModelIDLen = 200
@@ -31,7 +31,7 @@ func validModelID(s string) (string, string) {
 	switch {
 	case s == "":
 		return "", CodeRequired
-	case upstream.ValidModelID(s):
+	case llmclient.ValidModelID(s):
 		return s, ""
 	case utf8.ValidString(s) && utf8.RuneCountInString(s) > maxModelIDLen:
 		return "", CodeTooLong
@@ -40,7 +40,7 @@ func validModelID(s string) (string, string) {
 }
 
 func validPresetParams(protocol, raw string) (string, []FieldError) {
-	norm, code := upstream.NormalizeParams(raw)
+	norm, code := llmclient.NormalizeParams(raw)
 	if code != "" {
 		return "", []FieldError{{"extra_params", code}}
 	}
@@ -48,7 +48,7 @@ func validPresetParams(protocol, raw string) (string, []FieldError) {
 		return "", []FieldError{{"extra_params", CodeNotSupported}}
 	}
 	var fields []FieldError
-	for _, f := range upstream.ProtectedIn(protocol, json.RawMessage(norm)) {
+	for _, f := range llmclient.ProtectedIn(protocol, json.RawMessage(norm)) {
 		fields = append(fields, FieldError{"extra_params." + f, CodeProtectedField})
 	}
 	return norm, fields

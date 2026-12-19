@@ -57,8 +57,8 @@ func (c *Config) Validate() []error {
 			fail("secrets", "key", "is not valid base64")
 		}
 	}
-	if t := c.Upstream.Timeout; t < time.Second || t > 10*time.Minute {
-		fail("upstream", "timeout", "must be between 1s and 10m, got %s", t)
+	if t := c.LLM.Timeout; t < time.Second || t > 10*time.Minute {
+		fail("llm", "timeout", "must be between 1s and 10m, got %s", t)
 	}
 	for _, p := range c.Net.TrustedProxies {
 		if _, err := ParsePrefix(p); err != nil {

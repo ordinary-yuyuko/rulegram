@@ -6,9 +6,9 @@ import (
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 const (
@@ -40,7 +40,7 @@ func (s *Service) TestChannel(ctx context.Context, id int64) (TestResult, error)
 	if err != nil {
 		return TestResult{}, err
 	}
-	t := upstream.Target{Protocol: c.Protocol, BaseURL: c.BaseURL}
+	t := llmclient.Target{Protocol: c.Protocol, BaseURL: c.BaseURL}
 	return s.runTest(ctx, kv.ChannelTestKey('p', id), "channel", id, t, func() (string, error) {
 		if len(c.KeyCiphertext) == 0 {
 			return "", nil
@@ -55,7 +55,7 @@ func (s *Service) TestTemplate(ctx context.Context, id int64) (TestResult, error
 	if err != nil {
 		return TestResult{}, err
 	}
-	t := upstream.Target{Protocol: tpl.Protocol, BaseURL: tpl.BaseURL}
+	t := llmclient.Target{Protocol: tpl.Protocol, BaseURL: tpl.BaseURL}
 	return s.runTest(ctx, kv.ChannelTestKey('t', id), "template", id, t, func() (string, error) { return "", nil })
 }
 
@@ -67,14 +67,14 @@ func (s *Service) TestGroupChannel(ctx context.Context, groupID, id int64) (Test
 	if !gc.Template.Enabled {
 		return TestResult{}, &OpError{Reason: ReasonTemplateDisabled}
 	}
-	t := upstream.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL}
+	t := llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL}
 	return s.runTest(ctx, kv.ChannelTestKey('g', id), "group_channel", id, t, func() (string, error) {
 		key, err := s.o.Key.Open(secrets.GroupChannelOwner(id), gc.KeyCiphertext)
 		return string(key), err
 	})
 }
 
-func (s *Service) runTest(ctx context.Context, cooldownKey, kind string, id int64, t upstream.Target, key func() (string, error)) (TestResult, error) {
+func (s *Service) runTest(ctx context.Context, cooldownKey, kind string, id int64, t llmclient.Target, key func() (string, error)) (TestResult, error) {
 	ok, wait, err := s.o.KV.TakeCooldown(ctx, cooldownKey, s.o.TestCooldown)
 	if err != nil {
 		return TestResult{}, err
@@ -99,7 +99,7 @@ func (s *Service) runTest(ctx context.Context, cooldownKey, kind string, id int6
 	return res, nil
 }
 
-func testResult(ml upstream.ModelList, err error, withKey bool) TestResult {
+func testResult(ml llmclient.ModelList, err error, withKey bool) TestResult {
 	ms := ml.Duration.Milliseconds()
 	res := TestResult{DurationMs: &ms}
 	if ml.Status != 0 {
@@ -111,7 +111,7 @@ func testResult(ml upstream.ModelList, err error, withKey bool) TestResult {
 		res.Models = ml.Models
 		return res
 	}
-	var ue *upstream.Error
+	var ue *llmclient.Error
 	if !errors.As(err, &ue) {
 		return TestResult{}
 	}
@@ -120,16 +120,16 @@ func testResult(ml upstream.ModelList, err error, withKey bool) TestResult {
 		res.UpstreamStatus = &st
 	}
 	switch {
-	case ue.Kind == upstream.KindBadRequest && ue.Status == 404:
+	case ue.Kind == llmclient.KindBadRequest && ue.Status == 404:
 		res.Result = TestResultNoModelList
-	case ue.Kind == upstream.KindInvalidKey && !withKey:
+	case ue.Kind == llmclient.KindInvalidKey && !withKey:
 		res.Result = TestResultReachable
 	default:
 		res.Result = ue.Kind
 	}
 	res.TimedOut = ue.TimedOut
 	res.RetryAfterSeconds = ceilSeconds(ue.RetryAfter)
-	if ue.Kind == upstream.KindUnparseable {
+	if ue.Kind == llmclient.KindUnparseable {
 		d := ue.Reason
 		if d == "" {
 			d = ue.Snippet

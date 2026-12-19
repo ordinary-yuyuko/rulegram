@@ -6,13 +6,13 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 const usageWriteTimeout = 5 * time.Second
 
-func (s *Service) recordUsage(groupID int64, ref ChannelRef, keyType, requestedModel, taskRef string, recs []upstream.RequestRecord) {
+func (s *Service) recordUsage(groupID int64, ref ChannelRef, keyType, requestedModel, taskRef string, recs []llmclient.RequestRecord) {
 	if len(recs) == 0 {
 		return
 	}

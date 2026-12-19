@@ -11,18 +11,18 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
-	"github.com/ordinary-yuyuko/rulegram/internal/upstream"
 )
 
 type tplEnv struct {
 	svc  *Service
 	db   *gorm.DB
 	mr   *miniredis.Miniredis
-	fake *fakeupstream.Server
+	fake *fakellm.Server
 	key  secrets.Key
 }
 
@@ -36,11 +36,11 @@ func tplSetup(t *testing.T) *tplEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fake := fakeupstream.New(t)
+	fake := fakellm.New(t)
 	svc := New(Options{
 		DB:       db,
 		KV:       kv.NewStore(c),
-		Upstream: upstream.New(upstream.Options{Timeout: 200 * time.Millisecond}),
+		Upstream: llmclient.New(llmclient.Options{Timeout: 200 * time.Millisecond}),
 		Key:      key,
 	})
 	return &tplEnv{svc: svc, db: db, mr: mr, fake: fake, key: key}

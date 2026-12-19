@@ -26,8 +26,8 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakeupstream"
 )
 
 type AppOptions struct {
@@ -37,11 +37,11 @@ type AppOptions struct {
 	TuneGroups func(*groups.Options)
 	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
 	SecretsKey   string
-	Upstream     *fakeupstream.Server
+	LLM          *fakellm.Server
 	TuneChannels func(*channels.Options)
-	// ExtraUpstreamHosts are host:port pairs besides Upstream that the upstream transport may dial,
-	// e.g. a second fakeupstream or a closed port.
-	ExtraUpstreamHosts []string
+	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
+	// e.g. a second fakellm or a closed port.
+	ExtraLLMHosts []string
 	// LogWriter receives the app's log output; nil discards it.
 	LogWriter io.Writer
 }
@@ -115,10 +115,10 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	tgClient := &http.Client{Transport: onlyHost{t: t, host: tgURL.Host, next: http.DefaultTransport}}
 
 	upHost := ""
-	if opts.Upstream != nil {
-		upHost = opts.Upstream.Host()
+	if opts.LLM != nil {
+		upHost = opts.LLM.Host()
 	}
-	upTransport := onlyHost{t: t, host: upHost, extra: opts.ExtraUpstreamHosts, next: http.DefaultTransport}
+	upTransport := onlyHost{t: t, host: upHost, extra: opts.ExtraLLMHosts, next: http.DefaultTransport}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -135,7 +135,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			DB:                 db,
 			Listener:           ln,
 			TuneGroups:         opts.TuneGroups,
-			UpstreamTransport:  upTransport,
+			LLMTransport:       upTransport,
 			TuneChannels:       opts.TuneChannels,
 			Started:            func(s app.Started) { started <- s },
 		})

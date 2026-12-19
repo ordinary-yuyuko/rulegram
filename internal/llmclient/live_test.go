@@ -1,6 +1,6 @@
 //go:build live
 
-package upstream
+package llmclient
 
 import (
 	"context"

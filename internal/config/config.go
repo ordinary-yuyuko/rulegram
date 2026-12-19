@@ -21,7 +21,7 @@ type Config struct {
 	Log      Log      `toml:"log"`
 	Groups   Groups   `toml:"groups"`
 	Secrets  Secrets  `toml:"secrets"`
-	Upstream Upstream `toml:"upstream"`
+	LLM      LLM      `toml:"llm"`
 
 	envErrs []error
 }
@@ -30,7 +30,7 @@ type Secrets struct {
 	Key string `toml:"key"`
 }
 
-type Upstream struct {
+type LLM struct {
 	Timeout time.Duration `toml:"timeout"`
 }
 
@@ -87,7 +87,7 @@ func Default() *Config {
 			AdminSweepConcurrency: 2,
 			DefaultLocale:         "en",
 		},
-		Upstream: Upstream{Timeout: 30 * time.Second},
+		LLM: LLM{Timeout: 30 * time.Second},
 	}
 }
 

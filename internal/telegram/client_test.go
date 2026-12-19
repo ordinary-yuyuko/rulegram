@@ -95,3 +95,17 @@ func TestGetUserProfile(t *testing.T) {
 		t.Errorf("getChat calls = %d", n)
 	}
 }
+
+func TestGetMePrivacyMode(t *testing.T) {
+	fake := faketg.New(t)
+	c := newTestClient(t, fake)
+	me, err := c.GetMeWithRetry(context.Background())
+	if err != nil || !me.CanReadAllGroupMessages {
+		t.Fatalf("default: %+v %v", me, err)
+	}
+	fake.SetPrivacyMode(true)
+	me, err = c.GetMeWithRetry(context.Background())
+	if err != nil || me.CanReadAllGroupMessages {
+		t.Fatalf("privacy on: %+v %v", me, err)
+	}
+}

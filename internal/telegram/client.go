@@ -34,8 +34,9 @@ func New(token, endpoint string, httpClient *http.Client) (*Client, error) {
 }
 
 type Me struct {
-	ID       int64
-	Username string
+	ID                      int64
+	Username                string
+	CanReadAllGroupMessages bool
 }
 
 func (c *Client) GetMeWithRetry(ctx context.Context) (Me, error) {
@@ -43,7 +44,7 @@ func (c *Client) GetMeWithRetry(ctx context.Context) (Me, error) {
 	for attempt := 0; ; attempt++ {
 		me, err := c.Bot.GetMe(ctx)
 		if err == nil {
-			return Me{ID: me.ID, Username: me.Username}, nil
+			return Me{ID: me.ID, Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages}, nil
 		}
 		if errors.Is(err, bot.ErrorUnauthorized) {
 			return Me{}, fmt.Errorf("telegram getMe at %s: token rejected: %w", c.endpoint, err)

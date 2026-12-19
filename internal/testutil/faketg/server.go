@@ -36,6 +36,7 @@ type Server struct {
 	nextMsg   int
 	calls     []Call
 	failGetMe int
+	privacy   bool
 	groups    map[int64]*Group
 	bios      map[int64]string
 	channels  map[int64]string
@@ -52,6 +53,12 @@ func New(t testing.TB) *Server {
 }
 
 func (s *Server) URL() string { return s.Server.URL }
+
+func (s *Server) SetPrivacyMode(on bool) {
+	s.mu.Lock()
+	s.privacy = on
+	s.mu.Unlock()
+}
 
 func (s *Server) FailGetMe(n int) {
 	s.mu.Lock()
@@ -181,6 +188,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	s.calls = append(s.calls, call)
 	s.notifyLocked()
+	privacy := s.privacy
 	fail := method == "getMe" && s.failGetMe > 0
 	if fail {
 		s.failGetMe--
@@ -203,7 +211,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "Internal Server Error")
 			return
 		}
-		writeOK(w, models.BotFullInfo{ID: BotID, IsBot: true, FirstName: "Rulegram", Username: BotUsername})
+		writeOK(w, models.BotFullInfo{ID: BotID, IsBot: true, FirstName: "Rulegram", Username: BotUsername, CanReadAllGroupMessages: !privacy})
 	case "deleteWebhook", "answerCallbackQuery", "setMyCommands":
 		writeOK(w, true)
 	case "getUpdates":

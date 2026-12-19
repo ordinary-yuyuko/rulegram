@@ -579,7 +579,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 		}
 	})
 
-	t.Run("AS21 非 Root 调全部 16 个接口 404", func(t *testing.T) {
+	t.Run("AS21 非 Root 调全部 17 个接口 404", func(t *testing.T) {
 		other := browserFor(t, e.AppEnv, otherID)
 		ch := e.createLLMUpstream(t, "AS21", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), "")
 		var p rcPreset
@@ -594,6 +594,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			{http.MethodPost, "/api/root/llm-upstreams", map[string]any{"name": "x", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL()}},
 			{http.MethodGet, c, nil},
 			{http.MethodPatch, c, map[string]any{"name": "x"}},
+			{http.MethodDelete, c, nil},
 			{http.MethodDelete, c + "/key", nil},
 			{http.MethodPost, c + "/presets", map[string]any{"display_name": "x", "model_id": "x"}},
 			{http.MethodPatch, m, map[string]any{"display_name": "x"}},
@@ -616,6 +617,43 @@ func TestRootLLMUpstreams(t *testing.T) {
 		}
 		if got := e.getLLMUpstream(t, ch.ID); got.Name != "AS21" || len(got.Presets) != 1 {
 			t.Fatalf("LLM upstream changed: %+v", got)
+		}
+	})
+
+	t.Run("FR-007 删除平台LLM上游：预设和密钥一起删除，用量记录保留", func(t *testing.T) {
+		ch := e.createLLMUpstream(t, "Del", fakellm.ProtocolOpenAI, e.up.OpenAIURL(), fakellm.Key)
+		e.want(t, "preset", e.createPreset(t, ch.ID, "P", "gpt-del", ""), 201, "", nil)
+		u := store.UsageRecord{At: time.Now().UTC(), GroupID: 1, LLMUpstreamKind: store.LLMUpstreamKindPlatform, LLMUpstreamID: ch.ID,
+			RequestedModel: "gpt-del", KeyType: store.LLMUpstreamKindPlatform, Outcome: store.OutcomeOK}
+		if err := e.DB.Create(&u).Error; err != nil {
+			t.Fatal(err)
+		}
+		path := fmt.Sprintf("/api/root/llm-upstreams/%d", ch.ID)
+		sent := len(e.up.Requests())
+
+		e.want(t, "deleteLLMUpstream", e.call(t, e.root, http.MethodDelete, path, nil), 204, "", nil)
+		e.want(t, "getLLMUpstream after delete", e.call(t, e.root, http.MethodGet, path, nil), 404, "", nil)
+		e.want(t, "deleteLLMUpstream again", e.call(t, e.root, http.MethodDelete, path, nil), 404, "", nil)
+		if n := countRows(t, e.AppEnv, &store.LLMUpstream{}, "id = ?", ch.ID); n != 0 {
+			t.Fatalf("LLM upstream rows (with key ciphertext) = %d", n)
+		}
+		if n := countRows(t, e.AppEnv, &store.LLMUpstreamPreset{}, "llm_upstream_id = ?", ch.ID); n != 0 {
+			t.Fatalf("preset rows = %d", n)
+		}
+		if n := countRows(t, e.AppEnv, &store.UsageRecord{}, "id = ?", u.ID); n != 1 {
+			t.Fatalf("usage rows = %d", n)
+		}
+		if len(e.up.Requests()) != sent {
+			t.Fatal("delete reached upstream")
+		}
+		var list struct {
+			Items []rcLLMUpstream `json:"items"`
+		}
+		e.want(t, "listLLMUpstreams", e.call(t, e.root, http.MethodGet, "/api/root/llm-upstreams", nil), 200, "", &list)
+		for _, c := range list.Items {
+			if c.ID == ch.ID {
+				t.Fatalf("deleted LLM upstream still listed: %+v", c)
+			}
 		}
 	})
 }

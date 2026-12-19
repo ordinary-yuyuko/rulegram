@@ -1,0 +1,134 @@
+package blueprint
+
+import (
+	"encoding/json"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
+)
+
+const GraphSchemaVersion = 1
+
+type Graph struct {
+	Schema int         `json:"schema"`
+	Nodes  []GraphNode `json:"nodes"`
+	Edges  []Edge      `json:"edges"`
+}
+
+type Position struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+type GraphNode struct {
+	ID       string          `json:"id"`
+	Kind     string          `json:"kind"`
+	Name     string          `json:"name"`
+	Position Position        `json:"position"`
+	Config   json.RawMessage `json:"config"`
+}
+
+type PortRef struct {
+	Node string `json:"node"`
+	Port string `json:"port"`
+}
+
+type Edge struct {
+	ID   string  `json:"id"`
+	From PortRef `json:"from"`
+	To   PortRef `json:"to"`
+}
+
+var nodeSchemaNames = map[string]string{
+	nodes.KindEventSource: "EventSourceNode",
+	nodes.KindDecision:    "DecisionNode",
+	nodes.KindRecordSink:  "RecordSinkNode",
+	nodes.KindStop:        "StopNode",
+}
+
+const schemaRefPrefix = "#/components/schemas/"
+
+func closed(props map[string]*huma.Schema) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeObject, Properties: props, AdditionalProperties: false}
+}
+
+func boolS() *huma.Schema { return &huma.Schema{Type: huma.TypeBoolean} }
+func strS() *huma.Schema  { return &huma.Schema{Type: huma.TypeString} }
+func intS() *huma.Schema  { return &huma.Schema{Type: huma.TypeInteger, Format: "int64"} }
+func numS() *huma.Schema  { return &huma.Schema{Type: huma.TypeNumber} }
+func enumS(v ...string) *huma.Schema {
+	e := make([]any, len(v))
+	for i, s := range v {
+		e[i] = s
+	}
+	return &huma.Schema{Type: huma.TypeString, Enum: e}
+}
+
+func configSchema(kind string) *huma.Schema {
+	switch kind {
+	case nodes.KindEventSource:
+		return closed(map[string]*huma.Schema{
+			"event": enumS(nodes.EventMessage, nodes.EventMemberJoin),
+			"edits": boolS(),
+			"exclude": closed(map[string]*huma.Schema{
+				"admins": boolS(), "bots": boolS(), "channel_forwards": boolS(), "added_by_admins": boolS(),
+			}),
+			"sender_profile": boolS(),
+		})
+	case nodes.KindDecision:
+		return closed(map[string]*huma.Schema{
+			"llm_upstream": closed(map[string]*huma.Schema{
+				"kind": enumS(nodes.UpstreamPlatform, nodes.UpstreamGroup),
+				"id":   intS(),
+			}),
+			"model": closed(map[string]*huma.Schema{
+				"preset_id": intS(), "model_id": strS(), "extra_params": strS(),
+			}),
+			"blocks": {Type: huma.TypeArray, Items: strS()},
+			"questions": {Type: huma.TypeArray, Items: closed(map[string]*huma.Schema{
+				"name":         strS(),
+				"type":         enumS("yes_no", "choice"),
+				"instructions": strS(),
+				"options": {Type: huma.TypeArray, Items: closed(map[string]*huma.Schema{
+					"name": strS(), "description": strS(),
+				})},
+			})},
+		})
+	case nodes.KindRecordSink:
+		return closed(map[string]*huma.Schema{
+			"label": {Type: huma.TypeString, Nullable: true},
+		})
+	}
+	return closed(map[string]*huma.Schema{})
+}
+
+func nodeSchema(kind string) *huma.Schema {
+	s := closed(map[string]*huma.Schema{
+		"id":       strS(),
+		"kind":     enumS(kind),
+		"name":     strS(),
+		"position": closed(map[string]*huma.Schema{"x": numS(), "y": numS()}),
+		"config":   configSchema(kind),
+	})
+	s.Required = []string{"kind"}
+	return s
+}
+
+func (GraphNode) Schema(r huma.Registry) *huma.Schema {
+	out := &huma.Schema{
+		Discriminator: &huma.Discriminator{PropertyName: "kind", Mapping: map[string]string{}},
+	}
+	for _, k := range nodes.All() {
+		name := nodeSchemaNames[k.Name()]
+		if _, ok := r.Map()[name]; !ok {
+			s := nodeSchema(k.Name())
+			s.PrecomputeMessages()
+			r.Map()[name] = s
+		}
+		ref := schemaRefPrefix + name
+		out.OneOf = append(out.OneOf, &huma.Schema{Ref: ref})
+		out.Discriminator.Mapping[k.Name()] = ref
+	}
+	return out
+}

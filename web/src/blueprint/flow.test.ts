@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Graph } from '../api/gen/types.gen'
-import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, uniqueName } from './flow'
-import { portLookup, portTable, type ConditionInputs } from './ports'
+import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, renameNodeRef, uniqueName } from './flow'
+import { portLookup, portTable, renameInputs, type ConditionInputs } from './ports'
 import { OPTIONS } from './ports.fixture'
 
 const GRAPH: Graph = {
@@ -206,5 +206,80 @@ describe('ids and names', () => {
   it('makes names unique within the graph', () => {
     expect(uniqueName('记录', ['消息源'])).toBe('记录')
     expect(uniqueName('记录', ['记录', '记录 2'])).toBe('记录 3')
+  })
+})
+
+describe('renameNodeRef', () => {
+  const REFERENCED: Graph = {
+    schema: 2,
+    nodes: [
+      GRAPH.nodes![0],
+      GRAPH.nodes![1],
+      { id: 'c1', kind: 'condition', name: '多半是广告', ref: 'c1', position: { x: 480, y: 0 }, config: { expr: 'd1.money.prob >= 0.5 and src.reply_sender != nil' } },
+      { id: 'c2', kind: 'condition', name: '选了广告', ref: 'c2', position: { x: 480, y: 160 }, config: { expr: 'd1.d1x.answer == "d1" or d10.money.prob > 0.5' } },
+    ],
+    edges: [
+      { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k3f9a2', port: 'in' } },
+      { id: 'e2', from: { node: 'k3f9a2', port: 'out' }, to: { node: 'c1', port: 'in' } },
+      { id: 'e3', from: { node: 'k3f9a2', port: 'result' }, to: { node: 'c1', port: 'd1' } },
+      { id: 'e4', from: { node: 'k3f9a2', port: 'result' }, to: { node: 'c2', port: 'd1' } },
+      { id: 'e5', from: { node: 'src', port: 'reply_sender' }, to: { node: 'c1', port: 'src.reply_sender' } },
+    ],
+  }
+  const exprs = (g: Graph) => Object.fromEntries(g.nodes!.filter((n) => n.kind === 'condition').map((n) => [n.id, (n.config as { expr: string }).expr]))
+  const ports = (g: Graph) => g.edges!.map((e) => `${e.id}:${e.to.node}.${e.to.port}`)
+
+  it('renames d1 referenced by two condition nodes to jev, in the expressions, the data inputs and their edges', () => {
+    const { nodes, edges } = graphToFlow(REFERENCED)
+    const out = flowToGraph(...(Object.values(renameNodeRef(nodes, edges, 'k3f9a2', 'jev')) as [typeof nodes, typeof edges]))
+    expect(out.nodes!.find((n) => n.id === 'k3f9a2')!.ref).toBe('jev')
+    expect(exprs(out)).toEqual({
+      c1: 'jev.money.prob >= 0.5 and src.reply_sender != nil',
+      c2: 'jev.d1x.answer == "d1" or d10.money.prob > 0.5',
+    })
+    expect(ports(out)).toEqual(['e1:k3f9a2.in', 'e2:c1.in', 'e3:c1.jev', 'e4:c2.jev', 'e5:c1.src.reply_sender'])
+    expect(out.edges!.map((e) => `${e.from.node}.${e.from.port}`)).toEqual(REFERENCED.edges!.map((e) => `${e.from.node}.${e.from.port}`))
+  })
+
+  it('renames the event source and the data inputs that start with its name', () => {
+    const { nodes, edges } = graphToFlow(REFERENCED)
+    const r = renameNodeRef(nodes, edges, 'src', 'm')
+    const out = flowToGraph(r.nodes, r.edges)
+    expect(exprs(out).c1).toBe('d1.money.prob >= 0.5 and m.reply_sender != nil')
+    expect(ports(out)).toContain('e5:c1.m.reply_sender')
+    expect(ports(out)).toContain('e3:c1.d1')
+  })
+
+  it('follows an intermediate name and comes back to a consistent graph', () => {
+    const { nodes, edges } = graphToFlow(REFERENCED)
+    const invalid = renameNodeRef(nodes, edges, 'k3f9a2', '1a')
+    expect(exprs(flowToGraph(invalid.nodes, invalid.edges)).c1).toBe('1a.money.prob >= 0.5 and src.reply_sender != nil')
+    expect(ports(flowToGraph(invalid.nodes, invalid.edges))).toContain('e3:c1.1a')
+    const half = renameNodeRef(nodes, edges, 'k3f9a2', 'd')
+    expect(ports(flowToGraph(half.nodes, half.edges))).toContain('e4:c2.d')
+    const back = renameNodeRef(half.nodes, half.edges, 'k3f9a2', 'd1')
+    expect(flowToGraph(back.nodes, back.edges)).toEqual(REFERENCED)
+  })
+
+  it('only sets the ref when the old name is empty', () => {
+    const { nodes, edges } = graphToFlow(REFERENCED)
+    const blank = nodes.map((n) => (n.id === 'k3f9a2' ? { ...n, data: { ...n.data, ref: '' } } : n))
+    const r = renameNodeRef(blank, edges, 'k3f9a2', 'jev')
+    expect(r.nodes.find((n) => n.id === 'k3f9a2')!.data.ref).toBe('jev')
+    expect(exprs(flowToGraph(r.nodes, r.edges))).toEqual(exprs(REFERENCED))
+    expect(r.edges).toBe(edges)
+  })
+
+  it('renames the data inputs from the last check the same way', () => {
+    const inputs: ConditionInputs = new Map([
+      ['c1', [{ port: 'd1', node: 'k3f9a2', var: 'result', type: 'decision', from: 0, to: 2 }, { port: 'src.reply_sender', node: 'src', var: 'reply_sender', type: 'participant', from: 29, to: 45 }]],
+      ['c2', [{ port: 'd1', node: 'k3f9a2', var: 'result', type: 'decision', from: 0, to: 2 }]],
+    ])
+    const out = renameInputs(inputs, 'd1', 'jev')
+    expect([...out].map(([id, list]) => [id, list.map((i) => i.port)])).toEqual([
+      ['c1', ['jev', 'src.reply_sender']],
+      ['c2', ['jev']],
+    ])
+    expect(renameInputs(inputs, '', 'jev')).toBe(inputs)
   })
 })

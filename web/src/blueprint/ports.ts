@@ -74,6 +74,17 @@ export interface ConditionPorts {
   edges: PortEdge[]
 }
 
+export function renamePort(port: string, old: string, next: string): string {
+  if (old === '') return port
+  if (port === old) return next
+  return port.startsWith(`${old}.`) ? next + port.slice(old.length) : port
+}
+
+export function renameInputs(inputs: ConditionInputs, old: string, next: string): ConditionInputs {
+  if (old === '' || old === next) return inputs
+  return new Map([...inputs].map(([id, list]) => [id, list.map((i) => ({ ...i, port: renamePort(i.port, old, next) }))]))
+}
+
 export function mergeConditions(prev: ConditionInputs, conditions: Record<string, Condition> | null | undefined): ConditionInputs {
   const next = new Map(prev)
   for (const [id, c] of Object.entries(conditions ?? {})) next.set(id, c.inputs ?? [])

@@ -12,9 +12,12 @@ import (
 
 const usageWriteTimeout = 5 * time.Second
 
-func (s *Service) recordUsage(groupID int64, ref LLMUpstreamRef, keyType, requestedModel, taskRef string, recs []llmclient.RequestRecord) {
+func (s *Service) recordUsage(groupID int64, ref LLMUpstreamRef, keyType, requestedModel, taskRef, source string, recs []llmclient.RequestRecord) {
 	if len(recs) == 0 {
 		return
+	}
+	if source == "" {
+		source = SourceBlueprint
 	}
 	// Not the caller's context: the request has already been sent, so it is recorded even if the
 	// caller has cancelled by now.
@@ -35,6 +38,7 @@ func (s *Service) recordUsage(groupID int64, ref LLMUpstreamRef, keyType, reques
 				DurationMS:      rec.Duration.Milliseconds(),
 				Outcome:         rec.Outcome,
 				TaskRef:         optString(taskRef),
+				Source:          source,
 			}
 			if rec.Status != 0 {
 				st := rec.Status

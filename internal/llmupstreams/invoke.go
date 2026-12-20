@@ -17,6 +17,11 @@ const (
 	KeyTypeGroup    = "group"
 )
 
+const (
+	SourceBlueprint = "blueprint"
+	SourceDryRun    = "dry_run"
+)
+
 type InvokeRequest struct {
 	GroupID     int64
 	LLMUpstream LLMUpstreamRef
@@ -25,6 +30,7 @@ type InvokeRequest struct {
 	Questions   []llmclient.Question
 	TaskRef     string
 	Images      []llmclient.Image
+	Source      string
 }
 
 type InvokeResult struct {
@@ -132,7 +138,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		}
 	}
 
-	s.recordUsage(req.GroupID, req.LLMUpstream, keyType, modelID, req.TaskRef, res.Records)
+	s.recordUsage(req.GroupID, req.LLMUpstream, keyType, modelID, req.TaskRef, req.Source, res.Records)
 
 	var total time.Duration
 	mode := ""

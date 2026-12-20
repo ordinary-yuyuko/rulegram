@@ -135,6 +135,9 @@ func TestInvokeToolModeMark(t *testing.T) {
 	if e.decisions() != 2 || len(rows) != 2 || rows[0].Outcome != llmclient.KindBadRequest || rows[1].Outcome != store.OutcomeOK {
 		t.Fatalf("rows %+v", rows)
 	}
+	if rows[0].Source != "blueprint" || rows[1].Source != "blueprint" {
+		t.Fatalf("sources %q %q", rows[0].Source, rows[1].Source)
+	}
 	if !e.mr.Exists(mark(0)) || !e.logs.has("INFO", "switched to tool calling") {
 		t.Fatal("mark not written")
 	}
@@ -245,6 +248,22 @@ func TestInvokeUsageRecord(t *testing.T) {
 		if res.Requests != 0 || res.KeyType != KeyTypePlatform {
 			t.Fatalf("content %q result %+v", c, res)
 		}
+	}
+	if rows[0].Source != "blueprint" {
+		t.Fatalf("source %q", rows[0].Source)
+	}
+
+	e2 := invSetup(t)
+	gid2 := e2.group(t, -100)
+	cid2, pid2 := e2.platform(t, store.ProtocolOpenAI, e2.fake.OpenAIURL(), fakellm.Key)
+	e2.fake.SetStructured(fakellm.StructuredReject400)
+	dry := platformReq(gid2, cid2, pid2)
+	dry.Source = "dry_run"
+	if _, err := e2.svc.Invoke(ctx, dry); err != nil {
+		t.Fatal(err)
+	}
+	if rs := e2.usage(t); len(rs) != 2 || rs[0].Source != "dry_run" || rs[1].Source != "dry_run" {
+		t.Fatalf("dry rows %+v", rs)
 	}
 	if !e.logs.has("DEBUG", "invoke rejected") {
 		t.Fatal("no debug log for rejection")

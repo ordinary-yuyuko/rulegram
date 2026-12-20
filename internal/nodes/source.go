@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 )
 
@@ -111,7 +112,9 @@ func parseSource(raw json.RawMessage, errs *[]FieldError) (EventSourceConfig, bo
 	return c, len(*errs) > n
 }
 
-func (eventSource) ParseConfig(raw json.RawMessage, _ *EventSourceConfig) (Config, []FieldError) {
+func (eventSource) RefPrefix() string { return "src" }
+
+func (eventSource) ParseConfig(raw json.RawMessage, _ *Source) (Config, []FieldError) {
 	var errs []FieldError
 	c, bad := parseSource(raw, &errs)
 	if bad {
@@ -120,11 +123,65 @@ func (eventSource) ParseConfig(raw json.RawMessage, _ *EventSourceConfig) (Confi
 	return &c, nil
 }
 
-func (eventSource) Inputs(Config) []string  { return nil }
-func (eventSource) Outputs(Config) []string { return []string{PortOut} }
+var sourceVars = map[string][]Port{
+	EventMessage: {
+		{Name: VarMessage, Kind: PortVar, Type: TypeMessage},
+		{Name: VarSender, Kind: PortVar, Type: TypeParticipant},
+		{Name: VarReplyMessage, Kind: PortVar, Type: TypeMessage},
+		{Name: VarReplySender, Kind: PortVar, Type: TypeParticipant},
+	},
+	EventMemberJoin: {
+		{Name: VarMemberJoin, Kind: PortVar, Type: TypeMemberJoin},
+		{Name: VarMember, Kind: PortVar, Type: TypeParticipant},
+		{Name: VarInviter, Kind: PortVar, Type: TypeParticipant},
+	},
+}
+
+func sourceEvent(c Config) string {
+	if sc, ok := c.(*EventSourceConfig); ok && sc != nil {
+		return sc.Event
+	}
+	return ""
+}
+
+func (eventSource) Ports(c Config) []Port {
+	return append([]Port{{Name: PortOut, Kind: PortExecOut}}, sourceVars[sourceEvent(c)]...)
+}
+
+func (eventSource) AcceptsNil() bool { return false }
+
+func (eventSource) Shape(c Config, _ string) (condexpr.Shape, bool) {
+	vars, ok := sourceVars[sourceEvent(c)]
+	if !ok {
+		return condexpr.Shape{}, false
+	}
+	s := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
+	for _, v := range vars {
+		s.Fields[v.Name] = condexpr.Shape{Kind: condexpr.KindOpaque}
+	}
+	return s, true
+}
+
+func (eventSource) RefVar(first string) string { return first }
 
 func (eventSource) Warnings(context.Context, Checker, int64, Config) []Warning { return nil }
 
-func (eventSource) Run(context.Context, Env, Config) (string, StepOutput, error) {
-	return PortOut, StepOutput{}, nil
+func (eventSource) Run(_ context.Context, env Env, c Config, _ map[string]Value) (Result, error) {
+	ev := sourceEvent(c)
+	vars := map[string]Value{}
+	for _, p := range sourceVars[ev] {
+		vars[p.Name] = nil
+	}
+	snap := env.Snapshot()
+	switch ev {
+	case EventMessage:
+		if snap.Message != nil {
+			vars[VarMessage] = MessageValue{Message: snap.Message, Current: true}
+		}
+	case EventMemberJoin:
+		if snap.Join != nil {
+			vars[VarMemberJoin] = JoinValue{Join: snap.Join}
+		}
+	}
+	return Result{Port: PortOut, Vars: vars}, nil
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -63,7 +64,9 @@ type decision struct{}
 
 func (decision) Name() string { return KindDecision }
 
-func (decision) ParseConfig(raw json.RawMessage, src *EventSourceConfig) (Config, []FieldError) {
+func (decision) RefPrefix() string { return "d" }
+
+func (decision) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldError) {
 	var errs []FieldError
 	o, ok := parseObj(raw, "", &errs)
 	if !ok {
@@ -133,16 +136,16 @@ func (decision) ParseConfig(raw json.RawMessage, src *EventSourceConfig) (Config
 			p := "blocks/" + idx(i)
 			var s string
 			if err := json.Unmarshal(b, &s); err != nil || !knownBlock(s) {
-				errs = append(errs, FieldError{p, CodeUnknownValue})
+				errs = append(errs, FieldError{Path: p, Code: CodeUnknownValue})
 				continue
 			}
 			if seen[s] {
-				errs = append(errs, FieldError{p, CodeDuplicate})
+				errs = append(errs, FieldError{Path: p, Code: CodeDuplicate})
 				continue
 			}
 			seen[s] = true
-			if src != nil && !contains(blocksByEvent[src.Event], s) {
-				errs = append(errs, FieldError{p, CodeMaterialMismatch})
+			if src != nil && src.Config != nil && !contains(blocksByEvent[src.Config.Event], s) {
+				errs = append(errs, FieldError{Path: p, Code: CodeMaterialMismatch})
 				continue
 			}
 			c.Blocks = append(c.Blocks, s)
@@ -298,8 +301,129 @@ func contains(list []string, s string) bool {
 	return false
 }
 
-func (decision) Inputs(Config) []string  { return []string{PortIn} }
-func (decision) Outputs(Config) []string { return []string{PortOut} }
+func (decision) Ports(Config) []Port {
+	return []Port{
+		{Name: PortIn, Kind: PortExecIn, Required: true},
+		{Name: PortEvent, Kind: PortDataIn, Type: TypeEvent, Required: true},
+		{Name: PortOut, Kind: PortExecOut},
+		{Name: PortResult, Kind: PortVar, Type: TypeDecision},
+	}
+}
+
+func (decision) AcceptsNil() bool { return false }
+
+func (decision) Shape(c Config, protocol string) (condexpr.Shape, bool) {
+	dc, ok := c.(*DecisionConfig)
+	if !ok || dc == nil {
+		return condexpr.Shape{}, false
+	}
+	if protocol == "" {
+		return condexpr.Shape{Kind: condexpr.KindAny}, true
+	}
+	return DecisionValue{Protocol: protocol, Questions: dc.Questions}.Shape(), true
+}
+
+func (decision) RefVar(string) string { return PortResult }
+
+type decisionField struct {
+	name  string
+	when  func(jev, choice bool) bool
+	shape func(q Question, jev bool) condexpr.Shape
+	value func(a llmclient.Answer) any
+}
+
+var decisionFields = []decisionField{
+	{
+		name: "answer",
+		when: func(bool, bool) bool { return true },
+		shape: func(q Question, jev bool) condexpr.Shape {
+			var vals []string
+			if q.Type == llmclient.TypeChoice {
+				for _, o := range q.Options {
+					vals = append(vals, o.Name)
+				}
+			} else {
+				vals = []string{"yes", "no"}
+			}
+			if !jev {
+				vals = append(vals, "uncertain")
+			}
+			return condexpr.Shape{Kind: condexpr.KindString, Values: vals}
+		},
+		value: func(a llmclient.Answer) any { return a.Word() },
+	},
+	{
+		name:  "prob",
+		when:  func(jev, _ bool) bool { return jev },
+		shape: func(Question, bool) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindNumber} },
+		value: func(a llmclient.Answer) any { return floatOrNil(a.Probability) },
+	},
+	{
+		name: "probs",
+		when: func(jev, choice bool) bool { return jev && choice },
+		shape: func(q Question, _ bool) condexpr.Shape {
+			s := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
+			for _, o := range q.Options {
+				s.Fields[o.Name] = condexpr.Shape{Kind: condexpr.KindNumber}
+			}
+			return s
+		},
+		value: func(a llmclient.Answer) any {
+			m := make(map[string]any, len(a.Probabilities))
+			for k, v := range a.Probabilities {
+				m[k] = v
+			}
+			return m
+		},
+	},
+	{
+		name:  "confidence",
+		when:  func(jev, choice bool) bool { return jev && choice },
+		shape: func(Question, bool) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindNumber} },
+		value: func(a llmclient.Answer) any { return floatOrNil(a.Confidence) },
+	},
+}
+
+func floatOrNil(p *float64) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+func (v DecisionValue) Shape() condexpr.Shape {
+	jev := v.Protocol == llmclient.ProtocolJev
+	s := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
+	for _, q := range v.Questions {
+		qs := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
+		for _, f := range decisionFields {
+			if f.when(jev, q.Type == llmclient.TypeChoice) {
+				qs.Fields[f.name] = f.shape(q, jev)
+			}
+		}
+		s.Fields[q.Name] = qs
+	}
+	return s
+}
+
+func (v DecisionValue) Map() map[string]any {
+	jev := v.Protocol == llmclient.ProtocolJev
+	m := make(map[string]any, len(v.Questions))
+	for _, q := range v.Questions {
+		a, ok := v.Answers[q.Name]
+		if !ok {
+			continue
+		}
+		qm := map[string]any{}
+		for _, f := range decisionFields {
+			if f.when(jev, q.Type == llmclient.TypeChoice) {
+				qm[f.name] = f.value(a)
+			}
+		}
+		m[q.Name] = qm
+	}
+	return m
+}
 
 func (decision) Warnings(ctx context.Context, chk Checker, groupID int64, c Config) []Warning {
 	dc, ok := c.(*DecisionConfig)
@@ -313,24 +437,46 @@ func (decision) Warnings(ctx context.Context, chk Checker, groupID int64, c Conf
 	return []Warning{{Code: nc.Reason}}
 }
 
-func (decision) Run(ctx context.Context, env Env, c Config) (string, StepOutput, error) {
+func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value) (Result, error) {
 	dc, ok := c.(*DecisionConfig)
 	if !ok {
-		return "", StepOutput{}, fmt.Errorf("nodes: decision config is %T", c)
+		return Result{}, fmt.Errorf("nodes: decision config is %T", c)
+	}
+	snap := env.Snapshot()
+	var target int64
+	switch ev := in[PortEvent].(type) {
+	case MessageValue:
+		if ev.Message == nil {
+			return Result{}, fmt.Errorf("nodes: decision event message is nil")
+		}
+		snap.Message = ev.Message
+		if ev.Message.SenderChat != nil {
+			target = ev.Message.SenderChat.ID
+		} else if ev.Message.From != nil {
+			target = ev.Message.From.ID
+		}
+	case JoinValue:
+		if ev.Join == nil {
+			return Result{}, fmt.Errorf("nodes: decision event join is nil")
+		}
+		snap.Join = ev.Join
+		target = ev.Join.Member.ID
+	default:
+		return Result{}, fmt.Errorf("nodes: decision event is %T", in[PortEvent])
 	}
 	out := &DecisionOutput{LLMUpstream: dc.LLMUpstream, Model: dc.Model.ModelID}
 	var extra material.Extra
 	if contains(dc.Blocks, "sender") || contains(dc.Blocks, "member") {
-		p := env.SenderProfile(ctx)
+		p := env.Profile(ctx, target)
 		if p.Data != nil {
 			extra.SenderProfile = p.Data
 		} else if p.Status != ProfileSkipped {
 			out.Missing = append(out.Missing, Missing{Kind: "sender", Status: ProfileFailed})
 		}
 	}
-	mat, err := material.Render(env.Snapshot(), dc.Blocks, extra)
+	mat, err := material.Render(snap, dc.Blocks, extra)
 	if err != nil {
-		return "", StepOutput{Decision: out}, err
+		return Result{Step: StepOutput{Decision: out}}, err
 	}
 	out.Material = mat
 	qs := make([]llmclient.Question, len(dc.Questions))
@@ -359,8 +505,12 @@ func (decision) Run(ctx context.Context, env Env, c Config) (string, StepOutput,
 	out.OutputTokens = res.OutputTokens
 	out.Duration = res.Duration
 	if err != nil {
-		return "", StepOutput{Decision: out}, err
+		return Result{Step: StepOutput{Decision: out}}, err
 	}
 	out.Answers = res.Answers
-	return PortOut, StepOutput{Decision: out}, nil
+	return Result{
+		Port: PortOut,
+		Vars: map[string]Value{PortResult: DecisionValue{Protocol: res.Protocol, Questions: dc.Questions, Answers: res.Answers}},
+		Step: StepOutput{Decision: out},
+	}, nil
 }

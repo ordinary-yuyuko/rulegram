@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -17,6 +18,7 @@ const (
 	MaxOptions      = llmclient.MaxOptions
 	MaxInstructions = 1000
 	MaxName         = 32
+	MaxRef          = 32
 )
 
 const (
@@ -24,11 +26,42 @@ const (
 	KindDecision    = "decision"
 	KindRecordSink  = "record_sink"
 	KindStop        = "stop"
+	KindCondition   = "condition"
 )
 
 const (
-	PortIn  = "in"
-	PortOut = "out"
+	PortIn     = "in"
+	PortOut    = "out"
+	PortYes    = "yes"
+	PortNo     = "no"
+	PortEvent  = "event"
+	PortResult = "result"
+)
+
+const (
+	PortExecIn  = "exec_in"
+	PortExecOut = "exec_out"
+	PortDataIn  = "data_in"
+	PortVar     = "var"
+)
+
+const (
+	TypeMessage     = "message"
+	TypeMemberJoin  = "member_join"
+	TypeParticipant = "participant"
+	TypeDecision    = "decision"
+	TypeEvent       = "event"
+	TypeRef         = "ref"
+)
+
+const (
+	VarMessage      = "message"
+	VarSender       = "sender"
+	VarReplyMessage = "reply_message"
+	VarReplySender  = "reply_sender"
+	VarMemberJoin   = "member_join"
+	VarMember       = "member"
+	VarInviter      = "inviter"
 )
 
 const (
@@ -47,8 +80,51 @@ const (
 type Config any
 
 type FieldError struct {
-	Path string
-	Code string
+	Path   string
+	Code   string
+	From   *int
+	To     *int
+	Param  string
+	Detail string
+}
+
+type Port struct {
+	Name     string
+	Kind     string
+	Type     string
+	Required bool
+}
+
+type Source struct {
+	Ref    string
+	Config *EventSourceConfig
+}
+
+type Value any
+
+type MessageValue struct {
+	Message *material.Message
+	Current bool
+}
+
+type JoinValue struct {
+	Join *material.Join
+}
+
+type ParticipantValue struct {
+	ID int64
+}
+
+type DecisionValue struct {
+	Protocol  string
+	Questions []Question
+	Answers   map[string]llmclient.Answer
+}
+
+type Result struct {
+	Port string
+	Vars map[string]Value
+	Step StepOutput
 }
 
 type Warning struct {
@@ -68,9 +144,8 @@ type ProfileLookup struct {
 
 type Env interface {
 	Snapshot() material.Snapshot
-	SenderProfile(ctx context.Context) ProfileLookup
+	Profile(ctx context.Context, target int64) ProfileLookup
 	Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error)
-	Output(nodeID string) (StepOutput, bool)
 	StopFolder()
 	TaskID() string
 	GroupID() int64
@@ -103,11 +178,14 @@ type Missing struct {
 
 type Kind interface {
 	Name() string
-	ParseConfig(raw json.RawMessage, src *EventSourceConfig) (Config, []FieldError)
-	Inputs(Config) []string
-	Outputs(Config) []string
+	RefPrefix() string
+	ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldError)
+	Ports(c Config) []Port
+	AcceptsNil() bool
+	Shape(c Config, protocol string) (condexpr.Shape, bool)
+	RefVar(first string) string
 	Warnings(ctx context.Context, chk Checker, groupID int64, c Config) []Warning
-	Run(ctx context.Context, env Env, c Config) (port string, out StepOutput, err error)
+	Run(ctx context.Context, env Env, c Config, in map[string]Value) (Result, error)
 }
 
 var registry = []Kind{eventSource{}, decision{}, recordSink{}, stop{}}

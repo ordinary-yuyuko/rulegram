@@ -3,6 +3,8 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 )
 
 type RecordSinkConfig struct {
@@ -13,7 +15,9 @@ type recordSink struct{}
 
 func (recordSink) Name() string { return KindRecordSink }
 
-func (recordSink) ParseConfig(raw json.RawMessage, _ *EventSourceConfig) (Config, []FieldError) {
+func (recordSink) RefPrefix() string { return "r" }
+
+func (recordSink) ParseConfig(raw json.RawMessage, _ *Source) (Config, []FieldError) {
 	var errs []FieldError
 	o, ok := parseObj(raw, "", &errs)
 	if !ok {
@@ -39,11 +43,18 @@ func (recordSink) ParseConfig(raw json.RawMessage, _ *EventSourceConfig) (Config
 	return &c, nil
 }
 
-func (recordSink) Inputs(Config) []string  { return []string{PortIn} }
-func (recordSink) Outputs(Config) []string { return nil }
+func (recordSink) Ports(Config) []Port {
+	return []Port{{Name: PortIn, Kind: PortExecIn, Required: true}, {Name: PortOut, Kind: PortExecOut}}
+}
+
+func (recordSink) AcceptsNil() bool { return false }
+
+func (recordSink) Shape(Config, string) (condexpr.Shape, bool) { return condexpr.Shape{}, false }
+
+func (recordSink) RefVar(string) string { return "" }
 
 func (recordSink) Warnings(context.Context, Checker, int64, Config) []Warning { return nil }
 
-func (recordSink) Run(context.Context, Env, Config) (string, StepOutput, error) {
-	return "", StepOutput{}, nil
+func (recordSink) Run(context.Context, Env, Config, map[string]Value) (Result, error) {
+	return Result{Port: PortOut}, nil
 }

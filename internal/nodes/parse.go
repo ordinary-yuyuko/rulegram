@@ -30,19 +30,19 @@ func isNull(raw json.RawMessage) bool {
 func parseObj(raw json.RawMessage, path string, errs *[]FieldError) (*obj, bool) {
 	t := bytes.TrimSpace(raw)
 	if len(t) == 0 || t[0] != '{' {
-		*errs = append(*errs, FieldError{path, CodeNotObject})
+		*errs = append(*errs, FieldError{Path: path, Code: CodeNotObject})
 		return nil, false
 	}
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(t, &m); err != nil {
-		*errs = append(*errs, FieldError{path, CodeNotObject})
+		*errs = append(*errs, FieldError{Path: path, Code: CodeNotObject})
 		return nil, false
 	}
 	return &obj{path: path, fields: m, used: map[string]bool{}, errs: errs}, true
 }
 
 func (o *obj) fail(key, code string) {
-	*o.errs = append(*o.errs, FieldError{join(o.path, key), code})
+	*o.errs = append(*o.errs, FieldError{Path: join(o.path, key), Code: code})
 }
 
 func (o *obj) has(key string) bool {

@@ -30,7 +30,7 @@ func (f *stubFetcher) Fetch(ctx context.Context, target string) (json.RawMessage
 	if f.status != StatusOK {
 		return nil, f.status
 	}
-	return json.RawMessage(`{"bio":"hi"}`), StatusOK
+	return json.RawMessage(`{"v":2,"bio":"hi"}`), StatusOK
 }
 
 type env struct {
@@ -70,12 +70,12 @@ func TestReuseWithinTTL(t *testing.T) {
 		t.Fatalf("default ttl = %v %v", ttl, err)
 	}
 	r := e.s.Get(ctx, KindSender, "42")
-	if r.Status != StatusOK || r.FromCache || string(r.Data) != `{"bio":"hi"}` {
+	if r.Status != StatusOK || r.FromCache || string(r.Data) != `{"v":2,"bio":"hi"}` {
 		t.Fatalf("first = %+v", r)
 	}
 	e.advance(299 * time.Second)
 	r = e.s.Get(ctx, KindSender, "42")
-	if !r.FromCache || string(r.Data) != `{"bio":"hi"}` || e.f.calls != 1 {
+	if !r.FromCache || string(r.Data) != `{"v":2,"bio":"hi"}` || e.f.calls != 1 {
 		t.Fatalf("second = %+v calls=%d", r, e.f.calls)
 	}
 	e.advance(2 * time.Second)
@@ -188,5 +188,63 @@ func TestClearForcesRefetch(t *testing.T) {
 	var ie *InvalidInputError
 	if err := e.s.Clear(ctx, "nope"); !errors.As(err, &ie) {
 		t.Fatalf("unknown kind = %v", err)
+	}
+}
+
+func TestSenderOldFormatIsMiss(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	key := kv.ProfileKey(0, string(KindSender), "42")
+	b, _ := json.Marshal(entry{Status: StatusOK, FetchedAt: e.now, Data: json.RawMessage(`{"bio":"old"}`)})
+	if err := e.mr.Set(key, string(b)); err != nil {
+		t.Fatal(err)
+	}
+	r := e.s.Get(ctx, KindSender, "42")
+	if r.FromCache || e.f.calls != 1 || string(r.Data) != `{"v":2,"bio":"hi"}` {
+		t.Fatalf("old format = %+v calls=%d", r, e.f.calls)
+	}
+	if r = e.s.Get(ctx, KindSender, "42"); !r.FromCache || e.f.calls != 1 {
+		t.Fatalf("after refetch = %+v calls=%d", r, e.f.calls)
+	}
+}
+
+const fakeKind Kind = "test_no_failure_cache"
+
+func TestKindWithoutFailureCache(t *testing.T) {
+	defaultTTL[fakeKind] = time.Hour
+	noFailureCache[fakeKind] = true
+	t.Cleanup(func() {
+		delete(defaultTTL, fakeKind)
+		delete(noFailureCache, fakeKind)
+	})
+	ctx := context.Background()
+	for _, st := range []string{StatusNotFound, StatusFailed} {
+		e := newEnv(t)
+		f := &stubFetcher{status: st}
+		e.s.o.Fetchers[fakeKind] = f
+		e.s.Get(ctx, fakeKind, "x")
+		if r := e.s.Get(ctx, fakeKind, "x"); r.FromCache || f.calls != 2 {
+			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
+		}
+		for _, k := range e.mr.Keys() {
+			if k != kv.ProfileGenKey(string(fakeKind)) {
+				t.Fatalf("%s: key written %q", st, k)
+			}
+		}
+		f.status = StatusOK
+		e.s.Get(ctx, fakeKind, "x")
+		if r := e.s.Get(ctx, fakeKind, "x"); !r.FromCache || f.calls != 3 {
+			t.Fatalf("%s ok: %+v calls=%d", st, r, f.calls)
+		}
+	}
+}
+
+func TestSenderFailureStillCached(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.f.status = StatusFailed
+	e.s.Get(ctx, KindSender, "42")
+	if r := e.s.Get(ctx, KindSender, "42"); !r.FromCache || r.Status != StatusFailed || e.f.calls != 1 {
+		t.Fatalf("= %+v calls=%d", r, e.f.calls)
 	}
 }

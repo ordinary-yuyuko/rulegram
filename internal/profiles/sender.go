@@ -12,6 +12,27 @@ type ProfileGetter interface {
 	GetUserProfile(ctx context.Context, id int64) (telegram.Profile, string, error)
 }
 
+const SenderVersion = 2
+
+type Sender struct {
+	V            int           `json:"v"`
+	Bio          *string       `json:"bio,omitempty"`
+	Description  *string       `json:"description,omitempty"`
+	Avatar       *File         `json:"avatar,omitempty"`
+	PersonalChat *PersonalChat `json:"personal_chat,omitempty"`
+}
+
+type File struct {
+	FileID       string `json:"file_id"`
+	FileUniqueID string `json:"file_unique_id"`
+}
+
+type PersonalChat struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	Username string `json:"username,omitempty"`
+}
+
 type SenderFetcher struct{ TG ProfileGetter }
 
 func (f SenderFetcher) Fetch(ctx context.Context, target string) (json.RawMessage, string) {
@@ -23,15 +44,17 @@ func (f SenderFetcher) Fetch(ctx context.Context, target string) (json.RawMessag
 	if status != telegram.ProfileOK {
 		return nil, status
 	}
-	var v any
+	v := Sender{V: SenderVersion}
 	if p.Type == "private" {
-		v = struct {
-			Bio string `json:"bio"`
-		}{p.Bio}
+		v.Bio = &p.Bio
 	} else {
-		v = struct {
-			Description string `json:"description"`
-		}{p.Description}
+		v.Description = &p.Description
+	}
+	if p.Photo.BigFileID != "" {
+		v.Avatar = &File{FileID: p.Photo.BigFileID, FileUniqueID: p.Photo.BigFileUniqueID}
+	}
+	if p.PersonalChat.ID != 0 {
+		v.PersonalChat = &PersonalChat{ID: p.PersonalChat.ID, Title: p.PersonalChat.Title, Username: p.PersonalChat.Username}
 	}
 	b, err := json.Marshal(v)
 	if err != nil {

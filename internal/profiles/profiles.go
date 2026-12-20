@@ -30,6 +30,10 @@ var maxTTL = map[Kind]time.Duration{KindSender: 3600 * time.Second}
 
 var allKinds = []Kind{KindSender}
 
+var noFailureCache = map[Kind]bool{}
+
+var dataVersion = map[Kind]int{KindSender: SenderVersion}
+
 const (
 	CodeOutOfRange  = "out_of_range"
 	CodeUnknownKind = "unknown_kind"
@@ -115,7 +119,10 @@ func (s *Service) TTL(ctx context.Context, kind Kind) (time.Duration, error) {
 	return time.Duration(n) * time.Second, nil
 }
 
-func (s *Service) entryTTL(ttl time.Duration, status string) time.Duration {
+func (s *Service) entryTTL(kind Kind, ttl time.Duration, status string) time.Duration {
+	if status != StatusOK && noFailureCache[kind] {
+		return 0
+	}
 	if status != StatusOK && s.o.FailureTTL < ttl {
 		return s.o.FailureTTL
 	}
@@ -141,7 +148,7 @@ func (s *Service) Get(ctx context.Context, kind Kind, target string) Result {
 			s.o.Log.Warn("profiles: read cache", "kind", kind, "err", err)
 		} else if found {
 			var e entry
-			if json.Unmarshal(b, &e) == nil && e.FetchedAt.Add(s.entryTTL(ttl, e.Status)).After(s.o.Clock()) {
+			if json.Unmarshal(b, &e) == nil && currentVersion(kind, e) && e.FetchedAt.Add(s.entryTTL(kind, ttl, e.Status)).After(s.o.Clock()) {
 				return Result{Data: e.Data, Status: e.Status, FromCache: true, FetchedAt: e.FetchedAt}
 			}
 		}
@@ -151,16 +158,27 @@ func (s *Service) Get(ctx context.Context, kind Kind, target string) Result {
 	data, status := f.Fetch(fctx, target)
 	cancel()
 	now := s.o.Clock().UTC()
-	if cacheOK {
+	if etl := s.entryTTL(kind, ttl, status); cacheOK && etl > 0 {
 		b, err := json.Marshal(entry{Status: status, FetchedAt: now, Data: data})
 		if err == nil {
-			err = s.o.KV.SetJSON(ctx, key, b, s.entryTTL(ttl, status))
+			err = s.o.KV.SetJSON(ctx, key, b, etl)
 		}
 		if err != nil {
 			s.o.Log.Warn("profiles: write cache", "kind", kind, "err", err)
 		}
 	}
 	return Result{Data: data, Status: status, FetchedAt: now}
+}
+
+func currentVersion(kind Kind, e entry) bool {
+	want := dataVersion[kind]
+	if want == 0 || e.Status != StatusOK {
+		return true
+	}
+	var v struct {
+		V int `json:"v"`
+	}
+	return json.Unmarshal(e.Data, &v) == nil && v.V == want
 }
 
 func (s *Service) cacheKey(ctx context.Context, kind Kind, target string) (string, bool) {

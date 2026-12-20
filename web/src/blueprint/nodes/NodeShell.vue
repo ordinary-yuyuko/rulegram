@@ -21,6 +21,13 @@ const hasPorts = computed(() => ports.value.inputs.length + ports.value.outputs.
 const errors = computed(() => canvas.errorCount(props.id))
 const warnings = computed(() => canvas.warningCount(props.id))
 const category = computed(() => CATEGORY[props.kind])
+const walk = computed(() => canvas.walk(props.id))
+const walkClass = computed(() => {
+  const w = walk.value
+  if (!w) return null
+  if (w === 'dim') return 'trace-dim'
+  return w.failed ? 'trace-walked trace-failed' : 'trace-walked'
+})
 
 const portKey = (p: string) => `blueprintTerms.port.${p.startsWith('@') ? p.slice(1) : p}`
 const translated = (p: string) => te(portKey(p))
@@ -82,7 +89,8 @@ function connectable(p: CanvasPort, input: boolean) {
 <template>
   <div
     class="bp-node"
-    :class="[`cat-${category}`, { selected, 'has-error': errors > 0, 'has-warning': !errors && warnings > 0 }]"
+    :class="[`cat-${category}`, walkClass, { selected, 'has-error': errors > 0, 'has-warning': !errors && warnings > 0 }]"
+    :data-step="walk && walk !== 'dim' ? walk.step : undefined"
     :data-testid="`node-${id}`"
   >
     <header class="bp-node-head">

@@ -6,7 +6,7 @@ import '@xyflow/vue/style.css'
 import AppIcon from '../components/AppIcon.vue'
 import { usePrefsStore } from '../stores/prefs'
 import ConnectionWatch from './ConnectionWatch.vue'
-import { canvasKey, useCanvasHost, type CanvasPort, type CanvasPorts, type DragState, type PortLink } from './context'
+import { canvasKey, useCanvasHost, type CanvasPort, type CanvasPorts, type DragState, type NodeWalk, type PortLink } from './context'
 import {
   connectionProblem,
   DROP_TYPE,
@@ -34,6 +34,7 @@ const props = defineProps<{
   edgeErrors?: Set<string>
   edgeWarnings?: Map<string, string>
   walkedEdges?: Set<string>
+  walkedNodes?: Map<string, NodeWalk>
   label?: string
 }>()
 const nodes = defineModel<CanvasNode[]>('nodes', { required: true })
@@ -187,6 +188,7 @@ provide(canvasKey, {
   dragState,
   link: (id, port, input) => links.value.get(`${input ? 'in' : 'out'}:${id}:${port}`),
   readonly: () => !!props.readonly,
+  walk: (id) => (props.walkedNodes ? (props.walkedNodes.get(id) ?? 'dim') : null),
 })
 
 function edgeClass(e: CanvasEdge) {
@@ -471,11 +473,13 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 .bp-canvas :deep(.bp-edge.walked .vue-flow__edge-path) {
   stroke-width: 2.6;
 }
-.bp-canvas :deep(.vue-flow__node.trace-dim) {
+.bp-canvas :deep(.vue-flow__node.trace-dim),
+.bp-canvas :deep(.bp-node.trace-dim) {
   opacity: 0.42;
   filter: saturate(0.4);
 }
-.bp-canvas :deep(.vue-flow__node[data-step]::before) {
+.bp-canvas :deep(.vue-flow__node[data-step]::before),
+.bp-canvas :deep(.bp-node[data-step]::before) {
   content: attr(data-step);
   position: absolute;
   z-index: 1;
@@ -492,10 +496,12 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   color: var(--surface);
   font: 700 10px / 1 var(--mono);
 }
-.bp-canvas :deep(.vue-flow__node.trace-failed[data-step]::before) {
+.bp-canvas :deep(.vue-flow__node.trace-failed[data-step]::before),
+.bp-canvas :deep(.bp-node.trace-failed[data-step]::before) {
   background: var(--red);
 }
-.bp-canvas :deep(.vue-flow__node.trace-failed .bp-node) {
+.bp-canvas :deep(.vue-flow__node.trace-failed .bp-node),
+.bp-canvas :deep(.bp-node.trace-failed) {
   border-color: var(--red);
   box-shadow:
     var(--node-shadow),

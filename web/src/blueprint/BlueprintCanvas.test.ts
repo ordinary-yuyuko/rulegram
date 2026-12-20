@@ -51,7 +51,14 @@ const INPUTS: ConditionInputs = new Map([
   ],
 ])
 
-function mountCanvas(readonly = false, graph = GRAPH, inputs?: ConditionInputs, edgeWarnings?: Map<string, string>, options: Parameters<typeof portTable>[0] = OPTIONS) {
+function mountCanvas(
+  readonly = false,
+  graph = GRAPH,
+  inputs?: ConditionInputs,
+  edgeWarnings?: Map<string, string>,
+  options: Parameters<typeof portTable>[0] = OPTIONS,
+  extra: { walkedNodes?: Map<string, { step: number; failed: boolean }>; walkedEdges?: Set<string> } = {},
+) {
   const flow = graphToFlow(graph)
   const nodes = ref<CanvasNode[]>(flow.nodes)
   const edges = ref<CanvasEdge[]>(flow.edges)
@@ -65,6 +72,7 @@ function mountCanvas(readonly = false, graph = GRAPH, inputs?: ConditionInputs, 
         ports: portLookup(nodes.value, table, inputs && { inputs, edges: edges.value }),
         typeGroups: table.typeGroups,
         edgeWarnings,
+        ...extra,
         'onUpdate:nodes': (v: CanvasNode[]) => (nodes.value = v),
         'onUpdate:edges': (v: CanvasEdge[]) => (edges.value = v),
       }),
@@ -207,6 +215,38 @@ describe('BlueprintCanvas', () => {
     flow.vm.$emit('edgeMouseEnter', { event: new MouseEvent('mouseenter'), edge: { id: 'e2' } })
     await flushPromises()
     expect(wrapper.find('[data-testid="edge-hint"]').exists()).toBe(false)
+  })
+
+  it('leaves every exec edge undimmed when no walked edges are given', async () => {
+    const { edges } = mountCanvas(true, CONDITION, INPUTS)
+    await flushPromises()
+    for (const e of edges.value) {
+      expect(String(e.class)).not.toContain('dim')
+      expect(String(e.class)).not.toContain('walked')
+    }
+  })
+
+  it('marks walked nodes with their step and dims the rest, without touching the bound nodes', async () => {
+    const walkedNodes = new Map([
+      ['k1', { step: 1, failed: false }],
+      ['c1', { step: 2, failed: true }],
+    ])
+    const { wrapper, nodes } = mountCanvas(false, CONDITION, INPUTS, undefined, OPTIONS, { walkedNodes, walkedEdges: new Set(['e1']) })
+    await flushPromises()
+    const k1 = wrapper.get('[data-testid="node-k1"]')
+    expect(k1.attributes('data-step')).toBe('1')
+    expect(k1.classes()).toContain('trace-walked')
+    expect(k1.classes()).not.toContain('trace-failed')
+    const c1 = wrapper.get('[data-testid="node-c1"]')
+    expect(c1.attributes('data-step')).toBe('2')
+    expect(c1.classes()).toEqual(expect.arrayContaining(['trace-walked', 'trace-failed']))
+    const s1 = wrapper.get('[data-testid="node-s1"]')
+    expect(s1.attributes('data-step')).toBeUndefined()
+    expect(s1.classes()).toContain('trace-dim')
+    for (const n of nodes.value) {
+      expect(n.class).toBeUndefined()
+      expect(n.domAttributes).toBeUndefined()
+    }
   })
 
   describe('while dragging a connection', () => {

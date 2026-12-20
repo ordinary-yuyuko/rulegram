@@ -79,12 +79,18 @@ export interface CanvasPorts {
 
 export type DragState = 'from' | 'ok' | 'blocked'
 
+export interface NodeWalk {
+  step: number
+  failed: boolean
+}
+
 export interface CanvasContext extends CanvasHost {
   ports: (nodeId: string) => CanvasPorts
   isValidConnection: IsValidConnection
   dragState: (nodeId: string, port: string, input: boolean) => DragState | null
   link: (nodeId: string, port: string, input: boolean) => PortLink | undefined
   readonly: () => boolean
+  walk: (nodeId: string) => NodeWalk | 'dim' | null
 }
 
 export const canvasHostKey: InjectionKey<CanvasHost> = Symbol('blueprint-canvas-host')
@@ -105,6 +111,7 @@ const EMPTY: CanvasContext = {
   dragState: () => null,
   link: () => undefined,
   readonly: () => true,
+  walk: () => null,
 }
 
 export function useCanvasHost(): CanvasHost {

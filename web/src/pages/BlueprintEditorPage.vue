@@ -38,7 +38,7 @@ import {
 } from '../blueprint/flow'
 import { EMPTY_PORTS, kindPorts, mergeConditions, newRef, portLookup, portNames, portTable, type ConditionInputs } from '../blueprint/ports'
 import { useGraphCheck } from '../blueprint/check'
-import { locateErrors, locateWarnings, NO_ISSUES, type GraphIssues } from '../blueprint/issues'
+import { countIssues, issuesUnder, locate, NO_ISSUES, UNCONNECTED, type GraphIssues, type Issue } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
 import ConditionInspector from '../blueprint/inspector/ConditionInspector.vue'
@@ -115,13 +115,10 @@ const shownEvent = computed<EventKind>(() => {
   const src = viewing.value?.nodes.find((n) => n.type === 'event_source')
   return src ? ((src.data.config as SourceConfig).event ?? event.value) : event.value
 })
-const warningMap = computed(() => locateWarnings(viewing.value ? [] : warnings.value))
+const warningMap = computed(() => locate(viewing.value ? [] : warnings.value))
 const activeIssues = computed(() => (viewing.value ? NO_ISSUES : issues.value))
 const edgeErrors = computed(() => new Set(activeIssues.value.edges.keys()))
-const errorCount = computed(() => {
-  const i = activeIssues.value
-  return i.graph.length + [...i.nodes.values()].reduce((n, l) => n + l.length, 0) + [...i.edges.values()].reduce((n, l) => n + l.length, 0)
-})
+const errorCount = computed(() => countIssues(activeIssues.value))
 const nodeLimit = computed(() => options.value?.limits.nodes ?? 50)
 const debugLeft = computed(() => {
   const until = detail.value?.debug_until
@@ -133,12 +130,13 @@ const selectedNode = computed(() => shownNodes.value.find((n) => n.id === select
 const selectedEdge = computed(() => (viewing.value?.edges ?? edges.value).find((e) => e.id === selection.value.edge) ?? null)
 const selectedPorts = computed(() => portNames((selectedNode.value && ports.value(selectedNode.value.id)) || EMPTY_PORTS))
 const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.nodes.get(selectedNode.value.id) ?? [] : []))
-const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.get(selectedNode.value.id) ?? [] : []))
+const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const nodeLevelIssues = computed(() => selectedIssues.value.filter((i) => i.path === '' || i.path === 'kind').map((i) => i.code))
 const flaggedNodes = computed(() =>
-  nodes.value.filter((n) => activeIssues.value.nodes.has(n.id) || warningMap.value.has(n.id)),
+  nodes.value.filter((n) => activeIssues.value.nodes.has(n.id) || warningMap.value.nodes.has(n.id)),
 )
-const issueCount = computed(() => errorCount.value + [...warningMap.value.values()].reduce((n, l) => n + l.length, 0))
+const issueCount = computed(() => errorCount.value + countIssues(warningMap.value))
+const selectedPortIssues = computed(() => issuesUnder(selectedIssues.value, 'ports'))
 const inspectorOpen = computed(() => !!selectedNode.value || !!selectedEdge.value || issuesOpen.value)
 
 const palette = computed(() => {
@@ -163,7 +161,8 @@ const upstreamNames = computed(() => {
 
 const canvasHost = {
   errorCount: (id: string) => activeIssues.value.nodes.get(id)?.length ?? 0,
-  warningCount: (id: string) => warningMap.value.get(id)?.length ?? 0,
+  warningCount: (id: string) => warningMap.value.nodes.get(id)?.length ?? 0,
+  portIssues: (id: string, port: string) => (activeIssues.value.nodes.get(id) ?? []).filter((i: Issue) => i.path === `ports/${port}`),
   upstreamName: (r: { kind?: string; id?: number } | undefined) => (r?.kind ? upstreamNames.value.get(`${r.kind}:${r.id}`) ?? null : null),
 }
 
@@ -178,7 +177,7 @@ const check = useGraphCheck({
 watch(check.result, (r) => {
   if (!r) return
   conditionInputs.value = mergeConditions(conditionInputs.value, r.conditions)
-  issues.value = locateErrors(r.errors.map((e) => ({ location: e.location, message: e.code })))
+  issues.value = locate(r.errors)
   warnings.value = r.warnings
 })
 
@@ -413,7 +412,7 @@ async function save() {
     if (warnings.value.length) notice.value = { tone: 'tone-warning', text: t('blueprintEditor.warningsFound', { n: warnings.value.length }) }
   } catch (err) {
     if (err instanceof HttpError && err.reason === 'graph_invalid') {
-      issues.value = locateErrors(err.errors)
+      issues.value = locate(err.errors)
       notice.value = { tone: 'tone-red', text: t('blueprintEditor.errorsFound', { n: err.errors.length }) }
       const first = nodes.value.find((n) => issues.value.nodes.has(n.id))
       if (first) {
@@ -548,7 +547,7 @@ async function restore(version: number) {
     message.success(t('blueprintEditor.restored', { n: saved.version.version }))
   } catch (err) {
     if (err instanceof HttpError && err.reason === 'graph_invalid') {
-      failedRestore.value = { version, graph, issues: locateErrors(err.errors) }
+      failedRestore.value = { version, graph, issues: locate(err.errors) }
       notice.value = { tone: 'tone-red', text: t('blueprintEditor.restoreFailed', { n: version }), action: 'openVersion' }
     } else {
       notice.value = errorNotice(err, t('blueprintEditor.saveFailed'))
@@ -565,7 +564,7 @@ function openFailedVersion() {
   setDraft(f.graph, false)
   issues.value = f.issues
   historyOpen.value = false
-  notice.value = { tone: 'tone-red', text: t('blueprintEditor.errorsFound', { n: [...f.issues.nodes.values()].flat().length + f.issues.graph.length + [...f.issues.edges.values()].flat().length }) }
+  notice.value = { tone: 'tone-red', text: t('blueprintEditor.errorsFound', { n: countIssues(f.issues) }) }
   failedRestore.value = null
 }
 
@@ -817,7 +816,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <p class="bp-desc">{{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}</p>
                 <FieldIssues :codes="nodeLevelIssues" />
                 <ul v-if="selectedWarnings.length" class="bp-warnings" data-testid="inspector-warnings">
-                  <li v-for="w in selectedWarnings" :key="w"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                  <li v-for="(w, i) in selectedWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
                 </ul>
               </section>
               <section class="bp-section">
@@ -825,7 +824,10 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <dl class="bp-info">
                   <dt>{{ t('blueprintEditor.nodeId') }}</dt>
                   <dd class="mono">{{ selectedNode.id }}</dd>
+                  <dt>{{ t('blueprintEditor.nodeRef') }}</dt>
+                  <dd class="mono" data-testid="node-ref">{{ selectedNode.data.ref }}</dd>
                 </dl>
+                <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'ref')" data-testid="node-ref-issues" />
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.nodeName') }}</span>
                   <input
@@ -837,7 +839,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                     data-testid="node-name"
                     @input="updateNode(selectedNode.id, { name: ($event.target as HTMLInputElement).value })"
                   />
-                  <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position').map((i) => i.code)" />
+                  <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position')" />
                 </label>
               </section>
               <section class="bp-section">
@@ -883,6 +885,12 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   <dt>{{ t('blueprintTerms.port.out') }}</dt>
                   <dd class="mono">{{ selectedPorts.outputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
                 </dl>
+                <ul v-if="selectedPortIssues.length" class="bp-port-issues" role="alert" data-testid="port-issues">
+                  <li v-for="(i, n) in selectedPortIssues" :key="n">
+                    <code class="mono">{{ i.path.slice('ports/'.length) }}</code>
+                    <span>{{ i.code === UNCONNECTED ? t('blueprintNode.unconnected') : issueText.error(i) }}</span>
+                  </li>
+                </ul>
               </section>
               <section v-if="!readonly && selectedNode.type !== 'event_source'" class="bp-section">
                 <NButton size="small" class="rg-danger" data-testid="delete-node" @click="deleteNode(selectedNode.id)">
@@ -900,6 +908,9 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   <dd class="mono">{{ selectedEdge.id }}</dd>
                 </dl>
                 <FieldIssues :codes="activeIssues.edges.get(selectedEdge.id) ?? []" />
+                <ul v-if="warningMap.edges.get(selectedEdge.id)?.length" class="bp-warnings" data-testid="edge-warnings">
+                  <li v-for="(w, i) in warningMap.edges.get(selectedEdge.id)" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                </ul>
               </section>
               <section v-if="!readonly" class="bp-section">
                 <NButton size="small" class="rg-danger" data-testid="delete-edge" @click="deleteEdge(selectedEdge.id)">
@@ -909,7 +920,11 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             </div>
 
             <div v-else class="bp-inspector-body" data-testid="inspector-overview">
-              <section v-if="activeIssues.graph.length || flaggedNodes.length || activeIssues.edges.size" class="bp-section" data-testid="graph-issues">
+              <section
+                v-if="activeIssues.graph.length || flaggedNodes.length || activeIssues.edges.size || warningMap.edges.size || warningMap.graph.length"
+                class="bp-section"
+                data-testid="graph-issues"
+              >
                 <h4>{{ t('blueprintEditor.graphIssues') }}</h4>
                 <p v-if="errorCount" class="bp-count-line tone-red">{{ t('blueprintEditor.issueErrors', { n: errorCount }) }}</p>
                 <FieldIssues :codes="activeIssues.graph" />
@@ -921,9 +936,16 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                       <code class="mono">{{ n.id }}</code>
                     </button>
                   </li>
-                  <li v-for="[id, codes] in activeIssues.edges" :key="`e-${id}`" class="bp-flagged-edge">
+                  <li v-for="[id, list] in activeIssues.edges" :key="`e-${id}`" class="bp-flagged-edge" :data-testid="`flagged-edge-${id}`">
                     <code class="mono">{{ id }}</code>
-                    <span>{{ codes.map((c) => issueText.error(c)).join(' · ') }}</span>
+                    <span>{{ list.map((c) => issueText.error(c)).join(' · ') }}</span>
+                  </li>
+                  <li v-for="[id, list] in warningMap.edges" :key="`w-${id}`" class="bp-flagged-edge warning" :data-testid="`flagged-edge-warning-${id}`">
+                    <code class="mono">{{ id }}</code>
+                    <span>{{ list.map((c) => issueText.warning(c)).join(' · ') }}</span>
+                  </li>
+                  <li v-for="(w, n) in warningMap.graph" :key="`g-${n}`" class="bp-flagged-edge warning">
+                    <span>{{ issueText.warning(w) }}</span>
                   </li>
                 </ul>
               </section>

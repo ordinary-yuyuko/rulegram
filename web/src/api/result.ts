@@ -3,6 +3,7 @@ export const REASON_HEADER = 'X-Rulegram-Reason'
 export interface FieldError {
   location: string
   message: string
+  value?: Record<string, unknown>
 }
 
 export class HttpError extends Error {
@@ -37,6 +38,7 @@ function fieldErrorsOf(body: unknown): FieldError[] {
     .map((e) => ({
       location: typeof e.location === 'string' ? e.location : '',
       message: typeof e.message === 'string' ? e.message : '',
+      ...(typeof e.value === 'object' && e.value !== null && !Array.isArray(e.value) ? { value: e.value as Record<string, unknown> } : {}),
     }))
 }
 

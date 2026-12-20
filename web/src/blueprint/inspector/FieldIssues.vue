@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { useIssueText } from '../text'
+import { useIssueText, type IssueLike } from '../text'
 
-defineProps<{ codes: string[]; id?: string }>()
+defineProps<{ codes: IssueLike[]; id?: string }>()
 const text = useIssueText()
 </script>
 

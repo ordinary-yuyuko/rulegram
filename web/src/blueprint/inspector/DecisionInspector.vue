@@ -41,7 +41,7 @@ const blockIssues = computed(() => issuesUnder(props.issues, 'config/blocks').ma
 
 const at = (path: string) => fieldIssues(props.issues, `config/${path}`)
 const invalid = (path: string) => at(path).length > 0
-const optionIssues = (i: number) => at(`questions/${i}/options`).map((c) => (c === 'out_of_range' || c === 'required' ? 'options_range' : c))
+const optionIssues = (i: number) => at(`questions/${i}/options`).map((c) => (c.code === 'out_of_range' || c.code === 'required' ? 'options_range' : c.code))
 const optionsRangeText = computed(() => t('blueprintEditor.decision.optionsRange', { max: limits.value.options }))
 const MIN_OPTIONS = 2
 

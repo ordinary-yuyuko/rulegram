@@ -1,9 +1,17 @@
 import { useI18n } from 'vue-i18n'
+import type { Issue } from './issues'
+
+export type IssueLike = string | Pick<Issue, 'code' | 'param' | 'detail'>
 
 export function useIssueText() {
   const { t, te } = useI18n()
+  const render = (base: 'graphError' | 'graphWarning', item: IssueLike) => {
+    const i = typeof item === 'string' ? { code: item } : item
+    if (!te(`${base}.${i.code}`)) return t(`${base}.unknown`)
+    return t(`${base}.${i.code}`, { param: i.param ?? '', detail: i.detail ?? '' })
+  }
   return {
-    error: (code: string) => (te(`graphError.${code}`) ? t(`graphError.${code}`) : t('graphError.unknown')),
-    warning: (code: string) => (te(`graphWarning.${code}`) ? t(`graphWarning.${code}`) : t('graphWarning.unknown')),
+    error: (item: IssueLike) => render('graphError', item),
+    warning: (item: IssueLike) => render('graphWarning', item),
   }
 }

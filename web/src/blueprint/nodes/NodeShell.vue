@@ -6,7 +6,9 @@ import AppIcon from '../../components/AppIcon.vue'
 import type { IconName } from '../../components/icons'
 import { CATEGORY, useCanvas, type CanvasPort } from '../context'
 import { PORT_ROW, type NodeKind } from '../flow'
+import { UNCONNECTED } from '../issues'
 import { isExec } from '../ports'
+import { useIssueText } from '../text'
 
 const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: string; selected?: boolean }>()
 
@@ -22,6 +24,7 @@ const UNNAMED_EXEC = ['in', 'out']
 
 const { t, te } = useI18n()
 const canvas = useCanvas()
+const issueText = useIssueText()
 const ports = computed(() => canvas.ports(props.id))
 const hasPorts = computed(() => ports.value.inputs.length + ports.value.outputs.length > 0)
 const errors = computed(() => canvas.errorCount(props.id))
@@ -39,7 +42,23 @@ function label(p: CanvasPort): string | null {
   return isExec(p) && UNNAMED_EXEC.includes(p.name) ? null : shownName(p)
 }
 
+function issueOf(p: CanvasPort) {
+  return canvas.portIssues(props.id, p.name)[0]
+}
+
+function issueLine(p: CanvasPort): string | null {
+  const i = issueOf(p)
+  if (!i) return null
+  return i.code === UNCONNECTED ? t('blueprintNode.unconnected') : issueText.error(i)
+}
+
 function describe(p: CanvasPort): string {
+  const base = describePort(p)
+  const line = issueLine(p)
+  return line ? t('blueprintNode.portIssue', { name: base, issue: line }) : base
+}
+
+function describePort(p: CanvasPort): string {
   if (p.stray) return t('blueprintNode.strayPort', { name: p.name })
   if (!isExec(p)) return t('blueprintNode.dataPort', { name: shownName(p), type: typeName(p.type) })
   const name = p.name === 'in' ? t('blueprintNode.execIn') : p.name === 'out' ? t('blueprintNode.execOut') : portName(p.name)
@@ -48,7 +67,7 @@ function describe(p: CanvasPort): string {
 
 function portClass(p: CanvasPort, input: boolean) {
   const link = canvas.link(props.id, p.name, input)
-  const state = { linked: !!link, stray: !!p.stray }
+  const state = { linked: !!link, stray: !!p.stray, 'has-issue': !!issueOf(p) }
   if (isExec(p)) return ['exec', state]
   return ['data', `bp-type-${(input && link?.type) || p.type}`, state]
 }
@@ -102,10 +121,11 @@ function connectable(p: CanvasPort, input: boolean) {
         >
           <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
         </Handle>
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <span v-if="issueOf(p)?.code === UNCONNECTED" class="bp-port-flag" :data-testid="`port-unconnected-${id}-${p.name}`">{{ t('blueprintNode.unconnected') }}</span>
       </div>
       <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :class="dragClass(p, false)" :style="{ gridRow: i + 1 }">
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
         <Handle
           :id="p.name"
           type="source"
@@ -326,6 +346,29 @@ function connectable(p: CanvasPort, input: boolean) {
   .bp-port-cell {
     transition: none;
   }
+}
+.bp-port.data.has-issue {
+  border-color: var(--red);
+  border-style: dashed;
+}
+.bp-port.exec.has-issue path {
+  stroke: var(--red);
+  stroke-dasharray: 2 1.5;
+}
+.bp-port-label.has-issue {
+  color: var(--red);
+}
+.bp-port-flag {
+  margin-left: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--red) 12%, var(--surface));
+  color: var(--red);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 13px;
+  white-space: nowrap;
+  pointer-events: none;
 }
 .bp-port-label.stray {
   color: var(--red);

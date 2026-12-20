@@ -701,6 +701,7 @@ export default {
     nodeName: '节点名称',
     nodeInfo: '节点信息',
     nodeId: '节点 ID',
+    nodeRef: '蓝图引用名',
     ports: '连接端口',
     params: '参数',
     noPorts: '无',
@@ -869,6 +870,8 @@ export default {
     execOut: '执行输出',
     dataPort: '{name}（蓝图类型：{type}）',
     strayPort: '{name}：这个端口已经不存在，请删掉接在上面的连线',
+    unconnected: '必接，未连接',
+    portIssue: '{name}：{issue}',
   },
   trace: {
     blueprint: '蓝图',

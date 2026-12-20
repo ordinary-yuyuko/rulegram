@@ -1,6 +1,7 @@
 import { inject, type InjectionKey } from 'vue'
 import type { NodeKind } from './flow'
 import type { IsValidConnection } from '@xyflow/vue'
+import type { Issue } from './issues'
 import { EMPTY_PORTS, type PortSpec } from './ports'
 
 export type Category = 'trigger' | 'condition' | 'action'
@@ -18,6 +19,7 @@ export const KIND_ORDER: NodeKind[] = ['event_source', 'decision', 'condition', 
 export interface CanvasHost {
   errorCount: (nodeId: string) => number
   warningCount: (nodeId: string) => number
+  portIssues: (nodeId: string, port: string) => Issue[]
   upstreamName: (ref: { kind?: string; id?: number } | undefined) => string | null
 }
 
@@ -48,6 +50,7 @@ export const canvasKey: InjectionKey<CanvasContext> = Symbol('blueprint-canvas')
 export const EMPTY_HOST: CanvasHost = {
   errorCount: () => 0,
   warningCount: () => 0,
+  portIssues: () => [],
   upstreamName: () => null,
 }
 

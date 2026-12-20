@@ -378,6 +378,24 @@
   color: var(--red);
   font-size: 11px;
 }
+.bp-flagged-edge.warning {
+  color: var(--warning);
+}
+.bp-port-issues {
+  display: grid;
+  gap: 3px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--red);
+  font-size: 11px;
+}
+.bp-port-issues li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+}
 .bp-count-line {
   color: var(--tone);
   font-size: 12px;

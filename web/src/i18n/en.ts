@@ -705,6 +705,7 @@ const en: Widen<typeof zhCN> = {
     nodeName: 'Node name',
     nodeInfo: 'Node info',
     nodeId: 'Node ID',
+    nodeRef: 'Blueprint ref name',
     ports: 'Ports',
     params: 'Parameters',
     noPorts: 'None',
@@ -873,6 +874,8 @@ const en: Widen<typeof zhCN> = {
     execOut: 'Exec out',
     dataPort: '{name} (blueprint type: {type})',
     strayPort: '{name}: this port no longer exists; delete the edge on it',
+    unconnected: 'Required, not connected',
+    portIssue: '{name}: {issue}',
   },
   trace: {
     blueprint: 'Blueprint',

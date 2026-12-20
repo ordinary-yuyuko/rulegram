@@ -60,6 +60,7 @@ const upstreams = computed(() => {
 provide(canvasHostKey, {
   errorCount: () => 0,
   warningCount: () => 0,
+  portIssues: () => [],
   upstreamName: (r) => (r?.kind ? upstreams.value.get(`${r.kind}:${r.id}`) ?? null : null),
 })
 

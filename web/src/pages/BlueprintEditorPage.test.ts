@@ -648,6 +648,52 @@ describe('BlueprintEditorPage', () => {
       expect((wrapper.get('[data-testid="condition-expr"]').element as HTMLTextAreaElement).value).toBe('true')
     })
 
+    it('lists the problems of the live check where they belong, warnings on edges included', async () => {
+      api.checkBlueprintGraph.mockResolvedValue(
+        res({
+          errors: [
+            { location: 'nodes/c1/ports/d1', code: 'input_unconnected' },
+            { location: 'nodes/c1/ref', code: 'ref_reserved' },
+            { location: 'edges/e2', code: 'edge_type_mismatch', param: 'event,decision' },
+          ],
+          warnings: [{ location: 'edges/e1', code: 'maybe_nil' }],
+          conditions: { c1: { inputs: [D1] } },
+          scope: {},
+        }),
+      )
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      expect(wrapper.get('[data-testid="port-issues"]').text()).toContain('d1')
+      expect(wrapper.get('[data-testid="port-issues"]').text()).toContain('Required, not connected')
+      expect(wrapper.get('[data-testid="node-ref"]').text()).toBe('c1')
+      expect(wrapper.get('[data-testid="node-ref-issues"]').text()).not.toBe('')
+      wrapper.getComponent(CanvasStub).vm.$emit('select', { node: null, edge: null })
+      await flushPromises()
+      await wrapper.get('[data-testid="open-issues"]').trigger('click')
+      expect(wrapper.find('[data-testid="flagged-edge-e2"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="flagged-edge-warning-e1"]').exists()).toBe(true)
+    })
+
+    it('replaces the live check result with the errors of a refused save', async () => {
+      api.checkBlueprintGraph.mockResolvedValue(
+        res({ errors: [{ location: 'nodes/c1/ref', code: 'ref_reserved' }], warnings: [], conditions: {}, scope: {} }),
+      )
+      api.saveBlueprintVersion.mockResolvedValue(
+        failed(422, 'graph_invalid', [{ location: 'nodes/c1/config/expr', message: 'expr_unknown_field', value: { from: 3, to: 7, param: 'mony' } }]),
+      )
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      expect(wrapper.find('[data-testid="node-ref-issues"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="condition-expr"]').setValue('d1.mony.prob >= 0.5')
+      api.checkBlueprintGraph.mockReturnValue(new Promise(() => {}))
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="node-ref-issues"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="condition-expr"]').attributes('aria-invalid')).toBe('true')
+    })
+
     it('does not check a read-only blueprint', async () => {
       await mountPage([])
       await checked()

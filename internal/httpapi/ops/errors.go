@@ -87,21 +87,22 @@ func blueprintOpErr(e *blueprint.OpError) error {
 		status = http.StatusUnprocessableEntity
 	}
 	details := make([]error, 0, len(e.Fields))
+	ds := make([]*huma.ErrorDetail, 0, len(e.Fields))
 	for _, f := range e.Fields {
 		loc := f.Field
 		if e.Reason == blueprint.ReasonInvalidInput {
 			loc = "body." + f.Field
 		}
 		d := &huma.ErrorDetail{Location: loc, Message: f.Code}
-		if f.From != nil || f.To != nil || f.Param != "" || f.Detail != "" {
-			d.Value = problemValue{From: f.From, To: f.To, Param: f.Param, Detail: f.Detail}
-		}
-		details = append(details, d)
+		details, ds = append(details, d), append(ds, d)
 	}
-	return huma.ErrorWithHeaders(
-		huma.NewError(status, e.Msg, details...),
-		http.Header{"X-Rulegram-Reason": {e.Reason}},
-	)
+	se := huma.NewError(status, e.Msg, details...)
+	for i, f := range e.Fields {
+		if f.From != nil || f.To != nil || f.Param != "" || f.Detail != "" {
+			ds[i].Value = problemValue{From: f.From, To: f.To, Param: f.Param, Detail: f.Detail}
+		}
+	}
+	return huma.ErrorWithHeaders(se, http.Header{"X-Rulegram-Reason": {e.Reason}})
 }
 
 type problemValue struct {

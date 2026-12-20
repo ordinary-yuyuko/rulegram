@@ -123,7 +123,7 @@ function onCanvasSelect(sel: { node: string | null }) {
   void nextTick(() => stepEls[sel.node!]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
 }
 
-type DeclaredQuestion = { name: string; options?: { name: string }[] | null }
+type DeclaredQuestion = { name: string; instructions?: string; options?: { name: string; description?: string }[] | null }
 
 function declaredQuestions(nodeId: string): DeclaredQuestion[] {
   const node = props.graph?.nodes?.find((n) => n.id === nodeId)
@@ -133,6 +133,30 @@ function declaredQuestions(nodeId: string): DeclaredQuestion[] {
 function rowsFor(nodeId: string, q: string, a: Answer) {
   const declared = (declaredQuestions(nodeId).find((x) => x.name === q)?.options ?? []).map((o) => o.name)
   return answerRows(a, declared)
+}
+
+function declared(nodeId: string, q: string): DeclaredQuestion | undefined {
+  return declaredQuestions(nodeId).find((x) => x.name === q)
+}
+
+function questionText(nodeId: string, q: string): string {
+  return (declared(nodeId, q)?.instructions ?? '').trim()
+}
+
+function optionText(nodeId: string, q: string, option: string): string {
+  return (declared(nodeId, q)?.options?.find((o) => o.name === option)?.description ?? '').trim()
+}
+
+function hasLongText(nodeId: string, q: string): boolean {
+  return !!questionText(nodeId, q) || !!declared(nodeId, q)?.options?.some((o) => (o.description ?? '').trim())
+}
+
+const unfolded = ref(new Set<string>())
+
+function toggleAnswer(key: string) {
+  const next = new Set(unfolded.value)
+  if (!next.delete(key)) next.add(key)
+  unfolded.value = next
 }
 
 function questionOrder(nodeId: string, answers: Record<string, unknown>): string[] {
@@ -360,14 +384,35 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
               </dl>
 
               <div v-if="s.decision.answers && Object.keys(s.decision.answers).length" class="tv-answers">
-                <div v-for="q in questionOrder(s.node_id, s.decision.answers)" :key="q" class="tv-answer" :data-testid="`answer-${i}-${q}`">
+                <div
+                  v-for="q in questionOrder(s.node_id, s.decision.answers)"
+                  :key="q"
+                  class="tv-answer"
+                  :class="{ unfolded: unfolded.has(`${i}-${q}`) }"
+                  :data-testid="`answer-${i}-${q}`"
+                >
                   <div class="tv-answer-head">
                     <span class="tv-q mono">{{ q }}</span>
-                    <span class="tv-a" :class="{ uncertain: s.decision.answers[q].uncertain }" data-testid="answer-picked">
-                      {{ text.answer(s.decision.answers[q]) }}
-                    </span>
-                    <span v-if="s.decision.answers[q].confidence !== undefined" class="tv-conf mono">
-                      {{ t('trace.confidence', { p: percent(s.decision.answers[q].confidence!) }) }}
+                    <p v-if="questionText(s.node_id, q)" class="tv-qtext" :title="questionText(s.node_id, q)" data-testid="answer-question">{{ questionText(s.node_id, q) }}</p>
+                    <span class="tv-pick">
+                      <span class="badge compact tv-a" :class="{ uncertain: s.decision.answers[q].uncertain }" data-testid="answer-picked">
+                        {{ text.answer(s.decision.answers[q]) }}
+                      </span>
+                      <span v-if="s.decision.answers[q].confidence !== undefined" class="tv-conf mono">
+                        {{ t('trace.confidence', { p: percent(s.decision.answers[q].confidence!) }) }}
+                      </span>
+                      <button
+                        v-if="hasLongText(s.node_id, q)"
+                        type="button"
+                        class="tv-unfold"
+                        :aria-expanded="unfolded.has(`${i}-${q}`)"
+                        :aria-label="unfolded.has(`${i}-${q}`) ? t('trace.foldAnswer') : t('trace.unfoldAnswer')"
+                        :title="unfolded.has(`${i}-${q}`) ? t('trace.foldAnswer') : t('trace.unfoldAnswer')"
+                        :data-testid="`answer-${i}-${q}-unfold`"
+                        @click="toggleAnswer(`${i}-${q}`)"
+                      >
+                        <AppIcon name="chevron" :size="12" />
+                      </button>
                     </span>
                   </div>
                   <ul v-if="rowsFor(s.node_id, q, s.decision.answers[q]).length" class="tv-probs">
@@ -378,10 +423,11 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                       :aria-current="row.picked ? 'true' : undefined"
                       :data-testid="`answer-${i}-${q}-${row.key}`"
                     >
+                      <span class="tv-meter" aria-hidden="true"><i :style="{ width: `${row.pct}%` }" /></span>
                       <span class="tv-opt" :class="{ mono: s.decision.answers[q].probability === undefined }">
                         {{ s.decision.answers[q].probability !== undefined ? t(`trace.answer.${row.key}`) : row.key }}
                       </span>
-                      <span class="tv-meter"><i :style="{ width: `${row.pct}%` }" /></span>
+                      <span class="tv-desc" :title="optionText(s.node_id, q, row.key) || undefined" data-testid="answer-option-desc">{{ optionText(s.node_id, q, row.key) }}</span>
                       <span class="mono tv-pct">{{ row.pct }}%</span>
                     </li>
                   </ul>
@@ -935,77 +981,190 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 }
 .tv-answers {
   display: grid;
-  gap: 6px;
+  gap: 5px;
+  container-type: inline-size;
 }
 .tv-answer {
   display: grid;
-  gap: 6px;
-  padding: 7px 9px;
+  gap: 5px;
+  padding: 6px 7px 7px;
   border-radius: 5px;
   background: var(--surface);
 }
 .tv-answer-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 10px;
+  display: grid;
+  grid-template-areas: 'id text pick';
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 2px 8px;
+}
+.tv-answer-head .tv-q {
+  grid-area: id;
+}
+.tv-answer-head .tv-qtext {
+  grid-area: text;
+}
+.tv-answer-head .tv-pick {
+  grid-area: pick;
+}
+@container (max-width: 380px) {
+  .tv-answer-head {
+    grid-template-areas: 'id pick' 'text text';
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
 }
 .tv-q {
+  max-width: 96px;
+  overflow: hidden;
+  padding: 1px 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-qtext {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 18px;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+.tv-answer.unfolded .tv-qtext {
+  display: block;
+  -webkit-line-clamp: none;
+  line-clamp: none;
+  white-space: pre-line;
+}
+.tv-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 18px;
 }
 .tv-a {
-  color: var(--ink);
+  --tone: var(--violet);
+  font-size: 10px;
   font-weight: 650;
+  white-space: nowrap;
 }
 .tv-a.uncertain {
-  color: var(--warning);
+  --tone: var(--warning);
 }
 .tv-conf {
-  margin-left: auto;
   color: var(--muted);
   font-size: 10px;
   white-space: nowrap;
 }
+.tv-unfold {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.tv-unfold .icon {
+  transform: rotate(90deg);
+  transition: transform 0.15s ease-out;
+}
+.tv-answer.unfolded .tv-unfold .icon {
+  transform: rotate(-90deg);
+}
+.tv-unfold:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.tv-unfold:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .tv-probs {
   display: grid;
-  gap: 4px;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .tv-probs li {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(48px, max-content) minmax(40px, 1fr) 36px;
-  align-items: center;
+  grid-template-columns: max-content minmax(0, 1fr) 34px;
+  align-items: baseline;
   gap: 8px;
-  color: var(--muted);
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--edge) 32%, transparent);
+  color: var(--soft);
   font-size: 11px;
-}
-.tv-opt {
-  overflow-wrap: anywhere;
-}
-.tv-pct {
-  text-align: right;
+  line-height: 17px;
+  overflow: hidden;
 }
 .tv-meter {
-  height: 6px;
-  border-radius: 3px;
-  background: var(--edge);
-  overflow: hidden;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .tv-meter i {
   display: block;
   height: 100%;
-  background: color-mix(in srgb, var(--muted) 45%, transparent);
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.tv-opt,
+.tv-desc,
+.tv-pct {
+  position: relative;
+}
+.tv-opt {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-desc {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tv-answer.unfolded .tv-opt,
+.tv-answer.unfolded .tv-desc {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.tv-pct {
+  color: var(--muted);
+  font-size: 10px;
+  text-align: right;
 }
 .tv-probs li.picked {
+  box-shadow: inset 2px 0 0 var(--violet);
+  color: var(--ink);
+}
+.tv-probs li.picked .tv-opt {
+  font-weight: 650;
+}
+.tv-probs li.picked .tv-pct {
   color: var(--ink);
   font-weight: 650;
 }
 .tv-probs li.picked .tv-meter i {
-  background: var(--violet);
+  background: color-mix(in srgb, var(--violet) 26%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tv-unfold .icon {
+    transition: none;
+  }
 }
 .tv-missing {
   display: flex;

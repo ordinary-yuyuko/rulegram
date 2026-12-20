@@ -909,6 +909,8 @@ const en: Widen<typeof zhCN> = {
     tokens: 'Tokens (in / out)',
     confidence: 'confidence {p}',
     noAnswers: 'No answers came back.',
+    unfoldAnswer: 'Show the full question and option descriptions',
+    foldAnswer: 'Fold the question and option descriptions',
     missing: 'Profiles not fetched:',
     material: 'Material sent to the LLM upstream',
     response: 'What the LLM upstream returned',

@@ -905,6 +905,8 @@ export default {
     tokens: 'token（输入 / 输出）',
     confidence: '置信度 {p}',
     noAnswers: '没有拿到答案。',
+    unfoldAnswer: '展开问题和选项说明的全文',
+    foldAnswer: '收起问题和选项说明',
     missing: '没取到的资料：',
     material: '发给LLM上游的材料',
     response: 'LLM上游返回的结果',

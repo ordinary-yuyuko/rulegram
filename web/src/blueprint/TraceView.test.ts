@@ -222,14 +222,14 @@ describe('TraceView', () => {
     expect(d.text()).toContain('Material sent to the LLM upstream')
   })
 
-  function withAnswers(answers: Record<string, Answer>, options: { name: string }[] = []) {
+  function withAnswers(answers: Record<string, Answer>, options: { name: string; description?: string }[] = [], instructions = { money: 'x', kind: 'y' }) {
     const base = trace()
     const t = trace({ steps: [base.steps![0], { ...base.steps![1], decision: { ...base.steps![1].decision!, answers } }, base.steps![2]] })
     const graph: Graph = {
       ...GRAPH,
       nodes: GRAPH.nodes!.map((n) =>
         n.id === 'k1'
-          ? { ...n, config: { questions: [{ name: 'money', type: 'yes_no', instructions: 'x', options: [] }, { name: 'kind', type: 'choice', instructions: 'y', options }] } }
+          ? { ...n, config: { questions: [{ name: 'money', type: 'yes_no', instructions: instructions.money, options: [] }, { name: 'kind', type: 'choice', instructions: instructions.kind, options }] } }
           : n,
       ) as Graph['nodes'],
     }
@@ -277,6 +277,32 @@ describe('TraceView', () => {
     ])
     expect(w.get('[data-testid="answer-1-kind"]').text()).toContain('confidence 72%')
     expect(w.get('[data-testid="answer-1-kind-ad"]').attributes('aria-current')).toBe('true')
+  })
+
+  it('shows the question and each option description from the graph, folded until asked', async () => {
+    const long = '这条消息是否在推广某个产品、服务或者频道，包括隐晦的引流和私信暗示。'.repeat(4)
+    const w = withAnswers(
+      { kind: { choice: 'ad', probabilities: { ad: 0.8, chat: 0.2 } } },
+      [{ name: 'ad', description: '推广、引流' }, { name: 'chat', description: '' }],
+      { money: '', kind: long },
+    )
+    const card = w.get('[data-testid="answer-1-kind"]')
+    expect(card.get('[data-testid="answer-question"]').text()).toBe(long)
+    expect(card.get('[data-testid="answer-question"]').attributes('title')).toBe(long)
+    expect(w.get('[data-testid="answer-1-kind-ad"] [data-testid="answer-option-desc"]').text()).toBe('推广、引流')
+    expect(w.get('[data-testid="answer-1-kind-chat"] [data-testid="answer-option-desc"]').text()).toBe('')
+    const unfold = card.get('[data-testid="answer-1-kind-unfold"]')
+    expect(unfold.attributes('aria-expanded')).toBe('false')
+    expect(card.classes('unfolded')).toBe(false)
+    await unfold.trigger('click')
+    expect(unfold.attributes('aria-expanded')).toBe('true')
+    expect(card.classes('unfolded')).toBe(true)
+    expect(w.find('[data-testid="answer-1-money"] [data-testid="answer-question"]').exists()).toBe(false)
+  })
+
+  it('offers no unfold button when the question has no text and its options no descriptions', () => {
+    const w = withAnswers({ money: { yes: true, probability: 0.9 } }, [], { money: '', kind: '' })
+    expect(w.find('[data-testid="answer-1-money-unfold"]').exists()).toBe(false)
   })
 
   it('orders choice options by probability when the question no longer lists them', () => {

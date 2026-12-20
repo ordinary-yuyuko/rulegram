@@ -541,3 +541,36 @@ func (s *Server) lookupUsernameLocked(name string) (int64, bool) {
 	}
 	return 0, false
 }
+
+func (s *Server) SetPersonalPosts(userID int64, posts []models.Message) {
+	s.withLock(func() { s.posts[userID] = append([]models.Message(nil), posts...) })
+}
+
+func (s *Server) SetMemberCount(chatID int64, n int) {
+	s.withLock(func() { s.counts[chatID] = n })
+}
+
+func (s *Server) handleChannelLocked(w http.ResponseWriter, method string, params map[string]string) bool {
+	switch method {
+	case "getUserPersonalChatMessages":
+		uid, _ := strconv.ParseInt(params["user_id"], 10, 64)
+		limit, _ := strconv.Atoi(params["limit"])
+		posts := s.posts[uid]
+		out := []models.Message{}
+		for i := len(posts) - 1; i >= 0 && len(out) < limit; i-- {
+			out = append(out, posts[i])
+		}
+		writeOK(w, out)
+	case "getChatMemberCount":
+		chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
+		n, ok := s.counts[chatID]
+		if !ok {
+			chatNotFound(w)
+			return true
+		}
+		writeOK(w, n)
+	default:
+		return false
+	}
+	return true
+}

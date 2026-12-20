@@ -49,10 +49,12 @@ type Server struct {
 	dm        map[int64]DMState
 	sent      map[int64][]SentMessage
 	files     map[string]*fakeFile
+	posts     map[int64][]models.Message
+	counts    map[int64]int
 }
 
 func New(t testing.TB) *Server {
-	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, avatars: map[int64]models.ChatPhoto{}, personal: map[int64]models.Chat{}, usernames: map[int64]string{}, names: map[int64][2]string{}, aliases: map[string]string{}, dm: map[int64]DMState{}, sent: map[int64][]SentMessage{}}
+	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, avatars: map[int64]models.ChatPhoto{}, personal: map[int64]models.Chat{}, usernames: map[int64]string{}, names: map[int64][2]string{}, aliases: map[string]string{}, dm: map[int64]DMState{}, sent: map[int64][]SentMessage{}, posts: map[int64][]models.Message{}, counts: map[int64]int{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	if t != nil {
 		t.Cleanup(s.Close)
@@ -220,12 +222,15 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		params = resolved
 	}
 	chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
+	if method == "getUserPersonalChatMessages" {
+		chatID, _ = strconv.ParseInt(params["user_id"], 10, 64)
+	}
 	if f := s.takeFailLocked(method, chatID); f != nil {
 		s.mu.Unlock()
 		writeFail(w, f)
 		return
 	}
-	if s.handleGroupLocked(w, method, params, call.MessageID) || s.handleActionLocked(w, method, params) || s.handleFileLocked(w, method, params) {
+	if s.handleGroupLocked(w, method, params, call.MessageID) || s.handleChannelLocked(w, method, params) || s.handleActionLocked(w, method, params) || s.handleFileLocked(w, method, params) {
 		s.mu.Unlock()
 		return
 	}

@@ -582,3 +582,41 @@ func TestGetChatByUsername(t *testing.T) {
 		t.Fatalf("numeric %d %+v", code, r)
 	}
 }
+
+func TestPersonalPosts(t *testing.T) {
+	s := New(t)
+	s.SetPersonalPosts(7, []models.Message{
+		{ID: 1, Chat: models.Chat{ID: -100500, Type: models.ChatTypeChannel}, Text: "old"},
+		{ID: 2, Chat: models.Chat{ID: -100600, Type: models.ChatTypeChannel}, Caption: "new"},
+	})
+	code, r := call(t, s, "getUserPersonalChatMessages", "user_id", "7", "limit", "1")
+	var ms []models.Message
+	_ = json.Unmarshal(r.Result, &ms)
+	if code != 200 || len(ms) != 1 || ms[0].ID != 2 || ms[0].Chat.ID != -100600 {
+		t.Fatalf("%d %s", code, r.Result)
+	}
+	code, r = call(t, s, "getUserPersonalChatMessages", "user_id", "8", "limit", "1")
+	if code != 200 || string(r.Result) != "[]" {
+		t.Fatalf("none: %d %s", code, r.Result)
+	}
+	s.FailNext("getUserPersonalChatMessages", 7, 1, 500, 0)
+	if code, _ := call(t, s, "getUserPersonalChatMessages", "user_id", "7", "limit", "1"); code != 500 {
+		t.Fatal(code)
+	}
+}
+
+func TestMemberCount(t *testing.T) {
+	s := New(t)
+	s.SetMemberCount(-100500, 42)
+	code, r := call(t, s, "getChatMemberCount", "chat_id", "-100500")
+	if code != 200 || string(r.Result) != "42" {
+		t.Fatalf("%d %s", code, r.Result)
+	}
+	if code, _ := call(t, s, "getChatMemberCount", "chat_id", "-100999"); code != 400 {
+		t.Fatal(code)
+	}
+	s.FailNext("getChatMemberCount", -100500, 1, 500, 0)
+	if code, _ := call(t, s, "getChatMemberCount", "chat_id", "-100500"); code != 500 {
+		t.Fatal(code)
+	}
+}

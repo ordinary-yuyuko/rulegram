@@ -3,14 +3,18 @@
 package app_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
 func msCondNode(id, ref, expr string) map[string]any {
@@ -137,11 +141,98 @@ func (e *plEnv) msLastTrace(t *testing.T, id int64, n int) records.Trace {
 	return e.trace(t, id, ts[0].ID).Trace
 }
 
+func msSchema1(nodes ...map[string]any) string {
+	ns := make([]any, len(nodes))
+	es := []any{}
+	for i, n := range nodes {
+		c := map[string]any{}
+		for k, v := range n {
+			if k != "ref" {
+				c[k] = v
+			}
+		}
+		ns[i] = c
+		if i > 0 {
+			es = append(es, edge("e"+string(rune('0'+i)), nodes[i-1]["id"].(string), n["id"].(string)))
+		}
+	}
+	b, _ := json.Marshal(map[string]any{"schema": 1, "nodes": ns, "edges": es})
+	return string(b)
+}
+
+func (e *plEnv) msInsertV1(t *testing.T, event string, src map[string]any, doc string) int64 {
+	t.Helper()
+	e.seq++
+	r := e.call(t, e.owner, http.MethodPost, bpPath(e.gid), map[string]any{"name": "ms45v1-" + gcIDs(int64(e.seq)), "event": event})
+	r.want(t, "createBlueprint", http.StatusCreated)
+	id := gcID(t, r.body)
+	ctx := t.Context()
+	v1, err := store.GetVersion(ctx, e.DB, e.gid, id, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _ := json.Marshal(src["config"])
+	now := time.Now().UTC()
+	if err := store.InsertVersion(ctx, e.DB, &store.BlueprintVersion{BlueprintID: id, GroupID: e.gid, Version: 2, Graph: doc, SavedBy: v1.SavedBy, SavedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.MarkReplaced(ctx, e.DB, e.gid, id, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpdateBlueprintFields(ctx, e.DB, e.gid, id, map[string]any{"current_version": 2, "source_config": string(cfg), "updated_at": now}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func (e *plEnv) msOnly(t *testing.T, id int64) {
+	t.Helper()
+	for _, old := range e.active {
+		e.setEnabled(t, old, false)
+	}
+	e.setEnabled(t, id, true)
+	e.active = []int64{id}
+}
+
+func (e *plEnv) msRawGraph(t *testing.T, id int64) json.RawMessage {
+	t.Helper()
+	r := e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(id)), nil)
+	r.want(t, "getBlueprint", http.StatusOK)
+	var d struct {
+		Graph json.RawMessage `json:"graph"`
+	}
+	mustJSON(t, r.body, &d)
+	return d.Graph
+}
+
+type msGraphJSON struct {
+	Nodes []struct {
+		ID  string `json:"id"`
+		Ref string `json:"ref"`
+	} `json:"nodes"`
+	Edges []struct {
+		ID   string            `json:"id"`
+		From map[string]string `json:"from"`
+		To   map[string]string `json:"to"`
+	} `json:"edges"`
+}
+
+func msEdges(g msGraphJSON) string {
+	var parts []string
+	for _, x := range g.Edges {
+		parts = append(parts, x.ID+":"+x.From["node"]+"."+x.From["port"]+">"+x.To["node"]+"."+x.To["port"])
+	}
+	return strings.Join(parts, ",")
+}
+
 func TestMS45Acceptance(t *testing.T) {
 	const chat = int64(-1008945)
 	e := plStart(t, chat, models.ChatTypeSupergroup, nil)
 	oa, oaPreset := e.platform(t, "OA", "openai-compatible", e.up.OpenAIURL(), "gpt-test")
 	push := func(text string) { e.push(models.Message{Text: text}) }
+	if err := e.DB.Model(&store.Group{}).Where("id = ?", e.gid).Update("blueprint_limit", 50).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	t.Run("US1/1-2 money branch", func(t *testing.T) {
 		g := msBranch(msDecision("k3f9a2", "d1", e.jev, e.jevPreset, msYesNo("money")), "d1.money.prob >= 0.5", nil, nil)
@@ -297,6 +388,118 @@ func TestMS45Acceptance(t *testing.T) {
 		tr := e.detail(t, e.owner, rs[len(rs)-1].ID).Trace
 		if msPath(tr) != "src,k2,c1(yes),r1,s1" || tr.Steps[2].Condition.Reads[0].Value != "uncertain" {
 			t.Fatalf("path %s cond %+v", msPath(tr), tr.Steps[2].Condition)
+		}
+	})
+
+	t.Run("US3/1-4 milestone 4 graph", func(t *testing.T) {
+		src := plSource(false, true, true)
+		e.msEnableOnly(t, e.jevChain("疑似广告", src))
+		before := e.recordCount(t)
+		push("转账 500 给我")
+		want := e.latest(t, before+1)
+		wantQ := string(e.lastDecisionBody(t)["questions"])
+		e.WaitIdle(t)
+
+		dec := plJevDecision("d1", "金钱", e.jev, e.jevPreset, "是否包含金钱相关内容")
+		id := e.msInsertV1(t, "message", src, msSchema1(src, dec, plRecord("疑似广告")))
+		e.msOnly(t, id)
+		push("转账 500 给我")
+		got := e.latest(t, before+2)
+		e.WaitIdle(t)
+		if n := e.recordCount(t); n != before+2 {
+			t.Fatalf("records = %d, want %d", n, before+2)
+		}
+		tr := got.Trace
+		if got.BlueprintID != id || got.Version != 2 || !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) ||
+			tr.Outcome != "ended" || len(tr.Records) != 1 || *tr.Records[0].Label != "疑似广告" {
+			t.Fatalf("v1 record %+v steps %v", got.plRecordJSON, stepKinds(tr))
+		}
+		if !bytes.Equal(tr.Steps[1].Decision.Material, want.Trace.Steps[1].Decision.Material) || string(e.lastDecisionBody(t)["questions"]) != wantQ {
+			t.Fatalf("material %s, want %s", tr.Steps[1].Decision.Material, want.Trace.Steps[1].Decision.Material)
+		}
+
+		raw := e.msRawGraph(t, id)
+		for range 2 {
+			if again := e.msRawGraph(t, id); !bytes.Equal(again, raw) {
+				t.Fatalf("graph differs between reads:\n%s\n%s", raw, again)
+			}
+		}
+		var g msGraphJSON
+		mustJSON(t, raw, &g)
+		var refs []string
+		for _, n := range g.Nodes {
+			refs = append(refs, n.Ref)
+		}
+		if !slices.Equal(refs, []string{"src", "d1", "r1"}) || msEdges(g) != "e1:src.out>d1.in,e2:d1.out>r1.in,u1:src.message>d1.event" {
+			t.Fatalf("upgraded graph refs %v edges %s", refs, msEdges(g))
+		}
+		var full map[string]any
+		mustJSON(t, raw, &full)
+		e.bpSave(t, e.owner, id, 2, full).want(t, "saveBlueprintVersion unchanged", http.StatusCreated)
+		if d := e.bpGet(t, e.owner, id); d.CurrentVersion != 3 || d.Graph.Schema != 2 {
+			t.Fatalf("after save: %+v", d.bpItemJSON)
+		}
+	})
+
+	t.Run("US3/5 member join graph", func(t *testing.T) {
+		src := mjSource(true)
+		d := plJevDecision("d1", "广告号", e.jev, e.jevPreset, "是否像广告号")
+		d["config"].(map[string]any)["blocks"] = []string{"member", "join"}
+		id := e.msInsertV1(t, "member_join", src, msSchema1(src, d, plRecord("入群")))
+		var g msGraphJSON
+		mustJSON(t, e.msRawGraph(t, id), &g)
+		if msEdges(g) != "e1:src.out>d1.in,e2:d1.out>r1.in,u1:src.member_join>d1.event" {
+			t.Fatalf("member join edges %s", msEdges(g))
+		}
+	})
+
+	t.Run("US3/6 question id with dash", func(t *testing.T) {
+		src := plSource(false, false, false)
+		dec := plJevDecision("d1", "金钱", e.jev, e.jevPreset, "是否包含金钱相关内容")
+		dec["config"].(map[string]any)["questions"].([]any)[0].(map[string]any)["name"] = "money-x"
+		id := e.msInsertV1(t, "message", src, msSchema1(src, dec, plRecord("横线")))
+		e.msOnly(t, id)
+		before := e.recordCount(t)
+		push("横线问题")
+		got := e.latest(t, before+1)
+		e.WaitIdle(t)
+		if got.BlueprintID != id || len(got.Summary.Answers) != 1 || got.Summary.Answers[0].Question != "money-x" || len(got.Trace.Records) != 1 {
+			t.Fatalf("dash record %+v", got.plRecordJSON)
+		}
+		var full map[string]any
+		mustJSON(t, e.msRawGraph(t, id), &full)
+		r := e.bpSave(t, e.owner, id, 2, full)
+		r.wantReason(t, "save dash", http.StatusUnprocessableEntity, "graph_invalid")
+		if !strings.Contains(string(r.body), "invalid_chars") {
+			t.Fatalf("save dash: %s", r.body)
+		}
+	})
+
+	t.Run("US3/7 version 1 trace", func(t *testing.T) {
+		var src store.ExecutionRecord
+		if err := e.DB.Where("group_id = ? AND label = ?", e.gid, "疑似广告").Order("id DESC").Take(&src).Error; err != nil {
+			t.Fatal(err)
+		}
+		var tr map[string]any
+		mustJSON(t, []byte(src.Trace), &tr)
+		rs := tr["records"].([]any)
+		tr["v"], tr["outcome"], tr["record"] = 1, "recorded", rs[0]
+		delete(tr, "records")
+		for _, s := range tr["steps"].([]any) {
+			if m := s.(map[string]any); m["kind"] == "record_sink" {
+				m["port"] = nil
+			}
+		}
+		b, _ := json.Marshal(tr)
+		old := src
+		old.ID, old.Trace = 0, string(b)
+		if err := e.DB.Omit("Group", "Version").Create(&old).Error; err != nil {
+			t.Fatal(err)
+		}
+		got := e.detail(t, e.owner, old.ID)
+		if got.Trace.V != 2 || got.Trace.Outcome != "ended" || len(got.Trace.Records) != 1 || *got.Trace.Records[0].Label != "疑似广告" ||
+			!slices.Equal(stepKinds(got.Trace), []string{"event_source", "decision", "record_sink"}) || got.Trace.Steps[2].Port != nil || len(got.Graph.Nodes) != 3 {
+			t.Fatalf("v1 trace read as %+v", got.Trace)
 		}
 	})
 }

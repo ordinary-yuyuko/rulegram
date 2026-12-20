@@ -57,6 +57,7 @@ type Limits struct {
 	Label        int
 	Ref          int
 	Expr         int
+	MuteSeconds  int
 }
 
 type EditorOptions struct {
@@ -101,6 +102,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
 			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,
 			Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
+			MuteSeconds: nodes.MaxMuteSeconds,
 		},
 	}
 	for _, k := range nodes.All() {

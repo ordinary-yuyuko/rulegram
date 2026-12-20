@@ -243,7 +243,12 @@ type Kind interface {
 	Run(ctx context.Context, env Env, c Config, in map[string]Value) (Result, error)
 }
 
-var registry = []Kind{eventSource{}, decision{}, condition{}, recordSink{}, stop{}}
+var registry = []Kind{eventSource{}, decision{}, condition{}, recordSink{}, stop{},
+	actionNode{kind: KindDeleteMessage, input: PortMessage, typ: TypeMessage},
+	actionNode{kind: KindKick, input: PortParticipant, typ: TypeParticipant},
+	actionNode{kind: KindBan, input: PortParticipant, typ: TypeParticipant},
+	actionNode{kind: KindMute, input: PortParticipant, typ: TypeParticipant},
+}
 
 func All() []Kind {
 	return append([]Kind(nil), registry...)

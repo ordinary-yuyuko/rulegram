@@ -120,6 +120,20 @@ export type AnswerSummary = {
     question: string;
 };
 
+export type BanNode = {
+    config?: {
+        [key: string]: never;
+    };
+    id?: string;
+    kind: 'ban';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
 export type BlueprintCheck = {
     /**
      * Data inputs of each condition node, keyed by node ID
@@ -226,6 +240,7 @@ export type BlueprintLimits = {
     expr: number;
     instructions: number;
     label: number;
+    mute_seconds: number;
     name: number;
     nodes: number;
     options: number;
@@ -509,6 +524,20 @@ export type DecisionStep = {
     response_truncated: boolean;
 };
 
+export type DeleteMessageNode = {
+    config?: {
+        [key: string]: never;
+    };
+    id?: string;
+    kind: 'delete_message';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
 export type Edge = {
     from: PortRef;
     id: string;
@@ -639,7 +668,7 @@ export type FailedSummary = {
 
 export type Graph = {
     edges: Array<Edge> | null;
-    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode> | null;
+    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode> | null;
     schema: number;
 };
 
@@ -757,6 +786,20 @@ export type Join = {
     via_join_request: boolean;
 };
 
+export type KickNode = {
+    config?: {
+        [key: string]: never;
+    };
+    id?: string;
+    kind: 'kick';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
 export type LlmUpstreamDelegationBody = {
     enabled: boolean;
 };
@@ -868,6 +911,20 @@ export type Message = {
 export type Missing = {
     kind: string;
     status: string;
+};
+
+export type MuteNode = {
+    config?: {
+        seconds: number;
+    };
+    id?: string;
+    kind: 'mute';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
 };
 
 export type MyGroupItem = {

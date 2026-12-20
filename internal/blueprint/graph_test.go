@@ -1,6 +1,8 @@
 package blueprint
 
 import (
+	"encoding/json"
+
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -49,5 +51,29 @@ func TestGraphNodeSchemaCoversKinds(t *testing.T) {
 	cond := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindCondition])
 	if cfg := cond.Properties["config"]; cfg.Properties["expr"] == nil || len(cfg.Required) != 1 || cfg.Required[0] != "expr" {
 		t.Errorf("condition config = %+v", cfg)
+	}
+}
+
+func TestActionNodeSamplesMatchSchema(t *testing.T) {
+	r := huma.NewMapRegistry(schemaRefPrefix, huma.DefaultSchemaNamer)
+	s := GraphNode{}.Schema(r)
+	for kind, cfg := range map[string]string{
+		nodes.KindDeleteMessage: `{}`, nodes.KindKick: `{}`, nodes.KindBan: `{}`, nodes.KindMute: `{"seconds":3600}`,
+	} {
+		k, _ := nodes.Get(kind)
+		if _, errs := k.ParseConfig(json.RawMessage(cfg), nil); len(errs) != 0 {
+			t.Errorf("%s: parse %+v", kind, errs)
+		}
+		var v any
+		_ = json.Unmarshal([]byte(`{"id":"n1","kind":"`+kind+`","ref":"a1","name":"x","position":{"x":0,"y":0},"config":`+cfg+`}`), &v)
+		res := &huma.ValidateResult{}
+		huma.Validate(r, s, huma.NewPathBuffer([]byte{}, 0), huma.ModeWriteToServer, v, res)
+		if len(res.Errors) != 0 {
+			t.Errorf("%s: schema %v", kind, res.Errors)
+		}
+	}
+	mute := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindMute])
+	if sec := mute.Properties["config"].Properties["seconds"]; sec == nil || *sec.Maximum != nodes.MaxMuteSeconds || *sec.Minimum != 0 {
+		t.Errorf("mute seconds schema %+v", sec)
 	}
 }

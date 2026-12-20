@@ -141,6 +141,7 @@ type BlueprintLimits struct {
 	Label        int `json:"label"`
 	Ref          int `json:"ref"`
 	Expr         int `json:"expr"`
+	MuteSeconds  int `json:"mute_seconds"`
 }
 
 type BlueprintOptions struct {
@@ -380,7 +381,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		Limits: BlueprintLimits{
 			Nodes: v.Limits.Nodes, Questions: v.Limits.Questions, Options: v.Limits.Options,
 			Instructions: v.Limits.Instructions, Name: v.Limits.Name, Description: v.Limits.Description, Label: v.Limits.Label,
-			Ref: v.Limits.Ref, Expr: v.Limits.Expr,
+			Ref: v.Limits.Ref, Expr: v.Limits.Expr, MuteSeconds: v.Limits.MuteSeconds,
 		},
 		TypeGroups: v.TypeGroups,
 	}

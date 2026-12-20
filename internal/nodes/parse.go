@@ -120,6 +120,20 @@ func (o *obj) int(key string) (int64, bool) {
 	return n, true
 }
 
+func (o *obj) intIn(key string, min, max int64) (int64, bool) {
+	raw, ok := o.get(key)
+	if !ok || isNull(raw) {
+		o.fail(key, CodeRequired)
+		return 0, false
+	}
+	var n int64
+	if err := json.Unmarshal(raw, &n); err != nil || n < min || n > max {
+		o.fail(key, CodeOutOfRange)
+		return 0, false
+	}
+	return n, true
+}
+
 func (o *obj) array(key string) ([]json.RawMessage, bool) {
 	raw, ok := o.get(key)
 	if !ok || isNull(raw) {

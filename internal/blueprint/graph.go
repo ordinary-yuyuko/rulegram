@@ -42,11 +42,15 @@ type Edge struct {
 }
 
 var nodeSchemaNames = map[string]string{
-	nodes.KindEventSource: "EventSourceNode",
-	nodes.KindDecision:    "DecisionNode",
-	nodes.KindCondition:   "ConditionNode",
-	nodes.KindRecordSink:  "RecordSinkNode",
-	nodes.KindStop:        "StopNode",
+	nodes.KindEventSource:   "EventSourceNode",
+	nodes.KindDecision:      "DecisionNode",
+	nodes.KindCondition:     "ConditionNode",
+	nodes.KindRecordSink:    "RecordSinkNode",
+	nodes.KindStop:          "StopNode",
+	nodes.KindDeleteMessage: "DeleteMessageNode",
+	nodes.KindKick:          "KickNode",
+	nodes.KindBan:           "BanNode",
+	nodes.KindMute:          "MuteNode",
 }
 
 const schemaRefPrefix = "#/components/schemas/"
@@ -55,10 +59,11 @@ func closed(props map[string]*huma.Schema) *huma.Schema {
 	return &huma.Schema{Type: huma.TypeObject, Properties: props, AdditionalProperties: false}
 }
 
-func boolS() *huma.Schema { return &huma.Schema{Type: huma.TypeBoolean} }
-func strS() *huma.Schema  { return &huma.Schema{Type: huma.TypeString} }
-func intS() *huma.Schema  { return &huma.Schema{Type: huma.TypeInteger, Format: "int64"} }
-func numS() *huma.Schema  { return &huma.Schema{Type: huma.TypeNumber} }
+func boolS() *huma.Schema   { return &huma.Schema{Type: huma.TypeBoolean} }
+func strS() *huma.Schema    { return &huma.Schema{Type: huma.TypeString} }
+func intS() *huma.Schema    { return &huma.Schema{Type: huma.TypeInteger, Format: "int64"} }
+func numS() *huma.Schema    { return &huma.Schema{Type: huma.TypeNumber} }
+func fp(f float64) *float64 { return &f }
 func enumS(v ...string) *huma.Schema {
 	e := make([]any, len(v))
 	for i, s := range v {
@@ -102,6 +107,10 @@ func configSchema(kind string) *huma.Schema {
 	case nodes.KindCondition:
 		s := closed(map[string]*huma.Schema{"expr": strS()})
 		s.Required = []string{"expr"}
+		return s
+	case nodes.KindMute:
+		s := closed(map[string]*huma.Schema{"seconds": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(0), Maximum: fp(nodes.MaxMuteSeconds)}})
+		s.Required = []string{"seconds"}
 		return s
 	case nodes.KindRecordSink:
 		return closed(map[string]*huma.Schema{

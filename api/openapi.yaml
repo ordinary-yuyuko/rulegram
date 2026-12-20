@@ -331,6 +331,33 @@ components:
         - question
         - answer
       type: object
+    BanNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - ban
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
     BlueprintCheck:
       additionalProperties: false
       properties:
@@ -644,6 +671,9 @@ components:
         label:
           format: int64
           type: integer
+        mute_seconds:
+          format: int64
+          type: integer
         name:
           format: int64
           type: integer
@@ -669,6 +699,7 @@ components:
         - label
         - ref
         - expr
+        - mute_seconds
       type: object
     BlueprintNodeKind:
       additionalProperties: false
@@ -1312,6 +1343,33 @@ components:
         - answers
         - missing
       type: object
+    DeleteMessageNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - delete_message
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
     Edge:
       additionalProperties: false
       properties:
@@ -1604,9 +1662,13 @@ components:
           items:
             discriminator:
               mapping:
+                ban: "#/components/schemas/BanNode"
                 condition: "#/components/schemas/ConditionNode"
                 decision: "#/components/schemas/DecisionNode"
+                delete_message: "#/components/schemas/DeleteMessageNode"
                 event_source: "#/components/schemas/EventSourceNode"
+                kick: "#/components/schemas/KickNode"
+                mute: "#/components/schemas/MuteNode"
                 record_sink: "#/components/schemas/RecordSinkNode"
                 stop: "#/components/schemas/StopNode"
               propertyName: kind
@@ -1616,6 +1678,10 @@ components:
               - $ref: "#/components/schemas/ConditionNode"
               - $ref: "#/components/schemas/RecordSinkNode"
               - $ref: "#/components/schemas/StopNode"
+              - $ref: "#/components/schemas/DeleteMessageNode"
+              - $ref: "#/components/schemas/KickNode"
+              - $ref: "#/components/schemas/BanNode"
+              - $ref: "#/components/schemas/MuteNode"
           type:
             - array
             - "null"
@@ -1975,6 +2041,33 @@ components:
         - via_join_request
         - via_chat_folder_invite_link
       type: object
+    KickNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - kick
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
     LLMUpstreamDelegationBody:
       additionalProperties: false
       properties:
@@ -2322,6 +2415,41 @@ components:
       required:
         - kind
         - status
+      type: object
+    MuteNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          properties:
+            seconds:
+              format: int64
+              maximum: 31622400
+              minimum: 0
+              type: integer
+          required:
+            - seconds
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - mute
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
       type: object
     MyGroupItem:
       additionalProperties: false

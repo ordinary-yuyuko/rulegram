@@ -497,3 +497,59 @@ func TestValidateMaybeNil(t *testing.T) {
 		t.Fatalf("on every path: warns %+v", v.Warnings)
 	}
 }
+
+func actionGraph(kind, cfg string) Graph {
+	return Graph{
+		Schema: 2,
+		Nodes: []GraphNode{
+			{ID: "source", Kind: nodes.KindEventSource, Ref: "src", Name: "消息源", Config: json.RawMessage(srcMsg)},
+			{ID: "act1", Kind: kind, Ref: "a1", Name: "处理", Config: json.RawMessage(cfg)},
+		},
+		Edges: []Edge{edge("e1", "source", "out", "act1", "in")},
+	}
+}
+
+func TestValidateActionNodes(t *testing.T) {
+	ctx := context.Background()
+	for kind, port := range map[string]string{nodes.KindDeleteMessage: "message", nodes.KindKick: "participant", nodes.KindBan: "participant", nodes.KindMute: "participant"} {
+		cfg := `{}`
+		if kind == nodes.KindMute {
+			cfg = `{"seconds":3600}`
+		}
+		g := actionGraph(kind, cfg)
+		from := "sender"
+		if port == "message" {
+			from = "message"
+		}
+		g.Edges = append(g.Edges, edge("e2", "source", from, "act1", port))
+		if v, err := ValidateGraph(ctx, g, 1, fakeChecker{}); err != nil || len(v.Errors) != 0 {
+			t.Errorf("%s: errs %+v err %v", kind, v.Errors, err)
+		}
+		g.Edges = g.Edges[:1]
+		if v, _ := ValidateGraph(ctx, g, 1, fakeChecker{}); !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/act1/ports/" + port, Code: CodeInputUnconnected}}) {
+			t.Errorf("%s unconnected: %+v", kind, v.Errors)
+		}
+	}
+
+	g := actionGraph(nodes.KindKick, `{}`)
+	g.Edges = append(g.Edges, edge("e2", "source", "message", "act1", "participant"))
+	if v, _ := ValidateGraph(ctx, g, 1, fakeChecker{}); len(v.Errors) != 1 || v.Errors[0].Field != "edges/e2" || v.Errors[0].Code != CodeEdgeTypeMismatch {
+		t.Errorf("type mismatch: %+v", v.Errors)
+	}
+
+	for _, s := range []string{"-1", "31622401"} {
+		g := actionGraph(nodes.KindMute, `{"seconds":`+s+`}`)
+		g.Edges = append(g.Edges, edge("e2", "source", "sender", "act1", "participant"))
+		if v, _ := ValidateGraph(ctx, g, 1, fakeChecker{}); !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/act1/config/seconds", Code: nodes.CodeOutOfRange}}) {
+			t.Errorf("seconds %s: %+v", s, v.Errors)
+		}
+	}
+
+	g = us1Graph("d1.money.prob >= 0.5 and a1 != nil")
+	g.Nodes = append(g.Nodes, GraphNode{ID: "act1", Kind: nodes.KindKick, Ref: "a1", Name: "踢出", Config: json.RawMessage(`{}`)})
+	g.Edges = append(g.Edges, edge("e7", "p7c1x0", "no", "act1", "in"), edge("e8", "source", "sender", "act1", "participant"))
+	v, _ := ValidateGraph(ctx, g, 1, jevChecker)
+	if len(v.Errors) != 1 || v.Errors[0].Code != "expr_unknown_name" || v.Errors[0].Param != "a1" {
+		t.Errorf("a1 ref: %+v", v.Errors)
+	}
+}

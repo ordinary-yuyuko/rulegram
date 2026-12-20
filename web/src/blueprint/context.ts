@@ -25,7 +25,7 @@ export interface PortLink {
   type?: string
 }
 
-export type CanvasPort = PortSpec & { stray?: boolean }
+export type CanvasPort = PortSpec
 
 export interface CanvasPorts {
   inputs: CanvasPort[]

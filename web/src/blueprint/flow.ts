@@ -104,7 +104,8 @@ export function isValidConnection(
   if (source === target) return false
   const out = portOf(ports(source)?.outputs, sourceHandle)
   const inp = portOf(ports(target)?.inputs, targetHandle)
-  if (!out || !inp) return false
+  if (!out || !inp || inp.stray || out.stray) return false
+  if (inp.ref && (inp.ref.node !== source || inp.ref.var !== sourceHandle)) return false
   const exec = isExec(out)
   if (exec !== isExec(inp)) return false
   if (exec) {

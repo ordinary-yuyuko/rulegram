@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { OPTIONS } from './ports.fixture'
-import { kindPorts, newRef, nodePorts, portLookup, portNames, portTable, typeAccepts } from './ports'
+import type { ConditionInput } from '../api/gen/types.gen'
+import { isValidConnection } from './flow'
+import { kindPorts, mergeConditions, newRef, nodePorts, portLookup, portNames, portTable, typeAccepts, type ConditionInputs, type PortEdge } from './ports'
 
 describe('portTable', () => {
   const table = portTable(OPTIONS)
@@ -53,5 +55,70 @@ describe('newRef', () => {
     expect(newRef(table, 'decision', ['src', 'd1', 'd3'])).toBe('d2')
     expect(newRef(table, 'condition', ['c1', 'c2', ''])).toBe('c3')
     expect(newRef(table, 'record_sink', ['d1'])).toBe('r1')
+  })
+})
+
+describe('condition node data inputs', () => {
+  const table = portTable(OPTIONS)
+  const nodes = [
+    { id: 'src', type: 'event_source', data: { ref: 'src', config: { event: 'message' } } },
+    { id: 'k1', type: 'decision', data: { ref: 'd1', config: {} } },
+    { id: 'k2', type: 'decision', data: { ref: 'd2', config: {} } },
+    { id: 'c1', type: 'condition', data: { ref: 'c1', config: { expr: 'd1.money.prob >= 0.5' } } },
+  ]
+  const d1: ConditionInput = { port: 'd1', node: 'k1', var: 'result', type: 'decision', from: 0, to: 2 }
+  const reply: ConditionInput = { port: 'src.reply_sender', node: 'src', var: 'reply_sender', type: 'participant', from: 9, to: 25 }
+  const edge = (source: string, sourceHandle: string, target: string, targetHandle: string): PortEdge => ({ source, sourceHandle, target, targetHandle })
+  const lookup = (inputs: ConditionInputs, edges: PortEdge[] = []) => portLookup(nodes, table, { inputs, edges })
+  const view = (inputs: ConditionInputs, edges: PortEdge[] = []) =>
+    lookup(inputs, edges)('c1')!.inputs.map((p) => [p.name, p.kind, p.type, !!p.stray])
+
+  it('takes the data inputs from the check result, typed by what they read', () => {
+    expect(view(new Map([['c1', [d1, reply]]]))).toEqual([
+      ['in', 'exec_in', undefined, false],
+      ['d1', 'data_in', 'decision', false],
+      ['src.reply_sender', 'data_in', 'participant', false],
+    ])
+    expect(lookup(new Map([['c1', [d1]]]))('c1')!.inputs[1]).toMatchObject({ required: true, ref: { node: 'k1', var: 'result' } })
+    expect(portNames(lookup(new Map([['c1', [d1]]]))('c1')!).outputs).toEqual(['yes', 'no'])
+  })
+
+  it('has only the inputs of existing edges before the first check comes back, not marked as errors', () => {
+    const edges = [edge('src', 'out', 'c1', 'in'), edge('k1', 'result', 'c1', 'd1'), edge('src', 'reply_sender', 'c1', 'src.reply_sender')]
+    expect(view(new Map(), edges)).toEqual([
+      ['in', 'exec_in', undefined, false],
+      ['d1', 'data_in', 'decision', false],
+      ['src.reply_sender', 'data_in', 'participant', false],
+    ])
+  })
+
+  it('keeps an input an edge still reads after the expression dropped it, marked as an error', () => {
+    const edges = [edge('k1', 'result', 'c1', 'd1'), edge('k2', 'result', 'c1', 'd2')]
+    expect(view(new Map([['c1', [d1]]]), edges)).toEqual([
+      ['in', 'exec_in', undefined, false],
+      ['d1', 'data_in', 'decision', false],
+      ['d2', 'data_in', 'decision', true],
+    ])
+    expect(view(new Map([['c1', []]]), [])).toEqual([['in', 'exec_in', undefined, false]])
+  })
+
+  it('keeps the previous inputs of a node the check result has no key for', () => {
+    const prev: ConditionInputs = new Map([['c1', [d1]], ['c2', [reply]]])
+    const next = mergeConditions(prev, { c2: { inputs: null } })
+    expect(next.get('c1')).toEqual([d1])
+    expect(next.get('c2')).toEqual([])
+    expect(prev.get('c2')).toEqual([reply])
+    expect(mergeConditions(prev, {})).toEqual(prev)
+    expect(mergeConditions(new Map(), { c1: { inputs: [d1] } }).get('c1')).toEqual([d1])
+  })
+
+  it('only connects the variable a ref input names, and nothing to an input marked as an error', () => {
+    const ports = lookup(new Map([['c1', [d1, reply]]]), [edge('k2', 'result', 'c1', 'd2')])
+    const conn = (source: string, sourceHandle: string, targetHandle: string) => ({ source, sourceHandle, target: 'c1', targetHandle })
+    expect(isValidConnection(conn('k1', 'result', 'd1'), [], ports, table)).toBe(true)
+    expect(isValidConnection(conn('k2', 'result', 'd1'), [], ports, table)).toBe(false)
+    expect(isValidConnection(conn('src', 'reply_sender', 'src.reply_sender'), [], ports, table)).toBe(true)
+    expect(isValidConnection(conn('src', 'sender', 'src.reply_sender'), [], ports, table)).toBe(false)
+    expect(isValidConnection(conn('k2', 'result', 'd2'), [], ports, table)).toBe(false)
   })
 })

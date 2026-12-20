@@ -93,7 +93,7 @@ function edgeClass(e: CanvasEdge) {
   const exec = !known || isExec(known)
   const line = exec ? `exec${e.sourceHandle === 'no' ? ' branch-no' : ''}` : `data bp-type-${out?.type ?? inp?.type}`
   const trail = exec && props.walkedEdges ? (props.walkedEdges.has(e.id) ? ' walked' : ' dim') : ''
-  const error = !out || !inp || props.edgeErrors?.has(e.id)
+  const error = !out || !inp || out.stray || inp.stray || props.edgeErrors?.has(e.id)
   return `bp-edge ${line}${error ? ' has-error' : ''}${trail}`
 }
 

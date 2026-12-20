@@ -146,3 +146,30 @@ func TestTracesV1(t *testing.T) {
 		t.Fatalf("stored bytes changed: %s %v", raw, err)
 	}
 }
+
+func TestTracesTopLevelError(t *testing.T) {
+	s, _, now := traceSvc(t)
+	ctx := context.Background()
+	rw := &records.StepError{Category: "internal", Reason: "record_write"}
+	top := failedTrace("w-4", 4)
+	top.Steps = append(top.Steps[:2], top.Steps[3:]...)
+	top.Error = rw
+	both := failedTrace("b-4", 4)
+	both.Error = rw
+	for _, tr := range []records.Trace{top, both} {
+		*now = now.Add(time.Millisecond)
+		if err := s.WriteTrace(ctx, tr, records.KeptForFailed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list, err := s.ListTraces(ctx, 4)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+	if l := list[1]; l.ID != "w-4" || l.FailedNode != nil || l.Error == nil || *l.Error != *rw || !l.Recorded {
+		t.Fatalf("top level: %+v", l)
+	}
+	if l := list[0]; l.FailedNode == nil || *l.FailedNode != "k2" || l.Error.Reason != "timeout" {
+		t.Fatalf("step wins: %+v", l)
+	}
+}

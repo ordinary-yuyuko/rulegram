@@ -21,10 +21,10 @@ func TestFetchPages(t *testing.T) {
 	s.SetPage("/+qSxg1c_Apeo1NGZl", faketme.Invite)
 	c := newClient(s, 5*time.Second)
 	for url, kind := range map[string]string{
-		"https://t.me/alice_example":      "user",
-		"https://t.me/grouphelp_bot":      "bot",
-		"https://t.me/durov":              "channel",
-		"https://t.me/kirisametouhou":     "group",
+		"https://t.me/alice_example":     "user",
+		"https://t.me/grouphelp_bot":     "bot",
+		"https://t.me/durov":             "channel",
+		"https://t.me/kirisametouhou":    "group",
 		"https://t.me/+qSxg1c_Apeo1NGZl": "group",
 	} {
 		page, st := c.Fetch(context.Background(), url)

@@ -219,16 +219,16 @@ func TestEventSourceConfig(t *testing.T) {
 			[]FieldError{{Path: "edits", Code: CodeNotApplicable}, {Path: "exclude", Code: CodeNotApplicable}, {Path: "sender_profile", Code: CodeNotApplicable}}},
 	})
 	c, errs := mustKind(t, KindEventSource).ParseConfig(json.RawMessage(`{"event":"join_request"}`), nil)
-	if b, err := json.Marshal(c); errs != nil || err != nil || string(b) != `{"event":"join_request"}` {
+	if b, err := json.Marshal(c); errs != nil || err != nil || string(b) != `{"event":"join_request","references":false,"public_pages":false,"personal_channel":false}` {
 		t.Errorf("join request round trip %s %v %v", b, errs, err)
 	}
 }
 
 func TestDefaultSourceConfigJSON(t *testing.T) {
 	for ev, want := range map[string]string{
-		EventMessage:     `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true}`,
-		EventMemberJoin:  `{"event":"member_join","exclude":{"bots":true,"added_by_admins":true},"sender_profile":true}`,
-		EventJoinRequest: `{"event":"join_request"}`,
+		EventMessage:     `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"references":false,"public_pages":false,"images":false,"personal_channel":false}`,
+		EventMemberJoin:  `{"event":"member_join","exclude":{"bots":true,"added_by_admins":true},"sender_profile":true,"references":false,"public_pages":false,"personal_channel":false}`,
+		EventJoinRequest: `{"event":"join_request","references":false,"public_pages":false,"personal_channel":false}`,
 	} {
 		b, err := json.Marshal(DefaultSourceConfig(ev))
 		if err != nil || string(b) != want {

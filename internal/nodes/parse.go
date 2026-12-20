@@ -88,6 +88,13 @@ func (o *obj) bool(key string) bool {
 	return b
 }
 
+func (o *obj) optBool(key string) bool {
+	if raw, ok := o.get(key); !ok || isNull(raw) {
+		return false
+	}
+	return o.bool(key)
+}
+
 func (o *obj) str(key string) (string, bool) {
 	raw, ok := o.get(key)
 	if !ok || isNull(raw) {

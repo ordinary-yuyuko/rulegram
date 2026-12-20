@@ -22,11 +22,17 @@ type Exclude struct {
 }
 
 type EventSourceConfig struct {
-	Event         string
-	Edits         bool
-	Exclude       Exclude
-	SenderProfile bool
+	Event           string
+	Edits           bool
+	Exclude         Exclude
+	SenderProfile   bool
+	References      bool
+	PublicPages     bool
+	Images          bool
+	PersonalChannel bool
 }
+
+var sourceFields = []string{"edits", "exclude", "sender_profile", "references", "public_pages", "images", "personal_channel"}
 
 func DefaultSourceConfig(event string) EventSourceConfig {
 	return EventSourceConfig{
@@ -37,38 +43,52 @@ func DefaultSourceConfig(event string) EventSourceConfig {
 }
 
 func (c EventSourceConfig) MarshalJSON() ([]byte, error) {
-	if c.Event == EventJoinRequest {
-		return json.Marshal(struct {
-			Event string `json:"event"`
-		}{c.Event})
+	info, ok := Events[c.Event]
+	if !ok {
+		info = Events[EventMessage]
 	}
-	if c.Event == EventMemberJoin {
-		return json.Marshal(struct {
-			Event   string `json:"event"`
-			Exclude struct {
-				Bots          bool `json:"bots"`
-				AddedByAdmins bool `json:"added_by_admins"`
-			} `json:"exclude"`
-			SenderProfile bool `json:"sender_profile"`
-		}{Event: c.Event, Exclude: struct {
-			Bots          bool `json:"bots"`
-			AddedByAdmins bool `json:"added_by_admins"`
-		}{c.Exclude.Bots, c.Exclude.AddedByAdmins}, SenderProfile: c.SenderProfile})
+	ev, err := json.Marshal(c.Event)
+	if err != nil {
+		return nil, err
 	}
-	return json.Marshal(struct {
-		Event   string `json:"event"`
-		Edits   bool   `json:"edits"`
-		Exclude struct {
-			Admins          bool `json:"admins"`
-			Bots            bool `json:"bots"`
-			ChannelForwards bool `json:"channel_forwards"`
-		} `json:"exclude"`
-		SenderProfile bool `json:"sender_profile"`
-	}{Event: c.Event, Edits: c.Edits, Exclude: struct {
-		Admins          bool `json:"admins"`
-		Bots            bool `json:"bots"`
-		ChannelForwards bool `json:"channel_forwards"`
-	}{c.Exclude.Admins, c.Exclude.Bots, c.Exclude.ChannelForwards}, SenderProfile: c.SenderProfile})
+	buf := append([]byte(`{"event":`), ev...)
+	for _, f := range info.ConfigFields {
+		var v any
+		switch f {
+		case "edits":
+			v = c.Edits
+		case "exclude":
+			if c.Event == EventMemberJoin {
+				v = struct {
+					Bots          bool `json:"bots"`
+					AddedByAdmins bool `json:"added_by_admins"`
+				}{c.Exclude.Bots, c.Exclude.AddedByAdmins}
+			} else {
+				v = struct {
+					Admins          bool `json:"admins"`
+					Bots            bool `json:"bots"`
+					ChannelForwards bool `json:"channel_forwards"`
+				}{c.Exclude.Admins, c.Exclude.Bots, c.Exclude.ChannelForwards}
+			}
+		case "sender_profile":
+			v = c.SenderProfile
+		case "references":
+			v = c.References
+		case "public_pages":
+			v = c.PublicPages
+		case "images":
+			v = c.Images
+		case "personal_channel":
+			v = c.PersonalChannel
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		buf = append(buf, `,"`+f+`":`...)
+		buf = append(buf, b...)
+	}
+	return append(buf, '}'), nil
 }
 
 type eventSource struct{}
@@ -88,39 +108,48 @@ func parseSource(raw json.RawMessage, errs *[]FieldError) (EventSourceConfig, bo
 		ok = false
 	}
 	if !ok {
-		o.get("edits")
-		o.get("exclude")
-		o.get("sender_profile")
+		for _, f := range sourceFields {
+			o.get(f)
+		}
 		o.finish()
 		return c, true
 	}
 	c.Event = ev
-	if ev == EventJoinRequest {
-		o.forbid("edits")
-		o.forbid("exclude")
-		o.forbid("sender_profile")
-		o.finish()
-		return c, len(*errs) > n
-	}
-	if ev == EventMessage {
-		c.Edits = o.bool("edits")
-	} else {
-		o.forbid("edits")
-	}
-	if ex, ok := o.sub("exclude"); ok {
-		c.Exclude.Bots = ex.bool("bots")
-		if ev == EventMessage {
-			c.Exclude.Admins = ex.bool("admins")
-			c.Exclude.ChannelForwards = ex.bool("channel_forwards")
-			ex.forbid("added_by_admins")
-		} else {
-			c.Exclude.AddedByAdmins = ex.bool("added_by_admins")
-			ex.forbid("admins")
-			ex.forbid("channel_forwards")
+	have := Events[ev].ConfigFields
+	for _, f := range sourceFields {
+		if !contains(have, f) {
+			o.forbid(f)
+			continue
 		}
-		ex.finish()
+		switch f {
+		case "edits":
+			c.Edits = o.bool(f)
+		case "exclude":
+			if ex, ok := o.sub(f); ok {
+				c.Exclude.Bots = ex.bool("bots")
+				if ev == EventMessage {
+					c.Exclude.Admins = ex.bool("admins")
+					c.Exclude.ChannelForwards = ex.bool("channel_forwards")
+					ex.forbid("added_by_admins")
+				} else {
+					c.Exclude.AddedByAdmins = ex.bool("added_by_admins")
+					ex.forbid("admins")
+					ex.forbid("channel_forwards")
+				}
+				ex.finish()
+			}
+		case "sender_profile":
+			c.SenderProfile = o.bool(f)
+		case "references":
+			c.References = o.optBool(f)
+		case "public_pages":
+			c.PublicPages = o.optBool(f)
+		case "images":
+			c.Images = o.optBool(f)
+		case "personal_channel":
+			c.PersonalChannel = o.optBool(f)
+		}
 	}
-	c.SenderProfile = o.bool("sender_profile")
 	o.finish()
 	return c, len(*errs) > n
 }

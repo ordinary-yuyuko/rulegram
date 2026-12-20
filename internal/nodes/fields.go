@@ -122,7 +122,7 @@ var Events = map[string]EventInfo{
 		},
 		Blocks:        []string{material.BlockSender, material.BlockReply, material.BlockMessage},
 		DefaultBlocks: []string{material.BlockMessage, material.BlockSender},
-		ConfigFields:  []string{"edits", "exclude", "sender_profile"},
+		ConfigFields:  []string{"edits", "exclude", "sender_profile", "references", "public_pages", "images", "personal_channel"},
 	},
 	EventMemberJoin: {
 		Vars: []EventVar{
@@ -132,7 +132,7 @@ var Events = map[string]EventInfo{
 		},
 		Blocks:        []string{material.BlockMember, material.BlockJoin},
 		DefaultBlocks: []string{material.BlockMember, material.BlockJoin},
-		ConfigFields:  []string{"exclude", "sender_profile"},
+		ConfigFields:  []string{"exclude", "sender_profile", "references", "public_pages", "personal_channel"},
 	},
 	EventJoinRequest: {
 		Vars: []EventVar{
@@ -141,6 +141,7 @@ var Events = map[string]EventInfo{
 		},
 		Blocks:        []string{material.BlockMember, material.BlockJoinRequest},
 		DefaultBlocks: []string{material.BlockMember, material.BlockJoinRequest},
+		ConfigFields:  []string{"references", "public_pages", "personal_channel"},
 	},
 }
 

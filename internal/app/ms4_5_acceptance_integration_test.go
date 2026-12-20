@@ -509,6 +509,7 @@ func TestMS45Acceptance(t *testing.T) {
 
 	t.Run("US2/6-12 save and check agree", func(t *testing.T) {
 		d := e.bpCreate(t, e.owner, "ms45-us2")
+		e.setEnabled(t, d.ID, false)
 		jevMoney := func() map[string]any { return msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")) }
 		jevAd := func() map[string]any { return msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("ad")) }
 		oaAd := func() map[string]any { return msDecision("k2", "d2", oa, oaPreset, msYesNo("ad")) }
@@ -729,11 +730,14 @@ func TestMS45Acceptance(t *testing.T) {
 		if ck := e.msCheck(t, g); len(ck.Errors) != 0 {
 			t.Fatalf("check %+v", ck.Errors)
 		}
-		e.msEnableOnly(t, g)
+		id := e.msEnableOnly(t, g)[0]
 		before := e.recordCount(t)
 		e.push(models.Message{Text: "看看这条", ReplyToMessage: &models.Message{ID: 5002, From: plFrom(4402, "Mallory"), Text: "转账 500 给我", Chat: models.Chat{ID: chat}}})
 		got := e.latest(t, before+1)
 		e.WaitIdle(t)
+		if got.BlueprintID != id || msPath(got.Trace) != "src,c1(yes),k1,r1" || got.Trace.Steps[2].Decision == nil {
+			t.Fatalf("record %+v path %s steps %v", got.plRecordJSON, msPath(got.Trace), stepKinds(got.Trace))
+		}
 		var mat map[string]json.RawMessage
 		mustJSON(t, got.Trace.Steps[2].Decision.Material, &mat)
 		if !strings.Contains(string(mat["message"]), "转账 500 给我") || strings.Contains(string(mat["message"]), "看看这条") ||
@@ -775,6 +779,7 @@ func TestMS45Acceptance(t *testing.T) {
 
 	t.Run("US5/5 maybe nil hint", func(t *testing.T) {
 		d := e.bpCreate(t, e.owner, "ms45-us5-nil")
+		e.setEnabled(t, d.ID, false)
 		r := e.bpSave(t, e.owner, d.ID, 1, nilGraph(`d2.ad.answer == "yes"`))
 		r.want(t, "save maybe nil", http.StatusCreated)
 		var sv bpSavedJSON

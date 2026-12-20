@@ -328,7 +328,7 @@ func TestBlueprintsCRUD(t *testing.T) {
 		Limits map[string]int `json:"limits"`
 	}
 	mustJSON(t, or.body, &opts)
-	if len(opts.NodeKinds) != 4 || len(opts.Events) != 2 || len(opts.LLMUpstreams.Group) != 1 || opts.LLMUpstreams.Group[0].ID != gl ||
+	if len(opts.NodeKinds) != 5 || len(opts.Events) != 2 || len(opts.LLMUpstreams.Group) != 1 || opts.LLMUpstreams.Group[0].ID != gl ||
 		opts.Limits["nodes"] != 50 || opts.Limits["options"] != 255 || strings.Contains(string(or.body), "host") {
 		t.Fatalf("options: %s", or.body)
 	}

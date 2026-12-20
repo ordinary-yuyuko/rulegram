@@ -450,6 +450,11 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 			return Result{}, fmt.Errorf("nodes: decision event message is nil")
 		}
 		snap.Message = ev.Message
+		if !ev.Current {
+			m := *ev.Message
+			m.Reply, m.Quote = nil, nil
+			snap.Message = &m
+		}
 		if ev.Message.SenderChat != nil {
 			target = ev.Message.SenderChat.ID
 		} else if ev.Message.From != nil {

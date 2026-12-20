@@ -286,3 +286,25 @@ func TestSourceVars(t *testing.T) {
 		})
 	}
 }
+
+func TestDecisionRunReplyMessage(t *testing.T) {
+	snap := runSnap()
+	quote := "q"
+	replied := &material.Message{ID: 3, From: &material.Person{ID: 11, Name: "Bob"}, Text: "earlier", Reply: &material.Message{ID: 1, Text: "older"}}
+	snap.Message.Reply, snap.Message.Quote = replied, &quote
+	env := &fakeEnv{snap: snap, profile: ProfileLookup{Status: ProfileSkipped}}
+	res, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg("message", "reply", "sender"), map[string]Value{PortEvent: MessageValue{Message: replied}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(res.Step.Decision.Material, &m); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(m["message"]), "earlier") || strings.Contains(string(m["message"]), "buy now") || (len(m["reply"]) != 0 && string(m["reply"]) != "null") {
+		t.Fatalf("material = %s", res.Step.Decision.Material)
+	}
+	if !reflect.DeepEqual(env.targets, []int64{11}) || replied.Reply == nil || env.snap.Message.Reply != replied {
+		t.Fatalf("targets %v, replied mutated %+v", env.targets, replied)
+	}
+}

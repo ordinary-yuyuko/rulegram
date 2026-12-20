@@ -203,6 +203,7 @@ type bp struct {
 	debug     *time.Time
 	nodes     []blueprint.GraphNode
 	edges     [][2]string
+	noData    bool
 }
 
 func srcCfg() nodes.EventSourceConfig {
@@ -251,8 +252,31 @@ func (h *harness) add(t *testing.T, b bp) int64 {
 		return row.ID
 	}
 	g := blueprint.Graph{Schema: blueprint.GraphSchemaVersion, Nodes: append([]blueprint.GraphNode{srcNode(b.src)}, b.nodes...)}
+	seq := map[string]int{}
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		if n.Ref != "" {
+			continue
+		}
+		if n.Kind == nodes.KindEventSource {
+			n.Ref = "src"
+			continue
+		}
+		k, _ := nodes.Get(n.Kind)
+		seq[n.Kind]++
+		n.Ref = fmt.Sprint(k.RefPrefix(), seq[n.Kind])
+	}
 	for i, e := range b.edges {
 		g.Edges = append(g.Edges, blueprint.Edge{ID: fmt.Sprint("e", i), From: blueprint.PortRef{Node: e[0], Port: nodes.PortOut}, To: blueprint.PortRef{Node: e[1], Port: nodes.PortIn}})
+	}
+	eventVar := nodes.VarMessage
+	if b.src.Event == nodes.EventMemberJoin {
+		eventVar = nodes.VarMemberJoin
+	}
+	for _, n := range g.Nodes {
+		if n.Kind == nodes.KindDecision && !b.noData {
+			g.Edges = append(g.Edges, blueprint.Edge{ID: "data-" + n.ID, From: blueprint.PortRef{Node: "src", Port: eventVar}, To: blueprint.PortRef{Node: n.ID, Port: nodes.PortEvent}})
+		}
 	}
 	gj, _ := json.Marshal(g)
 	v := &store.BlueprintVersion{BlueprintID: row.ID, GroupID: h.group.ID, Version: 1, Graph: string(gj), SavedBy: 1, SavedAt: time.Now()}
@@ -327,13 +351,13 @@ func TestOrderAndSkips(t *testing.T) {
 	h.run(t, "t1")
 	var labels []string
 	for _, tr := range h.recs.traces {
-		labels = append(labels, *tr.Record.Label)
+		labels = append(labels, *tr.Records[len(tr.Records)-1].Label)
 	}
 	if strings.Join(labels, ",") != "c,a,edits" {
 		t.Fatalf("labels = %v", labels)
 	}
 	tr := h.recs.traces[0]
-	if tr.ID != fmt.Sprintf("t1-%d", c) || tr.Outcome != records.OutcomeRecorded || len(tr.Steps) != 3 || tr.Version != 1 || tr.VersionID == 0 || tr.Facts.SenderIsBot == nil || !*tr.Facts.SenderIsBot || tr.Facts.MemberIsBot != nil {
+	if tr.ID != fmt.Sprintf("t1-%d", c) || tr.Outcome != records.OutcomeEnded || len(tr.Steps) != 3 || tr.Version != 1 || tr.VersionID == 0 || tr.Facts.SenderIsBot == nil || !*tr.Facts.SenderIsBot || tr.Facts.MemberIsBot != nil {
 		t.Fatalf("trace = %+v", tr)
 	}
 	if d := tr.Steps[1].Decision; d == nil || d.Answers["spam"].Yes == nil || !*d.Answers["spam"].Yes {
@@ -350,7 +374,7 @@ func TestEditedSkipsWithoutEdits(t *testing.T) {
 	recordFlow(h, t, "yes", func(b *bp) { b.src.Edits = true })
 	h.stage(t, "t1", nodes.MessageFacts{}, 1700000000)
 	h.run(t, "t1")
-	if len(h.recs.traces) != 1 || *h.recs.traces[0].Record.Label != "yes" || !h.recs.traces[0].Edited || h.recs.traces[0].EditDate == nil {
+	if len(h.recs.traces) != 1 || *h.recs.traces[0].Records[0].Label != "yes" || !h.recs.traces[0].Edited || h.recs.traces[0].EditDate == nil {
 		t.Fatalf("traces = %+v", h.recs.traces)
 	}
 }
@@ -369,7 +393,7 @@ func TestOutcomes(t *testing.T) {
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
 	o := h.outcomes()
-	if o[rec].attrs["outcome"] != records.OutcomeRecorded || o[ended].attrs["outcome"] != records.OutcomeEnded || o[failed].attrs["outcome"] != records.OutcomeFailed {
+	if o[rec].attrs["outcome"] != records.OutcomeEnded || o[ended].attrs["outcome"] != records.OutcomeEnded || o[failed].attrs["outcome"] != records.OutcomeFailed {
 		t.Fatalf("outcomes = %+v", o)
 	}
 	f := o[failed].attrs
@@ -488,7 +512,7 @@ func TestVersionUnreadable(t *testing.T) {
 	if a := o[id].attrs; a["outcome"] != records.OutcomeFailed || a["category"] != runner.CategoryInternal || a["node_id"] != "" {
 		t.Fatalf("attrs = %+v", a)
 	}
-	if o[ok].attrs["outcome"] != records.OutcomeRecorded {
+	if o[ok].attrs["outcome"] != records.OutcomeEnded {
 		t.Fatal("next blueprint not executed")
 	}
 }
@@ -528,7 +552,7 @@ func TestWriteRecordFailure(t *testing.T) {
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
 	a := h.outcomes()[id].attrs
-	if a["outcome"] != records.OutcomeFailed || a["category"] != runner.CategoryInternal || a["node_id"] != "r" {
+	if a["outcome"] != records.OutcomeFailed || a["category"] != runner.CategoryInternal || a["reason"] != runner.ReasonRecordWrite {
 		t.Fatalf("attrs = %+v", a)
 	}
 }
@@ -596,8 +620,8 @@ func TestUpstreamNameAndNullLabel(t *testing.T) {
 		t.Fatalf("traces = %d", len(h.recs.traces))
 	}
 	tr := h.recs.traces[0]
-	if tr.Record == nil || tr.Record.Label != nil || tr.Record.NodeID != "r" {
-		t.Fatalf("record = %+v", tr.Record)
+	if len(tr.Records) != 1 || tr.Records[0].Label != nil || tr.Records[0].NodeID != "r" || tr.Steps[2].Port == nil || *tr.Steps[2].Port != nodes.PortOut {
+		t.Fatalf("records = %+v", tr.Records)
 	}
 	if u := tr.Steps[1].Decision.LLMUpstream; u == nil || u.Name != "Jev" || u.Kind != "group" || u.ID != 3 {
 		t.Fatalf("llm_upstream = %+v", u)
@@ -622,7 +646,7 @@ func stopFlow(h *harness, t *testing.T, label string, extra ...func(*bp)) int64 
 func (h *harness) labels() string {
 	var out []string
 	for _, tr := range h.recs.traces {
-		out = append(out, *tr.Record.Label)
+		out = append(out, *tr.Records[len(tr.Records)-1].Label)
 	}
 	return strings.Join(out, ",")
 }
@@ -747,7 +771,7 @@ func TestDebugTraces(t *testing.T) {
 	h.tune = func(o *runner.Options) { o.Clock = func() time.Time { return now } }
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
-	if len(h.recs.logs) != 1 || h.recs.logs[0].BlueprintID != dbg || h.recs.logs[0].KeptFor != records.KeptForDebug || h.recs.logs[0].Outcome != records.OutcomeRecorded {
+	if len(h.recs.logs) != 1 || h.recs.logs[0].BlueprintID != dbg || h.recs.logs[0].KeptFor != records.KeptForDebug || h.recs.logs[0].Outcome != records.OutcomeEnded {
 		t.Fatalf("logs = %+v", h.recs.logs)
 	}
 }
@@ -772,7 +796,7 @@ func TestWriteRecordFailureWritesTrace(t *testing.T) {
 	h.recs.err = errors.New("db down")
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
-	if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed || h.recs.logs[0].Record != nil {
+	if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed || len(h.recs.logs[0].Records) != 1 || h.recs.logs[0].Error == nil || h.recs.logs[0].Error.Reason != runner.ReasonRecordWrite {
 		t.Fatalf("logs = %+v", h.recs.logs)
 	}
 }
@@ -809,5 +833,34 @@ func TestTimeoutWritesTrace(t *testing.T) {
 	h.run(t, "t1")
 	if len(h.recs.logs) != 1 || h.recs.logs[0].Steps[1].Error.Category != runner.CategoryTimeout {
 		t.Fatalf("logs = %+v", h.recs.logs)
+	}
+}
+
+func TestRecordThenStop(t *testing.T) {
+	h := newHarness(t)
+	id := h.add(t, bp{nodes: []blueprint.GraphNode{recordNode("r", "x"), stopNode("s")}, edges: [][2]string{{"src", "r"}, {"r", "s"}}})
+	recordFlow(h, t, "after")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if got := h.labels(); got != "x" {
+		t.Fatalf("labels = %q", got)
+	}
+	tr := h.recs.traces[0]
+	if tr.BlueprintID != id || tr.Outcome != records.OutcomeEnded || !tr.StoppedFolder || len(tr.Steps) != 3 || tr.Steps[2].Kind != nodes.KindStop {
+		t.Fatalf("trace = %+v", tr)
+	}
+}
+
+func TestNilInput(t *testing.T) {
+	h := newHarness(t)
+	id := h.add(t, bp{noData: true, nodes: []blueprint.GraphNode{decisionNode("d"), recordNode("r", "x")}, edges: [][2]string{{"src", "d"}, {"d", "r"}}})
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	a := h.outcomes()[id].attrs
+	if a["outcome"] != records.OutcomeFailed || a["category"] != runner.CategoryNilInput || a["reason"] != nodes.PortEvent || a["node_id"] != "d" {
+		t.Fatalf("attrs = %+v", a)
+	}
+	if len(h.recs.traces) != 0 || h.log.has("runner node failed") != nil {
+		t.Fatalf("traces = %+v", h.recs.traces)
 	}
 }

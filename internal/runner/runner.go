@@ -221,8 +221,8 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 		return
 	}
 	tr.VersionID, tr.Version = v.ID, v.Version
-	var g blueprint.Graph
-	if err := json.Unmarshal([]byte(v.Graph), &g); err != nil {
+	g, err := blueprint.DecodeGraph(v.Graph)
+	if err != nil {
 		log.Error("runner bad graph", "blueprint_id", b.ID, "version", v.Version, "err", err)
 		r.failNoVersion(tr)
 		return
@@ -241,11 +241,16 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 		r.failNoVersion(tr)
 		return
 	}
+	source := &nodes.Source{Ref: node.Ref, Config: &src}
 	next := make(map[blueprint.PortRef]string, len(g.Edges))
+	feeds := make(map[blueprint.PortRef]blueprint.PortRef, len(g.Edges))
 	for _, e := range g.Edges {
 		next[e.From] = e.To.Node
+		feeds[e.To] = e.From
 	}
-	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, outputs: map[string]nodes.StepOutput{}}
+	vals := map[blueprint.PortRef]nodes.Value{}
+	ran := map[string]bool{}
+	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, looked: map[int64]nodes.ProfileLookup{}}
 	defer func() {
 		tr.Profiles = append(tr.Profiles, ev.profiles...)
 		tr.StoppedFolder = tr.StoppedFolder || ev.stopped
@@ -258,11 +263,20 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 			r.fail(tr, step, internalErr())
 			return
 		}
-		port, out, cfg, err := r.run(ctx, ev, node, src, log)
+		res, cfg, err := r.run(ctx, ev, node, source, func(p nodes.Port) nodes.Value {
+			from, ok := feeds[blueprint.PortRef{Node: node.ID, Port: p.Name}]
+			if !ok || !ran[from.Node] {
+				return nil
+			}
+			return vals[from]
+		}, log)
 		step.DurationMS = r.now().Sub(step.StartedAt).Milliseconds()
-		ev.outputs[node.ID] = out
-		if out.Decision != nil {
-			step.Decision = decisionStep(out.Decision, err == nil)
+		ran[node.ID] = true
+		for name, val := range res.Vars {
+			vals[blueprint.PortRef{Node: node.ID, Port: name}] = val
+		}
+		if res.Step.Decision != nil {
+			step.Decision = decisionStep(res.Step.Decision, err == nil)
 		}
 		if err != nil {
 			e := classify(ctx, err)
@@ -273,21 +287,19 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 			return
 		}
 		step.Status = records.StatusOK
-		if port != "" {
-			p := port
+		if res.Port != "" {
+			p := res.Port
 			step.Port = &p
 		}
 		tr.Steps = append(tr.Steps, step)
 		if node.Kind == nodes.KindRecordSink {
-			tr.Outcome = records.OutcomeRecorded
 			hit := records.RecordHit{NodeID: node.ID}
 			if rc, ok := cfg.(*nodes.RecordSinkConfig); ok {
 				hit.Label = rc.Label
 			}
-			tr.Record = &hit
-			return
+			tr.Records = append(tr.Records, hit)
 		}
-		to, ok := next[blueprint.PortRef{Node: node.ID, Port: port}]
+		to, ok := next[blueprint.PortRef{Node: node.ID, Port: res.Port}]
 		if !ok || byID[to] == nil {
 			tr.Outcome = records.OutcomeEnded
 			return
@@ -303,42 +315,51 @@ func (r *Runner) fail(tr *records.Trace, step records.Step, e records.StepError)
 	tr.Outcome = records.OutcomeFailed
 }
 
-func (r *Runner) run(ctx context.Context, ev *env, n *blueprint.GraphNode, src nodes.EventSourceConfig, log *slog.Logger) (port string, out nodes.StepOutput, cfg nodes.Config, err error) {
+func (r *Runner) run(ctx context.Context, ev *env, n *blueprint.GraphNode, source *nodes.Source, input func(nodes.Port) nodes.Value, log *slog.Logger) (res nodes.Result, cfg nodes.Config, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			log.Error("runner node panicked", "node_id", n.ID, "kind", n.Kind, "stack", string(debug.Stack()))
-			port, err = "", errPanic
+			res, err = nodes.Result{Step: res.Step}, errPanic
 		}
 	}()
 	kind, ok := nodes.Get(n.Kind)
 	if !ok {
-		return "", nodes.StepOutput{}, nil, fmt.Errorf("unknown node kind %q", n.Kind)
+		return nodes.Result{}, nil, fmt.Errorf("unknown node kind %q", n.Kind)
 	}
 	if n.Kind == nodes.KindEventSource {
-		cfg = &src
+		cfg = source.Config
 	} else {
 		var errs []nodes.FieldError
-		cfg, errs = kind.ParseConfig(n.Config, &src)
+		cfg, errs = kind.ParseConfig(n.Config, source)
 		if len(errs) > 0 {
-			return "", nodes.StepOutput{}, nil, fmt.Errorf("bad config: %v", errs)
+			return nodes.Result{}, nil, fmt.Errorf("bad config: %v", errs)
 		}
 	}
-	port, out, err = kind.Run(ctx, ev, cfg)
-	return port, out, cfg, err
+	in := map[string]nodes.Value{}
+	for _, p := range kind.Ports(cfg) {
+		if p.Kind != nodes.PortDataIn {
+			continue
+		}
+		v := input(p)
+		if v == nil && p.Required && !kind.AcceptsNil() {
+			return nodes.Result{}, cfg, &nilInputError{port: p.Name}
+		}
+		in[p.Name] = v
+	}
+	res, err = kind.Run(ctx, ev, cfg, in)
+	return res, cfg, err
 }
 
 func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, log *slog.Logger) {
 	tr.DurationMS = r.now().Sub(tr.StartedAt).Milliseconds()
-	if tr.Outcome == records.OutcomeRecorded && r.o.Records != nil {
+	if len(tr.Records) > 0 && r.o.Records != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
 		err := r.o.Records.WriteRecord(ctx, *tr)
 		cancel()
 		if err != nil {
 			log.Error("runner write record failed", "blueprint_id", tr.BlueprintID, "err", err)
-			e := internalErr()
-			last := &tr.Steps[len(tr.Steps)-1]
-			last.Status, last.Error, last.Port = records.StatusFailed, &e, nil
-			tr.Outcome, tr.Record = records.OutcomeFailed, nil
+			tr.Outcome = records.OutcomeFailed
+			tr.Error = &records.StepError{Category: CategoryInternal, Reason: ReasonRecordWrite}
 		}
 	}
 	if tr.Outcome == records.OutcomeFailed && b.OnFailure == store.OnFailureStop {
@@ -357,7 +378,9 @@ func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, log
 		}
 	}
 	attrs := []any{"blueprint_id", tr.BlueprintID, "version", tr.Version, "outcome", tr.Outcome, "duration_ms", tr.DurationMS}
-	if tr.Outcome == records.OutcomeFailed && len(tr.Steps) > 0 {
+	if tr.Outcome == records.OutcomeFailed && tr.Error != nil {
+		attrs = append(attrs, "category", tr.Error.Category, "reason", tr.Error.Reason)
+	} else if tr.Outcome == records.OutcomeFailed && len(tr.Steps) > 0 {
 		last := tr.Steps[len(tr.Steps)-1]
 		if last.Error != nil {
 			attrs = append(attrs, "category", last.Error.Category, "reason", last.Error.Reason, "node_id", last.NodeID)

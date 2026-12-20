@@ -14,18 +14,31 @@ const (
 	CategoryUpstream    = "upstream"
 	CategoryTimeout     = "timeout"
 	CategoryInternal    = "internal"
+	CategoryNilInput    = "nil_input"
+	CategoryExpression  = "expression"
 
 	ReasonTaskTimeout = "task_timeout"
 	ReasonInternal    = "internal"
+	ReasonRecordWrite = "record_write"
 
 	ReasonStagingMissing = "staging_missing"
 )
 
 var errPanic = errors.New("runner: node panicked")
 
+type nilInputError struct {
+	port string
+}
+
+func (e *nilInputError) Error() string { return "runner: data input " + e.port + " is nil" }
+
 func classify(taskCtx context.Context, err error) records.StepError {
 	if errors.Is(taskCtx.Err(), context.DeadlineExceeded) {
 		return records.StepError{Category: CategoryTimeout, Reason: ReasonTaskTimeout}
+	}
+	var ni *nilInputError
+	if errors.As(err, &ni) {
+		return records.StepError{Category: CategoryNilInput, Reason: ni.port}
 	}
 	var rej *llmupstreams.Rejection
 	if errors.As(err, &rej) {

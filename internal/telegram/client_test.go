@@ -84,6 +84,16 @@ func TestGetUserProfile(t *testing.T) {
 	if err != nil || st != ProfileOK || p.ID != -100 || p.Type != "supergroup" {
 		t.Fatalf("ok: %+v %q %v", p, st, err)
 	}
+	if p.Photo != (ProfilePhoto{}) || p.PersonalChat != (PersonalChat{}) {
+		t.Fatalf("empty extras: %+v", p)
+	}
+	fake.SetUserBio(7, "b")
+	fake.SetUserAvatar(7, "fid", "fuid")
+	fake.SetPersonalChat(7, models.Chat{ID: -100777, Type: models.ChatTypeChannel, Title: "pc", Username: "pcname"})
+	p, st, err = c.GetUserProfile(ctx, 7)
+	if err != nil || st != ProfileOK || p.Bio != "b" || p.Photo != (ProfilePhoto{BigFileID: "fid", BigFileUniqueID: "fuid"}) || p.PersonalChat != (PersonalChat{ID: -100777, Title: "pc", Username: "pcname"}) {
+		t.Fatalf("extras: %+v %q %v", p, st, err)
+	}
 	if _, st, err := c.GetUserProfile(ctx, -999); st != ProfileNotFound || err == nil {
 		t.Fatalf("not found: %q %v", st, err)
 	}
@@ -91,7 +101,7 @@ func TestGetUserProfile(t *testing.T) {
 	if _, st, err := c.GetUserProfile(ctx, -100); st != ProfileFailed || err == nil {
 		t.Fatalf("failed: %q %v", st, err)
 	}
-	if n := len(fake.Calls("getChat")); n != 3 {
+	if n := len(fake.Calls("getChat", -100)); n != 2 {
 		t.Errorf("getChat calls = %d", n)
 	}
 }

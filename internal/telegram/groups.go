@@ -59,10 +59,23 @@ func (c *Client) GetChat(ctx context.Context, chatID int64) (ChatInfo, error) {
 }
 
 type Profile struct {
-	ID          int64
-	Type        string
-	Bio         string
-	Description string
+	ID           int64
+	Type         string
+	Bio          string
+	Description  string
+	Photo        ProfilePhoto
+	PersonalChat PersonalChat
+}
+
+type ProfilePhoto struct {
+	BigFileID       string
+	BigFileUniqueID string
+}
+
+type PersonalChat struct {
+	ID       int64
+	Title    string
+	Username string
 }
 
 const (
@@ -82,7 +95,14 @@ func (c *Client) GetUserProfile(ctx context.Context, id int64) (Profile, string,
 	if ch.ID != id {
 		return Profile{}, ProfileNotFound, nil
 	}
-	return Profile{ID: ch.ID, Type: string(ch.Type), Bio: ch.Bio, Description: ch.Description}, ProfileOK, nil
+	p := Profile{ID: ch.ID, Type: string(ch.Type), Bio: ch.Bio, Description: ch.Description}
+	if ch.Photo != nil {
+		p.Photo = ProfilePhoto{BigFileID: ch.Photo.BigFileID, BigFileUniqueID: ch.Photo.BigFileUniqueID}
+	}
+	if ch.PersonalChat != nil {
+		p.PersonalChat = PersonalChat{ID: ch.PersonalChat.ID, Title: ch.PersonalChat.Title, Username: ch.PersonalChat.Username}
+	}
+	return p, ProfileOK, nil
 }
 
 func (c *Client) LeaveChat(ctx context.Context, chatID int64) error {

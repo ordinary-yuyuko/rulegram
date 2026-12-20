@@ -2137,6 +2137,32 @@ components:
         - category
         - reason
       type: object
+    File:
+      additionalProperties: false
+      properties:
+        bytes:
+          format: int64
+          type: integer
+        file_id:
+          type: string
+        file_unique_id:
+          type: string
+        height:
+          format: int64
+          type: integer
+        role:
+          type: string
+        width:
+          format: int64
+          type: integer
+      required:
+        - role
+        - file_id
+        - file_unique_id
+        - width
+        - height
+        - bytes
+      type: object
     GrantExceptions:
       additionalProperties: false
       properties:
@@ -2949,6 +2975,14 @@ components:
         emoji:
           type: string
         file_name:
+          type: string
+        files:
+          items:
+            $ref: "#/components/schemas/File"
+          type:
+            - array
+            - "null"
+        format:
           type: string
         mime_type:
           type: string

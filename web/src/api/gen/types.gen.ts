@@ -826,6 +826,15 @@ export type FailedSummary = {
     reason: string;
 };
 
+export type File = {
+    bytes: number;
+    file_id: string;
+    file_unique_id: string;
+    height: number;
+    role: string;
+    width: number;
+};
+
 export type GrantExceptions = {
     /**
      * null falls back to the default
@@ -1110,6 +1119,8 @@ export type Media = {
     duration?: number;
     emoji?: string;
     file_name?: string;
+    files?: Array<File> | null;
+    format?: string;
     mime_type?: string;
     performer?: string;
     question?: string;

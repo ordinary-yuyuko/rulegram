@@ -132,7 +132,12 @@ func (s *Service) syncOnce(ctx context.Context, chatID int64, opts SyncOptions) 
 		if a.Status == "creator" {
 			t = store.AdminTypeOwner
 		}
-		list = append(list, store.GroupAdmin{TelegramID: a.UserID, AdminType: t, DisplayName: telegram.DisplayName(a.FirstName, a.LastName)})
+		ga := store.GroupAdmin{TelegramID: a.UserID, AdminType: t, DisplayName: telegram.DisplayName(a.FirstName, a.LastName)}
+		if a.Username != "" {
+			u := a.Username
+			ga.Username = &u
+		}
+		list = append(list, ga)
 	}
 	// A public supergroup still hands out its admin list after the bot was removed, so a list
 	// without the bot does not prove the bot is a member: ask about the bot itself.

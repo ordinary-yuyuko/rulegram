@@ -402,4 +402,84 @@ func TestGroupAccess(t *testing.T) {
 			t.Fatalf("bot_status = %s", g.BotStatus)
 		}
 	})
+
+	t.Run("群设置：getGroup 带 settings 和群管理员的 username；群管理员和 Root 能改，别人被拒绝", func(t *testing.T) {
+		f := newAdminFixture(t, chat, models.ChatTypeSupergroup, true, nil)
+		const helperID = int64(14)
+		f.env.Wrap.AddExtraAdmin(chat, telegram.ChatMember{UserID: helperID, Status: "administrator", FirstName: "Helper", Username: "helper14"})
+		code, _, body := refreshGroup(t, f.env.AppEnv, f.owner, f.id)
+		wantStatus(t, "refreshGroupInfo", code, body, http.StatusOK)
+
+		type settingsJSON struct {
+			DeleteServiceMessages []string `json:"delete_service_messages"`
+			MuteChannelAsBan      bool     `json:"mute_channel_as_ban"`
+		}
+		type detailJSON struct {
+			Admins []struct {
+				TelegramID int64   `json:"telegram_id"`
+				Username   *string `json:"username"`
+			} `json:"admins"`
+			Settings *settingsJSON `json:"settings"`
+		}
+		read := func(who string, c *http.Client) detailJSON {
+			t.Helper()
+			_, _, body := f.get(t, c)
+			var d detailJSON
+			mustJSON(t, body, &d)
+			if d.Settings == nil || d.Settings.DeleteServiceMessages == nil {
+				t.Fatalf("%s: getGroup settings missing: %s", who, body)
+			}
+			return d
+		}
+		d := read("群主", f.owner)
+		if len(d.Settings.DeleteServiceMessages) != 0 || d.Settings.MuteChannelAsBan {
+			t.Fatalf("default settings = %+v", d.Settings)
+		}
+		seen := false
+		for _, a := range d.Admins {
+			switch a.TelegramID {
+			case helperID:
+				seen = a.Username != nil && *a.Username == "helper14"
+			case groupOwnerID, groupAdminID:
+				if a.Username != nil {
+					t.Fatalf("admin %d username = %q, want null", a.TelegramID, *a.Username)
+				}
+			}
+		}
+		if !seen {
+			t.Fatalf("helper admin username missing: %+v", d.Admins)
+		}
+
+		u := f.env.BaseURL + "/api/groups/" + strconv.FormatInt(f.id, 10) + "/settings"
+		code, body = callJSON(t, f.admin, http.MethodPut, u, map[string]any{"delete_service_messages": []string{"join", "leave", "join"}, "mute_channel_as_ban": true})
+		wantStatus(t, "setGroupSettings as 群管理员", code, body, http.StatusOK)
+		var got settingsJSON
+		mustJSON(t, body, &got)
+		if !slices.Equal(got.DeleteServiceMessages, []string{"join", "leave"}) || !got.MuteChannelAsBan {
+			t.Fatalf("setGroupSettings = %+v", got)
+		}
+		if d := read("群管理员", f.admin); !slices.Equal(d.Settings.DeleteServiceMessages, []string{"join", "leave"}) || !d.Settings.MuteChannelAsBan {
+			t.Fatalf("settings after PUT = %+v", d.Settings)
+		}
+
+		code, body = callJSON(t, f.root, http.MethodPut, u, map[string]any{"delete_service_messages": []string{"pin"}, "mute_channel_as_ban": false})
+		wantStatus(t, "setGroupSettings as Root", code, body, http.StatusOK)
+		if d := read("Root", f.root); !slices.Equal(d.Settings.DeleteServiceMessages, []string{"pin"}) || d.Settings.MuteChannelAsBan {
+			t.Fatalf("settings after Root PUT = %+v", d.Settings)
+		}
+
+		code, body = callJSON(t, f.plain, http.MethodPut, u, map[string]any{"delete_service_messages": []string{}, "mute_channel_as_ban": false})
+		wantStatus(t, "setGroupSettings as 普通用户", code, body, http.StatusNotFound)
+
+		code, body = callJSON(t, f.owner, http.MethodPut, u, map[string]any{"delete_service_messages": []string{"join", "sticker"}, "mute_channel_as_ban": false})
+		wantStatus(t, "setGroupSettings unknown kind", code, body, http.StatusUnprocessableEntity)
+		var pe gcErrJSON
+		mustJSON(t, body, &pe)
+		if len(pe.Errors) != 1 || pe.Errors[0].Location != "body.delete_service_messages" || pe.Errors[0].Message != "unknown_value" {
+			t.Fatalf("unknown kind errors = %s", body)
+		}
+		if d := read("群主", f.owner); !slices.Equal(d.Settings.DeleteServiceMessages, []string{"pin"}) {
+			t.Fatalf("rejected PUT changed settings: %+v", d.Settings)
+		}
+	})
 }

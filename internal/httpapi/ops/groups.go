@@ -45,26 +45,55 @@ type MyGroupsOutput struct {
 }
 
 type GroupAdminItem struct {
-	TelegramID  int64  `json:"telegram_id"`
-	DisplayName string `json:"display_name"`
-	AdminType   string `json:"admin_type" enum:"owner,admin"`
+	TelegramID  int64   `json:"telegram_id"`
+	DisplayName string  `json:"display_name"`
+	AdminType   string  `json:"admin_type" enum:"owner,admin"`
+	Username    *string `json:"username" nullable:"true"`
+}
+
+type GroupSettingsBody struct {
+	DeleteServiceMessages []string `json:"delete_service_messages" nullable:"false" enum:"join,leave,pin,chat_info,video_chat,auto_delete_timer" doc:"Service message kinds the bot deletes"`
+	MuteChannelAsBan      bool     `json:"mute_channel_as_ban" nullable:"false" doc:"Ban a channel identity when a blueprint mutes it"`
+}
+
+type GroupSettingsInputBody struct {
+	DeleteServiceMessages []string `json:"delete_service_messages" nullable:"false" enum:"join,leave,pin,chat_info,video_chat,auto_delete_timer" doc:"Service message kinds the bot deletes"`
+	MuteChannelAsBan      *bool    `json:"mute_channel_as_ban" nullable:"false" doc:"Ban a channel identity when a blueprint mutes it"`
+}
+
+type SetGroupSettingsInput struct {
+	GroupID int64 `path:"group_id"`
+	Body    GroupSettingsInputBody
+}
+
+type GroupSettingsOutput struct {
+	Body GroupSettingsBody
+}
+
+func groupSettingsBody(s groups.Settings) GroupSettingsBody {
+	kinds := s.DeleteServiceMessages
+	if kinds == nil {
+		kinds = []string{}
+	}
+	return GroupSettingsBody{DeleteServiceMessages: kinds, MuteChannelAsBan: s.MuteChannelAsBan}
 }
 
 type GroupBody struct {
-	ID             int64            `json:"id"`
-	ChatID         int64            `json:"chat_id"`
-	Title          string           `json:"title"`
-	Type           string           `json:"type" enum:"group,supergroup"`
-	BotStatus      string           `json:"bot_status" enum:"present,left"`
-	Serving        bool             `json:"serving"`
-	AddedBy        *AddedBy         `json:"added_by" required:"false" doc:"null when unknown"`
-	JoinedAt       time.Time        `json:"joined_at"`
-	LeftAt         *time.Time       `json:"left_at" nullable:"true"`
-	AdminsSyncedAt *time.Time       `json:"admins_synced_at" nullable:"true"`
-	AdminsStale    bool             `json:"admins_stale"`
-	AdminType      *string          `json:"admin_type" enum:"owner,admin" nullable:"true"`
-	AllowedActions []string         `json:"allowed_actions"`
-	Admins         []GroupAdminItem `json:"admins"`
+	ID             int64             `json:"id"`
+	ChatID         int64             `json:"chat_id"`
+	Title          string            `json:"title"`
+	Type           string            `json:"type" enum:"group,supergroup"`
+	BotStatus      string            `json:"bot_status" enum:"present,left"`
+	Serving        bool              `json:"serving"`
+	AddedBy        *AddedBy          `json:"added_by" required:"false" doc:"null when unknown"`
+	JoinedAt       time.Time         `json:"joined_at"`
+	LeftAt         *time.Time        `json:"left_at" nullable:"true"`
+	AdminsSyncedAt *time.Time        `json:"admins_synced_at" nullable:"true"`
+	AdminsStale    bool              `json:"admins_stale"`
+	AdminType      *string           `json:"admin_type" enum:"owner,admin" nullable:"true"`
+	AllowedActions []string          `json:"allowed_actions"`
+	Admins         []GroupAdminItem  `json:"admins"`
+	Settings       GroupSettingsBody `json:"settings"`
 }
 
 type GroupPathInput struct {
@@ -98,13 +127,14 @@ func groupBody(ctx context.Context, svc *groups.Service, groupID int64, grant au
 		AdminsSyncedAt: g.AdminsSyncedAt, AdminsStale: grant.Stale,
 		AllowedActions: authz.AllowedActions(caller, grant.AdminType, grant.Group),
 		Admins:         make([]GroupAdminItem, 0, len(d.Admins)),
+		Settings:       groupSettingsBody(groups.SettingsOf(&g)),
 	}
 	if grant.AdminType != "" {
 		t := grant.AdminType
 		b.AdminType = &t
 	}
 	for _, a := range d.Admins {
-		b.Admins = append(b.Admins, GroupAdminItem{TelegramID: a.TelegramID, DisplayName: a.DisplayName, AdminType: a.AdminType})
+		b.Admins = append(b.Admins, GroupAdminItem{TelegramID: a.TelegramID, DisplayName: a.DisplayName, AdminType: a.AdminType, Username: a.Username})
 	}
 	return b, nil
 }
@@ -146,6 +176,32 @@ func RegisterGroups(api huma.API, svc *groups.Service) {
 			return nil, mapErr(err)
 		}
 		return &GroupOutput{Body: b}, nil
+	})
+
+	huma.Register(api, Action(huma.Operation{
+		OperationID: "setGroupSettings",
+		Method:      http.MethodPut,
+		Path:        "/api/groups/{group_id}/settings",
+		Summary:     "Replace a group's settings",
+		Tags:        []string{"groups"},
+		Errors:      []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable},
+		// huma's own enum check would answer an unknown kind at body.delete_service_messages[i] with its
+		// own message; the contract wants body.delete_service_messages and unknown_value from groups.
+		SkipValidateBody: true,
+	}, authz.ActionGroupSettingsManage), func(ctx context.Context, in *SetGroupSettingsInput) (*GroupSettingsOutput, error) {
+		if in.Body.DeleteServiceMessages == nil {
+			return nil, invalidInput("body.delete_service_messages", "required")
+		}
+		if in.Body.MuteChannelAsBan == nil {
+			return nil, invalidInput("body.mute_channel_as_ban", "required")
+		}
+		s, err := svc.SetSettings(ctx, grantedGroupID(ctx, in.GroupID), groups.Settings{
+			DeleteServiceMessages: in.Body.DeleteServiceMessages, MuteChannelAsBan: *in.Body.MuteChannelAsBan,
+		})
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		return &GroupSettingsOutput{Body: groupSettingsBody(s)}, nil
 	})
 
 	huma.Register(api, Action(huma.Operation{

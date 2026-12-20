@@ -54,6 +54,8 @@ func mapErr(err error) error {
 		return blueprintOpErr(be)
 	case errors.Is(err, groups.ErrInvalidLimit):
 		return invalidInput("body", "out_of_range")
+	case errors.Is(err, groups.ErrUnknownServiceKind):
+		return invalidInput("body.delete_service_messages", "unknown_value")
 	case errors.As(err, &pe):
 		return invalidInput("body.kinds", pe.Code)
 	default:

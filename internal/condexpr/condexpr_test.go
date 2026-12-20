@@ -102,8 +102,8 @@ func TestCheckRejected(t *testing.T) {
 		{`d2.ad.prob >= 0.5`, Issue{Code: CodeUnknownField, From: 6, To: 10, Param: "prob"}},
 		{`d1.money.answer == 1`, Issue{Code: CodeTypeMismatch, From: 16, To: 18}},
 		{`d1.money.prob`, Issue{Code: CodeNotBool, From: 0, To: 13}},
-		{`d1.ad.answer == "yse"`, Issue{Code: CodeValueNotAllowed, From: 16, To: 21, Param: "yse"}},
-		{`d1.ad.answer == "uncertain"`, Issue{Code: CodeValueNotAllowed, From: 16, To: 27, Param: "uncertain"}},
+		{`d1.ad.answer == "yse"`, Issue{Code: CodeValueNotAllowed, From: 16, To: 21, Param: "yse", Detail: "yes,no"}},
+		{`d1.ad.answer == "uncertain"`, Issue{Code: CodeValueNotAllowed, From: 16, To: 27, Param: "uncertain", Detail: "yes,no"}},
 		{`src.sender == "x"`, Issue{Code: CodeOnlyNil, From: 0, To: 10, Param: "src.sender"}},
 		{`d2?.ad?.answer == "yes"`, Issue{Code: CodeOptionalChain, From: 0, To: 14}},
 		{strings.Repeat("1", 1001), Issue{Code: CodeTooLong, From: 0, To: 1001}},
@@ -111,7 +111,7 @@ func TestCheckRejected(t *testing.T) {
 		{`count([1, 2], count([1, 2], # > 0) == 2) == 2`, Issue{Code: CodeTooComplex, From: 28, To: 33}},
 		{`$env.d1.money.prob >= 0.5`, Issue{Code: CodeUnknownName, From: 0, To: 4, Param: "$env"}},
 		{`d1.𠀀.prb >= 0.5`, Issue{Code: CodeUnknownField, From: 6, To: 9, Param: "prb"}},
-		{`d1.kind.answer in ["ad", "scm"]`, Issue{Code: CodeValueNotAllowed, From: 25, To: 30, Param: "scm"}},
+		{`d1.kind.answer in ["ad", "scm"]`, Issue{Code: CodeValueNotAllowed, From: 25, To: 30, Param: "scm", Detail: "ad,scam,other"}},
 		{`src.sender.bio == "x"`, Issue{Code: CodeUnknownField, From: 11, To: 14, Param: "bio"}},
 	}
 	for _, c := range cases {

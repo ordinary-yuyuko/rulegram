@@ -1,6 +1,10 @@
 package condexpr
 
-import "github.com/expr-lang/expr/ast"
+import (
+	"strings"
+
+	"github.com/expr-lang/expr/ast"
+)
 
 type walker struct {
 	scope      Scope
@@ -132,7 +136,7 @@ func (w *walker) allowed(side, lit ast.Node, bound map[string]bool) {
 			return
 		}
 	}
-	w.errs = append(w.errs, Issue{Code: CodeValueNotAllowed, From: s.Location().From, To: s.Location().To, Param: s.Value})
+	w.errs = append(w.errs, Issue{Code: CodeValueNotAllowed, From: s.Location().From, To: s.Location().To, Param: s.Value, Detail: strings.Join(sh.Values, ",")})
 }
 
 func (w *walker) outOfRange(side, lit ast.Node, bound map[string]bool) {

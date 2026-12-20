@@ -407,7 +407,7 @@ func TestValidateGraphExprCodes(t *testing.T) {
 		{name: "unknown field", mod: setExpr("d1.mony.prob >= 0.5"), errs: []FieldError{{Field: loc, Code: "expr_unknown_field", From: ip(3), To: ip(7), Param: "mony"}}},
 		{name: "type mismatch", mod: setExpr("d1.money.answer == 1"), errs: []FieldError{{Field: loc, Code: "expr_type_mismatch", From: ip(16), To: ip(18)}}},
 		{name: "not bool", mod: setExpr("d1.money.prob"), errs: []FieldError{{Field: loc, Code: "expr_not_bool", From: ip(0), To: ip(13)}}},
-		{name: "value not allowed", mod: setExpr(`d1.money.answer == "uncertain"`), errs: []FieldError{{Field: loc, Code: "expr_value_not_allowed", From: ip(19), To: ip(30), Param: "uncertain"}}},
+		{name: "value not allowed", mod: setExpr(`d1.money.answer == "uncertain"`), errs: []FieldError{{Field: loc, Code: "expr_value_not_allowed", From: ip(19), To: ip(30), Param: "uncertain", Detail: "yes,no"}}},
 		{name: "only nil", mod: func(g *Graph) {
 			setExpr(`d1.money.prob > 0 and src.sender == "x"`)(g)
 			g.Edges = append(g.Edges, edge("e7", "source", "sender", "p7c1x0", "src.sender"))

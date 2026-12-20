@@ -1020,3 +1020,125 @@ func TestConditionNode(t *testing.T) {
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }
+
+func nullRecordNode(id string) blueprint.GraphNode {
+	return blueprint.GraphNode{ID: id, Kind: nodes.KindRecordSink, Name: "记录" + id, Config: json.RawMessage(`{"label":null}`)}
+}
+
+func rejectAll(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+	return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+}
+
+func labelOf(l *string) string {
+	if l == nil {
+		return "<nil>"
+	}
+	return *l
+}
+
+func TestRecordsLockedCases(t *testing.T) {
+	merge := func(expr string) bp {
+		return bp{
+			nodes: []blueprint.GraphNode{condNode("c", expr), recordNode("r", "汇合")},
+			edges: [][2]string{{"src", "c"}},
+			links: []blueprint.Edge{link("y", "c", nodes.PortYes, "r", nodes.PortIn), link("n", "c", nodes.PortNo, "r", nodes.PortIn)},
+		}
+	}
+	chain := bp{
+		nodes: []blueprint.GraphNode{recordNode("r0", "疑似"), decisionNode("d"), recordNode("r1", "已确认")},
+		edges: [][2]string{{"src", "r0"}, {"r0", "d"}, {"d", "r1"}},
+	}
+	cases := []struct {
+		name     string
+		b        bp
+		invoke   invoker
+		writeErr error
+		check    func(t *testing.T, h *harness)
+	}{
+		{name: "merge yes", b: merge("true"), check: func(t *testing.T, h *harness) {
+			if len(h.recs.traces) != 1 || stepPath(h.recs.traces[0]) != "src,c(yes),r" || len(h.recs.traces[0].Records) != 1 {
+				t.Fatalf("traces %+v", h.recs.traces)
+			}
+		}},
+		{name: "merge no", b: merge("false"), check: func(t *testing.T, h *harness) {
+			if len(h.recs.traces) != 1 || stepPath(h.recs.traces[0]) != "src,c(no),r" || len(h.recs.traces[0].Records) != 1 {
+				t.Fatalf("traces %+v", h.recs.traces)
+			}
+		}},
+		{name: "record decision record", b: chain, check: func(t *testing.T, h *harness) {
+			if len(h.recs.traces) != 1 {
+				t.Fatalf("traces %+v", h.recs.traces)
+			}
+			rs := h.recs.traces[0].Records
+			if len(rs) != 2 || rs[0].NodeID != "r0" || labelOf(rs[0].Label) != "疑似" || rs[1].NodeID != "r1" || labelOf(rs[1].Label) != "已确认" {
+				t.Fatalf("records %+v", rs)
+			}
+			if s := records.BuildSummary(h.recs.traces[0], material.Chat{}); s.Failed != nil {
+				t.Fatalf("summary failed %+v", s.Failed)
+			}
+		}},
+		{name: "last record without label", b: bp{
+			nodes: []blueprint.GraphNode{recordNode("r0", "疑似"), nullRecordNode("r1")},
+			edges: [][2]string{{"src", "r0"}, {"r0", "r1"}},
+		}, check: func(t *testing.T, h *harness) {
+			if len(h.recs.traces) != 1 {
+				t.Fatalf("traces %+v", h.recs.traces)
+			}
+			rs := h.recs.traces[0].Records
+			if len(rs) != 2 || rs[1].Label != nil || labelOf(rs[0].Label) != "疑似" {
+				t.Fatalf("records %+v", rs)
+			}
+		}},
+		{name: "fail after record", b: chain, invoke: rejectAll, check: func(t *testing.T, h *harness) {
+			if len(h.recs.traces) != 1 || h.recs.traces[0].Outcome != records.OutcomeFailed || len(h.recs.traces[0].Records) != 1 {
+				t.Fatalf("traces %+v", h.recs.traces)
+			}
+			if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed {
+				t.Fatalf("logs %+v", h.recs.logs)
+			}
+			f := records.BuildSummary(h.recs.traces[0], material.Chat{}).Failed
+			if f == nil || f.Node != "Dd" || f.Category != runner.CategoryUnavailable || f.Reason != "no_key" {
+				t.Fatalf("summary failed %+v", f)
+			}
+		}},
+		{name: "fail before any record", b: bp{
+			nodes: []blueprint.GraphNode{decisionNode("d"), recordNode("r", "x")},
+			edges: [][2]string{{"src", "d"}, {"d", "r"}},
+		}, invoke: rejectAll, check: func(t *testing.T, h *harness) {
+			if len(h.recs.traces) != 0 || len(h.recs.logs) != 1 || h.recs.logs[0].Outcome != records.OutcomeFailed || h.recs.logs[0].Error != nil {
+				t.Fatalf("traces %+v logs %+v", h.recs.traces, h.recs.logs)
+			}
+		}},
+		{name: "record write fails", b: chain, writeErr: errors.New("db down"), check: func(t *testing.T, h *harness) {
+			if len(h.recs.traces) != 0 || len(h.recs.logs) != 1 {
+				t.Fatalf("traces %+v logs %+v", h.recs.traces, h.recs.logs)
+			}
+			l := h.recs.logs[0]
+			if l.Outcome != records.OutcomeFailed || l.KeptFor != records.KeptForFailed || l.Error == nil ||
+				*l.Error != (records.StepError{Category: runner.CategoryInternal, Reason: runner.ReasonRecordWrite}) || len(l.Records) != 2 {
+				t.Fatalf("log %+v", l)
+			}
+			for _, st := range l.Steps {
+				if st.Status != records.StatusOK || st.Error != nil {
+					t.Fatalf("step changed %+v", st)
+				}
+			}
+			if e := h.log.has("runner write record failed"); e == nil || e.level != slog.LevelError {
+				t.Fatalf("error log %+v", e)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			if tc.invoke != nil {
+				h.invoke = tc.invoke
+			}
+			h.recs.err = tc.writeErr
+			h.add(t, tc.b)
+			h.stage(t, "t1", nodes.MessageFacts{}, 0)
+			h.run(t, "t1")
+			tc.check(t, h)
+		})
+	}
+}

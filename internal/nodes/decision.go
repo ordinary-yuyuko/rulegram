@@ -24,19 +24,8 @@ const (
 
 const maxModelID = 200
 
-var blocksByEvent = map[string][]string{
-	EventMessage:    {"sender", "reply", "message"},
-	EventMemberJoin: {"member", "join"},
-}
-
 func DefaultBlocks(event string) []string {
-	switch event {
-	case EventMessage:
-		return []string{"message", "sender"}
-	case EventMemberJoin:
-		return []string{"member", "join"}
-	}
-	return nil
+	return Events[event].DefaultBlocks
 }
 
 type Option struct {
@@ -144,7 +133,7 @@ func (decision) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldEr
 				continue
 			}
 			seen[s] = true
-			if src != nil && src.Config != nil && !contains(blocksByEvent[src.Config.Event], s) {
+			if src != nil && src.Config != nil && !contains(Events[src.Config.Event].Blocks, s) {
 				errs = append(errs, FieldError{Path: p, Code: CodeMaterialMismatch})
 				continue
 			}
@@ -284,7 +273,8 @@ func parseQuestion(raw json.RawMessage, path string, errs *[]FieldError, seen ma
 }
 
 func knownBlock(s string) bool {
-	for _, bs := range blocksByEvent {
+	for _, ev := range Events {
+		bs := ev.Blocks
 		if contains(bs, s) {
 			return true
 		}
@@ -355,7 +345,7 @@ var decisionFields = []decisionField{
 	{
 		name:  "prob",
 		when:  func(jev, _ bool) bool { return jev },
-		shape: func(Question, bool) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindNumber} },
+		shape: func(Question, bool) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindNumber, Unit: true} },
 		value: func(a llmclient.Answer) any { return floatOrNil(a.Probability) },
 	},
 	{
@@ -364,7 +354,7 @@ var decisionFields = []decisionField{
 		shape: func(q Question, _ bool) condexpr.Shape {
 			s := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
 			for _, o := range q.Options {
-				s.Fields[o.Name] = condexpr.Shape{Kind: condexpr.KindNumber}
+				s.Fields[o.Name] = condexpr.Shape{Kind: condexpr.KindNumber, Unit: true}
 			}
 			return s
 		},
@@ -379,7 +369,7 @@ var decisionFields = []decisionField{
 	{
 		name:  "confidence",
 		when:  func(jev, choice bool) bool { return jev && choice },
-		shape: func(Question, bool) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindNumber} },
+		shape: func(Question, bool) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindNumber, Unit: true} },
 		value: func(a llmclient.Answer) any { return floatOrNil(a.Confidence) },
 	},
 }

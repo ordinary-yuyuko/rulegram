@@ -93,8 +93,9 @@ type BlueprintNodeKind struct {
 }
 
 type BlueprintVar struct {
-	Name string `json:"name"`
-	Type string `json:"type"`
+	Name     string `json:"name"`
+	Type     string `json:"type"`
+	Nullable bool   `json:"nullable"`
 }
 
 type BlueprintEvent struct {
@@ -196,10 +197,10 @@ type CheckBlueprintGraphInput struct {
 }
 
 type BlueprintCheck struct {
-	Errors     []BlueprintProblem             `json:"errors"`
-	Warnings   []BlueprintProblem             `json:"warnings"`
-	Conditions map[string]blueprint.Condition `json:"conditions" doc:"Data inputs of each condition node, keyed by node ID"`
-	Scope      map[string]condexpr.Shape      `json:"scope" doc:"Blueprint ref name to the shape of what it refers to"`
+	Errors    []BlueprintProblem             `json:"errors"`
+	Warnings  []BlueprintProblem             `json:"warnings"`
+	RefInputs map[string]blueprint.Condition `json:"ref_inputs" doc:"Ref inputs of each node that has them, keyed by node ID"`
+	Scope     map[string]condexpr.Shape      `json:"scope" doc:"Blueprint ref name to the shape of what it refers to"`
 }
 
 type BlueprintCheckOutput struct{ Body BlueprintCheck }
@@ -395,7 +396,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 	for i, e := range v.Events {
 		vs := make([]BlueprintVar, len(e.Vars))
 		for j, x := range e.Vars {
-			vs[j] = BlueprintVar{Name: x.Name, Type: x.Type}
+			vs[j] = BlueprintVar{Name: x.Name, Type: x.Type, Nullable: x.Nullable}
 		}
 		out.Events[i] = BlueprintEvent{Event: e.Event, Blocks: e.Blocks, DefaultBlocks: e.DefaultBlocks, Vars: vs}
 	}
@@ -514,7 +515,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 				return nil, mapErr(err)
 			}
 			return &BlueprintCheckOutput{Body: BlueprintCheck{
-				Errors: problems(v.Errors), Warnings: warnings(v.Warnings), Conditions: v.Conditions, Scope: v.Scope,
+				Errors: problems(v.Errors), Warnings: warnings(v.Warnings), RefInputs: v.RefInputs, Scope: v.Scope,
 			}}, nil
 		})
 

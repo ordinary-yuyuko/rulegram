@@ -438,7 +438,7 @@ func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {
 func conditionStep(c *nodes.ConditionOutput) *records.ConditionStep {
 	cs := &records.ConditionStep{Expr: c.Expr, Result: c.Result, Reads: make([]records.Read, len(c.Reads))}
 	for i, r := range c.Reads {
-		cs.Reads[i] = records.Read{Path: r.Path, Nil: r.Nil, Value: r.Value}
+		cs.Reads[i] = records.Read{Path: r.Path, Nil: r.Nil, NilAt: r.NilAt, Value: r.Value}
 	}
 	if e := c.Error; e != nil {
 		cs.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail}
@@ -467,7 +467,7 @@ func actionStep(a *nodes.ActionTrace) *records.ActionStep {
 	if a.Reads != nil {
 		as.Reads = make([]records.Read, len(a.Reads))
 		for i, r := range a.Reads {
-			as.Reads[i] = records.Read{Path: r.Path, Nil: r.Nil, Value: r.Value}
+			as.Reads[i] = records.Read{Path: r.Path, Nil: r.Nil, NilAt: r.NilAt, Value: r.Value}
 		}
 	}
 	if e := a.Error; e != nil {

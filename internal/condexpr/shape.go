@@ -8,14 +8,17 @@ const (
 	KindStruct Kind = "struct"
 	KindString Kind = "string"
 	KindNumber Kind = "number"
-	KindOpaque Kind = "opaque"
+	KindBool   Kind = "bool"
+	KindList   Kind = "list"
 	KindAny    Kind = "any"
 )
 
 type Shape struct {
-	Kind   Kind             `json:"kind" enum:"struct,string,number,opaque,any"`
-	Fields map[string]Shape `json:"fields,omitempty"`
-	Values []string         `json:"values,omitempty"`
+	Kind     Kind             `json:"kind" enum:"struct,string,number,bool,list,any"`
+	Fields   map[string]Shape `json:"fields,omitempty"`
+	Values   []string         `json:"values,omitempty"`
+	Nullable bool             `json:"nullable,omitempty"`
+	Unit     bool             `json:"unit,omitempty"`
 }
 
 type Scope map[string]Shape
@@ -35,13 +38,14 @@ const (
 	CodeTypeMismatch    = "expr_type_mismatch"
 	CodeNotBool         = "expr_not_bool"
 	CodeValueNotAllowed = "expr_value_not_allowed"
-	CodeOnlyNil         = "expr_only_nil"
+	CodeRegex           = "expr_regex"
 	CodeOptionalChain   = "expr_optional_chain"
 	CodeTooLong         = "expr_too_long"
 	CodeTooComplex      = "expr_too_complex"
 	CodeOther           = "expr_other"
 
 	CodeOutOfRange = "expr_out_of_range"
+	CodeMaybeNil   = "expr_maybe_nil"
 )
 
 const (
@@ -61,8 +65,10 @@ func (s Shape) exprType() types.Type {
 		return types.String
 	case KindNumber:
 		return types.Float64
-	case KindOpaque:
-		return types.Map{}
+	case KindBool:
+		return types.Bool
+	case KindList:
+		return types.Array(types.String)
 	default:
 		return types.Any
 	}

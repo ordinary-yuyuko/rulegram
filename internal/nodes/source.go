@@ -77,7 +77,7 @@ func parseSource(raw json.RawMessage, errs *[]FieldError) (EventSourceConfig, bo
 	}
 	var c EventSourceConfig
 	ev, ok := o.str("event")
-	if ok && ev != EventMessage && ev != EventMemberJoin {
+	if _, known := Events[ev]; ok && !known {
 		o.fail("event", CodeUnknownValue)
 		ok = false
 	}
@@ -123,18 +123,12 @@ func (eventSource) ParseConfig(raw json.RawMessage, _ *Source) (Config, []FieldE
 	return &c, nil
 }
 
-var sourceVars = map[string][]Port{
-	EventMessage: {
-		{Name: VarMessage, Kind: PortVar, Type: TypeMessage},
-		{Name: VarSender, Kind: PortVar, Type: TypeParticipant},
-		{Name: VarReplyMessage, Kind: PortVar, Type: TypeMessage},
-		{Name: VarReplySender, Kind: PortVar, Type: TypeParticipant},
-	},
-	EventMemberJoin: {
-		{Name: VarMemberJoin, Kind: PortVar, Type: TypeMemberJoin},
-		{Name: VarMember, Kind: PortVar, Type: TypeParticipant},
-		{Name: VarInviter, Kind: PortVar, Type: TypeParticipant},
-	},
+func sourceVars(event string) []Port {
+	var ps []Port
+	for _, v := range Events[event].Vars {
+		ps = append(ps, Port{Name: v.Name, Kind: PortVar, Type: v.Type})
+	}
+	return ps
 }
 
 func sourceEvent(c Config) string {
@@ -145,19 +139,25 @@ func sourceEvent(c Config) string {
 }
 
 func (eventSource) Ports(c Config) []Port {
-	return append([]Port{{Name: PortOut, Kind: PortExecOut}}, sourceVars[sourceEvent(c)]...)
+	return append([]Port{{Name: PortOut, Kind: PortExecOut}}, sourceVars(sourceEvent(c))...)
 }
 
 func (eventSource) AcceptsNil() bool { return false }
 
 func (eventSource) Shape(c Config, _ string) (condexpr.Shape, bool) {
-	vars, ok := sourceVars[sourceEvent(c)]
+	sc, ok := c.(*EventSourceConfig)
+	if !ok || sc == nil {
+		return condexpr.Shape{}, false
+	}
+	ev, ok := Events[sc.Event]
 	if !ok {
 		return condexpr.Shape{}, false
 	}
 	s := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
-	for _, v := range vars {
-		s.Fields[v.Name] = condexpr.Shape{Kind: condexpr.KindOpaque}
+	for _, v := range ev.Vars {
+		sh, _ := TypeShape(v.Type)
+		sh.Nullable = v.Nullable || (sc.Event == EventMessage && v.Name == VarSender && !sc.Exclude.Admins)
+		s.Fields[v.Name] = sh
 	}
 	return s, true
 }
@@ -169,7 +169,7 @@ func (eventSource) Warnings(context.Context, Checker, int64, Config) []Warning {
 func (eventSource) Run(_ context.Context, env Env, c Config, _ map[string]Value) (Result, error) {
 	ev := sourceEvent(c)
 	vars := map[string]Value{}
-	for _, p := range sourceVars[ev] {
+	for _, p := range sourceVars(ev) {
 		vars[p.Name] = nil
 	}
 	snap := env.Snapshot()

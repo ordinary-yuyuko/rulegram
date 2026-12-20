@@ -11,6 +11,7 @@ type walker struct {
 	errs       []Issue
 	warns      []Issue
 	nilChecked []string
+	fieldReads []path
 }
 
 func (w *walker) shapeOf(n ast.Node, bound map[string]bool) (path, *Shape) {
@@ -41,11 +42,11 @@ func isNilCompare(b *ast.BinaryNode, side ast.Node) bool {
 	return ok
 }
 
-func (w *walker) structural(n, parent ast.Node, bound map[string]bool, preds int) {
+func (w *walker) structural(n ast.Node, bound map[string]bool, preds int) {
 	switch v := n.(type) {
 	case *ast.VariableDeclaratorNode:
-		w.structural(v.Value, n, bound, preds)
-		w.structural(v.Expr, n, bind(bound, v.Name), preds)
+		w.structural(v.Value, bound, preds)
+		w.structural(v.Expr, bind(bound, v.Name), preds)
 		return
 	// d2?.ad?.answer == "yes" 在 d2 为空时不是 false，而是运行时错误。
 	case *ast.ChainNode:
@@ -67,20 +68,11 @@ func (w *walker) structural(n, parent ast.Node, bound map[string]bool, preds int
 		}
 		preds++
 	}
-	if p, ok := staticPath(n); ok {
-		if bound[p.root] {
-			return
-		}
-		if sh := w.scope.lookup(p.root, p.names()); sh != nil && sh.Kind == KindOpaque {
-			b, _ := parent.(*ast.BinaryNode)
-			if !isNilCompare(b, n) {
-				w.errs = append(w.errs, Issue{Code: CodeOnlyNil, From: p.from, To: p.to, Param: p.String()})
-			}
-		}
+	if _, ok := staticPath(n); ok {
 		return
 	}
 	for _, c := range children(n) {
-		w.structural(c, n, bound, preds)
+		w.structural(c, bound, preds)
 	}
 }
 
@@ -93,8 +85,34 @@ func (w *walker) semantic(n ast.Node, bound map[string]bool) {
 	case *ast.BinaryNode:
 		w.binary(v, bound)
 	}
+	if p, ok := staticPath(n); ok {
+		if !bound[p.root] && len(p.segs) > 0 {
+			w.fieldReads = append(w.fieldReads, p)
+		}
+		return
+	}
 	for _, c := range children(n) {
 		w.semantic(c, bound)
+	}
+}
+
+func (w *walker) maybeNil() {
+	done := map[string]bool{}
+	for _, nc := range w.nilChecked {
+		done[nc] = true
+	}
+	for _, p := range w.fieldReads {
+		for i := 0; i < len(p.segs); i++ {
+			prefix := path{root: p.root, segs: p.segs[:i]}
+			key := prefix.String()
+			if done[key] {
+				continue
+			}
+			if sh := w.scope.lookup(p.root, prefix.names()); sh != nil && sh.Kind == KindStruct && sh.Nullable {
+				done[key] = true
+				w.warns = append(w.warns, Issue{Code: CodeMaybeNil, From: p.from, To: p.to, Param: key})
+			}
+		}
 	}
 }
 
@@ -105,7 +123,7 @@ func (w *walker) binary(b *ast.BinaryNode, bound map[string]bool) {
 		w.allowed(b.Right, b.Left, bound)
 		for _, side := range []ast.Node{b.Left, b.Right} {
 			if p, ok := staticPath(side); ok && !bound[p.root] && isNilCompare(b, side) {
-				w.markNil(p.root)
+				w.markNil(p.String())
 			}
 		}
 	case "in":
@@ -149,17 +167,17 @@ func (w *walker) outOfRange(side, lit ast.Node, bound map[string]bool) {
 	default:
 		return
 	}
-	if _, sh := w.shapeOf(side, bound); sh == nil || sh.Kind != KindNumber || (num >= 0 && num <= 1) {
+	if _, sh := w.shapeOf(side, bound); sh == nil || sh.Kind != KindNumber || !sh.Unit || (num >= 0 && num <= 1) {
 		return
 	}
 	w.warns = append(w.warns, Issue{Code: CodeOutOfRange, From: lit.Location().From, To: lit.Location().To})
 }
 
-func (w *walker) markNil(root string) {
+func (w *walker) markNil(p string) {
 	for _, r := range w.nilChecked {
-		if r == root {
+		if r == p {
 			return
 		}
 	}
-	w.nilChecked = append(w.nilChecked, root)
+	w.nilChecked = append(w.nilChecked, p)
 }

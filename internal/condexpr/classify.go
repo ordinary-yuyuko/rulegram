@@ -13,6 +13,11 @@ func classify(err error, src string) Issue {
 	var fe *file.Error
 	if !errors.As(err, &fe) {
 		whole := Issue{From: 0, To: utf8.RuneCountInString(src)}
+		if strings.HasPrefix(err.Error(), "error parsing regexp") {
+			whole.Code = CodeRegex
+			whole.Detail = err.Error()
+			return whole
+		}
 		if strings.HasPrefix(err.Error(), "expected bool, but got") {
 			whole.Code = CodeNotBool
 			return whole
@@ -27,6 +32,9 @@ func classify(err error, src string) Issue {
 	case strings.HasPrefix(msg, "compilation failed: expression exceeds maximum allowed"),
 		strings.HasPrefix(msg, "memory budget exceeded"):
 		is.Code = CodeTooComplex
+	case strings.HasPrefix(msg, "error parsing regexp"):
+		is.Code = CodeRegex
+		is.Detail = msg
 	case strings.HasPrefix(msg, "unknown name "):
 		is.Code = CodeUnknownName
 		is.Param = strings.TrimPrefix(msg, "unknown name ")

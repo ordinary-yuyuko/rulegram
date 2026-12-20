@@ -14,6 +14,7 @@ type Ref struct {
 	Root     string
 	Field    string
 	From, To int
+	Paths    []string
 }
 
 var disabledBuiltins = []string{"now", "date", "duration", "timezone", "$env"}
@@ -133,27 +134,35 @@ func children(n ast.Node) []ast.Node {
 }
 
 func eachPath(n ast.Node, bound map[string]bool, fn func(path)) {
+	eachPathIn(n, nil, bound, func(p path, _ bool) { fn(p) })
+}
+
+func eachPathIn(n, parent ast.Node, bound map[string]bool, fn func(p path, nilOnly bool)) {
 	if n == nil {
 		return
 	}
 	if v, ok := n.(*ast.VariableDeclaratorNode); ok {
-		eachPath(v.Value, bound, fn)
-		inner := map[string]bool{v.Name: true}
-		for k := range bound {
-			inner[k] = true
-		}
-		eachPath(v.Expr, inner, fn)
+		eachPathIn(v.Value, n, bound, fn)
+		eachPathIn(v.Expr, n, bind(bound, v.Name), fn)
 		return
 	}
 	if p, ok := staticPath(n); ok {
 		if !bound[p.root] {
-			fn(p)
+			b, _ := parent.(*ast.BinaryNode)
+			fn(p, isNilCompare(b, n))
 		}
 		return
 	}
 	for _, c := range children(n) {
-		eachPath(c, bound, fn)
+		eachPathIn(c, n, bound, fn)
 	}
+}
+
+func refKey(p path) [2]string {
+	if len(p.segs) == 0 {
+		return [2]string{p.root, ""}
+	}
+	return [2]string{p.root, p.segs[0].name}
 }
 
 func Refs(src string) ([]Ref, *Issue) {
@@ -164,6 +173,26 @@ func Refs(src string) ([]Ref, *Issue) {
 	}
 	var refs []Ref
 	seen := map[[2]string]bool{}
+	type valueRead struct {
+		key  [2]string
+		path string
+		from int
+	}
+	var reads []valueRead
+	eachPathIn(node, nil, nil, func(p path, nilOnly bool) {
+		if !nilOnly {
+			reads = append(reads, valueRead{key: refKey(p), path: p.String(), from: p.from})
+		}
+	})
+	sort.SliceStable(reads, func(i, j int) bool { return reads[i].from < reads[j].from })
+	paths := map[[2]string][]string{}
+	read := map[string]bool{}
+	for _, r := range reads {
+		if !read[r.path] {
+			read[r.path] = true
+			paths[r.key] = append(paths[r.key], r.path)
+		}
+	}
 	eachPath(node, nil, func(p path) {
 		r := Ref{Root: p.root, From: p.from, To: p.ident.Location().To}
 		if len(p.segs) > 0 {
@@ -179,6 +208,7 @@ func Refs(src string) ([]Ref, *Issue) {
 	})
 	sort.SliceStable(refs, func(i, j int) bool { return refs[i].From < refs[j].From })
 	for i := range refs {
+		refs[i].Paths = paths[[2]string{refs[i].Root, refs[i].Field}]
 		refs[i].From = utf16At(src, refs[i].From)
 		refs[i].To = utf16At(src, refs[i].To)
 	}

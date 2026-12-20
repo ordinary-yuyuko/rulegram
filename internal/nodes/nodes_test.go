@@ -76,20 +76,29 @@ func TestRegistryAndPorts(t *testing.T) {
 }
 
 func TestSourceShape(t *testing.T) {
-	opaque := condexpr.Shape{Kind: condexpr.KindOpaque}
 	k := mustKind(t, KindEventSource)
-	for ev, fields := range map[string][]string{
-		EventMessage:    {VarMessage, VarSender, VarReplyMessage, VarReplySender},
-		EventMemberJoin: {VarMemberJoin, VarMember, VarInviter},
+	type v struct {
+		name, typ string
+		nullable  bool
+	}
+	for ev, fields := range map[string][]v{
+		EventMessage:    {{VarMessage, TypeMessage, false}, {VarSender, TypeParticipant, true}, {VarReplyMessage, TypeMessage, true}, {VarReplySender, TypeParticipant, true}},
+		EventMemberJoin: {{VarMemberJoin, TypeMemberJoin, false}, {VarMember, TypeParticipant, false}, {VarInviter, TypeParticipant, true}},
 	} {
 		want := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
 		for _, f := range fields {
-			want.Fields[f] = opaque
+			sh, _ := TypeShape(f.typ)
+			sh.Nullable = f.nullable
+			want.Fields[f.name] = sh
 		}
 		got, ok := k.Shape(&EventSourceConfig{Event: ev}, "")
 		if !ok || !reflect.DeepEqual(got, want) {
 			t.Errorf("%s shape = %+v %v", ev, got, ok)
 		}
+	}
+	got, _ := k.Shape(&EventSourceConfig{Event: EventMessage, Exclude: Exclude{Admins: true}}, "")
+	if got.Fields[VarSender].Nullable {
+		t.Error("sender nullable with admins excluded")
 	}
 	if _, ok := k.Shape(nil, ""); ok {
 		t.Error("nil config has shape")
@@ -106,7 +115,7 @@ func TestDecisionFields(t *testing.T) {
 		"spam": {Yes: true, Probability: &p},
 		"kind": {Choice: "ad", Probability: &p, Probabilities: map[string]float64{"ad": 0.9, "chat": 0.1}, Confidence: &c},
 	}
-	num := condexpr.Shape{Kind: condexpr.KindNumber}
+	num := condexpr.Shape{Kind: condexpr.KindNumber, Unit: true}
 	str := func(v ...string) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindString, Values: v} }
 	st := func(f map[string]condexpr.Shape) condexpr.Shape {
 		return condexpr.Shape{Kind: condexpr.KindStruct, Fields: f}

@@ -78,15 +78,15 @@ type Condition struct {
 }
 
 type Validation struct {
-	Errors     []FieldError
-	Warnings   []Warning
-	Conditions map[string]Condition
-	Scope      condexpr.Scope
+	Errors    []FieldError
+	Warnings  []Warning
+	RefInputs map[string]Condition
+	Scope     condexpr.Scope
 }
 
 func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker) (Validation, error) {
 	v := &validator{}
-	res := Validation{Conditions: map[string]Condition{}, Scope: condexpr.Scope{}}
+	res := Validation{RefInputs: map[string]Condition{}, Scope: condexpr.Scope{}}
 	warns, err := v.run(ctx, g, groupID, chk, &res)
 	if err != nil {
 		return Validation{}, err
@@ -249,23 +249,27 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	var warns []Warning
 	nilChecked := map[int]map[string]bool{}
 	for i, n := range g.Nodes {
-		cc, ok := configs[i].(*nodes.ConditionConfig)
+		rc, ok := configs[i].(nodes.RefConfig)
 		if !ok {
 			continue
 		}
 		cond := Condition{Inputs: []ConditionInput{}}
-		for _, ref := range cc.Refs {
+		for _, ref := range rc.RefInputs() {
 			if o, varName, ok := r.target(i, ref.Port); ok {
 				p, _ := findPort(ports[o], varName)
 				cond.Inputs = append(cond.Inputs, ConditionInput{Port: ref.Port, Node: g.Nodes[o].ID, Var: varName, Type: p.Type, From: ref.From, To: ref.To})
 			}
 		}
-		res.Conditions[n.ID] = cond
-		loc := nodeLoc(n.ID) + "/config/expr"
-		errs, ws, nc := condexpr.Check(cc.Expr, res.Scope)
+		res.RefInputs[n.ID] = cond
+		field, text, template := rc.RefText()
+		if template {
+			continue
+		}
+		loc := nodeLoc(n.ID) + "/config/" + field
+		errs, ws, nc := condexpr.Check(text, res.Scope)
 		nilChecked[i] = map[string]bool{}
-		for _, root := range nc {
-			nilChecked[i][root] = true
+		for _, p := range nc {
+			nilChecked[i][p] = true
 		}
 		for _, is := range errs {
 			from, to := is.From, is.To
@@ -316,8 +320,11 @@ func maybeNil(g Graph, byID map[string]int, ports [][]nodes.Port, configs []node
 		if fi == src || edgeIsExec(e, byID, ports) {
 			continue
 		}
-		if cc, ok := configs[ti].(*nodes.ConditionConfig); ok {
-			if root := refRoot(cc, e.To.Port); root != "" && nilChecked[ti][root] {
+		if rc, ok := configs[ti].(nodes.RefConfig); ok {
+			if _, _, template := rc.RefText(); template {
+				continue
+			}
+			if root := refRoot(rc, e.To.Port); root != "" && nilChecked[ti][root] {
 				continue
 			}
 		}
@@ -328,8 +335,8 @@ func maybeNil(g Graph, byID map[string]int, ports [][]nodes.Port, configs []node
 	return warns
 }
 
-func refRoot(cc *nodes.ConditionConfig, port string) string {
-	for _, r := range cc.Refs {
+func refRoot(rc nodes.RefConfig, port string) string {
+	for _, r := range rc.RefInputs() {
 		if r.Port == port {
 			return r.Root
 		}
@@ -365,11 +372,11 @@ type refResolver struct {
 }
 
 func (r *refResolver) target(i int, port string) (int, string, bool) {
-	cc, ok := r.configs[i].(*nodes.ConditionConfig)
+	rc, ok := r.configs[i].(nodes.RefConfig)
 	if !ok {
 		return 0, "", false
 	}
-	for _, ref := range cc.Refs {
+	for _, ref := range rc.RefInputs() {
 		if ref.Port != port {
 			continue
 		}
@@ -436,10 +443,7 @@ func isOutput(p nodes.Port) bool { return p.Kind == nodes.PortExecOut || p.Kind 
 func isInput(p nodes.Port) bool  { return p.Kind == nodes.PortExecIn || p.Kind == nodes.PortDataIn }
 
 func typeAccepts(in, have string) bool {
-	if in == nodes.TypeEvent {
-		return have == nodes.TypeMessage || have == nodes.TypeMemberJoin
-	}
-	return in == nodes.TypeRef || in == have
+	return in == nodes.TypeRef || nodes.TypeAccepts(in, have)
 }
 
 func (v *validator) checkEdges(g Graph, byID map[string]int, kinds []nodes.Kind, ports [][]nodes.Port, failed []bool, r *refResolver) bool {

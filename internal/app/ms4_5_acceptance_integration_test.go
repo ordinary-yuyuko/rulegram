@@ -89,7 +89,7 @@ type msCheckJSON struct {
 			Var  string `json:"var"`
 			Type string `json:"type"`
 		} `json:"inputs"`
-	} `json:"conditions"`
+	} `json:"ref_inputs"`
 	Scope map[string]any `json:"scope"`
 }
 
@@ -557,7 +557,7 @@ func TestMS45Acceptance(t *testing.T) {
 			{"8 yse", msBranch(jevAd(), `d1.ad.answer == "yse"`, nil, nil), []string{"nodes/c1/config/expr expr_value_not_allowed [16,21) param=yse detail=yes,no"}},
 			{"8 jev uncertain", msBranch(jevAd(), `d1.ad.answer == "uncertain"`, nil, nil), []string{"nodes/c1/config/expr expr_value_not_allowed [16,27) param=uncertain detail=yes,no"}},
 			{"9 only nil", msWithout(msBranch(jevAd(), `src.sender == "x"`, nil, []any{msLink("x6", "src", "sender", "c1", "src.sender")}), "x5"),
-				[]string{"nodes/c1/config/expr expr_only_nil [0,10) param=src.sender"}},
+				[]string{"nodes/c1/config/expr expr_type_mismatch [11,13)"}},
 			{"9 optional chain", msBranch(oaAd(), `d2?.ad?.answer == "yes"`, nil, nil), []string{"nodes/c1/config/expr expr_optional_chain [0,14)"}},
 			{"9 time functions", msWithout(msBranch(jevAd(), `now() > date("2026-01-01")`, nil, nil), "x5"), []string{"nodes/c1/config/expr expr_unknown_name [0,3) param=now"}},
 			{"9 too long", msBranch(jevMoney(), long, nil, nil), []string{fmt.Sprintf("nodes/c1/config/expr expr_too_long [0,%d)", len(long))}},

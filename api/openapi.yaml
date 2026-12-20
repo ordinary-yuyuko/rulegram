@@ -361,17 +361,17 @@ components:
     BlueprintCheck:
       additionalProperties: false
       properties:
-        conditions:
-          additionalProperties:
-            $ref: "#/components/schemas/Condition"
-          description: Data inputs of each condition node, keyed by node ID
-          type: object
         errors:
           items:
             $ref: "#/components/schemas/BlueprintProblem"
           type:
             - array
             - "null"
+        ref_inputs:
+          additionalProperties:
+            $ref: "#/components/schemas/Condition"
+          description: Ref inputs of each node that has them, keyed by node ID
+          type: object
         scope:
           additionalProperties:
             $ref: "#/components/schemas/Shape"
@@ -386,7 +386,7 @@ components:
       required:
         - errors
         - warnings
-        - conditions
+        - ref_inputs
         - scope
       type: object
     BlueprintDetail:
@@ -927,11 +927,14 @@ components:
       properties:
         name:
           type: string
+        nullable:
+          type: boolean
         type:
           type: string
       required:
         - name
         - type
+        - nullable
       type: object
     BlueprintVersion:
       additionalProperties: false
@@ -3112,9 +3115,14 @@ components:
             - struct
             - string
             - number
-            - opaque
+            - bool
+            - list
             - any
           type: string
+        nullable:
+          type: boolean
+        unit:
+          type: boolean
         values:
           items:
             type: string

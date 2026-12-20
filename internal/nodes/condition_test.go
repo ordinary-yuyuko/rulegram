@@ -62,8 +62,8 @@ func TestConditionPorts(t *testing.T) {
 		t.Errorf("Ports(nil) = %+v", got)
 	}
 	c := parseCond(t, "d1.money.prob >= 0.5 and src.sender != nil")
-	want := []ConditionRef{
-		{Port: "d1", Root: "d1", Field: "money", From: 0, To: 8},
+	want := []RefInput{
+		{Port: "d1", Root: "d1", Field: "money", From: 0, To: 8, Paths: []string{"d1.money.prob"}},
 		{Port: "src.sender", Root: "src", Field: "sender", From: 25, To: 35},
 	}
 	if !reflect.DeepEqual(c.Refs, want) {
@@ -151,7 +151,7 @@ func TestConditionRun(t *testing.T) {
 		t.Fatalf("nil any: res %+v err %v", res, err)
 	}
 	if co := res.Step.Condition; co == nil || co.Expr != nilDec.Expr || co.Result != nil || co.Error == nil || co.Error.Code != condexpr.CodeOther ||
-		!reflect.DeepEqual(co.Reads, []condexpr.Read{{Path: "d2.ad.answer", Nil: true}}) {
+		!reflect.DeepEqual(co.Reads, []condexpr.Read{{Path: "d2.ad.answer", Nil: true, NilAt: "d2"}}) {
 		t.Fatalf("nil any step %+v", res.Step.Condition)
 	}
 

@@ -1,0 +1,114 @@
+package nodes
+
+import (
+	"context"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+)
+
+type RefInput struct {
+	Port     string
+	Root     string
+	Field    string
+	From, To int
+	Paths    []string
+}
+
+type RefConfig interface {
+	RefInputs() []RefInput
+	RefText() (field string, text string, template bool)
+}
+
+type refSource struct {
+	Ref   string
+	Event string
+}
+
+func newRefSource(src *Source) refSource {
+	var rs refSource
+	if src != nil {
+		rs.Ref = src.Ref
+		if src.Config != nil {
+			rs.Event = src.Config.Event
+		}
+	}
+	return rs
+}
+
+func (s refSource) has(r RefInput) bool {
+	return s.Ref != "" && r.Root == s.Ref
+}
+
+func (s refSource) varType(name string) string {
+	for _, v := range Events[s.Event].Vars {
+		if v.Name == name {
+			return v.Type
+		}
+	}
+	return ""
+}
+
+func refInputs(refs []condexpr.Ref, src refSource) []RefInput {
+	var out []RefInput
+	seen := map[string]bool{}
+	for _, r := range refs {
+		ri := RefInput{Port: r.Root, Root: r.Root, Field: r.Field, From: r.From, To: r.To, Paths: r.Paths}
+		if src.has(ri) {
+			if r.Field == "" {
+				continue
+			}
+			ri.Port = r.Root + "." + r.Field
+		}
+		if seen[ri.Port] {
+			continue
+		}
+		seen[ri.Port] = true
+		out = append(out, ri)
+	}
+	return out
+}
+
+func needsBio(r RefInput) bool {
+	for _, p := range r.Paths {
+		if p == r.Port || p == r.Port+".bio" {
+			return true
+		}
+	}
+	return false
+}
+
+func refValues(ctx context.Context, env Env, src refSource, refs []RefInput, in map[string]Value) (condexpr.Scope, map[string]any) {
+	scope := condexpr.Scope{}
+	values := map[string]any{}
+	if src.Ref != "" {
+		scope[src.Ref] = condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
+		values[src.Ref] = map[string]any{}
+	}
+	chat := env.Snapshot().Chat
+	for _, r := range refs {
+		v := in[r.Port]
+		if p, ok := v.(ParticipantValue); ok && p.Bio == nil {
+			bio := ""
+			if needsBio(r) {
+				if lk := env.Profile(ctx, p.ID); lk.Data != nil && lk.Data.Bio != nil {
+					bio = *lk.Data.Bio
+				}
+			}
+			p.Bio = &bio
+			v = p
+		}
+		typ := ""
+		if src.has(r) {
+			typ = src.varType(r.Field)
+		}
+		sh, val := ExprValue(v, typ, chat)
+		if src.has(r) {
+			scope[r.Root].Fields[r.Field] = sh
+			values[r.Root].(map[string]any)[r.Field] = val
+			continue
+		}
+		scope[r.Root] = sh
+		values[r.Root] = val
+	}
+	return scope, values
+}

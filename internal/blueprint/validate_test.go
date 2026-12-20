@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
@@ -309,10 +311,10 @@ func TestValidateConditionGraph(t *testing.T) {
 		t.Fatalf("errs %+v warns %+v err %v", v.Errors, v.Warnings, err)
 	}
 	want := map[string]Condition{"p7c1x0": {Inputs: []ConditionInput{{Port: "d1", Node: "k3f9a2", Var: "result", Type: nodes.TypeDecision, From: 0, To: 8}}}}
-	if !reflect.DeepEqual(v.Conditions, want) {
-		t.Errorf("conditions %+v", v.Conditions)
+	if !reflect.DeepEqual(v.RefInputs, want) {
+		t.Errorf("conditions %+v", v.RefInputs)
 	}
-	if v.Scope["d1"].Fields["money"].Fields["prob"].Kind != "number" || v.Scope["src"].Fields["reply_sender"].Kind != "opaque" || len(v.Scope) != 2 {
+	if v.Scope["d1"].Fields["money"].Fields["prob"].Kind != "number" || v.Scope["src"].Fields["reply_sender"].Kind != "struct" || !v.Scope["src"].Fields["reply_sender"].Nullable || v.Scope["src"].Fields["sender"].Fields["id"].Kind != "number" || len(v.Scope) != 2 {
 		t.Errorf("scope %+v", v.Scope)
 	}
 
@@ -335,8 +337,8 @@ func TestValidateConditionGraph(t *testing.T) {
 	if len(v.Errors) != 1 || v.Errors[0].Field != "nodes/p7c1x0/config/expr" || v.Errors[0].Code != "expr_unknown_name" || v.Errors[0].Param != "d3" || *v.Errors[0].From != 25 {
 		t.Errorf("unknown root errs %+v", v.Errors)
 	}
-	if len(v.Conditions["p7c1x0"].Inputs) != 1 {
-		t.Errorf("unknown root conditions %+v", v.Conditions)
+	if len(v.RefInputs["p7c1x0"].Inputs) != 1 {
+		t.Errorf("unknown root conditions %+v", v.RefInputs)
 	}
 
 	g = us1Graph("d1.mony.prob >= 0.5")
@@ -364,8 +366,8 @@ func TestValidateConditionGraph(t *testing.T) {
 	if len(v.Errors) != 1 || v.Errors[0].Code != "expr_syntax" || v.Errors[0].From == nil {
 		t.Errorf("syntax errs %+v", v.Errors)
 	}
-	if _, ok := v.Conditions["p7c1x0"]; ok {
-		t.Errorf("syntax conditions %+v", v.Conditions)
+	if _, ok := v.RefInputs["p7c1x0"]; ok {
+		t.Errorf("syntax conditions %+v", v.RefInputs)
 	}
 
 	g = us1Graph("d1.money.prob >= 0.5")
@@ -378,13 +380,13 @@ func TestValidateConditionGraph(t *testing.T) {
 
 	for _, expr := range []string{"true", "false", "src != nil"} {
 		v, _ = ValidateGraph(context.Background(), func() Graph { g := us1Graph(expr); g.Edges = append(g.Edges[:3], g.Edges[4:]...); return g }(), 1, jevChecker)
-		if len(v.Errors) != 0 || len(v.Conditions["p7c1x0"].Inputs) != 0 {
-			t.Errorf("%s: errs %+v conds %+v", expr, v.Errors, v.Conditions)
+		if len(v.Errors) != 0 || len(v.RefInputs["p7c1x0"].Inputs) != 0 {
+			t.Errorf("%s: errs %+v conds %+v", expr, v.Errors, v.RefInputs)
 		}
 	}
 
 	v, _ = ValidateGraph(context.Background(), Graph{Schema: 1}, 1, nil)
-	if v.Conditions == nil || v.Scope == nil || len(v.Errors) != 1 {
+	if v.RefInputs == nil || v.Scope == nil || len(v.Errors) != 1 {
 		t.Errorf("schema: %+v", v)
 	}
 }
@@ -408,10 +410,10 @@ func TestValidateGraphExprCodes(t *testing.T) {
 		{name: "type mismatch", mod: setExpr("d1.money.answer == 1"), errs: []FieldError{{Field: loc, Code: "expr_type_mismatch", From: ip(16), To: ip(18)}}},
 		{name: "not bool", mod: setExpr("d1.money.prob"), errs: []FieldError{{Field: loc, Code: "expr_not_bool", From: ip(0), To: ip(13)}}},
 		{name: "value not allowed", mod: setExpr(`d1.money.answer == "uncertain"`), errs: []FieldError{{Field: loc, Code: "expr_value_not_allowed", From: ip(19), To: ip(30), Param: "uncertain", Detail: "yes,no"}}},
-		{name: "only nil", mod: func(g *Graph) {
+		{name: "9 only nil", mod: func(g *Graph) {
 			setExpr(`d1.money.prob > 0 and src.sender == "x"`)(g)
 			g.Edges = append(g.Edges, edge("e7", "source", "sender", "p7c1x0", "src.sender"))
-		}, errs: []FieldError{{Field: loc, Code: "expr_only_nil", From: ip(22), To: ip(32), Param: "src.sender"}}},
+		}, errs: []FieldError{{Field: loc, Code: "expr_type_mismatch", From: ip(33), To: ip(35)}}},
 		{name: "optional chain", mod: setExpr(`d1?.money?.answer == "yes"`), errs: []FieldError{{Field: loc, Code: "expr_optional_chain", From: ip(0), To: ip(17)}}},
 		{name: "too long", mod: setExpr(long), errs: []FieldError{{Field: loc, Code: "expr_too_long", From: ip(0), To: ip(len(long))}}},
 		{name: "too complex nested predicate", mod: setExpr("count([1, 2], count([1, 2], # > 0) == 2) == 2 and d1.money.prob > 0"), errs: []FieldError{{Field: loc, Code: "expr_too_complex", From: ip(28), To: ip(33)}}},
@@ -449,6 +451,61 @@ func TestValidateGraphExprCodes(t *testing.T) {
 				t.Errorf("warns = %s, want %s", dump(v.Warnings), dump(tc.warns))
 			}
 		})
+	}
+}
+
+func srcCondGraph(srcCfg, expr string, vars ...string) Graph {
+	g := Graph{
+		Schema: 2,
+		Nodes: []GraphNode{
+			{ID: "source", Kind: nodes.KindEventSource, Ref: "src", Name: "消息源", Config: json.RawMessage(srcCfg)},
+			{ID: "c", Kind: nodes.KindCondition, Ref: "c1", Name: "条件", Config: json.RawMessage(`{"expr":` + strconvQuote(expr) + `}`)},
+		},
+		Edges: []Edge{edge("e0", "source", "out", "c", "in")},
+	}
+	for i, v := range vars {
+		g.Edges = append(g.Edges, edge("v"+strconv.Itoa(i), "source", v, "c", "src."+v))
+	}
+	return g
+}
+
+func TestValidateSourceFields(t *testing.T) {
+	ctx := context.Background()
+	v, _ := ValidateGraph(ctx, srcCondGraph(srcMsg, "src.reply_sender.is_bot", "reply_sender"), 1, nil)
+	want := []Warning{{Location: "nodes/c/config/expr", Code: condexpr.CodeMaybeNil, From: ip(0), To: ip(23), Param: "src.reply_sender"}}
+	if len(v.Errors) != 0 || !reflect.DeepEqual(v.Warnings, want) {
+		t.Errorf("maybe nil: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+	v, _ = ValidateGraph(ctx, srcCondGraph(srcMsg, "src.reply_sender != nil and src.reply_sender.is_bot", "reply_sender"), 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("nil checked: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+
+	adminsOff := strings.Replace(srcMsg, `"admins":true`, `"admins":false`, 1)
+	v, _ = ValidateGraph(ctx, srcCondGraph(adminsOff, "src.sender.is_bot", "sender"), 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 1 || v.Warnings[0].Code != condexpr.CodeMaybeNil || v.Warnings[0].Param != "src.sender" {
+		t.Errorf("admins off: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+	v, _ = ValidateGraph(ctx, srcCondGraph(srcMsg, "src.sender.is_bot", "sender"), 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("admins on: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+
+	v, _ = ValidateGraph(ctx, srcCondGraph(srcMsg, "src.reply_sender != nil", "reply_sender"), 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("4.5 graph: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+
+	for ev, cfg := range map[string]string{nodes.EventMessage: srcMsg, nodes.EventMemberJoin: srcJoin} {
+		for _, ev := range nodes.Events[ev].Vars {
+			for _, f := range nodes.FieldTable[ev.Type] {
+				expr := "src." + ev.Name + "." + f.Name + " != nil"
+				v, _ := ValidateGraph(ctx, srcCondGraph(cfg, expr, ev.Name), 1, nil)
+				if len(v.Errors) != 0 {
+					t.Errorf("%s: %s", expr, dump(v.Errors))
+				}
+			}
+		}
 	}
 }
 

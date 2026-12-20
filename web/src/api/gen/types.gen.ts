@@ -135,13 +135,13 @@ export type BanNode = {
 };
 
 export type BlueprintCheck = {
+    errors: Array<BlueprintProblem> | null;
     /**
-     * Data inputs of each condition node, keyed by node ID
+     * Ref inputs of each node that has them, keyed by node ID
      */
-    conditions: {
+    ref_inputs: {
         [key: string]: Condition;
     };
-    errors: Array<BlueprintProblem> | null;
     /**
      * Blueprint ref name to the shape of what it refers to
      */
@@ -351,6 +351,7 @@ export type BlueprintTraceSummary = {
 
 export type BlueprintVar = {
     name: string;
+    nullable: boolean;
     type: string;
 };
 
@@ -1159,7 +1160,9 @@ export type Shape = {
     fields?: {
         [key: string]: Shape;
     };
-    kind: 'struct' | 'string' | 'number' | 'opaque' | 'any';
+    kind: 'struct' | 'string' | 'number' | 'bool' | 'list' | 'any';
+    nullable?: boolean;
+    unit?: boolean;
     values?: Array<string> | null;
 };
 

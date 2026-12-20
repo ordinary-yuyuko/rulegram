@@ -1,0 +1,183 @@
+package nodes
+
+import (
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
+)
+
+type Field struct {
+	Name  string
+	Shape condexpr.Shape
+	value func(v Value, chat material.Chat) any
+}
+
+var (
+	str   = condexpr.Shape{Kind: condexpr.KindString}
+	num   = condexpr.Shape{Kind: condexpr.KindNumber}
+	flag  = condexpr.Shape{Kind: condexpr.KindBool}
+	slist = condexpr.Shape{Kind: condexpr.KindList}
+)
+
+func pv(v Value) ParticipantValue {
+	p, _ := v.(ParticipantValue)
+	return p
+}
+
+func mv(v Value) material.Message {
+	if m, ok := v.(MessageValue); ok && m.Message != nil {
+		return *m.Message
+	}
+	return material.Message{}
+}
+
+func jv(v Value) material.Join {
+	if j, ok := v.(JoinValue); ok && j.Join != nil {
+		return *j.Join
+	}
+	return material.Join{}
+}
+
+func messageBody(m material.Message) (string, []material.Entity) {
+	if m.Text != "" {
+		return string(m.Text), m.Entities
+	}
+	return string(m.Caption), m.CaptionEntities
+}
+
+func inviteLinkName(j material.Join) string {
+	if j.InviteLink == nil {
+		return ""
+	}
+	return j.InviteLink.Name
+}
+
+var FieldTable = map[string][]Field{
+	TypeParticipant: {
+		{"id", num, func(v Value, _ material.Chat) any { return pv(v).ID }},
+		{"name", str, func(v Value, _ material.Chat) any { return pv(v).Name }},
+		{"username", str, func(v Value, _ material.Chat) any { return pv(v).Username }},
+		{"is_bot", flag, func(v Value, _ material.Chat) any { return pv(v).IsBot }},
+		{"is_premium", flag, func(v Value, _ material.Chat) any { return pv(v).IsPremium }},
+		{"is_channel", flag, func(v Value, _ material.Chat) any { return pv(v).IsChannel }},
+		{"bio", str, func(v Value, _ material.Chat) any { return deref(pv(v).Bio) }},
+	},
+	TypeMessage: {
+		{"id", num, func(v Value, _ material.Chat) any { return int64(mv(v).ID) }},
+		{"text", str, func(v Value, _ material.Chat) any { t, _ := messageBody(mv(v)); return t }},
+		{"link", str, func(v Value, chat material.Chat) any { return material.MessageLink(chat, mv(v).ID) }},
+		{"is_forward", flag, func(v Value, _ material.Chat) any { return mv(v).ForwardOrigin != nil }},
+		{"is_edited", flag, func(v Value, _ material.Chat) any { return mv(v).EditDate != 0 }},
+		{"has_media", flag, func(v Value, _ material.Chat) any { return len(mv(v).Media) > 0 }},
+		{"links", slist, func(v Value, _ material.Chat) any {
+			m := mv(v)
+			t, es := messageBody(m)
+			return material.EntityLinks(t, es, m.Buttons)
+		}},
+		{"mentions", slist, func(v Value, _ material.Chat) any { t, es := messageBody(mv(v)); return material.EntityMentions(t, es) }},
+	},
+	TypeMemberJoin: {
+		{"method", condexpr.Shape{Kind: condexpr.KindString, Values: []string{material.JoinBySelf, material.JoinByInviteLink, material.JoinByRequest, material.JoinByAdded}},
+			func(v Value, _ material.Chat) any { return material.JoinMethod(jv(v)) }},
+		{"invite_link_name", str, func(v Value, _ material.Chat) any { return inviteLinkName(jv(v)) }},
+	},
+}
+
+var TypeGroups = map[string][]string{
+	TypeEvent: {TypeMessage, TypeMemberJoin},
+}
+
+type EventVar struct {
+	Name     string
+	Type     string
+	Nullable bool
+}
+
+type EventInfo struct {
+	Vars          []EventVar
+	Blocks        []string
+	DefaultBlocks []string
+	ConfigFields  []string
+}
+
+var EventOrder = []string{EventMessage, EventMemberJoin}
+
+var Events = map[string]EventInfo{
+	EventMessage: {
+		Vars: []EventVar{
+			{Name: VarMessage, Type: TypeMessage},
+			{Name: VarSender, Type: TypeParticipant},
+			{Name: VarReplyMessage, Type: TypeMessage, Nullable: true},
+			{Name: VarReplySender, Type: TypeParticipant, Nullable: true},
+		},
+		Blocks:        []string{material.BlockSender, material.BlockReply, material.BlockMessage},
+		DefaultBlocks: []string{material.BlockMessage, material.BlockSender},
+		ConfigFields:  []string{"edits", "exclude", "sender_profile"},
+	},
+	EventMemberJoin: {
+		Vars: []EventVar{
+			{Name: VarMemberJoin, Type: TypeMemberJoin},
+			{Name: VarMember, Type: TypeParticipant},
+			{Name: VarInviter, Type: TypeParticipant, Nullable: true},
+		},
+		Blocks:        []string{material.BlockMember, material.BlockJoin},
+		DefaultBlocks: []string{material.BlockMember, material.BlockJoin},
+		ConfigFields:  []string{"exclude", "sender_profile"},
+	},
+}
+
+func TypeAccepts(in, out string) bool {
+	if in == out {
+		return true
+	}
+	for _, t := range TypeGroups[in] {
+		if t == out {
+			return true
+		}
+	}
+	return false
+}
+
+func TypeShape(typ string) (condexpr.Shape, bool) {
+	fs, ok := FieldTable[typ]
+	if !ok {
+		return condexpr.Shape{}, false
+	}
+	s := condexpr.Shape{Kind: condexpr.KindStruct, Fields: make(map[string]condexpr.Shape, len(fs))}
+	for _, f := range fs {
+		s.Fields[f.Name] = f.Shape
+	}
+	return s, true
+}
+
+func valueType(v Value) string {
+	switch v.(type) {
+	case ParticipantValue:
+		return TypeParticipant
+	case MessageValue:
+		return TypeMessage
+	case JoinValue:
+		return TypeMemberJoin
+	}
+	return ""
+}
+
+func ExprValue(v Value, typ string, chat material.Chat) (condexpr.Shape, any) {
+	if d, ok := v.(DecisionValue); ok {
+		return d.Shape(), d.Map()
+	}
+	if t := valueType(v); t != "" {
+		typ = t
+	}
+	sh, ok := TypeShape(typ)
+	if !ok {
+		return condexpr.Shape{Kind: condexpr.KindAny}, nil
+	}
+	if v == nil {
+		return sh, nil
+	}
+	m := make(map[string]any, len(FieldTable[typ]))
+	for _, f := range FieldTable[typ] {
+		m[f.Name] = f.value(v, chat)
+	}
+	return sh, m
+}

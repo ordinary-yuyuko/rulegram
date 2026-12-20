@@ -22,8 +22,7 @@ func check(src string, scope Scope) (ast.Node, *vm.Program, *walker) {
 		w.errs = []Issue{*iss}
 		return nil, nil, w
 	}
-	// 自己的遍历必须排在 expr 编译之前：不透明的值交给 expr 只会报看不懂的类型错误，有的写法（src.sender == src.sender）expr 根本不报。
-	w.structural(node, nil, nil, 0)
+	w.structural(node, nil, 0)
 	if len(w.errs) > 0 {
 		return nil, nil, w
 	}
@@ -36,6 +35,7 @@ func check(src string, scope Scope) (ast.Node, *vm.Program, *walker) {
 	if len(w.errs) > 0 {
 		return nil, nil, w
 	}
+	w.maybeNil()
 	return node, program, w
 }
 

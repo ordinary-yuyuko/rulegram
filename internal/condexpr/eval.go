@@ -14,6 +14,7 @@ type Result struct {
 type Read struct {
 	Path  string
 	Nil   bool
+	NilAt string
 	Value any
 }
 
@@ -48,7 +49,9 @@ func Eval(src string, scope Scope, values map[string]any) (Result, *Issue) {
 func read(p path, values map[string]any) Read {
 	r := Read{Path: p.String()}
 	cur, ok := values[p.root]
-	for _, s := range p.names() {
+	names := p.names()
+	depth := 0
+	for _, s := range names {
 		if !ok || cur == nil {
 			break
 		}
@@ -57,11 +60,13 @@ func read(p path, values map[string]any) Read {
 			return r
 		}
 		cur, ok = m[s]
+		depth++
 	}
 	switch v := cur.(type) {
 	case nil:
 		r.Nil = true
-	case string, bool, float64, float32, int, int64:
+		r.NilAt = path{root: p.root, segs: p.segs[:depth]}.String()
+	case string, bool, float64, float32, int, int64, []string:
 		if ok {
 			r.Value = v
 		}

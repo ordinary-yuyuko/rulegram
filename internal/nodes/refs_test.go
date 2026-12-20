@@ -1,0 +1,69 @@
+package nodes
+
+import (
+	"context"
+	"testing"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
+)
+
+type cachingEnv struct {
+	*fakeEnv
+	seen map[int64]ProfileLookup
+}
+
+func (e *cachingEnv) Profile(ctx context.Context, target int64) ProfileLookup {
+	if p, ok := e.seen[target]; ok {
+		return p
+	}
+	p := e.fakeEnv.Profile(ctx, target)
+	e.seen[target] = p
+	return p
+}
+
+func TestProfileOnDemand(t *testing.T) {
+	k := mustKind(t, KindCondition)
+	sender := ParticipantValue{ID: 1}
+	reply := ParticipantValue{ID: 2}
+	for _, tc := range []struct {
+		expr    string
+		calls   int
+		targets []int64
+	}{
+		{`src.sender.bio contains "代发"`, 1, []int64{1}},
+		{`src.sender != nil and src.sender.is_channel`, 0, nil},
+		{`src.sender.is_bot or src.reply_sender.bio == ""`, 1, []int64{2}},
+		{`let s = src.sender; s.is_bot`, 1, []int64{1}},
+	} {
+		env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("代发广告")}}}
+		_, err := k.Run(context.Background(), env, parseCond(t, tc.expr), map[string]Value{"src.sender": sender, "src.reply_sender": reply})
+		if err != nil || env.profCalls != tc.calls || (tc.calls > 0 && env.targets[0] != tc.targets[0]) {
+			t.Errorf("%s: calls %d targets %v err %v", tc.expr, env.profCalls, env.targets, err)
+		}
+	}
+
+	env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("代发广告")}}}
+	res, err := k.Run(context.Background(), env, parseCond(t, `src.sender.bio contains "代发"`), map[string]Value{"src.sender": sender})
+	if err != nil || res.Port != PortYes {
+		t.Errorf("bio read: %+v %v", res, err)
+	}
+
+	off := &fakeEnv{profile: ProfileLookup{Status: ProfileSkipped}}
+	res, err = k.Run(context.Background(), off, parseCond(t, `src.sender.bio == ""`), map[string]Value{"src.sender": sender})
+	if err != nil || res.Port != PortYes {
+		t.Errorf("profile off: %+v %v", res, err)
+	}
+
+	shared := &cachingEnv{fakeEnv: &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("x")}},
+		snap: material.Snapshot{Event: EventMessage, Message: &material.Message{ID: 1, From: &material.Person{ID: 1}}}}, seen: map[int64]ProfileLookup{}}
+	if _, err := k.Run(context.Background(), shared, parseCond(t, `src.sender.bio == "x"`), map[string]Value{"src.sender": sender}); err != nil {
+		t.Fatal(err)
+	}
+	dc := &DecisionConfig{Blocks: []string{material.BlockSender, material.BlockMessage}, Questions: []Question{{Name: "q", Type: llmclient.TypeYesNo}}}
+	_, _ = mustKind(t, KindDecision).Run(context.Background(), shared, dc,
+		map[string]Value{PortEvent: MessageValue{Message: shared.snap.Message, Current: true}})
+	if shared.profCalls != 1 {
+		t.Errorf("condition + decision profile calls %d", shared.profCalls)
+	}
+}

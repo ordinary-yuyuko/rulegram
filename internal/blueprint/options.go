@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
 
@@ -22,8 +21,9 @@ type NodeKindOption struct {
 }
 
 type VarOption struct {
-	Name string
-	Type string
+	Name     string
+	Type     string
+	Nullable bool
 }
 
 type EventOption struct {
@@ -78,12 +78,17 @@ func portOptions(ps []nodes.Port) []PortOption {
 }
 
 func eventVars(event string) []VarOption {
-	k, _ := nodes.Get(nodes.KindEventSource)
 	out := []VarOption{}
-	for _, p := range k.Ports(&nodes.EventSourceConfig{Event: event}) {
-		if p.Kind == nodes.PortVar {
-			out = append(out, VarOption{Name: p.Name, Type: p.Type})
-		}
+	for _, v := range nodes.Events[event].Vars {
+		out = append(out, VarOption{Name: v.Name, Type: v.Type, Nullable: v.Nullable})
+	}
+	return out
+}
+
+func typeGroups() map[string][]string {
+	out := make(map[string][]string, len(nodes.TypeGroups))
+	for k, v := range nodes.TypeGroups {
+		out[k] = append([]string(nil), v...)
 	}
 	return out
 }
@@ -93,17 +98,18 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		NodeKinds:         []NodeKindOption{},
 		PlatformUpstreams: []LLMUpstreamOption{},
 		GroupUpstreams:    []LLMUpstreamOption{},
-		Events: []EventOption{
-			{Event: nodes.EventMessage, Blocks: []string{material.BlockSender, material.BlockReply, material.BlockMessage}, DefaultBlocks: nodes.DefaultBlocks(nodes.EventMessage), Vars: eventVars(nodes.EventMessage)},
-			{Event: nodes.EventMemberJoin, Blocks: []string{material.BlockMember, material.BlockJoin}, DefaultBlocks: nodes.DefaultBlocks(nodes.EventMemberJoin), Vars: eventVars(nodes.EventMemberJoin)},
-		},
-		TypeGroups: map[string][]string{nodes.TypeEvent: {nodes.TypeMessage, nodes.TypeMemberJoin}},
+		Events:            []EventOption{},
+		TypeGroups:        typeGroups(),
 		Limits: Limits{
 			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
 			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,
 			Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
 			MuteSeconds: nodes.MaxMuteSeconds,
 		},
+	}
+	for _, ev := range nodes.EventOrder {
+		info := nodes.Events[ev]
+		out.Events = append(out.Events, EventOption{Event: ev, Blocks: info.Blocks, DefaultBlocks: info.DefaultBlocks, Vars: eventVars(ev)})
 	}
 	for _, k := range nodes.All() {
 		out.NodeKinds = append(out.NodeKinds, NodeKindOption{Kind: k.Name(), RefPrefix: k.RefPrefix(), Ports: portOptions(k.Ports(nil))})

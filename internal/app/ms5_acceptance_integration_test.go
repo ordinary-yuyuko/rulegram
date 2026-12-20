@@ -190,6 +190,25 @@ func m5Status(t *testing.T, e *plEnv, uid int64) models.ChatMemberType {
 	return g.Members[uid].Status
 }
 
+func m5Cond(profile bool, expr string, vars ...string) map[string]any {
+	es := []any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "del1", "in"), msLink("x3", "src", "message", "del1", "message")}
+	for i, v := range vars {
+		es = append(es, msLink("v"+strconv.Itoa(i), "src", v, "c1", "src."+v))
+	}
+	return graph2([]any{plSource(false, false, profile), msCondNode("c1", "c1", expr), m5Action("del1", "delete_message", "a1", nil)}, es)
+}
+
+func (e *plEnv) m5Save(t *testing.T, g map[string]any) bpSavedJSON {
+	t.Helper()
+	e.seq++
+	d := e.bpCreate(t, e.owner, "ms5-"+gcIDs(int64(e.seq)))
+	r := e.bpSave(t, e.owner, d.ID, 1, g)
+	r.want(t, "saveBlueprintVersion", http.StatusCreated)
+	var sv bpSavedJSON
+	mustJSON(t, r.body, &sv)
+	return sv
+}
+
 func TestMS5Acceptance(t *testing.T) {
 	const chat = int64(-1008955)
 	e := plStart(t, chat, models.ChatTypeSupergroup, nil)
@@ -448,6 +467,153 @@ func TestMS5Acceptance(t *testing.T) {
 		}
 		if n := e.recordCount(t); n != before {
 			t.Fatalf("later blueprint ran: records %d -> %d", before, n)
+		}
+	})
+
+	t.Run("US2/1 link regex deletes", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Cond(false, `src.message.text matches "t\\.me/"`, "message"))[0]
+		mark := e.m5Mark(t)
+		e.push(models.Message{Text: "join t.me/spamchan now", From: sender()})
+		tr := e.msLastTrace(t, id, 1)
+		e.push(models.Message{Text: "hello there", From: sender()})
+		tr2 := e.msLastTrace(t, id, 2)
+		logs := e.m5Checks(t, mark, "", true)
+		if msPath(tr) != "src,c1(yes),del1" || msPath(tr2) != "src,c1(no)" {
+			t.Fatalf("paths %s / %s", msPath(tr), msPath(tr2))
+		}
+		ds := m5Step(t, tr, "del1")
+		if ds.Action == nil || ds.Action.Result != "ok" || ds.Action.MessageID == nil || e.TG.HasMessage(chat, *ds.Action.MessageID) {
+			t.Fatalf("delete step %+v", ds.Action)
+		}
+		if len(logs) != 1 || len(e.TG.Calls("deleteMessage", chat)) != mark.calls["deleteMessage"]+1 {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US2/2 fields", func(t *testing.T) {
+		link := models.Message{Text: "see https://a.b and @spam", From: sender(), Entities: []models.MessageEntity{
+			{Type: models.MessageEntityTypeURL, Offset: 4, Length: 11},
+			{Type: models.MessageEntityTypeMention, Offset: 20, Length: 5},
+		}}
+		for _, tc := range []struct {
+			expr string
+			vars []string
+			msg  models.Message
+			want string
+		}{
+			{"src.sender.is_bot", []string{"sender"}, models.Message{Text: "plain", From: sender()}, "src,c1(no)"},
+			{"len(src.message.links) > 0", []string{"message"}, link, "src,c1(yes),del1"},
+			{"len(src.message.links) > 0", []string{"message"}, models.Message{Text: "see a.b", From: sender()}, "src,c1(no)"},
+			{`"@spam" in src.message.mentions`, []string{"message"}, link, "src,c1(yes),del1"},
+		} {
+			id := e.m5Enable(t, "", m5Cond(false, tc.expr, tc.vars...))[0]
+			mark := e.m5Mark(t)
+			m := tc.msg
+			if m.From.ID == link.From.ID {
+				m.From = sender()
+			}
+			e.push(m)
+			tr := e.msLastTrace(t, id, 1)
+			e.m5Checks(t, mark, "", true)
+			if msPath(tr) != tc.want {
+				t.Fatalf("%s: %s", tc.expr, msPath(tr))
+			}
+		}
+
+		g := graph2([]any{mjSource(false), msCondNode("c1", "c1", `src.member_join.method == "invite_link"`), msRecord("r1", "链接入群")},
+			[]any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "r1", "in"), msLink("x3", "src", "member_join", "c1", "src.member_join")})
+		id := e.msEnableJoin(t, g)
+		e.debug(t, id, true)
+		mark := e.m5Mark(t)
+		e.TG.JoinMember(chat, 5601, faketg.JoinOptions{InviteLink: &models.ChatInviteLink{InviteLink: "https://t.me/+z", Creator: models.User{ID: groupOwnerID, FirstName: "Owner"}}})
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1" {
+			t.Fatalf("invite link join: %s", p)
+		}
+		e.TG.JoinMember(chat, 5602, faketg.JoinOptions{})
+		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(no)" {
+			t.Fatalf("self join: %s", p)
+		}
+		e.m5Checks(t, mark, "", true)
+	})
+
+	t.Run("US2/3-4 bio on demand", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			profile bool
+			expr    string
+			getChat int
+			path    string
+		}{
+			{"reads bio", true, `src.sender.bio contains "代发"`, 1, "src,c1(yes),del1"},
+			{"no bio", true, "src.sender.is_bot", 0, "src,c1(no)"},
+			{"profile off", false, `src.sender.bio == ""`, 0, "src,c1(yes),del1"},
+		} {
+			id := e.m5Enable(t, "", m5Cond(tc.profile, tc.expr, "sender"))[0]
+			from := sender()
+			e.TG.SetUserBio(from.ID, "代发广告")
+			mark := e.m5Mark(t)
+			e.push(models.Message{Text: "hi", From: from})
+			tr := e.msLastTrace(t, id, 1)
+			e.m5Checks(t, mark, "", true)
+			if msPath(tr) != tc.path || len(e.TG.Calls("getChat", from.ID)) != tc.getChat {
+				t.Fatalf("%s: path %s getChat %d", tc.name, msPath(tr), len(e.TG.Calls("getChat", from.ID)))
+			}
+		}
+	})
+
+	t.Run("US2/5 rejected", func(t *testing.T) {
+		for _, tc := range []struct {
+			expr string
+			want string
+		}{
+			{`src.sender.nmae == "x"`, "nodes/c1/config/expr expr_unknown_field [11,15) param=nmae"},
+			{`src.sender == "x"`, "nodes/c1/config/expr expr_type_mismatch [11,13)"},
+			{`src.message.text matches "("`, "nodes/c1/config/expr expr_regex [17,24) detail=error parsing regexp: "},
+		} {
+			e.seq++
+			d := e.bpCreate(t, e.owner, "ms5r-"+gcIDs(int64(e.seq)))
+			vars := []string{"sender"}
+			if strings.Contains(tc.expr, "message") {
+				vars = []string{"message"}
+			}
+			got := e.msSaveIssues(t, d.ID, m5Cond(false, tc.expr, vars...))
+			if len(got) != 1 || !strings.HasPrefix(got[0], tc.want) {
+				t.Errorf("%s: %v, want %s", tc.expr, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("US2/6 maybe nil", func(t *testing.T) {
+		sv := e.m5Save(t, m5Cond(false, "src.reply_sender.is_bot", "reply_sender"))
+		if len(sv.Warnings) != 1 || sv.Warnings[0].Location != "nodes/c1/config/expr" || sv.Warnings[0].Code != "expr_maybe_nil" {
+			t.Fatalf("warnings %+v", sv.Warnings)
+		}
+		sv = e.m5Save(t, m5Cond(false, "src.reply_sender != nil and src.reply_sender.is_bot", "reply_sender"))
+		if len(sv.Warnings) != 0 {
+			t.Fatalf("checked warnings %+v", sv.Warnings)
+		}
+	})
+
+	t.Run("US2/7 milestone 4.5 graph", func(t *testing.T) {
+		g := msVarBranch(plSource(false, false, false), "reply_sender")
+		id := e.m5Enable(t, "", g)[0]
+		mark := e.m5Mark(t)
+		from := sender()
+		e.push(models.Message{Text: "plain", From: from})
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(no)" {
+			t.Fatalf("not reply: %s", p)
+		}
+		e.push(models.Message{Text: "reply", From: sender(), ReplyToMessage: &models.Message{ID: 1, Text: "orig", From: from, Chat: models.Chat{ID: chat, Type: models.ChatTypeSupergroup}}})
+		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(yes),r1" {
+			t.Fatalf("reply: %s", p)
+		}
+		e.m5Checks(t, mark, "", true)
+		r := e.bpSave(t, e.owner, id, 2, g)
+		r.want(t, "save again", http.StatusCreated)
+		var sv bpSavedJSON
+		mustJSON(t, r.body, &sv)
+		if len(sv.Warnings) != 0 {
+			t.Fatalf("warnings %+v", sv.Warnings)
 		}
 	})
 }

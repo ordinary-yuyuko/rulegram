@@ -31,7 +31,7 @@ type imageUse struct {
 	res   []enrich.ImageResult
 }
 
-func (e *env) enrichImages(ctx context.Context, snap material.Snapshot, blocks []string, ref llmupstreams.LLMUpstreamRef, out *nodes.Enriched) {
+func (e *env) enrichImages(ctx context.Context, snap material.Snapshot, blocks []string, ref llmupstreams.LLMUpstreamRef, ch *enrich.ChannelResult, out *nodes.Enriched) {
 	if e.r.o.LLMUpstreams == nil {
 		out.NoImages = nodes.ReasonLLMUpstreamDisallowsImages
 		return
@@ -51,6 +51,22 @@ func (e *env) enrichImages(ctx context.Context, snap material.Snapshot, blocks [
 			p := material.Pick{File: material.File{Role: material.RoleOriginal, FileID: av.FileID, FileUniqueID: av.FileUniqueID},
 				Kind: material.KindSenderAvatar}
 			uses = append(uses, imageUse{key: material.ImageSenderAvatar, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
+		}
+		if ch != nil && ch.Avatar != nil && ch.Avatar.FileUniqueID != "" {
+			p := material.Pick{File: material.File{Role: material.RoleOriginal, FileID: ch.Avatar.FileID, FileUniqueID: ch.Avatar.FileUniqueID},
+				Kind: material.KindChannelAvatar}
+			uses = append(uses, imageUse{key: material.ImageChannelAvatar, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
+		}
+		if ch != nil && ch.Post != nil && len(ch.Post.Photo) > 0 {
+			files := make([]material.File, 0, len(ch.Post.Photo))
+			for _, ps := range ch.Post.Photo {
+				files = append(files, material.File{Role: material.RoleOriginal, FileID: ps.FileID, FileUniqueID: ps.FileUniqueID,
+					Width: ps.Width, Height: ps.Height, Bytes: int64(ps.FileSize)})
+			}
+			if f, ok := material.PickPhoto(files); ok {
+				p := material.Pick{File: f, Kind: material.KindChannelPost}
+				uses = append(uses, imageUse{key: material.ImageChannelPost, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
+			}
 		}
 	}
 	if slices.Contains(blocks, material.BlockMessage) && e.snap.Message != nil && snap.Message.ID == e.snap.Message.ID {

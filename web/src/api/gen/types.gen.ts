@@ -1321,7 +1321,7 @@ export type ProfileCacheTtl = {
 
 export type ProfileUse = {
     fetched_at: string;
-    kind: 'sender' | 'reference' | 'public_page';
+    kind: 'sender' | 'reference' | 'public_page' | 'personal_channel';
     source: '' | 'fetched' | 'cache' | 'task' | 'sample';
     status: 'ok' | 'not_found' | 'failed' | 'over_budget' | 'unsupported';
     target: string;

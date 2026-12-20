@@ -100,7 +100,7 @@ type Facts struct {
 }
 
 type ProfileUse struct {
-	Kind      string    `json:"kind" enum:"sender,reference,public_page"`
+	Kind      string    `json:"kind" enum:"sender,reference,public_page,personal_channel"`
 	Target    string    `json:"target"`
 	Source    string    `json:"source" enum:",fetched,cache,task,sample"`
 	FetchedAt time.Time `json:"fetched_at"`

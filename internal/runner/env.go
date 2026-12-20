@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
@@ -170,8 +171,87 @@ func (e *env) Profile(ctx context.Context, target int64) nodes.ProfileLookup {
 	return out
 }
 
-func (e *env) PersonalChannel(context.Context, nodes.ParticipantValue) *nodes.PersonalChannel {
-	return nil
+func (e *env) PersonalChannel(ctx context.Context, p nodes.ParticipantValue) *nodes.PersonalChannel {
+	r := e.channel(ctx, p.ID, p.IsChannel)
+	if r == nil {
+		return nil
+	}
+	out := &nodes.PersonalChannel{ID: r.ID, Title: r.Title, Username: r.Username}
+	if r.Subscribers != nil {
+		out.Subscribers = int64(*r.Subscribers)
+	}
+	if r.Description != nil {
+		out.Description = *r.Description
+	}
+	return out
+}
+
+func (e *env) channel(ctx context.Context, user int64, isChannel bool) *enrich.ChannelResult {
+	s := e.task.session
+	if !e.on(grants.PersonalChannel) || isChannel || user == 0 || s == nil {
+		return nil
+	}
+	n := len(s.Uses())
+	defer func() {
+		for _, u := range s.Uses()[n:] {
+			e.recordUse(records.ProfileUse{Kind: u.Kind, Target: u.Target, Source: u.Source, FetchedAt: u.FetchedAt.UTC(), Status: u.Status})
+		}
+	}()
+	sr := s.Sender(ctx, user)
+	if sr.Status != profiles.StatusOK || sr.PersonalChat == nil || sr.PersonalChat.ID == 0 {
+		return nil
+	}
+	r := s.PersonalChannel(ctx, user, sr.PersonalChat.ID)
+	if r.Status != profiles.StatusOK {
+		return nil
+	}
+	return &r
+}
+
+func (e *env) enrichChannels(ctx context.Context, snap material.Snapshot, blocks []string, extra *material.Extra) map[string]*enrich.ChannelResult {
+	got := map[string]*enrich.ChannelResult{}
+	for _, b := range []string{material.BlockSender, material.BlockMember} {
+		if !slices.Contains(blocks, b) {
+			continue
+		}
+		var user int64
+		isChannel := false
+		switch {
+		case b == material.BlockSender && snap.Message != nil:
+			if snap.Message.SenderChat != nil {
+				isChannel = true
+			} else if snap.Message.From != nil {
+				user = snap.Message.From.ID
+			}
+		case b == material.BlockMember && snap.Join != nil:
+			user = snap.Join.Member.ID
+		case b == material.BlockMember && snap.JoinRequest != nil:
+			user = snap.JoinRequest.Applicant.ID
+		default:
+			continue
+		}
+		if extra.Channel == nil {
+			extra.Channel = map[string]*material.ChannelMaterial{}
+		}
+		r := e.channel(ctx, user, isChannel)
+		extra.Channel[b] = nil
+		if r == nil {
+			continue
+		}
+		got[b] = r
+		m := &material.ChannelMaterial{Title: r.Title, Username: r.Username}
+		if r.Subscribers != nil {
+			m.Subscribers = *r.Subscribers
+		}
+		if r.Description != nil {
+			m.Description = *r.Description
+		}
+		if p := r.Post; p != nil {
+			m.LatestPost = &material.ChannelPost{Date: time.Unix(int64(p.Date), 0).UTC(), Text: p.Text}
+		}
+		extra.Channel[b] = m
+	}
+	return got
 }
 
 func (e *env) Enrich(ctx context.Context, snap material.Snapshot, blocks []string, ref llmupstreams.LLMUpstreamRef) nodes.Enriched {
@@ -180,8 +260,12 @@ func (e *env) Enrich(ctx context.Context, snap material.Snapshot, blocks []strin
 	if e.on(grants.References) {
 		e.enrichReferences(ctx, snap, blocks, &out.Extra)
 	}
+	var channels map[string]*enrich.ChannelResult
+	if e.on(grants.PersonalChannel) {
+		channels = e.enrichChannels(ctx, snap, blocks, &out.Extra)
+	}
 	if e.on(grants.Images) && snap.Event == material.EventMessage && snap.Message != nil {
-		e.enrichImages(ctx, snap, blocks, ref, &out)
+		e.enrichImages(ctx, snap, blocks, ref, channels[material.BlockSender], &out)
 	}
 	return out
 }

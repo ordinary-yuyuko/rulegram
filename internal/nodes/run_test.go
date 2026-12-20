@@ -459,3 +459,20 @@ func TestDecisionRunImages(t *testing.T) {
 		})
 	}
 }
+
+func TestTemplateReadsPersonalChannel(t *testing.T) {
+	ctx := context.Background()
+	sender := ParticipantValue{ID: 9, Name: "Alice"}
+	ok := actions.Result{Result: actions.ResultOK, SentMessageID: 1}
+	env := &fakeEnv{snap: runSnap(), actRes: ok, channel: &PersonalChannel{ID: -100, Title: "Chan"}}
+	_, err := mustKind(t, KindSendMessage).Run(ctx, env, sendCfg(t, map[string]any{"text": "{{ src.sender.personal_channel.title }}"}),
+		map[string]Value{"src.sender": sender})
+	if err != nil || env.chCalls != 1 || env.acts[0].Message.Text != "Chan" {
+		t.Fatalf("send_message %+v calls %d %v", env.acts, env.chCalls, err)
+	}
+	env = &fakeEnv{snap: runSnap(), actRes: ok}
+	_, err = mustKind(t, KindSendMessage).Run(ctx, env, sendCfg(t, map[string]any{"text": "{{ src.sender.name }}"}), map[string]Value{"src.sender": sender})
+	if err != nil || env.chCalls != 0 {
+		t.Fatalf("not read: calls %d %v", env.chCalls, err)
+	}
+}

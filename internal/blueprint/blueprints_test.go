@@ -2,6 +2,7 @@ package blueprint_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -28,11 +29,11 @@ func TestCreateLimitAndUpdate(t *testing.T) {
 	if err := db.Model(&store.Group{}).Where("id = ?", gid).Update("blueprint_limit", one).Error; err != nil {
 		t.Fatal(err)
 	}
-	d, err := svc.Create(ctx, gid, 7, "a", "message", "")
+	d, err := svc.Create(ctx, gid, 7, "a", "", "message", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, gid, 7, "b", "message", ""); reason(err) != blueprint.ReasonLimitReached {
+	if _, err := svc.Create(ctx, gid, 7, "b", "", "message", ""); reason(err) != blueprint.ReasonLimitReached {
 		t.Fatalf("over limit: %v", err)
 	}
 	on := true
@@ -44,7 +45,7 @@ func TestCreateLimitAndUpdate(t *testing.T) {
 	if err := svc.Delete(ctx, gid, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, gid, 7, "a", "message", ""); err != nil {
+	if _, err := svc.Create(ctx, gid, 7, "a", "", "message", ""); err != nil {
 		t.Fatalf("reuse name after delete: %v", err)
 	}
 }
@@ -75,5 +76,51 @@ func TestOptionsPortsAndVars(t *testing.T) {
 	}
 	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 {
 		t.Fatalf("groups/limits: %+v %+v", o.TypeGroups, o.Limits)
+	}
+}
+
+func TestDescription(t *testing.T) {
+	ctx := context.Background()
+	svc, _, gid := newService(t)
+	field := func(err error) string {
+		var oe *blueprint.OpError
+		if !errors.As(err, &oe) || len(oe.Fields) != 1 {
+			return ""
+		}
+		return oe.Fields[0].Field + "/" + oe.Fields[0].Code
+	}
+	long := strings.Repeat("简", blueprint.MaxDescription+1)
+	if _, err := svc.Create(ctx, gid, 7, "x", long, "message", ""); field(err) != "description/too_long" {
+		t.Fatalf("create too long: %v", err)
+	}
+	d, err := svc.Create(ctx, gid, 7, "a", "拦截 广告", "message", "")
+	if err != nil || d.Description != "拦截 广告" {
+		t.Fatalf("create: %+v %v", d, err)
+	}
+	if _, err := svc.Update(ctx, gid, d.ID, blueprint.Patch{Description: &long}); field(err) != "description/too_long" {
+		t.Fatalf("patch too long: %v", err)
+	}
+	nl := "a\nb"
+	if _, err := svc.Update(ctx, gid, d.ID, blueprint.Patch{Description: &nl}); field(err) != "description/invalid_chars" {
+		t.Fatalf("patch newline: %v", err)
+	}
+	max := strings.Repeat("简", blueprint.MaxDescription)
+	u, err := svc.Update(ctx, gid, d.ID, blueprint.Patch{Description: &max})
+	if err != nil || u.Description != max || u.CurrentVersion != 1 {
+		t.Fatalf("patch: %+v %v", u, err)
+	}
+	on := true
+	u, err = svc.Update(ctx, gid, d.ID, blueprint.Patch{Enabled: &on})
+	if err != nil || u.Description != max {
+		t.Fatalf("absent keeps: %+v %v", u, err)
+	}
+	empty := ""
+	u, err = svc.Update(ctx, gid, d.ID, blueprint.Patch{Description: &empty})
+	if err != nil || u.Description != "" {
+		t.Fatalf("clear: %+v %v", u, err)
+	}
+	l, err := svc.Layout(ctx, gid, 7)
+	if err != nil || l.Folders[0].Blueprints[0].Description != "" {
+		t.Fatalf("layout: %+v %v", l, err)
 	}
 }

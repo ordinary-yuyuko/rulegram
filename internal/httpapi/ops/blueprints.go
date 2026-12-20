@@ -18,6 +18,7 @@ import (
 type BlueprintItem struct {
 	ID             int64      `json:"id"`
 	Name           string     `json:"name"`
+	Description    string     `json:"description"`
 	Event          string     `json:"event" enum:"message,member_join"`
 	Enabled        bool       `json:"enabled"`
 	DebugUntil     *time.Time `json:"debug_until" nullable:"true" doc:"Debug mode is on while this is in the future"`
@@ -136,6 +137,7 @@ type BlueprintLimits struct {
 	Options      int `json:"options"`
 	Instructions int `json:"instructions"`
 	Name         int `json:"name"`
+	Description  int `json:"description" doc:"Max runes in a blueprint description"`
 	Label        int `json:"label"`
 	Ref          int `json:"ref"`
 	Expr         int `json:"expr"`
@@ -157,9 +159,10 @@ type BlueprintPathInput struct {
 type CreateBlueprintInput struct {
 	GroupID int64 `path:"group_id"`
 	Body    struct {
-		Name       string `json:"name"`
-		Event      string `json:"event" doc:"message or member_join"`
-		SourceName string `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源"`
+		Name        string `json:"name"`
+		Description string `json:"description,omitempty" doc:"Plain text, at most 200 runes, no control characters"`
+		Event       string `json:"event" doc:"message or member_join"`
+		SourceName  string `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源"`
 	}
 }
 
@@ -167,10 +170,11 @@ type UpdateBlueprintInput struct {
 	GroupID     int64 `path:"group_id"`
 	BlueprintID int64 `path:"blueprint_id"`
 	Body        struct {
-		Name      *string `json:"name,omitempty"`
-		Enabled   *bool   `json:"enabled,omitempty"`
-		Debug     *bool   `json:"debug,omitempty" doc:"true turns debug mode on for 24 hours from now; false turns it off"`
-		OnFailure *string `json:"on_failure,omitempty" doc:"continue or stop"`
+		Name        *string `json:"name,omitempty"`
+		Description *string `json:"description,omitempty" doc:"Empty string clears it"`
+		Enabled     *bool   `json:"enabled,omitempty"`
+		Debug       *bool   `json:"debug,omitempty" doc:"true turns debug mode on for 24 hours from now; false turns it off"`
+		OnFailure   *string `json:"on_failure,omitempty" doc:"continue or stop"`
 	}
 }
 
@@ -297,7 +301,7 @@ func actorRef(a blueprint.Actor) RootRef {
 
 func blueprintItem(v blueprint.Item) BlueprintItem {
 	return BlueprintItem{
-		ID: v.ID, Name: v.Name, Event: v.Event, Enabled: v.Enabled, DebugUntil: v.DebugUntil,
+		ID: v.ID, Name: v.Name, Description: v.Description, Event: v.Event, Enabled: v.Enabled, DebugUntil: v.DebugUntil,
 		OnFailure: v.OnFailure, CurrentVersion: v.CurrentVersion, UpdatedAt: v.UpdatedAt,
 	}
 }
@@ -369,7 +373,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		},
 		Limits: BlueprintLimits{
 			Nodes: v.Limits.Nodes, Questions: v.Limits.Questions, Options: v.Limits.Options,
-			Instructions: v.Limits.Instructions, Name: v.Limits.Name, Label: v.Limits.Label,
+			Instructions: v.Limits.Instructions, Name: v.Limits.Name, Description: v.Limits.Description, Label: v.Limits.Label,
 			Ref: v.Limits.Ref, Expr: v.Limits.Expr,
 		},
 		TypeGroups: v.TypeGroups,
@@ -426,7 +430,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 
 	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *CreateBlueprintInput) (*BlueprintDetailOutput, error) {
-			return blueprintDetailOutput(svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name, in.Body.Event, in.Body.SourceName))
+			return blueprintDetailOutput(svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name, in.Body.Description, in.Body.Event, in.Body.SourceName))
 		})
 
 	huma.Register(api, op("getBlueprint", http.MethodGet, base+"/{blueprint_id}", "Get a blueprint with its current version", 0, authz.ActionGroupBlueprintsView),
@@ -437,7 +441,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 	huma.Register(api, op("updateBlueprint", http.MethodPatch, base+"/{blueprint_id}", "Update a blueprint's settings without a new version", 0, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *UpdateBlueprintInput) (*BlueprintDetailOutput, error) {
 			return blueprintDetailOutput(svc.Update(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, blueprint.Patch{
-				Name: in.Body.Name, Enabled: in.Body.Enabled, Debug: in.Body.Debug, OnFailure: in.Body.OnFailure,
+				Name: in.Body.Name, Description: in.Body.Description, Enabled: in.Body.Enabled, Debug: in.Body.Debug, OnFailure: in.Body.OnFailure,
 			}))
 		})
 

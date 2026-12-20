@@ -16,6 +16,7 @@ import (
 type Item struct {
 	ID             int64
 	Name           string
+	Description    string
 	Event          string
 	Enabled        bool
 	DebugUntil     *time.Time
@@ -58,15 +59,16 @@ type Detail struct {
 }
 
 type Patch struct {
-	Name      *string
-	Enabled   *bool
-	Debug     *bool
-	OnFailure *string
+	Name        *string
+	Description *string
+	Enabled     *bool
+	Debug       *bool
+	OnFailure   *string
 }
 
 func item(b store.Blueprint) Item {
 	return Item{
-		ID: b.ID, Name: b.Name, Event: b.Event, Enabled: b.Enabled, DebugUntil: b.DebugUntil,
+		ID: b.ID, Name: b.Name, Description: b.Description, Event: b.Event, Enabled: b.Enabled, DebugUntil: b.DebugUntil,
 		OnFailure: b.OnFailure, CurrentVersion: b.CurrentVersion, UpdatedAt: b.UpdatedAt,
 	}
 }
@@ -126,10 +128,13 @@ func DecodeGraph(s string) (Graph, error) {
 	return g, nil
 }
 
-func (s *Service) Create(ctx context.Context, groupID, by int64, name, event, sourceName string) (*Detail, error) {
+func (s *Service) Create(ctx context.Context, groupID, by int64, name, description, event, sourceName string) (*Detail, error) {
 	var fe []FieldError
 	if code := ValidName(name); code != "" {
 		fe = append(fe, FieldError{Field: "name", Code: code})
+	}
+	if code := ValidDescription(description); code != "" {
+		fe = append(fe, FieldError{Field: "description", Code: code})
 	}
 	if event != nodes.EventMessage && event != nodes.EventMemberJoin {
 		fe = append(fe, FieldError{Field: "event", Code: nodes.CodeUnknownValue})
@@ -177,7 +182,7 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, name, event, so
 		}
 		now := s.now()
 		b := store.Blueprint{
-			GroupID: groupID, FolderID: folder.ID, Position: pos + 1, Name: name, Event: event,
+			GroupID: groupID, FolderID: folder.ID, Position: pos + 1, Name: name, Description: description, Event: event,
 			Enabled: true, OnFailure: OnFailureContinue, CurrentVersion: 1, SourceConfig: srcCfg,
 			CreatedBy: by, CreatedAt: now, UpdatedAt: now,
 		}
@@ -238,6 +243,11 @@ func (s *Service) Update(ctx context.Context, groupID, id int64, p Patch) (*Deta
 			fe = append(fe, FieldError{Field: "name", Code: code})
 		}
 	}
+	if p.Description != nil {
+		if code := ValidDescription(*p.Description); code != "" {
+			fe = append(fe, FieldError{Field: "description", Code: code})
+		}
+	}
 	if p.OnFailure != nil && *p.OnFailure != OnFailureContinue && *p.OnFailure != OnFailureStop {
 		fe = append(fe, FieldError{Field: "on_failure", Code: nodes.CodeUnknownValue})
 	}
@@ -252,6 +262,9 @@ func (s *Service) Update(ctx context.Context, groupID, id int64, p Patch) (*Deta
 		cols := map[string]any{"updated_at": now}
 		if p.Name != nil {
 			cols["name"] = *p.Name
+		}
+		if p.Description != nil {
+			cols["description"] = *p.Description
 		}
 		if p.Enabled != nil {
 			cols["enabled"] = *p.Enabled

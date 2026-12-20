@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Graph } from '../api/gen/types.gen'
-import { flowToGraph, graphToFlow, isValidConnection, newId, uniqueName } from './flow'
-import { portLookup, portTable } from './ports'
+import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, uniqueName } from './flow'
+import { portLookup, portTable, type ConditionInputs } from './ports'
 import { OPTIONS } from './ports.fixture'
 
 const GRAPH: Graph = {
@@ -141,6 +141,58 @@ describe('isValidConnection', () => {
     )
     expect(isValidConnection(conn('src', 'message', 'k3f9a2', 'event'), [], join, table)).toBe(false)
     expect(isValidConnection(conn('src', 'member_join', 'k3f9a2', 'event'), [], join, table)).toBe(true)
+  })
+})
+
+describe('connectionProblem', () => {
+  const table = portTable(OPTIONS)
+  const nodes = [
+    { id: 'src', type: 'event_source', data: { ref: 'src', config: { event: 'message' } } },
+    { id: 'k1', type: 'decision', data: { ref: 'd1', config: {} } },
+    { id: 'k2', type: 'decision', data: { ref: 'd2', config: {} } },
+    { id: 'k3', type: 'decision', data: { ref: 'd3', config: {} } },
+    { id: 'c1', type: 'condition', data: { ref: 'c1', config: { expr: 'src.reply_sender != nil' } } },
+    { id: 'c2', type: 'condition', data: { ref: 'c2', config: { expr: 'true' } } },
+  ]
+  const inputs: ConditionInputs = new Map([['c1', [{ port: 'src.reply_sender', node: 'src', var: 'reply_sender', type: 'participant', from: 0, to: 16 }]]])
+  type E = [source: string, sourceHandle: string, target: string, targetHandle: string]
+  const edge = ([source, sourceHandle, target, targetHandle]: E, i: number) => ({ id: `x${i}`, source, sourceHandle, target, targetHandle })
+
+  const rows: { name: string; conn: E; edges?: E[]; want: ReturnType<typeof connectionProblem> }[] = [
+    { name: 'a node to itself', conn: ['k1', 'out', 'k1', 'in'], want: { code: 'self' } },
+    { name: 'a port that does not exist', conn: ['k1', 'ghost', 'k2', 'in'], want: { code: 'port_unknown' } },
+    { name: 'an input to an input', conn: ['k1', 'in', 'k2', 'in'], want: { code: 'port_unknown' } },
+    { name: 'a decision result to another decision event', conn: ['k1', 'result', 'k2', 'event'], want: { code: 'type_mismatch', want: 'event', have: 'decision' } },
+    { name: 'the source out to a decision event', conn: ['src', 'out', 'k1', 'event'], want: { code: 'exec_data' } },
+    { name: 'the source message to a decision in', conn: ['src', 'message', 'k1', 'in'], want: { code: 'exec_data' } },
+    { name: 'a second edge from a condition yes', conn: ['c1', 'yes', 'k2', 'in'], edges: [['c1', 'yes', 'k1', 'in']], want: { code: 'output_taken' } },
+    { name: 'two condition no outputs into one decision in', conn: ['c2', 'no', 'k3', 'in'], edges: [['c1', 'no', 'k3', 'in']], want: null },
+    { name: 'a decision event that already reads message', conn: ['src', 'reply_message', 'k1', 'event'], edges: [['src', 'message', 'k1', 'event']], want: { code: 'input_taken' } },
+    { name: 'the source message to two decision events', conn: ['src', 'message', 'k2', 'event'], edges: [['src', 'message', 'k1', 'event']], want: null },
+    { name: 'the source sender to src.reply_sender', conn: ['src', 'sender', 'c1', 'src.reply_sender'], want: { code: 'ref_mismatch', ref: 'src.reply_sender' } },
+    { name: 'the source reply_sender to src.reply_sender', conn: ['src', 'reply_sender', 'c1', 'src.reply_sender'], want: null },
+    { name: 'a participant to a decision event', conn: ['src', 'sender', 'k1', 'event'], want: { code: 'type_mismatch', want: 'event', have: 'participant' } },
+    { name: 'd1 out back to d1 in through d2', conn: ['k2', 'out', 'k1', 'in'], edges: [['k1', 'out', 'k2', 'in']], want: { code: 'cycle' } },
+    { name: 'an execution edge against data edges the other way', conn: ['k2', 'out', 'k1', 'in'], edges: [['k1', 'result', 'c1', 'd1'], ['k1', 'out', 'c2', 'in']], want: null },
+  ]
+
+  it.each(rows)('$name', ({ conn, edges = [], want }) => {
+    const list = edges.map(edge)
+    const ports = portLookup(nodes, table, { inputs, edges: list })
+    const [source, sourceHandle, target, targetHandle] = conn
+    expect(connectionProblem({ source, sourceHandle, target, targetHandle }, list, ports, table.typeGroups)).toEqual(want)
+    expect(isValidConnection({ source, sourceHandle, target, targetHandle }, list, ports, table)).toBe(want === null)
+  })
+
+  it('checks the reasons in the contract order and covers every one', () => {
+    const covered = new Set(rows.flatMap((r) => (r.want ? [r.want.code] : [])))
+    expect([...CONNECTION_REASONS].filter((c) => !covered.has(c))).toEqual([])
+    const ports = portLookup(nodes, table, { inputs, edges: [] })
+    const taken = [edge(['src', 'message', 'k1', 'event'], 0)]
+    expect(connectionProblem({ source: 'k1', sourceHandle: 'result', target: 'k1', targetHandle: 'event' }, taken, ports)?.code).toBe('self')
+    expect(connectionProblem({ source: 'k2', sourceHandle: 'out', target: 'k1', targetHandle: 'event' }, taken, ports)?.code).toBe('exec_data')
+    expect(connectionProblem({ source: 'k2', sourceHandle: 'result', target: 'k1', targetHandle: 'event' }, taken, ports, table.typeGroups)?.code).toBe('input_taken')
+    expect(connectionProblem({ source: 'k1', sourceHandle: 'result', target: 'c1', targetHandle: 'src.reply_sender' }, [], ports, table.typeGroups)?.code).toBe('ref_mismatch')
   })
 })
 

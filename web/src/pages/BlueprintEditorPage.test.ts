@@ -816,6 +816,39 @@ describe('BlueprintEditorPage', () => {
       ])
     })
 
+    it('saves the graph as it is right after the expression changed, without waiting for the check', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      const calls = api.checkBlueprintGraph.mock.calls.length
+      api.checkBlueprintGraph.mockReturnValue(new Promise(() => {}))
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      await wrapper.get('[data-testid="condition-expr"]').setValue('d1.money.prob >= 0.7')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(api.checkBlueprintGraph.mock.calls.length).toBe(calls)
+      expect(api.saveBlueprintVersion).toHaveBeenCalledTimes(1)
+      const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+      expect(graph.nodes!.find((n) => n.id === 'c1')!.config).toEqual({ expr: 'd1.money.prob >= 0.7' })
+    })
+
+    it('does not check an old version opened read-only from the history', async () => {
+      api.getBlueprintVersion.mockResolvedValue(res({ version: 2, saved_by: SAVER, saved_at: '2026-12-19T10:01:00Z', graph: WITH_CONDITION }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      const calls = api.checkBlueprintGraph.mock.calls.length
+      await wrapper.get('[data-testid="open-history"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="view-2"]').trigger('click')
+      await flushPromises()
+      await checked()
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      expect(wrapper.get('[data-testid="condition-expr"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('[data-testid="node-ref"]').attributes('disabled')).toBeDefined()
+      await checked()
+      expect(api.checkBlueprintGraph.mock.calls.length).toBe(calls)
+    })
+
     it('does not check a read-only blueprint', async () => {
       await mountPage([])
       await checked()

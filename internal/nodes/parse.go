@@ -154,6 +154,26 @@ func hasControl(s string) bool {
 	return false
 }
 
+func IdentProblem(s string) string {
+	switch {
+	case s == "":
+		return CodeRequired
+	case !utf8.ValidString(s):
+		return CodeInvalidChars
+	case utf8.RuneCountInString(s) > MaxName:
+		return CodeTooLong
+	}
+	for i, r := range s {
+		if i == 0 && unicode.IsDigit(r) {
+			return CodeInvalidChars
+		}
+		if r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			return CodeInvalidChars
+		}
+	}
+	return ""
+}
+
 func identName(s string) string {
 	switch {
 	case s == "":

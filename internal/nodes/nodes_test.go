@@ -204,3 +204,26 @@ func TestStopConfig(t *testing.T) {
 		{"not object", `null`, []FieldError{{"", CodeNotObject}}},
 	})
 }
+
+func TestIdentProblem(t *testing.T) {
+	cases := []struct {
+		s    string
+		want string
+	}{
+		{"d1", ""},
+		{"广告", ""},
+		{"_x", ""},
+		{"𠀀", ""},
+		{strings.Repeat("a", 32), ""},
+		{"1a", CodeInvalidChars},
+		{"a-b", CodeInvalidChars},
+		{"a.b", CodeInvalidChars},
+		{"", CodeRequired},
+		{strings.Repeat("a", 33), CodeTooLong},
+	}
+	for _, c := range cases {
+		if got := IdentProblem(c.s); got != c.want {
+			t.Errorf("%q: got %q, want %q", c.s, got, c.want)
+		}
+	}
+}

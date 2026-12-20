@@ -13,6 +13,7 @@ require (
 	github.com/go-telegram/bot v1.32.0
 	github.com/hibiken/asynq v0.26.0
 	github.com/redis/go-redis/v9 v9.24.1
+	golang.org/x/net v0.64.0
 	gorm.io/driver/postgres v1.6.3
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.2

@@ -102,6 +102,7 @@ type BlueprintEvent struct {
 	Event         string         `json:"event" enum:"message,member_join,join_request"`
 	Blocks        []string       `json:"blocks"`
 	DefaultBlocks []string       `json:"default_blocks"`
+	ConfigFields  []string       `json:"config_fields"`
 	Vars          []BlueprintVar `json:"vars"`
 }
 
@@ -405,7 +406,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		for j, x := range e.Vars {
 			vs[j] = BlueprintVar{Name: x.Name, Type: x.Type, Nullable: x.Nullable}
 		}
-		out.Events[i] = BlueprintEvent{Event: e.Event, Blocks: e.Blocks, DefaultBlocks: e.DefaultBlocks, Vars: vs}
+		out.Events[i] = BlueprintEvent{Event: e.Event, Blocks: e.Blocks, DefaultBlocks: e.DefaultBlocks, ConfigFields: e.ConfigFields, Vars: vs}
 	}
 	for i, p := range v.PlatformUpstreams {
 		ps := make([]BlueprintPresetOption, len(p.Presets))

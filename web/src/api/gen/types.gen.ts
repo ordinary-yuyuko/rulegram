@@ -235,6 +235,7 @@ export type BlueprintDetail = {
 
 export type BlueprintEvent = {
     blocks: Array<string> | null;
+    config_fields: Array<string> | null;
     default_blocks: Array<string> | null;
     event: 'message' | 'member_join' | 'join_request';
     vars: Array<BlueprintVar> | null;
@@ -714,6 +715,10 @@ export type EventSourceNode = {
             bots?: boolean;
             channel_forwards?: boolean;
         };
+        images?: boolean;
+        personal_channel?: boolean;
+        public_pages?: boolean;
+        references?: boolean;
         sender_profile?: boolean;
     };
     id?: string;

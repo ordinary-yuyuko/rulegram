@@ -90,6 +90,7 @@ describe('join request ports', () => {
         event: 'join_request',
         blocks: ['member', 'join_request'],
         default_blocks: ['member', 'join_request'],
+        config_fields: ['references', 'public_pages', 'personal_channel'],
         vars: [
           { name: 'join_request', type: 'join_request', nullable: false },
           { name: 'applicant', type: 'participant', nullable: false },

@@ -87,7 +87,11 @@ func configSchema(kind string) *huma.Schema {
 			"exclude": closed(map[string]*huma.Schema{
 				"admins": boolS(), "bots": boolS(), "channel_forwards": boolS(), "added_by_admins": boolS(),
 			}),
-			"sender_profile": boolS(),
+			"sender_profile":   boolS(),
+			"references":       boolS(),
+			"public_pages":     boolS(),
+			"images":           boolS(),
+			"personal_channel": boolS(),
 		})
 	case nodes.KindDecision:
 		return closed(map[string]*huma.Schema{

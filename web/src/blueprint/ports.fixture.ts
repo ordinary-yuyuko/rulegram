@@ -30,6 +30,7 @@ export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_gro
       event: 'message',
       blocks: [],
       default_blocks: [],
+      config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'],
       vars: [
         { name: 'message', type: 'message', nullable: false },
         { name: 'sender', type: 'participant', nullable: false },
@@ -41,6 +42,7 @@ export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_gro
       event: 'member_join',
       blocks: [],
       default_blocks: [],
+      config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'],
       vars: [
         { name: 'member_join', type: 'member_join', nullable: false },
         { name: 'member', type: 'participant', nullable: false },

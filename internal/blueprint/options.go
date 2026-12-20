@@ -31,6 +31,7 @@ type EventOption struct {
 	Event         string
 	Blocks        []string
 	DefaultBlocks []string
+	ConfigFields  []string
 	Vars          []VarOption
 }
 
@@ -118,7 +119,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 	}
 	for _, ev := range nodes.EventOrder {
 		info := nodes.Events[ev]
-		out.Events = append(out.Events, EventOption{Event: ev, Blocks: info.Blocks, DefaultBlocks: info.DefaultBlocks, Vars: eventVars(ev)})
+		out.Events = append(out.Events, EventOption{Event: ev, Blocks: info.Blocks, DefaultBlocks: info.DefaultBlocks, ConfigFields: append([]string(nil), info.ConfigFields...), Vars: eventVars(ev)})
 	}
 	for _, k := range nodes.All() {
 		out.NodeKinds = append(out.NodeKinds, NodeKindOption{Kind: k.Name(), RefPrefix: k.RefPrefix(), Ports: portOptions(k.Ports(nil))})

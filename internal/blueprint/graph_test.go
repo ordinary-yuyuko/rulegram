@@ -62,6 +62,7 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 		nodes.KindSendMessage:        `{"text":"{{ src.sender.name }} 的消息已删除","mention_admins":false,"mentions":[{"id":5001},{"username":"someone"}],"delete_after":60}`,
 		nodes.KindDMAdmins:           `{"to":"selected","selected":[5001,5002],"text":"{{ src.sender.name }} 发了一条可疑消息"}`,
 		nodes.KindApproveJoinRequest: `{}`, nodes.KindDeclineJoinRequest: `{}`,
+		nodes.KindEventSource: `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"references":true,"public_pages":true,"images":true,"personal_channel":true}`,
 	} {
 		k, _ := nodes.Get(kind)
 		if _, errs := k.ParseConfig(json.RawMessage(cfg), &nodes.Source{Ref: "src", Config: &nodes.EventSourceConfig{Event: nodes.EventMessage}}); len(errs) != 0 {

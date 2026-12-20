@@ -173,8 +173,8 @@ const OPTIONS: BlueprintOptions = {
   service_kinds: [],
   node_kinds: PORT_OPTIONS.node_kinds!.filter((k) => k.kind !== 'condition'),
   events: [
-    { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], vars: PORT_OPTIONS.events![0].vars },
-    { event: 'member_join', blocks: ['member', 'join'], default_blocks: ['member', 'join'], vars: PORT_OPTIONS.events![1].vars },
+    { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'], vars: PORT_OPTIONS.events![0].vars },
+    { event: 'member_join', blocks: ['member', 'join'], default_blocks: ['member', 'join'], config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'], vars: PORT_OPTIONS.events![1].vars },
   ],
   type_groups: PORT_OPTIONS.type_groups,
   llm_upstreams: {

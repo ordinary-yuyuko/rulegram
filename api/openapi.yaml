@@ -687,6 +687,12 @@ components:
           type:
             - array
             - "null"
+        config_fields:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
         default_blocks:
           items:
             type: string
@@ -709,6 +715,7 @@ components:
         - event
         - blocks
         - default_blocks
+        - config_fields
         - vars
       type: object
     BlueprintFolder:
@@ -1811,6 +1818,14 @@ components:
                 channel_forwards:
                   type: boolean
               type: object
+            images:
+              type: boolean
+            personal_channel:
+              type: boolean
+            public_pages:
+              type: boolean
+            references:
+              type: boolean
             sender_profile:
               type: boolean
           type: object

@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
+import type { Answer, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import type { IconName } from '../components/icons'
 import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasKey, CATEGORY } from './context'
 import { graphToFlow, portLookup, portTable, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
-import { failedStep, formatMs, OUTCOME_TONE, percent, tracePorts, useTraceText, walkedEdges } from './trace'
+import { answerRows, failedStep, formatMs, OUTCOME_TONE, percent, tracePorts, useTraceText, walkedEdges } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null }>()
 
@@ -110,9 +110,20 @@ function onCanvasSelect(sel: { node: string | null }) {
   void nextTick(() => stepEls[sel.node!]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
 }
 
-function questionOrder(nodeId: string, answers: Record<string, unknown>): string[] {
+type DeclaredQuestion = { name: string; options?: { name: string }[] | null }
+
+function declaredQuestions(nodeId: string): DeclaredQuestion[] {
   const node = props.graph?.nodes?.find((n) => n.id === nodeId)
-  const declared = ((node?.config as { questions?: { name: string }[] } | undefined)?.questions ?? []).map((q) => q.name)
+  return (node?.config as { questions?: DeclaredQuestion[] } | undefined)?.questions ?? []
+}
+
+function rowsFor(nodeId: string, q: string, a: Answer) {
+  const declared = (declaredQuestions(nodeId).find((x) => x.name === q)?.options ?? []).map((o) => o.name)
+  return answerRows(a, declared)
+}
+
+function questionOrder(nodeId: string, answers: Record<string, unknown>): string[] {
+  const declared = declaredQuestions(nodeId).map((q) => q.name)
   const keys = Object.keys(answers)
   return [...declared.filter((q) => keys.includes(q)), ...keys.filter((k) => !declared.includes(k))]
 }
@@ -285,22 +296,28 @@ function json(v: unknown) {
 
               <div v-if="s.decision.answers && Object.keys(s.decision.answers).length" class="tv-answers">
                 <div v-for="q in questionOrder(s.node_id, s.decision.answers)" :key="q" class="tv-answer" :data-testid="`answer-${i}-${q}`">
-                  <span class="tv-q mono">{{ q }}</span>
-                  <span class="tv-a" :class="{ yes: s.decision.answers[q].yes === true, uncertain: s.decision.answers[q].uncertain }">
-                    {{ text.answer(s.decision.answers[q]) }}
-                  </span>
-                  <span v-if="s.decision.answers[q].probability !== undefined" class="tv-p">
-                    <span class="tv-meter"><i :style="{ width: percent(s.decision.answers[q].probability!) }" /></span>
-                    <span class="mono">{{ percent(s.decision.answers[q].probability!) }}</span>
-                  </span>
-                  <span v-if="s.decision.answers[q].confidence !== undefined" class="tv-conf mono">
-                    {{ t('trace.confidence', { p: percent(s.decision.answers[q].confidence!) }) }}
-                  </span>
-                  <ul v-if="s.decision.answers[q].probabilities" class="tv-probs">
-                    <li v-for="(p, opt) in s.decision.answers[q].probabilities" :key="opt">
-                      <span class="mono">{{ opt }}</span>
-                      <span class="tv-meter"><i :style="{ width: percent(p) }" /></span>
-                      <span class="mono">{{ percent(p) }}</span>
+                  <div class="tv-answer-head">
+                    <span class="tv-q mono">{{ q }}</span>
+                    <span class="tv-a" :class="{ uncertain: s.decision.answers[q].uncertain }" data-testid="answer-picked">
+                      {{ text.answer(s.decision.answers[q]) }}
+                    </span>
+                    <span v-if="s.decision.answers[q].confidence !== undefined" class="tv-conf mono">
+                      {{ t('trace.confidence', { p: percent(s.decision.answers[q].confidence!) }) }}
+                    </span>
+                  </div>
+                  <ul v-if="rowsFor(s.node_id, q, s.decision.answers[q]).length" class="tv-probs">
+                    <li
+                      v-for="row in rowsFor(s.node_id, q, s.decision.answers[q])"
+                      :key="row.key"
+                      :class="{ picked: row.picked }"
+                      :aria-current="row.picked ? 'true' : undefined"
+                      :data-testid="`answer-${i}-${q}-${row.key}`"
+                    >
+                      <span class="tv-opt" :class="{ mono: s.decision.answers[q].probability === undefined }">
+                        {{ s.decision.answers[q].probability !== undefined ? t(`trace.answer.${row.key}`) : row.key }}
+                      </span>
+                      <span class="tv-meter"><i :style="{ width: `${row.pct}%` }" /></span>
+                      <span class="mono tv-pct">{{ row.pct }}%</span>
                     </li>
                   </ul>
                 </div>
@@ -672,13 +689,16 @@ function json(v: unknown) {
 }
 .tv-answer {
   display: grid;
-  grid-template-columns: minmax(70px, auto) auto 1fr auto;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 6px 8px;
+  gap: 6px;
+  padding: 7px 9px;
   border-radius: 5px;
   background: var(--surface);
-  font-size: 12px;
+}
+.tv-answer-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
 }
 .tv-q {
   color: var(--muted);
@@ -689,22 +709,37 @@ function json(v: unknown) {
   color: var(--ink);
   font-weight: 650;
 }
-.tv-a.yes {
-  color: var(--coral);
-}
 .tv-a.uncertain {
   color: var(--warning);
 }
-.tv-p {
-  display: flex;
+.tv-conf {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+}
+.tv-probs {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-probs li {
+  display: grid;
+  grid-template-columns: minmax(48px, max-content) minmax(40px, 1fr) 36px;
   align-items: center;
-  gap: 7px;
-  min-width: 0;
+  gap: 8px;
+  color: var(--muted);
   font-size: 11px;
 }
+.tv-opt {
+  overflow-wrap: anywhere;
+}
+.tv-pct {
+  text-align: right;
+}
 .tv-meter {
-  flex: 1;
-  min-width: 40px;
   height: 6px;
   border-radius: 3px;
   background: var(--edge);
@@ -713,27 +748,14 @@ function json(v: unknown) {
 .tv-meter i {
   display: block;
   height: 100%;
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.tv-probs li.picked {
+  color: var(--ink);
+  font-weight: 650;
+}
+.tv-probs li.picked .tv-meter i {
   background: var(--violet);
-}
-.tv-conf {
-  color: var(--muted);
-  font-size: 10px;
-  white-space: nowrap;
-}
-.tv-probs {
-  display: grid;
-  grid-column: 1 / -1;
-  gap: 3px;
-  margin: 2px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.tv-probs li {
-  display: grid;
-  grid-template-columns: minmax(60px, auto) 1fr 38px;
-  align-items: center;
-  gap: 8px;
-  font-size: 11px;
 }
 .tv-missing {
   display: flex;
@@ -858,13 +880,6 @@ function json(v: unknown) {
   }
   .tv-step-title code {
     display: none;
-  }
-  .tv-answer {
-    grid-template-columns: auto 1fr;
-  }
-  .tv-p,
-  .tv-conf {
-    grid-column: 1 / -1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

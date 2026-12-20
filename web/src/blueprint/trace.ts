@@ -13,6 +13,29 @@ export function percent(p: number): string {
   return `${Math.round(p * 100)}%`
 }
 
+export interface AnswerRow {
+  key: string
+  pct: number
+  picked: boolean
+}
+
+// 是 / 否题只给 P(是)，否的那一行要用 100 减去取整后的是，两行加起来才是 100%
+export function answerRows(a: Answer, declared: string[] = []): AnswerRow[] {
+  if (a.probability !== undefined) {
+    const yes = Math.round(a.probability * 100)
+    return [
+      { key: 'yes', pct: yes, picked: !a.uncertain && a.yes === true },
+      { key: 'no', pct: 100 - yes, picked: !a.uncertain && a.yes === false },
+    ]
+  }
+  const probs = a.probabilities
+  if (!probs) return []
+  const keys = Object.keys(probs)
+  const byP = (x: string, y: string) => probs[y] - probs[x]
+  const order = declared.length ? [...declared.filter((k) => keys.includes(k)), ...keys.filter((k) => !declared.includes(k)).sort(byP)] : [...keys].sort(byP)
+  return order.map((k) => ({ key: k, pct: Math.round(probs[k] * 100), picked: !a.uncertain && k === a.choice }))
+}
+
 // 当时的图里可能有现在已经不存在的端口，所以端口表要把图里实际连过的线和走过的端口也算进去
 export function tracePorts(base: Map<string, Ports>, graph: Graph | null | undefined, trace: Trace): Map<string, Ports> {
   const out = new Map<string, { inputs: Set<string>; outputs: Set<string> }>()

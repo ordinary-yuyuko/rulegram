@@ -3,7 +3,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, type PropType } from 'vue'
 import { i18n } from '../i18n'
-import type { BlueprintNodeKind, Graph, Trace } from '../api/gen/types.gen'
+import type { Answer, BlueprintNodeKind, Graph, Trace } from '../api/gen/types.gen'
 import type { CanvasNode } from './flow'
 import TraceView from './TraceView.vue'
 
@@ -169,7 +169,7 @@ describe('TraceView', () => {
     expect(d.text()).toContain('jev-1')
     expect(d.text()).toContain('Platform key')
     expect(d.text()).toContain('321 / —')
-    const answers = d.findAll('[data-testid^="answer-1-"]').map((a) => a.attributes('data-testid'))
+    const answers = d.findAll('.tv-answer').map((a) => a.attributes('data-testid'))
     expect(answers).toEqual(['answer-1-money', 'answer-1-kind'])
     expect(d.get('[data-testid="answer-1-money"]').text()).toContain('Yes')
     expect(d.get('[data-testid="answer-1-money"]').text()).toContain('93%')
@@ -177,6 +177,70 @@ describe('TraceView', () => {
     expect(d.get('[data-testid="answer-1-kind"]').text()).toContain('80%')
     expect(d.get('[data-testid="step-missing"]').text()).toContain('Sender profile · Not fetched')
     expect(d.text()).toContain('Material sent to the LLM upstream')
+  })
+
+  function withAnswers(answers: Record<string, Answer>, options: { name: string }[] = []) {
+    const base = trace()
+    const t = trace({ steps: [base.steps![0], { ...base.steps![1], decision: { ...base.steps![1].decision!, answers } }, base.steps![2]] })
+    const graph: Graph = {
+      ...GRAPH,
+      nodes: GRAPH.nodes!.map((n) =>
+        n.id === 'k1'
+          ? { ...n, config: { questions: [{ name: 'money', type: 'yes_no', instructions: 'x', options: [] }, { name: 'kind', type: 'choice', instructions: 'y', options }] } }
+          : n,
+      ) as Graph['nodes'],
+    }
+    return mountView(t, graph)
+  }
+  const rows = (w: ReturnType<typeof mountView>, q: string) =>
+    w.get(`[data-testid="answer-1-${q}"]`).findAll('.tv-probs li').map((li) => ({
+      text: li.findAll('.tv-opt, .tv-pct').map((x) => x.text()).join(' '),
+      picked: li.classes('picked'),
+      bar: li.get('.tv-meter i').attributes('style'),
+    }))
+
+  it('shows both yes and no with their own probability for a yes/no answer', () => {
+    const w = withAnswers({ money: { yes: false, probability: 0.41 } })
+    expect(w.get('[data-testid="answer-1-money"] [data-testid="answer-picked"]').text()).toBe('No')
+    expect(rows(w, 'money')).toEqual([
+      { text: 'Yes 41%', picked: false, bar: 'width: 41%;' },
+      { text: 'No 59%', picked: true, bar: 'width: 59%;' },
+    ])
+  })
+
+  it('keeps the two yes/no percentages adding up to 100', () => {
+    const w = withAnswers({ money: { yes: true, probability: 0.415 } })
+    expect(rows(w, 'money').map((r) => r.text)).toEqual(['Yes 42%', 'No 58%'])
+  })
+
+  it('still shows both percentages for an uncertain answer, with neither picked', () => {
+    const w = withAnswers({ money: { uncertain: true, probability: 0.5 } })
+    expect(w.get('[data-testid="answer-1-money"] [data-testid="answer-picked"]').text()).toBe('Uncertain')
+    expect(rows(w, 'money')).toEqual([
+      { text: 'Yes 50%', picked: false, bar: 'width: 50%;' },
+      { text: 'No 50%', picked: false, bar: 'width: 50%;' },
+    ])
+  })
+
+  it('lists every choice option in the order the question defines, with the chosen one marked and the confidence kept', () => {
+    const w = withAnswers(
+      { kind: { choice: 'ad', confidence: 0.72, probabilities: { chat: 0.15, ad: 0.8, scam: 0.05 } } },
+      [{ name: 'scam' }, { name: 'ad' }, { name: 'chat' }],
+    )
+    expect(rows(w, 'kind')).toEqual([
+      { text: 'scam 5%', picked: false, bar: 'width: 5%;' },
+      { text: 'ad 80%', picked: true, bar: 'width: 80%;' },
+      { text: 'chat 15%', picked: false, bar: 'width: 15%;' },
+    ])
+    expect(w.get('[data-testid="answer-1-kind"]').text()).toContain('confidence 72%')
+    expect(w.get('[data-testid="answer-1-kind-ad"]').attributes('aria-current')).toBe('true')
+  })
+
+  it('orders choice options by probability when the question no longer lists them', () => {
+    const w = withAnswers({ kind: { choice: 'ad', probabilities: { chat: 0.15, gone: 0.05, ad: 0.8 } } }, [{ name: 'chat' }])
+    expect(rows(w, 'kind').map((r) => r.text)).toEqual(['chat 15%', 'ad 80%', 'gone 5%'])
+    const bare = withAnswers({ kind: { choice: 'ad', probabilities: { chat: 0.15, gone: 0.05, ad: 0.8 } } })
+    expect(rows(bare, 'kind').map((r) => r.text)).toEqual(['ad 80%', 'chat 15%', 'gone 5%'])
   })
 
   it('names the failure category and reason of a failed step', () => {

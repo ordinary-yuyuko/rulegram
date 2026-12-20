@@ -84,12 +84,13 @@ function group(actions: string[]): GroupBody {
 }
 
 const GRAPH: Graph = {
-  schema: 1,
+  schema: 2,
   nodes: [
     {
       id: 'src',
       kind: 'event_source',
       name: '消息源',
+      ref: 'src',
       position: { x: 0, y: 0 },
       config: { event: 'message', edits: false, exclude: { admins: true, bots: true, channel_forwards: true }, sender_profile: true },
     },
@@ -97,15 +98,19 @@ const GRAPH: Graph = {
       id: 'k1',
       kind: 'decision',
       name: 'money',
+      ref: 'd1',
       position: { x: 240, y: 0 },
       config: { llm_upstream: { kind: 'platform', id: 3 }, model: { preset_id: 11 }, blocks: ['message'], questions: [{ name: 'q1', type: 'yes_no', instructions: '', options: [] }] },
     },
-    { id: 'r1', kind: 'record_sink', name: 'record', position: { x: 480, y: 0 }, config: { label: null } },
+    { id: 'r1', kind: 'record_sink', name: 'record', ref: 'r1', position: { x: 480, y: 0 }, config: { label: null } },
   ],
-  edges: [{ id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } }],
+  edges: [
+    { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } },
+    { id: 'e2', from: { node: 'src', port: 'message' }, to: { node: 'k1', port: 'event' } },
+  ],
 }
 
-const OLD: Graph = { schema: 1, nodes: [GRAPH.nodes![0]], edges: [] }
+const OLD: Graph = { schema: 2, nodes: [GRAPH.nodes![0]], edges: [] }
 
 const SAVER = { telegram_id: 111, display_name: 'Alice' }
 
@@ -505,8 +510,8 @@ describe('BlueprintEditorPage', () => {
     api.listBlueprintTraces.mockResolvedValue(
       res({
         items: [
-          { id: 't2-5', started_at: '2026-12-19T10:02:00Z', outcome: 'failed', kept_for: 'failed', edited: false, failed_node: 'k1', error: { category: 'upstream', reason: 'invalid_key' } },
-          { id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'recorded', kept_for: 'debug', edited: true, failed_node: null },
+          { id: 't2-5', started_at: '2026-12-19T10:02:00Z', outcome: 'failed', recorded: false, kept_for: 'failed', edited: false, failed_node: 'k1', error: { category: 'upstream', reason: 'invalid_key' } },
+          { id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: true, kept_for: 'debug', edited: true, failed_node: null },
         ],
       }),
     )
@@ -520,7 +525,7 @@ describe('BlueprintEditorPage', () => {
     expect(failedRow.text()).toContain('Execution failed')
     expect(wrapper.get('[data-testid="trace-error-t2-5"]').text()).toBe('money · LLM upstream error · Invalid key')
     const debugRow = wrapper.get('[data-testid="trace-t1-5"]')
-    expect(debugRow.text()).toContain('Reached a record node')
+    expect(debugRow.text()).toContain('Ended normally')
     expect(debugRow.text()).toContain('Debug mode')
     expect(debugRow.text()).toContain('Edited message')
 
@@ -544,7 +549,7 @@ describe('BlueprintEditorPage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="traces-empty"]').text()).toContain('No temporary traces in the last 24 hours')
 
-    api.listBlueprintTraces.mockResolvedValue(res({ items: [{ id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', kept_for: 'debug', edited: false, failed_node: null }] }))
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [{ id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null }] }))
     await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
     await flushPromises()
     api.getBlueprintTrace.mockResolvedValue(failed(404, ''))

@@ -5,7 +5,7 @@ import { defineComponent, h, ref, type PropType } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
-import type { BlueprintNodeKind, ExecutionRecordDetail, Graph, GroupBody, Trace } from '../api/gen/types.gen'
+import type { BlueprintEvent, BlueprintNodeKind, ExecutionRecordDetail, Graph, GroupBody, Trace } from '../api/gen/types.gen'
 import ExecutionRecordPage from './ExecutionRecordPage.vue'
 
 const api = vi.hoisted(() => ({ getExecutionRecord: vi.fn(), getBlueprintOptions: vi.fn() }))
@@ -17,6 +17,7 @@ const TraceStub = defineComponent({
     trace: { type: Object as PropType<Trace>, required: true },
     graph: { type: Object as PropType<Graph>, default: null },
     nodeKinds: { type: Array as PropType<BlueprintNodeKind[]>, default: null },
+    events: { type: Array as PropType<BlueprintEvent[]>, default: null },
   },
   setup(props) {
     return () =>
@@ -25,6 +26,7 @@ const TraceStub = defineComponent({
         'data-trace': props.trace.id,
         'data-graph': String(props.graph?.nodes?.length ?? 'none'),
         'data-kinds': (props.nodeKinds ?? []).map((k) => k.kind).join(','),
+        'data-vars': (props.events ?? []).flatMap((e) => (e.vars ?? []).map((v) => `${e.event}.${v.name}`)).join(','),
       })
   },
 })
@@ -47,7 +49,14 @@ function group(actions: string[]): GroupBody {
   }
 }
 
-const GRAPH: Graph = { schema: 1, nodes: [{ id: 'src', kind: 'event_source', name: '消息源', position: { x: 0, y: 0 }, config: {} }], edges: [] }
+const GRAPH: Graph = {
+  schema: 2,
+  nodes: [
+    { id: 'src', kind: 'event_source', name: '消息源', ref: 'src', position: { x: 0, y: 0 }, config: { event: 'message' } },
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 240, y: 0 }, config: { label: '疑似广告' } },
+  ],
+  edges: [{ id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'r1', port: 'in' } }],
+}
 
 function detail(link: string | null): ExecutionRecordDetail {
   return {
@@ -61,7 +70,7 @@ function detail(link: string | null): ExecutionRecordDetail {
     edited: false,
     label: '疑似广告',
     summary: { excerpt: 'hi', subject: { name: 'Alice', username: null }, answers: null, link },
-    trace: { id: 'task1-5' } as Trace,
+    trace: { v: 2, id: 'task1-5', outcome: 'ended', records: [{ node_id: 'r1', label: '疑似广告' }] } as Trace,
     graph: GRAPH,
   }
 }
@@ -100,7 +109,12 @@ describe('ExecutionRecordPage', () => {
     api.getExecutionRecord.mockReset()
     api.getBlueprintOptions.mockReset()
     api.getExecutionRecord.mockResolvedValue(res(detail('https://t.me/c/1234567890/42')))
-    api.getBlueprintOptions.mockResolvedValue(res({ node_kinds: [{ kind: 'event_source', inputs: [], outputs: ['out'] }] }))
+    api.getBlueprintOptions.mockResolvedValue(
+      res({
+        node_kinds: [{ kind: 'event_source', ref_prefix: 'src', ports: [{ name: 'out', kind: 'exec_out' }] }],
+        events: [{ event: 'message', blocks: [], default_blocks: [], vars: [{ name: 'message', type: 'message' }] }],
+      }),
+    )
   })
 
   it('shows the trace with the graph it ran', async () => {
@@ -109,7 +123,7 @@ describe('ExecutionRecordPage', () => {
     expect(w.text()).toContain('Execution record #1001')
     const view = w.get('[data-testid="trace-view"]')
     expect(view.attributes('data-trace')).toBe('task1-5')
-    expect(view.attributes('data-graph')).toBe('1')
+    expect(view.attributes('data-graph')).toBe('2')
     expect(w.get('[data-testid="back"]').attributes('href')).toBe('/groups/12/records?label=x')
   })
 
@@ -130,6 +144,7 @@ describe('ExecutionRecordPage', () => {
   it('uses the current port table and links the blueprint with group.blueprints.view', async () => {
     const w = await mountPage(['group.blueprints.view'])
     expect(w.get('[data-testid="trace-view"]').attributes('data-kinds')).toBe('event_source')
+    expect(w.get('[data-testid="trace-view"]').attributes('data-vars')).toBe('message.message')
     expect(w.get('[data-testid="open-blueprint"]').attributes('href')).toBe('/groups/12/blueprints/5')
   })
 

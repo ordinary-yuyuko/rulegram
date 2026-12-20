@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
@@ -198,4 +199,27 @@ func (f *fakeTG) DownloadFile(context.Context, material.File, int64) ([]byte, te
 
 func (f *fakeLookup) DownloadFile(context.Context, material.File, int64) ([]byte, telegram.FileStatus, error) {
 	return nil, telegram.FileFailed, context.Canceled
+}
+
+func TestImageFromSeed(t *testing.T) {
+	s, dl, _ := newImgSession(map[string]dlResp{"b": {b: pngBytes(t, color.White), st: telegram.FileOK}})
+	img := &imaging.Image{}
+	s.Seed(Seed{Images: map[string]ImageResult{
+		"a":        {Kind: material.KindPhoto, FileID: "id-a", FileUniqueID: "a", Image: img, Status: StatusImageOK},
+		"upload:0": {Kind: material.KindPhoto, FileUniqueID: "upload:0", Image: img, Status: StatusImageOK},
+	}})
+	ctx := context.Background()
+	for _, uid := range []string{"a", "upload:0"} {
+		r := s.Image(ctx, pick(uid, material.KindPhoto, false), nil)
+		if len(r) != 1 || r[0].Source != SourceSample || r[0].Image != img || r[0].Status != StatusImageOK || r[0].FileUniqueID != uid {
+			t.Fatalf("%s = %+v", uid, r)
+		}
+	}
+	r := s.Image(ctx, pick("b", material.KindPhoto, false), nil)
+	if len(r) != 1 || r[0].Source != SourceFetched {
+		t.Fatalf("b = %+v", r)
+	}
+	if len(dl.got) != 1 || dl.got[0] != "b" {
+		t.Fatalf("downloads = %v", dl.got)
+	}
 }

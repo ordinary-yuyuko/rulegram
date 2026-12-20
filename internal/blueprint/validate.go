@@ -297,6 +297,12 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		warns = append(warns, maybeNil(g, byID, ports, configs, sources[0], nilChecked)...)
 	}
 
+	imagesOn := false
+	for _, c := range configs {
+		if sc, ok := c.(*nodes.EventSourceConfig); ok && sc.Images {
+			imagesOn = true
+		}
+	}
 	for i, n := range g.Nodes {
 		if configs[i] == nil {
 			continue
@@ -314,6 +320,9 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 				v.add(loc+"/config/model/preset_id", CodePresetNotFound)
 			case nc.Reason != "":
 				warns = append(warns, Warning{Location: loc, Code: nc.Reason})
+			}
+			if imagesOn && nc.Found && nc.PresetFound && !nc.AllowImages {
+				warns = append(warns, Warning{Location: loc + "/config/llm_upstream", Code: llmupstreams.ReasonImagesNotAllowed})
 			}
 			continue
 		}

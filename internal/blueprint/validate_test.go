@@ -847,3 +847,44 @@ func TestValidatePublicPagesInactive(t *testing.T) {
 		t.Errorf("after turning off: %+v", got)
 	}
 }
+
+func TestValidateImagesNotAllowed(t *testing.T) {
+	srcImages := `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"images":true}`
+	noImages := fakeChecker{byID: map[int64]llmupstreams.NodeCheck{3: {Found: true, PresetFound: true}}}
+	withImages := fakeChecker{byID: map[int64]llmupstreams.NodeCheck{3: {Found: true, PresetFound: true, AllowImages: true}}}
+	has := func(ws []Warning) bool {
+		for _, w := range ws {
+			if w.Code == llmupstreams.ReasonImagesNotAllowed {
+				if w.Location != "nodes/d/config/llm_upstream" {
+					t.Errorf("location %q", w.Location)
+				}
+				return true
+			}
+		}
+		return false
+	}
+	g := baseGraph()
+	g.Nodes[0].Config = json.RawMessage(srcImages)
+	for _, tc := range []struct {
+		name string
+		g    Graph
+		chk  fakeChecker
+		gs   grants.Set
+		want bool
+	}{
+		{"on granted", g, noImages, allGranted(), true},
+		{"on not granted", g, noImages, grants.Set{}, true},
+		{"on allowed", g, withImages, allGranted(), false},
+		{"off", baseGraph(), noImages, allGranted(), false},
+	} {
+		v, err := ValidateGraph(context.Background(), tc.g, 1, tc.chk, tc.gs)
+		if err != nil || has(v.Warnings) != tc.want {
+			t.Errorf("%s: warns %s err %v", tc.name, dump(v.Warnings), err)
+		}
+	}
+	off, _ := TurnOff(g, grants.Set{})
+	v, err := ValidateGraph(context.Background(), off, 1, noImages, grants.Set{})
+	if err != nil || has(v.Warnings) {
+		t.Errorf("turned off: warns %s err %v", dump(v.Warnings), err)
+	}
+}

@@ -42,12 +42,13 @@ type PresetOption struct {
 }
 
 type LLMUpstreamOption struct {
-	ID       int64
-	Name     string
-	Protocol string
-	Usable   bool
-	Reason   *string
-	Presets  []PresetOption
+	ID          int64
+	Name        string
+	Protocol    string
+	AllowImages bool
+	Usable      bool
+	Reason      *string
+	Presets     []PresetOption
 }
 
 type Limits struct {
@@ -139,14 +140,14 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		return nil, err
 	}
 	for _, p := range v.PlatformLLMUpstreams {
-		o := LLMUpstreamOption{ID: p.ID, Name: p.Name, Protocol: p.Protocol, Usable: p.Usable, Reason: p.UnusableReason, Presets: []PresetOption{}}
+		o := LLMUpstreamOption{ID: p.ID, Name: p.Name, Protocol: p.Protocol, AllowImages: p.AllowImages, Usable: p.Usable, Reason: p.UnusableReason, Presets: []PresetOption{}}
 		for _, m := range p.Presets {
 			o.Presets = append(o.Presets, PresetOption{ID: m.ID, DisplayName: m.DisplayName})
 		}
 		out.PlatformUpstreams = append(out.PlatformUpstreams, o)
 	}
 	for _, g := range v.GroupLLMUpstreams {
-		out.GroupUpstreams = append(out.GroupUpstreams, LLMUpstreamOption{ID: g.ID, Name: g.Name, Protocol: g.Protocol, Usable: g.Usable, Reason: g.UnusableReason})
+		out.GroupUpstreams = append(out.GroupUpstreams, LLMUpstreamOption{ID: g.ID, Name: g.Name, Protocol: g.Protocol, AllowImages: g.AllowImages, Usable: g.Usable, Reason: g.UnusableReason})
 	}
 	return out, nil
 }

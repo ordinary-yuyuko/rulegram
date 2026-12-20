@@ -92,12 +92,23 @@ func blueprintOpErr(e *blueprint.OpError) error {
 		if e.Reason == blueprint.ReasonInvalidInput {
 			loc = "body." + f.Field
 		}
-		details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})
+		d := &huma.ErrorDetail{Location: loc, Message: f.Code}
+		if f.From != nil || f.To != nil || f.Param != "" || f.Detail != "" {
+			d.Value = problemValue{From: f.From, To: f.To, Param: f.Param, Detail: f.Detail}
+		}
+		details = append(details, d)
 	}
 	return huma.ErrorWithHeaders(
 		huma.NewError(status, e.Msg, details...),
 		http.Header{"X-Rulegram-Reason": {e.Reason}},
 	)
+}
+
+type problemValue struct {
+	From   *int   `json:"from,omitempty"`
+	To     *int   `json:"to,omitempty"`
+	Param  string `json:"param,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 func invalidInput(loc, code string) error {

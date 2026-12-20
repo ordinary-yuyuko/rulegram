@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -148,6 +149,42 @@ func TestMapErrInvalidInput(t *testing.T) {
 		}
 		if m.Errors[0].Location != c.loc || m.Errors[0].Message != c.msg {
 			t.Fatalf("%v: %+v", c.in, m.Errors[0])
+		}
+	}
+}
+
+func TestMapErrGraphProblemValue(t *testing.T) {
+	ip := func(n int) *int { return &n }
+	cases := []struct {
+		name string
+		in   blueprint.FieldError
+		want string
+	}{
+		{"plain", blueprint.FieldError{Field: "nodes/d/ref", Code: "ref_invalid"}, ""},
+		{"param", blueprint.FieldError{Field: "edges/e1", Code: "edge_type_mismatch", Param: "event,participant"}, `{"param":"event,participant"}`},
+		{"range", blueprint.FieldError{Field: "nodes/c/config/expr", Code: "expr_unknown_field", From: ip(3), To: ip(7), Param: "mony"}, `{"from":3,"to":7,"param":"mony"}`},
+		{"zero from", blueprint.FieldError{Field: "nodes/c/config/expr", Code: "expr_syntax", From: ip(0), To: ip(0)}, `{"from":0,"to":0}`},
+		{"detail", blueprint.FieldError{Field: "nodes/c/config/expr", Code: "expr_other", From: ip(1), To: ip(2), Detail: "boom"}, `{"from":1,"to":2,"detail":"boom"}`},
+	}
+	for _, c := range cases {
+		err := mapErr(&blueprint.OpError{Reason: blueprint.ReasonGraphInvalid, Fields: []blueprint.FieldError{c.in}})
+		var m *huma.ErrorModel
+		if !errors.As(err, &m) || len(m.Errors) != 1 {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		d := m.Errors[0]
+		if d.Location != c.in.Field || d.Message != c.in.Code {
+			t.Fatalf("%s: %+v", c.name, d)
+		}
+		if c.want == "" {
+			if d.Value != nil {
+				t.Fatalf("%s: value = %+v", c.name, d.Value)
+			}
+			continue
+		}
+		b, _ := json.Marshal(d.Value)
+		if string(b) != c.want {
+			t.Fatalf("%s: value = %s, want %s", c.name, b, c.want)
 		}
 	}
 }

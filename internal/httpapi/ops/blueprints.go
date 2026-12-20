@@ -42,9 +42,13 @@ type BlueprintLayout struct {
 	FolderLimit          int               `json:"folder_limit"`
 }
 
-type BlueprintWarning struct {
+type BlueprintProblem struct {
 	Location string `json:"location"`
 	Code     string `json:"code"`
+	From     *int   `json:"from,omitempty" doc:"UTF-16 code unit offset in the condition expression"`
+	To       *int   `json:"to,omitempty" doc:"Exclusive UTF-16 code unit offset in the condition expression"`
+	Param    string `json:"param,omitempty"`
+	Detail   string `json:"detail,omitempty" doc:"Original expr message, only for expr_other"`
 }
 
 type BlueprintVersionMeta struct {
@@ -58,7 +62,7 @@ type BlueprintDetail struct {
 	FolderID  int64                `json:"folder_id"`
 	Version   BlueprintVersionMeta `json:"version"`
 	Graph     blueprint.Graph      `json:"graph"`
-	Warnings  []BlueprintWarning   `json:"warnings"`
+	Warnings  []BlueprintProblem   `json:"warnings"`
 	CreatedBy RootRef              `json:"created_by"`
 	CreatedAt time.Time            `json:"created_at"`
 }
@@ -70,19 +74,32 @@ type BlueprintVersion struct {
 
 type SavedBlueprintVersion struct {
 	Version  BlueprintVersionMeta `json:"version"`
-	Warnings []BlueprintWarning   `json:"warnings"`
+	Warnings []BlueprintProblem   `json:"warnings"`
+}
+
+type BlueprintPort struct {
+	Name     string `json:"name"`
+	Kind     string `json:"kind" enum:"exec_in,exec_out,data_in,var"`
+	Type     string `json:"type,omitempty" doc:"Only on data_in and var ports"`
+	Required bool   `json:"required,omitempty"`
 }
 
 type BlueprintNodeKind struct {
-	Kind    string   `json:"kind"`
-	Inputs  []string `json:"inputs"`
-	Outputs []string `json:"outputs"`
+	Kind      string          `json:"kind"`
+	RefPrefix string          `json:"ref_prefix"`
+	Ports     []BlueprintPort `json:"ports" doc:"Ports that do not depend on the node config"`
+}
+
+type BlueprintVar struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
 }
 
 type BlueprintEvent struct {
-	Event         string   `json:"event" enum:"message,member_join"`
-	Blocks        []string `json:"blocks"`
-	DefaultBlocks []string `json:"default_blocks"`
+	Event         string         `json:"event" enum:"message,member_join"`
+	Blocks        []string       `json:"blocks"`
+	DefaultBlocks []string       `json:"default_blocks"`
+	Vars          []BlueprintVar `json:"vars"`
 }
 
 type BlueprintPresetOption struct {
@@ -119,11 +136,14 @@ type BlueprintLimits struct {
 	Instructions int `json:"instructions"`
 	Name         int `json:"name"`
 	Label        int `json:"label"`
+	Ref          int `json:"ref"`
+	Expr         int `json:"expr"`
 }
 
 type BlueprintOptions struct {
 	NodeKinds    []BlueprintNodeKind         `json:"node_kinds"`
 	Events       []BlueprintEvent            `json:"events"`
+	TypeGroups   map[string][]string         `json:"type_groups"`
 	LLMUpstreams BlueprintLLMUpstreamOptions `json:"llm_upstreams"`
 	Limits       BlueprintLimits             `json:"limits"`
 }
@@ -268,10 +288,10 @@ func versionMeta(v blueprint.VersionMeta) BlueprintVersionMeta {
 	return BlueprintVersionMeta{Version: v.Version, SavedBy: actorRef(v.SavedBy), SavedAt: v.SavedAt}
 }
 
-func warnings(ws []blueprint.Warning) []BlueprintWarning {
-	out := make([]BlueprintWarning, len(ws))
+func warnings(ws []blueprint.Warning) []BlueprintProblem {
+	out := make([]BlueprintProblem, len(ws))
 	for i, w := range ws {
-		out[i] = BlueprintWarning{Location: w.Location, Code: w.Code}
+		out[i] = BlueprintProblem{Location: w.Location, Code: w.Code, From: w.From, To: w.To, Param: w.Param, Detail: w.Detail}
 	}
 	return out
 }
@@ -324,13 +344,23 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		Limits: BlueprintLimits{
 			Nodes: v.Limits.Nodes, Questions: v.Limits.Questions, Options: v.Limits.Options,
 			Instructions: v.Limits.Instructions, Name: v.Limits.Name, Label: v.Limits.Label,
+			Ref: v.Limits.Ref, Expr: v.Limits.Expr,
 		},
+		TypeGroups: v.TypeGroups,
 	}
 	for i, k := range v.NodeKinds {
-		out.NodeKinds[i] = BlueprintNodeKind{Kind: k.Kind, Inputs: k.Inputs, Outputs: k.Outputs}
+		ps := make([]BlueprintPort, len(k.Ports))
+		for j, p := range k.Ports {
+			ps[j] = BlueprintPort{Name: p.Name, Kind: p.Kind, Type: p.Type, Required: p.Required}
+		}
+		out.NodeKinds[i] = BlueprintNodeKind{Kind: k.Kind, RefPrefix: k.RefPrefix, Ports: ps}
 	}
 	for i, e := range v.Events {
-		out.Events[i] = BlueprintEvent{Event: e.Event, Blocks: e.Blocks, DefaultBlocks: e.DefaultBlocks}
+		vs := make([]BlueprintVar, len(e.Vars))
+		for j, x := range e.Vars {
+			vs[j] = BlueprintVar{Name: x.Name, Type: x.Type}
+		}
+		out.Events[i] = BlueprintEvent{Event: e.Event, Blocks: e.Blocks, DefaultBlocks: e.DefaultBlocks, Vars: vs}
 	}
 	for i, p := range v.PlatformUpstreams {
 		ps := make([]BlueprintPresetOption, len(p.Presets))

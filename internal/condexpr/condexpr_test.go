@@ -27,6 +27,13 @@ func participantShape(nullable bool) Shape {
 		"bio":        {Kind: KindString},
 		"is_bot":     {Kind: KindBool},
 		"is_channel": {Kind: KindBool},
+		"personal_channel": {Kind: KindStruct, Nullable: true, Fields: map[string]Shape{
+			"id":          {Kind: KindNumber},
+			"title":       {Kind: KindString},
+			"username":    {Kind: KindString},
+			"subscribers": {Kind: KindNumber},
+			"description": {Kind: KindString},
+		}},
 	}}
 }
 
@@ -306,6 +313,7 @@ func TestNewShapes(t *testing.T) {
 		{`src.message.links contains "x"`, CodeTypeMismatch},
 		{`src.sender.is_bot == 1`, CodeTypeMismatch},
 		{`src.sender.nmae == "x"`, CodeUnknownField},
+		{`src.sender.personal_channel.nmae == "x"`, CodeUnknownField},
 		{`src.sender == "x"`, CodeTypeMismatch},
 	}
 	for _, c := range rejected {
@@ -338,6 +346,8 @@ func TestMaybeNil(t *testing.T) {
 		{`src.sender.is_bot`, nil},
 		{`src.reply_sender.is_bot or src.reply_sender.name == "x"`, []Issue{{Code: CodeMaybeNil, From: 0, To: 23, Param: "src.reply_sender"}}},
 		{`let s = src.reply_sender; s.is_bot`, nil},
+		{`src.sender.personal_channel.subscribers < 10`, []Issue{{Code: CodeMaybeNil, From: 0, To: 39, Param: "src.sender.personal_channel"}}},
+		{`src.sender.personal_channel != nil and src.sender.personal_channel.subscribers < 10`, nil},
 	}
 	for _, c := range cases {
 		errs, warns, _ := Check(c.expr, testScope())
@@ -358,6 +368,7 @@ func TestPathsAndNilChecked(t *testing.T) {
 		{`src.sender.bio contains "代发"`, [2]string{"src", "sender"}, []string{"src.sender.bio"}, nil},
 		{`let s = src.sender; s.bio contains "代发"`, [2]string{"src", "sender"}, []string{"src.sender"}, nil},
 		{`src.sender["bio"] == ""`, [2]string{"src", "sender"}, []string{"src.sender.bio"}, nil},
+		{`src.sender.personal_channel != nil`, [2]string{"src", "sender"}, []string{"src.sender.personal_channel"}, []string{"src.sender.personal_channel"}},
 		{`d2 != nil and d2.ad.answer == "yes"`, [2]string{"d2", "ad"}, []string{"d2.ad.answer"}, []string{"d2"}},
 	}
 	for _, c := range cases {

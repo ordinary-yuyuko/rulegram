@@ -192,7 +192,8 @@ func refsAt(src string) ([]Ref, *Issue) {
 	}
 	var reads []valueRead
 	eachPathIn(node, nil, nil, func(p path, nilOnly bool) {
-		if !nilOnly {
+		// 和 nil 比较的若在参与者的字段下面（如 src.sender.personal_channel != nil），比较结果取决于查到的值，要算读到。
+		if !nilOnly || len(p.segs) > 1 {
 			reads = append(reads, valueRead{key: refKey(p), path: p.String(), from: p.from})
 		}
 	})

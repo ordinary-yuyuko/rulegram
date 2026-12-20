@@ -19,6 +19,9 @@ func TestGraphNodeSchemaCoversKinds(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for _, k := range nodes.All() {
+		if nodeSchemaNames[k.Name()] == "" {
+			t.Errorf("%s: no schema name", k.Name())
+		}
 		ref := s.Discriminator.Mapping[k.Name()]
 		sub := r.SchemaFromRef(ref)
 		if sub == nil {
@@ -39,5 +42,12 @@ func TestGraphNodeSchemaCoversKinds(t *testing.T) {
 			t.Errorf("%s: ref %q missing or shared", k.Name(), ref)
 		}
 		seen[ref] = true
+		if sub.Properties["ref"] == nil {
+			t.Errorf("%s: no ref property", k.Name())
+		}
+	}
+	cond := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindCondition])
+	if cfg := cond.Properties["config"]; cfg.Properties["expr"] == nil || len(cfg.Required) != 1 || cfg.Required[0] != "expr" {
+		t.Errorf("condition config = %+v", cfg)
 	}
 }

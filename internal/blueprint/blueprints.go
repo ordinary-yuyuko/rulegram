@@ -208,10 +208,11 @@ func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
 	if err != nil {
 		return nil, err
 	}
-	_, warns, err := ValidateGraph(ctx, g, groupID, s.checker())
+	val, err := ValidateGraph(ctx, g, groupID, s.checker())
 	if err != nil {
 		return nil, err
 	}
+	warns := val.Warnings
 	actor, err := s.actors(ctx, b.CreatedBy, v.SavedBy)
 	if err != nil {
 		return nil, err

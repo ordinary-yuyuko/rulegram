@@ -44,6 +44,7 @@ type Edge struct {
 var nodeSchemaNames = map[string]string{
 	nodes.KindEventSource: "EventSourceNode",
 	nodes.KindDecision:    "DecisionNode",
+	nodes.KindCondition:   "ConditionNode",
 	nodes.KindRecordSink:  "RecordSinkNode",
 	nodes.KindStop:        "StopNode",
 }
@@ -98,6 +99,10 @@ func configSchema(kind string) *huma.Schema {
 				})},
 			})},
 		})
+	case nodes.KindCondition:
+		s := closed(map[string]*huma.Schema{"expr": strS()})
+		s.Required = []string{"expr"}
+		return s
 	case nodes.KindRecordSink:
 		return closed(map[string]*huma.Schema{
 			"label": {Type: huma.TypeString, Nullable: true},

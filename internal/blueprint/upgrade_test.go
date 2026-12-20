@@ -57,7 +57,7 @@ func TestDecodeGraphUpgradesSchema1(t *testing.T) {
 		if !reflect.DeepEqual(g.Edges, want) {
 			t.Fatalf("edges %+v", g.Edges)
 		}
-		fe, _, err := ValidateGraph(context.Background(), g, 1, fakeChecker{})
+		fe, _, err := validate(context.Background(), g, 1, fakeChecker{})
 		if err != nil || len(fe) != 0 {
 			t.Fatalf("validate %v %v", fe, err)
 		}
@@ -121,7 +121,7 @@ func TestDecodeGraphUpgradesSchema1(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		fe, _, err := ValidateGraph(context.Background(), g, 1, fakeChecker{})
+		fe, _, err := validate(context.Background(), g, 1, fakeChecker{})
 		if err != nil {
 			t.Fatal(err)
 		}

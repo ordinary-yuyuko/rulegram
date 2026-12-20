@@ -311,6 +311,20 @@ export type ClearProfileCacheInputBody = {
     kind: string | null;
 };
 
+export type ConditionNode = {
+    config?: {
+        expr: string;
+    };
+    id?: string;
+    kind: 'condition';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
 export type ConditionStep = {
     error?: ExprIssue;
     expr: string;
@@ -533,7 +547,7 @@ export type Facts = {
 
 export type Graph = {
     edges: Array<Edge> | null;
-    nodes: Array<EventSourceNode | DecisionNode | RecordSinkNode | StopNode> | null;
+    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode> | null;
     schema: number;
 };
 

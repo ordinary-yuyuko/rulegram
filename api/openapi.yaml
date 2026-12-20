@@ -793,6 +793,38 @@ components:
       required:
         - kind
       type: object
+    ConditionNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          properties:
+            expr:
+              type: string
+          required:
+            - expr
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - condition
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
     ConditionStep:
       additionalProperties: false
       properties:
@@ -1315,6 +1347,7 @@ components:
           items:
             discriminator:
               mapping:
+                condition: "#/components/schemas/ConditionNode"
                 decision: "#/components/schemas/DecisionNode"
                 event_source: "#/components/schemas/EventSourceNode"
                 record_sink: "#/components/schemas/RecordSinkNode"
@@ -1323,6 +1356,7 @@ components:
             oneOf:
               - $ref: "#/components/schemas/EventSourceNode"
               - $ref: "#/components/schemas/DecisionNode"
+              - $ref: "#/components/schemas/ConditionNode"
               - $ref: "#/components/schemas/RecordSinkNode"
               - $ref: "#/components/schemas/StopNode"
           type:

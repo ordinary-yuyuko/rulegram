@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
 
@@ -27,6 +28,7 @@ const (
 	CodeInputTaken          = "input_taken"
 	CodeEdgeKindMismatch    = "edge_kind_mismatch"
 	CodeEdgeTypeMismatch    = "edge_type_mismatch"
+	CodeEdgeRefMismatch     = "edge_ref_mismatch"
 	CodeRefInvalid          = "ref_invalid"
 	CodeRefDuplicate        = "ref_duplicate"
 	CodeRefReserved         = "ref_reserved"
@@ -61,23 +63,48 @@ func (v *validator) add(field, code string) {
 
 func nodeLoc(id string) string { return "nodes/" + id }
 
-func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker) ([]FieldError, []Warning, error) {
-	v := &validator{}
-	errs, warns, err := v.run(ctx, g, groupID, chk)
-	if len(errs) > MaxGraphErrors {
-		errs = errs[:MaxGraphErrors]
-	}
-	return errs, warns, err
+type ConditionInput struct {
+	Port string `json:"port"`
+	Node string `json:"node"`
+	Var  string `json:"var"`
+	Type string `json:"type"`
+	From int    `json:"from"`
+	To   int    `json:"to"`
 }
 
-func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.Checker) ([]FieldError, []Warning, error) {
+type Condition struct {
+	Inputs []ConditionInput `json:"inputs"`
+}
+
+type Validation struct {
+	Errors     []FieldError
+	Warnings   []Warning
+	Conditions map[string]Condition
+	Scope      condexpr.Scope
+}
+
+func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker) (Validation, error) {
+	v := &validator{}
+	res := Validation{Conditions: map[string]Condition{}, Scope: condexpr.Scope{}}
+	warns, err := v.run(ctx, g, groupID, chk, &res)
+	if err != nil {
+		return Validation{}, err
+	}
+	res.Errors, res.Warnings = v.errs, warns
+	if len(res.Errors) > MaxGraphErrors {
+		res.Errors = res.Errors[:MaxGraphErrors]
+	}
+	return res, nil
+}
+
+func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, res *Validation) ([]Warning, error) {
 	if g.Schema != GraphSchemaVersion {
 		v.add("graph", CodeSchemaUnsupported)
-		return v.errs, nil, nil
+		return nil, nil
 	}
 	if len(g.Nodes) > nodes.MaxNodes {
 		v.add("graph", CodeTooManyNodes)
-		return v.errs, nil, nil
+		return nil, nil
 	}
 
 	idsOK := true
@@ -113,6 +140,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	failed := make([]bool, len(g.Nodes))
 	names := map[string]bool{}
 	refs := map[string]bool{}
+	refOK := make([]bool, len(g.Nodes))
 	sources := []int{}
 	for i, n := range g.Nodes {
 		loc := nodeLoc(n.ID)
@@ -132,6 +160,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 			v.add(loc+"/ref", CodeRefDuplicate)
 		default:
 			refs[n.Ref] = true
+			refOK[i] = true
 		}
 		if !validCoord(n.Position.X) || !validCoord(n.Position.Y) {
 			v.add(loc+"/position", CodePositionInvalid)
@@ -179,24 +208,77 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		}
 	}
 
-	if idsOK && v.checkEdges(g, byID, kinds, ports, failed) {
+	checks := make([]*llmupstreams.NodeCheck, len(g.Nodes))
+	for i := range g.Nodes {
+		if dc, ok := configs[i].(*nodes.DecisionConfig); ok && chk != nil {
+			nc, err := chk.Check(ctx, groupID, dc.LLMUpstream, dc.Model)
+			if err != nil {
+				return nil, err
+			}
+			checks[i] = &nc
+		}
+	}
+
+	owners := map[string]int{}
+	for i, n := range g.Nodes {
+		if !refOK[i] || kinds[i] == nil || configs[i] == nil {
+			continue
+		}
+		if _, ok := kinds[i].Shape(configs[i], ""); !ok {
+			continue
+		}
+		protocol := ""
+		if nc := checks[i]; nc != nil && nc.Found {
+			protocol = nc.Protocol
+		}
+		if _, isDec := configs[i].(*nodes.DecisionConfig); !isDec {
+			protocol = ""
+		}
+		owners[n.Ref] = i
+		res.Scope[n.Ref], _ = kinds[i].Shape(configs[i], protocol)
+	}
+	r := &refResolver{kinds: kinds, configs: configs, ports: ports, owners: owners}
+
+	if idsOK && v.checkEdges(g, byID, kinds, ports, failed, r) {
 		v.checkCycles(g, byID, ports)
 		v.checkReach(g, byID, ports, sources)
-		v.checkInputs(g, ports, failed)
+		v.checkInputs(g, ports, failed, r)
 	}
 
 	var warns []Warning
 	for i, n := range g.Nodes {
+		cc, ok := configs[i].(*nodes.ConditionConfig)
+		if !ok {
+			continue
+		}
+		cond := Condition{Inputs: []ConditionInput{}}
+		for _, ref := range cc.Refs {
+			if o, varName, ok := r.target(i, ref.Port); ok {
+				p, _ := findPort(ports[o], varName)
+				cond.Inputs = append(cond.Inputs, ConditionInput{Port: ref.Port, Node: g.Nodes[o].ID, Var: varName, Type: p.Type, From: ref.From, To: ref.To})
+			}
+		}
+		res.Conditions[n.ID] = cond
+		loc := nodeLoc(n.ID) + "/config/expr"
+		errs, ws, _ := condexpr.Check(cc.Expr, res.Scope)
+		for _, is := range errs {
+			from, to := is.From, is.To
+			v.errs = append(v.errs, FieldError{Field: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
+		}
+		for _, is := range ws {
+			from, to := is.From, is.To
+			warns = append(warns, Warning{Location: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
+		}
+	}
+
+	for i, n := range g.Nodes {
 		if configs[i] == nil {
 			continue
 		}
-		if dc, ok := configs[i].(*nodes.DecisionConfig); ok {
-			if chk == nil {
+		if _, ok := configs[i].(*nodes.DecisionConfig); ok {
+			nc := checks[i]
+			if nc == nil {
 				continue
-			}
-			nc, err := chk.Check(ctx, groupID, dc.LLMUpstream, dc.Model)
-			if err != nil {
-				return nil, nil, err
 			}
 			loc := nodeLoc(n.ID)
 			switch {
@@ -213,7 +295,36 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 			warns = append(warns, Warning{Location: nodeLoc(n.ID), Code: w.Code})
 		}
 	}
-	return v.errs, warns, nil
+	return warns, nil
+}
+
+type refResolver struct {
+	kinds   []nodes.Kind
+	configs []nodes.Config
+	ports   [][]nodes.Port
+	owners  map[string]int
+}
+
+func (r *refResolver) target(i int, port string) (int, string, bool) {
+	cc, ok := r.configs[i].(*nodes.ConditionConfig)
+	if !ok {
+		return 0, "", false
+	}
+	for _, ref := range cc.Refs {
+		if ref.Port != port {
+			continue
+		}
+		o, ok := r.owners[ref.Root]
+		if !ok {
+			return 0, "", false
+		}
+		name := r.kinds[o].RefVar(ref.Field)
+		if p, ok := findPort(r.ports[o], name); !ok || p.Kind != nodes.PortVar {
+			return 0, "", false
+		}
+		return o, name, true
+	}
+	return 0, "", false
 }
 
 func (v *validator) parse(n GraphNode, k nodes.Kind, src *nodes.Source) nodes.Config {
@@ -272,7 +383,7 @@ func typeAccepts(in, have string) bool {
 	return in == nodes.TypeRef || in == have
 }
 
-func (v *validator) checkEdges(g Graph, byID map[string]int, kinds []nodes.Kind, ports [][]nodes.Port, failed []bool) bool {
+func (v *validator) checkEdges(g Graph, byID map[string]int, kinds []nodes.Kind, ports [][]nodes.Port, failed []bool, r *refResolver) bool {
 	ok := true
 	execTaken := map[portKey]bool{}
 	dataTaken := map[portKey]bool{}
@@ -320,6 +431,13 @@ func (v *validator) checkEdges(g Graph, byID map[string]int, kinds []nodes.Kind,
 			continue
 		}
 		dataTaken[key] = true
+		if tp.Type == nodes.TypeRef {
+			if o, name, found := r.target(ti, tp.Name); !found || o != fi || name != fp.Name {
+				v.errs = append(v.errs, FieldError{Field: loc, Code: CodeEdgeRefMismatch, Param: tp.Name})
+				ok = false
+			}
+			continue
+		}
 		if !typeAccepts(tp.Type, fp.Type) {
 			v.errs = append(v.errs, FieldError{Field: loc, Code: CodeEdgeTypeMismatch, Param: tp.Type + "," + fp.Type})
 			ok = false
@@ -420,7 +538,7 @@ func (v *validator) checkReach(g Graph, byID map[string]int, ports [][]nodes.Por
 	}
 }
 
-func (v *validator) checkInputs(g Graph, ports [][]nodes.Port, failed []bool) {
+func (v *validator) checkInputs(g Graph, ports [][]nodes.Port, failed []bool, r *refResolver) {
 	in := map[portKey]bool{}
 	for _, e := range g.Edges {
 		in[portKey{Node: e.To.Node, Port: e.To.Port}] = true
@@ -430,6 +548,11 @@ func (v *validator) checkInputs(g Graph, ports [][]nodes.Port, failed []bool) {
 			continue
 		}
 		for _, p := range ports[i] {
+			if p.Type == nodes.TypeRef {
+				if _, _, ok := r.target(i, p.Name); !ok {
+					continue
+				}
+			}
 			if p.Required && isInput(p) && !in[portKey{Node: n.ID, Port: p.Name}] {
 				v.add(nodeLoc(n.ID)+"/ports/"+p.Name, CodeInputUnconnected)
 			}

@@ -209,7 +209,7 @@ func TestValidateGraph(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			g := baseGraph()
 			tc.mod(&g)
-			errs, warns, err := ValidateGraph(context.Background(), g, 1, tc.chk)
+			errs, warns, err := validate(context.Background(), g, 1, tc.chk)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -236,7 +236,7 @@ func TestValidateGraphConfigCodes(t *testing.T) {
 	for _, tc := range cases {
 		g := baseGraph()
 		g.Nodes[1].Kind, g.Nodes[1].Config = tc.kind, json.RawMessage(tc.cfg)
-		errs, _, err := ValidateGraph(context.Background(), g, 1, fakeChecker{})
+		errs, _, err := validate(context.Background(), g, 1, fakeChecker{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -253,7 +253,7 @@ func TestValidateGraphCapsErrors(t *testing.T) {
 		g.Edges = append(g.Edges, edge(fmt.Sprintf("x%d", i), "nope", "out", "nope", "in"),
 			edge(fmt.Sprintf("y%d", i), "nope", "out", "nope", "in"))
 	}
-	errs, _, err := ValidateGraph(context.Background(), g, 1, fakeChecker{})
+	errs, _, err := validate(context.Background(), g, 1, fakeChecker{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,8 +264,127 @@ func TestValidateGraphCapsErrors(t *testing.T) {
 
 func TestValidateGraphCheckerError(t *testing.T) {
 	boom := errors.New("boom")
-	_, _, err := ValidateGraph(context.Background(), baseGraph(), 1, fakeChecker{err: boom})
+	_, _, err := validate(context.Background(), baseGraph(), 1, fakeChecker{err: boom})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func validate(ctx context.Context, g Graph, groupID int64, chk nodes.Checker) ([]FieldError, []Warning, error) {
+	v, err := ValidateGraph(ctx, g, groupID, chk)
+	return v.Errors, v.Warnings, err
+}
+
+func us1Graph(expr string) Graph {
+	return Graph{
+		Schema: 2,
+		Nodes: []GraphNode{
+			{ID: "source", Kind: nodes.KindEventSource, Ref: "src", Name: "消息源", Config: json.RawMessage(srcMsg)},
+			{ID: "k3f9a2", Kind: nodes.KindDecision, Ref: "d1", Name: "金钱", Config: json.RawMessage(decCfg)},
+			{ID: "p7c1x0", Kind: nodes.KindCondition, Ref: "c1", Name: "条件", Config: json.RawMessage(`{"expr":` + strconvQuote(expr) + `}`)},
+			{ID: "q2m8d4", Kind: nodes.KindRecordSink, Ref: "r1", Name: "记录", Config: json.RawMessage(`{"label":"疑似"}`)},
+			{ID: "w5t3n9", Kind: nodes.KindStop, Ref: "s1", Name: "终结", Config: json.RawMessage(`{}`)},
+		},
+		Edges: []Edge{
+			edge("e1", "source", "out", "k3f9a2", "in"),
+			edge("e2", "source", "message", "k3f9a2", "event"),
+			edge("e3", "k3f9a2", "out", "p7c1x0", "in"),
+			edge("e4", "k3f9a2", "result", "p7c1x0", "d1"),
+			edge("e5", "p7c1x0", "yes", "q2m8d4", "in"),
+			edge("e6", "q2m8d4", "out", "w5t3n9", "in"),
+		},
+	}
+}
+
+func strconvQuote(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
+var jevChecker = fakeChecker{byID: map[int64]llmupstreams.NodeCheck{3: {Found: true, PresetFound: true, Protocol: "jev"}}}
+
+func TestValidateConditionGraph(t *testing.T) {
+	v, err := ValidateGraph(context.Background(), us1Graph("d1.money.prob >= 0.5"), 1, jevChecker)
+	if err != nil || len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Fatalf("errs %+v warns %+v err %v", v.Errors, v.Warnings, err)
+	}
+	want := map[string]Condition{"p7c1x0": {Inputs: []ConditionInput{{Port: "d1", Node: "k3f9a2", Var: "result", Type: nodes.TypeDecision, From: 0, To: 8}}}}
+	if !reflect.DeepEqual(v.Conditions, want) {
+		t.Errorf("conditions %+v", v.Conditions)
+	}
+	if v.Scope["d1"].Fields["money"].Fields["prob"].Kind != "number" || v.Scope["src"].Fields["reply_sender"].Kind != "opaque" || len(v.Scope) != 2 {
+		t.Errorf("scope %+v", v.Scope)
+	}
+
+	g := us1Graph("d1.money.prob >= 0.5")
+	g.Edges[3] = edge("e4", "source", "sender", "p7c1x0", "d1")
+	v, _ = ValidateGraph(context.Background(), g, 1, jevChecker)
+	if !reflect.DeepEqual(v.Errors, []FieldError{{Field: "edges/e4", Code: CodeEdgeRefMismatch, Param: "d1"}}) {
+		t.Errorf("ref mismatch errs %+v", v.Errors)
+	}
+
+	g = us1Graph("src.reply_sender != nil")
+	g.Edges[3] = edge("e4", "source", "sender", "p7c1x0", "src.reply_sender")
+	v, _ = ValidateGraph(context.Background(), g, 1, jevChecker)
+	if !reflect.DeepEqual(v.Errors, []FieldError{{Field: "edges/e4", Code: CodeEdgeRefMismatch, Param: "src.reply_sender"}}) {
+		t.Errorf("src ref mismatch errs %+v", v.Errors)
+	}
+
+	g = us1Graph("d1.money.prob >= 0.5 and d3.x.prob > 0.1")
+	v, _ = ValidateGraph(context.Background(), g, 1, jevChecker)
+	if len(v.Errors) != 1 || v.Errors[0].Field != "nodes/p7c1x0/config/expr" || v.Errors[0].Code != "expr_unknown_name" || v.Errors[0].Param != "d3" || *v.Errors[0].From != 25 {
+		t.Errorf("unknown root errs %+v", v.Errors)
+	}
+	if len(v.Conditions["p7c1x0"].Inputs) != 1 {
+		t.Errorf("unknown root conditions %+v", v.Conditions)
+	}
+
+	g = us1Graph("d1.mony.prob >= 0.5")
+	v, _ = ValidateGraph(context.Background(), g, 1, jevChecker)
+	if len(v.Errors) != 1 || v.Errors[0].Code != "expr_unknown_field" || v.Errors[0].Param != "mony" || *v.Errors[0].From != 3 || *v.Errors[0].To != 7 {
+		t.Errorf("unknown field errs %+v", v.Errors)
+	}
+
+	v, _ = ValidateGraph(context.Background(), us1Graph("d1.mony.prob >= 50"), 1, fakeChecker{byID: map[int64]llmupstreams.NodeCheck{3: {}}})
+	if !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/k3f9a2/config/llm_upstream", Code: CodeLLMUpstreamNotFound}}) {
+		t.Errorf("upstream missing errs %+v", v.Errors)
+	}
+	v, _ = ValidateGraph(context.Background(), us1Graph("d1.mony.prob >= 0.5"), 1, nil)
+	if len(v.Errors) != 0 || v.Scope["d1"].Kind != "any" {
+		t.Errorf("nil checker errs %+v scope %+v", v.Errors, v.Scope)
+	}
+
+	v, _ = ValidateGraph(context.Background(), us1Graph("d1.money.prob >= 50"), 1, jevChecker)
+	if len(v.Errors) != 0 || len(v.Warnings) != 1 || v.Warnings[0].Location != "nodes/p7c1x0/config/expr" || v.Warnings[0].Code != "expr_out_of_range" || v.Warnings[0].From == nil {
+		t.Errorf("out of range errs %+v warns %+v", v.Errors, v.Warnings)
+	}
+
+	g = us1Graph("d1.money.prob >=")
+	v, _ = ValidateGraph(context.Background(), g, 1, jevChecker)
+	if len(v.Errors) != 1 || v.Errors[0].Code != "expr_syntax" || v.Errors[0].From == nil {
+		t.Errorf("syntax errs %+v", v.Errors)
+	}
+	if _, ok := v.Conditions["p7c1x0"]; ok {
+		t.Errorf("syntax conditions %+v", v.Conditions)
+	}
+
+	g = us1Graph("d1.money.prob >= 0.5")
+	g.Edges = g.Edges[:3]
+	g.Edges = append(g.Edges, edge("e5", "p7c1x0", "yes", "q2m8d4", "in"), edge("e6", "q2m8d4", "out", "w5t3n9", "in"))
+	v, _ = ValidateGraph(context.Background(), g, 1, jevChecker)
+	if !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/p7c1x0/ports/d1", Code: CodeInputUnconnected}}) {
+		t.Errorf("unconnected errs %+v", v.Errors)
+	}
+
+	for _, expr := range []string{"true", "false", "src != nil"} {
+		v, _ = ValidateGraph(context.Background(), func() Graph { g := us1Graph(expr); g.Edges = append(g.Edges[:3], g.Edges[4:]...); return g }(), 1, jevChecker)
+		if len(v.Errors) != 0 || len(v.Conditions["p7c1x0"].Inputs) != 0 {
+			t.Errorf("%s: errs %+v conds %+v", expr, v.Errors, v.Conditions)
+		}
+	}
+
+	v, _ = ValidateGraph(context.Background(), Graph{Schema: 1}, 1, nil)
+	if v.Conditions == nil || v.Scope == nil || len(v.Errors) != 1 {
+		t.Errorf("schema: %+v", v)
 	}
 }

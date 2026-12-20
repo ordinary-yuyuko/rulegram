@@ -610,3 +610,91 @@ func TestValidateActionNodes(t *testing.T) {
 		t.Errorf("a1 ref: %+v", v.Errors)
 	}
 }
+
+func sendCfgJSON(text string) string {
+	return `{"text":` + strconvQuote(text) + `,"mention_admins":false,"mentions":[],"delete_after":0}`
+}
+
+func sendGraph(text string, vars ...string) Graph {
+	g := actionGraph(nodes.KindSendMessage, sendCfgJSON(text))
+	for i, v := range vars {
+		g.Edges = append(g.Edges, edge("v"+strconv.Itoa(i), "source", v, "act1", "src."+v))
+	}
+	return g
+}
+
+func TestValidateSendMessage(t *testing.T) {
+	ctx := context.Background()
+	v, _ := ValidateGraph(ctx, sendGraph("{{ src.sender.name }} 的消息已删除", "sender"), 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("optional ports: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+	if in := v.RefInputs["act1"].Inputs; len(in) != 1 || in[0].Port != "src.sender" || in[0].Var != "sender" || in[0].From != 3 {
+		t.Errorf("ref inputs %s", dump(v.RefInputs))
+	}
+
+	g := us1Graph("d1.money.prob >= 0.5")
+	g.Nodes = append(g.Nodes, GraphNode{ID: "act1", Kind: nodes.KindSendMessage, Ref: "a1", Name: "提醒", Config: json.RawMessage(sendCfgJSON("{{ d1.money.answer }}"))})
+	g.Edges = append(g.Edges, edge("e7", "p7c1x0", "no", "act1", "in"))
+	v, _ = ValidateGraph(ctx, g, 1, jevChecker)
+	if !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/act1/ports/d1", Code: CodeInputUnconnected}}) {
+		t.Errorf("unconnected: %s", dump(v.Errors))
+	}
+
+	g = actionGraph(nodes.KindSendMessage, sendCfgJSON("{{ src.sender.name }}"))
+	g.Edges = append(g.Edges, edge("v0", "source", "reply_sender", "act1", "src.sender"))
+	v, _ = ValidateGraph(ctx, g, 1, nil)
+	if len(v.Errors) != 1 || v.Errors[0].Field != "edges/v0" || v.Errors[0].Code != CodeEdgeRefMismatch {
+		t.Errorf("ref mismatch: %s", dump(v.Errors))
+	}
+
+	v, _ = ValidateGraph(ctx, sendGraph("ab {{ src.sender }}", "sender"), 1, nil)
+	want := []FieldError{{Field: "nodes/act1/config/text", Code: condexpr.CodeTplNeedField, From: ip(6), To: ip(16), Param: "src.sender"}}
+	if !reflect.DeepEqual(v.Errors, want) {
+		t.Errorf("need field: %s", dump(v.Errors))
+	}
+
+	g = actionGraph(nodes.KindSendMessage, sendCfgJSON("{{ src.sender.name >= }}"))
+	v, _ = ValidateGraph(ctx, g, 1, nil)
+	if len(v.Errors) != 1 || v.Errors[0].Field != "nodes/act1/config/text" || v.Errors[0].Code != condexpr.CodeSyntax || v.Errors[0].From == nil {
+		t.Errorf("syntax: %s", dump(v.Errors))
+	}
+
+	g = maybeNilGraph(`d2.money.answer == "yes"`)
+	g.Nodes = append(g.Nodes, GraphNode{ID: "act1", Kind: nodes.KindSendMessage, Ref: "a1", Name: "提醒", Config: json.RawMessage(sendCfgJSON("{{ d2.money.answer }}"))})
+	g.Edges = append(g.Edges, edge("e10", "c2id", "no", "act1", "in"), edge("m2", "d2id", "result", "act1", "d2"))
+	v, _ = ValidateGraph(ctx, g, 1, jevChecker)
+	if len(v.Errors) != 0 || !reflect.DeepEqual(v.Warnings, []Warning{{Location: "edges/m1", Code: CodeMaybeNil}}) {
+		t.Errorf("maybe nil: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+
+	v, _ = ValidateGraph(ctx, sendGraph("{{ src.reply_sender.name }}", "reply_sender"), 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("reply_sender: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+
+	g = sendGraph("  ")
+	v, _ = ValidateGraph(ctx, g, 1, nil)
+	if len(v.Errors) != 0 || !reflect.DeepEqual(v.Warnings, []Warning{{Location: "nodes/act1/config/text", Code: CodeMessageEmpty}}) {
+		t.Errorf("empty: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+	g.Edges = append(g.Edges, edge("e2", "source", "sender", "act1", nodes.PortMention))
+	v, _ = ValidateGraph(ctx, g, 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("mention connected: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+	g = actionGraph(nodes.KindSendMessage, `{"text":"","mention_admins":true,"mentions":[],"delete_after":0}`)
+	if v, _ := ValidateGraph(ctx, g, 1, nil); len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("mention admins: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+	g = actionGraph(nodes.KindSendMessage, `{"text":"","mention_admins":false,"mentions":[{"id":1}],"delete_after":169201}`)
+	if v, _ := ValidateGraph(ctx, g, 1, nil); !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/act1/config/delete_after", Code: nodes.CodeOutOfRange}}) {
+		t.Errorf("delete_after: %s", dump(v.Errors))
+	}
+
+	g = sendGraph("x")
+	g.Edges = append(g.Edges, edge("e3", "source", "message", "act1", nodes.PortReply))
+	if v, _ := ValidateGraph(ctx, g, 1, nil); len(v.Errors) != 0 {
+		t.Errorf("reply: %s", dump(v.Errors))
+	}
+}

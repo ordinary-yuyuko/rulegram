@@ -2,8 +2,11 @@ package actions
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -131,9 +134,10 @@ type Target struct {
 }
 
 type Mention struct {
-	TgID     int64
-	Name     string
-	Username string
+	TgID      int64
+	Name      string
+	Username  string
+	IsChannel bool
 }
 
 type Message struct {
@@ -189,23 +193,67 @@ type Result struct {
 func (s *Service) Do(ctx context.Context, req Request) Result {
 	res := s.do(ctx, req)
 	s.writeLog(ctx, req, res)
+	if req.Action == ActionSendMessage && res.Result == ResultOK && req.Message != nil && req.Message.DeleteAfter > 0 {
+		s.scheduleDelete(ctx, req, res.SentMessageID)
+	}
 	return res
 }
 
+func (s *Service) scheduleDelete(ctx context.Context, req Request, messageID int) {
+	p := queue.DeletePayload{GroupID: req.Group.ID, MessageID: messageID, Action: ActionDeleteSentMessage}
+	if src := req.Source; src.Kind == "" || src.Kind == store.ActionSourceBlueprint {
+		p.Blueprint = &queue.DeleteSource{ID: src.BlueprintID, Name: src.BlueprintName, Version: src.Version,
+			NodeID: src.NodeID, NodeName: src.NodeName, TaskID: src.TaskID}
+	}
+	b, err := json.Marshal(p)
+	if err == nil && s.o.Queue == nil {
+		err = errors.New("no queue")
+	}
+	if err == nil {
+		err = s.o.Queue.Enqueue(ctx, queue.Task{ID: queue.DeleteTaskID(req.Group.ID, messageID), Type: queue.TaskTypeDelete,
+			Payload: b, Delay: time.Duration(req.Message.DeleteAfter) * time.Second})
+	}
+	if err != nil {
+		s.o.Log.Error("schedule delete of sent message failed", "group_id", req.Group.ID, "message_id", messageID, "err", err)
+	}
+}
+
 func (s *Service) do(ctx context.Context, req Request) Result {
+	var out *Composed
+	if req.Action == ActionSendMessage {
+		var m Message
+		if req.Message != nil {
+			m = *req.Message
+		}
+		if len(m.Mentions) == 0 && strings.TrimSpace(m.Text) == "" {
+			return Result{Result: ResultFailed, Reason: ReasonEmptyContent}
+		}
+		ok, err := s.allowSend(ctx, req.Group.ID)
+		if err != nil {
+			s.o.Log.Error("send rate limit check failed", "group_id", req.Group.ID, "err", err)
+		} else if !ok {
+			return Result{Result: ResultRateLimited, Reason: ReasonRateLimited}
+		}
+		c := ComposeGroup(m.Mentions, m.Text)
+		out = &c
+	}
 	isChannel := req.Target != nil && req.Target.IsChannel
 	ch := chooseCall(req.Action, isChannel, req.Group.Type, req.Group.MuteChannelAsBan)
 	if ch.Reason != "" {
 		return Result{Result: ResultFailed, Reason: ch.Reason}
 	}
-	if ch.Call == telegram.CallSendGroup || ch.Call == telegram.CallSendPrivate {
+	if ch.Call == telegram.CallSendPrivate {
 		return Result{Result: ResultFailed, Reason: telegram.ReasonOther, Raw: "not implemented"}
 	}
 	cctx, cancel := context.WithTimeout(ctx, s.o.CallTimeout)
 	defer cancel()
-	sent, err := s.call(cctx, ch.Call, req)
+	sent, err := s.call(cctx, ch.Call, req, out)
 	if err == nil {
-		return Result{Result: ResultOK, Effective: ch.Effective, SentMessageID: sent}
+		res := Result{Result: ResultOK, Effective: ch.Effective, SentMessageID: sent}
+		if out != nil {
+			res.Truncated = out.Truncated
+		}
+		return res
 	}
 	reason, raw := telegram.ClassifyAction(ch.Call, err)
 	switch {
@@ -217,7 +265,7 @@ func (s *Service) do(ctx context.Context, req Request) Result {
 	return Result{Result: ResultFailed, Reason: reason, Raw: raw, Effective: ch.Effective}
 }
 
-func (s *Service) call(ctx context.Context, c telegram.Call, req Request) (int, error) {
+func (s *Service) call(ctx context.Context, c telegram.Call, req Request, out *Composed) (int, error) {
 	chat := req.Group.ChatID
 	var target int64
 	if req.Target != nil {
@@ -238,6 +286,8 @@ func (s *Service) call(ctx context.Context, c telegram.Call, req Request) (int, 
 		return 0, s.o.TG.ApproveJoinRequest(ctx, chat, target)
 	case telegram.CallDecline:
 		return 0, s.o.TG.DeclineJoinRequest(ctx, chat, target)
+	case telegram.CallSendGroup:
+		return s.o.TG.SendText(ctx, chat, telegram.OutMessage{Text: out.Text, Entities: out.Entities, ReplyTo: req.Message.ReplyTo})
 	}
 	return 0, fmt.Errorf("actions: no call for %v", c)
 }

@@ -1,10 +1,6 @@
 package condexpr
 
-import (
-	"sort"
-
-	"github.com/expr-lang/expr"
-)
+import "github.com/expr-lang/expr"
 
 type Result struct {
 	Value bool
@@ -24,19 +20,7 @@ func Eval(src string, scope Scope, values map[string]any) (Result, *Issue) {
 		errs := toUTF16(src, w.errs)
 		return Result{}, &errs[0]
 	}
-	var res Result
-	var paths []path
-	seen := map[string]bool{}
-	eachPath(node, nil, func(p path) {
-		if key := p.String(); !seen[key] {
-			seen[key] = true
-			paths = append(paths, p)
-		}
-	})
-	sort.SliceStable(paths, func(i, j int) bool { return paths[i].from < paths[j].from })
-	for _, p := range paths {
-		res.Reads = append(res.Reads, read(p, values))
-	}
+	res := Result{Reads: readsOf(node, values)}
 	out, err := expr.Run(program, values)
 	if err != nil {
 		errs := toUTF16(src, []Issue{classify(err, src)})

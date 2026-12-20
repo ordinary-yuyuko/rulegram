@@ -11,10 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/go-telegram/bot"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
@@ -27,6 +30,20 @@ type fakeTG struct {
 	err   error
 	block bool
 	until time.Time
+	sent  []telegram.OutMessage
+}
+
+type fakeQueue struct {
+	err   error
+	tasks []queue.Task
+}
+
+func (q *fakeQueue) Enqueue(_ context.Context, t queue.Task) error {
+	if q.err != nil {
+		return q.err
+	}
+	q.tasks = append(q.tasks, t)
+	return nil
 }
 
 func (f *fakeTG) rec(ctx context.Context, name string) error {
@@ -54,8 +71,14 @@ func (f *fakeTG) MuteMember(ctx context.Context, _, _ int64, until time.Time) er
 	f.until = until
 	return f.rec(ctx, "restrictChatMember")
 }
-func (f *fakeTG) SendText(ctx context.Context, _ int64, _ telegram.OutMessage) (int, error) {
-	return 0, f.rec(ctx, "sendMessage")
+func (f *fakeTG) SendText(ctx context.Context, _ int64, m telegram.OutMessage) (int, error) {
+	f.mu.Lock()
+	f.sent = append(f.sent, m)
+	f.mu.Unlock()
+	if err := f.rec(ctx, "sendMessage"); err != nil {
+		return 0, err
+	}
+	return 4410, nil
 }
 func (f *fakeTG) ApproveJoinRequest(ctx context.Context, _, _ int64) error {
 	return f.rec(ctx, "approveChatJoinRequest")
@@ -76,6 +99,7 @@ type env struct {
 	svc *actions.Service
 	g   store.Group
 	log *bytes.Buffer
+	q   *fakeQueue
 }
 
 func setup(t *testing.T, groupType string, serving bool, tune func(*actions.Options)) *env {
@@ -85,8 +109,11 @@ func setup(t *testing.T, groupType string, serving bool, tune func(*actions.Opti
 	if err := db.Create(&g).Error; err != nil {
 		t.Fatal(err)
 	}
-	e := &env{db: db, tg: &fakeTG{}, g: g, log: &bytes.Buffer{}}
-	o := actions.Options{DB: db, TG: e.tg, Groups: fakeGroups{serving}, Log: slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	e := &env{db: db, tg: &fakeTG{}, g: g, log: &bytes.Buffer{}, q: &fakeQueue{}}
+	mr := miniredis.RunT(t)
+	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rc.Close() })
+	o := actions.Options{DB: db, KV: kv.NewStore(rc), Queue: e.q, TG: e.tg, Groups: fakeGroups{serving}, Log: slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	if tune != nil {
 		tune(&o)
 	}
@@ -264,6 +291,105 @@ func TestHandleDelete(t *testing.T) {
 		l := ls[0]
 		if l.Source != store.ActionSourceBlueprint || *l.BlueprintID != 7 || *l.TaskID != "task-1" || l.Action != actions.ActionDeleteSentMessage {
 			t.Fatalf("log %+v", l)
+		}
+	})
+}
+
+func sendReq(e *env, m actions.Message) actions.Request {
+	return actions.Request{Action: actions.ActionSendMessage, Group: e.info(), Source: bpSource, Message: &m}
+}
+
+func setSendLimit(t *testing.T, db *gorm.DB, n int) {
+	t.Helper()
+	if err := store.PutSetting(context.Background(), db, actions.SettingSendPerMinute, fmt.Sprint(n), 1, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDoSendMessage(t *testing.T) {
+	ctx := context.Background()
+	t.Run("empty content", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, nil)
+		res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "  "}))
+		if res.Result != actions.ResultFailed || res.Reason != actions.ReasonEmptyContent || len(e.tg.calls) != 0 || len(e.logs(t)) != 1 {
+			t.Fatalf("result %+v calls %v", res, e.tg.calls)
+		}
+	})
+	t.Run("rate limited", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) { o.SendWindow = time.Hour })
+		for i := 0; i < 5; i++ {
+			if res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi"})); res.Result != actions.ResultOK || res.SentMessageID != 4410 {
+				t.Fatalf("send %d: %+v", i, res)
+			}
+		}
+		res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi"}))
+		if res.Result != actions.ResultRateLimited || res.Reason != actions.ReasonRateLimited || len(e.tg.calls) != 5 {
+			t.Fatalf("6th %+v calls %d", res, len(e.tg.calls))
+		}
+		ls := e.logs(t)
+		if len(ls) != 6 || ls[5].Result != actions.ResultRateLimited || ls[5].TgMessageID != nil || *ls[4].TgMessageID != 4410 {
+			t.Fatalf("logs %+v", ls)
+		}
+	})
+	t.Run("root limit change", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) { o.SendWindow = time.Hour })
+		if res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi"})); res.Result != actions.ResultOK {
+			t.Fatalf("first %+v", res)
+		}
+		setSendLimit(t, e.db, 1)
+		if res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi"})); res.Result != actions.ResultRateLimited {
+			t.Fatalf("second %+v", res)
+		}
+	})
+	t.Run("delete after", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, nil)
+		res := e.svc.Do(ctx, sendReq(e, actions.Message{Mentions: []actions.Mention{{TgID: 1, Name: "张三"}}, Text: "SECRET-BODY", ReplyTo: 77, DeleteAfter: 60}))
+		if res.Result != actions.ResultOK || len(e.q.tasks) != 1 {
+			t.Fatalf("result %+v tasks %d", res, len(e.q.tasks))
+		}
+		m := e.tg.sent[0]
+		if m.Text != "张三 SECRET-BODY" || m.ReplyTo != 77 || len(m.Entities) != 1 {
+			t.Fatalf("sent %+v", m)
+		}
+		tk := e.q.tasks[0]
+		if tk.ID != fmt.Sprintf("del-%d-4410", e.g.ID) || tk.Type != queue.TaskTypeDelete || tk.Delay != 60*time.Second {
+			t.Fatalf("task %+v", tk)
+		}
+		if strings.Contains(string(tk.Payload), "SECRET") || strings.Contains(string(tk.Payload), "张三") {
+			t.Fatalf("payload has text: %s", tk.Payload)
+		}
+		var p queue.DeletePayload
+		if err := json.Unmarshal(tk.Payload, &p); err != nil || p.Action != actions.ActionDeleteSentMessage || p.MessageID != 4410 ||
+			p.Blueprint == nil || p.Blueprint.TaskID != "task-1" {
+			t.Fatalf("payload %s", tk.Payload)
+		}
+		l := e.logs(t)[0]
+		if *l.TgMessageID != 4410 || l.Detail != `{"delete_after":60}` || strings.Contains(l.Detail, "SECRET") {
+			t.Fatalf("log %+v", l)
+		}
+	})
+	t.Run("enqueue failure", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, nil)
+		e.q.err = fmt.Errorf("valkey down")
+		res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi", DeleteAfter: 60}))
+		if res.Result != actions.ResultOK || strings.Count(e.log.String(), "schedule delete of sent message failed") != 1 {
+			t.Fatalf("result %+v log %q", res, e.log.String())
+		}
+	})
+	t.Run("no send right", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, nil)
+		e.tg.err = badRequest("Bad Request: not enough rights to send text messages to the chat")
+		res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi", DeleteAfter: 60}))
+		l := e.logs(t)[0]
+		if res.Result != actions.ResultFailed || res.Reason != telegram.ReasonNoSendRight || !l.Permission || len(e.q.tasks) != 0 {
+			t.Fatalf("result %+v log %+v", res, l)
+		}
+	})
+	t.Run("truncated", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, nil)
+		res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: strings.Repeat("x", 5000)}))
+		if res.Result != actions.ResultOK || !res.Truncated {
+			t.Fatalf("result %+v", res)
 		}
 	})
 }

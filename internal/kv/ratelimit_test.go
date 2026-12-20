@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 )
 
 func TestAllow(t *testing.T) {
@@ -55,5 +56,32 @@ func TestAllowIPv6Slash64(t *testing.T) {
 	}
 	if ok, _, _ := s.Allow(ctx, c, 5, time.Minute); !ok {
 		t.Fatal("other /64 limited")
+	}
+}
+
+func TestAllowKey(t *testing.T) {
+	ctx := context.Background()
+	s, mr := newStore(t)
+	if kv.SendRateKey(42) != "rg:rl:send:42" || kv.LoginRateKey("x") != "rg:rl:login:x" {
+		t.Fatalf("keys %q %q", kv.SendRateKey(42), kv.LoginRateKey("x"))
+	}
+	for i := 1; i <= 2; i++ {
+		if ok, _, err := s.AllowKey(ctx, kv.SendRateKey(42), 2, time.Minute); err != nil || !ok {
+			t.Fatalf("request %d: ok=%v err=%v", i, ok, err)
+		}
+	}
+	mr.FastForward(15 * time.Second)
+	ok, retry, err := s.AllowKey(ctx, kv.SendRateKey(42), 2, time.Minute)
+	if err != nil || ok || retry != 45*time.Second {
+		t.Fatalf("3rd: ok=%v retry=%v err=%v", ok, retry, err)
+	}
+	if ok, _, _ := s.AllowKey(ctx, kv.SendRateKey(43), 2, time.Minute); !ok {
+		t.Fatal("other group limited")
+	}
+	if ok, _, _ := s.Allow(ctx, "42", 2, time.Minute); !ok {
+		t.Fatal("login bucket shares send key")
+	}
+	if !mr.Exists("rg:rl:login:42") || !mr.Exists("rg:rl:send:42") {
+		t.Fatalf("keys: %v", mr.Keys())
 	}
 }

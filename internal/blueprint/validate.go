@@ -5,6 +5,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
@@ -39,6 +40,7 @@ const (
 	CodeLLMUpstreamNotFound = "llm_upstream_not_found"
 	CodePresetNotFound      = "preset_not_found"
 	CodeMaybeNil            = "maybe_nil"
+	CodeMessageEmpty        = "message_empty"
 	maxPosition             = 1e6
 	reservedOption          = "uncertain"
 )
@@ -262,14 +264,17 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		}
 		res.RefInputs[n.ID] = cond
 		field, text, template := rc.RefText()
-		if template {
-			continue
-		}
 		loc := nodeLoc(n.ID) + "/config/" + field
-		errs, ws, nc := condexpr.Check(text, res.Scope)
-		nilChecked[i] = map[string]bool{}
-		for _, p := range nc {
-			nilChecked[i][p] = true
+		var errs, ws []condexpr.Issue
+		if template {
+			errs, ws = condexpr.CheckTemplate(text, res.Scope)
+		} else {
+			var nc []string
+			errs, ws, nc = condexpr.Check(text, res.Scope)
+			nilChecked[i] = map[string]bool{}
+			for _, p := range nc {
+				nilChecked[i][p] = true
+			}
 		}
 		for _, is := range errs {
 			from, to := is.From, is.To
@@ -280,6 +285,8 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 			warns = append(warns, Warning{Location: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
 		}
 	}
+
+	warns = append(warns, messageEmpty(g, configs)...)
 
 	if len(v.errs) == 0 && len(sources) > 0 {
 		warns = append(warns, maybeNil(g, byID, ports, configs, sources[0], nilChecked)...)
@@ -331,6 +338,24 @@ func maybeNil(g Graph, byID map[string]int, ports [][]nodes.Port, configs []node
 		if reachableWithout(adj, src, ti, fi) {
 			warns = append(warns, Warning{Location: "edges/" + e.ID, Code: CodeMaybeNil})
 		}
+	}
+	return warns
+}
+
+func messageEmpty(g Graph, configs []nodes.Config) []Warning {
+	mentioned := map[string]bool{}
+	for _, e := range g.Edges {
+		if e.To.Port == nodes.PortMention {
+			mentioned[e.To.Node] = true
+		}
+	}
+	var warns []Warning
+	for i, n := range g.Nodes {
+		sc, ok := configs[i].(*nodes.SendMessageConfig)
+		if !ok || strings.TrimSpace(sc.Text) != "" || sc.MentionAdmins || len(sc.Mentions) > 0 || mentioned[n.ID] {
+			continue
+		}
+		warns = append(warns, Warning{Location: nodeLoc(n.ID) + "/config/text", Code: CodeMessageEmpty})
 	}
 	return warns
 }

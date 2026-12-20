@@ -166,10 +166,22 @@ func refKey(p path) [2]string {
 }
 
 func Refs(src string) ([]Ref, *Issue) {
-	node, iss := parse(src)
+	refs, iss := refsAt(src)
 	if iss != nil {
 		out := toUTF16(src, []Issue{*iss})
 		return nil, &out[0]
+	}
+	for i := range refs {
+		refs[i].From = utf16At(src, refs[i].From)
+		refs[i].To = utf16At(src, refs[i].To)
+	}
+	return refs, nil
+}
+
+func refsAt(src string) ([]Ref, *Issue) {
+	node, iss := parse(src)
+	if iss != nil {
+		return nil, iss
 	}
 	var refs []Ref
 	seen := map[[2]string]bool{}
@@ -209,8 +221,6 @@ func Refs(src string) ([]Ref, *Issue) {
 	sort.SliceStable(refs, func(i, j int) bool { return refs[i].From < refs[j].From })
 	for i := range refs {
 		refs[i].Paths = paths[[2]string{refs[i].Root, refs[i].Field}]
-		refs[i].From = utf16At(src, refs[i].From)
-		refs[i].To = utf16At(src, refs[i].To)
 	}
 	return refs, nil
 }

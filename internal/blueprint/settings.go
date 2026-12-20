@@ -2,9 +2,11 @@ package blueprint
 
 import (
 	"context"
+	"strconv"
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -34,6 +36,34 @@ func (s *Service) SetDefaultGroupLimit(ctx context.Context, n int, by int64) err
 	}
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return store.SetBlueprintGroupLimit(ctx, tx, n, by, s.now())
+	})
+}
+
+func (s *Service) SendPerMinute(ctx context.Context) (int, error) {
+	return actions.SendPerMinute(ctx, s.o.DB.WithContext(ctx))
+}
+
+func (s *Service) SetSendPerMinute(ctx context.Context, n int, by int64) error {
+	return s.SetRootSettings(ctx, nil, &n, by)
+}
+
+func (s *Service) SetRootSettings(ctx context.Context, groupLimit, sendPerMinute *int, by int64) error {
+	if groupLimit != nil && (*groupLimit < minGroupLimit || *groupLimit > maxGroupLimit) {
+		return invalid("group_limit", "out_of_range")
+	}
+	if sendPerMinute != nil && (*sendPerMinute < actions.MinSendPerMinute || *sendPerMinute > actions.MaxSendPerMinute) {
+		return invalid("send_per_minute", "out_of_range")
+	}
+	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if groupLimit != nil {
+			if err := store.SetBlueprintGroupLimit(ctx, tx, *groupLimit, by, s.now()); err != nil {
+				return err
+			}
+		}
+		if sendPerMinute != nil {
+			return store.PutSetting(ctx, tx, actions.SettingSendPerMinute, strconv.Itoa(*sendPerMinute), by, s.now())
+		}
+		return nil
 	})
 }
 

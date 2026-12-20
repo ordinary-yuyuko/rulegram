@@ -59,9 +59,10 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 	s := GraphNode{}.Schema(r)
 	for kind, cfg := range map[string]string{
 		nodes.KindDeleteMessage: `{}`, nodes.KindKick: `{}`, nodes.KindBan: `{}`, nodes.KindMute: `{"seconds":3600}`,
+		nodes.KindSendMessage: `{"text":"{{ src.sender.name }} 的消息已删除","mention_admins":false,"mentions":[{"id":5001},{"username":"someone"}],"delete_after":60}`,
 	} {
 		k, _ := nodes.Get(kind)
-		if _, errs := k.ParseConfig(json.RawMessage(cfg), nil); len(errs) != 0 {
+		if _, errs := k.ParseConfig(json.RawMessage(cfg), &nodes.Source{Ref: "src", Config: &nodes.EventSourceConfig{Event: nodes.EventMessage}}); len(errs) != 0 {
 			t.Errorf("%s: parse %+v", kind, errs)
 		}
 		var v any

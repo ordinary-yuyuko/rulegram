@@ -4,6 +4,7 @@ import (
 	"context"
 	_ "embed"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -16,8 +17,14 @@ var rateLimitScript = redis.NewScript(rateLimitSrc)
 
 func LoginRateKey(bucket string) string { return "rg:rl:login:" + bucket }
 
+func SendRateKey(groupID int64) string { return "rg:rl:send:" + strconv.FormatInt(groupID, 10) }
+
 func (s *Store) Allow(ctx context.Context, bucket string, limit int, window time.Duration) (bool, time.Duration, error) {
-	raw, err := rateLimitScript.Run(ctx, s.c, []string{LoginRateKey(bucket)}, window.Milliseconds()).Int64Slice()
+	return s.AllowKey(ctx, LoginRateKey(bucket), limit, window)
+}
+
+func (s *Store) AllowKey(ctx context.Context, key string, limit int, window time.Duration) (bool, time.Duration, error) {
+	raw, err := rateLimitScript.Run(ctx, s.c, []string{key}, window.Milliseconds()).Int64Slice()
 	if err != nil {
 		return false, 0, err
 	}

@@ -51,6 +51,7 @@ var nodeSchemaNames = map[string]string{
 	nodes.KindKick:          "KickNode",
 	nodes.KindBan:           "BanNode",
 	nodes.KindMute:          "MuteNode",
+	nodes.KindSendMessage:   "SendMessageNode",
 }
 
 const schemaRefPrefix = "#/components/schemas/"
@@ -64,6 +65,7 @@ func strS() *huma.Schema    { return &huma.Schema{Type: huma.TypeString} }
 func intS() *huma.Schema    { return &huma.Schema{Type: huma.TypeInteger, Format: "int64"} }
 func numS() *huma.Schema    { return &huma.Schema{Type: huma.TypeNumber} }
 func fp(f float64) *float64 { return &f }
+func intP(n int) *int       { return &n }
 func enumS(v ...string) *huma.Schema {
 	e := make([]any, len(v))
 	for i, s := range v {
@@ -111,6 +113,17 @@ func configSchema(kind string) *huma.Schema {
 	case nodes.KindMute:
 		s := closed(map[string]*huma.Schema{"seconds": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(0), Maximum: fp(nodes.MaxMuteSeconds)}})
 		s.Required = []string{"seconds"}
+		return s
+	case nodes.KindSendMessage:
+		s := closed(map[string]*huma.Schema{
+			"text":           strS(),
+			"mention_admins": boolS(),
+			"mentions": {Type: huma.TypeArray, MaxItems: intP(nodes.MaxMentions), Items: closed(map[string]*huma.Schema{
+				"id": intS(), "username": strS(),
+			})},
+			"delete_after": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(0), Maximum: fp(nodes.MaxDeleteAfter)},
+		})
+		s.Required = []string{"text", "mention_admins", "mentions", "delete_after"}
 		return s
 	case nodes.KindRecordSink:
 		return closed(map[string]*huma.Schema{

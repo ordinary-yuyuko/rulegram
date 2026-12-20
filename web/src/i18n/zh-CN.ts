@@ -672,7 +672,7 @@ export default {
     zoomOut: '缩小',
     fit: '适应画布',
     inspector: '检查器',
-    nothingSelected: '选中一个节点查看和修改它的设置。',
+    issuesOpen: '{n} 处问题',
     graphIssues: '整张图',
     edgeSelected: '连线',
     edgeFrom: '从 {from} 到 {to}',

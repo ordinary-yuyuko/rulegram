@@ -113,7 +113,27 @@ function reveal(id: string) {
   void vf.setCenter(n.position.x + NODE_WIDTH / 2, n.position.y + NODE_HEIGHT / 2, { zoom: vf.getViewport().zoom })
 }
 
-defineExpose({ fit, reveal, centerPosition })
+function keepVisible(id: string, coverRight = 0) {
+  const vf = instance.value
+  const el = root.value
+  const n = nodes.value.find((x) => x.id === id)
+  if (!vf || !el || !n) return
+  const { x, y, zoom: z } = vf.getViewport()
+  const { width, height } = el.getBoundingClientRect()
+  const margin = 24
+  const w = NODE_WIDTH * z
+  const h = NODE_HEIGHT * z
+  const right = Math.max(width - coverRight, w + 2 * margin)
+  const left = n.position.x * z + x
+  const top = n.position.y * z + y
+  const dx = left < margin ? margin - left : left + w > right - margin ? right - margin - (left + w) : 0
+  const dy = top < margin ? margin - top : top + h > height - margin ? height - margin - (top + h) : 0
+  if (!dx && !dy) return
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  void vf.setViewport({ x: x + dx, y: y + dy, zoom: z }, { duration: still ? 0 : 220 })
+}
+
+defineExpose({ fit, reveal, keepVisible, centerPosition })
 </script>
 
 <template>
@@ -297,7 +317,7 @@ defineExpose({ fit, reveal, centerPosition })
 .bp-zoom {
   position: absolute;
   z-index: 4;
-  right: 10px;
+  right: calc(10px + var(--bp-cover-right, 0px));
   bottom: 10px;
   display: flex;
   align-items: center;

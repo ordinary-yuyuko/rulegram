@@ -154,7 +154,7 @@ function failed(status: number, reason: string, errors: unknown[] = [], detail?:
   return { data: undefined, error: { status, errors, detail }, response: new Response(null, { status, headers: { 'X-Rulegram-Reason': reason } }) }
 }
 
-async function mountPage(actions: string[]) {
+async function mountPage(actions: string[], { realDrawer = false } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/groups/:groupId/blueprints/:blueprintId', component: BlueprintEditorPage }],
@@ -163,9 +163,14 @@ async function mountPage(actions: string[]) {
   const wrapper = mount(BlueprintEditorPage, {
     global: {
       plugins: [i18n, router],
-      stubs: { BlueprintCanvas: CanvasStub, TraceView: TraceStub, NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass },
+      stubs: {
+        BlueprintCanvas: CanvasStub,
+        TraceView: TraceStub,
+        ...(realDrawer ? { transition: false } : { NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass }),
+      },
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
     },
+    attachTo: realDrawer ? document.body : undefined,
   })
   await flushPromises()
   return wrapper
@@ -287,10 +292,81 @@ describe('BlueprintEditorPage', () => {
     const canvas = wrapper.getComponent(CanvasStub)
     canvas.vm.$emit('select', { node: null, edge: null })
     await flushPromises()
+    expect(wrapper.find('[data-testid="inspector"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="open-issues"]').trigger('click')
     const all = wrapper.get('[data-testid="graph-issues"]')
     expect(all.text()).toContain('Too many nodes')
-    expect(all.find('[data-testid="flagged-k1"]').exists()).toBe(true)
     expect(all.find('[data-testid="flagged-r1"]').exists()).toBe(true)
+    await all.get('[data-testid="flagged-k1"]').trigger('click')
+    expect(wrapper.find('[data-testid="graph-issues"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="inspector-k1"]').exists()).toBe(true)
+  })
+
+  it('opens the whole-graph problems when a refused save names no node', async () => {
+    api.saveBlueprintVersion.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'graph', message: 'too_many_nodes' }]))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await rename(wrapper, 'r1', 'ads')
+    wrapper.getComponent(CanvasStub).vm.$emit('select', { node: null, edge: null })
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="graph-issues"]').text()).toContain('Too many nodes')
+  })
+
+  describe('in the real inspector drawer', () => {
+    function drawer() {
+      return document.querySelector<HTMLElement>('[data-testid="inspector"]')
+    }
+
+    it('opens beside the canvas without a mask, lets its fields be typed in and closes on Esc', async () => {
+      const wrapper = await mountPage(['group.blueprints.manage'], { realDrawer: true })
+      expect(drawer()).toBeNull()
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      await flushPromises()
+      expect(drawer()!.closest('.bp-work')).not.toBeNull()
+      expect(document.querySelector('.n-drawer-mask')).toBeNull()
+      expect(wrapper.get('[data-testid="canvas"]').element.isConnected).toBe(true)
+
+      const input = document.querySelector<HTMLInputElement>('[data-testid="node-name"]')!
+      input.focus()
+      await flushPromises()
+      expect(document.activeElement).toBe(input)
+      input.value = 'money check'
+      input.dispatchEvent(new Event('input'))
+      await flushPromises()
+      expect(document.activeElement).toBe(input)
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true }))
+      await flushPromises()
+      expect(document.querySelector('[data-testid="inspector-k1"]')).toBeNull()
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+      expect(wrapper.get('[data-testid="pick-k1"]').text()).toBe('money check')
+    })
+
+    it('closes from its close button and deselects the node', async () => {
+      const wrapper = await mountPage([], { realDrawer: true })
+      await wrapper.get('[data-testid="pick-src"]').trigger('click')
+      await flushPromises()
+      expect(document.querySelector<HTMLInputElement>('[data-testid="node-name"]')!.disabled).toBe(true)
+      drawer()!.querySelector<HTMLElement>('.n-base-close')!.click()
+      await flushPromises()
+      expect(document.querySelector('[data-testid="inspector-src"]')).toBeNull()
+      await wrapper.get('[data-testid="pick-src"]').trigger('click')
+      await flushPromises()
+      expect(document.querySelector('[data-testid="inspector-src"]')).not.toBeNull()
+    })
+
+    it('opens on the node of the first error after a refused save and focuses the field', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'nodes/k1/config/questions/0/instructions', message: 'required' }]))
+      const wrapper = await mountPage(['group.blueprints.manage'], { realDrawer: true })
+      await rename(wrapper, 'r1', 'ads')
+      wrapper.getComponent(CanvasStub).vm.$emit('select', { node: null, edge: null })
+      await flushPromises()
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(document.querySelector('[data-testid="inspector-k1"]')).not.toBeNull()
+      expect(document.activeElement).toBe(document.querySelector('[data-testid="question-0-instructions"]'))
+    })
   })
 
   it('tells the user someone else saved first and reloads on request', async () => {

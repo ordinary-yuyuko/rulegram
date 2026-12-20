@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { NButton, NDrawer, NDrawerContent, NSpin, useDialog, useMessage } from 'naive-ui'
@@ -89,6 +89,8 @@ const openedTrace = shallowRef<BlueprintTrace | null>(null)
 const traceLoading = ref<string | null>(null)
 const paletteQuery = ref('')
 const canvas = ref<CanvasApi | null>(null)
+const work = ref<HTMLElement | null>(null)
+const issuesOpen = ref(false)
 const now = ref(Date.now())
 
 const groupId = computed(() => group.value.id)
@@ -128,6 +130,8 @@ const nodeLevelIssues = computed(() => selectedIssues.value.filter((i) => i.path
 const flaggedNodes = computed(() =>
   nodes.value.filter((n) => activeIssues.value.nodes.has(n.id) || warningMap.value.has(n.id)),
 )
+const issueCount = computed(() => errorCount.value + [...warningMap.value.values()].reduce((n, l) => n + l.length, 0))
+const inspectorOpen = computed(() => !!selectedNode.value || !!selectedEdge.value || issuesOpen.value)
 
 const palette = computed(() => {
   const q = paletteQuery.value.trim().toLowerCase()
@@ -216,8 +220,65 @@ function select(id: string | null) {
   nodes.value = nodes.value.map((n) => ({ ...n, selected: n.id === id }))
   edges.value = edges.value.map((e) => ({ ...e, selected: false }))
   selection.value = { node: id, edge: null }
-  if (id) canvas.value?.reveal?.(id)
 }
+
+function inspectorEl() {
+  return work.value?.querySelector<HTMLElement>('.bp-inspector') ?? null
+}
+
+function closeInspector() {
+  const id = selection.value.node
+  const hadFocus = !!inspectorEl()?.contains(document.activeElement)
+  issuesOpen.value = false
+  const v = viewing.value
+  if (v) {
+    viewing.value = { ...v, nodes: v.nodes.map((n) => ({ ...n, selected: false })), edges: v.edges.map((e) => ({ ...e, selected: false })) }
+    selection.value = { node: null, edge: null }
+  } else {
+    select(null)
+  }
+  if (!hadFocus) return
+  const back = [...(work.value?.querySelectorAll<HTMLElement>('.vue-flow__node') ?? [])].find((el) => el.dataset.id === id)
+  ;(back ?? work.value?.querySelector<HTMLElement>('.bp-canvas'))?.focus({ preventScroll: true })
+}
+
+function onWorkKeydown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || !inspectorOpen.value) return
+  e.preventDefault()
+  closeInspector()
+}
+
+function openIssues() {
+  if (viewing.value) return
+  select(null)
+  issuesOpen.value = true
+}
+
+async function focusFirstInvalid() {
+  await nextTick()
+  const field = inspectorEl()?.querySelector<HTMLElement>('[aria-invalid="true"]')
+  if (!field) return
+  field.scrollIntoView?.({ block: 'center' })
+  field.focus({ preventScroll: true })
+}
+
+watch(
+  () => selection.value.node,
+  async (id) => {
+    if (!id) return
+    await nextTick()
+    canvas.value?.keepVisible?.(id, inspectorEl()?.offsetWidth ?? 0)
+  },
+)
+watch(
+  () => selection.value.node || selection.value.edge,
+  (picked) => {
+    if (picked) issuesOpen.value = false
+  },
+)
+watch(issueCount, (n) => {
+  if (!n) issuesOpen.value = false
+})
 
 function updateNode(id: string, patch: { name?: string; config?: Record<string, unknown> }) {
   nodes.value = nodes.value.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n))
@@ -330,7 +391,12 @@ async function save() {
       issues.value = locateErrors(err.errors)
       notice.value = { tone: 'tone-red', text: t('blueprintEditor.errorsFound', { n: err.errors.length }) }
       const first = nodes.value.find((n) => issues.value.nodes.has(n.id))
-      if (first) select(first.id)
+      if (first) {
+        select(first.id)
+        void focusFirstInvalid()
+      } else if (issues.value.graph.length || issues.value.edges.size) {
+        openIssues()
+      }
     } else {
       notice.value = errorNotice(err, t('blueprintEditor.saveFailed'))
     }
@@ -616,7 +682,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
         </span>
       </div>
 
-      <div class="bp-work">
+      <div ref="work" class="bp-work" :class="{ inspecting: inspectorOpen }" @keydown="onWorkKeydown">
         <aside class="bp-palette" :aria-label="t('blueprintEditor.palette')">
           <div class="bp-panel-head">
             <h2>{{ t('blueprintEditor.palette') }}</h2>
@@ -658,6 +724,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           <BlueprintCanvas
             v-if="viewing"
             :key="`v${viewing.version}`"
+            ref="canvas"
             v-model:nodes="viewing.nodes"
             v-model:edges="viewing.edges"
             readonly
@@ -678,130 +745,157 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             @select="(s) => (selection = s)"
             @drop-kind="(k, p) => addNode(k, p)"
           />
+          <button
+            v-if="issueCount && !issuesOpen"
+            type="button"
+            class="bp-issues-chip"
+            :class="errorCount ? 'tone-red' : 'tone-warning'"
+            data-testid="open-issues"
+            @click="openIssues"
+          >
+            <AppIcon :name="errorCount ? 'cross' : 'warn'" :size="12" />{{ t('blueprintEditor.issuesOpen', { n: issueCount }) }}
+          </button>
         </div>
 
-        <aside class="bp-inspector" :aria-label="t('blueprintEditor.inspector')" data-testid="inspector">
-          <div class="bp-panel-head">
-            <h2>{{ t('blueprintEditor.inspector') }}</h2>
-          </div>
-          <div v-if="selectedNode" :key="selectedNode.id" class="bp-inspector-body" :data-testid="`inspector-${selectedNode.id}`">
-            <section class="bp-section">
-              <p class="bp-kind" :class="`cat-${CATEGORY[selectedNode.type!]}`">
-                <AppIcon :name="ICON[selectedNode.type!]" :size="13" />
-                {{ t(`blueprintTerms.category.${CATEGORY[selectedNode.type!]}`) }} · {{ t(`blueprintTerms.kind.${selectedNode.type}`) }}
-              </p>
-              <h3 class="bp-node-title">{{ selectedNode.data.name }}</h3>
-              <p class="bp-desc">{{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}</p>
-              <FieldIssues :codes="nodeLevelIssues" />
-              <ul v-if="selectedWarnings.length" class="bp-warnings" data-testid="inspector-warnings">
-                <li v-for="w in selectedWarnings" :key="w"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
-              </ul>
-            </section>
-            <section class="bp-section">
-              <h4>{{ t('blueprintEditor.nodeInfo') }}</h4>
-              <dl class="bp-info">
-                <dt>{{ t('blueprintEditor.nodeId') }}</dt>
-                <dd class="mono">{{ selectedNode.id }}</dd>
-              </dl>
-              <label class="rg-field">
-                <span class="label">{{ t('blueprintEditor.nodeName') }}</span>
-                <input
-                  class="rg-input"
-                  :value="selectedNode.data.name"
-                  :maxlength="options.limits.name"
-                  :disabled="readonly"
-                  :aria-invalid="selectedIssues.some((i) => i.path === 'name')"
-                  data-testid="node-name"
-                  @input="updateNode(selectedNode.id, { name: ($event.target as HTMLInputElement).value })"
+        <NDrawer
+          :show="inspectorOpen"
+          :to="work ?? undefined"
+          width="var(--bp-drawer-w)"
+          placement="right"
+          class="bp-inspector"
+          :aria-label="t('blueprintEditor.inspector')"
+          data-testid="inspector"
+          :show-mask="false"
+          :mask-closable="false"
+          :block-scroll="false"
+          :trap-focus="false"
+          :auto-focus="false"
+          :close-on-esc="false"
+          @update:show="(v: boolean) => !v && closeInspector()"
+        >
+          <NDrawerContent closable :body-content-style="{ padding: 0 }">
+            <template #header>
+              <span class="bp-traces-title">
+                {{ t('blueprintEditor.inspector') }}
+                <span v-if="readonly && (selectedNode || selectedEdge)" class="badge compact">{{ t('blueprintEditor.readonlyField') }}</span>
+              </span>
+            </template>
+            <div v-if="selectedNode" :key="selectedNode.id" class="bp-inspector-body" :data-testid="`inspector-${selectedNode.id}`">
+              <section class="bp-section">
+                <p class="bp-kind" :class="`cat-${CATEGORY[selectedNode.type!]}`">
+                  <AppIcon :name="ICON[selectedNode.type!]" :size="13" />
+                  {{ t(`blueprintTerms.category.${CATEGORY[selectedNode.type!]}`) }} · {{ t(`blueprintTerms.kind.${selectedNode.type}`) }}
+                </p>
+                <h3 class="bp-node-title">{{ selectedNode.data.name }}</h3>
+                <p class="bp-desc">{{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}</p>
+                <FieldIssues :codes="nodeLevelIssues" />
+                <ul v-if="selectedWarnings.length" class="bp-warnings" data-testid="inspector-warnings">
+                  <li v-for="w in selectedWarnings" :key="w"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                </ul>
+              </section>
+              <section class="bp-section">
+                <h4>{{ t('blueprintEditor.nodeInfo') }}</h4>
+                <dl class="bp-info">
+                  <dt>{{ t('blueprintEditor.nodeId') }}</dt>
+                  <dd class="mono">{{ selectedNode.id }}</dd>
+                </dl>
+                <label class="rg-field">
+                  <span class="label">{{ t('blueprintEditor.nodeName') }}</span>
+                  <input
+                    class="rg-input"
+                    :value="selectedNode.data.name"
+                    :maxlength="options.limits.name"
+                    :disabled="readonly"
+                    :aria-invalid="selectedIssues.some((i) => i.path === 'name')"
+                    data-testid="node-name"
+                    @input="updateNode(selectedNode.id, { name: ($event.target as HTMLInputElement).value })"
+                  />
+                  <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position').map((i) => i.code)" />
+                </label>
+              </section>
+              <section class="bp-section">
+                <h4>{{ t('blueprintEditor.params') }}</h4>
+                <EventSourceInspector
+                  v-if="selectedNode.type === 'event_source'"
+                  :config="selectedNode.data.config as SourceConfig"
+                  :issues="selectedIssues"
+                  :readonly="readonly"
+                  @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
-                <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position').map((i) => i.code)" />
-              </label>
-            </section>
-            <section class="bp-section">
-              <h4>{{ t('blueprintEditor.params') }}</h4>
-              <EventSourceInspector
-                v-if="selectedNode.type === 'event_source'"
-                :config="selectedNode.data.config as SourceConfig"
-                :issues="selectedIssues"
-                :readonly="readonly"
-                @update="(c) => updateNode(selectedNode!.id, { config: c })"
-              />
-              <DecisionInspector
-                v-else-if="selectedNode.type === 'decision'"
-                :config="selectedNode.data.config as DecisionConfig"
-                :options="options"
-                :event="event"
-                :issues="selectedIssues"
-                :readonly="readonly"
-                @update="(c) => updateNode(selectedNode!.id, { config: c })"
-              />
-              <RecordSinkInspector
-                v-else-if="selectedNode.type === 'record_sink'"
-                :config="selectedNode.data.config as RecordConfig"
-                :issues="selectedIssues"
-                :readonly="readonly"
-                :max-label="options.limits.label"
-                @update="(c) => updateNode(selectedNode!.id, { config: c })"
-              />
-              <StopInspector v-else :issues="selectedIssues" />
-            </section>
-            <section class="bp-section">
-              <h4>{{ t('blueprintEditor.ports') }}</h4>
-              <dl class="bp-info">
-                <dt>{{ t('blueprintTerms.port.in') }}</dt>
-                <dd class="mono">{{ canvasContext.ports(selectedNode.type!).inputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
-                <dt>{{ t('blueprintTerms.port.out') }}</dt>
-                <dd class="mono">{{ canvasContext.ports(selectedNode.type!).outputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
-              </dl>
-            </section>
-            <section v-if="!readonly && selectedNode.type !== 'event_source'" class="bp-section">
-              <NButton size="small" class="rg-danger" data-testid="delete-node" @click="deleteNode(selectedNode.id)">
-                <AppIcon name="trash" :size="13" />{{ t('blueprintEditor.deleteNode') }}
-              </NButton>
-            </section>
-          </div>
+                <DecisionInspector
+                  v-else-if="selectedNode.type === 'decision'"
+                  :config="selectedNode.data.config as DecisionConfig"
+                  :options="options"
+                  :event="event"
+                  :issues="selectedIssues"
+                  :readonly="readonly"
+                  @update="(c) => updateNode(selectedNode!.id, { config: c })"
+                />
+                <RecordSinkInspector
+                  v-else-if="selectedNode.type === 'record_sink'"
+                  :config="selectedNode.data.config as RecordConfig"
+                  :issues="selectedIssues"
+                  :readonly="readonly"
+                  :max-label="options.limits.label"
+                  @update="(c) => updateNode(selectedNode!.id, { config: c })"
+                />
+                <StopInspector v-else :issues="selectedIssues" />
+              </section>
+              <section class="bp-section">
+                <h4>{{ t('blueprintEditor.ports') }}</h4>
+                <dl class="bp-info">
+                  <dt>{{ t('blueprintTerms.port.in') }}</dt>
+                  <dd class="mono">{{ canvasContext.ports(selectedNode.type!).inputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
+                  <dt>{{ t('blueprintTerms.port.out') }}</dt>
+                  <dd class="mono">{{ canvasContext.ports(selectedNode.type!).outputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
+                </dl>
+              </section>
+              <section v-if="!readonly && selectedNode.type !== 'event_source'" class="bp-section">
+                <NButton size="small" class="rg-danger" data-testid="delete-node" @click="deleteNode(selectedNode.id)">
+                  <AppIcon name="trash" :size="13" />{{ t('blueprintEditor.deleteNode') }}
+                </NButton>
+              </section>
+            </div>
 
-          <div v-else-if="selectedEdge" class="bp-inspector-body" data-testid="inspector-edge">
-            <section class="bp-section">
-              <p class="bp-kind">{{ t('blueprintEditor.edgeSelected') }}</p>
-              <p class="bp-desc">{{ t('blueprintEditor.edgeFrom', { from: nodeName(selectedEdge.source), to: nodeName(selectedEdge.target) }) }}</p>
-              <dl class="bp-info">
-                <dt>ID</dt>
-                <dd class="mono">{{ selectedEdge.id }}</dd>
-              </dl>
-              <FieldIssues :codes="activeIssues.edges.get(selectedEdge.id) ?? []" />
-            </section>
-            <section v-if="!readonly" class="bp-section">
-              <NButton size="small" class="rg-danger" data-testid="delete-edge" @click="deleteEdge(selectedEdge.id)">
-                <AppIcon name="trash" :size="13" />{{ t('blueprintEditor.deleteEdge') }}
-              </NButton>
-            </section>
-          </div>
+            <div v-else-if="selectedEdge" class="bp-inspector-body" data-testid="inspector-edge">
+              <section class="bp-section">
+                <p class="bp-kind">{{ t('blueprintEditor.edgeSelected') }}</p>
+                <p class="bp-desc">{{ t('blueprintEditor.edgeFrom', { from: nodeName(selectedEdge.source), to: nodeName(selectedEdge.target) }) }}</p>
+                <dl class="bp-info">
+                  <dt>ID</dt>
+                  <dd class="mono">{{ selectedEdge.id }}</dd>
+                </dl>
+                <FieldIssues :codes="activeIssues.edges.get(selectedEdge.id) ?? []" />
+              </section>
+              <section v-if="!readonly" class="bp-section">
+                <NButton size="small" class="rg-danger" data-testid="delete-edge" @click="deleteEdge(selectedEdge.id)">
+                  <AppIcon name="trash" :size="13" />{{ t('blueprintEditor.deleteEdge') }}
+                </NButton>
+              </section>
+            </div>
 
-          <div v-else class="bp-inspector-body">
-            <section class="bp-section">
-              <p class="bp-desc">{{ t('blueprintEditor.nothingSelected') }}</p>
-            </section>
-            <section v-if="activeIssues.graph.length || flaggedNodes.length || activeIssues.edges.size" class="bp-section" data-testid="graph-issues">
-              <h4>{{ t('blueprintEditor.graphIssues') }}</h4>
-              <p v-if="errorCount" class="bp-count-line tone-red">{{ t('blueprintEditor.issueErrors', { n: errorCount }) }}</p>
-              <FieldIssues :codes="activeIssues.graph" />
-              <ul class="bp-flagged">
-                <li v-for="n in flaggedNodes" :key="n.id">
-                  <button type="button" class="bp-flagged-node" :data-testid="`flagged-${n.id}`" @click="select(n.id)">
-                    <AppIcon :name="activeIssues.nodes.has(n.id) ? 'cross' : 'warn'" :size="12" />
-                    <span>{{ n.data.name }}</span>
-                    <code class="mono">{{ n.id }}</code>
-                  </button>
-                </li>
-                <li v-for="[id, codes] in activeIssues.edges" :key="`e-${id}`" class="bp-flagged-edge">
-                  <code class="mono">{{ id }}</code>
-                  <span>{{ codes.map((c) => issueText.error(c)).join(' · ') }}</span>
-                </li>
-              </ul>
-            </section>
-          </div>
-        </aside>
+            <div v-else class="bp-inspector-body" data-testid="inspector-overview">
+              <section v-if="activeIssues.graph.length || flaggedNodes.length || activeIssues.edges.size" class="bp-section" data-testid="graph-issues">
+                <h4>{{ t('blueprintEditor.graphIssues') }}</h4>
+                <p v-if="errorCount" class="bp-count-line tone-red">{{ t('blueprintEditor.issueErrors', { n: errorCount }) }}</p>
+                <FieldIssues :codes="activeIssues.graph" />
+                <ul class="bp-flagged">
+                  <li v-for="n in flaggedNodes" :key="n.id">
+                    <button type="button" class="bp-flagged-node" :data-testid="`flagged-${n.id}`" @click="select(n.id)">
+                      <AppIcon :name="activeIssues.nodes.has(n.id) ? 'cross' : 'warn'" :size="12" />
+                      <span>{{ n.data.name }}</span>
+                      <code class="mono">{{ n.id }}</code>
+                    </button>
+                  </li>
+                  <li v-for="[id, codes] in activeIssues.edges" :key="`e-${id}`" class="bp-flagged-edge">
+                    <code class="mono">{{ id }}</code>
+                    <span>{{ codes.map((c) => issueText.error(c)).join(' · ') }}</span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+          </NDrawerContent>
+        </NDrawer>
       </div>
 
       <NDrawer v-model:show="tracesOpen" width="max(70vw, min(100vw, 760px))" placement="right" :auto-focus="false">

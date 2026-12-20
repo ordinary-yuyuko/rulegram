@@ -676,7 +676,7 @@ const en: Widen<typeof zhCN> = {
     zoomOut: 'Zoom out',
     fit: 'Fit to canvas',
     inspector: 'Inspector',
-    nothingSelected: 'Select a node to view and change its settings.',
+    issuesOpen: '{n} issues',
     graphIssues: 'Whole graph',
     edgeSelected: 'Edge',
     edgeFrom: 'From {from} to {to}',

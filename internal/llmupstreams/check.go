@@ -14,6 +14,7 @@ type NodeCheck struct {
 	Found       bool
 	PresetFound bool
 	Reason      string
+	Protocol    string
 }
 
 type checked struct {
@@ -95,7 +96,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 		return notFound, nil
 	}
 
-	out := checked{NodeCheck: NodeCheck{Found: true, PresetFound: true}, it: it}
+	out := checked{NodeCheck: NodeCheck{Found: true, PresetFound: true, Protocol: it.target.Protocol}, it: it}
 	modelID, params, arej := Accept(ref.Kind, it.target.Protocol, m, it.preset, ref.ID)
 	if presetsKnown && arej != nil && arej.Reason == ReasonPresetNotFound {
 		out.PresetFound = false

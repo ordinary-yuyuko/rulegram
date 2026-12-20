@@ -37,6 +37,7 @@ type InvokeResult struct {
 	LLMUpstreamName   string
 	Response          json.RawMessage
 	ResponseTruncated bool
+	Protocol          string
 }
 
 type invokeTarget struct {
@@ -156,6 +157,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		LLMUpstreamName:   base.LLMUpstreamName,
 		Response:          res.Response,
 		ResponseTruncated: res.ResponseTruncated,
+		Protocol:          it.target.Protocol,
 	}
 	if out.Model == "" {
 		out.Model = modelID

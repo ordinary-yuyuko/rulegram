@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 )
@@ -60,21 +61,21 @@ func TestCheck(t *testing.T) {
 		m    ModelChoice
 		want NodeCheck
 	}{
-		{"platform ok", pf(okP), ModelChoice{PresetID: okPreset}, NodeCheck{true, true, ""}},
-		{"group ok", gr(gc.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, ""}},
-		{"disabled", pf(disP), ModelChoice{PresetID: disPreset}, NodeCheck{true, true, ReasonLLMUpstreamDisabled}},
-		{"no key", pf(noKeyP), ModelChoice{PresetID: noKeyPreset}, NodeCheck{true, true, ReasonNoKey}},
-		{"no models", pf(noModelsP), ModelChoice{PresetID: 0}, NodeCheck{true, true, ReasonNoModels}},
-		{"template disabled", gr(gcOff.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, ReasonTemplateDisabled}},
-		{"params invalid", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`[1]`)}, NodeCheck{true, true, ReasonParamsInvalid}},
-		{"params protected", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"tools":[]}`)}, NodeCheck{true, true, ReasonParamsProtected}},
-		{"params not in preset", pf(okP), ModelChoice{PresetID: okPreset, ExtraParams: json.RawMessage(`{"temperature":1}`)}, NodeCheck{true, true, ReasonParamsNotInPreset}},
+		{"platform ok", pf(okP), ModelChoice{PresetID: okPreset}, NodeCheck{true, true, "", llmclient.ProtocolOpenAI}},
+		{"group ok", gr(gc.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, "", llmclient.ProtocolOpenAI}},
+		{"disabled", pf(disP), ModelChoice{PresetID: disPreset}, NodeCheck{true, true, ReasonLLMUpstreamDisabled, llmclient.ProtocolOpenAI}},
+		{"no key", pf(noKeyP), ModelChoice{PresetID: noKeyPreset}, NodeCheck{true, true, ReasonNoKey, llmclient.ProtocolOpenAI}},
+		{"no models", pf(noModelsP), ModelChoice{PresetID: 0}, NodeCheck{true, true, ReasonNoModels, llmclient.ProtocolOpenAI}},
+		{"template disabled", gr(gcOff.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, ReasonTemplateDisabled, llmclient.ProtocolOpenAI}},
+		{"params invalid", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`[1]`)}, NodeCheck{true, true, ReasonParamsInvalid, llmclient.ProtocolOpenAI}},
+		{"params protected", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"tools":[]}`)}, NodeCheck{true, true, ReasonParamsProtected, llmclient.ProtocolOpenAI}},
+		{"params not in preset", pf(okP), ModelChoice{PresetID: okPreset, ExtraParams: json.RawMessage(`{"temperature":1}`)}, NodeCheck{true, true, ReasonParamsNotInPreset, llmclient.ProtocolOpenAI}},
 		{"platform missing", pf(999999), ModelChoice{PresetID: okPreset}, NodeCheck{}},
 		{"group missing", gr(999999), ModelChoice{ModelID: "m"}, NodeCheck{}},
 		{"other group's", gr(foreign.ID), ModelChoice{ModelID: "m"}, NodeCheck{}},
-		{"preset missing", pf(okP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, ""}},
-		{"preset of another upstream", pf(okP), ModelChoice{PresetID: disPreset}, NodeCheck{true, false, ""}},
-		{"preset missing and disabled", pf(disP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, ReasonLLMUpstreamDisabled}},
+		{"preset missing", pf(okP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, "", llmclient.ProtocolOpenAI}},
+		{"preset of another upstream", pf(okP), ModelChoice{PresetID: disPreset}, NodeCheck{true, false, "", llmclient.ProtocolOpenAI}},
+		{"preset missing and disabled", pf(disP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, ReasonLLMUpstreamDisabled, llmclient.ProtocolOpenAI}},
 	}
 	for _, c := range cases {
 		got, err := e.svc.Check(ctx, gid, c.ref, c.m)

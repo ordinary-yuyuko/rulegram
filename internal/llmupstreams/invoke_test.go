@@ -185,7 +185,7 @@ func TestInvokeGroupLLMUpstreamMarkRevZero(t *testing.T) {
 		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc.ID},
 		Model: ModelChoice{ModelID: "claude-x"}, Content: json.RawMessage(invContent), Questions: invQuestions(),
 	})
-	if err != nil || res.KeyType != KeyTypeGroup || res.Model != "claude-x" {
+	if err != nil || res.KeyType != KeyTypeGroup || res.Model != "claude-x" || res.Protocol != llmclient.ProtocolAnthropic {
 		t.Fatalf("invoke: %+v %v", res, err)
 	}
 	if !e.mr.Exists(kv.ToolModeKey('g', gc.ID, 0, "claude-x")) {

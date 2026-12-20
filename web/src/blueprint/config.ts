@@ -1,10 +1,11 @@
-import type { BlueprintEvent, DecisionNode, EventSourceNode, RecordSinkNode } from '../api/gen/types.gen'
+import type { BlueprintEvent, ConditionNode, DecisionNode, EventSourceNode, RecordSinkNode } from '../api/gen/types.gen'
 import type { NodeKind } from './flow'
 
 export type SourceConfig = NonNullable<EventSourceNode['config']>
 export type DecisionConfig = NonNullable<DecisionNode['config']>
 export type Question = NonNullable<DecisionConfig['questions']>[number]
 export type QuestionOption = NonNullable<Question['options']>[number]
+export type ConditionConfig = NonNullable<ConditionNode['config']>
 export type RecordConfig = NonNullable<RecordSinkNode['config']>
 export type EventKind = NonNullable<SourceConfig['event']>
 
@@ -28,6 +29,8 @@ export function defaultConfig(kind: NodeKind, event: EventKind, events: Blueprin
       const blocks = events?.find((e) => e.event === event)?.default_blocks ?? []
       return { blocks: [...blocks], questions: [newQuestion([])] } satisfies DecisionConfig
     }
+    case 'condition':
+      return { expr: 'true' } satisfies ConditionConfig
     case 'record_sink':
       return { label: null } satisfies RecordConfig
     default:

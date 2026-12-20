@@ -509,12 +509,14 @@ export default {
     kind: {
       event_source: '消息源',
       decision: '决策节点',
+      condition: '条件节点',
       record_sink: '记录节点',
       stop: '终结节点',
     },
     kindDesc: {
       event_source: '这张蓝图的起点，决定听哪种事件。每张蓝图恰好一个。',
       decision: '选一个LLM上游，问一组问题，拿回答案。',
+      condition: '算条件表达式，为 true 走「是」，为 false 走「否」。表达式里写到的蓝图引用名会成为它的数据输入。',
       record_sink: '把这次执行的执行链写进执行记录，然后结束。',
       stop: '本蓝图组里后面的蓝图不再执行，这张蓝图自己接着往下走。',
     },
@@ -788,6 +790,10 @@ export default {
     },
     stop: {
       desc: '终结节点没有参数。',
+    },
+    condition: {
+      expr: '条件表达式',
+      exprHint: '如 d1.money.prob >= 0.5。写到的每个蓝图引用名会成为节点左侧的一个数据输入，把对应的蓝图变量连上去。',
     },
   },
   rootSettings: {

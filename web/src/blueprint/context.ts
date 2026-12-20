@@ -13,7 +13,7 @@ export const CATEGORY: Record<NodeKind, Category> = {
   stop: 'action',
 }
 
-export const KIND_ORDER: NodeKind[] = ['event_source', 'decision', 'record_sink', 'stop']
+export const KIND_ORDER: NodeKind[] = ['event_source', 'decision', 'condition', 'record_sink', 'stop']
 
 export interface CanvasHost {
   errorCount: (nodeId: string) => number

@@ -513,12 +513,14 @@ const en: Widen<typeof zhCN> = {
     kind: {
       event_source: 'Event source',
       decision: 'Decision node',
+      condition: 'Condition node',
       record_sink: 'Record node',
       stop: 'Stop node',
     },
     kindDesc: {
       event_source: 'Where this blueprint starts. It decides which event the blueprint listens to. Every blueprint has exactly one.',
       decision: 'Picks an LLM upstream, asks a set of questions and gets the answers back.',
+      condition: 'Evaluates its condition expression and goes on through Yes when it is true, No when it is false. Each blueprint ref name the expression uses becomes a data input.',
       record_sink: 'Writes this run\'s execution chain to the execution records, then ends.',
       stop: 'Later blueprints in this blueprint folder no longer run. This blueprint itself carries on.',
     },
@@ -792,6 +794,10 @@ const en: Widen<typeof zhCN> = {
     },
     stop: {
       desc: 'A stop node has no parameters.',
+    },
+    condition: {
+      expr: 'Condition expression',
+      exprHint: 'For example d1.money.prob >= 0.5. Each blueprint ref name you use shows up as a data input on the left of the node; connect the matching blueprint variable to it.',
     },
   },
   rootSettings: {

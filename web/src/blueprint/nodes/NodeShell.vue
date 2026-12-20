@@ -30,16 +30,18 @@ const category = computed(() => CATEGORY[props.kind])
 
 const translated = (p: string) => te(`blueprintTerms.port.${p}`)
 const portName = (p: string) => (translated(p) ? t(`blueprintTerms.port.${p}`) : p)
+const shownName = (p: CanvasPort) => (p.ref ? p.name : portName(p.name))
+const literal = (p: CanvasPort) => !!p.stray || !!p.ref || !translated(p.name)
 const typeName = (type: string | undefined) => (type && te(`blueprintTerms.type.${type}`) ? t(`blueprintTerms.type.${type}`) : (type ?? ''))
 
 function label(p: CanvasPort): string | null {
   if (p.stray) return p.name
-  return isExec(p) && UNNAMED_EXEC.includes(p.name) ? null : portName(p.name)
+  return isExec(p) && UNNAMED_EXEC.includes(p.name) ? null : shownName(p)
 }
 
 function describe(p: CanvasPort): string {
   if (p.stray) return t('blueprintNode.strayPort', { name: p.name })
-  if (!isExec(p)) return t('blueprintNode.dataPort', { name: portName(p.name), type: typeName(p.type) })
+  if (!isExec(p)) return t('blueprintNode.dataPort', { name: shownName(p), type: typeName(p.type) })
   const name = p.name === 'in' ? t('blueprintNode.execIn') : p.name === 'out' ? t('blueprintNode.execOut') : portName(p.name)
   return t('blueprintNode.execPort', { name })
 }
@@ -95,10 +97,10 @@ function connectable(p: CanvasPort, input: boolean) {
         >
           <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
         </Handle>
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: p.stray || !translated(p.name), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
       </div>
       <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :style="{ gridRow: i + 1 }">
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: p.stray || !translated(p.name), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
         <Handle
           :id="p.name"
           type="source"

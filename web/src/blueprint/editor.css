@@ -574,6 +574,11 @@ textarea.rg-input.bp-prose {
   min-height: 72px;
   font-family: var(--sans);
 }
+textarea.rg-input.bp-expr {
+  min-height: 72px;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
 textarea.rg-input.bp-short {
   min-height: 52px;
 }

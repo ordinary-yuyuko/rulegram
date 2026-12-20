@@ -24,7 +24,7 @@ import type { IconName } from '../components/icons'
 import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import { OUTCOME_TONE, useTraceText } from '../blueprint/trace'
-import { defaultConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
+import { defaultConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasHostKey, CATEGORY, KIND_ORDER, type Category } from '../blueprint/context'
 import {
   DROP_TYPE,
@@ -40,6 +40,7 @@ import { EMPTY_PORTS, kindPorts, newRef, portLookup, portNames, portTable } from
 import { locateErrors, locateWarnings, NO_ISSUES, type GraphIssues } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
+import ConditionInspector from '../blueprint/inspector/ConditionInspector.vue'
 import DecisionInspector from '../blueprint/inspector/DecisionInspector.vue'
 import EventSourceInspector from '../blueprint/inspector/EventSourceInspector.vue'
 import FieldIssues from '../blueprint/inspector/FieldIssues.vue'
@@ -831,6 +832,13 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   :config="selectedNode.data.config as DecisionConfig"
                   :options="options"
                   :event="event"
+                  :issues="selectedIssues"
+                  :readonly="readonly"
+                  @update="(c) => updateNode(selectedNode!.id, { config: c })"
+                />
+                <ConditionInspector
+                  v-else-if="selectedNode.type === 'condition'"
+                  :config="selectedNode.data.config as ConditionConfig"
                   :issues="selectedIssues"
                   :readonly="readonly"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"

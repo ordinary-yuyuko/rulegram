@@ -85,11 +85,16 @@ func New(o Options) *Runner {
 func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 	ctx, cancel := context.WithTimeout(ctx, r.o.TaskTimeout)
 	defer cancel()
-	taskID := t.Payload.TaskID
+	var p queue.EventPayload
+	if err := json.Unmarshal(t.Payload, &p); err != nil {
+		r.o.Log.Warn("runner bad payload", "task_id", t.ID, "err", err)
+		return
+	}
+	taskID := p.TaskID
 	if taskID == "" {
 		taskID = t.ID
 	}
-	log := r.o.Log.With("task_id", taskID, "group_id", t.Payload.GroupID)
+	log := r.o.Log.With("task_id", taskID, "group_id", p.GroupID)
 	defer r.cleanup(taskID, log)
 
 	raw, found, err := r.o.KV.GetBytes(ctx, kv.TaskKey(taskID))
@@ -107,7 +112,7 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 		return
 	}
 
-	g, err := store.GetGroup(ctx, r.o.DB, t.Payload.GroupID)
+	g, err := store.GetGroup(ctx, r.o.DB, p.GroupID)
 	if errors.Is(err, store.ErrNotFound) {
 		return
 	}
@@ -130,7 +135,7 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 		return
 	}
 	edited := st.Snapshot.Message != nil && st.Snapshot.Message.EditDate != 0
-	trigger := t.Payload.Trigger
+	trigger := p.Trigger
 	if trigger == "" {
 		trigger = records.TriggerAuto
 	}

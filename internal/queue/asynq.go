@@ -3,6 +3,7 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -12,8 +13,10 @@ import (
 )
 
 const (
-	TaskTypeEvent = "event:v1"
-	QueueDefault  = "default"
+	QueueDefault = "default"
+	QueueDelete  = "delete"
+
+	deleteTimeout = 30 * time.Second
 )
 
 type asynqClient struct {
@@ -26,17 +29,23 @@ func NewClient(rdb *redis.Client, taskTimeout time.Duration) Queue {
 }
 
 func (q *asynqClient) Enqueue(ctx context.Context, t Task) error {
-	// 载荷只能有任务 ID 和群内部ID：任务超时或进程崩溃时 asynq 会连同载荷一起归档并保留 90 天，消息内容只能放在任务暂存里。
-	b, err := json.Marshal(t.Payload)
-	if err != nil {
-		return err
+	// 两种载荷（EventPayload、DeletePayload）都只能有 ID 和来源：任务超时或进程崩溃时 asynq 会连同载荷一起归档并保留 90 天，消息内容只能放在任务暂存里。
+	opts := []asynq.Option{asynq.TaskID(t.ID), asynq.MaxRetry(0)}
+	switch t.Type {
+	case TaskTypeEvent:
+		opts = append(opts, asynq.Queue(QueueDefault), asynq.Timeout(q.taskTimeout))
+	case TaskTypeDelete:
+		opts = append(opts, asynq.Queue(QueueDelete), asynq.Timeout(deleteTimeout))
+	default:
+		return fmt.Errorf("queue: unknown task type %q", t.Type)
 	}
-	_, err = q.c.EnqueueContext(ctx, asynq.NewTask(TaskTypeEvent, b),
-		asynq.TaskID(t.ID),
-		asynq.Queue(QueueDefault),
-		asynq.MaxRetry(0),
-		asynq.Timeout(q.taskTimeout),
-	)
+	if t.Delay > 0 {
+		opts = append(opts, asynq.ProcessIn(t.Delay))
+	}
+	_, err := q.c.EnqueueContext(ctx, asynq.NewTask(t.Type, t.Payload), opts...)
+	if errors.Is(err, asynq.ErrTaskIDConflict) {
+		return nil
+	}
 	return err
 }
 
@@ -58,7 +67,10 @@ func NewServer(rdb *redis.Client, o Options) Server {
 	}
 	srv := asynq.NewServerFromRedisClient(rdb, asynq.Config{
 		Concurrency: o.Concurrency,
-		Queues:      map[string]int{QueueDefault: 1},
+		// delete:v1 单独一条队列：和蓝图任务同一条时，一次进来上百人会先排进上百个删除任务，蓝图任务要排在它们后面。
+		Queues: map[string]int{QueueDefault: 3, QueueDelete: 1},
+		// asynq 默认每 5 秒才把到点的延时任务转成待处理，照默认值「N 秒后删除」会晚 5 秒以上。
+		DelayedTaskCheckInterval: time.Second,
 		// 必须比任务总超时长：到时间还没结束的任务会被放回队列，之后再执行一次，造成重复执行和重复的执行记录。
 		ShutdownTimeout: o.TaskTimeout + 10*time.Second,
 		// 不能随进程信号取消，否则一关机正在执行的任务全被记成失败。
@@ -69,17 +81,15 @@ func NewServer(rdb *redis.Client, o Options) Server {
 	return &asynqServer{srv: srv, log: log}
 }
 
-func (s *asynqServer) Serve(ctx context.Context, h Handler) error {
+func (s *asynqServer) Serve(ctx context.Context, handlers map[string]Handler) error {
 	mux := asynq.NewServeMux()
-	mux.HandleFunc(TaskTypeEvent, func(ctx context.Context, at *asynq.Task) error {
-		var p EventPayload
-		if err := json.Unmarshal(at.Payload(), &p); err != nil {
-			s.log.Warn("queue: bad payload", "type", at.Type(), "err", err)
+	for typ, h := range handlers {
+		mux.HandleFunc(typ, func(ctx context.Context, at *asynq.Task) error {
+			id, _ := asynq.GetTaskID(ctx)
+			h(ctx, Task{ID: id, Type: at.Type(), Payload: json.RawMessage(at.Payload())})
 			return nil
-		}
-		h(ctx, Task{ID: p.TaskID, Payload: p})
-		return nil
-	})
+		})
+	}
 	if err := s.srv.Start(mux); err != nil {
 		return fmt.Errorf("queue: start: %w", err)
 	}

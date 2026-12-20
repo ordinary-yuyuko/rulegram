@@ -309,7 +309,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		workerDone = make(chan struct{})
 		go func() {
 			defer close(workerDone)
-			worker.Run(ctx, log, func(ctx context.Context) error { return qsrv.Serve(ctx, run.Handle) }, jobs.Job{
+			worker.Run(ctx, log, func(ctx context.Context) error {
+				return qsrv.Serve(ctx, map[string]queue.Handler{queue.TaskTypeEvent: run.Handle})
+			}, jobs.Job{
 				Name:  "group-sync-sweep",
 				Every: cfg.Groups.AdminSweepInterval,
 				Run:   func(ctx context.Context) error { return grp.SweepOnce(ctx, cfg.Groups.AdminSweepConcurrency) },

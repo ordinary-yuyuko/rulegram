@@ -1,16 +1,49 @@
 package queue
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+const (
+	TaskTypeEvent  = "event:v1"
+	TaskTypeDelete = "delete:v1"
+)
 
 type Task struct {
 	ID      string
-	Payload EventPayload
+	Type    string
+	Payload json.RawMessage
+	Delay   time.Duration
 }
 
 type EventPayload struct {
 	TaskID  string `json:"task_id"`
 	GroupID int64  `json:"group_id"`
 	Trigger string `json:"trigger"`
+}
+
+type DeletePayload struct {
+	GroupID     int64         `json:"group_id"`
+	MessageID   int           `json:"message_id"`
+	Action      string        `json:"action"`
+	ServiceKind string        `json:"service_kind,omitempty"`
+	Blueprint   *DeleteSource `json:"blueprint,omitempty"`
+}
+
+type DeleteSource struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Version  int    `json:"version"`
+	NodeID   string `json:"node_id"`
+	NodeName string `json:"node_name"`
+	TaskID   string `json:"task_id"`
+}
+
+func DeleteTaskID(groupID int64, messageID int) string {
+	return fmt.Sprintf("del-%d-%d", groupID, messageID)
 }
 
 type Queue interface {
@@ -20,5 +53,5 @@ type Queue interface {
 type Handler func(ctx context.Context, t Task)
 
 type Server interface {
-	Serve(ctx context.Context, h Handler) error
+	Serve(ctx context.Context, handlers map[string]Handler) error
 }

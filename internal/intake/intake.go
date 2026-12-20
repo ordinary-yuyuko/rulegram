@@ -177,8 +177,11 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		s.fail(ctx, seen, g.ID, evID, ReasonStageFailed, err)
 		return nil
 	}
-	t := queue.Task{ID: taskID, Payload: queue.EventPayload{TaskID: taskID, GroupID: g.ID, Trigger: TriggerAuto}}
-	if err := s.o.Queue.Enqueue(ctx, t); err != nil {
+	payload, err := json.Marshal(queue.EventPayload{TaskID: taskID, GroupID: g.ID, Trigger: TriggerAuto})
+	if err == nil {
+		err = s.o.Queue.Enqueue(ctx, queue.Task{ID: taskID, Type: queue.TaskTypeEvent, Payload: payload})
+	}
+	if err != nil {
 		s.fail(ctx, seen, g.ID, evID, ReasonEnqueueFailed, err)
 	}
 	return nil

@@ -3,33 +3,58 @@ package queue
 import (
 	"context"
 	"encoding/json"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/alicebob/miniredis/v2"
+	"github.com/hibiken/asynq"
 	"github.com/redis/go-redis/v9"
 )
 
-func TestMemoryRunsHandler(t *testing.T) {
-	got := make(chan Task, 1)
-	m := NewMemory(func(_ context.Context, t Task) { got <- t })
-	if err := m.Enqueue(context.Background(), Task{ID: "a", Payload: EventPayload{TaskID: "a", GroupID: 1, Trigger: "auto"}}); err != nil {
-		t.Fatal(err)
-	}
-	m.Wait()
-	if (<-got).ID != "a" {
-		t.Fatal("wrong task")
-	}
-}
-
-func TestAsynqEnqueueAndServe(t *testing.T) {
+func newRedis(t *testing.T) *redis.Client {
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rdb.Close() })
+	return rdb
+}
 
+func serve(t *testing.T, rdb *redis.Client, concurrency int, handlers map[string]Handler) (stop func()) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	srv := NewServer(rdb, Options{Concurrency: concurrency, TaskTimeout: time.Second})
+	go func() { done <- srv.Serve(ctx, handlers) }()
+	var stopped bool
+	stop = func() {
+		if stopped {
+			return
+		}
+		stopped = true
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(stop)
+	return stop
+}
+
+func eventTask(id string, groupID int64) Task {
+	b, _ := json.Marshal(EventPayload{TaskID: id, GroupID: groupID, Trigger: "auto"})
+	return Task{ID: id, Type: TaskTypeEvent, Payload: b}
+}
+
+func deleteTask(groupID int64, msgID int, delay time.Duration) Task {
+	b, _ := json.Marshal(DeletePayload{GroupID: groupID, MessageID: msgID, Action: "delete_sent_message"})
+	return Task{ID: DeleteTaskID(groupID, msgID), Type: TaskTypeDelete, Payload: b, Delay: delay}
+}
+
+func TestAsynqEnqueueAndServe(t *testing.T) {
+	rdb := newRedis(t)
 	ctx := context.Background()
 	q := NewClient(rdb, time.Minute)
-	want := Task{ID: "t1", Payload: EventPayload{TaskID: "t1", GroupID: 42, Trigger: "auto"}}
+	want := eventTask("t1", 42)
 	if err := q.Enqueue(ctx, want); err != nil {
 		t.Fatal(err)
 	}
@@ -43,25 +68,100 @@ func TestAsynqEnqueueAndServe(t *testing.T) {
 	}
 
 	got := make(chan Task, 1)
-	srvCtx, cancel := context.WithCancel(ctx)
-	done := make(chan error, 1)
-	srv := NewServer(rdb, Options{Concurrency: 1, TaskTimeout: time.Second})
-	go func() { done <- srv.Serve(srvCtx, func(_ context.Context, t Task) { got <- t }) }()
+	stop := serve(t, rdb, 1, map[string]Handler{TaskTypeEvent: func(_ context.Context, t Task) { got <- t }})
 
 	select {
 	case tk := <-got:
-		if tk != want {
-			t.Fatalf("got %+v, want %+v", tk, want)
+		var p EventPayload
+		if err := json.Unmarshal(tk.Payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		if tk.ID != "t1" || tk.Type != TaskTypeEvent || p != (EventPayload{TaskID: "t1", GroupID: 42, Trigger: "auto"}) {
+			t.Fatalf("got %+v %+v", tk, p)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatal("task not processed")
 	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	stop()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		t.Fatalf("connection closed after shutdown: %v", err)
+	}
+}
+
+func TestDelayedDeleteSurvivesRestart(t *testing.T) {
+	rdb := newRedis(t)
+	ctx := context.Background()
+	first := make(chan Task, 1)
+	stop := serve(t, rdb, 1, map[string]Handler{TaskTypeDelete: func(_ context.Context, t Task) { first <- t }})
+	if err := NewClient(rdb, time.Minute).Enqueue(ctx, deleteTask(1, 9, time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if _, err := rdb.HGet(ctx, "asynq:{delete}:t:del-1-9", "msg").Result(); err != nil {
+		t.Fatalf("delete task not in delete queue: %v", err)
+	}
+
+	got := make(chan Task, 1)
+	serve(t, rdb, 1, map[string]Handler{TaskTypeDelete: func(_ context.Context, t Task) { got <- t }})
+	select {
+	case tk := <-got:
+		var p DeletePayload
+		if err := json.Unmarshal(tk.Payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		if tk.ID != "del-1-9" || p.GroupID != 1 || p.MessageID != 9 {
+			t.Fatalf("got %+v %+v", tk, p)
+		}
+	case <-first:
+		t.Fatal("processed by the stopped server")
+	case <-time.After(10 * time.Second):
+		t.Fatal("delayed task not processed after restart")
+	}
+}
+
+func TestEnqueueSameIDOnce(t *testing.T) {
+	rdb := newRedis(t)
+	ctx := context.Background()
+	q := NewClient(rdb, time.Minute)
+	for i := 0; i < 2; i++ {
+		if err := q.Enqueue(ctx, deleteTask(1, 5, 0)); err != nil {
+			t.Fatalf("enqueue %d: %v", i, err)
+		}
+	}
+	info, err := asynq.NewInspectorFromRedisClient(rdb).GetQueueInfo(QueueDelete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size != 1 {
+		t.Fatalf("delete queue size = %d, want 1", info.Size)
+	}
+}
+
+func TestDefaultNotBehindDeletes(t *testing.T) {
+	rdb := newRedis(t)
+	ctx := context.Background()
+	q := NewClient(rdb, time.Minute)
+	for i := 0; i < 100; i++ {
+		if err := q.Enqueue(ctx, deleteTask(1, i, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := q.Enqueue(ctx, eventTask("ev", 1)); err != nil {
+		t.Fatal(err)
+	}
+	var deleted atomic.Int32
+	seen := make(chan int32, 1)
+	serve(t, rdb, 1, map[string]Handler{
+		TaskTypeDelete: func(context.Context, Task) { deleted.Add(1) },
+		TaskTypeEvent:  func(context.Context, Task) { seen <- deleted.Load() },
+	})
+	select {
+	case n := <-seen:
+		if n >= 100 {
+			t.Fatalf("event task waited for all %d delete tasks", n)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("event task not processed")
 	}
 }
 

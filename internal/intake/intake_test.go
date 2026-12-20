@@ -157,7 +157,11 @@ func (h *harness) staged(t *testing.T) intake.Staged {
 		t.Fatalf("tasks = %+v", h.q.tasks)
 	}
 	tk := h.q.tasks[0]
-	if len(tk.ID) != 32 || tk.Payload.TaskID != tk.ID || tk.Payload.GroupID != h.group.ID || tk.Payload.Trigger != "auto" {
+	var p queue.EventPayload
+	if err := json.Unmarshal(tk.Payload, &p); err != nil {
+		t.Fatal(err)
+	}
+	if len(tk.ID) != 32 || tk.Type != queue.TaskTypeEvent || p.TaskID != tk.ID || p.GroupID != h.group.ID || p.Trigger != "auto" {
 		t.Fatalf("task = %+v", tk)
 	}
 	raw, err := h.mr.Get(kv.TaskKey(tk.ID))

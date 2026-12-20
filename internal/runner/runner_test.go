@@ -312,11 +312,11 @@ func (h *harness) run(t *testing.T, taskID string) {
 		h.tune(&o)
 	}
 	r := runner.New(o)
-	m := queue.NewMemory(r.Handle)
-	if err := m.Enqueue(context.Background(), queue.Task{ID: taskID, Payload: queue.EventPayload{TaskID: taskID, GroupID: h.group.ID, Trigger: "auto"}}); err != nil {
+	payload, err := json.Marshal(queue.EventPayload{TaskID: taskID, GroupID: h.group.ID, Trigger: "auto"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	m.Wait()
+	r.Handle(context.Background(), queue.Task{ID: taskID, Type: queue.TaskTypeEvent, Payload: payload})
 }
 
 func (h *harness) outcomes() map[int64]logEntry {

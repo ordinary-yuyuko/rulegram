@@ -1,0 +1,14 @@
+{
+  "Accept": [
+    "application/json"
+  ],
+  "Authorization": [
+    "Bearer sk-group-key-aaaa1111"
+  ],
+  "Content-Type": [
+    "application/json"
+  ],
+  "User-Agent": [
+    "rulegram/test"
+  ]
+}

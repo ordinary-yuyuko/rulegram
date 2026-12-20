@@ -1,4 +1,4 @@
-import type { BlueprintEvent, ConditionNode, DecisionNode, EventSourceNode, MuteNode, RecordSinkNode } from '../api/gen/types.gen'
+import type { BlueprintEvent, ConditionNode, DecisionNode, DmAdminsNode, EventSourceNode, MuteNode, RecordSinkNode, SendMessageNode } from '../api/gen/types.gen'
 import type { NodeKind } from './flow'
 
 export type SourceConfig = NonNullable<EventSourceNode['config']>
@@ -9,6 +9,9 @@ export type ConditionConfig = NonNullable<ConditionNode['config']>
 export type RecordConfig = NonNullable<RecordSinkNode['config']>
 export type EventKind = NonNullable<SourceConfig['event']>
 export type MuteConfig = NonNullable<MuteNode['config']>
+export type SendMessageConfig = NonNullable<SendMessageNode['config']>
+export type Mention = SendMessageConfig['mentions'][number]
+export type DmAdminsConfig = NonNullable<DmAdminsNode['config']>
 
 export const MUTE_PRESETS = [600, 3600, 86400, 604800, 0] as const
 
@@ -48,6 +51,10 @@ export function defaultConfig(kind: NodeKind, event: EventKind, events: Blueprin
       return { label: null } satisfies RecordConfig
     case 'mute':
       return { seconds: 3600 } satisfies MuteConfig
+    case 'send_message':
+      return { text: '', mention_admins: false, mentions: [], delete_after: 0 } satisfies SendMessageConfig
+    case 'dm_admins':
+      return { to: 'owner', selected: [], text: '' } satisfies DmAdminsConfig
     default:
       return {}
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { renameRef } from './rename'
+import { renameRef, renameTemplateRef } from './rename'
 
 describe('renameRef', () => {
   it.each([
@@ -27,5 +27,16 @@ describe('renameRef', () => {
   it('does not replace anything when the old name is empty', () => {
     expect(renameRef('d1.money.prob >= 0.5', '', 'jev')).toBe('d1.money.prob >= 0.5')
     expect(renameRef('', '', 'jev')).toBe('')
+  })
+})
+
+describe('renameTemplateRef', () => {
+  it('renames only inside {{ }}', () => {
+    expect(renameTemplateRef('d1 说：{{ d1.ad.answer }}', 'd1', 'jev')).toBe('d1 说：{{ jev.ad.answer }}')
+    expect(renameTemplateRef('{{ d1.ad.prob }} d1 {{ d1 != nil ? "d1" : "" }}', 'd1', 'jev')).toBe('{{ jev.ad.prob }} d1 {{ jev != nil ? "d1" : "" }}')
+  })
+
+  it('renames inside an unclosed {{ and across lines', () => {
+    expect(renameTemplateRef('x {{ d1\n.ad.answer }} {{ d1', 'd1', 'jev')).toBe('x {{ jev\n.ad.answer }} {{ jev')
   })
 })

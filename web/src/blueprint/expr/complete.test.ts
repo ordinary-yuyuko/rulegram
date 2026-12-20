@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { complete, type Scope } from './complete'
+import { complete, completeTemplate, type Scope } from './complete'
 
 const SCOPE: Scope = {
   d1: {
@@ -106,5 +106,30 @@ describe('complete', () => {
   it('uses the cursor, not the end of the text', () => {
     const text = 'd1. >= 0.5'
     expect(complete(text, 3, SCOPE)).toMatchObject({ from: 3, to: 3, options: [{ label: 'money', kind: 'struct' }] })
+  })
+})
+
+describe('completeTemplate', () => {
+  const tat = (text: string, cursor = text.length) => {
+    const r = completeTemplate(text, cursor, SCOPE)
+    return r && { from: r.from, to: r.to, labels: r.options.map((o) => o.label) }
+  }
+
+  it('offers nothing outside {{ }}', () => {
+    expect(tat('hello d')).toBeNull()
+    expect(tat('{{ d1 }} after')).toBeNull()
+    expect(tat('src.')).toBeNull()
+  })
+
+  it('offers what the scope has inside a segment, at positions in the whole text', () => {
+    expect(tat('😀 你好 {{ ')).toEqual({ from: 9, to: 9, labels: ['d1', 'src', 'd2'] })
+    expect(tat('a {{ src.se')).toEqual({ from: 9, to: 11, labels: ['message', 'sender', 'reply_message', 'reply_sender'] })
+    expect(tat('a {{ d1.money.answer == "y }} b', 26)).toMatchObject({ from: 25, to: 26, labels: ['yes', 'no'] })
+    const text = 'x {{ d1. }} y'
+    expect(tat(text, 8)).toEqual({ from: 8, to: 8, labels: ['money'] })
+  })
+
+  it('takes the candidates only from the scope', () => {
+    expect(completeTemplate('{{ ', 3, {})!.options).toEqual([])
   })
 })

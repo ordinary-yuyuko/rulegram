@@ -241,6 +241,33 @@ describe('renameNodeRef', () => {
     expect(out.edges!.map((e) => `${e.from.node}.${e.from.port}`)).toEqual(REFERENCED.edges!.map((e) => `${e.from.node}.${e.from.port}`))
   })
 
+  it('renames d1 referenced by a condition node and a send message node, inside the text only within {{ }}', () => {
+    const g: Graph = {
+      schema: 2,
+      nodes: [
+        GRAPH.nodes![0],
+        GRAPH.nodes![1],
+        { id: 'c1', kind: 'condition', name: '条件', ref: 'c1', position: { x: 480, y: 0 }, config: { expr: 'd1.money.prob >= 0.5' } },
+        { id: 'm1', kind: 'send_message', name: '提醒', ref: 'a1', position: { x: 720, y: 0 }, config: { text: 'd1 说：{{ d1.money.answer }}', mention_admins: false, mentions: [], delete_after: 0 } },
+      ],
+      edges: [
+        { id: 'e1', from: { node: 'k3f9a2', port: 'result' }, to: { node: 'c1', port: 'd1' } },
+        { id: 'e2', from: { node: 'k3f9a2', port: 'result' }, to: { node: 'm1', port: 'd1' } },
+        { id: 'e3', from: { node: 'src', port: 'sender' }, to: { node: 'm1', port: '@mention' } },
+      ],
+    }
+    const { nodes, edges } = graphToFlow(g)
+    const out = flowToGraph(...(Object.values(renameNodeRef(nodes, edges, 'k3f9a2', 'jev')) as [typeof nodes, typeof edges]))
+    expect((out.nodes!.find((n) => n.id === 'c1')!.config as { expr: string }).expr).toBe('jev.money.prob >= 0.5')
+    expect((out.nodes!.find((n) => n.id === 'm1')!.config as { text: string }).text).toBe('d1 说：{{ jev.money.answer }}')
+    expect(out.edges!.map((e) => `${e.id}:${e.to.node}.${e.to.port}`)).toEqual(['e1:c1.jev', 'e2:m1.jev', 'e3:m1.@mention'])
+    const inputs: ConditionInputs = new Map([
+      ['c1', [{ port: 'd1', node: 'k3f9a2', var: 'result', type: 'decision', from: 0, to: 2 }]],
+      ['m1', [{ port: 'd1', node: 'k3f9a2', var: 'result', type: 'decision', from: 8, to: 10 }]],
+    ])
+    expect([...renameInputs(inputs, 'd1', 'jev').values()].map((l) => l.map((i) => i.port))).toEqual([['jev'], ['jev']])
+  })
+
   it('renames the event source and the data inputs that start with its name', () => {
     const { nodes, edges } = graphToFlow(REFERENCED)
     const r = renameNodeRef(nodes, edges, 'src', 'm')

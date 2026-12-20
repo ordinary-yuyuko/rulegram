@@ -7,11 +7,12 @@ import type { Issue } from '../issues'
 import DecisionInspector from './DecisionInspector.vue'
 
 const OPTIONS: BlueprintOptions = {
+  service_kinds: [],
   node_kinds: [],
   events: [{ event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], vars: [] }],
   type_groups: {},
   llm_upstreams: { platform: [], group: [] },
-  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400 },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50 },
 }
 
 function yesNo(extra: Record<string, unknown> = {}): DecisionConfig {

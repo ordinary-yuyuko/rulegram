@@ -462,6 +462,95 @@ describe('TraceView', () => {
       expect(w.get('[data-testid="action-2-message"]').text()).toBe('42')
       expect(w.get('[data-testid="action-2-did"]').text()).toBe('Delete message')
     })
+
+    const SENT: Graph = {
+      schema: 2,
+      nodes: [...GRAPH.nodes!, { id: 'a1', kind: 'send_message', name: '提醒', ref: 'a1', position: { x: 480, y: 0 }, config: { text: '😀 {{ 1 / 0 }} hi', mention_admins: false, mentions: [], delete_after: 60 } }],
+      edges: GRAPH.edges,
+    }
+    const runSent = (step: Step) => {
+      const [src, k1] = trace().steps!
+      return mountView(trace({ steps: [src, k1, step], records: [], outcome: step.status === 'failed' ? 'failed' : 'ended' }), SENT, OPTIONS.node_kinds!)
+    }
+
+    it('shows the text a send message step sent, that it was cut, whom it mentioned, the reply and the reads', () => {
+      const w = runSent(
+        muteStep(
+          {
+            action: 'send_message',
+            target: null as never,
+            seconds: null,
+            message_id: 4410,
+            text: 'Alice 的消息已删除',
+            truncated: true,
+            mentions: [
+              { id: 201, name: 'Bob', username: 'bob' },
+              { id: 202, name: 'Carol' },
+            ],
+            reply_to: 77,
+            delete_after: 60,
+            reads: [
+              { path: 'src.sender.name', nil: false, value: 'Alice' },
+              { path: 'src.reply_sender.name', nil: true, nil_at: 'src.reply_sender' },
+            ],
+          },
+          { kind: 'send_message' },
+        ),
+      )
+      expect(w.get('[data-testid="action-2-text"]').text()).toBe('Alice 的消息已删除')
+      expect(w.get('[data-testid="action-2-truncated"]').text()).toBe('Truncated')
+      const mentions = w.get('[data-testid="action-2-mentions"]').text()
+      expect(mentions).toContain('@bob')
+      expect(mentions).toContain('Carol')
+      expect(w.get('[data-testid="action-2-reply"]').text()).toBe('77')
+      expect(w.get('[data-testid="action-2-delete-after"]').text()).toBe('after 60 s')
+      expect(w.get('[data-testid="action-2-message"]').text()).toBe('4410')
+      expect(w.get('[data-testid="read-2-src.sender.name"]').text()).toContain('"Alice"')
+      expect(w.get('[data-testid="read-2-src.reply_sender.name"]').text()).toContain('src.reply_sender')
+    })
+
+    it('marks where the text failed to render and names the error', () => {
+      const w = runSent(
+        muteStep(
+          { action: 'send_message', result: '', target: null as never, seconds: null, error: { code: 'expr_other', from: 6, to: 11, detail: 'integer divide by zero' } as never },
+          { kind: 'send_message', status: 'failed', port: '', error: { category: 'expression', reason: 'expr_other' } as StepError },
+        ),
+      )
+      expect(w.get('[data-testid="action-2-template"]').text()).toBe('😀 {{ 1 / 0 }} hi')
+      expect(w.get('[data-testid="action-2-mark"]').text()).toBe('1 / 0')
+      expect(w.get('[data-testid="action-2-error"]').text()).toContain('expr_other')
+      expect(w.find('[data-testid="action-2-text"]').exists()).toBe(false)
+      expect(w.find('[data-testid="action-2-result"]').exists()).toBe(false)
+    })
+
+    it('lists each recipient of a DM admins step with the result, the reason and how many were merged', () => {
+      const w = runSent(
+        muteStep(
+          {
+            action: 'dm_admins',
+            target: null as never,
+            seconds: null,
+            text: '请看一下',
+            recipients: [
+              { id: 1, name: 'Owner', result: 'ok', reason: '', merged: 2 },
+              { id: 2, name: 'Admin', result: 'undelivered', reason: 'blocked', merged: 0 },
+              { id: 3, name: 'Other', result: 'rate_limited', reason: 'rate_limited', merged: 0 },
+            ],
+          },
+          { kind: 'dm_admins' },
+        ),
+      )
+      expect(w.get('[data-testid="action-2-text"]').text()).toBe('请看一下')
+      const owner = w.get('[data-testid="action-2-recipient-1"]')
+      expect(owner.text()).toContain('Owner')
+      expect(owner.text()).toContain('Done')
+      expect(owner.text()).toContain('2 more')
+      const admin = w.get('[data-testid="action-2-recipient-2"]')
+      expect(admin.text()).toContain('Undelivered')
+      expect(admin.find('.tone-warning').exists()).toBe(true)
+      expect(w.get('[data-testid="action-2-recipient-3"]').text()).toContain('Rate limited')
+      expect(w.get('[data-testid="action-2-recipient-3"]').text()).not.toContain('more')
+    })
   })
 
   describe('a condition step', () => {

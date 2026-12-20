@@ -51,11 +51,11 @@ const INPUTS: ConditionInputs = new Map([
   ],
 ])
 
-function mountCanvas(readonly = false, graph = GRAPH, inputs?: ConditionInputs, edgeWarnings?: Map<string, string>) {
+function mountCanvas(readonly = false, graph = GRAPH, inputs?: ConditionInputs, edgeWarnings?: Map<string, string>, options: Parameters<typeof portTable>[0] = OPTIONS) {
   const flow = graphToFlow(graph)
   const nodes = ref<CanvasNode[]>(flow.nodes)
   const edges = ref<CanvasEdge[]>(flow.edges)
-  const table = portTable(OPTIONS)
+  const table = portTable(options)
   const Host = defineComponent(() => () =>
     h('div', { style: 'width: 800px; height: 400px' }, [
       h(BlueprintCanvas, {
@@ -128,6 +128,51 @@ describe('BlueprintCanvas', () => {
     expect(node.get('.bp-port[data-handleid="d1"]').classes()).toEqual(expect.arrayContaining(['data', 'bp-type-decision', 'linked']))
     expect(node.get('.bp-port[data-handleid="src.reply_sender"]').classes()).toEqual(expect.arrayContaining(['data', 'bp-type-participant']))
     expect(node.get('.bp-port[data-handleid="yes"]').classes()).toContain('exec')
+  })
+
+  it('draws optional data inputs dashed and named as optional until connected, and names fixed inputs in the interface language', async () => {
+    const options = {
+      ...OPTIONS,
+      node_kinds: [
+        ...OPTIONS.node_kinds!,
+        {
+          kind: 'send_message',
+          ref_prefix: 'a',
+          ports: [
+            { name: 'in', kind: 'exec_in' as const, required: true },
+            { name: '@mention', kind: 'data_in' as const, type: 'participant', required: false },
+            { name: '@reply', kind: 'data_in' as const, type: 'message', required: false },
+            { name: 'out', kind: 'exec_out' as const },
+          ],
+        },
+      ],
+    }
+    const graph: Graph = {
+      schema: 2,
+      nodes: [
+        { id: 'src', kind: 'event_source', name: '消息源', ref: 'src', position: { x: 0, y: 0 }, config: { event: 'message' } },
+        { id: 'm1', kind: 'send_message', name: '提醒', ref: 'a1', position: { x: 240, y: 0 }, config: { text: '{{ d1.ad.answer }} 第一行\n第二行', mention_admins: false, mentions: [], delete_after: 60 } },
+      ],
+      edges: [{ id: 'e1', from: { node: 'src', port: 'sender' }, to: { node: 'm1', port: '@mention' } }],
+    }
+    const inputs: ConditionInputs = new Map([['m1', [{ port: 'd1', node: 'k1', var: 'result', type: 'decision', from: 3, to: 5 }]]])
+    const { wrapper } = mountCanvas(false, graph, inputs, undefined, options)
+    const locale = i18n.global.locale.value
+    onTestFinished(() => void (i18n.global.locale.value = locale))
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    const node = wrapper.get('[data-testid="node-m1"]')
+    expect(node.classes()).toContain('cat-action')
+    expect(node.findAll('.bp-port-cell.in .bp-port-label').map((l) => l.text())).toEqual(['@', '回复（可选）', 'd1'])
+    expect(node.get('.bp-port[data-handleid="@reply"]').classes()).toContain('optional')
+    expect(node.get('.bp-port[data-handleid="@mention"]').classes()).not.toContain('optional')
+    expect(node.get('.bp-port[data-handleid="@mention"]').classes()).toContain('linked')
+    expect(node.get('.bp-port[data-handleid="d1"]').classes()).not.toContain('optional')
+    expect(node.find('[data-testid="port-unconnected-m1-@reply"]').exists()).toBe(false)
+    const text = node.get('[data-testid="node-text-m1"]')
+    expect(text.text()).toBe('{{ d1.ad.answer }} 第一行')
+    expect(text.attributes('title')).toBe('{{ d1.ad.answer }} 第一行\n第二行')
+    expect(node.get('[data-testid="action-summary-m1"]').text()).toContain('· 60 秒后删除')
   })
 
   it('draws the edge leaving No dashed, and Yes solid', async () => {

@@ -57,13 +57,13 @@ describe('RootSettingsPage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     for (const fn of [...Object.values(api), dialog.warning, toast.success, toast.error]) fn.mockReset()
-    api.getBlueprintSettings.mockResolvedValue(res({ group_limit: 10 }))
+    api.getBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 5 }))
     api.previewAllBlueprintGc.mockResolvedValue(res({ groups: 3, versions: 17 }))
     api.getProfileCache.mockResolvedValue(res(KINDS))
   })
 
   it('saves the default blueprint limit per group', async () => {
-    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 30 }))
+    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 30, send_per_minute: 5 }))
     const w = await mountPage()
     expect((w.get('[data-testid="limit-input"]').element as HTMLInputElement).value).toBe('10')
     expect(w.get('[data-testid="limit-save"]').attributes('disabled')).toBeDefined()
@@ -75,8 +75,35 @@ describe('RootSettingsPage', () => {
     await w.get('[data-testid="limit-input"]').setValue('30')
     await w.get('[data-testid="limit-panel"] form').trigger('submit')
     await flushPromises()
-    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 30 } })
+    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 30, send_per_minute: 5 } })
     expect(toast.success).toHaveBeenCalledWith('Default blueprint limit saved')
+  })
+
+  it('saves how many messages each group may send per minute together with the limit', async () => {
+    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 1 }))
+    const w = await mountPage()
+    expect((w.get('[data-testid="send-input"]').element as HTMLInputElement).value).toBe('5')
+    await w.get('[data-testid="send-input"]').setValue('21')
+    expect(w.get('[data-testid="limit-save"]').attributes('disabled')).toBeUndefined()
+    await w.get('[data-testid="limit-panel"] form').trigger('submit')
+    expect(api.setBlueprintSettings).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="send-error"]').text()).toContain('1 to 20')
+
+    await w.get('[data-testid="send-input"]').setValue('1')
+    await w.get('[data-testid="limit-panel"] form').trigger('submit')
+    await flushPromises()
+    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 10, send_per_minute: 1 } })
+    expect((w.get('[data-testid="send-input"]').element as HTMLInputElement).value).toBe('1')
+  })
+
+  it('shows a refused rate from the server on its own input', async () => {
+    api.setBlueprintSettings.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.send_per_minute', message: 'out_of_range' }]))
+    const w = await mountPage()
+    await w.get('[data-testid="send-input"]').setValue('3')
+    await w.get('[data-testid="limit-panel"] form').trigger('submit')
+    await flushPromises()
+    expect(w.get('[data-testid="send-error"]').text()).toContain('1 to 20')
+    expect(w.find('[data-testid="limit-error"]').exists()).toBe(false)
   })
 
   it('previews cleaning up every group, confirms that deleted versions cannot be restored, and lists the results', async () => {

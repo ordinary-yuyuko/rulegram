@@ -1,5 +1,6 @@
 import type { Shape } from '../../api/gen/types.gen'
 import { tokenize, type Token } from './tokenize'
+import { segmentAt } from './segments'
 
 export type Scope = Record<string, Shape>
 
@@ -102,4 +103,11 @@ export function complete(text: string, cursor: number, scope: Scope): Completion
   }
   if (prev?.text === '?.' || endsOperand(prev)) return null
   return { from, to: cursor, options: candidates(scope) }
+}
+
+export function completeTemplate(text: string, cursor: number, scope: Scope): Completion | null {
+  const seg = segmentAt(text, cursor)
+  if (!seg) return null
+  const r = complete(text.slice(seg.from, cursor), cursor - seg.from, scope)
+  return r && { ...r, from: r.from + seg.from, to: r.to + seg.from }
 }

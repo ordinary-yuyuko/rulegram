@@ -1,6 +1,6 @@
 import type { Edge as FlowEdge, Node as FlowNode } from '@xyflow/vue'
 import type { Graph } from '../api/gen/types.gen'
-import { renameRef } from './expr/rename'
+import { renameRef, renameTemplateRef } from './expr/rename'
 import { hasRefInput, isExec, REF_INPUT, renamePort, typeAccepts, type PortLookup, type PortSpec, type PortTable } from './ports'
 
 export type GraphNode = NonNullable<Graph['nodes']>[number]
@@ -78,8 +78,8 @@ export function renameNodeRef(nodes: CanvasNode[], edges: CanvasEdge[], id: stri
     nodes: nodes.map((n) => {
       const ref = n.id === id ? next : n.data.ref
       const spec = n.type ? REF_INPUT[n.type] : undefined
-      const expr = spec && !spec.template ? (n.data.config as Record<string, unknown>)[spec.field] : undefined
-      const renamed = typeof expr === 'string' ? renameRef(expr, old, next) : expr
+      const expr = spec ? (n.data.config as Record<string, unknown>)[spec.field] : undefined
+      const renamed = typeof expr === 'string' ? (spec!.template ? renameTemplateRef : renameRef)(expr, old, next) : expr
       if (ref === n.data.ref && renamed === expr) return n
       return { ...n, data: { ...n.data, ref, config: renamed === expr ? n.data.config : { ...n.data.config, [spec!.field]: renamed } } }
     }),

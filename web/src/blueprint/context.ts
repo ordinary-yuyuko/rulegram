@@ -61,6 +61,7 @@ export const KIND_ORDER = ['event_source', 'decision', 'condition', ...ACTION_KI
 export interface CanvasHost {
   errorCount: (nodeId: string) => number
   warningCount: (nodeId: string) => number
+  nodeWarnings: (nodeId: string) => Issue[]
   portIssues: (nodeId: string, port: string) => Issue[]
   upstreamName: (ref: { kind?: string; id?: number } | undefined) => string | null
 }
@@ -92,6 +93,7 @@ export const canvasKey: InjectionKey<CanvasContext> = Symbol('blueprint-canvas')
 export const EMPTY_HOST: CanvasHost = {
   errorCount: () => 0,
   warningCount: () => 0,
+  nodeWarnings: () => [],
   portIssues: () => [],
   upstreamName: () => null,
 }

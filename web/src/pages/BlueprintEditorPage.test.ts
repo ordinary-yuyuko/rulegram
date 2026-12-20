@@ -170,6 +170,7 @@ function detail(over: Partial<BlueprintDetail> = {}): BlueprintDetail {
 }
 
 const OPTIONS: BlueprintOptions = {
+  service_kinds: [],
   node_kinds: PORT_OPTIONS.node_kinds!.filter((k) => k.kind !== 'condition'),
   events: [
     { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], vars: PORT_OPTIONS.events![0].vars },
@@ -180,7 +181,7 @@ const OPTIONS: BlueprintOptions = {
     platform: [{ id: 3, name: 'Jev', protocol: 'jev', usable: false, reason: 'no_key', presets: [{ id: 11, display_name: 'Jev default' }] }],
     group: [],
   },
-  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400 },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50 },
 }
 
 function res(data: unknown, status = 200) {

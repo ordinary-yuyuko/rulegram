@@ -12,12 +12,13 @@ import {
   setBlueprintSettings,
   setProfileCache,
 } from '../api/gen/sdk.gen'
-import type { AllBlueprintGcPreview, GroupGcResult, ProfileCacheKind } from '../api/gen/types.gen'
+import type { AllBlueprintGcPreview, BlueprintSettings, GroupGcResult, ProfileCacheKind } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 
 const MAX_GROUP_LIMIT = 1000
+const MAX_SEND = 20
 // 本里程碑只开放发言者资料，其余资料种类在里程碑 5 才有
 const SHOWN_KINDS = ['sender']
 
@@ -29,6 +30,9 @@ const notFound = ref(false)
 
 const limit = ref<number | null>(null)
 const limitValue = ref('')
+const send = ref<number | null>(null)
+const sendValue = ref('')
+const sendError = ref<string | null>(null)
 const limitLoading = ref(false)
 const limitLoadFailed = ref(false)
 const limitSaving = ref(false)
@@ -47,8 +51,12 @@ const cacheLoading = ref(false)
 const cacheLoadFailed = ref(false)
 const cacheBusy = ref<string | null>(null)
 
-const parsedLimit = computed(() => (/^\d+$/.test(limitValue.value.trim()) ? Number(limitValue.value.trim()) : NaN))
-const limitDirty = computed(() => limit.value !== null && parsedLimit.value !== limit.value)
+function parseInt10(v: string) {
+  return /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN
+}
+const parsedLimit = computed(() => parseInt10(limitValue.value))
+const parsedSend = computed(() => parseInt10(sendValue.value))
+const limitDirty = computed(() => limit.value !== null && (parsedLimit.value !== limit.value || parsedSend.value !== send.value))
 const shownKinds = computed(() => (kinds.value ?? []).filter((k) => SHOWN_KINDS.includes(k.kind)))
 const resultTotal = computed(() => (results.value ?? []).reduce((n, r) => n + r.deleted, 0))
 const resultFailed = computed(() => (results.value ?? []).filter((r) => r.error).length)
@@ -73,8 +81,7 @@ function seconds(n: number) {
 async function loadLimit() {
   limitLoading.value = true
   try {
-    limit.value = unwrap(await getBlueprintSettings()).group_limit
-    limitValue.value = String(limit.value)
+    showSettings(unwrap(await getBlueprintSettings()))
     limitLoadFailed.value = false
   } catch (err) {
     failed(err)
@@ -84,20 +91,34 @@ async function loadLimit() {
   }
 }
 
+function showSettings(r: BlueprintSettings) {
+  limit.value = r.group_limit
+  limitValue.value = String(r.group_limit)
+  send.value = r.send_per_minute
+  sendValue.value = String(r.send_per_minute)
+}
+
+function refusedField(err: unknown): 'limit' | 'send' | null {
+  if (!(err instanceof HttpError) || err.status !== 422) return null
+  return err.errors.some((e) => e.location === 'body.send_per_minute') ? 'send' : 'limit'
+}
+
 async function saveLimit() {
   limitError.value = null
+  sendError.value = null
   const n = parsedLimit.value
-  if (!Number.isInteger(n) || n < 1 || n > MAX_GROUP_LIMIT) {
-    limitError.value = t('rootSettings.limitRange')
-    return
-  }
+  const m = parsedSend.value
+  if (!Number.isInteger(n) || n < 1 || n > MAX_GROUP_LIMIT) limitError.value = t('rootSettings.limitRange')
+  if (!Number.isInteger(m) || m < 1 || m > MAX_SEND) sendError.value = t('rootSettings.sendRange')
+  if (limitError.value || sendError.value) return
   limitSaving.value = true
   try {
-    limit.value = unwrap(await setBlueprintSettings({ body: { group_limit: n } })).group_limit
-    limitValue.value = String(limit.value)
+    showSettings(unwrap(await setBlueprintSettings({ body: { group_limit: n, send_per_minute: m } })))
     message.success(t('rootSettings.limitSaved'))
   } catch (err) {
-    limitError.value = err instanceof HttpError && err.status === 422 ? t('rootSettings.limitRange') : failed(err)
+    const field = refusedField(err)
+    if (field === 'send') sendError.value = t('rootSettings.sendRange')
+    else limitError.value = field === 'limit' ? t('rootSettings.limitRange') : failed(err)
   } finally {
     limitSaving.value = false
   }
@@ -264,6 +285,23 @@ onMounted(() => {
           </span>
           <span v-if="limitError" class="error" role="alert" data-testid="limit-error">{{ limitError }}</span>
           <span v-else class="hint">{{ t('rootSettings.limitHint') }}</span>
+        </label>
+        <label class="rg-field">
+          <span class="label">{{ t('rootSettings.sendInput') }}</span>
+          <span class="row">
+            <input
+              v-model="sendValue"
+              class="rg-input mono num"
+              inputmode="numeric"
+              autocomplete="off"
+              :disabled="send === null"
+              :aria-invalid="!!sendError"
+              data-testid="send-input"
+            />
+            <span class="muted unit">{{ t('rootSettings.sendUnit') }}</span>
+          </span>
+          <span v-if="sendError" class="error" role="alert" data-testid="send-error">{{ sendError }}</span>
+          <span v-else class="hint">{{ t('rootSettings.sendHint') }}</span>
         </label>
       </form>
     </section>

@@ -151,3 +151,64 @@ describe('condition node data inputs', () => {
     expect(isValidConnection(conn('k2', 'result', 'd2'), [], ports, table)).toBe(false)
   })
 })
+
+describe('send message and DM admins ports', () => {
+  const table = portTable({
+    ...OPTIONS,
+    node_kinds: [
+      ...OPTIONS.node_kinds!,
+      {
+        kind: 'send_message',
+        ref_prefix: 'a',
+        ports: [
+          { name: 'in', kind: 'exec_in', required: true },
+          { name: '@mention', kind: 'data_in', type: 'participant', required: false },
+          { name: '@reply', kind: 'data_in', type: 'message', required: false },
+          { name: 'out', kind: 'exec_out' },
+        ],
+      },
+      {
+        kind: 'dm_admins',
+        ref_prefix: 'a',
+        ports: [
+          { name: 'in', kind: 'exec_in', required: true },
+          { name: '@about', kind: 'data_in', type: 'event', required: false },
+          { name: 'out', kind: 'exec_out' },
+        ],
+      },
+    ],
+  })
+  const nodes = [
+    { id: 'src', type: 'event_source', data: { ref: 'src', config: { event: 'message' } } },
+    { id: 'k1', type: 'decision', data: { ref: 'd1', config: {} } },
+    { id: 'm1', type: 'send_message', data: { ref: 'a1', config: { text: '{{ d1.ad.answer }}' } } },
+    { id: 'm2', type: 'dm_admins', data: { ref: 'a2', config: { text: '{{ src.sender.name }}' } } },
+  ]
+  const d1: ConditionInput = { port: 'd1', node: 'k1', var: 'result', type: 'decision', from: 3, to: 5 }
+  const sender: ConditionInput = { port: 'src.sender', node: 'src', var: 'sender', type: 'participant', from: 3, to: 13 }
+
+  it('keeps the fixed optional inputs optional and adds the required ref inputs the check gives each node', () => {
+    const inputs = mergeConditions(new Map(), { m1: { inputs: [d1] }, m2: { inputs: [sender] } })
+    const ports = portLookup(nodes, table, { inputs, edges: [] })
+    expect(ports('m1')!.inputs.map((p) => [p.name, !!p.required, !!p.ref])).toEqual([
+      ['in', true, false],
+      ['@mention', false, false],
+      ['@reply', false, false],
+      ['d1', true, true],
+    ])
+    expect(ports('m2')!.inputs.map((p) => [p.name, !!p.required, !!p.ref])).toEqual([
+      ['in', true, false],
+      ['@about', false, false],
+      ['src.sender', true, true],
+    ])
+  })
+
+  it('connects any event to @about and only the named variable to a ref input', () => {
+    const inputs = mergeConditions(new Map(), { m2: { inputs: [sender] } })
+    const ports = portLookup(nodes, table, { inputs, edges: [] })
+    const conn = (sourceHandle: string, targetHandle: string) => ({ source: 'src', sourceHandle, target: 'm2', targetHandle })
+    expect(isValidConnection(conn('message', '@about'), [], ports, table)).toBe(true)
+    expect(isValidConnection(conn('sender', 'src.sender'), [], ports, table)).toBe(true)
+    expect(isValidConnection(conn('reply_sender', 'src.sender'), [], ports, table)).toBe(false)
+  })
+})

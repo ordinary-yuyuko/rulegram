@@ -54,4 +54,21 @@ describe('ExprInput', () => {
     expect(wrapper.find('.bp-x-ref').exists()).toBe(true)
     expect(wrapper.find('.cm-lintRange').exists()).toBe(false)
   })
+
+  it('highlights only inside {{ }} in template mode, across lines, with wavy lines at the given positions', async () => {
+    const text = 'd1 and {{ d1.ad\n.answer }} and\n{{ "x" }}'
+    const wrapper = mountInput({
+      modelValue: text,
+      template: true,
+      errors: [{ path: 'config/text', code: 'expr_unknown_field', from: 13, to: 15, param: 'ad' }],
+    })
+    await flushPromises()
+    expect(wrapper.classes()).toContain('template')
+    expect(wrapper.findAll('.bp-x-ref').map((e) => e.text())).toEqual(['d1'])
+    expect(wrapper.findAll('.bp-x-keyword').map((e) => e.text())).toEqual([])
+    expect(wrapper.findAll('.bp-x-field').map((e) => e.text())).toEqual(['ad', 'answer'])
+    expect(wrapper.findAll('.bp-x-punct').map((e) => e.text())).toEqual(['{{', '}}', '{{', '}}'])
+    expect(wrapper.find('.bp-x-string').text()).toBe('"x"')
+    expect(wrapper.find('.cm-lintRange-error').text()).toBe('ad')
+  })
 })

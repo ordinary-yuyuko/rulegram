@@ -22,11 +22,16 @@ const errors = computed(() => canvas.errorCount(props.id))
 const warnings = computed(() => canvas.warningCount(props.id))
 const category = computed(() => CATEGORY[props.kind])
 
-const translated = (p: string) => te(`blueprintTerms.port.${p}`)
-const portName = (p: string) => (translated(p) ? t(`blueprintTerms.port.${p}`) : p)
+const portKey = (p: string) => `blueprintTerms.port.${p.startsWith('@') ? p.slice(1) : p}`
+const translated = (p: string) => te(portKey(p))
+const portName = (p: string) => (translated(p) ? t(portKey(p)) : p)
 const shownName = (p: CanvasPort) => (p.ref ? p.name : portName(p.name))
 const literal = (p: CanvasPort) => !!p.stray || !!p.ref || !translated(p.name)
 const typeName = (type: string | undefined) => (type && te(`blueprintTerms.type.${type}`) ? t(`blueprintTerms.type.${type}`) : (type ?? ''))
+
+function optional(p: CanvasPort): boolean {
+  return p.kind === 'data_in' && !p.required && !p.stray && !p.ref && !canvas.link(props.id, p.name, true)
+}
 
 function label(p: CanvasPort): string | null {
   if (p.stray) return p.name
@@ -58,7 +63,7 @@ function describePort(p: CanvasPort): string {
 
 function portClass(p: CanvasPort, input: boolean) {
   const link = canvas.link(props.id, p.name, input)
-  const state = { linked: !!link, stray: !!p.stray, 'has-issue': !!issueOf(p) }
+  const state = { linked: !!link, stray: !!p.stray, 'has-issue': !!issueOf(p), optional: input && optional(p) }
   if (isExec(p)) return ['exec', state]
   return ['data', `bp-type-${(input && link?.type) || p.type}`, state]
 }
@@ -113,8 +118,10 @@ function connectable(p: CanvasPort, input: boolean) {
         >
           <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
         </Handle>
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
-        <span v-if="issueOf(p)?.code === UNCONNECTED" class="bp-port-flag" :data-testid="`port-unconnected-${id}-${p.name}`">{{ t('blueprintNode.unconnected') }}</span>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }" :title="label(p) ?? undefined"
+          >{{ label(p) }}<span v-if="optional(p)" class="bp-port-optional" :data-testid="`port-optional-${id}-${p.name}`">{{ t('blueprintNode.optional') }}</span></span
+        >
+        <span v-if="issueOf(p)?.code === UNCONNECTED && !optional(p)" class="bp-port-flag" :data-testid="`port-unconnected-${id}-${p.name}`">{{ t('blueprintNode.unconnected') }}</span>
       </div>
       <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :class="dragClass(p, false)" :style="{ gridRow: i + 1 }">
         <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
@@ -306,6 +313,13 @@ function connectable(p: CanvasPort, input: boolean) {
   min-height: 8px;
   border: 1.5px solid var(--type, var(--edge-strong));
   background: var(--surface);
+}
+.bp-port.data.optional {
+  border-style: dashed;
+}
+.bp-port-optional {
+  color: var(--muted);
+  font-family: var(--sans);
 }
 .bp-port.data.linked {
   background: var(--type, var(--edge-strong));

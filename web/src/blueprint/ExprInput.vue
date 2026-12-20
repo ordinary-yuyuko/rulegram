@@ -3,6 +3,7 @@ import { StreamLanguage, syntaxHighlighting } from '@codemirror/language'
 import { tokenize, type Token } from './expr/tokenize'
 
 type LineState = { line: string; tokens: Token[]; afterDot: boolean }
+type TemplateState = { afterDot: boolean; inside: boolean }
 
 function styleOf(t: Token, afterDot: boolean): string | null {
   switch (t.type) {
@@ -47,6 +48,39 @@ const language = StreamLanguage.define<LineState>({
   },
 })
 
+const templateLanguage = StreamLanguage.define<TemplateState>({
+  name: 'condexpr-template',
+  startState: () => ({ afterDot: false, inside: false }),
+  copyState: (s) => ({ ...s }),
+  token(stream, state) {
+    if (!state.inside) {
+      if (stream.match('{{')) {
+        state.inside = true
+        state.afterDot = false
+        return 'punctuation'
+      }
+      while (!stream.eol() && !stream.match('{{', false)) stream.next()
+      return null
+    }
+    if (stream.match('}}')) {
+      state.inside = false
+      return 'punctuation'
+    }
+    if (stream.eatSpace()) return null
+    const close = stream.string.indexOf('}}', stream.pos)
+    const end = close < 0 ? stream.string.length : close
+    const tok = tokenize(stream.string.slice(stream.pos, end))[0]
+    if (!tok) {
+      stream.next()
+      return null
+    }
+    stream.pos += tok.to
+    const afterDot = state.afterDot
+    state.afterDot = tok.text === '.' || tok.text === '?.'
+    return styleOf(tok, afterDot)
+  },
+})
+
 const CLASSES: Record<string, string> = {
   variableName: 'bp-x-ref',
   propertyName: 'bp-x-field',
@@ -74,12 +108,13 @@ import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { setDiagnostics, type Diagnostic } from '@codemirror/lint'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
 import { EditorView, keymap } from '@codemirror/view'
-import { complete, type Scope } from './expr/complete'
+import { complete, completeTemplate, type Scope } from './expr/complete'
 import type { Issue } from './issues'
 import { useIssueText } from './text'
 
 const props = defineProps<{
   modelValue: string
+  template?: boolean
   scope?: Scope
   errors?: Issue[]
   warnings?: Issue[]
@@ -100,7 +135,7 @@ const attrs = new Compartment()
 
 function source(ctx: CompletionContext): CompletionResult | null {
   const text = ctx.state.doc.toString()
-  const r = complete(text, ctx.pos, props.scope ?? {})
+  const r = (props.template ? completeTemplate : complete)(text, ctx.pos, props.scope ?? {})
   if (!r || !r.options.length) return null
   const before = text.slice(r.from - 1, r.from)
   if (!ctx.explicit && r.from === r.to && before !== '.' && before !== r.quote) return null
@@ -154,7 +189,7 @@ onMounted(() => {
     state: EditorState.create({
       doc: props.modelValue,
       extensions: [
-        language,
+        props.template ? templateLanguage : language,
         highlight,
         EditorView.lineWrapping,
         editing.of(editingExtensions()),
@@ -202,7 +237,7 @@ defineExpose({ focus: () => view?.focus() })
 </script>
 
 <template>
-  <div ref="host" class="bp-expr-input" :class="{ readonly, invalid }" />
+  <div ref="host" class="bp-expr-input" :class="{ readonly, invalid, template }" />
 </template>
 
 <style>
@@ -229,6 +264,10 @@ defineExpose({ focus: () => view?.focus() })
 .bp-expr-input .cm-scroller {
   font: inherit;
   line-height: inherit;
+}
+.bp-expr-input.template .cm-scroller {
+  max-height: 240px;
+  overflow: auto;
 }
 .bp-expr-input .cm-content {
   min-height: 70px;

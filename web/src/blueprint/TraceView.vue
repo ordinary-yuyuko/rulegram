@@ -7,9 +7,10 @@ import AppIcon from '../components/AppIcon.vue'
 import { duration } from './config'
 import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasHostKey, CATEGORY, ICON } from './context'
+import TraceReads from './TraceReads.vue'
 import { graphToFlow, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
 import { EMPTY_PORTS, portTable, type PortLookup } from './ports'
-import { answerRows, exprParts, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, RECORDED_TONE, readShown, tracePorts, useTraceText, walkedEdges } from './trace'
+import { answerRows, exprParts, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, RECORDED_TONE, tracePorts, useTraceText, walkedEdges } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
@@ -25,6 +26,15 @@ function actionName(a: string) {
 
 function actionText(a: ActionStep) {
   return a.effective ? t('trace.action.effective', { action: actionName(a.action), effective: actionName(a.effective) }) : actionName(a.action)
+}
+
+function templateOf(id: string): string {
+  const cfg = props.graph?.nodes?.find((n) => n.id === id)?.config as { text?: unknown } | undefined
+  return typeof cfg?.text === 'string' ? cfg.text : ''
+}
+
+function writes(a: ActionStep) {
+  return a.action === 'send_message' || a.action === 'dm_admins'
 }
 
 function durationText(seconds: number) {
@@ -82,6 +92,7 @@ const upstreams = computed(() => {
 provide(canvasHostKey, {
   errorCount: () => 0,
   warningCount: () => 0,
+  nodeWarnings: () => [],
   portIssues: () => [],
   upstreamName: (r) => (r?.kind ? upstreams.value.get(`${r.kind}:${r.id}`) ?? null : null),
 })
@@ -330,7 +341,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
               <span v-if="s.port" class="mono">→ {{ s.port }}</span>
               <span v-else-if="s.status !== 'failed'" class="muted">{{ t('trace.noPort') }}</span>
               <span v-if="s.error" class="tv-error" data-testid="step-error">
-                <strong>{{ text.category(s.error.category) }}</strong><template v-if="!(s.error.category === 'expression' && s.condition?.error)"> · {{ text.reason(s.error) }}</template>
+                <strong>{{ text.category(s.error.category) }}</strong><template v-if="!(s.error.category === 'expression' && (s.condition?.error || s.action?.error))"> · {{ text.reason(s.error) }}</template>
                 <code class="mono">{{ s.error.reason }}</code>
               </span>
             </p>
@@ -357,18 +368,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                 <span>{{ text.exprIssue(s.condition.error) }}</span>
                 <code class="mono">{{ s.condition.error.code }}</code>
               </p>
-              <div class="tv-reads">
-                <span class="tv-cond-label">{{ t('trace.condition.reads') }}</span>
-                <ul v-if="s.condition.reads?.length">
-                  <li v-for="r in s.condition.reads.map((x) => ({ path: x.path, ...readShown(x) }))" :key="r.path" :data-testid="`read-${i}-${r.path}`">
-                    <code class="mono tv-read-path">{{ r.path }}</code>
-                    <span class="tv-read-sep" aria-hidden="true" />
-                    <code v-if="r.kind === 'value'" class="tv-read-value mono">{{ r.text }}</code>
-                    <span v-else class="tv-read-value" :class="r.kind === 'nilAt' ? 'nil' : r.kind">{{ t(`trace.condition.${r.kind}`, { path: r.text }) }}</span>
-                  </li>
-                </ul>
-                <p v-else class="muted tv-note">{{ t('trace.condition.noReads') }}</p>
-              </div>
+              <TraceReads :reads="s.condition.reads" :step="i" />
             </div>
 
             <div v-if="s.action" class="tv-action" :data-testid="`action-${i}`">
@@ -389,7 +389,59 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                   <dt>{{ t('trace.action.seconds') }}</dt>
                   <dd>{{ durationText(s.action.seconds) }}</dd>
                 </div>
+                <div v-if="s.action.reply_to !== null && s.action.reply_to !== undefined">
+                  <dt>{{ t('trace.action.replyTo') }}</dt>
+                  <dd class="mono" :data-testid="`action-${i}-reply`">{{ s.action.reply_to }}</dd>
+                </div>
+                <div v-if="s.action.delete_after">
+                  <dt>{{ t('trace.action.deleteAfter') }}</dt>
+                  <dd :data-testid="`action-${i}-delete-after`">{{ t('trace.action.deleteAfterValue', { n: s.action.delete_after }) }}</dd>
+                </div>
               </dl>
+              <template v-if="s.action.error">
+                <code class="tv-expr mono" :data-testid="`action-${i}-template`"
+                  ><template v-for="(part, j) in exprParts(templateOf(s.node_id), s.action.error)" :key="j"
+                    ><mark v-if="part.mark" class="tv-expr-mark" :data-testid="`action-${i}-mark`">{{ part.text }}</mark
+                    ><template v-else>{{ part.text }}</template></template
+                  ></code
+                >
+                <p class="tv-cond-error" role="note" :data-testid="`action-${i}-error`">
+                  <AppIcon name="warn" :size="12" />
+                  <span>{{ text.exprIssue(s.action.error) }}</span>
+                  <code class="mono">{{ s.action.error.code }}</code>
+                </p>
+              </template>
+              <template v-else-if="writes(s.action)">
+                <div class="tv-cond-head">
+                  <span class="tv-cond-label">{{ t('trace.action.text') }}</span>
+                  <span v-if="s.action.truncated" class="badge compact tone-warning" :data-testid="`action-${i}-truncated`">{{ t('trace.action.truncated') }}</span>
+                </div>
+                <pre class="tv-expr tv-sent mono" :data-testid="`action-${i}-text`">{{ s.action.text }}</pre>
+                <p v-if="s.action.text === ''" class="muted tv-note">{{ t('trace.action.noText') }}</p>
+                <div v-if="s.action.mentions?.length" class="tv-mentions" :data-testid="`action-${i}-mentions`">
+                  <span class="tv-cond-label">{{ t('trace.action.mentions') }}</span>
+                  <ul>
+                    <li v-for="m in s.action.mentions" :key="m.id">
+                      <span>{{ m.username ? `@${m.username}` : m.name }}</span>
+                      <code class="mono muted">{{ m.id }}</code>
+                      <span v-if="m.channel" class="badge compact">{{ t('trace.action.channel') }}</span>
+                    </li>
+                  </ul>
+                </div>
+                <div v-if="s.action.recipients" class="tv-recipients" :data-testid="`action-${i}-recipients`">
+                  <span class="tv-cond-label">{{ t('trace.action.recipients') }}</span>
+                  <ul>
+                    <li v-for="r in s.action.recipients" :key="r.id" :data-testid="`action-${i}-recipient-${r.id}`">
+                      <span class="tv-recipient-name">{{ r.name }} <code class="mono muted">{{ r.id }}</code></span>
+                      <span class="badge compact" :class="ACTION_TONE[r.result]">{{ t(`actions.result.${r.result}`) }}</span>
+                      <span v-if="r.reason && r.reason !== 'rate_limited'" class="tv-recipient-reason">{{ text.reason({ category: 'action', reason: r.reason }) }}</span>
+                      <span v-if="r.merged" class="muted">{{ t('trace.action.merged', { n: r.merged }) }}</span>
+                    </li>
+                  </ul>
+                  <p v-if="!s.action.recipients.length" class="muted tv-note">{{ t('trace.action.noRecipients') }}</p>
+                </div>
+                <TraceReads :reads="s.action.reads" :step="i" />
+              </template>
               <p v-if="s.action.reason && s.action.reason !== 'rate_limited'" class="tv-action-reason" :data-testid="`action-${i}-reason`">
                 <span>{{ text.reason({ category: 'action', reason: s.action.reason }) }}</span>
                 <code class="mono">{{ s.action.reason }}</code>
@@ -927,6 +979,41 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.tv-sent {
+  margin: 0;
+}
+.tv-mentions,
+.tv-recipients {
+  display: grid;
+  gap: 5px;
+}
+.tv-mentions ul,
+.tv-recipients ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+.tv-mentions li,
+.tv-recipients li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+}
+.tv-mentions code,
+.tv-recipients code {
+  font-size: 10px;
+}
+.tv-recipient-name {
+  font-weight: 600;
+}
+.tv-recipient-reason {
+  overflow-wrap: anywhere;
+}
 .tv-condition {
   display: grid;
   gap: 8px;
@@ -1005,50 +1092,6 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 .tv-cond-error code {
   font-size: 10px;
   opacity: 0.7;
-}
-.tv-reads {
-  display: grid;
-  gap: 5px;
-}
-.tv-reads ul {
-  display: grid;
-  gap: 3px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tv-reads li {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-  font-size: 12px;
-}
-.tv-read-path {
-  color: var(--soft);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.tv-read-sep {
-  flex: 1;
-  min-width: 12px;
-  border-bottom: 1px dotted var(--edge-strong);
-}
-.tv-read-value {
-  flex: none;
-  max-width: 60%;
-  color: var(--ink);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.tv-read-value.mono {
-  font-size: 11px;
-}
-.tv-read-value.nil,
-.tv-read-value.present {
-  color: var(--muted);
-  font-style: italic;
-  font-weight: 500;
 }
 .tv-kv {
   display: grid;

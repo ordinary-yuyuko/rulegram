@@ -173,6 +173,7 @@ const upstreamNames = computed(() => {
 const canvasHost = {
   errorCount: (id: string) => activeIssues.value.nodes.get(id)?.length ?? 0,
   warningCount: (id: string) => warningMap.value.nodes.get(id)?.length ?? 0,
+  nodeWarnings: (id: string) => warningMap.value.nodes.get(id) ?? [],
   portIssues: (id: string, port: string) => (activeIssues.value.nodes.get(id) ?? []).filter((i: Issue) => i.path === `ports/${port}`),
   upstreamName: (r: { kind?: string; id?: number } | undefined) => (r?.kind ? upstreamNames.value.get(`${r.kind}:${r.id}`) ?? null : null),
 }
@@ -883,8 +884,8 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <h3 class="bp-node-title">{{ selectedNode.data.name }}</h3>
                 <p class="bp-desc">{{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}</p>
                 <FieldIssues :codes="nodeLevelIssues" />
-                <ul v-if="selectedWarnings.some((w) => w.path !== 'config/expr')" class="bp-warnings" data-testid="inspector-warnings">
-                  <li v-for="(w, i) in selectedWarnings.filter((x) => x.path !== 'config/expr')" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                <ul v-if="selectedWarnings.some((w) => w.path !== 'config/expr' && w.path !== 'config/text')" class="bp-warnings" data-testid="inspector-warnings">
+                  <li v-for="(w, i) in selectedWarnings.filter((x) => x.path !== 'config/expr' && x.path !== 'config/text')" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
                 </ul>
               </section>
               <section class="bp-section">
@@ -966,8 +967,12 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   :kind="selectedNode.type"
                   :config="selectedNode.data.config"
                   :issues="selectedIssues"
+                  :warnings="selectedWarnings"
+                  :scope="scope"
                   :readonly="readonly"
                   :max-seconds="options.limits.mute_seconds"
+                  :limits="options.limits"
+                  :admins="group.admins ?? []"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
                 <StopInspector v-else :issues="selectedIssues" />

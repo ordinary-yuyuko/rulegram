@@ -94,6 +94,13 @@ describe('router guard', () => {
     expect(detail.meta.requiresAuth).toBe(true)
   })
 
+  it('opens an execution record by execution ID before the record detail route', () => {
+    const r = router.resolve('/groups/12/records/by-trace/abc-7')
+    expect(r.name).toBe('recordByTrace')
+    expect(r.params).toEqual({ groupId: '12', traceId: 'abc-7' })
+    expect(r.meta.requiresAuth).toBe(true)
+  })
+
   it('has the Root system settings page', () => {
     const r = router.resolve('/root/settings')
     expect(r.name).toBe('rootSettings')

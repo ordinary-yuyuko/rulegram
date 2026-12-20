@@ -24,6 +24,7 @@ type InvokeRequest struct {
 	Content     json.RawMessage
 	Questions   []llmclient.Question
 	TaskRef     string
+	Images      []llmclient.Image
 }
 
 type InvokeResult struct {
@@ -81,6 +82,14 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	if c.it != nil && c.it.preset != nil {
 		base.Model = c.it.preset.ModelID
 	}
+	if c.rej != nil && !c.usable {
+		return rejected(c.rej)
+	}
+	// images_not_allowed must come before writing usage and decrypting the key: placed later, a rejected
+	// call would still leave a usage row.
+	if c.it != nil && len(req.Images) > 0 && !c.AllowImages {
+		return rejected(reject(ReasonImagesNotAllowed))
+	}
 	if c.rej != nil {
 		return rejected(c.rej)
 	}
@@ -107,7 +116,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	}
 
 	res, derr := s.o.Upstream.Decide(ctx, it.target, llmclient.DecisionRequest{
-		ModelID: modelID, Params: params, Content: req.Content, Questions: req.Questions, ToolMode: toolMode,
+		ModelID: modelID, Params: params, Content: req.Content, Questions: req.Questions, ToolMode: toolMode, Images: req.Images,
 	})
 
 	if res.SwitchedToTool {

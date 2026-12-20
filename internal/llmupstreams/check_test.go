@@ -3,6 +3,7 @@ package llmupstreams
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
@@ -61,26 +62,71 @@ func TestCheck(t *testing.T) {
 		m    ModelChoice
 		want NodeCheck
 	}{
-		{"platform ok", pf(okP), ModelChoice{PresetID: okPreset}, NodeCheck{true, true, "", llmclient.ProtocolOpenAI}},
-		{"group ok", gr(gc.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, "", llmclient.ProtocolOpenAI}},
-		{"disabled", pf(disP), ModelChoice{PresetID: disPreset}, NodeCheck{true, true, ReasonLLMUpstreamDisabled, llmclient.ProtocolOpenAI}},
-		{"no key", pf(noKeyP), ModelChoice{PresetID: noKeyPreset}, NodeCheck{true, true, ReasonNoKey, llmclient.ProtocolOpenAI}},
-		{"no models", pf(noModelsP), ModelChoice{PresetID: 0}, NodeCheck{true, true, ReasonNoModels, llmclient.ProtocolOpenAI}},
-		{"template disabled", gr(gcOff.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, ReasonTemplateDisabled, llmclient.ProtocolOpenAI}},
-		{"params invalid", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`[1]`)}, NodeCheck{true, true, ReasonParamsInvalid, llmclient.ProtocolOpenAI}},
-		{"params protected", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"tools":[]}`)}, NodeCheck{true, true, ReasonParamsProtected, llmclient.ProtocolOpenAI}},
-		{"params not in preset", pf(okP), ModelChoice{PresetID: okPreset, ExtraParams: json.RawMessage(`{"temperature":1}`)}, NodeCheck{true, true, ReasonParamsNotInPreset, llmclient.ProtocolOpenAI}},
+		{"platform ok", pf(okP), ModelChoice{PresetID: okPreset}, NodeCheck{true, true, "", llmclient.ProtocolOpenAI, false}},
+		{"group ok", gr(gc.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, "", llmclient.ProtocolOpenAI, false}},
+		{"disabled", pf(disP), ModelChoice{PresetID: disPreset}, NodeCheck{true, true, ReasonLLMUpstreamDisabled, llmclient.ProtocolOpenAI, false}},
+		{"no key", pf(noKeyP), ModelChoice{PresetID: noKeyPreset}, NodeCheck{true, true, ReasonNoKey, llmclient.ProtocolOpenAI, false}},
+		{"no models", pf(noModelsP), ModelChoice{PresetID: 0}, NodeCheck{true, true, ReasonNoModels, llmclient.ProtocolOpenAI, false}},
+		{"template disabled", gr(gcOff.ID), ModelChoice{ModelID: "m"}, NodeCheck{true, true, ReasonTemplateDisabled, llmclient.ProtocolOpenAI, false}},
+		{"params invalid", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`[1]`)}, NodeCheck{true, true, ReasonParamsInvalid, llmclient.ProtocolOpenAI, false}},
+		{"params protected", gr(gc.ID), ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"tools":[]}`)}, NodeCheck{true, true, ReasonParamsProtected, llmclient.ProtocolOpenAI, false}},
+		{"params not in preset", pf(okP), ModelChoice{PresetID: okPreset, ExtraParams: json.RawMessage(`{"temperature":1}`)}, NodeCheck{true, true, ReasonParamsNotInPreset, llmclient.ProtocolOpenAI, false}},
 		{"platform missing", pf(999999), ModelChoice{PresetID: okPreset}, NodeCheck{}},
 		{"group missing", gr(999999), ModelChoice{ModelID: "m"}, NodeCheck{}},
 		{"other group's", gr(foreign.ID), ModelChoice{ModelID: "m"}, NodeCheck{}},
-		{"preset missing", pf(okP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, "", llmclient.ProtocolOpenAI}},
-		{"preset of another upstream", pf(okP), ModelChoice{PresetID: disPreset}, NodeCheck{true, false, "", llmclient.ProtocolOpenAI}},
-		{"preset missing and disabled", pf(disP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, ReasonLLMUpstreamDisabled, llmclient.ProtocolOpenAI}},
+		{"preset missing", pf(okP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, "", llmclient.ProtocolOpenAI, false}},
+		{"preset of another upstream", pf(okP), ModelChoice{PresetID: disPreset}, NodeCheck{true, false, "", llmclient.ProtocolOpenAI, false}},
+		{"preset missing and disabled", pf(disP), ModelChoice{PresetID: 999999}, NodeCheck{true, false, ReasonLLMUpstreamDisabled, llmclient.ProtocolOpenAI, false}},
 	}
 	for _, c := range cases {
 		got, err := e.svc.Check(ctx, gid, c.ref, c.m)
 		if err != nil || got != c.want {
 			t.Errorf("%s: got %+v %v, want %+v", c.name, got, err, c.want)
+		}
+	}
+}
+
+func TestCheckAllowImages(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	tid := e.template(t, "t", e.fake.OpenAIURL())
+	for _, allow := range []bool{true, false} {
+		cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+		if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", cid).Update("allow_images", allow).Error; err != nil {
+			t.Fatal(err)
+		}
+		got, err := e.svc.Check(ctx, gid, LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: cid}, ModelChoice{PresetID: pid})
+		if err != nil || got.AllowImages != allow {
+			t.Errorf("platform allow=%v: %+v %v", allow, got, err)
+		}
+		gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: fmt.Sprintf("g%v", allow), Key: fakellm.Key, AllowImages: allow})
+		if err != nil || gc.AllowImages != allow {
+			t.Fatalf("create group allow=%v: %+v %v", allow, gc, err)
+		}
+		got, err = e.svc.Check(ctx, gid, LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc.ID}, ModelChoice{ModelID: "m"})
+		if err != nil || got.AllowImages != allow {
+			t.Errorf("group allow=%v: %+v %v", allow, got, err)
+		}
+		ok, err := e.svc.AcceptsImages(ctx, gid, LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc.ID})
+		if err != nil || ok != allow {
+			t.Errorf("AcceptsImages group allow=%v: %v %v", allow, ok, err)
+		}
+	}
+}
+
+func TestAcceptsImagesUnavailable(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", cid).Updates(map[string]any{"allow_images": true, "enabled": false}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []LLMUpstreamRef{{Kind: store.LLMUpstreamKindPlatform, ID: cid}, {Kind: store.LLMUpstreamKindPlatform, ID: 999999}, {Kind: store.LLMUpstreamKindGroup, ID: 999999}} {
+		ok, err := e.svc.AcceptsImages(ctx, gid, ref)
+		if err != nil || ok {
+			t.Errorf("%+v: %v %v", ref, ok, err)
 		}
 	}
 }

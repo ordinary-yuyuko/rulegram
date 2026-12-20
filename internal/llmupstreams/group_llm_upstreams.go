@@ -13,14 +13,16 @@ import (
 )
 
 type CreateGroupLLMUpstreamInput struct {
-	TemplateID int64
-	Name       string
-	Key        string
+	TemplateID  int64
+	Name        string
+	Key         string
+	AllowImages bool
 }
 
 type UpdateGroupLLMUpstreamInput struct {
-	Name *string
-	Key  *string
+	Name        *string
+	Key         *string
+	AllowImages *bool
 }
 
 type GroupPresetView struct {
@@ -33,6 +35,7 @@ type GroupPlatformLLMUpstreamView struct {
 	ID             int64
 	Name           string
 	Protocol       string
+	AllowImages    bool
 	Usable         bool
 	UnusableReason *string
 	Presets        []GroupPresetView
@@ -57,6 +60,7 @@ type GroupLLMUpstreamView struct {
 	Protocol       string
 	Host           string
 	KeyLast4       *string
+	AllowImages    bool
 	Usable         bool
 	UnusableReason *string
 	CreatedBy      Actor
@@ -115,6 +119,7 @@ func buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map[int64]string
 		Protocol:       gc.Template.Protocol,
 		Host:           displayHost(gc.Template.BaseURL),
 		KeyLast4:       gc.KeyLast4,
+		AllowImages:    gc.AllowImages,
 		Usable:         usable,
 		UnusableReason: reasonPtr(reason),
 		CreatedBy:      by,
@@ -164,7 +169,7 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 		}
 		now := s.o.Clock()
 		gc := store.GroupLLMUpstream{
-			GroupID: groupID, TemplateID: tpl.ID, Name: name,
+			GroupID: groupID, TemplateID: tpl.ID, Name: name, AllowImages: in.AllowImages,
 			CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
 		}
 		// Insert a placeholder first and seal afterwards: the ciphertext's owner contains the
@@ -227,6 +232,10 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 			gc.KeyLast4 = secrets.Last4(key)
 			fields = append(fields, "key_ciphertext", "key_last4")
 		}
+		if in.AllowImages != nil {
+			gc.AllowImages = *in.AllowImages
+			fields = append(fields, "allow_images")
+		}
 		gc.UpdatedBy = by
 		gc.UpdatedAt = s.o.Clock()
 		return store.UpdateGroupLLMUpstream(ctx, tx, gc, fields...)
@@ -277,7 +286,7 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 			return out, err
 		}
 		usable, reason := ResolvePlatform(c.LLMUpstream, len(presets))
-		v := GroupPlatformLLMUpstreamView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: usable, UnusableReason: reasonPtr(reason), Presets: []GroupPresetView{}}
+		v := GroupPlatformLLMUpstreamView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, AllowImages: c.AllowImages, Usable: usable, UnusableReason: reasonPtr(reason), Presets: []GroupPresetView{}}
 		for _, p := range presets {
 			v.Presets = append(v.Presets, GroupPresetView{ID: p.ID, DisplayName: p.DisplayName, ModelID: p.ModelID})
 		}

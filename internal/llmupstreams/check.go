@@ -15,11 +15,13 @@ type NodeCheck struct {
 	PresetFound bool
 	Reason      string
 	Protocol    string
+	AllowImages bool
 }
 
 type checked struct {
 	NodeCheck
 	rej     *Rejection
+	usable  bool
 	it      *invokeTarget
 	modelID string
 	params  json.RawMessage
@@ -33,12 +35,21 @@ func (s *Service) Check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 	return c.NodeCheck, nil
 }
 
+func (s *Service) AcceptsImages(ctx context.Context, groupID int64, ref LLMUpstreamRef) (bool, error) {
+	c, err := s.check(ctx, groupID, ref, ModelChoice{})
+	if err != nil {
+		return false, err
+	}
+	return c.Found && c.usable && c.AllowImages, nil
+}
+
 func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, m ModelChoice) (checked, error) {
 	notFound := checked{rej: reject(ReasonLLMUpstreamNotFound)}
 	var (
 		it           *invokeTarget
 		resolveRsn   string
 		presetsKnown bool
+		allowImages  bool
 	)
 	switch ref.Kind {
 	case store.LLMUpstreamKindPlatform:
@@ -70,6 +81,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			}
 		}
 		presetsKnown = true
+		allowImages = c.AllowImages
 	case store.LLMUpstreamKindGroup:
 		gc, err := store.GetGroupLLMUpstream(ctx, s.o.DB, groupID, ref.ID)
 		if errors.Is(err, store.ErrNotFound) {
@@ -92,11 +104,12 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			kindTag: 'g',
 			name:    gc.Name,
 		}
+		allowImages = gc.AllowImages
 	default:
 		return notFound, nil
 	}
 
-	out := checked{NodeCheck: NodeCheck{Found: true, PresetFound: true, Protocol: it.target.Protocol}, it: it}
+	out := checked{NodeCheck: NodeCheck{Found: true, PresetFound: true, Protocol: it.target.Protocol, AllowImages: allowImages}, it: it, usable: resolveRsn == ""}
 	modelID, params, arej := Accept(ref.Kind, it.target.Protocol, m, it.preset, ref.ID)
 	if presetsKnown && arej != nil && arej.Reason == ReasonPresetNotFound {
 		out.PresetFound = false

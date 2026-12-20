@@ -439,3 +439,57 @@ func TestInvokeErrorResult(t *testing.T) {
 		t.Fatalf("not found: %+v %v", res, err)
 	}
 }
+
+var invImages = []llmclient.Image{{Ref: "img_1", PNG: []byte("\x89PNG-1")}}
+
+func (e *invEnv) allowImages(t *testing.T, cid int64, allow bool) {
+	t.Helper()
+	if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", cid).Update("allow_images", allow).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestInvokeImagesNotAllowed(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	req := platformReq(gid, cid, pid)
+	req.Images = invImages
+	_, err := e.svc.Invoke(ctx, req)
+	var rej *Rejection
+	if !errors.As(err, &rej) || rej.Reason != ReasonImagesNotAllowed || len(e.fake.Requests()) != 0 || len(e.usage(t)) != 0 {
+		t.Fatalf("not allowed: %v requests=%d usage=%d", err, len(e.fake.Requests()), len(e.usage(t)))
+	}
+	e.allowImages(t, cid, true)
+	if _, err := e.svc.Invoke(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	r := e.fake.Requests()
+	if len(r) != 1 || len(fakellm.Images(r[0].Body, fakellm.ProtocolOpenAI)) != 1 || len(e.usage(t)) != 1 {
+		t.Fatalf("allowed: requests=%d usage=%d", len(r), len(e.usage(t)))
+	}
+}
+
+func TestInvokeImagesUpstreamRejects(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.allowImages(t, cid, true)
+	e.fake.Script(fakellm.Step{Status: 400, Body: `{"error":{"message":"images unsupported"}}`, Repeat: true})
+	req := platformReq(gid, cid, pid)
+	req.Images = invImages
+	if _, err := e.svc.Invoke(ctx, req); err == nil {
+		t.Fatal("want error")
+	}
+	r := e.fake.Requests()
+	if len(r) == 0 {
+		t.Fatal("nothing sent")
+	}
+	for _, rq := range r {
+		if len(fakellm.Images(rq.Body, fakellm.ProtocolOpenAI)) != 1 {
+			t.Fatalf("request without image: %s", rq.Body)
+		}
+	}
+}

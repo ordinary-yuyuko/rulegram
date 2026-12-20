@@ -31,6 +31,7 @@ type LLMUpstreamView struct {
 	Protocol    string
 	BaseURL     string
 	Enabled     bool
+	AllowImages bool
 	HasKey      bool
 	KeyLast4    *string
 	PresetCount int64
@@ -42,16 +43,18 @@ type LLMUpstreamView struct {
 }
 
 type CreateLLMUpstreamInput struct {
-	Name     string
-	Protocol string
-	BaseURL  string
-	Key      *string
+	Name        string
+	Protocol    string
+	BaseURL     string
+	Key         *string
+	AllowImages bool
 }
 
 type UpdateLLMUpstreamInput struct {
 	Name            *string
 	BaseURL         *string
 	Enabled         *bool
+	AllowImages     *bool
 	Key             *string
 	ConfirmClearKey bool
 }
@@ -77,6 +80,7 @@ func llmUpstreamView(c store.LLMUpstream, presetCount int64, actor func(int64) A
 		Protocol:    c.Protocol,
 		BaseURL:     c.BaseURL,
 		Enabled:     c.Enabled,
+		AllowImages: c.AllowImages,
 		HasKey:      len(c.KeyCiphertext) > 0,
 		KeyLast4:    c.KeyLast4,
 		PresetCount: presetCount,
@@ -184,7 +188,7 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 	}
 	now := s.o.Clock()
 	c := store.LLMUpstream{
-		Name: name, Protocol: in.Protocol, BaseURL: baseURL, Enabled: true,
+		Name: name, Protocol: in.Protocol, BaseURL: baseURL, Enabled: true, AllowImages: in.AllowImages,
 		CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
 	}
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
@@ -249,6 +253,10 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 		if in.Enabled != nil {
 			c.Enabled = *in.Enabled
 			cols = append(cols, "enabled")
+		}
+		if in.AllowImages != nil {
+			c.AllowImages = *in.AllowImages
+			cols = append(cols, "allow_images")
 		}
 		if in.Key != nil {
 			s.sealLLMUpstreamKey(c, key)

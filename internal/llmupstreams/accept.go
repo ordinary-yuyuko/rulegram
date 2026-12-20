@@ -20,6 +20,7 @@ const (
 	ReasonParamsInvalid       = "params_invalid"
 	ReasonParamsProtected     = "params_protected"
 	ReasonParamsNotInPreset   = "params_not_in_preset"
+	ReasonImagesNotAllowed    = "images_not_allowed"
 )
 
 type LLMUpstreamRef struct {

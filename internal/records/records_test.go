@@ -18,8 +18,8 @@ func ptr[T any](v T) *T { return &v }
 func msgTrace(chat material.Chat, text string) records.Trace {
 	return records.Trace{
 		V: records.TraceVersion, ID: "t1-5", TaskID: "t1", Event: material.EventMessage, Trigger: records.TriggerAuto,
-		Outcome:  records.OutcomeRecorded,
-		Record:   &records.RecordHit{NodeID: "r1", Label: ptr("ad")},
+		Outcome:  records.OutcomeEnded,
+		Records:  []records.RecordHit{{NodeID: "r0", Label: ptr("first")}, {NodeID: "r1", Label: ptr("ad")}},
 		Snapshot: material.Snapshot{V: 1, Event: material.EventMessage, Chat: chat, Message: &material.Message{ID: 42, Text: material.OptString(text), From: &material.Person{ID: 111, Name: "Alice", Username: ptr("alice")}}},
 		Profiles: []records.ProfileUse{},
 		Steps: []records.Step{
@@ -29,7 +29,8 @@ func msgTrace(chat material.Chat, text string) records.Trace {
 				Answers: map[string]records.Answer{"money": {Yes: ptr(true), Probability: ptr(0.93)}, "kind": {Choice: "spam"}, "x": {Uncertain: true}, "y": {Yes: ptr(false)}},
 			}},
 			{NodeID: "k2", Kind: "decision", Name: "失败", Status: records.StatusFailed, Error: &records.StepError{Category: "upstream", Reason: "timeout"}, Decision: &records.DecisionStep{}},
-			{NodeID: "r1", Kind: "record_sink", Name: "记录", Status: records.StatusOK},
+			{NodeID: "c1", Kind: "condition", Name: "条件", Status: records.StatusOK, Port: ptr("yes"), Condition: &records.ConditionStep{Expr: "k.money.prob >= 0.5", Result: ptr(true), Reads: []records.Read{{Path: "k.money.prob", Value: 0.93}}}},
+			{NodeID: "r1", Kind: "record_sink", Name: "记录", Status: records.StatusOK, Port: ptr("out")},
 		},
 	}
 }
@@ -141,23 +142,25 @@ func TestWriteRecord(t *testing.T) {
 		t.Fatalf("summary: %+v %v", sum, err)
 	}
 	r, got, err := svc.GetRecord(ctx, g.ID, items[0].ID)
-	if err != nil || got.ID != "t1-5" || got.V != 1 || len(got.Steps) != 4 || *r.TgMessageID != 42 || *r.SubjectTgID != 111 || r.Trigger != "auto" {
+	if err != nil || got.ID != "t1-5" || got.V != 2 || len(got.Steps) != 5 || len(got.Records) != 2 || got.Steps[3].Condition == nil || got.Steps[3].Condition.Reads[0].Value != 0.93 || *r.TgMessageID != 42 || *r.SubjectTgID != 111 || r.Trigger != "auto" {
 		t.Fatalf("get: %+v %+v %v", r, got, err)
 	}
 	var raw map[string]any
 	if err := json.Unmarshal([]byte(r.Trace), &raw); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"v", "id", "task_id", "group_id", "blueprint_id", "blueprint_name", "version_id", "version", "event", "trigger", "edited", "edit_date", "started_at", "duration_ms", "outcome", "stopped_folder", "record", "snapshot", "facts", "profiles", "steps"} {
+	for _, k := range []string{"v", "id", "task_id", "group_id", "blueprint_id", "blueprint_name", "version_id", "version", "event", "trigger", "edited", "edit_date", "started_at", "duration_ms", "outcome", "stopped_folder", "records", "snapshot", "facts", "profiles", "steps"} {
 		if _, ok := raw[k]; !ok {
 			t.Fatalf("trace missing %q", k)
 		}
 	}
-	if _, ok := raw["kept_for"]; ok {
-		t.Fatal("record trace has kept_for")
+	for _, k := range []string{"kept_for", "record", "error"} {
+		if _, ok := raw[k]; ok {
+			t.Fatalf("record trace has %q", k)
+		}
 	}
 
-	tr.ID, tr.Record = "t2-5", &records.RecordHit{NodeID: "r1"}
+	tr.ID, tr.Records = "t2-5", []records.RecordHit{{NodeID: "r0", Label: ptr("first")}, {NodeID: "r1"}}
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)
 	}
@@ -174,6 +177,24 @@ func TestOldDecisionStepWithoutResponse(t *testing.T) {
 	}
 	b, _ := json.Marshal(st.Decision)
 	if !strings.Contains(string(b), `"response":null,"response_truncated":false`) {
+		t.Fatalf("%s", b)
+	}
+}
+
+func TestTraceV2JSON(t *testing.T) {
+	b, err := json.Marshal(records.Step{NodeID: "c", Kind: "condition", Status: records.StatusFailed,
+		Error: &records.StepError{Category: "expression", Reason: "expr_other"},
+		Condition: &records.ConditionStep{Expr: "d2.ad.answer == \"yes\"", Reads: []records.Read{{Path: "d2.ad.answer", Nil: true}, {Path: "d1", Value: nil}, {Path: "n", Value: 0.0}},
+			Error: &records.ExprIssue{Code: "expr_other", From: 3, To: 5, Detail: "cannot fetch ad from <nil>"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"condition":{"expr":"d2.ad.answer == \"yes\"","result":null,"reads":[{"path":"d2.ad.answer","nil":true},{"path":"d1","nil":false},{"path":"n","nil":false,"value":0}],"error":{"code":"expr_other","from":3,"to":5,"param":"","detail":"cannot fetch ad from \u003cnil\u003e"}}`
+	if !strings.Contains(string(b), want) {
+		t.Fatalf("%s", b)
+	}
+	b, _ = json.Marshal(records.Trace{Error: &records.StepError{Category: "internal", Reason: "record_write"}})
+	if !strings.Contains(string(b), `"error":{"category":"internal","reason":"record_write"}`) {
 		t.Fatalf("%s", b)
 	}
 }

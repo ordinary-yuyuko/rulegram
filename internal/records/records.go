@@ -19,12 +19,11 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
-const TraceVersion = 1
+const TraceVersion = 2
 
 const (
-	OutcomeRecorded = "recorded"
-	OutcomeEnded    = "ended"
-	OutcomeFailed   = "failed"
+	OutcomeEnded  = "ended"
+	OutcomeFailed = "failed"
 
 	StatusOK     = "ok"
 	StatusFailed = "failed"
@@ -60,7 +59,8 @@ type Trace struct {
 	DurationMS    int64             `json:"duration_ms"`
 	Outcome       string            `json:"outcome"`
 	StoppedFolder bool              `json:"stopped_folder"`
-	Record        *RecordHit        `json:"record"`
+	Records       []RecordHit       `json:"records"`
+	Error         *StepError        `json:"error,omitempty"`
 	Snapshot      material.Snapshot `json:"snapshot"`
 	Facts         Facts             `json:"facts"`
 	Profiles      []ProfileUse      `json:"profiles"`
@@ -90,15 +90,37 @@ type ProfileUse struct {
 }
 
 type Step struct {
-	NodeID     string        `json:"node_id"`
-	Kind       string        `json:"kind"`
-	Name       string        `json:"name"`
-	StartedAt  time.Time     `json:"started_at"`
-	DurationMS int64         `json:"duration_ms"`
-	Status     string        `json:"status"`
-	Port       *string       `json:"port"`
-	Error      *StepError    `json:"error,omitempty"`
-	Decision   *DecisionStep `json:"decision,omitempty"`
+	NodeID     string         `json:"node_id"`
+	Kind       string         `json:"kind"`
+	Name       string         `json:"name"`
+	StartedAt  time.Time      `json:"started_at"`
+	DurationMS int64          `json:"duration_ms"`
+	Status     string         `json:"status"`
+	Port       *string        `json:"port"`
+	Error      *StepError     `json:"error,omitempty"`
+	Decision   *DecisionStep  `json:"decision,omitempty"`
+	Condition  *ConditionStep `json:"condition,omitempty"`
+}
+
+type ConditionStep struct {
+	Expr   string     `json:"expr"`
+	Result *bool      `json:"result"`
+	Reads  []Read     `json:"reads"`
+	Error  *ExprIssue `json:"error,omitempty"`
+}
+
+type Read struct {
+	Path  string `json:"path"`
+	Nil   bool   `json:"nil"`
+	Value any    `json:"value,omitempty"`
+}
+
+type ExprIssue struct {
+	Code   string `json:"code"`
+	From   int    `json:"from"`
+	To     int    `json:"to"`
+	Param  string `json:"param"`
+	Detail string `json:"detail"`
 }
 
 type StepError struct {
@@ -267,6 +289,9 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		return fmt.Errorf("summary: %w", err)
 	}
 	t.KeptFor = ""
+	if t.Records == nil {
+		t.Records = []RecordHit{}
+	}
 	tr, err := json.Marshal(t)
 	if err != nil {
 		return fmt.Errorf("trace: %w", err)
@@ -287,8 +312,8 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 	if r.Trigger == "" {
 		r.Trigger = TriggerAuto
 	}
-	if t.Record != nil {
-		r.Label = t.Record.Label
+	if n := len(t.Records); n > 0 {
+		r.Label = t.Records[n-1].Label
 	}
 	snap := t.Snapshot
 	if snap.Message != nil {

@@ -49,18 +49,36 @@ func TestTracesCapAndRead(t *testing.T) {
 		t.Fatalf("order: %s %s", list[0].ID, list[49].ID)
 	}
 	l := list[0]
-	if l.KeptFor != records.KeptForFailed || l.Outcome != records.OutcomeFailed || l.FailedNode == nil || *l.FailedNode != "k2" || l.Error.Reason != "timeout" {
+	if l.KeptFor != records.KeptForFailed || l.Outcome != records.OutcomeFailed || l.FailedNode == nil || *l.FailedNode != "k2" || l.Error.Reason != "timeout" || !l.Recorded {
 		t.Fatalf("summary: %+v", l)
 	}
 	if _, err := s.GetTrace(ctx, 7, "t0-7"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("evicted: %v", err)
 	}
 	got, err := s.GetTrace(ctx, 7, "t50-7")
-	if err != nil || got.KeptFor != records.KeptForFailed || len(got.Steps) != 4 {
+	if err != nil || got.KeptFor != records.KeptForFailed || len(got.Steps) != 5 {
 		t.Fatalf("get: %+v %v", got, err)
 	}
 	if _, err := s.GetTrace(ctx, 8, "t50-7"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("other blueprint: %v", err)
+	}
+}
+
+func TestTracesEmptyRecords(t *testing.T) {
+	s, _, _ := traceSvc(t)
+	ctx := context.Background()
+	tr := failedTrace("e-3", 3)
+	tr.Records = nil
+	if err := s.WriteTrace(ctx, tr, records.KeptForDebug); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListTraces(ctx, 3)
+	if err != nil || len(list) != 1 || list[0].Recorded {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+	got, err := s.GetTrace(ctx, 3, "e-3")
+	if err != nil || got.Records == nil || len(got.Records) != 0 {
+		t.Fatalf("get: %+v %v", got, err)
 	}
 }
 

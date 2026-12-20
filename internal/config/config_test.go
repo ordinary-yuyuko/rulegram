@@ -66,6 +66,7 @@ func TestDefaults(t *testing.T) {
 		{"llm.timeout", cfg.LLM.Timeout, 30 * time.Second},
 		{"secrets.key", cfg.Secrets.Key, ""},
 		{"worker.concurrency", cfg.Worker.Concurrency, 10},
+		{"images.dir", cfg.Images.Dir, "/data/images"},
 	}
 	for _, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -324,5 +325,36 @@ func TestWorkerConcurrency(t *testing.T) {
 	}
 	if errs := c.Validate(); len(errs) != 0 {
 		t.Fatalf("unexpected errors: %v", errs)
+	}
+}
+
+func TestImagesDir(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("RULEGRAM_IMAGES_DIR", "/srv/img")
+	cfg, err := Load(writeTOML(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Images.Dir != "/srv/img" {
+		t.Errorf("images.dir = %q, want /srv/img", cfg.Images.Dir)
+	}
+
+	clearEnv(t)
+	cfg, err = Load(filepath.Join("..", "..", "config.example.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Images.Dir != "data/images" {
+		t.Errorf("example images.dir = %q, want data/images", cfg.Images.Dir)
+	}
+
+	clearEnv(t)
+	cfg, err = Load(writeTOML(t, validTOML+"[images]\ndir = \"\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs := cfg.Validate()
+	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "images.dir (RULEGRAM_IMAGES_DIR)") {
+		t.Errorf("empty images.dir: %v", errs)
 	}
 }

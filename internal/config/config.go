@@ -23,12 +23,17 @@ type Config struct {
 	Secrets  Secrets  `toml:"secrets"`
 	LLM      LLM      `toml:"llm"`
 	Worker   Worker   `toml:"worker"`
+	Images   Images   `toml:"images"`
 
 	envErrs []error
 }
 
 type Secrets struct {
 	Key string `toml:"key"`
+}
+
+type Images struct {
+	Dir string `toml:"dir"`
 }
 
 type Worker struct {
@@ -94,6 +99,7 @@ func Default() *Config {
 		},
 		LLM:    LLM{Timeout: 30 * time.Second},
 		Worker: Worker{Concurrency: 10},
+		Images: Images{Dir: "/data/images"},
 	}
 }
 

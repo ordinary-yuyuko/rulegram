@@ -63,6 +63,9 @@ func (c *Config) Validate() []error {
 	if n := c.Worker.Concurrency; n < 1 || n > 100 {
 		fail("worker", "concurrency", "must be between 1 and 100, got %d", n)
 	}
+	if c.Images.Dir == "" {
+		fail("images", "dir", "is required")
+	}
 	for _, p := range c.Net.TrustedProxies {
 		if _, err := ParsePrefix(p); err != nil {
 			fail("net", "trusted_proxies", "invalid CIDR or IP %q", p)

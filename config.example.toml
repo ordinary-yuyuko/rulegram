@@ -44,3 +44,7 @@ timeout = "30s"
 [worker]
 # 任务执行器同时执行的任务数，范围 1–100。只有开着 worker 角色的进程才用它。
 concurrency = 10
+
+[images]
+# 执行记录存下的图片放在这里。
+dir = "data/images"

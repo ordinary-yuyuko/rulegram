@@ -1,4 +1,5 @@
 import { inject, type InjectionKey } from 'vue'
+import type { IconName } from '../components/icons'
 import type { NodeKind } from './flow'
 import type { IsValidConnection } from '@xyflow/vue'
 import type { Issue } from './issues'
@@ -6,15 +7,52 @@ import { EMPTY_PORTS, type PortSpec } from './ports'
 
 export type Category = 'trigger' | 'condition' | 'action'
 
-export const CATEGORY: Record<NodeKind, Category> = {
+export const ACTION_KINDS = [
+  'delete_message',
+  'kick',
+  'ban',
+  'mute',
+  'send_message',
+  'dm_admins',
+  'approve_join_request',
+  'decline_join_request',
+] as const
+
+export type KnownKind = NodeKind | (typeof ACTION_KINDS)[number]
+
+export const CATEGORY: Record<KnownKind, Category> = {
   event_source: 'trigger',
   decision: 'condition',
   condition: 'condition',
+  delete_message: 'action',
+  kick: 'action',
+  ban: 'action',
+  mute: 'action',
+  send_message: 'action',
+  dm_admins: 'action',
+  approve_join_request: 'action',
+  decline_join_request: 'action',
   record_sink: 'action',
   stop: 'action',
 }
 
-export const KIND_ORDER: NodeKind[] = ['event_source', 'decision', 'condition', 'record_sink', 'stop']
+export const ICON: Record<KnownKind, IconName> = {
+  event_source: 'bolt',
+  decision: 'decision',
+  condition: 'branch',
+  delete_message: 'trash',
+  kick: 'logout',
+  ban: 'lock',
+  mute: 'clock',
+  send_message: 'telegram',
+  dm_admins: 'shield',
+  approve_join_request: 'check',
+  decline_join_request: 'cross',
+  record_sink: 'record',
+  stop: 'stop',
+}
+
+export const KIND_ORDER = ['event_source', 'decision', 'condition', ...ACTION_KINDS, 'record_sink', 'stop'] as NodeKind[]
 
 export interface CanvasHost {
   errorCount: (nodeId: string) => number

@@ -1,7 +1,7 @@
 import type { Edge as FlowEdge, Node as FlowNode } from '@xyflow/vue'
 import type { Graph } from '../api/gen/types.gen'
 import { renameRef } from './expr/rename'
-import { isExec, renamePort, typeAccepts, type PortLookup, type PortSpec, type PortTable } from './ports'
+import { hasRefInput, isExec, REF_INPUT, renamePort, typeAccepts, type PortLookup, type PortSpec, type PortTable } from './ports'
 
 export type GraphNode = NonNullable<Graph['nodes']>[number]
 export type GraphEdge = NonNullable<Graph['edges']>[number]
@@ -73,14 +73,15 @@ export function renameNodeRef(nodes: CanvasNode[], edges: CanvasEdge[], id: stri
   const old = nodes.find((n) => n.id === id)?.data.ref
   if (old === undefined || old === next) return { nodes, edges }
   if (old === '') return { nodes: nodes.map((n) => (n.id === id ? { ...n, data: { ...n.data, ref: next } } : n)), edges }
-  const conditions = new Set(nodes.filter((n) => n.type === 'condition').map((n) => n.id))
+  const conditions = new Set(nodes.filter((n) => hasRefInput(n.type)).map((n) => n.id))
   return {
     nodes: nodes.map((n) => {
       const ref = n.id === id ? next : n.data.ref
-      const expr = n.type === 'condition' ? (n.data.config as { expr?: string }).expr : undefined
-      const renamed = expr === undefined ? expr : renameRef(expr, old, next)
+      const spec = n.type ? REF_INPUT[n.type] : undefined
+      const expr = spec && !spec.template ? (n.data.config as Record<string, unknown>)[spec.field] : undefined
+      const renamed = typeof expr === 'string' ? renameRef(expr, old, next) : expr
       if (ref === n.data.ref && renamed === expr) return n
-      return { ...n, data: { ...n.data, ref, config: renamed === expr ? n.data.config : { ...n.data.config, expr: renamed } } }
+      return { ...n, data: { ...n.data, ref, config: renamed === expr ? n.data.config : { ...n.data.config, [spec!.field]: renamed } } }
     }),
     edges: edges.map((e) => {
       if (!conditions.has(e.target) || !e.targetHandle) return e

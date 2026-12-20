@@ -2,6 +2,21 @@ import type { BlueprintEvent, BlueprintNodeKind, BlueprintPort, Condition, Condi
 
 export type PortSpec = BlueprintPort & { stray?: boolean; ref?: { node: string; var: string } }
 
+export interface RefInput {
+  field: string
+  template: boolean
+}
+
+export const REF_INPUT: Record<string, RefInput> = {
+  condition: { field: 'expr', template: false },
+  send_message: { field: 'text', template: true },
+  dm_admins: { field: 'text', template: true },
+}
+
+export function hasRefInput(kind: string | undefined): boolean {
+  return !!kind && kind in REF_INPUT
+}
+
 export interface NodePorts {
   inputs: PortSpec[]
   outputs: PortSpec[]
@@ -115,7 +130,7 @@ export function portLookup(nodes: PortNode[], table: PortTable, cond?: Condition
   return (id) => {
     const n = byId.get(id)
     if (!n) return undefined
-    if (n.type !== 'condition') return fixed.get(id)
+    if (!hasRefInput(n.type)) return fixed.get(id)
     let p = full.get(id)
     if (!p) full.set(id, (p = conditionPorts(id, fixed.get(id)!, cond, base)))
     return p

@@ -3,22 +3,13 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Handle, Position } from '@xyflow/vue'
 import AppIcon from '../../components/AppIcon.vue'
-import type { IconName } from '../../components/icons'
-import { CATEGORY, useCanvas, type CanvasPort } from '../context'
+import { CATEGORY, ICON, useCanvas, type CanvasPort } from '../context'
 import { PORT_ROW, type NodeKind } from '../flow'
 import { UNCONNECTED } from '../issues'
 import { isExec } from '../ports'
 import { useIssueText } from '../text'
 
 const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: string; selected?: boolean }>()
-
-const ICON: Record<NodeKind, IconName> = {
-  event_source: 'bolt',
-  decision: 'decision',
-  condition: 'branch',
-  record_sink: 'record',
-  stop: 'stop',
-}
 
 const UNNAMED_EXEC = ['in', 'out']
 

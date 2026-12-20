@@ -1,7 +1,7 @@
 import { useI18n } from 'vue-i18n'
 import type { Answer, ExprIssue, Graph, Read, RecordHit, Step, StepError, Trace } from '../api/gen/types.gen'
 import { useIssueText } from './text'
-import { isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
+import { hasRefInput, isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
 export function formatMs(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`
@@ -66,7 +66,7 @@ export function tracePorts(base: PortTable, graph: Graph | null | undefined, tra
     const data = !!out && !isExec(out)
     if (!to) continue
     const port: PortSpec = data ? { name: e.to.port, kind: 'data_in', type: out.type } : { name: e.to.port, kind: 'exec_in' }
-    if (to === 'condition' && data) {
+    if (hasRefInput(to) && data) {
       const list = own.get(e.to.node) ?? []
       add(list, port)
       own.set(e.to.node, list)

@@ -4,16 +4,14 @@ import { useI18n } from 'vue-i18n'
 import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
-import type { IconName } from '../components/icons'
 import BlueprintCanvas from './BlueprintCanvas.vue'
-import { canvasHostKey, CATEGORY } from './context'
+import { canvasHostKey, CATEGORY, ICON } from './context'
 import { graphToFlow, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
 import { EMPTY_PORTS, portTable, type PortLookup } from './ports'
 import { answerRows, exprParts, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, RECORDED_TONE, readShown, tracePorts, useTraceText, walkedEdges } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
-const ICON: Record<NodeKind, IconName> = { event_source: 'bolt', decision: 'decision', condition: 'branch', record_sink: 'record', stop: 'stop' }
 
 const { t, te } = useI18n()
 const text = useTraceText()

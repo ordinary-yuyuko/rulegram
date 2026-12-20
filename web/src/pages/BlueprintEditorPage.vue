@@ -21,12 +21,11 @@ import { useGroup } from '../composables/useGroup'
 import { dateTime, dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import ListPager from '../components/ListPager.vue'
-import type { IconName } from '../components/icons'
 import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import { OUTCOME_TONE, RECORDED_TONE, useTraceText } from '../blueprint/trace'
 import { defaultConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
-import { canvasHostKey, CATEGORY, KIND_ORDER, type Category } from '../blueprint/context'
+import { canvasHostKey, CATEGORY, ICON, KIND_ORDER, type Category } from '../blueprint/context'
 import {
   DROP_TYPE,
   flowToGraph,
@@ -56,7 +55,6 @@ type Viewing = { version: number; graph: Graph; nodes: CanvasNode[]; edges: Canv
 type CanvasApi = InstanceType<typeof BlueprintCanvas>
 
 const MANAGE = 'group.blueprints.manage'
-const ICON: Record<NodeKind, IconName> = { event_source: 'bolt', decision: 'decision', condition: 'branch', record_sink: 'record', stop: 'stop' }
 const CATEGORIES: Category[] = ['trigger', 'condition', 'action']
 
 const { t } = useI18n()

@@ -82,6 +82,10 @@ const patching = ref<keyof UpdateBlueprintInputBody | null>(null)
 const viewing = shallowRef<Viewing | null>(null)
 const failedRestore = shallowRef<{ version: number; graph: Graph; issues: GraphIssues } | null>(null)
 const historyOpen = ref(false)
+const settingsOpen = ref(false)
+const descDraft = ref('')
+const descError = ref<string | null>(null)
+const settingError = ref<string | null>(null)
 const tracesOpen = ref(false)
 const traces = ref<BlueprintTraceSummary[] | null>(null)
 const tracesLoading = ref(false)
@@ -122,6 +126,9 @@ const edgeErrors = computed(() => new Set(activeIssues.value.edges.keys()))
 const edgeWarnings = computed(() => new Map([...warningMap.value.edges].map(([id, list]) => [id, list.map((w) => issueText.warning(w)).join(' · ')])))
 const errorCount = computed(() => countIssues(activeIssues.value))
 const nodeLimit = computed(() => options.value?.limits.nodes ?? 50)
+const descLimit = computed(() => options.value?.limits.description ?? 200)
+const descLength = computed(() => [...descDraft.value].length)
+const descChanged = computed(() => !!detail.value && descDraft.value.trim() !== detail.value.description)
 const debugLeft = computed(() => {
   const until = detail.value?.debug_until
   const ms = until ? Date.parse(until) - now.value : 0
@@ -454,21 +461,61 @@ async function save() {
   }
 }
 
-async function patch(body: UpdateBlueprintInputBody) {
+async function patch(body: UpdateBlueprintInputBody): Promise<unknown> {
   const d = detail.value
-  if (!d || !canManage.value) return
+  if (!d || !canManage.value) return null
   const key = Object.keys(body)[0] as keyof UpdateBlueprintInputBody
   patching.value = key
   notice.value = null
+  settingError.value = null
   try {
     const next = unwrap(await updateBlueprint({ path: { group_id: groupId.value, blueprint_id: d.id }, body }))
     detail.value = { ...d, ...next, graph: d.graph, current_version: d.current_version, version: d.version }
     now.value = Date.now()
+    return null
   } catch (err) {
-    notice.value = errorNotice(err, t('blueprintEditor.settingFailed'))
+    if (key !== 'description') {
+      notice.value = errorNotice(err, t('blueprintEditor.settingFailed'))
+      settingError.value = notice.value.text
+    }
+    return err
   } finally {
     patching.value = null
   }
+}
+
+function openSettings() {
+  descDraft.value = detail.value?.description ?? ''
+  descError.value = null
+  settingError.value = null
+  settingsOpen.value = true
+}
+
+function descriptionError(err: unknown) {
+  for (const f of err instanceof HttpError ? err.errors : []) {
+    if (f.location.replace(/^body\./, '') !== 'description') continue
+    if (f.message === 'too_long') return t('blueprintEditor.descriptionTooLong', { n: descLimit.value })
+    if (f.message === 'invalid_chars') return t('blueprintEditor.descriptionInvalid')
+    return t('blueprints.field.invalid')
+  }
+  return errorNotice(err, t('blueprintEditor.settingFailed')).text
+}
+
+async function saveDescription() {
+  if (!descChanged.value || patching.value === 'description') return
+  descError.value = null
+  const err = await patch({ description: descDraft.value.trim() })
+  if (err) {
+    descError.value = descriptionError(err)
+    return
+  }
+  descDraft.value = detail.value?.description ?? ''
+  message.success(t('blueprintEditor.descriptionSaved'))
+}
+
+function revertDescription() {
+  descDraft.value = detail.value?.description ?? ''
+  descError.value = null
 }
 
 async function loadTraces() {
@@ -630,6 +677,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             <RouterLink :to="`/groups/${groupId}/blueprints`" class="bp-crumb">{{ t('blueprintEditor.section') }}</RouterLink>
           </p>
           <h1 data-testid="editor-title">{{ detail.name }}</h1>
+          <p v-if="detail.description" class="bp-summary" :title="detail.description" data-testid="editor-description">{{ detail.description }}</p>
           <p class="bp-meta">
             <span class="badge" data-testid="editor-event">{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
             <span class="muted">{{ t('blueprintEditor.savedBy', { name: rootName(detail.version.saved_by), time: dateTime(detail.version.saved_at) }) }}</span>
@@ -650,42 +698,11 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           <span class="bp-tab-name mono">{{ detail.name }}</span>
         </div>
         <div class="bp-settings">
-          <label class="bp-setting">
-            <input
-              type="checkbox"
-              class="rg-switch"
-              :checked="detail.enabled"
-              :disabled="!canManage || patching === 'enabled'"
-              data-testid="toggle-enabled"
-              @change="patch({ enabled: ($event.target as HTMLInputElement).checked })"
-            />
-            <span>{{ t('blueprintEditor.enabled') }}</span>
-          </label>
-          <label class="bp-setting" :title="t('blueprintEditor.debugHint')">
-            <input
-              type="checkbox"
-              class="rg-switch"
-              :checked="debugLeft > 0"
-              :disabled="!canManage || patching === 'debug'"
-              data-testid="toggle-debug"
-              @change="patch({ debug: ($event.target as HTMLInputElement).checked })"
-            />
-            <span>{{ t('blueprintEditor.debug') }}</span>
-            <span v-if="debugLeft > 0" class="badge tone-warning mono" data-testid="debug-left">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
-          </label>
-          <label class="bp-setting">
-            <span class="muted">{{ t('blueprintEditor.onFailure') }}</span>
-            <select
-              class="rg-input bp-select"
-              :value="detail.on_failure"
-              :disabled="!canManage || patching === 'on_failure'"
-              data-testid="on-failure"
-              @change="patch({ on_failure: ($event.target as HTMLSelectElement).value })"
-            >
-              <option value="continue">{{ t('blueprintTerms.onFailure.continue') }}</option>
-              <option value="stop">{{ t('blueprintTerms.onFailure.stop') }}</option>
-            </select>
-          </label>
+          <span v-if="!detail.enabled" class="badge" data-testid="disabled-badge">{{ t('blueprintEditor.disabled') }}</span>
+          <span v-if="debugLeft > 0" class="badge tone-warning mono" data-testid="debug-badge">{{ t('blueprintEditor.debugBadge', { time: duration(debugLeft) }) }}</span>
+          <NButton size="small" class="rg-subtle" data-testid="open-settings" @click="openSettings">
+            <AppIcon name="settings" :size="14" />{{ t('blueprintEditor.settings') }}
+          </NButton>
           <NButton size="small" class="rg-subtle" data-testid="open-traces" @click="openTraces">
             <AppIcon name="lines" :size="14" />{{ t('blueprintEditor.traces') }}
           </NButton>
@@ -1046,6 +1063,104 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
               </li>
             </ol>
           </template>
+        </NDrawerContent>
+      </NDrawer>
+
+      <NDrawer v-model:show="settingsOpen" width="min(360px, 100vw)" placement="right" :auto-focus="false">
+        <NDrawerContent :title="t('blueprintEditor.settings')" closable>
+          <div class="bp-config" data-testid="settings">
+            <p class="bp-config-desc">{{ t('blueprintEditor.settingsDesc') }}</p>
+            <section class="bp-config-section">
+              <form v-if="canManage" class="rg-field" data-testid="description-form" @submit.prevent="saveDescription">
+                <span class="bp-config-label">
+                  <label for="bp-description" class="label">{{ t('blueprintEditor.description') }}</label>
+                  <span class="mono bp-config-count" :class="{ full: descLength >= descLimit }" data-testid="description-count">{{ t('blueprintEditor.descriptionCount', { n: descLength, limit: descLimit }) }}</span>
+                </span>
+                <input
+                  id="bp-description"
+                  v-model="descDraft"
+                  class="rg-input"
+                  :maxlength="descLimit"
+                  autocomplete="off"
+                  :aria-invalid="!!descError"
+                  aria-describedby="bp-description-help"
+                  data-testid="description-input"
+                  @keydown.esc.stop="revertDescription"
+                />
+                <span v-if="descError" id="bp-description-help" class="error" role="alert" data-testid="description-error">{{ descError }}</span>
+                <span v-else id="bp-description-help" class="hint">{{ t('blueprintEditor.descriptionHint') }}</span>
+                <span class="bp-config-actions">
+                  <NButton v-if="descChanged" size="small" class="rg-subtle" :disabled="patching === 'description'" data-testid="description-revert" @click="revertDescription">
+                    {{ t('blueprintEditor.descriptionRevert') }}
+                  </NButton>
+                  <NButton size="small" type="primary" attr-type="submit" :loading="patching === 'description'" :disabled="!descChanged" data-testid="description-save">
+                    {{ t('blueprintEditor.descriptionSave') }}
+                  </NButton>
+                </span>
+              </form>
+              <div v-else class="rg-field">
+                <span class="label">{{ t('blueprintEditor.description') }}</span>
+                <p v-if="detail.description" class="bp-config-text" data-testid="description-text">{{ detail.description }}</p>
+                <p v-else class="bp-config-text muted" data-testid="description-text">{{ t('blueprintEditor.descriptionNone') }}</p>
+              </div>
+            </section>
+            <section class="bp-config-section">
+              <h3>{{ t('blueprintEditor.settingsRun') }}</h3>
+              <div class="bp-config-row">
+                <label class="bp-config-switch">
+                  <span>{{ t('blueprintEditor.enabled') }}</span>
+                  <input
+                    type="checkbox"
+                    class="rg-switch"
+                    :checked="detail.enabled"
+                    :disabled="!canManage || patching === 'enabled'"
+                    aria-describedby="bp-enabled-hint"
+                    data-testid="toggle-enabled"
+                    @change="patch({ enabled: ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
+                <p id="bp-enabled-hint" class="hint">{{ t('blueprintEditor.enabledHint') }}</p>
+              </div>
+              <div class="bp-config-row">
+                <label class="bp-config-switch">
+                  <span>
+                    {{ t('blueprintEditor.debug') }}
+                    <span v-if="debugLeft > 0" class="badge compact tone-warning mono" data-testid="debug-left">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    class="rg-switch"
+                    :checked="debugLeft > 0"
+                    :disabled="!canManage || patching === 'debug'"
+                    aria-describedby="bp-debug-hint"
+                    data-testid="toggle-debug"
+                    @change="patch({ debug: ($event.target as HTMLInputElement).checked })"
+                  />
+                </label>
+                <p id="bp-debug-hint" class="hint">{{ t('blueprintEditor.debugHint') }}</p>
+              </div>
+              <div class="bp-config-row">
+                <label class="rg-field">
+                  <span class="label">{{ t('blueprintEditor.onFailure') }}</span>
+                  <select
+                    class="rg-input"
+                    :value="detail.on_failure"
+                    :disabled="!canManage || patching === 'on_failure'"
+                    aria-describedby="bp-on-failure-hint"
+                    data-testid="on-failure"
+                    @change="patch({ on_failure: ($event.target as HTMLSelectElement).value })"
+                  >
+                    <option value="continue">{{ t('blueprintTerms.onFailure.continue') }}</option>
+                    <option value="stop">{{ t('blueprintTerms.onFailure.stop') }}</option>
+                  </select>
+                </label>
+                <p id="bp-on-failure-hint" class="hint">{{ t('blueprintEditor.onFailureHint') }}</p>
+              </div>
+            </section>
+            <div v-if="settingError" class="rg-notice tone-red" role="alert" data-testid="settings-notice">
+              <AppIcon name="warn" :size="16" /><span>{{ settingError }}</span>
+            </div>
+          </div>
         </NDrawerContent>
       </NDrawer>
 

@@ -151,6 +151,7 @@ function detail(over: Partial<BlueprintDetail> = {}): BlueprintDetail {
   return {
     id: 5,
     name: 'ad-check',
+    description: 'Deletes ads',
     event: 'message',
     enabled: true,
     debug_until: null,
@@ -178,7 +179,7 @@ const OPTIONS: BlueprintOptions = {
     platform: [{ id: 3, name: 'Jev', protocol: 'jev', usable: false, reason: 'no_key', presets: [{ id: 11, display_name: 'Jev default' }] }],
     group: [],
   },
-  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000 },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200 },
 }
 
 function res(data: unknown, status = 200) {
@@ -251,6 +252,10 @@ describe('BlueprintEditorPage', () => {
     for (const k of ['event_source', 'decision', 'record_sink', 'stop']) {
       expect(wrapper.get(`[data-testid="palette-${k}"]`).attributes('disabled')).toBeDefined()
     }
+    expect(wrapper.find('[data-testid="toggle-enabled"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    expect(wrapper.find('[data-testid="description-input"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="description-text"]').text()).toBe('Deletes ads')
     for (const s of ['toggle-enabled', 'toggle-debug', 'on-failure']) {
       expect(wrapper.get(`[data-testid="${s}"]`).attributes('disabled')).toBeDefined()
     }
@@ -466,18 +471,82 @@ describe('BlueprintEditorPage', () => {
   it('changes settings without saving a new version', async () => {
     api.updateBlueprint.mockResolvedValue(res(detail({ debug_until: new Date(Date.now() + 24 * 3600_000).toISOString() })))
     const wrapper = await mountPage(['group.blueprints.manage'])
+    expect(wrapper.find('[data-testid="debug-badge"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
     const debug = wrapper.get('[data-testid="toggle-debug"]')
     ;(debug.element as HTMLInputElement).checked = true
     await debug.trigger('change')
     await flushPromises()
     expect(api.updateBlueprint).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { debug: true } })
     expect(wrapper.get('[data-testid="debug-left"]').text()).toMatch(/^2[34]h \d+m left$/)
+    expect(wrapper.get('[data-testid="debug-badge"]').text()).toMatch(/^Debug mode · 2[34]h \d+m left$/)
     expect(api.saveBlueprintVersion).not.toHaveBeenCalled()
 
     api.updateBlueprint.mockResolvedValue(res(detail({ on_failure: 'stop' })))
     await wrapper.get('[data-testid="on-failure"]').setValue('stop')
     await flushPromises()
     expect(api.updateBlueprint).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { on_failure: 'stop' } })
+  })
+
+  it('shows the description under the title', async () => {
+    const wrapper = await mountPage([])
+    const desc = wrapper.get('[data-testid="editor-description"]')
+    expect(desc.text()).toBe('Deletes ads')
+    expect(desc.attributes('title')).toBe('Deletes ads')
+    wrapper.unmount()
+
+    api.getBlueprint.mockResolvedValue(res(detail({ description: '' })))
+    const bare = await mountPage([])
+    expect(bare.find('[data-testid="editor-description"]').exists()).toBe(false)
+  })
+
+  it('edits the description in the blueprint settings without saving a new version', async () => {
+    api.updateBlueprint.mockResolvedValue(res(detail({ description: 'Deletes ads with outside links' })))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    const input = wrapper.get('[data-testid="description-input"]')
+    expect((input.element as HTMLInputElement).value).toBe('Deletes ads')
+    expect(input.attributes('maxlength')).toBe('200')
+    expect(wrapper.get('[data-testid="description-count"]').text()).toBe('11 / 200')
+    expect(wrapper.get('[data-testid="description-save"]').attributes('disabled')).toBeDefined()
+
+    await input.setValue('  Deletes ads with outside links ')
+    expect(wrapper.get('[data-testid="description-save"]').attributes('disabled')).toBeUndefined()
+    await wrapper.get('[data-testid="description-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.updateBlueprint).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { description: 'Deletes ads with outside links' } })
+    expect(api.saveBlueprintVersion).not.toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="editor-description"]').text()).toBe('Deletes ads with outside links')
+    expect((wrapper.get('[data-testid="description-input"]').element as HTMLInputElement).value).toBe('Deletes ads with outside links')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+
+    api.updateBlueprint.mockResolvedValue(res(detail({ description: '' })))
+    await wrapper.get('[data-testid="description-input"]').setValue('')
+    await wrapper.get('[data-testid="description-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.updateBlueprint).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { description: '' } })
+    expect(wrapper.find('[data-testid="editor-description"]').exists()).toBe(false)
+  })
+
+  it('says why a description was refused and can revert it', async () => {
+    api.updateBlueprint.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.description', message: 'invalid_chars' }]))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="open-settings"]').trigger('click')
+    await wrapper.get('[data-testid="description-input"]').setValue('bad\u0007')
+    await wrapper.get('[data-testid="description-form"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="description-error"]').text()).toContain('single line')
+    expect(wrapper.get('[data-testid="description-input"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.find('[data-testid="editor-notice"]').exists()).toBe(false)
+
+    api.updateBlueprint.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.description', message: 'too_long' }]))
+    await wrapper.get('[data-testid="description-form"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="description-error"]').text()).toBe('The description can be at most 200 characters')
+
+    await wrapper.get('[data-testid="description-revert"]').trigger('click')
+    expect((wrapper.get('[data-testid="description-input"]').element as HTMLInputElement).value).toBe('Deletes ads')
+    expect(wrapper.find('[data-testid="description-error"]').exists()).toBe(false)
   })
 
   it('tells the user the bot must be an admin to receive member joins', async () => {
@@ -862,6 +931,8 @@ describe('BlueprintEditorPage', () => {
       vi.setSystemTime(Date.parse('2026-12-19T10:00:00Z'))
       api.getBlueprint.mockResolvedValue(res(detail({ debug_until: '2026-12-19T12:00:00Z' })))
       const wrapper = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('[data-testid="debug-badge"]').text()).toBe('Debug mode · 2h 0m left')
+      await wrapper.get('[data-testid="open-settings"]').trigger('click')
       expect(wrapper.get('[data-testid="debug-left"]').text()).toBe('2h 0m left')
       vi.advanceTimersByTime(61_000)
       await flushPromises()

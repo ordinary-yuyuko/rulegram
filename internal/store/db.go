@@ -65,7 +65,8 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 	}
 	if err := db.AutoMigrate(&User{}, &Session{}, &Group{}, &GroupAdmin{}, &GroupAllowlistEntry{}, &AdmissionRequest{}, &InstanceSetting{},
 		&LLMUpstream{}, &LLMUpstreamPreset{}, &LLMUpstreamTemplate{}, &GroupLLMUpstream{}, &UsageRecord{},
-		&BlueprintFolder{}, &Blueprint{}, &BlueprintVersion{}, &ExecutionRecord{}, &ActionLog{}); err != nil {
+		&BlueprintFolder{}, &Blueprint{}, &BlueprintVersion{}, &ExecutionRecord{}, &ActionLog{},
+		&ExecutionRecordLabel{}, &StoredImage{}, &ImageRef{}); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}

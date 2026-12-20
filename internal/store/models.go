@@ -67,6 +67,12 @@ type Group struct {
 
 	DeleteServiceMessages string `gorm:"type:text;not null;default:'[]'"`
 	MuteChannelAsBan      bool   `gorm:"not null;default:false"`
+
+	GrantReferences      *bool `gorm:"column:grant_references"`
+	GrantPublicPages     *bool `gorm:"column:grant_public_pages"`
+	GrantImages          *bool `gorm:"column:grant_images"`
+	GrantPersonalChannel *bool `gorm:"column:grant_personal_channel"`
+	GrantImageStorage    *bool `gorm:"column:grant_image_storage"`
 }
 
 type GroupAdmin struct {
@@ -133,6 +139,7 @@ type LLMUpstream struct {
 	Enabled       bool   `gorm:"not null"`
 	KeyCiphertext []byte
 	KeyLast4      *string   `gorm:"size:4"`
+	AllowImages   bool      `gorm:"not null;default:false"`
 	Rev           int64     `gorm:"not null;default:0"`
 	CreatedBy     int64     `gorm:"not null"`
 	UpdatedBy     int64     `gorm:"not null"`
@@ -173,6 +180,7 @@ type GroupLLMUpstream struct {
 	Name          string              `gorm:"size:64;not null;uniqueIndex:idx_group_llm_upstreams_name,priority:2"`
 	KeyCiphertext []byte              `gorm:"not null"`
 	KeyLast4      *string             `gorm:"size:4"`
+	AllowImages   bool                `gorm:"not null;default:false"`
 	CreatedBy     int64               `gorm:"not null"`
 	UpdatedBy     int64               `gorm:"not null"`
 	CreatedAt     time.Time           `gorm:"not null"`
@@ -194,6 +202,7 @@ type UsageRecord struct {
 	Outcome         string `gorm:"size:16;not null"`
 	UpstreamStatus  *int
 	TaskRef         *string `gorm:"size:64"`
+	Source          string  `gorm:"size:16;not null;default:blueprint"`
 }
 
 const (
@@ -279,6 +288,32 @@ type ExecutionRecord struct {
 	TaskID      string `gorm:"size:64;not null;index:idx_execution_records_task,priority:2"`
 	Summary     string `gorm:"type:text;not null"`
 	Trace       string `gorm:"type:text;not null"`
+}
+
+type ExecutionRecordLabel struct {
+	RecordID int64           `gorm:"primaryKey;autoIncrement:false;index:idx_record_labels_group,priority:3"`
+	Record   ExecutionRecord `gorm:"foreignKey:RecordID;constraint:OnDelete:CASCADE"`
+	GroupID  int64           `gorm:"not null;index:idx_record_labels_group,priority:1"`
+	Label    string          `gorm:"size:32;primaryKey;index:idx_record_labels_group,priority:2"`
+	Position int16           `gorm:"type:smallint;not null"`
+}
+
+type StoredImage struct {
+	Hash   string    `gorm:"size:64;primaryKey"`
+	Bytes  int64     `gorm:"not null"`
+	Width  int       `gorm:"not null"`
+	Height int       `gorm:"not null"`
+	PutAt  time.Time `gorm:"not null;index:idx_stored_images_put"`
+}
+
+type ImageRef struct {
+	ID        int64            `gorm:"primaryKey;autoIncrement"`
+	GroupID   int64            `gorm:"not null;index:idx_image_refs_group_hash,priority:1"`
+	Group     Group            `gorm:"constraint:OnDelete:CASCADE"`
+	Hash      string           `gorm:"size:64;not null;index:idx_image_refs_group_hash,priority:2;index:idx_image_refs_hash"`
+	RecordID  *int64           `gorm:"index"`
+	Record    *ExecutionRecord `gorm:"foreignKey:RecordID;constraint:OnDelete:CASCADE"`
+	ExpiresAt *time.Time       `gorm:"index:idx_image_refs_expires"`
 }
 
 const (

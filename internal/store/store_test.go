@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -524,5 +525,147 @@ func TestActionLogTableAndGroupSettingDefaults(t *testing.T) {
 	}
 	if g.DeleteServiceMessages != "[]" || g.MuteChannelAsBan {
 		t.Fatalf("old row = %q, %v", g.DeleteServiceMessages, g.MuteChannelAsBan)
+	}
+}
+
+func TestMaterialsTables(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	for _, tbl := range []any{&store.ExecutionRecordLabel{}, &store.StoredImage{}, &store.ImageRef{}} {
+		if !m.HasTable(tbl) {
+			t.Errorf("%T table missing", tbl)
+		}
+	}
+	for _, c := range []struct {
+		model any
+		idx   string
+	}{
+		{&store.ExecutionRecordLabel{}, "idx_record_labels_group"},
+		{&store.StoredImage{}, "idx_stored_images_put"},
+		{&store.ImageRef{}, "idx_image_refs_group_hash"},
+		{&store.ImageRef{}, "idx_image_refs_hash"},
+		{&store.ImageRef{}, "idx_image_refs_expires"},
+	} {
+		if !m.HasIndex(c.model, c.idx) {
+			t.Errorf("index %s missing", c.idx)
+		}
+	}
+	for _, c := range []struct {
+		model any
+		col   string
+	}{
+		{&store.UsageRecord{}, "source"},
+		{&store.LLMUpstream{}, "allow_images"},
+		{&store.GroupLLMUpstream{}, "allow_images"},
+	} {
+		if !m.HasColumn(c.model, c.col) {
+			t.Errorf("%T column %s missing", c.model, c.col)
+		}
+	}
+}
+
+var grantColumns = []string{"grant_references", "grant_public_pages", "grant_images", "grant_personal_channel", "grant_image_storage"}
+
+func TestAddGrantColumnsAndUsageSourceToExistingRows(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	for _, col := range grantColumns {
+		if err := m.DropColumn(&store.Group{}, col); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := m.DropColumn(&store.UsageRecord{}, "source"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := db.Exec("INSERT INTO groups (chat_id, title, type, bot_status, joined_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		-42, "old", "supergroup", store.BotStatusPresent, now, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO usage_records (at, group_id, llm_upstream_kind, llm_upstream_id, requested_model, key_type, duration_ms, outcome) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		now, 1, "root", 1, "m", "root", 10, "ok").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&store.Group{}, &store.UsageRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	var g store.Group
+	if err := db.Where("chat_id = ?", -42).First(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	if g.GrantReferences != nil || g.GrantPublicPages != nil || g.GrantImages != nil || g.GrantPersonalChannel != nil || g.GrantImageStorage != nil {
+		t.Fatalf("old row grants not null: %+v", g)
+	}
+	var u store.UsageRecord
+	if err := db.First(&u).Error; err != nil {
+		t.Fatal(err)
+	}
+	if u.Source != "blueprint" {
+		t.Fatalf("old usage source = %q", u.Source)
+	}
+}
+
+func TestLabelsAndImageRefsCascade(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	f := newBlueprintFixture(t, db, -100)
+	var rec store.ExecutionRecord
+	if err := db.Where("group_id = ?", f.group.ID).First(&rec).Error; err != nil {
+		t.Fatal(err)
+	}
+	h := strings.Repeat("ab", 32)
+	exp := time.Now().UTC().Add(24 * time.Hour)
+	for _, row := range []any{
+		&store.ExecutionRecordLabel{RecordID: rec.ID, GroupID: f.group.ID, Label: "spam", Position: 0},
+		&store.ExecutionRecordLabel{RecordID: rec.ID, GroupID: f.group.ID, Label: "Spam", Position: 1},
+		&store.StoredImage{Hash: h, Bytes: 1, Width: 1, Height: 1, PutAt: time.Now().UTC()},
+		&store.ImageRef{GroupID: f.group.ID, Hash: h, RecordID: &rec.ID},
+		&store.ImageRef{GroupID: f.group.ID, Hash: h, ExpiresAt: &exp},
+	} {
+		if err := db.Create(row).Error; err != nil {
+			t.Fatalf("%T: %v", row, err)
+		}
+	}
+	count := func(model any) int64 {
+		var n int64
+		if err := db.Model(model).Count(&n).Error; err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error { return tx.Delete(&store.ExecutionRecord{}, rec.ID).Error }); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(&store.ExecutionRecordLabel{}); n != 0 {
+		t.Errorf("labels after record delete = %d", n)
+	}
+	if n := count(&store.ImageRef{}); n != 1 {
+		t.Errorf("image refs after record delete = %d, want 1", n)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error { return tx.Delete(&store.Group{}, f.group.ID).Error }); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(&store.ImageRef{}); n != 0 {
+		t.Errorf("image refs after group delete = %d", n)
+	}
+	if n := count(&store.StoredImage{}); n != 1 {
+		t.Errorf("stored images after group delete = %d, want 1", n)
+	}
+}
+
+func TestGetSettings(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	now := time.Now().UTC()
+	for k, v := range map[string]string{"t.a": "1", "t.b": "2", "t.other": "x"} {
+		if err := store.PutSetting(ctx, db, k, v, 1, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.GetSettings(ctx, db, "t.a", "t.b", "t.missing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got["t.a"] != "1" || got["t.b"] != "2" {
+		t.Fatalf("got %v", got)
 	}
 }

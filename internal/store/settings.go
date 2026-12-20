@@ -40,3 +40,18 @@ func PutSetting(ctx context.Context, tx *gorm.DB, key, value string, by int64, a
 func DeleteSetting(ctx context.Context, tx *gorm.DB, key string) error {
 	return tx.WithContext(ctx).Where("key = ?", key).Delete(&InstanceSetting{}).Error
 }
+
+func GetSettings(ctx context.Context, db *gorm.DB, keys ...string) (map[string]string, error) {
+	out := make(map[string]string, len(keys))
+	if len(keys) == 0 {
+		return out, nil
+	}
+	var rows []InstanceSetting
+	if err := db.WithContext(ctx).Where("key IN ?", keys).Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.Key] = r.Value
+	}
+	return out, nil
+}

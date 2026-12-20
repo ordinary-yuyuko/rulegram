@@ -307,78 +307,81 @@ func TestMS55Acceptance(t *testing.T) {
 		m55NoToken(t, e, seen)
 	})
 
-	revoked, revokedSeen := m55Start(t, -1005544, nil)
-	var revokedID int64
-	t.Run("US4/revoke_takes_effect", func(t *testing.T) {
-		e, seen := revoked, revokedSeen
-		m55Grants(t, e, e.root, map[string]bool{"images": true}).want(t, "setGrantDefaults", http.StatusOK)
-		id, _ := e.only(t, e.jevChain("x", m55Source("message", map[string]bool{"images": true})))
-		revokedID = id
+	// The shared env must stop before later subtests: with a real Valkey every env shares one queue, and a live worker from an earlier env would take their tasks.
+	t.Run("US4", func(t *testing.T) {
+		revoked, revokedSeen := m55Start(t, -1005544, nil)
+		var revokedID int64
+		t.Run("revoke_takes_effect", func(t *testing.T) {
+			e, seen := revoked, revokedSeen
+			m55Grants(t, e, e.root, map[string]bool{"images": true}).want(t, "setGrantDefaults", http.StatusOK)
+			id, _ := e.only(t, e.jevChain("x", m55Source("message", map[string]bool{"images": true})))
+			revokedID = id
 
-		e.push(models.Message{Text: "第一条"})
-		if en := m55Enrichment(t, e.latest(t, 1).Trace); en.Images != records.EnrichmentOn || en.References != records.EnrichmentOff {
-			t.Fatalf("enrichment %+v", en)
-		}
-
-		m55Grants(t, e, e.root, map[string]bool{}).want(t, "setGrantDefaults", http.StatusOK)
-		e.push(models.Message{Text: "第二条"})
-		if en := m55Enrichment(t, e.latest(t, 2).Trace); en.Images != records.EnrichmentNotGranted {
-			t.Fatalf("enrichment %+v", en)
-		}
-		m55NoToken(t, e, seen)
-	})
-
-	t.Run("US4/save_turns_off", func(t *testing.T) {
-		e, seen, id := revoked, revokedSeen, revokedID
-		if id == 0 {
-			t.Skip("needs US4/revoke_takes_effect")
-		}
-		g := e.jevChain("y", m55Source("message", map[string]bool{"images": true}))
-		r := e.bpSave(t, e.owner, id, 2, g)
-		r.want(t, "saveBlueprintVersion", http.StatusCreated)
-		var saved struct {
-			Version struct {
-				Version int `json:"version"`
-			} `json:"version"`
-			Warnings  []m55Problem `json:"warnings"`
-			TurnedOff []struct {
-				NodeID string `json:"node_id"`
-				Field  string `json:"field"`
-			} `json:"turned_off"`
-		}
-		mustJSON(t, r.body, &saved)
-		if len(saved.TurnedOff) != 1 || saved.TurnedOff[0].NodeID != "src" || saved.TurnedOff[0].Field != "images" {
-			t.Fatalf("turned_off %s", r.body)
-		}
-		for _, w := range saved.Warnings {
-			if w.Code == "not_granted" {
-				t.Fatalf("warnings %+v", saved.Warnings)
+			e.push(models.Message{Text: "第一条"})
+			if en := m55Enrichment(t, e.latest(t, 1).Trace); en.Images != records.EnrichmentOn || en.References != records.EnrichmentOff {
+				t.Fatalf("enrichment %+v", en)
 			}
-		}
-		r = e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(id), "versions", gcIDs(int64(saved.Version.Version))), nil)
-		r.want(t, "getBlueprintVersion", http.StatusOK)
-		var v struct {
-			Graph struct {
-				Nodes []struct {
-					ID     string         `json:"id"`
-					Config map[string]any `json:"config"`
-				} `json:"nodes"`
-			} `json:"graph"`
-		}
-		mustJSON(t, r.body, &v)
-		for _, n := range v.Graph.Nodes {
-			if n.ID == "src" && n.Config["images"] != false {
-				t.Fatalf("saved source config %v", n.Config)
+
+			m55Grants(t, e, e.root, map[string]bool{}).want(t, "setGrantDefaults", http.StatusOK)
+			e.push(models.Message{Text: "第二条"})
+			if en := m55Enrichment(t, e.latest(t, 2).Trace); en.Images != records.EnrichmentNotGranted {
+				t.Fatalf("enrichment %+v", en)
 			}
-		}
-		var b store.Blueprint
-		if err := e.DB.First(&b, id).Error; err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(b.SourceConfig, `"images":true`) {
-			t.Fatalf("source_config %s", b.SourceConfig)
-		}
-		m55NoToken(t, e, seen)
+			m55NoToken(t, e, seen)
+		})
+
+		t.Run("save_turns_off", func(t *testing.T) {
+			e, seen, id := revoked, revokedSeen, revokedID
+			if id == 0 {
+				t.Skip("needs US4/revoke_takes_effect")
+			}
+			g := e.jevChain("y", m55Source("message", map[string]bool{"images": true}))
+			r := e.bpSave(t, e.owner, id, 2, g)
+			r.want(t, "saveBlueprintVersion", http.StatusCreated)
+			var saved struct {
+				Version struct {
+					Version int `json:"version"`
+				} `json:"version"`
+				Warnings  []m55Problem `json:"warnings"`
+				TurnedOff []struct {
+					NodeID string `json:"node_id"`
+					Field  string `json:"field"`
+				} `json:"turned_off"`
+			}
+			mustJSON(t, r.body, &saved)
+			if len(saved.TurnedOff) != 1 || saved.TurnedOff[0].NodeID != "src" || saved.TurnedOff[0].Field != "images" {
+				t.Fatalf("turned_off %s", r.body)
+			}
+			for _, w := range saved.Warnings {
+				if w.Code == "not_granted" {
+					t.Fatalf("warnings %+v", saved.Warnings)
+				}
+			}
+			r = e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(id), "versions", gcIDs(int64(saved.Version.Version))), nil)
+			r.want(t, "getBlueprintVersion", http.StatusOK)
+			var v struct {
+				Graph struct {
+					Nodes []struct {
+						ID     string         `json:"id"`
+						Config map[string]any `json:"config"`
+					} `json:"nodes"`
+				} `json:"graph"`
+			}
+			mustJSON(t, r.body, &v)
+			for _, n := range v.Graph.Nodes {
+				if n.ID == "src" && n.Config["images"] != false {
+					t.Fatalf("saved source config %v", n.Config)
+				}
+			}
+			var b store.Blueprint
+			if err := e.DB.First(&b, id).Error; err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(b.SourceConfig, `"images":true`) {
+				t.Fatalf("source_config %s", b.SourceConfig)
+			}
+			m55NoToken(t, e, seen)
+		})
 	})
 
 	t.Run("US4/save_turns_off_order", func(t *testing.T) {

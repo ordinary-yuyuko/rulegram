@@ -38,6 +38,19 @@ type Answer struct {
 	Confidence    *float64
 }
 
+func (a Answer) Word() string {
+	switch {
+	case a.Uncertain:
+		return "uncertain"
+	case a.Choice != "":
+		return a.Choice
+	case a.Yes:
+		return "yes"
+	default:
+		return "no"
+	}
+}
+
 func ValidateQuestions(qs []Question) error {
 	if len(qs) == 0 {
 		return ErrQuestionsInvalid

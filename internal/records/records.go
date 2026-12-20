@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
@@ -199,24 +200,11 @@ func BuildSummary(t Trace, chat material.Chat) Summary {
 		slices.Sort(names)
 		for _, q := range names {
 			a := st.Decision.Answers[q]
-			s.Answers = append(s.Answers, AnswerSummary{Node: st.Name, Question: q, Answer: answerWord(a), Probability: a.Probability})
+			s.Answers = append(s.Answers, AnswerSummary{Node: st.Name, Question: q, Answer: llmclient.Answer{Uncertain: a.Uncertain, Yes: a.Yes != nil && *a.Yes, Choice: a.Choice}.Word(), Probability: a.Probability})
 		}
 	}
 	fit(&s)
 	return s
-}
-
-func answerWord(a Answer) string {
-	switch {
-	case a.Uncertain:
-		return "uncertain"
-	case a.Choice != "":
-		return a.Choice
-	case a.Yes != nil && *a.Yes:
-		return "yes"
-	default:
-		return "no"
-	}
 }
 
 func fit(s *Summary) {

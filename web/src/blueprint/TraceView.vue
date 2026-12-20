@@ -9,7 +9,7 @@ import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasHostKey, CATEGORY } from './context'
 import { graphToFlow, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
 import { EMPTY_PORTS, portTable, type PortLookup } from './ports'
-import { answerRows, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, tracePorts, useTraceText, walkedEdges } from './trace'
+import { answerRows, exprParts, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, readShown, tracePorts, useTraceText, walkedEdges } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
@@ -29,11 +29,8 @@ const stepIndex = computed(() => new Map(steps.value.map((s, i) => [s.node_id, i
 const nodes = ref<CanvasNode[]>([])
 const edges = ref<CanvasEdge[]>([])
 const ports = computed<PortLookup>(() => {
-  const kinds = new Map(nodes.value.map((n) => [n.id, n.type]))
-  return (id) => {
-    const k = kinds.get(id)
-    return k ? table.value.get(k) ?? EMPTY_PORTS : undefined
-  }
+  const ids = new Set(nodes.value.map((n) => n.id))
+  return (id) => (ids.has(id) ? table.value.get(id) ?? EMPTY_PORTS : undefined)
 })
 
 watch(
@@ -185,7 +182,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
         <AppIcon :name="trace.outcome === 'failed' ? 'warn' : recorded ? 'record' : 'check'" :size="18" />
         <div>
           <strong>{{ text.outcome(trace.outcome) }}</strong>
-          <span v-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.failure(failed.error) }}</span>
+          <span v-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.stepFailure(failed) }}</span>
           <span v-if="recorded" class="tv-verdict-sub" data-testid="trace-recorded">
             {{ recorded.label ? t('trace.recordedWith', { label: recorded.label }) : t('trace.recordedNoLabel') }}
           </span>
@@ -273,10 +270,46 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
               <span v-if="s.port" class="mono">→ {{ s.port }}</span>
               <span v-else-if="s.status !== 'failed'" class="muted">{{ t('trace.noPort') }}</span>
               <span v-if="s.error" class="tv-error" data-testid="step-error">
-                <strong>{{ text.category(s.error.category) }}</strong> · {{ text.reason(s.error.reason) }}
+                <strong>{{ text.category(s.error.category) }}</strong><template v-if="!(s.error.category === 'expression' && s.condition?.error)"> · {{ text.reason(s.error) }}</template>
                 <code class="mono">{{ s.error.reason }}</code>
               </span>
             </p>
+
+            <div v-if="s.condition" class="tv-condition" :data-testid="`condition-${i}`">
+              <div class="tv-cond-head">
+                <span class="tv-cond-label">{{ t('trace.condition.expr') }}</span>
+                <span
+                  class="tv-branch"
+                  :class="s.condition.result === null ? 'none' : s.condition.result ? 'yes' : 'no'"
+                  :data-testid="`condition-${i}-result`"
+                >
+                  {{ s.condition.result === null ? t('trace.condition.none') : s.condition.result ? t('trace.condition.yes') : t('trace.condition.no') }}
+                </span>
+              </div>
+              <code class="tv-expr mono" :data-testid="`condition-${i}-expr`"
+                ><template v-for="(part, j) in exprParts(s.condition.expr, s.condition.error)" :key="j"
+                  ><mark v-if="part.mark" class="tv-expr-mark" :data-testid="`condition-${i}-mark`">{{ part.text }}</mark
+                  ><template v-else>{{ part.text }}</template></template
+                ></code
+              >
+              <p v-if="s.condition.error" class="tv-cond-error" role="note" :data-testid="`condition-${i}-error`">
+                <AppIcon name="warn" :size="12" />
+                <span>{{ text.exprIssue(s.condition.error) }}</span>
+                <code class="mono">{{ s.condition.error.code }}</code>
+              </p>
+              <div class="tv-reads">
+                <span class="tv-cond-label">{{ t('trace.condition.reads') }}</span>
+                <ul v-if="s.condition.reads?.length">
+                  <li v-for="r in s.condition.reads.map((x) => ({ path: x.path, ...readShown(x) }))" :key="r.path" :data-testid="`read-${i}-${r.path}`">
+                    <code class="mono tv-read-path">{{ r.path }}</code>
+                    <span class="tv-read-sep" aria-hidden="true" />
+                    <code v-if="r.kind === 'value'" class="tv-read-value mono">{{ r.text }}</code>
+                    <span v-else class="tv-read-value" :class="r.kind">{{ t(`trace.condition.${r.kind}`) }}</span>
+                  </li>
+                </ul>
+                <p v-else class="muted tv-note">{{ t('trace.condition.noReads') }}</p>
+              </div>
+            </div>
 
             <div v-if="s.decision && open.has(s.node_id)" class="tv-decision" :data-testid="`decision-${i}`">
               <dl class="tv-kv">
@@ -691,6 +724,129 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   border: 1px solid color-mix(in srgb, var(--cat) 22%, var(--edge));
   border-radius: 6px;
   background: var(--surface-2);
+}
+.tv-condition {
+  display: grid;
+  gap: 8px;
+  margin-top: 3px;
+  padding: 9px 11px 10px;
+  border: 1px solid color-mix(in srgb, var(--cat) 22%, var(--edge));
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.tv-cond-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.tv-cond-label {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+.tv-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+.tv-branch::before {
+  content: '';
+  width: 18px;
+  border-top: 2px solid var(--ink);
+}
+.tv-branch.no::before {
+  border-top-style: dashed;
+}
+.tv-branch.none {
+  color: var(--red);
+}
+.tv-branch.none::before {
+  border-top-color: var(--red);
+  border-top-style: dotted;
+}
+.tv-expr {
+  display: block;
+  padding: 7px 9px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tv-expr-mark {
+  padding: 1px 0;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  color: var(--red);
+  text-decoration: underline wavy var(--red);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 3px;
+}
+.tv-cond-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--red);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tv-cond-error code {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.tv-reads {
+  display: grid;
+  gap: 5px;
+}
+.tv-reads ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-reads li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+.tv-read-path {
+  color: var(--soft);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.tv-read-sep {
+  flex: 1;
+  min-width: 12px;
+  border-bottom: 1px dotted var(--edge-strong);
+}
+.tv-read-value {
+  flex: none;
+  max-width: 60%;
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.tv-read-value.mono {
+  font-size: 11px;
+}
+.tv-read-value.nil,
+.tv-read-value.present {
+  color: var(--muted);
+  font-style: italic;
+  font-weight: 500;
 }
 .tv-kv {
   display: grid;

@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n'
-import type { Answer, Graph, RecordHit, Step, StepError, Trace } from '../api/gen/types.gen'
-import { kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
+import type { Answer, ExprIssue, Graph, Read, RecordHit, Step, StepError, Trace } from '../api/gen/types.gen'
+import { isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
 export function formatMs(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`
@@ -40,29 +40,74 @@ export function answerRows(a: Answer, declared: string[] = []): AnswerRow[] {
 export function tracePorts(base: PortTable, graph: Graph | null | undefined, trace: Trace): Map<string, NodePorts> {
   const source = graph?.nodes?.find((n) => n.kind === 'event_source')
   const event = (source?.config as { event?: string } | undefined)?.event ?? trace.event
-  const out = new Map<string, NodePorts>()
+  const kinds = new Map<string, NodePorts>()
   const entry = (kind: string) => {
-    let e = out.get(kind)
+    let e = kinds.get(kind)
     if (!e) {
       const b = kindPorts(base, kind, event)
       e = { inputs: [...b.inputs], outputs: [...b.outputs] }
-      out.set(kind, e)
+      kinds.set(kind, e)
     }
     return e
   }
-  const add = (list: PortSpec[], name: string, kind: PortSpec['kind']) => {
-    if (!list.some((p) => p.name === name)) list.push({ name, kind })
+  const add = (list: PortSpec[], port: PortSpec) => {
+    if (!list.some((p) => p.name === port.name)) list.push(port)
   }
   for (const k of base.kinds.keys()) entry(k)
-  const kindOf = new Map((graph?.nodes ?? []).map((n) => [n.id ?? '', n.kind as string]))
+  const nodes = graph?.nodes ?? []
+  const kindOf = new Map(nodes.map((n) => [n.id ?? '', n.kind as string]))
+  const own = new Map<string, PortSpec[]>()
   for (const e of graph?.edges ?? []) {
     const from = kindOf.get(e.from.node)
     const to = kindOf.get(e.to.node)
-    if (from) add(entry(from).outputs, e.from.port, 'exec_out')
-    if (to) add(entry(to).inputs, e.to.port, 'exec_in')
+    if (from) add(entry(from).outputs, { name: e.from.port, kind: 'exec_out' })
+    const out = from ? entry(from).outputs.find((p) => p.name === e.from.port) : undefined
+    const data = !!out && !isExec(out)
+    if (!to) continue
+    const port: PortSpec = data ? { name: e.to.port, kind: 'data_in', type: out.type } : { name: e.to.port, kind: 'exec_in' }
+    if (to === 'condition' && data) {
+      const list = own.get(e.to.node) ?? []
+      add(list, port)
+      own.set(e.to.node, list)
+    } else {
+      add(entry(to).inputs, port)
+    }
   }
-  for (const s of trace.steps ?? []) if (s.port) add(entry(s.kind).outputs, s.port, 'exec_out')
+  for (const s of trace.steps ?? []) if (s.port) add(entry(s.kind).outputs, { name: s.port, kind: 'exec_out' })
+  const out = new Map<string, NodePorts>()
+  for (const n of nodes) {
+    const k = entry(n.kind)
+    const extra = own.get(n.id ?? '')
+    out.set(n.id ?? '', extra ? { inputs: [...k.inputs, ...extra], outputs: k.outputs } : k)
+  }
   return out
+}
+
+export interface ExprPart {
+  text: string
+  mark: boolean
+}
+
+export function exprParts(expr: string, issue: Pick<ExprIssue, 'from' | 'to'> | null | undefined): ExprPart[] {
+  if (!issue) return [{ text: expr, mark: false }]
+  const from = Math.max(0, Math.min(issue.from, expr.length))
+  const to = Math.max(from, Math.min(issue.to, expr.length))
+  return [
+    { text: expr.slice(0, from), mark: false },
+    { text: expr.slice(from, to), mark: true },
+    { text: expr.slice(to), mark: false },
+  ].filter((p) => p.text !== '')
+}
+
+export interface ReadShown {
+  kind: 'nil' | 'present' | 'value'
+  text: string
+}
+
+export function readShown(r: Read): ReadShown {
+  if (r.nil) return { kind: 'nil', text: '' }
+  if (r.value === undefined) return { kind: 'present', text: '' }
+  return { kind: 'value', text: JSON.stringify(r.value) }
 }
 
 export function lastRecord(trace: Trace): RecordHit | undefined {
@@ -89,12 +134,21 @@ export function useTraceText() {
   const { t, te } = useI18n()
   const pick = (base: string, key: string | null | undefined, fallback?: string) =>
     key && te(`${base}.${key}`) ? t(`${base}.${key}`) : (fallback ?? key ?? t('common.unknown'))
+  const category = (c: string) => pick('failure.category', c, t('failure.category.internal'))
+  const reasonOf = (e: StepError) => (e.category === 'expression' ? pick('graphError', e.reason, e.reason) : pick('failure.reason', e.reason, e.reason))
+  const exprIssue = (e: Pick<ExprIssue, 'code' | 'param' | 'detail'>) =>
+    te(`graphError.${e.code}`) ? t(`graphError.${e.code}`, { param: e.param, detail: e.detail }) : e.detail || e.code
 
   return {
-    category: (c: string) => pick('failure.category', c, t('failure.category.internal')),
-    reason: (r: string) => pick('failure.reason', r, r),
-    failure: (e: StepError | null | undefined) =>
-      e ? `${pick('failure.category', e.category, t('failure.category.internal'))} · ${pick('failure.reason', e.reason, e.reason)}` : '',
+    category,
+    reason: reasonOf,
+    failure: (e: StepError | null | undefined) => (e ? `${category(e.category)} · ${reasonOf(e)}` : ''),
+    stepFailure: (s: Step) => {
+      if (!s.error) return ''
+      const cond = s.error.category === 'expression' ? s.condition?.error : undefined
+      return `${category(s.error.category)} · ${cond ? exprIssue(cond) : reasonOf(s.error)}`
+    },
+    exprIssue,
     outcome: (o: string) => pick('trace.outcome', o),
     keptFor: (k: string) => pick('trace.keptFor', k),
     trigger: (k: string) => pick('trace.trigger', k),

@@ -3,8 +3,9 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, type PropType } from 'vue'
 import { i18n } from '../i18n'
-import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Trace } from '../api/gen/types.gen'
+import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Step, Trace } from '../api/gen/types.gen'
 import type { CanvasNode } from './flow'
+import type { PortLookup } from './ports'
 import { OPTIONS } from './ports.fixture'
 import TraceView from './TraceView.vue'
 
@@ -26,7 +27,10 @@ const CanvasStub = defineComponent({
             'data-testid': `canvas-${n.id}`,
             class: n.class as string,
             'data-step': (n.domAttributes as Record<string, string> | undefined)?.['data-step'],
-            'data-outputs': (props.ports as (id: string) => { outputs: { name: string }[] } | undefined)(n.id)?.outputs.map((p) => p.name).join(','),
+            'data-outputs': (props.ports as PortLookup)(n.id)?.outputs.map((p) => p.name).join(','),
+            'data-inputs': (props.ports as PortLookup)(n.id)
+              ?.inputs.map((p) => [p.name, p.kind, p.type].filter(Boolean).join(':'))
+              .join(','),
           }),
         ),
       )
@@ -130,6 +134,45 @@ function trace(over: Partial<Trace> = {}): Trace {
 }
 
 const KINDS: BlueprintNodeKind[] = OPTIONS.node_kinds!.filter((k) => k.kind !== 'condition')
+
+const BRANCHED: Graph = {
+  schema: 2,
+  nodes: [
+    ...GRAPH.nodes!,
+    { id: 'c1', kind: 'condition', name: '够不够', ref: 'c1', position: { x: 480, y: 0 }, config: { expr: 'd1.money.prob >= 0.5' } },
+  ],
+  edges: [
+    { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } },
+    { id: 'e3', from: { node: 'src', port: 'message' }, to: { node: 'k1', port: 'event' } },
+    { id: 'e4', from: { node: 'k1', port: 'out' }, to: { node: 'c1', port: 'in' } },
+    { id: 'e5', from: { node: 'k1', port: 'result' }, to: { node: 'c1', port: 'd1' } },
+    { id: 'e6', from: { node: 'c1', port: 'yes' }, to: { node: 'r1', port: 'in' } },
+    { id: 'e7', from: { node: 'c1', port: 'no' }, to: { node: 's1', port: 'in' } },
+  ],
+}
+
+function conditionStep(over: Partial<Step> = {}): Step {
+  return {
+    node_id: 'c1',
+    kind: 'condition',
+    name: '够不够',
+    started_at: '',
+    duration_ms: 0,
+    status: 'ok',
+    port: 'yes',
+    condition: { expr: 'd1.money.prob >= 0.5', result: true, reads: [{ path: 'd1.money.prob', nil: false, value: 0.8 }] },
+    ...over,
+  }
+}
+
+function branched(step: Step, next?: Step): Trace {
+  const [src, k1] = trace().steps!
+  return trace({
+    steps: [src, k1, step, ...(next ? [next] : [])],
+    records: next?.node_id === 'r1' ? [{ node_id: 'r1', label: '疑似广告' }] : [],
+    outcome: step.status === 'failed' ? 'failed' : 'ended',
+  })
+}
 
 function mountView(t: Trace, graph: Graph | null = GRAPH, nodeKinds: BlueprintNodeKind[] | null = KINDS, events: BlueprintEvent[] | null = OPTIONS.events!) {
   return mount(TraceView, {
@@ -312,6 +355,100 @@ describe('TraceView', () => {
     expect(w.get('[data-testid="canvas-r1"]').classes()).toContain('trace-walked')
     expect(w.get('[data-testid="canvas-s1"]').classes()).toContain('trace-dim')
     expect(w.get('[data-testid="canvas-s1"]').attributes('data-step')).toBeUndefined()
+  })
+
+  describe('a condition step', () => {
+    const r1 = () => trace().steps![2]
+    const s1: Step = { node_id: 's1', kind: 'stop', name: '终结', started_at: '', duration_ms: 0, status: 'ok', port: 'out' }
+
+    it('shows the expression, the branch taken and the value it read', () => {
+      const w = mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds!)
+      const c = w.get('[data-testid="condition-2"]')
+      expect(c.get('[data-testid="condition-2-expr"]').text()).toBe('d1.money.prob >= 0.5')
+      expect(c.find('[data-testid="condition-2-mark"]').exists()).toBe(false)
+      expect(c.get('[data-testid="condition-2-result"]').text()).toBe('Took Yes')
+      expect(c.get('[data-testid="condition-2-result"]').classes()).toContain('yes')
+      expect(c.get('[data-testid="read-2-d1.money.prob"]').text()).toMatch(/d1\.money\.prob\s*0\.8/)
+      expect(w.get('[data-testid="step-2"]').text()).toContain('→ yes')
+    })
+
+    it('shows nil reads as 空 and non-nil reads without a value as 有值', () => {
+      i18n.global.locale.value = 'zh-CN'
+      const step = conditionStep({
+        port: 'no',
+        condition: {
+          expr: 'd1.kind.answer == "ad" and d2 != nil and src.reply_sender != nil',
+          result: false,
+          reads: [
+            { path: 'd1.kind.answer', nil: false, value: 'ad' },
+            { path: 'd2', nil: true },
+            { path: 'src.reply_sender', nil: false },
+          ],
+        },
+      })
+      const w = mountView(branched(step, s1), BRANCHED, OPTIONS.node_kinds!)
+      const c = w.get('[data-testid="condition-2"]')
+      expect(c.get('[data-testid="condition-2-result"]').text()).toBe('走「否」')
+      expect(c.get('[data-testid="condition-2-result"]').classes()).toContain('no')
+      expect(c.get('[data-testid="read-2-d1.kind.answer"]').text()).toContain('"ad"')
+      expect(c.get('[data-testid="read-2-d2"]').text()).toContain('空')
+      expect(c.get('[data-testid="read-2-src.reply_sender"]').text()).toContain('有值')
+    })
+
+    it('says so when the expression read nothing', () => {
+      const w = mountView(branched(conditionStep({ condition: { expr: 'true', result: true, reads: [] } }), r1()), BRANCHED, OPTIONS.node_kinds!)
+      expect(w.get('[data-testid="condition-2"]').text()).toContain('Read no values.')
+    })
+
+    it('names the failure and marks the part of the expression it is about', () => {
+      const step = conditionStep({
+        status: 'failed',
+        port: null,
+        error: { category: 'expression', reason: 'expr_other' },
+        condition: {
+          expr: 'd2.ad.answer == "yes"',
+          result: null,
+          reads: [{ path: 'd2.ad.answer', nil: true }],
+          error: { code: 'expr_other', from: 3, to: 5, param: '', detail: 'cannot fetch ad from <nil>' },
+        },
+      })
+      const w = mountView(branched(step), BRANCHED, OPTIONS.node_kinds!)
+      const c = w.get('[data-testid="condition-2"]')
+      expect(c.get('[data-testid="condition-2-expr"]').text()).toBe('d2.ad.answer == "yes"')
+      expect(c.get('[data-testid="condition-2-mark"]').text()).toBe('ad')
+      expect(c.get('[data-testid="condition-2-error"]').text()).toContain('The condition expression failed: cannot fetch ad from <nil>')
+      expect(c.get('[data-testid="condition-2-result"]').text()).toBe('No result')
+      expect(w.get('[data-testid="step-2"] [data-testid="step-error"]').text()).toContain('Condition expression failed')
+      expect(w.get('[data-testid="trace-outcome"]').text()).toContain('够不够 · Condition expression failed · The condition expression failed: cannot fetch ad from <nil>')
+      expect(w.get('[data-testid="canvas"]').attributes('data-walked')).toBe('e1,e4')
+    })
+
+    it('puts the parameter of the error in its text', () => {
+      const step = conditionStep({
+        status: 'failed',
+        port: null,
+        error: { category: 'expression', reason: 'expr_unknown_field' },
+        condition: { expr: 'd1.ad.prob >= 0.5', result: null, reads: [], error: { code: 'expr_unknown_field', from: 3, to: 5, param: 'ad', detail: '' } },
+      })
+      const c = mountView(branched(step), BRANCHED, OPTIONS.node_kinds!).get('[data-testid="condition-2"]')
+      expect(c.get('[data-testid="condition-2-error"]').text()).toContain('There is no field ad')
+    })
+
+    it('highlights only the execution edge the condition took', () => {
+      expect(mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds!).get('[data-testid="canvas"]').attributes('data-walked')).toBe('e1,e4,e6')
+      expect(
+        mountView(branched(conditionStep({ port: 'no', condition: { expr: 'false', result: false, reads: [] } }), s1), BRANCHED, OPTIONS.node_kinds!)
+          .get('[data-testid="canvas"]')
+          .attributes('data-walked'),
+      ).toBe('e1,e4,e7')
+    })
+
+    it('draws the data inputs each condition node had, as data ports', () => {
+      const w = mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds!)
+      expect(w.get('[data-testid="canvas-c1"]').attributes('data-inputs')).toBe('in:exec_in,d1:data_in:decision')
+      expect(w.get('[data-testid="canvas-k1"]').attributes('data-inputs')).toBe('in:exec_in,event:data_in:event')
+      expect(w.get('[data-testid="canvas-c1"]').attributes('data-outputs')).toBe('yes,no')
+    })
   })
 
   it('still draws the ports the old graph used when the current options are not available', () => {

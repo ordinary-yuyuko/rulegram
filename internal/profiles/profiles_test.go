@@ -14,6 +14,8 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/ordinary-yuyuko/rulegram/internal/tmepage"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
 )
 
@@ -153,7 +155,7 @@ func TestSetTTLRange(t *testing.T) {
 		}
 	}
 	ks, err := e.s.Kinds(ctx)
-	if err != nil || len(ks) != 1 || ks[0] != (KindInfo{Kind: KindSender, TTL: 60 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second}) {
+	if err != nil || len(ks) != 3 || ks[0] != (KindInfo{Kind: KindSender, TTL: 60 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second}) {
 		t.Fatalf("Kinds = %+v %v", ks, err)
 	}
 }
@@ -161,8 +163,18 @@ func TestSetTTLRange(t *testing.T) {
 func TestKindsDefault(t *testing.T) {
 	e := newEnv(t)
 	ks, err := e.s.Kinds(context.Background())
-	if err != nil || len(ks) != 1 || ks[0].TTL != 300*time.Second {
+	want := []KindInfo{
+		{Kind: KindSender, TTL: 300 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second},
+		{Kind: KindReference, TTL: 300 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second},
+		{Kind: KindPublicPage, TTL: 86400 * time.Second, Default: 86400 * time.Second, Max: 604800 * time.Second},
+	}
+	if err != nil || len(ks) != len(want) {
 		t.Fatalf("Kinds = %+v %v", ks, err)
+	}
+	for i := range want {
+		if ks[i] != want[i] {
+			t.Fatalf("Kinds[%d] = %+v, want %+v", i, ks[i], want[i])
+		}
 	}
 }
 
@@ -246,5 +258,112 @@ func TestSenderFailureStillCached(t *testing.T) {
 	e.s.Get(ctx, KindSender, "42")
 	if r := e.s.Get(ctx, KindSender, "42"); !r.FromCache || r.Status != StatusFailed || e.f.calls != 1 {
 		t.Fatalf("= %+v calls=%d", r, e.f.calls)
+	}
+}
+
+func TestNewKindSettingKeys(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	for k, key := range map[Kind]string{KindReference: "profiles.ttl.reference", KindPublicPage: "profiles.ttl.public_page"} {
+		if err := store.PutSetting(ctx, e.db, key, "7", 1, e.now); err != nil {
+			t.Fatal(err)
+		}
+		if ttl, err := e.s.TTL(ctx, k); err != nil || ttl != 7*time.Second {
+			t.Fatalf("%s ttl = %v %v", k, ttl, err)
+		}
+	}
+	for k, max := range map[Kind]time.Duration{KindReference: 3600 * time.Second, KindPublicPage: 604800 * time.Second} {
+		if err := e.s.SetTTL(ctx, k, max, 1); err != nil {
+			t.Fatalf("%s SetTTL(max) = %v", k, err)
+		}
+		var ie *InvalidInputError
+		if err := e.s.SetTTL(ctx, k, max+time.Second, 1); !errors.As(err, &ie) || ie.Code != CodeOutOfRange {
+			t.Fatalf("%s SetTTL(max+1) = %v", k, err)
+		}
+	}
+}
+
+func TestReferenceFailureCachedOneMinute(t *testing.T) {
+	ctx := context.Background()
+	for _, st := range []string{StatusNotFound, StatusFailed} {
+		e := newEnv(t)
+		f := &stubFetcher{status: st}
+		e.s.o.Fetchers[KindReference] = f
+		e.s.Get(ctx, KindReference, "someone")
+		e.advance(59 * time.Second)
+		if r := e.s.Get(ctx, KindReference, "someone"); !r.FromCache || r.Status != st || f.calls != 1 {
+			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
+		}
+		e.advance(2 * time.Second)
+		if r := e.s.Get(ctx, KindReference, "someone"); r.FromCache || f.calls != 2 {
+			t.Fatalf("%s after 60s: %+v calls=%d", st, r, f.calls)
+		}
+	}
+}
+
+func TestPublicPageFailureNotCached(t *testing.T) {
+	ctx := context.Background()
+	for _, st := range []string{StatusNotFound, StatusFailed} {
+		e := newEnv(t)
+		f := &stubFetcher{status: st}
+		e.s.o.Fetchers[KindPublicPage] = f
+		e.s.Get(ctx, KindPublicPage, "https://t.me/x")
+		if r := e.s.Get(ctx, KindPublicPage, "https://t.me/x"); r.FromCache || f.calls != 2 {
+			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
+		}
+		f.status = StatusOK
+		e.s.Get(ctx, KindPublicPage, "https://t.me/x")
+		e.advance(86399 * time.Second)
+		if r := e.s.Get(ctx, KindPublicPage, "https://t.me/x"); !r.FromCache || f.calls != 3 {
+			t.Fatalf("%s ok: %+v calls=%d", st, r, f.calls)
+		}
+	}
+}
+
+type fakeLookup struct {
+	ref    telegram.Reference
+	status string
+	asked  string
+}
+
+func (f *fakeLookup) LookupUsername(ctx context.Context, name string) (telegram.Reference, string, error) {
+	f.asked = name
+	return f.ref, f.status, nil
+}
+
+func TestReferenceFetcher(t *testing.T) {
+	l := &fakeLookup{ref: telegram.Reference{ID: 5, Username: "SomeOne", Name: "N", Bio: "b", Kind: telegram.ReferenceBot}, status: telegram.ProfileOK}
+	b, st := ReferenceFetcher{TG: l}.Fetch(context.Background(), "someone")
+	if st != StatusOK || l.asked != "someone" || string(b) != `{"id":5,"username":"SomeOne","name":"N","bio":"b","kind":"bot"}` {
+		t.Fatalf("= %s %s asked=%q", b, st, l.asked)
+	}
+	l.status = telegram.ProfileNotFound
+	if b, st := (ReferenceFetcher{TG: l}).Fetch(context.Background(), "x"); st != StatusNotFound || b != nil {
+		t.Fatalf("not found = %s %s", b, st)
+	}
+}
+
+type fakePage struct {
+	page   tmepage.Page
+	status tmepage.Status
+	asked  string
+}
+
+func (f *fakePage) Fetch(ctx context.Context, url string) (tmepage.Page, tmepage.Status) {
+	f.asked = url
+	return f.page, f.status
+}
+
+func TestPublicPageFetcher(t *testing.T) {
+	p := &fakePage{page: tmepage.Page{Title: "T", Description: "D", Extra: "3 members", Kind: "group"}, status: tmepage.StatusOK}
+	b, st := PublicPageFetcher{Pages: p}.Fetch(context.Background(), "https://t.me/x")
+	if st != StatusOK || p.asked != "https://t.me/x" || string(b) != `{"title":"T","description":"D","extra":"3 members","kind":"group"}` {
+		t.Fatalf("= %s %s asked=%q", b, st, p.asked)
+	}
+	for _, s := range []tmepage.Status{tmepage.StatusNotFound, tmepage.StatusFailed} {
+		p.status = s
+		if b, st := (PublicPageFetcher{Pages: p}).Fetch(context.Background(), "u"); st != string(s) || b != nil {
+			t.Fatalf("%s = %s %s", s, b, st)
+		}
 	}
 }

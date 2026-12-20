@@ -1,0 +1,201 @@
+package enrich
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"image/gif"
+	"image/png"
+	"testing"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+)
+
+type dlResp struct {
+	b    []byte
+	st   telegram.FileStatus
+	took time.Duration
+}
+
+type fakeDL struct {
+	fakeTG
+	c     *clock
+	files map[string]dlResp
+	got   []string
+}
+
+func (f *fakeDL) DownloadFile(ctx context.Context, file material.File, limit int64) ([]byte, telegram.FileStatus, error) {
+	f.got = append(f.got, file.FileUniqueID)
+	r, ok := f.files[file.FileUniqueID]
+	if !ok {
+		return nil, telegram.FileFailed, context.DeadlineExceeded
+	}
+	f.c.advance(r.took)
+	if r.st != telegram.FileOK {
+		return nil, r.st, context.Canceled
+	}
+	return r.b, telegram.FileOK, nil
+}
+
+func pngBytes(t *testing.T, c color.Color) []byte {
+	t.Helper()
+	m := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	for i := 0; i < 16; i++ {
+		m.Set(i%4, i/4, c)
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, m); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func gifBytes(t *testing.T, colors ...color.Color) []byte {
+	t.Helper()
+	g := &gif.GIF{}
+	for _, c := range colors {
+		p := image.NewPaletted(image.Rect(0, 0, 4, 4), color.Palette{color.Black, color.White, c})
+		for i := range p.Pix {
+			p.Pix[i] = 2
+		}
+		g.Image = append(g.Image, p)
+		g.Delay = append(g.Delay, 1)
+	}
+	var buf bytes.Buffer
+	if err := gif.EncodeAll(&buf, g); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func newImgSession(files map[string]dlResp) (*Session, *fakeDL, *clock) {
+	c := newClock()
+	dl := &fakeDL{c: c, files: files}
+	return New(Options{Telegram: dl, Clock: c.Now}).Session(), dl, c
+}
+
+func pick(uid, kind string, frames bool) material.Pick {
+	return material.Pick{File: material.File{Role: material.RoleOriginal, FileID: "id-" + uid, FileUniqueID: uid}, Kind: kind, Frames: frames}
+}
+
+func TestImageOnceInSession(t *testing.T) {
+	s, dl, _ := newImgSession(map[string]dlResp{"a": {b: pngBytes(t, color.White), st: telegram.FileOK}})
+	ctx := context.Background()
+	r := s.Image(ctx, pick("a", material.KindPhoto, false), nil)
+	if len(r) != 1 || r[0].Status != StatusImageOK || r[0].Source != SourceFetched || r[0].Image == nil ||
+		r[0].Kind != material.KindPhoto || r[0].FileID != "id-a" || r[0].FileUniqueID != "a" {
+		t.Fatalf("first = %+v", r)
+	}
+	r = s.Image(ctx, pick("a", material.KindSenderAvatar, false), nil)
+	if len(r) != 1 || r[0].Status != StatusImageOK || r[0].Source != SourceTask || r[0].Image == nil {
+		t.Fatalf("second = %+v", r)
+	}
+	if len(dl.got) != 1 {
+		t.Fatalf("downloads = %v", dl.got)
+	}
+}
+
+func TestImageDownloadBudget(t *testing.T) {
+	s, dl, _ := newImgSession(map[string]dlResp{
+		"a": {b: pngBytes(t, color.White), st: telegram.FileOK, took: 6 * time.Second},
+		"b": {b: pngBytes(t, color.Black), st: telegram.FileOK, took: 4 * time.Second},
+		"c": {b: pngBytes(t, color.White), st: telegram.FileOK},
+	})
+	ctx := context.Background()
+	for _, uid := range []string{"a", "b"} {
+		if r := s.Image(ctx, pick(uid, material.KindPhoto, false), nil); r[0].Status != StatusImageOK {
+			t.Fatalf("%s = %+v", uid, r)
+		}
+	}
+	r := s.Image(ctx, pick("c", material.KindPhoto, false), nil)
+	if len(r) != 1 || r[0].Status != StatusOverBudget || r[0].Image != nil {
+		t.Fatalf("c = %+v", r)
+	}
+	if len(dl.got) != 2 {
+		t.Fatalf("downloads = %v", dl.got)
+	}
+}
+
+func TestImageGIFFrames(t *testing.T) {
+	s, _, _ := newImgSession(map[string]dlResp{
+		"two": {b: gifBytes(t, color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}), st: telegram.FileOK},
+		"one": {b: gifBytes(t, color.RGBA{255, 0, 0, 255}), st: telegram.FileOK},
+	})
+	ctx := context.Background()
+	r := s.Image(ctx, pick("two", material.KindGIFFirst, true), nil)
+	if len(r) != 2 || r[0].Kind != material.KindGIFFirst || r[1].Kind != material.KindGIFLast ||
+		r[0].Image == nil || r[1].Image == nil || r[0].Image.Hash == r[1].Image.Hash {
+		t.Fatalf("two = %+v", r)
+	}
+	r = s.Image(ctx, pick("one", material.KindGIFFirst, true), nil)
+	if len(r) != 1 || r[0].Kind != material.KindGIFFirst || r[0].Status != StatusImageOK {
+		t.Fatalf("one = %+v", r)
+	}
+}
+
+func hugeGIF(t *testing.T) []byte {
+	t.Helper()
+	g := &gif.GIF{}
+	for i := 0; i < 1001; i++ {
+		g.Image = append(g.Image, image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.Black}))
+		g.Delay = append(g.Delay, 0)
+	}
+	var buf bytes.Buffer
+	if err := gif.EncodeAll(&buf, g); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestImageGIFFallback(t *testing.T) {
+	thumb := &material.Pick{File: material.File{Role: material.RoleThumbnail, FileID: "id-th", FileUniqueID: "th"}, Kind: material.KindThumbnail}
+	s, dl, _ := newImgSession(map[string]dlResp{
+		"huge": {b: hugeGIF(t), st: telegram.FileOK},
+		"big":  {st: telegram.FileTooLarge},
+		"th":   {b: pngBytes(t, color.White), st: telegram.FileOK},
+	})
+	ctx := context.Background()
+	for _, uid := range []string{"huge", "big"} {
+		r := s.Image(ctx, pick(uid, material.KindGIFFirst, true), thumb)
+		if len(r) != 1 || r[0].Kind != material.KindThumbnail || r[0].Status != StatusImageOK || r[0].FileUniqueID != "th" {
+			t.Fatalf("%s = %+v", uid, r)
+		}
+	}
+	if len(dl.got) != 3 {
+		t.Fatalf("downloads = %v", dl.got)
+	}
+}
+
+func TestImageStatuses(t *testing.T) {
+	huge := pngBytes(t, color.White)
+	binary.BigEndian.PutUint32(huge[16:], 1<<16)
+	binary.BigEndian.PutUint32(huge[20:], 1<<16)
+	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
+	s, _, _ := newImgSession(map[string]dlResp{
+		"tl":  {st: telegram.FileTooLarge},
+		"un":  {st: telegram.FileUnavailable},
+		"fa":  {st: telegram.FileFailed},
+		"bad": {b: []byte("not an image"), st: telegram.FileOK},
+		"dim": {b: huge, st: telegram.FileOK},
+	})
+	want := map[string]string{"tl": "too_large", "un": "unavailable", "fa": "failed", "bad": "decode_failed", "dim": "too_large"}
+	for uid, st := range want {
+		r := s.Image(context.Background(), pick(uid, material.KindPhoto, false), nil)
+		if len(r) != 1 || r[0].Status != st || r[0].Image != nil || r[0].Source != SourceFetched {
+			t.Errorf("%s = %+v want %s", uid, r, st)
+		}
+	}
+}
+
+func (f *fakeTG) DownloadFile(context.Context, material.File, int64) ([]byte, telegram.FileStatus, error) {
+	return nil, telegram.FileFailed, context.Canceled
+}
+
+func (f *fakeLookup) DownloadFile(context.Context, material.File, int64) ([]byte, telegram.FileStatus, error) {
+	return nil, telegram.FileFailed, context.Canceled
+}

@@ -4,12 +4,14 @@ import (
 	"context"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
 
 type Telegram interface {
 	GetUserProfile(ctx context.Context, id int64) (telegram.Profile, string, error)
+	DownloadFile(ctx context.Context, f material.File, limit int64) ([]byte, telegram.FileStatus, error)
 }
 
 const (
@@ -58,6 +60,7 @@ type Session struct {
 	seed      Seed
 	senders   map[int64]SenderResult
 	refs      map[string]*refEntry
+	images    map[string][]ImageResult
 	uses      []Use
 }
 
@@ -68,6 +71,7 @@ func (s *Service) Session() *Session {
 		downloads: &DownloadBudget{left: s.o.Budget.Images},
 		senders:   map[int64]SenderResult{},
 		refs:      map[string]*refEntry{},
+		images:    map[string][]ImageResult{},
 	}
 }
 

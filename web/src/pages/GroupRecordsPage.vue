@@ -287,8 +287,8 @@ function detailLink(r: ExecutionRecordItem) {
                 <span class="rec-blueprint-name" :title="r.blueprint_name">{{ r.blueprint_name }}</span>
                 <small class="mono">v{{ r.version }}</small>
               </td>
-              <td :data-label="t('records.subject')" :data-testid="`subject-${r.id}`">
-                {{ r.summary.subject?.name || t('common.unknown') }}
+              <td class="rec-subject" :data-label="t('records.subject')" :data-testid="`subject-${r.id}`">
+                <span class="rec-subject-name" :title="r.summary.subject?.name || undefined">{{ r.summary.subject?.name || t('common.unknown') }}</span>
                 <small v-if="r.summary.subject?.username" class="mono">@{{ r.summary.subject.username }}</small>
               </td>
               <td class="rec-excerpt" :data-label="t('records.excerpt')">
@@ -376,8 +376,16 @@ function detailLink(r: ExecutionRecordItem) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.rec-subject-name {
+  display: block;
+  max-width: 240px;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rec-excerpt {
-  width: 100%;
+  width: 36%;
 }
 .rec-table td.end {
   white-space: nowrap;
@@ -402,6 +410,15 @@ function detailLink(r: ExecutionRecordItem) {
   margin-bottom: 4px;
   color: var(--ink);
 }
+@media (max-width: 1150px) {
+  .rec-blueprint-name {
+    max-width: 110px;
+  }
+  .rec-subject-name {
+    max-width: 140px;
+    white-space: normal;
+  }
+}
 @media (max-width: 650px) {
   .rec-filters {
     padding: 10px 9px;
@@ -423,7 +440,12 @@ function detailLink(r: ExecutionRecordItem) {
     white-space: normal;
   }
   .rec-excerpt {
+    width: auto;
     grid-column: 1 / -1;
+  }
+  .rec-blueprint-name,
+  .rec-subject-name {
+    max-width: 100%;
   }
 }
 </style>

@@ -7,13 +7,16 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/go-telegram/bot/models"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
 )
 
@@ -209,9 +212,77 @@ func (e *plEnv) m5Save(t *testing.T, g map[string]any) bpSavedJSON {
 	return sv
 }
 
+type m5LogJSON struct {
+	ID          int64   `json:"id"`
+	Source      string  `json:"source"`
+	BlueprintID *int64  `json:"blueprint_id"`
+	ServiceKind *string `json:"service_kind"`
+	Action      string  `json:"action"`
+	Effective   *string `json:"effective"`
+	Result      string  `json:"result"`
+	Reason      *string `json:"reason"`
+	Permission  bool    `json:"permission"`
+	Raw         *string `json:"raw"`
+	RecordID    *int64  `json:"record_id"`
+	MessageID   *int64  `json:"message_id"`
+}
+
+type m5LogPageJSON struct {
+	Total int64       `json:"total"`
+	Items []m5LogJSON `json:"items"`
+}
+
+type m5FailureJSON struct {
+	Source      string    `json:"source"`
+	BlueprintID *int64    `json:"blueprint_id"`
+	Reason      string    `json:"reason"`
+	Count       int64     `json:"count"`
+	LastAt      time.Time `json:"last_at"`
+}
+
+func (e *plEnv) m5LogPage(t *testing.T, c *http.Client, query string) m5LogPageJSON {
+	t.Helper()
+	r := e.call(t, c, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/action-logs?"+query, nil)
+	r.want(t, "listActionLogs", http.StatusOK)
+	var p m5LogPageJSON
+	mustJSON(t, r.body, &p)
+	return p
+}
+
+func (e *plEnv) m5Failures(t *testing.T) []m5FailureJSON {
+	t.Helper()
+	r := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/action-failures", nil)
+	r.want(t, "listActionFailures", http.StatusOK)
+	var out struct {
+		Items []m5FailureJSON `json:"items"`
+	}
+	mustJSON(t, r.body, &out)
+	return out.Items
+}
+
+func m5FindFailure(fs []m5FailureJSON, source string, bp *int64, reason string) *m5FailureJSON {
+	for i, f := range fs {
+		if f.Source == source && f.Reason == reason && (bp == nil) == (f.BlueprintID == nil) && (bp == nil || *bp == *f.BlueprintID) {
+			return &fs[i]
+		}
+	}
+	return nil
+}
+
+func (e *plEnv) m5Settings(t *testing.T, c *http.Client, kinds []string, muteAsBan bool) {
+	t.Helper()
+	r := e.call(t, c, http.MethodPut, "/api/groups/"+gcIDs(e.gid)+"/settings", map[string]any{"delete_service_messages": kinds, "mute_channel_as_ban": muteAsBan})
+	r.want(t, "setGroupSettings", http.StatusOK)
+}
+
 func TestMS5Acceptance(t *testing.T) {
 	const chat = int64(-1008955)
-	e := plStart(t, chat, models.ChatTypeSupergroup, nil)
+	var clockShift atomic.Int64
+	e := plStart(t, chat, models.ChatTypeSupergroup, func(o *testutil.AppOptions) {
+		o.TuneActions = func(a *actions.Options) {
+			a.Clock = func() time.Time { return time.Now().Add(time.Duration(clockShift.Load())) }
+		}
+	})
 	oa, oaPreset := e.platform(t, "OA", "openai-compatible", e.up.OpenAIURL(), "gpt-test")
 	if err := e.DB.Model(&store.Group{}).Where("id = ?", e.gid).Update("blueprint_limit", 50).Error; err != nil {
 		t.Fatal(err)
@@ -614,6 +685,286 @@ func TestMS5Acceptance(t *testing.T) {
 		mustJSON(t, r.body, &sv)
 		if len(sv.Warnings) != 0 {
 			t.Fatalf("warnings %+v", sv.Warnings)
+		}
+	})
+
+	allRights := faketg.Rights{Delete: true, Restrict: true, Invite: true, Send: true}
+
+	t.Run("US6/no_delete_right", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Simple(m5Action("del1", "delete_message", "a1", nil), "message", "message"))[0]
+		e.TG.SetBotRights(chat, faketg.Rights{Restrict: true, Invite: true, Send: true})
+		defer e.TG.SetBotRights(chat, allRights)
+		mark := e.m5Mark(t)
+		for i := 1; i <= 2; i++ {
+			e.push(models.Message{Text: "cannot delete", From: sender()})
+			tr := e.msLastTrace(t, id, i)
+			s := m5Step(t, tr, "del1")
+			if s.Error == nil || s.Error.Category != "action" || s.Error.Reason != "no_delete_right" || s.Action == nil || s.Action.Result != "failed" {
+				t.Fatalf("step %+v action %+v", s.Error, s.Action)
+			}
+		}
+		logs := e.m5Checks(t, mark, "", true)
+		if len(logs) != 2 || !logs[0].Permission || !logs[1].Permission || *logs[1].Reason != "no_delete_right" {
+			t.Fatalf("logs %+v", logs)
+		}
+		f := m5FindFailure(e.m5Failures(t), store.ActionSourceBlueprint, &id, "no_delete_right")
+		if f == nil || f.Count != 2 || !f.LastAt.Equal(logs[1].CreatedAt.UTC().Truncate(time.Second)) && !f.LastAt.Equal(logs[1].CreatedAt.UTC()) {
+			t.Fatalf("failure %+v, last log at %v", f, logs[1].CreatedAt)
+		}
+
+		clockShift.Store(int64(-25 * time.Hour))
+		e.push(models.Message{Text: "old failure", From: sender()})
+		e.msLastTrace(t, id, 3)
+		clockShift.Store(0)
+		e.WaitIdle(t)
+		if f := m5FindFailure(e.m5Failures(t), store.ActionSourceBlueprint, &id, "no_delete_right"); f == nil || f.Count != 2 {
+			t.Fatalf("25 hours old failure counted: %+v", f)
+		}
+	})
+
+	t.Run("US6/kick_admin_not_permission", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Simple(m5Action("kick1", "kick", "a1", nil), "sender", "participant"))[0]
+		mark := e.m5Mark(t)
+		e.push(models.Message{Text: "kick the admin", From: plFrom(groupAdminID, "Admin")})
+		s := m5Step(t, e.msLastTrace(t, id, 1), "kick1")
+		if s.Error == nil || s.Error.Reason != "target_is_admin" {
+			t.Fatalf("step %+v", s.Error)
+		}
+		logs := e.m5Checks(t, mark, "", true)
+		if len(logs) != 1 || logs[0].Permission || *logs[0].Reason != "target_is_admin" {
+			t.Fatalf("logs %+v", logs)
+		}
+		for _, f := range e.m5Failures(t) {
+			if f.Reason == "target_is_admin" {
+				t.Fatalf("target_is_admin counted as permission failure: %+v", f)
+			}
+		}
+	})
+
+	t.Run("US6/list_filter_and_records", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), msRecord("r1", "先记"), m5Action("del1", "delete_message", "a1", nil)},
+			[]any{edge("x1", "src", "r1"), edge("x2", "r1", "del1"), msLink("x3", "src", "message", "del1", "message")})
+		ids := e.m5Enable(t, "", g, m5Simple(m5Action("del2", "delete_message", "a1", nil), "message", "message"))
+		e.TG.SetBotRights(chat, faketg.Rights{Restrict: true, Invite: true, Send: true})
+		mark := e.m5Mark(t)
+		before := e.recordCount(t)
+		e.push(models.Message{Text: "two failing deletes", From: sender()})
+		e.msLastTrace(t, ids[0], 1)
+		e.msLastTrace(t, ids[1], 1)
+		e.m5Checks(t, mark, "", true)
+		e.TG.SetBotRights(chat, allRights)
+		if e.recordCount(t) != before+1 {
+			t.Fatalf("records %d -> %d", before, e.recordCount(t))
+		}
+		e.push(models.Message{Text: "one ok delete", From: sender()})
+		e.msLastTrace(t, ids[1], 2)
+		e.WaitIdle(t)
+
+		var want int64
+		if err := e.DB.Model(&store.ActionLog{}).Where("group_id = ? AND action = ? AND result = ?", e.gid, "delete_message", "failed").Count(&want).Error; err != nil {
+			t.Fatal(err)
+		}
+		var seen []m5LogJSON
+		for page := 1; ; page++ {
+			p := e.m5LogPage(t, e.owner, "action=delete_message&result=failed&limit=2&page="+strconv.Itoa(page))
+			if p.Total != want {
+				t.Fatalf("total %d, want %d", p.Total, want)
+			}
+			if len(p.Items) == 0 {
+				break
+			}
+			seen = append(seen, p.Items...)
+		}
+		if int64(len(seen)) != want {
+			t.Fatalf("paged %d rows, want %d", len(seen), want)
+		}
+		withRec, without := false, false
+		for i, it := range seen {
+			if it.Action != "delete_message" || it.Result != "failed" || (i > 0 && it.ID >= seen[i-1].ID) {
+				t.Fatalf("row %+v out of filter or order", it)
+			}
+			if it.BlueprintID != nil && *it.BlueprintID == ids[0] {
+				withRec = it.RecordID != nil
+			}
+			if it.BlueprintID != nil && *it.BlueprintID == ids[1] && it.RecordID == nil {
+				without = true
+			}
+		}
+		if !withRec || !without {
+			t.Fatalf("record_id: with record %v, without record null %v; rows %+v", withRec, without, seen)
+		}
+		for _, c := range []*http.Client{e.admin, e.root} {
+			e.m5LogPage(t, c, "")
+			e.call(t, c, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/action-failures", nil).want(t, "listActionFailures", http.StatusOK)
+		}
+		e.call(t, e.plain, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/action-logs", nil).want(t, "listActionLogs as plain", http.StatusNotFound)
+		e.call(t, e.plain, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/action-failures", nil).want(t, "listActionFailures as plain", http.StatusNotFound)
+	})
+
+	t.Run("US6/unknown_error_is_other", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Simple(m5Action("del1", "delete_message", "a1", nil), "message", "message"))[0]
+		const raw = "Bad Request: something nobody has seen"
+		mark := e.m5Mark(t)
+		e.TG.FailNextWith("deleteMessage", chat, 1, http.StatusBadRequest, raw)
+		e.push(models.Message{Text: "odd failure", From: sender()})
+		s := m5Step(t, e.msLastTrace(t, id, 1), "del1")
+		if s.Error == nil || s.Error.Reason != "other" || s.Action == nil || !strings.Contains(s.Action.Raw, raw) {
+			t.Fatalf("step %+v action %+v", s.Error, s.Action)
+		}
+		e.m5Checks(t, mark, "", true)
+		p := e.m5LogPage(t, e.owner, "limit=1")
+		if len(p.Items) != 1 || p.Items[0].Reason == nil || *p.Items[0].Reason != "other" || p.Items[0].Raw == nil || !strings.Contains(*p.Items[0].Raw, raw) || p.Items[0].Permission {
+			t.Fatalf("latest log %+v", p.Items)
+		}
+	})
+
+	t.Run("US7/join_deleted_pin_kept", func(t *testing.T) {
+		e.m5Enable(t, "")
+		e.m5Settings(t, e.owner, []string{"join"}, false)
+		defer e.m5Settings(t, e.owner, []string{}, false)
+		mark := e.m5Mark(t)
+		join := e.TG.PushServiceMessage(chat, faketg.ServiceJoin, 7001)
+		pin := e.TG.PushServiceMessage(chat, faketg.ServicePin, groupOwnerID)
+		e.TG.WaitFor("deleteMessage", mark.calls["deleteMessage"]+1, plWait)
+		logs := e.m5Checks(t, mark, "", false)
+		if e.TG.HasMessage(chat, join) || !e.TG.HasMessage(chat, pin) {
+			t.Fatalf("join still there %v, pin gone %v", e.TG.HasMessage(chat, join), !e.TG.HasMessage(chat, pin))
+		}
+		if len(logs) != 1 || logs[0].Source != store.ActionSourceGroupSetting || logs[0].Action != "delete_service_message" || logs[0].Result != "ok" {
+			t.Fatalf("logs %+v", logs)
+		}
+		p := e.m5LogPage(t, e.owner, "limit=1")
+		if len(p.Items) != 1 || p.Items[0].Source != "group_setting" || p.Items[0].ServiceKind == nil || *p.Items[0].ServiceKind != "join" || p.Items[0].BlueprintID != nil {
+			t.Fatalf("api log %+v", p.Items)
+		}
+	})
+
+	t.Run("US7/all_off", func(t *testing.T) {
+		e.m5Enable(t, "")
+		mark := e.m5Mark(t)
+		var ids []int
+		for _, k := range []string{faketg.ServiceJoin, faketg.ServiceLeave, faketg.ServicePin, faketg.ServiceChatInfo, faketg.ServiceVideoChat, faketg.ServiceAutoDeleteTimer} {
+			ids = append(ids, e.TG.PushServiceMessage(chat, k, 7002))
+		}
+		e.push(models.Message{Text: "after services", From: sender()})
+		logs := e.m5Checks(t, mark, "", false)
+		for _, id := range ids {
+			if !e.TG.HasMessage(chat, id) {
+				t.Fatalf("service message %d deleted with all switches off", id)
+			}
+		}
+		if len(logs) != 0 || len(e.TG.Calls("deleteMessage", chat)) != mark.calls["deleteMessage"] {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US7/no_delete_right", func(t *testing.T) {
+		e.m5Enable(t, "")
+		e.m5Settings(t, e.owner, []string{"leave"}, false)
+		defer e.m5Settings(t, e.owner, []string{}, false)
+		e.TG.SetBotRights(chat, faketg.Rights{Restrict: true, Invite: true, Send: true})
+		defer e.TG.SetBotRights(chat, allRights)
+		mark := e.m5Mark(t)
+		e.TG.PushServiceMessage(chat, faketg.ServiceLeave, 7003)
+		e.TG.WaitFor("deleteMessage", mark.calls["deleteMessage"]+1, plWait)
+		logs := e.m5Checks(t, mark, "", false)
+		if len(logs) != 1 || logs[0].Result != "failed" || !logs[0].Permission || *logs[0].Reason != "no_delete_right" {
+			t.Fatalf("logs %+v", logs)
+		}
+		if f := m5FindFailure(e.m5Failures(t), store.ActionSourceGroupSetting, nil, "no_delete_right"); f == nil || f.Count < 1 {
+			t.Fatalf("group setting failure missing: %+v", e.m5Failures(t))
+		}
+	})
+
+	t.Run("US7/mute_channel", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Simple(m5Mute("mute1", "a1", 600), "sender", "participant"))[0]
+		for i, on := range []bool{false, true} {
+			e.m5Settings(t, e.admin, []string{}, on)
+			channel := int64(-1007200 - i)
+			mark := e.m5Mark(t)
+			e.push(models.Message{Text: "频道禁言", From: plFrom(136817688, "Channel_Bot"), SenderChat: &models.Chat{ID: channel, Type: models.ChatTypeChannel, Title: "频道"}})
+			s := m5Step(t, e.msLastTrace(t, id, i+1), "mute1")
+			logs := e.m5Checks(t, mark, "", true)
+			if len(logs) != 1 {
+				t.Fatalf("on=%v logs %+v", on, logs)
+			}
+			var d struct {
+				Effective string `json:"effective"`
+			}
+			_ = json.Unmarshal([]byte(logs[0].Detail), &d)
+			if !on {
+				if s.Error == nil || s.Error.Reason != "target_unsupported" || logs[0].Result != "failed" || len(e.TG.Calls("banChatSenderChat", chat)) != mark.calls["banChatSenderChat"] {
+					t.Fatalf("off: step %+v logs %+v", s.Error, logs)
+				}
+				continue
+			}
+			if s.Action == nil || s.Action.Result != "ok" || s.Action.Effective != "ban" || d.Effective != "ban" || !e.TG.SenderChatBanned(chat, channel) ||
+				len(e.TG.Calls("banChatSenderChat", chat)) != mark.calls["banChatSenderChat"]+1 {
+				t.Fatalf("on: step %+v logs %+v", s.Action, logs)
+			}
+		}
+		e.m5Settings(t, e.admin, []string{}, false)
+	})
+
+	t.Run("US7/basic_group", func(t *testing.T) {
+		const basic = int64(-1008956)
+		gc := *e.gcEnv
+		gc.chat = basic
+		gc.gid = e.addGroup(t, basic, models.ChatTypeGroup, groupOwnerID, groupAdminID)
+		b := &plEnv{gcEnv: &gc, log: e.log, jev: e.jev, jevPreset: e.jevPreset, seq: 1000}
+		e.TG.SetBotAdminSilently(basic, true)
+		for _, tc := range []struct {
+			node   map[string]any
+			ok     bool
+			method string
+			reason string
+		}{
+			{m5Mute("act1", "a1", 600), false, "", "chat_unsupported"},
+			{m5Action("act1", "kick", "a1", nil), true, "banChatMember", ""},
+			{m5Action("act1", "ban", "a1", nil), true, "banChatMember", ""},
+		} {
+			id := b.m5Enable(t, "", m5Simple(tc.node, "sender", "participant"))[0]
+			uid++
+			e.TG.AddMemberSilently(basic, uid, models.ChatMemberTypeMember)
+			mark := b.m5Mark(t)
+			b.push(models.Message{Text: "basic group", From: plFrom(uid, "Basic")})
+			s := m5Step(t, b.msLastTrace(t, id, 1), "act1")
+			b.m5Checks(t, mark, "", true)
+			if !tc.ok {
+				if s.Error == nil || s.Error.Reason != tc.reason || len(e.TG.Calls("restrictChatMember", basic)) != mark.calls["restrictChatMember"] {
+					t.Fatalf("%s: step %+v", tc.node["kind"], s.Error)
+				}
+				continue
+			}
+			if s.Action == nil || s.Action.Result != "ok" || len(e.TG.Calls(tc.method, basic)) != mark.calls[tc.method]+1 || len(e.TG.Calls("unbanChatMember", basic)) != mark.calls["unbanChatMember"] {
+				t.Fatalf("%s: step %+v", tc.node["kind"], s.Action)
+			}
+			if st := m5Status(t, b, uid); st != models.ChatMemberTypeBanned && st != models.ChatMemberTypeLeft {
+				t.Fatalf("%s: member status %s", tc.node["kind"], st)
+			}
+		}
+	})
+
+	t.Run("US7/hundred_joins", func(t *testing.T) {
+		id := e.m5Enable(t, "", plGraph(plSource(false, false, false), msRecord("r1", "普通")))[0]
+		e.m5Settings(t, e.admin, []string{"join"}, false)
+		defer e.m5Settings(t, e.owner, []string{}, false)
+		mark := e.m5Mark(t)
+		before := e.recordCount(t)
+		for i := 0; i < 100; i++ {
+			e.TG.PushServiceMessage(chat, faketg.ServiceJoin, int64(8000+i))
+		}
+		e.push(models.Message{Text: "ordinary after joins", From: sender()})
+		rs := e.WaitRecords(t, e.gid, before+1, plWait)
+		calls := e.TG.WaitFor("deleteMessage", mark.calls["deleteMessage"]+100, plWait)
+		e.m5Checks(t, mark, "", true)
+		got := calls[mark.calls["deleteMessage"]:]
+		if len(got) != 100 {
+			t.Fatalf("deleteMessage calls %d, want 100", len(got))
+		}
+		rec := rs[len(rs)-1]
+		if rec.BlueprintID != id || !rec.CreatedAt.Before(got[99].At) {
+			t.Fatalf("record at %v (blueprint %d) not before 100th delete at %v", rec.CreatedAt, rec.BlueprintID, got[99].At)
 		}
 	})
 }

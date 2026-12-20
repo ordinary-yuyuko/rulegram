@@ -13,6 +13,51 @@ export type AccessModeBody = {
     updated_by?: RootRef;
 };
 
+export type ActionFailureItem = {
+    blueprint_id: number | null;
+    blueprint_name: string | null;
+    count: number;
+    last_at: string;
+    reason: string;
+    source: 'blueprint' | 'group_setting';
+};
+
+export type ActionFailuresOutputBody = {
+    items: Array<ActionFailureItem> | null;
+};
+
+export type ActionLogItem = {
+    action: 'delete_message' | 'kick' | 'ban' | 'mute' | 'send_message' | 'dm_admins' | 'approve_join_request' | 'decline_join_request' | 'delete_service_message' | 'delete_sent_message';
+    blueprint_id: number | null;
+    blueprint_name: string | null;
+    created_at: string;
+    delete_after: number | null;
+    effective: string | null;
+    id: number;
+    merged: number | null;
+    message_id: number | null;
+    node_id: string | null;
+    node_name: string | null;
+    permission: boolean;
+    raw: string | null;
+    reason: string | null;
+    record_id: number | null;
+    result: 'ok' | 'failed' | 'undelivered' | 'rate_limited';
+    seconds: number | null;
+    service_kind: 'join' | 'leave' | 'pin' | 'chat_info' | 'video_chat' | 'auto_delete_timer';
+    source: 'blueprint' | 'group_setting';
+    /**
+     * The participant or recipient; null when there is none
+     */
+    target?: ActionLogTarget;
+    version: number | null;
+};
+
+export type ActionLogTarget = {
+    id: number;
+    name: string;
+};
+
 export type ActionMention = {
     id: number;
     name: string;
@@ -677,6 +722,7 @@ export type GroupAdminItem = {
     admin_type: 'owner' | 'admin';
     display_name: string;
     telegram_id: number;
+    username: string | null;
 };
 
 export type GroupBody = {
@@ -695,6 +741,7 @@ export type GroupBody = {
     joined_at: string;
     left_at: string | null;
     serving: boolean;
+    settings: GroupSettingsBody;
     title: string;
     type: 'group' | 'supergroup';
 };
@@ -759,6 +806,28 @@ export type GroupPreset = {
     display_name: string;
     id: number;
     model_id: string;
+};
+
+export type GroupSettingsBody = {
+    /**
+     * Service message kinds the bot deletes
+     */
+    delete_service_messages: Array<'join' | 'leave' | 'pin' | 'chat_info' | 'video_chat' | 'auto_delete_timer'>;
+    /**
+     * Ban a channel identity when a blueprint mutes it
+     */
+    mute_channel_as_ban: boolean;
+};
+
+export type GroupSettingsInputBody = {
+    /**
+     * Service message kinds the bot deletes
+     */
+    delete_service_messages: Array<'join' | 'leave' | 'pin' | 'chat_info' | 'video_chat' | 'auto_delete_timer'>;
+    /**
+     * Ban a channel identity when a blueprint mutes it
+     */
+    mute_channel_as_ban: boolean;
 };
 
 export type GroupTemplate = {
@@ -939,6 +1008,14 @@ export type MyGroupItem = {
 
 export type MyGroupsOutputBody = {
     items: Array<MyGroupItem> | null;
+};
+
+export type NumberedPageActionLogItem = {
+    items: Array<ActionLogItem> | null;
+    /**
+     * Number of items matching the filters across all pages
+     */
+    total: number;
 };
 
 export type NumberedPageExecutionRecordItem = {
@@ -1480,6 +1557,125 @@ export type GetGroupResponses = {
 };
 
 export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
+
+export type ListActionFailuresData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/action-failures';
+};
+
+export type ListActionFailuresErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListActionFailuresError = ListActionFailuresErrors[keyof ListActionFailuresErrors];
+
+export type ListActionFailuresResponses = {
+    /**
+     * OK
+     */
+    200: ActionFailuresOutputBody;
+};
+
+export type ListActionFailuresResponse = ListActionFailuresResponses[keyof ListActionFailuresResponses];
+
+export type ListActionLogsData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: {
+        /**
+         * Only rows of this action
+         */
+        action?: 'delete_message' | 'kick' | 'ban' | 'mute' | 'send_message' | 'dm_admins' | 'approve_join_request' | 'decline_join_request' | 'delete_service_message' | 'delete_sent_message';
+        /**
+         * Only rows with this result
+         */
+        result?: 'ok' | 'failed' | 'undelivered' | 'rate_limited';
+        /**
+         * 1-based page number
+         */
+        page?: number;
+        limit?: number;
+    };
+    url: '/api/groups/{group_id}/action-logs';
+};
+
+export type ListActionLogsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListActionLogsError = ListActionLogsErrors[keyof ListActionLogsErrors];
+
+export type ListActionLogsResponses = {
+    /**
+     * OK
+     */
+    200: NumberedPageActionLogItem;
+};
+
+export type ListActionLogsResponse = ListActionLogsResponses[keyof ListActionLogsResponses];
 
 export type CheckBlueprintGraphData = {
     body: CheckBlueprintGraphInputBody;
@@ -3021,6 +3217,57 @@ export type RefreshGroupInfoResponses = {
 };
 
 export type RefreshGroupInfoResponse = RefreshGroupInfoResponses[keyof RefreshGroupInfoResponses];
+
+export type SetGroupSettingsData = {
+    body: GroupSettingsInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/settings';
+};
+
+export type SetGroupSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupSettingsError = SetGroupSettingsErrors[keyof SetGroupSettingsErrors];
+
+export type SetGroupSettingsResponses = {
+    /**
+     * OK
+     */
+    200: GroupSettingsBody;
+};
+
+export type SetGroupSettingsResponse = SetGroupSettingsResponses[keyof SetGroupSettingsResponses];
 
 export type GetMeData = {
     body?: never;

@@ -804,7 +804,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
         </aside>
       </div>
 
-      <NDrawer v-model:show="tracesOpen" width="min(1180px, 100vw)" placement="right" :auto-focus="false">
+      <NDrawer v-model:show="tracesOpen" width="max(70vw, min(100vw, 760px))" placement="right" :auto-focus="false">
         <NDrawerContent closable :body-content-style="{ padding: '14px 16px' }">
           <template #header>
             <span class="bp-traces-title">

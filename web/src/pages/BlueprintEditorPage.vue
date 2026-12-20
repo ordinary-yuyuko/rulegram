@@ -31,12 +31,13 @@ import {
   flowToGraph,
   graphToFlow,
   newId,
+  renameNodeRef,
   uniqueName,
   type CanvasEdge,
   type CanvasNode,
   type NodeKind,
 } from '../blueprint/flow'
-import { EMPTY_PORTS, kindPorts, mergeConditions, newRef, portLookup, portNames, portTable, type ConditionInputs } from '../blueprint/ports'
+import { EMPTY_PORTS, kindPorts, mergeConditions, newRef, portLookup, portNames, portTable, renameInputs, type ConditionInputs } from '../blueprint/ports'
 import { useGraphCheck } from '../blueprint/check'
 import { countIssues, issuesUnder, locate, NO_ISSUES, UNCONNECTED, type GraphIssues, type Issue } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
@@ -208,6 +209,7 @@ function setDraft(graph: Graph, asBaseline: boolean) {
   edges.value = flow.edges
   if (asBaseline) baseline.value = JSON.stringify(flowToGraph(flow.nodes, flow.edges))
   selection.value = { node: null, edge: null }
+  refEdit = null
 }
 
 let generation = 0
@@ -309,6 +311,26 @@ watch(issueCount, (n) => {
 function updateNode(id: string, patch: { name?: string; config?: Record<string, unknown> }) {
   nodes.value = nodes.value.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n))
 }
+
+let refEdit: { id: string; old: string; nodes: CanvasNode[]; edges: CanvasEdge[]; inputs: ConditionInputs } | null = null
+
+function editRef(id: string, value: string) {
+  if (readonly.value) return
+  if (refEdit?.id !== id) {
+    const old = nodes.value.find((n) => n.id === id)?.data.ref ?? ''
+    refEdit = { id, old, nodes: nodes.value, edges: edges.value, inputs: conditionInputs.value }
+  }
+  const r = renameNodeRef(refEdit.nodes, refEdit.edges, id, value)
+  nodes.value = r.nodes
+  edges.value = r.edges
+  conditionInputs.value = renameInputs(refEdit.inputs, refEdit.old, value)
+}
+
+function endRefEdit() {
+  refEdit = null
+}
+
+watch(() => selection.value.node, endRefEdit)
 
 function canAdd(kind: NodeKind) {
   if (readonly.value || nodes.value.length >= nodeLimit.value) return false
@@ -828,10 +850,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <dl class="bp-info">
                   <dt>{{ t('blueprintEditor.nodeId') }}</dt>
                   <dd class="mono">{{ selectedNode.id }}</dd>
-                  <dt>{{ t('blueprintEditor.nodeRef') }}</dt>
-                  <dd class="mono" data-testid="node-ref">{{ selectedNode.data.ref }}</dd>
                 </dl>
-                <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'ref')" data-testid="node-ref-issues" />
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.nodeName') }}</span>
                   <input
@@ -844,6 +863,25 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                     @input="updateNode(selectedNode.id, { name: ($event.target as HTMLInputElement).value })"
                   />
                   <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position')" />
+                </label>
+                <label class="rg-field">
+                  <span class="label">{{ t('blueprintEditor.nodeRef') }}</span>
+                  <input
+                    class="rg-input mono"
+                    :value="selectedNode.data.ref"
+                    :maxlength="options.limits.ref"
+                    :disabled="readonly"
+                    :aria-invalid="selectedIssues.some((i) => i.path === 'ref')"
+                    aria-describedby="bp-node-ref-hint"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    data-testid="node-ref"
+                    @input="editRef(selectedNode.id, ($event.target as HTMLInputElement).value)"
+                    @change="endRefEdit"
+                  />
+                  <span id="bp-node-ref-hint" class="hint">{{ t('blueprintEditor.nodeRefHint') }}</span>
+                  <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'ref')" data-testid="node-ref-issues" />
                 </label>
               </section>
               <section class="bp-section">

@@ -707,6 +707,7 @@ const en: Widen<typeof zhCN> = {
     nodeInfo: 'Node info',
     nodeId: 'Node ID',
     nodeRef: 'Blueprint ref name',
+    nodeRefHint: 'Expressions use it, as in d1.money.prob. Renaming it renames every use in this blueprint, together with the data inputs and their edges.',
     ports: 'Ports',
     params: 'Parameters',
     noPorts: 'None',

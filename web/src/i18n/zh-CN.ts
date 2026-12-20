@@ -703,6 +703,7 @@ export default {
     nodeInfo: '节点信息',
     nodeId: '节点 ID',
     nodeRef: '蓝图引用名',
+    nodeRefHint: '表达式里用它，如 d1.money.prob。改名时本蓝图里的引用、条件节点的数据输入和接在上面的线一起改。',
     ports: '连接端口',
     params: '参数',
     noPorts: '无',

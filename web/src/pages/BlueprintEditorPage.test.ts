@@ -690,7 +690,8 @@ describe('BlueprintEditorPage', () => {
       await wrapper.get('[data-testid="pick-c1"]').trigger('click')
       expect(wrapper.get('[data-testid="port-issues"]').text()).toContain('d1')
       expect(wrapper.get('[data-testid="port-issues"]').text()).toContain('Required, not connected')
-      expect(wrapper.get('[data-testid="node-ref"]').text()).toBe('c1')
+      expect((wrapper.get('[data-testid="node-ref"]').element as HTMLInputElement).value).toBe('c1')
+      expect(wrapper.get('[data-testid="node-ref"]').attributes('aria-invalid')).toBe('true')
       expect(wrapper.get('[data-testid="node-ref-issues"]').text()).not.toBe('')
       wrapper.getComponent(CanvasStub).vm.$emit('select', { node: null, edge: null })
       await flushPromises()
@@ -763,6 +764,56 @@ describe('BlueprintEditorPage', () => {
       expect(JSON.parse(wrapper.get('[data-testid="condition-expr"]').attributes('data-scope')!)).toEqual({})
       await checked()
       expect(JSON.parse(wrapper.get('[data-testid="condition-expr"]').attributes('data-scope')!)).toEqual(scope)
+    })
+
+    it('renames d1 used by two condition nodes, keeps both data edges and saves the renamed graph', async () => {
+      const TWO: Graph = {
+        schema: 2,
+        nodes: [
+          ...GRAPH.nodes!,
+          { id: 'c1', kind: 'condition', name: 'money?', ref: 'c1', position: { x: 480, y: 160 }, config: { expr: 'd1.money.prob >= 0.5' } },
+          { id: 'c2', kind: 'condition', name: 'sure?', ref: 'c2', position: { x: 480, y: 320 }, config: { expr: 'd1 != nil and d1.d1x.answer == "d1"' } },
+        ],
+        edges: [
+          ...GRAPH.edges!,
+          { id: 'e3', from: { node: 'k1', port: 'out' }, to: { node: 'c1', port: 'in' } },
+          { id: 'e4', from: { node: 'k1', port: 'result' }, to: { node: 'c1', port: 'd1' } },
+          { id: 'e5', from: { node: 'k1', port: 'result' }, to: { node: 'c2', port: 'd1' } },
+        ],
+      }
+      api.getBlueprint.mockResolvedValue(res(detail({ graph: TWO, warnings: [] })))
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [D1] }, c2: { inputs: [D1] } }, scope: {} }))
+      api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in,d1')
+
+      api.checkBlueprintGraph.mockReturnValue(new Promise(() => {}))
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      const ref = wrapper.get('[data-testid="node-ref"]')
+      expect(ref.attributes('maxlength')).toBe('32')
+      for (const typed of ['', 'j', 'je', 'jev']) {
+        ;(ref.element as HTMLInputElement).value = typed
+        await ref.trigger('input')
+      }
+      await ref.trigger('change')
+      expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in,jev')
+      expect(wrapper.get('[data-testid="pick-c2"]').attributes('data-inputs')).toBe('in,jev')
+
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+      const node = (id: string) => graph.nodes!.find((n) => n.id === id)!
+      expect(node('k1').ref).toBe('jev')
+      expect(node('c1').config).toEqual({ expr: 'jev.money.prob >= 0.5' })
+      expect(node('c2').config).toEqual({ expr: 'jev != nil and jev.d1x.answer == "d1"' })
+      expect(graph.edges!.map((e) => `${e.id} ${e.from.node}.${e.from.port}->${e.to.node}.${e.to.port}`)).toEqual([
+        'e1 src.out->k1.in',
+        'e2 src.message->k1.event',
+        'e3 k1.out->c1.in',
+        'e4 k1.result->c1.jev',
+        'e5 k1.result->c2.jev',
+      ])
     })
 
     it('does not check a read-only blueprint', async () => {

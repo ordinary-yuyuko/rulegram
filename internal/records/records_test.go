@@ -355,3 +355,27 @@ func TestActionStep(t *testing.T) {
 		t.Fatalf("%+v %+v", got.Steps[n-2].Action, got.Steps[n-1].Action)
 	}
 }
+
+func TestTraceEnrichmentJSON(t *testing.T) {
+	in := records.Trace{V: records.TraceVersion, Enrichment: &records.Enrichment{References: records.EnrichmentOn, PublicPages: records.EnrichmentOff,
+		Images: records.EnrichmentOn, PersonalChannel: records.EnrichmentNotGranted}}
+	b, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"enrichment":{"references":"on","public_pages":"off","images":"on","personal_channel":"not_granted"}`) {
+		t.Fatalf("%s", b)
+	}
+	out, err := records.DecodeTrace(b)
+	if err != nil || out.Enrichment == nil || *out.Enrichment != *in.Enrichment {
+		t.Fatalf("%+v %v", out.Enrichment, err)
+	}
+	b, _ = json.Marshal(records.Trace{V: records.TraceVersion})
+	if strings.Contains(string(b), "enrichment") {
+		t.Fatalf("%s", b)
+	}
+	old, err := records.DecodeTrace([]byte(`{"v":2,"outcome":"ended","records":[]}`))
+	if err != nil || old.Enrichment != nil {
+		t.Fatalf("%+v %v", old.Enrichment, err)
+	}
+}

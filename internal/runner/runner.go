@@ -254,6 +254,7 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Grou
 		return
 	}
 	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, group: grp, task: task, tr: tr}
+	ev.startEnrichment()
 	r.walk(ctx, &g, src, ev, tr, log)
 }
 

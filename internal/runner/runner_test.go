@@ -590,12 +590,19 @@ func TestGrantsOncePerTask(t *testing.T) {
 func TestGrantsFailureLogged(t *testing.T) {
 	h := newHarness(t)
 	h.grants.err = errors.New("db down")
-	recordFlow(h, t, "a")
+	h.grants.set = grants.Set{References: true, PublicPages: true, Images: true, PersonalChannel: true}
+	recordFlow(h, t, "a", func(b *bp) {
+		b.src.References, b.src.PublicPages, b.src.Images, b.src.PersonalChannel = true, true, true, true
+	})
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
 	e := h.log.has("runner read grants failed")
 	if e == nil || e.level != slog.LevelError || len(h.recs.traces) != 1 {
 		t.Fatalf("log %+v traces %d", e, len(h.recs.traces))
+	}
+	ng := records.EnrichmentNotGranted
+	if got := h.recs.traces[0].Enrichment; got == nil || *got != (records.Enrichment{References: ng, PublicPages: ng, Images: ng, PersonalChannel: ng}) {
+		t.Fatalf("enrichment %+v", got)
 	}
 }
 

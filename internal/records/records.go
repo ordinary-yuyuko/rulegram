@@ -60,12 +60,26 @@ type Trace struct {
 	Outcome       string            `json:"outcome"`
 	StoppedFolder bool              `json:"stopped_folder"`
 	Records       []RecordHit       `json:"records"`
+	Enrichment    *Enrichment       `json:"enrichment,omitempty"`
 	Error         *StepError        `json:"error,omitempty"`
 	Snapshot      material.Snapshot `json:"snapshot"`
 	Facts         Facts             `json:"facts"`
 	Profiles      []ProfileUse      `json:"profiles"`
 	Steps         []Step            `json:"steps"`
 	KeptFor       string            `json:"kept_for,omitempty"`
+}
+
+const (
+	EnrichmentOn         = "on"
+	EnrichmentOff        = "off"
+	EnrichmentNotGranted = "not_granted"
+)
+
+type Enrichment struct {
+	References      string `json:"references" enum:"on,off,not_granted"`
+	PublicPages     string `json:"public_pages" enum:"on,off,not_granted"`
+	Images          string `json:"images" enum:"on,off,not_granted"`
+	PersonalChannel string `json:"personal_channel" enum:"on,off,not_granted"`
 }
 
 type RecordHit struct {

@@ -13,6 +13,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -182,5 +183,59 @@ func TestActionStepConversion(t *testing.T) {
 		Mentions: []records.ActionMention{{ID: 201, Name: "Ann"}, {ID: -1007, Name: "News", Channel: true}, {Username: "someone"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
+	}
+}
+
+func TestEnrichmentStates(t *testing.T) {
+	items := []struct {
+		item grants.Item
+		on   func(*nodes.EventSourceConfig)
+		ok   func(*grants.Set)
+		got  func(records.Enrichment) string
+	}{
+		{grants.References, func(c *nodes.EventSourceConfig) { c.References = true }, func(s *grants.Set) { s.References = true }, func(e records.Enrichment) string { return e.References }},
+		{grants.PublicPages, func(c *nodes.EventSourceConfig) { c.PublicPages = true }, func(s *grants.Set) { s.PublicPages = true }, func(e records.Enrichment) string { return e.PublicPages }},
+		{grants.Images, func(c *nodes.EventSourceConfig) { c.Images = true }, func(s *grants.Set) { s.Images = true }, func(e records.Enrichment) string { return e.Images }},
+		{grants.PersonalChannel, func(c *nodes.EventSourceConfig) { c.PersonalChannel = true }, func(s *grants.Set) { s.PersonalChannel = true }, func(e records.Enrichment) string { return e.PersonalChannel }},
+	}
+	combos := []struct {
+		switchOn, granted bool
+		want              string
+	}{
+		{false, false, records.EnrichmentOff},
+		{false, true, records.EnrichmentOff},
+		{true, false, records.EnrichmentNotGranted},
+		{true, true, records.EnrichmentOn},
+	}
+	for _, it := range items {
+		for _, c := range combos {
+			t.Run(fmt.Sprintf("%s/%v/%v", it.item, c.switchOn, c.granted), func(t *testing.T) {
+				src := nodes.EventSourceConfig{Event: nodes.EventMessage}
+				var set grants.Set
+				if c.switchOn {
+					it.on(&src)
+				}
+				if c.granted {
+					it.ok(&set)
+				}
+				task := newTaskState()
+				task.grants = set
+				tr := &records.Trace{}
+				e := envFor(New(Options{}), testGroup(), task, tr)
+				e.src = src
+				e.startEnrichment()
+				if tr.Enrichment == nil || it.got(*tr.Enrichment) != c.want {
+					t.Fatalf("%+v", tr.Enrichment)
+				}
+				if e.on(it.item) != (c.want == records.EnrichmentOn) {
+					t.Fatal("on disagrees with trace")
+				}
+				for _, other := range items {
+					if other.item != it.item && other.got(*tr.Enrichment) != records.EnrichmentOff {
+						t.Fatalf("%s: %+v", other.item, tr.Enrichment)
+					}
+				}
+			})
+		}
 	}
 }

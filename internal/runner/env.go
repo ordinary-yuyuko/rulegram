@@ -46,6 +46,43 @@ type env struct {
 
 var _ nodes.Env = (*env)(nil)
 
+func (e *env) startEnrichment() {
+	state := func(on, granted bool) string {
+		switch {
+		case !on:
+			return records.EnrichmentOff
+		case !granted:
+			return records.EnrichmentNotGranted
+		}
+		return records.EnrichmentOn
+	}
+	g := e.task.grants
+	e.tr.Enrichment = &records.Enrichment{
+		References:      state(e.src.References, g.References),
+		PublicPages:     state(e.src.PublicPages, g.PublicPages),
+		Images:          state(e.src.Images, g.Images),
+		PersonalChannel: state(e.src.PersonalChannel, g.PersonalChannel),
+	}
+}
+
+func (e *env) on(it grants.Item) bool {
+	en := e.tr.Enrichment
+	if en == nil {
+		return false
+	}
+	switch it {
+	case grants.References:
+		return en.References == records.EnrichmentOn
+	case grants.PublicPages:
+		return en.PublicPages == records.EnrichmentOn
+	case grants.Images:
+		return en.Images == records.EnrichmentOn
+	case grants.PersonalChannel:
+		return en.PersonalChannel == records.EnrichmentOn
+	}
+	return false
+}
+
 func (e *env) Snapshot() material.Snapshot { return e.snap }
 func (e *env) TaskID() string              { return e.taskID }
 func (e *env) GroupID() int64              { return e.groupID }

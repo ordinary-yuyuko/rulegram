@@ -10,9 +10,20 @@ import (
 var referenceUsername = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,31}$`)
 var referenceTokens = regexp.MustCompile(`(?i)https?://[^\s<>"']+|(?:t\.me|telegram\.me)/[^\s<>"']+|@[A-Za-z][A-Za-z0-9_]{0,31}`)
 
-func validReference(text string) bool {
+type Target struct {
+	Key   string
+	Text  string
+	Layer int
+}
+
+// 认不认一段文字的规则不能改：它决定了材料怎么切片，改了会让四项增强都关着时的材料也变，违反「材料逐字节不变」。
+func ParseReference(text string) (Target, bool) {
 	if strings.HasPrefix(text, "@") {
-		return referenceUsername.MatchString(strings.TrimPrefix(text, "@"))
+		name := strings.TrimPrefix(text, "@")
+		if !referenceUsername.MatchString(name) {
+			return Target{}, false
+		}
+		return Target{Key: "username:" + strings.ToLower(name), Text: text}, true
 	}
 	input := text
 	if !strings.Contains(input, "://") {
@@ -20,27 +31,101 @@ func validReference(text string) bool {
 	}
 	u, err := url.Parse(input)
 	if err != nil || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return false
+		return Target{}, false
 	}
 	host := strings.ToLower(u.Hostname())
 	if (host != "t.me" && host != "telegram.me") || (u.Port() != "" && u.Port() != "443") {
-		return false
+		return Target{}, false
 	}
 	parts := strings.Split(strings.Trim(u.Path, "/"), "/")
 	if len(parts) == 0 || parts[0] == "" {
-		return false
+		return Target{}, false
 	}
-	if strings.HasPrefix(parts[0], "+") || (parts[0] == "joinchat" && len(parts) > 1) {
-		return true
+	if strings.HasPrefix(parts[0], "+") {
+		return Target{Key: "invite:" + strings.TrimPrefix(parts[0], "+"), Text: text}, true
+	}
+	if parts[0] == "joinchat" && len(parts) > 1 {
+		return Target{Key: "invite:" + parts[1], Text: text}, true
 	}
 	if parts[0] == "s" && len(parts) > 1 {
 		parts = parts[1:]
 	}
 	switch strings.ToLower(parts[0]) {
 	case "c", "s", "joinchat", "share", "addstickers", "addemoji", "setlanguage", "proxy", "socks", "login", "iv", "boost", "gift", "invoice", "m":
-		return false
+		return Target{}, false
 	}
-	return referenceUsername.MatchString(parts[0])
+	if !referenceUsername.MatchString(parts[0]) {
+		return Target{}, false
+	}
+	return Target{Key: "username:" + strings.ToLower(parts[0]), Text: text}, true
+}
+
+func validReference(text string) bool {
+	_, ok := ParseReference(text)
+	return ok
+}
+
+func segmentTarget(s Segment) (Target, bool) {
+	switch s.Type {
+	case "mention":
+		return ParseReference(s.Text)
+	case "link":
+		return ParseReference(s.URL)
+	}
+	return Target{}, false
+}
+
+type targetList struct {
+	seen map[string]bool
+	out  []Target
+}
+
+func (l *targetList) add(t Target, ok bool) {
+	if !ok || l.seen[t.Key] {
+		return
+	}
+	if l.seen == nil {
+		l.seen = map[string]bool{}
+	}
+	l.seen[t.Key] = true
+	t.Layer = 1
+	l.out = append(l.out, t)
+}
+
+func (l *targetList) addText(text string, entities []Entity) {
+	for _, s := range segmentText(text, entities, "") {
+		l.add(segmentTarget(s))
+	}
+}
+
+func References(snap Snapshot, blocks []string) []Target {
+	m := snap.Message
+	if m == nil {
+		return nil
+	}
+	var l targetList
+	for _, b := range blocks {
+		if b != BlockMessage {
+			continue
+		}
+		l.addText(string(m.Text), m.Entities)
+		l.addText(string(m.Caption), m.CaptionEntities)
+		for _, row := range m.Buttons {
+			for _, btn := range row {
+				if btn.URL != nil {
+					l.add(ParseReference(*btn.URL))
+				}
+			}
+		}
+		break
+	}
+	return l.out
+}
+
+func BioReferences(bio string) []Target {
+	var l targetList
+	l.addText(bio, nil)
+	return l.out
 }
 
 type span struct {

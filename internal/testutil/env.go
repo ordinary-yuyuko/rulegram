@@ -36,6 +36,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketme"
 )
 
 type AppOptions struct {
@@ -65,6 +66,7 @@ type AppOptions struct {
 type AppEnv struct {
 	BaseURL    string
 	TG         *faketg.Server
+	TME        *faketme.Server
 	Client     *http.Client
 	Miniredis  *miniredis.Miniredis
 	DB         *gorm.DB
@@ -80,7 +82,7 @@ type AppEnv struct {
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	t.Helper()
-	env := &AppEnv{TG: faketg.New(t)}
+	env := &AppEnv{TG: faketg.New(t), TME: faketme.New(t)}
 	if opts.TuneTG != nil {
 		opts.TuneTG(env.TG)
 	}
@@ -166,6 +168,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneProfiles:       opts.TuneProfiles,
 			TuneEnrich:         opts.TuneEnrich,
 			TuneActions:        opts.TuneActions,
+			TmeBaseURL:         env.TME.URL,
 			Started:            started,
 		}
 	}

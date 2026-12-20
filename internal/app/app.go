@@ -44,6 +44,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/ordinary-yuyuko/rulegram/internal/tmepage"
 	"github.com/ordinary-yuyuko/rulegram/internal/worker"
 )
 
@@ -75,6 +76,8 @@ type Options struct {
 	TuneProfiles     func(*profiles.Options)
 	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
+	// TmeBaseURL replaces https://t.me for public pages; only tests set it.
+	TmeBaseURL string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }
@@ -228,12 +231,17 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if o.Started != nil {
 		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs})
 	}
-	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
+	pages := tmepage.New(tmepage.Options{BaseURL: o.TmeBaseURL})
+	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{
+		profiles.KindSender:     profiles.SenderFetcher{TG: tg},
+		profiles.KindReference:  profiles.ReferenceFetcher{TG: tg},
+		profiles.KindPublicPage: profiles.PublicPageFetcher{Pages: pages},
+	}, Log: log}
 	if o.TuneProfiles != nil {
 		o.TuneProfiles(&popts)
 	}
 	profs := profiles.New(popts)
-	eopts := enrich.Options{Profiles: profs, Telegram: tg}
+	eopts := enrich.Options{Profiles: profs, Telegram: tg, Pages: pages}
 	if o.TuneEnrich != nil {
 		o.TuneEnrich(&eopts)
 	}

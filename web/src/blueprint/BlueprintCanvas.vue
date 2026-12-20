@@ -1,12 +1,23 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Background, VueFlow, type Connection, type VueFlowInstance } from '@xyflow/vue'
+import { Background, VueFlow, type Connection, type ConnectionState, type FinalConnectionState, type OnConnectStartParams, type VueFlowInstance } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import AppIcon from '../components/AppIcon.vue'
 import { usePrefsStore } from '../stores/prefs'
-import { canvasKey, useCanvasHost, type CanvasPort, type CanvasPorts, type PortLink } from './context'
-import { DROP_TYPE, isValidConnection, nodeHeight, NODE_WIDTH, type CanvasEdge, type ConnectionLike, type CanvasNode, type NodeKind } from './flow'
+import ConnectionWatch from './ConnectionWatch.vue'
+import { canvasKey, useCanvasHost, type CanvasPort, type CanvasPorts, type DragState, type PortLink } from './context'
+import {
+  connectionProblem,
+  DROP_TYPE,
+  nodeHeight,
+  NODE_WIDTH,
+  type CanvasEdge,
+  type ConnectionLike,
+  type ConnectionProblem,
+  type CanvasNode,
+  type NodeKind,
+} from './flow'
 import { EMPTY_PORTS, isExec, type NodePorts, type PortLookup, type PortTable } from './ports'
 import { nodeTypes } from './nodes'
 
@@ -32,7 +43,7 @@ const emit = defineEmits<{
   dropKind: [kind: NodeKind, position: { x: number; y: number }]
 }>()
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const prefs = usePrefsStore()
 const root = ref<HTMLElement | null>(null)
 const instance = ref<VueFlowInstance | null>(null)
@@ -78,10 +89,101 @@ const links = computed(() => {
   return m
 })
 
+type Drag = { node: string; port: string; fromInput: boolean }
+type Hint = { x: number; y: number; text: string; dropped: boolean }
+
+const HINT_MS = 2400
+const drag = ref<Drag | null>(null)
+const hint = ref<Hint | null>(null)
+let hintTimer: ReturnType<typeof setTimeout> | undefined
+
+function connOf(d: Drag, node: string, port: string): ConnectionLike {
+  return d.fromInput
+    ? { source: node, sourceHandle: port, target: d.node, targetHandle: d.port }
+    : { source: d.node, sourceHandle: d.port, target: node, targetHandle: port }
+}
+
+function problem(c: ConnectionLike) {
+  return connectionProblem(c, edges.value, canvasPorts, props.typeGroups ?? {})
+}
+
+const dragStates = computed(() => {
+  const d = drag.value
+  if (!d) return null
+  const m = new Map<string, DragState>()
+  for (const n of nodes.value) {
+    const p = canvasPorts(n.id)
+    for (const port of d.fromInput ? p.outputs : p.inputs) m.set(`${n.id}:${port.name}`, problem(connOf(d, n.id, port.name)) ? 'blocked' : 'ok')
+  }
+  return m
+})
+
+function dragState(id: string, port: string, input: boolean): DragState | null {
+  const d = drag.value
+  if (!d) return null
+  if (id === d.node && port === d.port && input === d.fromInput) return 'from'
+  if (input === d.fromInput) return 'blocked'
+  return dragStates.value?.get(`${id}:${port}`) ?? 'blocked'
+}
+
+const typeLabel = (type: string | undefined) => (type && te(`blueprintTerms.type.${type}`) ? t(`blueprintTerms.type.${type}`) : (type ?? ''))
+
+function wantLabel(type: string | undefined) {
+  const members = (type && props.typeGroups?.[type]) || []
+  if (!members.length) return typeLabel(type)
+  return t('blueprintEditor.connect.typeGroup', { name: typeLabel(type), members: members.map(typeLabel).join(t('blueprintEditor.connect.typeSep')) })
+}
+
+function reasonText(p: ConnectionProblem) {
+  return t(`blueprintEditor.connect.${p.code}`, { ref: p.ref ?? '', want: wantLabel(p.want), have: typeLabel(p.have) })
+}
+
+function setHint(next: Hint | null) {
+  clearTimeout(hintTimer)
+  hint.value = next
+  if (next?.dropped) hintTimer = setTimeout(() => (hint.value = null), HINT_MS)
+}
+
+function onConnectStart(e: OnConnectStartParams) {
+  if (props.readonly || !e.nodeId || !e.handleId) return
+  drag.value = { node: e.nodeId, port: e.handleId, fromInput: e.handleType === 'target' }
+  setHint(null)
+}
+
+function onConnection(s: ConnectionState) {
+  const d = drag.value
+  if (!s.inProgress || !d) {
+    if (!hint.value?.dropped) setHint(null)
+    return
+  }
+  const to = s.toHandle
+  const p = to && to.id && !(to.nodeId === d.node && to.id === d.port) ? problem(connOf(d, to.nodeId, to.id)) : null
+  setHint(p ? { x: s.pointer.x, y: s.pointer.y, text: reasonText(p), dropped: false } : null)
+}
+
+function pointOf(event: MouseEvent | TouchEvent) {
+  const touch = 'changedTouches' in event ? event.changedTouches[0] : undefined
+  const r = root.value?.getBoundingClientRect()
+  const x = touch ? touch.clientX : (event as MouseEvent).clientX
+  const y = touch ? touch.clientY : (event as MouseEvent).clientY
+  return { x: x - (r?.left ?? 0), y: y - (r?.top ?? 0) }
+}
+
+function onConnectEnd(e: { event: MouseEvent | TouchEvent; connectionState: FinalConnectionState }) {
+  const d = drag.value
+  drag.value = null
+  const to = e.connectionState.toHandle
+  const p = d && to?.id && !e.connectionState.isValid ? problem(connOf(d, to.nodeId, to.id)) : null
+  setHint(p ? { ...pointOf(e.event), text: reasonText(p), dropped: true } : null)
+}
+
+onBeforeUnmount(() => clearTimeout(hintTimer))
+
 provide(canvasKey, {
   ...useCanvasHost(),
   ports: canvasPorts,
   isValidConnection: validate,
+  dragState,
   link: (id, port, input) => links.value.get(`${input ? 'in' : 'out'}:${id}:${port}`),
   readonly: () => !!props.readonly,
 })
@@ -117,7 +219,7 @@ watch(
 )
 
 function validate(c: ConnectionLike) {
-  return isValidConnection(c, edges.value, props.ports, { typeGroups: props.typeGroups ?? {} })
+  return problem(c) === null
 }
 
 function onInit(vf: VueFlowInstance) {
@@ -218,11 +320,24 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       attribution-position="top-right"
       @init="onInit"
       @connect="(c) => emit('connect', c)"
+      @connect-start="onConnectStart"
+      @connect-end="onConnectEnd"
       @selection-change="onSelection"
       @viewport-change="(v) => (zoom = v.zoom)"
     >
       <Background variant="dots" :gap="17" :size="dotSize" :offset="[2, 2]" color="var(--grid)" />
+      <ConnectionWatch @change="onConnection" />
     </VueFlow>
+    <div
+      v-if="hint"
+      class="bp-connect-hint"
+      :class="{ dropped: hint.dropped }"
+      role="status"
+      :style="{ left: `${hint.x + 14}px`, top: `${hint.y + 16}px` }"
+      data-testid="connect-hint"
+    >
+      <AppIcon name="cross" :size="11" />{{ hint.text }}
+    </div>
     <div class="bp-canvas-label mono">
       <AppIcon name="blueprint" :size="12" />
       <span>{{ label }}</span>
@@ -358,6 +473,38 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 .bp-canvas :deep(.bp-edge.selected .vue-flow__edge-path) {
   stroke-width: 3;
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ink) 40%, transparent));
+}
+.bp-connect-hint {
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(320px, calc(100% - 24px));
+  padding: 5px 9px;
+  border: 1px solid color-mix(in srgb, var(--red) 55%, var(--edge));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--red) 9%, var(--surface));
+  box-shadow: var(--node-shadow);
+  color: var(--red);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+  pointer-events: none;
+}
+.bp-connect-hint.dropped {
+  animation: bp-hint-out 0.24s ease-out 2.16s forwards;
+}
+@keyframes bp-hint-out {
+  to {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-connect-hint.dropped {
+    animation: none;
+  }
 }
 .bp-canvas-label,
 .bp-canvas-counts {

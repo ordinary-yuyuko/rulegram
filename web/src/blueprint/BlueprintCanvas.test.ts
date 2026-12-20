@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import type { Graph } from '../api/gen/types.gen'
 import { i18n } from '../i18n'
+import { VueFlow } from '@xyflow/vue'
 import BlueprintCanvas from './BlueprintCanvas.vue'
+import ConnectionWatch from './ConnectionWatch.vue'
 import { flowToGraph, graphToFlow, type CanvasEdge, type CanvasNode } from './flow'
 import { portLookup, portTable, type ConditionInputs } from './ports'
 import { OPTIONS } from './ports.fixture'
@@ -143,5 +145,86 @@ describe('BlueprintCanvas', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="node-c1"]').find('.bp-port.stray[data-handleid="d1"]').exists()).toBe(true)
     expect(String(edges.value.find((e) => e.id === 'e1')!.class)).toContain('has-error')
+  })
+  describe('while dragging a connection', () => {
+    const cell = (w: ReturnType<typeof mountCanvas>['wrapper'], node: string, port: string) =>
+      w.get(`[data-testid="node-${node}"]`).get(`.bp-port[data-handleid="${port}"]`).element.closest('.bp-port-cell')!.classList
+
+    async function start(node: string, handleId: string, handleType: 'source' | 'target' = 'source') {
+      const m = mountCanvas(false, CONDITION, INPUTS)
+      await flushPromises()
+      m.wrapper.findComponent(VueFlow).vm.$emit('connectStart', { nodeId: node, handleId, handleType })
+      await nextTick()
+      return m
+    }
+
+    function over(w: ReturnType<typeof mountCanvas>['wrapper'], nodeId: string, id: string, type: 'source' | 'target' = 'target') {
+      w.findComponent(ConnectionWatch).vm.$emit('change', {
+        inProgress: true,
+        isValid: false,
+        toHandle: { nodeId, id, type },
+        pointer: { x: 120, y: 60 },
+      })
+      return nextTick()
+    }
+
+    it('highlights the ports it can connect to and dims the rest', async () => {
+      const { wrapper } = await start('src', 'reply_sender')
+      expect(cell(wrapper, 'src', 'reply_sender')).toContain('drag-from')
+      expect(cell(wrapper, 'c1', 'src.reply_sender')).toContain('drag-ok')
+      expect(cell(wrapper, 'c1', 'd1')).toContain('drag-blocked')
+      expect(cell(wrapper, 'c1', 'in')).toContain('drag-blocked')
+      expect(cell(wrapper, 'k1', 'event')).toContain('drag-blocked')
+      expect(cell(wrapper, 'src', 'sender')).toContain('drag-blocked')
+      wrapper.findComponent(VueFlow).vm.$emit('connectEnd', { event: new MouseEvent('mouseup'), connectionState: { toHandle: null, isValid: null } })
+      await nextTick()
+      expect(cell(wrapper, 'c1', 'src.reply_sender')).not.toContain('drag-ok')
+      expect(cell(wrapper, 'c1', 'd1')).not.toContain('drag-blocked')
+    })
+
+    it('works from an input too', async () => {
+      const { wrapper } = await start('s1', 'in', 'target')
+      expect(cell(wrapper, 's1', 'in')).toContain('drag-from')
+      expect(cell(wrapper, 'k1', 'out')).toContain('drag-ok')
+      expect(cell(wrapper, 'c1', 'yes')).toContain('drag-blocked')
+      expect(cell(wrapper, 'k1', 'result')).toContain('drag-blocked')
+    })
+
+    it('names the reason beside the pointer over a port it cannot connect to', async () => {
+      const { wrapper } = await start('src', 'sender')
+      await over(wrapper, 'c1', 'src.reply_sender')
+      const tip = wrapper.get('[data-testid="connect-hint"]')
+      expect(tip.text()).toBe('This input needs src.reply_sender')
+      expect(tip.attributes('style')).toContain('left: 134px')
+      await over(wrapper, 'k1', 'event')
+      expect(wrapper.get('[data-testid="connect-hint"]').text()).toBe('Needs Event (Message, Join event), this is Participant')
+      await over(wrapper, 'k1', 'out', 'source')
+      expect(wrapper.get('[data-testid="connect-hint"]').text()).toBe('Cannot connect here')
+    })
+
+    it('says nothing over a port it can connect to', async () => {
+      const { wrapper } = await start('src', 'reply_sender')
+      await over(wrapper, 'c1', 'src.reply_sender')
+      expect(wrapper.find('[data-testid="connect-hint"]').exists()).toBe(false)
+    })
+
+    it('keeps the reason for a moment after dropping on a port it cannot connect to', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      onTestFinished(() => void vi.useRealTimers())
+      const { wrapper } = await start('k1', 'result')
+      await over(wrapper, 'k1', 'event')
+      wrapper.findComponent(ConnectionWatch).vm.$emit('change', { inProgress: false, toHandle: null })
+      wrapper.findComponent(VueFlow).vm.$emit('connectEnd', {
+        event: new MouseEvent('mouseup', { clientX: 40, clientY: 30 }),
+        connectionState: { toHandle: { nodeId: 'k1', id: 'event', type: 'target' }, isValid: false },
+      })
+      await nextTick()
+      const tip = wrapper.get('[data-testid="connect-hint"]')
+      expect(tip.text()).toBe('Cannot connect a node to itself')
+      expect(tip.classes()).toContain('dropped')
+      vi.advanceTimersByTime(2400)
+      await nextTick()
+      expect(wrapper.find('[data-testid="connect-hint"]').exists()).toBe(false)
+    })
   })
 })

@@ -53,6 +53,11 @@ function portClass(p: CanvasPort, input: boolean) {
   return ['data', `bp-type-${(input && link?.type) || p.type}`, state]
 }
 
+function dragClass(p: CanvasPort, input: boolean) {
+  const s = canvas.dragState(props.id, p.name, input)
+  return s ? `drag-${s}` : null
+}
+
 function connectable(p: CanvasPort, input: boolean) {
   if (p.stray || canvas.readonly()) return false
   return (input ? p.kind === 'data_in' : isExec(p)) ? 'single' : undefined
@@ -83,7 +88,7 @@ function connectable(p: CanvasPort, input: boolean) {
       <div class="bp-node-summary"><slot /></div>
     </div>
     <div v-if="hasPorts" class="bp-ports" :style="{ gridAutoRows: `${PORT_ROW}px` }">
-      <div v-for="(p, i) in ports.inputs" :key="`in-${p.name}`" class="bp-port-cell in" :style="{ gridRow: i + 1 }">
+      <div v-for="(p, i) in ports.inputs" :key="`in-${p.name}`" class="bp-port-cell in" :class="dragClass(p, true)" :style="{ gridRow: i + 1 }">
         <Handle
           :id="p.name"
           type="target"
@@ -99,7 +104,7 @@ function connectable(p: CanvasPort, input: boolean) {
         </Handle>
         <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
       </div>
-      <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :style="{ gridRow: i + 1 }">
+      <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :class="dragClass(p, false)" :style="{ gridRow: i + 1 }">
         <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
         <Handle
           :id="p.name"
@@ -227,6 +232,7 @@ function connectable(p: CanvasPort, input: boolean) {
   display: flex;
   align-items: center;
   min-width: 0;
+  transition: opacity 0.12s;
 }
 .bp-port-cell.in {
   grid-column: 1;
@@ -298,6 +304,28 @@ function connectable(p: CanvasPort, input: boolean) {
   fill: var(--surface);
   stroke: var(--red);
   stroke-dasharray: 2 1.5;
+}
+.bp-port-cell.drag-blocked {
+  opacity: 0.28;
+}
+.bp-port-cell.drag-ok .bp-port,
+.bp-port-cell.drag-from .bp-port {
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 80%, transparent));
+}
+.bp-port-cell.drag-ok .bp-port.data {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--type, var(--accent)) 32%, transparent);
+}
+.bp-port-cell.drag-ok .bp-port.exec path {
+  fill: color-mix(in srgb, var(--accent) 45%, var(--surface));
+  stroke: var(--accent);
+}
+.bp-port-cell.drag-ok .bp-port-label {
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-port-cell {
+    transition: none;
+  }
 }
 .bp-port-label.stray {
   color: var(--red);

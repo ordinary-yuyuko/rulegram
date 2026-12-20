@@ -795,6 +795,18 @@ const en: Widen<typeof zhCN> = {
     stop: {
       desc: 'A stop node has no parameters.',
     },
+    connect: {
+      self: 'Cannot connect a node to itself',
+      port_unknown: 'Cannot connect here',
+      exec_data: 'A blueprint execution port can only connect to a blueprint execution port',
+      output_taken: 'This execution output already has an edge',
+      input_taken: 'This data input already reads a blueprint variable',
+      ref_mismatch: 'This input needs {ref}',
+      type_mismatch: 'Needs {want}, this is {have}',
+      cycle: 'This would make a cycle',
+      typeGroup: '{name} ({members})',
+      typeSep: ', ',
+    },
     condition: {
       expr: 'Condition expression',
       exprHint: 'For example d1.money.prob >= 0.5. Each blueprint ref name you use shows up as a data input on the left of the node; connect the matching blueprint variable to it.',

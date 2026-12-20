@@ -791,6 +791,18 @@ export default {
     stop: {
       desc: '终结节点没有参数。',
     },
+    connect: {
+      self: '不能连到自己',
+      port_unknown: '这里接不上',
+      exec_data: '蓝图执行端口只能连蓝图执行端口',
+      output_taken: '这个执行输出已经连了一条线',
+      input_taken: '这个数据输入已经读了一个蓝图变量',
+      ref_mismatch: '这里要的是 {ref}',
+      type_mismatch: '需要{want}，这里是{have}',
+      cycle: '不能连成环',
+      typeGroup: '{name}（{members}）',
+      typeSep: '、',
+    },
     condition: {
       expr: '条件表达式',
       exprHint: '如 d1.money.prob >= 0.5。写到的每个蓝图引用名会成为节点左侧的一个数据输入，把对应的蓝图变量连上去。',

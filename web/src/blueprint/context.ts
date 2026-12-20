@@ -32,9 +32,12 @@ export interface CanvasPorts {
   outputs: CanvasPort[]
 }
 
+export type DragState = 'from' | 'ok' | 'blocked'
+
 export interface CanvasContext extends CanvasHost {
   ports: (nodeId: string) => CanvasPorts
   isValidConnection: IsValidConnection
+  dragState: (nodeId: string, port: string, input: boolean) => DragState | null
   link: (nodeId: string, port: string, input: boolean) => PortLink | undefined
   readonly: () => boolean
 }
@@ -52,6 +55,7 @@ const EMPTY: CanvasContext = {
   ...EMPTY_HOST,
   ports: () => EMPTY_PORTS,
   isValidConnection: () => false,
+  dragState: () => null,
   link: () => undefined,
   readonly: () => true,
 }

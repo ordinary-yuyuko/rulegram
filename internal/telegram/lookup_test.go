@@ -2,7 +2,11 @@ package telegram
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 
@@ -70,5 +74,87 @@ func TestLookupUsernameServerError(t *testing.T) {
 	c := newTestClient(t, fake)
 	if _, status, err := c.LookupUsername(context.Background(), "ann"); status != ProfileFailed || err == nil {
 		t.Errorf("status = %s err = %v", status, err)
+	}
+}
+
+func TestPersonalChannelPost(t *testing.T) {
+	fake := faketg.New(t)
+	fake.SetPersonalPosts(7, []models.Message{
+		{ID: 3, Date: 100, Chat: models.Chat{ID: -100500, Type: models.ChatTypeChannel}, Text: "t", Caption: "c",
+			Photo: []models.PhotoSize{{FileID: "s", FileUniqueID: "su", Width: 90, Height: 90, FileSize: 10}, {FileID: "b", FileUniqueID: "bu", Width: 800, Height: 600, FileSize: 900}}},
+	})
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+	p, st, err := c.PersonalChannelPost(ctx, 7)
+	if st != ProfileOK || err != nil || p.ChatID != -100500 || p.ID != 3 || p.Date != 100 || p.Text != "t" || p.Caption != "c" || len(p.Photo) != 2 || p.Photo[1] != (PhotoSize{FileID: "b", FileUniqueID: "bu", Width: 800, Height: 600, FileSize: 900}) {
+		t.Fatalf("%+v %s %v", p, st, err)
+	}
+	if calls := fake.Calls("getUserPersonalChatMessages"); calls[0].Params["limit"] != "1" || calls[0].Params["user_id"] != "7" {
+		t.Fatalf("params = %v", calls[0].Params)
+	}
+	if _, st, _ := c.PersonalChannelPost(ctx, 8); st != ProfileNotFound {
+		t.Fatalf("none: %s", st)
+	}
+	fake.FailNext("getUserPersonalChatMessages", 7, 1, 500, 0)
+	if _, st, _ := c.PersonalChannelPost(ctx, 7); st != ProfileFailed {
+		t.Fatalf("fail: %s", st)
+	}
+}
+
+func TestMemberCount(t *testing.T) {
+	fake := faketg.New(t)
+	fake.SetMemberCount(-100500, 42)
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+	if n, st, _ := c.MemberCount(ctx, -100500); n != 42 || st != ProfileOK {
+		t.Fatalf("%d %s", n, st)
+	}
+	if len(fake.Calls("getChatMemberCount")) != 1 {
+		t.Fatal("no getChatMemberCount")
+	}
+	if _, st, _ := c.MemberCount(ctx, -100999); st != ProfileNotFound {
+		t.Fatalf("missing: %s", st)
+	}
+	fake.FailNext("getChatMemberCount", 0, 1, 500, 0)
+	if _, st, _ := c.MemberCount(ctx, -100500); st != ProfileFailed {
+		t.Fatalf("fail: %s", st)
+	}
+}
+
+func TestChannelInfo(t *testing.T) {
+	fake := faketg.New(t)
+	fake.SetChatDescription(-100500, "intro")
+	fake.SetChatAvatar(-100500, "ava", "avau")
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+	info, st, _ := c.ChannelInfo(ctx, -100500)
+	if st != ProfileOK || info.Description != "intro" || info.Photo != (ProfilePhoto{BigFileID: "ava", BigFileUniqueID: "avau"}) {
+		t.Fatalf("%+v %s", info, st)
+	}
+	if _, st, _ := c.ChannelInfo(ctx, -100999); st != ProfileNotFound {
+		t.Fatalf("missing: %s", st)
+	}
+	fake.FailNext("getChat", 0, 1, 500, 0)
+	if _, st, _ := c.ChannelInfo(ctx, -100500); st != ProfileFailed {
+		t.Fatalf("fail: %s", st)
+	}
+}
+
+func TestChannelInfoIDMismatch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getMe") {
+			_, _ = w.Write([]byte(`{"ok":true,"result":{"id":1,"is_bot":true,"first_name":"b","username":"b"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"id":-100600,"type":"channel","description":"other"}}`))
+	}))
+	t.Cleanup(srv.Close)
+	c, err := New(faketg.Token, srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.retry = []time.Duration{time.Millisecond}
+	if _, st, _ := c.ChannelInfo(context.Background(), -100500); st != ProfileFailed {
+		t.Fatalf("status = %s", st)
 	}
 }

@@ -57,3 +57,72 @@ func (c *Client) LookupUsername(ctx context.Context, name string) (Reference, st
 	}
 	return r, ProfileOK, nil
 }
+
+type PhotoSize struct {
+	FileID       string
+	FileUniqueID string
+	Width        int
+	Height       int
+	FileSize     int
+}
+
+type ChannelPost struct {
+	ChatID  int64
+	ID      int
+	Date    int
+	Text    string
+	Caption string
+	Photo   []PhotoSize
+}
+
+type ChannelDetails struct {
+	Description string
+	Photo       ProfilePhoto
+}
+
+func lookupStatus(err error) string {
+	if errors.Is(err, bot.ErrorBadRequest) && strings.Contains(strings.ToLower(err.Error()), "chat not found") {
+		return ProfileNotFound
+	}
+	return ProfileFailed
+}
+
+func (c *Client) PersonalChannelPost(ctx context.Context, user int64) (ChannelPost, string, error) {
+	// Limit has no omitempty in go-telegram/bot, so leaving it 0 would send limit=0.
+	ms, err := c.Bot.GetUserPersonalChatMessages(ctx, &bot.GetUserPersonalChatMessagesParams{UserID: user, Limit: 1})
+	if err != nil {
+		return ChannelPost{}, lookupStatus(err), err
+	}
+	if len(ms) == 0 {
+		return ChannelPost{}, ProfileNotFound, nil
+	}
+	m := ms[0]
+	p := ChannelPost{ChatID: m.Chat.ID, ID: m.ID, Date: m.Date, Text: m.Text, Caption: m.Caption}
+	for _, s := range m.Photo {
+		p.Photo = append(p.Photo, PhotoSize{FileID: s.FileID, FileUniqueID: s.FileUniqueID, Width: s.Width, Height: s.Height, FileSize: s.FileSize})
+	}
+	return p, ProfileOK, nil
+}
+
+func (c *Client) MemberCount(ctx context.Context, chat int64) (int, string, error) {
+	n, err := c.Bot.GetChatMemberCount(ctx, &bot.GetChatMemberCountParams{ChatID: chat})
+	if err != nil {
+		return 0, lookupStatus(err), err
+	}
+	return n, ProfileOK, nil
+}
+
+func (c *Client) ChannelInfo(ctx context.Context, chat int64) (ChannelDetails, string, error) {
+	ch, err := c.Bot.GetChat(ctx, &bot.GetChatParams{ChatID: chat})
+	if err != nil {
+		return ChannelDetails{}, lookupStatus(err), err
+	}
+	if ch.ID != chat {
+		return ChannelDetails{}, ProfileFailed, nil
+	}
+	d := ChannelDetails{Description: ch.Description}
+	if ch.Photo != nil {
+		d.Photo = ProfilePhoto{BigFileID: ch.Photo.BigFileID, BigFileUniqueID: ch.Photo.BigFileUniqueID}
+	}
+	return d, ProfileOK, nil
+}

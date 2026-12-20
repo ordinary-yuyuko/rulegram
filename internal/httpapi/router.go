@@ -19,6 +19,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
@@ -57,6 +58,7 @@ type Deps struct {
 	Blueprints   *blueprint.Service
 	Records      *records.Service
 	Profiles     *profiles.Service
+	Actions      *actions.Service
 	BotStatus    ops.BotStatus
 }
 
@@ -117,6 +119,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterRecords(api, deps.Records, deps.Blueprints)
 	ops.RegisterRootBlueprints(api, deps.Blueprints, deps.Groups, deps.BotStatus)
 	ops.RegisterRootProfiles(api, deps.Profiles)
+	ops.RegisterActions(api, deps.Actions)
 }
 
 func NewRouter(deps Deps) http.Handler {

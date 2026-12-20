@@ -268,6 +268,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Blueprints:   bps,
 				Records:      recs,
 				Profiles:     profs,
+				Actions:      acts,
 				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 			}),
 			ReadHeaderTimeout: 10 * time.Second,

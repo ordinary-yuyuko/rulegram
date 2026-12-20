@@ -1142,3 +1142,147 @@ func TestRecordsLockedCases(t *testing.T) {
 		})
 	}
 }
+
+func (h *harness) stageSnap(t *testing.T, taskID string, snap material.Snapshot, facts nodes.Facts) {
+	t.Helper()
+	snap.V, snap.Chat = material.SchemaVersion, material.Chat{ID: h.group.ChatID, Type: "supergroup"}
+	raw, err := json.Marshal(intake.Staged{Snapshot: snap, Facts: facts, AcceptedAt: time.Now().UTC()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.kv.SetJSON(context.Background(), kv.TaskKey(taskID), raw, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func msgSnap(m *material.Message) material.Snapshot {
+	return material.Snapshot{Event: material.EventMessage, Message: m}
+}
+
+func replyDecision(h *harness, t *testing.T, extra ...func(*bp)) int64 {
+	b := bp{
+		noData: true,
+		debug:  ptrTime(time.Now().Add(time.Hour)),
+		nodes:  []blueprint.GraphNode{decisionNode("d"), recordNode("r", "回复")},
+		edges:  [][2]string{{"src", "d"}, {"d", "r"}},
+		links:  []blueprint.Edge{link("ev", "src", nodes.VarReplyMessage, "d", nodes.PortEvent)},
+	}
+	for _, f := range extra {
+		f(&b)
+	}
+	return h.add(t, b)
+}
+
+func TestReplyMessageDecision(t *testing.T) {
+	alice := &material.Person{ID: 9, Name: "Alice"}
+	bob := &material.Person{ID: 11, Name: "Bob"}
+	t.Run("not a reply", func(t *testing.T) {
+		h := newHarness(t)
+		calls := 0
+		h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+			calls++
+			return yes(ctx, req)
+		}
+		id := replyDecision(h, t)
+		h.stageSnap(t, "t1", msgSnap(&material.Message{ID: 7, From: alice, Text: "hi"}), nodes.Facts{Message: &nodes.MessageFacts{}})
+		h.run(t, "t1")
+		a := h.outcomes()[id].attrs
+		if a["outcome"] != records.OutcomeFailed || a["category"] != runner.CategoryNilInput || a["reason"] != nodes.PortEvent || calls != 0 {
+			t.Fatalf("attrs %+v calls %d", a, calls)
+		}
+	})
+	t.Run("reply", func(t *testing.T) {
+		h := newHarness(t)
+		var content string
+		h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+			content = string(req.Content)
+			return yes(ctx, req)
+		}
+		replyDecision(h, t)
+		h.stageSnap(t, "t1", msgSnap(&material.Message{ID: 7, From: alice, Text: "看这条", Reply: &material.Message{ID: 3, From: bob, Text: "转账给我"}}), nodes.Facts{Message: &nodes.MessageFacts{}})
+		h.run(t, "t1")
+		if len(h.recs.traces) != 1 {
+			t.Fatalf("traces %+v", h.recs.traces)
+		}
+		tr := h.recs.traces[0]
+		if !strings.Contains(content, "转账给我") || strings.Contains(content, "看这条") {
+			t.Fatalf("content %s", content)
+		}
+		if len(tr.Profiles) != 1 || tr.Profiles[0].Target != "11" {
+			t.Fatalf("profiles %+v", tr.Profiles)
+		}
+	})
+	t.Run("two decisions same sender", func(t *testing.T) {
+		h := newHarness(t)
+		h.add(t, bp{
+			noData: true,
+			nodes:  []blueprint.GraphNode{decisionNode("d1"), decisionNode("d2"), recordNode("r", "x")},
+			edges:  [][2]string{{"src", "d1"}, {"d1", "d2"}, {"d2", "r"}},
+			links: []blueprint.Edge{link("e1", "src", nodes.VarMessage, "d1", nodes.PortEvent),
+				link("e2", "src", nodes.VarReplyMessage, "d2", nodes.PortEvent)},
+		})
+		h.stageSnap(t, "t1", msgSnap(&material.Message{ID: 7, From: alice, Text: "我自己", Reply: &material.Message{ID: 3, From: alice, Text: "之前"}}), nodes.Facts{Message: &nodes.MessageFacts{}})
+		h.run(t, "t1")
+		if len(h.recs.traces) != 1 || len(h.recs.traces[0].Profiles) != 1 || h.profs.calls != 1 {
+			t.Fatalf("traces %+v calls %d", h.recs.traces, h.profs.calls)
+		}
+	})
+}
+
+func TestSourceParticipants(t *testing.T) {
+	branch := func(h *harness, t *testing.T, v string, src nodes.EventSourceConfig) int64 {
+		return h.add(t, bp{
+			links: []blueprint.Edge{link("v", "src", v, "c", "src."+v)},
+			src:   src,
+			debug: ptrTime(time.Now().Add(time.Hour)),
+			nodes: []blueprint.GraphNode{condNode("c", "src."+v+" != nil")},
+			edges: [][2]string{{"src", "c"}},
+		})
+	}
+	port := func(h *harness, id int64) string {
+		for _, tr := range h.recs.logs {
+			if tr.BlueprintID == id && len(tr.Steps) == 2 && tr.Steps[1].Port != nil {
+				return *tr.Steps[1].Port
+			}
+		}
+		return ""
+	}
+	alice := material.Person{ID: 9, Name: "Alice"}
+	bob := material.Person{ID: 11, Name: "Bob"}
+	for _, tc := range []struct {
+		name string
+		snap material.Snapshot
+		want string
+	}{
+		{"anonymous admin", msgSnap(&material.Message{ID: 1, From: &material.Person{ID: 1087968824}, SenderChat: &material.Chat{ID: -1001, Type: "supergroup"}}), "no"},
+		{"channel identity", msgSnap(&material.Message{ID: 1, From: &material.Person{ID: 136817688}, SenderChat: &material.Chat{ID: -1009, Type: "channel"}}), "yes"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			id := branch(h, t, nodes.VarSender, srcCfg())
+			h.stageSnap(t, "t1", tc.snap, nodes.Facts{Message: &nodes.MessageFacts{}})
+			h.run(t, "t1")
+			if got := port(h, id); got != tc.want {
+				t.Fatalf("port %q, want %q", got, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name string
+		join material.Join
+		want string
+	}{
+		{"added", material.Join{Member: alice, Actor: bob}, "yes"},
+		{"invite link", material.Join{Member: alice, Actor: alice, InviteLink: &material.InviteLink{Creator: bob}}, "no"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			id := branch(h, t, nodes.VarInviter, nodes.EventSourceConfig{Event: nodes.EventMemberJoin})
+			h.stageSnap(t, "t1", material.Snapshot{Event: material.EventMemberJoin, Join: &tc.join}, nodes.Facts{Join: &nodes.JoinFacts{}})
+			h.run(t, "t1")
+			if got := port(h, id); got != tc.want {
+				t.Fatalf("port %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

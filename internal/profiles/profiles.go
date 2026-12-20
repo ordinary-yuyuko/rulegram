@@ -17,9 +17,10 @@ import (
 type Kind string
 
 const (
-	KindSender     Kind = "sender"
-	KindReference  Kind = "reference"
-	KindPublicPage Kind = "public_page"
+	KindSender          Kind = "sender"
+	KindReference       Kind = "reference"
+	KindPublicPage      Kind = "public_page"
+	KindPersonalChannel Kind = "personal_channel"
 )
 
 const (
@@ -29,18 +30,20 @@ const (
 )
 
 var defaultTTL = map[Kind]time.Duration{
-	KindSender:     300 * time.Second,
-	KindReference:  300 * time.Second,
-	KindPublicPage: 86400 * time.Second,
+	KindSender:          300 * time.Second,
+	KindReference:       300 * time.Second,
+	KindPublicPage:      86400 * time.Second,
+	KindPersonalChannel: 3600 * time.Second,
 }
 
 var maxTTL = map[Kind]time.Duration{
-	KindSender:     3600 * time.Second,
-	KindReference:  3600 * time.Second,
-	KindPublicPage: 604800 * time.Second,
+	KindSender:          3600 * time.Second,
+	KindReference:       3600 * time.Second,
+	KindPublicPage:      604800 * time.Second,
+	KindPersonalChannel: 86400 * time.Second,
 }
 
-var allKinds = []Kind{KindSender, KindReference, KindPublicPage}
+var allKinds = []Kind{KindSender, KindReference, KindPublicPage, KindPersonalChannel}
 
 var noFailureCache = map[Kind]bool{KindPublicPage: true}
 

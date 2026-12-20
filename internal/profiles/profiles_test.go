@@ -15,8 +15,8 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
-	"github.com/ordinary-yuyuko/rulegram/internal/tmepage"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+	"github.com/ordinary-yuyuko/rulegram/internal/tmepage"
 )
 
 type stubFetcher struct {
@@ -155,7 +155,7 @@ func TestSetTTLRange(t *testing.T) {
 		}
 	}
 	ks, err := e.s.Kinds(ctx)
-	if err != nil || len(ks) != 3 || ks[0] != (KindInfo{Kind: KindSender, TTL: 60 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second}) {
+	if err != nil || len(ks) != len(allKinds) || ks[0] != (KindInfo{Kind: KindSender, TTL: 60 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second}) {
 		t.Fatalf("Kinds = %+v %v", ks, err)
 	}
 }
@@ -167,6 +167,7 @@ func TestKindsDefault(t *testing.T) {
 		{Kind: KindSender, TTL: 300 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second},
 		{Kind: KindReference, TTL: 300 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second},
 		{Kind: KindPublicPage, TTL: 86400 * time.Second, Default: 86400 * time.Second, Max: 604800 * time.Second},
+		{Kind: KindPersonalChannel, TTL: 3600 * time.Second, Default: 3600 * time.Second, Max: 86400 * time.Second},
 	}
 	if err != nil || len(ks) != len(want) {
 		t.Fatalf("Kinds = %+v %v", ks, err)
@@ -365,5 +366,93 @@ func TestPublicPageFetcher(t *testing.T) {
 		if b, st := (PublicPageFetcher{Pages: p}).Fetch(context.Background(), "u"); st != string(s) || b != nil {
 			t.Fatalf("%s = %s %s", s, b, st)
 		}
+	}
+}
+
+func TestPersonalChannelCache(t *testing.T) {
+	ctx := context.Background()
+	for _, st := range []string{StatusNotFound, StatusFailed} {
+		e := newEnv(t)
+		f := &stubFetcher{status: st}
+		e.s.o.Fetchers[KindPersonalChannel] = f
+		e.s.Get(ctx, KindPersonalChannel, "7:-100500")
+		e.advance(59 * time.Second)
+		if r := e.s.Get(ctx, KindPersonalChannel, "7:-100500"); !r.FromCache || f.calls != 1 {
+			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
+		}
+		e.advance(2 * time.Second)
+		if r := e.s.Get(ctx, KindPersonalChannel, "7:-100500"); r.FromCache || f.calls != 2 {
+			t.Fatalf("%s after 60s: %+v calls=%d", st, r, f.calls)
+		}
+	}
+	e := newEnv(t)
+	f := &stubFetcher{status: StatusOK}
+	e.s.o.Fetchers[KindPersonalChannel] = f
+	e.s.Get(ctx, KindPersonalChannel, "7:-100500")
+	e.advance(3599 * time.Second)
+	if r := e.s.Get(ctx, KindPersonalChannel, "7:-100500"); !r.FromCache || f.calls != 1 {
+		t.Fatalf("ok: %+v calls=%d", r, f.calls)
+	}
+	if r := e.s.Get(ctx, KindPersonalChannel, "7:-100600"); r.FromCache || f.calls != 2 {
+		t.Fatalf("other channel: %+v calls=%d", r, f.calls)
+	}
+}
+
+type fakeChannelTG struct {
+	post    telegram.ChannelPost
+	postSt  string
+	count   int
+	countSt string
+	info    telegram.ChannelDetails
+	infoSt  string
+	asked   []int64
+}
+
+func (f *fakeChannelTG) PersonalChannelPost(ctx context.Context, user int64) (telegram.ChannelPost, string, error) {
+	f.asked = append(f.asked, user)
+	return f.post, f.postSt, nil
+}
+
+func (f *fakeChannelTG) MemberCount(ctx context.Context, chat int64) (int, string, error) {
+	f.asked = append(f.asked, chat)
+	return f.count, f.countSt, nil
+}
+
+func (f *fakeChannelTG) ChannelInfo(ctx context.Context, chat int64) (telegram.ChannelDetails, string, error) {
+	f.asked = append(f.asked, chat)
+	return f.info, f.infoSt, nil
+}
+
+func TestPersonalChannelFetcher(t *testing.T) {
+	ctx := context.Background()
+	full := func() *fakeChannelTG {
+		return &fakeChannelTG{
+			post:   telegram.ChannelPost{ChatID: -100500, ID: 3, Date: 100, Caption: "c", Photo: []telegram.PhotoSize{{FileID: "b", FileUniqueID: "bu", Width: 8, Height: 6, FileSize: 9}}},
+			postSt: telegram.ProfileOK, count: 42, countSt: telegram.ProfileOK,
+			info: telegram.ChannelDetails{Description: "intro", Photo: telegram.ProfilePhoto{BigFileID: "a", BigFileUniqueID: "au"}}, infoSt: telegram.ProfileOK,
+		}
+	}
+	tg := full()
+	b, st := PersonalChannelFetcher{TG: tg}.Fetch(ctx, "7:-100500")
+	want := `{"subscribers":42,"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"},"post":{"id":3,"date":100,"text":"c","photo":[{"file_id":"b","file_unique_id":"bu","width":8,"height":6,"file_size":9}]}}`
+	if st != StatusOK || string(b) != want || len(tg.asked) != 3 || tg.asked[0] != 7 || tg.asked[1] != -100500 {
+		t.Fatalf("= %s %s asked=%v", b, st, tg.asked)
+	}
+	tg = full()
+	tg.post.ChatID = -100600
+	if b, st := (PersonalChannelFetcher{TG: tg}).Fetch(ctx, "7:-100500"); st != StatusOK || string(b) != `{"subscribers":42,"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"}}` {
+		t.Fatalf("other channel post = %s %s", b, st)
+	}
+	tg = full()
+	tg.postSt, tg.countSt = telegram.ProfileFailed, telegram.ProfileFailed
+	if b, st := (PersonalChannelFetcher{TG: tg}).Fetch(ctx, "7:-100500"); st != StatusOK || string(b) != `{"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"}}` {
+		t.Fatalf("partial = %s %s", b, st)
+	}
+	tg.infoSt = telegram.ProfileFailed
+	if b, st := (PersonalChannelFetcher{TG: tg}).Fetch(ctx, "7:-100500"); st != StatusFailed || b != nil {
+		t.Fatalf("all failed = %s %s", b, st)
+	}
+	if _, st := (PersonalChannelFetcher{TG: full()}).Fetch(ctx, "bad"); st != StatusNotFound {
+		t.Fatalf("bad target = %s", st)
 	}
 }

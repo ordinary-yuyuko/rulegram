@@ -134,16 +134,35 @@ func snapshotMedia(m *models.Message) []material.Media {
 		out = append(out, material.Media{Type: "video", FileName: v.FileName, MimeType: v.MimeType, Duration: v.Duration})
 	}
 	if a := m.Animation; a != nil {
-		out = append(out, material.Media{Type: "animation", FileName: a.FileName, MimeType: a.MimeType, Duration: a.Duration})
+		out = append(out, material.Media{Type: "animation", FileName: a.FileName, MimeType: a.MimeType, Duration: a.Duration,
+			Files: withThumbnail(file(a.FileID, a.FileUniqueID, a.Width, a.Height, a.FileSize), a.Thumbnail)})
 	}
 	if d := m.Document; d != nil {
-		out = append(out, material.Media{Type: "document", FileName: d.FileName, MimeType: d.MimeType})
+		md := material.Media{Type: "document", FileName: d.FileName, MimeType: d.MimeType}
+		// Telegram 给每条动图同时填 animation 和 document，两条都带文件同一张图会取两次。
+		// 镜像出来的 document 条目不能去掉，去掉会改变四项增强都关着时的材料。
+		if d.MimeType == "image/gif" && m.Animation == nil {
+			md.Files = withThumbnail(file(d.FileID, d.FileUniqueID, 0, 0, d.FileSize), d.Thumbnail)
+		}
+		out = append(out, md)
 	}
 	if s := m.Sticker; s != nil {
-		out = append(out, material.Media{Type: "sticker", Emoji: s.Emoji, SetName: s.SetName})
+		ms := material.Media{Type: "sticker", Emoji: s.Emoji, SetName: s.SetName,
+			Files: withThumbnail(file(s.FileID, s.FileUniqueID, s.Width, s.Height, int64(s.FileSize)), s.Thumbnail)}
+		switch {
+		case s.IsAnimated:
+			ms.Format = material.StickerAnimated
+		case s.IsVideo:
+			ms.Format = material.StickerVideo
+		}
+		out = append(out, ms)
 	}
 	if len(m.Photo) > 0 {
-		out = append(out, material.Media{Type: "photo"})
+		mp := material.Media{Type: "photo"}
+		for _, p := range m.Photo {
+			mp.Files = append(mp.Files, file(p.FileID, p.FileUniqueID, p.Width, p.Height, int64(p.FileSize))...)
+		}
+		out = append(out, mp)
 	}
 	if v := m.VideoNote; v != nil {
 		out = append(out, material.Media{Type: "video_note", Duration: v.Duration})
@@ -166,6 +185,21 @@ func snapshotMedia(m *models.Message) []material.Media {
 		}
 	}
 	return out
+}
+
+func file(id, uniqueID string, w, h int, size int64) []material.File {
+	if id == "" {
+		return nil
+	}
+	return []material.File{{Role: material.RoleOriginal, FileID: id, FileUniqueID: uniqueID, Width: w, Height: h, Bytes: size}}
+}
+
+func withThumbnail(files []material.File, t *models.PhotoSize) []material.File {
+	if files == nil || t == nil || t.FileID == "" {
+		return files
+	}
+	return append(files, material.File{Role: material.RoleThumbnail, FileID: t.FileID, FileUniqueID: t.FileUniqueID,
+		Width: t.Width, Height: t.Height, Bytes: int64(t.FileSize)})
 }
 
 func snapshotButtons(markup *models.InlineKeyboardMarkup) [][]material.Button {

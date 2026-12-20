@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, useMessage } from 'naive-ui'
-import { refreshGroupInfo, setGroupSettings } from '../api/gen/sdk.gen'
-import type { GroupAdminItem, GroupSettingsInputBody } from '../api/gen/types.gen'
+import { NButton, NSpin, useMessage } from 'naive-ui'
+import { getGroupGrants, refreshGroupInfo, setGroupGrants, setGroupSettings } from '../api/gen/sdk.gen'
+import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupSettingsInputBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
 import { unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
@@ -14,9 +14,17 @@ import PageHead from '../components/PageHead.vue'
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
 
 type ServiceKind = GroupSettingsInputBody['delete_service_messages'][number]
+type GrantItem = keyof GrantSet
+type GrantChoice = 'default' | 'allow' | 'deny'
 
 const REFRESH_ACTION = 'group.info.refresh'
 const SERVICE_KINDS: ServiceKind[] = ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer']
+const GRANT_ITEMS: GrantItem[] = ['references', 'public_pages', 'images', 'personal_channel', 'image_storage']
+const GRANT_CHOICES: { value: GrantChoice; label: string }[] = [
+  { value: 'default', label: 'group.grantFollow' },
+  { value: 'allow', label: 'group.grantAllow' },
+  { value: 'deny', label: 'group.grantDeny' },
+]
 
 const { t, locale } = useI18n()
 const message = useMessage()
@@ -114,6 +122,61 @@ function toggleKind(kind: ServiceKind, on: boolean) {
 function toggleMuteAsBan(on: boolean) {
   void saveSettings({ ...settings.value, mute_channel_as_ban: on })
 }
+
+const isRoot = computed(() => !!auth.me?.is_root)
+const grants = ref<GroupGrants | null>(null)
+const grantsDraft = ref<GrantExceptions | null>(null)
+const grantsLoading = ref(false)
+const grantsLoadFailed = ref(false)
+const grantsSaving = ref(false)
+const grantsSaveFailed = ref(false)
+const exceptions = computed(() => grantsDraft.value ?? grants.value?.exceptions ?? null)
+
+function choiceOf(v: boolean | null | undefined): GrantChoice {
+  return v === true ? 'allow' : v === false ? 'deny' : 'default'
+}
+
+function allowedText(v: boolean) {
+  return v ? t('group.grantAllowed') : t('group.grantDenied')
+}
+
+async function loadGrants() {
+  grantsLoading.value = true
+  try {
+    grants.value = unwrap(await getGroupGrants({ path: { group_id: group.value.id } }))
+    grantsLoadFailed.value = false
+  } catch {
+    grantsLoadFailed.value = true
+  } finally {
+    grantsLoading.value = false
+  }
+}
+
+async function chooseGrant(item: GrantItem, choice: GrantChoice) {
+  const cur = exceptions.value
+  if (!cur || grantsSaving.value || choiceOf(cur[item]) === choice) return
+  const next: GrantExceptions = { ...cur, [item]: choice === 'default' ? null : choice === 'allow' }
+  grantsDraft.value = next
+  grantsSaveFailed.value = false
+  grantsSaving.value = true
+  try {
+    grants.value = unwrap(await setGroupGrants({ path: { group_id: group.value.id }, body: next }))
+  } catch {
+    grantsSaveFailed.value = true
+  } finally {
+    grantsDraft.value = null
+    grantsSaving.value = false
+  }
+}
+
+watch(
+  [isRoot, () => group.value.id],
+  ([root]) => {
+    grants.value = null
+    if (root) void loadGrants()
+  },
+  { immediate: true },
+)
 
 onBeforeUnmount(() => clearInterval(waitTimer))
 </script>
@@ -291,6 +354,57 @@ onBeforeUnmount(() => clearInterval(waitTimer))
       </span>
     </label>
   </section>
+  <section v-if="isRoot" class="rg-panel" data-testid="group-grants" :aria-busy="grantsLoading || grantsSaving">
+    <div class="rg-panel-head">
+      <div>
+        <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('group.grantsTitle') }}</h2>
+        <p class="rg-panel-desc">{{ t('group.grantsDesc') }}</p>
+      </div>
+      <span v-if="grants?.custom" class="badge tone-warning" data-testid="grants-custom">{{ t('group.grantsCustom') }}</span>
+    </div>
+    <div v-if="grantsLoadFailed" class="rg-notice tone-red" role="alert" data-testid="grants-load-failed">
+      <AppIcon name="warn" :size="16" /><span>{{ t('group.grantsLoadFailed') }}</span>
+      <NButton size="small" :loading="grantsLoading" @click="loadGrants">{{ t('common.retry') }}</NButton>
+    </div>
+    <template v-else-if="grants && exceptions">
+      <div v-if="grantsSaveFailed" class="rg-notice tone-red" role="alert" data-testid="grants-save-failed">
+        <AppIcon name="warn" :size="16" /><span>{{ t('group.grantsSaveFailed') }}</span>
+      </div>
+      <ul class="gg-list">
+        <li v-for="item in GRANT_ITEMS" :key="item" class="gg-row" :data-testid="`grant-${item}`">
+          <div class="gg-name">
+            <b :id="`gg-${item}`">{{ t(`blueprintTerms.grant.${item}`) }}</b>
+            <small>{{ t(`rootSettings.grantDesc.${item}`) }}</small>
+          </div>
+          <div class="rg-seg gg-seg" role="radiogroup" :aria-labelledby="`gg-${item}`">
+            <button
+              v-for="c in GRANT_CHOICES"
+              :key="c.value"
+              type="button"
+              role="radio"
+              :aria-checked="choiceOf(exceptions[item]) === c.value"
+              :aria-pressed="choiceOf(exceptions[item]) === c.value"
+              :disabled="grantsSaving"
+              :data-testid="`grant-${item}-${c.value}`"
+              @click="chooseGrant(item, c.value)"
+            >
+              {{ t(c.label) }}
+              <small v-if="c.value === 'default'" class="gg-default" :data-testid="`grant-${item}-default-value`">{{
+                t('group.grantFollowIs', { value: allowedText(grants.defaults[item]) })
+              }}</small>
+            </button>
+          </div>
+          <span class="gg-effective">
+            <span class="gg-effective-h">{{ t('group.grantEffective') }}</span>
+            <span class="badge compact" :class="grants.effective[item] ? 'tone-good' : ''" :data-testid="`grant-${item}-effective`">{{
+              allowedText(grants.effective[item])
+            }}</span>
+          </span>
+        </li>
+      </ul>
+    </template>
+    <div v-else class="rg-more"><NSpin size="small" /></div>
+  </section>
 </template>
 
 <style scoped>
@@ -365,5 +479,58 @@ onBeforeUnmount(() => clearInterval(waitTimer))
 }
 .gs-single {
   padding: 12px 15px;
+}
+.gg-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gg-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) auto minmax(92px, auto);
+  align-items: center;
+  gap: 10px 18px;
+  padding: 11px 15px;
+}
+.gg-row + .gg-row {
+  border-top: 1px solid var(--edge);
+}
+.gg-name b {
+  display: block;
+  color: var(--ink);
+}
+.gg-name small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.gg-seg button {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.gg-default {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.gg-effective {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.gg-effective-h {
+  color: var(--muted);
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+@media (max-width: 650px) {
+  .gg-row {
+    grid-template-columns: 1fr;
+  }
+  .gg-effective {
+    justify-content: flex-start;
+  }
 }
 </style>

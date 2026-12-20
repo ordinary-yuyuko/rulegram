@@ -7,7 +7,14 @@ import { useAuthStore } from '../stores/auth'
 import GroupLayout from '../layouts/GroupLayout.vue'
 import GroupHomePage from './GroupHomePage.vue'
 
-const api = vi.hoisted(() => ({ getGroup: vi.fn(), refreshGroupInfo: vi.fn(), getMe: vi.fn(), setGroupSettings: vi.fn() }))
+const api = vi.hoisted(() => ({
+  getGroup: vi.fn(),
+  refreshGroupInfo: vi.fn(),
+  getMe: vi.fn(),
+  setGroupSettings: vi.fn(),
+  getGroupGrants: vi.fn(),
+  setGroupGrants: vi.fn(),
+}))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const messageSuccess = vi.hoisted(() => vi.fn())
@@ -40,6 +47,13 @@ function group(extra: Record<string, unknown> = {}) {
     settings: { delete_service_messages: ['pin'], mute_channel_as_ban: false },
     ...extra,
   }
+}
+
+const GRANTS = {
+  exceptions: { references: true, public_pages: null, images: null, personal_channel: false, image_storage: null },
+  defaults: { references: false, public_pages: false, images: true, personal_channel: false, image_storage: false },
+  effective: { references: true, public_pages: false, images: true, personal_channel: false, image_storage: false },
+  custom: true,
 }
 
 function ok(data: unknown) {
@@ -76,6 +90,8 @@ describe('GroupHomePage', () => {
     api.getGroup.mockReset().mockResolvedValue(ok(group()))
     api.refreshGroupInfo.mockReset()
     api.setGroupSettings.mockReset()
+    api.getGroupGrants.mockReset().mockResolvedValue(ok(GRANTS))
+    api.setGroupGrants.mockReset()
   })
   afterEach(() => vi.useRealTimers())
 
@@ -221,5 +237,72 @@ describe('GroupHomePage', () => {
     expect((wrapper.get('[data-testid="service-join"]').element as HTMLInputElement).disabled).toBe(true)
     expect((wrapper.get('[data-testid="mute-channel-as-ban"]').element as HTMLInputElement).disabled).toBe(true)
     expect(wrapper.find('[data-testid="settings-readonly"]').exists()).toBe(true)
+  })
+
+  it('shows Root the permissions of this group, with the default beside “follow the default” and the result at the end', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    const { wrapper } = await mountPage()
+    expect(api.getGroupGrants).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const block = wrapper.get('[data-testid="group-grants"]')
+    expect(block.text()).toContain('Material enrichment and image storage')
+    expect(block.get('[data-testid="grants-custom"]').text()).toBe('Has exceptions')
+    const checked = (item: string) => block.get(`[data-testid="grant-${item}"] [aria-checked="true"]`).attributes('data-testid')
+    expect(checked('references')).toBe('grant-references-allow')
+    expect(checked('images')).toBe('grant-images-default')
+    expect(checked('personal_channel')).toBe('grant-personal_channel-deny')
+    expect(block.get('[data-testid="grant-images-default-value"]').text()).toBe('(Allowed)')
+    expect(block.get('[data-testid="grant-public_pages-default-value"]').text()).toBe('(Not allowed)')
+    expect(block.get('[data-testid="grant-images-effective"]').text()).toBe('Allowed')
+    expect(block.get('[data-testid="grant-public_pages-effective"]').text()).toBe('Not allowed')
+  })
+
+  it('saves all five on every choice and shows the new result', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    api.setGroupGrants.mockResolvedValue(
+      ok({
+        exceptions: { ...GRANTS.exceptions, images: false },
+        defaults: GRANTS.defaults,
+        effective: { ...GRANTS.effective, images: false },
+        custom: true,
+      }),
+    )
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="grant-images-deny"]').trigger('click')
+    await flushPromises()
+    expect(api.setGroupGrants).toHaveBeenCalledWith({
+      path: { group_id: 12 },
+      body: { references: true, public_pages: null, images: false, personal_channel: false, image_storage: null },
+    })
+    expect(wrapper.get('[data-testid="grant-images-deny"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.get('[data-testid="grant-images-effective"]').text()).toBe('Not allowed')
+
+    api.setGroupGrants.mockResolvedValue(ok({ ...GRANTS, exceptions: { ...GRANTS.exceptions, references: null }, effective: { ...GRANTS.effective, references: false } }))
+    await wrapper.get('[data-testid="grant-references-default"]').trigger('click')
+    await flushPromises()
+    expect(api.setGroupGrants).toHaveBeenLastCalledWith({
+      path: { group_id: 12 },
+      body: { references: null, public_pages: null, images: false, personal_channel: false, image_storage: null },
+    })
+    expect(wrapper.get('[data-testid="grant-references-effective"]').text()).toBe('Not allowed')
+  })
+
+  it('keeps the old choice and says so when saving a permission fails', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    api.setGroupGrants.mockResolvedValue(failed(500))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="grant-images-allow"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="grant-images-default"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.find('[data-testid="grants-save-failed"]').exists()).toBe(true)
+  })
+
+  it('does not show the permissions to the owner or a group admin', async () => {
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="group-grants"]').exists()).toBe(false)
+    api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ['group.view'] })))
+    const admin = await mountPage()
+    expect(admin.wrapper.find('[data-testid="group-grants"]').exists()).toBe(false)
+    expect(api.getGroupGrants).not.toHaveBeenCalled()
   })
 })

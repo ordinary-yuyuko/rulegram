@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
   getProfileCache: vi.fn(),
   setProfileCache: vi.fn(),
   clearProfileCache: vi.fn(),
+  getGrantDefaults: vi.fn(),
+  setGrantDefaults: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -27,6 +29,8 @@ function res(data: unknown, status = 200) {
 function failed(status: number, reason = '', errors: unknown[] = []) {
   return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : undefined }) }
 }
+
+const GRANTS = { references: true, public_pages: false, images: false, personal_channel: false, image_storage: false }
 
 const KINDS = { kinds: [{ kind: 'sender', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 }] }
 
@@ -60,6 +64,35 @@ describe('RootSettingsPage', () => {
     api.getBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 5 }))
     api.previewAllBlueprintGc.mockResolvedValue(res({ groups: 3, versions: 17 }))
     api.getProfileCache.mockResolvedValue(res(KINDS))
+    api.getGrantDefaults.mockResolvedValue(res(GRANTS))
+  })
+
+  it('shows the default of each enrichment item and image storage, and saves all five when one changes', async () => {
+    api.setGrantDefaults.mockImplementation(({ body }) => Promise.resolve(res(body)))
+    const w = await mountPage()
+    const panel = w.get('[data-testid="grants-panel"]')
+    expect(panel.text()).toContain('Material enrichment and image storage')
+    const checked = (item: string) => (w.get(`[data-testid="grant-${item}"]`).element as HTMLInputElement).checked
+    expect(['references', 'public_pages', 'images', 'personal_channel', 'image_storage'].map(checked)).toEqual([true, false, false, false, false])
+    expect(w.get('[data-testid="grant-state-references"]').text()).toBe('Allowed')
+    expect(w.get('[data-testid="grant-state-images"]').text()).toBe('Not allowed')
+
+    await w.get('[data-testid="grant-images"]').setValue(true)
+    await flushPromises()
+    expect(api.setGrantDefaults).toHaveBeenCalledWith({ body: { ...GRANTS, images: true } })
+    expect(Object.keys(api.setGrantDefaults.mock.calls[0][0].body).sort()).toEqual(['image_storage', 'images', 'personal_channel', 'public_pages', 'references'])
+    expect(checked('images')).toBe(true)
+    expect(w.get('[data-testid="grant-state-images"]').text()).toBe('Allowed')
+    expect(toast.success).toHaveBeenCalledWith('Defaults saved')
+  })
+
+  it('puts the switch back when saving the defaults fails', async () => {
+    api.setGrantDefaults.mockResolvedValue(failed(500))
+    const w = await mountPage()
+    await w.get('[data-testid="grant-public_pages"]').setValue(true)
+    await flushPromises()
+    expect((w.get('[data-testid="grant-public_pages"]').element as HTMLInputElement).checked).toBe(false)
+    expect(w.find('[data-testid="grants-error"]').exists()).toBe(true)
   })
 
   it('saves the default blueprint limit per group', async () => {
@@ -192,6 +225,7 @@ describe('RootSettingsPage', () => {
     api.getBlueprintSettings.mockResolvedValue(failed(404))
     api.previewAllBlueprintGc.mockResolvedValue(failed(404))
     api.getProfileCache.mockResolvedValue(failed(404))
+    api.getGrantDefaults.mockResolvedValue(failed(404))
     const w = await mountPage()
     expect(w.find('[data-testid="not-found"]').exists()).toBe(true)
     expect(w.find('[data-testid="limit-panel"]').exists()).toBe(false)

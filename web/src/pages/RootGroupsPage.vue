@@ -251,6 +251,16 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                     <span class="mono usage-n" :class="usageTone(g[f.item])">{{ g[f.item]?.count ?? 0 }} / {{ g[f.item]?.limit ?? '—' }}</span>
                     <span v-if="g[f.item]?.custom" class="badge compact tone-accent">{{ t('rootGroups.custom') }}</span>
                   </li>
+                  <li v-if="g.grants_custom">
+                    <RouterLink
+                      :to="`/groups/${g.id}`"
+                      class="badge compact tone-warning grants-custom"
+                      :title="t('rootGroups.grantsCustomHint')"
+                      :data-testid="`grants-custom-${g.id}`"
+                    >
+                      <AppIcon name="lock" :size="10" />{{ t('rootGroups.grantsCustom') }}
+                    </RouterLink>
+                  </li>
                 </ul>
               </td>
               <td :data-label="t('groupTerms.addedBy')">
@@ -345,6 +355,15 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   align-items: center;
   gap: 6px;
   white-space: nowrap;
+}
+.grants-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  text-decoration: none;
+}
+.grants-custom:hover {
+  border-color: var(--tone);
 }
 .usage-name {
   min-width: 82px;

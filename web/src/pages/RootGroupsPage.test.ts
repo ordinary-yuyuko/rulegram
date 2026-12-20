@@ -33,6 +33,7 @@ function group(id: number, extra: Record<string, unknown> = {}) {
     left_at: null,
     blueprints: { count: 4, limit: 10, custom: false },
     group_llm_upstreams: { count: 3, limit: 3, custom: true },
+    grants_custom: false,
     ...extra,
   }
 }
@@ -92,6 +93,16 @@ describe('RootGroupsPage', () => {
 
   it('links each row to its group home', async () => {
     const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="open-2"]').attributes('href')).toBe('/groups/2')
+  })
+
+  it('marks groups with permission exceptions next to their limits and links them to the group home', async () => {
+    api.listAllGroups.mockResolvedValue(page([group(2, { grants_custom: true }), group(1)]))
+    const { wrapper } = await mountPage()
+    const mark = wrapper.get('[data-testid="limits-2"] [data-testid="grants-custom-2"]')
+    expect(mark.text()).toBe('Permission exceptions')
+    expect(mark.attributes('href')).toBe('/groups/2')
+    expect(wrapper.find('[data-testid="grants-custom-1"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="open-2"]').attributes('href')).toBe('/groups/2')
   })
 

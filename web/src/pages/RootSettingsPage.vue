@@ -6,13 +6,15 @@ import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import {
   clearProfileCache,
   getBlueprintSettings,
+  getGrantDefaults,
   getProfileCache,
   previewAllBlueprintGc,
   runAllBlueprintGc,
   setBlueprintSettings,
+  setGrantDefaults,
   setProfileCache,
 } from '../api/gen/sdk.gen'
-import type { AllBlueprintGcPreview, BlueprintSettings, GroupGcResult, ProfileCacheKind } from '../api/gen/types.gen'
+import type { AllBlueprintGcPreview, BlueprintSettings, GrantSet, GroupGcResult, ProfileCacheKind } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
@@ -21,6 +23,7 @@ const MAX_GROUP_LIMIT = 1000
 const MAX_SEND = 20
 // 本里程碑只开放发言者资料，其余资料种类在里程碑 5 才有
 const SHOWN_KINDS = ['sender']
+const GRANT_ITEMS: (keyof GrantSet)[] = ['references', 'public_pages', 'images', 'personal_channel', 'image_storage']
 
 const { t, te } = useI18n()
 const dialog = useDialog()
@@ -43,6 +46,14 @@ const previewing = ref(false)
 const running = ref(false)
 const gcError = ref<string | null>(null)
 const results = ref<GroupGcResult[] | null>(null)
+
+const grants = ref<GrantSet | null>(null)
+const grantsDraft = ref<GrantSet | null>(null)
+const grantsLoading = ref(false)
+const grantsLoadFailed = ref(false)
+const grantsSaving = ref(false)
+const grantsError = ref<string | null>(null)
+const shownGrants = computed(() => grantsDraft.value ?? grants.value)
 
 const kinds = ref<ProfileCacheKind[] | null>(null)
 const ttlValues = ref<Record<string, string>>({})
@@ -121,6 +132,36 @@ async function saveLimit() {
     else limitError.value = field === 'limit' ? t('rootSettings.limitRange') : failed(err)
   } finally {
     limitSaving.value = false
+  }
+}
+
+async function loadGrants() {
+  grantsLoading.value = true
+  try {
+    grants.value = unwrap(await getGrantDefaults())
+    grantsLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    grantsLoadFailed.value = true
+  } finally {
+    grantsLoading.value = false
+  }
+}
+
+async function toggleGrant(item: keyof GrantSet, on: boolean) {
+  if (!grants.value) return
+  const next = { ...grants.value, [item]: on }
+  grantsDraft.value = next
+  grantsError.value = null
+  grantsSaving.value = true
+  try {
+    grants.value = unwrap(await setGrantDefaults({ body: next }))
+    message.success(t('rootSettings.grantsSaved'))
+  } catch (err) {
+    grantsError.value = failed(err)
+  } finally {
+    grantsDraft.value = null
+    grantsSaving.value = false
   }
 }
 
@@ -236,6 +277,7 @@ async function clear(kind: string | null) {
 
 onMounted(() => {
   void loadLimit()
+  void loadGrants()
   void loadPreview()
   void loadCache()
 })
@@ -304,6 +346,52 @@ onMounted(() => {
           <span v-else class="hint">{{ t('rootSettings.sendHint') }}</span>
         </label>
       </form>
+    </section>
+
+    <section class="rg-panel" data-testid="grants-panel" :aria-busy="grantsLoading || grantsSaving">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('rootSettings.grantsTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.grantsDesc') }}</p>
+        </div>
+        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.perGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+      </div>
+      <div v-if="grantsLoadFailed" class="rg-panel-body">
+        <div class="rg-notice tone-red" role="alert">
+          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+          <NButton size="small" :loading="grantsLoading" @click="loadGrants">{{ t('common.retry') }}</NButton>
+        </div>
+      </div>
+      <div v-else-if="!shownGrants" class="rg-more"><NSpin size="small" /></div>
+      <template v-else>
+        <div v-if="grantsError" class="rg-panel-body">
+          <div class="rg-notice tone-red" role="alert" data-testid="grants-error">
+            <AppIcon name="warn" :size="16" /><span>{{ grantsError }}</span>
+          </div>
+        </div>
+        <ul class="grants">
+          <li v-for="item in GRANT_ITEMS" :key="item" :class="{ 'grant-storage': item === 'image_storage' }">
+            <label class="grant-toggle">
+              <input
+                type="checkbox"
+                role="switch"
+                class="rg-switch"
+                :checked="shownGrants[item]"
+                :disabled="grantsSaving"
+                :data-testid="`grant-${item}`"
+                @change="toggleGrant(item, ($event.target as HTMLInputElement).checked)"
+              />
+              <span>
+                <b>{{ t(`blueprintTerms.grant.${item}`) }}</b>
+                <small>{{ t(`rootSettings.grantDesc.${item}`) }}</small>
+              </span>
+            </label>
+            <span class="badge compact" :class="shownGrants[item] ? 'tone-good' : ''" :data-testid="`grant-state-${item}`">
+              {{ shownGrants[item] ? t('rootSettings.grantAllowed') : t('rootSettings.grantDenied') }}
+            </span>
+          </li>
+        </ul>
+      </template>
     </section>
 
     <section class="rg-panel" data-testid="gc-panel">
@@ -489,6 +577,43 @@ onMounted(() => {
 .bordered {
   border: 1px solid var(--edge);
   border-radius: 6px;
+}
+.grants {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.grants li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 15px;
+}
+.grants li + li {
+  border-top: 1px solid var(--edge);
+}
+.grants li.grant-storage {
+  border-top-style: dashed;
+}
+.grant-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+.grant-toggle:has(input:disabled) {
+  cursor: default;
+}
+.grant-toggle b {
+  display: block;
+  color: var(--ink);
+}
+.grant-toggle small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
 }
 .cache-kind {
   display: grid;

@@ -24,6 +24,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
@@ -56,6 +57,7 @@ type Deps struct {
 	Access       *access.Service
 	LLMUpstreams *llmupstreams.Service
 	Blueprints   *blueprint.Service
+	Grants       *grants.Service
 	Records      *records.Service
 	Profiles     *profiles.Service
 	Actions      *actions.Service
@@ -118,6 +120,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterBlueprints(api, deps.Blueprints, deps.Records)
 	ops.RegisterRecords(api, deps.Records, deps.Blueprints)
 	ops.RegisterRootBlueprints(api, deps.Blueprints, deps.Groups, deps.BotStatus)
+	ops.RegisterRootGrants(api, deps.Grants)
 	ops.RegisterRootProfiles(api, deps.Profiles)
 	ops.RegisterActions(api, deps.Actions)
 }

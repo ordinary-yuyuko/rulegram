@@ -117,3 +117,28 @@ func Custom(g *store.Group) bool {
 	return g.GrantReferences != nil || g.GrantPublicPages != nil || g.GrantImages != nil ||
 		g.GrantPersonalChannel != nil || g.GrantImageStorage != nil
 }
+
+type GroupView struct {
+	Exceptions Exceptions
+	Defaults   Set
+	Effective  Set
+	Custom     bool
+}
+
+func (s *Service) Group(ctx context.Context, groupID int64) (GroupView, error) {
+	g, err := store.GetGroup(ctx, s.db, groupID)
+	if err != nil {
+		return GroupView{}, err
+	}
+	d, err := s.Defaults(ctx)
+	if err != nil {
+		return GroupView{}, err
+	}
+	return GroupView{
+		Exceptions: Exceptions{References: g.GrantReferences, PublicPages: g.GrantPublicPages, Images: g.GrantImages,
+			PersonalChannel: g.GrantPersonalChannel, ImageStorage: g.GrantImageStorage},
+		Defaults:  d,
+		Effective: Effective(d, g),
+		Custom:    Custom(g),
+	}, nil
+}

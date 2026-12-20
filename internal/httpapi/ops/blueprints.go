@@ -69,14 +69,27 @@ type BlueprintDetail struct {
 	CreatedAt time.Time            `json:"created_at"`
 }
 
+type CreatedBlueprint struct {
+	BlueprintDetail
+	TurnedOff []BlueprintTurnedOff `json:"turned_off" doc:"Switches turned off because the group is not granted them"`
+}
+
+type CreatedBlueprintOutput struct{ Body CreatedBlueprint }
+
 type BlueprintVersion struct {
 	BlueprintVersionMeta
 	Graph blueprint.Graph `json:"graph"`
 }
 
+type BlueprintTurnedOff struct {
+	NodeID string `json:"node_id"`
+	Field  string `json:"field" enum:"references,public_pages,images,personal_channel,image_storage"`
+}
+
 type SavedBlueprintVersion struct {
-	Version  BlueprintVersionMeta `json:"version"`
-	Warnings []BlueprintProblem   `json:"warnings"`
+	Version   BlueprintVersionMeta `json:"version"`
+	Warnings  []BlueprintProblem   `json:"warnings"`
+	TurnedOff []BlueprintTurnedOff `json:"turned_off" doc:"Switches turned off on save because the group is not granted them"`
 }
 
 type BlueprintPort struct {
@@ -157,6 +170,7 @@ type BlueprintOptions struct {
 	LLMUpstreams BlueprintLLMUpstreamOptions `json:"llm_upstreams"`
 	Limits       BlueprintLimits             `json:"limits"`
 	ServiceKinds []string                    `json:"service_kinds" doc:"Service message kinds, in display order"`
+	Grants       GrantSet                    `json:"grants" doc:"What this group is granted"`
 }
 
 type BlueprintPathInput struct {
@@ -377,6 +391,14 @@ func blueprintDetailOutput(v *blueprint.Detail, err error) (*BlueprintDetailOutp
 	}}, nil
 }
 
+func turnedOff(ts []blueprint.TurnedOff) []BlueprintTurnedOff {
+	out := make([]BlueprintTurnedOff, len(ts))
+	for i, t := range ts {
+		out[i] = BlueprintTurnedOff{NodeID: t.NodeID, Field: t.Field}
+	}
+	return out
+}
+
 func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 	out := BlueprintOptions{
 		NodeKinds: make([]BlueprintNodeKind, len(v.NodeKinds)),
@@ -401,6 +423,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		}
 		out.NodeKinds[i] = BlueprintNodeKind{Kind: k.Kind, RefPrefix: k.RefPrefix, Ports: ps}
 	}
+	out.Grants = grantSet(v.Grants)
 	for i, e := range v.Events {
 		vs := make([]BlueprintVar, len(e.Vars))
 		for j, x := range e.Vars {
@@ -445,8 +468,13 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 		})
 
 	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),
-		func(ctx context.Context, in *CreateBlueprintInput) (*BlueprintDetailOutput, error) {
-			return blueprintDetailOutput(svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name, in.Body.Description, in.Body.Event, in.Body.SourceName))
+		func(ctx context.Context, in *CreateBlueprintInput) (*CreatedBlueprintOutput, error) {
+			d, err := svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name, in.Body.Description, in.Body.Event, in.Body.SourceName)
+			out, err := blueprintDetailOutput(d, err)
+			if err != nil {
+				return nil, err
+			}
+			return &CreatedBlueprintOutput{Body: CreatedBlueprint{BlueprintDetail: out.Body, TurnedOff: turnedOff(d.TurnedOff)}}, nil
 		})
 
 	huma.Register(api, op("getBlueprint", http.MethodGet, base+"/{blueprint_id}", "Get a blueprint with its current version", 0, authz.ActionGroupBlueprintsView),
@@ -472,7 +500,8 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &SavedBlueprintVersionOutput{Body: SavedBlueprintVersion{Version: versionMeta(v.Version), Warnings: warnings(v.Warnings)}}, nil
+			return &SavedBlueprintVersionOutput{Body: SavedBlueprintVersion{Version: versionMeta(v.Version), Warnings: warnings(v.Warnings),
+				TurnedOff: turnedOff(v.TurnedOff)}}, nil
 		})
 
 	huma.Register(api, op("listBlueprintVersions", http.MethodGet, base+"/{blueprint_id}/versions", "List a blueprint's versions, newest first", 0, authz.ActionGroupBlueprintsView),

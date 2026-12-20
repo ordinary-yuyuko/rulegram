@@ -13,6 +13,7 @@ const OPTIONS: BlueprintOptions = {
   type_groups: {},
   llm_upstreams: { platform: [], group: [] },
   limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50 },
+  grants: { references: false, public_pages: false, images: false, personal_channel: false, image_storage: false },
 }
 
 function yesNo(extra: Record<string, unknown> = {}): DecisionConfig {

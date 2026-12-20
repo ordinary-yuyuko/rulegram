@@ -10,6 +10,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
@@ -25,6 +26,7 @@ type RootGroupItem struct {
 	JoinedAt  time.Time  `json:"joined_at"`
 	LeftAt    *time.Time `json:"left_at" nullable:"true"`
 	GroupLimitsBody
+	GrantsCustom bool `json:"grants_custom" doc:"The group has its own grant exceptions"`
 }
 
 type ListAllGroupsInput struct {
@@ -79,6 +81,8 @@ func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Servic
 				ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, BotStatus: g.BotStatus, Serving: g.Serving,
 				AddedBy: addedBy(g.AddedByID, g.AddedByName), JoinedAt: g.JoinedAt, LeftAt: g.LeftAt,
 				GroupLimitsBody: groupLimits(limits[g.ID]),
+				GrantsCustom: grants.Custom(&store.Group{GrantReferences: g.GrantReferences, GrantPublicPages: g.GrantPublicPages,
+					GrantImages: g.GrantImages, GrantPersonalChannel: g.GrantPersonalChannel, GrantImageStorage: g.GrantImageStorage}),
 			})
 		}
 		if more {

@@ -276,6 +276,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Access:       acc,
 				LLMUpstreams: chs,
 				Blueprints:   bps,
+				Grants:       grs,
 				Records:      recs,
 				Profiles:     profs,
 				Actions:      acts,

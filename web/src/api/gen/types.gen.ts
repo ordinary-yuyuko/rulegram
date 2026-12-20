@@ -331,6 +331,10 @@ export type BlueprintNodeKind = {
 
 export type BlueprintOptions = {
     events: Array<BlueprintEvent> | null;
+    /**
+     * What this group is granted
+     */
+    grants: GrantSet;
     limits: BlueprintLimits;
     llm_upstreams: BlueprintLlmUpstreamOptions;
     node_kinds: Array<BlueprintNodeKind> | null;
@@ -427,6 +431,11 @@ export type BlueprintTraceSummary = {
      */
     recorded: boolean;
     started_at: string;
+};
+
+export type BlueprintTurnedOff = {
+    field: 'references' | 'public_pages' | 'images' | 'personal_channel' | 'image_storage';
+    node_id: string;
 };
 
 export type BlueprintVar = {
@@ -555,6 +564,31 @@ export type CreateTemplateInputBody = {
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
 };
 
+export type CreatedBlueprint = {
+    created_at: string;
+    created_by: RootRef;
+    current_version: number;
+    /**
+     * Debug mode is on while this is in the future
+     */
+    debug_until: string | null;
+    description: string;
+    enabled: boolean;
+    event: 'message' | 'member_join' | 'join_request';
+    folder_id: number;
+    graph: Graph;
+    id: number;
+    name: string;
+    on_failure: 'continue' | 'stop';
+    /**
+     * Switches turned off because the group is not granted them
+     */
+    turned_off: Array<BlueprintTurnedOff> | null;
+    updated_at: string;
+    version: BlueprintVersionMeta;
+    warnings: Array<BlueprintProblem> | null;
+};
+
 export type DecisionNode = {
     config?: {
         blocks?: Array<string>;
@@ -653,6 +687,13 @@ export type Edge = {
     from: PortRef;
     id: string;
     to: PortRef;
+};
+
+export type Enrichment = {
+    images: 'on' | 'off' | 'not_granted';
+    personal_channel: 'on' | 'off' | 'not_granted';
+    public_pages: 'on' | 'off' | 'not_granted';
+    references: 'on' | 'off' | 'not_granted';
 };
 
 export type Entity = {
@@ -785,6 +826,37 @@ export type FailedSummary = {
     reason: string;
 };
 
+export type GrantExceptions = {
+    /**
+     * null falls back to the default
+     */
+    image_storage: boolean | null;
+    /**
+     * null falls back to the default
+     */
+    images: boolean | null;
+    /**
+     * null falls back to the default
+     */
+    personal_channel: boolean | null;
+    /**
+     * null falls back to the default
+     */
+    public_pages: boolean | null;
+    /**
+     * null falls back to the default
+     */
+    references: boolean | null;
+};
+
+export type GrantSet = {
+    image_storage: boolean;
+    images: boolean;
+    personal_channel: boolean;
+    public_pages: boolean;
+    references: boolean;
+};
+
 export type Graph = {
     edges: Array<Edge> | null;
     nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode | ApproveJoinRequestNode | DeclineJoinRequestNode | SendMessageNode | DmAdminsNode> | null;
@@ -824,6 +896,13 @@ export type GroupGcResult = {
     error: 'internal';
     group_id: number;
     title: string;
+};
+
+export type GroupGrants = {
+    custom: boolean;
+    defaults: GrantSet;
+    effective: GrantSet;
+    exceptions: GrantExceptions;
 };
 
 export type GroupLlmUpstream = {
@@ -1244,6 +1323,10 @@ export type RootGroupItem = {
     blueprints: GroupLimit;
     bot_status: 'present' | 'left';
     chat_id: number;
+    /**
+     * The group has its own grant exceptions
+     */
+    grants_custom: boolean;
     group_llm_upstreams: GroupLimit;
     id: number;
     joined_at: string;
@@ -1264,6 +1347,10 @@ export type SaveBlueprintVersionInputBody = {
 };
 
 export type SavedBlueprintVersion = {
+    /**
+     * Switches turned off on save because the group is not granted them
+     */
+    turned_off: Array<BlueprintTurnedOff> | null;
     version: BlueprintVersionMeta;
     warnings: Array<BlueprintProblem> | null;
 };
@@ -1407,6 +1494,7 @@ export type Trace = {
     duration_ms: number;
     edit_date: string | null;
     edited: boolean;
+    enrichment?: Enrichment;
     error?: StepError;
     event: string;
     facts: Facts;
@@ -2337,7 +2425,7 @@ export type CreateBlueprintResponses = {
     /**
      * Created
      */
-    201: BlueprintDetail;
+    201: CreatedBlueprint;
 };
 
 export type CreateBlueprintResponse = CreateBlueprintResponses[keyof CreateBlueprintResponses];
@@ -4149,6 +4237,96 @@ export type GetBotStatusResponses = {
 
 export type GetBotStatusResponse = GetBotStatusResponses[keyof GetBotStatusResponses];
 
+export type GetGrantDefaultsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/grants';
+};
+
+export type GetGrantDefaultsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGrantDefaultsError = GetGrantDefaultsErrors[keyof GetGrantDefaultsErrors];
+
+export type GetGrantDefaultsResponses = {
+    /**
+     * OK
+     */
+    200: GrantSet;
+};
+
+export type GetGrantDefaultsResponse = GetGrantDefaultsResponses[keyof GetGrantDefaultsResponses];
+
+export type SetGrantDefaultsData = {
+    body: GrantSet;
+    path?: never;
+    query?: never;
+    url: '/api/root/grants';
+};
+
+export type SetGrantDefaultsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGrantDefaultsError = SetGrantDefaultsErrors[keyof SetGrantDefaultsErrors];
+
+export type SetGrantDefaultsResponses = {
+    /**
+     * OK
+     */
+    200: GrantSet;
+};
+
+export type SetGrantDefaultsResponse = SetGrantDefaultsResponses[keyof SetGrantDefaultsResponses];
+
 export type ListAllGroupsData = {
     body?: never;
     path?: never;
@@ -4205,6 +4383,100 @@ export type ListAllGroupsResponses = {
 };
 
 export type ListAllGroupsResponse = ListAllGroupsResponses[keyof ListAllGroupsResponses];
+
+export type GetGroupGrantsData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/grants';
+};
+
+export type GetGroupGrantsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupGrantsError = GetGroupGrantsErrors[keyof GetGroupGrantsErrors];
+
+export type GetGroupGrantsResponses = {
+    /**
+     * OK
+     */
+    200: GroupGrants;
+};
+
+export type GetGroupGrantsResponse = GetGroupGrantsResponses[keyof GetGroupGrantsResponses];
+
+export type SetGroupGrantsData = {
+    body: GrantExceptions;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/grants';
+};
+
+export type SetGroupGrantsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupGrantsError = SetGroupGrantsErrors[keyof SetGroupGrantsErrors];
+
+export type SetGroupGrantsResponses = {
+    /**
+     * OK
+     */
+    200: GroupGrants;
+};
+
+export type SetGroupGrantsResponse = SetGroupGrantsResponses[keyof SetGroupGrantsResponses];
 
 export type SetGroupLimitsData = {
     body: SetGroupLimitsInputBody;

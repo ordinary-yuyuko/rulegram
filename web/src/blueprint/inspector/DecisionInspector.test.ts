@@ -1,0 +1,141 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import type { BlueprintOptions } from '../../api/gen/types.gen'
+import { i18n } from '../../i18n'
+import type { DecisionConfig } from '../config'
+import type { Issue } from '../issues'
+import DecisionInspector from './DecisionInspector.vue'
+
+const OPTIONS: BlueprintOptions = {
+  node_kinds: [],
+  events: [{ event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'] }],
+  llm_upstreams: { platform: [], group: [] },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32 },
+}
+
+function yesNo(extra: Record<string, unknown> = {}): DecisionConfig {
+  return { blocks: ['message'], questions: [{ name: 'money', type: 'yes_no', instructions: 'Is this about money?', options: [], ...extra }] }
+}
+
+// The inspector only emits; the editor feeds the new config back. Do the same here.
+function mountInspector(config: DecisionConfig, issues: Issue[] = []) {
+  const wrapper = mount(DecisionInspector, {
+    props: { config, options: OPTIONS, event: 'message', issues },
+    global: { plugins: [i18n] },
+  })
+  const last = () => wrapper.emitted('update')!.at(-1)![0] as DecisionConfig
+  return {
+    wrapper,
+    last,
+    async apply() {
+      await wrapper.setProps({ config: last() })
+    },
+  }
+}
+
+enableAutoUnmount(afterEach)
+
+describe('DecisionInspector', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+  })
+
+  it('lays a question out as question ID, question, type, then what counts as yes and no', () => {
+    const { wrapper } = mountInspector(yesNo())
+    const labels = wrapper.get('[data-testid="question-0"]').findAll('.rg-field > .label').map((l) => l.text())
+    expect(labels).toEqual(['Question ID', 'Question', 'Type', 'What counts as “yes”', 'What counts as “no”'])
+    expect(wrapper.get('[data-testid="question-0-name"]').attributes('placeholder')).toBe('money')
+    expect(wrapper.get('[data-testid="question-0"]').text()).toContain('“node ID + question ID”')
+    expect(wrapper.get('[data-testid="question-0-criteria"]').text()).toContain('Both can be left empty.')
+  })
+
+  it('writes the yes and no texts, and drops one when it is emptied', async () => {
+    const q = mountInspector(yesNo())
+    await q.wrapper.get('[data-testid="question-0-yes"]').setValue('Mentions a transfer')
+    expect(q.last().questions![0]).toMatchObject({ yes: 'Mentions a transfer' })
+    await q.apply()
+    await q.wrapper.get('[data-testid="question-0-no"]').setValue('Just chatting')
+    await q.apply()
+    expect(q.last().questions![0]).toMatchObject({ yes: 'Mentions a transfer', no: 'Just chatting' })
+    await q.wrapper.get('[data-testid="question-0-yes"]').setValue('')
+    expect(q.last().questions![0]).not.toHaveProperty('yes')
+    expect(q.last().questions![0]).toMatchObject({ no: 'Just chatting' })
+  })
+
+  it('seeds two options for a choice question and keeps each type’s texts when switching back and forth', async () => {
+    const q = mountInspector(yesNo({ yes: 'Mentions a transfer' }))
+    await q.wrapper.get('[data-testid="question-0-type"]').setValue('choice')
+    let saved = q.last().questions![0]
+    expect(saved.type).toBe('choice')
+    expect(saved.options).toEqual([
+      { name: 'o1', description: '' },
+      { name: 'o2', description: '' },
+    ])
+    expect(saved).not.toHaveProperty('yes')
+    expect(saved).not.toHaveProperty('no')
+    await q.apply()
+
+    const opts = q.wrapper.get('[data-testid="question-0-options"]')
+    expect(opts.findAll('.rg-field > .label').map((l) => l.text())).toEqual(['Option name', 'Option description', 'Option name', 'Option description'])
+    expect(q.wrapper.get('[data-testid="question-0-option-0-remove"]').attributes('disabled')).toBeDefined()
+    await q.wrapper.get('[data-testid="question-0-option-1-description"]').setValue('Asks for money back')
+    await q.apply()
+    await q.wrapper.get('[data-testid="question-0-add-option"]').trigger('click')
+    await q.apply()
+    expect(q.last().questions![0].options).toHaveLength(3)
+    expect(q.wrapper.get('[data-testid="question-0-option-0-remove"]').attributes('disabled')).toBeUndefined()
+
+    await q.wrapper.get('[data-testid="question-0-type"]').setValue('yes_no')
+    saved = q.last().questions![0]
+    expect(saved).toMatchObject({ type: 'yes_no', options: [], yes: 'Mentions a transfer' })
+    await q.apply()
+    expect((q.wrapper.get('[data-testid="question-0-yes"]').element as HTMLTextAreaElement).value).toBe('Mentions a transfer')
+
+    await q.wrapper.get('[data-testid="question-0-type"]').setValue('choice')
+    saved = q.last().questions![0]
+    expect(saved.options).toHaveLength(3)
+    expect(saved.options![1]).toEqual({ name: 'o2', description: 'Asks for money back' })
+    expect(saved).not.toHaveProperty('yes')
+  })
+
+  it('explains too few options and puts the yes and no errors on their fields', () => {
+    const choice: DecisionConfig = {
+      blocks: ['message'],
+      questions: [
+        { name: 'kind', type: 'choice', instructions: 'Which kind?', options: [{ name: 'o1', description: '' }] },
+        { name: 'money', type: 'yes_no', instructions: 'Money?', options: [], yes: 'x' },
+      ],
+    }
+    const { wrapper } = mountInspector(choice, [
+      { path: 'config/questions/0/options', code: 'out_of_range' },
+      { path: 'config/questions/1/yes', code: 'too_long' },
+    ])
+    expect(wrapper.get('[data-testid="question-0-options-error"]').text()).toBe('A choice question needs 2 to 255 options')
+    expect(wrapper.get('[data-testid="question-1-yes"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('[data-testid="question-1-no"]').attributes('aria-invalid')).toBe('false')
+  })
+
+  it('offers to clear yes and no texts left on a choice question', async () => {
+    const q = mountInspector({
+      blocks: ['message'],
+      questions: [{ name: 'kind', type: 'choice', instructions: 'Which kind?', yes: 'left over', options: [{ name: 'a', description: '' }, { name: 'b', description: '' }] }],
+    }, [{ path: 'config/questions/0/yes', code: 'not_applicable' }])
+    const notice = q.wrapper.get('[data-testid="question-0-stray-criteria"]')
+    expect(notice.text()).toContain('Choice questions do not use them')
+    await notice.get('button').trigger('click')
+    expect(q.last().questions![0]).not.toHaveProperty('yes')
+    await q.apply()
+    expect(q.wrapper.find('[data-testid="question-0-stray-criteria"]').exists()).toBe(false)
+  })
+
+  it('shows every field disabled and no editing buttons when read-only', () => {
+    const wrapper = mount(DecisionInspector, {
+      props: { config: yesNo(), options: OPTIONS, event: 'message', readonly: true },
+      global: { plugins: [i18n] },
+    })
+    for (const f of wrapper.findAll('[data-testid="question-0"] input, [data-testid="question-0"] textarea, [data-testid="question-0"] select')) {
+      expect(f.attributes('disabled'), f.attributes('data-testid')).toBeDefined()
+    }
+    expect(wrapper.find('[data-testid="add-question"]').exists()).toBe(false)
+  })
+})

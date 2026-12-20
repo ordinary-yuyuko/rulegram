@@ -373,10 +373,6 @@
 .bp-fields > .error,
 .bp-group .error,
 .bp-switch-row .error,
-.bp-option-issues {
-  color: var(--red);
-  font-size: 11px;
-}
 .bp-fields .rg-input:disabled {
   color: var(--soft);
   cursor: default;
@@ -501,17 +497,48 @@
 .bp-option {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24px;
-  gap: 4px;
+  align-items: center;
+  gap: 6px 4px;
 }
-.bp-option > .rg-input:nth-child(2) {
-  grid-column: 1;
-}
-.bp-option > .bp-icon-button {
-  grid-column: 2;
-  grid-row: 1;
-}
-.bp-option-issues {
+.bp-option > .rg-field {
   grid-column: 1 / -1;
+}
+.bp-option-n {
+  color: var(--soft);
+  font-size: 11px;
+  font-weight: 550;
+}
+.bp-option > .bp-icon-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.bp-criteria {
+  display: grid;
+  gap: 8px;
+}
+.bp-criteria > .hint,
+.bp-options > .hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.bp-options > .error {
+  color: var(--red);
+  font-size: 11px;
+}
+.bp-stray-criteria {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border-radius: 6px;
+  color: var(--warning);
+  font-size: 12px;
+}
+textarea.rg-input.bp-ask {
+  min-height: 92px;
 }
 .bp-option + .bp-option {
   padding-top: 6px;

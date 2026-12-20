@@ -72,6 +72,27 @@ type Media struct {
 	SetName   string `json:"set_name,omitempty"`
 	Duration  int    `json:"duration,omitempty"`
 	Question  string `json:"question,omitempty"`
+	Format    string `json:"format,omitempty"`
+	Files     []File `json:"files,omitempty"`
+}
+
+const (
+	StickerAnimated = "animated"
+	StickerVideo    = "video"
+)
+
+const (
+	RoleOriginal  = "original"
+	RoleThumbnail = "thumbnail"
+)
+
+type File struct {
+	Role         string `json:"role"`
+	FileID       string `json:"file_id"`
+	FileUniqueID string `json:"file_unique_id"`
+	Width        int    `json:"width"`
+	Height       int    `json:"height"`
+	Bytes        int64  `json:"bytes"`
 }
 
 type Button struct {

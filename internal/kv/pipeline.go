@@ -19,6 +19,10 @@ func SeenJoinKey(groupID, memberID, date int64) string {
 	return fmt.Sprintf("rg:seen:join:%d:%d:%d", groupID, memberID, date)
 }
 
+func SeenJoinRequestKey(groupID, userID, date int64) string {
+	return fmt.Sprintf("rg:seen:jr:%d:%d:%d", groupID, userID, date)
+}
+
 func TraceKey(traceID string) string { return "rg:trace:" + traceID }
 
 func BlueprintTracesKey(blueprintID int64) string {

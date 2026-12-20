@@ -24,6 +24,8 @@ func chatOf(u *models.Update) models.Chat {
 		return u.MyChatMember.Chat
 	case u.ChatMember != nil:
 		return u.ChatMember.Chat
+	case u.ChatJoinRequest != nil:
+		return u.ChatJoinRequest.Chat
 	}
 	return models.Chat{}
 }
@@ -93,6 +95,10 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 	if u.Message != nil {
 		h.deleteService(ctx, g, u.Message)
 		h.accept(ctx, chat, u.Message)
+	}
+
+	if r := u.ChatJoinRequest; r != nil && h.intake != nil {
+		h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, chat.ID, joinRequestSnapshot(chat, r)))
 	}
 
 	if cm := u.ChatMember; cm != nil {

@@ -12,6 +12,8 @@ const (
 	BlockMessage = "message"
 	BlockMember  = "member"
 	BlockJoin    = "join"
+
+	BlockJoinRequest = "join_request"
 )
 
 type Profile struct {
@@ -67,12 +69,18 @@ type joinMaterial struct {
 	AddedBy        *addedBy `json:"added_by,omitempty"`
 }
 
+type joinRequestMaterial struct {
+	InviteLinkName string `json:"invite_link_name,omitempty"`
+}
+
 type output struct {
 	Sender  json.RawMessage `json:"sender,omitempty"`
 	Reply   json.RawMessage `json:"reply,omitempty"`
 	Message json.RawMessage `json:"message,omitempty"`
 	Member  json.RawMessage `json:"member,omitempty"`
 	Join    json.RawMessage `json:"join,omitempty"`
+
+	JoinRequest json.RawMessage `json:"join_request,omitempty"`
 }
 
 func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
@@ -100,15 +108,33 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 			}
 			v, slot = segments(s.Message), &out.Message
 		case BlockMember:
-			if s.Join == nil {
+			switch {
+			case s.Join != nil:
+				v = renderPerson(s.Join.Member, extra.SenderProfile)
+			case s.JoinRequest != nil:
+				var profile *Profile
+				if bio := s.JoinRequest.Bio; bio != "" {
+					profile = &Profile{Bio: &bio}
+				}
+				v = renderPerson(s.JoinRequest.Applicant, profile)
+			default:
 				continue
 			}
-			v, slot = renderPerson(s.Join.Member, extra.SenderProfile), &out.Member
+			slot = &out.Member
 		case BlockJoin:
 			if s.Join == nil {
 				continue
 			}
 			v, slot = renderJoin(*s.Join), &out.Join
+		case BlockJoinRequest:
+			if s.JoinRequest == nil {
+				continue
+			}
+			m := joinRequestMaterial{}
+			if l := s.JoinRequest.InviteLink; l != nil {
+				m.InviteLinkName = l.Name
+			}
+			v, slot = m, &out.JoinRequest
 		default:
 			return nil, fmt.Errorf("material: unknown block %q", b)
 		}

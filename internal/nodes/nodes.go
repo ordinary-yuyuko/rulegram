@@ -49,6 +49,7 @@ const (
 const (
 	TypeMessage     = "message"
 	TypeMemberJoin  = "member_join"
+	TypeJoinRequest = "join_request"
 	TypeParticipant = "participant"
 	TypeDecision    = "decision"
 	TypeEvent       = "event"
@@ -63,6 +64,8 @@ const (
 	VarMemberJoin   = "member_join"
 	VarMember       = "member"
 	VarInviter      = "inviter"
+	VarJoinRequest  = "join_request"
+	VarApplicant    = "applicant"
 )
 
 const (
@@ -110,6 +113,10 @@ type MessageValue struct {
 
 type JoinValue struct {
 	Join *material.Join
+}
+
+type JoinRequestValue struct {
+	JoinRequest *material.JoinRequest
 }
 
 type ParticipantValue struct {
@@ -248,6 +255,8 @@ var registry = []Kind{eventSource{}, decision{}, condition{}, recordSink{}, stop
 	actionNode{kind: KindKick, input: PortParticipant, typ: TypeParticipant},
 	actionNode{kind: KindBan, input: PortParticipant, typ: TypeParticipant},
 	actionNode{kind: KindMute, input: PortParticipant, typ: TypeParticipant},
+	actionNode{kind: KindApproveJoinRequest, input: PortJoinRequest, typ: TypeJoinRequest},
+	actionNode{kind: KindDeclineJoinRequest, input: PortJoinRequest, typ: TypeJoinRequest},
 	sendMessage{},
 	dmAdmins{},
 }

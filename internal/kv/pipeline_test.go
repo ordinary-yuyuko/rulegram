@@ -14,6 +14,7 @@ func TestPipelineKeys(t *testing.T) {
 		{kv.SeenMsgKey(5, 42, 0), "rg:seen:msg:5:42:0"},
 		{kv.SeenMsgKey(5, 42, 1700000000), "rg:seen:msg:5:42:1700000000"},
 		{kv.SeenJoinKey(5, 777, 1700000000), "rg:seen:join:5:777:1700000000"},
+		{kv.SeenJoinRequestKey(5, 201, 1797650000), "rg:seen:jr:5:201:1797650000"},
 		{kv.TraceKey("t1-9"), "rg:trace:t1-9"},
 		{kv.BlueprintTracesKey(9), "rg:bp:traces:9"},
 		{kv.ProfileGenKey("sender"), "rg:prof:gen:sender"},

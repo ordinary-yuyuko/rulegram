@@ -14,11 +14,15 @@ const (
 	KindKick          = actions.ActionKick
 	KindBan           = actions.ActionBan
 	KindMute          = actions.ActionMute
+
+	KindApproveJoinRequest = actions.ActionApproveJoinRequest
+	KindDeclineJoinRequest = actions.ActionDeclineJoinRequest
 )
 
 const (
 	PortMessage     = "message"
 	PortParticipant = "participant"
+	PortJoinRequest = "join_request"
 )
 
 const MaxMuteSeconds = 31622400
@@ -86,6 +90,14 @@ func (a actionNode) Run(ctx context.Context, env Env, c Config, in map[string]Va
 		tr.MessageID = &id
 	case ParticipantValue:
 		req.Target = &actions.Target{ID: v.ID, Name: v.Name, IsChannel: v.IsChannel}
+		t := *req.Target
+		tr.Target = &t
+	case JoinRequestValue:
+		if v.JoinRequest == nil {
+			return Result{}, fmt.Errorf("nodes: %s: empty join request", a.kind)
+		}
+		p := v.JoinRequest.Applicant
+		req.Target = &actions.Target{ID: p.ID, Name: p.Name}
 		t := *req.Target
 		tr.Target = &t
 	default:

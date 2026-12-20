@@ -19,6 +19,8 @@ func sampleValue(typ string) Value {
 		return MessageValue{Message: &material.Message{ID: 5, Text: "x"}}
 	case TypeMemberJoin:
 		return JoinValue{Join: &material.Join{Member: material.Person{ID: 1}, Actor: material.Person{ID: 1}}}
+	case TypeJoinRequest:
+		return JoinRequestValue{JoinRequest: &material.JoinRequest{Applicant: material.Person{ID: 1}, Bio: "b"}}
 	}
 	return nil
 }
@@ -132,5 +134,25 @@ func TestJoinFields(t *testing.T) {
 	errs, _, _ := condexpr.Check(`src.member_join.method == "invite"`, condexpr.Scope{"src": sh})
 	if len(errs) != 1 || errs[0].Code != condexpr.CodeValueNotAllowed {
 		t.Errorf("method value: %+v", errs)
+	}
+}
+
+func TestJoinRequestFields(t *testing.T) {
+	for _, tc := range []struct {
+		r         material.JoinRequest
+		bio, link string
+	}{
+		{material.JoinRequest{Bio: "代发", InviteLink: &material.InviteLink{Name: "官网"}}, "代发", "官网"},
+		{material.JoinRequest{}, "", ""},
+		{material.JoinRequest{InviteLink: &material.InviteLink{}}, "", ""},
+	} {
+		_, v := ExprValue(JoinRequestValue{JoinRequest: &tc.r}, TypeJoinRequest, material.Chat{})
+		f := v.(map[string]any)
+		if f["bio"] != tc.bio || f["invite_link_name"] != tc.link {
+			t.Errorf("%+v: %+v", tc.r, f)
+		}
+	}
+	if !TypeAccepts(TypeEvent, TypeJoinRequest) || TypeAccepts(TypeParticipant, TypeJoinRequest) {
+		t.Error("event group must include join_request")
 	}
 }

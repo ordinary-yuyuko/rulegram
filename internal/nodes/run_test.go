@@ -338,3 +338,24 @@ func TestActionError(t *testing.T) {
 		t.Fatalf("%v", err)
 	}
 }
+
+func TestJoinRequestSourceAndDecision(t *testing.T) {
+	r := &material.JoinRequest{Applicant: material.Person{ID: 201, Name: "张三"}, Bio: "代发", InviteLink: &material.InviteLink{Name: "官网"}}
+	env := &fakeEnv{snap: material.Snapshot{V: material.SchemaVersion, Event: EventJoinRequest, Chat: material.Chat{ID: -1001, Type: "supergroup"}, JoinRequest: r},
+		res: llmupstreams.InvokeResult{Answers: map[string]llmclient.Answer{}}}
+	res, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{Event: EventJoinRequest}, nil)
+	bio := "代发"
+	want := map[string]Value{VarJoinRequest: JoinRequestValue{JoinRequest: r}, VarApplicant: ParticipantValue{ID: 201, Name: "张三", Bio: &bio}}
+	if err != nil || !reflect.DeepEqual(res.Vars, want) {
+		t.Fatalf("vars = %+v %v", res.Vars, err)
+	}
+	if _, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg("member", "join_request"), map[string]Value{PortEvent: JoinRequestValue{JoinRequest: r}}); err != nil {
+		t.Fatal(err)
+	}
+	if env.profCalls != 0 || len(env.reqs) != 1 {
+		t.Fatalf("profile calls %d reqs %d", env.profCalls, len(env.reqs))
+	}
+	if got, want := string(env.reqs[0].Content), `{"member":{"name":"张三","username":null,"is_bot":false,"is_premium":false,"bio":"代发"},"join_request":{"invite_link_name":"官网"}}`; got != want {
+		t.Errorf("material %s", got)
+	}
+}

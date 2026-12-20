@@ -127,8 +127,10 @@ type ActionTarget struct {
 }
 
 type ActionMention struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Username string `json:"username,omitempty"`
+	Channel  bool   `json:"channel,omitempty"`
 }
 
 type ActionRecipient struct {
@@ -251,6 +253,10 @@ func BuildSummary(t Trace, chat material.Chat) Summary {
 	case snap.Join != nil:
 		s.Excerpt = cutRunes(snap.Join.Member.Name, ExcerptRunes)
 		s.Subject = &Subject{Name: snap.Join.Member.Name, Username: snap.Join.Member.Username}
+	case snap.JoinRequest != nil:
+		a := snap.JoinRequest.Applicant
+		s.Excerpt = cutRunes(a.Name, ExcerptRunes)
+		s.Subject = &Subject{Name: a.Name, Username: a.Username}
 	}
 	for _, st := range t.Steps {
 		if st.Status == StatusFailed && st.Error != nil && s.Failed == nil {
@@ -370,6 +376,9 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		}
 	} else if snap.Join != nil {
 		id := snap.Join.Member.ID
+		r.SubjectTgID = &id
+	} else if snap.JoinRequest != nil {
+		id := snap.JoinRequest.Applicant.ID
 		r.SubjectTgID = &id
 	}
 	return s.o.DB.Transaction(func(tx *gorm.DB) error {

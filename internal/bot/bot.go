@@ -34,9 +34,10 @@ type Config struct {
 }
 
 // AllowedUpdates is sent with every getUpdates. Telegram only delivers chat_member when it is
-// asked for explicitly, and an explicit list replaces the default one, so dropping an entry silently
-// stops admin-list updates (chat_member) or edited messages reaching blueprints (edited_message).
-var AllowedUpdates = []string{"message", "edited_message", "callback_query", "my_chat_member", "chat_member"}
+// asked for explicitly, and an explicit list replaces the default one, so chat_join_request must be
+// listed too even though the default includes it; dropping an entry silently stops admin-list updates
+// (chat_member), edited messages (edited_message) or join requests (chat_join_request) reaching blueprints.
+var AllowedUpdates = []string{"message", "edited_message", "callback_query", "my_chat_member", "chat_member", "chat_join_request"}
 
 type Deps struct {
 	Auth   *auth.Service
@@ -143,6 +144,10 @@ func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
 	case u.ChatMember != nil:
 		if isGroup(u.ChatMember.Chat.Type) {
 			h.queues.Submit(ctx, u.ChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+		}
+	case u.ChatJoinRequest != nil:
+		if isGroup(u.ChatJoinRequest.Chat.Type) {
+			h.queues.Submit(ctx, u.ChatJoinRequest.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
 		}
 	}
 }

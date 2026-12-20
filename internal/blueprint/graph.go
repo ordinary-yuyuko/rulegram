@@ -53,6 +53,9 @@ var nodeSchemaNames = map[string]string{
 	nodes.KindMute:          "MuteNode",
 	nodes.KindSendMessage:   "SendMessageNode",
 	nodes.KindDMAdmins:      "DmAdminsNode",
+
+	nodes.KindApproveJoinRequest: "ApproveJoinRequestNode",
+	nodes.KindDeclineJoinRequest: "DeclineJoinRequestNode",
 }
 
 const schemaRefPrefix = "#/components/schemas/"
@@ -79,7 +82,7 @@ func configSchema(kind string) *huma.Schema {
 	switch kind {
 	case nodes.KindEventSource:
 		return closed(map[string]*huma.Schema{
-			"event": enumS(nodes.EventMessage, nodes.EventMemberJoin),
+			"event": enumS(nodes.EventOrder...),
 			"edits": boolS(),
 			"exclude": closed(map[string]*huma.Schema{
 				"admins": boolS(), "bots": boolS(), "channel_forwards": boolS(), "added_by_admins": boolS(),

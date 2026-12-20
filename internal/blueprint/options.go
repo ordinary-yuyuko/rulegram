@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
 
@@ -71,6 +72,7 @@ type EditorOptions struct {
 	GroupUpstreams    []LLMUpstreamOption
 	TypeGroups        map[string][]string
 	Limits            Limits
+	ServiceKinds      []string
 }
 
 func portOptions(ps []nodes.Port) []PortOption {
@@ -104,6 +106,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		GroupUpstreams:    []LLMUpstreamOption{},
 		Events:            []EventOption{},
 		TypeGroups:        typeGroups(),
+		ServiceKinds:      append([]string(nil), groups.ServiceKinds...),
 		Limits: Limits{
 			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
 			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,

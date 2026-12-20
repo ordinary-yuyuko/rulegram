@@ -227,3 +227,29 @@ func TestSender(t *testing.T) {
 		t.Fatal("from expected")
 	}
 }
+
+func TestRenderJoinRequest(t *testing.T) {
+	bob := Person{ID: 222, Name: "Bob"}
+	snap := func(r JoinRequest) Snapshot {
+		return Snapshot{V: SchemaVersion, Event: EventJoinRequest, Chat: Chat{ID: -1001, Type: "supergroup"}, JoinRequest: &r}
+	}
+	for _, tc := range []struct {
+		name string
+		req  JoinRequest
+		want string
+	}{
+		{"bio and invite link", JoinRequest{Applicant: bob, Bio: "代发", InviteLink: &InviteLink{Name: "官网"}},
+			`{"member":{"name":"Bob","username":null,"is_bot":false,"is_premium":false,"bio":"代发"},"join_request":{"invite_link_name":"官网"}}`},
+		{"no bio no link", JoinRequest{Applicant: bob},
+			`{"member":{"name":"Bob","username":null,"is_bot":false,"is_premium":false},"join_request":{}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := mustRender(t, snap(tc.req), Extra{SenderProfile: &Profile{Bio: sp("ignored")}}, BlockMember, BlockJoinRequest); got != tc.want {
+				t.Fatalf("got  %s\nwant %s", got, tc.want)
+			}
+		})
+	}
+	if got := mustRender(t, snap(JoinRequest{Applicant: bob}), Extra{}, BlockJoin, BlockSender); got != `{}` {
+		t.Fatalf("other blocks on join_request = %s", got)
+	}
+}

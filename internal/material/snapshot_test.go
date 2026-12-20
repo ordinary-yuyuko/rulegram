@@ -47,3 +47,24 @@ func TestOptStringEmptyText(t *testing.T) {
 		t.Fatalf("text=%s caption=%s", m["text"], m["caption"])
 	}
 }
+
+func TestSnapshotJoinRequest(t *testing.T) {
+	s := Snapshot{V: SchemaVersion, Event: EventJoinRequest, Chat: Chat{ID: -1001, Type: "supergroup"}, JoinRequest: &JoinRequest{
+		Date: 1797650000, Applicant: Person{ID: 201, Name: "张三"},
+	}}
+	want := `{"v":1,"event":"join_request","chat":{"id":-1001,"type":"supergroup"},"join_request":{"date":1797650000,"applicant":{"id":201,"name":"张三","username":null,"is_bot":false,"is_premium":false},"bio":"","invite_link":null}}`
+	raw, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != want {
+		t.Fatalf("got  %s\nwant %s", raw, want)
+	}
+	var back Snapshot
+	if err := json.Unmarshal(raw, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back, s) {
+		t.Fatalf("round trip = %+v", back.JoinRequest)
+	}
+}

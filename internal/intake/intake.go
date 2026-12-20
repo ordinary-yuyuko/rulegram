@@ -104,6 +104,8 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		edited = snap.Message.EditDate != 0
 	case snap.Event == material.EventMemberJoin && snap.Join != nil:
 		evID = snap.Join.Member.ID
+	case snap.Event == material.EventJoinRequest && snap.JoinRequest != nil:
+		evID = snap.JoinRequest.Applicant.ID
 	default:
 		return nil
 	}
@@ -134,10 +136,13 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 	}
 
 	var facts nodes.Facts
-	if snap.Join != nil {
+	switch {
+	case snap.JoinRequest != nil:
+		seen = kv.SeenJoinRequestKey(g.ID, snap.JoinRequest.Applicant.ID, int64(snap.JoinRequest.Date))
+	case snap.Join != nil:
 		facts, err = s.joinFacts(ctx, g, snap.Join)
 		seen = kv.SeenJoinKey(g.ID, snap.Join.Member.ID, int64(snap.Join.Date))
-	} else {
+	default:
 		facts, err = s.messageFacts(ctx, g, snap.Message)
 		seen = kv.SeenMsgKey(g.ID, int64(snap.Message.ID), int64(snap.Message.EditDate))
 	}

@@ -736,3 +736,40 @@ func TestValidateDMAdmins(t *testing.T) {
 		t.Errorf("empty text: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
 	}
 }
+
+func TestValidateJoinRequest(t *testing.T) {
+	ctx := context.Background()
+	srcJR := `{"event":"join_request"}`
+	decJR := `{"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":11},"blocks":["member","join_request"],"questions":[{"name":"spam","type":"yes_no","instructions":"x","options":[]}]}`
+	g := Graph{
+		Schema: 2,
+		Nodes: []GraphNode{
+			{ID: "source", Kind: nodes.KindEventSource, Ref: "src", Name: "消息源", Config: json.RawMessage(srcJR)},
+			{ID: "d", Kind: nodes.KindDecision, Ref: "d1", Name: "决策", Config: json.RawMessage(decJR)},
+			{ID: "dm", Kind: nodes.KindDMAdmins, Ref: "a2", Name: "私聊", Config: json.RawMessage(`{"to":"owner","selected":[],"text":"{{ src.applicant.name }}"}`)},
+			{ID: "ok", Kind: nodes.KindApproveJoinRequest, Ref: "a1", Name: "批准", Config: json.RawMessage(`{}`)},
+		},
+		Edges: []Edge{
+			edge("e1", "source", "out", "d", "in"), edge("e2", "source", "join_request", "d", "event"),
+			edge("e3", "d", "out", "dm", "in"), edge("e4", "source", "join_request", "dm", nodes.PortAbout),
+			edge("e5", "source", "applicant", "dm", "src.applicant"),
+			edge("e6", "dm", "out", "ok", "in"), edge("e7", "source", "join_request", "ok", "join_request"),
+		},
+	}
+	if v, err := ValidateGraph(ctx, g, 1, fakeChecker{}); err != nil || len(v.Errors) != 0 {
+		t.Fatalf("join request graph: %s %v", dump(v.Errors), err)
+	}
+
+	for _, kind := range []string{nodes.KindApproveJoinRequest, nodes.KindDeclineJoinRequest} {
+		g := actionGraph(kind, `{}`)
+		if v, _ := ValidateGraph(ctx, g, 1, fakeChecker{}); !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/act1/ports/join_request", Code: CodeInputUnconnected}}) {
+			t.Errorf("%s on message source: %s", kind, dump(v.Errors))
+		}
+	}
+
+	g = actionGraph(nodes.KindDeclineJoinRequest, `{}`)
+	g.Nodes[0].Config = json.RawMessage(`{"event":"join_request","exclude":{"bots":true}}`)
+	if v, _ := ValidateGraph(ctx, g, 1, fakeChecker{}); len(v.Errors) == 0 || v.Errors[0] != (FieldError{Field: "nodes/source/config/exclude", Code: nodes.CodeNotApplicable}) {
+		t.Errorf("exclude: %s", dump(v.Errors))
+	}
+}

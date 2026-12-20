@@ -50,7 +50,7 @@ func TestRegistryAndPorts(t *testing.T) {
 		{KindRecordSink, "r", nil, []Port{in, out}},
 		{KindStop, "s", nil, []Port{in, out}},
 	}
-	if len(All()) != 11 {
+	if len(All()) != 13 {
 		t.Fatalf("All() = %d kinds", len(All()))
 	}
 	for _, tc := range cases {
@@ -82,8 +82,9 @@ func TestSourceShape(t *testing.T) {
 		nullable  bool
 	}
 	for ev, fields := range map[string][]v{
-		EventMessage:    {{VarMessage, TypeMessage, false}, {VarSender, TypeParticipant, true}, {VarReplyMessage, TypeMessage, true}, {VarReplySender, TypeParticipant, true}},
-		EventMemberJoin: {{VarMemberJoin, TypeMemberJoin, false}, {VarMember, TypeParticipant, false}, {VarInviter, TypeParticipant, true}},
+		EventMessage:     {{VarMessage, TypeMessage, false}, {VarSender, TypeParticipant, true}, {VarReplyMessage, TypeMessage, true}, {VarReplySender, TypeParticipant, true}},
+		EventMemberJoin:  {{VarMemberJoin, TypeMemberJoin, false}, {VarMember, TypeParticipant, false}, {VarInviter, TypeParticipant, true}},
+		EventJoinRequest: {{VarJoinRequest, TypeJoinRequest, false}, {VarApplicant, TypeParticipant, false}},
 	} {
 		want := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
 		for _, f := range fields {
@@ -213,13 +214,21 @@ func TestEventSourceConfig(t *testing.T) {
 		{"enrich unknown", `{"event":"member_join","exclude":{"bots":true,"added_by_admins":true},"sender_profile":true,"enrich":{}}`,
 			[]FieldError{{Path: "enrich", Code: CodeUnknownValue}}},
 		{"exclude not object", `{"event":"member_join","exclude":[],"sender_profile":true}`, []FieldError{{Path: "exclude", Code: CodeNotObject}}},
+		{"join request", `{"event":"join_request"}`, nil},
+		{"join request extras", `{"event":"join_request","edits":false,"exclude":{"bots":true},"sender_profile":true}`,
+			[]FieldError{{Path: "edits", Code: CodeNotApplicable}, {Path: "exclude", Code: CodeNotApplicable}, {Path: "sender_profile", Code: CodeNotApplicable}}},
 	})
+	c, errs := mustKind(t, KindEventSource).ParseConfig(json.RawMessage(`{"event":"join_request"}`), nil)
+	if b, err := json.Marshal(c); errs != nil || err != nil || string(b) != `{"event":"join_request"}` {
+		t.Errorf("join request round trip %s %v %v", b, errs, err)
+	}
 }
 
 func TestDefaultSourceConfigJSON(t *testing.T) {
 	for ev, want := range map[string]string{
-		EventMessage:    `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true}`,
-		EventMemberJoin: `{"event":"member_join","exclude":{"bots":true,"added_by_admins":true},"sender_profile":true}`,
+		EventMessage:     `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true}`,
+		EventMemberJoin:  `{"event":"member_join","exclude":{"bots":true,"added_by_admins":true},"sender_profile":true}`,
+		EventJoinRequest: `{"event":"join_request"}`,
 	} {
 		b, err := json.Marshal(DefaultSourceConfig(ev))
 		if err != nil || string(b) != want {
@@ -388,4 +397,15 @@ func TestParticipantValue(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDecisionJoinRequestBlocks(t *testing.T) {
+	if got := DefaultBlocks(EventJoinRequest); !reflect.DeepEqual(got, []string{material.BlockMember, material.BlockJoinRequest}) {
+		t.Errorf("default blocks %v", got)
+	}
+	jr := DefaultSourceConfig(EventJoinRequest)
+	runParse(t, KindDecision, &jr, []parseCase{
+		{"member and join_request", dec(plat, `{"preset_id":1}`, `["member","join_request"]`, q1), nil},
+		{"sender mismatch", dec(plat, `{"preset_id":1}`, `["member","sender"]`, q1), []FieldError{{Path: "blocks/1", Code: CodeMaterialMismatch}}},
+	})
 }

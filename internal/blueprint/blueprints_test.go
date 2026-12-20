@@ -71,11 +71,16 @@ func TestOptionsPortsAndVars(t *testing.T) {
 	if dec == nil || dec.RefPrefix != "d" || !reflect.DeepEqual(dec.Ports, want) {
 		t.Fatalf("decision: %+v", dec)
 	}
-	if len(o.Events) != 2 || len(o.Events[0].Vars) != 4 || o.Events[1].Vars[0] != (blueprint.VarOption{Name: "member_join", Type: "member_join"}) {
+	if len(o.Events) != 3 || len(o.Events[0].Vars) != 4 || o.Events[1].Vars[0] != (blueprint.VarOption{Name: "member_join", Type: "member_join"}) ||
+		!reflect.DeepEqual(o.Events[2], blueprint.EventOption{Event: "join_request", Blocks: []string{"member", "join_request"}, DefaultBlocks: []string{"member", "join_request"},
+			Vars: []blueprint.VarOption{{Name: "join_request", Type: "join_request"}, {Name: "applicant", Type: "participant"}}}) {
 		t.Fatalf("events: %+v", o.Events)
 	}
-	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 || o.Limits.DMRecipients != 50 {
+	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join", "join_request"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 || o.Limits.DMRecipients != 50 {
 		t.Fatalf("groups/limits: %+v %+v", o.TypeGroups, o.Limits)
+	}
+	if want := []string{"join", "leave", "pin", "chat_info", "video_chat", "auto_delete_timer"}; !reflect.DeepEqual(o.ServiceKinds, want) {
+		t.Fatalf("service_kinds: %v", o.ServiceKinds)
 	}
 }
 

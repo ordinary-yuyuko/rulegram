@@ -59,8 +59,9 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 	s := GraphNode{}.Schema(r)
 	for kind, cfg := range map[string]string{
 		nodes.KindDeleteMessage: `{}`, nodes.KindKick: `{}`, nodes.KindBan: `{}`, nodes.KindMute: `{"seconds":3600}`,
-		nodes.KindSendMessage: `{"text":"{{ src.sender.name }} 的消息已删除","mention_admins":false,"mentions":[{"id":5001},{"username":"someone"}],"delete_after":60}`,
-		nodes.KindDMAdmins:    `{"to":"selected","selected":[5001,5002],"text":"{{ src.sender.name }} 发了一条可疑消息"}`,
+		nodes.KindSendMessage:        `{"text":"{{ src.sender.name }} 的消息已删除","mention_admins":false,"mentions":[{"id":5001},{"username":"someone"}],"delete_after":60}`,
+		nodes.KindDMAdmins:           `{"to":"selected","selected":[5001,5002],"text":"{{ src.sender.name }} 发了一条可疑消息"}`,
+		nodes.KindApproveJoinRequest: `{}`, nodes.KindDeclineJoinRequest: `{}`,
 	} {
 		k, _ := nodes.Get(kind)
 		if _, errs := k.ParseConfig(json.RawMessage(cfg), &nodes.Source{Ref: "src", Config: &nodes.EventSourceConfig{Event: nodes.EventMessage}}); len(errs) != 0 {
@@ -73,6 +74,10 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 		if len(res.Errors) != 0 {
 			t.Errorf("%s: schema %v", kind, res.Errors)
 		}
+	}
+	src := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindEventSource])
+	if ev := src.Properties["config"].Properties["event"]; len(ev.Enum) != 3 || ev.Enum[2] != nodes.EventJoinRequest {
+		t.Errorf("event enum %v", ev.Enum)
 	}
 	mute := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindMute])
 	if sec := mute.Properties["config"].Properties["seconds"]; sec == nil || *sec.Maximum != nodes.MaxMuteSeconds || *sec.Minimum != 0 {

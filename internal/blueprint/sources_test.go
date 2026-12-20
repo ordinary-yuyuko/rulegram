@@ -124,6 +124,8 @@ func TestExcluded(t *testing.T) {
 		{"join bot", join, jf(true, false), false, true},
 		{"join added", join, jf(false, true), false, true},
 		{"join off", nodes.EventSourceConfig{Event: nodes.EventMemberJoin}, jf(true, true), false, false},
+		{"join request", nodes.DefaultSourceConfig(nodes.EventJoinRequest), nodes.Facts{}, false, false},
+		{"join request with stray switches", nodes.EventSourceConfig{Event: nodes.EventJoinRequest, Exclude: nodes.Exclude{Bots: true, Admins: true}}, mf(true, true, true), true, false},
 	}
 	for _, c := range cases {
 		if got := blueprint.Excluded(c.src, c.facts, c.edited); got != c.want {

@@ -454,3 +454,40 @@ func TestJoinExcludeAndDedup(t *testing.T) {
 		t.Fatalf("reason = %q", h.lastReason())
 	}
 }
+
+func (h *harness) joinRequest(t *testing.T, applicant, date int64) {
+	t.Helper()
+	snap := material.Snapshot{V: 1, Event: material.EventJoinRequest, Chat: material.Chat{ID: chatID, Type: "supergroup"},
+		JoinRequest: &material.JoinRequest{Date: int(date), Applicant: material.Person{ID: applicant, Name: "u"}}}
+	if err := h.svc.Accept(context.Background(), chatID, snap); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestJoinRequestAcceptAndDedup(t *testing.T) {
+	h := newHarness(t)
+	h.blueprint(t, nodes.DefaultSourceConfig(nodes.EventMemberJoin))
+	h.joinRequest(t, 201, 100)
+	if h.lastReason() != intake.ReasonNoBlueprint || len(h.q.tasks) != 0 {
+		t.Fatalf("reason = %q tasks = %d", h.lastReason(), len(h.q.tasks))
+	}
+
+	h = newHarness(t)
+	h.blueprint(t, nodes.EventSourceConfig{Event: nodes.EventJoinRequest})
+	h.joinRequest(t, 201, 100)
+	h.joinRequest(t, 201, 100)
+	if h.lastReason() != intake.ReasonDuplicate || h.lookups != 0 {
+		t.Fatalf("reason = %q lookups = %d", h.lastReason(), h.lookups)
+	}
+	s := h.staged(t)
+	if s.Snapshot.JoinRequest == nil || s.Snapshot.JoinRequest.Applicant.ID != 201 || s.Facts.Message != nil || s.Facts.Join != nil {
+		t.Fatalf("staged = %+v", s)
+	}
+	if ttl := h.mr.TTL(kv.SeenJoinRequestKey(h.group.ID, 201, 100)); ttl != 24*time.Hour {
+		t.Fatalf("dedup ttl = %v", ttl)
+	}
+	h.joinRequest(t, 201, 200)
+	if len(h.q.tasks) != 2 {
+		t.Fatal("new request not accepted")
+	}
+}

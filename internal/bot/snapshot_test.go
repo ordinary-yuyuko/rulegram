@@ -181,3 +181,18 @@ func TestJoinSnapshot(t *testing.T) {
 		t.Fatal("approved join request must be join_request")
 	}
 }
+
+func TestJoinRequestSnapshot(t *testing.T) {
+	zhang := models.User{ID: 201, FirstName: "张三"}
+	s := joinRequestSnapshot(testChat, &models.ChatJoinRequest{Chat: testChat, From: zhang, Date: 77, Bio: "代发广告",
+		InviteLink: &models.ChatInviteLink{Name: "官网", Creator: models.User{ID: 111, FirstName: "Alice"}}})
+	r := s.JoinRequest
+	if s.Event != material.EventJoinRequest || s.Chat.ID != testChat.ID || r == nil || r.Date != 77 || r.Applicant.ID != 201 || r.Applicant.Name != "张三" ||
+		r.Bio != "代发广告" || r.InviteLink == nil || r.InviteLink.Name != "官网" || r.InviteLink.Creator.ID != 111 || s.Message != nil || s.Join != nil {
+		t.Fatalf("snapshot = %+v", s)
+	}
+	s = joinRequestSnapshot(testChat, &models.ChatJoinRequest{Chat: testChat, From: zhang})
+	if s.JoinRequest.InviteLink != nil || s.JoinRequest.Bio != "" {
+		t.Fatalf("bare request = %+v", s.JoinRequest)
+	}
+}

@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
@@ -65,5 +66,19 @@ func TestProfileOnDemand(t *testing.T) {
 		map[string]Value{PortEvent: MessageValue{Message: shared.snap.Message, Current: true}})
 	if shared.profCalls != 1 {
 		t.Errorf("condition + decision profile calls %d", shared.profCalls)
+	}
+}
+
+func TestApplicantBioNotLooked(t *testing.T) {
+	bio := "申请里带的"
+	raw, _ := json.Marshal(map[string]string{"expr": `src.applicant.bio == "申请里带的"`})
+	c, errs := mustKind(t, KindCondition).ParseConfig(raw, &Source{Ref: "src", Config: &EventSourceConfig{Event: EventJoinRequest}})
+	if len(errs) > 0 {
+		t.Fatal(errs)
+	}
+	env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("查到的")}}}
+	res, err := mustKind(t, KindCondition).Run(context.Background(), env, c, map[string]Value{"src.applicant": ParticipantValue{ID: 201, Bio: &bio}})
+	if err != nil || res.Port != PortYes || env.profCalls != 0 {
+		t.Fatalf("%+v %v calls %d", res, err, env.profCalls)
 	}
 }

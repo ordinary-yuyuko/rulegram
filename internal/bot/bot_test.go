@@ -234,7 +234,7 @@ func TestStartTokenSendsConfirmAndCorrectPickSucceeds(t *testing.T) {
 }
 
 func TestAllowedUpdatesLocked(t *testing.T) {
-	want := []string{"message", "edited_message", "callback_query", "my_chat_member", "chat_member"}
+	want := []string{"message", "edited_message", "callback_query", "my_chat_member", "chat_member", "chat_join_request"}
 	if !slices.Equal(bot.AllowedUpdates, want) {
 		t.Fatalf("AllowedUpdates = %v, want %v", bot.AllowedUpdates, want)
 	}
@@ -553,6 +553,36 @@ func TestMemberJoinsReachIntake(t *testing.T) {
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("joins never reached intake: %d", len(snaps))
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestJoinRequestsReachIntake(t *testing.T) {
+	const chat = int64(-1007003)
+	in := &fakeIntake{}
+	e := newEnvFull(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in, true)
+	e.tg.NewGroup(chat, "G", models.ChatTypeSupergroup)
+	e.tg.AddMemberSilently(chat, 40, models.ChatMemberTypeAdministrator)
+	e.tg.AddBotSilently(chat, 40)
+	e.tg.SetBotAdminSilently(chat, true)
+	if err := e.db.Create(&store.Group{ChatID: chat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now()}).Error; err != nil {
+		t.Fatal(err)
+	}
+	e.tg.PushJoinRequest(chat, models.User{ID: 201, FirstName: "张三"}, "代发", &models.ChatInviteLink{Name: "官网", Creator: models.User{ID: 40}}, 99)
+
+	deadline := time.Now().Add(wait)
+	for {
+		chats, snaps := in.taken()
+		if len(snaps) > 0 {
+			r := snaps[0].JoinRequest
+			if len(snaps) != 1 || chats[0] != chat || snaps[0].Event != material.EventJoinRequest || r == nil || r.Applicant.ID != 201 || r.Bio != "代发" || r.Date != 99 || r.InviteLink == nil || r.InviteLink.Name != "官网" {
+				t.Fatalf("intake got %v %+v", chats, snaps)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("join request never reached intake")
 		}
 		time.Sleep(10 * time.Millisecond)
 	}

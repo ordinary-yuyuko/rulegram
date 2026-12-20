@@ -37,6 +37,13 @@ func jv(v Value) material.Join {
 	return material.Join{}
 }
 
+func rv(v Value) material.JoinRequest {
+	if r, ok := v.(JoinRequestValue); ok && r.JoinRequest != nil {
+		return *r.JoinRequest
+	}
+	return material.JoinRequest{}
+}
+
 func messageBody(m material.Message) (string, []material.Entity) {
 	if m.Text != "" {
 		return string(m.Text), m.Entities
@@ -44,11 +51,11 @@ func messageBody(m material.Message) (string, []material.Entity) {
 	return string(m.Caption), m.CaptionEntities
 }
 
-func inviteLinkName(j material.Join) string {
-	if j.InviteLink == nil {
+func inviteLinkName(l *material.InviteLink) string {
+	if l == nil {
 		return ""
 	}
-	return j.InviteLink.Name
+	return l.Name
 }
 
 var FieldTable = map[string][]Field{
@@ -78,12 +85,16 @@ var FieldTable = map[string][]Field{
 	TypeMemberJoin: {
 		{"method", condexpr.Shape{Kind: condexpr.KindString, Values: []string{material.JoinBySelf, material.JoinByInviteLink, material.JoinByRequest, material.JoinByAdded}},
 			func(v Value, _ material.Chat) any { return material.JoinMethod(jv(v)) }},
-		{"invite_link_name", str, func(v Value, _ material.Chat) any { return inviteLinkName(jv(v)) }},
+		{"invite_link_name", str, func(v Value, _ material.Chat) any { return inviteLinkName(jv(v).InviteLink) }},
+	},
+	TypeJoinRequest: {
+		{"bio", str, func(v Value, _ material.Chat) any { return rv(v).Bio }},
+		{"invite_link_name", str, func(v Value, _ material.Chat) any { return inviteLinkName(rv(v).InviteLink) }},
 	},
 }
 
 var TypeGroups = map[string][]string{
-	TypeEvent: {TypeMessage, TypeMemberJoin},
+	TypeEvent: {TypeMessage, TypeMemberJoin, TypeJoinRequest},
 }
 
 type EventVar struct {
@@ -99,7 +110,7 @@ type EventInfo struct {
 	ConfigFields  []string
 }
 
-var EventOrder = []string{EventMessage, EventMemberJoin}
+var EventOrder = []string{EventMessage, EventMemberJoin, EventJoinRequest}
 
 var Events = map[string]EventInfo{
 	EventMessage: {
@@ -122,6 +133,14 @@ var Events = map[string]EventInfo{
 		Blocks:        []string{material.BlockMember, material.BlockJoin},
 		DefaultBlocks: []string{material.BlockMember, material.BlockJoin},
 		ConfigFields:  []string{"exclude", "sender_profile"},
+	},
+	EventJoinRequest: {
+		Vars: []EventVar{
+			{Name: VarJoinRequest, Type: TypeJoinRequest},
+			{Name: VarApplicant, Type: TypeParticipant},
+		},
+		Blocks:        []string{material.BlockMember, material.BlockJoinRequest},
+		DefaultBlocks: []string{material.BlockMember, material.BlockJoinRequest},
 	},
 }
 
@@ -157,6 +176,8 @@ func valueType(v Value) string {
 		return TypeMessage
 	case JoinValue:
 		return TypeMemberJoin
+	case JoinRequestValue:
+		return TypeJoinRequest
 	}
 	return ""
 }

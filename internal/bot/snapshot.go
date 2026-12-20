@@ -46,6 +46,14 @@ func joinSnapshot(chat models.Chat, u *models.ChatMemberUpdated) material.Snapsh
 	return material.Snapshot{V: material.SchemaVersion, Event: material.EventMemberJoin, Chat: snapshotChat(chat), Join: j}
 }
 
+func joinRequestSnapshot(chat models.Chat, r *models.ChatJoinRequest) material.Snapshot {
+	jr := &material.JoinRequest{Date: r.Date, Applicant: snapshotPerson(r.From), Bio: r.Bio}
+	if l := r.InviteLink; l != nil {
+		jr.InviteLink = &material.InviteLink{Name: l.Name, Creator: snapshotPerson(l.Creator)}
+	}
+	return material.Snapshot{V: material.SchemaVersion, Event: material.EventJoinRequest, Chat: snapshotChat(chat), JoinRequest: jr}
+}
+
 func optString(s string) *string {
 	if s == "" {
 		return nil

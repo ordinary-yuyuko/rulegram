@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 )
 
 func TestActionKindPorts(t *testing.T) {
@@ -16,6 +17,9 @@ func TestActionKindPorts(t *testing.T) {
 		KindKick:          {Name: "participant", Kind: PortDataIn, Type: TypeParticipant, Required: true},
 		KindBan:           {Name: "participant", Kind: PortDataIn, Type: TypeParticipant, Required: true},
 		KindMute:          {Name: "participant", Kind: PortDataIn, Type: TypeParticipant, Required: true},
+
+		KindApproveJoinRequest: {Name: "join_request", Kind: PortDataIn, Type: TypeJoinRequest, Required: true},
+		KindDeclineJoinRequest: {Name: "join_request", Kind: PortDataIn, Type: TypeJoinRequest, Required: true},
 	} {
 		k := mustKind(t, kind)
 		want := []Port{{Name: PortIn, Kind: PortExecIn, Required: true}, {Name: PortOut, Kind: PortExecOut}, data}
@@ -51,7 +55,7 @@ func TestActionKindConfig(t *testing.T) {
 	if c, errs := mute.ParseConfig(json.RawMessage(`{"seconds":3600}`), nil); len(errs) != 0 || c.(*MuteConfig).Seconds != 3600 {
 		t.Errorf("new value: %+v %+v", c, errs)
 	}
-	for _, kind := range []string{KindDeleteMessage, KindKick, KindBan} {
+	for _, kind := range []string{KindDeleteMessage, KindKick, KindBan, KindApproveJoinRequest, KindDeclineJoinRequest} {
 		k := mustKind(t, kind)
 		if _, errs := k.ParseConfig(json.RawMessage(`{}`), nil); len(errs) != 0 {
 			t.Errorf("%s {}: %+v", kind, errs)
@@ -106,5 +110,20 @@ func TestActionKindRun(t *testing.T) {
 	}
 	if !reflect.DeepEqual(env.acts, []actions.Request{{Action: KindBan, Target: &actions.Target{ID: 9, Name: "Alice"}}}) {
 		t.Errorf("ban req %+v", env.acts)
+	}
+}
+
+func TestJoinRequestActionRun(t *testing.T) {
+	r := &material.JoinRequest{Applicant: material.Person{ID: 201, Name: "张三"}}
+	for _, kind := range []string{KindApproveJoinRequest, KindDeclineJoinRequest} {
+		env := &fakeEnv{snap: runSnap(), actRes: actions.Result{Result: actions.ResultOK}}
+		res, err := mustKind(t, kind).Run(context.Background(), env, &ActionConfig{}, map[string]Value{"join_request": JoinRequestValue{JoinRequest: r}})
+		target := &actions.Target{ID: 201, Name: "张三"}
+		if err != nil || res.Port != PortOut || !reflect.DeepEqual(res.Step.Action, &ActionTrace{Action: kind, Result: actions.ResultOK, Target: target}) {
+			t.Fatalf("%s %+v %v", kind, res.Step.Action, err)
+		}
+		if !reflect.DeepEqual(env.acts, []actions.Request{{Action: kind, Target: target}}) {
+			t.Errorf("%s req %+v", kind, env.acts)
+		}
 	}
 }

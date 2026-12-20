@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	EventMessage    = material.EventMessage
-	EventMemberJoin = material.EventMemberJoin
+	EventMessage     = material.EventMessage
+	EventMemberJoin  = material.EventMemberJoin
+	EventJoinRequest = material.EventJoinRequest
 )
 
 type Exclude struct {
@@ -36,6 +37,11 @@ func DefaultSourceConfig(event string) EventSourceConfig {
 }
 
 func (c EventSourceConfig) MarshalJSON() ([]byte, error) {
+	if c.Event == EventJoinRequest {
+		return json.Marshal(struct {
+			Event string `json:"event"`
+		}{c.Event})
+	}
 	if c.Event == EventMemberJoin {
 		return json.Marshal(struct {
 			Event   string `json:"event"`
@@ -89,6 +95,13 @@ func parseSource(raw json.RawMessage, errs *[]FieldError) (EventSourceConfig, bo
 		return c, true
 	}
 	c.Event = ev
+	if ev == EventJoinRequest {
+		o.forbid("edits")
+		o.forbid("exclude")
+		o.forbid("sender_profile")
+		o.finish()
+		return c, len(*errs) > n
+	}
 	if ev == EventMessage {
 		c.Edits = o.bool("edits")
 	} else {
@@ -190,6 +203,14 @@ func (eventSource) Run(_ context.Context, env Env, c Config, _ map[string]Value)
 			if material.JoinMethod(*j) == material.JoinByAdded {
 				vars[VarInviter] = person(j.Actor)
 			}
+		}
+	case EventJoinRequest:
+		if r := snap.JoinRequest; r != nil {
+			vars[VarJoinRequest] = JoinRequestValue{JoinRequest: r}
+			applicant := person(r.Applicant)
+			bio := r.Bio
+			applicant.Bio = &bio
+			vars[VarApplicant] = applicant
 		}
 	}
 	return Result{Port: PortOut, Vars: vars}, nil

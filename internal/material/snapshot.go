@@ -5,8 +5,9 @@ import "encoding/json"
 const SchemaVersion = 1
 
 const (
-	EventMessage    = "message"
-	EventMemberJoin = "member_join"
+	EventMessage     = "message"
+	EventMemberJoin  = "member_join"
+	EventJoinRequest = "join_request"
 )
 
 type Snapshot struct {
@@ -15,6 +16,8 @@ type Snapshot struct {
 	Chat    Chat     `json:"chat"`
 	Message *Message `json:"message,omitempty"`
 	Join    *Join    `json:"join,omitempty"`
+
+	JoinRequest *JoinRequest `json:"join_request,omitempty"`
 }
 
 type Person struct {
@@ -89,6 +92,13 @@ type Join struct {
 	InviteLink              *InviteLink `json:"invite_link"`
 	ViaJoinRequest          bool        `json:"via_join_request"`
 	ViaChatFolderInviteLink bool        `json:"via_chat_folder_invite_link"`
+}
+
+type JoinRequest struct {
+	Date       int         `json:"date"`
+	Applicant  Person      `json:"applicant"`
+	Bio        string      `json:"bio"`
+	InviteLink *InviteLink `json:"invite_link"`
 }
 
 type InviteLink struct {

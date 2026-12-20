@@ -42,6 +42,9 @@ func Candidates(ctx context.Context, db *gorm.DB, groupID int64, event string) (
 }
 
 func Excluded(src nodes.EventSourceConfig, f nodes.Facts, edited bool) bool {
+	if src.Event == nodes.EventJoinRequest {
+		return false
+	}
 	if src.Event == nodes.EventMemberJoin {
 		j := f.Join
 		if j == nil {

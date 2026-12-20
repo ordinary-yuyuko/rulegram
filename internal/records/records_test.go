@@ -95,6 +95,12 @@ func TestBuildSummary(t *testing.T) {
 	if s := records.BuildSummary(join, super); s.Excerpt != "Bob" || s.Subject.Name != "Bob" || s.Link != nil {
 		t.Fatalf("join: %+v", s)
 	}
+
+	jr := records.Trace{Event: material.EventJoinRequest, Snapshot: material.Snapshot{Event: material.EventJoinRequest, Chat: super,
+		JoinRequest: &material.JoinRequest{Applicant: material.Person{ID: 201, Name: "张三", Username: ptr("zs")}, Bio: "代发"}}}
+	if s := records.BuildSummary(jr, super); s.Excerpt != "张三" || s.Subject == nil || s.Subject.Name != "张三" || *s.Subject.Username != "zs" || s.Link != nil {
+		t.Fatalf("join request: %+v", s)
+	}
 }
 
 func TestBuildSummaryCap(t *testing.T) {
@@ -186,6 +192,20 @@ func TestWriteRecord(t *testing.T) {
 	items, _, err = svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
 	if err != nil || len(items) != 2 || items[0].Label != nil {
 		t.Fatalf("null label: %+v %v", items, err)
+	}
+
+	jr := records.Trace{V: records.TraceVersion, Outcome: records.OutcomeEnded, ID: "t3-5", TaskID: "t3", GroupID: g.ID, BlueprintID: 5, BlueprintName: "bp", VersionID: v.ID, Version: 3, Event: material.EventJoinRequest, Trigger: "auto",
+		Snapshot: material.Snapshot{V: 1, Event: material.EventJoinRequest, Chat: chat, JoinRequest: &material.JoinRequest{Applicant: material.Person{ID: 201, Name: "张三"}}}}
+	if err := svc.WriteRecord(ctx, jr); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err = svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
+	if err != nil || len(items) != 3 {
+		t.Fatalf("join request list: %+v %v", items, err)
+	}
+	r, _, err = svc.GetRecord(ctx, g.ID, items[0].ID)
+	if err != nil || r.TgMessageID != nil || r.SubjectTgID == nil || *r.SubjectTgID != 201 || r.Event != material.EventJoinRequest {
+		t.Fatalf("join request record: %+v %v", r, err)
 	}
 }
 

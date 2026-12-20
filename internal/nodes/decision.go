@@ -456,12 +456,17 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 		}
 		snap.Join = ev.Join
 		target = ev.Join.Member.ID
+	case JoinRequestValue:
+		if ev.JoinRequest == nil {
+			return Result{}, fmt.Errorf("nodes: decision event join request is nil")
+		}
+		snap.JoinRequest = ev.JoinRequest
 	default:
 		return Result{}, fmt.Errorf("nodes: decision event is %T", in[PortEvent])
 	}
 	out := &DecisionOutput{LLMUpstream: dc.LLMUpstream, Model: dc.Model.ModelID}
 	var extra material.Extra
-	if contains(dc.Blocks, "sender") || contains(dc.Blocks, "member") {
+	if snap.JoinRequest == nil && (contains(dc.Blocks, "sender") || contains(dc.Blocks, "member")) {
 		p := env.Profile(ctx, target)
 		if p.Data != nil {
 			extra.SenderProfile = p.Data

@@ -928,6 +928,9 @@ components:
         requests:
           format: int64
           type: integer
+        response: {}
+        response_truncated:
+          type: boolean
       required:
         - llm_upstream
         - model
@@ -936,6 +939,8 @@ components:
         - input_tokens
         - output_tokens
         - material
+        - response
+        - response_truncated
         - answers
         - missing
       type: object

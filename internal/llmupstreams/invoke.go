@@ -27,14 +27,16 @@ type InvokeRequest struct {
 }
 
 type InvokeResult struct {
-	Answers         map[string]llmclient.Answer
-	Model           string
-	InputTokens     *int64
-	OutputTokens    *int64
-	Duration        time.Duration
-	KeyType         string
-	Requests        int
-	LLMUpstreamName string
+	Answers           map[string]llmclient.Answer
+	Model             string
+	InputTokens       *int64
+	OutputTokens      *int64
+	Duration          time.Duration
+	KeyType           string
+	Requests          int
+	LLMUpstreamName   string
+	Response          json.RawMessage
+	ResponseTruncated bool
 }
 
 type invokeTarget struct {
@@ -139,18 +141,21 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 			}
 		}
 		base.Duration, base.Requests = total, len(res.Records)
+		base.Response, base.ResponseTruncated = res.Response, res.ResponseTruncated
 		return base, derr
 	}
 
 	out := InvokeResult{
-		Answers:         res.Answers,
-		Model:           res.Model,
-		InputTokens:     res.InputTokens,
-		OutputTokens:    res.OutputTokens,
-		Duration:        total,
-		KeyType:         keyType,
-		Requests:        len(res.Records),
-		LLMUpstreamName: base.LLMUpstreamName,
+		Answers:           res.Answers,
+		Model:             res.Model,
+		InputTokens:       res.InputTokens,
+		OutputTokens:      res.OutputTokens,
+		Duration:          total,
+		KeyType:           keyType,
+		Requests:          len(res.Records),
+		LLMUpstreamName:   base.LLMUpstreamName,
+		Response:          res.Response,
+		ResponseTruncated: res.ResponseTruncated,
 	}
 	if out.Model == "" {
 		out.Model = modelID

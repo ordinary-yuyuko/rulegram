@@ -112,15 +112,17 @@ type LLMUpstreamRef struct {
 }
 
 type DecisionStep struct {
-	LLMUpstream  *LLMUpstreamRef   `json:"llm_upstream"`
-	Model        string            `json:"model"`
-	KeyType      string            `json:"key_type"`
-	Requests     int               `json:"requests"`
-	InputTokens  *int64            `json:"input_tokens"`
-	OutputTokens *int64            `json:"output_tokens"`
-	Material     json.RawMessage   `json:"material"`
-	Answers      map[string]Answer `json:"answers"`
-	Missing      []Missing         `json:"missing"`
+	LLMUpstream       *LLMUpstreamRef   `json:"llm_upstream"`
+	Model             string            `json:"model"`
+	KeyType           string            `json:"key_type"`
+	Requests          int               `json:"requests"`
+	InputTokens       *int64            `json:"input_tokens"`
+	OutputTokens      *int64            `json:"output_tokens"`
+	Material          json.RawMessage   `json:"material"`
+	Response          json.RawMessage   `json:"response"`
+	ResponseTruncated bool              `json:"response_truncated"`
+	Answers           map[string]Answer `json:"answers"`
+	Missing           []Missing         `json:"missing"`
 }
 
 type Answer struct {

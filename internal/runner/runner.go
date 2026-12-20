@@ -368,14 +368,16 @@ func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, log
 
 func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {
 	ds := &records.DecisionStep{
-		LLMUpstream:  &records.LLMUpstreamRef{Kind: d.LLMUpstream.Kind, ID: d.LLMUpstream.ID, Name: d.LLMUpstreamName},
-		Model:        d.Model,
-		KeyType:      d.KeyType,
-		Requests:     d.Requests,
-		InputTokens:  d.InputTokens,
-		OutputTokens: d.OutputTokens,
-		Material:     d.Material,
-		Missing:      []records.Missing{},
+		LLMUpstream:       &records.LLMUpstreamRef{Kind: d.LLMUpstream.Kind, ID: d.LLMUpstream.ID, Name: d.LLMUpstreamName},
+		Model:             d.Model,
+		KeyType:           d.KeyType,
+		Requests:          d.Requests,
+		InputTokens:       d.InputTokens,
+		OutputTokens:      d.OutputTokens,
+		Material:          d.Material,
+		Response:          d.Response,
+		ResponseTruncated: d.ResponseTruncated,
+		Missing:           []records.Missing{},
 	}
 	for _, m := range d.Missing {
 		ds.Missing = append(ds.Missing, records.Missing{Kind: m.Kind, Status: m.Status})

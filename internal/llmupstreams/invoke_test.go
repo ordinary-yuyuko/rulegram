@@ -416,7 +416,7 @@ func TestInvokeErrorResult(t *testing.T) {
 	if !errors.As(err, &ue) {
 		t.Fatalf("err %v", err)
 	}
-	if res.Requests != 1 || res.Duration <= 0 || res.KeyType != KeyTypePlatform || res.Model != invModel || res.Answers != nil || res.LLMUpstreamName != up.Name {
+	if res.Requests != 1 || res.Duration <= 0 || res.KeyType != KeyTypePlatform || res.Model != invModel || res.Answers != nil || res.LLMUpstreamName != up.Name || string(res.Response) != `{"error":"down"}` {
 		t.Fatalf("result %+v", res)
 	}
 

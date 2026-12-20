@@ -65,14 +65,16 @@ type Target struct {
 }
 
 type RequestRecord struct {
-	Mode          string
-	At            time.Time
-	Duration      time.Duration
-	Status        int
-	ResponseModel string
-	InputTokens   *int64
-	OutputTokens  *int64
-	Outcome       string
+	Mode              string
+	At                time.Time
+	Duration          time.Duration
+	Status            int
+	ResponseModel     string
+	InputTokens       *int64
+	OutputTokens      *int64
+	Outcome           string
+	Response          json.RawMessage
+	ResponseTruncated bool
 }
 
 type rawResponse struct {
@@ -96,13 +98,15 @@ type DecisionRequest struct {
 }
 
 type DecisionResult struct {
-	Answers        map[string]Answer
-	Model          string
-	InputTokens    *int64
-	OutputTokens   *int64
-	Records        []RequestRecord
-	SwitchedToTool bool
-	ToolAlsoFailed bool
+	Answers           map[string]Answer
+	Model             string
+	InputTokens       *int64
+	OutputTokens      *int64
+	Records           []RequestRecord
+	Response          json.RawMessage
+	ResponseTruncated bool
+	SwitchedToTool    bool
+	ToolAlsoFailed    bool
 }
 
 type decoded struct {
@@ -173,6 +177,7 @@ func (c *Client) do(ctx context.Context, t Target, method, path string, body []b
 	defer resp.Body.Close()
 	rec.Status = resp.StatusCode
 	data, readErr := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
+	rec.Response, rec.ResponseTruncated = storedResponse(data, t.Key)
 	if readErr != nil && ctx.Err() != nil {
 		finish(OutcomeCanceled)
 		return nil, rec, ctx.Err()
@@ -301,6 +306,7 @@ func (c *Client) Decide(ctx context.Context, t Target, req DecisionRequest) (Dec
 		res.Records = append(res.Records, first.rec)
 	}
 	if ctx.Err() != nil {
+		res.lastResponse()
 		return res, ctx.Err()
 	}
 	second := c.attempt(ctx, t, req, ModeTool)
@@ -321,6 +327,7 @@ func (c *Client) finishDecision(res DecisionResult, a attemptResult) (DecisionRe
 	if a.sent {
 		res.Records = append(res.Records, a.rec)
 	}
+	res.lastResponse()
 	if a.err != nil {
 		return res, a.err
 	}
@@ -388,4 +395,13 @@ func marshalNoHTML(v any) json.RawMessage {
 		panic(err)
 	}
 	return b
+}
+
+func (r *DecisionResult) lastResponse() {
+	for i := len(r.Records) - 1; i >= 0; i-- {
+		if r.Records[i].Response != nil {
+			r.Response, r.ResponseTruncated = r.Records[i].Response, r.Records[i].ResponseTruncated
+			return
+		}
+	}
 }

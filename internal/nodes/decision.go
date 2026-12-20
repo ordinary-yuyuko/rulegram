@@ -352,6 +352,7 @@ func (decision) Run(ctx context.Context, env Env, c Config) (string, StepOutput,
 		out.Model = res.Model
 	}
 	out.LLMUpstreamName = res.LLMUpstreamName
+	out.Response, out.ResponseTruncated = res.Response, res.ResponseTruncated
 	out.KeyType = res.KeyType
 	out.Requests = res.Requests
 	out.InputTokens = res.InputTokens

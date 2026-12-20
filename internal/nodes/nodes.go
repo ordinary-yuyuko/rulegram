@@ -81,17 +81,19 @@ type StepOutput struct {
 }
 
 type DecisionOutput struct {
-	LLMUpstream     llmupstreams.LLMUpstreamRef
-	LLMUpstreamName string
-	Model           string
-	KeyType         string
-	Requests        int
-	InputTokens     *int64
-	OutputTokens    *int64
-	Duration        time.Duration
-	Material        json.RawMessage
-	Answers         map[string]llmclient.Answer
-	Missing         []Missing
+	LLMUpstream       llmupstreams.LLMUpstreamRef
+	LLMUpstreamName   string
+	Model             string
+	KeyType           string
+	Requests          int
+	InputTokens       *int64
+	OutputTokens      *int64
+	Duration          time.Duration
+	Material          json.RawMessage
+	Response          json.RawMessage
+	ResponseTruncated bool
+	Answers           map[string]llmclient.Answer
+	Missing           []Missing
 }
 
 type Missing struct {

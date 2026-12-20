@@ -32,9 +32,10 @@ const (
 )
 
 const (
-	maxRetryAfter = 24 * time.Hour
-	snippetMax    = 500
-	redacted      = "[redacted]"
+	maxRetryAfter     = 24 * time.Hour
+	snippetMax        = 500
+	MaxStoredResponse = 64 << 10
+	redacted          = "[redacted]"
 )
 
 type Error struct {
@@ -127,6 +128,11 @@ func keySpellings(key string) []string {
 // Redact the key from the whole body before truncating: truncating first can cut the key in half
 // and leave its first part in the snippet (research R3 W10c).
 func snippet(body []byte, key string) string {
+	s, _ := cutUTF8(redact(body, key), snippetMax)
+	return s
+}
+
+func redact(body []byte, key string) string {
 	s := string(body)
 	if key != "" {
 		for _, k := range keySpellings(key) {
@@ -135,13 +141,28 @@ func snippet(body []byte, key string) string {
 			}
 		}
 	}
-	s = strings.ToValidUTF8(s, "\uFFFD")
-	if len(s) <= snippetMax {
-		return s
+	return strings.ToValidUTF8(s, "\uFFFD")
+}
+
+func cutUTF8(s string, n int) (string, bool) {
+	if len(s) <= n {
+		return s, false
 	}
-	cut := snippetMax
+	cut := n
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
 		cut--
 	}
-	return s[:cut]
+	return s[:cut], true
+}
+
+// The key is redacted from the whole body before deciding JSON vs string and before cutting, for the
+// same reason as snippet.
+func storedResponse(body []byte, key string) (json.RawMessage, bool) {
+	s := redact(body, key)
+	if len(s) <= MaxStoredResponse && json.Valid([]byte(s)) {
+		return json.RawMessage(s), false
+	}
+	s, cut := cutUTF8(s, MaxStoredResponse)
+	b, _ := json.Marshal(s)
+	return b, cut
 }

@@ -356,6 +356,8 @@ export type DecisionStep = {
     model: string;
     output_tokens: number | null;
     requests: number;
+    response: unknown;
+    response_truncated: boolean;
 };
 
 export type Edge = {

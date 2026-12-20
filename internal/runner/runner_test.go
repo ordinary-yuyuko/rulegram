@@ -587,6 +587,7 @@ func TestUpstreamNameAndNullLabel(t *testing.T) {
 	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 		res, err := yes(ctx, req)
 		res.LLMUpstreamName = "Jev"
+		res.Response = json.RawMessage(`{"answers":{}}`)
 		return res, err
 	}
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
@@ -600,6 +601,9 @@ func TestUpstreamNameAndNullLabel(t *testing.T) {
 	}
 	if u := tr.Steps[1].Decision.LLMUpstream; u == nil || u.Name != "Jev" || u.Kind != "group" || u.ID != 3 {
 		t.Fatalf("llm_upstream = %+v", u)
+	}
+	if d := tr.Steps[1].Decision; string(d.Response) != `{"answers":{}}` || d.ResponseTruncated {
+		t.Fatalf("response = %s", d.Response)
 	}
 }
 

@@ -166,3 +166,14 @@ func TestWriteRecord(t *testing.T) {
 		t.Fatalf("null label: %+v %v", items, err)
 	}
 }
+
+func TestOldDecisionStepWithoutResponse(t *testing.T) {
+	var st records.Step
+	if err := json.Unmarshal([]byte(`{"node_id":"d","kind":"decision","status":"ok","decision":{"model":"m","answers":null}}`), &st); err != nil || st.Decision == nil || st.Decision.Response != nil || st.Decision.ResponseTruncated {
+		t.Fatalf("%+v %v", st, err)
+	}
+	b, _ := json.Marshal(st.Decision)
+	if !strings.Contains(string(b), `"response":null,"response_truncated":false`) {
+		t.Fatalf("%s", b)
+	}
+}

@@ -32,10 +32,10 @@ func (s *Service) WriteTrace(ctx context.Context, t Trace, keptFor string) error
 	return s.o.KV.PutTrace(ctx, t.BlueprintID, t.ID, b, s.o.Clock(), s.o.TraceTTL, s.o.TraceCap)
 }
 
-func (s *Service) ListTraces(ctx context.Context, blueprintID int64) ([]TraceSummary, error) {
+func (s *Service) ListTraces(ctx context.Context, blueprintID int64, offset, limit int) ([]TraceSummary, int, error) {
 	raws, err := s.o.KV.RecentTraces(ctx, blueprintID, s.o.TraceCap)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	out := make([]TraceSummary, 0, len(raws))
 	for _, b := range raws {
@@ -57,7 +57,11 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64) ([]TraceSum
 		}
 		out = append(out, ts)
 	}
-	return out, nil
+	total := len(out)
+	if offset >= total {
+		return []TraceSummary{}, total, nil
+	}
+	return out[offset:min(total, offset+limit)], total, nil
 }
 
 func (s *Service) GetTrace(ctx context.Context, blueprintID int64, traceID string) (*Trace, error) {

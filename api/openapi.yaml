@@ -685,8 +685,13 @@ components:
           type:
             - array
             - "null"
+        total:
+          description: Number of temporary execution logs kept for this blueprint across all pages
+          format: int64
+          type: integer
       required:
         - items
+        - total
       type: object
     BlueprintTraceSummary:
       additionalProperties: false
@@ -4323,6 +4328,26 @@ paths:
           required: true
           schema:
             format: int64
+            type: integer
+        - description: 1-based page number
+          explode: false
+          in: query
+          name: page
+          schema:
+            default: 1
+            description: 1-based page number
+            format: int64
+            maximum: 1000000
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 100
+            minimum: 1
             type: integer
       responses:
         "200":

@@ -41,7 +41,7 @@ func TestTracesCapAndRead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	list, err := s.ListTraces(ctx, 7)
+	list, _, err := s.ListTraces(ctx, 7, 0, 50)
 	if err != nil || len(list) != 50 {
 		t.Fatalf("list: %d %v", len(list), err)
 	}
@@ -51,6 +51,12 @@ func TestTracesCapAndRead(t *testing.T) {
 	l := list[0]
 	if l.KeptFor != records.KeptForFailed || l.Outcome != records.OutcomeFailed || l.FailedNode == nil || *l.FailedNode != "k2" || l.Error.Reason != "timeout" || !l.Recorded {
 		t.Fatalf("summary: %+v", l)
+	}
+	if page, total, err := s.ListTraces(ctx, 7, 48, 10); err != nil || total != 50 || len(page) != 2 || page[0].ID != "t2-7" || page[1].ID != "t1-7" {
+		t.Fatalf("page: %d %+v %v", total, page, err)
+	}
+	if page, total, err := s.ListTraces(ctx, 7, 50, 10); err != nil || total != 50 || page == nil || len(page) != 0 {
+		t.Fatalf("past the end: %d %+v %v", total, page, err)
 	}
 	if _, err := s.GetTrace(ctx, 7, "t0-7"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("evicted: %v", err)
@@ -72,7 +78,7 @@ func TestTracesEmptyRecords(t *testing.T) {
 	if err := s.WriteTrace(ctx, tr, records.KeptForDebug); err != nil {
 		t.Fatal(err)
 	}
-	list, err := s.ListTraces(ctx, 3)
+	list, _, err := s.ListTraces(ctx, 3, 0, 50)
 	if err != nil || len(list) != 1 || list[0].Recorded {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -89,11 +95,29 @@ func TestTracesExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 	mr.FastForward(24 * time.Hour)
-	if list, err := s.ListTraces(ctx, 1); err != nil || len(list) != 0 {
+	if list, _, err := s.ListTraces(ctx, 1, 0, 50); err != nil || len(list) != 0 {
 		t.Fatalf("list: %v %v", list, err)
 	}
 	if _, err := s.GetTrace(ctx, 1, "a-1"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("get: %v", err)
+	}
+}
+
+func TestTracesTotalSkipsExpired(t *testing.T) {
+	s, mr, now := traceSvc(t)
+	ctx := context.Background()
+	if err := s.WriteTrace(ctx, failedTrace("a-1", 1), records.KeptForDebug); err != nil {
+		t.Fatal(err)
+	}
+	mr.FastForward(23 * time.Hour)
+	*now = now.Add(23 * time.Hour)
+	if err := s.WriteTrace(ctx, failedTrace("b-1", 1), records.KeptForDebug); err != nil {
+		t.Fatal(err)
+	}
+	mr.FastForward(2 * time.Hour)
+	list, total, err := s.ListTraces(ctx, 1, 0, 50)
+	if err != nil || total != 1 || len(list) != 1 || list[0].ID != "b-1" {
+		t.Fatalf("list: %d %+v %v", total, list, err)
 	}
 }
 
@@ -133,7 +157,7 @@ func TestTracesV1(t *testing.T) {
 	if err := st.PutTrace(ctx, 9, "old-9", []byte(stored), now, time.Hour, 50); err != nil {
 		t.Fatal(err)
 	}
-	list, err := s.ListTraces(ctx, 9)
+	list, _, err := s.ListTraces(ctx, 9, 0, 50)
 	if err != nil || len(list) != 1 || list[0].Outcome != records.OutcomeEnded || !list[0].Recorded {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -162,7 +186,7 @@ func TestTracesTopLevelError(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	list, err := s.ListTraces(ctx, 4)
+	list, _, err := s.ListTraces(ctx, 4, 0, 50)
 	if err != nil || len(list) != 2 {
 		t.Fatalf("list: %+v %v", list, err)
 	}

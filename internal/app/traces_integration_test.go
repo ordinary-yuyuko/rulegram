@@ -5,6 +5,7 @@ package app_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -148,6 +149,38 @@ func TestTraces(t *testing.T) {
 			t.Fatal("disabled upstream received a request")
 		}
 		e.call(t, e.root, http.MethodPatch, path, map[string]any{"enabled": true}).want(t, "enable upstream", http.StatusOK)
+	})
+
+	t.Run("翻页：每页条数、第 2 页、超出末页、总条数", func(t *testing.T) {
+		page := func(q string) ([]string, int) {
+			r := e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(bp), "traces")+"?"+q, nil)
+			r.want(t, "listBlueprintTraces "+q, http.StatusOK)
+			var out struct {
+				Items []records.TraceSummary `json:"items"`
+				Total int                    `json:"total"`
+			}
+			mustJSON(t, r.body, &out)
+			ids := make([]string, len(out.Items))
+			for i, it := range out.Items {
+				ids[i] = it.ID
+			}
+			return ids, out.Total
+		}
+		all, total := page("limit=100")
+		if len(all) < 3 || total != len(all) {
+			t.Fatalf("all %v total %d", all, total)
+		}
+		first, t1 := page("limit=2")
+		second, t2 := page("limit=2&page=2")
+		if !slices.Equal(first, all[:2]) || !slices.Equal(second, all[2:min(4, len(all))]) || t1 != total || t2 != total {
+			t.Fatalf("pages %v %v of %v (totals %d %d)", first, second, all, t1, t2)
+		}
+		if past, n := page("limit=2&page=99"); len(past) != 0 || n != total {
+			t.Fatalf("past the end %v total %d", past, n)
+		}
+		for _, q := range []string{"limit=101", "limit=0", "page=0"} {
+			e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(bp), "traces")+"?"+q, nil).want(t, q, http.StatusUnprocessableEntity)
+		}
 	})
 }
 

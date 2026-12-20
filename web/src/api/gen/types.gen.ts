@@ -267,6 +267,10 @@ export type BlueprintTrace = {
 
 export type BlueprintTraceList = {
     items: Array<BlueprintTraceSummary> | null;
+    /**
+     * Number of temporary execution logs kept for this blueprint across all pages
+     */
+    total: number;
 };
 
 export type BlueprintTraceSummary = {
@@ -2101,7 +2105,13 @@ export type ListBlueprintTracesData = {
         group_id: number;
         blueprint_id: number;
     };
-    query?: never;
+    query?: {
+        /**
+         * 1-based page number
+         */
+        page?: number;
+        limit?: number;
+    };
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces';
 };
 

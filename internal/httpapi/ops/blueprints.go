@@ -263,6 +263,12 @@ type BlueprintTraceSummary struct {
 
 type BlueprintTraceList struct {
 	Items []BlueprintTraceSummary `json:"items"`
+	Total int64                   `json:"total" doc:"Number of temporary execution logs kept for this blueprint across all pages"`
+}
+
+type ListBlueprintTracesInput struct {
+	BlueprintPathInput
+	PageNumberInput
 }
 
 type BlueprintTrace struct {
@@ -540,15 +546,15 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 		})
 
 	huma.Register(api, op("listBlueprintTraces", http.MethodGet, base+"/{blueprint_id}/traces", "List a blueprint's recent temporary execution logs, newest first", 0, authz.ActionGroupBlueprintsView),
-		func(ctx context.Context, in *BlueprintPathInput) (*BlueprintTracesOutput, error) {
+		func(ctx context.Context, in *ListBlueprintTracesInput) (*BlueprintTracesOutput, error) {
 			if _, err := svc.Get(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID); err != nil {
 				return nil, mapErr(err)
 			}
-			ts, err := recs.ListTraces(ctx, in.BlueprintID)
+			ts, total, err := recs.ListTraces(ctx, in.BlueprintID, in.Offset(), in.Limit)
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			out := &BlueprintTracesOutput{Body: BlueprintTraceList{Items: make([]BlueprintTraceSummary, len(ts))}}
+			out := &BlueprintTracesOutput{Body: BlueprintTraceList{Items: make([]BlueprintTraceSummary, len(ts)), Total: int64(total)}}
 			for i, t := range ts {
 				out.Body.Items[i] = BlueprintTraceSummary{
 					ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Edited: t.Edited, Recorded: t.Recorded, FailedNode: t.FailedNode, Error: t.Error,

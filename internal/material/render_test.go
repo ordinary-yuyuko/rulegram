@@ -296,3 +296,54 @@ func TestRenderBioLinks(t *testing.T) {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
 }
+
+func TestRenderImages(t *testing.T) {
+	m := Message{
+		From: &Person{Name: "S"},
+		Text: "img_00000000",
+		Media: []Media{
+			{Type: "photo", Files: []File{orig("p1", 90, 60, 1), orig("p2", 800, 600, 1)}},
+			{Type: "document", MimeType: "image/gif", Files: []File{orig("g", 400, 300, 1), thumb("gt")}},
+			{Type: "document", MimeType: "image/gif", Files: []File{orig("h", 400, 300, 1)}},
+			{Type: "document", MimeType: "image/gif", Files: []File{orig("k", 400, 300, 1), thumb("kt")}},
+			{Type: "animation", MimeType: "video/mp4", Files: []File{orig("a", 400, 300, 1), thumb("at")}},
+			{Type: "sticker", Files: []File{orig("missing", 512, 512, 1)}},
+			{Type: "video"},
+		},
+		Reply: &Message{From: &Person{Name: "R"}, Media: []Media{{Type: "photo", Files: []File{orig("p2", 800, 600, 1)}}}},
+	}
+	images := map[string]ImageRefs{
+		"up2":             {Image: "img_aaaaaaaa"},
+		"ug":              {Image: "img_bbbbbbbb", Last: "img_cccccccc", Frames: true},
+		"uh":              {Image: "img_dddddddd", Frames: true},
+		"ukt":             {Image: "img_eeeeeeee", Thumbnail: true},
+		"uat":             {Image: "img_ffffffff", Thumbnail: true},
+		ImageSenderAvatar: {Image: "img_11111111"},
+	}
+	got := mustRender(t, msgSnap(m), Extra{Images: images}, BlockSender, BlockReply, BlockMessage)
+	want := `{"sender":{"name":"S","username":null,"is_bot":false,"is_premium":false,"avatar":"img_11111111"},` +
+		`"reply":{"sender":{"name":"R","username":null,"is_bot":false,"is_premium":false},"message":[{"type":"media","media":[{"type":"photo"}]}]},` +
+		`"message":[{"type":"text","text":"img_00000000"},{"type":"media","media":[` +
+		`{"type":"photo","image":"img_aaaaaaaa"},` +
+		`{"type":"document","mime_type":"image/gif","frames":[{"position":"first","image":"img_bbbbbbbb"},{"position":"last","image":"img_cccccccc"}]},` +
+		`{"type":"document","mime_type":"image/gif","frames":[{"position":"first","image":"img_dddddddd"}]},` +
+		`{"type":"document","mime_type":"image/gif","image":"img_eeeeeeee","image_source":"thumbnail"},` +
+		`{"type":"animation","mime_type":"video/mp4","image":"img_ffffffff","image_source":"thumbnail"},` +
+		`{"type":"sticker"},{"type":"video"}]}]}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	plain := mustRender(t, msgSnap(m), Extra{}, BlockSender, BlockReply, BlockMessage)
+	for _, s := range []string{"img_a", "img_1", "avatar", "frames", "image_source", "files", "file_id"} {
+		if bytes.Contains([]byte(plain), []byte(s)) {
+			t.Fatalf("nil Images has %q: %s", s, plain)
+		}
+	}
+}
+
+func TestRenderMediaHidesFilesAndFormat(t *testing.T) {
+	m := Message{Media: []Media{{Type: "sticker", Emoji: "🙂", Format: StickerVideo, Files: []File{orig("o", 1, 1, 1)}}}}
+	if got, want := segJSON(t, m), `[{"type":"media","media":[{"type":"sticker","emoji":"🙂"}]}]`; got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}

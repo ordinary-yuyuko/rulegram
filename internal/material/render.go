@@ -25,6 +25,68 @@ type Extra struct {
 	SenderProfile *Profile
 	References    map[string]*RefProfile
 	BioLinks      map[string][]BioLink
+	Images        map[string]ImageRefs
+}
+
+const ImageSenderAvatar = "avatar:sender"
+
+type ImageRefs struct {
+	Image     string
+	Last      string
+	Frames    bool
+	Thumbnail bool
+}
+
+type MediaItem struct {
+	Type      string `json:"type"`
+	FileName  string `json:"file_name,omitempty"`
+	Title     string `json:"title,omitempty"`
+	Performer string `json:"performer,omitempty"`
+	MimeType  string `json:"mime_type,omitempty"`
+	Emoji     string `json:"emoji,omitempty"`
+	SetName   string `json:"set_name,omitempty"`
+	Duration  int    `json:"duration,omitempty"`
+	Question  string `json:"question,omitempty"`
+
+	Image       string     `json:"image,omitempty"`
+	ImageSource string     `json:"image_source,omitempty"`
+	Frames      []FrameRef `json:"frames,omitempty"`
+}
+
+type FrameRef struct {
+	Position string `json:"position"`
+	Image    string `json:"image"`
+}
+
+func mediaItems(media []Media, images map[string]ImageRefs) []MediaItem {
+	out := make([]MediaItem, len(media))
+	for i, m := range media {
+		out[i] = MediaItem{Type: m.Type, FileName: m.FileName, Title: m.Title, Performer: m.Performer, MimeType: m.MimeType,
+			Emoji: m.Emoji, SetName: m.SetName, Duration: m.Duration, Question: m.Question}
+		if images == nil {
+			continue
+		}
+		for _, f := range m.Files {
+			ref, ok := images[f.FileUniqueID]
+			if !ok || ref.Image == "" {
+				continue
+			}
+			switch {
+			case ref.Frames:
+				out[i].Frames = []FrameRef{{Position: "first", Image: ref.Image}}
+				if ref.Last != "" {
+					out[i].Frames = append(out[i].Frames, FrameRef{Position: "last", Image: ref.Last})
+				}
+			default:
+				out[i].Image = ref.Image
+				if ref.Thumbnail {
+					out[i].ImageSource = "thumbnail"
+				}
+			}
+			break
+		}
+	}
+	return out
 }
 
 type RefProfile struct {
@@ -92,7 +154,7 @@ type Segment struct {
 	Text          string            `json:"text,omitempty"`
 	URL           string            `json:"url,omitempty"`
 	Source        string            `json:"source,omitempty"`
-	Media         []Media           `json:"media,omitempty"`
+	Media         []MediaItem       `json:"media,omitempty"`
 	Buttons       []ButtonRef       `json:"buttons,omitempty"`
 	Links         map[string]string `json:"links,omitempty"`
 	ViaBot        string            `json:"via_bot,omitempty"`
@@ -116,7 +178,8 @@ type senderMaterial struct {
 	Bio         *string `json:"bio,omitempty"`
 	Description *string `json:"description,omitempty"`
 
-	Links []bioLinkJSON `json:"links,omitempty"`
+	Links  []bioLinkJSON `json:"links,omitempty"`
+	Avatar string        `json:"avatar,omitempty"`
 }
 
 type replyMaterial struct {
@@ -162,6 +225,7 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 			}
 			sm := renderSender(s.Message, extra.SenderProfile)
 			sm.Links = bioLinksOut(extra.BioLinks[BlockSender])
+			sm.Avatar = extra.Images[ImageSenderAvatar].Image
 			v, slot = sm, &out.Sender
 		case BlockReply:
 			if s.Message == nil {
@@ -169,13 +233,13 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 			}
 			slot = &out.Reply
 			if r := s.Message.Reply; r != nil {
-				v = replyMaterial{Sender: renderSender(r, nil), Message: segments(r, nil), Quote: s.Message.Quote}
+				v = replyMaterial{Sender: renderSender(r, nil), Message: segments(r, nil, nil), Quote: s.Message.Quote}
 			}
 		case BlockMessage:
 			if s.Message == nil {
 				continue
 			}
-			v, slot = segments(s.Message, extra.References), &out.Message
+			v, slot = segments(s.Message, extra.References, extra.Images), &out.Message
 		case BlockMember:
 			var pm senderMaterial
 			switch {
@@ -263,7 +327,7 @@ func displayName(name string, username *string) string {
 	return name
 }
 
-func segments(m *Message, refs map[string]*RefProfile) []Segment {
+func segments(m *Message, refs map[string]*RefProfile, images map[string]ImageRefs) []Segment {
 	parts := segmentText(string(m.Text), m.Entities, "")
 	parts = append(parts, segmentText(string(m.Caption), m.CaptionEntities, "caption")...)
 	if refs != nil {
@@ -274,7 +338,7 @@ func segments(m *Message, refs map[string]*RefProfile) []Segment {
 		}
 	}
 	if len(m.Media) > 0 {
-		parts = append(parts, Segment{Type: "media", Media: m.Media})
+		parts = append(parts, Segment{Type: "media", Media: mediaItems(m.Media, images)})
 	}
 	if b := buttonsSegment(m.Buttons); b != nil {
 		if refs != nil {

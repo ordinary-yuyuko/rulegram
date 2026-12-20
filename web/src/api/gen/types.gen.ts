@@ -579,6 +579,12 @@ export type Facts = {
     sender_is_bot?: boolean;
 };
 
+export type FailedSummary = {
+    category: string;
+    node: string;
+    reason: string;
+};
+
 export type Graph = {
     edges: Array<Edge> | null;
     nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode> | null;
@@ -1092,6 +1098,10 @@ export type Subject = {
 export type Summary = {
     answers: Array<AnswerSummary> | null;
     excerpt: string;
+    /**
+     * null unless the execution failed; the failed step's node name, category and reason
+     */
+    failed?: FailedSummary;
     link: string | null;
     subject: Subject;
 };

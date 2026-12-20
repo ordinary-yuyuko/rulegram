@@ -1410,6 +1410,20 @@ components:
         sender_is_bot:
           type: boolean
       type: object
+    FailedSummary:
+      additionalProperties: false
+      properties:
+        category:
+          type: string
+        node:
+          type: string
+        reason:
+          type: string
+      required:
+        - node
+        - category
+        - reason
+      type: object
     Graph:
       additionalProperties: false
       properties:
@@ -2930,6 +2944,9 @@ components:
             - "null"
         excerpt:
           type: string
+        failed:
+          $ref: "#/components/schemas/FailedSummary"
+          description: null unless the execution failed; the failed step's node name, category and reason
         link:
           type:
             - string

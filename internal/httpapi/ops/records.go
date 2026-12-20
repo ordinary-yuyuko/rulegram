@@ -15,16 +15,24 @@ import (
 )
 
 type ExecutionRecordItem struct {
-	ID            int64           `json:"id"`
-	CreatedAt     time.Time       `json:"created_at"`
-	BlueprintID   int64           `json:"blueprint_id"`
-	BlueprintName string          `json:"blueprint_name"`
-	Version       int             `json:"version"`
-	Event         string          `json:"event" enum:"message,member_join"`
-	Trigger       string          `json:"trigger"`
-	Edited        bool            `json:"edited"`
-	Label         *string         `json:"label" nullable:"true"`
-	Summary       records.Summary `json:"summary"`
+	ID            int64     `json:"id"`
+	CreatedAt     time.Time `json:"created_at"`
+	BlueprintID   int64     `json:"blueprint_id"`
+	BlueprintName string    `json:"blueprint_name"`
+	Version       int       `json:"version"`
+	Event         string    `json:"event" enum:"message,member_join"`
+	Trigger       string    `json:"trigger"`
+	Edited        bool      `json:"edited"`
+	Label         *string   `json:"label" nullable:"true"`
+	Summary       Summary   `json:"summary"`
+}
+
+type Summary struct {
+	Excerpt string                  `json:"excerpt"`
+	Subject *records.Subject        `json:"subject"`
+	Answers []records.AnswerSummary `json:"answers"`
+	Link    *string                 `json:"link"`
+	Failed  *records.FailedSummary  `json:"failed" required:"false" doc:"null unless the execution failed; the failed step's node name, category and reason"`
 }
 
 type ExecutionRecordDetail struct {

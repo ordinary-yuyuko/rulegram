@@ -31,3 +31,8 @@ export function dateTimeSeconds(iso: string): string {
   const d = new Date(iso)
   return `${dateTime(iso)}:${pad(d.getSeconds())}`
 }
+
+export function dayTime(iso: string, now = Date.now()): string {
+  const d = new Date(iso)
+  return new Date(now).toDateString() === d.toDateString() ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : dateTime(iso)
+}

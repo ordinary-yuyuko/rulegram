@@ -52,9 +52,9 @@ const emptyWarning = computed(() => canvas.nodeWarnings(props.id).find((w) => w.
     <span v-else-if="writes" class="bp-node-text" :data-testid="`action-summary-${id}`">
       <span v-if="recipients" class="bp-node-to">{{ recipients }}</span>
       <code v-if="firstLine" class="bp-node-tpl mono" :title="text" :data-testid="`node-text-${id}`">{{ firstLine }}</code>
+      <span v-else-if="emptyWarning" class="bp-node-warn" :data-testid="`node-warning-${id}`"><AppIcon name="warn" :size="10" />{{ issueText.warning(emptyWarning) }}</span>
       <span v-if="deleteAfter" class="bp-node-del">{{ t('blueprintEditor.action.summaryDelete', { n: deleteAfter }) }}</span>
     </span>
-    <span v-if="emptyWarning" class="bp-node-warn" :data-testid="`node-warning-${id}`"><AppIcon name="warn" :size="10" />{{ issueText.warning(emptyWarning) }}</span>
   </NodeShell>
 </template>
 
@@ -84,6 +84,7 @@ const emptyWarning = computed(() => canvas.nodeWarnings(props.id).find((w) => w.
   display: flex;
   align-items: center;
   gap: 3px;
+  min-width: 0;
   overflow: hidden;
   color: var(--warning);
   font-size: 10px;

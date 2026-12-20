@@ -28,6 +28,7 @@ const switches = computed(() => {
     value: !!props.config[key],
     set: (v: boolean) => edit((c) => (c[key] = v)),
   })
+  if (event.value === 'join_request') return []
   return event.value === 'member_join'
     ? [
         exclude('bots', t('blueprintEditor.source.excludeJoinBots')),
@@ -77,6 +78,7 @@ function edit(fn: (c: SourceConfig) => void) {
       <span class="hint">{{ t('blueprintEditor.source.eventHint') }}</span>
       <FieldIssues :codes="fieldIssues(issues, 'config/event')" />
     </fieldset>
+    <p v-if="event === 'join_request'" class="hint" data-testid="source-join-request-hint">{{ t('blueprintEditor.source.joinRequestHint') }}</p>
     <div v-for="s in switches" :key="s.key" class="bp-switch-row">
       <label class="bp-switch">
         <input

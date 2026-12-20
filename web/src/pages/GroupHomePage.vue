@@ -245,7 +245,7 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   <section class="rg-panel" data-testid="group-settings">
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('groupSettings.title') }}</h2>
+        <h2 class="rg-panel-title"><AppIcon name="settings" :size="16" />{{ t('groupSettings.title') }}</h2>
         <p class="rg-panel-desc">{{ t('groupSettings.desc') }}</p>
       </div>
     </div>
@@ -332,7 +332,9 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   border-bottom: 1px solid var(--edge);
 }
 .gs-group legend {
-  display: contents;
+  float: left;
+  width: 100%;
+  padding: 0;
 }
 .gs-group legend b,
 .gs-single b {
@@ -346,6 +348,7 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   color: var(--muted);
 }
 .gs-kinds {
+  clear: both;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
   gap: 8px 16px;
@@ -356,6 +359,9 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   align-items: flex-start;
   gap: 9px;
   cursor: pointer;
+}
+.gs-toggle:has(input:disabled) {
+  cursor: default;
 }
 .gs-single {
   padding: 12px 15px;

@@ -513,6 +513,7 @@ export default {
     event: {
       message: '普通消息',
       member_join: '成员入群',
+      join_request: '入群申请',
     },
     kind: {
       event_source: '消息源',
@@ -559,6 +560,7 @@ export default {
       message: '消息本身',
       member: '入群的人',
       join: '入群方式',
+      join_request: '入群申请',
     },
     port: {
       in: '输入',
@@ -574,6 +576,8 @@ export default {
       member_join: '入群事件',
       member: '入群的人',
       inviter: '拉人的人',
+      join_request: '入群申请',
+      applicant: '申请的人',
       participant: '参与者',
       mention: "{'@'}",
       reply: '回复',
@@ -584,6 +588,7 @@ export default {
       member_join: '入群事件',
       participant: '参与者',
       decision: '决策结果',
+      join_request: '入群申请',
       event: '事件',
     },
     sourceName: '消息源',
@@ -786,6 +791,7 @@ export default {
       excludeAddedByAdmins: '排除由群主或群管理员拉进来的人',
       senderProfile: '获取简介',
       senderProfileHint: '关着时任何参与者的简介都是空的。',
+      joinRequestHint: 'bot 要有「邀请成员」的权限才收得到入群申请。',
     },
     decision: {
       llmUpstream: 'LLM上游',

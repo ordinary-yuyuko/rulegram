@@ -302,7 +302,7 @@ function toggleRaw(id: number) {
   border-bottom: 1px solid var(--edge);
 }
 .log-filters select.rg-input {
-  min-width: 170px;
+  min-width: 150px;
 }
 .log-actions {
   display: flex;
@@ -325,7 +325,7 @@ function toggleRaw(id: number) {
   cursor: pointer;
 }
 .log-clickable:hover {
-  background: var(--hover);
+  background: var(--surface-2);
 }
 .log-raw-toggle {
   display: block;
@@ -337,11 +337,16 @@ function toggleRaw(id: number) {
   cursor: pointer;
 }
 .log-raw {
+  max-height: 320px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 9px 10px;
+  overflow: auto;
+  border: 1px solid var(--edge);
   border-radius: 5px;
-  background: var(--hover);
+  background: var(--bg);
+  color: var(--soft);
   font-size: 11px;
+  line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

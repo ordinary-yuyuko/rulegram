@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { Translation, useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
 import { NButton, NDropdown, NModal, NSpin, useDialog, useMessage, type DropdownOption } from 'naive-ui'
 import {
@@ -19,7 +19,7 @@ import {
 import type { ActionFailureItem, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
-import { dateTime } from '../format'
+import { dateTime, dayTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import { BLUEPRINT_DRAG, dropIndex, folderOf, FOLDER_DRAG, moveBlueprint, moveFolder, sameLayout, toLayoutInput } from '../blueprint/layout'
@@ -488,10 +488,10 @@ async function loadFailures() {
   }
 }
 
-function failureText(f: ActionFailureItem) {
+function failureParts(f: ActionFailureItem) {
   const source = f.source === 'group_setting' ? t('actionLogs.failureSetting') : t('actionLogs.failureBlueprint', { name: f.blueprint_name || t('actionLogs.deletedBlueprint') })
   const right = te(`actionLogs.right.${f.reason}`) ? t(`actionLogs.right.${f.reason}`) : te(`failure.reason.${f.reason}`) ? t(`failure.reason.${f.reason}`) : f.reason
-  return t('actionLogs.failureNotice', { source, right, n: f.count, time: dateTime(f.last_at) })
+  return { source, right, n: String(f.count), time: dayTime(f.last_at) }
 }
 
 watch(
@@ -541,19 +541,26 @@ watch(
   <section v-else-if="!layout" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
 
   <template v-else>
-    <div
-      v-for="(f, i) in failures"
-      :key="`${f.source}-${f.blueprint_id}-${f.reason}`"
-      class="rg-notice tone-warning"
-      role="status"
-      :data-testid="`failure-notice-${i}`"
-    >
-      <AppIcon name="warn" :size="16" />
-      <span>{{ failureText(f) }}</span>
-      <RouterLink :to="{ path: `/groups/${groupId}/action-logs`, query: { result: 'failed' } }" class="rg-link" data-testid="failure-link">
-        {{ t('actionLogs.failureLink') }}<AppIcon name="arrow" :size="13" />
-      </RouterLink>
-    </div>
+    <template v-if="failures.length">
+      <div
+        v-for="(f, i) in failures"
+        :key="`${f.source}-${f.blueprint_id}-${f.reason}`"
+        class="rg-notice tone-warning"
+        role="status"
+        :data-testid="`failure-notice-${i}`"
+      >
+        <AppIcon name="warn" :size="16" />
+        <Translation keypath="actionLogs.failureNotice" tag="span" scope="global">
+          <template #source>{{ failureParts(f).source }}</template>
+          <template #right>{{ failureParts(f).right }}</template>
+          <template #n>{{ failureParts(f).n }}</template>
+          <template #time><time class="mono" :datetime="f.last_at" :title="dateTime(f.last_at)">{{ failureParts(f).time }}</time></template>
+        </Translation>
+        <RouterLink :to="{ path: `/groups/${groupId}/action-logs`, query: { result: 'failed' } }" class="rg-link failure-link" data-testid="failure-link">
+          {{ t('actionLogs.failureLink') }}<AppIcon name="arrow" :size="13" />
+        </RouterLink>
+      </div>
+    </template>
     <div v-if="!canManage" class="rg-notice" role="status" data-testid="readonly-notice">
       <AppIcon name="lock" :size="16" /><span>{{ t('blueprints.readonly') }}</span>
     </div>
@@ -804,6 +811,10 @@ watch(
 </template>
 
 <style scoped>
+.failure-link {
+  flex: none;
+  margin-left: auto;
+}
 .head-actions {
   display: flex;
   flex-wrap: wrap;

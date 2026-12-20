@@ -517,6 +517,7 @@ const en: Widen<typeof zhCN> = {
     event: {
       message: 'Message',
       member_join: 'Member join',
+      join_request: 'Join request',
     },
     kind: {
       event_source: 'Event source',
@@ -563,6 +564,7 @@ const en: Widen<typeof zhCN> = {
       message: 'The message',
       member: 'New member',
       join: 'How they joined',
+      join_request: 'Join request',
     },
     port: {
       in: 'In',
@@ -578,6 +580,8 @@ const en: Widen<typeof zhCN> = {
       member_join: 'Join event',
       member: 'New member',
       inviter: 'Inviter',
+      join_request: 'Join request',
+      applicant: 'Applicant',
       participant: 'Participant',
       mention: "{'@'}",
       reply: 'Reply to',
@@ -588,6 +592,7 @@ const en: Widen<typeof zhCN> = {
       member_join: 'Join event',
       participant: 'Participant',
       decision: 'Decision result',
+      join_request: 'Join request',
       event: 'Event',
     },
     sourceName: 'Event source',
@@ -790,6 +795,7 @@ const en: Widen<typeof zhCN> = {
       excludeAddedByAdmins: 'Exclude people added by the owner or admins',
       senderProfile: 'Fetch bios',
       senderProfileHint: 'When off, every participant\'s bio is empty.',
+      joinRequestHint: 'The bot needs the “Invite users” right to receive join requests.',
     },
     decision: {
       llmUpstream: 'LLM upstream',

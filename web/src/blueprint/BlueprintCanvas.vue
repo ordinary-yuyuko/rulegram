@@ -436,6 +436,9 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 .bp-canvas :deep(.bp-type-participant) {
   --type: var(--warning);
 }
+.bp-canvas :deep(.bp-type-join_request) {
+  --type: var(--violet);
+}
 .bp-canvas :deep(.bp-type-decision) {
   --type: var(--coral);
 }

@@ -72,6 +72,55 @@ describe('action node ports', () => {
   })
 })
 
+describe('join request ports', () => {
+  const action = (kind: string) => ({
+    kind,
+    ref_prefix: 'a',
+    ports: [
+      { name: 'in', kind: 'exec_in' as const, required: true },
+      { name: 'join_request', kind: 'data_in' as const, type: 'join_request', required: true },
+      { name: 'out', kind: 'exec_out' as const },
+    ],
+  })
+  const table = portTable({
+    node_kinds: [...OPTIONS.node_kinds!, action('approve_join_request'), action('decline_join_request')],
+    events: [
+      ...OPTIONS.events!,
+      {
+        event: 'join_request',
+        blocks: ['member', 'join_request'],
+        default_blocks: ['member', 'join_request'],
+        vars: [
+          { name: 'join_request', type: 'join_request', nullable: false },
+          { name: 'applicant', type: 'participant', nullable: false },
+        ],
+      },
+    ],
+    type_groups: { event: ['message', 'member_join', 'join_request'] },
+  })
+
+  it('reads approve and decline', () => {
+    for (const k of ['approve_join_request', 'decline_join_request']) {
+      expect(kindPorts(table, k).inputs.map((p) => [p.name, p.kind, p.type])).toEqual([
+        ['in', 'exec_in', undefined],
+        ['join_request', 'data_in', 'join_request'],
+      ])
+      expect(portNames(kindPorts(table, k)).outputs).toEqual(['out'])
+    }
+  })
+
+  it('gives the source its join request variables and type', () => {
+    expect(kindPorts(table, 'event_source', 'join_request').outputs.map((p) => [p.name, p.type])).toEqual([
+      ['out', undefined],
+      ['join_request', 'join_request'],
+      ['applicant', 'participant'],
+    ])
+    expect(typeAccepts(table, 'join_request', 'join_request')).toBe(true)
+    expect(typeAccepts(table, 'event', 'join_request')).toBe(true)
+    expect(typeAccepts(table, 'join_request', 'member_join')).toBe(false)
+  })
+})
+
 describe('newRef', () => {
   const table = portTable(OPTIONS)
 

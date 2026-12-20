@@ -802,3 +802,48 @@ func TestValidateNotGranted(t *testing.T) {
 		}
 	}
 }
+
+func TestValidatePublicPagesInactive(t *testing.T) {
+	ctx := context.Background()
+	src := func(refs, pages bool) string {
+		return fmt.Sprintf(`{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"references":%v,"public_pages":%v}`, refs, pages)
+	}
+	inactive := func(v Validation) []Warning {
+		var got []Warning
+		for _, w := range v.Warnings {
+			if w.Code == CodePublicPagesInactive {
+				got = append(got, w)
+			}
+		}
+		return got
+	}
+	for _, c := range []struct {
+		refs, pages, want bool
+	}{{false, true, true}, {true, true, false}, {false, false, false}, {true, false, false}} {
+		g := baseGraph()
+		g.Nodes[0] = node("src", nodes.KindEventSource, "消息源", src(c.refs, c.pages))
+		v, err := ValidateGraph(ctx, g, 1, fakeChecker{}, allGranted())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := inactive(v)
+		if !c.want && len(got) != 0 {
+			t.Errorf("references %v public_pages %v: %+v", c.refs, c.pages, got)
+		}
+		if c.want && !reflect.DeepEqual(got, []Warning{{Location: "nodes/src/config/public_pages", Code: CodePublicPagesInactive}}) {
+			t.Errorf("references %v public_pages %v: %+v", c.refs, c.pages, got)
+		}
+	}
+
+	g := baseGraph()
+	g.Nodes[0] = node("src", nodes.KindEventSource, "消息源", src(false, true))
+	gs := withGrant(allGranted(), grants.PublicPages, false)
+	off, _ := TurnOff(g, gs)
+	v, err := ValidateGraph(ctx, off, 1, fakeChecker{}, gs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := inactive(v); len(got) != 0 {
+		t.Errorf("after turning off: %+v", got)
+	}
+}

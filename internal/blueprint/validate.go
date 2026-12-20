@@ -43,6 +43,7 @@ const (
 	CodeMaybeNil            = "maybe_nil"
 	CodeMessageEmpty        = "message_empty"
 	CodeNotGranted          = "not_granted"
+	CodePublicPagesInactive = "public_pages_inactive"
 	maxPosition             = 1e6
 	reservedOption          = "uncertain"
 )
@@ -290,6 +291,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 
 	warns = append(warns, messageEmpty(g, configs)...)
 	warns = append(warns, notGranted(g, configs, gs)...)
+	warns = append(warns, publicPagesInactive(g, configs)...)
 
 	if len(v.errs) == 0 && len(sources) > 0 {
 		warns = append(warns, maybeNil(g, byID, ports, configs, sources[0], nilChecked)...)
@@ -676,6 +678,16 @@ func notGranted(g Graph, configs []nodes.Config, gs grants.Set) []Warning {
 			if *sw.on(sc) && !granted(gs, sw.item) {
 				warns = append(warns, Warning{Location: nodeLoc(n.ID) + "/config/" + string(sw.item), Code: CodeNotGranted, Param: string(sw.item)})
 			}
+		}
+	}
+	return warns
+}
+
+func publicPagesInactive(g Graph, configs []nodes.Config) []Warning {
+	var warns []Warning
+	for i, n := range g.Nodes {
+		if sc, ok := configs[i].(*nodes.EventSourceConfig); ok && sc.PublicPages && !sc.References {
+			warns = append(warns, Warning{Location: nodeLoc(n.ID) + "/config/public_pages", Code: CodePublicPagesInactive})
 		}
 	}
 	return warns

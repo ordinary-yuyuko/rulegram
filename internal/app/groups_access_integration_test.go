@@ -98,12 +98,12 @@ func TestGroupAccess(t *testing.T) {
 			t.Fatalf("群管理名单 = %+v, want %+v", g.Admins, want)
 		}
 		if g.AdminType == nil || *g.AdminType != store.AdminTypeOwner || g.AdminsStale || g.AdminsSyncedAt == nil ||
-			!slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.blueprints.gc"}) ||
+			!slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.blueprints.gc", "group.actions.view", "group.settings.manage"}) ||
 			g.AddedBy == nil || g.AddedBy.TelegramID != groupOwnerID || g.BotStatus != store.BotStatusPresent || !g.Serving {
 			t.Fatalf("群主's group = %+v", g)
 		}
 		ga := f.wantGet(t, "群管理员", f.admin, http.StatusOK)
-		if ga.AdminType == nil || *ga.AdminType != store.AdminTypeAdmin || !slices.Equal(ga.AllowedActions, []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view"}) {
+		if ga.AdminType == nil || *ga.AdminType != store.AdminTypeAdmin || !slices.Equal(ga.AllowedActions, []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.actions.view", "group.settings.manage"}) {
 			t.Fatalf("群管理员's group = %+v", ga)
 		}
 		if mine := myGroups(t, f.env.AppEnv, f.plain); len(mine) != 0 {
@@ -340,7 +340,7 @@ func TestGroupAccess(t *testing.T) {
 	t.Run("Root 不在名单里也能进群首页和刷新群信息；普通用户 404", func(t *testing.T) {
 		f := newAdminFixture(t, chat, models.ChatTypeSupergroup, true, nil)
 		g := f.wantGet(t, "Root", f.root, http.StatusOK)
-		if g.AdminType != nil || !slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.blueprints.gc"}) {
+		if g.AdminType != nil || !slices.Equal(g.AllowedActions, []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.blueprints.gc", "group.actions.view", "group.settings.manage"}) {
 			t.Fatalf("Root's group = %+v", g)
 		}
 		code, r, body := refreshGroup(t, f.env.AppEnv, f.root, f.id)

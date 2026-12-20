@@ -34,6 +34,7 @@ const name = ref('')
 const protocol = ref<Protocol>('openai-compatible')
 const baseUrl = ref('')
 const key = ref('')
+const allowImages = ref(false)
 const overwriting = ref(false)
 const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
@@ -49,7 +50,7 @@ const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || ov
 const dirty = computed(() => {
   const d = detail.value
   if (!d) return true
-  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== ''
+  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images
 })
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 
@@ -59,6 +60,7 @@ function apply(d: PlatformLlmUpstreamDetail) {
   protocol.value = d.protocol
   baseUrl.value = d.base_url
   key.value = ''
+  allowImages.value = d.allow_images
   overwriting.value = false
 }
 
@@ -68,6 +70,7 @@ function reset() {
   protocol.value = 'openai-compatible'
   baseUrl.value = ''
   key.value = ''
+  allowImages.value = false
   overwriting.value = false
   formError.value = null
   testResult.value = null
@@ -115,7 +118,7 @@ async function save() {
   if (isNew.value) {
     saving.value = true
     try {
-      const body = { name: name.value, protocol: protocol.value, base_url: baseUrl.value, ...(key.value ? { key: key.value } : {}) }
+      const body = { name: name.value, protocol: protocol.value, base_url: baseUrl.value, ...(key.value ? { key: key.value } : {}), allow_images: allowImages.value }
       const d = unwrap(await createLlmUpstream({ body }))
       apply(d)
       message.success(t('llmUpstreams.created'))
@@ -133,6 +136,7 @@ async function save() {
   if (name.value !== d.name) body.name = name.value
   if (baseUrl.value !== d.base_url) body.base_url = baseUrl.value
   if (key.value !== '') body.key = key.value
+  if (allowImages.value !== d.allow_images) body.allow_images = allowImages.value
   await send(d.id, body)
 }
 
@@ -349,6 +353,13 @@ function maskText(last4: string | null) {
               <span v-if="formError?.fields.key" class="error">{{ formError.fields.key }}</span>
               <span class="hint">{{ t('llmUpstreams.keyHint') }}</span>
             </div>
+            <label class="rg-field wide images-field">
+              <span class="images-switch">
+                <input v-model="allowImages" type="checkbox" role="switch" class="rg-switch" data-testid="llm-upstream-allow-images" />
+                <span class="label">{{ t('llmUpstreams.allowImages') }}</span>
+              </span>
+              <span class="hint">{{ t('llmUpstreams.allowImagesHint') }}</span>
+            </label>
           </div>
           <div class="rg-form-actions">
             <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('llmUpstreams.unsaved') }}</span>
@@ -480,6 +491,17 @@ function maskText(last4: string | null) {
 .key-mask {
   flex: 1;
   min-width: 0;
+}
+.images-field {
+  cursor: pointer;
+}
+.images-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.images-switch .label {
+  margin: 0;
 }
 .key-mask .muted {
   font-size: 11px;

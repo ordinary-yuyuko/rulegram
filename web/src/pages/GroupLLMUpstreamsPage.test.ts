@@ -50,19 +50,20 @@ const OWN = {
   protocol: 'openai-compatible',
   host: 'https://api.deepseek.com',
   key_last4: 'a1b2',
+  allow_images: true,
   usable: true,
   unusable_reason: null,
   created_by: { telegram_id: 111, display_name: 'Alice' },
   created_at: '2026-12-19T11:00:00Z',
   updated_at: '2026-12-19T11:00:00Z',
 }
-const SHORT = { ...OWN, id: 8, name: 'Short key', key_last4: null, usable: false, unusable_reason: 'template_disabled' }
+const SHORT = { ...OWN, id: 8, name: 'Short key', key_last4: null, allow_images: false, usable: false, unusable_reason: 'template_disabled' }
 
 function body(over: Record<string, unknown> = {}) {
   return {
     platform_llm_upstreams: [
-      { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', usable: true, unusable_reason: null, presets: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
-      { id: 4, name: 'Jev', protocol: 'jev', usable: false, unusable_reason: 'no_key', presets: [] },
+      { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', allow_images: true, usable: true, unusable_reason: null, presets: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
+      { id: 4, name: 'Jev', protocol: 'jev', allow_images: false, usable: false, unusable_reason: 'no_key', presets: [] },
     ],
     templates: [{ id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', host: 'https://api.deepseek.com' }],
     group_llm_upstreams: [OWN, SHORT],
@@ -175,9 +176,61 @@ describe('GroupLLMUpstreamsPage', () => {
     await flushPromises()
     expect(api.createGroupLlmUpstream).toHaveBeenCalledWith({
       path: { group_id: 12 },
-      body: { template_id: 2, name: 'Another', key: 'sk-secret-value' },
+      body: { template_id: 2, name: 'Another', key: 'sk-secret-value', allow_images: false },
     })
     expect(wrapper.get('[data-testid="create-error"]').text()).toContain('reached the group LLM upstream limit (10)')
+  })
+
+  it('marks which LLM upstreams allow images, in both lists', async () => {
+    const { wrapper } = await mountPage([])
+    expect(wrapper.get('[data-testid="platform-images-3"]').text()).toBe('Allows images')
+    expect(wrapper.find('[data-testid="platform-images-4"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="own-images-7"]').text()).toBe('Allows images')
+    expect(wrapper.find('[data-testid="own-images-8"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="own-images-toggle-7"]').exists()).toBe(false)
+  })
+
+  it('creates a group LLM upstream with images allowed only when the switch is turned on', async () => {
+    api.createGroupLlmUpstream.mockResolvedValue(res({ ...OWN, id: 9, name: 'Vision' }, 201))
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    const allow = wrapper.get('[data-testid="create-allow-images"]')
+    expect((allow.element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-testid="create-form"]').text()).toContain('Turn on only if the model accepts images')
+    await wrapper.get('[data-testid="create-name"]').setValue('Vision')
+    await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
+    await allow.setValue(true)
+    await wrapper.get('[data-testid="create-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.createGroupLlmUpstream).toHaveBeenCalledWith({
+      path: { group_id: 12 },
+      body: { template_id: 2, name: 'Vision', key: 'sk-secret-value', allow_images: true },
+    })
+  })
+
+  it('turns images on and off for a group LLM upstream from the list', async () => {
+    api.updateGroupLlmUpstream.mockResolvedValue(res({ ...SHORT, allow_images: true }))
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    expect(wrapper.get('[data-testid="own-images-hint"]').text()).toContain('makes decision nodes fail')
+    const on = wrapper.get('[data-testid="own-images-toggle-7"]')
+    const off = wrapper.get('[data-testid="own-images-toggle-8"]')
+    expect((on.element as HTMLInputElement).checked).toBe(true)
+    expect((off.element as HTMLInputElement).checked).toBe(false)
+    api.listGroupLlmUpstreams.mockResolvedValue(res(body({ group_llm_upstreams: [OWN, { ...SHORT, allow_images: true }] })))
+    await off.setValue(true)
+    await flushPromises()
+    expect(api.updateGroupLlmUpstream).toHaveBeenCalledWith({ path: { group_id: 12, group_llm_upstream_id: 8 }, body: { allow_images: true } })
+    expect(wrapper.get('[data-testid="own-images-8"]').text()).toBe('Allows images')
+    expect((wrapper.get('[data-testid="own-images-toggle-8"]').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('puts the switch back and says why when changing images fails', async () => {
+    api.updateGroupLlmUpstream.mockResolvedValue(failed(503))
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="own-images-toggle-8"]').setValue(true)
+    await flushPromises()
+    expect((wrapper.get('[data-testid="own-images-toggle-8"]').element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.find('[data-testid="own-notice"]').exists()).toBe(true)
   })
 
   it('disables creating when the group is already at the limit', async () => {

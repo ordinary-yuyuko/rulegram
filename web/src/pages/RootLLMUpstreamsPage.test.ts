@@ -47,10 +47,11 @@ const DEEPSEEK = {
   enabled: true,
   has_key: true,
   key_last4: '9f2c',
+  allow_images: true,
   preset_count: 1,
   ...STAMP,
 }
-const JEV = { ...DEEPSEEK, id: 4, name: 'Jev', protocol: 'jev', base_url: 'https://api.typesafe.ai', has_key: false, key_last4: null, preset_count: 0, enabled: false }
+const JEV = { ...DEEPSEEK, id: 4, name: 'Jev', protocol: 'jev', base_url: 'https://api.typesafe.ai', has_key: false, key_last4: null, allow_images: false, preset_count: 0, enabled: false }
 const PRESET = {
   id: 11,
   display_name: 'DeepSeek low',
@@ -134,6 +135,46 @@ describe('RootLLMUpstreamsPage', () => {
     expect(tpl).toContain('https://api.deepseek.com')
     expect(tpl).toContain('3')
     expect((wrapper.get('[data-testid="limit-input"]').element as HTMLInputElement).value).toBe('10')
+  })
+
+  it('marks the platform LLM upstreams that allow images', async () => {
+    const wrapper = await mountPage()
+    expect(wrapper.get('[data-testid="llm-upstream-images-3"]').text()).toBe('Allows images')
+    expect(wrapper.find('[data-testid="llm-upstream-images-4"]').exists()).toBe(false)
+  })
+
+  it('has an allow images switch, off for a new platform LLM upstream, sent on create', async () => {
+    api.createLlmUpstream.mockResolvedValue(res(detail({ ...JEV, id: 5, name: 'Vision', allow_images: true }), 201))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="llm-upstream-add"]').trigger('click')
+    await flushPromises()
+    const allow = wrapper.get('[data-testid="llm-upstream-allow-images"]')
+    expect((allow.element as HTMLInputElement).checked).toBe(false)
+    expect(wrapper.get('[data-testid="llm-upstream-form"]').text()).toContain('If it doesn’t, turning this on makes decision nodes fail.')
+    await wrapper.get('[data-testid="llm-upstream-name"]').setValue('Vision')
+    await wrapper.get('[data-testid="llm-upstream-base-url"]').setValue('https://api.typesafe.ai')
+    await allow.setValue(true)
+    await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.createLlmUpstream).toHaveBeenCalledWith({
+      body: { name: 'Vision', protocol: 'openai-compatible', base_url: 'https://api.typesafe.ai', allow_images: true },
+    })
+    expect(wrapper.get('[data-testid="llm-upstream-images-5"]').text()).toBe('Allows images')
+  })
+
+  it('sends only allow_images when the switch is the one change', async () => {
+    api.updateLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, allow_images: false }, [PRESET])))
+    const wrapper = await mountPage()
+    await openLLMUpstream(wrapper, 3)
+    const allow = wrapper.get('[data-testid="llm-upstream-allow-images"]')
+    expect((allow.element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[data-testid="unsaved"]').exists()).toBe(false)
+    await allow.setValue(false)
+    expect(wrapper.find('[data-testid="unsaved"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.updateLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 }, body: { allow_images: false } })
+    expect(wrapper.find('[data-testid="llm-upstream-images-3"]').exists()).toBe(false)
   })
 
   it('disables test connection while the form has unsaved changes', async () => {

@@ -155,7 +155,8 @@ const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.n
 const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const listedWarnings = computed(() =>
   selectedWarnings.value.filter(
-    (w) => w.path !== 'config/expr' && w.path !== 'config/text' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted'),
+    (w) => w.path !== 'config/expr' && w.path !== 'config/text' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted') &&
+      !(selectedNode.value?.type === 'decision' && w.code === 'images_not_allowed'),
   ),
 )
 const nodeLevelIssues = computed(() => selectedIssues.value.filter((i) => i.path === '' || i.path === 'kind').map((i) => i.code))
@@ -985,6 +986,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   :options="options"
                   :event="event"
                   :issues="selectedIssues"
+                  :warnings="selectedWarnings"
                   :readonly="readonly"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />

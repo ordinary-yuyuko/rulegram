@@ -793,6 +793,76 @@ describe('TraceView', () => {
     expect(w.get('[data-testid="profile-0"] [data-testid="profile-status"]').text()).toBe('No bio')
   })
 
+  describe('images', () => {
+    const IMAGES: NonNullable<Trace['images']> = [
+      { id: 'i1', kind: 'photo', owner: 'message', media: 0, file_id: 'f1', file_unique_id: 'u1', status: 'ok', width: 512, height: 384, bytes: 40211, hash: 'h1', stored: false },
+      { id: 'i2', kind: 'sender_avatar', owner: 'sender', file_id: 'f2', file_unique_id: 'u2', status: 'too_large', width: null, height: null, bytes: null, hash: null, stored: false },
+      { id: 'i3', kind: 'gif_last', owner: 'message', media: 1, file_id: 'f3', file_unique_id: 'u3', status: 'failed', width: 320, height: 240, bytes: null, hash: null, stored: false },
+    ]
+    function withImages(images: NonNullable<Step['decision']>['images'] | null, entries: Trace['images'] = IMAGES) {
+      const base = trace()
+      return trace({
+        enrichment: { references: 'off', public_pages: 'off', images: 'on', personal_channel: 'off' },
+        images: entries,
+        steps: [base.steps![0], { ...base.steps![1], decision: { ...base.steps![1].decision!, images: images as NonNullable<Step['decision']>['images'] } }, base.steps![2]],
+      })
+    }
+
+    it('lists every image entry on its own line with kind, size and status, warning on the ones not fetched', () => {
+      const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }))
+      const rows = w.findAll('[data-testid="trace-images"] li')
+      expect(rows.map((r) => r.attributes('data-testid'))).toEqual(['image-i1', 'image-i2', 'image-i3'])
+      const photo = w.get('[data-testid="image-i1"]')
+      expect(photo.text()).toContain('Photo')
+      expect(photo.text()).toContain('512 × 384')
+      expect(photo.get('[data-testid="image-i1-status"]').text()).toBe('Fetched')
+      expect(photo.classes()).not.toContain('tone-warning')
+      const avatar = w.get('[data-testid="image-i2"]')
+      expect(avatar.text()).toContain('Sender avatar')
+      expect(avatar.text()).toContain('Size unknown')
+      expect(avatar.get('[data-testid="image-i2-status"]').text()).toBe('Too large, not downloaded')
+      expect(avatar.classes()).toContain('tone-warning')
+      expect(w.get('[data-testid="image-i3-status"]').text()).toBe('Download failed')
+      expect(w.get('[data-testid="image-i3"]').classes()).toContain('tone-warning')
+      expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Ended normally')
+      expect(w.get('[data-testid="step-1"]').get('.badge').text()).toBe('OK')
+    })
+
+    it('says so when images were on but none were fetched, and leaves the section out when images were off', () => {
+      expect(mountView(withImages({ sent: [], reason: '' }, [])).get('[data-testid="trace-images"]').text()).toContain('No images were fetched')
+      expect(mountView(trace()).find('[data-testid="trace-images"]').exists()).toBe(false)
+    })
+
+    it('shows on the decision step which images were sent', () => {
+      const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }))
+      const sent = w.get('[data-testid="decision-1-images"]')
+      expect(sent.text()).toContain('Images sent')
+      expect(w.findAll('[data-testid="decision-1-images"] li').map((li) => li.text())).toEqual(['Photo512 × 384img_3f9a01c2'])
+      expect(w.find('[data-testid="decision-1-images-reason"]').exists()).toBe(false)
+    })
+
+    it('warns on the decision step when the LLM upstream does not allow images, without failing it', () => {
+      const w = mountView(withImages({ sent: [], reason: 'llm_upstream_disallows_images' }, []))
+      const reason = w.get('[data-testid="decision-1-images-reason"]')
+      expect(reason.text()).toBe('The LLM upstream does not allow images')
+      expect(reason.classes()).toContain('tone-warning')
+      expect(w.get('[data-testid="step-1"]').classes()).not.toContain('failed')
+    })
+
+    it('says no images were sent when the list is empty, and shows nothing when the block is null', () => {
+      expect(mountView(withImages({ sent: null, reason: '' }, [])).get('[data-testid="decision-1-images"]').text()).toContain('No images sent')
+      expect(mountView(withImages(null)).find('[data-testid="decision-1-images"]').exists()).toBe(false)
+    })
+
+    it('shows the image texts in Chinese', () => {
+      i18n.global.locale.value = 'zh-CN'
+      const w = mountView(withImages({ sent: [], reason: 'llm_upstream_disallows_images' }))
+      expect(w.get('[data-testid="image-i1-status"]').text()).toBe('取到')
+      expect(w.get('[data-testid="image-i3-status"]').text()).toBe('下载失败')
+      expect(w.get('[data-testid="decision-1-images-reason"]').text()).toBe('LLM上游不允许图片')
+    })
+  })
+
   it('shows how a member joined', () => {
     const t = trace({
       event: 'member_join',

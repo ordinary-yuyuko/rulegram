@@ -14,6 +14,7 @@ const props = defineProps<{
   options: BlueprintOptions
   event: EventKind
   issues?: Issue[]
+  warnings?: Issue[]
   readonly?: boolean
 }>()
 const emit = defineEmits<{ update: [config: DecisionConfig] }>()
@@ -37,6 +38,7 @@ const available = computed(() => props.options.events?.find((e) => e.event === p
 const blocks = computed(() => props.config.blocks ?? [])
 const stray = computed(() => blocks.value.filter((b) => !available.value.includes(b)))
 const questions = computed(() => props.config.questions ?? [])
+const imagesNotAllowed = computed(() => fieldIssues(props.warnings, 'config/llm_upstream').some((w) => w.code === 'images_not_allowed'))
 const blockIssues = computed(() => issuesUnder(props.issues, 'config/blocks').map((i) => i.code))
 
 const at = (path: string) => fieldIssues(props.issues, `config/${path}`)
@@ -188,6 +190,9 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
           </option>
         </optgroup>
       </select>
+      <span v-if="imagesNotAllowed" class="bp-images-off" role="status" data-testid="decision-images-not-allowed">
+        <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.decision.imagesNotAllowed') }}
+      </span>
       <span v-if="!platform.length && !own.length" class="hint">{{ t('blueprintEditor.decision.noUpstreams') }}</span>
       <span v-else-if="selectedUpstream && !selectedUpstream.usable" class="hint warn" data-testid="decision-upstream-reason">
         {{ reasonText(selectedUpstream.reason) }}
@@ -431,3 +436,24 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
     </div>
   </div>
 </template>
+
+<style scoped>
+.bp-images-off {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--edge));
+  border-left-width: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--warning);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.bp-images-off .icon {
+  flex: none;
+  margin-top: 2px;
+}
+</style>

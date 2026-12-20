@@ -35,6 +35,7 @@ const saving = ref(false)
 const testing = ref<number | null>(null)
 const results = ref<Record<number, LlmUpstreamTestResult | string>>({})
 const delegating = ref(false)
+const imaging = ref<number | null>(null)
 
 const actions = computed(() => group.value.allowed_actions ?? [])
 const canManage = computed(() => actions.value.includes(MANAGE))
@@ -135,6 +136,23 @@ async function remove(ch: GroupLlmUpstream) {
   void load()
 }
 
+async function toggleImages(ch: GroupLlmUpstream, input: HTMLInputElement) {
+  const allow = input.checked
+  notice.value = null
+  imaging.value = ch.id
+  try {
+    unwrap(await updateGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id }, body: { allow_images: allow } }))
+    message.success(t(allow ? 'groupLLMUpstreams.allowImagesOn' : 'groupLLMUpstreams.allowImagesOff', { name: ch.name }))
+    await load()
+  } catch (err) {
+    input.checked = ch.allow_images
+    notice.value = { tone: 'tone-red', text: describeError(t, err).summary }
+    if (statusOf(err) === 404) void load()
+  } finally {
+    imaging.value = null
+  }
+}
+
 async function toggleDelegation(enabled: boolean) {
   notice.value = null
   delegating.value = true
@@ -192,7 +210,12 @@ onMounted(load)
           </thead>
           <tbody>
             <tr v-for="c in platform" :key="c.id" :class="{ off: !c.usable }" :data-testid="`platform-${c.id}`">
-              <td class="lead"><span class="title">{{ c.name }}</span></td>
+              <td class="lead">
+                <span class="title">
+                  {{ c.name }}
+                  <span v-if="c.allow_images" class="badge compact tone-accent images-mark" :data-testid="`platform-images-${c.id}`">{{ t('groupLLMUpstreams.imagesAllowed') }}</span>
+                </span>
+              </td>
               <td :data-label="t('llmUpstreams.protocol')"><span class="badge proto">{{ t(`protocols.${protocolKey(c.protocol)}`) }}</span></td>
               <td :data-label="t('llmUpstreams.presetsTitle')">
                 <span v-if="c.presets?.length" class="presets">
@@ -278,6 +301,10 @@ onMounted(load)
         </span>
       </div>
 
+      <p v-if="canManage && own.length" class="images-hint" data-testid="own-images-hint">
+        <b>{{ t('groupLLMUpstreams.allowImages') }}</b>{{ t('groupLLMUpstreams.allowImagesHint') }}
+      </p>
+
       <GroupLLMUpstreamCreate
         v-if="creating && canManage"
         :group-id="groupId"
@@ -297,6 +324,7 @@ onMounted(load)
               <th scope="col">{{ t('groupLLMUpstreams.host') }}</th>
               <th scope="col">{{ t('groupLLMUpstreams.key') }}</th>
               <th scope="col">{{ t('groupLLMUpstreams.status') }}</th>
+              <th v-if="canManage" scope="col">{{ t('groupLLMUpstreams.images') }}</th>
               <th v-if="canManage" scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
             </tr>
           </thead>
@@ -304,7 +332,10 @@ onMounted(load)
             <template v-for="ch in own" :key="ch.id">
               <tr :class="{ off: !ch.usable, selected: editing?.id === ch.id }" :data-testid="`own-${ch.id}`">
                 <td class="lead">
-                  <span class="title"><span class="badge compact tone-accent byok">BYOK</span>{{ ch.name }}</span>
+                  <span class="title">
+                    <span class="badge compact tone-accent byok">BYOK</span>{{ ch.name }}
+                    <span v-if="ch.allow_images" class="badge compact tone-accent images-mark" :data-testid="`own-images-${ch.id}`">{{ t('groupLLMUpstreams.imagesAllowed') }}</span>
+                  </span>
                   <small>{{ t('groupLLMUpstreams.createdBy', { name: ch.created_by.display_name || ch.created_by.telegram_id }) }}</small>
                 </td>
                 <td :data-label="t('groupLLMUpstreams.template')">
@@ -319,6 +350,19 @@ onMounted(load)
                 <td :data-label="t('groupLLMUpstreams.status')">
                   <span v-if="ch.usable" class="badge tone-good"><i class="dot" />{{ t('groupLLMUpstreams.usable') }}</span>
                   <span v-else class="badge tone-warning"><AppIcon name="warn" :size="11" />{{ t(`groupLLMUpstreams.unusable.${ch.unusable_reason ?? 'unknown'}`) }}</span>
+                </td>
+                <td v-if="canManage" :data-label="t('groupLLMUpstreams.images')">
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    class="rg-switch"
+                    :checked="ch.allow_images"
+                    :disabled="imaging === ch.id"
+                    :aria-label="t('groupLLMUpstreams.allowImagesToggle', { name: ch.name })"
+                    :title="t('groupLLMUpstreams.allowImagesHint')"
+                    :data-testid="`own-images-toggle-${ch.id}`"
+                    @change="toggleImages(ch, $event.target as HTMLInputElement)"
+                  />
                 </td>
                 <td v-if="canManage" class="end">
                   <span class="rg-actions">
@@ -339,7 +383,7 @@ onMounted(load)
                 </td>
               </tr>
               <tr v-if="canManage && (editing?.id === ch.id || results[ch.id])" class="detail-row">
-                <td :colspan="6">
+                <td :colspan="7">
                   <form v-if="editing?.id === ch.id" class="inline-edit" :data-testid="`own-edit-${ch.id}`" @submit.prevent="saveEdit(ch)">
                     <label class="rg-field">
                       <span class="label">{{ t(editing.mode === 'rename' ? 'llmUpstreams.name' : 'groupLLMUpstreams.newKey') }}</span>
@@ -367,7 +411,7 @@ onMounted(load)
               </tr>
             </template>
             <tr v-if="own.length === 0" class="placeholder" data-testid="own-empty">
-              <td :colspan="canManage ? 6 : 5">{{ t('groupLLMUpstreams.ownEmpty') }}</td>
+              <td :colspan="canManage ? 7 : 5">{{ t('groupLLMUpstreams.ownEmpty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -410,6 +454,22 @@ onMounted(load)
   display: inline;
   margin: 0;
   font-size: 10px;
+}
+.images-mark {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
+.images-hint {
+  margin: 0;
+  padding: 8px 15px;
+  border-bottom: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 11px;
+}
+.images-hint b {
+  margin-right: 6px;
+  color: var(--soft);
+  font-weight: 600;
 }
 .byok {
   margin-right: 6px;

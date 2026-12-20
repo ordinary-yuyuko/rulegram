@@ -224,7 +224,10 @@ onMounted(() => {
               :data-testid="`llm-upstream-${c.id}`"
             >
               <td class="lead">
-                <span class="title">{{ c.name }}</span>
+                <span class="title">
+                  {{ c.name }}
+                  <span v-if="c.allow_images" class="badge compact tone-accent images-mark" :data-testid="`llm-upstream-images-${c.id}`">{{ t('llmUpstreams.imagesAllowed') }}</span>
+                </span>
                 <small class="mono">{{ c.base_url }}</small>
               </td>
               <td :data-label="t('llmUpstreams.protocol')">
@@ -360,6 +363,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.images-mark {
+  margin-left: 6px;
+  vertical-align: 1px;
+}
 .rg-table tr.selected {
   background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));
   box-shadow: inset 2px 0 var(--accent);

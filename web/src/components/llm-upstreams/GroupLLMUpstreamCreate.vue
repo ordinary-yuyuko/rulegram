@@ -18,6 +18,7 @@ const FORM_FIELDS = ['template_id', 'name', 'key']
 const templateId = ref<number | null>(props.templates[0]?.id ?? null)
 const name = ref('')
 const key = ref('')
+const allowImages = ref(false)
 const saving = ref(false)
 const error = ref<ErrorText | null>(null)
 
@@ -36,10 +37,11 @@ async function save() {
   saving.value = true
   try {
     const ch = unwrap(
-      await createGroupLlmUpstream({ path: { group_id: props.groupId }, body: { template_id: templateId.value, name: name.value, key: key.value } }),
+      await createGroupLlmUpstream({ path: { group_id: props.groupId }, body: { template_id: templateId.value, name: name.value, key: key.value, allow_images: allowImages.value } }),
     )
     name.value = ''
     key.value = ''
+    allowImages.value = false
     emit('created', ch)
   } catch (err) {
     const e = describeError(t, err, FORM_FIELDS)
@@ -93,6 +95,13 @@ async function save() {
         <span v-if="error?.fields.key" class="error">{{ error.fields.key }}</span>
         <span class="hint">{{ t('groupLLMUpstreams.keyHint') }}</span>
       </label>
+      <label class="rg-field wide images-field">
+        <span class="images-switch">
+          <input v-model="allowImages" type="checkbox" role="switch" class="rg-switch" data-testid="create-allow-images" />
+          <span class="label">{{ t('groupLLMUpstreams.allowImages') }}</span>
+        </span>
+        <span class="hint">{{ t('groupLLMUpstreams.allowImagesHint') }}</span>
+      </label>
     </div>
     <div class="rg-form-actions">
       <NButton class="rg-subtle" :disabled="saving" @click="emit('close')">{{ t('common.cancel') }}</NButton>
@@ -139,6 +148,17 @@ async function save() {
 }
 select.rg-input {
   cursor: pointer;
+}
+.images-field {
+  cursor: pointer;
+}
+.images-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.images-switch .label {
+  margin: 0;
 }
 @keyframes enter {
   from {

@@ -88,6 +88,13 @@ describe('EventSourceInspector', () => {
     }
   })
 
+  it('says beside images which images are sent and that the LLM upstream must allow them', () => {
+    const row = mountInspector('message').get('[data-testid="source-images"]').element.closest('.bp-switch-row')!
+    expect(row.querySelector('.hint')!.textContent).toBe(
+      'Only the current message’s images and the sender’s are sent. The LLM upstream used must have “Allow images” on, or none are sent.',
+    )
+  })
+
   it('turns an enrichment switch on', async () => {
     const w = mountInspector('member_join')
     await w.get('[data-testid="source-references"]').setValue(true)

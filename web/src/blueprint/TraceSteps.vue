@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { ActionStep, Answer, Graph, Step, Trace } from '../api/gen/types.gen'
+import type { ActionStep, Answer, Graph, ImageEntry, SentImage, Step, Trace } from '../api/gen/types.gen'
 import AppIcon from '../components/AppIcon.vue'
 import { duration } from './config'
 import { CATEGORY, ICON } from './context'
@@ -113,6 +113,26 @@ function questionOrder(nodeId: string, answers: Record<string, unknown>): string
 
 function json(v: unknown) {
   return JSON.stringify(v, null, 2)
+}
+
+const images = computed<ImageEntry[]>(() => props.trace.images ?? [])
+const imagesShown = computed(() => images.value.length > 0 || props.trace.enrichment?.images === 'on')
+const imageById = computed(() => new Map(images.value.map((x) => [x.id, x])))
+
+function imageKind(kind: string | undefined) {
+  return kind && te(`trace.imageKind.${kind}`) ? t(`trace.imageKind.${kind}`) : (kind ?? t('common.unknown'))
+}
+
+function imageStatus(status: string) {
+  return te(`trace.imageStatus.${status}`) ? t(`trace.imageStatus.${status}`) : status
+}
+
+function imageSize(x: ImageEntry | undefined) {
+  return x?.width && x.height ? t('trace.imageSize', { w: x.width, h: x.height }) : t('trace.imageSizeUnknown')
+}
+
+function sentImages(s: Step): SentImage[] {
+  return s.decision?.images?.sent ?? []
 }
 
 const hasResponse = (s: Step) => s.decision?.response !== null && s.decision?.response !== undefined
@@ -342,6 +362,21 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             <span v-for="m in s.decision.missing" :key="m.kind" class="badge compact tone-warning">{{ text.profileKind(m.kind) }} · {{ text.profileStatus(m.status, m.kind) }}</span>
           </p>
 
+          <div v-if="s.decision.images" class="tv-sent-images" :data-testid="`decision-${i}-images`">
+            <span class="tv-cond-label">{{ t('trace.sentImages') }}</span>
+            <p v-if="s.decision.images.reason" class="tv-img-warn tone-warning" role="note" :data-testid="`decision-${i}-images-reason`">
+              <AppIcon name="warn" :size="12" />{{ t('trace.imagesDisallowed') }}
+            </p>
+            <ul v-else-if="sentImages(s).length" class="tv-sent-list">
+              <li v-for="x in sentImages(s)" :key="x.ref" :data-testid="`decision-${i}-image-${x.image}`">
+                <span class="tv-img-kind">{{ imageKind(imageById.get(x.image)?.kind) }}</span>
+                <span class="mono tv-img-size">{{ imageSize(imageById.get(x.image)) }}</span>
+                <code class="mono muted">{{ x.ref }}</code>
+              </li>
+            </ul>
+            <p v-else class="muted tv-note">{{ t('trace.noSentImages') }}</p>
+          </div>
+
           <details class="tv-fold">
             <summary>{{ t('trace.material') }}</summary>
             <pre class="tv-pre mono">{{ json(s.decision.material) }}</pre>
@@ -358,6 +393,20 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
         <button v-else-if="s.decision" type="button" class="tv-more" @click="toggle(s.node_id)">{{ t('trace.showDecision') }}</button>
       </li>
     </ol>
+
+    <div v-if="imagesShown" class="tv-images" data-testid="trace-images">
+      <h3 class="tv-h">{{ t('trace.images') }} <span class="mono muted">{{ images.length }}</span></h3>
+      <p v-if="!images.length" class="muted tv-empty">{{ t('trace.noImages') }}</p>
+      <ul v-else class="tv-image-list">
+        <li v-for="x in images" :key="x.id" class="tv-image" :class="{ 'tone-warning': x.status !== 'ok' }" :data-testid="`image-${x.id}`">
+          <span class="tv-img-kind">{{ imageKind(x.kind) }}<code class="mono muted tv-img-id">{{ x.id }}</code></span>
+          <span class="mono tv-img-size">{{ imageSize(x) }}</span>
+          <span class="tv-img-status" :data-testid="`image-${x.id}-status`">
+            <AppIcon v-if="x.status !== 'ok'" name="warn" :size="11" />{{ imageStatus(x.status) }}
+          </span>
+        </li>
+      </ul>
+    </div>
   </section>
 </template>
 
@@ -896,6 +945,114 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   margin: 0;
   color: var(--warning);
   font-size: 11px;
+}
+.tv-sent-images {
+  display: grid;
+  gap: 5px;
+}
+.tv-sent-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-sent-list li {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--surface);
+  font-size: 11px;
+}
+.tv-sent-list code {
+  font-size: 10px;
+}
+.tv-img-warn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--edge));
+  border-left-width: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--surface));
+  color: var(--tone);
+  font-size: 11.5px;
+}
+.tv-images {
+  display: grid;
+  gap: 0;
+  margin-top: 14px;
+}
+.tv-image-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--surface);
+  list-style: none;
+  overflow: hidden;
+}
+.tv-image {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'kind size status';
+  align-items: center;
+  gap: 4px 12px;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+.tv-image + .tv-image {
+  border-top: 1px solid var(--edge);
+}
+.tv-image .tv-img-kind {
+  grid-area: kind;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  min-width: 0;
+}
+.tv-img-kind {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tv-img-id {
+  font-size: 10px;
+  font-weight: 400;
+}
+.tv-img-size {
+  grid-area: size;
+  color: var(--soft);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tv-img-status {
+  grid-area: status;
+  display: inline-flex;
+  align-items: center;
+  justify-self: end;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--good) 12%, var(--surface));
+  color: var(--good);
+  font-size: 11px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.tv-image.tone-warning {
+  box-shadow: inset 3px 0 var(--tone);
+  background: color-mix(in srgb, var(--tone) 6%, var(--surface));
+}
+.tv-image.tone-warning .tv-img-status {
+  background: color-mix(in srgb, var(--tone) 14%, var(--surface));
+  color: var(--tone);
 }
 .tv-more {
   justify-self: start;

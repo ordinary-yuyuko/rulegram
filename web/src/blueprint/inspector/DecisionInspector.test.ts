@@ -131,6 +131,27 @@ describe('DecisionInspector', () => {
     expect(q.wrapper.find('[data-testid="question-0-stray-criteria"]').exists()).toBe(false)
   })
 
+  it('says under the LLM upstream that no images will be sent when the check reports images_not_allowed', () => {
+    const options: BlueprintOptions = {
+      ...OPTIONS,
+      llm_upstreams: { platform: [{ id: 3, name: 'Jev', protocol: 'jev', allow_images: false, usable: true, reason: null, presets: [] }], group: [] },
+    }
+    const config = { ...yesNo(), llm_upstream: { kind: 'platform' as const, id: 3 } }
+    const warned = mount(DecisionInspector, {
+      props: { config, options, event: 'message', warnings: [{ path: 'config/llm_upstream', code: 'images_not_allowed' }] },
+      global: { plugins: [i18n] },
+    })
+    const note = warned.get('[data-testid="decision-images-not-allowed"]')
+    expect(note.text()).toBe('This LLM upstream does not allow images, so no images will be sent')
+    expect(note.element.previousElementSibling?.getAttribute('data-testid')).toBe('decision-upstream')
+
+    const quiet = mount(DecisionInspector, {
+      props: { config, options, event: 'message', warnings: [{ path: 'config/llm_upstream', code: 'not_granted' }] },
+      global: { plugins: [i18n] },
+    })
+    expect(quiet.find('[data-testid="decision-images-not-allowed"]').exists()).toBe(false)
+  })
+
   it('shows every field disabled and no editing buttons when read-only', () => {
     const wrapper = mount(DecisionInspector, {
       props: { config: yesNo(), options: OPTIONS, event: 'message', readonly: true },

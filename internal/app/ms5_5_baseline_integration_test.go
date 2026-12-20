@@ -48,7 +48,7 @@ func m55BaselineMessage(chat int64) models.Message {
 	}
 }
 
-func m55Golden(t *testing.T, name string, got []byte) {
+func m55GoldenFile(t *testing.T, name string, got []byte) {
 	t.Helper()
 	p := filepath.Join(m55GoldenDir, name)
 	if os.Getenv("RULEGRAM_UPDATE_GOLDEN") == "1" {
@@ -122,7 +122,7 @@ func TestMS55BaselineBodies(t *testing.T) {
 		if !ok {
 			t.Fatalf("no %s request; got %d requests", name, len(e.up.Requests())-before)
 		}
-		m55Golden(t, name+".json", r.Body)
+		m55GoldenFile(t, name+".json", r.Body)
 	}
-	m55Golden(t, "jev.headers.json", m55Headers(bodies["jev"].Header))
+	m55GoldenFile(t, "jev.headers.json", m55Headers(bodies["jev"].Header))
 }

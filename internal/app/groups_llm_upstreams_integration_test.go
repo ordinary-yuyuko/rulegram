@@ -37,6 +37,7 @@ type gcEnv struct {
 	up                        *fakellm.Server
 	owner, admin, plain, root *http.Client
 	chat, gid, tpl            int64
+	onResp                    func(body []byte)
 }
 
 type gcResp struct {
@@ -160,6 +161,9 @@ func (e *gcEnv) call(t *testing.T, c *http.Client, method, path string, body any
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(resp.Body)
 	r := gcResp{code: resp.StatusCode, body: out, reason: resp.Header.Get("X-Rulegram-Reason")}
+	if e.onResp != nil {
+		e.onResp(out)
+	}
 	for _, k := range []string{gcKey1, gcKey2, gcPlatKey} {
 		if bytes.Contains(out, []byte(k)) {
 			t.Fatalf("%s %s echoes a key: %s", method, path, out)

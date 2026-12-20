@@ -13,12 +13,13 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
-	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -33,8 +34,8 @@ type Records interface {
 	WriteTrace(ctx context.Context, t records.Trace, keptFor string) error
 }
 
-type Profiles interface {
-	Get(ctx context.Context, kind profiles.Kind, target string) profiles.Result
+type Grants interface {
+	For(ctx context.Context, g *store.Group) (grants.Set, error)
 }
 
 type LLMUpstreams interface {
@@ -53,7 +54,8 @@ type Options struct {
 	Groups         Groups
 	Blueprints     CandidatesFunc
 	Records        Records
-	Profiles       Profiles
+	Enrich         *enrich.Service
+	Grants         Grants
 	LLMUpstreams   LLMUpstreams
 	Actions        Actions
 	PublicURL      string
@@ -79,6 +81,9 @@ func New(o Options) *Runner {
 	}
 	if o.Log == nil {
 		o.Log = slog.Default()
+	}
+	if o.Enrich == nil {
+		o.Enrich = enrich.New(enrich.Options{})
 	}
 	if o.Blueprints == nil {
 		db := o.DB
@@ -148,6 +153,14 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 	}
 	stopped := map[int64]bool{}
 	task := newTaskState()
+	task.session = r.o.Enrich.Session()
+	if r.o.Grants != nil {
+		if set, err := r.o.Grants.For(ctx, g); err != nil {
+			log.Error("runner read grants failed", "err", err)
+		} else {
+			task.grants = set
+		}
+	}
 	for _, c := range cands {
 		if ctx.Err() != nil {
 			break
@@ -240,8 +253,13 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Grou
 		r.failNoVersion(tr)
 		return
 	}
-	byID := make(map[string]*blueprint.GraphNode, len(g.Nodes))
+	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, group: grp, task: task, tr: tr}
+	r.walk(ctx, &g, src, ev, tr, log)
+}
+
+func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSourceConfig, ev *env, tr *records.Trace, log *slog.Logger) {
 	var node *blueprint.GraphNode
+	byID := make(map[string]*blueprint.GraphNode, len(g.Nodes))
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
 		byID[n.ID] = n
@@ -249,8 +267,12 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Grou
 			node = n
 		}
 	}
+	defer func() {
+		tr.Profiles = append(tr.Profiles, ev.profiles...)
+		tr.StoppedFolder = tr.StoppedFolder || ev.stopped
+	}()
 	if node == nil {
-		log.Error("runner graph has no source", "blueprint_id", b.ID, "version", v.Version)
+		log.Error("runner graph has no source", "blueprint_id", tr.BlueprintID, "version", tr.Version)
 		r.failNoVersion(tr)
 		return
 	}
@@ -263,17 +285,11 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Grou
 	}
 	vals := map[blueprint.PortRef]nodes.Value{}
 	ran := map[string]bool{}
-	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, looked: map[int64]nodes.ProfileLookup{},
-		group: grp, task: task, tr: tr}
-	defer func() {
-		tr.Profiles = append(tr.Profiles, ev.profiles...)
-		tr.StoppedFolder = tr.StoppedFolder || ev.stopped
-	}()
 
 	for steps := 1; ; steps++ {
 		step := records.Step{NodeID: node.ID, Kind: node.Kind, Name: node.Name, StartedAt: r.now()}
 		if steps > len(g.Nodes) {
-			log.Error("runner step limit exceeded", "blueprint_id", b.ID, "node_id", node.ID)
+			log.Error("runner step limit exceeded", "blueprint_id", tr.BlueprintID, "node_id", node.ID)
 			r.fail(tr, step, internalErr())
 			return
 		}
@@ -302,7 +318,7 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Grou
 		if err != nil {
 			e := classify(ctx, err)
 			if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
-				log.Error("runner node failed", "blueprint_id", b.ID, "node_id", node.ID, "err", err)
+				log.Error("runner node failed", "blueprint_id", tr.BlueprintID, "node_id", node.ID, "err", err)
 			}
 			r.fail(tr, step, e)
 			return

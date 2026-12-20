@@ -17,6 +17,8 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
@@ -28,6 +30,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
 )
 
@@ -132,12 +135,26 @@ func (r *recordSink) WriteRecord(ctx context.Context, t records.Trace) error {
 }
 
 type profileStub struct {
+	mu    sync.Mutex
 	calls int
 }
 
-func (p *profileStub) Get(_ context.Context, _ profiles.Kind, _ string) profiles.Result {
+func (p *profileStub) GetUserProfile(_ context.Context, _ int64) (telegram.Profile, string, error) {
+	p.mu.Lock()
 	p.calls++
-	return profiles.Result{Data: json.RawMessage(`{"bio":"hi"}`), Status: profiles.StatusOK, FetchedAt: time.Now()}
+	p.mu.Unlock()
+	return telegram.Profile{Type: "private", Bio: "hi"}, telegram.ProfileOK, nil
+}
+
+type grantsStub struct {
+	calls int
+	set   grants.Set
+	err   error
+}
+
+func (g *grantsStub) For(context.Context, *store.Group) (grants.Set, error) {
+	g.calls++
+	return g.set, g.err
 }
 
 type invoker func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error)
@@ -158,6 +175,7 @@ type harness struct {
 	folder *store.BlueprintFolder
 	recs   *recordSink
 	profs  *profileStub
+	grants *grantsStub
 	log    *logSink
 	invoke invoker
 	n      int
@@ -170,7 +188,7 @@ func newHarness(t *testing.T) *harness {
 	mr := miniredis.RunT(t)
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
-	h := &harness{db: db, mr: mr, kv: kv.NewStore(rc), recs: &recordSink{}, profs: &profileStub{}, log: &logSink{}, invoke: yes}
+	h := &harness{db: db, mr: mr, kv: kv.NewStore(rc), recs: &recordSink{}, profs: &profileStub{}, grants: &grantsStub{}, log: &logSink{}, invoke: yes}
 	h.group = &store.Group{ChatID: -1001, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now()}
 	if err := db.Create(h.group).Error; err != nil {
 		t.Fatal(err)
@@ -307,7 +325,9 @@ func (h *harness) stage(t *testing.T, taskID string, facts nodes.MessageFacts, e
 
 func (h *harness) run(t *testing.T, taskID string) {
 	t.Helper()
-	o := runner.Options{DB: h.db, KV: h.kv, Groups: serving{}, Records: h.recs, Profiles: h.profs, LLMUpstreams: h.invoke, Log: slog.New(h.log)}
+	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
+	o := runner.Options{DB: h.db, KV: h.kv, Groups: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
+		Grants: h.grants, LLMUpstreams: h.invoke, Log: slog.New(h.log)}
 	if h.tune != nil {
 		h.tune(&o)
 	}
@@ -533,6 +553,49 @@ func TestProfileOncePerExecution(t *testing.T) {
 	}
 	if !bytes.Contains(tr.Steps[2].Decision.Material, []byte("hi")) {
 		t.Fatalf("material = %s", tr.Steps[2].Decision.Material)
+	}
+}
+
+func TestProfileOncePerTask(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "a")
+	recordFlow(h, t, "b")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if h.profs.calls != 1 || len(h.recs.traces) != 2 {
+		t.Fatalf("getChat calls %d traces %d", h.profs.calls, len(h.recs.traces))
+	}
+	want := []string{records.SourceFetched, records.SourceTask}
+	for i, tr := range h.recs.traces {
+		if len(tr.Profiles) != 1 || tr.Profiles[0].Target != "9" || tr.Profiles[0].Status != "ok" || tr.Profiles[0].Source != want[i] {
+			t.Fatalf("trace %d profiles %+v", i, tr.Profiles)
+		}
+		if !bytes.Contains(tr.Steps[1].Decision.Material, []byte("hi")) {
+			t.Fatalf("trace %d material %s", i, tr.Steps[1].Decision.Material)
+		}
+	}
+}
+
+func TestGrantsOncePerTask(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "a")
+	recordFlow(h, t, "b")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if h.grants.calls != 1 || len(h.recs.traces) != 2 {
+		t.Fatalf("grants calls %d traces %d", h.grants.calls, len(h.recs.traces))
+	}
+}
+
+func TestGrantsFailureLogged(t *testing.T) {
+	h := newHarness(t)
+	h.grants.err = errors.New("db down")
+	recordFlow(h, t, "a")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	e := h.log.has("runner read grants failed")
+	if e == nil || e.level != slog.LevelError || len(h.recs.traces) != 1 {
+		t.Fatalf("log %+v traces %d", e, len(h.recs.traces))
 	}
 }
 

@@ -28,6 +28,8 @@ const (
 
 	SourceCache   = "cache"
 	SourceFetched = "fetched"
+	SourceTask    = "task"
+	SourceSample  = "sample"
 
 	KeptForFailed = "failed"
 	KeptForDebug  = "debug"

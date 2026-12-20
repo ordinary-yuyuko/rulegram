@@ -25,6 +25,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
@@ -51,6 +52,7 @@ type AppOptions struct {
 	TuneRunner       func(*runner.Options)
 	TuneRecords      func(*records.Options)
 	TuneProfiles     func(*profiles.Options)
+	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
 	TuneTG           func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
@@ -162,6 +164,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneRunner:         opts.TuneRunner,
 			TuneRecords:        opts.TuneRecords,
 			TuneProfiles:       opts.TuneProfiles,
+			TuneEnrich:         opts.TuneEnrich,
 			TuneActions:        opts.TuneActions,
 			Started:            started,
 		}

@@ -27,6 +27,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
@@ -72,6 +73,7 @@ type Options struct {
 	TuneRunner       func(*runner.Options)
 	TuneRecords      func(*records.Options)
 	TuneProfiles     func(*profiles.Options)
+	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
@@ -143,6 +145,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		return startupErr(o.Stderr, "cannot open %s database: %v", cfg.Database.Driver, err)
 	}
 
+	grs := grants.New(db)
+
 	tg, err := telegram.New(cfg.Telegram.Token, cfg.Telegram.APIEndpoint, o.TelegramHTTPClient)
 	if err != nil {
 		return startupErr(o.Stderr, "%v", err)
@@ -210,7 +214,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneLLMUpstreams(&copts)
 	}
 	chs := llmupstreams.New(copts)
-	bopts := blueprint.Options{DB: db, LLMUpstreams: chs, Grants: grants.New(db)}
+	bopts := blueprint.Options{DB: db, LLMUpstreams: chs, Grants: grs}
 	if o.TuneBlueprint != nil {
 		o.TuneBlueprint(&bopts)
 	}
@@ -224,7 +228,18 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if o.Started != nil {
 		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs})
 	}
-	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, PublicURL: cfg.App.PublicURL, Log: log}
+	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
+	if o.TuneProfiles != nil {
+		o.TuneProfiles(&popts)
+	}
+	profs := profiles.New(popts)
+	eopts := enrich.Options{Profiles: profs, Telegram: tg}
+	if o.TuneEnrich != nil {
+		o.TuneEnrich(&eopts)
+	}
+	enr := enrich.New(eopts)
+	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, Enrich: enr, Grants: grs,
+		PublicURL: cfg.App.PublicURL, Log: log}
 	if o.TuneRunner != nil {
 		o.TuneRunner(&rnopts)
 	}
@@ -240,12 +255,6 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if rnopts.Actions == nil {
 		rnopts.Actions = acts
 	}
-
-	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
-	if o.TuneProfiles != nil {
-		o.TuneProfiles(&popts)
-	}
-	profs := profiles.New(popts)
 
 	errc := make(chan error, 1)
 	var srv *http.Server
@@ -316,7 +325,6 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	var workerDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "worker") {
-		rnopts.Profiles = profs
 		run := runner.New(rnopts)
 		qsrv := queue.NewServer(rdb, queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, Log: log})
 		workerDone = make(chan struct{})

@@ -39,7 +39,7 @@ func okUnless(failed int) func(actions.Request) actions.Result {
 }
 
 func envFor(r *Runner, g *store.Group, task *taskState, tr *records.Trace) *env {
-	return &env{r: r, group: g, task: task, tr: tr, taskID: tr.TaskID, groupID: g.ID, looked: map[int64]nodes.ProfileLookup{}}
+	return &env{r: r, group: g, task: task, tr: tr, taskID: tr.TaskID, groupID: g.ID}
 }
 
 func testGroup() *store.Group {

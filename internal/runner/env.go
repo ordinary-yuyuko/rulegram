@@ -2,13 +2,15 @@ package runner
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -20,6 +22,8 @@ import (
 
 type taskState struct {
 	deleted map[int]bool
+	session *enrich.Session
+	grants  grants.Set
 }
 
 func newTaskState() *taskState { return &taskState{deleted: map[int]bool{}} }
@@ -30,7 +34,6 @@ type env struct {
 	src      nodes.EventSourceConfig
 	taskID   string
 	groupID  int64
-	looked   map[int64]nodes.ProfileLookup
 	profiles []records.ProfileUse
 	stopped  bool
 	group    *store.Group
@@ -110,38 +113,19 @@ func (e *env) Profile(ctx context.Context, target int64) nodes.ProfileLookup {
 	if !e.src.SenderProfile {
 		return nodes.ProfileLookup{Status: nodes.ProfileSkipped}
 	}
-	if p, ok := e.looked[target]; ok {
-		return p
-	}
-	p := e.lookup(ctx, target)
-	e.looked[target] = p
-	return p
-}
-
-func (e *env) lookup(ctx context.Context, target int64) nodes.ProfileLookup {
-	if target == 0 {
+	if e.task.session == nil {
 		return nodes.ProfileLookup{Status: profiles.StatusFailed}
 	}
-	if e.r.o.Profiles == nil {
-		return nodes.ProfileLookup{Status: profiles.StatusFailed}
+	res := e.task.session.Sender(ctx, target)
+	out := nodes.ProfileLookup{Status: res.Status, FromCache: res.Source != enrich.SourceFetched, FetchedAt: res.FetchedAt}
+	if res.Status == profiles.StatusOK {
+		out.Data = &material.Profile{Bio: res.Bio, Description: res.Description}
 	}
 	t := strconv.FormatInt(target, 10)
-	res := e.r.o.Profiles.Get(ctx, profiles.KindSender, t)
-	out := nodes.ProfileLookup{Status: res.Status, FromCache: res.FromCache, FetchedAt: res.FetchedAt}
-	if res.Status == profiles.StatusOK && len(res.Data) > 0 {
-		var mp material.Profile
-		if err := json.Unmarshal(res.Data, &mp); err != nil {
-			out.Status = profiles.StatusFailed
-		} else {
-			out.Data = &mp
-		}
+	if res.Source != "" && !slices.ContainsFunc(e.profiles, func(u records.ProfileUse) bool { return u.Target == t }) {
+		e.profiles = append(e.profiles, records.ProfileUse{
+			Kind: string(profiles.KindSender), Target: t, Source: res.Source, FetchedAt: res.FetchedAt.UTC(), Status: out.Status,
+		})
 	}
-	src := records.SourceFetched
-	if res.FromCache {
-		src = records.SourceCache
-	}
-	e.profiles = append(e.profiles, records.ProfileUse{
-		Kind: string(profiles.KindSender), Target: t, Source: src, FetchedAt: res.FetchedAt.UTC(), Status: out.Status,
-	})
 	return out
 }

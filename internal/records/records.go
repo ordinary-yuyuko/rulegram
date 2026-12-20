@@ -68,6 +68,7 @@ type Trace struct {
 	Snapshot      material.Snapshot `json:"snapshot"`
 	Facts         Facts             `json:"facts"`
 	Profiles      []ProfileUse      `json:"profiles"`
+	Images        []ImageEntry      `json:"images,omitempty"`
 	Steps         []Step            `json:"steps"`
 	KeptFor       string            `json:"kept_for,omitempty"`
 }
@@ -104,6 +105,36 @@ type ProfileUse struct {
 	Source    string    `json:"source" enum:",fetched,cache,task,sample"`
 	FetchedAt time.Time `json:"fetched_at"`
 	Status    string    `json:"status" enum:"ok,not_found,failed,over_budget,unsupported"`
+}
+
+type ImageEntry struct {
+	ID           string  `json:"id"`
+	Kind         string  `json:"kind" enum:"photo,sticker,gif_first,gif_last,thumbnail,sender_avatar,channel_avatar,channel_post"`
+	Owner        string  `json:"owner" enum:"message,sender"`
+	Media        *int    `json:"media,omitempty"`
+	FileID       string  `json:"file_id"`
+	FileUniqueID string  `json:"file_unique_id"`
+	Width        *int    `json:"width"`
+	Height       *int    `json:"height"`
+	Bytes        *int64  `json:"bytes"`
+	Hash         *string `json:"hash"`
+	Status       string  `json:"status" enum:"ok,too_large,unavailable,decode_failed,over_budget,failed"`
+	Stored       bool    `json:"stored"`
+}
+
+const (
+	ImageOwnerMessage = "message"
+	ImageOwnerSender  = "sender"
+)
+
+type DecisionImages struct {
+	Sent   []SentImage `json:"sent"`
+	Reason string      `json:"reason" enum:",llm_upstream_disallows_images"`
+}
+
+type SentImage struct {
+	Ref   string `json:"ref"`
+	Image string `json:"image"`
 }
 
 type Step struct {
@@ -205,6 +236,7 @@ type DecisionStep struct {
 	ResponseTruncated bool              `json:"response_truncated"`
 	Answers           map[string]Answer `json:"answers"`
 	Missing           []Missing         `json:"missing"`
+	Images            *DecisionImages   `json:"images"`
 }
 
 type Answer struct {

@@ -184,8 +184,23 @@ type Env interface {
 }
 
 type Enriched struct {
-	Extra   material.Extra
-	Missing []Missing
+	Extra    material.Extra
+	Missing  []Missing
+	Images   []llmclient.Image
+	Used     map[string]string
+	NoImages string
+}
+
+const ReasonLLMUpstreamDisallowsImages = "llm_upstream_disallows_images"
+
+type ImagesOutput struct {
+	Sent   []SentImage
+	Reason string
+}
+
+type SentImage struct {
+	Ref   string
+	Image string
 }
 
 type GroupInfo struct {
@@ -214,6 +229,7 @@ type StepOutput struct {
 	Decision  *DecisionOutput
 	Condition *ConditionOutput
 	Action    *ActionTrace
+	Images    *ImagesOutput
 }
 
 type ActionTrace struct {

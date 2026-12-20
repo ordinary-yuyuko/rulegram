@@ -163,6 +163,10 @@ func (f invoker) Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (ll
 	return f(ctx, req)
 }
 
+func (f invoker) AcceptsImages(context.Context, int64, llmupstreams.LLMUpstreamRef) (bool, error) {
+	return false, nil
+}
+
 func yes(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 	return llmupstreams.InvokeResult{Answers: map[string]llmclient.Answer{"spam": {Yes: true}}, Model: "m-1", Requests: 1}, nil
 }

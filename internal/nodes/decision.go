@@ -459,11 +459,12 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	}
 	out := &DecisionOutput{LLMUpstream: dc.LLMUpstream, Model: dc.Model.ModelID}
 	en := env.Enrich(ctx, snap, dc.Blocks, dc.LLMUpstream)
+	imgs := imagesOutput(en)
 	out.Missing = en.Missing
 	extra := en.Extra
 	mat, err := material.Render(snap, dc.Blocks, extra)
 	if err != nil {
-		return Result{Step: StepOutput{Decision: out}}, err
+		return Result{Step: StepOutput{Decision: out, Images: imgs}}, err
 	}
 	out.Material = mat
 	qs := make([]llmclient.Question, len(dc.Questions))
@@ -480,6 +481,7 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 		Content:     mat,
 		Questions:   qs,
 		TaskRef:     env.TaskID(),
+		Images:      en.Images,
 	})
 	if res.Model != "" {
 		out.Model = res.Model
@@ -492,14 +494,25 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	out.OutputTokens = res.OutputTokens
 	out.Duration = res.Duration
 	if err != nil {
-		return Result{Step: StepOutput{Decision: out}}, err
+		return Result{Step: StepOutput{Decision: out, Images: imgs}}, err
 	}
 	out.Answers = res.Answers
 	return Result{
 		Port: PortOut,
 		Vars: map[string]Value{PortResult: DecisionValue{Protocol: res.Protocol, Questions: dc.Questions, Answers: res.Answers}},
-		Step: StepOutput{Decision: out},
+		Step: StepOutput{Decision: out, Images: imgs},
 	}, nil
+}
+
+func imagesOutput(en Enriched) *ImagesOutput {
+	if en.Used == nil && en.NoImages == "" {
+		return nil
+	}
+	out := &ImagesOutput{Sent: []SentImage{}, Reason: en.NoImages}
+	for _, img := range en.Images {
+		out.Sent = append(out.Sent, SentImage{Ref: img.Ref, Image: en.Used[img.Ref]})
+	}
+	return out
 }
 
 func SenderTarget(snap material.Snapshot) int64 {

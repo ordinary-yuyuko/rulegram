@@ -143,6 +143,9 @@ func (e *env) Admins(ctx context.Context) ([]nodes.Admin, error) {
 }
 
 func (e *env) Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+	if req.Source == "" {
+		req.Source = llmupstreams.SourceBlueprint
+	}
 	return e.r.o.LLMUpstreams.Invoke(ctx, req)
 }
 
@@ -171,11 +174,14 @@ func (e *env) PersonalChannel(context.Context, nodes.ParticipantValue) *nodes.Pe
 	return nil
 }
 
-func (e *env) Enrich(ctx context.Context, snap material.Snapshot, blocks []string, _ llmupstreams.LLMUpstreamRef) nodes.Enriched {
+func (e *env) Enrich(ctx context.Context, snap material.Snapshot, blocks []string, ref llmupstreams.LLMUpstreamRef) nodes.Enriched {
 	var out nodes.Enriched
 	out.Extra.SenderProfile, out.Missing = nodes.SenderProfile(ctx, e, snap, blocks)
 	if e.on(grants.References) {
 		e.enrichReferences(ctx, snap, blocks, &out.Extra)
+	}
+	if e.on(grants.Images) && snap.Event == material.EventMessage && snap.Message != nil {
+		e.enrichImages(ctx, snap, blocks, ref, &out)
 	}
 	return out
 }

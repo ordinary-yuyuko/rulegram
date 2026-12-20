@@ -427,3 +427,35 @@ func TestDecisionRunReferences(t *testing.T) {
 		})
 	}
 }
+
+func TestDecisionRunImages(t *testing.T) {
+	imgs := []llmclient.Image{{Ref: "img_0000000a", PNG: []byte("a")}, {Ref: "img_0000000b", PNG: []byte("b")}}
+	for _, tc := range []struct {
+		name     string
+		enriched Enriched
+		want     *ImagesOutput
+		reqImgs  []llmclient.Image
+	}{
+		{"off", Enriched{}, nil, nil},
+		{"sent", Enriched{Images: imgs, Used: map[string]string{"img_0000000a": "i1", "img_0000000b": "i2"}},
+			&ImagesOutput{Sent: []SentImage{{Ref: "img_0000000a", Image: "i1"}, {Ref: "img_0000000b", Image: "i2"}}}, imgs},
+		{"none fetched", Enriched{Used: map[string]string{}}, &ImagesOutput{Sent: []SentImage{}}, nil},
+		{"disallowed", Enriched{NoImages: ReasonLLMUpstreamDisallowsImages},
+			&ImagesOutput{Sent: []SentImage{}, Reason: ReasonLLMUpstreamDisallowsImages}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := &fakeEnv{snap: runSnap(), enriched: tc.enriched,
+				res: llmupstreams.InvokeResult{Protocol: llmclient.ProtocolJev, Answers: map[string]llmclient.Answer{"spam": {Yes: true}}}}
+			res, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg("message"), curMsg(env))
+			if err != nil || res.Port != PortOut {
+				t.Fatalf("run %+v %v", res, err)
+			}
+			if !reflect.DeepEqual(res.Step.Images, tc.want) {
+				t.Fatalf("images %+v want %+v", res.Step.Images, tc.want)
+			}
+			if len(env.reqs) != 1 || !reflect.DeepEqual(env.reqs[0].Images, tc.reqImgs) {
+				t.Fatalf("req images %+v", env.reqs)
+			}
+		})
+	}
+}

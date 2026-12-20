@@ -40,6 +40,7 @@ type Grants interface {
 
 type LLMUpstreams interface {
 	Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error)
+	AcceptsImages(ctx context.Context, groupID int64, ref llmupstreams.LLMUpstreamRef) (bool, error)
 }
 
 type Actions interface {
@@ -63,6 +64,7 @@ type Options struct {
 	TaskTimeout    time.Duration
 	CleanupTimeout time.Duration
 	Log            *slog.Logger
+	ImageRef       func() string
 }
 
 type Runner struct {
@@ -72,6 +74,9 @@ type Runner struct {
 func New(o Options) *Runner {
 	if o.Clock == nil {
 		o.Clock = time.Now
+	}
+	if o.ImageRef == nil {
+		o.ImageRef = newImageRef
 	}
 	if o.TaskTimeout == 0 {
 		o.TaskTimeout = 2 * time.Minute
@@ -309,6 +314,7 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 		}
 		if res.Step.Decision != nil {
 			step.Decision = decisionStep(res.Step.Decision, err == nil)
+			step.Decision.Images = decisionImages(res.Step.Images)
 		}
 		if c := res.Step.Condition; c != nil {
 			step.Condition = conditionStep(c)
@@ -450,6 +456,17 @@ func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {
 		}
 	}
 	return ds
+}
+
+func decisionImages(im *nodes.ImagesOutput) *records.DecisionImages {
+	if im == nil {
+		return nil
+	}
+	out := &records.DecisionImages{Sent: make([]records.SentImage, len(im.Sent)), Reason: im.Reason}
+	for i, s := range im.Sent {
+		out.Sent[i] = records.SentImage{Ref: s.Ref, Image: s.Image}
+	}
+	return out
 }
 
 func conditionStep(c *nodes.ConditionOutput) *records.ConditionStep {

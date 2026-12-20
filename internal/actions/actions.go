@@ -35,6 +35,7 @@ const (
 	ResultFailed      = store.ActionResultFailed
 	ResultUndelivered = store.ActionResultUndelivered
 	ResultRateLimited = store.ActionResultRateLimited
+	ResultDryRun      = "dry_run"
 )
 
 const (
@@ -178,6 +179,7 @@ type RecipientResult struct {
 	Reason string
 	Raw    string
 	Merged int
+	Text   string
 }
 
 type Result struct {
@@ -187,6 +189,8 @@ type Result struct {
 	Effective     string
 	SentMessageID int
 	Truncated     bool
+	Text          string
+	Entities      []telegram.Entity
 	Recipients    []RecipientResult
 }
 

@@ -5,11 +5,12 @@ import (
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
 func TestGroupLLMUpstreamUsers(t *testing.T) {
 	ctx := context.Background()
-	svc, _, gid := newService(t)
+	svc, db, gid := newService(t)
 	a, err := svc.Create(ctx, gid, 7, "a", "message", "")
 	if err != nil {
 		t.Fatal(err)
@@ -39,5 +40,17 @@ func TestGroupLLMUpstreamUsers(t *testing.T) {
 	}
 	if refs, _ := svc.GroupLLMUpstreamUsers(ctx, gid, 6); len(refs) != 0 {
 		t.Fatalf("other upstream: %+v", refs)
+	}
+
+	old, err := svc.Create(ctx, gid, 7, "old", "message", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v1 := `{"schema":1,"nodes":[{"id":"src","kind":"event_source","name":"消息源","position":{"x":0,"y":0},"config":{"event":"message","edits":false,"exclude":{"admins":false,"bots":true,"channel_forwards":true},"sender_profile":false}},{"id":"x","kind":"decision","name":"旧判断","position":{"x":0,"y":0},"config":{"llm_upstream":{"kind":"group","id":9},"model":{"model_id":"m","extra_params":""},"blocks":["message"],"questions":[{"name":"q","type":"yes_no","instructions":"x","options":[]}]}}],"edges":[{"id":"e1","from":{"node":"src","port":"out"},"to":{"node":"x","port":"in"}}]}`
+	if err := db.Model(&store.BlueprintVersion{}).Where("blueprint_id = ?", old.ID).Update("graph", v1).Error; err != nil {
+		t.Fatal(err)
+	}
+	if refs, err := svc.GroupLLMUpstreamUsers(ctx, gid, 9); err != nil || len(refs) != 1 || refs[0].BlueprintID != old.ID || refs[0].NodeID != "x" {
+		t.Fatalf("old graph: %+v %v", refs, err)
 	}
 }

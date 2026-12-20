@@ -203,6 +203,7 @@ type bp struct {
 	debug     *time.Time
 	nodes     []blueprint.GraphNode
 	edges     [][2]string
+	links     []blueprint.Edge
 	noData    bool
 }
 
@@ -269,6 +270,7 @@ func (h *harness) add(t *testing.T, b bp) int64 {
 	for i, e := range b.edges {
 		g.Edges = append(g.Edges, blueprint.Edge{ID: fmt.Sprint("e", i), From: blueprint.PortRef{Node: e[0], Port: nodes.PortOut}, To: blueprint.PortRef{Node: e[1], Port: nodes.PortIn}})
 	}
+	g.Edges = append(g.Edges, b.links...)
 	eventVar := nodes.VarMessage
 	if b.src.Event == nodes.EventMemberJoin {
 		eventVar = nodes.VarMemberJoin
@@ -864,3 +866,157 @@ func TestNilInput(t *testing.T) {
 		t.Fatalf("traces = %+v", h.recs.traces)
 	}
 }
+
+func condNode(id, expr string) blueprint.GraphNode {
+	raw, _ := json.Marshal(map[string]string{"expr": expr})
+	return blueprint.GraphNode{ID: id, Kind: nodes.KindCondition, Name: "条件", Config: raw}
+}
+
+func link(id, from, fp, to, tp string) blueprint.Edge {
+	return blueprint.Edge{ID: id, From: blueprint.PortRef{Node: from, Port: fp}, To: blueprint.PortRef{Node: to, Port: tp}}
+}
+
+func jevProb(p float64) invoker {
+	return func(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{Protocol: llmclient.ProtocolJev, Answers: map[string]llmclient.Answer{"spam": {Yes: p >= 0.5, Probability: &p}}, Model: "m-1", Requests: 1}, nil
+	}
+}
+
+func condFlow(h *harness, t *testing.T, expr string, extra ...func(*bp)) int64 {
+	b := bp{
+		nodes: []blueprint.GraphNode{decisionNode("d"), condNode("c", expr), recordNode("r", "疑似"), stopNode("s")},
+		edges: [][2]string{{"src", "d"}, {"d", "c"}, {"r", "s"}},
+		links: []blueprint.Edge{link("y", "c", nodes.PortYes, "r", nodes.PortIn), link("dd", "d", nodes.PortResult, "c", "d1")},
+	}
+	for _, f := range extra {
+		f(&b)
+	}
+	return h.add(t, b)
+}
+
+func stepPath(tr records.Trace) string {
+	var parts []string
+	for _, s := range tr.Steps {
+		p := s.NodeID
+		if s.Port != nil && s.Kind == nodes.KindCondition {
+			p += "(" + *s.Port + ")"
+		}
+		parts = append(parts, p)
+	}
+	return strings.Join(parts, ",")
+}
+
+func TestConditionNode(t *testing.T) {
+	t.Run("low prob ends without record", func(t *testing.T) {
+		h := newHarness(t)
+		h.invoke = jevProb(0.2)
+		condFlow(h, t, "d1.spam.prob >= 0.5")
+		after := recordFlow(h, t, "after")
+		h.stage(t, "t1", nodes.MessageFacts{}, 0)
+		h.run(t, "t1")
+		if len(h.recs.traces) != 1 || *h.recs.traces[0].Records[0].Label != "after" {
+			t.Fatalf("traces = %+v", h.recs.traces)
+		}
+		if h.outcomes()[after].attrs["outcome"] != records.OutcomeEnded {
+			t.Fatal("later blueprint did not run")
+		}
+	})
+	t.Run("high prob records and stops", func(t *testing.T) {
+		h := newHarness(t)
+		h.invoke = jevProb(0.8)
+		condFlow(h, t, "d1.spam.prob >= 0.5")
+		after := recordFlow(h, t, "after")
+		h.stage(t, "t1", nodes.MessageFacts{}, 0)
+		h.run(t, "t1")
+		if len(h.recs.traces) != 1 {
+			t.Fatalf("traces = %+v", h.recs.traces)
+		}
+		tr := h.recs.traces[0]
+		if stepPath(tr) != "src,d,c(yes),r,s" || tr.Outcome != records.OutcomeEnded || *tr.Records[0].Label != "疑似" || !tr.StoppedFolder {
+			t.Fatalf("trace = %s %+v", stepPath(tr), tr)
+		}
+		c := tr.Steps[2].Condition
+		if c == nil || c.Expr != "d1.spam.prob >= 0.5" || c.Result == nil || !*c.Result || len(c.Reads) != 1 || c.Reads[0].Path != "d1.spam.prob" || c.Reads[0].Value != 0.8 || c.Error != nil {
+			t.Fatalf("condition = %+v", c)
+		}
+		if _, ok := h.outcomes()[after]; ok {
+			t.Fatal("later blueprint ran after stop")
+		}
+	})
+	t.Run("no branch with second decision", func(t *testing.T) {
+		for _, tc := range []struct {
+			p     float64
+			calls int
+			path  string
+		}{{0.8, 1, "src,d,c(yes),r,s"}, {0.2, 2, "src,d,c(no),d2"}} {
+			h := newHarness(t)
+			calls := 0
+			h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+				calls++
+				return jevProb(tc.p)(ctx, req)
+			}
+			id := condFlow(h, t, "d1.spam.prob >= 0.5", func(b *bp) {
+				b.nodes = append(b.nodes, decisionNode("d2"))
+				b.links = append(b.links, link("n", "c", nodes.PortNo, "d2", nodes.PortIn))
+				b.debug = ptrTime(time.Now().Add(time.Hour))
+			})
+			h.stage(t, "t1", nodes.MessageFacts{}, 0)
+			h.run(t, "t1")
+			var got string
+			for _, tr := range append(h.recs.traces, h.recs.logs...) {
+				if tr.BlueprintID == id {
+					got = stepPath(tr)
+					break
+				}
+			}
+			if calls != tc.calls || got != tc.path {
+				t.Fatalf("p %v: calls %d path %q", tc.p, calls, got)
+			}
+		}
+	})
+	t.Run("true and false", func(t *testing.T) {
+		for _, tc := range []struct {
+			expr    string
+			records int
+		}{{"true", 1}, {"false", 0}} {
+			h := newHarness(t)
+			h.add(t, bp{
+				nodes: []blueprint.GraphNode{condNode("c", tc.expr), recordNode("r", "x")},
+				edges: [][2]string{{"src", "c"}},
+				links: []blueprint.Edge{link("y", "c", nodes.PortYes, "r", nodes.PortIn)},
+			})
+			h.stage(t, "t1", nodes.MessageFacts{}, 0)
+			h.run(t, "t1")
+			if len(h.recs.traces) != tc.records {
+				t.Fatalf("%s: traces %+v", tc.expr, h.recs.traces)
+			}
+		}
+	})
+	t.Run("expression failure", func(t *testing.T) {
+		h := newHarness(t)
+		h.invoke = func(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+			p := 0.9
+			return llmupstreams.InvokeResult{Protocol: llmclient.ProtocolOpenAI, Answers: map[string]llmclient.Answer{"spam": {Yes: true, Probability: &p}}, Requests: 1}, nil
+		}
+		id := condFlow(h, t, "d1.spam.prob >= 0.5")
+		h.stage(t, "t1", nodes.MessageFacts{}, 0)
+		h.run(t, "t1")
+		a := h.outcomes()[id].attrs
+		if a["outcome"] != records.OutcomeFailed || a["category"] != runner.CategoryExpression || a["reason"] != "expr_unknown_field" || a["node_id"] != "c" {
+			t.Fatalf("attrs = %+v", a)
+		}
+		if len(h.recs.logs) != 1 {
+			t.Fatalf("logs = %+v", h.recs.logs)
+		}
+		st := h.recs.logs[0].Steps[2]
+		if st.Port != nil || st.Error == nil || st.Condition == nil || st.Condition.Result != nil || st.Condition.Error == nil ||
+			st.Condition.Error.Code != "expr_unknown_field" || st.Condition.Error.Param != "prob" || st.Condition.Error.From != 8 || st.Condition.Expr != "d1.spam.prob >= 0.5" {
+			t.Fatalf("step = %+v cond %+v", st, st.Condition)
+		}
+		if e := h.log.has("runner node failed"); e != nil {
+			t.Fatalf("error log %+v", e)
+		}
+	})
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }

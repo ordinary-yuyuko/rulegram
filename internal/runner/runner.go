@@ -278,6 +278,9 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 		if res.Step.Decision != nil {
 			step.Decision = decisionStep(res.Step.Decision, err == nil)
 		}
+		if c := res.Step.Condition; c != nil {
+			step.Condition = conditionStep(c)
+		}
 		if err != nil {
 			e := classify(ctx, err)
 			if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
@@ -412,6 +415,17 @@ func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {
 		}
 	}
 	return ds
+}
+
+func conditionStep(c *nodes.ConditionOutput) *records.ConditionStep {
+	cs := &records.ConditionStep{Expr: c.Expr, Result: c.Result, Reads: make([]records.Read, len(c.Reads))}
+	for i, r := range c.Reads {
+		cs.Reads[i] = records.Read{Path: r.Path, Nil: r.Nil, Value: r.Value}
+	}
+	if e := c.Error; e != nil {
+		cs.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail}
+	}
+	return cs
 }
 
 func answer(a llmclient.Answer) records.Answer {

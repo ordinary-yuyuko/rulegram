@@ -6,6 +6,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 )
 
@@ -39,6 +40,10 @@ func classify(taskCtx context.Context, err error) records.StepError {
 	var ni *nilInputError
 	if errors.As(err, &ni) {
 		return records.StepError{Category: CategoryNilInput, Reason: ni.port}
+	}
+	var ee *nodes.ExprError
+	if errors.As(err, &ee) {
+		return records.StepError{Category: CategoryExpression, Reason: ee.Issue.Code}
 	}
 	var rej *llmupstreams.Rejection
 	if errors.As(err, &rej) {

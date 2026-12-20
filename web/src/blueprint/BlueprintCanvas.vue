@@ -32,6 +32,7 @@ const props = defineProps<{
   kindPorts?: (kind: NodeKind) => NodePorts
   typeGroups?: PortTable['typeGroups']
   edgeErrors?: Set<string>
+  edgeWarnings?: Map<string, string>
   walkedEdges?: Set<string>
   label?: string
 }>()
@@ -196,7 +197,15 @@ function edgeClass(e: CanvasEdge) {
   const line = exec ? `exec${e.sourceHandle === 'no' ? ' branch-no' : ''}` : `data bp-type-${out?.type ?? inp?.type}`
   const trail = exec && props.walkedEdges ? (props.walkedEdges.has(e.id) ? ' walked' : ' dim') : ''
   const error = !out || !inp || out.stray || inp.stray || props.edgeErrors?.has(e.id)
-  return `bp-edge ${line}${error ? ' has-error' : ''}${trail}`
+  const warning = !error && props.edgeWarnings?.has(e.id)
+  return `bp-edge ${line}${error ? ' has-error' : warning ? ' has-warning' : ''}${trail}`
+}
+
+const edgeHint = ref<{ x: number; y: number; text: string } | null>(null)
+
+function onEdgeHover(e: { event: MouseEvent | TouchEvent; edge: { id: string } }) {
+  const text = props.edgeWarnings?.get(e.edge.id)
+  edgeHint.value = text && !props.edgeErrors?.has(e.edge.id) ? { ...pointOf(e.event), text } : null
 }
 
 function sizeOf(id: string): { width: number; height: number } {
@@ -210,7 +219,7 @@ function newHeight(kind: NodeKind | undefined): number {
 }
 
 watch(
-  [edges, () => props.ports, () => props.edgeErrors, () => props.walkedEdges],
+  [edges, () => props.ports, () => props.edgeErrors, () => props.edgeWarnings, () => props.walkedEdges],
   () => {
     if (edges.value.every((e) => e.class === edgeClass(e))) return
     edges.value = edges.value.map((e) => ({ ...e, class: edgeClass(e) }))
@@ -323,6 +332,9 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       @connect-start="onConnectStart"
       @connect-end="onConnectEnd"
       @selection-change="onSelection"
+      @edge-mouse-enter="onEdgeHover"
+      @edge-mouse-move="onEdgeHover"
+      @edge-mouse-leave="edgeHint = null"
       @viewport-change="(v) => (zoom = v.zoom)"
     >
       <Background variant="dots" :gap="17" :size="dotSize" :offset="[2, 2]" color="var(--grid)" />
@@ -337,6 +349,15 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       data-testid="connect-hint"
     >
       <AppIcon name="cross" :size="11" />{{ hint.text }}
+    </div>
+    <div
+      v-if="edgeHint && !hint"
+      class="bp-connect-hint bp-edge-hint"
+      role="tooltip"
+      :style="{ left: `${edgeHint.x + 14}px`, top: `${edgeHint.y + 16}px` }"
+      data-testid="edge-hint"
+    >
+      <AppIcon name="warn" :size="11" />{{ edgeHint.text }}
     </div>
     <div class="bp-canvas-label mono">
       <AppIcon name="blueprint" :size="12" />
@@ -432,6 +453,13 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   stroke-dasharray: 4 4;
   stroke-opacity: 1;
 }
+.bp-canvas :deep(.bp-edge.has-warning .vue-flow__edge-path) {
+  stroke: var(--warning);
+  stroke-dasharray: 1 5;
+  stroke-linecap: round;
+  stroke-width: 2.6;
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--warning) 45%, transparent));
+}
 .bp-canvas :deep(.bp-edge.dim .vue-flow__edge-path) {
   stroke: var(--edge-strong);
   stroke-opacity: 0.55;
@@ -491,6 +519,11 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   font-weight: 600;
   line-height: 1.35;
   pointer-events: none;
+}
+.bp-edge-hint {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--edge));
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--warning);
 }
 .bp-connect-hint.dropped {
   animation: bp-hint-out 0.24s ease-out 2.16s forwards;

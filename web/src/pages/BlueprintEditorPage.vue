@@ -118,6 +118,7 @@ const shownEvent = computed<EventKind>(() => {
 const warningMap = computed(() => locate(viewing.value ? [] : warnings.value))
 const activeIssues = computed(() => (viewing.value ? NO_ISSUES : issues.value))
 const edgeErrors = computed(() => new Set(activeIssues.value.edges.keys()))
+const edgeWarnings = computed(() => new Map([...warningMap.value.edges].map(([id, list]) => [id, list.map((w) => issueText.warning(w)).join(' · ')])))
 const errorCount = computed(() => countIssues(activeIssues.value))
 const nodeLimit = computed(() => options.value?.limits.nodes ?? 50)
 const debugLeft = computed(() => {
@@ -766,6 +767,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             :kind-ports="newPorts"
             :type-groups="table.typeGroups"
             :edge-errors="edgeErrors"
+            :edge-warnings="edgeWarnings"
             :label="`${detail.name} · v${detail.current_version}`"
             @connect="onConnect"
             @select="(s) => (selection = s)"

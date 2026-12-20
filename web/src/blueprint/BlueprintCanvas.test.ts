@@ -51,7 +51,7 @@ const INPUTS: ConditionInputs = new Map([
   ],
 ])
 
-function mountCanvas(readonly = false, graph = GRAPH, inputs?: ConditionInputs) {
+function mountCanvas(readonly = false, graph = GRAPH, inputs?: ConditionInputs, edgeWarnings?: Map<string, string>) {
   const flow = graphToFlow(graph)
   const nodes = ref<CanvasNode[]>(flow.nodes)
   const edges = ref<CanvasEdge[]>(flow.edges)
@@ -64,6 +64,7 @@ function mountCanvas(readonly = false, graph = GRAPH, inputs?: ConditionInputs) 
         readonly,
         ports: portLookup(nodes.value, table, inputs && { inputs, edges: edges.value }),
         typeGroups: table.typeGroups,
+        edgeWarnings,
         'onUpdate:nodes': (v: CanvasNode[]) => (nodes.value = v),
         'onUpdate:edges': (v: CanvasEdge[]) => (edges.value = v),
       }),
@@ -146,6 +147,23 @@ describe('BlueprintCanvas', () => {
     expect(wrapper.get('[data-testid="node-c1"]').find('.bp-port.stray[data-handleid="d1"]').exists()).toBe(true)
     expect(String(edges.value.find((e) => e.id === 'e1')!.class)).toContain('has-error')
   })
+  it('draws a warned data edge in the warning style and names the warning on hover', async () => {
+    const { wrapper, edges } = mountCanvas(false, CONDITION, INPUTS, new Map([['e1', 'may read nil']]))
+    await flushPromises()
+    expect(String(edges.value.find((e) => e.id === 'e1')!.class)).toContain('has-warning')
+    expect(String(edges.value.find((e) => e.id === 'e2')!.class)).not.toContain('has-warning')
+    const flow = wrapper.findComponent(VueFlow)
+    flow.vm.$emit('edgeMouseEnter', { event: new MouseEvent('mouseenter', { clientX: 40, clientY: 30 }), edge: { id: 'e1' } })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="edge-hint"]').text()).toBe('may read nil')
+    flow.vm.$emit('edgeMouseLeave', { event: new MouseEvent('mouseleave'), edge: { id: 'e1' } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="edge-hint"]').exists()).toBe(false)
+    flow.vm.$emit('edgeMouseEnter', { event: new MouseEvent('mouseenter'), edge: { id: 'e2' } })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="edge-hint"]').exists()).toBe(false)
+  })
+
   describe('while dragging a connection', () => {
     const cell = (w: ReturnType<typeof mountCanvas>['wrapper'], node: string, port: string) =>
       w.get(`[data-testid="node-${node}"]`).get(`.bp-port[data-handleid="${port}"]`).element.closest('.bp-port-cell')!.classList

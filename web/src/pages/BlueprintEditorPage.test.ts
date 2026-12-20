@@ -36,6 +36,7 @@ const CanvasStub = defineComponent({
     nodes: { type: Array as PropType<CanvasNode[]>, required: true },
     readonly: Boolean,
     ports: { type: Function as PropType<PortLookup>, default: () => () => undefined },
+    edgeWarnings: { type: Map as PropType<Map<string, string>>, default: undefined },
   },
   emits: ['select'],
   setup(props, { emit }) {
@@ -43,17 +44,20 @@ const CanvasStub = defineComponent({
       h(
         'div',
         { 'data-testid': 'canvas', 'data-readonly': String(props.readonly) },
-        props.nodes.map((n) =>
-          h(
-            'button',
-            {
-              'data-testid': `pick-${n.id}`,
-              'data-inputs': (props.ports(n.id)?.inputs ?? []).map((p) => `${p.name}${p.stray ? '!' : ''}`).join(','),
-              onClick: () => emit('select', { node: n.id, edge: null }),
-            },
-            n.data.name,
+        [
+          ...[...(props.edgeWarnings ?? [])].map(([id, text]) => h('i', { 'data-testid': `edge-warning-${id}` }, text)),
+          ...props.nodes.map((n) =>
+            h(
+              'button',
+              {
+                'data-testid': `pick-${n.id}`,
+                'data-inputs': (props.ports(n.id)?.inputs ?? []).map((p) => `${p.name}${p.stray ? '!' : ''}`).join(','),
+                onClick: () => emit('select', { node: n.id, edge: null }),
+              },
+              n.data.name,
+            ),
           ),
-        ),
+        ],
       )
   },
 })
@@ -677,6 +681,20 @@ describe('BlueprintEditorPage', () => {
       await wrapper.get('[data-testid="open-issues"]').trigger('click')
       expect(wrapper.find('[data-testid="flagged-edge-e2"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="flagged-edge-warning-e1"]').exists()).toBe(true)
+    })
+
+    it('draws a maybe_nil warning on its data edge with the hint as hover text', async () => {
+      api.checkBlueprintGraph.mockResolvedValue(
+        res({ errors: [], warnings: [{ location: 'edges/e1', code: 'maybe_nil' }], conditions: { c1: { inputs: [D1] } }, scope: {} }),
+      )
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.find('[data-testid^="edge-warning-"]').exists()).toBe(false)
+      await checked()
+      expect(wrapper.findAll('[data-testid^="edge-warning-"]').map((w) => w.attributes('data-testid'))).toEqual(['edge-warning-e1'])
+      expect(wrapper.get('[data-testid="edge-warning-e1"]').text()).toBe('One execution path skips the node of this blueprint variable, so it may read nil')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="edge-warning-e1"]').text()).toBe('有一条执行路径不经过这个蓝图变量所在的节点，读到的可能是空')
     })
 
     it('replaces the live check result with the errors of a refused save', async () => {

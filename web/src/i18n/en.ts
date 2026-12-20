@@ -132,6 +132,13 @@ const en: Widen<typeof zhCN> = {
     unknown: 'Unknown',
     confirm: 'Confirm',
     cancel: 'Cancel',
+    pager: {
+      total: '{n} in total',
+      label: 'Pages',
+      prev: 'Previous page',
+      next: 'Next page',
+      page: 'Page {n}',
+    },
   },
   groupTerms: {
     present: 'Bot in group',
@@ -1022,6 +1029,7 @@ const en: Widen<typeof zhCN> = {
     },
   },
   records: {
+    refresh: 'Refresh',
     title: 'Execution records',
     desc: 'Every execution that reached a record node, with its trace and the node graph it ran.',
     loadFailed: 'The execution records did not load.',

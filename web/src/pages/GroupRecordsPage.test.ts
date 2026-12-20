@@ -54,8 +54,12 @@ function res(data: unknown, status = 200) {
   return { data, response: new Response(null, { status }) }
 }
 
-function page(items: ExecutionRecordItem[], next: string | null = null) {
-  return res({ items, next_cursor: next })
+function page(items: ExecutionRecordItem[], total = items.length) {
+  return res({ items, total })
+}
+
+function many(from: number, n: number) {
+  return Array.from({ length: n }, (_, i) => item(from - i))
 }
 
 async function mountPage(actions: string[] = [], path = '/groups/12/records') {
@@ -97,7 +101,7 @@ describe('GroupRecordsPage', () => {
 
   it('lists records newest first with their summary', async () => {
     const { wrapper } = await mountPage()
-    expect(api.listExecutionRecords).toHaveBeenCalledWith({ path: { group_id: 12 }, query: { cursor: undefined } })
+    expect(api.listExecutionRecords).toHaveBeenCalledWith({ path: { group_id: 12 }, query: { page: 1, limit: 50 } })
     const rows = wrapper.findAll('[data-testid^="record-"]').map((r) => r.attributes('data-testid'))
     expect(rows).toEqual(['record-1002', 'record-1001'])
 
@@ -139,14 +143,65 @@ describe('GroupRecordsPage', () => {
     expect(wrapper.get('[data-testid="failed-1002"]').text()).toBe('失败')
   })
 
-  it('pages with the cursor', async () => {
-    api.listExecutionRecords.mockResolvedValueOnce(page([item(1002)], 'c1')).mockResolvedValueOnce(page([item(1001)]))
-    const { wrapper } = await mountPage()
-    await wrapper.get('[data-testid="load-more"]').trigger('click')
+  it('shows the total and turns to another page of 50, scrolling back to the top of the list', async () => {
+    api.listExecutionRecords.mockResolvedValue(page(many(2000, 50), 120))
+    const { wrapper, router } = await mountPage()
+    expect(wrapper.get('[data-testid="pager-total"]').text()).toBe('120 in total')
+    expect(wrapper.findAll('[data-testid^="pager-page-"]').map((b) => b.text())).toEqual(['1', '2', '3'])
+    expect(wrapper.get('[data-testid="pager-page-1"]').attributes('aria-current')).toBe('page')
+    expect(wrapper.get('[data-testid="pager-prev"]').attributes('disabled')).toBeDefined()
+
+    const scroll = vi.fn()
+    ;(wrapper.get('section.rg-panel').element as HTMLElement).scrollIntoView = scroll
+    api.listExecutionRecords.mockResolvedValue(page(many(1950, 50), 120))
+    await wrapper.get('[data-testid="pager-next"]').trigger('click')
     await flushPromises()
-    expect(lastQuery()).toEqual({ cursor: 'c1' })
-    expect(wrapper.findAll('[data-testid^="record-"]')).toHaveLength(2)
-    expect(wrapper.get('[data-testid="more"]').text()).toContain('2 loaded')
+    expect(lastQuery()).toEqual({ page: 2, limit: 50 })
+    expect(router.currentRoute.value.query).toEqual({ page: '2' })
+    expect(wrapper.get('[data-testid="pager-page-2"]').attributes('aria-current')).toBe('page')
+    expect(wrapper.find('[data-testid="record-1950"]').exists()).toBe(true)
+    expect(scroll).toHaveBeenCalled()
+    expect(wrapper.get('[data-testid="open-1950"]').attributes('href')).toBe('/groups/12/records/1950?page=2')
+  })
+
+  it('hides the page buttons when everything fits on one page but still shows the total', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="pager-total"]').text()).toBe('2 in total')
+    expect(wrapper.find('[data-testid="pager-next"]').exists()).toBe(false)
+  })
+
+  it('goes back to the first page when a filter changes', async () => {
+    api.listExecutionRecords.mockResolvedValue(page(many(2000, 50), 120))
+    const { wrapper, router } = await mountPage([], '/groups/12/records?page=3')
+    expect(lastQuery()).toEqual({ page: 3, limit: 50 })
+    await wrapper.get('[data-testid="filter-event-message"]').trigger('click')
+    await flushPromises()
+    expect(lastQuery()).toEqual({ page: 1, limit: 50, event: 'message' })
+    expect(router.currentRoute.value.query).toEqual({ event: 'message' })
+    expect(api.listExecutionRecords).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes the same page with the same filters', async () => {
+    api.listExecutionRecords.mockResolvedValue(page(many(1950, 50), 120))
+    const { wrapper } = await mountPage([], '/groups/12/records?page=2&label=spam')
+    const calls = api.listExecutionRecords.mock.calls.length
+    api.listExecutionRecords.mockResolvedValue(page([item(1999)], 121))
+    await wrapper.get('[data-testid="records-refresh"]').trigger('click')
+    await flushPromises()
+    expect(api.listExecutionRecords).toHaveBeenCalledTimes(calls + 1)
+    expect(lastQuery()).toEqual({ page: 2, limit: 50, label: 'spam' })
+    expect(wrapper.get('[data-testid="pager-total"]').text()).toBe('121 in total')
+    expect(wrapper.findAll('[data-testid^="record-"]').map((r) => r.attributes('data-testid'))).toEqual(['record-1999'])
+  })
+
+  it('jumps to the last page when the current one no longer exists', async () => {
+    api.listExecutionRecords.mockResolvedValueOnce(page([], 60)).mockResolvedValue(page(many(1010, 10), 60))
+    const { wrapper, router } = await mountPage([], '/groups/12/records?page=4')
+    await flushPromises()
+    expect(api.listExecutionRecords.mock.calls.map((c) => c[0].query.page)).toEqual([4, 2])
+    expect(router.currentRoute.value.query).toEqual({ page: '2' })
+    expect(wrapper.findAll('[data-testid^="record-"]')).toHaveLength(10)
+    expect(wrapper.find('[data-testid="records-empty"]').exists()).toBe(false)
   })
 
   it('filters by blueprint, event, label and time and keeps the filters in the address', async () => {
@@ -180,13 +235,13 @@ describe('GroupRecordsPage', () => {
 
     await wrapper.get('[data-testid="clear-filters"]').trigger('click')
     await flushPromises()
-    expect(lastQuery()).toEqual({ cursor: undefined })
+    expect(lastQuery()).toEqual({ page: 1, limit: 50 })
     expect(router.currentRoute.value.query).toEqual({})
   })
 
   it('reads the filters from the address', async () => {
     await mountPage([], '/groups/12/records?event=message&label=spam&blueprint=x')
-    expect(lastQuery()).toEqual({ cursor: undefined, event: 'message', label: 'spam' })
+    expect(lastQuery()).toEqual({ page: 1, limit: 50, event: 'message', label: 'spam' })
   })
 
   it('does not offer the blueprint filter without group.blueprints.view', async () => {

@@ -128,6 +128,13 @@ export default {
     unknown: '未知',
     confirm: '确定',
     cancel: '取消',
+    pager: {
+      total: '共 {n} 条',
+      label: '翻页',
+      prev: '上一页',
+      next: '下一页',
+      page: '第 {n} 页',
+    },
   },
   groupTerms: {
     present: 'bot 在群内',
@@ -1018,6 +1025,7 @@ export default {
     },
   },
   records: {
+    refresh: '刷新',
     title: '执行记录',
     desc: '走到记录节点的执行都留在这里，带当时的执行链和节点图。',
     loadFailed: '执行记录没有加载成功。',

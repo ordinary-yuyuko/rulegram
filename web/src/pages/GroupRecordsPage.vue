@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { NButton, NSpin } from 'naive-ui'
 import { listBlueprints, listExecutionRecords } from '../api/gen/sdk.gen'
 import type { BlueprintItem, ExecutionRecordItem, FailedSummary } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
-import { useCursorList } from '../composables/useCursorList'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import ListPager from '../components/ListPager.vue'
 import PageHead from '../components/PageHead.vue'
 import { EVENTS, type EventKind } from '../blueprint/config'
 import { percent, useTraceText } from '../blueprint/trace'
 
 type Filters = { blueprint: string; event: '' | EventKind; label: string; since: string; until: string }
+
+const PAGE_SIZE = 50
 
 const { t } = useI18n()
 const route = useRoute()
@@ -44,7 +46,13 @@ function fromQuery(q: LocationQuery): Filters {
   }
 }
 
+function pageOf(q: LocationQuery): number {
+  const n = Number(str(q.page))
+  return Number.isSafeInteger(n) && n > 1 ? n : 1
+}
+
 const filters = ref<Filters>(fromQuery(route.query))
+const pageNo = ref(pageOf(route.query))
 const labelDraft = ref(filters.value.label)
 const blueprints = ref<BlueprintItem[]>([])
 
@@ -55,30 +63,59 @@ function toIso(local: string): string | undefined {
   return Number.isNaN(ms) ? undefined : new Date(ms).toISOString()
 }
 
-const list = useCursorList<ExecutionRecordItem>(async (cursor) => {
-  const f = filters.value
-  return unwrap(
-    await listExecutionRecords({
-      path: { group_id: groupId.value },
-      query: {
-        cursor,
-        blueprint_id: f.blueprint ? Number(f.blueprint) : undefined,
-        event: f.event || undefined,
-        label: f.label || undefined,
-        since: toIso(f.since),
-        until: toIso(f.until),
-      },
-    }),
-  )
-})
-const { items, loading, done, sentinel } = list
+const items = shallowRef<ExecutionRecordItem[]>([])
+const total = ref(0)
+const loading = ref(false)
+const loaded = ref(false)
+const error = shallowRef<unknown>(null)
+const panel = ref<HTMLElement | null>(null)
 
-const errorStatus = computed(() => (list.error.value ? statusOf(list.error.value) : null))
+const errorStatus = computed(() => (error.value ? statusOf(error.value) : null))
 const filtered = computed(() => Object.values(filters.value).some((v) => v !== ''))
+
+let generation = 0
+
+async function load() {
+  const gen = ++generation
+  const f = filters.value
+  const page = pageNo.value
+  loading.value = true
+  try {
+    const r = unwrap(
+      await listExecutionRecords({
+        path: { group_id: groupId.value },
+        query: {
+          page,
+          limit: PAGE_SIZE,
+          blueprint_id: f.blueprint ? Number(f.blueprint) : undefined,
+          event: f.event || undefined,
+          label: f.label || undefined,
+          since: toIso(f.since),
+          until: toIso(f.until),
+        },
+      }),
+    )
+    if (gen !== generation) return
+    const last = Math.max(1, Math.ceil(r.total / PAGE_SIZE))
+    if (!r.items?.length && page > last) {
+      pageNo.value = last
+      return
+    }
+    items.value = r.items ?? []
+    total.value = r.total
+    error.value = null
+    loaded.value = true
+  } catch (err) {
+    if (gen === generation) error.value = err
+  } finally {
+    if (gen === generation) loading.value = false
+  }
+}
 
 function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
   if (filters.value[key] === value) return
   filters.value = { ...filters.value, [key]: value }
+  pageNo.value = 1
 }
 
 function applyLabel() {
@@ -88,14 +125,22 @@ function applyLabel() {
 function clearFilters() {
   labelDraft.value = ''
   filters.value = { blueprint: '', event: '', label: '', since: '', until: '' }
+  pageNo.value = 1
+}
+
+async function turnPage(n: number) {
+  pageNo.value = n
+  await nextTick()
+  panel.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
 }
 
 watch(
-  filters,
-  (f) => {
-    const query = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''))
+  [filters, pageNo],
+  ([f, page]) => {
+    const query: Record<string, string> = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''))
+    if (page > 1) query.page = String(page)
     void router.replace({ query })
-    void list.reset()
+    void load()
   },
   { deep: true },
 )
@@ -113,7 +158,7 @@ async function loadBlueprints() {
 watch(
   groupId,
   () => {
-    void list.reset()
+    void load()
     void loadBlueprints()
   },
   { immediate: true },
@@ -139,10 +184,10 @@ function detailLink(r: ExecutionRecordItem) {
     <div v-if="errorStatus !== null" class="rg-notice tone-red" role="alert" data-testid="records-load-error">
       <AppIcon name="warn" :size="16" />
       <span>{{ errorStatus === 503 ? t('common.unavailable') : t('records.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="list.retry()">{{ t('common.retry') }}</NButton>
+      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
     </div>
 
-    <section class="rg-panel" :aria-busy="loading">
+    <section ref="panel" class="rg-panel" :aria-busy="loading">
       <form class="rec-filters" role="search" data-testid="filters" @submit.prevent="applyLabel">
         <label v-if="blueprints.length" class="rg-field">
           <span class="label">{{ t('records.filterBlueprint') }}</span>
@@ -198,9 +243,14 @@ function detailLink(r: ExecutionRecordItem) {
             @change="setFilter('until', ($event.target as HTMLInputElement).value)"
           />
         </label>
-        <NButton v-if="filtered" size="small" class="rg-subtle rec-clear" data-testid="clear-filters" @click="clearFilters">
-          <AppIcon name="cross" :size="12" />{{ t('records.clear') }}
-        </NButton>
+        <span class="rec-actions">
+          <NButton v-if="filtered" size="small" class="rg-subtle" data-testid="clear-filters" @click="clearFilters">
+            <AppIcon name="cross" :size="12" />{{ t('records.clear') }}
+          </NButton>
+          <NButton size="small" class="rg-subtle" :loading="loading" data-testid="records-refresh" @click="load">
+            <AppIcon name="refresh" :size="13" />{{ t('records.refresh') }}
+          </NButton>
+        </span>
       </form>
 
       <div class="rg-table-wrap">
@@ -261,7 +311,7 @@ function detailLink(r: ExecutionRecordItem) {
                 </RouterLink>
               </td>
             </tr>
-            <tr v-if="done && items.length === 0" class="placeholder" data-testid="records-empty">
+            <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="records-empty">
               <td colspan="6">
                 <template v-if="filtered">{{ t('records.noMatch') }}</template>
                 <template v-else>
@@ -273,11 +323,8 @@ function detailLink(r: ExecutionRecordItem) {
           </tbody>
         </table>
       </div>
-      <div v-if="!done || items.length > 0" ref="sentinel" class="rg-more" data-testid="more">
-        <template v-if="loading"><NSpin size="small" />{{ t('common.loading') }}</template>
-        <template v-else-if="done">{{ t('records.loaded', { n: items.length }) }} · {{ t('common.loadedAll') }}</template>
-        <NButton v-else-if="errorStatus === null" size="small" class="rg-subtle" data-testid="load-more" @click="list.loadMore()">{{ t('common.loadMore') }}</NButton>
-      </div>
+      <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
+      <ListPager v-else-if="loaded" :page="pageNo" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
     </section>
   </template>
 </template>
@@ -304,7 +351,9 @@ function detailLink(r: ExecutionRecordItem) {
 .rec-filters input[data-testid='filter-label'] {
   width: 150px;
 }
-.rec-clear {
+.rec-actions {
+  display: flex;
+  gap: 6px;
   margin-left: auto;
 }
 .rec-when {
@@ -386,7 +435,7 @@ function detailLink(r: ExecutionRecordItem) {
   .rec-filters .rg-seg {
     justify-self: start;
   }
-  .rec-clear {
+  .rec-actions {
     margin-left: 0;
   }
   .rec-when {

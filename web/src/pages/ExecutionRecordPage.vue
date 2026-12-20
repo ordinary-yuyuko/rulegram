@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { NButton, NSpin } from 'naive-ui'
 import { getBlueprintOptions, getExecutionRecord } from '../api/gen/sdk.gen'
-import type { BlueprintNodeKind, ExecutionRecordDetail } from '../api/gen/types.gen'
+import type { BlueprintEvent, BlueprintNodeKind, ExecutionRecordDetail } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
@@ -18,6 +18,7 @@ const { group } = useGroup()
 
 const record = ref<ExecutionRecordDetail | null>(null)
 const nodeKinds = ref<BlueprintNodeKind[] | null>(null)
+const events = ref<BlueprintEvent[] | null>(null)
 const loadError = ref<number | null>(null)
 const loading = ref(false)
 
@@ -52,9 +53,12 @@ async function load() {
 async function loadKinds() {
   if (!canViewBlueprints.value || nodeKinds.value) return
   try {
-    nodeKinds.value = unwrap(await getBlueprintOptions({ path: { group_id: groupId.value } })).node_kinds ?? null
+    const o = unwrap(await getBlueprintOptions({ path: { group_id: groupId.value } }))
+    nodeKinds.value = o.node_kinds ?? null
+    events.value = o.events ?? null
   } catch {
     nodeKinds.value = null
+    events.value = null
   }
 }
 
@@ -114,7 +118,7 @@ watch(
 
   <section v-else-if="!record" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
 
-  <TraceView v-else :trace="record.trace" :graph="record.graph" :node-kinds="nodeKinds" />
+  <TraceView v-else :trace="record.trace" :graph="record.graph" :node-kinds="nodeKinds" :events="events" />
 </template>
 
 <style scoped>

@@ -3,8 +3,9 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, type PropType } from 'vue'
 import { i18n } from '../i18n'
-import type { Answer, BlueprintNodeKind, Graph, Trace } from '../api/gen/types.gen'
+import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Trace } from '../api/gen/types.gen'
 import type { CanvasNode } from './flow'
+import { OPTIONS } from './ports.fixture'
 import TraceView from './TraceView.vue'
 
 const CanvasStub = defineComponent({
@@ -25,7 +26,7 @@ const CanvasStub = defineComponent({
             'data-testid': `canvas-${n.id}`,
             class: n.class as string,
             'data-step': (n.domAttributes as Record<string, string> | undefined)?.['data-step'],
-            'data-outputs': (props.ports as (id: string) => { outputs: string[] } | undefined)(n.id)?.outputs.join(','),
+            'data-outputs': (props.ports as (id: string) => { outputs: { name: string }[] } | undefined)(n.id)?.outputs.map((p) => p.name).join(','),
           }),
         ),
       )
@@ -33,28 +34,30 @@ const CanvasStub = defineComponent({
 })
 
 const GRAPH: Graph = {
-  schema: 1,
+  schema: 2,
   nodes: [
-    { id: 'src', kind: 'event_source', name: '消息源', position: { x: 0, y: 0 }, config: { event: 'message' } },
+    { id: 'src', kind: 'event_source', name: '消息源', ref: 'src', position: { x: 0, y: 0 }, config: { event: 'message' } },
     {
       id: 'k1',
       kind: 'decision',
       name: '金钱',
+      ref: 'd1',
       position: { x: 240, y: 0 },
       config: { questions: [{ name: 'money', type: 'yes_no', instructions: 'x', options: [] }, { name: 'kind', type: 'choice', instructions: 'y', options: [] }] },
     },
-    { id: 'r1', kind: 'record_sink', name: '记录', position: { x: 480, y: 0 }, config: { label: '疑似广告' } },
-    { id: 's1', kind: 'stop', name: '终结', position: { x: 480, y: 160 }, config: {} },
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 480, y: 0 }, config: { label: '疑似广告' } },
+    { id: 's1', kind: 'stop', name: '终结', ref: 's1', position: { x: 480, y: 160 }, config: {} },
   ],
   edges: [
     { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } },
     { id: 'e2', from: { node: 'k1', port: 'out' }, to: { node: 'r1', port: 'in' } },
+    { id: 'e3', from: { node: 'src', port: 'message' }, to: { node: 'k1', port: 'event' } },
   ],
 }
 
 function trace(over: Partial<Trace> = {}): Trace {
   return {
-    v: 1,
+    v: 2,
     id: 'task1-5',
     task_id: 'task1',
     group_id: 12,
@@ -68,9 +71,9 @@ function trace(over: Partial<Trace> = {}): Trace {
     edit_date: '2026-12-19T10:00:05Z',
     started_at: '2026-12-19T10:00:00.120Z',
     duration_ms: 1830,
-    outcome: 'recorded',
+    outcome: 'ended',
     stopped_folder: false,
-    record: { node_id: 'r1', label: '疑似广告' },
+    records: [{ node_id: 'r1', label: '疑似广告' }],
     snapshot: {
       v: 1,
       event: 'message',
@@ -120,22 +123,17 @@ function trace(over: Partial<Trace> = {}): Trace {
           response_truncated: false,
         },
       },
-      { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: '', duration_ms: 0, status: 'ok', port: null },
+      { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: '', duration_ms: 0, status: 'ok', port: 'out' },
     ],
     ...over,
   }
 }
 
-const KINDS: BlueprintNodeKind[] = [
-  { kind: 'event_source', inputs: [], outputs: ['out'] },
-  { kind: 'decision', inputs: ['in'], outputs: ['out'] },
-  { kind: 'record_sink', inputs: ['in'], outputs: [] },
-  { kind: 'stop', inputs: ['in'], outputs: ['out'] },
-]
+const KINDS: BlueprintNodeKind[] = OPTIONS.node_kinds!.filter((k) => k.kind !== 'condition')
 
-function mountView(t: Trace, graph: Graph | null = GRAPH, nodeKinds: BlueprintNodeKind[] | null = KINDS) {
+function mountView(t: Trace, graph: Graph | null = GRAPH, nodeKinds: BlueprintNodeKind[] | null = KINDS, events: BlueprintEvent[] | null = OPTIONS.events!) {
   return mount(TraceView, {
-    props: { trace: t, graph, nodeKinds },
+    props: { trace: t, graph, nodeKinds, events },
     global: { plugins: [i18n], stubs: { BlueprintCanvas: CanvasStub } },
   })
 }
@@ -150,8 +148,8 @@ describe('TraceView', () => {
 
   it('shows how the execution ended and when it ran', () => {
     const w = mountView(trace())
-    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Reached a record node')
-    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('疑似广告')
+    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Ended normally')
+    expect(w.get('[data-testid="trace-recorded"]').text()).toBe('Recorded · label “疑似广告”')
     expect(w.get('[data-testid="trace-blueprint"]').text()).toBe('ad-check v3')
     expect(w.get('[data-testid="trace-edited"]').text()).toContain('Edited')
     expect(w.get('[data-testid="trace-duration"]').text()).toBe('1.83 s')
@@ -164,7 +162,7 @@ describe('TraceView', () => {
     const names = w.findAll('[data-testid^="step-"]').filter((s) => /^step-\d+$/.test(s.attributes('data-testid')!))
     expect(names.map((s) => s.get('.tv-step-name').text())).toEqual(['消息源', '金钱', '记录'])
     expect(names[0].text()).toContain('→ out')
-    expect(names[2].text()).toContain('No outgoing edge')
+    expect(names[2].text()).toContain('→ out')
 
     const d = w.get('[data-testid="decision-1"]')
     expect(d.text()).toContain('Jev')
@@ -280,7 +278,7 @@ describe('TraceView', () => {
   it('names the failure category and reason of a failed step', () => {
     const t = trace({
       outcome: 'failed',
-      record: null as never,
+      records: [],
       kept_for: 'failed',
       steps: [
         trace().steps![0],
@@ -317,9 +315,34 @@ describe('TraceView', () => {
   })
 
   it('still draws the ports the old graph used when the current options are not available', () => {
-    const w = mountView(trace(), GRAPH, null)
-    expect(w.get('[data-testid="canvas-src"]').attributes('data-outputs')).toBe('out')
+    const w = mountView(trace(), GRAPH, null, null)
+    expect(w.get('[data-testid="canvas-src"]').attributes('data-outputs')).toBe('out,message')
     expect(w.get('[data-testid="canvas-k1"]').attributes('data-outputs')).toBe('out')
+  })
+
+  it('draws the source variables of the event the graph listened to', () => {
+    const w = mountView(trace())
+    expect(w.get('[data-testid="canvas-src"]').attributes('data-outputs')).toBe('out,message,sender,reply_message,reply_sender')
+    expect(w.get('[data-testid="canvas-k1"]').attributes('data-outputs')).toBe('out,result')
+  })
+
+  it('shows the last record node label beside how it ended', () => {
+    const t = trace({ records: [{ node_id: 'r0', label: '先' }, { node_id: 'r1', label: null }] })
+    expect(mountView(t).get('[data-testid="trace-recorded"]').text()).toBe('Recorded · no label')
+  })
+
+  it('shows recorded on a failed execution too, and nothing without record nodes', () => {
+    const failed = trace({ outcome: 'failed', steps: [{ ...trace().steps![1], status: 'failed', port: null, error: { category: 'upstream', reason: 'invalid_key' } }] })
+    const w = mountView(failed)
+    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Failed')
+    expect(w.get('[data-testid="trace-recorded"]').text()).toContain('疑似广告')
+    w.unmount()
+    expect(mountView(trace({ records: [] })).find('[data-testid="trace-recorded"]').exists()).toBe(false)
+  })
+
+  it('shows 已记录 in Chinese', () => {
+    i18n.global.locale.value = 'zh-CN'
+    expect(mountView(trace()).get('[data-testid="trace-recorded"]').text()).toBe('已记录 · 标签「疑似广告」')
   })
 
   it('says so when the version of the time has been cleaned up', () => {

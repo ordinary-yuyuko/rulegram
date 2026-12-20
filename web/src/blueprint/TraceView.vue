@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Answer, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
+import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import type { IconName } from '../components/icons'
 import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasKey, CATEGORY } from './context'
-import { graphToFlow, portLookup, portTable, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
-import { answerRows, failedStep, formatMs, OUTCOME_TONE, percent, tracePorts, useTraceText, walkedEdges } from './trace'
+import { graphToFlow, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
+import { EMPTY_PORTS, portNames, portTable, type PortLookup } from './ports'
+import { answerRows, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, tracePorts, useTraceText, walkedEdges } from './trace'
 
-const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null }>()
+const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
 const ICON: Record<NodeKind, IconName> = { event_source: 'bolt', decision: 'decision', record_sink: 'record', stop: 'stop' }
 
@@ -20,18 +21,25 @@ const text = useTraceText()
 const steps = computed<Step[]>(() => props.trace.steps ?? [])
 const total = computed(() => Math.max(1, props.trace.duration_ms, ...steps.value.map((s) => s.duration_ms)))
 const failed = computed(() => failedStep(props.trace))
-const table = computed(() => tracePorts(portTable(props.nodeKinds), props.graph, props.trace))
+const table = computed(() => tracePorts(portTable({ node_kinds: props.nodeKinds, events: props.events }), props.graph, props.trace))
+const recorded = computed(() => lastRecord(props.trace))
 const walked = computed(() => walkedEdges(props.graph, steps.value))
 const stepIndex = computed(() => new Map(steps.value.map((s, i) => [s.node_id, i])))
 
 const nodes = ref<CanvasNode[]>([])
 const edges = ref<CanvasEdge[]>([])
-const ports = computed(() => portLookup(nodes.value, table.value))
+const ports = computed<PortLookup>(() => {
+  const kinds = new Map(nodes.value.map((n) => [n.id, n.type]))
+  return (id) => {
+    const k = kinds.get(id)
+    return k ? table.value.get(k) ?? EMPTY_PORTS : undefined
+  }
+})
 
 watch(
   () => [props.graph, props.trace] as const,
   ([graph]) => {
-    const flow = graphToFlow(graph ?? { schema: 1, nodes: [], edges: [] })
+    const flow = graphToFlow(graph ?? { schema: 2, nodes: [], edges: [] })
     nodes.value = flow.nodes.map((n) => {
       const i = stepIndex.value.get(n.id)
       const step = i === undefined ? undefined : steps.value[i]
@@ -53,7 +61,7 @@ const upstreams = computed(() => {
 })
 
 provide(canvasKey, {
-  ports: (kind: string) => table.value.get(kind) ?? { inputs: [], outputs: [] },
+  ports: (kind: string) => portNames(table.value.get(kind) ?? EMPTY_PORTS),
   errorCount: () => 0,
   warningCount: () => 0,
   upstreamName: (r) => (r?.kind ? upstreams.value.get(`${r.kind}:${r.id}`) ?? null : null),
@@ -174,14 +182,14 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 <template>
   <div class="tv" :data-testid="`trace-${trace.id}`">
     <header class="tv-head">
-      <div class="tv-verdict" :class="OUTCOME_TONE[trace.outcome]" data-testid="trace-outcome">
-        <AppIcon :name="trace.outcome === 'failed' ? 'warn' : trace.outcome === 'recorded' ? 'record' : 'check'" :size="18" />
+      <div class="tv-verdict" :class="trace.outcome === 'ended' && recorded ? OUTCOME_TONE.recorded : OUTCOME_TONE[trace.outcome]" data-testid="trace-outcome">
+        <AppIcon :name="trace.outcome === 'failed' ? 'warn' : recorded ? 'record' : 'check'" :size="18" />
         <div>
           <strong>{{ text.outcome(trace.outcome) }}</strong>
-          <span v-if="trace.outcome === 'recorded' && trace.record" class="tv-verdict-sub">
-            {{ trace.record.label ? t('trace.recordedWith', { label: trace.record.label }) : t('trace.recordedNoLabel') }}
+          <span v-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.failure(failed.error) }}</span>
+          <span v-if="recorded" class="tv-verdict-sub" data-testid="trace-recorded">
+            {{ recorded.label ? t('trace.recordedWith', { label: recorded.label }) : t('trace.recordedNoLabel') }}
           </span>
-          <span v-else-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.failure(failed.error) }}</span>
         </div>
       </div>
       <dl class="tv-meta">

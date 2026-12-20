@@ -912,7 +912,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           <div v-if="traceNotice" class="rg-notice tone-warning" role="alert" data-testid="trace-notice">
             <AppIcon name="warn" :size="16" /><span>{{ traceNotice }}</span>
           </div>
-          <TraceView v-if="openedTrace" :trace="openedTrace.trace" :graph="openedTrace.graph ?? null" :node-kinds="options.node_kinds" />
+          <TraceView v-if="openedTrace" :trace="openedTrace.trace" :graph="openedTrace.graph ?? null" :node-kinds="options.node_kinds" :events="options.events" />
           <template v-else>
             <div class="bp-traces-head">
               <p class="muted">{{ t('blueprintEditor.tracesDesc') }}</p>

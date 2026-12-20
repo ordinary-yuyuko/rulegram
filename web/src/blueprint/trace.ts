@@ -1,6 +1,6 @@
 import { useI18n } from 'vue-i18n'
-import type { Answer, Graph, Step, StepError, Trace } from '../api/gen/types.gen'
-import type { Ports } from './flow'
+import type { Answer, Graph, RecordHit, Step, StepError, Trace } from '../api/gen/types.gen'
+import { kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
 export function formatMs(ms: number): string {
   if (ms < 1000) return `${Math.max(0, Math.round(ms))} ms`
@@ -37,27 +37,37 @@ export function answerRows(a: Answer, declared: string[] = []): AnswerRow[] {
 }
 
 // 当时的图里可能有现在已经不存在的端口，所以端口表要把图里实际连过的线和走过的端口也算进去
-export function tracePorts(base: Map<string, Ports>, graph: Graph | null | undefined, trace: Trace): Map<string, Ports> {
-  const out = new Map<string, { inputs: Set<string>; outputs: Set<string> }>()
+export function tracePorts(base: PortTable, graph: Graph | null | undefined, trace: Trace): Map<string, NodePorts> {
+  const source = graph?.nodes?.find((n) => n.kind === 'event_source')
+  const event = (source?.config as { event?: string } | undefined)?.event ?? trace.event
+  const out = new Map<string, NodePorts>()
   const entry = (kind: string) => {
     let e = out.get(kind)
     if (!e) {
-      const b = base.get(kind)
-      e = { inputs: new Set(b?.inputs ?? []), outputs: new Set(b?.outputs ?? []) }
+      const b = kindPorts(base, kind, event)
+      e = { inputs: [...b.inputs], outputs: [...b.outputs] }
       out.set(kind, e)
     }
     return e
   }
-  for (const k of base.keys()) entry(k)
+  const add = (list: PortSpec[], name: string, kind: PortSpec['kind']) => {
+    if (!list.some((p) => p.name === name)) list.push({ name, kind })
+  }
+  for (const k of base.kinds.keys()) entry(k)
   const kindOf = new Map((graph?.nodes ?? []).map((n) => [n.id ?? '', n.kind as string]))
   for (const e of graph?.edges ?? []) {
     const from = kindOf.get(e.from.node)
     const to = kindOf.get(e.to.node)
-    if (from) entry(from).outputs.add(e.from.port)
-    if (to) entry(to).inputs.add(e.to.port)
+    if (from) add(entry(from).outputs, e.from.port, 'exec_out')
+    if (to) add(entry(to).inputs, e.to.port, 'exec_in')
   }
-  for (const s of trace.steps ?? []) if (s.port) entry(s.kind).outputs.add(s.port)
-  return new Map([...out].map(([k, v]) => [k, { inputs: [...v.inputs], outputs: [...v.outputs] }]))
+  for (const s of trace.steps ?? []) if (s.port) add(entry(s.kind).outputs, s.port, 'exec_out')
+  return out
+}
+
+export function lastRecord(trace: Trace): RecordHit | undefined {
+  const r = trace.records ?? []
+  return r[r.length - 1]
 }
 
 export function walkedEdges(graph: Graph | null | undefined, steps: Step[]): Set<string> {

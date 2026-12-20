@@ -698,3 +698,41 @@ func TestValidateSendMessage(t *testing.T) {
 		t.Errorf("reply: %s", dump(v.Errors))
 	}
 }
+
+func TestValidateDMAdmins(t *testing.T) {
+	ctx := context.Background()
+	g := actionGraph(nodes.KindDMAdmins, `{"to":"selected","selected":[],"text":""}`)
+	if v, _ := ValidateGraph(ctx, g, 1, nil); !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/act1/config/selected", Code: nodes.CodeRequired}}) {
+		t.Errorf("required: %s", dump(v.Errors))
+	}
+	g = actionGraph(nodes.KindDMAdmins, `{"to":"owner","selected":[5001],"text":""}`)
+	if v, _ := ValidateGraph(ctx, g, 1, nil); !reflect.DeepEqual(v.Errors, []FieldError{{Field: "nodes/act1/config/selected", Code: nodes.CodeNotApplicable}}) {
+		t.Errorf("not applicable: %s", dump(v.Errors))
+	}
+
+	g = actionGraph(nodes.KindDMAdmins, `{"to":"owner","selected":[],"text":"{{ src.sender.name }} 可疑"}`)
+	g.Edges = append(g.Edges, edge("v0", "source", "sender", "act1", "src.sender"))
+	v, _ := ValidateGraph(ctx, g, 1, nil)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("about unconnected: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+	if in := v.RefInputs["act1"].Inputs; len(in) != 1 || in[0].Port != "src.sender" || in[0].Var != "sender" {
+		t.Errorf("ref inputs %s", dump(v.RefInputs))
+	}
+	g.Edges = append(g.Edges, edge("e3", "source", "message", "act1", nodes.PortAbout))
+	if v, _ := ValidateGraph(ctx, g, 1, nil); len(v.Errors) != 0 {
+		t.Errorf("about: %s", dump(v.Errors))
+	}
+
+	g = actionGraph(nodes.KindDMAdmins, `{"to":"owner","selected":[],"text":"ab {{ src.sender }}"}`)
+	g.Edges = append(g.Edges, edge("v0", "source", "sender", "act1", "src.sender"))
+	want := []FieldError{{Field: "nodes/act1/config/text", Code: condexpr.CodeTplNeedField, From: ip(6), To: ip(16), Param: "src.sender"}}
+	if v, _ := ValidateGraph(ctx, g, 1, nil); !reflect.DeepEqual(v.Errors, want) {
+		t.Errorf("template check: %s", dump(v.Errors))
+	}
+
+	g = actionGraph(nodes.KindDMAdmins, `{"to":"owner","selected":[],"text":""}`)
+	if v, _ := ValidateGraph(ctx, g, 1, nil); len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Errorf("empty text: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
+	}
+}

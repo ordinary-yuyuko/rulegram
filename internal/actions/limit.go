@@ -41,3 +41,9 @@ func (s *Service) allowSend(ctx context.Context, groupID int64) (bool, error) {
 	ok, _, err := s.o.KV.AllowKey(ctx, kv.SendRateKey(groupID), limit, s.o.SendWindow)
 	return ok, err
 }
+
+// The slot is taken before calling Telegram. Taking it after the send would let several DMs
+// racing within the same minute all go out.
+func (s *Service) reserveDM(ctx context.Context, groupID, userID int64) (bool, int, error) {
+	return s.o.KV.ReserveDM(ctx, groupID, userID, s.o.DMWindow)
+}

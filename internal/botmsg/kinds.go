@@ -23,6 +23,10 @@ const (
 	KindLeaveNotice
 	KindNotEligible
 	KindEligibilityUnknown
+	KindDMHeader
+	KindDMAboutDeleted
+	KindDMRecordLink
+	KindDMMerged
 )
 
 var AllKinds = []MessageKind{
@@ -46,4 +50,8 @@ var AllKinds = []MessageKind{
 	KindLeaveNotice,
 	KindNotEligible,
 	KindEligibilityUnknown,
+	KindDMHeader,
+	KindDMAboutDeleted,
+	KindDMRecordLink,
+	KindDMMerged,
 }

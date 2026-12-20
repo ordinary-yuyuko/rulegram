@@ -52,6 +52,7 @@ var nodeSchemaNames = map[string]string{
 	nodes.KindBan:           "BanNode",
 	nodes.KindMute:          "MuteNode",
 	nodes.KindSendMessage:   "SendMessageNode",
+	nodes.KindDMAdmins:      "DmAdminsNode",
 }
 
 const schemaRefPrefix = "#/components/schemas/"
@@ -124,6 +125,14 @@ func configSchema(kind string) *huma.Schema {
 			"delete_after": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(0), Maximum: fp(nodes.MaxDeleteAfter)},
 		})
 		s.Required = []string{"text", "mention_admins", "mentions", "delete_after"}
+		return s
+	case nodes.KindDMAdmins:
+		s := closed(map[string]*huma.Schema{
+			"to":       enumS(nodes.DMToOwner, nodes.DMToAdmins, nodes.DMToSelected),
+			"selected": {Type: huma.TypeArray, MaxItems: intP(nodes.MaxDMRecipients), Items: intS()},
+			"text":     strS(),
+		})
+		s.Required = []string{"to", "selected", "text"}
 		return s
 	case nodes.KindRecordSink:
 		return closed(map[string]*huma.Schema{

@@ -191,8 +191,11 @@ type Result struct {
 }
 
 func (s *Service) Do(ctx context.Context, req Request) Result {
+	if req.Action == ActionDMAdmins {
+		return s.doDM(ctx, req)
+	}
 	res := s.do(ctx, req)
-	s.writeLog(ctx, req, res)
+	s.writeLog(ctx, req, res, nil)
 	if req.Action == ActionSendMessage && res.Result == ResultOK && req.Message != nil && req.Message.DeleteAfter > 0 {
 		s.scheduleDelete(ctx, req, res.SentMessageID)
 	}
@@ -242,9 +245,6 @@ func (s *Service) do(ctx context.Context, req Request) Result {
 	if ch.Reason != "" {
 		return Result{Result: ResultFailed, Reason: ch.Reason}
 	}
-	if ch.Call == telegram.CallSendPrivate {
-		return Result{Result: ResultFailed, Reason: telegram.ReasonOther, Raw: "not implemented"}
-	}
 	cctx, cancel := context.WithTimeout(ctx, s.o.CallTimeout)
 	defer cancel()
 	sent, err := s.call(cctx, ch.Call, req, out)
@@ -255,6 +255,10 @@ func (s *Service) do(ctx context.Context, req Request) Result {
 		}
 		return res
 	}
+	return classify(ch, err)
+}
+
+func classify(ch choice, err error) Result {
 	reason, raw := telegram.ClassifyAction(ch.Call, err)
 	switch {
 	case reason == telegram.ReasonGone && ch.Call == telegram.CallDelete:
@@ -288,6 +292,64 @@ func (s *Service) call(ctx context.Context, c telegram.Call, req Request, out *C
 		return 0, s.o.TG.DeclineJoinRequest(ctx, chat, target)
 	case telegram.CallSendGroup:
 		return s.o.TG.SendText(ctx, chat, telegram.OutMessage{Text: out.Text, Entities: out.Entities, ReplyTo: req.Message.ReplyTo})
+	case telegram.CallSendPrivate:
+		return s.o.TG.SendText(ctx, target, telegram.OutMessage{Text: out.Text})
 	}
 	return 0, fmt.Errorf("actions: no call for %v", c)
+}
+
+func (s *Service) doDM(ctx context.Context, req Request) Result {
+	var dm DM
+	if req.DM != nil {
+		dm = *req.DM
+	}
+	if len(dm.Recipients) == 0 {
+		res := Result{Result: ResultFailed, Reason: ReasonNoRecipient}
+		s.writeLog(ctx, req, res, nil)
+		return res
+	}
+	res := Result{Result: ResultFailed}
+	for _, r := range dm.Recipients {
+		rr, truncated := s.dmOne(ctx, req, dm, r)
+		res.Truncated = res.Truncated || truncated
+		s.writeLog(ctx, req, Result{}, &rr)
+		res.Recipients = append(res.Recipients, rr)
+		if rr.Result != ResultFailed {
+			res.Result = ResultOK
+		}
+	}
+	if res.Result == ResultFailed {
+		res.Reason, res.Raw = res.Recipients[0].Reason, res.Recipients[0].Raw
+	}
+	return res
+}
+
+func (s *Service) dmOne(ctx context.Context, req Request, dm DM, r Recipient) (RecipientResult, bool) {
+	rr := RecipientResult{Recipient: r}
+	ok, merged, err := s.reserveDM(ctx, req.Group.ID, r.TgID)
+	if err != nil {
+		s.o.Log.Error("dm rate limit check failed", "group_id", req.Group.ID, "err", err)
+	} else if !ok {
+		rr.Result, rr.Reason = ResultRateLimited, ReasonRateLimited
+		return rr, false
+	}
+	rr.Merged = merged
+	lang := r.Language
+	if lang == "" {
+		lang = s.o.DefaultLocale
+	}
+	out := ComposeDM(DMParts{Lang: lang, GroupTitle: req.Group.Title, BlueprintName: req.Source.BlueprintName, Body: dm.Text,
+		AboutURL: dm.AboutURL, AboutDeleted: dm.AboutDeleted, RecordURL: dm.RecordURL, Merged: merged})
+	ch := choice{Call: telegram.CallSendPrivate}
+	cctx, cancel := context.WithTimeout(ctx, s.o.CallTimeout)
+	defer cancel()
+	one := req
+	one.Target = &Target{ID: r.TgID, Name: r.Name}
+	if _, err := s.call(cctx, ch.Call, one, &out); err != nil {
+		c := classify(ch, err)
+		rr.Result, rr.Reason, rr.Raw = c.Result, c.Reason, c.Raw
+		return rr, false
+	}
+	rr.Result = ResultOK
+	return rr, out.Truncated
 }

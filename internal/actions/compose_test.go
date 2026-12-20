@@ -62,3 +62,43 @@ func TestComposeGroupTruncate(t *testing.T) {
 		t.Fatal("exact 4096 truncated")
 	}
 }
+
+func TestComposeDM(t *testing.T) {
+	base := actions.DMParts{Lang: "zh-hans", GroupTitle: "G", BlueprintName: "B", Body: "正文"}
+	cases := []struct {
+		name string
+		mod  func(p *actions.DMParts)
+		text string
+	}{
+		{"zh body only", nil, "来自群「G」的蓝图「B」\n\n正文"},
+		{"en", func(p *actions.DMParts) { p.Lang = "en" }, "From blueprint \"B\" in group \"G\"\n\n正文"},
+		{"ja is english", func(p *actions.DMParts) { p.Lang = "ja" }, "From blueprint \"B\" in group \"G\"\n\n正文"},
+		{"about link", func(p *actions.DMParts) { p.AboutURL = "https://t.me/c/1/7" }, "来自群「G」的蓝图「B」\n\n正文\n\nhttps://t.me/c/1/7"},
+		{"about deleted", func(p *actions.DMParts) { p.AboutURL = "https://t.me/c/1/7"; p.AboutDeleted = true },
+			"来自群「G」的蓝图「B」\n\n正文\n\n这条消息已删除，48 小时内可在群的「最近操作」里看到"},
+		{"record and merged", func(p *actions.DMParts) { p.RecordURL = "https://x/r"; p.Merged = 2 },
+			"来自群「G」的蓝图「B」\n\n正文\n\n执行记录：https://x/r\n另有 2 条"},
+		{"all lines", func(p *actions.DMParts) { p.AboutURL = "L"; p.RecordURL = "R"; p.Merged = 2 },
+			"来自群「G」的蓝图「B」\n\n正文\n\nL\n执行记录：R\n另有 2 条"},
+		{"empty body", func(p *actions.DMParts) { p.Body = ""; p.AboutURL = "L" }, "来自群「G」的蓝图「B」\n\nL"},
+		{"empty body only", func(p *actions.DMParts) { p.Body = "" }, "来自群「G」的蓝图「B」"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := base
+			if c.mod != nil {
+				c.mod(&p)
+			}
+			if got := actions.ComposeDM(p); got.Text != c.text || got.Truncated || got.Entities != nil {
+				t.Fatalf("got %q", got.Text)
+			}
+		})
+	}
+	p := base
+	p.Body, p.AboutURL, p.RecordURL, p.Merged = strings.Repeat("字", 5000), "https://t.me/c/1/7", "https://x/r", 2
+	got := actions.ComposeDM(p)
+	if n := len(utf16.Encode([]rune(got.Text))); n != actions.MaxMessageLen || !got.Truncated ||
+		!strings.HasPrefix(got.Text, "来自群「G」的蓝图「B」\n\n字") || !strings.HasSuffix(got.Text, "…\n\nhttps://t.me/c/1/7\n执行记录：https://x/r\n另有 2 条") {
+		t.Fatalf("truncated len %d", n)
+	}
+}

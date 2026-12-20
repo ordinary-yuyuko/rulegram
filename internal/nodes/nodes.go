@@ -249,6 +249,7 @@ var registry = []Kind{eventSource{}, decision{}, condition{}, recordSink{}, stop
 	actionNode{kind: KindBan, input: PortParticipant, typ: TypeParticipant},
 	actionNode{kind: KindMute, input: PortParticipant, typ: TypeParticipant},
 	sendMessage{},
+	dmAdmins{},
 }
 
 func All() []Kind {

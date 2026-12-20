@@ -23,6 +23,10 @@ var zh = map[MessageKind]string{
 	KindLeaveNotice:        "此群不在 Bot加群白名单里，bot 将退出。需要使用请联系本实例的 Root。",
 	KindNotEligible:        "没有权限：当前实例只允许 Bot加群白名单里的群的群主或群管理员登录。",
 	KindEligibilityUnknown: "暂时无法确认你的登录权限，请稍后再点一次。",
+	KindDMHeader:           "来自群「{group}」的蓝图「{blueprint}」",
+	KindDMAboutDeleted:     "这条消息已删除，48 小时内可在群的「最近操作」里看到",
+	KindDMRecordLink:       "执行记录：{url}",
+	KindDMMerged:           "另有 {n} 条",
 }
 
 var en = map[MessageKind]string{
@@ -46,6 +50,10 @@ var en = map[MessageKind]string{
 	KindLeaveNotice:        "This group is not on the bot's group allowlist, so the bot is leaving. Contact the instance Root to request access.",
 	KindNotEligible:        "Not allowed: this instance only lets owners and admins of allowlisted groups log in.",
 	KindEligibilityUnknown: "Your login permission can't be confirmed right now. Please tap again shortly.",
+	KindDMHeader:           "From blueprint \"{blueprint}\" in group \"{group}\"",
+	KindDMAboutDeleted:     "This message has been deleted. It is visible for 48 hours under the group's \"Recent actions\".",
+	KindDMRecordLink:       "Execution record: {url}",
+	KindDMMerged:           "{n} more",
 }
 
 func Text(lang string, kind MessageKind, args map[string]string) string {

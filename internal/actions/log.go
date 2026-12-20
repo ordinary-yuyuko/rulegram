@@ -24,7 +24,7 @@ func strPtr(v string) *string {
 	return &v
 }
 
-func buildLog(req Request, res Result, at time.Time) store.ActionLog {
+func buildLog(req Request, res Result, rc *RecipientResult, at time.Time) store.ActionLog {
 	l := store.ActionLog{CreatedAt: at}
 	l.GroupID = req.Group.ID
 	l.Source = req.Source.Kind
@@ -47,6 +47,12 @@ func buildLog(req Request, res Result, at time.Time) store.ActionLog {
 			l.TargetTgID = &id
 			l.TargetName = strPtr(req.Target.Name)
 		}
+	case ActionDMAdmins:
+		if rc != nil {
+			id := rc.TgID
+			l.TargetTgID = &id
+			l.TargetName = strPtr(rc.Name)
+		}
 	}
 	switch req.Action {
 	case ActionDeleteMessage, ActionDeleteServiceMessage, ActionDeleteSentMessage:
@@ -60,8 +66,11 @@ func buildLog(req Request, res Result, at time.Time) store.ActionLog {
 	}
 	l.Result = res.Result
 	l.Reason = strPtr(res.Reason)
-	l.Permission = IsPermission(res.Reason)
 	d := detail{Effective: res.Effective, ServiceKind: req.Source.ServiceKind, Raw: res.Raw}
+	if rc != nil {
+		l.Result, l.Reason, d.Raw, d.Merged = rc.Result, strPtr(rc.Reason), rc.Raw, rc.Merged
+	}
+	l.Permission = l.Reason != nil && IsPermission(*l.Reason)
 	if req.Action == ActionMute {
 		sec := req.Seconds
 		d.Seconds = &sec
@@ -74,8 +83,8 @@ func buildLog(req Request, res Result, at time.Time) store.ActionLog {
 	return l
 }
 
-func (s *Service) writeLog(ctx context.Context, req Request, res Result) {
-	l := buildLog(req, res, s.o.Clock().UTC())
+func (s *Service) writeLog(ctx context.Context, req Request, res Result, rc *RecipientResult) {
+	l := buildLog(req, res, rc, s.o.Clock().UTC())
 	// A failed log write does not change the result: the action has already been done on Telegram,
 	// so it must not be reported as failed just because the log row is missing.
 	if err := store.InsertActionLog(context.WithoutCancel(ctx), s.o.DB, &l); err != nil {

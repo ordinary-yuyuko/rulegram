@@ -88,3 +88,17 @@ func RecordsByTasks(ctx context.Context, db *gorm.DB, groupID int64, taskIDs []s
 		Where("group_id = ? AND task_id IN ?", groupID, taskIDs).Scan(&refs).Error
 	return refs, translate(err)
 }
+
+func LatestRecordByTask(ctx context.Context, db *gorm.DB, groupID int64, taskID string, blueprintID int64) (int64, error) {
+	var ids []int64
+	err := db.WithContext(ctx).Model(&ExecutionRecord{}).
+		Where("group_id = ? AND task_id = ? AND blueprint_id = ?", groupID, taskID, blueprintID).
+		Order("id DESC").Limit(1).Pluck("id", &ids).Error
+	if err != nil {
+		return 0, translate(err)
+	}
+	if len(ids) == 0 {
+		return 0, ErrNotFound
+	}
+	return ids[0], nil
+}

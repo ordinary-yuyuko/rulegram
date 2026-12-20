@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -31,6 +32,8 @@ type fakeTG struct {
 	block bool
 	until time.Time
 	sent  []telegram.OutMessage
+	chats []int64
+	errTo map[int64]error
 }
 
 type fakeQueue struct {
@@ -71,10 +74,16 @@ func (f *fakeTG) MuteMember(ctx context.Context, _, _ int64, until time.Time) er
 	f.until = until
 	return f.rec(ctx, "restrictChatMember")
 }
-func (f *fakeTG) SendText(ctx context.Context, _ int64, m telegram.OutMessage) (int, error) {
+func (f *fakeTG) SendText(ctx context.Context, chat int64, m telegram.OutMessage) (int, error) {
 	f.mu.Lock()
 	f.sent = append(f.sent, m)
+	f.chats = append(f.chats, chat)
+	err := f.errTo[chat]
 	f.mu.Unlock()
+	if err != nil {
+		_ = f.rec(ctx, "sendMessage")
+		return 0, err
+	}
 	if err := f.rec(ctx, "sendMessage"); err != nil {
 		return 0, err
 	}
@@ -390,6 +399,80 @@ func TestDoSendMessage(t *testing.T) {
 		res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: strings.Repeat("x", 5000)}))
 		if res.Result != actions.ResultOK || !res.Truncated {
 			t.Fatalf("result %+v", res)
+		}
+	})
+}
+
+func forbidden(desc string) error { return fmt.Errorf("%w, %s", bot.ErrorForbidden, desc) }
+
+func dmReq(e *env, dm actions.DM) actions.Request {
+	return actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), Source: bpSource, DM: &dm}
+}
+
+func TestDoDM(t *testing.T) {
+	ctx := context.Background()
+	three := []actions.Recipient{{TgID: 1, Name: "A"}, {TgID: 2, Name: "B"}, {TgID: 3, Name: "C", Language: "en"}}
+	t.Run("one not started", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) { o.DefaultLocale = "zh-hans" })
+		e.tg.errTo = map[int64]error{2: forbidden("Forbidden: bot can't initiate conversation with a user")}
+		res := e.svc.Do(ctx, dmReq(e, actions.DM{Recipients: three, Text: "SECRET-BODY"}))
+		if res.Result != actions.ResultOK || len(res.Recipients) != 3 || res.Recipients[1].Result != actions.ResultUndelivered ||
+			res.Recipients[1].Reason != telegram.ReasonNotStarted || res.Recipients[0].Result != actions.ResultOK {
+			t.Fatalf("result %+v", res)
+		}
+		if !reflect.DeepEqual(e.tg.chats, []int64{1, 2, 3}) || !strings.HasPrefix(e.tg.sent[0].Text, "来自群") || !strings.HasPrefix(e.tg.sent[2].Text, "From blueprint") {
+			t.Fatalf("chats %v sent %+v", e.tg.chats, e.tg.sent)
+		}
+		ls := e.logs(t)
+		if len(ls) != 3 || *ls[1].TargetTgID != 2 || *ls[1].TargetName != "B" || ls[1].Result != actions.ResultUndelivered || ls[0].Action != actions.ActionDMAdmins {
+			t.Fatalf("logs %+v", ls)
+		}
+		for _, l := range ls {
+			if strings.Contains(l.Detail, "SECRET") {
+				t.Fatalf("log has text %+v", l)
+			}
+		}
+	})
+	t.Run("all failed", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, nil)
+		e.tg.errTo = map[int64]error{1: badRequest("Bad Request: weird one"), 2: badRequest("Bad Request: weird two")}
+		res := e.svc.Do(ctx, dmReq(e, actions.DM{Recipients: three[:2], Text: "x"}))
+		if res.Result != actions.ResultFailed || res.Reason != telegram.ReasonOther || !strings.Contains(res.Raw, "weird one") || len(e.logs(t)) != 2 {
+			t.Fatalf("result %+v", res)
+		}
+	})
+	t.Run("no recipient", func(t *testing.T) {
+		e := setup(t, actions.GroupTypeSupergroup, true, nil)
+		res := e.svc.Do(ctx, dmReq(e, actions.DM{Text: "x"}))
+		ls := e.logs(t)
+		if res.Result != actions.ResultFailed || res.Reason != actions.ReasonNoRecipient || len(e.tg.calls) != 0 || len(ls) != 1 || ls[0].TargetTgID != nil {
+			t.Fatalf("result %+v logs %+v", res, ls)
+		}
+	})
+	t.Run("rate limited and merged", func(t *testing.T) {
+		mr := miniredis.RunT(t)
+		e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) {
+			rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+			t.Cleanup(func() { _ = rc.Close() })
+			o.KV = kv.NewStore(rc)
+			o.DMWindow = time.Second
+			o.DefaultLocale = "en"
+		})
+		one := three[:1]
+		var got []string
+		for i := 0; i < 3; i++ {
+			got = append(got, e.svc.Do(ctx, dmReq(e, actions.DM{Recipients: one, Text: "x"})).Recipients[0].Result)
+		}
+		mr.FastForward(2 * time.Second)
+		res := e.svc.Do(ctx, dmReq(e, actions.DM{Recipients: one, Text: "x"}))
+		got = append(got, res.Recipients[0].Result)
+		want := []string{actions.ResultOK, actions.ResultRateLimited, actions.ResultRateLimited, actions.ResultOK}
+		if !reflect.DeepEqual(got, want) || res.Recipients[0].Merged != 2 || len(e.tg.sent) != 2 || !strings.HasSuffix(e.tg.sent[1].Text, "\n2 more") {
+			t.Fatalf("results %v %+v sent %+v", got, res, e.tg.sent)
+		}
+		ls := e.logs(t)
+		if len(ls) != 4 || ls[1].Reason == nil || *ls[1].Reason != actions.ReasonRateLimited || ls[3].Detail != `{"merged":2}` {
+			t.Fatalf("logs %+v", ls)
 		}
 	})
 }

@@ -74,7 +74,7 @@ func TestOptionsPortsAndVars(t *testing.T) {
 	if len(o.Events) != 2 || len(o.Events[0].Vars) != 4 || o.Events[1].Vars[0] != (blueprint.VarOption{Name: "member_join", Type: "member_join"}) {
 		t.Fatalf("events: %+v", o.Events)
 	}
-	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 {
+	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 || o.Limits.DMRecipients != 50 {
 		t.Fatalf("groups/limits: %+v %+v", o.TypeGroups, o.Limits)
 	}
 }

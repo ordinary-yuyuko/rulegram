@@ -60,6 +60,7 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 	for kind, cfg := range map[string]string{
 		nodes.KindDeleteMessage: `{}`, nodes.KindKick: `{}`, nodes.KindBan: `{}`, nodes.KindMute: `{"seconds":3600}`,
 		nodes.KindSendMessage: `{"text":"{{ src.sender.name }} 的消息已删除","mention_admins":false,"mentions":[{"id":5001},{"username":"someone"}],"delete_after":60}`,
+		nodes.KindDMAdmins:    `{"to":"selected","selected":[5001,5002],"text":"{{ src.sender.name }} 发了一条可疑消息"}`,
 	} {
 		k, _ := nodes.Get(kind)
 		if _, errs := k.ParseConfig(json.RawMessage(cfg), &nodes.Source{Ref: "src", Config: &nodes.EventSourceConfig{Event: nodes.EventMessage}}); len(errs) != 0 {

@@ -3,6 +3,7 @@
 package app_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/go-telegram/bot/models"
 
@@ -93,7 +95,7 @@ func (e *plEnv) m5CheckLogsCoverCalls(t *testing.T, since m5Mark) []store.Action
 				}
 				switch field {
 				case "message":
-					found = l.TgMessageID != nil && *l.TgMessageID == id
+					found = l.Action != "send_message" && l.TgMessageID != nil && *l.TgMessageID == id
 				case "target":
 					found = l.TargetTgID != nil && *l.TargetTgID == id
 				default:
@@ -205,6 +207,7 @@ func (e *plEnv) m5Save(t *testing.T, g map[string]any) bpSavedJSON {
 	t.Helper()
 	e.seq++
 	d := e.bpCreate(t, e.owner, "ms5-"+gcIDs(int64(e.seq)))
+	e.setEnabled(t, d.ID, false)
 	r := e.bpSave(t, e.owner, d.ID, 1, g)
 	r.want(t, "saveBlueprintVersion", http.StatusCreated)
 	var sv bpSavedJSON
@@ -275,6 +278,89 @@ func (e *plEnv) m5Settings(t *testing.T, c *http.Client, kinds []string, muteAsB
 	r.want(t, "setGroupSettings", http.StatusOK)
 }
 
+func m5Send(id, text string, extra map[string]any) map[string]any {
+	cfg := map[string]any{"text": text, "mention_admins": false, "mentions": []any{}, "delete_after": 0}
+	for k, v := range extra {
+		cfg[k] = v
+	}
+	return m5Action(id, "send_message", "a1", cfg)
+}
+
+func m5DM(id, to string, selected []int64, text string) map[string]any {
+	if selected == nil {
+		selected = []int64{}
+	}
+	return m5Action(id, "dm_admins", "a1", map[string]any{"to": to, "selected": selected, "text": text})
+}
+
+// m5Chain runs src → nodes… in order; links are extra data edges.
+func m5Chain(nodes []map[string]any, links ...map[string]any) map[string]any {
+	ns := []any{plSource(false, false, false)}
+	es := []any{}
+	prev := "src"
+	for i, n := range nodes {
+		ns = append(ns, n)
+		es = append(es, edge("c"+strconv.Itoa(i), prev, n["id"].(string)))
+		prev = n["id"].(string)
+	}
+	for _, l := range links {
+		es = append(es, l)
+	}
+	return graph2(ns, es)
+}
+
+func (e *plEnv) m5Sub(t *testing.T, chat int64, typ models.ChatType) *plEnv {
+	t.Helper()
+	gc := *e.gcEnv
+	gc.chat = chat
+	gc.gid = e.addGroup(t, chat, typ, groupOwnerID, groupAdminID)
+	e.TG.SetBotAdminSilently(chat, true)
+	return &plEnv{gcEnv: &gc, log: e.log, jev: e.jev, jevPreset: e.jevPreset, seq: 1000}
+}
+
+func (e *plEnv) m5SendPerMinute(t *testing.T, n int) {
+	t.Helper()
+	e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 10, "send_per_minute": n}).want(t, "setBlueprintSettings", http.StatusOK)
+}
+
+func (e *plEnv) m5Lang(t *testing.T, tgID int64, lang string) {
+	t.Helper()
+	if err := e.DB.Model(&store.User{}).Where("telegram_id = ?", tgID).Update("language_code", lang).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *plEnv) m5DelKeys(t *testing.T, pattern string) {
+	t.Helper()
+	ctx := context.Background()
+	keys, err := e.Valkey.Keys(ctx, pattern).Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(keys) > 0 {
+		if err := e.Valkey.Del(ctx, keys...).Err(); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (e *plEnv) m5ResetDM(t *testing.T) { e.m5DelKeys(t, "rg:dm:*") }
+
+func (e *plEnv) m5DMs(uid int64, since int) []faketg.SentMessage {
+	return e.TG.Sent(uid)[since:]
+}
+
+func m5Utf16(s string) int { return len(utf16.Encode([]rune(s))) }
+
+func m5Detail(t *testing.T, l store.ActionLog) map[string]any {
+	t.Helper()
+	var d map[string]any
+	if err := json.Unmarshal([]byte(l.Detail), &d); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
 func TestMS5Acceptance(t *testing.T) {
 	const chat = int64(-1008955)
 	var clockShift atomic.Int64
@@ -284,7 +370,7 @@ func TestMS5Acceptance(t *testing.T) {
 		}
 	})
 	oa, oaPreset := e.platform(t, "OA", "openai-compatible", e.up.OpenAIURL(), "gpt-test")
-	if err := e.DB.Model(&store.Group{}).Where("id = ?", e.gid).Update("blueprint_limit", 50).Error; err != nil {
+	if err := e.DB.Model(&store.Group{}).Where("id = ?", e.gid).Update("blueprint_limit", 200).Error; err != nil {
 		t.Fatal(err)
 	}
 	e.TG.SetBotAdminSilently(chat, true)
@@ -965,6 +1051,495 @@ func TestMS5Acceptance(t *testing.T) {
 		rec := rs[len(rs)-1]
 		if rec.BlueprintID != id || !rec.CreatedAt.Before(got[99].At) {
 			t.Fatalf("record at %v (blueprint %d) not before 100th delete at %v", rec.CreatedAt, rec.BlueprintID, got[99].At)
+		}
+	})
+
+	t.Run("US3/1 mention sender and delete after", func(t *testing.T) {
+		e.m5SendPerMinute(t, 20)
+		const marker = "MARKER-ms5-us3-1b9f"
+		sm := m5Send("sm1", "{{ src.sender.name }} 的消息已删除 "+marker, map[string]any{"delete_after": 1})
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{sm},
+			msLink("l1", "src", "sender", "sm1", "@mention"), msLink("l2", "src", "sender", "sm1", "src.sender")))[0]
+		mark := e.m5Mark(t)
+		sent0, del0 := len(e.TG.Sent(chat)), len(e.TG.Calls("deleteMessage"))
+		named := sender()
+		e.push(models.Message{Text: "hi", From: named})
+		tr := e.msLastTrace(t, id, 1)
+		uid++
+		e.TG.AddMemberSilently(chat, uid, models.ChatMemberTypeMember)
+		bare := &models.User{ID: uid, FirstName: "无名"}
+		e.push(models.Message{Text: "hi", From: bare})
+		tr2 := e.msLastTrace(t, id, 2)
+		sent := e.TG.Sent(chat)[sent0:]
+		if len(sent) != 2 {
+			t.Fatalf("sent %+v", sent)
+		}
+		if want := "@" + named.Username + " " + named.FirstName + " 的消息已删除 " + marker; sent[0].Text != want || len(sent[0].Entities) != 0 {
+			t.Fatalf("named: %q entities %+v, want %q", sent[0].Text, sent[0].Entities, want)
+		}
+		if want := "无名 无名 的消息已删除 " + marker; sent[1].Text != want || len(sent[1].Entities) != 1 ||
+			sent[1].Entities[0].Type != models.MessageEntityTypeTextMention || sent[1].Entities[0].Offset != 0 ||
+			sent[1].Entities[0].Length != m5Utf16("无名") || sent[1].Entities[0].User == nil || sent[1].Entities[0].User.ID != bare.ID {
+			t.Fatalf("bare: %q entities %+v", sent[1].Text, sent[1].Entities)
+		}
+		s := m5Step(t, tr, "sm1")
+		a := s.Action
+		if s.Status != records.StatusOK || a == nil || a.Result != "ok" || a.Text != named.FirstName+" 的消息已删除 "+marker || a.MessageID == nil || *a.MessageID != sent[0].ID ||
+			a.DeleteAfter == nil || *a.DeleteAfter != 1 || len(a.Mentions) != 1 || a.Mentions[0].ID != named.ID || a.Mentions[0].Name != named.FirstName {
+			t.Fatalf("step %+v action %+v", s, a)
+		}
+		if a2 := m5Step(t, tr2, "sm1").Action; a2 == nil || a2.MessageID == nil || *a2.MessageID != sent[1].ID {
+			t.Fatalf("second step %+v", a2)
+		}
+		e.TG.WaitFor("deleteMessage", del0+2, plWait)
+		logs := e.m5Checks(t, mark, marker, true)
+		if e.TG.HasMessage(chat, sent[0].ID) || e.TG.HasMessage(chat, sent[1].ID) {
+			t.Fatal("sent messages not deleted after 1 second")
+		}
+		n := map[string]int{}
+		for _, l := range logs {
+			n[l.Action+"/"+l.Result]++
+		}
+		if len(logs) != 4 || n["send_message/ok"] != 2 || n["delete_sent_message/ok"] != 2 {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US3/2 mention admins", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "请看一下", map[string]any{"mention_admins": true})}))[0]
+		mark := e.m5Mark(t)
+		sent0 := len(e.TG.Sent(chat))
+		e.push(models.Message{Text: "hi", From: sender()})
+		e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		sent := e.TG.Sent(chat)[sent0:]
+		if len(sent) != 1 || len(sent[0].Entities) != 2 || sent[0].Entities[0].User.ID != groupOwnerID || sent[0].Entities[1].User.ID != groupAdminID ||
+			!strings.HasSuffix(sent[0].Text, " 请看一下") {
+			t.Fatalf("sent %+v", sent)
+		}
+		for _, en := range sent[0].Entities {
+			if en.User.ID == faketg.BotID {
+				t.Fatal("bot mentioned itself")
+			}
+		}
+	})
+
+	t.Run("US3/3 mention username", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "看这里", map[string]any{"mentions": []any{map[string]any{"username": "@someone"}}})}))[0]
+		mark := e.m5Mark(t)
+		sent0 := len(e.TG.Sent(chat))
+		e.push(models.Message{Text: "hi", From: sender()})
+		tr := e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		sent := e.TG.Sent(chat)[sent0:]
+		if len(sent) != 1 || sent[0].Text != "@someone 看这里" {
+			t.Fatalf("sent %+v", sent)
+		}
+		if a := m5Step(t, tr, "sm1").Action; a == nil || len(a.Mentions) != 1 || a.Mentions[0].Username != "someone" {
+			t.Fatalf("trace mentions %+v", a)
+		}
+	})
+
+	t.Run("US3/4 reply and deleted reply", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "收到", nil)}, msLink("l1", "src", "message", "sm1", "@reply")))[0]
+		mark := e.m5Mark(t)
+		sent0 := len(e.TG.Sent(chat))
+		e.push(models.Message{Text: "reply to me", From: sender()})
+		tr := e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		sent := e.TG.Sent(chat)[sent0:]
+		a := m5Step(t, tr, "sm1").Action
+		if len(sent) != 1 || sent[0].ReplyParameters == nil || a == nil || a.ReplyTo == nil || sent[0].ReplyParameters.MessageID != *a.ReplyTo {
+			t.Fatalf("sent %+v action %+v", sent, a)
+		}
+
+		id = e.m5Enable(t, "", m5Chain([]map[string]any{m5Action("del1", "delete_message", "a2", nil), m5Send("sm1", "已删除", nil)},
+			msLink("l1", "src", "message", "del1", "message"), msLink("l2", "src", "message", "sm1", "@reply")))[0]
+		mark = e.m5Mark(t)
+		sent0 = len(e.TG.Sent(chat))
+		e.push(models.Message{Text: "delete then reply", From: sender()})
+		tr = e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		sent = e.TG.Sent(chat)[sent0:]
+		if a := m5Step(t, tr, "sm1").Action; len(sent) != 1 || sent[0].ReplyParameters != nil || a == nil || a.ReplyTo != nil || a.Result != "ok" {
+			t.Fatalf("sent %+v action %+v", sent, a)
+		}
+	})
+
+	t.Run("US3/5 nil segment", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "回复了[{{ src.reply_sender.name }}]", nil)},
+			msLink("l1", "src", "reply_sender", "sm1", "src.reply_sender")))[0]
+		mark := e.m5Mark(t)
+		sent0 := len(e.TG.Sent(chat))
+		e.push(models.Message{Text: "not a reply", From: sender()})
+		tr := e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		sent := e.TG.Sent(chat)[sent0:]
+		s := m5Step(t, tr, "sm1")
+		if len(sent) != 1 || sent[0].Text != "回复了[]" || s.Status != records.StatusOK || s.Action == nil {
+			t.Fatalf("sent %+v step %+v", sent, s)
+		}
+		found := false
+		for _, r := range s.Action.Reads {
+			found = found || (r.Nil && r.NilAt == "src.reply_sender")
+		}
+		if !found {
+			t.Fatalf("reads %+v", s.Action.Reads)
+		}
+	})
+
+	t.Run("US3/6 rate limited", func(t *testing.T) {
+		b := e.m5Sub(t, -1008957, models.ChatTypeSupergroup)
+		e.m5SendPerMinute(t, 5)
+		defer e.m5SendPerMinute(t, 20)
+		id := b.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "提醒", nil), msRecord("r1", "限频后")}))[0]
+		mark := b.m5Mark(t)
+		for i := 1; i <= 6; i++ {
+			uid++
+			e.TG.AddMemberSilently(b.chat, uid, models.ChatMemberTypeMember)
+			b.push(models.Message{Text: "spam", From: plFrom(uid, "Rl")})
+			tr := b.msLastTrace(t, id, i)
+			s := m5Step(t, tr, "sm1")
+			want := "ok"
+			if i == 6 {
+				want = "rate_limited"
+			}
+			if s.Status != records.StatusOK || s.Action == nil || s.Action.Result != want || msPath(tr) != "src,sm1,r1" {
+				t.Fatalf("send %d: path %s step %+v action %+v", i, msPath(tr), s, s.Action)
+			}
+		}
+		logs := b.m5Checks(t, mark, "", true)
+		if len(logs) != 6 || logs[5].Result != "rate_limited" || logs[5].Reason == nil || *logs[5].Reason != "rate_limited" ||
+			len(e.TG.Calls("sendMessage", b.chat)) != mark.calls["sendMessage"]+5 {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US3/7 raw symbols", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "原文：{{ src.message.text }}", nil)},
+			msLink("l1", "src", "message", "sm1", "src.message")))[0]
+		mark := e.m5Mark(t)
+		sent0 := len(e.TG.Sent(chat))
+		const raw = "*bold* _it_ <b>x</b> https://example.com"
+		e.push(models.Message{Text: raw, From: sender()})
+		e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		sent := e.TG.Sent(chat)[sent0:]
+		if len(sent) != 1 || sent[0].Text != "原文："+raw || sent[0].ParseMode != "" || len(sent[0].Entities) != 0 ||
+			sent[0].LinkPreview == nil || sent[0].LinkPreview.IsDisabled == nil || !*sent[0].LinkPreview.IsDisabled {
+			t.Fatalf("sent %+v", sent)
+		}
+	})
+
+	t.Run("US3/8 rejected templates", func(t *testing.T) {
+		for _, tc := range []struct {
+			text  string
+			links []map[string]any
+			want  string
+		}{
+			{"提醒 {{ src.sender }}", []map[string]any{msLink("l1", "src", "sender", "sm1", "src.sender")}, "nodes/sm1/config/text tpl_need_field [6,16) param=src.sender"},
+			{"提醒 {{ d1.money.prob >= }}", nil, "nodes/sm1/config/text expr_syntax ["},
+		} {
+			e.seq++
+			d := e.bpCreate(t, e.owner, "ms5t-"+gcIDs(int64(e.seq)))
+			got := e.msSaveIssues(t, d.ID, m5Chain([]map[string]any{m5Send("sm1", tc.text, nil)}, tc.links...))
+			if len(got) != 1 || !strings.HasPrefix(got[0], tc.want) {
+				t.Errorf("%s: %v, want %s", tc.text, got, tc.want)
+			}
+		}
+	})
+
+	t.Run("US3/9 empty content", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "{{ src.reply_sender.name }}", nil)},
+			msLink("l1", "src", "reply_sender", "sm1", "src.reply_sender")))[0]
+		mark := e.m5Mark(t)
+		e.push(models.Message{Text: "not a reply", From: sender()})
+		s := m5Step(t, e.msLastTrace(t, id, 1), "sm1")
+		logs := e.m5Checks(t, mark, "", true)
+		if s.Status != records.StatusFailed || s.Error == nil || s.Error.Category != "action" || s.Error.Reason != "empty_content" {
+			t.Fatalf("step %+v", s)
+		}
+		if len(logs) != 1 || logs[0].Result != "failed" || *logs[0].Reason != "empty_content" || len(e.TG.Calls("sendMessage", chat)) != mark.calls["sendMessage"] {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US3/10 message_empty warning", func(t *testing.T) {
+		sv := e.m5Save(t, m5Chain([]map[string]any{m5Send("sm1", "", nil)}))
+		if len(sv.Warnings) != 1 || sv.Warnings[0].Location != "nodes/sm1/config/text" || sv.Warnings[0].Code != "message_empty" {
+			t.Fatalf("warnings %+v", sv.Warnings)
+		}
+		sv = e.m5Save(t, m5Chain([]map[string]any{m5Send("sm1", "", nil)}, msLink("l1", "src", "sender", "sm1", "@mention")))
+		if len(sv.Warnings) != 0 {
+			t.Fatalf("warnings with @mention %+v", sv.Warnings)
+		}
+	})
+
+	t.Run("US3/11 truncated", func(t *testing.T) {
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "{{ src.message.text }}", nil)},
+			msLink("l1", "src", "sender", "sm1", "@mention"), msLink("l2", "src", "message", "sm1", "src.message")))[0]
+		mark := e.m5Mark(t)
+		sent0 := len(e.TG.Sent(chat))
+		from := sender()
+		e.push(models.Message{Text: strings.Repeat("长", 4096), From: from})
+		tr := e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		sent := e.TG.Sent(chat)[sent0:]
+		prefix := "@" + from.Username + " "
+		if len(sent) != 1 || !strings.HasPrefix(sent[0].Text, prefix) || !strings.HasSuffix(sent[0].Text, "…") || m5Utf16(sent[0].Text) != 4096 {
+			for _, m := range sent {
+				t.Logf("sent %d %.40q", m5Utf16(m.Text), m.Text)
+			}
+			t.Fatalf("sent %d messages", len(sent))
+		}
+		if a := m5Step(t, tr, "sm1").Action; a == nil || !a.Truncated || a.Result != "ok" {
+			t.Fatalf("action %+v", a)
+		}
+	})
+
+	t.Run("US3/delete after group stopped serving", func(t *testing.T) {
+		b := e.m5Sub(t, -1008958, models.ChatTypeSupergroup)
+		id := b.m5Enable(t, "", m5Chain([]map[string]any{m5Send("sm1", "稍后删除", map[string]any{"delete_after": 2})}))[0]
+		mark := b.m5Mark(t)
+		uid++
+		e.TG.AddMemberSilently(b.chat, uid, models.ChatMemberTypeMember)
+		b.push(models.Message{Text: "hi", From: plFrom(uid, "Gone")})
+		a := m5Step(t, b.msLastTrace(t, id, 1), "sm1").Action
+		if err := e.DB.Model(&store.Group{}).Where("id = ?", b.gid).Update("bot_status", store.BotStatusLeft).Error; err != nil {
+			t.Fatal(err)
+		}
+		if a == nil || a.Result != "ok" || a.MessageID == nil {
+			t.Fatalf("send %+v", a)
+		}
+		b.WaitIdleScheduled(t)
+		logs := b.m5Checks(t, mark, "", true)
+		if len(e.TG.Calls("deleteMessage", b.chat)) != mark.calls["deleteMessage"] || !e.TG.HasMessage(b.chat, *a.MessageID) {
+			t.Fatal("deleted a message in a group that is no longer serving")
+		}
+		if len(logs) != 1 || logs[0].Action != "send_message" {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	var title string
+	if err := e.DB.Model(&store.Group{}).Where("id = ?", e.gid).Pluck("title", &title).Error; err != nil {
+		t.Fatal(err)
+	}
+	about := func(text string) map[string]any { return m5DM("dm1", "owner", nil, text) }
+	aboutLinks := []map[string]any{msLink("l1", "src", "message", "dm1", "@about"), msLink("l2", "src", "sender", "dm1", "src.sender")}
+	const dmText = "{{ src.sender.name }} 发了一条可疑消息"
+
+	t.Run("US4/1 owner gets dm with link", func(t *testing.T) {
+		e.m5ResetDM(t)
+		e.m5Lang(t, groupOwnerID, "zh-hans")
+		const marker = "MARKER-ms5-us4-5d1a"
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{about(dmText + " " + marker)}, aboutLinks...))[0]
+		mark := e.m5Mark(t)
+		dm0 := len(e.TG.Sent(groupOwnerID))
+		from := sender()
+		e.push(models.Message{Text: "suspicious", From: from})
+		tr := e.msLastTrace(t, id, 1)
+		logs := e.m5Checks(t, mark, marker, true)
+		dms := e.m5DMs(groupOwnerID, dm0)
+		if len(dms) != 1 {
+			t.Fatalf("dms %+v", dms)
+		}
+		header := "来自群「" + title + "」的蓝图「" + tr.BlueprintName + "」"
+		link := "https://t.me/c/" + strconv.FormatInt(-chat-1000000000000, 10) + "/"
+		if !strings.HasPrefix(dms[0].Text, header+"\n\n"+from.FirstName+" 发了一条可疑消息 "+marker+"\n\n") || !strings.Contains(dms[0].Text, "t.me/") ||
+			dms[0].LinkPreview == nil || dms[0].LinkPreview.IsDisabled == nil || !*dms[0].LinkPreview.IsDisabled || strings.Contains(dms[0].Text, "by-trace") {
+			t.Fatalf("dm %q (link like %s)", dms[0].Text, link)
+		}
+		s := m5Step(t, tr, "dm1")
+		if s.Status != records.StatusOK || s.Action == nil || s.Action.Result != "ok" || len(s.Action.Recipients) != 1 ||
+			s.Action.Recipients[0].ID != groupOwnerID || s.Action.Recipients[0].Result != "ok" {
+			t.Fatalf("step %+v action %+v", s, s.Action)
+		}
+		if len(logs) != 1 || logs[0].Action != "dm_admins" || logs[0].Result != "ok" || logs[0].TargetTgID == nil || *logs[0].TargetTgID != groupOwnerID {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US4/2 deleted before dm", func(t *testing.T) {
+		e.m5ResetDM(t)
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5Action("del1", "delete_message", "a2", nil), about(dmText)},
+			append([]map[string]any{msLink("l0", "src", "message", "del1", "message")}, aboutLinks...)...))[0]
+		mark := e.m5Mark(t)
+		dm0 := len(e.TG.Sent(groupOwnerID))
+		e.push(models.Message{Text: "delete then tell", From: sender()})
+		e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		dms := e.m5DMs(groupOwnerID, dm0)
+		if len(dms) != 1 || !strings.Contains(dms[0].Text, "这条消息已删除，48 小时内可在群的「最近操作」里看到") || strings.Contains(dms[0].Text, "t.me/") {
+			t.Fatalf("dms %+v", dms)
+		}
+	})
+
+	t.Run("US4/3 basic group has no link", func(t *testing.T) {
+		e.m5ResetDM(t)
+		b := e.m5Sub(t, -1008959, models.ChatTypeGroup)
+		id := b.m5Enable(t, "", m5Chain([]map[string]any{about(dmText)}, aboutLinks...))[0]
+		mark := b.m5Mark(t)
+		dm0 := len(e.TG.Sent(groupOwnerID))
+		uid++
+		e.TG.AddMemberSilently(b.chat, uid, models.ChatMemberTypeMember)
+		b.push(models.Message{Text: "basic", From: plFrom(uid, "Basic")})
+		s := m5Step(t, b.msLastTrace(t, id, 1), "dm1")
+		b.m5Checks(t, mark, "", true)
+		dms := e.m5DMs(groupOwnerID, dm0)
+		if len(dms) != 1 || strings.Contains(dms[0].Text, "t.me/") || !strings.Contains(dms[0].Text, "Basic 发了一条可疑消息") || s.Status != records.StatusOK {
+			t.Fatalf("dms %+v step %+v", dms, s)
+		}
+	})
+
+	t.Run("US4/4 one admin never started the bot", func(t *testing.T) {
+		e.m5ResetDM(t)
+		e.TG.SetDMState(groupAdminID, faketg.DMNotStarted)
+		defer e.TG.SetDMState(groupAdminID, faketg.DMStarted)
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5DM("dm1", "admins", nil, "有人发广告")}))[0]
+		mark := e.m5Mark(t)
+		dmO, dmA := len(e.TG.Sent(groupOwnerID)), len(e.TG.Sent(groupAdminID))
+		e.push(models.Message{Text: "ad", From: sender()})
+		s := m5Step(t, e.msLastTrace(t, id, 1), "dm1")
+		logs := e.m5Checks(t, mark, "", true)
+		if len(e.m5DMs(groupOwnerID, dmO)) != 1 || len(e.m5DMs(groupAdminID, dmA)) != 0 {
+			t.Fatal("wrong recipients reached")
+		}
+		got := map[int64]string{}
+		for _, r := range s.Action.Recipients {
+			got[r.ID] = r.Result
+		}
+		if s.Status != records.StatusOK || s.Action.Result != "ok" || got[groupOwnerID] != "ok" || got[groupAdminID] != "undelivered" {
+			t.Fatalf("step %+v recipients %+v", s, s.Action.Recipients)
+		}
+		byTarget := map[int64]string{}
+		for _, l := range logs {
+			if l.TargetTgID != nil {
+				byTarget[*l.TargetTgID] = l.Result
+			}
+		}
+		if len(logs) != 2 || byTarget[groupOwnerID] != "ok" || byTarget[groupAdminID] != "undelivered" {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US4/5 record link and by-trace", func(t *testing.T) {
+		e.m5ResetDM(t)
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{msRecord("r1", "可疑"), about(dmText)}, aboutLinks...))[0]
+		mark := e.m5Mark(t)
+		dm0 := len(e.TG.Sent(groupOwnerID))
+		before := e.recordCount(t)
+		e.push(models.Message{Text: "record then tell", From: sender()})
+		tr := e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		rs := e.WaitRecords(t, e.gid, before+1, plWait)
+		dms := e.m5DMs(groupOwnerID, dm0)
+		want := "/groups/" + gcIDs(e.gid) + "/records/by-trace/" + tr.ID
+		if len(dms) != 1 || !strings.Contains(dms[0].Text, "执行记录：") || !strings.Contains(dms[0].Text, want) {
+			t.Fatalf("dms %+v, want link %s", dms, want)
+		}
+		r := e.call(t, e.owner, http.MethodGet, "/api"+want, nil)
+		r.want(t, "findExecutionRecordByTrace", http.StatusOK)
+		var ref struct {
+			RecordID int64 `json:"record_id"`
+		}
+		mustJSON(t, r.body, &ref)
+		if ref.RecordID != rs[len(rs)-1].ID {
+			t.Fatalf("by-trace %d, want %d", ref.RecordID, rs[len(rs)-1].ID)
+		}
+		base := "/api/groups/" + gcIDs(e.gid) + "/records/by-trace/"
+		e.call(t, e.owner, http.MethodGet, base+"abc", nil).want(t, "malformed trace id", http.StatusNotFound)
+		e.call(t, e.owner, http.MethodGet, base+"nosuchtask-"+gcIDs(id), nil).want(t, "unknown trace id", http.StatusNotFound)
+		e.call(t, e.plain, http.MethodGet, "/api"+want, nil).want(t, "by-trace as plain", http.StatusNotFound)
+		e.call(t, e.admin, http.MethodGet, "/api"+want, nil).want(t, "by-trace as admin", http.StatusOK)
+
+		e.m5ResetDM(t)
+		id = e.m5Enable(t, "", m5Chain([]map[string]any{about(dmText)}, aboutLinks...))[0]
+		dm0 = len(e.TG.Sent(groupOwnerID))
+		e.push(models.Message{Text: "no record", From: sender()})
+		e.msLastTrace(t, id, 1)
+		e.WaitIdle(t)
+		if dms := e.m5DMs(groupOwnerID, dm0); len(dms) != 1 || strings.Contains(dms[0].Text, "by-trace") {
+			t.Fatalf("dms without record %+v", dms)
+		}
+	})
+
+	t.Run("US4/6 english recipient", func(t *testing.T) {
+		e.m5ResetDM(t)
+		e.m5Lang(t, groupOwnerID, "en")
+		defer e.m5Lang(t, groupOwnerID, "zh-hans")
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{about(dmText)}, aboutLinks...))[0]
+		mark := e.m5Mark(t)
+		dm0 := len(e.TG.Sent(groupOwnerID))
+		from := sender()
+		e.push(models.Message{Text: "english", From: from})
+		tr := e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		dms := e.m5DMs(groupOwnerID, dm0)
+		header := "From blueprint \"" + tr.BlueprintName + "\" in group \"" + title + "\""
+		if len(dms) != 1 || !strings.HasPrefix(dms[0].Text, header+"\n\n"+from.FirstName+" 发了一条可疑消息") {
+			t.Fatalf("dms %+v", dms)
+		}
+	})
+
+	t.Run("US4/7 one dm per minute with merged count", func(t *testing.T) {
+		e.m5ResetDM(t)
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{about(dmText)}, aboutLinks...))[0]
+		mark := e.m5Mark(t)
+		dm0 := len(e.TG.Sent(groupOwnerID))
+		for i, want := range []string{"ok", "rate_limited", "rate_limited"} {
+			e.push(models.Message{Text: "again", From: sender()})
+			s := m5Step(t, e.msLastTrace(t, id, i+1), "dm1")
+			if s.Status != records.StatusOK || s.Action == nil || len(s.Action.Recipients) != 1 || s.Action.Recipients[0].Result != want {
+				t.Fatalf("dm %d: step %+v action %+v", i+1, s, s.Action)
+			}
+		}
+		if dms := e.m5DMs(groupOwnerID, dm0); len(dms) != 1 {
+			t.Fatalf("dms within a minute %d", len(dms))
+		}
+		e.m5DelKeys(t, "rg:dm:"+gcIDs(e.gid)+":"+gcIDs(groupOwnerID))
+		e.push(models.Message{Text: "after window", From: sender()})
+		s := m5Step(t, e.msLastTrace(t, id, 4), "dm1")
+		logs := e.m5Checks(t, mark, "", true)
+		dms := e.m5DMs(groupOwnerID, dm0)
+		if len(dms) != 2 || !strings.HasSuffix(dms[1].Text, "另有 2 条") || s.Action.Recipients[0].Result != "ok" || s.Action.Recipients[0].Merged != 2 {
+			t.Fatalf("dms %+v step %+v", dms, s.Action)
+		}
+		if len(logs) != 4 || logs[1].Result != "rate_limited" || logs[2].Result != "rate_limited" || logs[3].Result != "ok" || m5Detail(t, logs[3])["merged"] != float64(2) {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US4/8 no recipient", func(t *testing.T) {
+		e.m5ResetDM(t)
+		id := e.m5Enable(t, "", m5Chain([]map[string]any{m5DM("dm1", "selected", []int64{99001}, "x")}))[0]
+		mark := e.m5Mark(t)
+		dm0 := len(e.TG.Calls("sendMessage"))
+		e.push(models.Message{Text: "nobody", From: sender()})
+		s := m5Step(t, e.msLastTrace(t, id, 1), "dm1")
+		logs := e.m5Checks(t, mark, "", true)
+		if s.Status != records.StatusFailed || s.Error == nil || s.Error.Category != "action" || s.Error.Reason != "no_recipient" {
+			t.Fatalf("step %+v", s)
+		}
+		if len(logs) != 1 || logs[0].Result != "failed" || *logs[0].Reason != "no_recipient" || logs[0].TargetTgID != nil || len(e.TG.Calls("sendMessage")) != dm0 {
+			t.Fatalf("logs %+v", logs)
+		}
+	})
+
+	t.Run("US4/deleted by an earlier blueprint", func(t *testing.T) {
+		e.m5ResetDM(t)
+		ids := e.m5Enable(t, "",
+			m5Simple(m5Action("del1", "delete_message", "a1", nil), "message", "message"),
+			m5Chain([]map[string]any{about(dmText)}, aboutLinks...))
+		mark := e.m5Mark(t)
+		dm0 := len(e.TG.Sent(groupOwnerID))
+		e.push(models.Message{Text: "first deletes, second tells", From: sender()})
+		e.msLastTrace(t, ids[0], 1)
+		e.msLastTrace(t, ids[1], 1)
+		e.m5Checks(t, mark, "", true)
+		dms := e.m5DMs(groupOwnerID, dm0)
+		if len(dms) != 1 || !strings.Contains(dms[0].Text, "这条消息已删除") || strings.Contains(dms[0].Text, "t.me/") {
+			t.Fatalf("dms %+v", dms)
 		}
 	})
 }

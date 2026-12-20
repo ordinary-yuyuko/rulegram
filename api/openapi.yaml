@@ -209,10 +209,14 @@ components:
     ActionMention:
       additionalProperties: false
       properties:
+        channel:
+          type: boolean
         id:
           format: int64
           type: integer
         name:
+          type: string
+        username:
           type: string
       required:
         - id
@@ -518,6 +522,33 @@ components:
         - node
         - question
         - answer
+      type: object
+    ApproveJoinRequestNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - approve_join_request
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
       type: object
     BanNode:
       additionalProperties: false
@@ -846,8 +877,15 @@ components:
     BlueprintLimits:
       additionalProperties: false
       properties:
+        delete_after:
+          description: Max seconds before a sent message is deleted
+          format: int64
+          type: integer
         description:
           description: Max runes in a blueprint description
+          format: int64
+          type: integer
+        dm_recipients:
           format: int64
           type: integer
         expr:
@@ -857,6 +895,9 @@ components:
           format: int64
           type: integer
         label:
+          format: int64
+          type: integer
+        mentions:
           format: int64
           type: integer
         mute_seconds:
@@ -877,6 +918,10 @@ components:
         ref:
           format: int64
           type: integer
+        template:
+          description: Max code points in a message template
+          format: int64
+          type: integer
       required:
         - nodes
         - questions
@@ -888,6 +933,10 @@ components:
         - ref
         - expr
         - mute_seconds
+        - template
+        - delete_after
+        - mentions
+        - dm_recipients
       type: object
     BlueprintNodeKind:
       additionalProperties: false
@@ -1040,8 +1089,13 @@ components:
           description: 1 to 1000
           format: int64
           type: integer
+        send_per_minute:
+          description: Messages a group's blueprints may send per minute, 1 to 20
+          format: int64
+          type: integer
       required:
         - group_limit
+        - send_per_minute
       type: object
     BlueprintTrace:
       additionalProperties: false
@@ -1534,6 +1588,33 @@ components:
         - answers
         - missing
       type: object
+    DeclineJoinRequestNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - decline_join_request
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
     DeleteMessageNode:
       additionalProperties: false
       properties:
@@ -1545,6 +1626,52 @@ components:
         kind:
           enum:
             - delete_message
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
+    DmAdminsNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          properties:
+            selected:
+              items:
+                format: int64
+                type: integer
+              maxItems: 50
+              type: array
+            text:
+              type: string
+            to:
+              enum:
+                - owner
+                - admins
+                - selected
+              type: string
+          required:
+            - to
+            - selected
+            - text
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - dm_admins
           type: string
         name:
           type: string
@@ -1659,6 +1786,7 @@ components:
               enum:
                 - message
                 - member_join
+                - join_request
               type: string
             exclude:
               additionalProperties: false
@@ -1790,6 +1918,15 @@ components:
         - label
         - summary
       type: object
+    ExecutionRecordRef:
+      additionalProperties: false
+      properties:
+        record_id:
+          format: int64
+          type: integer
+      required:
+        - record_id
+      type: object
     ExprIssue:
       additionalProperties: false
       properties:
@@ -1853,14 +1990,18 @@ components:
           items:
             discriminator:
               mapping:
+                approve_join_request: "#/components/schemas/ApproveJoinRequestNode"
                 ban: "#/components/schemas/BanNode"
                 condition: "#/components/schemas/ConditionNode"
                 decision: "#/components/schemas/DecisionNode"
+                decline_join_request: "#/components/schemas/DeclineJoinRequestNode"
                 delete_message: "#/components/schemas/DeleteMessageNode"
+                dm_admins: "#/components/schemas/DmAdminsNode"
                 event_source: "#/components/schemas/EventSourceNode"
                 kick: "#/components/schemas/KickNode"
                 mute: "#/components/schemas/MuteNode"
                 record_sink: "#/components/schemas/RecordSinkNode"
+                send_message: "#/components/schemas/SendMessageNode"
                 stop: "#/components/schemas/StopNode"
               propertyName: kind
             oneOf:
@@ -1873,6 +2014,10 @@ components:
               - $ref: "#/components/schemas/KickNode"
               - $ref: "#/components/schemas/BanNode"
               - $ref: "#/components/schemas/MuteNode"
+              - $ref: "#/components/schemas/ApproveJoinRequestNode"
+              - $ref: "#/components/schemas/DeclineJoinRequestNode"
+              - $ref: "#/components/schemas/SendMessageNode"
+              - $ref: "#/components/schemas/DmAdminsNode"
           type:
             - array
             - "null"
@@ -2283,6 +2428,24 @@ components:
         - invite_link
         - via_join_request
         - via_chat_folder_invite_link
+      type: object
+    JoinRequest:
+      additionalProperties: false
+      properties:
+        applicant:
+          $ref: "#/components/schemas/Person"
+        bio:
+          type: string
+        date:
+          format: int64
+          type: integer
+        invite_link:
+          $ref: "#/components/schemas/InviteLink"
+      required:
+        - date
+        - applicant
+        - bio
+        - invite_link
       type: object
     KickNode:
       additionalProperties: false
@@ -3245,6 +3408,60 @@ components:
         - version
         - warnings
       type: object
+    SendMessageNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          properties:
+            delete_after:
+              format: int64
+              maximum: 169200
+              minimum: 0
+              type: integer
+            mention_admins:
+              type: boolean
+            mentions:
+              items:
+                additionalProperties: false
+                properties:
+                  id:
+                    format: int64
+                    type: integer
+                  username:
+                    type: string
+                type: object
+              maxItems: 20
+              type: array
+            text:
+              type: string
+          required:
+            - text
+            - mention_admins
+            - mentions
+            - delete_after
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - send_message
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
     SessionItem:
       additionalProperties: false
       properties:
@@ -3398,6 +3615,8 @@ components:
           type: string
         join:
           $ref: "#/components/schemas/Join"
+        join_request:
+          $ref: "#/components/schemas/JoinRequest"
         message:
           $ref: "#/components/schemas/Message"
         v:
@@ -6072,6 +6291,77 @@ paths:
       summary: List a group's execution records, newest first
       tags:
         - records
+  /api/groups/{group_id}/records/by-trace/{trace_id}:
+    get:
+      operationId: findExecutionRecordByTrace
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+        - description: An execution ID, {task ID}-{blueprint ID}
+          in: path
+          name: trace_id
+          required: true
+          schema:
+            description: An execution ID, {task ID}-{blueprint ID}
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExecutionRecordRef"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Find the newest execution record an execution left in this group
+      tags:
+        - records
   /api/groups/{group_id}/records/{record_id}:
     get:
       operationId: getExecutionRecord
@@ -7032,7 +7322,7 @@ paths:
           description: Service Unavailable
       security:
         - cookieAuth: []
-      summary: Get the default per-group blueprint limit
+      summary: Get the default per-group blueprint limit and the per-group send rate
       tags:
         - root
     put:
@@ -7088,7 +7378,7 @@ paths:
           description: Service Unavailable
       security:
         - cookieAuth: []
-      summary: Set the default per-group blueprint limit
+      summary: Set the default per-group blueprint limit and the per-group send rate
       tags:
         - root
   /api/root/bot-status:

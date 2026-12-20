@@ -59,8 +59,10 @@ export type ActionLogTarget = {
 };
 
 export type ActionMention = {
+    channel?: boolean;
     id: number;
     name: string;
+    username?: string;
 };
 
 export type ActionRecipient = {
@@ -163,6 +165,20 @@ export type AnswerSummary = {
     node: string;
     probability?: number;
     question: string;
+};
+
+export type ApproveJoinRequestNode = {
+    config?: {
+        [key: string]: never;
+    };
+    id?: string;
+    kind: 'approve_join_request';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
 };
 
 export type BanNode = {
@@ -279,18 +295,28 @@ export type BlueprintLayout = {
 
 export type BlueprintLimits = {
     /**
+     * Max seconds before a sent message is deleted
+     */
+    delete_after: number;
+    /**
      * Max runes in a blueprint description
      */
     description: number;
+    dm_recipients: number;
     expr: number;
     instructions: number;
     label: number;
+    mentions: number;
     mute_seconds: number;
     name: number;
     nodes: number;
     options: number;
     questions: number;
     ref: number;
+    /**
+     * Max code points in a message template
+     */
+    template: number;
 };
 
 export type BlueprintNodeKind = {
@@ -359,6 +385,10 @@ export type BlueprintSettings = {
      * 1 to 1000
      */
     group_limit: number;
+    /**
+     * Messages a group's blueprints may send per minute, 1 to 20
+     */
+    send_per_minute: number;
 };
 
 export type BlueprintTrace = {
@@ -570,12 +600,42 @@ export type DecisionStep = {
     response_truncated: boolean;
 };
 
+export type DeclineJoinRequestNode = {
+    config?: {
+        [key: string]: never;
+    };
+    id?: string;
+    kind: 'decline_join_request';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
 export type DeleteMessageNode = {
     config?: {
         [key: string]: never;
     };
     id?: string;
     kind: 'delete_message';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
+export type DmAdminsNode = {
+    config?: {
+        selected: Array<number>;
+        text: string;
+        to: 'owner' | 'admins' | 'selected';
+    };
+    id?: string;
+    kind: 'dm_admins';
     name?: string;
     position?: {
         x?: number;
@@ -643,7 +703,7 @@ export type ErrorModel = {
 export type EventSourceNode = {
     config?: {
         edits?: boolean;
-        event?: 'message' | 'member_join';
+        event?: 'message' | 'member_join' | 'join_request';
         exclude?: {
             added_by_admins?: boolean;
             admins?: boolean;
@@ -690,6 +750,10 @@ export type ExecutionRecordItem = {
     version: number;
 };
 
+export type ExecutionRecordRef = {
+    record_id: number;
+};
+
 export type ExprIssue = {
     code: string;
     detail: string;
@@ -714,7 +778,7 @@ export type FailedSummary = {
 
 export type Graph = {
     edges: Array<Edge> | null;
-    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode> | null;
+    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode | ApproveJoinRequestNode | DeclineJoinRequestNode | SendMessageNode | DmAdminsNode> | null;
     schema: number;
 };
 
@@ -854,6 +918,13 @@ export type Join = {
     member: Person;
     via_chat_folder_invite_link: boolean;
     via_join_request: boolean;
+};
+
+export type JoinRequest = {
+    applicant: Person;
+    bio: string;
+    date: number;
+    invite_link: InviteLink;
 };
 
 export type KickNode = {
@@ -1188,6 +1259,26 @@ export type SavedBlueprintVersion = {
     warnings: Array<BlueprintProblem> | null;
 };
 
+export type SendMessageNode = {
+    config?: {
+        delete_after: number;
+        mention_admins: boolean;
+        mentions: Array<{
+            id?: number;
+            username?: string;
+        }>;
+        text: string;
+    };
+    id?: string;
+    kind: 'send_message';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
 export type SessionItem = {
     browser: string;
     created_at: string;
@@ -1247,6 +1338,7 @@ export type Snapshot = {
     chat: Chat;
     event: string;
     join?: Join;
+    join_request?: JoinRequest;
     message?: Message;
     v: number;
 };
@@ -3115,6 +3207,61 @@ export type ListExecutionRecordsResponses = {
 };
 
 export type ListExecutionRecordsResponse = ListExecutionRecordsResponses[keyof ListExecutionRecordsResponses];
+
+export type FindExecutionRecordByTraceData = {
+    body?: never;
+    path: {
+        group_id: number;
+        /**
+         * An execution ID, {task ID}-{blueprint ID}
+         */
+        trace_id: string;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/records/by-trace/{trace_id}';
+};
+
+export type FindExecutionRecordByTraceErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type FindExecutionRecordByTraceError = FindExecutionRecordByTraceErrors[keyof FindExecutionRecordByTraceErrors];
+
+export type FindExecutionRecordByTraceResponses = {
+    /**
+     * OK
+     */
+    200: ExecutionRecordRef;
+};
+
+export type FindExecutionRecordByTraceResponse = FindExecutionRecordByTraceResponses[keyof FindExecutionRecordByTraceResponses];
 
 export type GetExecutionRecordData = {
     body?: never;

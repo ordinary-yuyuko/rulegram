@@ -25,7 +25,7 @@ import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import { OUTCOME_TONE, RECORDED_TONE, useTraceText } from '../blueprint/trace'
 import { defaultConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
-import { canvasHostKey, CATEGORY, ICON, KIND_ORDER, type Category } from '../blueprint/context'
+import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category } from '../blueprint/context'
 import {
   DROP_TYPE,
   flowToGraph,
@@ -42,6 +42,7 @@ import { useGraphCheck } from '../blueprint/check'
 import { countIssues, issuesUnder, locate, NO_ISSUES, UNCONNECTED, type GraphIssues, type Issue } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
+import ActionInspector from '../blueprint/inspector/ActionInspector.vue'
 import ConditionInspector from '../blueprint/inspector/ConditionInspector.vue'
 import DecisionInspector from '../blueprint/inspector/DecisionInspector.vue'
 import EventSourceInspector from '../blueprint/inspector/EventSourceInspector.vue'
@@ -958,6 +959,15 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   :issues="selectedIssues"
                   :readonly="readonly"
                   :max-label="options.limits.label"
+                  @update="(c) => updateNode(selectedNode!.id, { config: c })"
+                />
+                <ActionInspector
+                  v-else-if="isActionKind(selectedNode.type)"
+                  :kind="selectedNode.type"
+                  :config="selectedNode.data.config"
+                  :issues="selectedIssues"
+                  :readonly="readonly"
+                  :max-seconds="options.limits.mute_seconds"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
                 <StopInspector v-else :issues="selectedIssues" />

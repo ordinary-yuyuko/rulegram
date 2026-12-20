@@ -1,4 +1,6 @@
 import { markRaw } from 'vue'
+import { ACTION_KINDS } from '../context'
+import ActionNode from './ActionNode.vue'
 import ConditionNode from './ConditionNode.vue'
 import DecisionNode from './DecisionNode.vue'
 import EventSourceNode from './EventSourceNode.vue'
@@ -11,4 +13,5 @@ export const nodeTypes = {
   condition: markRaw(ConditionNode),
   record_sink: markRaw(RecordSinkNode),
   stop: markRaw(StopNode),
+  ...Object.fromEntries(ACTION_KINDS.map((k) => [k, markRaw(ActionNode)])),
 }

@@ -3,7 +3,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, type PropType } from 'vue'
 import { i18n } from '../i18n'
-import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Step, StepError, Trace } from '../api/gen/types.gen'
+import type { ActionStep, Answer, BlueprintEvent, BlueprintNodeKind, Graph, Step, StepError, Trace } from '../api/gen/types.gen'
 import type { CanvasNode } from './flow'
 import type { PortLookup } from './ports'
 import { OPTIONS } from './ports.fixture'
@@ -381,6 +381,87 @@ describe('TraceView', () => {
     expect(w.get('[data-testid="canvas-r1"]').classes()).toContain('trace-walked')
     expect(w.get('[data-testid="canvas-s1"]').classes()).toContain('trace-dim')
     expect(w.get('[data-testid="canvas-s1"]').attributes('data-step')).toBeUndefined()
+  })
+
+  describe('an action step', () => {
+    const MUTED: Graph = {
+      schema: 2,
+      nodes: [...GRAPH.nodes!, { id: 'a1', kind: 'mute', name: '禁言', ref: 'a1', position: { x: 480, y: 0 }, config: { seconds: 3600 } }],
+      edges: GRAPH.edges,
+    }
+    const muteStep = (action: Partial<ActionStep>, over: Partial<Step> = {}): Step => ({
+      node_id: 'a1',
+      kind: 'mute',
+      name: '禁言',
+      started_at: '',
+      duration_ms: 0,
+      status: 'ok',
+      port: 'out',
+      action: {
+        action: 'mute',
+        result: 'ok',
+        reason: '',
+        raw: '',
+        effective: '',
+        target: { id: 111, name: 'Alice', channel: false },
+        message_id: null,
+        seconds: 3600,
+        text: '',
+        truncated: false,
+        reads: null,
+        error: null as never,
+        mentions: null,
+        reply_to: null,
+        delete_after: null,
+        recipients: null,
+        ...action,
+      },
+      ...over,
+    })
+    const run = (step: Step) => {
+      const [src, k1] = trace().steps!
+      return mountView(trace({ steps: [src, k1, step], records: [], outcome: step.status === 'failed' ? 'failed' : 'ended' }), MUTED, OPTIONS.node_kinds!)
+    }
+
+    it.each([
+      ['ok', 'Done', 'tone-good'],
+      ['failed', 'Failed', 'tone-red'],
+      ['undelivered', 'Undelivered', 'tone-warning'],
+      ['rate_limited', 'Rate limited', 'tone-warning'],
+    ] as const)('shows the %s result', (result, label, tone) => {
+      const w = run(muteStep({ result, reason: result === 'failed' ? 'no_restrict_right' : result === 'rate_limited' ? 'rate_limited' : '' }))
+      const r = w.get('[data-testid="action-2-result"]')
+      expect(r.text()).toBe(label)
+      expect(r.classes()).toContain(tone)
+      expect(w.get('[data-testid="action-2-target"]').text()).toContain('Alice')
+      expect(w.get('[data-testid="action-2-target"]').text()).toContain('111')
+      expect(w.text()).toContain('1 h')
+      expect(w.find('[data-testid="action-2-reason"]').exists()).toBe(result === 'failed')
+      if (result === 'failed') expect(w.get('[data-testid="action-2-reason"]').text()).toContain('“Ban users”')
+    })
+
+    it('says a mute turned into a ban', () => {
+      i18n.global.locale.value = 'zh-CN'
+      const w = run(muteStep({ effective: 'ban' }))
+      expect(w.get('[data-testid="action-2-did"]').text()).toBe('禁言（改为封禁）')
+    })
+
+    it('lets the raw Telegram error be expanded', async () => {
+      const w = run(muteStep({ result: 'failed', reason: 'other', raw: 'Bad Request: something odd' }, { status: 'failed', port: '', error: { category: 'action', reason: 'other' } as StepError }))
+      const raw = w.get('[data-testid="action-2-raw"]')
+      expect(raw.element.tagName).toBe('DETAILS')
+      expect((raw.element as HTMLDetailsElement).open).toBe(false)
+      raw.get('summary').trigger('click')
+      ;(raw.element as HTMLDetailsElement).open = true
+      expect(raw.get('pre').text()).toBe('Bad Request: something odd')
+      expect(w.get('[data-testid="step-error"]').text()).toContain('Action failed')
+    })
+
+    it('shows the message ID for a deleted message', () => {
+      const w = run(muteStep({ action: 'delete_message', target: null as never, seconds: null, message_id: 42 }, { kind: 'delete_message' }))
+      expect(w.get('[data-testid="action-2-message"]').text()).toBe('42')
+      expect(w.get('[data-testid="action-2-did"]').text()).toBe('Delete message')
+    })
   })
 
   describe('a condition step', () => {

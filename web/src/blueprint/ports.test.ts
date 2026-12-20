@@ -43,6 +43,35 @@ describe('portTable', () => {
   })
 })
 
+describe('action node ports', () => {
+  const action = (kind: string, input: string) => ({
+    kind,
+    ref_prefix: 'a',
+    ports: [
+      { name: 'in', kind: 'exec_in' as const, required: true },
+      { name: input, kind: 'data_in' as const, type: input, required: true },
+      { name: 'out', kind: 'exec_out' as const },
+    ],
+  })
+  const table = portTable({
+    ...OPTIONS,
+    node_kinds: [...OPTIONS.node_kinds!, action('delete_message', 'message'), action('kick', 'participant'), action('ban', 'participant'), action('mute', 'participant')],
+  })
+
+  it('reads the four action kinds', () => {
+    expect(kindPorts(table, 'delete_message').inputs.map((p) => [p.name, p.kind, p.type])).toEqual([
+      ['in', 'exec_in', undefined],
+      ['message', 'data_in', 'message'],
+    ])
+    for (const k of ['kick', 'ban', 'mute']) {
+      expect(portNames(kindPorts(table, k))).toEqual({ inputs: ['in', 'participant'], outputs: ['out'] })
+      expect(kindPorts(table, k).inputs[1].type).toBe('participant')
+    }
+    expect(newRef(table, 'mute', ['a1'])).toBe('a2')
+    expect(newRef(table, 'kick', [])).toBe('a1')
+  })
+})
+
 describe('newRef', () => {
   const table = portTable(OPTIONS)
 

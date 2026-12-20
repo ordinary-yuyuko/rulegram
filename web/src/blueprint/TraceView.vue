@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
+import type { ActionStep, Answer, BlueprintEvent, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import { duration } from './config'
 import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasHostKey, CATEGORY, ICON } from './context'
 import { graphToFlow, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
@@ -15,6 +16,21 @@ const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeK
 
 const { t, te } = useI18n()
 const text = useTraceText()
+
+const ACTION_TONE: Record<string, string> = { ok: 'tone-good', failed: 'tone-red', undelivered: 'tone-warning', rate_limited: 'tone-warning' }
+
+function actionName(a: string) {
+  return te(`actions.action.${a}`) ? t(`actions.action.${a}`) : a
+}
+
+function actionText(a: ActionStep) {
+  return a.effective ? t('trace.action.effective', { action: actionName(a.action), effective: actionName(a.effective) }) : actionName(a.action)
+}
+
+function durationText(seconds: number) {
+  const d = duration(seconds)
+  return t(`blueprintEditor.action.duration.${d.unit}`, { n: d.n })
+}
 
 const steps = computed<Step[]>(() => props.trace.steps ?? [])
 const total = computed(() => Math.max(1, props.trace.duration_ms, ...steps.value.map((s) => s.duration_ms)))
@@ -353,6 +369,35 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                 </ul>
                 <p v-else class="muted tv-note">{{ t('trace.condition.noReads') }}</p>
               </div>
+            </div>
+
+            <div v-if="s.action" class="tv-action" :data-testid="`action-${i}`">
+              <div class="tv-cond-head">
+                <span class="tv-action-did" :data-testid="`action-${i}-did`">{{ actionText(s.action) }}</span>
+                <span v-if="s.action.result" class="badge compact" :class="ACTION_TONE[s.action.result]" :data-testid="`action-${i}-result`">{{ t(`actions.result.${s.action.result}`) }}</span>
+              </div>
+              <dl class="tv-kv">
+                <div v-if="s.action.target">
+                  <dt>{{ t('trace.action.target') }}</dt>
+                  <dd :data-testid="`action-${i}-target`">{{ s.action.target.name }} <code class="mono">{{ s.action.target.id }}</code></dd>
+                </div>
+                <div v-if="s.action.message_id !== null">
+                  <dt>{{ t('trace.action.message') }}</dt>
+                  <dd class="mono" :data-testid="`action-${i}-message`">{{ s.action.message_id }}</dd>
+                </div>
+                <div v-if="s.action.seconds !== null && s.action.seconds !== undefined">
+                  <dt>{{ t('trace.action.seconds') }}</dt>
+                  <dd>{{ durationText(s.action.seconds) }}</dd>
+                </div>
+              </dl>
+              <p v-if="s.action.reason && s.action.reason !== 'rate_limited'" class="tv-action-reason" :data-testid="`action-${i}-reason`">
+                <span>{{ text.reason({ category: 'action', reason: s.action.reason }) }}</span>
+                <code class="mono">{{ s.action.reason }}</code>
+              </p>
+              <details v-if="s.action.raw" class="tv-action-raw" :data-testid="`action-${i}-raw`">
+                <summary>{{ t('trace.action.raw') }}</summary>
+                <pre class="mono">{{ s.action.raw }}</pre>
+              </details>
             </div>
 
             <div v-if="s.decision && open.has(s.node_id)" class="tv-decision" :data-testid="`decision-${i}`">
@@ -844,6 +889,43 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   border: 1px solid color-mix(in srgb, var(--cat) 22%, var(--edge));
   border-radius: 6px;
   background: var(--surface-2);
+}
+.tv-action {
+  display: grid;
+  gap: 8px;
+  margin-top: 3px;
+  padding: 9px 11px 10px;
+  border: 1px solid color-mix(in srgb, var(--coral) 22%, var(--edge));
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.tv-action-did {
+  font-size: 12px;
+  font-weight: 600;
+}
+.tv-action-reason {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tv-action-reason code {
+  font-size: 10px;
+  opacity: 0.7;
+}
+.tv-action-raw summary {
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.tv-action-raw pre {
+  margin: 5px 0 0;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .tv-condition {
   display: grid;

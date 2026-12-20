@@ -18,6 +18,10 @@ export const ACTION_KINDS = [
   'decline_join_request',
 ] as const
 
+export function isActionKind(kind: string | undefined): kind is (typeof ACTION_KINDS)[number] {
+  return (ACTION_KINDS as readonly string[]).includes(kind ?? '')
+}
+
 export type KnownKind = NodeKind | (typeof ACTION_KINDS)[number]
 
 export const CATEGORY: Record<KnownKind, Category> = {

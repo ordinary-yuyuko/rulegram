@@ -1,4 +1,4 @@
-import type { BlueprintEvent, ConditionNode, DecisionNode, EventSourceNode, RecordSinkNode } from '../api/gen/types.gen'
+import type { BlueprintEvent, ConditionNode, DecisionNode, EventSourceNode, MuteNode, RecordSinkNode } from '../api/gen/types.gen'
 import type { NodeKind } from './flow'
 
 export type SourceConfig = NonNullable<EventSourceNode['config']>
@@ -8,6 +8,19 @@ export type QuestionOption = NonNullable<Question['options']>[number]
 export type ConditionConfig = NonNullable<ConditionNode['config']>
 export type RecordConfig = NonNullable<RecordSinkNode['config']>
 export type EventKind = NonNullable<SourceConfig['event']>
+export type MuteConfig = NonNullable<MuteNode['config']>
+
+export const MUTE_PRESETS = [600, 3600, 86400, 604800, 0] as const
+
+export type DurationUnit = 'forever' | 'day' | 'hour' | 'min' | 'sec'
+
+export function duration(seconds: number): { unit: DurationUnit; n: number } {
+  if (seconds === 0) return { unit: 'forever', n: 0 }
+  for (const [unit, size] of [['day', 86400], ['hour', 3600], ['min', 60]] as const) {
+    if (seconds % size === 0) return { unit, n: seconds / size }
+  }
+  return { unit: 'sec', n: seconds }
+}
 
 export function newQuestion(taken: string[]): Question {
   let i = taken.length + 1
@@ -33,6 +46,8 @@ export function defaultConfig(kind: NodeKind, event: EventKind, events: Blueprin
       return { expr: 'true' } satisfies ConditionConfig
     case 'record_sink':
       return { label: null } satisfies RecordConfig
+    case 'mute':
+      return { seconds: 3600 } satisfies MuteConfig
     default:
       return {}
   }

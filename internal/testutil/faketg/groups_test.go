@@ -533,3 +533,52 @@ func TestGetChatAvatarPersonalUsername(t *testing.T) {
 		t.Fatalf("group %+v %v", info, err)
 	}
 }
+
+func TestGetChatByUsername(t *testing.T) {
+	s := setup(t, -1001, models.ChatTypeSupergroup)
+	s.AddBotSilently(-1001, owner)
+	s.SetChatDescription(-1001, "grp")
+	s.SetUsername(-1001, "MyGroup")
+	s.SetUserBio(7, "hello")
+	s.SetUserName(7, "Ann", "Lee")
+	s.SetUsername(7, "ann")
+	s.SetChatDescription(-100777, "chan")
+	s.SetUsername(-100777, "chan")
+	s.SetUsername(BotID, "OtherBot")
+
+	get := func(name string) (int, apiResp, models.ChatFullInfo) {
+		code, r := call(t, s, "getChat", "chat_id", "@"+name)
+		var info models.ChatFullInfo
+		if r.OK {
+			if err := json.Unmarshal(r.Result, &info); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return code, r, info
+	}
+	if _, _, info := get("mygroup"); info.ID != -1001 || info.Username != "MyGroup" || info.Title != "g" || info.Description != "grp" {
+		t.Fatalf("group %+v", info)
+	}
+	if _, _, info := get("ANN"); info.ID != 7 || info.Type != models.ChatTypePrivate || info.FirstName != "Ann" || info.LastName != "Lee" || info.Bio != "hello" || info.Username != "ann" {
+		t.Fatalf("user %+v", info)
+	}
+	if _, _, info := get("chan"); info.ID != -100777 || info.Type != models.ChatTypeChannel || info.Description != "chan" {
+		t.Fatalf("channel %+v", info)
+	}
+	if _, _, info := get("otherbot"); info.ID != BotID || info.Type != models.ChatTypePrivate || info.Username != "OtherBot" {
+		t.Fatalf("bot %+v", info)
+	}
+	if code, r, _ := get("nobody"); code != 400 || r.Description != "Bad Request: chat not found" {
+		t.Fatalf("unknown %d %+v", code, r)
+	}
+	s.SetUsernameAlias("alias", "ann")
+	if _, _, info := get("Alias"); info.ID != 7 || info.Username != "ann" {
+		t.Fatalf("alias %+v", info)
+	}
+	if c := s.Calls("getChat"); c[len(c)-1].Params["chat_id"] != "@Alias" {
+		t.Fatalf("recorded %+v", c[len(c)-1].Params)
+	}
+	if code, r := call(t, s, "getChat", "chat_id", "-1001"); code != 200 || !r.OK {
+		t.Fatalf("numeric %d %+v", code, r)
+	}
+}

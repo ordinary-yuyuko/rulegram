@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-telegram/bot/models"
@@ -413,12 +414,30 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 	g := s.groups[chatID]
 	if g == nil {
 		if method == "getChat" {
-			if bio, ok := s.bios[chatID]; ok {
-				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: models.ChatTypePrivate, Bio: bio}))
+			if chatID == BotID {
+				username := s.usernames[BotID]
+				if username == "" {
+					username = BotUsername
+				}
+				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: BotID, Type: models.ChatTypePrivate, FirstName: "Rulegram", Username: username}))
+				return true
+			}
+			bio, hasBio := s.bios[chatID]
+			name, hasName := s.names[chatID]
+			if hasBio || hasName {
+				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: models.ChatTypePrivate, FirstName: name[0], LastName: name[1], Bio: bio}))
 				return true
 			}
 			if desc, ok := s.channels[chatID]; ok {
 				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: models.ChatTypeChannel, Description: desc}))
+				return true
+			}
+			if _, ok := s.usernames[chatID]; ok {
+				typ := models.ChatTypeChannel
+				if chatID >= 0 {
+					typ = models.ChatTypePrivate
+				}
+				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: typ}))
 				return true
 			}
 		}
@@ -489,4 +508,36 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 		return false
 	}
 	return true
+}
+
+func (s *Server) SetUsername(chatID int64, username string) {
+	s.SetChatUsername(chatID, username)
+}
+
+func (s *Server) SetUserName(userID int64, first, last string) {
+	s.withLock(func() { s.names[userID] = [2]string{first, last} })
+}
+
+func (s *Server) SetUsernameAlias(asked, returned string) {
+	s.withLock(func() { s.aliases[strings.ToLower(asked)] = returned })
+}
+
+func (s *Server) lookupUsernameLocked(name string) (int64, bool) {
+	if to, ok := s.aliases[strings.ToLower(name)]; ok {
+		name = to
+	}
+	for id, g := range s.groups {
+		if g.Username != "" && strings.EqualFold(g.Username, name) {
+			return id, true
+		}
+	}
+	for id, u := range s.usernames {
+		if strings.EqualFold(u, name) {
+			return id, true
+		}
+	}
+	if _, set := s.usernames[BotID]; !set && strings.EqualFold(BotUsername, name) {
+		return BotID, true
+	}
+	return 0, false
 }

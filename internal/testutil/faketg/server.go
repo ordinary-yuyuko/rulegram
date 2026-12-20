@@ -43,13 +43,15 @@ type Server struct {
 	avatars   map[int64]models.ChatPhoto
 	personal  map[int64]models.Chat
 	usernames map[int64]string
+	names     map[int64][2]string
+	aliases   map[string]string
 	fails     []*failRule
 	dm        map[int64]DMState
 	sent      map[int64][]SentMessage
 }
 
 func New(t testing.TB) *Server {
-	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, avatars: map[int64]models.ChatPhoto{}, personal: map[int64]models.Chat{}, usernames: map[int64]string{}, dm: map[int64]DMState{}, sent: map[int64][]SentMessage{}}
+	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, avatars: map[int64]models.ChatPhoto{}, personal: map[int64]models.Chat{}, usernames: map[int64]string{}, names: map[int64][2]string{}, aliases: map[string]string{}, dm: map[int64]DMState{}, sent: map[int64][]SentMessage{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	if t != nil {
 		t.Cleanup(s.Close)
@@ -197,6 +199,20 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	fail := method == "getMe" && s.failGetMe > 0
 	if fail {
 		s.failGetMe--
+	}
+	if name, ok := strings.CutPrefix(params["chat_id"], "@"); ok {
+		id, found := s.lookupUsernameLocked(name)
+		if !found {
+			s.mu.Unlock()
+			chatNotFound(w)
+			return
+		}
+		resolved := make(map[string]string, len(params))
+		for k, v := range params {
+			resolved[k] = v
+		}
+		resolved["chat_id"] = strconv.FormatInt(id, 10)
+		params = resolved
 	}
 	chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
 	if f := s.takeFailLocked(method, chatID); f != nil {

@@ -116,6 +116,7 @@ function trace(over: Partial<Trace> = {}): Trace {
         port: 'out',
         decision: {
           llm_upstream: { kind: 'platform', id: 3, name: 'Jev' },
+          images: null as unknown as NonNullable<Step['decision']>['images'],
           model: 'jev-1',
           key_type: 'platform',
           requests: 1,

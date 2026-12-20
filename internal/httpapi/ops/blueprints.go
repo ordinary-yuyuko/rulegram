@@ -125,20 +125,22 @@ type BlueprintPresetOption struct {
 }
 
 type BlueprintPlatformLLMUpstream struct {
-	ID       int64                   `json:"id"`
-	Name     string                  `json:"name"`
-	Protocol string                  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-	Usable   bool                    `json:"usable"`
-	Reason   *string                 `json:"reason" nullable:"true"`
-	Presets  []BlueprintPresetOption `json:"presets"`
+	ID          int64                   `json:"id"`
+	Name        string                  `json:"name"`
+	Protocol    string                  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	AllowImages bool                    `json:"allow_images"`
+	Usable      bool                    `json:"usable"`
+	Reason      *string                 `json:"reason" nullable:"true"`
+	Presets     []BlueprintPresetOption `json:"presets"`
 }
 
 type BlueprintGroupLLMUpstream struct {
-	ID       int64   `json:"id"`
-	Name     string  `json:"name"`
-	Protocol string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-	Usable   bool    `json:"usable"`
-	Reason   *string `json:"reason" nullable:"true"`
+	ID          int64   `json:"id"`
+	Name        string  `json:"name"`
+	Protocol    string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	AllowImages bool    `json:"allow_images"`
+	Usable      bool    `json:"usable"`
+	Reason      *string `json:"reason" nullable:"true"`
 }
 
 type BlueprintLLMUpstreamOptions struct {
@@ -436,10 +438,10 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		for j, m := range p.Presets {
 			ps[j] = BlueprintPresetOption{ID: m.ID, DisplayName: m.DisplayName}
 		}
-		out.LLMUpstreams.Platform[i] = BlueprintPlatformLLMUpstream{ID: p.ID, Name: p.Name, Protocol: p.Protocol, Usable: p.Usable, Reason: p.Reason, Presets: ps}
+		out.LLMUpstreams.Platform[i] = BlueprintPlatformLLMUpstream{ID: p.ID, Name: p.Name, Protocol: p.Protocol, AllowImages: p.AllowImages, Usable: p.Usable, Reason: p.Reason, Presets: ps}
 	}
 	for i, g := range v.GroupUpstreams {
-		out.LLMUpstreams.Group[i] = BlueprintGroupLLMUpstream{ID: g.ID, Name: g.Name, Protocol: g.Protocol, Usable: g.Usable, Reason: g.Reason}
+		out.LLMUpstreams.Group[i] = BlueprintGroupLLMUpstream{ID: g.ID, Name: g.Name, Protocol: g.Protocol, AllowImages: g.AllowImages, Usable: g.Usable, Reason: g.Reason}
 	}
 	return out
 }

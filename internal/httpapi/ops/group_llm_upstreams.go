@@ -22,6 +22,7 @@ type GroupPlatformLLMUpstream struct {
 	ID             int64         `json:"id"`
 	Name           string        `json:"name"`
 	Protocol       string        `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	AllowImages    bool          `json:"allow_images"`
 	Usable         bool          `json:"usable"`
 	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"llm_upstream_disabled, no_key or no_models; null when usable"`
 	Presets        []GroupPreset `json:"presets"`
@@ -46,6 +47,7 @@ type GroupLLMUpstream struct {
 	Protocol       string           `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
 	Host           string           `json:"host"`
 	KeyLast4       *string          `json:"key_last4" nullable:"true"`
+	AllowImages    bool             `json:"allow_images"`
 	Usable         bool             `json:"usable"`
 	UnusableReason *string          `json:"unusable_reason" nullable:"true" doc:"template_disabled; null when usable"`
 	CreatedBy      RootRef          `json:"created_by"`
@@ -78,9 +80,10 @@ type GroupLLMUpstreamPathInput struct {
 type CreateGroupLLMUpstreamInput struct {
 	GroupID int64 `path:"group_id"`
 	Body    struct {
-		TemplateID int64  `json:"template_id"`
-		Name       string `json:"name"`
-		Key        string `json:"key"`
+		TemplateID  int64  `json:"template_id"`
+		Name        string `json:"name"`
+		Key         string `json:"key"`
+		AllowImages bool   `json:"allow_images,omitempty"`
 	}
 }
 
@@ -88,8 +91,9 @@ type UpdateGroupLLMUpstreamInput struct {
 	GroupID            int64 `path:"group_id"`
 	GroupLLMUpstreamID int64 `path:"group_llm_upstream_id"`
 	Body               struct {
-		Name *string `json:"name,omitempty"`
-		Key  *string `json:"key,omitempty"`
+		Name        *string `json:"name,omitempty"`
+		Key         *string `json:"key,omitempty"`
+		AllowImages *bool   `json:"allow_images,omitempty"`
 	}
 }
 
@@ -116,7 +120,7 @@ func grantedGroupID(ctx context.Context, fallback int64) int64 {
 func groupLLMUpstream(v llmupstreams.GroupLLMUpstreamView) GroupLLMUpstream {
 	return GroupLLMUpstream{
 		ID: v.ID, Name: v.Name, Template: GroupTemplateRef{ID: v.Template.ID, Name: v.Template.Name},
-		Protocol: v.Protocol, Host: v.Host, KeyLast4: v.KeyLast4, Usable: v.Usable, UnusableReason: v.UnusableReason,
+		Protocol: v.Protocol, Host: v.Host, KeyLast4: v.KeyLast4, AllowImages: v.AllowImages, Usable: v.Usable, UnusableReason: v.UnusableReason,
 		CreatedBy: rootRef(v.CreatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
 }
@@ -135,7 +139,7 @@ func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView) GroupLLMUpstrea
 		for j, m := range c.Presets {
 			models[j] = GroupPreset{ID: m.ID, DisplayName: m.DisplayName, ModelID: m.ModelID}
 		}
-		b.PlatformLLMUpstreams[i] = GroupPlatformLLMUpstream{ID: c.ID, Name: c.Name, Protocol: c.Protocol, Usable: c.Usable, UnusableReason: c.UnusableReason, Presets: models}
+		b.PlatformLLMUpstreams[i] = GroupPlatformLLMUpstream{ID: c.ID, Name: c.Name, Protocol: c.Protocol, AllowImages: c.AllowImages, Usable: c.Usable, UnusableReason: c.UnusableReason, Presets: models}
 	}
 	for i, t := range v.Templates {
 		b.Templates[i] = GroupTemplate{ID: t.ID, Name: t.Name, Protocol: t.Protocol, Host: t.Host}
@@ -178,14 +182,14 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 	huma.Register(api, op("createGroupLLMUpstream", http.MethodPost, "/api/groups/{group_id}/llm-upstreams", "Create a group LLM upstream", http.StatusCreated, authz.ActionGroupLLMUpstreamsManage),
 		func(ctx context.Context, in *CreateGroupLLMUpstreamInput) (*GroupLLMUpstreamOutput, error) {
 			return groupLLMUpstreamOutput(svc.CreateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), llmupstreams.CreateGroupLLMUpstreamInput{
-				TemplateID: in.Body.TemplateID, Name: in.Body.Name, Key: in.Body.Key,
+				TemplateID: in.Body.TemplateID, Name: in.Body.Name, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
 			}))
 		})
 
 	huma.Register(api, op("updateGroupLLMUpstream", http.MethodPatch, "/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}", "Update a group LLM upstream", 0, authz.ActionGroupLLMUpstreamsManage),
 		func(ctx context.Context, in *UpdateGroupLLMUpstreamInput) (*GroupLLMUpstreamOutput, error) {
 			return groupLLMUpstreamOutput(svc.UpdateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), in.GroupLLMUpstreamID, llmupstreams.UpdateGroupLLMUpstreamInput{
-				Name: in.Body.Name, Key: in.Body.Key,
+				Name: in.Body.Name, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
 			}))
 		})
 

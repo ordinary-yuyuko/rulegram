@@ -258,6 +258,7 @@ export type BlueprintGcRun = {
 };
 
 export type BlueprintGroupLlmUpstream = {
+    allow_images: boolean;
     id: number;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
@@ -348,6 +349,7 @@ export type BlueprintOptions = {
 };
 
 export type BlueprintPlatformLlmUpstream = {
+    allow_images: boolean;
     id: number;
     name: string;
     presets: Array<BlueprintPresetOption> | null;
@@ -544,12 +546,14 @@ export type CreateBlueprintInputBody = {
 };
 
 export type CreateGroupLlmUpstreamInputBody = {
+    allow_images?: boolean;
     key: string;
     name: string;
     template_id: number;
 };
 
 export type CreateLlmUpstreamInputBody = {
+    allow_images?: boolean;
     base_url: string;
     key?: string;
     name: string;
@@ -593,6 +597,11 @@ export type CreatedBlueprint = {
     warnings: Array<BlueprintProblem> | null;
 };
 
+export type DecisionImages = {
+    reason: '' | 'llm_upstream_disallows_images';
+    sent: Array<SentImage> | null;
+};
+
 export type DecisionNode = {
     config?: {
         blocks?: Array<string>;
@@ -631,6 +640,7 @@ export type DecisionStep = {
     answers: {
         [key: string]: Answer;
     };
+    images: DecisionImages;
     input_tokens: number | null;
     key_type: string;
     llm_upstream: LlmUpstreamRef;
@@ -919,6 +929,7 @@ export type GroupGrants = {
 };
 
 export type GroupLlmUpstream = {
+    allow_images: boolean;
     created_at: string;
     created_by: RootRef;
     host: string;
@@ -956,6 +967,7 @@ export type GroupLimitsBody = {
 };
 
 export type GroupPlatformLlmUpstream = {
+    allow_images: boolean;
     id: number;
     name: string;
     presets: Array<GroupPreset> | null;
@@ -1005,6 +1017,21 @@ export type GroupTemplate = {
 export type GroupTemplateRef = {
     id: number;
     name: string;
+};
+
+export type ImageEntry = {
+    bytes: number | null;
+    file_id: string;
+    file_unique_id: string;
+    hash: string | null;
+    height: number | null;
+    id: string;
+    kind: 'photo' | 'sticker' | 'gif_first' | 'gif_last' | 'thumbnail' | 'sender_avatar' | 'channel_avatar' | 'channel_post';
+    media?: number;
+    owner: 'message' | 'sender';
+    status: 'ok' | 'too_large' | 'unavailable' | 'decode_failed' | 'over_budget' | 'failed';
+    stored: boolean;
+    width: number | null;
 };
 
 export type InviteLink = {
@@ -1235,6 +1262,7 @@ export type Person = {
 };
 
 export type PlatformLlmUpstream = {
+    allow_images: boolean;
     base_url: string;
     created_at: string;
     created_by: RootRef;
@@ -1250,6 +1278,7 @@ export type PlatformLlmUpstream = {
 };
 
 export type PlatformLlmUpstreamDetail = {
+    allow_images: boolean;
     base_url: string;
     created_at: string;
     created_by: RootRef;
@@ -1390,6 +1419,11 @@ export type SendMessageNode = {
     ref?: string;
 };
 
+export type SentImage = {
+    image: string;
+    ref: string;
+};
+
 export type SessionItem = {
     browser: string;
     created_at: string;
@@ -1515,6 +1549,7 @@ export type Trace = {
     facts: Facts;
     group_id: number;
     id: string;
+    images?: Array<ImageEntry> | null;
     kept_for?: string;
     outcome: string;
     profiles: Array<ProfileUse> | null;
@@ -1553,11 +1588,13 @@ export type UpdateBlueprintInputBody = {
 };
 
 export type UpdateGroupLlmUpstreamInputBody = {
+    allow_images?: boolean;
     key?: string;
     name?: string;
 };
 
 export type UpdateLlmUpstreamInputBody = {
+    allow_images?: boolean;
     base_url?: string;
     confirm_clear_key?: boolean;
     enabled?: boolean;

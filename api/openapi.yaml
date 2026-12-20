@@ -764,6 +764,8 @@ components:
     BlueprintGroupLLMUpstream:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         id:
           format: int64
           type: integer
@@ -785,6 +787,7 @@ components:
         - id
         - name
         - protocol
+        - allow_images
         - usable
         - reason
       type: object
@@ -1016,6 +1019,8 @@ components:
     BlueprintPlatformLLMUpstream:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         id:
           format: int64
           type: integer
@@ -1043,6 +1048,7 @@ components:
         - id
         - name
         - protocol
+        - allow_images
         - usable
         - reason
         - presets
@@ -1436,6 +1442,8 @@ components:
     CreateGroupLLMUpstreamInputBody:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         key:
           type: string
         name:
@@ -1451,6 +1459,8 @@ components:
     CreateLLMUpstreamInputBody:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         base_url:
           type: string
         key:
@@ -1577,6 +1587,24 @@ components:
         - current_version
         - updated_at
       type: object
+    DecisionImages:
+      additionalProperties: false
+      properties:
+        reason:
+          enum:
+            - ""
+            - llm_upstream_disallows_images
+          type: string
+        sent:
+          items:
+            $ref: "#/components/schemas/SentImage"
+          type:
+            - array
+            - "null"
+      required:
+        - sent
+        - reason
+      type: object
     DecisionNode:
       additionalProperties: false
       properties:
@@ -1668,6 +1696,8 @@ components:
           additionalProperties:
             $ref: "#/components/schemas/Answer"
           type: object
+        images:
+          $ref: "#/components/schemas/DecisionImages"
         input_tokens:
           format: int64
           type:
@@ -1709,6 +1739,7 @@ components:
         - response_truncated
         - answers
         - missing
+        - images
       type: object
     DeclineJoinRequestNode:
       additionalProperties: false
@@ -2419,6 +2450,8 @@ components:
     GroupLLMUpstream:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         created_at:
           format: date-time
           type: string
@@ -2460,6 +2493,7 @@ components:
         - protocol
         - host
         - key_last4
+        - allow_images
         - usable
         - unusable_reason
         - created_by
@@ -2533,6 +2567,8 @@ components:
     GroupPlatformLLMUpstream:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         id:
           format: int64
           type: integer
@@ -2561,6 +2597,7 @@ components:
         - id
         - name
         - protocol
+        - allow_images
         - usable
         - unusable_reason
         - presets
@@ -2657,6 +2694,77 @@ components:
       required:
         - id
         - name
+      type: object
+    ImageEntry:
+      additionalProperties: false
+      properties:
+        bytes:
+          format: int64
+          type:
+            - integer
+            - "null"
+        file_id:
+          type: string
+        file_unique_id:
+          type: string
+        hash:
+          type:
+            - string
+            - "null"
+        height:
+          format: int64
+          type:
+            - integer
+            - "null"
+        id:
+          type: string
+        kind:
+          enum:
+            - photo
+            - sticker
+            - gif_first
+            - gif_last
+            - thumbnail
+            - sender_avatar
+            - channel_avatar
+            - channel_post
+          type: string
+        media:
+          format: int64
+          type: integer
+        owner:
+          enum:
+            - message
+            - sender
+          type: string
+        status:
+          enum:
+            - ok
+            - too_large
+            - unavailable
+            - decode_failed
+            - over_budget
+            - failed
+          type: string
+        stored:
+          type: boolean
+        width:
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - id
+        - kind
+        - owner
+        - file_id
+        - file_unique_id
+        - width
+        - height
+        - bytes
+        - hash
+        - status
+        - stored
       type: object
     InviteLink:
       additionalProperties: false
@@ -3312,6 +3420,8 @@ components:
     PlatformLLMUpstream:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         base_url:
           type: string
         created_at:
@@ -3352,6 +3462,7 @@ components:
         - protocol
         - base_url
         - enabled
+        - allow_images
         - has_key
         - key_last4
         - preset_count
@@ -3363,6 +3474,8 @@ components:
     PlatformLLMUpstreamDetail:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         base_url:
           type: string
         created_at:
@@ -3410,6 +3523,7 @@ components:
         - protocol
         - base_url
         - enabled
+        - allow_images
         - has_key
         - key_last4
         - preset_count
@@ -3761,6 +3875,17 @@ components:
       required:
         - kind
       type: object
+    SentImage:
+      additionalProperties: false
+      properties:
+        image:
+          type: string
+        ref:
+          type: string
+      required:
+        - ref
+        - image
+      type: object
     SessionItem:
       additionalProperties: false
       properties:
@@ -4080,6 +4205,12 @@ components:
           type: integer
         id:
           type: string
+        images:
+          items:
+            $ref: "#/components/schemas/ImageEntry"
+          type:
+            - array
+            - "null"
         kept_for:
           type: string
         outcome:
@@ -4173,6 +4304,8 @@ components:
     UpdateGroupLLMUpstreamInputBody:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         key:
           type: string
         name:
@@ -4181,6 +4314,8 @@ components:
     UpdateLLMUpstreamInputBody:
       additionalProperties: false
       properties:
+        allow_images:
+          type: boolean
         base_url:
           type: string
         confirm_clear_key:

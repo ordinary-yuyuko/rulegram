@@ -27,6 +27,7 @@ type PlatformLLMUpstream struct {
 	Protocol    string    `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
 	BaseURL     string    `json:"base_url"`
 	Enabled     bool      `json:"enabled"`
+	AllowImages bool      `json:"allow_images"`
 	HasKey      bool      `json:"has_key"`
 	KeyLast4    *string   `json:"key_last4" nullable:"true"`
 	PresetCount int64     `json:"preset_count"`
@@ -95,10 +96,11 @@ type LLMUpstreamOutput struct {
 
 type CreateLLMUpstreamInput struct {
 	Body struct {
-		Name     string  `json:"name"`
-		Protocol string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-		BaseURL  string  `json:"base_url"`
-		Key      *string `json:"key,omitempty"`
+		Name        string  `json:"name"`
+		Protocol    string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+		BaseURL     string  `json:"base_url"`
+		Key         *string `json:"key,omitempty"`
+		AllowImages bool    `json:"allow_images,omitempty"`
 	}
 }
 
@@ -108,6 +110,7 @@ type UpdateLLMUpstreamInput struct {
 		Name            *string `json:"name,omitempty"`
 		BaseURL         *string `json:"base_url,omitempty"`
 		Enabled         *bool   `json:"enabled,omitempty"`
+		AllowImages     *bool   `json:"allow_images,omitempty"`
 		Key             *string `json:"key,omitempty"`
 		ConfirmClearKey *bool   `json:"confirm_clear_key,omitempty"`
 	}
@@ -182,7 +185,7 @@ func rootRef(a llmupstreams.Actor) RootRef {
 
 func platformLLMUpstream(v llmupstreams.LLMUpstreamView) PlatformLLMUpstream {
 	return PlatformLLMUpstream{
-		ID: v.ID, Name: v.Name, Protocol: v.Protocol, BaseURL: v.BaseURL, Enabled: v.Enabled,
+		ID: v.ID, Name: v.Name, Protocol: v.Protocol, BaseURL: v.BaseURL, Enabled: v.Enabled, AllowImages: v.AllowImages,
 		HasKey: v.HasKey, KeyLast4: v.KeyLast4, PresetCount: v.PresetCount,
 		CreatedBy: rootRef(v.CreatedBy), UpdatedBy: rootRef(v.UpdatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
 	}
@@ -308,7 +311,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 	huma.Register(api, op("createLLMUpstream", http.MethodPost, "/api/root/llm-upstreams", "Create a platform LLM upstream", http.StatusCreated),
 		func(ctx context.Context, in *CreateLLMUpstreamInput) (*LLMUpstreamOutput, error) {
 			return llmUpstreamOutput(svc.CreateLLMUpstream(ctx, root(ctx), llmupstreams.CreateLLMUpstreamInput{
-				Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL, Key: in.Body.Key,
+				Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
 			}))
 		})
 
@@ -320,7 +323,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 	huma.Register(api, op("updateLLMUpstream", http.MethodPatch, "/api/root/llm-upstreams/{llm_upstream_id}", "Update a platform LLM upstream", 0),
 		func(ctx context.Context, in *UpdateLLMUpstreamInput) (*LLMUpstreamOutput, error) {
 			return llmUpstreamOutput(svc.UpdateLLMUpstream(ctx, root(ctx), in.LLMUpstreamID, llmupstreams.UpdateLLMUpstreamInput{
-				Name: in.Body.Name, BaseURL: in.Body.BaseURL, Enabled: in.Body.Enabled, Key: in.Body.Key,
+				Name: in.Body.Name, BaseURL: in.Body.BaseURL, Enabled: in.Body.Enabled, AllowImages: in.Body.AllowImages, Key: in.Body.Key,
 				ConfirmClearKey: in.Body.ConfirmClearKey != nil && *in.Body.ConfirmClearKey,
 			}))
 		})

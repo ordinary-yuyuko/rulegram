@@ -1,0 +1,79 @@
+package enrich
+
+import (
+	"context"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+)
+
+type Telegram interface {
+	GetUserProfile(ctx context.Context, id int64) (telegram.Profile, string, error)
+}
+
+const (
+	SourceFetched = "fetched"
+	SourceCache   = "cache"
+	SourceTask    = "task"
+	SourceSample  = "sample"
+)
+
+type Options struct {
+	Profiles   *profiles.Service
+	Telegram   Telegram
+	Budget     Budget
+	ImageLimit int64
+	Clock      func() time.Time
+}
+
+type Service struct{ o Options }
+
+func New(o Options) *Service {
+	if o.Budget == (Budget{}) {
+		o.Budget = DefaultBudget
+	}
+	if o.ImageLimit == 0 {
+		o.ImageLimit = 4 << 20
+	}
+	if o.Clock == nil {
+		o.Clock = time.Now
+	}
+	return &Service{o: o}
+}
+
+type Use struct {
+	Kind      string
+	Target    string
+	Source    string
+	Status    string
+	FetchedAt time.Time
+}
+
+type Session struct {
+	o         Options
+	lookups   *LookupBudget
+	downloads *DownloadBudget
+	seed      Seed
+	senders   map[int64]SenderResult
+	uses      []Use
+}
+
+func (s *Service) Session() *Session {
+	return &Session{
+		o:         s.o,
+		lookups:   newLookupBudget(s.o.Budget, s.o.Clock),
+		downloads: &DownloadBudget{left: s.o.Budget.Images},
+		senders:   map[int64]SenderResult{},
+	}
+}
+
+func (x *Session) Lookups() *LookupBudget { return x.lookups }
+
+func (x *Session) Downloads() *DownloadBudget { return x.downloads }
+
+func (x *Session) Uses() []Use { return append([]Use(nil), x.uses...) }
+
+func (x *Session) use(kind profiles.Kind, target, source, status string, at time.Time) {
+	x.uses = append(x.uses, Use{Kind: string(kind), Target: target, Source: source, Status: status, FetchedAt: at})
+}

@@ -18,6 +18,17 @@ var (
 	slist = condexpr.Shape{Kind: condexpr.KindList}
 )
 
+var personalChannelShape = condexpr.Shape{Kind: condexpr.KindStruct, Nullable: true, Fields: map[string]condexpr.Shape{
+	"id": num, "title": str, "username": str, "subscribers": num, "description": str,
+}}
+
+func personalChannelValue(c *PersonalChannel) any {
+	if c == nil {
+		return nil
+	}
+	return map[string]any{"id": c.ID, "title": c.Title, "username": c.Username, "subscribers": c.Subscribers, "description": c.Description}
+}
+
 func pv(v Value) ParticipantValue {
 	p, _ := v.(ParticipantValue)
 	return p
@@ -67,6 +78,7 @@ var FieldTable = map[string][]Field{
 		{"is_premium", flag, func(v Value, _ material.Chat) any { return pv(v).IsPremium }},
 		{"is_channel", flag, func(v Value, _ material.Chat) any { return pv(v).IsChannel }},
 		{"bio", str, func(v Value, _ material.Chat) any { return deref(pv(v).Bio) }},
+		{"personal_channel", personalChannelShape, func(v Value, _ material.Chat) any { return personalChannelValue(pv(v).PersonalChannel) }},
 	},
 	TypeMessage: {
 		{"id", num, func(v Value, _ material.Chat) any { return int64(mv(v).ID) }},

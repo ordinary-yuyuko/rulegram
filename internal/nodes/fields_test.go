@@ -14,7 +14,8 @@ func strp(s string) *string { return &s }
 func sampleValue(typ string) Value {
 	switch typ {
 	case TypeParticipant:
-		return ParticipantValue{ID: 7, Name: "A", Username: "a", IsBot: true, IsPremium: true, Bio: strp("hi")}
+		return ParticipantValue{ID: 7, Name: "A", Username: "a", IsBot: true, IsPremium: true, Bio: strp("hi"),
+			PersonalChannel: &PersonalChannel{ID: -100, Title: "t", Username: "c", Subscribers: 3, Description: "d"}, ChannelLooked: true}
 	case TypeMessage:
 		return MessageValue{Message: &material.Message{ID: 5, Text: "x"}}
 	case TypeMemberJoin:
@@ -48,6 +49,10 @@ func TestFieldTableShapesMatchValues(t *testing.T) {
 				_, good = v.([]string)
 			case condexpr.KindString:
 				_, good = v.(string)
+			case condexpr.KindStruct:
+				var nm map[string]any
+				nm, good = v.(map[string]any)
+				good = good && len(nm) == len(fs.Fields)
 			}
 			if !good {
 				t.Errorf("%s.%s = %#v for %s", typ, name, v, fs.Kind)
@@ -154,5 +159,25 @@ func TestJoinRequestFields(t *testing.T) {
 	}
 	if !TypeAccepts(TypeEvent, TypeJoinRequest) || TypeAccepts(TypeParticipant, TypeJoinRequest) {
 		t.Error("event group must include join_request")
+	}
+}
+
+func TestPersonalChannelField(t *testing.T) {
+	sh, _ := TypeShape(TypeParticipant)
+	pc := sh.Fields["personal_channel"]
+	if pc.Kind != condexpr.KindStruct || !pc.Nullable || len(pc.Fields) != 5 ||
+		pc.Fields["id"].Kind != condexpr.KindNumber || pc.Fields["subscribers"].Kind != condexpr.KindNumber ||
+		pc.Fields["title"].Kind != condexpr.KindString || pc.Fields["username"].Kind != condexpr.KindString ||
+		pc.Fields["description"].Kind != condexpr.KindString {
+		t.Fatalf("shape %+v", pc)
+	}
+	_, v := ExprValue(sampleValue(TypeParticipant), TypeParticipant, material.Chat{})
+	want := map[string]any{"id": int64(-100), "title": "t", "username": "c", "subscribers": int64(3), "description": "d"}
+	if got := v.(map[string]any)["personal_channel"]; !reflect.DeepEqual(got, want) {
+		t.Errorf("value %#v", got)
+	}
+	_, v = ExprValue(ParticipantValue{ID: 1}, TypeParticipant, material.Chat{})
+	if got, ok := v.(map[string]any)["personal_channel"]; !ok || got != nil {
+		t.Errorf("empty %#v %v", got, ok)
 	}
 }

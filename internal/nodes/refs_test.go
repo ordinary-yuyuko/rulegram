@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"reflect"
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
@@ -66,6 +67,41 @@ func TestProfileOnDemand(t *testing.T) {
 		map[string]Value{PortEvent: MessageValue{Message: shared.snap.Message, Current: true}})
 	if shared.profCalls != 1 {
 		t.Errorf("condition + decision profile calls %d", shared.profCalls)
+	}
+}
+
+func TestPersonalChannelOnDemand(t *testing.T) {
+	k := mustKind(t, KindCondition)
+	sender := ParticipantValue{ID: 1}
+	reply := ParticipantValue{ID: 2}
+	for _, tc := range []struct {
+		expr          string
+		prof, chCalls int
+		chTargets     []int64
+	}{
+		{`src.sender.bio contains "代发"`, 1, 0, nil},
+		{`src.sender.personal_channel != nil`, 0, 1, []int64{1}},
+		{`src.sender.personal_channel != nil and src.sender.personal_channel.subscribers < 10`, 0, 1, []int64{1}},
+		{`src.sender.is_bot`, 0, 0, nil},
+		{`let s = src.sender; s.is_channel`, 1, 1, []int64{1}},
+		{`src.sender.personal_channel != nil or src.reply_sender.personal_channel != nil`, 0, 2, []int64{1, 2}},
+	} {
+		env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("x")}}, channel: &PersonalChannel{ID: -100, Subscribers: 3}}
+		_, err := k.Run(context.Background(), env, parseCond(t, tc.expr), map[string]Value{"src.sender": sender, "src.reply_sender": reply})
+		if err != nil || env.profCalls != tc.prof || env.chCalls != tc.chCalls || !reflect.DeepEqual(env.chTargets, tc.chTargets) {
+			t.Errorf("%s: profile %d channel %d %v err %v", tc.expr, env.profCalls, env.chCalls, env.chTargets, err)
+		}
+	}
+
+	env := &fakeEnv{channel: &PersonalChannel{ID: -100, Subscribers: 3}}
+	res, err := k.Run(context.Background(), env, parseCond(t, `src.sender.personal_channel != nil and src.sender.personal_channel.subscribers < 10`), map[string]Value{"src.sender": sender})
+	if err != nil || res.Port != PortYes {
+		t.Errorf("channel read: %+v %v", res, err)
+	}
+	env = &fakeEnv{}
+	res, err = k.Run(context.Background(), env, parseCond(t, `src.sender.personal_channel == nil`), map[string]Value{"src.sender": sender})
+	if err != nil || res.Port != PortYes {
+		t.Errorf("no channel: %+v %v", res, err)
 	}
 }
 

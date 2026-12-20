@@ -166,3 +166,7 @@ func (e *env) Profile(ctx context.Context, target int64) nodes.ProfileLookup {
 	}
 	return out
 }
+
+func (e *env) PersonalChannel(context.Context, nodes.ParticipantValue) *nodes.PersonalChannel {
+	return nil
+}

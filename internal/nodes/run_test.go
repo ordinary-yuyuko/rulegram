@@ -29,6 +29,9 @@ type fakeEnv struct {
 	deleted   map[int]bool
 	admins    []Admin
 	recordURL string
+	channel   *PersonalChannel
+	chCalls   int
+	chTargets []int64
 }
 
 func (e *fakeEnv) Snapshot() material.Snapshot { return e.snap }
@@ -36,6 +39,11 @@ func (e *fakeEnv) Profile(_ context.Context, target int64) ProfileLookup {
 	e.profCalls++
 	e.targets = append(e.targets, target)
 	return e.profile
+}
+func (e *fakeEnv) PersonalChannel(_ context.Context, p ParticipantValue) *PersonalChannel {
+	e.chCalls++
+	e.chTargets = append(e.chTargets, p.ID)
+	return e.channel
 }
 func (e *fakeEnv) Invoke(_ context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 	e.reqs = append(e.reqs, req)

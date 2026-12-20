@@ -127,6 +127,17 @@ type ParticipantValue struct {
 	IsPremium bool
 	IsChannel bool
 	Bio       *string
+
+	PersonalChannel *PersonalChannel
+	ChannelLooked   bool
+}
+
+type PersonalChannel struct {
+	ID          int64
+	Title       string
+	Username    string
+	Subscribers int64
+	Description string
 }
 
 type DecisionValue struct {
@@ -159,6 +170,7 @@ type ProfileLookup struct {
 type Env interface {
 	Snapshot() material.Snapshot
 	Profile(ctx context.Context, target int64) ProfileLookup
+	PersonalChannel(ctx context.Context, p ParticipantValue) *PersonalChannel
 	Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error)
 	StopFolder()
 	TaskID() string

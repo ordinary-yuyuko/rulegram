@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"strings"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 )
@@ -68,9 +69,27 @@ func refInputs(refs []condexpr.Ref, src refSource) []RefInput {
 	return out
 }
 
-func needsBio(r RefInput) bool {
+const (
+	lookupProfile = iota
+	lookupPersonalChannel
+)
+
+var participantLookups = map[string]int{
+	"bio":              lookupProfile,
+	"personal_channel": lookupPersonalChannel,
+}
+
+func needsLookup(r RefInput, what int) bool {
 	for _, p := range r.Paths {
-		if p == r.Port || p == r.Port+".bio" {
+		if p == r.Port {
+			return true
+		}
+		rest, ok := strings.CutPrefix(p, r.Port+".")
+		if !ok {
+			continue
+		}
+		field, _, _ := strings.Cut(rest, ".")
+		if l, ok := participantLookups[field]; ok && l == what {
 			return true
 		}
 	}
@@ -87,14 +106,20 @@ func refValues(ctx context.Context, env Env, src refSource, refs []RefInput, in 
 	chat := env.Snapshot().Chat
 	for _, r := range refs {
 		v := in[r.Port]
-		if p, ok := v.(ParticipantValue); ok && p.Bio == nil {
-			bio := ""
-			if needsBio(r) {
-				if lk := env.Profile(ctx, p.ID); lk.Data != nil && lk.Data.Bio != nil {
-					bio = *lk.Data.Bio
+		if p, ok := v.(ParticipantValue); ok {
+			if p.Bio == nil {
+				bio := ""
+				if needsLookup(r, lookupProfile) {
+					if lk := env.Profile(ctx, p.ID); lk.Data != nil && lk.Data.Bio != nil {
+						bio = *lk.Data.Bio
+					}
 				}
+				p.Bio = &bio
 			}
-			p.Bio = &bio
+			if !p.ChannelLooked && needsLookup(r, lookupPersonalChannel) {
+				p.PersonalChannel = env.PersonalChannel(ctx, p)
+				p.ChannelLooked = true
+			}
 			v = p
 		}
 		typ := ""

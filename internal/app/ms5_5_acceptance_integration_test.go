@@ -644,4 +644,6 @@ func TestMS55Acceptance(t *testing.T) {
 		}
 		m55NoToken(t, e, seen)
 	})
+
+	m55US2(t)
 }

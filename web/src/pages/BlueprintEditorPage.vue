@@ -815,8 +815,8 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <h3 class="bp-node-title">{{ selectedNode.data.name }}</h3>
                 <p class="bp-desc">{{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}</p>
                 <FieldIssues :codes="nodeLevelIssues" />
-                <ul v-if="selectedWarnings.length" class="bp-warnings" data-testid="inspector-warnings">
-                  <li v-for="(w, i) in selectedWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                <ul v-if="selectedWarnings.some((w) => w.path !== 'config/expr')" class="bp-warnings" data-testid="inspector-warnings">
+                  <li v-for="(w, i) in selectedWarnings.filter((x) => x.path !== 'config/expr')" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
                 </ul>
               </section>
               <section class="bp-section">
@@ -864,6 +864,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   v-else-if="selectedNode.type === 'condition'"
                   :config="selectedNode.data.config as ConditionConfig"
                   :issues="selectedIssues"
+                  :warnings="selectedWarnings.filter((w) => w.path === 'config/expr')"
                   :readonly="readonly"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />

@@ -304,7 +304,7 @@ describe('BlueprintEditorPage', () => {
     expect(k1.get('[data-testid="question-0-instructions"]').attributes('aria-invalid')).toBe('true')
 
     await wrapper.get('[data-testid="pick-r1"]').trigger('click')
-    expect(wrapper.get('[data-testid="inspector-r1"]').text()).toContain('The input port has no edge')
+    expect(wrapper.get('[data-testid="inspector-r1"]').text()).toContain('Required, not connected')
 
     const canvas = wrapper.getComponent(CanvasStub)
     canvas.vm.$emit('select', { node: null, edge: null })
@@ -692,6 +692,29 @@ describe('BlueprintEditorPage', () => {
       await flushPromises()
       expect(wrapper.find('[data-testid="node-ref-issues"]').exists()).toBe(false)
       expect(wrapper.get('[data-testid="condition-expr"]').attributes('aria-invalid')).toBe('true')
+    })
+
+    it('shows expression errors and warnings under the expression with the part they are about', async () => {
+      api.getBlueprint.mockResolvedValue(
+        res(detail({ graph: { ...WITH_CONDITION, nodes: WITH_CONDITION.nodes!.map((n) => (n.id === 'c1' ? ({ ...n, config: { expr: 'd1.mony.prob >= 50' } } as typeof n) : n)) }, warnings: [] })),
+      )
+      api.checkBlueprintGraph.mockResolvedValue(
+        res({
+          errors: [{ location: 'nodes/c1/config/expr', code: 'expr_unknown_field', from: 3, to: 7, param: 'mony' }],
+          warnings: [{ location: 'nodes/c1/config/expr', code: 'expr_out_of_range', from: 16, to: 18 }],
+          conditions: { c1: { inputs: [D1] } },
+          scope: {},
+        }),
+      )
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      const errors = wrapper.get('[data-testid="condition-expr-issues"]')
+      expect(errors.text()).toContain('There is no field mony')
+      expect(errors.get('[data-testid="issue-slice"]').text()).toBe('mony')
+      expect(wrapper.get('[data-testid="condition-expr-warnings"]').text()).toContain('outside that range')
+      expect(wrapper.get('[data-testid="condition-expr-warnings"]').text()).toContain('50')
+      expect(wrapper.find('[data-testid="inspector-warnings"]').exists()).toBe(false)
     })
 
     it('does not check a read-only blueprint', async () => {

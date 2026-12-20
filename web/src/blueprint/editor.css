@@ -73,34 +73,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 8px 16px;
   margin-bottom: 12px;
   border-bottom: 1px solid var(--edge);
-}
-.bp-tabs {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 38px;
-  min-width: 0;
-}
-.bp-tab {
-  display: inline-flex;
-  align-items: center;
-  align-self: stretch;
-  margin-bottom: -1px;
-  border-bottom: 2px solid var(--accent);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 650;
-}
-.bp-tab-name {
-  overflow: hidden;
-  color: var(--muted);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .bp-settings {
   display: flex;
@@ -123,7 +99,7 @@
   position: relative;
   container-type: inline-size;
   display: grid;
-  grid-template-columns: 158px minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
   height: max(575px, calc(100svh - 330px));
   border: 1px solid var(--edge);
   border-radius: 8px;
@@ -709,12 +685,12 @@ textarea.rg-input.bp-short {
 
 @media (max-width: 1150px) {
   .bp-work {
-    grid-template-columns: 125px minmax(0, 1fr);
+    grid-template-columns: 146px minmax(0, 1fr);
   }
 }
 @media (max-width: 900px) {
   .bp-work {
-    grid-template-columns: 120px minmax(0, 1fr);
+    grid-template-columns: 140px minmax(0, 1fr);
     height: max(510px, calc(100svh - 360px));
   }
 }

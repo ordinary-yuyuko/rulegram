@@ -701,7 +701,6 @@ const en: Widen<typeof zhCN> = {
     unsaved: 'Unsaved',
     viewing: 'Read-only view',
     readonly: 'You do not have permission to change blueprints. You can only view them.',
-    graphTab: 'Node graph',
     enabled: 'Enabled',
     debug: 'Debug mode',
     debugRemaining: '{time} left',

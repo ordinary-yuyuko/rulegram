@@ -697,7 +697,6 @@ export default {
     unsaved: '未保存',
     viewing: '只读查看',
     readonly: '你没有修改蓝图的权限，只能查看。',
-    graphTab: '节点图',
     enabled: '启用',
     debug: '调试模式',
     debugRemaining: '还剩 {time}',

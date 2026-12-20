@@ -719,10 +719,6 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
       </header>
 
       <div class="bp-bar">
-        <div class="bp-tabs" role="tablist">
-          <span class="bp-tab" role="tab" aria-selected="true">{{ t('blueprintEditor.graphTab') }}</span>
-          <span class="bp-tab-name mono">{{ detail.name }}</span>
-        </div>
         <div class="bp-settings">
           <span v-if="!detail.enabled" class="badge" data-testid="disabled-badge">{{ t('blueprintEditor.disabled') }}</span>
           <span v-if="debugLeft > 0" class="badge tone-warning mono" data-testid="debug-badge">{{ t('blueprintEditor.debugBadge', { time: duration(debugLeft) }) }}</span>

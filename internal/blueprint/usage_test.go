@@ -19,9 +19,10 @@ func TestGroupLLMUpstreamUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	uses := func(glID int64) blueprint.Graph {
-		return blueprint.Graph{Schema: 1,
+		return blueprint.Graph{Schema: 2,
 			Nodes: []blueprint.GraphNode{src("message"), decision("d1", glID, "message"), sink()},
-			Edges: []blueprint.Edge{link("e1", "src", "d1"), link("e2", "d1", "r1")}}
+			Edges: []blueprint.Edge{link("e1", "src", "d1"), link("e2", "d1", "r1"),
+				{ID: "e3", From: blueprint.PortRef{Node: "src", Port: "message"}, To: blueprint.PortRef{Node: "d1", Port: "event"}}}}
 	}
 	if _, err := svc.Save(ctx, gid, a.ID, 7, 1, uses(5)); err != nil {
 		t.Fatal(err)

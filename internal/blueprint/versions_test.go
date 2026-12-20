@@ -37,11 +37,11 @@ func src(event string) blueprint.GraphNode {
 	if event == "member_join" {
 		cfg = map[string]any{"event": "member_join", "exclude": map[string]any{"bots": true, "added_by_admins": false}, "sender_profile": true}
 	}
-	return blueprint.GraphNode{ID: "src", Kind: "event_source", Name: "消息源", Config: raw(cfg)}
+	return blueprint.GraphNode{ID: "src", Kind: "event_source", Ref: "src", Name: "消息源", Config: raw(cfg)}
 }
 
 func sink() blueprint.GraphNode {
-	return blueprint.GraphNode{ID: "r1", Kind: "record_sink", Name: "记录", Config: raw(map[string]any{"label": nil})}
+	return blueprint.GraphNode{ID: "r1", Kind: "record_sink", Ref: "r1", Name: "记录", Config: raw(map[string]any{"label": nil})}
 }
 
 func decision(id string, glID int64, event string) blueprint.GraphNode {
@@ -49,7 +49,7 @@ func decision(id string, glID int64, event string) blueprint.GraphNode {
 	if event == "member_join" {
 		blocks = []string{"member"}
 	}
-	return blueprint.GraphNode{ID: id, Kind: "decision", Name: "判断" + id, Config: raw(map[string]any{
+	return blueprint.GraphNode{ID: id, Kind: "decision", Ref: id, Name: "判断" + id, Config: raw(map[string]any{
 		"llm_upstream": map[string]any{"kind": "group", "id": glID},
 		"model":        map[string]any{"model_id": "m", "extra_params": ""},
 		"blocks":       blocks,
@@ -62,7 +62,7 @@ func link(id, from, to string) blueprint.Edge {
 }
 
 func simple(event string) blueprint.Graph {
-	return blueprint.Graph{Schema: 1, Nodes: []blueprint.GraphNode{src(event), sink()}, Edges: []blueprint.Edge{link("e1", "src", "r1")}}
+	return blueprint.Graph{Schema: 2, Nodes: []blueprint.GraphNode{src(event), sink()}, Edges: []blueprint.Edge{link("e1", "src", "r1")}}
 }
 
 func reason(err error) string {
@@ -80,7 +80,7 @@ func TestSaveVersions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.CurrentVersion != 1 || d.Graph.Nodes[0].Name != blueprint.DefaultSourceName {
+	if d.CurrentVersion != 1 || d.Graph.Schema != 2 || d.Graph.Nodes[0].Name != blueprint.DefaultSourceName || d.Graph.Nodes[0].Ref != "src" {
 		t.Fatalf("created: %+v", d)
 	}
 

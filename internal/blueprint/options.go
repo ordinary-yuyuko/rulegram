@@ -3,20 +3,34 @@ package blueprint
 import (
 	"context"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
 
+type PortOption struct {
+	Name     string
+	Kind     string
+	Type     string
+	Required bool
+}
+
 type NodeKindOption struct {
-	Kind    string
-	Inputs  []string
-	Outputs []string
+	Kind      string
+	RefPrefix string
+	Ports     []PortOption
+}
+
+type VarOption struct {
+	Name string
+	Type string
 }
 
 type EventOption struct {
 	Event         string
 	Blocks        []string
 	DefaultBlocks []string
+	Vars          []VarOption
 }
 
 type PresetOption struct {
@@ -40,6 +54,8 @@ type Limits struct {
 	Instructions int
 	Name         int
 	Label        int
+	Ref          int
+	Expr         int
 }
 
 type EditorOptions struct {
@@ -47,14 +63,27 @@ type EditorOptions struct {
 	Events            []EventOption
 	PlatformUpstreams []LLMUpstreamOption
 	GroupUpstreams    []LLMUpstreamOption
+	TypeGroups        map[string][]string
 	Limits            Limits
 }
 
-func nonNil(s []string) []string {
-	if s == nil {
-		return []string{}
+func portOptions(ps []nodes.Port) []PortOption {
+	out := make([]PortOption, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, PortOption{Name: p.Name, Kind: p.Kind, Type: p.Type, Required: p.Required})
 	}
-	return s
+	return out
+}
+
+func eventVars(event string) []VarOption {
+	k, _ := nodes.Get(nodes.KindEventSource)
+	out := []VarOption{}
+	for _, p := range k.Ports(&nodes.EventSourceConfig{Event: event}) {
+		if p.Kind == nodes.PortVar {
+			out = append(out, VarOption{Name: p.Name, Type: p.Type})
+		}
+	}
+	return out
 }
 
 func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, error) {
@@ -63,16 +92,18 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		PlatformUpstreams: []LLMUpstreamOption{},
 		GroupUpstreams:    []LLMUpstreamOption{},
 		Events: []EventOption{
-			{Event: nodes.EventMessage, Blocks: []string{material.BlockSender, material.BlockReply, material.BlockMessage}, DefaultBlocks: nodes.DefaultBlocks(nodes.EventMessage)},
-			{Event: nodes.EventMemberJoin, Blocks: []string{material.BlockMember, material.BlockJoin}, DefaultBlocks: nodes.DefaultBlocks(nodes.EventMemberJoin)},
+			{Event: nodes.EventMessage, Blocks: []string{material.BlockSender, material.BlockReply, material.BlockMessage}, DefaultBlocks: nodes.DefaultBlocks(nodes.EventMessage), Vars: eventVars(nodes.EventMessage)},
+			{Event: nodes.EventMemberJoin, Blocks: []string{material.BlockMember, material.BlockJoin}, DefaultBlocks: nodes.DefaultBlocks(nodes.EventMemberJoin), Vars: eventVars(nodes.EventMemberJoin)},
 		},
+		TypeGroups: map[string][]string{nodes.TypeEvent: {nodes.TypeMessage, nodes.TypeMemberJoin}},
 		Limits: Limits{
 			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
 			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Label: nodes.MaxName,
+			Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
 		},
 	}
 	for _, k := range nodes.All() {
-		out.NodeKinds = append(out.NodeKinds, NodeKindOption{Kind: k.Name(), Inputs: nonNil(k.Inputs(nil)), Outputs: nonNil(k.Outputs(nil))})
+		out.NodeKinds = append(out.NodeKinds, NodeKindOption{Kind: k.Name(), RefPrefix: k.RefPrefix(), Ports: portOptions(k.Ports(nil))})
 	}
 	if s.o.LLMUpstreams == nil {
 		return out, nil

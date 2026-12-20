@@ -127,7 +127,7 @@ func (s *Service) GetVersion(ctx context.Context, groupID, id int64, version int
 	if err != nil {
 		return nil, err
 	}
-	g, err := decodeGraph(v.Graph)
+	g, err := DecodeGraph(v.Graph)
 	if err != nil {
 		return nil, err
 	}
@@ -143,5 +143,5 @@ func (s *Service) VersionGraph(ctx context.Context, groupID, versionID int64) (G
 	if err != nil {
 		return Graph{}, err
 	}
-	return decodeGraph(v.Graph)
+	return DecodeGraph(v.Graph)
 }

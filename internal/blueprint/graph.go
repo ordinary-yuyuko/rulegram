@@ -8,7 +8,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
 
-const GraphSchemaVersion = 1
+const GraphSchemaVersion = 2
 
 type Graph struct {
 	Schema int         `json:"schema"`
@@ -24,6 +24,7 @@ type Position struct {
 type GraphNode struct {
 	ID       string          `json:"id"`
 	Kind     string          `json:"kind"`
+	Ref      string          `json:"ref"`
 	Name     string          `json:"name"`
 	Position Position        `json:"position"`
 	Config   json.RawMessage `json:"config"`
@@ -109,6 +110,7 @@ func nodeSchema(kind string) *huma.Schema {
 	s := closed(map[string]*huma.Schema{
 		"id":       strS(),
 		"kind":     enumS(kind),
+		"ref":      strS(),
 		"name":     strS(),
 		"position": closed(map[string]*huma.Schema{"x": numS(), "y": numS()}),
 		"config":   configSchema(kind),

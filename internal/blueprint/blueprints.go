@@ -78,6 +78,8 @@ func nameTaken(err error) error {
 	return err
 }
 
+const sourceRef = "src"
+
 func firstGraph(event, sourceName string) (Graph, string, error) {
 	cfg, err := json.Marshal(nodes.DefaultSourceConfig(event))
 	if err != nil {
@@ -86,7 +88,7 @@ func firstGraph(event, sourceName string) (Graph, string, error) {
 	return Graph{
 		Schema: GraphSchemaVersion,
 		Nodes: []GraphNode{{
-			ID: "source", Kind: nodes.KindEventSource, Name: sourceName,
+			ID: "source", Kind: nodes.KindEventSource, Ref: sourceRef, Name: sourceName,
 			Position: Position{}, Config: cfg,
 		}},
 		Edges: []Edge{},
@@ -104,10 +106,13 @@ func encodeGraph(g Graph) (string, error) {
 	return string(b), err
 }
 
-func decodeGraph(s string) (Graph, error) {
+func DecodeGraph(s string) (Graph, error) {
 	var g Graph
 	if err := json.Unmarshal([]byte(s), &g); err != nil {
 		return Graph{}, err
+	}
+	if g.Schema != GraphSchemaVersion {
+		return Graph{}, fmt.Errorf("graph schema %d not supported", g.Schema)
 	}
 	if g.Nodes == nil {
 		g.Nodes = []GraphNode{}
@@ -196,7 +201,7 @@ func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
 	if err != nil {
 		return nil, err
 	}
-	g, err := decodeGraph(v.Graph)
+	g, err := DecodeGraph(v.Graph)
 	if err != nil {
 		return nil, err
 	}

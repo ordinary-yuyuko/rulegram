@@ -14,8 +14,12 @@ const (
 )
 
 type FieldError struct {
-	Field string
-	Code  string
+	Field  string
+	Code   string
+	From   *int   `json:"from,omitempty"`
+	To     *int   `json:"to,omitempty"`
+	Param  string `json:"param,omitempty"`
+	Detail string `json:"detail,omitempty"`
 }
 
 type OpError struct {

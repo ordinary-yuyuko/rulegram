@@ -20,7 +20,7 @@ func (s *Service) GroupLLMUpstreamUsers(ctx context.Context, groupID, groupLLMUp
 		if err != nil {
 			return nil, err
 		}
-		g, err := decodeGraph(v.Graph)
+		g, err := DecodeGraph(v.Graph)
 		if err != nil {
 			return nil, err
 		}

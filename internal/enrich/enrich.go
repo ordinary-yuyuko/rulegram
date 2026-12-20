@@ -60,6 +60,7 @@ type Session struct {
 	seed      Seed
 	senders   map[int64]SenderResult
 	refs      map[string]*refEntry
+	channels  map[string]ChannelResult
 	images    map[string][]ImageResult
 	uses      []Use
 }
@@ -71,6 +72,7 @@ func (s *Service) Session() *Session {
 		downloads: &DownloadBudget{left: s.o.Budget.Images},
 		senders:   map[int64]SenderResult{},
 		refs:      map[string]*refEntry{},
+		channels:  map[string]ChannelResult{},
 		images:    map[string][]ImageResult{},
 	}
 }

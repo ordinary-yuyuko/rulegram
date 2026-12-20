@@ -10,6 +10,7 @@ services:
       - "${RULEGRAM_HTTP_PORT:-8080}:8080"
     volumes:
       - data:/data
+      - images:/data/images
     healthcheck:
       test: ["CMD", "/rulegram", "healthcheck"]
       interval: 10s
@@ -50,5 +51,6 @@ services:
 
 volumes:
   data:
+  images:
   valkey:
   postgres:

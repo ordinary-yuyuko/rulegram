@@ -14,12 +14,12 @@ RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /rulegram ./cmd/rulegram \
-    && mkdir /data
+    && mkdir -p /data/images
 
 FROM gcr.io/distroless/base-debian12:nonroot@sha256:7f0c72cd138b442ae0deeb69c08b1acf5525439ba251a49ad93c320a061567e5
 COPY --from=build /rulegram /rulegram
-# distroless 没有 shell，没法在运行镜像里 chown；不预建 /data 的话，
-# Compose 创建的数据卷归 root 所有，nonroot 进程写不进 SQLite。
+# distroless 没有 shell，没法在运行镜像里 chown；不预建 /data 和 /data/images 的话，
+# Compose 创建的数据卷归 root 所有，nonroot 进程写不进 SQLite 和图片目录。
 COPY --from=build --chown=65532:65532 /data /data
 VOLUME /data
 EXPOSE 8080

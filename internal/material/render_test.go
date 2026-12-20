@@ -253,3 +253,46 @@ func TestRenderJoinRequest(t *testing.T) {
 		t.Fatalf("other blocks on join_request = %s", got)
 	}
 }
+
+func TestRenderReferences(t *testing.T) {
+	btn := "https://t.me/btnchan"
+	other := "https://example.com"
+	m := Message{
+		Text:     "@alice 和 @ghost 看 https://example.com",
+		Entities: []Entity{{Type: "mention", Offset: 0, Length: 6}},
+		Buttons:  [][]Button{{{Text: "进", URL: &btn}, {Text: "外", URL: &other}}},
+		From:     &Person{Name: "S"},
+	}
+	refs := map[string]*RefProfile{
+		"username:alice":   {Kind: "user", Name: "Alice", About: "hi", Links: []BioLink{{Text: "@x", Profile: &RefProfile{Kind: "user", Name: "X"}}}},
+		"username:btnchan": {Kind: "channel", Name: "频道", About: "每日", Audience: "1 234 subscribers"},
+	}
+	got := mustRender(t, msgSnap(m), Extra{References: refs}, BlockMessage)
+	want := `{"message":[` +
+		`{"type":"mention","text":"@alice","profile":{"kind":"user","name":"Alice","bio":"hi","links":[{"text":"@x","profile":{"kind":"user","name":"X","bio":""}}]}},` +
+		`{"type":"text","text":" 和 "},{"type":"mention","text":"@ghost","profile":null},` +
+		`{"type":"text","text":" 看 https://example.com"},` +
+		`{"type":"buttons","buttons":[{"text":"进","link":"1","count":1},{"text":"外","link":"2","count":1}],"links":{"1":"https://t.me/btnchan","2":"https://example.com"},"profiles":{"1":{"kind":"channel","name":"频道","description":"每日","audience":"1 234 subscribers"}}}]}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if plain := mustRender(t, msgSnap(m), Extra{}, BlockMessage); bytes.Contains([]byte(plain), []byte("profile")) {
+		t.Fatalf("nil References: %s", plain)
+	}
+}
+
+func TestRenderBioLinks(t *testing.T) {
+	m := Message{From: &Person{Name: "S"}, Text: "hi"}
+	links := map[string][]BioLink{BlockSender: {{Text: "@a", Profile: &RefProfile{Kind: "bot", Name: "A"}}, {Text: "t.me/+z"}}}
+	got := mustRender(t, msgSnap(m), Extra{BioLinks: links}, BlockSender)
+	want := `{"sender":{"name":"S","username":null,"is_bot":false,"is_premium":false,"links":[{"text":"@a","profile":{"kind":"bot","name":"A","bio":""}},{"text":"t.me/+z","profile":null}]}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	j := Snapshot{V: SchemaVersion, Event: EventMemberJoin, Chat: Chat{ID: -1}, Join: &Join{Member: Person{Name: "M"}}}
+	got = mustRender(t, j, Extra{BioLinks: map[string][]BioLink{BlockMember: {{Text: "@g", Profile: &RefProfile{Kind: "group", Name: "G"}}}}}, BlockMember)
+	want = `{"member":{"name":"M","username":null,"is_bot":false,"is_premium":false,"links":[{"text":"@g","profile":{"kind":"group","name":"G","description":""}}]}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}

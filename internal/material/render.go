@@ -23,6 +23,68 @@ type Profile struct {
 
 type Extra struct {
 	SenderProfile *Profile
+	References    map[string]*RefProfile
+	BioLinks      map[string][]BioLink
+}
+
+type RefProfile struct {
+	Kind     string
+	Name     string
+	About    string
+	Audience string
+	Links    []BioLink
+}
+
+type BioLink struct {
+	Text    string
+	Profile *RefProfile
+}
+
+type refProfileJSON struct {
+	Kind        string        `json:"kind"`
+	Name        string        `json:"name"`
+	Bio         *string       `json:"bio,omitempty"`
+	Description *string       `json:"description,omitempty"`
+	Audience    string        `json:"audience,omitempty"`
+	Links       []bioLinkJSON `json:"links,omitempty"`
+}
+
+type bioLinkJSON struct {
+	Text    string          `json:"text"`
+	Profile *refProfileJSON `json:"profile"`
+}
+
+func refProfileOut(p *RefProfile, withLinks bool) *refProfileJSON {
+	if p == nil {
+		return nil
+	}
+	about := p.About
+	out := &refProfileJSON{Kind: p.Kind, Name: p.Name, Audience: p.Audience}
+	if p.Kind == "group" || p.Kind == "channel" {
+		out.Description = &about
+	} else {
+		out.Bio = &about
+	}
+	if withLinks {
+		out.Links = bioLinksOut(p.Links)
+	}
+	return out
+}
+
+func bioLinksOut(links []BioLink) []bioLinkJSON {
+	if len(links) == 0 {
+		return nil
+	}
+	out := make([]bioLinkJSON, len(links))
+	for i, l := range links {
+		out[i] = bioLinkJSON{Text: l.Text, Profile: refProfileOut(l.Profile, false)}
+	}
+	return out
+}
+
+func profileRaw(p *RefProfile) json.RawMessage {
+	raw, _ := json.Marshal(refProfileOut(p, true))
+	return raw
 }
 
 type Segment struct {
@@ -35,6 +97,9 @@ type Segment struct {
 	Links         map[string]string `json:"links,omitempty"`
 	ViaBot        string            `json:"via_bot,omitempty"`
 	ForwardedFrom string            `json:"forwarded_from,omitempty"`
+	Profile       json.RawMessage   `json:"profile,omitempty"`
+
+	Profiles map[string]json.RawMessage `json:"profiles,omitempty"`
 }
 
 type ButtonRef struct {
@@ -50,6 +115,8 @@ type senderMaterial struct {
 	IsPremium   *bool   `json:"is_premium"`
 	Bio         *string `json:"bio,omitempty"`
 	Description *string `json:"description,omitempty"`
+
+	Links []bioLinkJSON `json:"links,omitempty"`
 }
 
 type replyMaterial struct {
@@ -93,33 +160,38 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 			if s.Message == nil {
 				continue
 			}
-			v, slot = renderSender(s.Message, extra.SenderProfile), &out.Sender
+			sm := renderSender(s.Message, extra.SenderProfile)
+			sm.Links = bioLinksOut(extra.BioLinks[BlockSender])
+			v, slot = sm, &out.Sender
 		case BlockReply:
 			if s.Message == nil {
 				continue
 			}
 			slot = &out.Reply
 			if r := s.Message.Reply; r != nil {
-				v = replyMaterial{Sender: renderSender(r, nil), Message: segments(r), Quote: s.Message.Quote}
+				v = replyMaterial{Sender: renderSender(r, nil), Message: segments(r, nil), Quote: s.Message.Quote}
 			}
 		case BlockMessage:
 			if s.Message == nil {
 				continue
 			}
-			v, slot = segments(s.Message), &out.Message
+			v, slot = segments(s.Message, extra.References), &out.Message
 		case BlockMember:
+			var pm senderMaterial
 			switch {
 			case s.Join != nil:
-				v = renderPerson(s.Join.Member, extra.SenderProfile)
+				pm = renderPerson(s.Join.Member, extra.SenderProfile)
 			case s.JoinRequest != nil:
 				var profile *Profile
 				if bio := s.JoinRequest.Bio; bio != "" {
 					profile = &Profile{Bio: &bio}
 				}
-				v = renderPerson(s.JoinRequest.Applicant, profile)
+				pm = renderPerson(s.JoinRequest.Applicant, profile)
 			default:
 				continue
 			}
+			pm.Links = bioLinksOut(extra.BioLinks[BlockMember])
+			v = pm
 			slot = &out.Member
 		case BlockJoin:
 			if s.Join == nil {
@@ -191,13 +263,30 @@ func displayName(name string, username *string) string {
 	return name
 }
 
-func segments(m *Message) []Segment {
+func segments(m *Message, refs map[string]*RefProfile) []Segment {
 	parts := segmentText(string(m.Text), m.Entities, "")
 	parts = append(parts, segmentText(string(m.Caption), m.CaptionEntities, "caption")...)
+	if refs != nil {
+		for i := range parts {
+			if t, ok := segmentTarget(parts[i]); ok {
+				parts[i].Profile = profileRaw(refs[t.Key])
+			}
+		}
+	}
 	if len(m.Media) > 0 {
 		parts = append(parts, Segment{Type: "media", Media: m.Media})
 	}
 	if b := buttonsSegment(m.Buttons); b != nil {
+		if refs != nil {
+			for id, u := range b.Links {
+				if t, ok := ParseReference(u); ok {
+					if b.Profiles == nil {
+						b.Profiles = map[string]json.RawMessage{}
+					}
+					b.Profiles[id] = profileRaw(refs[t.Key])
+				}
+			}
+		}
 		parts = append(parts, *b)
 	}
 	src := Segment{Type: "source"}

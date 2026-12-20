@@ -1,4 +1,4 @@
-import type { BlueprintWarning } from '../api/gen/types.gen'
+import type { BlueprintProblem } from '../api/gen/types.gen'
 import type { FieldError } from '../api/result'
 
 export interface Issue {
@@ -29,7 +29,7 @@ export function locateErrors(errors: FieldError[]): GraphIssues {
   return out
 }
 
-export function locateWarnings(warnings: BlueprintWarning[] | null | undefined): Map<string, string[]> {
+export function locateWarnings(warnings: BlueprintProblem[] | null | undefined): Map<string, string[]> {
   const out = new Map<string, string[]>()
   for (const w of warnings ?? []) {
     const [head, id] = w.location.split('/')

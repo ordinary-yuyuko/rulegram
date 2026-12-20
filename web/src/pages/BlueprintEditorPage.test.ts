@@ -8,6 +8,7 @@ import { groupKey } from '../composables/useGroup'
 import type { BlueprintDetail, BlueprintOptions, GroupBody, Graph } from '../api/gen/types.gen'
 import type { CanvasNode } from '../blueprint/flow'
 import BlueprintEditorPage from './BlueprintEditorPage.vue'
+import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
 
 const api = vi.hoisted(() => ({
   getBlueprint: vi.fn(),
@@ -129,21 +130,17 @@ function detail(over: Partial<BlueprintDetail> = {}): BlueprintDetail {
 }
 
 const OPTIONS: BlueprintOptions = {
-  node_kinds: [
-    { kind: 'event_source', inputs: [], outputs: ['out'] },
-    { kind: 'decision', inputs: ['in'], outputs: ['out'] },
-    { kind: 'record_sink', inputs: ['in'], outputs: [] },
-    { kind: 'stop', inputs: ['in'], outputs: ['out'] },
-  ],
+  node_kinds: PORT_OPTIONS.node_kinds!.filter((k) => k.kind !== 'condition'),
   events: [
-    { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'] },
-    { event: 'member_join', blocks: ['member', 'join'], default_blocks: ['member', 'join'] },
+    { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], vars: PORT_OPTIONS.events![0].vars },
+    { event: 'member_join', blocks: ['member', 'join'], default_blocks: ['member', 'join'], vars: PORT_OPTIONS.events![1].vars },
   ],
+  type_groups: PORT_OPTIONS.type_groups,
   llm_upstreams: {
     platform: [{ id: 3, name: 'Jev', protocol: 'jev', usable: false, reason: 'no_key', presets: [{ id: 11, display_name: 'Jev default' }] }],
     group: [],
   },
-  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32 },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000 },
 }
 
 function res(data: unknown, status = 200) {

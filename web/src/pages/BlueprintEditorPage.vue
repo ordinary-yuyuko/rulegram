@@ -14,7 +14,7 @@ import {
   saveBlueprintVersion,
   updateBlueprint,
 } from '../api/gen/sdk.gen'
-import type { BlueprintDetail, BlueprintOptions, BlueprintTrace, BlueprintTraceSummary, BlueprintVersionMeta, BlueprintWarning, Graph, RootRef, UpdateBlueprintInputBody } from '../api/gen/types.gen'
+import type { BlueprintDetail, BlueprintOptions, BlueprintTrace, BlueprintProblem, BlueprintTraceSummary, BlueprintVersionMeta, Graph, RootRef, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
 import { useGroup } from '../composables/useGroup'
@@ -31,13 +31,12 @@ import {
   flowToGraph,
   graphToFlow,
   newId,
-  portLookup,
-  portTable,
   uniqueName,
   type CanvasEdge,
   type CanvasNode,
   type NodeKind,
 } from '../blueprint/flow'
+import { kindPorts, newRef, portLookup, portNames, portTable } from '../blueprint/ports'
 import { locateErrors, locateWarnings, NO_ISSUES, type GraphIssues } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
@@ -72,7 +71,7 @@ const nodes = ref<CanvasNode[]>([])
 const edges = ref<CanvasEdge[]>([])
 const baseline = ref('')
 const issues = shallowRef<GraphIssues>(NO_ISSUES)
-const warnings = ref<BlueprintWarning[]>([])
+const warnings = ref<BlueprintProblem[]>([])
 const selection = ref<{ node: string | null; edge: string | null }>({ node: null, edge: null })
 const notice = ref<Notice | null>(null)
 const saving = ref(false)
@@ -99,7 +98,7 @@ const canManage = computed(() => (group.value.allowed_actions ?? []).includes(MA
 const readonly = computed(() => !canManage.value || !!viewing.value)
 const graphString = computed(() => JSON.stringify(flowToGraph(nodes.value, edges.value)))
 const dirty = computed(() => !!detail.value && graphString.value !== baseline.value)
-const table = computed(() => portTable(options.value?.node_kinds))
+const table = computed(() => portTable(options.value))
 const shownNodes = computed(() => viewing.value?.nodes ?? nodes.value)
 const ports = computed(() => portLookup(shownNodes.value, table.value))
 const source = computed(() => nodes.value.find((n) => n.type === 'event_source'))
@@ -135,7 +134,7 @@ const inspectorOpen = computed(() => !!selectedNode.value || !!selectedEdge.valu
 
 const palette = computed(() => {
   const q = paletteQuery.value.trim().toLowerCase()
-  const kinds = KIND_ORDER.filter((k) => table.value.has(k))
+  const kinds = KIND_ORDER.filter((k) => table.value.kinds.has(k))
   return CATEGORIES.map((cat) => ({
     cat,
     kinds: kinds
@@ -152,7 +151,7 @@ const upstreamNames = computed(() => {
 })
 
 const canvasContext = {
-  ports: (kind: string) => table.value.get(kind) ?? { inputs: [], outputs: [] },
+  ports: (kind: string) => portNames(kindPorts(table.value, kind, shownEvent.value)),
   errorCount: (id: string) => activeIssues.value.nodes.get(id)?.length ?? 0,
   warningCount: (id: string) => warningMap.value.get(id)?.length ?? 0,
   upstreamName: (r: { kind?: string; id?: number } | undefined) => (r?.kind ? upstreamNames.value.get(`${r.kind}:${r.id}`) ?? null : null),
@@ -298,6 +297,7 @@ function addNode(kind: NodeKind, position?: { x: number; y: number }) {
     position: { x: Math.round(at.x / 4) * 4, y: Math.round(at.y / 4) * 4 },
     data: {
       name: uniqueName(t(`blueprintTerms.kind.${kind}`), nodes.value.map((n) => n.data.name)),
+      ref: newRef(table.value, kind, nodes.value.map((n) => n.data.ref)),
       config: defaultConfig(kind, event.value, options.value?.events),
     },
     deletable: kind !== 'event_source',
@@ -739,6 +739,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             v-model:edges="edges"
             :readonly="readonly"
             :ports="ports"
+            :type-groups="table.typeGroups"
             :edge-errors="edgeErrors"
             :label="`${detail.name} · v${detail.current_version}`"
             @connect="onConnect"

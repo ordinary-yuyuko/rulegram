@@ -1,0 +1,43 @@
+import type { BlueprintOptions } from '../api/gen/types.gen'
+
+export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_groups'> = {
+  node_kinds: [
+    { kind: 'event_source', ref_prefix: 'src', ports: [{ name: 'out', kind: 'exec_out' }] },
+    {
+      kind: 'decision',
+      ref_prefix: 'd',
+      ports: [
+        { name: 'in', kind: 'exec_in', required: true },
+        { name: 'event', kind: 'data_in', type: 'event', required: true },
+        { name: 'out', kind: 'exec_out' },
+        { name: 'result', kind: 'var', type: 'decision' },
+      ],
+    },
+    {
+      kind: 'condition',
+      ref_prefix: 'c',
+      ports: [
+        { name: 'in', kind: 'exec_in', required: true },
+        { name: 'yes', kind: 'exec_out' },
+        { name: 'no', kind: 'exec_out' },
+      ],
+    },
+    { kind: 'record_sink', ref_prefix: 'r', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
+    { kind: 'stop', ref_prefix: 's', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
+  ],
+  events: [
+    {
+      event: 'message',
+      blocks: [],
+      default_blocks: [],
+      vars: [
+        { name: 'message', type: 'message' },
+        { name: 'sender', type: 'participant' },
+        { name: 'reply_message', type: 'message' },
+        { name: 'reply_sender', type: 'participant' },
+      ],
+    },
+    { event: 'member_join', blocks: [], default_blocks: [], vars: [{ name: 'member_join', type: 'member_join' }, { name: 'member', type: 'participant' }] },
+  ],
+  type_groups: { event: ['message', 'member_join'] },
+}

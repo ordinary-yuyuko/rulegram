@@ -6,7 +6,8 @@ import '@xyflow/vue/style.css'
 import AppIcon from '../components/AppIcon.vue'
 import { usePrefsStore } from '../stores/prefs'
 import { CATEGORY } from './context'
-import { DROP_TYPE, isValidConnection, NODE_HEIGHT, NODE_WIDTH, type CanvasEdge, type CanvasNode, type NodeKind, type PortLookup } from './flow'
+import { DROP_TYPE, isValidConnection, NODE_HEIGHT, NODE_WIDTH, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
+import type { PortLookup, PortTable } from './ports'
 import { nodeTypes } from './nodes'
 
 const MIN_ZOOM = 0.28
@@ -17,6 +18,7 @@ const FIT = { maxZoom: 1, padding: 28 }
 const props = defineProps<{
   readonly?: boolean
   ports: PortLookup
+  typeGroups?: PortTable['typeGroups']
   edgeErrors?: Set<string>
   walkedEdges?: Set<string>
   label?: string
@@ -56,7 +58,7 @@ watch(
 )
 
 function validate(c: Connection | CanvasEdge) {
-  return isValidConnection(c, edges.value, props.ports)
+  return isValidConnection(c, edges.value, props.ports, { typeGroups: props.typeGroups ?? {} })
 }
 
 function onInit(vf: VueFlowInstance) {

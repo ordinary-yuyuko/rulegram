@@ -22,6 +22,7 @@ const (
 type Options struct {
 	Profiles   *profiles.Service
 	Telegram   Telegram
+	Pages      profiles.PageFetcher
 	Budget     Budget
 	ImageLimit int64
 	Clock      func() time.Time
@@ -56,6 +57,7 @@ type Session struct {
 	downloads *DownloadBudget
 	seed      Seed
 	senders   map[int64]SenderResult
+	refs      map[string]*refEntry
 	uses      []Use
 }
 
@@ -65,6 +67,7 @@ func (s *Service) Session() *Session {
 		lookups:   newLookupBudget(s.o.Budget, s.o.Clock),
 		downloads: &DownloadBudget{left: s.o.Budget.Images},
 		senders:   map[int64]SenderResult{},
+		refs:      map[string]*refEntry{},
 	}
 }
 

@@ -13,7 +13,12 @@ const SCOPE: Scope = {
   },
   src: {
     kind: 'struct',
-    fields: { message: { kind: 'opaque' }, sender: { kind: 'opaque' }, reply_message: { kind: 'opaque' }, reply_sender: { kind: 'opaque' } },
+    fields: {
+      message: { kind: 'struct', fields: { text: { kind: 'string' }, links: { kind: 'list' } } },
+      sender: { kind: 'struct', fields: { id: { kind: 'number' }, is_bot: { kind: 'bool' } } },
+      reply_message: { kind: 'struct', nullable: true, fields: { text: { kind: 'string' } } },
+      reply_sender: { kind: 'struct', nullable: true, fields: { id: { kind: 'number' } } },
+    },
   },
   d2: { kind: 'any' },
 }
@@ -67,7 +72,6 @@ describe('complete', () => {
   })
 
   it('offers nothing after a path that does not lead to a structure', () => {
-    expect(at('src.sender.')).toBeNull()
     expect(at('d1.money.prob.')).toBeNull()
     expect(at('d3.')).toBeNull()
     expect(at('d1.mony.')).toBeNull()
@@ -75,7 +79,22 @@ describe('complete', () => {
 
   it('takes every candidate from the scope it is given', () => {
     expect(at('', {})).toMatchObject({ labels: [] })
-    expect(at('', { jev: { kind: 'opaque' } })).toMatchObject({ labels: ['jev'] })
+    expect(at('', { jev: { kind: 'struct', fields: {} } })).toMatchObject({ labels: ['jev'] })
+  })
+
+  it('lists the fields of an event variable after src.sender.', () => {
+    expect(at('src.sender.')).toEqual({ from: 11, to: 11, labels: ['id', 'is_bot'], quote: undefined })
+    expect(at('src.message.l')).toMatchObject({ from: 12, to: 13, labels: ['text', 'links'] })
+  })
+
+  it('marks nullable blueprint variables', () => {
+    const r = complete('src.', 4, SCOPE)!
+    expect(r.options).toEqual([
+      { label: 'message', kind: 'struct' },
+      { label: 'sender', kind: 'struct' },
+      { label: 'reply_message', kind: 'struct', nullable: true },
+      { label: 'reply_sender', kind: 'struct', nullable: true },
+    ])
   })
 
   it('offers nothing right after a value or inside a number', () => {

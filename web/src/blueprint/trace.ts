@@ -101,12 +101,12 @@ export function exprParts(expr: string, issue: Pick<ExprIssue, 'from' | 'to'> | 
 }
 
 export interface ReadShown {
-  kind: 'nil' | 'present' | 'value'
+  kind: 'nil' | 'nilAt' | 'present' | 'value'
   text: string
 }
 
 export function readShown(r: Read): ReadShown {
-  if (r.nil) return { kind: 'nil', text: '' }
+  if (r.nil) return r.nil_at ? { kind: 'nilAt', text: r.nil_at } : { kind: 'nil', text: '' }
   if (r.value === undefined) return { kind: 'present', text: '' }
   return { kind: 'value', text: JSON.stringify(r.value) }
 }

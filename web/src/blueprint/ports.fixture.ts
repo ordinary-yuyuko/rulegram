@@ -31,10 +31,10 @@ export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_gro
       blocks: [],
       default_blocks: [],
       vars: [
-        { name: 'message', type: 'message' },
-        { name: 'sender', type: 'participant' },
-        { name: 'reply_message', type: 'message' },
-        { name: 'reply_sender', type: 'participant' },
+        { name: 'message', type: 'message', nullable: false },
+        { name: 'sender', type: 'participant', nullable: false },
+        { name: 'reply_message', type: 'message', nullable: true },
+        { name: 'reply_sender', type: 'participant', nullable: true },
       ],
     },
     {
@@ -42,9 +42,9 @@ export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_gro
       blocks: [],
       default_blocks: [],
       vars: [
-        { name: 'member_join', type: 'member_join' },
-        { name: 'member', type: 'participant' },
-        { name: 'inviter', type: 'participant' },
+        { name: 'member_join', type: 'member_join', nullable: false },
+        { name: 'member', type: 'participant', nullable: false },
+        { name: 'inviter', type: 'participant', nullable: true },
       ],
     },
   ],

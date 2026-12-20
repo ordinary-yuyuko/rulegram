@@ -63,7 +63,7 @@ const highlight = syntaxHighlighting({
   style: (tags) => tags.map((t) => CLASSES[String(t)]).filter(Boolean).join(' ') || null,
 })
 
-const TYPE: Record<string, string> = { struct: 'namespace', string: 'text', number: 'constant', opaque: 'variable', any: 'variable' }
+const TYPE: Record<string, string> = { struct: 'namespace', string: 'text', number: 'constant', bool: 'constant', list: 'variable', any: 'variable' }
 </script>
 
 <script setup lang="ts">
@@ -89,7 +89,7 @@ const props = defineProps<{
   describedby?: string
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const issueText = useIssueText()
 
 const host = ref<HTMLElement | null>(null)
@@ -109,7 +109,7 @@ function source(ctx: CompletionContext): CompletionResult | null {
     from: r.from,
     to: r.to,
     validFor: /^[\p{L}\p{N}_$]*$/u,
-    options: r.options.map((o) => ({ label: o.label, type: TYPE[o.kind], detail: r.quote ? undefined : o.kind, apply: o.label + close })),
+    options: r.options.map((o) => ({ label: o.label, type: TYPE[o.kind], detail: r.quote ? undefined : o.nullable ? `${o.kind} · ${t('blueprintEditor.condition.maybeNil')}` : o.kind, apply: o.label + close })),
   }
 }
 

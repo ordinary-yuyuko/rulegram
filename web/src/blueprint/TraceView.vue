@@ -364,7 +364,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                     <code class="mono tv-read-path">{{ r.path }}</code>
                     <span class="tv-read-sep" aria-hidden="true" />
                     <code v-if="r.kind === 'value'" class="tv-read-value mono">{{ r.text }}</code>
-                    <span v-else class="tv-read-value" :class="r.kind">{{ t(`trace.condition.${r.kind}`) }}</span>
+                    <span v-else class="tv-read-value" :class="r.kind === 'nilAt' ? 'nil' : r.kind">{{ t(`trace.condition.${r.kind}`, { path: r.text }) }}</span>
                   </li>
                 </ul>
                 <p v-else class="muted tv-note">{{ t('trace.condition.noReads') }}</p>

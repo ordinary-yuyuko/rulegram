@@ -18,7 +18,7 @@ function graph(expr: string, x = 0): Graph {
 }
 
 function result(over: Partial<BlueprintCheck> = {}): BlueprintCheck {
-  return { errors: [], warnings: [], conditions: {}, scope: {}, ...over }
+  return { errors: [], warnings: [], ref_inputs: {}, scope: {}, ...over }
 }
 
 function ok(data: BlueprintCheck) {
@@ -101,11 +101,11 @@ describe('useGraphCheck', () => {
     await settle()
     g.value = graph('d2 != nil')
     await settle()
-    second.resolve(ok(result({ conditions: { c1: { inputs: [{ port: 'd2', node: 'k2', var: 'result', type: 'decision', from: 0, to: 2 }] } } })))
+    second.resolve(ok(result({ ref_inputs: { c1: { inputs: [{ port: 'd2', node: 'k2', var: 'result', type: 'decision', from: 0, to: 2 }] } } })))
     await vi.runAllTimersAsync()
-    first.resolve(ok(result({ conditions: { c1: { inputs: [{ port: 'd1', node: 'k1', var: 'result', type: 'decision', from: 0, to: 2 }] } } })))
+    first.resolve(ok(result({ ref_inputs: { c1: { inputs: [{ port: 'd1', node: 'k1', var: 'result', type: 'decision', from: 0, to: 2 }] } } })))
     await vi.runAllTimersAsync()
-    expect(check.conditions.value.c1.inputs!.map((i) => i.port)).toEqual(['d2'])
+    expect(check.refInputs.value.c1.inputs!.map((i) => i.port)).toEqual(['d2'])
     stop()
   })
 

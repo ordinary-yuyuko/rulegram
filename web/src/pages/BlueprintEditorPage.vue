@@ -189,7 +189,7 @@ const scope = check.scope
 
 watch(check.result, (r) => {
   if (!r) return
-  conditionInputs.value = mergeConditions(conditionInputs.value, r.conditions)
+  conditionInputs.value = mergeConditions(conditionInputs.value, r.refInputs)
   issues.value = locate(r.errors)
   warnings.value = r.warnings
 })

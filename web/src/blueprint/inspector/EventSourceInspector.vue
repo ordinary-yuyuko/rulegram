@@ -21,10 +21,10 @@ const switches = computed(() => {
     value: !!props.config.exclude?.[key],
     set: (v: boolean) => edit((c) => (c.exclude = { ...c.exclude, [key]: v })),
   })
-  const top = (key: 'edits' | 'sender_profile', label: string) => ({
+  const top = (key: 'edits' | 'sender_profile', label: string, hint?: string) => ({
     key,
     label,
-    hint: undefined as string | undefined,
+    hint,
     value: !!props.config[key],
     set: (v: boolean) => edit((c) => (c[key] = v)),
   })
@@ -32,14 +32,14 @@ const switches = computed(() => {
     ? [
         exclude('bots', t('blueprintEditor.source.excludeJoinBots')),
         exclude('added_by_admins', t('blueprintEditor.source.excludeAddedByAdmins')),
-        top('sender_profile', t('blueprintEditor.source.senderProfile')),
+        top('sender_profile', t('blueprintEditor.source.senderProfile'), t('blueprintEditor.source.senderProfileHint')),
       ]
     : [
         top('edits', t('blueprintEditor.source.edits')),
         exclude('admins', t('blueprintEditor.source.excludeAdmins'), t('blueprintEditor.source.excludeAdminsHint')),
         exclude('bots', t('blueprintEditor.source.excludeBots')),
         exclude('channel_forwards', t('blueprintEditor.source.excludeChannelForwards')),
-        top('sender_profile', t('blueprintEditor.source.senderProfile')),
+        top('sender_profile', t('blueprintEditor.source.senderProfile'), t('blueprintEditor.source.senderProfileHint')),
       ]
 })
 

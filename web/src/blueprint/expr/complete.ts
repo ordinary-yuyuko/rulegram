@@ -6,6 +6,7 @@ export type Scope = Record<string, Shape>
 export interface Candidate {
   label: string
   kind: Shape['kind']
+  nullable?: boolean
 }
 
 export interface Completion {
@@ -46,7 +47,7 @@ function resolve(scope: Scope, path: string[]): Shape | undefined {
 }
 
 function candidates(fields: Record<string, Shape> | undefined): Candidate[] {
-  return Object.entries(fields ?? {}).map(([label, s]) => ({ label, kind: s.kind }))
+  return Object.entries(fields ?? {}).map(([label, s]) => ({ label, kind: s.kind, ...(s.nullable ? { nullable: true } : {}) }))
 }
 
 function comparedPathEnd(ts: Token[], str: number): number | null {

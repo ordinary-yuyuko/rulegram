@@ -708,7 +708,7 @@ describe('BlueprintEditorPage', () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       api.getBlueprint.mockResolvedValue(res(detail({ graph: WITH_CONDITION, warnings: [] })))
       api.getBlueprintOptions.mockResolvedValue(res({ ...OPTIONS, node_kinds: PORT_OPTIONS.node_kinds }))
-      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [] } }, scope: {} }))
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], ref_inputs: { c1: { inputs: [] } }, scope: {} }))
     })
     afterEach(() => vi.useRealTimers())
 
@@ -723,7 +723,7 @@ describe('BlueprintEditorPage', () => {
       expect(api.checkBlueprintGraph).toHaveBeenCalledTimes(1)
       expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in')
 
-      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [D1] } }, scope: {} }))
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], ref_inputs: { c1: { inputs: [D1] } }, scope: {} }))
       await wrapper.get('[data-testid="pick-c1"]').trigger('click')
       await wrapper.get('[data-testid="condition-expr"]').setValue('d1.money.prob >= 0.5')
       expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in')
@@ -736,7 +736,7 @@ describe('BlueprintEditorPage', () => {
     })
 
     it('keeps the data inputs while the expression does not parse, and puts the check errors on the node', async () => {
-      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [D1] } }, scope: {} }))
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], ref_inputs: { c1: { inputs: [D1] } }, scope: {} }))
       const wrapper = await mountPage(['group.blueprints.manage'])
       await checked()
       expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in,d1')
@@ -745,7 +745,7 @@ describe('BlueprintEditorPage', () => {
         res({
           errors: [{ location: 'nodes/c1/config/expr', code: 'expr_syntax', from: 0, to: 15 }],
           warnings: [{ location: 'nodes/k1', code: 'no_key' }],
-          conditions: {},
+          ref_inputs: {},
           scope: {},
         }),
       )
@@ -776,7 +776,7 @@ describe('BlueprintEditorPage', () => {
             { location: 'edges/e2', code: 'edge_type_mismatch', param: 'event,decision' },
           ],
           warnings: [{ location: 'edges/e1', code: 'maybe_nil' }],
-          conditions: { c1: { inputs: [D1] } },
+          ref_inputs: { c1: { inputs: [D1] } },
           scope: {},
         }),
       )
@@ -797,7 +797,7 @@ describe('BlueprintEditorPage', () => {
 
     it('draws a maybe_nil warning on its data edge with the hint as hover text', async () => {
       api.checkBlueprintGraph.mockResolvedValue(
-        res({ errors: [], warnings: [{ location: 'edges/e1', code: 'maybe_nil' }], conditions: { c1: { inputs: [D1] } }, scope: {} }),
+        res({ errors: [], warnings: [{ location: 'edges/e1', code: 'maybe_nil' }], ref_inputs: { c1: { inputs: [D1] } }, scope: {} }),
       )
       const wrapper = await mountPage(['group.blueprints.manage'])
       expect(wrapper.find('[data-testid^="edge-warning-"]').exists()).toBe(false)
@@ -811,7 +811,7 @@ describe('BlueprintEditorPage', () => {
 
     it('replaces the live check result with the errors of a refused save', async () => {
       api.checkBlueprintGraph.mockResolvedValue(
-        res({ errors: [{ location: 'nodes/c1/ref', code: 'ref_reserved' }], warnings: [], conditions: {}, scope: {} }),
+        res({ errors: [{ location: 'nodes/c1/ref', code: 'ref_reserved' }], warnings: [], ref_inputs: {}, scope: {} }),
       )
       api.saveBlueprintVersion.mockResolvedValue(
         failed(422, 'graph_invalid', [{ location: 'nodes/c1/config/expr', message: 'expr_unknown_field', value: { from: 3, to: 7, param: 'mony' } }]),
@@ -836,7 +836,7 @@ describe('BlueprintEditorPage', () => {
         res({
           errors: [{ location: 'nodes/c1/config/expr', code: 'expr_unknown_field', from: 3, to: 7, param: 'mony' }],
           warnings: [{ location: 'nodes/c1/config/expr', code: 'expr_out_of_range', from: 16, to: 18 }],
-          conditions: { c1: { inputs: [D1] } },
+          ref_inputs: { c1: { inputs: [D1] } },
           scope: {},
         }),
       )
@@ -853,7 +853,7 @@ describe('BlueprintEditorPage', () => {
 
     it('hands the scope of the live check to the expression input', async () => {
       const scope = { d1: { kind: 'struct', fields: { money: { kind: 'struct', fields: { prob: { kind: 'number' } } } } } }
-      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [] } }, scope }))
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], ref_inputs: { c1: { inputs: [] } }, scope }))
       const wrapper = await mountPage(['group.blueprints.manage'])
       await wrapper.get('[data-testid="pick-c1"]').trigger('click')
       expect(JSON.parse(wrapper.get('[data-testid="condition-expr"]').attributes('data-scope')!)).toEqual({})
@@ -877,7 +877,7 @@ describe('BlueprintEditorPage', () => {
         ],
       }
       api.getBlueprint.mockResolvedValue(res(detail({ graph: TWO, warnings: [] })))
-      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [D1] }, c2: { inputs: [D1] } }, scope: {} }))
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], ref_inputs: { c1: { inputs: [D1] }, c2: { inputs: [D1] } }, scope: {} }))
       api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
       const wrapper = await mountPage(['group.blueprints.manage'])
       await checked()

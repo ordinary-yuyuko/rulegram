@@ -8,7 +8,7 @@ export const CHECK_DELAY = 300
 export interface CheckResult {
   errors: BlueprintProblem[]
   warnings: BlueprintProblem[]
-  conditions: Record<string, Condition>
+  refInputs: Record<string, Condition>
   scope: Record<string, Shape>
 }
 
@@ -23,7 +23,7 @@ export function checkKey(graph: Graph): string {
 }
 
 function normalize(r: BlueprintCheck): CheckResult {
-  return { errors: r.errors ?? [], warnings: r.warnings ?? [], conditions: r.conditions ?? {}, scope: r.scope ?? {} }
+  return { errors: r.errors ?? [], warnings: r.warnings ?? [], refInputs: r.ref_inputs ?? {}, scope: r.scope ?? {} }
 }
 
 export function useGraphCheck(opts: GraphCheckOptions) {
@@ -75,7 +75,7 @@ export function useGraphCheck(opts: GraphCheckOptions) {
     result,
     errors: computed(() => result.value?.errors ?? []),
     warnings: computed(() => result.value?.warnings ?? []),
-    conditions: computed(() => result.value?.conditions ?? {}),
+    refInputs: computed(() => result.value?.refInputs ?? {}),
     scope: computed(() => result.value?.scope ?? {}),
     reset,
   }

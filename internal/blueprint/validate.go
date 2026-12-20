@@ -38,6 +38,7 @@ const (
 	CodeInputUnconnected    = "input_unconnected"
 	CodeLLMUpstreamNotFound = "llm_upstream_not_found"
 	CodePresetNotFound      = "preset_not_found"
+	CodeMaybeNil            = "maybe_nil"
 	maxPosition             = 1e6
 	reservedOption          = "uncertain"
 )
@@ -246,6 +247,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	}
 
 	var warns []Warning
+	nilChecked := map[int]map[string]bool{}
 	for i, n := range g.Nodes {
 		cc, ok := configs[i].(*nodes.ConditionConfig)
 		if !ok {
@@ -260,7 +262,11 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		}
 		res.Conditions[n.ID] = cond
 		loc := nodeLoc(n.ID) + "/config/expr"
-		errs, ws, _ := condexpr.Check(cc.Expr, res.Scope)
+		errs, ws, nc := condexpr.Check(cc.Expr, res.Scope)
+		nilChecked[i] = map[string]bool{}
+		for _, root := range nc {
+			nilChecked[i][root] = true
+		}
 		for _, is := range errs {
 			from, to := is.From, is.To
 			v.errs = append(v.errs, FieldError{Field: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
@@ -269,6 +275,10 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 			from, to := is.From, is.To
 			warns = append(warns, Warning{Location: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
 		}
+	}
+
+	if len(v.errs) == 0 && len(sources) > 0 {
+		warns = append(warns, maybeNil(g, byID, ports, configs, sources[0], nilChecked)...)
 	}
 
 	for i, n := range g.Nodes {
@@ -296,6 +306,55 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		}
 	}
 	return warns, nil
+}
+
+func maybeNil(g Graph, byID map[string]int, ports [][]nodes.Port, configs []nodes.Config, src int, nilChecked map[int]map[string]bool) []Warning {
+	adj := adjacency(g, byID, ports, true)
+	var warns []Warning
+	for _, e := range g.Edges {
+		fi, ti := byID[e.From.Node], byID[e.To.Node]
+		if fi == src || edgeIsExec(e, byID, ports) {
+			continue
+		}
+		if cc, ok := configs[ti].(*nodes.ConditionConfig); ok {
+			if root := refRoot(cc, e.To.Port); root != "" && nilChecked[ti][root] {
+				continue
+			}
+		}
+		if reachableWithout(adj, src, ti, fi) {
+			warns = append(warns, Warning{Location: "edges/" + e.ID, Code: CodeMaybeNil})
+		}
+	}
+	return warns
+}
+
+func refRoot(cc *nodes.ConditionConfig, port string) string {
+	for _, r := range cc.Refs {
+		if r.Port == port {
+			return r.Root
+		}
+	}
+	return ""
+}
+
+func reachableWithout(adj [][]int, from, to, skip int) bool {
+	seen := make([]bool, len(adj))
+	seen[from], seen[skip] = true, true
+	queue := []int{from}
+	for len(queue) > 0 {
+		u := queue[0]
+		queue = queue[1:]
+		if u == to {
+			return true
+		}
+		for _, w := range adj[u] {
+			if !seen[w] {
+				seen[w] = true
+				queue = append(queue, w)
+			}
+		}
+	}
+	return false
 }
 
 type refResolver struct {

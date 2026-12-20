@@ -342,8 +342,8 @@ func (s *Service) GetRecord(ctx context.Context, groupID, id int64) (*store.Exec
 	if err != nil {
 		return nil, nil, err
 	}
-	var t Trace
-	if err := json.Unmarshal([]byte(r.Trace), &t); err != nil {
+	t, err := DecodeTrace([]byte(r.Trace))
+	if err != nil {
 		return nil, nil, fmt.Errorf("record %d trace: %w", id, err)
 	}
 	return r, &t, nil

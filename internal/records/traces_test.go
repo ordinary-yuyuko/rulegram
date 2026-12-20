@@ -120,3 +120,29 @@ func TestFactsKeysPerEvent(t *testing.T) {
 		}
 	}
 }
+
+func TestTracesV1(t *testing.T) {
+	_, mr, _ := traceSvc(t)
+	c := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = c.Close() })
+	st := kv.NewStore(c)
+	now := time.Now()
+	s := records.New(records.Options{KV: st, Clock: func() time.Time { return now }})
+	ctx := context.Background()
+	stored := `{"v":1,"id":"old-9","blueprint_id":9,"started_at":"2026-12-01T00:00:00Z","outcome":"recorded","record":{"node_id":"r","label":"ad"},"kept_for":"debug","steps":[{"node_id":"r","kind":"record_sink","status":"ok","port":null}]}`
+	if err := st.PutTrace(ctx, 9, "old-9", []byte(stored), now, time.Hour, 50); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.ListTraces(ctx, 9)
+	if err != nil || len(list) != 1 || list[0].Outcome != records.OutcomeEnded || !list[0].Recorded {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+	got, err := s.GetTrace(ctx, 9, "old-9")
+	if err != nil || got.V != 2 || got.Outcome != records.OutcomeEnded || len(got.Records) != 1 || got.Records[0].NodeID != "r" || *got.Records[0].Label != "ad" || got.Steps[0].Port != nil {
+		t.Fatalf("get: %+v %v", got, err)
+	}
+	raw, ok, err := st.TraceInSet(ctx, 9, "old-9")
+	if err != nil || !ok || string(raw) != stored {
+		t.Fatalf("stored bytes changed: %s %v", raw, err)
+	}
+}

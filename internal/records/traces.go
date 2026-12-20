@@ -39,8 +39,8 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64) ([]TraceSum
 	}
 	out := make([]TraceSummary, 0, len(raws))
 	for _, b := range raws {
-		var t Trace
-		if err := json.Unmarshal(b, &t); err != nil {
+		t, err := DecodeTrace(b)
+		if err != nil {
 			s.o.Log.Warn("trace decode failed", "blueprint_id", blueprintID, "err", err)
 			continue
 		}
@@ -68,9 +68,39 @@ func (s *Service) GetTrace(ctx context.Context, blueprintID int64, traceID strin
 	if !ok {
 		return nil, store.ErrNotFound
 	}
-	var t Trace
-	if err := json.Unmarshal(b, &t); err != nil {
+	t, err := DecodeTrace(b)
+	if err != nil {
 		return nil, fmt.Errorf("trace %s: %w", traceID, err)
 	}
 	return &t, nil
+}
+
+func DecodeTrace(b []byte) (Trace, error) {
+	var t Trace
+	if err := json.Unmarshal(b, &t); err != nil {
+		return Trace{}, err
+	}
+	switch t.V {
+	case TraceVersion:
+	case 1:
+		var old struct {
+			Record *RecordHit `json:"record"`
+		}
+		if err := json.Unmarshal(b, &old); err != nil {
+			return Trace{}, err
+		}
+		if old.Record != nil {
+			t.Records = []RecordHit{*old.Record}
+		}
+		if t.Outcome == "recorded" {
+			t.Outcome = OutcomeEnded
+		}
+		t.V = TraceVersion
+	default:
+		return Trace{}, fmt.Errorf("trace version %d not supported", t.V)
+	}
+	if t.Records == nil {
+		t.Records = []RecordHit{}
+	}
+	return t, nil
 }

@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -247,12 +245,8 @@ func BuildSummary(t Trace, chat material.Chat) Summary {
 		} else if p != nil {
 			s.Subject = &Subject{Name: p.Name, Username: p.Username}
 		}
-		if chat.Type == "supergroup" {
-			id := strconv.FormatInt(chat.ID, 10)
-			if rest, ok := strings.CutPrefix(id, "-100"); ok {
-				link := "https://t.me/c/" + rest + "/" + strconv.Itoa(m.ID)
-				s.Link = &link
-			}
+		if link := material.MessageLink(chat, m.ID); link != "" {
+			s.Link = &link
 		}
 	case snap.Join != nil:
 		s.Excerpt = cutRunes(snap.Join.Member.Name, ExcerptRunes)

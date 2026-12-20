@@ -64,6 +64,12 @@ func TestBuildSummary(t *testing.T) {
 		t.Fatalf("not failed: %+v", s.Failed)
 	}
 
+	pubName := "pubgroup"
+	pub := material.Chat{ID: -1001234567890, Type: "supergroup", Username: &pubName}
+	if s := records.BuildSummary(msgTrace(pub, "hi"), pub); s.Link == nil || *s.Link != "https://t.me/pubgroup/42" {
+		t.Fatalf("public link: %v", s.Link)
+	}
+
 	basic := material.Chat{ID: -555, Type: "group"}
 	if s := records.BuildSummary(msgTrace(basic, "hi"), basic); s.Link != nil {
 		t.Fatalf("group link: %v", *s.Link)

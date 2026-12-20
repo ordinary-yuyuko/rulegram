@@ -48,7 +48,7 @@ type span struct {
 	kind, url  string
 }
 
-func textSpans(text string, entities []Entity) []span {
+func utf16Boundaries(text string) map[int]int {
 	// Telegram 实体的 offset/length 按 UTF-16 码元计，不是字节也不是 rune；
 	// 先建 UTF-16 偏移到字节偏移的表，落在代理对中间的偏移查不到，实体就丢掉。
 	boundaries := map[int]int{}
@@ -61,6 +61,57 @@ func textSpans(text string, entities []Entity) []span {
 		}
 	}
 	boundaries[units] = len(text)
+	return boundaries
+}
+
+func entityText(text string, boundaries map[int]int, e Entity) (string, bool) {
+	start, ok := boundaries[e.Offset]
+	end, okEnd := boundaries[e.Offset+e.Length]
+	if !ok || !okEnd || end <= start {
+		return "", false
+	}
+	return text[start:end], true
+}
+
+func EntityLinks(text string, entities []Entity, buttons [][]Button) []string {
+	boundaries := utf16Boundaries(text)
+	links := []string{}
+	for _, e := range entities {
+		switch e.Type {
+		case "url":
+			if v, ok := entityText(text, boundaries, e); ok {
+				links = append(links, v)
+			}
+		case "text_link":
+			links = append(links, e.URL)
+		}
+	}
+	for _, row := range buttons {
+		for _, b := range row {
+			if b.URL != nil {
+				links = append(links, *b.URL)
+			}
+		}
+	}
+	return links
+}
+
+func EntityMentions(text string, entities []Entity) []string {
+	boundaries := utf16Boundaries(text)
+	mentions := []string{}
+	for _, e := range entities {
+		if e.Type != "mention" {
+			continue
+		}
+		if v, ok := entityText(text, boundaries, e); ok {
+			mentions = append(mentions, v)
+		}
+	}
+	return mentions
+}
+
+func textSpans(text string, entities []Entity) []span {
+	boundaries := utf16Boundaries(text)
 	var spans []span
 	add := func(s span) {
 		if s.start < 0 || s.end > len(text) || s.end <= s.start {

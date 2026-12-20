@@ -52,6 +52,9 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64) ([]TraceSum
 				break
 			}
 		}
+		if ts.Error == nil && t.Error != nil {
+			ts.Error = t.Error
+		}
 		out = append(out, ts)
 	}
 	return out, nil

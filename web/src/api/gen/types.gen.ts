@@ -99,13 +99,14 @@ export type BlueprintDetail = {
     on_failure: 'continue' | 'stop';
     updated_at: string;
     version: BlueprintVersionMeta;
-    warnings: Array<BlueprintWarning> | null;
+    warnings: Array<BlueprintProblem> | null;
 };
 
 export type BlueprintEvent = {
     blocks: Array<string> | null;
     default_blocks: Array<string> | null;
     event: 'message' | 'member_join';
+    vars: Array<BlueprintVar> | null;
 };
 
 export type BlueprintFolder = {
@@ -161,18 +162,23 @@ export type BlueprintLayout = {
 };
 
 export type BlueprintLimits = {
+    expr: number;
     instructions: number;
     label: number;
     name: number;
     nodes: number;
     options: number;
     questions: number;
+    ref: number;
 };
 
 export type BlueprintNodeKind = {
-    inputs: Array<string> | null;
     kind: string;
-    outputs: Array<string> | null;
+    /**
+     * Ports that do not depend on the node config
+     */
+    ports: Array<BlueprintPort> | null;
+    ref_prefix: string;
 };
 
 export type BlueprintOptions = {
@@ -180,6 +186,9 @@ export type BlueprintOptions = {
     limits: BlueprintLimits;
     llm_upstreams: BlueprintLlmUpstreamOptions;
     node_kinds: Array<BlueprintNodeKind> | null;
+    type_groups: {
+        [key: string]: Array<string> | null;
+    };
 };
 
 export type BlueprintPlatformLlmUpstream = {
@@ -191,9 +200,37 @@ export type BlueprintPlatformLlmUpstream = {
     usable: boolean;
 };
 
+export type BlueprintPort = {
+    kind: 'exec_in' | 'exec_out' | 'data_in' | 'var';
+    name: string;
+    required?: boolean;
+    /**
+     * Only on data_in and var ports
+     */
+    type?: string;
+};
+
 export type BlueprintPresetOption = {
     display_name: string;
     id: number;
+};
+
+export type BlueprintProblem = {
+    code: string;
+    /**
+     * Original expr message, only for expr_other
+     */
+    detail?: string;
+    /**
+     * UTF-16 code unit offset in the condition expression
+     */
+    from?: number;
+    location: string;
+    param?: string;
+    /**
+     * Exclusive UTF-16 code unit offset in the condition expression
+     */
+    to?: number;
 };
 
 export type BlueprintSettings = {
@@ -218,14 +255,23 @@ export type BlueprintTraceList = {
 export type BlueprintTraceSummary = {
     edited: boolean;
     /**
-     * null unless a node failed
+     * null unless the execution failed; the failed step's error, or the trace-level error when no step failed
      */
     error?: StepError;
     failed_node: string | null;
     id: string;
     kept_for: 'failed' | 'debug';
-    outcome: 'recorded' | 'ended' | 'failed';
+    outcome: 'ended' | 'failed';
+    /**
+     * true when the execution passed at least one record node
+     */
+    recorded: boolean;
     started_at: string;
+};
+
+export type BlueprintVar = {
+    name: string;
+    type: string;
 };
 
 export type BlueprintVersion = {
@@ -239,11 +285,6 @@ export type BlueprintVersionMeta = {
     saved_at: string;
     saved_by: RootRef;
     version: number;
-};
-
-export type BlueprintWarning = {
-    code: string;
-    location: string;
 };
 
 export type BotStatus = {
@@ -268,6 +309,13 @@ export type ClearProfileCacheInputBody = {
      * null clears every kind
      */
     kind: string | null;
+};
+
+export type ConditionStep = {
+    error?: ExprIssue;
+    expr: string;
+    reads: Array<Read> | null;
+    result: boolean | null;
 };
 
 export type CreateBlueprintFolderInputBody = {
@@ -342,6 +390,7 @@ export type DecisionNode = {
         x?: number;
         y?: number;
     };
+    ref?: string;
 };
 
 export type DecisionStep = {
@@ -435,6 +484,7 @@ export type EventSourceNode = {
         x?: number;
         y?: number;
     };
+    ref?: string;
 };
 
 export type ExecutionRecordDetail = {
@@ -463,6 +513,14 @@ export type ExecutionRecordItem = {
     summary: Summary;
     trigger: string;
     version: number;
+};
+
+export type ExprIssue = {
+    code: string;
+    detail: string;
+    from: number;
+    param: string;
+    to: number;
 };
 
 export type Facts = {
@@ -822,6 +880,12 @@ export type ProfileUse = {
     target: string;
 };
 
+export type Read = {
+    nil: boolean;
+    path: string;
+    value?: unknown;
+};
+
 export type RecordHit = {
     label: string | null;
     node_id: string;
@@ -838,6 +902,7 @@ export type RecordSinkNode = {
         x?: number;
         y?: number;
     };
+    ref?: string;
 };
 
 export type RefreshBody = {
@@ -875,7 +940,7 @@ export type SaveBlueprintVersionInputBody = {
 
 export type SavedBlueprintVersion = {
     version: BlueprintVersionMeta;
-    warnings: Array<BlueprintWarning> | null;
+    warnings: Array<BlueprintProblem> | null;
 };
 
 export type SessionItem = {
@@ -932,6 +997,7 @@ export type Snapshot = {
 };
 
 export type Step = {
+    condition?: ConditionStep;
     decision?: DecisionStep;
     duration_ms: number;
     error?: StepError;
@@ -959,6 +1025,7 @@ export type StopNode = {
         x?: number;
         y?: number;
     };
+    ref?: string;
 };
 
 export type Subject = {
@@ -979,6 +1046,7 @@ export type Trace = {
     duration_ms: number;
     edit_date: string | null;
     edited: boolean;
+    error?: StepError;
     event: string;
     facts: Facts;
     group_id: number;
@@ -986,7 +1054,7 @@ export type Trace = {
     kept_for?: string;
     outcome: string;
     profiles: Array<ProfileUse> | null;
-    record: RecordHit;
+    records: Array<RecordHit> | null;
     snapshot: Snapshot;
     started_at: string;
     steps: Array<Step> | null;

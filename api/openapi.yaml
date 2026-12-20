@@ -229,7 +229,7 @@ components:
           $ref: "#/components/schemas/BlueprintVersionMeta"
         warnings:
           items:
-            $ref: "#/components/schemas/BlueprintWarning"
+            $ref: "#/components/schemas/BlueprintProblem"
           type:
             - array
             - "null"
@@ -269,10 +269,17 @@ components:
             - message
             - member_join
           type: string
+        vars:
+          items:
+            $ref: "#/components/schemas/BlueprintVar"
+          type:
+            - array
+            - "null"
       required:
         - event
         - blocks
         - default_blocks
+        - vars
       type: object
     BlueprintFolder:
       additionalProperties: false
@@ -439,6 +446,9 @@ components:
     BlueprintLimits:
       additionalProperties: false
       properties:
+        expr:
+          format: int64
+          type: integer
         instructions:
           format: int64
           type: integer
@@ -457,6 +467,9 @@ components:
         questions:
           format: int64
           type: integer
+        ref:
+          format: int64
+          type: integer
       required:
         - nodes
         - questions
@@ -464,28 +477,27 @@ components:
         - instructions
         - name
         - label
+        - ref
+        - expr
       type: object
     BlueprintNodeKind:
       additionalProperties: false
       properties:
-        inputs:
-          items:
-            type: string
-          type:
-            - array
-            - "null"
         kind:
           type: string
-        outputs:
+        ports:
+          description: Ports that do not depend on the node config
           items:
-            type: string
+            $ref: "#/components/schemas/BlueprintPort"
           type:
             - array
             - "null"
+        ref_prefix:
+          type: string
       required:
         - kind
-        - inputs
-        - outputs
+        - ref_prefix
+        - ports
       type: object
     BlueprintOptions:
       additionalProperties: false
@@ -506,9 +518,18 @@ components:
           type:
             - array
             - "null"
+        type_groups:
+          additionalProperties:
+            items:
+              type: string
+            type:
+              - array
+              - "null"
+          type: object
       required:
         - node_kinds
         - events
+        - type_groups
         - llm_upstreams
         - limits
       type: object
@@ -546,6 +567,27 @@ components:
         - reason
         - presets
       type: object
+    BlueprintPort:
+      additionalProperties: false
+      properties:
+        kind:
+          enum:
+            - exec_in
+            - exec_out
+            - data_in
+            - var
+          type: string
+        name:
+          type: string
+        required:
+          type: boolean
+        type:
+          description: Only on data_in and var ports
+          type: string
+      required:
+        - name
+        - kind
+      type: object
     BlueprintPresetOption:
       additionalProperties: false
       properties:
@@ -557,6 +599,30 @@ components:
       required:
         - id
         - display_name
+      type: object
+    BlueprintProblem:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        detail:
+          description: Original expr message, only for expr_other
+          type: string
+        from:
+          description: UTF-16 code unit offset in the condition expression
+          format: int64
+          type: integer
+        location:
+          type: string
+        param:
+          type: string
+        to:
+          description: Exclusive UTF-16 code unit offset in the condition expression
+          format: int64
+          type: integer
+      required:
+        - location
+        - code
       type: object
     BlueprintSettings:
       additionalProperties: false
@@ -598,7 +664,7 @@ components:
           type: boolean
         error:
           $ref: "#/components/schemas/StepError"
-          description: null unless a node failed
+          description: null unless the execution failed; the failed step's error, or the trace-level error when no step failed
         failed_node:
           type:
             - string
@@ -612,10 +678,12 @@ components:
           type: string
         outcome:
           enum:
-            - recorded
             - ended
             - failed
           type: string
+        recorded:
+          description: true when the execution passed at least one record node
+          type: boolean
         started_at:
           format: date-time
           type: string
@@ -625,7 +693,19 @@ components:
         - outcome
         - kept_for
         - edited
+        - recorded
         - failed_node
+      type: object
+    BlueprintVar:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+      required:
+        - name
+        - type
       type: object
     BlueprintVersion:
       additionalProperties: false
@@ -661,17 +741,6 @@ components:
         - version
         - saved_by
         - saved_at
-      type: object
-    BlueprintWarning:
-      additionalProperties: false
-      properties:
-        code:
-          type: string
-        location:
-          type: string
-      required:
-        - location
-        - code
       type: object
     BotStatus:
       additionalProperties: false
@@ -723,6 +792,28 @@ components:
             - "null"
       required:
         - kind
+      type: object
+    ConditionStep:
+      additionalProperties: false
+      properties:
+        error:
+          $ref: "#/components/schemas/ExprIssue"
+        expr:
+          type: string
+        reads:
+          items:
+            $ref: "#/components/schemas/Read"
+          type:
+            - array
+            - "null"
+        result:
+          type:
+            - boolean
+            - "null"
+      required:
+        - expr
+        - result
+        - reads
       type: object
     CreateBlueprintFolderInputBody:
       additionalProperties: false
@@ -892,6 +983,8 @@ components:
             "y":
               type: number
           type: object
+        ref:
+          type: string
       required:
         - kind
       type: object
@@ -1074,6 +1167,8 @@ components:
             "y":
               type: number
           type: object
+        ref:
+          type: string
       required:
         - kind
       type: object
@@ -1170,6 +1265,28 @@ components:
         - edited
         - label
         - summary
+      type: object
+    ExprIssue:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        from:
+          format: int64
+          type: integer
+        param:
+          type: string
+        to:
+          format: int64
+          type: integer
+      required:
+        - code
+        - from
+        - to
+        - param
+        - detail
       type: object
     Facts:
       additionalProperties: false
@@ -2280,6 +2397,18 @@ components:
         - fetched_at
         - status
       type: object
+    Read:
+      additionalProperties: false
+      properties:
+        nil:
+          type: boolean
+        path:
+          type: string
+        value: {}
+      required:
+        - path
+        - nil
+      type: object
     RecordHit:
       additionalProperties: false
       properties:
@@ -2320,6 +2449,8 @@ components:
             "y":
               type: number
           type: object
+        ref:
+          type: string
       required:
         - kind
       type: object
@@ -2425,7 +2556,7 @@ components:
           $ref: "#/components/schemas/BlueprintVersionMeta"
         warnings:
           items:
-            $ref: "#/components/schemas/BlueprintWarning"
+            $ref: "#/components/schemas/BlueprintProblem"
           type:
             - array
             - "null"
@@ -2570,6 +2701,8 @@ components:
     Step:
       additionalProperties: false
       properties:
+        condition:
+          $ref: "#/components/schemas/ConditionStep"
         decision:
           $ref: "#/components/schemas/DecisionStep"
         duration_ms:
@@ -2634,6 +2767,8 @@ components:
             "y":
               type: number
           type: object
+        ref:
+          type: string
       required:
         - kind
       type: object
@@ -2691,6 +2826,8 @@ components:
             - "null"
         edited:
           type: boolean
+        error:
+          $ref: "#/components/schemas/StepError"
         event:
           type: string
         facts:
@@ -2710,8 +2847,12 @@ components:
           type:
             - array
             - "null"
-        record:
-          $ref: "#/components/schemas/RecordHit"
+        records:
+          items:
+            $ref: "#/components/schemas/RecordHit"
+          type:
+            - array
+            - "null"
         snapshot:
           $ref: "#/components/schemas/Snapshot"
         started_at:
@@ -2755,7 +2896,7 @@ components:
         - duration_ms
         - outcome
         - stopped_folder
-        - record
+        - records
         - snapshot
         - facts
         - profiles

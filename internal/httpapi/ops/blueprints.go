@@ -236,11 +236,12 @@ type BlueprintTracePathInput struct {
 type BlueprintTraceSummary struct {
 	ID         string             `json:"id"`
 	StartedAt  time.Time          `json:"started_at"`
-	Outcome    string             `json:"outcome" enum:"recorded,ended,failed"`
+	Outcome    string             `json:"outcome" enum:"ended,failed"`
 	KeptFor    string             `json:"kept_for" enum:"failed,debug"`
 	Edited     bool               `json:"edited"`
+	Recorded   bool               `json:"recorded" doc:"true when the execution passed at least one record node"`
 	FailedNode *string            `json:"failed_node" nullable:"true"`
-	Error      *records.StepError `json:"error" required:"false" doc:"null unless a node failed"`
+	Error      *records.StepError `json:"error" required:"false" doc:"null unless the execution failed; the failed step's error, or the trace-level error when no step failed"`
 }
 
 type BlueprintTraceList struct {
@@ -514,7 +515,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			out := &BlueprintTracesOutput{Body: BlueprintTraceList{Items: make([]BlueprintTraceSummary, len(ts))}}
 			for i, t := range ts {
 				out.Body.Items[i] = BlueprintTraceSummary{
-					ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Edited: t.Edited, FailedNode: t.FailedNode, Error: t.Error,
+					ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Edited: t.Edited, Recorded: t.Recorded, FailedNode: t.FailedNode, Error: t.Error,
 				}
 			}
 			return out, nil

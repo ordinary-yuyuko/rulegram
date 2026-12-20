@@ -32,6 +32,21 @@ type fakeEnv struct {
 	channel   *PersonalChannel
 	chCalls   int
 	chTargets []int64
+	enriched  Enriched
+	enrichIn  []enrichCall
+}
+
+type enrichCall struct {
+	snap   material.Snapshot
+	blocks []string
+	ref    llmupstreams.LLMUpstreamRef
+}
+
+func (e *fakeEnv) Enrich(ctx context.Context, snap material.Snapshot, blocks []string, ref llmupstreams.LLMUpstreamRef) Enriched {
+	e.enrichIn = append(e.enrichIn, enrichCall{snap, blocks, ref})
+	out := e.enriched
+	out.Extra.SenderProfile, out.Missing = SenderProfile(ctx, e, snap, blocks)
+	return out
 }
 
 func (e *fakeEnv) Snapshot() material.Snapshot { return e.snap }
@@ -365,5 +380,50 @@ func TestJoinRequestSourceAndDecision(t *testing.T) {
 	}
 	if got, want := string(env.reqs[0].Content), `{"member":{"name":"张三","username":null,"is_bot":false,"is_premium":false,"bio":"代发"},"join_request":{"invite_link_name":"官网"}}`; got != want {
 		t.Errorf("material %s", got)
+	}
+}
+
+func TestDecisionRunReferences(t *testing.T) {
+	snap := runSnap()
+	snap.Message.Text = "see @ch_a and @gone"
+	snap.Message.Entities = []material.Entity{{Type: "mention", Offset: 4, Length: 5}, {Type: "mention", Offset: 14, Length: 5}}
+	cfg := decisionCfg("message", "sender")
+	for _, tc := range []struct {
+		name     string
+		refs     map[string]*material.RefProfile
+		bioLinks map[string][]material.BioLink
+		want     []string
+		absent   []string
+	}{
+		{"on", map[string]*material.RefProfile{"username:ch_a": {Kind: "channel", Name: "A", About: "ad"}},
+			map[string][]material.BioLink{"sender": {{Text: "@ch_b", Profile: &material.RefProfile{Kind: "channel", Name: "B"}}}},
+			[]string{`"profile":{"kind":"channel","name":"A","description":"ad"}`, `"profile":null`, `"links":[{"text":"@ch_b"`}, nil},
+		{"off", nil, nil, nil, []string{`"profile"`, `"links"`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := &fakeEnv{snap: snap, profile: ProfileLookup{Status: ProfileSkipped},
+				enriched: Enriched{Extra: material.Extra{References: tc.refs, BioLinks: tc.bioLinks}}}
+			res, err := mustKind(t, KindDecision).Run(context.Background(), env, cfg, curMsg(env))
+			if err != nil || res.Port != PortOut {
+				t.Fatalf("run %+v %v", res, err)
+			}
+			if len(env.enrichIn) != 1 || env.enrichIn[0].ref != cfg.LLMUpstream || !reflect.DeepEqual(env.enrichIn[0].blocks, cfg.Blocks) || env.enrichIn[0].snap.Message.Text != snap.Message.Text {
+				t.Fatalf("enrich calls %+v", env.enrichIn)
+			}
+			mat := string(env.reqs[0].Content)
+			for _, w := range tc.want {
+				if !strings.Contains(mat, w) {
+					t.Errorf("material lacks %s: %s", w, mat)
+				}
+			}
+			for _, w := range tc.absent {
+				if strings.Contains(mat, w) {
+					t.Errorf("material has %s: %s", w, mat)
+				}
+			}
+			if len(res.Step.Decision.Missing) != 0 {
+				t.Fatalf("missing %+v", res.Step.Decision.Missing)
+			}
+		})
 	}
 }

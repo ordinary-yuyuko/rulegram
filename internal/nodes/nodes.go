@@ -171,6 +171,7 @@ type Env interface {
 	Snapshot() material.Snapshot
 	Profile(ctx context.Context, target int64) ProfileLookup
 	PersonalChannel(ctx context.Context, p ParticipantValue) *PersonalChannel
+	Enrich(ctx context.Context, snap material.Snapshot, blocks []string, ref llmupstreams.LLMUpstreamRef) Enriched
 	Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error)
 	StopFolder()
 	TaskID() string
@@ -180,6 +181,11 @@ type Env interface {
 	Admins(ctx context.Context) ([]Admin, error)
 	Deleted(messageID int) bool
 	RecordURL() string
+}
+
+type Enriched struct {
+	Extra   material.Extra
+	Missing []Missing
 }
 
 type GroupInfo struct {

@@ -26,6 +26,9 @@ const (
 	StatusOK     = "ok"
 	StatusFailed = "failed"
 
+	StatusOverBudget  = "over_budget"
+	StatusUnsupported = "unsupported"
+
 	SourceCache   = "cache"
 	SourceFetched = "fetched"
 	SourceTask    = "task"
@@ -96,11 +99,11 @@ type Facts struct {
 }
 
 type ProfileUse struct {
-	Kind      string    `json:"kind"`
+	Kind      string    `json:"kind" enum:"sender,reference,public_page"`
 	Target    string    `json:"target"`
-	Source    string    `json:"source"`
+	Source    string    `json:"source" enum:",fetched,cache,task,sample"`
 	FetchedAt time.Time `json:"fetched_at"`
-	Status    string    `json:"status"`
+	Status    string    `json:"status" enum:"ok,not_found,failed,over_budget,unsupported"`
 }
 
 type Step struct {

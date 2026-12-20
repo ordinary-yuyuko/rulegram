@@ -5,19 +5,29 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
+	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+	"github.com/ordinary-yuyuko/rulegram/internal/tmepage"
 )
 
 type fakeActions struct {
@@ -237,5 +247,243 @@ func TestEnrichmentStates(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+type refTG struct {
+	lookups []string
+	refs    map[string]telegram.Reference
+	bios    map[int64]string
+	failed  map[string]bool
+}
+
+func (f *refTG) GetUserProfile(_ context.Context, id int64) (telegram.Profile, string, error) {
+	bio, ok := f.bios[id]
+	if !ok {
+		return telegram.Profile{}, telegram.ProfileNotFound, nil
+	}
+	return telegram.Profile{ID: id, Type: "private", Bio: bio}, telegram.ProfileOK, nil
+}
+
+func (f *refTG) LookupUsername(_ context.Context, name string) (telegram.Reference, string, error) {
+	f.lookups = append(f.lookups, name)
+	if f.failed[name] {
+		return telegram.Reference{}, telegram.ProfileFailed, nil
+	}
+	r, ok := f.refs[name]
+	if !ok {
+		return telegram.Reference{}, telegram.ProfileNotFound, nil
+	}
+	return r, telegram.ProfileOK, nil
+}
+
+func (f *refTG) DownloadFile(context.Context, material.File, int64) ([]byte, telegram.FileStatus, error) {
+	return nil, telegram.FileStatus(""), nil
+}
+
+type refPages struct {
+	calls []string
+	pages map[string]tmepage.Page
+}
+
+func (f *refPages) Fetch(_ context.Context, url string) (tmepage.Page, tmepage.Status) {
+	f.calls = append(f.calls, url)
+	p, ok := f.pages[url]
+	if !ok {
+		return tmepage.Page{}, tmepage.StatusNotFound
+	}
+	return p, tmepage.StatusOK
+}
+
+type refFixture struct {
+	r     *Runner
+	tg    *refTG
+	pages *refPages
+}
+
+func newRefFixture(t *testing.T, budget enrich.Budget) *refFixture {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = rc.Close() })
+	tg := &refTG{refs: map[string]telegram.Reference{
+		"ch_a": {ID: -100, Username: "ch_a", Name: "Chan A", Bio: "contact @ch_b", Kind: telegram.ReferenceChannel},
+		"ch_b": {ID: -101, Username: "ch_b", Name: "Chan B", Bio: "more @ch_c", Kind: telegram.ReferenceChannel},
+		"ch_c": {ID: -102, Username: "ch_c", Name: "Chan C", Kind: telegram.ReferenceChannel},
+	}, bios: map[int64]string{9: "see @ch_b", 5: "join @ch_a"}, failed: map[string]bool{"broken": true}}
+	pg := &refPages{pages: map[string]tmepage.Page{}}
+	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Fetchers: map[profiles.Kind]profiles.Fetcher{
+		profiles.KindSender:     profiles.SenderFetcher{TG: tg},
+		profiles.KindReference:  profiles.ReferenceFetcher{TG: tg},
+		profiles.KindPublicPage: profiles.PublicPageFetcher{Pages: pg},
+	}})
+	r := New(Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Telegram: tg, Pages: pg, Budget: budget})})
+	return &refFixture{r: r, tg: tg, pages: pg}
+}
+
+func (f *refFixture) task(set grants.Set) *taskState {
+	ts := newTaskState()
+	ts.session = f.r.o.Enrich.Session()
+	ts.grants = set
+	return ts
+}
+
+func (f *refFixture) env(task *taskState, src nodes.EventSourceConfig, id int64) (*env, *records.Trace) {
+	tr := &records.Trace{ID: fmt.Sprintf("t1-%d", id), TaskID: "t1", BlueprintID: id}
+	e := envFor(f.r, testGroup(), task, tr)
+	e.src = src
+	e.startEnrichment()
+	return e, tr
+}
+
+func refSnap(text string) material.Snapshot {
+	return material.Snapshot{V: material.SchemaVersion, Event: material.EventMessage, Chat: material.Chat{ID: -1001, Type: "supergroup"},
+		Message: &material.Message{ID: 7, From: &material.Person{ID: 9, Name: "Alice"}, Text: material.OptString(text)}}
+}
+
+func allGrants() grants.Set {
+	return grants.Set{References: true, PublicPages: true, Images: true, PersonalChannel: true}
+}
+
+func TestEnrichReferencesOnOff(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		on, ok  bool
+		wantRef bool
+	}{
+		{"on", true, true, true},
+		{"off", false, true, false},
+		{"not_granted", true, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRefFixture(t, enrich.Budget{})
+			set := allGrants()
+			set.References = tc.ok
+			e, tr := f.env(f.task(set), nodes.EventSourceConfig{Event: nodes.EventMessage, References: tc.on}, 5)
+			got := e.Enrich(context.Background(), refSnap("hi @ch_a"), []string{"message"}, llmupstreams.LLMUpstreamRef{})
+			if tc.wantRef {
+				p := got.Extra.References["username:ch_a"]
+				if p == nil || p.Name != "Chan A" || len(p.Links) != 1 || p.Links[0].Text != "@ch_b" {
+					t.Fatalf("refs %+v", got.Extra.References)
+				}
+				mat, _ := material.Render(refSnap("hi @ch_a"), []string{"message"}, got.Extra)
+				if !strings.Contains(string(mat), `"profile"`) {
+					t.Fatalf("material %s", mat)
+				}
+				if len(tr.Profiles) != 0 || len(e.profiles) < 2 || e.profiles[0].Kind != string(profiles.KindReference) || e.profiles[0].Target != "ch_a" {
+					t.Fatalf("profiles %+v", e.profiles)
+				}
+				return
+			}
+			if got.Extra.References != nil || got.Extra.BioLinks != nil || len(f.tg.lookups) != 0 || len(e.profiles) != 0 {
+				t.Fatalf("got %+v lookups %v profiles %+v", got.Extra, f.tg.lookups, e.profiles)
+			}
+			mat, _ := material.Render(refSnap("hi @ch_a"), []string{"message"}, got.Extra)
+			if strings.Contains(string(mat), `"profile"`) {
+				t.Fatalf("material %s", mat)
+			}
+		})
+	}
+}
+
+func TestEnrichTwoBlueprintsDiffer(t *testing.T) {
+	f := newRefFixture(t, enrich.Budget{})
+	task := f.task(allGrants())
+	a, _ := f.env(task, nodes.EventSourceConfig{Event: nodes.EventMessage, References: true}, 5)
+	b, _ := f.env(task, nodes.EventSourceConfig{Event: nodes.EventMessage}, 6)
+	c, _ := f.env(task, nodes.EventSourceConfig{Event: nodes.EventMessage, References: true}, 7)
+	ctx := context.Background()
+	snap := refSnap("hi @ch_a")
+	if got := a.Enrich(ctx, snap, []string{"message"}, llmupstreams.LLMUpstreamRef{}); got.Extra.References["username:ch_a"] == nil {
+		t.Fatal("A has no profile")
+	}
+	if got := b.Enrich(ctx, snap, []string{"message"}, llmupstreams.LLMUpstreamRef{}); got.Extra.References != nil || len(b.profiles) != 0 {
+		t.Fatalf("B %+v %+v", got.Extra, b.profiles)
+	}
+	n := len(f.tg.lookups)
+	if got := c.Enrich(ctx, snap, []string{"message"}, llmupstreams.LLMUpstreamRef{}); got.Extra.References["username:ch_a"] == nil {
+		t.Fatal("C has no profile")
+	}
+	if len(f.tg.lookups) != n || len(c.profiles) == 0 || c.profiles[0].Source != records.SourceTask {
+		t.Fatalf("lookups %v profiles %+v", f.tg.lookups, c.profiles)
+	}
+}
+
+func TestEnrichBioTargets(t *testing.T) {
+	for _, bioOn := range []bool{true, false} {
+		t.Run(fmt.Sprint(bioOn), func(t *testing.T) {
+			f := newRefFixture(t, enrich.Budget{})
+			e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: true, SenderProfile: bioOn}, 5)
+			got := e.Enrich(context.Background(), refSnap("plain"), []string{"message", "sender"}, llmupstreams.LLMUpstreamRef{})
+			links := got.Extra.BioLinks["sender"]
+			if bioOn {
+				if len(links) != 1 || links[0].Text != "@ch_b" || links[0].Profile == nil || links[0].Profile.Name != "Chan B" {
+					t.Fatalf("links %+v", got.Extra.BioLinks)
+				}
+				mat, _ := material.Render(refSnap("plain"), []string{"message", "sender"}, got.Extra)
+				if !strings.Contains(string(mat), `"links":[{"text":"@ch_b"`) {
+					t.Fatalf("material %s", mat)
+				}
+				return
+			}
+			if len(links) != 0 || len(f.tg.lookups) != 0 {
+				t.Fatalf("links %+v lookups %v", got.Extra.BioLinks, f.tg.lookups)
+			}
+		})
+	}
+}
+
+func TestEnrichPublicPagesNeedReferences(t *testing.T) {
+	f := newRefFixture(t, enrich.Budget{})
+	e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, PublicPages: true}, 5)
+	got := e.Enrich(context.Background(), refSnap("join t.me/+AbCdEf"), []string{"message"}, llmupstreams.LLMUpstreamRef{})
+	if got.Extra.References != nil || len(f.pages.calls) != 0 || len(f.tg.lookups) != 0 {
+		t.Fatalf("%+v pages %v", got.Extra, f.pages.calls)
+	}
+}
+
+func TestEnrichTraceKindsAndWarnings(t *testing.T) {
+	f := newRefFixture(t, enrich.Budget{Lookups: 2, Window: 10 * time.Second, PerLookup: 5 * time.Second, Images: 10 * time.Second})
+	f.pages.pages["https://t.me/+AbCdEf"] = tmepage.Page{Title: "Inv", Description: "invite page", Kind: "group"}
+	e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: true, PublicPages: true}, 5)
+	snap := refSnap("t.me/+AbCdEf @broken @ch_c @nobody")
+	got := e.Enrich(context.Background(), snap, []string{"message"}, llmupstreams.LLMUpstreamRef{})
+	byKey := map[string]records.ProfileUse{}
+	for _, u := range e.profiles {
+		byKey[u.Kind+"|"+u.Target] = u
+	}
+	if u := byKey["reference|invite:AbCdEf"]; u.Status != records.StatusUnsupported || u.Source != "" {
+		t.Fatalf("invite %+v (%+v)", u, e.profiles)
+	}
+	if u := byKey["public_page|https://t.me/+AbCdEf"]; u.Status != records.StatusOK || u.Source != records.SourceFetched {
+		t.Fatalf("page %+v (%+v)", u, e.profiles)
+	}
+	if u := byKey["reference|broken"]; u.Status != records.StatusFailed {
+		t.Fatalf("broken %+v (%+v)", u, e.profiles)
+	}
+	if u := byKey["reference|nobody"]; u.Status != records.StatusOverBudget || u.Source != "" {
+		t.Fatalf("over budget %+v (%+v)", u, e.profiles)
+	}
+	if got.Extra.References["username:nobody"] != nil || got.Extra.References["invite:AbCdEf"] == nil {
+		t.Fatalf("refs %+v", got.Extra.References)
+	}
+}
+
+func TestEnrichMemberBio(t *testing.T) {
+	f := newRefFixture(t, enrich.Budget{})
+	e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMemberJoin, References: true, SenderProfile: true}, 5)
+	snap := material.Snapshot{V: material.SchemaVersion, Event: material.EventMemberJoin, Chat: material.Chat{ID: -1001},
+		Join: &material.Join{Member: material.Person{ID: 5}, Actor: material.Person{ID: 5}}}
+	got := e.Enrich(context.Background(), snap, []string{"member"}, llmupstreams.LLMUpstreamRef{})
+	if l := got.Extra.BioLinks["member"]; len(l) != 1 || l[0].Profile == nil || l[0].Profile.Name != "Chan A" {
+		t.Fatalf("join %+v", got.Extra.BioLinks)
+	}
+	jr := material.Snapshot{V: material.SchemaVersion, Event: material.EventJoinRequest, Chat: material.Chat{ID: -1001},
+		JoinRequest: &material.JoinRequest{Applicant: material.Person{ID: 201}, Bio: "dm @ch_c"}}
+	e2, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventJoinRequest, References: true, SenderProfile: true}, 6)
+	got = e2.Enrich(context.Background(), jr, []string{"member", "join_request"}, llmupstreams.LLMUpstreamRef{})
+	mat, _ := material.Render(jr, []string{"member", "join_request"}, got.Extra)
+	if l := got.Extra.BioLinks["member"]; len(l) != 1 || l[0].Profile == nil || !strings.Contains(string(mat), `"links"`) {
+		t.Fatalf("join request %+v %s", got.Extra.BioLinks, mat)
 	}
 }

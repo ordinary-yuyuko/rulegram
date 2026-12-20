@@ -433,7 +433,6 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 		return Result{}, fmt.Errorf("nodes: decision config is %T", c)
 	}
 	snap := env.Snapshot()
-	var target int64
 	switch ev := in[PortEvent].(type) {
 	case MessageValue:
 		if ev.Message == nil {
@@ -445,17 +444,11 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 			m.Reply, m.Quote = nil, nil
 			snap.Message = &m
 		}
-		if ev.Message.SenderChat != nil {
-			target = ev.Message.SenderChat.ID
-		} else if ev.Message.From != nil {
-			target = ev.Message.From.ID
-		}
 	case JoinValue:
 		if ev.Join == nil {
 			return Result{}, fmt.Errorf("nodes: decision event join is nil")
 		}
 		snap.Join = ev.Join
-		target = ev.Join.Member.ID
 	case JoinRequestValue:
 		if ev.JoinRequest == nil {
 			return Result{}, fmt.Errorf("nodes: decision event join request is nil")
@@ -465,15 +458,9 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 		return Result{}, fmt.Errorf("nodes: decision event is %T", in[PortEvent])
 	}
 	out := &DecisionOutput{LLMUpstream: dc.LLMUpstream, Model: dc.Model.ModelID}
-	var extra material.Extra
-	if snap.JoinRequest == nil && (contains(dc.Blocks, "sender") || contains(dc.Blocks, "member")) {
-		p := env.Profile(ctx, target)
-		if p.Data != nil {
-			extra.SenderProfile = p.Data
-		} else if p.Status != ProfileSkipped {
-			out.Missing = append(out.Missing, Missing{Kind: "sender", Status: ProfileFailed})
-		}
-	}
+	en := env.Enrich(ctx, snap, dc.Blocks, dc.LLMUpstream)
+	out.Missing = en.Missing
+	extra := en.Extra
 	mat, err := material.Render(snap, dc.Blocks, extra)
 	if err != nil {
 		return Result{Step: StepOutput{Decision: out}}, err
@@ -513,4 +500,32 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 		Vars: map[string]Value{PortResult: DecisionValue{Protocol: res.Protocol, Questions: dc.Questions, Answers: res.Answers}},
 		Step: StepOutput{Decision: out},
 	}, nil
+}
+
+func SenderTarget(snap material.Snapshot) int64 {
+	switch {
+	case snap.JoinRequest != nil:
+		return 0
+	case snap.Join != nil:
+		return snap.Join.Member.ID
+	case snap.Message != nil && snap.Message.SenderChat != nil:
+		return snap.Message.SenderChat.ID
+	case snap.Message != nil && snap.Message.From != nil:
+		return snap.Message.From.ID
+	}
+	return 0
+}
+
+func SenderProfile(ctx context.Context, env Env, snap material.Snapshot, blocks []string) (*material.Profile, []Missing) {
+	if snap.JoinRequest != nil || (!contains(blocks, "sender") && !contains(blocks, "member")) {
+		return nil, nil
+	}
+	p := env.Profile(ctx, SenderTarget(snap))
+	if p.Data != nil {
+		return p.Data, nil
+	}
+	if p.Status != ProfileSkipped {
+		return nil, []Missing{{Kind: "sender", Status: ProfileFailed}}
+	}
+	return nil, nil
 }

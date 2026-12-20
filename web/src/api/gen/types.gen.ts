@@ -1292,9 +1292,9 @@ export type ProfileCacheTtl = {
 
 export type ProfileUse = {
     fetched_at: string;
-    kind: string;
-    source: string;
-    status: string;
+    kind: 'sender' | 'reference' | 'public_page';
+    source: '' | 'fetched' | 'cache' | 'task' | 'sample';
+    status: 'ok' | 'not_found' | 'failed' | 'over_budget' | 'unsupported';
     target: string;
 };
 

@@ -3496,10 +3496,26 @@ components:
           format: date-time
           type: string
         kind:
+          enum:
+            - sender
+            - reference
+            - public_page
           type: string
         source:
+          enum:
+            - ""
+            - fetched
+            - cache
+            - task
+            - sample
           type: string
         status:
+          enum:
+            - ok
+            - not_found
+            - failed
+            - over_budget
+            - unsupported
           type: string
         target:
           type: string

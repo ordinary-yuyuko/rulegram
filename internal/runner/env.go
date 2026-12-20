@@ -170,3 +170,76 @@ func (e *env) Profile(ctx context.Context, target int64) nodes.ProfileLookup {
 func (e *env) PersonalChannel(context.Context, nodes.ParticipantValue) *nodes.PersonalChannel {
 	return nil
 }
+
+func (e *env) Enrich(ctx context.Context, snap material.Snapshot, blocks []string, _ llmupstreams.LLMUpstreamRef) nodes.Enriched {
+	var out nodes.Enriched
+	out.Extra.SenderProfile, out.Missing = nodes.SenderProfile(ctx, e, snap, blocks)
+	if e.on(grants.References) {
+		e.enrichReferences(ctx, snap, blocks, &out.Extra)
+	}
+	return out
+}
+
+func (e *env) enrichReferences(ctx context.Context, snap material.Snapshot, blocks []string, extra *material.Extra) {
+	targets := material.References(snap, blocks)
+	bios := map[string][]material.Target{}
+	if e.src.SenderProfile {
+		for _, b := range []string{material.BlockSender, material.BlockMember} {
+			if !slices.Contains(blocks, b) {
+				continue
+			}
+			if bt := material.BioReferences(participantBio(snap, b, extra.SenderProfile)); len(bt) > 0 {
+				bios[b] = bt
+				targets = append(targets, bt...)
+			}
+		}
+	}
+	refs := map[string]*material.RefProfile{}
+	extra.References = refs
+	if len(bios) > 0 {
+		extra.BioLinks = map[string][]material.BioLink{}
+	}
+	if len(targets) == 0 || e.task.session == nil {
+		return
+	}
+	s := e.task.session
+	n := len(s.Uses())
+	res := s.References(ctx, targets, e.on(grants.PublicPages))
+	for _, u := range s.Uses()[n:] {
+		e.recordUse(records.ProfileUse{Kind: u.Kind, Target: u.Target, Source: u.Source, FetchedAt: u.FetchedAt.UTC(), Status: u.Status})
+	}
+	for k, r := range res {
+		refs[k] = r.Profile
+	}
+	for b, ts := range bios {
+		for _, t := range ts {
+			extra.BioLinks[b] = append(extra.BioLinks[b], material.BioLink{Text: t.Text, Profile: res[t.Key].Profile})
+		}
+	}
+}
+
+func participantBio(snap material.Snapshot, block string, p *material.Profile) string {
+	if block == material.BlockMember && snap.JoinRequest != nil {
+		return snap.JoinRequest.Bio
+	}
+	if block == material.BlockMember && snap.Join == nil || block == material.BlockSender && snap.Message == nil {
+		return ""
+	}
+	if p == nil {
+		return ""
+	}
+	if p.Bio != nil {
+		return *p.Bio
+	}
+	if p.Description != nil {
+		return *p.Description
+	}
+	return ""
+}
+
+func (e *env) recordUse(u records.ProfileUse) {
+	if slices.ContainsFunc(e.profiles, func(x records.ProfileUse) bool { return x.Kind == u.Kind && x.Target == u.Target }) {
+		return
+	}
+	e.profiles = append(e.profiles, u)
+}

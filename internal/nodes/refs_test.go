@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 )
 
@@ -22,6 +23,12 @@ func (e *cachingEnv) Profile(ctx context.Context, target int64) ProfileLookup {
 	p := e.fakeEnv.Profile(ctx, target)
 	e.seen[target] = p
 	return p
+}
+
+func (e *cachingEnv) Enrich(ctx context.Context, snap material.Snapshot, blocks []string, _ llmupstreams.LLMUpstreamRef) Enriched {
+	var out Enriched
+	out.Extra.SenderProfile, out.Missing = SenderProfile(ctx, e, snap, blocks)
+	return out
 }
 
 func TestProfileOnDemand(t *testing.T) {

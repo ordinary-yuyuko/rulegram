@@ -230,6 +230,7 @@ type Blueprint struct {
 	Folder         BlueprintFolder `gorm:"foreignKey:FolderID"`
 	Position       int             `gorm:"not null;index:idx_blueprints_folder,priority:2"`
 	Name           string          `gorm:"size:32;not null;uniqueIndex:idx_blueprints_name,priority:2"`
+	Description    string          `gorm:"type:text;not null;default:''"`
 	Event          string          `gorm:"size:16;not null;index:idx_blueprints_event,priority:2"`
 	Enabled        bool            `gorm:"not null;index:idx_blueprints_event,priority:3"`
 	OnFailure      string          `gorm:"size:8;not null;default:continue"`

@@ -88,8 +88,8 @@ function layout(): BlueprintLayout {
         enabled: true,
         is_default: true,
         blueprints: [
-          { id: 5, name: 'ad-check', event: 'message', enabled: true, debug_until: '2026-12-20T08:30:00Z', on_failure: 'continue', current_version: 3, updated_at: '2026-12-19T09:00:00Z' },
-          { id: 9, name: 'welcome', event: 'member_join', enabled: false, debug_until: null, on_failure: 'stop', current_version: 1, updated_at: '2026-12-19T09:00:00Z' },
+          { id: 5, name: 'ad-check', description: 'Deletes ads that link to outside groups', event: 'message', enabled: true, debug_until: '2026-12-20T08:30:00Z', on_failure: 'continue', current_version: 3, updated_at: '2026-12-19T09:00:00Z' },
+          { id: 9, name: 'welcome', description: '', event: 'member_join', enabled: false, debug_until: null, on_failure: 'stop', current_version: 1, updated_at: '2026-12-19T09:00:00Z' },
         ],
       },
       {
@@ -97,7 +97,7 @@ function layout(): BlueprintLayout {
         name: 'later',
         enabled: false,
         is_default: false,
-        blueprints: [{ id: 11, name: 'spam', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 2, updated_at: '2026-12-19T09:00:00Z' }],
+        blueprints: [{ id: 11, name: 'spam', description: '', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 2, updated_at: '2026-12-19T09:00:00Z' }],
       },
     ],
   }
@@ -166,6 +166,17 @@ describe('GroupBlueprintsPage', () => {
     expect(wrapper.get('[data-testid="on-failure-9"]').text()).toBe('Stop this blueprint folder')
     expect(wrapper.get('[data-testid="folder-8"]').text()).toContain('Disabled')
     expect(wrapper.get('[data-testid="open-5"]').attributes('href')).toBe('/groups/12/blueprints/5')
+  })
+
+  it('shows the description under the name on one line, with the full text on hover', async () => {
+    const { wrapper } = await mountPage([])
+    const desc = wrapper.get('[data-testid="description-5"]')
+    expect(desc.text()).toBe('Deletes ads that link to outside groups')
+    expect(desc.attributes('title')).toBe('Deletes ads that link to outside groups')
+    expect(desc.classes()).toContain('bp-summary')
+    expect(wrapper.get('[data-testid="open-5"]').attributes('aria-describedby')).toBe(desc.attributes('id'))
+    expect(wrapper.find('[data-testid="description-9"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="open-9"]').attributes('aria-describedby')).toBeUndefined()
   })
 
   it('shows the empty state when the group has no blueprints', async () => {

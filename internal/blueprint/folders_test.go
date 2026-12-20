@@ -40,7 +40,7 @@ func TestFolderRejections(t *testing.T) {
 		t.Fatalf("bad name: %v", err)
 	}
 
-	d, err := svc.Create(ctx, gid, 7, "bp", "message", "")
+	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,11 +67,11 @@ func TestFolderRejections(t *testing.T) {
 func TestSetLayout(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	a, err := svc.Create(ctx, gid, 7, "a", "message", "")
+	a, err := svc.Create(ctx, gid, 7, "a", "", "message", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := svc.Create(ctx, gid, 7, "b", "message", "")
+	b, err := svc.Create(ctx, gid, 7, "b", "", "message", "")
 	if err != nil {
 		t.Fatal(err)
 	}

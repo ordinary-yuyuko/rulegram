@@ -628,7 +628,15 @@ watch(groupId, () => void load(), { immediate: true })
             >
               <td v-if="canManage" class="grip-col" aria-hidden="true"><span class="grip"><AppIcon name="grip" :size="14" /></span></td>
               <td class="lead">
-                <RouterLink :to="`/groups/${groupId}/blueprints/${b.id}`" class="title bp-link" draggable="false" :data-testid="`open-${b.id}`">{{ b.name }}</RouterLink>
+                <RouterLink
+                  :to="`/groups/${groupId}/blueprints/${b.id}`"
+                  class="title bp-link"
+                  draggable="false"
+                  :aria-describedby="b.description ? `bp-desc-${b.id}` : undefined"
+                  :data-testid="`open-${b.id}`"
+                  >{{ b.name }}</RouterLink
+                >
+                <small v-if="b.description" :id="`bp-desc-${b.id}`" class="bp-summary" :title="b.description" :data-testid="`description-${b.id}`">{{ b.description }}</small>
               </td>
               <td :data-label="t('blueprints.event')"><span class="badge">{{ t(`blueprintTerms.event.${b.event}`) }}</span></td>
               <td :data-label="t('blueprints.enabled')">
@@ -895,6 +903,17 @@ watch(groupId, () => void load(), { immediate: true })
 .bp-link:hover {
   color: var(--accent);
 }
+.rg-table td small.bp-summary {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rg-table tr:has(:focus-visible) small.bp-summary {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .create-dialog {
   width: min(430px, calc(100vw - 30px));
   padding: 17px 19px 19px;
@@ -935,6 +954,9 @@ watch(groupId, () => void load(), { immediate: true })
   }
   .rename .rg-input {
     width: 100%;
+  }
+  .rg-table td small.bp-summary {
+    max-width: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

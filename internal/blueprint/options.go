@@ -53,6 +53,7 @@ type Limits struct {
 	Options      int
 	Instructions int
 	Name         int
+	Description  int
 	Label        int
 	Ref          int
 	Expr         int
@@ -98,7 +99,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		TypeGroups: map[string][]string{nodes.TypeEvent: {nodes.TypeMessage, nodes.TypeMemberJoin}},
 		Limits: Limits{
 			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
-			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Label: nodes.MaxName,
+			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,
 			Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
 		},
 	}

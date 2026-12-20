@@ -76,7 +76,7 @@ func reason(err error) string {
 func TestSaveVersions(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	d, err := svc.Create(ctx, gid, 7, "bp", "message", "")
+	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
 	if err != nil {
 		t.Fatal(err)
 	}

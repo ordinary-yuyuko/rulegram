@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	MaxFolders = 20
-	MaxName    = 32
+	MaxFolders     = 20
+	MaxName        = 32
+	MaxDescription = 200
 )
 
 const (
@@ -80,6 +81,19 @@ func ValidName(name string) string {
 		return nodes.CodeTooLong
 	}
 	if strings.IndexFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) >= 0 {
+		return nodes.CodeInvalidChars
+	}
+	return ""
+}
+
+func ValidDescription(d string) string {
+	switch {
+	case !utf8.ValidString(d):
+		return nodes.CodeInvalidChars
+	case utf8.RuneCountInString(d) > MaxDescription:
+		return nodes.CodeTooLong
+	}
+	if strings.IndexFunc(d, unicode.IsControl) >= 0 {
 		return nodes.CodeInvalidChars
 	}
 	return ""

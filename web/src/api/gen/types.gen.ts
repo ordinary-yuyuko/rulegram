@@ -107,6 +107,7 @@ export type BlueprintDetail = {
      * Debug mode is on while this is in the future
      */
     debug_until: string | null;
+    description: string;
     enabled: boolean;
     event: 'message' | 'member_join';
     folder_id: number;
@@ -156,6 +157,7 @@ export type BlueprintItem = {
      * Debug mode is on while this is in the future
      */
     debug_until: string | null;
+    description: string;
     enabled: boolean;
     event: 'message' | 'member_join';
     id: number;
@@ -179,6 +181,10 @@ export type BlueprintLayout = {
 };
 
 export type BlueprintLimits = {
+    /**
+     * Max runes in a blueprint description
+     */
+    description: number;
     expr: number;
     instructions: number;
     label: number;
@@ -375,6 +381,10 @@ export type CreateBlueprintFolderInputBody = {
 };
 
 export type CreateBlueprintInputBody = {
+    /**
+     * Plain text, at most 200 runes, no control characters
+     */
+    description?: string;
     /**
      * message or member_join
      */
@@ -1149,6 +1159,10 @@ export type UpdateBlueprintInputBody = {
      * true turns debug mode on for 24 hours from now; false turns it off
      */
     debug?: boolean;
+    /**
+     * Empty string clears it
+     */
+    description?: string;
     enabled?: boolean;
     name?: string;
     /**

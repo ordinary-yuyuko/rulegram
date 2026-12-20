@@ -87,6 +87,7 @@ describe('router guard', () => {
     const list = router.resolve('/groups/12/records')
     expect(list.name).toBe('groupRecords')
     expect(list.meta.nav).toBe('groups')
+    expect(list.meta.roomy).toBe(true)
     const detail = router.resolve('/groups/12/records/1001')
     expect(detail.name).toBe('executionRecord')
     expect(detail.params).toEqual({ groupId: '12', recordId: '1001' })

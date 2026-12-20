@@ -1,4 +1,4 @@
-import type { Connection, Edge as FlowEdge, Node as FlowNode } from '@xyflow/vue'
+import type { Edge as FlowEdge, Node as FlowNode } from '@xyflow/vue'
 import type { Graph } from '../api/gen/types.gen'
 import { isExec, typeAccepts, type PortLookup, type PortSpec, type PortTable } from './ports'
 
@@ -89,15 +89,14 @@ function portOf(list: PortSpec[] | undefined, name: string): PortSpec | undefine
   return list?.find((p) => p.name === name)
 }
 
+export type ConnectionLike = Pick<CanvasEdge, 'source' | 'sourceHandle' | 'target' | 'targetHandle'>
+
 export function isValidConnection(
-  conn: Connection | CanvasEdge,
+  conn: ConnectionLike,
   edges: EdgeLike[],
   ports: PortLookup,
   table?: Pick<PortTable, 'typeGroups'>,
 ): boolean {
-  // Vue Flow 也用这个函数复查已经在图里的连线，那时 conn 就是连线本身，不能把它自己算作「输出端口已有线」
-  const self = 'id' in conn ? conn.id : null
-  if (self !== null) edges = edges.filter((e) => e.id !== self)
   const { source, target } = conn
   const sourceHandle = conn.sourceHandle ?? null
   const targetHandle = conn.targetHandle ?? null

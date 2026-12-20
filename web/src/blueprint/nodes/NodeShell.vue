@@ -4,9 +4,9 @@ import { useI18n } from 'vue-i18n'
 import { Handle, Position } from '@xyflow/vue'
 import AppIcon from '../../components/AppIcon.vue'
 import type { IconName } from '../../components/icons'
-import { CATEGORY, useCanvas } from '../context'
+import { CATEGORY, useCanvas, type CanvasPort } from '../context'
 import { PORT_ROW, type NodeKind } from '../flow'
-import { isExec, type PortSpec } from '../ports'
+import { isExec } from '../ports'
 
 const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: string; selected?: boolean }>()
 
@@ -31,24 +31,27 @@ const translated = (p: string) => te(`blueprintTerms.port.${p}`)
 const portName = (p: string) => (translated(p) ? t(`blueprintTerms.port.${p}`) : p)
 const typeName = (type: string | undefined) => (type && te(`blueprintTerms.type.${type}`) ? t(`blueprintTerms.type.${type}`) : (type ?? ''))
 
-function label(p: PortSpec): string | null {
+function label(p: CanvasPort): string | null {
+  if (p.stray) return p.name
   return isExec(p) && UNNAMED_EXEC.includes(p.name) ? null : portName(p.name)
 }
 
-function describe(p: PortSpec): string {
+function describe(p: CanvasPort): string {
+  if (p.stray) return t('blueprintNode.strayPort', { name: p.name })
   if (!isExec(p)) return t('blueprintNode.dataPort', { name: portName(p.name), type: typeName(p.type) })
   const name = p.name === 'in' ? t('blueprintNode.execIn') : p.name === 'out' ? t('blueprintNode.execOut') : portName(p.name)
   return t('blueprintNode.execPort', { name })
 }
 
-function portClass(p: PortSpec, input: boolean) {
+function portClass(p: CanvasPort, input: boolean) {
   const link = canvas.link(props.id, p.name, input)
-  if (isExec(p)) return ['exec', { linked: !!link }]
-  return ['data', `bp-type-${(input && link?.type) || p.type}`, { linked: !!link }]
+  const state = { linked: !!link, stray: !!p.stray }
+  if (isExec(p)) return ['exec', state]
+  return ['data', `bp-type-${(input && link?.type) || p.type}`, state]
 }
 
-function connectable(p: PortSpec, input: boolean) {
-  if (canvas.readonly()) return false
+function connectable(p: CanvasPort, input: boolean) {
+  if (p.stray || canvas.readonly()) return false
   return (input ? p.kind === 'data_in' : isExec(p)) ? 'single' : undefined
 }
 </script>
@@ -83,6 +86,7 @@ function connectable(p: PortSpec, input: boolean) {
           type="target"
           :position="Position.Left"
           :is-connectable="connectable(p, true)"
+          :is-valid-connection="canvas.isValidConnection"
           class="bp-port"
           :class="portClass(p, true)"
           :title="describe(p)"
@@ -90,15 +94,16 @@ function connectable(p: PortSpec, input: boolean) {
         >
           <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
         </Handle>
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: !translated(p.name) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: p.stray || !translated(p.name), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
       </div>
       <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :style="{ gridRow: i + 1 }">
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: !translated(p.name) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: p.stray || !translated(p.name), stray: p.stray }" :title="label(p) ?? undefined">{{ label(p) }}</span>
         <Handle
           :id="p.name"
           type="source"
           :position="Position.Right"
           :is-connectable="connectable(p, false)"
+          :is-valid-connection="canvas.isValidConnection"
           class="bp-port"
           :class="portClass(p, false)"
           :title="describe(p)"
@@ -280,5 +285,19 @@ function connectable(p: PortSpec, input: boolean) {
 }
 .bp-port.exec.linked path {
   fill: var(--ink);
+}
+.bp-port.data.stray {
+  border-color: var(--red);
+  border-style: dashed;
+  background: var(--surface);
+}
+.bp-port.exec.stray path {
+  fill: var(--surface);
+  stroke: var(--red);
+  stroke-dasharray: 2 1.5;
+}
+.bp-port-label.stray {
+  color: var(--red);
+  text-decoration: line-through;
 }
 </style>

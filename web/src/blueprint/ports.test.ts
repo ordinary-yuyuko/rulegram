@@ -22,6 +22,7 @@ describe('portTable', () => {
       ['out', 'exec_out', undefined],
       ['member_join', 'var', 'member_join'],
       ['member', 'var', 'participant'],
+      ['inviter', 'var', 'participant'],
     ])
   })
 

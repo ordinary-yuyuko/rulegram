@@ -850,6 +850,7 @@ export default {
     execIn: '执行输入',
     execOut: '执行输出',
     dataPort: '{name}（蓝图类型：{type}）',
+    strayPort: '{name}：这个端口已经不存在，请删掉接在上面的连线',
   },
   trace: {
     blueprint: '蓝图',

@@ -854,6 +854,7 @@ const en: Widen<typeof zhCN> = {
     execIn: 'Exec in',
     execOut: 'Exec out',
     dataPort: '{name} (blueprint type: {type})',
+    strayPort: '{name}: this port no longer exists; delete the edge on it',
   },
   trace: {
     blueprint: 'Blueprint',

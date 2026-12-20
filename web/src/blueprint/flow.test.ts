@@ -134,10 +134,6 @@ describe('isValidConnection', () => {
     expect(ok(conn('k2', 'out', 'k3f9a2', 'in'), [edge('x', 'k3f9a2', 'result', 'k2', 'event')])).toBe(true)
   })
 
-  it('accepts an edge already in the graph when it is checked again', () => {
-    expect(isValidConnection(edges[1], edges, ports, table)).toBe(true)
-  })
-
   it('takes source variables from the event in its config', () => {
     const join = portLookup(
       nodes.map((n) => (n.id === 'src' ? { ...n, data: { ...n.data, config: { event: 'member_join' } } } : n)),

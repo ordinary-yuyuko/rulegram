@@ -5,8 +5,8 @@ import { Background, VueFlow, type Connection, type VueFlowInstance } from '@xyf
 import '@xyflow/vue/style.css'
 import AppIcon from '../components/AppIcon.vue'
 import { usePrefsStore } from '../stores/prefs'
-import { canvasKey, useCanvasHost, type PortLink } from './context'
-import { DROP_TYPE, isValidConnection, nodeHeight, NODE_WIDTH, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
+import { canvasKey, useCanvasHost, type CanvasPort, type CanvasPorts, type PortLink } from './context'
+import { DROP_TYPE, isValidConnection, nodeHeight, NODE_WIDTH, type CanvasEdge, type ConnectionLike, type CanvasNode, type NodeKind } from './flow'
 import { EMPTY_PORTS, isExec, type NodePorts, type PortLookup, type PortTable } from './ports'
 import { nodeTypes } from './nodes'
 
@@ -41,6 +41,32 @@ const zoom = ref(1)
 const dotSize = computed(() => (prefs.effectiveTheme === 'light' ? 0.75 : 1))
 
 const sourcePort = (e: CanvasEdge) => props.ports(e.source)?.outputs.find((p) => p.name === e.sourceHandle)
+const targetPort = (e: CanvasEdge) => props.ports(e.target)?.inputs.find((p) => p.name === e.targetHandle)
+
+const strays = computed(() => {
+  const m = new Map<string, CanvasPorts>()
+  const add = (id: string, side: keyof CanvasPorts, port: CanvasPort) => {
+    if (!props.ports(id)) return
+    let entry = m.get(id)
+    if (!entry) m.set(id, (entry = { inputs: [], outputs: [] }))
+    if (!entry[side].some((p) => p.name === port.name)) entry[side].push(port)
+  }
+  for (const e of edges.value) {
+    const out = sourcePort(e)
+    const inp = targetPort(e)
+    const known = out ?? inp
+    const exec = !!known && isExec(known)
+    if (!out && e.sourceHandle) add(e.source, 'outputs', { name: e.sourceHandle, kind: exec ? 'exec_out' : 'var', stray: true })
+    if (!inp && e.targetHandle) add(e.target, 'inputs', { name: e.targetHandle, kind: exec ? 'exec_in' : 'data_in', type: out?.type, stray: true })
+  }
+  return m
+})
+
+function canvasPorts(id: string): CanvasPorts {
+  const base = props.ports(id) ?? EMPTY_PORTS
+  const extra = strays.value.get(id)
+  return extra ? { inputs: [...base.inputs, ...extra.inputs], outputs: [...base.outputs, ...extra.outputs] } : base
+}
 
 const links = computed(() => {
   const m = new Map<string, PortLink>()
@@ -54,17 +80,21 @@ const links = computed(() => {
 
 provide(canvasKey, {
   ...useCanvasHost(),
-  ports: (id) => props.ports(id) ?? EMPTY_PORTS,
+  ports: canvasPorts,
+  isValidConnection: validate,
   link: (id, port, input) => links.value.get(`${input ? 'in' : 'out'}:${id}:${port}`),
   readonly: () => !!props.readonly,
 })
 
 function edgeClass(e: CanvasEdge) {
   const out = sourcePort(e)
-  const exec = !out || isExec(out)
-  const line = exec ? `exec${e.sourceHandle === 'no' ? ' branch-no' : ''}` : `data bp-type-${out.type}`
+  const inp = targetPort(e)
+  const known = out ?? inp
+  const exec = !known || isExec(known)
+  const line = exec ? `exec${e.sourceHandle === 'no' ? ' branch-no' : ''}` : `data bp-type-${out?.type ?? inp?.type}`
   const trail = exec && props.walkedEdges ? (props.walkedEdges.has(e.id) ? ' walked' : ' dim') : ''
-  return `bp-edge ${line}${props.edgeErrors?.has(e.id) ? ' has-error' : ''}${trail}`
+  const error = !out || !inp || props.edgeErrors?.has(e.id)
+  return `bp-edge ${line}${error ? ' has-error' : ''}${trail}`
 }
 
 function sizeOf(id: string): { width: number; height: number } {
@@ -86,7 +116,7 @@ watch(
   { immediate: true },
 )
 
-function validate(c: Connection | CanvasEdge) {
+function validate(c: ConnectionLike) {
   return isValidConnection(c, edges.value, props.ports, { typeGroups: props.typeGroups ?? {} })
 }
 
@@ -175,7 +205,6 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       v-model:nodes="nodes"
       v-model:edges="edges"
       :node-types="nodeTypes"
-      :is-valid-connection="validate"
       :nodes-draggable="!readonly"
       :nodes-connectable="!readonly"
       :elements-selectable="true"

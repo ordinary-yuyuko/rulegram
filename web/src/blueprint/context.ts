@@ -1,6 +1,7 @@
 import { inject, type InjectionKey } from 'vue'
 import type { NodeKind } from './flow'
-import { EMPTY_PORTS, type NodePorts } from './ports'
+import type { IsValidConnection } from '@xyflow/vue'
+import { EMPTY_PORTS, type PortSpec } from './ports'
 
 export type Category = 'trigger' | 'condition' | 'action'
 
@@ -23,8 +24,16 @@ export interface PortLink {
   type?: string
 }
 
+export type CanvasPort = PortSpec & { stray?: boolean }
+
+export interface CanvasPorts {
+  inputs: CanvasPort[]
+  outputs: CanvasPort[]
+}
+
 export interface CanvasContext extends CanvasHost {
-  ports: (nodeId: string) => NodePorts
+  ports: (nodeId: string) => CanvasPorts
+  isValidConnection: IsValidConnection
   link: (nodeId: string, port: string, input: boolean) => PortLink | undefined
   readonly: () => boolean
 }
@@ -41,6 +50,7 @@ export const EMPTY_HOST: CanvasHost = {
 const EMPTY: CanvasContext = {
   ...EMPTY_HOST,
   ports: () => EMPTY_PORTS,
+  isValidConnection: () => false,
   link: () => undefined,
   readonly: () => true,
 }

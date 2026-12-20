@@ -37,7 +37,16 @@ export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_gro
         { name: 'reply_sender', type: 'participant' },
       ],
     },
-    { event: 'member_join', blocks: [], default_blocks: [], vars: [{ name: 'member_join', type: 'member_join' }, { name: 'member', type: 'participant' }] },
+    {
+      event: 'member_join',
+      blocks: [],
+      default_blocks: [],
+      vars: [
+        { name: 'member_join', type: 'member_join' },
+        { name: 'member', type: 'participant' },
+        { name: 'inviter', type: 'participant' },
+      ],
+    },
   ],
   type_groups: { event: ['message', 'member_join'] },
 }

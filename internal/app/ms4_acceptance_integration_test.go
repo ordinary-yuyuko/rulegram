@@ -49,7 +49,8 @@ func TestMS4Acceptance(t *testing.T) {
 
 	dt := e.detail(t, e.owner, it.ID)
 	tr := dt.Trace
-	if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) || tr.Outcome != "recorded" {
+	if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) || tr.Outcome != "ended" ||
+		len(tr.Records) != 1 || tr.Records[0].Label == nil || *tr.Records[0].Label != "疑似广告" || tr.Steps[2].Port == nil || *tr.Steps[2].Port != "out" {
 		t.Fatalf("steps %v outcome %s", stepKinds(tr), tr.Outcome)
 	}
 	dec := tr.Steps[1].Decision

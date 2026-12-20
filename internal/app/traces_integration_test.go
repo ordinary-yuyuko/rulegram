@@ -124,7 +124,7 @@ func TestTraces(t *testing.T) {
 		e.WaitRecords(t, e.gid, 2, plWait)
 		ts := e.waitTraces(t, bp, before+1)
 		es := e.waitTraces(t, ended, 1)
-		if ts[0].KeptFor != records.KeptForDebug || ts[0].Outcome != records.OutcomeRecorded {
+		if ts[0].KeptFor != records.KeptForDebug || ts[0].Outcome != records.OutcomeEnded || !ts[0].Recorded {
 			t.Fatalf("recorded debug trace: %+v", ts[0])
 		}
 		if es[0].KeptFor != records.KeptForDebug || es[0].Outcome != records.OutcomeEnded {

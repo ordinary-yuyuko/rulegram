@@ -119,14 +119,14 @@ func (e *plEnv) platform(t *testing.T, name, protocol, baseURL, model string) (i
 }
 
 func plSource(edits bool, exclude bool, profile bool) map[string]any {
-	return map[string]any{"id": "src", "kind": "event_source", "name": "消息源", "position": map[string]any{"x": 0, "y": 0},
+	return map[string]any{"id": "src", "kind": "event_source", "ref": "src", "name": "消息源", "position": map[string]any{"x": 0, "y": 0},
 		"config": map[string]any{"event": "message", "edits": edits,
 			"exclude":        map[string]any{"admins": exclude, "bots": exclude, "channel_forwards": exclude},
 			"sender_profile": profile}}
 }
 
 func plJevDecision(id, name string, upID, presetID int64, instructions string) map[string]any {
-	return map[string]any{"id": id, "kind": "decision", "name": name, "position": map[string]any{"x": 240, "y": 0},
+	return map[string]any{"id": id, "kind": "decision", "ref": id, "name": name, "position": map[string]any{"x": 240, "y": 0},
 		"config": map[string]any{
 			"llm_upstream": map[string]any{"kind": "platform", "id": upID},
 			"model":        map[string]any{"preset_id": presetID},
@@ -136,7 +136,7 @@ func plJevDecision(id, name string, upID, presetID int64, instructions string) m
 }
 
 func plRecord(label string) map[string]any {
-	return map[string]any{"id": "r1", "kind": "record_sink", "name": "记录", "position": map[string]any{"x": 480, "y": 0},
+	return map[string]any{"id": "r1", "kind": "record_sink", "ref": "r1", "name": "记录", "position": map[string]any{"x": 480, "y": 0},
 		"config": map[string]any{"label": label}}
 }
 
@@ -149,7 +149,29 @@ func plGraph(nodes ...map[string]any) map[string]any {
 			es = append(es, edge("e"+strconv.Itoa(i), nodes[i-1]["id"].(string), n["id"].(string)))
 		}
 	}
-	return map[string]any{"schema": 1, "nodes": ns, "edges": es}
+	return graph2(ns, es)
+}
+
+func graph2(ns []any, es []any) map[string]any {
+	srcID, srcVar := "", "message"
+	for _, n := range ns {
+		m := n.(map[string]any)
+		if m["kind"] == "event_source" {
+			srcID = m["id"].(string)
+			if m["config"].(map[string]any)["event"] == "member_join" {
+				srcVar = "member_join"
+			}
+			break
+		}
+	}
+	for _, n := range ns {
+		m := n.(map[string]any)
+		if m["kind"] == "decision" && srcID != "" {
+			es = append(es, map[string]any{"id": "v" + m["id"].(string),
+				"from": map[string]any{"node": srcID, "port": srcVar}, "to": map[string]any{"node": m["id"], "port": "event"}})
+		}
+	}
+	return map[string]any{"schema": 2, "nodes": ns, "edges": es}
 }
 
 func (e *plEnv) jevChain(label string, src map[string]any) map[string]any {
@@ -337,7 +359,8 @@ func TestPipeline(t *testing.T) {
 			t.Fatalf("supergroup record has no link: %+v", s.Link)
 		}
 		tr := d.Trace
-		if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) || tr.Outcome != "recorded" {
+		if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) || tr.Outcome != records.OutcomeEnded ||
+			len(tr.Records) != 1 || tr.Records[0].NodeID != "r1" || tr.Steps[2].Port == nil || *tr.Steps[2].Port != "out" {
 			t.Fatalf("steps %v outcome %s", stepKinds(tr), tr.Outcome)
 		}
 		if tr.Snapshot.Message == nil || tr.Snapshot.Message.Text != "转账 500 给我" {

@@ -37,7 +37,7 @@ func fdPath(gid int64, rest ...string) string {
 }
 
 func fdStop(id string, x int) map[string]any {
-	return map[string]any{"id": id, "kind": "stop", "name": "终结" + id, "position": map[string]any{"x": x, "y": 100}, "config": map[string]any{}}
+	return map[string]any{"id": id, "kind": "stop", "ref": id, "name": "终结" + id, "position": map[string]any{"x": x, "y": 100}, "config": map[string]any{}}
 }
 
 func (e *plEnv) layout(t *testing.T) fdLayoutJSON {
@@ -174,7 +174,7 @@ func TestBlueprintFolders(t *testing.T) {
 				continue
 			}
 			dt := e.detail(t, e.owner, r.ID)
-			if !dt.Trace.StoppedFolder || !slices.Equal(stepKinds(dt.Trace), []string{"event_source", "stop", "record_sink"}) || dt.Trace.Outcome != records.OutcomeRecorded {
+			if !dt.Trace.StoppedFolder || !slices.Equal(stepKinds(dt.Trace), []string{"event_source", "stop", "record_sink"}) || dt.Trace.Outcome != records.OutcomeEnded || len(dt.Trace.Records) != 1 {
 				t.Fatalf("AS4 AS5 B trace: stopped %v steps %v outcome %s", dt.Trace.StoppedFolder, stepKinds(dt.Trace), dt.Trace.Outcome)
 			}
 			break

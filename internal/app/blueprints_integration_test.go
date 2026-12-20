@@ -81,14 +81,14 @@ func bpPath(gid int64, rest ...string) string {
 }
 
 func sourceNode(id string) map[string]any {
-	return map[string]any{"id": id, "kind": "event_source", "name": "消息源", "position": map[string]any{"x": 0, "y": 0},
+	return map[string]any{"id": id, "kind": "event_source", "ref": "src", "name": "消息源", "position": map[string]any{"x": 0, "y": 0},
 		"config": map[string]any{"event": "message", "edits": false,
 			"exclude":        map[string]any{"admins": true, "bots": true, "channel_forwards": true},
 			"sender_profile": true}}
 }
 
 func decisionNode(id, name string, glID int64) map[string]any {
-	return map[string]any{"id": id, "kind": "decision", "name": name, "position": map[string]any{"x": 240, "y": 0},
+	return map[string]any{"id": id, "kind": "decision", "ref": id, "name": name, "position": map[string]any{"x": 240, "y": 0},
 		"config": map[string]any{
 			"llm_upstream": map[string]any{"kind": "group", "id": glID},
 			"model":        map[string]any{"model_id": "m-a", "extra_params": ""},
@@ -98,7 +98,7 @@ func decisionNode(id, name string, glID int64) map[string]any {
 }
 
 func recordNode(id string) map[string]any {
-	return map[string]any{"id": id, "kind": "record_sink", "name": "记录", "position": map[string]any{"x": 480, "y": 0},
+	return map[string]any{"id": id, "kind": "record_sink", "ref": id, "name": "记录", "position": map[string]any{"x": 480, "y": 0},
 		"config": map[string]any{"label": "疑似广告"}}
 }
 
@@ -107,9 +107,8 @@ func edge(id, from, to string) map[string]any {
 }
 
 func chainGraph(glID int64) map[string]any {
-	return map[string]any{"schema": 1,
-		"nodes": []any{sourceNode("src"), decisionNode("d1", "金钱", glID), recordNode("r1")},
-		"edges": []any{edge("e1", "src", "d1"), edge("e2", "d1", "r1")}}
+	return graph2([]any{sourceNode("src"), decisionNode("d1", "金钱", glID), recordNode("r1")},
+		[]any{edge("e1", "src", "d1"), edge("e2", "d1", "r1")})
 }
 
 func (e *gcEnv) bpCreate(t *testing.T, c *http.Client, name string) bpDetailJSON {
@@ -214,12 +213,11 @@ func TestBlueprintsCRUD(t *testing.T) {
 		name, loc, code string
 		g               map[string]any
 	}{
-		{"no source", "graph", "source_missing", map[string]any{"schema": 1, "nodes": []any{recordNode("r1")}, "edges": []any{}}},
-		{"unconnected", "nodes/r1", "input_unconnected", map[string]any{"schema": 1, "nodes": []any{sourceNode("src"), recordNode("r1")}, "edges": []any{}}},
-		{"bad edge", "edges/e1", "edge_endpoint_invalid", map[string]any{"schema": 1, "nodes": []any{sourceNode("src"), recordNode("r1")}, "edges": []any{edge("e1", "r1", "src")}}},
-		{"bad name", "nodes/d1/name", "name_invalid", map[string]any{"schema": 1,
-			"nodes": []any{sourceNode("src"), decisionNode("d1", " x", gl), recordNode("r1")},
-			"edges": []any{edge("e1", "src", "d1"), edge("e2", "d1", "r1")}}},
+		{"no source", "graph", "source_missing", map[string]any{"schema": 2, "nodes": []any{recordNode("r1")}, "edges": []any{}}},
+		{"unconnected", "nodes/r1/ports/in", "input_unconnected", map[string]any{"schema": 2, "nodes": []any{sourceNode("src"), recordNode("r1")}, "edges": []any{}}},
+		{"bad edge", "edges/e1", "edge_endpoint_invalid", map[string]any{"schema": 2, "nodes": []any{sourceNode("src"), recordNode("r1")}, "edges": []any{edge("e1", "r1", "src")}}},
+		{"bad name", "nodes/d1/name", "name_invalid", graph2([]any{sourceNode("src"), decisionNode("d1", " x", gl), recordNode("r1")},
+			[]any{edge("e1", "src", "d1"), edge("e2", "d1", "r1")})},
 		{"unknown upstream", "nodes/d1/config/llm_upstream", "llm_upstream_not_found", chainGraph(gl + 1000)},
 	}
 	for _, b := range bad {
@@ -343,7 +341,7 @@ func TestBlueprintsCRUD(t *testing.T) {
 	if len(de.Errors) != 1 || de.Errors[0].Location != wantLoc || de.Errors[0].Message != "ad-check-2 / 金钱" {
 		t.Fatalf("in_use errors: %s", dr.body)
 	}
-	plain := map[string]any{"schema": 1, "nodes": []any{sourceNode("src"), recordNode("r1")}, "edges": []any{edge("e1", "src", "r1")}}
+	plain := map[string]any{"schema": 2, "nodes": []any{sourceNode("src"), recordNode("r1")}, "edges": []any{edge("e1", "src", "r1")}}
 	e.bpSave(t, e.owner, d.ID, 5, plain).want(t, "drop decision", http.StatusCreated)
 	e.call(t, e.owner, http.MethodDelete, gcPath(e.gid, gcIDs(gl)), nil).want(t, "delete unused", http.StatusNoContent)
 }

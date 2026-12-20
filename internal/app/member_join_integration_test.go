@@ -15,7 +15,7 @@ import (
 )
 
 func mjSource(exclude bool) map[string]any {
-	return map[string]any{"id": "src", "kind": "event_source", "name": "消息源", "position": map[string]any{"x": 0, "y": 0},
+	return map[string]any{"id": "src", "kind": "event_source", "ref": "src", "name": "消息源", "position": map[string]any{"x": 0, "y": 0},
 		"config": map[string]any{"event": "member_join",
 			"exclude":        map[string]any{"bots": exclude, "added_by_admins": exclude},
 			"sender_profile": true}}

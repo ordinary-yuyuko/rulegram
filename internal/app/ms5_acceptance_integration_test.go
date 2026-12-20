@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -361,6 +362,51 @@ func m5Detail(t *testing.T, l store.ActionLog) map[string]any {
 	return d
 }
 
+func m5JRSource() map[string]any {
+	return map[string]any{"id": "src", "kind": "event_source", "ref": "src", "name": "消息源", "position": map[string]any{"x": 0, "y": 0},
+		"config": map[string]any{"event": "join_request"}}
+}
+
+func (e *plEnv) m5EnableEvent(t *testing.T, event string, g map[string]any) int64 {
+	t.Helper()
+	for _, old := range e.active {
+		e.setEnabled(t, old, false)
+	}
+	e.seq++
+	r := e.call(t, e.owner, http.MethodPost, bpPath(e.gid), map[string]any{"name": "ms5e-" + gcIDs(int64(e.seq)), "event": event})
+	r.want(t, "createBlueprint", http.StatusCreated)
+	id := gcID(t, r.body)
+	e.bpSave(t, e.owner, id, 1, g).want(t, "saveBlueprintVersion", http.StatusCreated)
+	e.setEnabled(t, id, true)
+	e.debug(t, id, true)
+	e.active = []int64{id}
+	return id
+}
+
+func m5JRGraph(expr string, tail ...map[string]any) map[string]any {
+	ns := []any{m5JRSource(), msCondNode("c1", "c1", expr),
+		m5Action("dec1", "decline_join_request", "a1", nil), m5Action("app1", "approve_join_request", "a2", nil)}
+	es := []any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "dec1", "in"), msLink("x3", "c1", "no", "app1", "in"),
+		msLink("x4", "src", "join_request", "c1", "src.join_request"),
+		msLink("x5", "src", "join_request", "dec1", "join_request"), msLink("x6", "src", "join_request", "app1", "join_request")}
+	for i, n := range tail {
+		ns = append(ns, n)
+		es = append(es, edge("t"+strconv.Itoa(i), "app1", n["id"].(string)))
+	}
+	return graph2(ns, es)
+}
+
+func (e *plEnv) m5StillPending(t *testing.T, uid int64) bool {
+	t.Helper()
+	form := url.Values{"chat_id": {strconv.FormatInt(e.chat, 10)}, "user_id": {strconv.FormatInt(uid, 10)}}
+	resp, err := http.PostForm(e.TG.URL()+"/bot"+faketg.Token+"/declineChatJoinRequest", form)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	return resp.StatusCode == http.StatusOK
+}
+
 func TestMS5Acceptance(t *testing.T) {
 	const chat = int64(-1008955)
 	var clockShift atomic.Int64
@@ -462,6 +508,141 @@ func TestMS5Acceptance(t *testing.T) {
 			}
 			if n := e.recordCount(t); n != recs+1 {
 				t.Fatalf("%s: records %d, want %d", tc.name, n, recs+1)
+			}
+		}
+	})
+
+	t.Run("US5/1 member bio kick then ban", func(t *testing.T) {
+		mk := func(kind string) map[string]any {
+			return graph2([]any{mjSource(false), msCondNode("c1", "c1", `src.member.bio contains "代发"`), m5Action("k1", kind, "a1", nil)},
+				[]any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "k1", "in"),
+					msLink("x3", "src", "member", "c1", "src.member"), msLink("x4", "src", "member", "k1", "participant")})
+		}
+		for _, tc := range []struct {
+			kind  string
+			after models.ChatMemberType
+		}{{"kick", models.ChatMemberTypeMember}, {"ban", models.ChatMemberTypeBanned}} {
+			id := e.m5EnableEvent(t, "member_join", mk(tc.kind))
+			uid++
+			e.TG.SetUserBio(uid, "专业代发")
+			mark := e.m5Mark(t)
+			e.TG.JoinMember(chat, uid, faketg.JoinOptions{})
+			tr := e.msLastTrace(t, id, 1)
+			logs := e.m5Checks(t, mark, "", true)
+			if s := m5Step(t, tr, "k1"); s.Action == nil || s.Action.Result != "ok" || len(logs) != 1 || logs[0].Action != tc.kind ||
+				logs[0].TargetTgID == nil || *logs[0].TargetTgID != uid {
+				t.Fatalf("%s: path %s logs %+v", tc.kind, msPath(tr), logs)
+			}
+			e.setEnabled(t, id, false)
+			e.TG.JoinMember(chat, uid, faketg.JoinOptions{})
+			e.WaitIdle(t)
+			if st := m5Status(t, e, uid); st != tc.after {
+				t.Fatalf("%s rejoin status %s", tc.kind, st)
+			}
+		}
+	})
+
+	t.Run("US5/2 decline or approve join request", func(t *testing.T) {
+		id := e.m5EnableEvent(t, "join_request", m5JRGraph(`src.join_request.bio == ""`))
+		for i, tc := range []struct {
+			bio    string
+			method string
+			path   string
+		}{{"", "declineChatJoinRequest", "src,c1(yes),dec1"}, {"正常用户", "approveChatJoinRequest", "src,c1(no),app1"}} {
+			uid++
+			mark := e.m5Mark(t)
+			e.TG.PushJoinRequest(chat, *plFrom(uid, "Applicant"), tc.bio, nil, 0)
+			tr := e.msLastTrace(t, id, i+1)
+			logs := e.m5Checks(t, mark, "", true)
+			if msPath(tr) != tc.path {
+				t.Fatalf("bio %q: %s", tc.bio, msPath(tr))
+			}
+			calls := e.TG.Calls(tc.method, chat)[mark.calls[tc.method]:]
+			if len(calls) != 1 || calls[0].Params["user_id"] != strconv.FormatInt(uid, 10) || len(logs) != 1 {
+				t.Fatalf("bio %q: calls %+v logs %+v", tc.bio, calls, logs)
+			}
+			if e.m5StillPending(t, uid) {
+				t.Fatalf("bio %q: request still pending", tc.bio)
+			}
+		}
+	})
+
+	t.Run("US5/3 disabled or failed leaves request pending", func(t *testing.T) {
+		id := e.m5EnableEvent(t, "join_request", m5JRGraph(`1 % len(src.join_request.bio) == 0`))
+		uid++
+		mark := e.m5Mark(t)
+		e.TG.PushJoinRequest(chat, *plFrom(uid, "Applicant"), "", nil, 0)
+		tr := e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		if tr.Outcome != records.OutcomeFailed {
+			t.Fatalf("outcome %s path %s", tr.Outcome, msPath(tr))
+		}
+		for _, m := range []string{"approveChatJoinRequest", "declineChatJoinRequest"} {
+			if len(e.TG.Calls(m, chat)) != mark.calls[m] {
+				t.Fatalf("%s called after failed condition", m)
+			}
+		}
+		if !e.m5StillPending(t, uid) {
+			t.Fatal("request not pending after failure")
+		}
+
+		e.setEnabled(t, id, false)
+		uid++
+		mark = e.m5Mark(t)
+		e.TG.PushJoinRequest(chat, *plFrom(uid, "Applicant"), "", nil, 0)
+		e.WaitIdle(t)
+		for _, m := range []string{"approveChatJoinRequest", "declineChatJoinRequest"} {
+			if len(e.TG.Calls(m, chat)) != mark.calls[m] {
+				t.Fatalf("%s called for disabled blueprint", m)
+			}
+		}
+		if len(e.traces(t, id)) != 1 || !e.m5StillPending(t, uid) {
+			t.Fatal("disabled blueprint ran or request not pending")
+		}
+	})
+
+	t.Run("US5/4 duplicate join request runs once", func(t *testing.T) {
+		id := e.m5EnableEvent(t, "join_request", m5JRGraph(`src.join_request.bio == ""`))
+		uid++
+		mark := e.m5Mark(t)
+		date := int(time.Now().Unix())
+		e.TG.PushJoinRequest(chat, *plFrom(uid, "Applicant"), "", nil, date)
+		e.TG.PushJoinRequest(chat, *plFrom(uid, "Applicant"), "", nil, date)
+		e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		if n := len(e.TG.Calls("declineChatJoinRequest", chat)) - mark.calls["declineChatJoinRequest"]; n != 1 || len(e.traces(t, id)) != 1 {
+			t.Fatalf("decline calls %d traces %d", n, len(e.traces(t, id)))
+		}
+	})
+
+	t.Run("US5/5 records filter by join_request", func(t *testing.T) {
+		id := e.m5EnableEvent(t, "join_request", m5JRGraph(`src.join_request.bio == ""`, msRecord("r1", "放行")))
+		uid++
+		mark := e.m5Mark(t)
+		e.TG.PushJoinRequest(chat, *plFrom(uid, "Applicant"), "认真的人", &models.ChatInviteLink{InviteLink: "https://t.me/+jr", Name: "春季", Creator: models.User{ID: groupOwnerID, FirstName: "Owner"}}, 0)
+		e.msLastTrace(t, id, 1)
+		e.m5Checks(t, mark, "", true)
+		p := e.list(t, e.owner, url.Values{"event": {"join_request"}})
+		if p.Total < 1 {
+			t.Fatal("no join_request records")
+		}
+		for _, it := range p.Items {
+			if it.Event != "join_request" {
+				t.Fatalf("filtered item %+v", it)
+			}
+		}
+		top := p.Items[0]
+		if top.BlueprintID != id || top.Summary.Subject == nil || !strings.Contains(top.Summary.Subject.Name, "Applicant") {
+			t.Fatalf("top record %+v subject %+v", top, top.Summary.Subject)
+		}
+		d := e.detail(t, e.owner, top.ID)
+		jr := d.Trace.Snapshot.JoinRequest
+		if jr == nil || jr.Applicant.ID != uid || jr.Bio != "认真的人" || jr.InviteLink == nil || jr.InviteLink.Name != "春季" {
+			t.Fatalf("snapshot join_request %+v", jr)
+		}
+		for _, it := range e.list(t, e.owner, url.Values{"event": {"message"}}).Items {
+			if it.Event != "message" {
+				t.Fatalf("message filter item %+v", it)
 			}
 		}
 	})

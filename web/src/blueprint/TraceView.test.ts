@@ -116,6 +116,8 @@ function trace(over: Partial<Trace> = {}): Trace {
           material: { message: [{ text: '看看 这个' }] },
           answers: { kind: { choice: 'ad', probabilities: { ad: 0.8, chat: 0.2 } }, money: { yes: true, probability: 0.93 } },
           missing: [{ kind: 'sender', status: 'failed' }],
+          response: null,
+          response_truncated: false,
         },
       },
       { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: '', duration_ms: 0, status: 'ok', port: null },
@@ -241,6 +243,38 @@ describe('TraceView', () => {
     expect(rows(w, 'kind').map((r) => r.text)).toEqual(['chat 15%', 'ad 80%', 'gone 5%'])
     const bare = withAnswers({ kind: { choice: 'ad', probabilities: { chat: 0.15, gone: 0.05, ad: 0.8 } } })
     expect(rows(bare, 'kind').map((r) => r.text)).toEqual(['ad 80%', 'chat 15%', 'gone 5%'])
+  })
+
+  function withResponse(response: unknown, truncated = false, status: 'ok' | 'failed' = 'ok') {
+    const base = trace()
+    const k1 = base.steps![1]
+    const step = { ...k1, status, port: status === 'failed' ? null : k1.port, decision: { ...k1.decision!, response, response_truncated: truncated } }
+    return mountView(trace({ steps: [base.steps![0], step, base.steps![2]] }))
+  }
+
+  it('pretty-prints a JSON reply from the LLM upstream', () => {
+    const w = withResponse({ answers: { money: { noul: 0.93 } }, usage: { input: 321 } })
+    const fold = w.get('[data-testid="response-1"]')
+    expect(fold.get('summary').text()).toBe('What the LLM upstream returned')
+    expect(fold.get('pre').text()).toBe('{\n  "answers": {\n    "money": {\n      "noul": 0.93\n    }\n  },\n  "usage": {\n    "input": 321\n  }\n}')
+    expect(fold.find('[data-testid="response-1-truncated"]').exists()).toBe(false)
+  })
+
+  it('shows a text reply as it came, and says when it was cut at 64 KiB', () => {
+    const w = withResponse('{"answers": {"money": tru', true)
+    const fold = w.get('[data-testid="response-1"]')
+    expect(fold.get('pre').text()).toBe('{"answers": {"money": tru')
+    expect(fold.get('[data-testid="response-1-truncated"]').text()).toContain('only the first 64 KiB is kept')
+  })
+
+  it('hides the reply when there is none, and says so on a failed step', () => {
+    let w = withResponse(null)
+    expect(w.find('[data-testid="response-1"]').exists()).toBe(false)
+    expect(w.find('[data-testid="response-1-none"]').exists()).toBe(false)
+    w.unmount()
+    w = withResponse(null, false, 'failed')
+    expect(w.find('[data-testid="response-1"]').exists()).toBe(false)
+    expect(w.get('[data-testid="response-1-none"]').text()).toBe('No reply came back from the LLM upstream.')
   })
 
   it('names the failure category and reason of a failed step', () => {

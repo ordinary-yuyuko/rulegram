@@ -166,6 +166,9 @@ const facts = computed(() => {
 function json(v: unknown) {
   return JSON.stringify(v, null, 2)
 }
+
+const hasResponse = (s: Step) => s.decision?.response !== null && s.decision?.response !== undefined
+const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 </script>
 
 <template>
@@ -334,6 +337,14 @@ function json(v: unknown) {
                 <summary>{{ t('trace.material') }}</summary>
                 <pre class="tv-pre mono">{{ json(s.decision.material) }}</pre>
               </details>
+              <details v-if="hasResponse(s)" class="tv-fold" :data-testid="`response-${i}`">
+                <summary>{{ t('trace.response') }}</summary>
+                <p v-if="s.decision.response_truncated" class="tv-truncated" :data-testid="`response-${i}-truncated`">
+                  <AppIcon name="warn" :size="12" />{{ t('trace.responseTruncated') }}
+                </p>
+                <pre class="tv-pre mono">{{ responseText(s.decision.response) }}</pre>
+              </details>
+              <p v-else-if="s.status === 'failed'" class="muted tv-note" :data-testid="`response-${i}-none`">{{ t('trace.noResponse') }}</p>
             </div>
             <button v-else-if="s.decision" type="button" class="tv-more" @click="toggle(s.node_id)">{{ t('trace.showDecision') }}</button>
           </li>
@@ -779,6 +790,14 @@ function json(v: unknown) {
   color: var(--accent);
   font-size: 11px;
   cursor: pointer;
+}
+.tv-truncated {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 7px 0 0;
+  color: var(--warning);
+  font-size: 11px;
 }
 .tv-pre {
   max-height: 320px;

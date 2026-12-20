@@ -49,7 +49,7 @@ func TestRegistryAndPorts(t *testing.T) {
 		{KindRecordSink, "r", nil, []Port{in, out}},
 		{KindStop, "s", nil, []Port{in, out}},
 	}
-	if len(All()) != 4 {
+	if len(All()) != 5 {
 		t.Fatalf("All() = %d kinds", len(All()))
 	}
 	for _, tc := range cases {

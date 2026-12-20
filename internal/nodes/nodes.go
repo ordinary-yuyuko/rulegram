@@ -152,7 +152,8 @@ type Env interface {
 }
 
 type StepOutput struct {
-	Decision *DecisionOutput
+	Decision  *DecisionOutput
+	Condition *ConditionOutput
 }
 
 type DecisionOutput struct {
@@ -188,7 +189,7 @@ type Kind interface {
 	Run(ctx context.Context, env Env, c Config, in map[string]Value) (Result, error)
 }
 
-var registry = []Kind{eventSource{}, decision{}, recordSink{}, stop{}}
+var registry = []Kind{eventSource{}, decision{}, condition{}, recordSink{}, stop{}}
 
 func All() []Kind {
 	return append([]Kind(nil), registry...)

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 )
 
@@ -20,26 +22,144 @@ func mustKind(t *testing.T, name string) Kind {
 }
 
 func TestRegistryAndPorts(t *testing.T) {
-	want := map[string][2][]string{
-		KindEventSource: {nil, {PortOut}},
-		KindDecision:    {{PortIn}, {PortOut}},
-		KindRecordSink:  {{PortIn}, nil},
-		KindStop:        {{PortIn}, {PortOut}},
+	in := Port{Name: PortIn, Kind: PortExecIn, Required: true}
+	out := Port{Name: PortOut, Kind: PortExecOut}
+	msgSrc := &EventSourceConfig{Event: EventMessage}
+	joinSrc := &EventSourceConfig{Event: EventMemberJoin}
+	cases := []struct {
+		kind   string
+		prefix string
+		cfg    Config
+		ports  []Port
+	}{
+		{KindEventSource, "src", nil, []Port{out}},
+		{KindEventSource, "src", msgSrc, []Port{out,
+			{Name: VarMessage, Kind: PortVar, Type: TypeMessage},
+			{Name: VarSender, Kind: PortVar, Type: TypeParticipant},
+			{Name: VarReplyMessage, Kind: PortVar, Type: TypeMessage},
+			{Name: VarReplySender, Kind: PortVar, Type: TypeParticipant}}},
+		{KindEventSource, "src", joinSrc, []Port{out,
+			{Name: VarMemberJoin, Kind: PortVar, Type: TypeMemberJoin},
+			{Name: VarMember, Kind: PortVar, Type: TypeParticipant},
+			{Name: VarInviter, Kind: PortVar, Type: TypeParticipant}}},
+		{KindDecision, "d", nil, []Port{in,
+			{Name: PortEvent, Kind: PortDataIn, Type: TypeEvent, Required: true},
+			out,
+			{Name: PortResult, Kind: PortVar, Type: TypeDecision}}},
+		{KindRecordSink, "r", nil, []Port{in, out}},
+		{KindStop, "s", nil, []Port{in, out}},
 	}
-	if len(All()) != len(want) {
+	if len(All()) != 4 {
 		t.Fatalf("All() = %d kinds", len(All()))
 	}
-	for _, k := range All() {
-		w, ok := want[k.Name()]
-		if !ok {
-			t.Fatalf("unexpected kind %s", k.Name())
+	for _, tc := range cases {
+		k := mustKind(t, tc.kind)
+		if k.RefPrefix() != tc.prefix || k.AcceptsNil() {
+			t.Errorf("%s prefix %q acceptsNil %v", tc.kind, k.RefPrefix(), k.AcceptsNil())
 		}
-		if !reflect.DeepEqual(k.Inputs(nil), w[0]) || !reflect.DeepEqual(k.Outputs(nil), w[1]) {
-			t.Errorf("%s ports = %v %v", k.Name(), k.Inputs(nil), k.Outputs(nil))
+		if got := k.Ports(tc.cfg); !reflect.DeepEqual(got, tc.ports) {
+			t.Errorf("%s ports(%v) = %+v", tc.kind, tc.cfg, got)
+		}
+	}
+	if mustKind(t, KindDecision).RefVar("money") != PortResult || mustKind(t, KindEventSource).RefVar("sender") != "sender" {
+		t.Error("RefVar")
+	}
+	for _, name := range []string{KindRecordSink, KindStop} {
+		if _, ok := mustKind(t, name).Shape(nil, ""); ok {
+			t.Errorf("%s has shape", name)
 		}
 	}
 	if _, ok := Get("nope"); ok {
 		t.Fatal("Get(nope) ok")
+	}
+}
+
+func TestSourceShape(t *testing.T) {
+	opaque := condexpr.Shape{Kind: condexpr.KindOpaque}
+	k := mustKind(t, KindEventSource)
+	for ev, fields := range map[string][]string{
+		EventMessage:    {VarMessage, VarSender, VarReplyMessage, VarReplySender},
+		EventMemberJoin: {VarMemberJoin, VarMember, VarInviter},
+	} {
+		want := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
+		for _, f := range fields {
+			want.Fields[f] = opaque
+		}
+		got, ok := k.Shape(&EventSourceConfig{Event: ev}, "")
+		if !ok || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s shape = %+v %v", ev, got, ok)
+		}
+	}
+	if _, ok := k.Shape(nil, ""); ok {
+		t.Error("nil config has shape")
+	}
+}
+
+func TestDecisionFields(t *testing.T) {
+	p, c := 0.9, 0.7
+	cfg := &DecisionConfig{Questions: []Question{
+		{Name: "spam", Type: llmclient.TypeYesNo},
+		{Name: "kind", Type: llmclient.TypeChoice, Options: []Option{{Name: "ad"}, {Name: "chat"}}},
+	}}
+	answers := map[string]llmclient.Answer{
+		"spam": {Yes: true, Probability: &p},
+		"kind": {Choice: "ad", Probability: &p, Probabilities: map[string]float64{"ad": 0.9, "chat": 0.1}, Confidence: &c},
+	}
+	num := condexpr.Shape{Kind: condexpr.KindNumber}
+	str := func(v ...string) condexpr.Shape { return condexpr.Shape{Kind: condexpr.KindString, Values: v} }
+	st := func(f map[string]condexpr.Shape) condexpr.Shape {
+		return condexpr.Shape{Kind: condexpr.KindStruct, Fields: f}
+	}
+	cases := []struct {
+		protocol string
+		shape    condexpr.Shape
+		value    map[string]any
+	}{
+		{llmclient.ProtocolJev,
+			st(map[string]condexpr.Shape{
+				"spam": st(map[string]condexpr.Shape{"answer": str("yes", "no"), "prob": num}),
+				"kind": st(map[string]condexpr.Shape{"answer": str("ad", "chat"), "prob": num,
+					"probs": st(map[string]condexpr.Shape{"ad": num, "chat": num}), "confidence": num}),
+			}),
+			map[string]any{
+				"spam": map[string]any{"answer": "yes", "prob": 0.9},
+				"kind": map[string]any{"answer": "ad", "prob": 0.9, "probs": map[string]any{"ad": 0.9, "chat": 0.1}, "confidence": 0.7},
+			}},
+		{"openai-compatible",
+			st(map[string]condexpr.Shape{
+				"spam": st(map[string]condexpr.Shape{"answer": str("yes", "no", "uncertain")}),
+				"kind": st(map[string]condexpr.Shape{"answer": str("ad", "chat", "uncertain")}),
+			}),
+			map[string]any{
+				"spam": map[string]any{"answer": "yes"},
+				"kind": map[string]any{"answer": "ad"},
+			}},
+	}
+	k := mustKind(t, KindDecision)
+	for _, tc := range cases {
+		got, ok := k.Shape(cfg, tc.protocol)
+		if !ok || !reflect.DeepEqual(got, tc.shape) {
+			t.Errorf("%s shape = %+v", tc.protocol, got)
+		}
+		v := DecisionValue{Protocol: tc.protocol, Questions: cfg.Questions, Answers: answers}
+		if !reflect.DeepEqual(v.Shape(), tc.shape) {
+			t.Errorf("%s value shape = %+v", tc.protocol, v.Shape())
+		}
+		m := v.Map()
+		if !reflect.DeepEqual(m, tc.value) {
+			t.Errorf("%s value = %+v", tc.protocol, m)
+		}
+		for q, qs := range tc.shape.Fields {
+			if len(m[q].(map[string]any)) != len(qs.Fields) {
+				t.Errorf("%s %s: value fields differ from shape", tc.protocol, q)
+			}
+		}
+	}
+	if got, ok := k.Shape(cfg, ""); !ok || got.Kind != condexpr.KindAny {
+		t.Errorf("empty protocol shape = %+v %v", got, ok)
+	}
+	if _, ok := k.Shape(nil, llmclient.ProtocolJev); ok {
+		t.Error("nil config has shape")
 	}
 }
 
@@ -49,8 +169,12 @@ type parseCase struct {
 	errs []FieldError
 }
 
-func runParse(t *testing.T, kind string, src *EventSourceConfig, cases []parseCase) {
+func runParse(t *testing.T, kind string, cfg *EventSourceConfig, cases []parseCase) {
 	t.Helper()
+	var src *Source
+	if cfg != nil {
+		src = &Source{Ref: "src", Config: cfg}
+	}
 	k := mustKind(t, kind)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -69,16 +193,16 @@ func TestEventSourceConfig(t *testing.T) {
 	runParse(t, KindEventSource, nil, []parseCase{
 		{"message", `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true}`, nil},
 		{"join", `{"event":"member_join","exclude":{"bots":true,"added_by_admins":true},"sender_profile":false}`, nil},
-		{"not object", `"x"`, []FieldError{{"", CodeNotObject}}},
-		{"event missing", `{}`, []FieldError{{"event", CodeRequired}}},
-		{"event unknown", `{"event":"x"}`, []FieldError{{"event", CodeUnknownValue}}},
+		{"not object", `"x"`, []FieldError{{Path: "", Code: CodeNotObject}}},
+		{"event missing", `{}`, []FieldError{{Path: "event", Code: CodeRequired}}},
+		{"event unknown", `{"event":"x"}`, []FieldError{{Path: "event", Code: CodeUnknownValue}}},
 		{"join edits", `{"event":"member_join","edits":true,"exclude":{"bots":true,"added_by_admins":true,"admins":true},"sender_profile":true}`,
-			[]FieldError{{"edits", CodeNotApplicable}, {"exclude/admins", CodeNotApplicable}}},
+			[]FieldError{{Path: "edits", Code: CodeNotApplicable}, {Path: "exclude/admins", Code: CodeNotApplicable}}},
 		{"message missing", `{"event":"message","exclude":{"bots":true},"sender_profile":1}`,
-			[]FieldError{{"edits", CodeRequired}, {"exclude/admins", CodeRequired}, {"exclude/channel_forwards", CodeRequired}, {"sender_profile", CodeUnknownValue}}},
+			[]FieldError{{Path: "edits", Code: CodeRequired}, {Path: "exclude/admins", Code: CodeRequired}, {Path: "exclude/channel_forwards", Code: CodeRequired}, {Path: "sender_profile", Code: CodeUnknownValue}}},
 		{"enrich unknown", `{"event":"member_join","exclude":{"bots":true,"added_by_admins":true},"sender_profile":true,"enrich":{}}`,
-			[]FieldError{{"enrich", CodeUnknownValue}}},
-		{"exclude not object", `{"event":"member_join","exclude":[],"sender_profile":true}`, []FieldError{{"exclude", CodeNotObject}}},
+			[]FieldError{{Path: "enrich", Code: CodeUnknownValue}}},
+		{"exclude not object", `{"event":"member_join","exclude":[],"sender_profile":true}`, []FieldError{{Path: "exclude", Code: CodeNotObject}}},
 	})
 }
 
@@ -117,7 +241,7 @@ func TestDecisionConfig(t *testing.T) {
 		opts[i] = `{"name":"o` + idx(i) + `","description":""}`
 	}
 	manyOpts := `[{"name":"k","type":"choice","instructions":"x","options":[` + strings.Join(opts, ",") + `]}]`
-	c, errs := mustKind(t, KindDecision).ParseConfig(json.RawMessage(dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"y","no":"n","options":[]},{"name":"b","type":"yes_no","instructions":"x","options":[]}]`)), &msg)
+	c, errs := mustKind(t, KindDecision).ParseConfig(json.RawMessage(dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"y","no":"n","options":[]},{"name":"b","type":"yes_no","instructions":"x","options":[]}]`)), &Source{Config: &msg})
 	if qs := c.(*DecisionConfig).Questions; len(errs) != 0 || qs[0].Yes != "y" || qs[0].No != "n" || qs[1].Yes != "" || qs[1].No != "" {
 		t.Fatalf("yes/no = %+v %v", c, errs)
 	}
@@ -125,41 +249,41 @@ func TestDecisionConfig(t *testing.T) {
 		{"platform", dec(plat, `{"preset_id":11}`, blk, q1), nil},
 		{"platform params", dec(plat, `{"preset_id":11,"extra_params":"{\"t\":1}"}`, blk, q1), nil},
 		{"group", dec(grp, `{"model_id":"gpt","extra_params":""}`, `["reply"]`, `[{"name":"k","type":"choice","instructions":"x","options":[{"name":"a","description":"推广"},{"name":"b","description":""}]}]`), nil},
-		{"upstream missing", `{"model":{},"blocks":["message"],"questions":` + q1 + `}`, []FieldError{{"llm_upstream", CodeRequired}}},
-		{"upstream kind", dec(`{"kind":"x","id":3}`, `{}`, blk, q1), []FieldError{{"llm_upstream/kind", CodeUnknownValue}}},
-		{"upstream id", dec(`{"kind":"group"}`, `{"model_id":"m"}`, blk, q1), []FieldError{{"llm_upstream/id", CodeRequired}}},
-		{"preset required", dec(plat, `{}`, blk, q1), []FieldError{{"model/preset_id", CodeRequired}}},
-		{"preset with model_id", dec(plat, `{"preset_id":1,"model_id":"m"}`, blk, q1), []FieldError{{"model/model_id", CodeNotApplicable}}},
-		{"model_id required", dec(grp, `{"model_id":" "}`, blk, q1), []FieldError{{"model/model_id", CodeRequired}}},
-		{"model_id with preset", dec(grp, `{"preset_id":1,"model_id":"m"}`, blk, q1), []FieldError{{"model/preset_id", CodeNotApplicable}}},
-		{"model_id too long", dec(grp, `{"model_id":"`+strings.Repeat("m", 201)+`"}`, blk, q1), []FieldError{{"model/model_id", CodeTooLong}}},
-		{"model_id control", dec(grp, `{"model_id":"a\u0001"}`, blk, q1), []FieldError{{"model/model_id", CodeInvalidChars}}},
-		{"params not object", dec(grp, `{"model_id":"m","extra_params":"[1]"}`, blk, q1), []FieldError{{"model/extra_params", CodeNotObject}}},
-		{"model unknown key", dec(plat, `{"preset_id":1,"x":1}`, blk, q1), []FieldError{{"model/x", CodeUnknownValue}}},
-		{"model not object", dec(plat, `3`, blk, q1), []FieldError{{"model", CodeNotObject}}},
-		{"blocks empty", dec(plat, `{"preset_id":1}`, `[]`, q1), []FieldError{{"blocks", CodeRequired}}},
-		{"blocks unknown", dec(plat, `{"preset_id":1}`, `["x"]`, q1), []FieldError{{"blocks/0", CodeUnknownValue}}},
-		{"blocks duplicate", dec(plat, `{"preset_id":1}`, `["message","message"]`, q1), []FieldError{{"blocks/1", CodeDuplicate}}},
-		{"blocks mismatch", dec(plat, `{"preset_id":1}`, `["message","join"]`, q1), []FieldError{{"blocks/1", CodeMaterialMismatch}}},
-		{"questions empty", dec(plat, `{"preset_id":1}`, blk, `[]`), []FieldError{{"questions", CodeRequired}}},
-		{"questions too many", dec(plat, `{"preset_id":1}`, blk, many), []FieldError{{"questions", CodeTooMany}}},
-		{"question name", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a b","type":"yes_no","instructions":"x","options":[]}]`), []FieldError{{"questions/0/name", CodeInvalidChars}}},
-		{"question name dup", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","options":[]},{"name":"a","type":"yes_no","instructions":"x","options":[]}]`), []FieldError{{"questions/1/name", CodeDuplicate}}},
-		{"question name long", dec(plat, `{"preset_id":1}`, blk, `[{"name":"`+strings.Repeat("问", 33)+`","type":"yes_no","instructions":"x","options":[]}]`), []FieldError{{"questions/0/name", CodeTooLong}}},
-		{"question type", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"x","instructions":"x","options":[]}]`), []FieldError{{"questions/0/type", CodeUnknownValue}}},
-		{"instructions empty", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"","options":[]}]`), []FieldError{{"questions/0/instructions", CodeRequired}}},
-		{"instructions long", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"`+long+`","options":[]}]`), []FieldError{{"questions/0/instructions", CodeTooLong}}},
-		{"yes_no options", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","options":[{"name":"a","description":""}]}]`), []FieldError{{"questions/0/options", CodeNotApplicable}}},
-		{"choice no options", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[]}]`), []FieldError{{"questions/0/options", CodeRequired}}},
-		{"choice too many", dec(plat, `{"preset_id":1}`, blk, manyOpts), []FieldError{{"questions/0/options", CodeTooMany}}},
-		{"option dup", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":""},{"name":"o","description":""}]}]`), []FieldError{{"questions/0/options/1/name", CodeDuplicate}}},
-		{"option description", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":"`+long+`"},{"name":"p","description":""}]}]`), []FieldError{{"questions/0/options/0/description", CodeTooLong}}},
-		{"choice one option", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":""}]}]`), []FieldError{{"questions/0/options", CodeOutOfRange}}},
+		{"upstream missing", `{"model":{},"blocks":["message"],"questions":` + q1 + `}`, []FieldError{{Path: "llm_upstream", Code: CodeRequired}}},
+		{"upstream kind", dec(`{"kind":"x","id":3}`, `{}`, blk, q1), []FieldError{{Path: "llm_upstream/kind", Code: CodeUnknownValue}}},
+		{"upstream id", dec(`{"kind":"group"}`, `{"model_id":"m"}`, blk, q1), []FieldError{{Path: "llm_upstream/id", Code: CodeRequired}}},
+		{"preset required", dec(plat, `{}`, blk, q1), []FieldError{{Path: "model/preset_id", Code: CodeRequired}}},
+		{"preset with model_id", dec(plat, `{"preset_id":1,"model_id":"m"}`, blk, q1), []FieldError{{Path: "model/model_id", Code: CodeNotApplicable}}},
+		{"model_id required", dec(grp, `{"model_id":" "}`, blk, q1), []FieldError{{Path: "model/model_id", Code: CodeRequired}}},
+		{"model_id with preset", dec(grp, `{"preset_id":1,"model_id":"m"}`, blk, q1), []FieldError{{Path: "model/preset_id", Code: CodeNotApplicable}}},
+		{"model_id too long", dec(grp, `{"model_id":"`+strings.Repeat("m", 201)+`"}`, blk, q1), []FieldError{{Path: "model/model_id", Code: CodeTooLong}}},
+		{"model_id control", dec(grp, `{"model_id":"a\u0001"}`, blk, q1), []FieldError{{Path: "model/model_id", Code: CodeInvalidChars}}},
+		{"params not object", dec(grp, `{"model_id":"m","extra_params":"[1]"}`, blk, q1), []FieldError{{Path: "model/extra_params", Code: CodeNotObject}}},
+		{"model unknown key", dec(plat, `{"preset_id":1,"x":1}`, blk, q1), []FieldError{{Path: "model/x", Code: CodeUnknownValue}}},
+		{"model not object", dec(plat, `3`, blk, q1), []FieldError{{Path: "model", Code: CodeNotObject}}},
+		{"blocks empty", dec(plat, `{"preset_id":1}`, `[]`, q1), []FieldError{{Path: "blocks", Code: CodeRequired}}},
+		{"blocks unknown", dec(plat, `{"preset_id":1}`, `["x"]`, q1), []FieldError{{Path: "blocks/0", Code: CodeUnknownValue}}},
+		{"blocks duplicate", dec(plat, `{"preset_id":1}`, `["message","message"]`, q1), []FieldError{{Path: "blocks/1", Code: CodeDuplicate}}},
+		{"blocks mismatch", dec(plat, `{"preset_id":1}`, `["message","join"]`, q1), []FieldError{{Path: "blocks/1", Code: CodeMaterialMismatch}}},
+		{"questions empty", dec(plat, `{"preset_id":1}`, blk, `[]`), []FieldError{{Path: "questions", Code: CodeRequired}}},
+		{"questions too many", dec(plat, `{"preset_id":1}`, blk, many), []FieldError{{Path: "questions", Code: CodeTooMany}}},
+		{"question name", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a b","type":"yes_no","instructions":"x","options":[]}]`), []FieldError{{Path: "questions/0/name", Code: CodeInvalidChars}}},
+		{"question name dup", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","options":[]},{"name":"a","type":"yes_no","instructions":"x","options":[]}]`), []FieldError{{Path: "questions/1/name", Code: CodeDuplicate}}},
+		{"question name long", dec(plat, `{"preset_id":1}`, blk, `[{"name":"`+strings.Repeat("问", 33)+`","type":"yes_no","instructions":"x","options":[]}]`), []FieldError{{Path: "questions/0/name", Code: CodeTooLong}}},
+		{"question type", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"x","instructions":"x","options":[]}]`), []FieldError{{Path: "questions/0/type", Code: CodeUnknownValue}}},
+		{"instructions empty", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"","options":[]}]`), []FieldError{{Path: "questions/0/instructions", Code: CodeRequired}}},
+		{"instructions long", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"`+long+`","options":[]}]`), []FieldError{{Path: "questions/0/instructions", Code: CodeTooLong}}},
+		{"yes_no options", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","options":[{"name":"a","description":""}]}]`), []FieldError{{Path: "questions/0/options", Code: CodeNotApplicable}}},
+		{"choice no options", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[]}]`), []FieldError{{Path: "questions/0/options", Code: CodeRequired}}},
+		{"choice too many", dec(plat, `{"preset_id":1}`, blk, manyOpts), []FieldError{{Path: "questions/0/options", Code: CodeTooMany}}},
+		{"option dup", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":""},{"name":"o","description":""}]}]`), []FieldError{{Path: "questions/0/options/1/name", Code: CodeDuplicate}}},
+		{"option description", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":"`+long+`"},{"name":"p","description":""}]}]`), []FieldError{{Path: "questions/0/options/0/description", Code: CodeTooLong}}},
+		{"choice one option", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":""}]}]`), []FieldError{{Path: "questions/0/options", Code: CodeOutOfRange}}},
 		{"yes no texts", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"转账","no":"","options":[]}]`), nil},
-		{"yes too long", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"`+long+`","no":"`+long+`","options":[]}]`), []FieldError{{"questions/0/yes", CodeTooLong}, {"questions/0/no", CodeTooLong}}},
-		{"yes not string", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":1,"options":[]}]`), []FieldError{{"questions/0/yes", CodeUnknownValue}}},
-		{"choice yes", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","yes":"y","no":"","options":[{"name":"o","description":""},{"name":"p","description":""}]}]`), []FieldError{{"questions/0/yes", CodeNotApplicable}}},
-		{"unknown key", `{"llm_upstream":` + plat + `,"model":{"preset_id":1},"blocks":["message"],"questions":` + q1 + `,"zz":1}`, []FieldError{{"zz", CodeUnknownValue}}},
+		{"yes too long", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"`+long+`","no":"`+long+`","options":[]}]`), []FieldError{{Path: "questions/0/yes", Code: CodeTooLong}, {Path: "questions/0/no", Code: CodeTooLong}}},
+		{"yes not string", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":1,"options":[]}]`), []FieldError{{Path: "questions/0/yes", Code: CodeUnknownValue}}},
+		{"choice yes", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","yes":"y","no":"","options":[{"name":"o","description":""},{"name":"p","description":""}]}]`), []FieldError{{Path: "questions/0/yes", Code: CodeNotApplicable}}},
+		{"unknown key", `{"llm_upstream":` + plat + `,"model":{"preset_id":1},"blocks":["message"],"questions":` + q1 + `,"zz":1}`, []FieldError{{Path: "zz", Code: CodeUnknownValue}}},
 	})
 }
 
@@ -188,20 +312,20 @@ func TestRecordSinkConfig(t *testing.T) {
 	runParse(t, KindRecordSink, nil, []parseCase{
 		{"label", `{"label":"疑似广告"}`, nil},
 		{"null", `{"label":null}`, nil},
-		{"missing", `{}`, []FieldError{{"label", CodeRequired}}},
-		{"empty", `{"label":""}`, []FieldError{{"label", CodeRequired}}},
-		{"long", `{"label":"` + strings.Repeat("a", 33) + `"}`, []FieldError{{"label", CodeTooLong}}},
-		{"space edge", `{"label":"a "}`, []FieldError{{"label", CodeInvalidChars}}},
-		{"control", `{"label":"a\nb"}`, []FieldError{{"label", CodeInvalidChars}}},
-		{"type", `{"label":1}`, []FieldError{{"label", CodeUnknownValue}}},
+		{"missing", `{}`, []FieldError{{Path: "label", Code: CodeRequired}}},
+		{"empty", `{"label":""}`, []FieldError{{Path: "label", Code: CodeRequired}}},
+		{"long", `{"label":"` + strings.Repeat("a", 33) + `"}`, []FieldError{{Path: "label", Code: CodeTooLong}}},
+		{"space edge", `{"label":"a "}`, []FieldError{{Path: "label", Code: CodeInvalidChars}}},
+		{"control", `{"label":"a\nb"}`, []FieldError{{Path: "label", Code: CodeInvalidChars}}},
+		{"type", `{"label":1}`, []FieldError{{Path: "label", Code: CodeUnknownValue}}},
 	})
 }
 
 func TestStopConfig(t *testing.T) {
 	runParse(t, KindStop, nil, []parseCase{
 		{"empty", `{}`, nil},
-		{"field", `{"a":1}`, []FieldError{{"a", CodeUnknownValue}}},
-		{"not object", `null`, []FieldError{{"", CodeNotObject}}},
+		{"field", `{"a":1}`, []FieldError{{Path: "a", Code: CodeUnknownValue}}},
+		{"not object", `null`, []FieldError{{Path: "", Code: CodeNotObject}}},
 	})
 }
 

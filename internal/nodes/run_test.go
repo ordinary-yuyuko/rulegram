@@ -18,6 +18,7 @@ type fakeEnv struct {
 	snap      material.Snapshot
 	profile   ProfileLookup
 	profCalls int
+	targets   []int64
 	reqs      []llmupstreams.InvokeRequest
 	res       llmupstreams.InvokeResult
 	err       error
@@ -25,18 +26,18 @@ type fakeEnv struct {
 }
 
 func (e *fakeEnv) Snapshot() material.Snapshot { return e.snap }
-func (e *fakeEnv) SenderProfile(context.Context) ProfileLookup {
+func (e *fakeEnv) Profile(_ context.Context, target int64) ProfileLookup {
 	e.profCalls++
+	e.targets = append(e.targets, target)
 	return e.profile
 }
 func (e *fakeEnv) Invoke(_ context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 	e.reqs = append(e.reqs, req)
 	return e.res, e.err
 }
-func (e *fakeEnv) Output(string) (StepOutput, bool) { return StepOutput{}, false }
-func (e *fakeEnv) StopFolder()                      { e.stopped = true }
-func (e *fakeEnv) TaskID() string                   { return "task-1" }
-func (e *fakeEnv) GroupID() int64                   { return 42 }
+func (e *fakeEnv) StopFolder()    { e.stopped = true }
+func (e *fakeEnv) TaskID() string { return "task-1" }
+func (e *fakeEnv) GroupID() int64 { return 42 }
 
 func runSnap() material.Snapshot {
 	return material.Snapshot{
@@ -63,15 +64,32 @@ func decisionCfg(blocks ...string) *DecisionConfig {
 	}
 }
 
+func curMsg(env *fakeEnv) map[string]Value {
+	return map[string]Value{PortEvent: MessageValue{Message: env.snap.Message, Current: true}}
+}
+
 func TestSourceAndRecordRun(t *testing.T) {
-	env := &fakeEnv{}
-	port, out, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{})
-	if err != nil || port != PortOut || out.Decision != nil {
-		t.Fatalf("source = %q %+v %v", port, out, err)
+	env := &fakeEnv{snap: runSnap()}
+	res, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{Event: EventMessage}, nil)
+	want := map[string]Value{
+		VarMessage:      MessageValue{Message: env.snap.Message, Current: true},
+		VarSender:       nil,
+		VarReplyMessage: nil,
+		VarReplySender:  nil,
 	}
-	port, out, err = mustKind(t, KindRecordSink).Run(context.Background(), env, &RecordSinkConfig{})
-	if err != nil || port != "" || out.Decision != nil {
-		t.Fatalf("record = %q %+v %v", port, out, err)
+	if err != nil || res.Port != PortOut || res.Step.Decision != nil || !reflect.DeepEqual(res.Vars, want) {
+		t.Fatalf("source = %+v %v", res, err)
+	}
+	join := &material.Join{Member: material.Person{ID: 5}}
+	jenv := &fakeEnv{snap: material.Snapshot{Event: EventMemberJoin, Join: join}}
+	res, err = mustKind(t, KindEventSource).Run(context.Background(), jenv, &EventSourceConfig{Event: EventMemberJoin}, nil)
+	wantJ := map[string]Value{VarMemberJoin: JoinValue{Join: join}, VarMember: nil, VarInviter: nil}
+	if err != nil || res.Port != PortOut || !reflect.DeepEqual(res.Vars, wantJ) {
+		t.Fatalf("join source = %+v %v", res, err)
+	}
+	res, err = mustKind(t, KindRecordSink).Run(context.Background(), env, &RecordSinkConfig{}, nil)
+	if err != nil || res.Port != PortOut || res.Step.Decision != nil || res.Vars != nil {
+		t.Fatalf("record = %+v %v", res, err)
 	}
 }
 
@@ -86,12 +104,18 @@ func TestDecisionRunOK(t *testing.T) {
 			Duration: time.Second, KeyType: "group", Requests: 1},
 	}
 	cfg := decisionCfg("message", "sender")
-	port, out, err := mustKind(t, KindDecision).Run(context.Background(), env, cfg)
-	if err != nil || port != PortOut {
-		t.Fatalf("run = %q %v", port, err)
+	env.res.Protocol = llmclient.ProtocolJev
+	res, err := mustKind(t, KindDecision).Run(context.Background(), env, cfg, curMsg(env))
+	if err != nil || res.Port != PortOut {
+		t.Fatalf("run = %q %v", res.Port, err)
 	}
-	if env.profCalls != 1 || len(env.reqs) != 1 {
-		t.Fatalf("profile calls %d, invokes %d", env.profCalls, len(env.reqs))
+	out := res.Step
+	if env.profCalls != 1 || len(env.reqs) != 1 || !reflect.DeepEqual(env.targets, []int64{9}) {
+		t.Fatalf("profile calls %d %v, invokes %d", env.profCalls, env.targets, len(env.reqs))
+	}
+	wantV := DecisionValue{Protocol: llmclient.ProtocolJev, Questions: cfg.Questions, Answers: ans}
+	if !reflect.DeepEqual(res.Vars, map[string]Value{PortResult: wantV}) {
+		t.Fatalf("vars = %+v", res.Vars)
 	}
 	req := env.reqs[0]
 	if req.TaskRef != "task-1" || req.GroupID != 42 || req.LLMUpstream != cfg.LLMUpstream || req.Model.ModelID != "m-1" {
@@ -133,7 +157,8 @@ func TestDecisionRunProfile(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			env := &fakeEnv{snap: runSnap(), profile: ProfileLookup{Status: tc.status}}
-			_, out, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg(tc.blocks...))
+			res, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg(tc.blocks...), curMsg(env))
+			out := res.Step
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -149,10 +174,11 @@ func TestDecisionRunInvokeError(t *testing.T) {
 	env := &fakeEnv{snap: runSnap(), err: boom,
 		res: llmupstreams.InvokeResult{Model: "m-1", KeyType: "platform", Requests: 2, Duration: time.Millisecond,
 			Answers: map[string]llmclient.Answer{"x": {}}}}
-	port, out, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg("message"))
-	if !errors.Is(err, boom) || port != "" {
-		t.Fatalf("run = %q %v", port, err)
+	res, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg("message"), curMsg(env))
+	if !errors.Is(err, boom) || res.Port != "" || res.Vars != nil {
+		t.Fatalf("run = %+v %v", res, err)
 	}
+	out := res.Step
 	d := out.Decision
 	if d == nil || len(d.Material) == 0 || d.KeyType != "platform" || d.Requests != 2 || d.Duration != time.Millisecond || d.Answers != nil {
 		t.Fatalf("out = %+v", d)
@@ -164,15 +190,35 @@ func TestDecisionRunInvokeError(t *testing.T) {
 }
 
 func TestDecisionRunBadConfig(t *testing.T) {
-	if _, _, err := mustKind(t, KindDecision).Run(context.Background(), &fakeEnv{}, &RecordSinkConfig{}); err == nil {
+	if _, err := mustKind(t, KindDecision).Run(context.Background(), &fakeEnv{}, &RecordSinkConfig{}, nil); err == nil {
 		t.Fatal("want error")
+	}
+	if _, err := mustKind(t, KindDecision).Run(context.Background(), &fakeEnv{}, decisionCfg("message"), nil); err == nil {
+		t.Fatal("want error for missing event")
+	}
+}
+
+func TestDecisionRunJoinAndSenderChat(t *testing.T) {
+	join := &material.Join{Member: material.Person{ID: 5}}
+	env := &fakeEnv{snap: material.Snapshot{V: material.SchemaVersion, Event: EventMemberJoin, Chat: material.Chat{ID: -1001}, Join: join}}
+	if _, err := mustKind(t, KindDecision).Run(context.Background(), env, decisionCfg("member"), map[string]Value{PortEvent: JoinValue{Join: join}}); err != nil {
+		t.Fatal(err)
+	}
+	snap := runSnap()
+	snap.Message.SenderChat = &material.Chat{ID: -2002}
+	env2 := &fakeEnv{snap: snap}
+	if _, err := mustKind(t, KindDecision).Run(context.Background(), env2, decisionCfg("sender"), curMsg(env2)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(env.targets, []int64{5}) || !reflect.DeepEqual(env2.targets, []int64{-2002}) {
+		t.Fatalf("targets %v %v", env.targets, env2.targets)
 	}
 }
 
 func TestStopRun(t *testing.T) {
 	env := &fakeEnv{}
-	port, out, err := mustKind(t, KindStop).Run(context.Background(), env, &StopConfig{})
-	if err != nil || port != PortOut || out.Decision != nil || !env.stopped {
-		t.Fatalf("stop = %q %+v %v stopped=%v", port, out, err, env.stopped)
+	res, err := mustKind(t, KindStop).Run(context.Background(), env, &StopConfig{}, nil)
+	if err != nil || res.Port != PortOut || res.Step.Decision != nil || !env.stopped {
+		t.Fatalf("stop = %+v %v stopped=%v", res, err, env.stopped)
 	}
 }

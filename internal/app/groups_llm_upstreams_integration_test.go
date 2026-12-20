@@ -676,7 +676,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e := gcStart(t, chat)
 		oldID := e.addGroup(t, old, models.ChatTypeGroup, groupOwnerID, groupAdminID)
 		e.TG.MigrateSilently(old, newID)
-		e.TG.PushGroupText(newID, groupOwnerID, "hello")
+		e.TG.AddBot(newID, groupOwnerID)
 		var newRow *store.Group
 		eventually(t, "new chat ID registered as its own row", func() bool {
 			newRow = dbGroup(t, e.AppEnv, newID)

@@ -310,6 +310,57 @@ func TestSyncFindsMigration(t *testing.T) {
 	}
 }
 
+func TestProbeOfUpgradedGroupFindsMigration(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("migrated basic group keeps its registration", func(t *testing.T) {
+		h := newHarness(t)
+		h.setMode(t, store.AccessModeAllowlist)
+		other := h.seed(t, -71, store.BotStatusPresent, time.Minute)
+		h.db.Model(other).Update("type", "group")
+		h.allow(t, -71)
+		g := h.seed(t, -70, store.BotStatusPresent, time.Minute)
+		h.db.Model(g).Update("type", "group")
+		h.allow(t, -70)
+		h.tg.set(func() {
+			h.tg.admins[-71] = []telegram.ChatMember{botMember(), owner(2, "Bo")}
+			h.tg.adminsErr[-70] = &bot.MigrateError{Message: "Bad Request: group chat was upgraded to a supergroup chat", MigrateToChatID: -1007}
+			h.tg.admins[-1007] = []telegram.ChatMember{botMember(), owner(1, "Ann")}
+		})
+		h.svc.Probe(ctx, -1007, "G", "supergroup")
+		got := h.group(t, -1007)
+		if got.ID != g.ID || got.Type != "supergroup" || got.BotStatus != store.BotStatusPresent {
+			t.Fatalf("group = %+v", got)
+		}
+		if c := h.tg.count("leave:"); c != 0 {
+			t.Fatalf("bot left %d times", c)
+		}
+		var n int64
+		h.db.Model(&store.Group{}).Count(&n)
+		if n != 2 {
+			t.Fatalf("%d groups", n)
+		}
+	})
+
+	t.Run("genuinely new supergroup is still blocked", func(t *testing.T) {
+		h := newHarness(t)
+		h.setMode(t, store.AccessModeAllowlist)
+		g := h.seed(t, -72, store.BotStatusPresent, time.Minute)
+		h.db.Model(g).Update("type", "group")
+		h.tg.set(func() {
+			h.tg.admins[-72] = []telegram.ChatMember{botMember(), owner(2, "Bo")}
+			h.tg.admins[-1008] = []telegram.ChatMember{botMember(), owner(1, "Ann")}
+		})
+		h.svc.Probe(ctx, -1008, "G", "supergroup")
+		if c := h.tg.count("admins:-72"); c != 1 {
+			t.Fatalf("basic group synced %d times", c)
+		}
+		if c := h.tg.count("leave:-1008"); c != 1 {
+			t.Fatalf("bot left %d times", c)
+		}
+	})
+}
+
 func TestEnsureFresh(t *testing.T) {
 	ctx := context.Background()
 	h := newHarness(t)

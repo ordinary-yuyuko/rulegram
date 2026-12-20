@@ -60,7 +60,36 @@ func (s *Service) SyncChat(ctx context.Context, chatID int64, opts SyncOptions) 
 	if g, err := s.GroupByChatID(ctx, chatID); err == nil && g != nil {
 		return s.Sync(ctx, g, opts)
 	}
+	if opts.Type == "supergroup" {
+		if g := s.findMigrated(ctx, chatID); g != nil {
+			return s.Sync(ctx, g, opts)
+		}
+	}
 	return s.shared(ctx, flightKey{chatID, opts.WithChatInfo}, func(c context.Context) (SyncResult, error) { return s.syncChat(c, chatID, opts) })
+}
+
+// findMigrated looks for the basic group an unknown supergroup was upgraded from. Its migration
+// messages are lost when the bot is down for more than a day, and until the sweep syncs the old ID
+// the supergroup would be registered as a new group: in allowlist mode the bot would leave it, and
+// its blueprints would not run. Only getChatAdministrators on the old ID tells where it went.
+func (s *Service) findMigrated(ctx context.Context, chatID int64) *store.Group {
+	var list []store.Group
+	if err := s.o.DB.WithContext(ctx).Where("type = ? AND bot_status = ?", "group", store.BotStatusPresent).Find(&list).Error; err != nil {
+		s.o.Log.Warn("list basic groups failed", "chat_id", chatID, "err", err)
+		return nil
+	}
+	for i := range list {
+		if ctx.Err() != nil {
+			return nil
+		}
+		if _, err := s.Sync(ctx, &list[i], SyncOptions{}); err != nil {
+			continue
+		}
+		if g, err := s.GroupByChatID(ctx, chatID); err == nil && g != nil {
+			return g
+		}
+	}
+	return nil
 }
 
 func (s *Service) shared(ctx context.Context, key flightKey, run func(context.Context) (SyncResult, error)) (SyncResult, error) {

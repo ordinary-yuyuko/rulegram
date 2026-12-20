@@ -414,11 +414,11 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 	if g == nil {
 		if method == "getChat" {
 			if bio, ok := s.bios[chatID]; ok {
-				writeOK(w, models.ChatFullInfo{ID: chatID, Type: models.ChatTypePrivate, Bio: bio})
+				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: models.ChatTypePrivate, Bio: bio}))
 				return true
 			}
 			if desc, ok := s.channels[chatID]; ok {
-				writeOK(w, models.ChatFullInfo{ID: chatID, Type: models.ChatTypeChannel, Description: desc})
+				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: models.ChatTypeChannel, Description: desc}))
 				return true
 			}
 		}
@@ -465,7 +465,7 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 			notMember(w, g)
 			return true
 		}
-		writeOK(w, models.ChatFullInfo{ID: g.ID, Type: g.Type, Title: g.Title, Description: g.Desc})
+		writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: g.ID, Type: g.Type, Title: g.Title, Username: g.Username, Description: g.Desc}))
 	case "leaveChat":
 		if !g.Bot.present() {
 			notMember(w, g)

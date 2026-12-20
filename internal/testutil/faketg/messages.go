@@ -20,6 +20,40 @@ func (s *Server) SetChatDescription(chatID int64, desc string) {
 	})
 }
 
+func (s *Server) SetUserAvatar(userID int64, fileID, uniqueID string) {
+	s.setAvatar(userID, fileID, uniqueID)
+}
+
+func (s *Server) SetChatAvatar(chatID int64, fileID, uniqueID string) {
+	s.setAvatar(chatID, fileID, uniqueID)
+}
+
+func (s *Server) setAvatar(id int64, fileID, uniqueID string) {
+	s.withLock(func() {
+		s.avatars[id] = models.ChatPhoto{
+			SmallFileID: fileID + "_small", SmallFileUniqueID: uniqueID + "_small",
+			BigFileID: fileID, BigFileUniqueID: uniqueID,
+		}
+	})
+}
+
+func (s *Server) SetPersonalChat(userID int64, chat models.Chat) {
+	s.withLock(func() { s.personal[userID] = chat })
+}
+
+func (s *Server) chatInfoLocked(info models.ChatFullInfo) models.ChatFullInfo {
+	if p, ok := s.avatars[info.ID]; ok {
+		info.Photo = &p
+	}
+	if c, ok := s.personal[info.ID]; ok {
+		info.PersonalChat = &c
+	}
+	if info.Username == "" {
+		info.Username = s.usernames[info.ID]
+	}
+	return info
+}
+
 func (s *Server) fillGroupMessageLocked(chatID int64, m *models.Message) {
 	if m.ID == 0 {
 		s.nextMsg++
@@ -63,7 +97,13 @@ func (s *Server) PushUpdateTwice(u models.Update) {
 }
 
 func (s *Server) SetChatUsername(chatID int64, username string) {
-	s.withLock(func() { s.groupLocked(chatID).Username = username })
+	s.withLock(func() {
+		if g := s.groups[chatID]; g != nil {
+			g.Username = username
+			return
+		}
+		s.usernames[chatID] = username
+	})
 }
 
 func (s *Server) PushJoinRequest(chatID int64, user models.User, bio string, inviteLink *models.ChatInviteLink, date int) {

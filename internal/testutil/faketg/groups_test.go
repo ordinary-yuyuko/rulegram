@@ -502,3 +502,34 @@ func TestJoinMemberDeliveredTwice(t *testing.T) {
 		t.Fatalf("updates = %+v", again)
 	}
 }
+
+func TestGetChatAvatarPersonalUsername(t *testing.T) {
+	s := setup(t, -1001, models.ChatTypeSupergroup)
+	s.AddBotSilently(-1001, owner)
+	s.SetUserBio(7, "hello")
+	s.SetUserAvatar(7, "fid", "fuid")
+	s.SetPersonalChat(7, models.Chat{ID: -100777, Type: models.ChatTypeChannel, Title: "pc", Username: "pcname"})
+	s.SetChatDescription(-100777, "chan")
+	s.SetChatAvatar(-100777, "cfid", "cfuid")
+	s.SetChatUsername(-100777, "pcname")
+	s.SetChatUsername(-1001, "grp")
+
+	var info models.ChatFullInfo
+	_, r := call(t, s, "getChat", "chat_id", "7")
+	if err := json.Unmarshal(r.Result, &info); err != nil || info.Photo == nil || info.Photo.BigFileID != "fid" || info.Photo.BigFileUniqueID != "fuid" || info.Photo.SmallFileID == "" || info.Photo.SmallFileUniqueID == "" {
+		t.Fatalf("user photo %+v %v", info.Photo, err)
+	}
+	if info.PersonalChat == nil || info.PersonalChat.ID != -100777 || info.PersonalChat.Title != "pc" || info.PersonalChat.Username != "pcname" {
+		t.Fatalf("personal %+v", info.PersonalChat)
+	}
+	info = models.ChatFullInfo{}
+	_, r = call(t, s, "getChat", "chat_id", "-100777")
+	if err := json.Unmarshal(r.Result, &info); err != nil || info.Username != "pcname" || info.Photo == nil || info.Photo.BigFileID != "cfid" || info.PersonalChat != nil {
+		t.Fatalf("channel %+v %v", info, err)
+	}
+	info = models.ChatFullInfo{}
+	_, r = call(t, s, "getChat", "chat_id", "-1001")
+	if err := json.Unmarshal(r.Result, &info); err != nil || info.Username != "grp" || info.Photo != nil {
+		t.Fatalf("group %+v %v", info, err)
+	}
+}

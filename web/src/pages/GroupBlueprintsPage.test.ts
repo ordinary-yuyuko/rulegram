@@ -10,6 +10,7 @@ import GroupBlueprintsPage from './GroupBlueprintsPage.vue'
 
 const api = vi.hoisted(() => ({
   listBlueprints: vi.fn(),
+  listActionFailures: vi.fn(),
   createBlueprint: vi.fn(),
   updateBlueprint: vi.fn(),
   deleteBlueprint: vi.fn(),
@@ -69,6 +70,7 @@ function group(actions: string[]): GroupBody {
     admin_type: 'owner',
     allowed_actions: ['group.view', 'group.blueprints.view', ...actions],
     admins: [],
+    settings: { delete_service_messages: [], mute_channel_as_ban: false },
   }
 }
 
@@ -484,5 +486,34 @@ describe('GroupBlueprintsPage', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }))
       await flushPromises()
     }
+  })
+
+  it('shows recent permission failures with a link to failed action logs', async () => {
+    api.listActionFailures.mockResolvedValue(
+      res({
+        items: [
+          { source: 'blueprint', blueprint_id: 5, blueprint_name: 'ad-check', reason: 'no_delete_right', count: 12, last_at: '2026-12-19T10:42:00Z' },
+          { source: 'group_setting', blueprint_id: null, blueprint_name: null, reason: 'no_delete_right', count: 3, last_at: '2026-12-19T10:42:00Z' },
+        ],
+      }),
+    )
+    const { wrapper } = await mountPage(['group.actions.view'])
+    expect(api.listActionFailures).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const first = wrapper.get('[data-testid="failure-notice-0"]')
+    expect(first.classes()).toContain('tone-warning')
+    expect(first.text()).toContain('Blueprint “ad-check” failed 12 times in the last 24 hours because the bot lacks the “Delete messages” right')
+    expect(wrapper.get('[data-testid="failure-notice-1"]').text()).toContain('Group settings (auto-delete service messages) failed 3 times')
+    expect(first.get('[data-testid="failure-link"]').attributes('href')).toBe('/groups/12/action-logs?result=failed')
+  })
+
+  it('shows no failure notice when there are none or without group.actions.view', async () => {
+    api.listActionFailures.mockResolvedValue(res({ items: [] }))
+    let { wrapper } = await mountPage(['group.actions.view'])
+    expect(wrapper.find('[data-testid="failure-notice-0"]').exists()).toBe(false)
+    wrapper.unmount()
+    api.listActionFailures.mockClear()
+    ;({ wrapper } = await mountPage([]))
+    expect(api.listActionFailures).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="failure-notice-0"]').exists()).toBe(false)
   })
 })

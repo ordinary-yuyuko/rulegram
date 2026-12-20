@@ -2,9 +2,10 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, useMessage } from 'naive-ui'
-import { refreshGroupInfo } from '../api/gen/sdk.gen'
-import type { GroupAdminItem } from '../api/gen/types.gen'
+import { refreshGroupInfo, setGroupSettings } from '../api/gen/sdk.gen'
+import type { GroupAdminItem, GroupSettingsInputBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
+import { unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime, minutesSince, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
@@ -12,7 +13,10 @@ import PageHead from '../components/PageHead.vue'
 
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
 
+type ServiceKind = GroupSettingsInputBody['delete_service_messages'][number]
+
 const REFRESH_ACTION = 'group.info.refresh'
+const SERVICE_KINDS: ServiceKind[] = ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer']
 
 const { t, locale } = useI18n()
 const message = useMessage()
@@ -74,6 +78,41 @@ async function refresh() {
   } finally {
     refreshing.value = false
   }
+}
+
+const canManageSettings = computed(() => (group.value.allowed_actions ?? []).includes('group.settings.manage'))
+const savedSettings = computed<GroupSettingsInputBody>(() => ({
+  delete_service_messages: group.value.settings?.delete_service_messages ?? [],
+  mute_channel_as_ban: group.value.settings?.mute_channel_as_ban ?? false,
+}))
+const draft = ref<GroupSettingsInputBody | null>(null)
+const settings = computed(() => draft.value ?? savedSettings.value)
+const savingSettings = ref(false)
+const settingsFailed = ref(false)
+
+async function saveSettings(next: GroupSettingsInputBody) {
+  draft.value = next
+  settingsFailed.value = false
+  savingSettings.value = true
+  try {
+    const body = unwrap(await setGroupSettings({ path: { group_id: group.value.id }, body: next }))
+    setGroup({ ...group.value, settings: body })
+  } catch {
+    settingsFailed.value = true
+  } finally {
+    draft.value = null
+    savingSettings.value = false
+  }
+}
+
+function toggleKind(kind: ServiceKind, on: boolean) {
+  const cur = settings.value.delete_service_messages
+  const kinds = on ? SERVICE_KINDS.filter((k) => k === kind || cur.includes(k)) : cur.filter((k) => k !== kind)
+  void saveSettings({ ...settings.value, delete_service_messages: kinds })
+}
+
+function toggleMuteAsBan(on: boolean) {
+  void saveSettings({ ...settings.value, mute_channel_as_ban: on })
 }
 
 onBeforeUnmount(() => clearInterval(waitTimer))
@@ -202,6 +241,56 @@ onBeforeUnmount(() => clearInterval(waitTimer))
       </table>
     </div>
   </section>
+
+  <section class="rg-panel" data-testid="group-settings">
+    <div class="rg-panel-head">
+      <div>
+        <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('groupSettings.title') }}</h2>
+        <p class="rg-panel-desc">{{ t('groupSettings.desc') }}</p>
+      </div>
+    </div>
+    <div v-if="!canManageSettings" class="rg-notice" role="status" data-testid="settings-readonly">
+      <AppIcon name="lock" :size="16" /><span>{{ t('groupSettings.readonly') }}</span>
+    </div>
+    <div v-if="settingsFailed" class="rg-notice tone-red" role="alert" data-testid="settings-failed">
+      <AppIcon name="warn" :size="16" /><span>{{ t('groupSettings.saveFailed') }}</span>
+    </div>
+    <fieldset class="gs-group">
+      <legend>
+        <b>{{ t('groupSettings.deleteService') }}</b>
+        <small>{{ t('groupSettings.deleteServiceDesc') }}</small>
+      </legend>
+      <div class="gs-kinds">
+        <label v-for="k in SERVICE_KINDS" :key="k" class="gs-toggle">
+          <input
+            type="checkbox"
+            role="switch"
+            class="rg-switch"
+            :checked="settings.delete_service_messages.includes(k)"
+            :disabled="!canManageSettings || savingSettings"
+            :data-testid="`service-${k}`"
+            @change="toggleKind(k, ($event.target as HTMLInputElement).checked)"
+          />
+          <span>{{ t(`actions.serviceKind.${k}`) }}</span>
+        </label>
+      </div>
+    </fieldset>
+    <label class="gs-toggle gs-single">
+      <input
+        type="checkbox"
+        role="switch"
+        class="rg-switch"
+        :checked="settings.mute_channel_as_ban"
+        :disabled="!canManageSettings || savingSettings"
+        data-testid="mute-channel-as-ban"
+        @change="toggleMuteAsBan(($event.target as HTMLInputElement).checked)"
+      />
+      <span>
+        <b>{{ t('groupSettings.muteChannelAsBan') }}</b>
+        <small>{{ t('groupSettings.muteChannelAsBanDesc') }}</small>
+      </span>
+    </label>
+  </section>
 </template>
 
 <style scoped>
@@ -235,5 +324,40 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   background: color-mix(in srgb, var(--violet) 15%, var(--surface));
   color: var(--violet);
   border: 1px solid color-mix(in srgb, var(--violet) 25%, var(--edge));
+}
+.gs-group {
+  margin: 0;
+  padding: 12px 15px;
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+}
+.gs-group legend {
+  display: contents;
+}
+.gs-group legend b,
+.gs-single b {
+  display: block;
+  color: var(--ink);
+}
+.gs-group legend small,
+.gs-single small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.gs-kinds {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px 16px;
+  margin-top: 10px;
+}
+.gs-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+.gs-single {
+  padding: 12px 15px;
 }
 </style>

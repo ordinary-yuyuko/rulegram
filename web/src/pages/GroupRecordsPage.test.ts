@@ -26,6 +26,7 @@ function group(actions: string[]): GroupBody {
     admin_type: 'owner',
     allowed_actions: ['group.view', 'group.records.view', ...actions],
     admins: [],
+    settings: { delete_service_messages: [], mute_channel_as_ban: false },
   }
 }
 

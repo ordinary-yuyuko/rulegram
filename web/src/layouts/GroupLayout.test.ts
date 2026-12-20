@@ -24,6 +24,7 @@ function group(actions: string[]) {
     admin_type: 'owner',
     allowed_actions: ['group.view', ...actions],
     admins: [],
+    settings: { delete_service_messages: [], mute_channel_as_ban: false },
   }
 }
 
@@ -41,6 +42,7 @@ async function mountAt(path: string) {
           { path: 'blueprints/:blueprintId', name: 'blueprintEditor', component: page },
           { path: 'records', name: 'groupRecords', component: page },
           { path: 'records/:recordId', name: 'executionRecord', component: page },
+          { path: 'action-logs', name: 'groupActionLogs', component: page },
         ],
       },
     ],
@@ -91,5 +93,18 @@ describe('GroupLayout', () => {
     expect(link.attributes('href')).toBe('/groups/12/records')
     expect(link.classes()).toContain('is-current')
     expect(wrapper.find('[data-testid="subnav-blueprints"]').exists()).toBe(false)
+  })
+
+  it('shows the action log page only with group.actions.view', async () => {
+    api.getGroup.mockResolvedValue({ data: group([]), response: new Response(null, { status: 200 }) })
+    let wrapper = await mountAt('/groups/12')
+    expect(wrapper.find('[data-testid="subnav-action-logs"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    api.getGroup.mockResolvedValue({ data: group(['group.actions.view']), response: new Response(null, { status: 200 }) })
+    wrapper = await mountAt('/groups/12/action-logs')
+    const link = wrapper.get('[data-testid="subnav-action-logs"]')
+    expect(link.attributes('href')).toBe('/groups/12/action-logs')
+    expect(link.classes()).toContain('is-current')
   })
 })

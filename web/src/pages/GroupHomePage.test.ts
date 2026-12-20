@@ -7,7 +7,7 @@ import { useAuthStore } from '../stores/auth'
 import GroupLayout from '../layouts/GroupLayout.vue'
 import GroupHomePage from './GroupHomePage.vue'
 
-const api = vi.hoisted(() => ({ getGroup: vi.fn(), refreshGroupInfo: vi.fn(), getMe: vi.fn() }))
+const api = vi.hoisted(() => ({ getGroup: vi.fn(), refreshGroupInfo: vi.fn(), getMe: vi.fn(), setGroupSettings: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const messageSuccess = vi.hoisted(() => vi.fn())
@@ -32,11 +32,12 @@ function group(extra: Record<string, unknown> = {}) {
     admins_synced_at: new Date(now - 60_000).toISOString(),
     admins_stale: false,
     admin_type: 'owner',
-    allowed_actions: ['group.view', 'group.info.refresh'],
+    allowed_actions: ['group.view', 'group.info.refresh', 'group.settings.manage'],
     admins: [
       { telegram_id: 222, display_name: 'Bob', admin_type: 'admin' },
       { telegram_id: 111, display_name: 'Alice', admin_type: 'owner' },
     ],
+    settings: { delete_service_messages: ['pin'], mute_channel_as_ban: false },
     ...extra,
   }
 }
@@ -74,6 +75,7 @@ describe('GroupHomePage', () => {
     messageSuccess.mockReset()
     api.getGroup.mockReset().mockResolvedValue(ok(group()))
     api.refreshGroupInfo.mockReset()
+    api.setGroupSettings.mockReset()
   })
   afterEach(() => vi.useRealTimers())
 
@@ -173,5 +175,51 @@ describe('GroupHomePage', () => {
     await wrapper.get('[data-testid="refresh"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="not-found"]').exists()).toBe(true)
+  })
+
+  it('shows the group settings switches', async () => {
+    const { wrapper } = await mountPage()
+    const kinds = ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer']
+    for (const k of kinds) {
+      const box = wrapper.get(`[data-testid="service-${k}"]`).element as HTMLInputElement
+      expect(box.checked).toBe(k === 'pin')
+      expect(box.disabled).toBe(false)
+    }
+    expect((wrapper.get('[data-testid="mute-channel-as-ban"]').element as HTMLInputElement).checked).toBe(false)
+  })
+
+  it('saves the whole group settings on every switch', async () => {
+    api.setGroupSettings.mockImplementation(({ body }) => Promise.resolve(ok(body)))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="service-join"]').setValue(true)
+    await flushPromises()
+    expect(api.setGroupSettings).toHaveBeenLastCalledWith({
+      path: { group_id: 12 },
+      body: { delete_service_messages: ['join', 'pin'], mute_channel_as_ban: false },
+    })
+    await wrapper.get('[data-testid="mute-channel-as-ban"]').setValue(true)
+    await flushPromises()
+    expect(api.setGroupSettings).toHaveBeenLastCalledWith({
+      path: { group_id: 12 },
+      body: { delete_service_messages: ['join', 'pin'], mute_channel_as_ban: true },
+    })
+    expect((wrapper.get('[data-testid="service-join"]').element as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('restores the switch and says so when saving fails', async () => {
+    api.setGroupSettings.mockResolvedValue(failed(500))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="service-pin"]').setValue(false)
+    await flushPromises()
+    expect((wrapper.get('[data-testid="service-pin"]').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.get('[data-testid="settings-failed"]').text()).toContain('Group settings were not saved')
+  })
+
+  it('shows group settings read-only without group.settings.manage', async () => {
+    api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ['group.view'] })))
+    const { wrapper } = await mountPage()
+    expect((wrapper.get('[data-testid="service-join"]').element as HTMLInputElement).disabled).toBe(true)
+    expect((wrapper.get('[data-testid="mute-channel-as-ban"]').element as HTMLInputElement).disabled).toBe(true)
+    expect(wrapper.find('[data-testid="settings-readonly"]').exists()).toBe(true)
   })
 })

@@ -8,6 +8,7 @@ import {
   createBlueprintFolder,
   deleteBlueprint,
   deleteBlueprintFolder,
+  listActionFailures,
   listBlueprints,
   previewBlueprintGc,
   runBlueprintGc,
@@ -15,7 +16,7 @@ import {
   updateBlueprint,
   updateBlueprintFolder,
 } from '../api/gen/sdk.gen'
-import type { BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
+import type { ActionFailureItem, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
@@ -33,7 +34,7 @@ const GC = 'group.blueprints.gc'
 const EVENTS: EventKind[] = ['message', 'member_join']
 const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_not_empty', 'folder_is_default', 'layout_changed']
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const router = useRouter()
 const dialog = useDialog()
 const message = useMessage()
@@ -472,7 +473,35 @@ let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 60_000)))
 onBeforeUnmount(() => clearInterval(timer))
 
-watch(groupId, () => void load(), { immediate: true })
+const failures = ref<ActionFailureItem[]>([])
+const canViewActions = computed(() => actions.value.includes('group.actions.view'))
+
+async function loadFailures() {
+  if (!canViewActions.value) {
+    failures.value = []
+    return
+  }
+  try {
+    failures.value = unwrap(await listActionFailures({ path: { group_id: groupId.value } })).items ?? []
+  } catch {
+    failures.value = []
+  }
+}
+
+function failureText(f: ActionFailureItem) {
+  const source = f.source === 'group_setting' ? t('actionLogs.failureSetting') : t('actionLogs.failureBlueprint', { name: f.blueprint_name || t('actionLogs.deletedBlueprint') })
+  const right = te(`actionLogs.right.${f.reason}`) ? t(`actionLogs.right.${f.reason}`) : te(`failure.reason.${f.reason}`) ? t(`failure.reason.${f.reason}`) : f.reason
+  return t('actionLogs.failureNotice', { source, right, n: f.count, time: dateTime(f.last_at) })
+}
+
+watch(
+  groupId,
+  () => {
+    void load()
+    void loadFailures()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -512,6 +541,19 @@ watch(groupId, () => void load(), { immediate: true })
   <section v-else-if="!layout" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
 
   <template v-else>
+    <div
+      v-for="(f, i) in failures"
+      :key="`${f.source}-${f.blueprint_id}-${f.reason}`"
+      class="rg-notice tone-warning"
+      role="status"
+      :data-testid="`failure-notice-${i}`"
+    >
+      <AppIcon name="warn" :size="16" />
+      <span>{{ failureText(f) }}</span>
+      <RouterLink :to="{ path: `/groups/${groupId}/action-logs`, query: { result: 'failed' } }" class="rg-link" data-testid="failure-link">
+        {{ t('actionLogs.failureLink') }}<AppIcon name="arrow" :size="13" />
+      </RouterLink>
+    </div>
     <div v-if="!canManage" class="rg-notice" role="status" data-testid="readonly-notice">
       <AppIcon name="lock" :size="16" /><span>{{ t('blueprints.readonly') }}</span>
     </div>

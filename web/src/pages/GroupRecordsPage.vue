@@ -12,7 +12,7 @@ import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import { EVENTS, type EventKind } from '../blueprint/config'
-import { percent, useTraceText } from '../blueprint/trace'
+import { useTraceText } from '../blueprint/trace'
 
 type Filters = { blueprint: string; event: '' | EventKind; label: string; since: string; until: string }
 
@@ -208,10 +208,10 @@ function detailLink(r: ExecutionRecordItem) {
           <thead>
             <tr>
               <th scope="col">{{ t('records.time') }}</th>
-              <th scope="col">{{ t('records.excerpt') }}</th>
+              <th scope="col">{{ t('records.blueprint') }}</th>
               <th scope="col">{{ t('records.subject') }}</th>
+              <th scope="col">{{ t('records.excerpt') }}</th>
               <th scope="col">{{ t('records.label') }}</th>
-              <th scope="col">{{ t('records.answers') }}</th>
               <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
             </tr>
           </thead>
@@ -232,28 +232,21 @@ function detailLink(r: ExecutionRecordItem) {
                     ><AppIcon name="warn" :size="11" />{{ t('records.failed') }}</span
                   >
                 </span>
-                <small>{{ r.blueprint_name }} <span class="mono">v{{ r.version }}</span></small>
               </td>
-              <td class="rec-excerpt" :data-label="t('records.excerpt')">
-                <span class="rec-excerpt-text" :data-testid="`excerpt-${r.id}`">{{ r.summary.excerpt }}</span>
+              <td class="rec-blueprint" :data-label="t('records.blueprint')" :data-testid="`blueprint-${r.id}`">
+                <span class="rec-blueprint-name" :title="r.blueprint_name">{{ r.blueprint_name }}</span>
+                <small class="mono">v{{ r.version }}</small>
               </td>
               <td :data-label="t('records.subject')" :data-testid="`subject-${r.id}`">
                 {{ r.summary.subject?.name || t('common.unknown') }}
                 <small v-if="r.summary.subject?.username" class="mono">@{{ r.summary.subject.username }}</small>
               </td>
+              <td class="rec-excerpt" :data-label="t('records.excerpt')">
+                <span class="rec-excerpt-text" :data-testid="`excerpt-${r.id}`">{{ r.summary.excerpt }}</span>
+              </td>
               <td :data-label="t('records.label')">
                 <span v-if="r.label" class="badge compact tone-accent rec-label" :data-testid="`label-${r.id}`">{{ r.label }}</span>
                 <span v-else class="muted">{{ t('records.noLabel') }}</span>
-              </td>
-              <td :data-label="t('records.answers')">
-                <ul v-if="r.summary.answers?.length" class="rec-answers" :data-testid="`answers-${r.id}`">
-                  <li v-for="(a, i) in r.summary.answers" :key="i" :class="{ yes: a.answer === 'yes' }">
-                    <span class="rec-q">{{ a.node }} · <span class="mono">{{ a.question }}</span></span>
-                    <strong>{{ text.summaryAnswer(a.answer) }}</strong>
-                    <span v-if="a.probability !== undefined" class="mono muted">{{ percent(a.probability) }}</span>
-                  </li>
-                </ul>
-                <span v-else class="muted">{{ t('records.noAnswers') }}</span>
               </td>
               <td class="end">
                 <RouterLink :to="detailLink(r)" class="rg-link" :aria-label="t('records.openNamed', { id: r.id })" :data-testid="`open-${r.id}`">
@@ -326,8 +319,19 @@ function detailLink(r: ExecutionRecordItem) {
   gap: 3px;
   cursor: help;
 }
+.rec-blueprint-name {
+  display: block;
+  max-width: 180px;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .rec-excerpt {
-  max-width: 340px;
+  width: 100%;
+}
+.rec-table td.end {
+  white-space: nowrap;
 }
 .rec-excerpt-text {
   display: -webkit-box;
@@ -343,29 +347,6 @@ function detailLink(r: ExecutionRecordItem) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.rec-answers {
-  display: grid;
-  gap: 3px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.rec-answers li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 6px;
-  font-size: 11px;
-}
-.rec-answers li strong {
-  color: var(--ink);
-}
-.rec-answers li.yes strong {
-  color: var(--coral);
-}
-.rec-q {
-  color: var(--muted);
 }
 .rec-empty-title {
   display: block;
@@ -393,7 +374,7 @@ function detailLink(r: ExecutionRecordItem) {
     white-space: normal;
   }
   .rec-excerpt {
-    max-width: none;
+    grid-column: 1 / -1;
   }
 }
 </style>

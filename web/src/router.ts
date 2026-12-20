@@ -27,7 +27,7 @@ export const router = createRouter({
               component: () => import('./pages/BlueprintEditorPage.vue'),
               meta: { wide: true },
             },
-            { path: 'records', name: 'groupRecords', component: () => import('./pages/GroupRecordsPage.vue') },
+            { path: 'records', name: 'groupRecords', component: () => import('./pages/GroupRecordsPage.vue'), meta: { roomy: true } },
             { path: 'records/:recordId', name: 'executionRecord', component: () => import('./pages/ExecutionRecordPage.vue'), meta: { wide: true } },
           ],
         },

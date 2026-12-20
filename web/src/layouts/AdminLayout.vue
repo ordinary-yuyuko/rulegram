@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <main class="main" :class="{ wide: route.meta.wide }">
+    <main class="main" :class="{ wide: route.meta.wide, roomy: route.meta.roomy }">
       <UnavailableState v-if="auth.status === 'unavailable'" :desc="t('shell.authUnavailable')" :loading="retrying" @retry="retryAuth" />
       <RouterView v-else />
     </main>
@@ -407,6 +407,9 @@ onBeforeUnmount(() => {
   max-width: 1500px;
   justify-self: center;
   padding: 25px 28px 21px;
+}
+.main.roomy {
+  max-width: 1680px;
 }
 .main.wide {
   max-width: none;

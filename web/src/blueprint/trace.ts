@@ -165,10 +165,6 @@ export function useTraceText() {
       if (a.choice !== undefined) return a.choice
       return t('common.unknown')
     },
-    summaryAnswer: (answer: string) => {
-      if (answer === 'yes' || answer === 'no' || answer === 'uncertain') return t(`trace.answer.${answer}`)
-      return answer
-    },
   }
 }
 

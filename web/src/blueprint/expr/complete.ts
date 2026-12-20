@@ -20,7 +20,7 @@ const OPERAND_END = new Set(['ident', 'number', 'string', 'hash'])
 const CLOSERS = new Set([')', ']', '}'])
 const VALUE_WORDS = new Set(['nil', 'true', 'false'])
 
-function isWord(t: Token | undefined): t is Token {
+function isWord(t: Token | undefined): boolean {
   return t?.type === 'ident' || t?.type === 'keyword'
 }
 
@@ -30,7 +30,7 @@ function pathEndingAt(ts: Token[], end: number): string[] | null {
     const t = ts[i]
     const dot = ts[i - 1]
     const member = dot?.text === '.'
-    if (!(member ? isWord(t) : t?.type === 'ident')) return null
+    if (!t || !(member ? isWord(t) : t.type === 'ident')) return null
     path.unshift(t.text)
     if (!member) return path
   }
@@ -85,7 +85,7 @@ export function complete(text: string, cursor: number, scope: Scope): Completion
 
   let word = ts.length
   let from = cursor
-  if (isWord(touching)) {
+  if (touching && isWord(touching)) {
     word = ts.length - 1
     from = touching.from
   } else if (touching && touching.type !== 'operator' && touching.type !== 'punct') {

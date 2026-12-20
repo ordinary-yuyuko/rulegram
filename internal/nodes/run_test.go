@@ -57,8 +57,8 @@ func decisionCfg(blocks ...string) *DecisionConfig {
 		Model:       llmupstreams.ModelChoice{ModelID: "m-1"},
 		Blocks:      blocks,
 		Questions: []Question{
-			{Name: "spam", Type: llmclient.TypeYesNo, Instructions: "is it spam"},
-			{Name: "kind", Type: llmclient.TypeChoice, Instructions: "what", Options: []Option{{Name: "ad", Description: "advert"}}},
+			{Name: "spam", Type: llmclient.TypeYesNo, Instructions: "is it spam", Yes: "sells", No: "chat"},
+			{Name: "kind", Type: llmclient.TypeChoice, Instructions: "what", Options: []Option{{Name: "ad", Description: "advert"}, {Name: "chat"}}},
 		},
 	}
 }
@@ -98,8 +98,8 @@ func TestDecisionRunOK(t *testing.T) {
 		t.Fatalf("req = %+v", req)
 	}
 	wantQ := []llmclient.Question{
-		{ID: "spam", Type: llmclient.TypeYesNo, Instructions: "is it spam"},
-		{ID: "kind", Type: llmclient.TypeChoice, Instructions: "what", Options: []llmclient.Option{{Name: "ad", Description: "advert"}}},
+		{ID: "spam", Type: llmclient.TypeYesNo, Instructions: "is it spam", Yes: "sells", No: "chat"},
+		{ID: "kind", Type: llmclient.TypeChoice, Instructions: "what", Options: []llmclient.Option{{Name: "ad", Description: "advert"}, {Name: "chat"}}},
 	}
 	if !reflect.DeepEqual(req.Questions, wantQ) {
 		t.Fatalf("questions = %+v", req.Questions)

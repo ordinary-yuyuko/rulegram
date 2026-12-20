@@ -66,6 +66,12 @@ func systemPrompt(qs []Question, structured bool) string {
 		b.WriteString("\n\n")
 		if q.Type == TypeYesNo {
 			b.WriteString(keys[i] + " (yes/no): " + oneLine.Replace(q.Instructions))
+			if q.Yes != "" {
+				b.WriteString("\nyes: " + oneLine.Replace(q.Yes))
+			}
+			if q.No != "" {
+				b.WriteString("\nno: " + oneLine.Replace(q.No))
+			}
 		} else {
 			b.WriteString(keys[i] + " (choose one): " + oneLine.Replace(q.Instructions))
 			for j, o := range q.Options {

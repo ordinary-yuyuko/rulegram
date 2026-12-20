@@ -16,7 +16,7 @@ import (
 )
 
 var testQuestions = []Question{
-	{ID: "spam", Type: TypeYesNo, Instructions: "Is this spam?"},
+	{ID: "spam", Type: TypeYesNo, Instructions: "Is this spam?", Yes: "Sells things", No: "Just chat"},
 	{ID: "kind", Type: TypeChoice, Instructions: "What kind?", Options: []Option{
 		{Name: "ad", Description: "An advertisement"}, {Name: "scam"}, {Name: "other"},
 	}},
@@ -333,7 +333,7 @@ func TestDecisionBodiesGolden(t *testing.T) {
 		{targets(s)[1], true, `{"messages":[{"content":` + string(sysT) + `,"role":"system"},{"content":` + content + `,"role":"user"}],"model":"m","temperature":0,"tool_choice":"auto","tools":[{"function":{"description":"Submit one answer code for every question.","name":"submit_answers","parameters":` + schema + `},"type":"function"}]}`},
 		{targets(s)[2], false, `{"max_tokens":1024,"messages":[{"content":` + content + `,"role":"user"}],"model":"m","output_config":{"format":{"schema":` + schema + `,"type":"json_schema"}},"system":` + string(sysS) + `,"temperature":0}`},
 		{targets(s)[2], true, `{"max_tokens":1024,"messages":[{"content":` + content + `,"role":"user"}],"model":"m","system":` + string(sysT) + `,"temperature":0,"tool_choice":{"type":"auto"},"tools":[{"description":"Submit one answer code for every question.","input_schema":` + schema + `,"name":"submit_answers"}]}`},
-		{targets(s)[0], false, `{"model":"m","questions":{"q1":{"type":"noul","instructions":"Is this spam?"},"q2":{"type":"choice","instructions":"What kind?","criteria":{"ad":"An advertisement","other":null,"scam":null}}},"state":` + state + `}`},
+		{targets(s)[0], false, `{"model":"m","questions":{"q1":{"type":"noul","instructions":"Is this spam?","criteria":{"false":"Just chat","true":"Sells things"}},"q2":{"type":"choice","instructions":"What kind?","criteria":{"ad":"An advertisement","other":null,"scam":null}}},"state":` + state + `}`},
 	}
 	for _, cs := range cases {
 		req := decision("m")

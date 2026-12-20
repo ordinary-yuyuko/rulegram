@@ -14,6 +14,9 @@ func jevBody(req DecisionRequest) ([]byte, error) {
 	qs := make(map[string]jevQuestion, len(req.Questions))
 	for i, q := range req.Questions {
 		jq := jevQuestion{Type: "noul", Instructions: q.Instructions}
+		if q.Type == TypeYesNo && (q.Yes != "" || q.No != "") {
+			jq.Criteria = map[string]*string{"true": nonEmpty(q.Yes), "false": nonEmpty(q.No)}
+		}
 		if q.Type == TypeChoice {
 			jq.Type = "choice"
 			jq.Criteria = make(map[string]*string, len(q.Options))
@@ -28,6 +31,13 @@ func jevBody(req DecisionRequest) ([]byte, error) {
 		qs[questionKey(i)] = jq
 	}
 	return encodeNoHTML(map[string]any{"model": req.ModelID, "state": req.Content, "questions": qs})
+}
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 type jevAnswer struct {

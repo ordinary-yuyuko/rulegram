@@ -90,6 +90,8 @@ func configSchema(kind string) *huma.Schema {
 				"name":         strS(),
 				"type":         enumS("yes_no", "choice"),
 				"instructions": strS(),
+				"yes":          strS(),
+				"no":           strS(),
 				"options": {Type: huma.TypeArray, Items: closed(map[string]*huma.Schema{
 					"name": strS(), "description": strS(),
 				})},

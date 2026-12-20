@@ -99,6 +99,15 @@ func TestValidateGraph(t *testing.T) {
 		{name: "config field path", mod: func(g *Graph) {
 			g.Nodes[1].Config = json.RawMessage(`{"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":11},"blocks":["message"],"questions":[{"name":"k","type":"choice","instructions":"x","options":[{"name":"a","description":""},{"name":"b","description":""},{"name":"a b","description":""}]}]}`)
 		}, errs: []FieldError{fe("nodes/d/config/questions/0/options/2/name", nodes.CodeInvalidChars)}},
+		{name: "config yes on choice", mod: func(g *Graph) {
+			g.Nodes[1].Config = json.RawMessage(`{"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":11},"blocks":["message"],"questions":[{"name":"k","type":"choice","instructions":"x","yes":"y","no":"","options":[{"name":"a","description":""},{"name":"b","description":""}]}]}`)
+		}, errs: []FieldError{fe("nodes/d/config/questions/0/yes", nodes.CodeNotApplicable)}},
+		{name: "config one option", mod: func(g *Graph) {
+			g.Nodes[1].Config = json.RawMessage(`{"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":11},"blocks":["message"],"questions":[{"name":"k","type":"choice","instructions":"x","options":[{"name":"a","description":""}]}]}`)
+		}, errs: []FieldError{fe("nodes/d/config/questions/0/options", nodes.CodeOutOfRange)}},
+		{name: "config yes no ok", mod: func(g *Graph) {
+			g.Nodes[1].Config = json.RawMessage(`{"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":11},"blocks":["message"],"questions":[{"name":"k","type":"yes_no","instructions":"x","yes":"转账","no":"闲聊","options":[]}]}`)
+		}},
 		{name: "config not object", mod: func(g *Graph) { g.Nodes[2].Config = json.RawMessage(`[]`) },
 			errs: []FieldError{fe("nodes/r/config", nodes.CodeNotObject)}},
 		{name: "material mismatch", mod: func(g *Graph) { g.Nodes[0].Config = json.RawMessage(srcJoin) },

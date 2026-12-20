@@ -13,6 +13,7 @@ import (
 const (
 	MaxNodes        = 50
 	MaxQuestions    = 20
+	MinOptions      = 2
 	MaxOptions      = llmclient.MaxOptions
 	MaxInstructions = 1000
 	MaxName         = 32

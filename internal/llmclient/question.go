@@ -19,6 +19,8 @@ type Question struct {
 	ID           string
 	Type         string
 	Instructions string
+	Yes          string
+	No           string
 	Options      []Option
 }
 

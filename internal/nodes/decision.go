@@ -47,6 +47,8 @@ type Question struct {
 	Name         string   `json:"name"`
 	Type         string   `json:"type"`
 	Instructions string   `json:"instructions"`
+	Yes          string   `json:"yes"`
+	No           string   `json:"no"`
 	Options      []Option `json:"options"`
 }
 
@@ -202,6 +204,30 @@ func parseQuestion(raw json.RawMessage, path string, errs *[]FieldError, seen ma
 			out.Instructions = s
 		}
 	}
+	for _, k := range []string{"yes", "no"} {
+		raw, ok := q.get(k)
+		if !ok || isNull(raw) {
+			continue
+		}
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			q.fail(k, CodeUnknownValue)
+			continue
+		}
+		if code := textLen(s, MaxInstructions); code != "" {
+			q.fail(k, code)
+			continue
+		}
+		if s != "" && out.Type == llmclient.TypeChoice {
+			q.fail(k, CodeNotApplicable)
+			continue
+		}
+		if k == "yes" {
+			out.Yes = s
+		} else {
+			out.No = s
+		}
+	}
 	var opts []json.RawMessage
 	if raw, ok := q.get("options"); ok && !isNull(raw) {
 		if err := json.Unmarshal(raw, &opts); err != nil {
@@ -217,6 +243,8 @@ func parseQuestion(raw json.RawMessage, path string, errs *[]FieldError, seen ma
 		switch {
 		case len(opts) == 0:
 			q.fail("options", CodeRequired)
+		case len(opts) < MinOptions:
+			q.fail("options", CodeOutOfRange)
 		case len(opts) > MaxOptions:
 			q.fail("options", CodeTooMany)
 		default:
@@ -307,7 +335,7 @@ func (decision) Run(ctx context.Context, env Env, c Config) (string, StepOutput,
 	out.Material = mat
 	qs := make([]llmclient.Question, len(dc.Questions))
 	for i, q := range dc.Questions {
-		qs[i] = llmclient.Question{ID: q.Name, Type: q.Type, Instructions: q.Instructions}
+		qs[i] = llmclient.Question{ID: q.Name, Type: q.Type, Instructions: q.Instructions, Yes: q.Yes, No: q.No}
 		for _, o := range q.Options {
 			qs[i].Options = append(qs[i].Options, llmclient.Option{Name: o.Name, Description: o.Description})
 		}

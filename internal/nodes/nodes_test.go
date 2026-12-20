@@ -117,6 +117,10 @@ func TestDecisionConfig(t *testing.T) {
 		opts[i] = `{"name":"o` + idx(i) + `","description":""}`
 	}
 	manyOpts := `[{"name":"k","type":"choice","instructions":"x","options":[` + strings.Join(opts, ",") + `]}]`
+	c, errs := mustKind(t, KindDecision).ParseConfig(json.RawMessage(dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"y","no":"n","options":[]},{"name":"b","type":"yes_no","instructions":"x","options":[]}]`)), &msg)
+	if qs := c.(*DecisionConfig).Questions; len(errs) != 0 || qs[0].Yes != "y" || qs[0].No != "n" || qs[1].Yes != "" || qs[1].No != "" {
+		t.Fatalf("yes/no = %+v %v", c, errs)
+	}
 	runParse(t, KindDecision, &msg, []parseCase{
 		{"platform", dec(plat, `{"preset_id":11}`, blk, q1), nil},
 		{"platform params", dec(plat, `{"preset_id":11,"extra_params":"{\"t\":1}"}`, blk, q1), nil},
@@ -149,7 +153,12 @@ func TestDecisionConfig(t *testing.T) {
 		{"choice no options", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[]}]`), []FieldError{{"questions/0/options", CodeRequired}}},
 		{"choice too many", dec(plat, `{"preset_id":1}`, blk, manyOpts), []FieldError{{"questions/0/options", CodeTooMany}}},
 		{"option dup", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":""},{"name":"o","description":""}]}]`), []FieldError{{"questions/0/options/1/name", CodeDuplicate}}},
-		{"option description", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":"`+long+`"}]}]`), []FieldError{{"questions/0/options/0/description", CodeTooLong}}},
+		{"option description", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":"`+long+`"},{"name":"p","description":""}]}]`), []FieldError{{"questions/0/options/0/description", CodeTooLong}}},
+		{"choice one option", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","options":[{"name":"o","description":""}]}]`), []FieldError{{"questions/0/options", CodeOutOfRange}}},
+		{"yes no texts", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"转账","no":"","options":[]}]`), nil},
+		{"yes too long", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":"`+long+`","no":"`+long+`","options":[]}]`), []FieldError{{"questions/0/yes", CodeTooLong}, {"questions/0/no", CodeTooLong}}},
+		{"yes not string", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"yes_no","instructions":"x","yes":1,"options":[]}]`), []FieldError{{"questions/0/yes", CodeUnknownValue}}},
+		{"choice yes", dec(plat, `{"preset_id":1}`, blk, `[{"name":"a","type":"choice","instructions":"x","yes":"y","no":"","options":[{"name":"o","description":""},{"name":"p","description":""}]}]`), []FieldError{{"questions/0/yes", CodeNotApplicable}}},
 		{"unknown key", `{"llm_upstream":` + plat + `,"model":{"preset_id":1},"blocks":["message"],"questions":` + q1 + `,"zz":1}`, []FieldError{{"zz", CodeUnknownValue}}},
 	})
 }

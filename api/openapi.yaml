@@ -854,6 +854,8 @@ components:
                     type: string
                   name:
                     type: string
+                  "no":
+                    type: string
                   options:
                     items:
                       additionalProperties: false
@@ -868,6 +870,8 @@ components:
                     enum:
                       - yes_no
                       - choice
+                    type: string
+                  "yes":
                     type: string
                 type: object
               type: array

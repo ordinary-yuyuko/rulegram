@@ -326,11 +326,13 @@ export type DecisionNode = {
         questions?: Array<{
             instructions?: string;
             name?: string;
+            no?: string;
             options?: Array<{
                 description?: string;
                 name?: string;
             }>;
             type?: 'yes_no' | 'choice';
+            yes?: string;
         }>;
     };
     id?: string;

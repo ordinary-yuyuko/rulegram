@@ -78,11 +78,12 @@ func TestBlueprintLimits(t *testing.T) {
 		r := e.call(t, e.root, http.MethodGet, "/api/root/blueprint-settings", nil)
 		r.want(t, "getBlueprintSettings", http.StatusOK)
 		var s struct {
-			GroupLimit int `json:"group_limit"`
+			GroupLimit    int `json:"group_limit"`
+			SendPerMinute int `json:"send_per_minute"`
 		}
 		mustJSON(t, r.body, &s)
-		if s.GroupLimit != 10 {
-			t.Fatalf("default limit %d", s.GroupLimit)
+		if s.GroupLimit != 10 || s.SendPerMinute != 5 {
+			t.Fatalf("default settings %+v", s)
 		}
 		for range 10 {
 			e.tryCreate(t, e.owner).want(t, "create within limit", http.StatusCreated)
@@ -144,16 +145,20 @@ func TestBlueprintLimits(t *testing.T) {
 	})
 
 	t.Run("AS3 撤掉单独设置回到默认", func(t *testing.T) {
-		e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 12}).want(t, "setBlueprintSettings", http.StatusOK)
+		e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 12, "send_per_minute": 5}).want(t, "setBlueprintSettings", http.StatusOK)
 		if got := e.setLimits(t, nil, nil); got.Blueprints != (lgLimitJSON{Count: 10, Limit: 12, Custom: false}) {
 			t.Fatalf("cleared limits %+v", got)
 		}
 		e.tryCreate(t, e.owner).want(t, "11th under default 12", http.StatusCreated)
-		e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 10}).want(t, "setBlueprintSettings back", http.StatusOK)
+		e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 10, "send_per_minute": 5}).want(t, "setBlueprintSettings back", http.StatusOK)
 		if l := e.lgLayout(t); l.BlueprintCount != 11 || l.BlueprintLimit != 10 || l.BlueprintLimitCustom {
 			t.Fatalf("layout follows default: %+v", l)
 		}
-		e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 0}).wantField(t, "limit 0", "body.group_limit", "out_of_range")
+		e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 0, "send_per_minute": 5}).wantField(t, "limit 0", "body.group_limit", "out_of_range")
+		for _, n := range []int{0, 21} {
+			e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 10, "send_per_minute": n}).wantField(t, "send_per_minute out of range", "body.send_per_minute", "out_of_range")
+		}
+		e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 10}).want(t, "send_per_minute is required", http.StatusUnprocessableEntity)
 	})
 
 	t.Run("AS4 SC-007 并发新建卡在上限最多一个成功", func(t *testing.T) {
@@ -249,7 +254,7 @@ func TestBlueprintLimits(t *testing.T) {
 		}{
 			{http.MethodPut, "/api/root/groups/" + gcIDs(e.gid) + "/limits", map[string]any{"blueprint_limit": 100, "llm_upstream_limit": nil}},
 			{http.MethodGet, "/api/root/blueprint-settings", nil},
-			{http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 100}},
+			{http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 100, "send_per_minute": 5}},
 			{http.MethodGet, "/api/root/blueprint-gc", nil},
 			{http.MethodPost, "/api/root/blueprint-gc", nil},
 		} {

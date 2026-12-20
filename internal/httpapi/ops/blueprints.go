@@ -143,6 +143,10 @@ type BlueprintLimits struct {
 	Ref          int `json:"ref"`
 	Expr         int `json:"expr"`
 	MuteSeconds  int `json:"mute_seconds"`
+	Template     int `json:"template" doc:"Max code points in a message template"`
+	DeleteAfter  int `json:"delete_after" doc:"Max seconds before a sent message is deleted"`
+	Mentions     int `json:"mentions"`
+	DMRecipients int `json:"dm_recipients"`
 }
 
 type BlueprintOptions struct {
@@ -383,6 +387,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 			Nodes: v.Limits.Nodes, Questions: v.Limits.Questions, Options: v.Limits.Options,
 			Instructions: v.Limits.Instructions, Name: v.Limits.Name, Description: v.Limits.Description, Label: v.Limits.Label,
 			Ref: v.Limits.Ref, Expr: v.Limits.Expr, MuteSeconds: v.Limits.MuteSeconds,
+			Template: v.Limits.Template, DeleteAfter: v.Limits.DeleteAfter, Mentions: v.Limits.Mentions, DMRecipients: v.Limits.DMRecipients,
 		},
 		TypeGroups: v.TypeGroups,
 	}

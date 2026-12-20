@@ -735,3 +735,25 @@ func TestProbeOfAbsentBotKeepsRegistration(t *testing.T) {
 		t.Fatalf("probe that found the bot absent changed the registration: %+v", got)
 	}
 }
+
+func TestSyncStoresAdminUsernames(t *testing.T) {
+	h := newHarness(t)
+	g := h.seed(t, -31, store.BotStatusPresent, -1)
+	withName := owner(1, "Ann")
+	withName.Username = "ann_tg"
+	h.tg.set(func() { h.tg.admins[-31] = []telegram.ChatMember{botMember(), withName, admin(2, "Bo")} })
+	if _, err := h.svc.Sync(context.Background(), g, SyncOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64]string{}
+	for _, a := range h.admins(t, g.ID) {
+		u := ""
+		if a.Username != nil {
+			u = *a.Username
+		}
+		got[a.TelegramID] = u
+	}
+	if want := map[int64]string{1: "ann_tg", 2: ""}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("usernames = %v, want %v", got, want)
+	}
+}

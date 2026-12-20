@@ -17,7 +17,8 @@ type BotStatus struct {
 }
 
 type BlueprintSettings struct {
-	GroupLimit int `json:"group_limit" doc:"1 to 1000"`
+	GroupLimit    int `json:"group_limit" doc:"1 to 1000"`
+	SendPerMinute int `json:"send_per_minute" doc:"Messages a group's blueprints may send per minute, 1 to 20"`
 }
 
 type AllBlueprintGCPreview struct {
@@ -90,18 +91,22 @@ func RegisterRootBlueprints(api huma.API, bps *blueprint.Service, grp *groups.Se
 			return &BotStatusOutput{Body: bot}, nil
 		})
 
-	huma.Register(api, op("getBlueprintSettings", http.MethodGet, "/api/root/blueprint-settings", "Get the default per-group blueprint limit", authz.ActionInstanceBlueprints),
+	huma.Register(api, op("getBlueprintSettings", http.MethodGet, "/api/root/blueprint-settings", "Get the default per-group blueprint limit and the per-group send rate", authz.ActionInstanceBlueprints),
 		func(ctx context.Context, _ *struct{}) (*BlueprintSettingsOutput, error) {
 			n, err := bps.DefaultGroupLimit(ctx)
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &BlueprintSettingsOutput{Body: BlueprintSettings{GroupLimit: n}}, nil
+			spm, err := bps.SendPerMinute(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintSettingsOutput{Body: BlueprintSettings{GroupLimit: n, SendPerMinute: spm}}, nil
 		})
 
-	huma.Register(api, op("setBlueprintSettings", http.MethodPut, "/api/root/blueprint-settings", "Set the default per-group blueprint limit", authz.ActionInstanceBlueprints),
+	huma.Register(api, op("setBlueprintSettings", http.MethodPut, "/api/root/blueprint-settings", "Set the default per-group blueprint limit and the per-group send rate", authz.ActionInstanceBlueprints),
 		func(ctx context.Context, in *SetBlueprintSettingsInput) (*BlueprintSettingsOutput, error) {
-			if err := bps.SetDefaultGroupLimit(ctx, in.Body.GroupLimit, root(ctx)); err != nil {
+			if err := bps.SetRootSettings(ctx, &in.Body.GroupLimit, &in.Body.SendPerMinute, root(ctx)); err != nil {
 				return nil, mapErr(err)
 			}
 			return &BlueprintSettingsOutput{Body: in.Body}, nil

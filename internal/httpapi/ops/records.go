@@ -56,6 +56,17 @@ type ExecutionRecordPathInput struct {
 	RecordID int64 `path:"record_id"`
 }
 
+type ExecutionRecordByTraceInput struct {
+	GroupID int64  `path:"group_id"`
+	TraceID string `path:"trace_id" doc:"An execution ID, {task ID}-{blueprint ID}"`
+}
+
+type ExecutionRecordRef struct {
+	RecordID int64 `json:"record_id"`
+}
+
+type ExecutionRecordRefOutput struct{ Body ExecutionRecordRef }
+
 type ExecutionRecordsOutput struct {
 	Body NumberedPage[ExecutionRecordItem]
 }
@@ -136,5 +147,14 @@ func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service)
 				return nil, mapErr(err)
 			}
 			return &ExecutionRecordOutput{Body: ExecutionRecordDetail{ExecutionRecordItem: it, Trace: *tr, Graph: g}}, nil
+		})
+
+	huma.Register(api, op("findExecutionRecordByTrace", base+"/by-trace/{trace_id}", "Find the newest execution record an execution left in this group"),
+		func(ctx context.Context, in *ExecutionRecordByTraceInput) (*ExecutionRecordRefOutput, error) {
+			id, err := svc.FindByTrace(ctx, grantedGroupID(ctx, in.GroupID), in.TraceID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &ExecutionRecordRefOutput{Body: ExecutionRecordRef{RecordID: id}}, nil
 		})
 }

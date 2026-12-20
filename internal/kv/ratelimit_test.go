@@ -85,3 +85,27 @@ func TestAllowKey(t *testing.T) {
 		t.Fatalf("keys: %v", mr.Keys())
 	}
 }
+
+func TestDryRateKey(t *testing.T) {
+	if k := kv.DryRateKey(42); k != "rg:rl:dry:42" {
+		t.Fatalf("key %q", k)
+	}
+	ctx := context.Background()
+	s, mr := newStore(t)
+	for i := 1; i <= 3; i++ {
+		if ok, _, err := s.AllowKey(ctx, kv.DryRateKey(42), 3, time.Minute); err != nil || !ok {
+			t.Fatalf("request %d: ok=%v err=%v", i, ok, err)
+		}
+	}
+	mr.FastForward(15 * time.Second)
+	ok, retry, err := s.AllowKey(ctx, kv.DryRateKey(42), 3, time.Minute)
+	if err != nil || ok || retry != 45*time.Second {
+		t.Fatalf("4th: ok=%v retry=%v err=%v", ok, retry, err)
+	}
+	if ok, _, _ := s.AllowKey(ctx, kv.DryRateKey(43), 3, time.Minute); !ok {
+		t.Fatal("other group limited")
+	}
+	if ok, _, _ := s.AllowKey(ctx, kv.SendRateKey(42), 3, time.Minute); !ok {
+		t.Fatal("send key shares dry key")
+	}
+}

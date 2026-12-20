@@ -19,6 +19,8 @@ func LoginRateKey(bucket string) string { return "rg:rl:login:" + bucket }
 
 func SendRateKey(groupID int64) string { return "rg:rl:send:" + strconv.FormatInt(groupID, 10) }
 
+func DryRateKey(groupID int64) string { return "rg:rl:dry:" + strconv.FormatInt(groupID, 10) }
+
 func (s *Store) Allow(ctx context.Context, bucket string, limit int, window time.Duration) (bool, time.Duration, error) {
 	return s.AllowKey(ctx, LoginRateKey(bucket), limit, window)
 }

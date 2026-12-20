@@ -4,6 +4,7 @@ package app_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,7 +78,13 @@ func TestProfileCache(t *testing.T) {
 			Kinds []pfKindJSON `json:"kinds"`
 		}
 		mustJSON(t, r.body, &out)
-		if len(out.Kinds) != 1 || out.Kinds[0] != (pfKindJSON{Kind: "sender", TTLSeconds: 300, DefaultSeconds: 300, MaxSeconds: 3600}) {
+		want := []pfKindJSON{
+			{Kind: "sender", TTLSeconds: 300, DefaultSeconds: 300, MaxSeconds: 3600},
+			{Kind: "reference", TTLSeconds: 300, DefaultSeconds: 300, MaxSeconds: 3600},
+			{Kind: "public_page", TTLSeconds: 86400, DefaultSeconds: 86400, MaxSeconds: 604800},
+			{Kind: "personal_channel", TTLSeconds: 3600, DefaultSeconds: 3600, MaxSeconds: 86400},
+		}
+		if !slices.Equal(out.Kinds, want) {
 			t.Fatalf("profile cache: %s", r.body)
 		}
 	})

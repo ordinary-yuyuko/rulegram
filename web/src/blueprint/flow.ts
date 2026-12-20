@@ -91,34 +91,52 @@ function portOf(list: PortSpec[] | undefined, name: string): PortSpec | undefine
 
 export type ConnectionLike = Pick<CanvasEdge, 'source' | 'sourceHandle' | 'target' | 'targetHandle'>
 
+export const CONNECTION_REASONS = ['self', 'port_unknown', 'exec_data', 'output_taken', 'input_taken', 'ref_mismatch', 'type_mismatch', 'cycle'] as const
+
+export type ConnectionReason = (typeof CONNECTION_REASONS)[number]
+
+export interface ConnectionProblem {
+  code: ConnectionReason
+  ref?: string
+  want?: string
+  have?: string
+}
+
+export function connectionProblem(
+  conn: ConnectionLike,
+  edges: EdgeLike[],
+  ports: PortLookup,
+  typeGroups: PortTable['typeGroups'] = {},
+): ConnectionProblem | null {
+  const { source, target } = conn
+  const sourceHandle = conn.sourceHandle ?? ''
+  const targetHandle = conn.targetHandle ?? ''
+  if (source === target) return { code: 'self' }
+  const out = portOf(ports(source)?.outputs, sourceHandle)
+  const inp = portOf(ports(target)?.inputs, targetHandle)
+  if (!out || !inp || out.stray || inp.stray) return { code: 'port_unknown' }
+  const exec = isExec(out)
+  if (exec !== isExec(inp)) return { code: 'exec_data' }
+  if (exec && edges.some((e) => e.source === source && e.sourceHandle === sourceHandle)) return { code: 'output_taken' }
+  if (!exec) {
+    if (edges.some((e) => e.target === target && e.targetHandle === targetHandle)) return { code: 'input_taken' }
+    if (inp.ref && (inp.ref.node !== source || inp.ref.var !== sourceHandle)) return { code: 'ref_mismatch', ref: inp.name }
+    if (!typeAccepts({ typeGroups }, inp.type, out.type)) return { code: 'type_mismatch', want: inp.type, have: out.type }
+  }
+  const same = edges.filter((e) => {
+    const p = portOf(ports(e.source)?.outputs, e.sourceHandle ?? '')
+    return p ? isExec(p) === exec : exec
+  })
+  return reaches(target, source, same) ? { code: 'cycle' } : null
+}
+
 export function isValidConnection(
   conn: ConnectionLike,
   edges: EdgeLike[],
   ports: PortLookup,
   table?: Pick<PortTable, 'typeGroups'>,
 ): boolean {
-  const { source, target } = conn
-  const sourceHandle = conn.sourceHandle ?? null
-  const targetHandle = conn.targetHandle ?? null
-  if (!sourceHandle || !targetHandle) return false
-  if (source === target) return false
-  const out = portOf(ports(source)?.outputs, sourceHandle)
-  const inp = portOf(ports(target)?.inputs, targetHandle)
-  if (!out || !inp || inp.stray || out.stray) return false
-  if (inp.ref && (inp.ref.node !== source || inp.ref.var !== sourceHandle)) return false
-  const exec = isExec(out)
-  if (exec !== isExec(inp)) return false
-  if (exec) {
-    if (edges.some((e) => e.source === source && e.sourceHandle === sourceHandle)) return false
-  } else {
-    if (edges.some((e) => e.target === target && e.targetHandle === targetHandle)) return false
-    if (!typeAccepts({ typeGroups: table?.typeGroups ?? {} }, inp.type, out.type)) return false
-  }
-  const same = edges.filter((e) => {
-    const p = portOf(ports(e.source)?.outputs, e.sourceHandle ?? '')
-    return p ? isExec(p) === exec : exec
-  })
-  return !reaches(target, source, same)
+  return connectionProblem(conn, edges, ports, table?.typeGroups) === null
 }
 
 const ID_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'

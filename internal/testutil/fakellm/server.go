@@ -3,11 +3,13 @@ package fakellm
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -555,4 +557,95 @@ func (s *Server) serveJev(w http.ResponseWriter, body []byte) {
 		resp["usage"] = usage
 	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+type Image struct {
+	Ref string
+	PNG []byte
+}
+
+func Images(body []byte, protocol string) []Image {
+	if protocol == ProtocolJev {
+		var doc struct {
+			Assets map[string]struct {
+				Type       string `json:"type"`
+				Format     string `json:"format"`
+				DataBase64 string `json:"data_base64"`
+			} `json:"assets"`
+		}
+		if json.Unmarshal(body, &doc) != nil {
+			return nil
+		}
+		refs := make([]string, 0, len(doc.Assets))
+		for k := range doc.Assets {
+			refs = append(refs, k)
+		}
+		sort.Strings(refs)
+		var out []Image
+		for _, ref := range refs {
+			a := doc.Assets[ref]
+			png, err := base64.StdEncoding.DecodeString(a.DataBase64)
+			if err != nil || a.Type != "image" || a.Format != "png" {
+				continue
+			}
+			out = append(out, Image{Ref: ref, PNG: png})
+		}
+		return out
+	}
+	var doc struct {
+		Messages []struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+		} `json:"messages"`
+	}
+	if json.Unmarshal(body, &doc) != nil {
+		return nil
+	}
+	var out []Image
+	for _, m := range doc.Messages {
+		if m.Role != "user" {
+			continue
+		}
+		var blocks []struct {
+			Type     string `json:"type"`
+			Text     string `json:"text"`
+			ImageURL struct {
+				URL string `json:"url"`
+			} `json:"image_url"`
+			Source struct {
+				Type      string `json:"type"`
+				MediaType string `json:"media_type"`
+				Data      string `json:"data"`
+			} `json:"source"`
+		}
+		if json.Unmarshal(m.Content, &blocks) != nil {
+			continue
+		}
+		ref := ""
+		for _, b := range blocks {
+			var data string
+			switch {
+			case b.Type == "text":
+				ref = b.Text
+				continue
+			case protocol == ProtocolOpenAI && b.Type == "image_url":
+				const prefix = "data:image/png;base64,"
+				if !strings.HasPrefix(b.ImageURL.URL, prefix) {
+					continue
+				}
+				data = strings.TrimPrefix(b.ImageURL.URL, prefix)
+			case protocol == ProtocolAnthropic && b.Type == "image" && b.Source.Type == "base64" && b.Source.MediaType == "image/png":
+				data = b.Source.Data
+			default:
+				continue
+			}
+			png, err := base64.StdEncoding.DecodeString(data)
+			if err != nil {
+				continue
+			}
+			out = append(out, Image{Ref: ref, PNG: png})
+			ref = ""
+		}
+	}
+	return out
 }

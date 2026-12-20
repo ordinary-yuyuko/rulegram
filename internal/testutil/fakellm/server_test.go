@@ -2,6 +2,7 @@ package fakellm
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -122,5 +123,26 @@ func TestScript(t *testing.T) {
 	}
 	if status, _ := call(t, "GET", s.OpenAIURL()+"/models", Key, ""); status != 200 {
 		t.Fatalf("status %d", status)
+	}
+}
+
+func TestImages(t *testing.T) {
+	a, b := []byte("png-a"), []byte("png-b")
+	ea, eb := base64.StdEncoding.EncodeToString(a), base64.StdEncoding.EncodeToString(b)
+	bodies := map[string]string{
+		ProtocolJev: `{"assets":{"img_b":{"type":"image","format":"png","data_base64":"` + eb + `"},"img_a":{"type":"image","format":"png","data_base64":"` + ea + `"}}}`,
+		ProtocolOpenAI: `{"messages":[{"role":"system","content":"s"},{"role":"user","content":[{"type":"text","text":"img_a"},{"type":"image_url","image_url":{"url":"data:image/png;base64,` + ea +
+			`"}},{"type":"text","text":"img_b"},{"type":"image_url","image_url":{"url":"data:image/png;base64,` + eb + `"}},{"type":"text","text":"{}"}]}]}`,
+		ProtocolAnthropic: `{"messages":[{"role":"user","content":[{"type":"text","text":"img_a"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + ea +
+			`"}},{"type":"text","text":"img_b"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + eb + `"}},{"type":"text","text":"{}"}]}]}`,
+	}
+	for p, body := range bodies {
+		got := Images([]byte(body), p)
+		if len(got) != 2 || got[0].Ref != "img_a" || !bytes.Equal(got[0].PNG, a) || got[1].Ref != "img_b" || !bytes.Equal(got[1].PNG, b) {
+			t.Errorf("%s: %+v", p, got)
+		}
+	}
+	if got := Images([]byte(`{"messages":[{"role":"user","content":"{}"}]}`), ProtocolOpenAI); len(got) != 0 {
+		t.Errorf("string content: %+v", got)
 	}
 }

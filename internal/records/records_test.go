@@ -55,6 +55,15 @@ func TestBuildSummary(t *testing.T) {
 		}
 	}
 
+	if s.Failed == nil || *s.Failed != (records.FailedSummary{Node: "失败", Category: "upstream", Reason: "timeout"}) {
+		t.Fatalf("failed: %+v", s.Failed)
+	}
+	ok := msgTrace(super, "hi")
+	ok.Steps = append(ok.Steps[:2], ok.Steps[3:]...)
+	if s := records.BuildSummary(ok, super); s.Failed != nil {
+		t.Fatalf("not failed: %+v", s.Failed)
+	}
+
 	basic := material.Chat{ID: -555, Type: "group"}
 	if s := records.BuildSummary(msgTrace(basic, "hi"), basic); s.Link != nil {
 		t.Fatalf("group link: %v", *s.Link)
@@ -95,6 +104,9 @@ func TestBuildSummaryCap(t *testing.T) {
 	if len(b) > records.SummaryMaxBytes {
 		t.Fatalf("summary %d bytes", len(b))
 	}
+	if s.Failed == nil || s.Failed.Reason != "timeout" {
+		t.Fatalf("failed dropped by cap: %+v", s.Failed)
+	}
 	if s.Excerpt != "" || len(s.Answers) == 0 || len(s.Answers) >= 60 {
 		t.Fatalf("excerpt %q, answers %d", s.Excerpt, len(s.Answers))
 	}
@@ -103,13 +115,13 @@ func TestBuildSummaryCap(t *testing.T) {
 	}
 
 	tr = msgTrace(super, strings.Repeat("长", 100))
-	for i := range 20 {
+	for i := range 19 {
 		answers := tr.Steps[1].Decision.Answers
 		answers[strings.Repeat("p", 20)+string(rune('a'+i))] = records.Answer{Yes: ptr(true), Probability: ptr(0.5)}
 	}
 	s = records.BuildSummary(tr, super)
 	b, _ = json.Marshal(s)
-	if len(b) > records.SummaryMaxBytes || len(s.Answers) != 24 || s.Excerpt == "" || len([]rune(s.Excerpt)) >= 100 {
+	if len(b) > records.SummaryMaxBytes || len(s.Answers) != 23 || s.Excerpt == "" || s.Failed == nil || len([]rune(s.Excerpt)) >= 100 {
 		t.Fatalf("excerpt first: %d bytes, %d answers, %d runes", len(b), len(s.Answers), len([]rune(s.Excerpt)))
 	}
 }

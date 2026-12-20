@@ -167,6 +167,13 @@ type Summary struct {
 	Subject *Subject        `json:"subject"`
 	Answers []AnswerSummary `json:"answers"`
 	Link    *string         `json:"link"`
+	Failed  *FailedSummary  `json:"failed"`
+}
+
+type FailedSummary struct {
+	Node     string `json:"node"`
+	Category string `json:"category"`
+	Reason   string `json:"reason"`
 }
 
 type Subject struct {
@@ -212,6 +219,9 @@ func BuildSummary(t Trace, chat material.Chat) Summary {
 		s.Subject = &Subject{Name: snap.Join.Member.Name, Username: snap.Join.Member.Username}
 	}
 	for _, st := range t.Steps {
+		if st.Status == StatusFailed && st.Error != nil && s.Failed == nil {
+			s.Failed = &FailedSummary{Node: st.Name, Category: st.Error.Category, Reason: st.Error.Reason}
+		}
 		if st.Decision == nil || st.Status != StatusOK {
 			continue
 		}

@@ -1,0 +1,186 @@
+package condexpr
+
+import (
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/expr-lang/expr/ast"
+	"github.com/expr-lang/expr/conf"
+	"github.com/expr-lang/expr/parser"
+)
+
+type Ref struct {
+	Root     string
+	Field    string
+	From, To int
+}
+
+var disabledBuiltins = []string{"now", "date", "duration", "timezone", "$env"}
+
+func parse(src string) (ast.Node, *Issue) {
+	if utf8.RuneCountInString(src) > MaxLen {
+		return nil, &Issue{Code: CodeTooLong, From: 0, To: utf8.RuneCountInString(src)}
+	}
+	cfg := conf.CreateNew()
+	cfg.MaxNodes = MaxNodes
+	for _, name := range disabledBuiltins {
+		cfg.Disabled[name] = true
+	}
+	tree, err := parser.ParseWithConfig(src, cfg)
+	if err != nil {
+		is := classifyParse(err, src)
+		return nil, &is
+	}
+	return tree.Node, nil
+}
+
+type segment struct {
+	name string
+	to   int
+}
+
+type path struct {
+	root  string
+	from  int
+	to    int
+	segs  []segment
+	ident *ast.IdentifierNode
+}
+
+func (p path) names() []string {
+	out := make([]string, len(p.segs))
+	for i, s := range p.segs {
+		out[i] = s.name
+	}
+	return out
+}
+
+func (p path) String() string {
+	return strings.Join(append([]string{p.root}, p.names()...), ".")
+}
+
+func staticPath(n ast.Node) (path, bool) {
+	switch n := n.(type) {
+	case *ast.IdentifierNode:
+		loc := n.Location()
+		return path{root: n.Value, from: loc.From, to: loc.To, ident: n}, true
+	case *ast.MemberNode:
+		prop, ok := n.Property.(*ast.StringNode)
+		if !ok || n.Method {
+			return path{}, false
+		}
+		p, ok := staticPath(n.Node)
+		if !ok {
+			return path{}, false
+		}
+		to := max(n.Location().To, prop.Location().To)
+		p.segs = append(p.segs, segment{name: prop.Value, to: to})
+		p.to = to
+		return p, true
+	}
+	return path{}, false
+}
+
+func span(n ast.Node) (int, int) {
+	from, to := n.Location().From, n.Location().To
+	for _, c := range children(n) {
+		f, t := span(c)
+		from, to = min(from, f), max(to, t)
+	}
+	return from, to
+}
+
+func children(n ast.Node) []ast.Node {
+	var out []ast.Node
+	add := func(ns ...ast.Node) {
+		for _, c := range ns {
+			if c != nil {
+				out = append(out, c)
+			}
+		}
+	}
+	switch n := n.(type) {
+	case *ast.UnaryNode:
+		add(n.Node)
+	case *ast.BinaryNode:
+		add(n.Left, n.Right)
+	case *ast.ChainNode:
+		add(n.Node)
+	case *ast.MemberNode:
+		add(n.Node, n.Property)
+	case *ast.SliceNode:
+		add(n.Node, n.From, n.To)
+	case *ast.CallNode:
+		add(n.Callee)
+		add(n.Arguments...)
+	case *ast.BuiltinNode:
+		add(n.Arguments...)
+	case *ast.PredicateNode:
+		add(n.Node)
+	case *ast.SequenceNode:
+		add(n.Nodes...)
+	case *ast.ConditionalNode:
+		add(n.Cond, n.Exp1, n.Exp2)
+	case *ast.ArrayNode:
+		add(n.Nodes...)
+	case *ast.MapNode:
+		add(n.Pairs...)
+	case *ast.PairNode:
+		add(n.Key, n.Value)
+	}
+	return out
+}
+
+func eachPath(n ast.Node, bound map[string]bool, fn func(path)) {
+	if n == nil {
+		return
+	}
+	if v, ok := n.(*ast.VariableDeclaratorNode); ok {
+		eachPath(v.Value, bound, fn)
+		inner := map[string]bool{v.Name: true}
+		for k := range bound {
+			inner[k] = true
+		}
+		eachPath(v.Expr, inner, fn)
+		return
+	}
+	if p, ok := staticPath(n); ok {
+		if !bound[p.root] {
+			fn(p)
+		}
+		return
+	}
+	for _, c := range children(n) {
+		eachPath(c, bound, fn)
+	}
+}
+
+func Refs(src string) ([]Ref, *Issue) {
+	node, iss := parse(src)
+	if iss != nil {
+		out := toUTF16(src, []Issue{*iss})
+		return nil, &out[0]
+	}
+	var refs []Ref
+	seen := map[[2]string]bool{}
+	eachPath(node, nil, func(p path) {
+		r := Ref{Root: p.root, From: p.from, To: p.ident.Location().To}
+		if len(p.segs) > 0 {
+			r.Field = p.segs[0].name
+			r.To = p.segs[0].to
+		}
+		key := [2]string{r.Root, r.Field}
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		refs = append(refs, r)
+	})
+	sort.SliceStable(refs, func(i, j int) bool { return refs[i].From < refs[j].From })
+	for i := range refs {
+		refs[i].From = utf16At(src, refs[i].From)
+		refs[i].To = utf16At(src, refs[i].To)
+	}
+	return refs, nil
+}

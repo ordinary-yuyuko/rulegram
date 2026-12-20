@@ -32,6 +32,16 @@ describe('FieldIssues', () => {
     expect(show([{ path: 'config/expr', code: 'expr_value_not_allowed', from: 16, to: 21, param: 'yse' }], 'd1.ad.answer == "yse"').text()).toContain('「yse」不是这个字段可能的值')
   })
 
+  it('lists the values a field can take when a string is not one of them', () => {
+    const issue = { path: 'config/expr', code: 'expr_value_not_allowed', from: 16, to: 21, param: 'yse', detail: 'yes,no' }
+    expect(show([issue]).text()).toBe('"yse" is not a value this field can have; it can only be yes, no')
+    expect(show([{ ...issue, param: 'scm', detail: 'ad,scam,other' }]).text()).toBe('"scm" is not a value this field can have; it can only be ad, scam, other')
+    expect(show([{ ...issue, detail: undefined }]).text()).toBe('"yse" is not a value this field can have')
+    i18n.global.locale.value = 'zh-CN'
+    expect(show([issue]).text()).toBe('「yse」不是这个字段可能的值，只能是 yes、no')
+    expect(show([{ ...issue, detail: '' }]).text()).toBe('「yse」不是这个字段可能的值')
+  })
+
   it('takes plain codes, falls back for unknown ones and shows no slice without a range or source', () => {
     expect(show(['required', 'no_such_code']).text()).toBe('Required · Not valid')
     expect(show([{ path: 'config/expr', code: 'expr_syntax', from: 0, to: 2 }]).find('[data-testid="issue-slice"]').exists()).toBe(false)

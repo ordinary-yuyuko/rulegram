@@ -1,5 +1,6 @@
 import { useI18n } from 'vue-i18n'
 import type { Answer, ExprIssue, Graph, Read, RecordHit, Step, StepError, Trace } from '../api/gen/types.gen'
+import { useIssueText } from './text'
 import { isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
 export function formatMs(ms: number): string {
@@ -136,8 +137,8 @@ export function useTraceText() {
     key && te(`${base}.${key}`) ? t(`${base}.${key}`) : (fallback ?? key ?? t('common.unknown'))
   const category = (c: string) => pick('failure.category', c, t('failure.category.internal'))
   const reasonOf = (e: StepError) => (e.category === 'expression' ? pick('graphError', e.reason, e.reason) : pick('failure.reason', e.reason, e.reason))
-  const exprIssue = (e: Pick<ExprIssue, 'code' | 'param' | 'detail'>) =>
-    te(`graphError.${e.code}`) ? t(`graphError.${e.code}`, { param: e.param, detail: e.detail }) : e.detail || e.code
+  const issueText = useIssueText()
+  const exprIssue = (e: Pick<ExprIssue, 'code' | 'param' | 'detail'>) => (te(`graphError.${e.code}`) ? issueText.error(e) : e.detail || e.code)
 
   return {
     category,

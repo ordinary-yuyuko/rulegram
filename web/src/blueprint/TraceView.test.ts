@@ -189,6 +189,23 @@ describe('TraceView', () => {
     i18n.global.locale.value = 'en'
   })
 
+  it('shows whether each enrichment item was on, and warns where it was not fetched for lack of permission', () => {
+    const w = mountView(trace({ enrichment: { references: 'on', public_pages: 'off', images: 'not_granted', personal_channel: 'off' } }))
+    const items = w.findAll('[data-testid="trace-enrichment"] li')
+    expect(items.map((i) => i.attributes('data-status'))).toEqual(['on', 'off', 'not_granted', 'off'])
+    expect(w.get('[data-testid="trace-enrichment-references"]').text()).toBe('Mentioned and linked profilesOn')
+    expect(w.get('[data-testid="trace-enrichment-public_pages"]').text()).toBe('t.me public pagesOff')
+    const images = w.get('[data-testid="trace-enrichment-images"]')
+    expect(images.text()).toBe('ImagesNot fetched: no permission')
+    expect(images.classes()).toContain('tone-warning')
+    expect(w.get('[data-testid="trace-enrichment-references"]').classes()).not.toContain('tone-warning')
+    expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Ended normally')
+  })
+
+  it('leaves out the enrichment row when the execution chain has none', () => {
+    expect(mountView(trace()).find('[data-testid="trace-enrichment"]').exists()).toBe(false)
+  })
+
   it('shows how the execution ended and when it ran', () => {
     const w = mountView(trace())
     expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Ended normally')

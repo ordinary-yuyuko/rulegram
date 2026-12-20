@@ -14,7 +14,18 @@ import {
   saveBlueprintVersion,
   updateBlueprint,
 } from '../api/gen/sdk.gen'
-import type { BlueprintDetail, BlueprintOptions, BlueprintTrace, BlueprintProblem, BlueprintTraceSummary, BlueprintVersionMeta, Graph, RootRef, UpdateBlueprintInputBody } from '../api/gen/types.gen'
+import type {
+  BlueprintDetail,
+  BlueprintOptions,
+  BlueprintTrace,
+  BlueprintProblem,
+  BlueprintTraceSummary,
+  BlueprintTurnedOff,
+  BlueprintVersionMeta,
+  Graph,
+  RootRef,
+  UpdateBlueprintInputBody,
+} from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
 import { useGroup } from '../composables/useGroup'
@@ -142,6 +153,11 @@ const selectedEdge = computed(() => (viewing.value?.edges ?? edges.value).find((
 const selectedPorts = computed(() => portNames((selectedNode.value && ports.value(selectedNode.value.id)) || EMPTY_PORTS))
 const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.nodes.get(selectedNode.value.id) ?? [] : []))
+const listedWarnings = computed(() =>
+  selectedWarnings.value.filter(
+    (w) => w.path !== 'config/expr' && w.path !== 'config/text' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted'),
+  ),
+)
 const nodeLevelIssues = computed(() => selectedIssues.value.filter((i) => i.path === '' || i.path === 'kind').map((i) => i.code))
 const flaggedNodes = computed(() =>
   nodes.value.filter((n) => activeIssues.value.nodes.has(n.id) || warningMap.value.nodes.has(n.id)),
@@ -434,17 +450,45 @@ function applySaved(saved: Awaited<ReturnType<typeof postVersion>>, graph: Graph
   if (historyOpen.value) void versions.reset()
 }
 
+function turnOff(list: BlueprintTurnedOff[]) {
+  const byNode = new Map<string, BlueprintTurnedOff['field'][]>()
+  for (const x of list) byNode.set(x.node_id, [...(byNode.get(x.node_id) ?? []), x.field])
+  nodes.value = nodes.value.map((n) => {
+    const fields = byNode.get(n.id)
+    if (!fields) return n
+    const config = { ...(n.data.config as Record<string, unknown>) }
+    for (const f of fields) config[f] = f === 'image_storage' ? 'metadata' : false
+    return { ...n, data: { ...n.data, config } }
+  })
+}
+
+function turnedOffText(list: BlueprintTurnedOff[]) {
+  const items = list.map((x) =>
+    t(x.field === 'image_storage' ? 'blueprintEditor.turnedOffStorage' : 'blueprintEditor.turnedOffItem', { item: t(`blueprintTerms.grant.${x.field}`) }),
+  )
+  return t('blueprintEditor.turnedOff', { items: [...new Set(items)].join(t('blueprintTerms.listSep')) })
+}
+
 async function save() {
   if (!detail.value || readonly.value || saving.value) return
-  const graph = flowToGraph(nodes.value, edges.value)
+  let graph = flowToGraph(nodes.value, edges.value)
   notice.value = null
   saving.value = true
   try {
     const saved = await postVersion(graph)
+    const off = saved.turned_off ?? []
+    if (off.length) {
+      turnOff(off)
+      graph = flowToGraph(nodes.value, edges.value)
+    }
     applySaved(saved, graph)
     baseline.value = JSON.stringify(graph)
     message.success(t('blueprintEditor.savedAs', { n: saved.version.version }))
-    if (warnings.value.length) notice.value = { tone: 'tone-warning', text: t('blueprintEditor.warningsFound', { n: warnings.value.length }) }
+    const notes = [
+      ...(off.length ? [turnedOffText(off)] : []),
+      ...(warnings.value.length ? [t('blueprintEditor.warningsFound', { n: warnings.value.length })] : []),
+    ]
+    if (notes.length) notice.value = { tone: 'tone-warning', text: notes.join(' ') }
   } catch (err) {
     if (err instanceof HttpError && err.reason === 'graph_invalid') {
       issues.value = locate(err.errors)
@@ -880,8 +924,8 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <h3 class="bp-node-title">{{ selectedNode.data.name }}</h3>
                 <p class="bp-desc">{{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}</p>
                 <FieldIssues :codes="nodeLevelIssues" />
-                <ul v-if="selectedWarnings.some((w) => w.path !== 'config/expr' && w.path !== 'config/text')" class="bp-warnings" data-testid="inspector-warnings">
-                  <li v-for="(w, i) in selectedWarnings.filter((x) => x.path !== 'config/expr' && x.path !== 'config/text')" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                <ul v-if="listedWarnings.length" class="bp-warnings" data-testid="inspector-warnings">
+                  <li v-for="(w, i) in listedWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
                 </ul>
               </section>
               <section class="bp-section">
@@ -929,7 +973,9 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   v-if="selectedNode.type === 'event_source'"
                   :config="selectedNode.data.config as SourceConfig"
                   :events="options?.events"
+                  :grants="options?.grants"
                   :issues="selectedIssues"
+                  :warnings="selectedWarnings"
                   :readonly="readonly"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />

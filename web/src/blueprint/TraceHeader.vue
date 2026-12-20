@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { Graph, Trace } from '../api/gen/types.gen'
+import type { Enrichment, Graph, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import { failedStep, formatMs, lastRecord, OUTCOME_TONE, RECORDED_TONE, useTraceText } from './trace'
@@ -15,6 +15,12 @@ const failed = computed(() => failedStep(props.trace))
 const recorded = computed(() => lastRecord(props.trace))
 const records = computed(() => props.trace.records ?? [])
 const recordWriteFailed = computed(() => props.trace.error?.reason === 'record_write')
+const ENRICH_ITEMS: (keyof Enrichment)[] = ['references', 'public_pages', 'images', 'personal_channel']
+const ENRICH_TONE: Record<string, string> = { on: 'tone-good', off: '', not_granted: 'tone-warning' }
+const enrichment = computed(() => {
+  const e = props.trace.enrichment
+  return e ? ENRICH_ITEMS.map((item) => ({ item, status: e[item] })) : []
+})
 
 function nodeName(id: string) {
   const s = props.trace.steps?.find((x) => x.node_id === id)
@@ -79,6 +85,24 @@ function nodeName(id: string) {
         <dd><span class="badge compact" :class="trace.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ text.keptFor(trace.kept_for) }}</span></dd>
       </div>
     </dl>
+    <div v-if="enrichment.length" class="tv-enrich" data-testid="trace-enrichment">
+      <span class="tv-records-h">{{ t('trace.enrichment') }}</span>
+      <ul>
+        <li
+          v-for="e in enrichment"
+          :key="e.item"
+          class="tv-enrich-item"
+          :class="[ENRICH_TONE[e.status], { 'is-off': e.status === 'off' }]"
+          :data-status="e.status"
+          :data-testid="`trace-enrichment-${e.item}`"
+        >
+          <span class="tv-enrich-name">{{ t(`blueprintTerms.grant.${e.item}`) }}</span>
+          <span class="tv-enrich-status"
+            ><AppIcon v-if="e.status === 'not_granted'" name="warn" :size="11" />{{ t(`trace.enrichmentStatus.${e.status}`) }}</span
+          >
+        </li>
+      </ul>
+    </div>
     <p v-if="trace.stopped_folder" class="tv-stopped" data-testid="trace-stopped-folder">
       <AppIcon name="stop" :size="14" />{{ t('trace.stoppedFolder') }}
     </p>
@@ -208,6 +232,48 @@ function nodeName(id: string) {
 }
 .tv-records-name {
   font-weight: 600;
+}
+.tv-enrich {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  font-size: 12px;
+}
+.tv-enrich ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-enrich-item {
+  display: inline-flex;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 30%, var(--edge));
+  border-radius: 5px;
+  background: var(--surface);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.tv-enrich-name {
+  padding: 2px 7px;
+  color: var(--soft);
+}
+.tv-enrich-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-left: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 30%, var(--edge));
+  background: color-mix(in srgb, var(--tone, var(--muted)) 10%, var(--surface));
+  color: var(--tone, var(--muted));
+  font-weight: 550;
+}
+.tv-enrich-item.is-off .tv-enrich-name {
+  color: var(--muted);
 }
 .tv-stopped {
   display: inline-flex;

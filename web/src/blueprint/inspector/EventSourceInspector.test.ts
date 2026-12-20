@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import type { BlueprintEvent } from '../../api/gen/types.gen'
+import type { BlueprintEvent, GrantSet } from '../../api/gen/types.gen'
 import { i18n } from '../../i18n'
-import { defaultSourceConfig, type EventKind } from '../config'
+import { defaultSourceConfig, type EventKind, type SourceConfig } from '../config'
+import type { Issue } from '../issues'
 import EventSourceInspector from './EventSourceInspector.vue'
 
 const EVENT_OPTIONS: BlueprintEvent[] = [
@@ -14,6 +15,14 @@ const EVENT_OPTIONS: BlueprintEvent[] = [
 function mountInspector(event: EventKind, events: BlueprintEvent[] = EVENT_OPTIONS) {
   return mount(EventSourceInspector, { props: { config: defaultSourceConfig(event), events }, global: { plugins: [i18n] } })
 }
+
+const ALL: GrantSet = { references: true, public_pages: true, images: true, personal_channel: true, image_storage: true }
+
+function mountGranted(config: SourceConfig, grants: GrantSet, warnings: Issue[] = []) {
+  return mount(EventSourceInspector, { props: { config, events: EVENT_OPTIONS, grants, warnings }, global: { plugins: [i18n] } })
+}
+
+const box = (w: { get: (s: string) => { element: Element } }, id: string) => w.get(`[data-testid="source-${id}"]`).element as HTMLInputElement
 
 const ids = (w: ReturnType<typeof mountInspector>, scope = '') => w.findAll(`${scope} input.rg-switch`).map((i) => i.attributes('data-testid'))
 
@@ -89,5 +98,38 @@ describe('EventSourceInspector', () => {
     const w = mountInspector('message')
     await w.get('[data-testid="source-event-join_request"]').trigger('click')
     expect(w.emitted('update')![0][0]).toEqual({ event: 'join_request', references: false, public_pages: false, personal_channel: false })
+  })
+
+  it('disables the switches this group is not granted and says Root has to allow them', () => {
+    const w = mountGranted(defaultSourceConfig('message'), { ...ALL, images: false, personal_channel: false })
+    expect(box(w, 'images').disabled).toBe(true)
+    expect(box(w, 'personal_channel').disabled).toBe(true)
+    expect(box(w, 'references').disabled).toBe(false)
+    expect(w.get('[data-testid="grant-images"]').text()).toBe('Needs Root to allow it')
+    expect(w.get('[data-testid="grant-personal_channel"]').text()).toBe('Needs Root to allow it')
+    expect(w.find('[data-testid="grant-references"]').exists()).toBe(false)
+  })
+
+  it('lets a switch that is on but no longer granted be turned off, and not on again', async () => {
+    const on = { ...defaultSourceConfig('message'), images: true }
+    const warnings: Issue[] = [{ path: 'config/images', code: 'not_granted', param: 'images' }]
+    const w = mountGranted(on, { ...ALL, images: false }, warnings)
+    expect(box(w, 'images').checked).toBe(true)
+    expect(box(w, 'images').disabled).toBe(false)
+    expect(w.get('[data-testid="not-granted-images"]').text()).toContain('It will be turned off on save')
+    await w.get('[data-testid="source-images"]').setValue(false)
+    expect(w.emitted('update')![0][0]).toEqual({ ...on, images: false })
+
+    await w.setProps({ config: { ...on, images: false }, warnings: [] })
+    expect(box(w, 'images').checked).toBe(false)
+    expect(box(w, 'images').disabled).toBe(true)
+    expect(w.find('[data-testid="not-granted-images"]').exists()).toBe(false)
+    expect(w.get('[data-testid="grant-images"]').text()).toBe('Needs Root to allow it')
+  })
+
+  it('leaves every switch usable when everything is granted', () => {
+    const w = mountGranted(defaultSourceConfig('message'), ALL)
+    for (const id of ['references', 'public_pages', 'images', 'personal_channel']) expect(box(w, id).disabled).toBe(false)
+    expect(w.findAll('[data-testid^="grant-"]')).toHaveLength(0)
   })
 })

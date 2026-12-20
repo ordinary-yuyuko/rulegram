@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { BlueprintEvent } from '../../api/gen/types.gen'
+import type { BlueprintEvent, GrantSet } from '../../api/gen/types.gen'
 import { defaultSourceConfig, EVENTS, type EventKind, type SourceConfig } from '../config'
 import { fieldIssues, type Issue } from '../issues'
+import AppIcon from '../../components/AppIcon.vue'
 import FieldIssues from './FieldIssues.vue'
 
 type Exclude = NonNullable<SourceConfig['exclude']>
 type Flag = 'edits' | 'sender_profile' | 'references' | 'public_pages' | 'images' | 'personal_channel'
-type Switch = { key: string; label: string; hint?: string; value: boolean; set: (v: boolean) => void }
+type Switch = { key: string; label: string; hint?: string; value: boolean; granted: boolean; warnings: Issue[]; set: (v: boolean) => void }
 
 const FLAGS: Flag[] = ['edits', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel']
 const ENRICH: string[] = ['references', 'public_pages', 'images', 'personal_channel']
+const GRANTED: Flag[] = ['references', 'public_pages', 'images', 'personal_channel']
 const EXCLUDE: Record<EventKind, { key: keyof Exclude; label: string; hint?: string }[]> = {
   message: [
     { key: 'admins', label: 'excludeAdmins', hint: 'excludeAdminsHint' },
@@ -25,7 +27,14 @@ const EXCLUDE: Record<EventKind, { key: keyof Exclude; label: string; hint?: str
   join_request: [],
 }
 
-const props = defineProps<{ config: SourceConfig; events?: BlueprintEvent[] | null; issues?: Issue[]; readonly?: boolean }>()
+const props = defineProps<{
+  config: SourceConfig
+  events?: BlueprintEvent[] | null
+  grants?: GrantSet | null
+  issues?: Issue[]
+  warnings?: Issue[]
+  readonly?: boolean
+}>()
 const emit = defineEmits<{ update: [config: SourceConfig] }>()
 const { t, te } = useI18n()
 
@@ -42,6 +51,8 @@ function flag(key: Flag): Switch {
     label: t(text(name)),
     hint: te(text(`${name}Hint`)) ? t(text(`${name}Hint`)) : undefined,
     value: !!props.config[key],
+    granted: !GRANTED.includes(key) || !props.grants || props.grants[key as keyof GrantSet],
+    warnings: fieldIssues(props.warnings, `config/${key}`).filter((w) => w.code === 'not_granted'),
     set: (v) => edit((c) => (c[key] = v)),
   }
 }
@@ -52,6 +63,8 @@ function excludes(): Switch[] {
     label: t(text(x.label)),
     hint: x.hint ? t(text(x.hint)) : undefined,
     value: !!props.config.exclude?.[x.key],
+    granted: true,
+    warnings: [],
     set: (v) => edit((c) => (c.exclude = { ...c.exclude, [x.key]: v })),
   }))
 }
@@ -121,13 +134,19 @@ function edit(fn: (c: SourceConfig) => void) {
             type="checkbox"
             class="rg-switch"
             :checked="s.value"
-            :disabled="readonly"
-            :data-testid="`source-${s.key.replace('/', '-')}`"
+            :disabled="readonly || (!s.granted && !s.value)"
+            :data-testid="`source-${s.key}`"
             @change="s.set(($event.target as HTMLInputElement).checked)"
           />
           <span>{{ s.label }}</span>
+          <span v-if="!s.granted" class="badge compact tone-warning bp-grant" :data-testid="`grant-${s.key}`">
+            <AppIcon name="lock" :size="10" />{{ t('blueprintEditor.source.needsGrant') }}
+          </span>
         </label>
         <span v-if="s.hint" class="hint">{{ s.hint }}</span>
+        <p v-for="(w, i) in s.warnings" :key="i" class="bp-grant-warn" role="status" :data-testid="`not-granted-${s.key}`">
+          <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.source.notGranted') }}
+        </p>
         <FieldIssues :codes="fieldIssues(issues, `config/${s.key}`)" />
       </div>
     </div>
@@ -147,6 +166,31 @@ function edit(fn: (c: SourceConfig) => void) {
   gap: 9px;
   padding-top: 11px;
   border-top: 1px solid var(--edge);
+}
+.bp-grant {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.bp-grant-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--edge));
+  border-left-width: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--warning);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.bp-grant-warn .icon {
+  flex: none;
+  margin-top: 2px;
 }
 .bp-event .rg-seg button:disabled {
   cursor: default;

@@ -312,6 +312,26 @@ describe('BlueprintEditorPage', () => {
     expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
   })
 
+  it('turns off on the canvas what the save turned off, keeps it saved and says what was turned off', async () => {
+    const src = { ...GRAPH.nodes![0], config: { ...(GRAPH.nodes![0].config as object), images: true } } as NonNullable<Graph['nodes']>[number]
+    api.getBlueprint.mockResolvedValue(res(detail({ graph: { ...GRAPH, nodes: [src, ...GRAPH.nodes!.slice(1)] } })))
+    api.saveBlueprintVersion.mockResolvedValue(
+      res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [], turned_off: [{ node_id: 'src', field: 'images' }] }, 201),
+    )
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await rename(wrapper, 'r1', 'ads')
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    expect(api.saveBlueprintVersion.mock.calls[0][0].body.graph.nodes[0].config.images).toBe(true)
+    expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+    expect(wrapper.get('[data-testid="version-strip"]').text()).not.toContain('Unsaved')
+    expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('Images: no permission, turned off')
+    await wrapper.get('[data-testid="pick-src"]').trigger('click')
+    const images = wrapper.get('[data-testid="source-images"]').element as HTMLInputElement
+    expect(images.checked).toBe(false)
+    expect(images.disabled).toBe(true)
+  })
+
   it('puts structural errors from a refused save on the nodes and fields they belong to', async () => {
     api.saveBlueprintVersion.mockResolvedValue(
       failed(422, 'graph_invalid', [

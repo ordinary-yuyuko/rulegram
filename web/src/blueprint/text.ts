@@ -21,6 +21,7 @@ export function useIssueText() {
       want: typeName(want),
       have: typeName(have),
       allowed: allowed.join(t('blueprintTerms.listSep')),
+      item: te(`blueprintTerms.grant.${i.param}`) ? t(`blueprintTerms.grant.${i.param}`) : (i.param ?? ''),
     })
   }
   return {

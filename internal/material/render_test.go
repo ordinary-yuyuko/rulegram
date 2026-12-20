@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"testing"
+	"time"
 )
 
 func sp(s string) *string { return &s }
@@ -345,5 +346,37 @@ func TestRenderMediaHidesFilesAndFormat(t *testing.T) {
 	m := Message{Media: []Media{{Type: "sticker", Emoji: "🙂", Format: StickerVideo, Files: []File{orig("o", 1, 1, 1)}}}}
 	if got, want := segJSON(t, m), `[{"type":"media","media":[{"type":"sticker","emoji":"🙂"}]}]`; got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}
+
+func TestRenderPersonalChannel(t *testing.T) {
+	m := Message{From: &Person{Name: "S"}, Text: "hi"}
+	ch := &ChannelMaterial{Title: "C", Username: "c", Subscribers: 12, Description: "d",
+		LatestPost: &ChannelPost{Date: time.Date(2026, 12, 20, 8, 0, 0, 0, time.FixedZone("x", 3600)), Text: "post"}}
+	images := map[string]ImageRefs{ImageChannelAvatar: {Image: "img_22222222"}, ImageChannelPost: {Image: "img_33333333"}}
+	got := mustRender(t, msgSnap(m), Extra{Channel: map[string]*ChannelMaterial{BlockSender: ch}, Images: images}, BlockSender)
+	want := `{"sender":{"name":"S","username":null,"is_bot":false,"is_premium":false,"personal_channel":{"title":"C","username":"c","subscribers":12,"description":"d",` +
+		`"latest_post":{"date":"2026-12-20T07:00:00Z","text":"post","image":"img_33333333"},"avatar":"img_22222222"}}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	got = mustRender(t, msgSnap(m), Extra{Channel: map[string]*ChannelMaterial{BlockSender: {Title: "C"}}}, BlockSender)
+	want = `{"sender":{"name":"S","username":null,"is_bot":false,"is_premium":false,"personal_channel":{"title":"C","username":"","subscribers":0,"description":"","latest_post":null}}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	got = mustRender(t, msgSnap(m), Extra{Channel: map[string]*ChannelMaterial{}}, BlockSender)
+	want = `{"sender":{"name":"S","username":null,"is_bot":false,"is_premium":false,"personal_channel":null}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	j := Snapshot{V: SchemaVersion, Event: EventMemberJoin, Chat: Chat{ID: -1}, Join: &Join{Member: Person{Name: "M"}}}
+	got = mustRender(t, j, Extra{Channel: map[string]*ChannelMaterial{BlockMember: {Title: "C", LatestPost: &ChannelPost{Date: time.Unix(0, 0)}}}}, BlockMember)
+	want = `{"member":{"name":"M","username":null,"is_bot":false,"is_premium":false,"personal_channel":{"title":"C","username":"","subscribers":0,"description":"","latest_post":{"date":"1970-01-01T00:00:00Z","text":""}}}}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if plain := mustRender(t, msgSnap(m), Extra{}, BlockSender); bytes.Contains([]byte(plain), []byte("personal_channel")) {
+		t.Fatalf("nil Channel: %s", plain)
 	}
 }

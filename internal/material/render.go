@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strconv"
+	"time"
 )
 
 const (
@@ -25,10 +26,60 @@ type Extra struct {
 	SenderProfile *Profile
 	References    map[string]*RefProfile
 	BioLinks      map[string][]BioLink
+	Channel       map[string]*ChannelMaterial
 	Images        map[string]ImageRefs
 }
 
-const ImageSenderAvatar = "avatar:sender"
+const (
+	ImageSenderAvatar  = "avatar:sender"
+	ImageChannelAvatar = "avatar:channel"
+	ImageChannelPost   = "post:channel"
+)
+
+type ChannelMaterial struct {
+	Title       string
+	Username    string
+	Subscribers int
+	Description string
+	LatestPost  *ChannelPost
+}
+
+type ChannelPost struct {
+	Date time.Time
+	Text string
+}
+
+type channelJSON struct {
+	Title       string           `json:"title"`
+	Username    string           `json:"username"`
+	Subscribers int              `json:"subscribers"`
+	Description string           `json:"description"`
+	LatestPost  *channelPostJSON `json:"latest_post"`
+	Avatar      string           `json:"avatar,omitempty"`
+}
+
+type channelPostJSON struct {
+	Date  string `json:"date"`
+	Text  string `json:"text"`
+	Image string `json:"image,omitempty"`
+}
+
+func channelRaw(channels map[string]*ChannelMaterial, block string, images map[string]ImageRefs) json.RawMessage {
+	if channels == nil {
+		return nil
+	}
+	c := channels[block]
+	if c == nil {
+		return json.RawMessage("null")
+	}
+	out := channelJSON{Title: c.Title, Username: c.Username, Subscribers: c.Subscribers, Description: c.Description,
+		Avatar: images[ImageChannelAvatar].Image}
+	if p := c.LatestPost; p != nil {
+		out.LatestPost = &channelPostJSON{Date: p.Date.UTC().Format(time.RFC3339), Text: p.Text, Image: images[ImageChannelPost].Image}
+	}
+	raw, _ := json.Marshal(out)
+	return raw
+}
 
 type ImageRefs struct {
 	Image     string
@@ -180,6 +231,8 @@ type senderMaterial struct {
 
 	Links  []bioLinkJSON `json:"links,omitempty"`
 	Avatar string        `json:"avatar,omitempty"`
+
+	PersonalChannel json.RawMessage `json:"personal_channel,omitempty"`
 }
 
 type replyMaterial struct {
@@ -226,6 +279,7 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 			sm := renderSender(s.Message, extra.SenderProfile)
 			sm.Links = bioLinksOut(extra.BioLinks[BlockSender])
 			sm.Avatar = extra.Images[ImageSenderAvatar].Image
+			sm.PersonalChannel = channelRaw(extra.Channel, BlockSender, extra.Images)
 			v, slot = sm, &out.Sender
 		case BlockReply:
 			if s.Message == nil {
@@ -255,6 +309,7 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 				continue
 			}
 			pm.Links = bioLinksOut(extra.BioLinks[BlockMember])
+			pm.PersonalChannel = channelRaw(extra.Channel, BlockMember, extra.Images)
 			v = pm
 			slot = &out.Member
 		case BlockJoin:

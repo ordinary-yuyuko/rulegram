@@ -6,9 +6,9 @@ import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import type { IconName } from '../components/icons'
 import BlueprintCanvas from './BlueprintCanvas.vue'
-import { canvasKey, CATEGORY } from './context'
+import { canvasHostKey, CATEGORY } from './context'
 import { graphToFlow, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
-import { EMPTY_PORTS, portNames, portTable, type PortLookup } from './ports'
+import { EMPTY_PORTS, portTable, type PortLookup } from './ports'
 import { answerRows, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, tracePorts, useTraceText, walkedEdges } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
@@ -60,8 +60,7 @@ const upstreams = computed(() => {
   return m
 })
 
-provide(canvasKey, {
-  ports: (kind: string) => portNames(table.value.get(kind) ?? EMPTY_PORTS),
+provide(canvasHostKey, {
   errorCount: () => 0,
   warningCount: () => 0,
   upstreamName: (r) => (r?.kind ? upstreams.value.get(`${r.kind}:${r.id}`) ?? null : null),

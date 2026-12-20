@@ -5,9 +5,10 @@ import { Handle, Position } from '@xyflow/vue'
 import AppIcon from '../../components/AppIcon.vue'
 import type { IconName } from '../../components/icons'
 import { CATEGORY, useCanvas } from '../context'
-import type { NodeKind } from '../flow'
+import { PORT_ROW, type NodeKind } from '../flow'
+import { isExec, type PortSpec } from '../ports'
 
-const props = defineProps<{ id: string; kind: NodeKind; name: string; selected?: boolean }>()
+const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: string; selected?: boolean }>()
 
 const ICON: Record<NodeKind, IconName> = {
   event_source: 'bolt',
@@ -16,18 +17,40 @@ const ICON: Record<NodeKind, IconName> = {
   stop: 'stop',
 }
 
-const FIRST_PORT = 70
-const PORT_GAP = 22
+const UNNAMED_EXEC = ['in', 'out']
 
 const { t, te } = useI18n()
 const canvas = useCanvas()
-const ports = computed(() => canvas.ports(props.kind))
+const ports = computed(() => canvas.ports(props.id))
+const hasPorts = computed(() => ports.value.inputs.length + ports.value.outputs.length > 0)
 const errors = computed(() => canvas.errorCount(props.id))
 const warnings = computed(() => canvas.warningCount(props.id))
 const category = computed(() => CATEGORY[props.kind])
 
-const portName = (p: string) => (te(`blueprintTerms.port.${p}`) ? t(`blueprintTerms.port.${p}`) : p)
-const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
+const translated = (p: string) => te(`blueprintTerms.port.${p}`)
+const portName = (p: string) => (translated(p) ? t(`blueprintTerms.port.${p}`) : p)
+const typeName = (type: string | undefined) => (type && te(`blueprintTerms.type.${type}`) ? t(`blueprintTerms.type.${type}`) : (type ?? ''))
+
+function label(p: PortSpec): string | null {
+  return isExec(p) && UNNAMED_EXEC.includes(p.name) ? null : portName(p.name)
+}
+
+function describe(p: PortSpec): string {
+  if (!isExec(p)) return t('blueprintNode.dataPort', { name: portName(p.name), type: typeName(p.type) })
+  const name = p.name === 'in' ? t('blueprintNode.execIn') : p.name === 'out' ? t('blueprintNode.execOut') : portName(p.name)
+  return t('blueprintNode.execPort', { name })
+}
+
+function portClass(p: PortSpec, input: boolean) {
+  const link = canvas.link(props.id, p.name, input)
+  if (isExec(p)) return ['exec', { linked: !!link }]
+  return ['data', `bp-type-${(input && link?.type) || p.type}`, { linked: !!link }]
+}
+
+function connectable(p: PortSpec, input: boolean) {
+  if (canvas.readonly()) return false
+  return (input ? p.kind === 'data_in' : isExec(p)) ? 'single' : undefined
+}
 </script>
 
 <template>
@@ -39,6 +62,7 @@ const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
     <header class="bp-node-head">
       <AppIcon :name="ICON[kind]" :size="14" />
       <span class="bp-node-name" :title="name">{{ name || t(`blueprintTerms.kind.${kind}`) }}</span>
+      <code v-if="refName" class="bp-node-ref mono" :title="refName">{{ refName }}</code>
       <span v-if="errors" class="bp-node-mark tone-red" :title="t('blueprintEditor.issueErrors', { n: errors })" :data-testid="`node-errors-${id}`">
         <AppIcon name="cross" :size="10" />{{ errors }}
         <span class="sr-only">{{ t('blueprintEditor.issueErrors', { n: errors }) }}</span>
@@ -52,14 +76,38 @@ const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
       <span class="bp-node-op mono">{{ kind }}</span>
       <div class="bp-node-summary"><slot /></div>
     </div>
-    <template v-for="(p, i) in ports.inputs" :key="`in-${p}`">
-      <Handle :id="p" type="target" :position="Position.Left" class="bp-port in" :style="{ top: top(i) }" :aria-label="portName(p)" />
-      <span class="bp-port-label in mono" :style="{ top: top(i) }">{{ portName(p) }}</span>
-    </template>
-    <template v-for="(p, i) in ports.outputs" :key="`out-${p}`">
-      <Handle :id="p" type="source" :position="Position.Right" :is-connectable="'single'" class="bp-port out" :style="{ top: top(i) }" :aria-label="portName(p)" />
-      <span class="bp-port-label out mono" :style="{ top: top(i) }">{{ portName(p) }}</span>
-    </template>
+    <div v-if="hasPorts" class="bp-ports" :style="{ gridAutoRows: `${PORT_ROW}px` }">
+      <div v-for="(p, i) in ports.inputs" :key="`in-${p.name}`" class="bp-port-cell in" :style="{ gridRow: i + 1 }">
+        <Handle
+          :id="p.name"
+          type="target"
+          :position="Position.Left"
+          :is-connectable="connectable(p, true)"
+          class="bp-port"
+          :class="portClass(p, true)"
+          :title="describe(p)"
+          :aria-label="describe(p)"
+        >
+          <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
+        </Handle>
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: !translated(p.name) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+      </div>
+      <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :style="{ gridRow: i + 1 }">
+        <span v-if="label(p)" class="bp-port-label" :class="{ mono: !translated(p.name) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+        <Handle
+          :id="p.name"
+          type="source"
+          :position="Position.Right"
+          :is-connectable="connectable(p, false)"
+          class="bp-port"
+          :class="portClass(p, false)"
+          :title="describe(p)"
+          :aria-label="describe(p)"
+        >
+          <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
+        </Handle>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -67,8 +115,9 @@ const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
 .bp-node {
   --cat: var(--accent);
   position: relative;
-  width: 168px;
-  height: 107px;
+  width: max-content;
+  min-width: 168px;
+  max-width: 280px;
   border: 1px solid color-mix(in srgb, var(--cat) 34%, var(--edge));
   border-radius: 7px;
   background: var(--surface);
@@ -101,12 +150,13 @@ const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 33px;
+  height: 33px;
   padding: 0 9px;
   border-bottom: 1px solid color-mix(in srgb, var(--cat) 24%, var(--edge));
   border-radius: 6px 6px 0 0;
   background: color-mix(in srgb, var(--cat) 15%, var(--surface));
   color: var(--cat);
+  contain: inline-size;
 }
 .bp-node-name {
   flex: 1;
@@ -115,6 +165,16 @@ const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
   color: var(--ink);
   font-size: 12px;
   font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bp-node-ref {
+  flex: none;
+  max-width: 64px;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 10px;
+  line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -132,6 +192,7 @@ const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
 .bp-node-body {
   display: grid;
   padding: 4px 9px 0;
+  contain: inline-size;
 }
 .bp-node-op {
   color: var(--muted);
@@ -146,34 +207,78 @@ const top = (i: number) => `${FIRST_PORT + i * PORT_GAP}px`
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.bp-ports {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: space-between;
+  column-gap: 14px;
+  padding: 4px 0 6px;
+}
+.bp-port-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.bp-port-cell.in {
+  grid-column: 1;
+  padding-left: 10px;
+}
+.bp-port-cell.out {
+  grid-column: 2;
+  justify-content: flex-end;
+  padding-right: 10px;
+}
+.bp-port-label {
+  max-width: 132px;
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 10px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.bp-port-label.mono {
+  font-family: var(--mono);
+}
 .bp-port {
+  display: grid;
+  place-items: center;
+}
+.bp-port.data {
   width: 8px;
   height: 8px;
   min-width: 8px;
   min-height: 8px;
-  border: 1.5px solid var(--cat);
+  border: 1.5px solid var(--type, var(--edge-strong));
   background: var(--surface);
-  transform: translateY(-50%);
 }
-.bp-port.in {
-  left: -5px;
+.bp-port.data.linked {
+  background: var(--type, var(--edge-strong));
 }
-.bp-port.out {
-  right: -5px;
-  background: var(--cat);
+.bp-port.exec {
+  width: 10px;
+  height: 12px;
+  min-width: 10px;
+  min-height: 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.bp-port-label {
-  position: absolute;
-  transform: translateY(-50%);
-  color: var(--muted);
-  font-size: 9px;
-  line-height: 1;
+.bp-port.exec svg {
+  width: 8px;
+  height: 10px;
+  overflow: visible;
   pointer-events: none;
 }
-.bp-port-label.in {
-  left: 8px;
+.bp-port.exec path {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
-.bp-port-label.out {
-  right: 8px;
+.bp-port.exec.linked path {
+  fill: var(--ink);
 }
 </style>

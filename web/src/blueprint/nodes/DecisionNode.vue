@@ -16,7 +16,7 @@ const questions = computed(() => config.value.questions?.length ?? 0)
 </script>
 
 <template>
-  <NodeShell :id="id" kind="decision" :name="data.name" :selected="selected">
+  <NodeShell :id="id" kind="decision" :name="data.name" :ref-name="data.ref" :selected="selected">
     {{ t('blueprintNode.questions', { n: questions }) }}<template v-if="upstream"> · {{ upstream }}</template>
   </NodeShell>
 </template>

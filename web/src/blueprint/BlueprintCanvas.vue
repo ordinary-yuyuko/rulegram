@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Background, VueFlow, type Connection, type VueFlowInstance } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import AppIcon from '../components/AppIcon.vue'
 import { usePrefsStore } from '../stores/prefs'
-import { CATEGORY } from './context'
-import { DROP_TYPE, isValidConnection, NODE_HEIGHT, NODE_WIDTH, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
-import type { PortLookup, PortTable } from './ports'
+import { canvasKey, useCanvasHost, type PortLink } from './context'
+import { DROP_TYPE, isValidConnection, nodeHeight, NODE_WIDTH, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
+import { EMPTY_PORTS, isExec, type NodePorts, type PortLookup, type PortTable } from './ports'
 import { nodeTypes } from './nodes'
 
 const MIN_ZOOM = 0.28
@@ -18,6 +18,7 @@ const FIT = { maxZoom: 1, padding: 28 }
 const props = defineProps<{
   readonly?: boolean
   ports: PortLookup
+  kindPorts?: (kind: NodeKind) => NodePorts
   typeGroups?: PortTable['typeGroups']
   edgeErrors?: Set<string>
   walkedEdges?: Set<string>
@@ -39,17 +40,45 @@ const zoom = ref(1)
 
 const dotSize = computed(() => (prefs.effectiveTheme === 'light' ? 0.75 : 1))
 
-const kindOf = computed(() => new Map(nodes.value.map((n) => [n.id, n.type])))
+const sourcePort = (e: CanvasEdge) => props.ports(e.source)?.outputs.find((p) => p.name === e.sourceHandle)
+
+const links = computed(() => {
+  const m = new Map<string, PortLink>()
+  for (const e of edges.value) {
+    const link = { type: sourcePort(e)?.type }
+    m.set(`out:${e.source}:${e.sourceHandle ?? ''}`, link)
+    m.set(`in:${e.target}:${e.targetHandle ?? ''}`, link)
+  }
+  return m
+})
+
+provide(canvasKey, {
+  ...useCanvasHost(),
+  ports: (id) => props.ports(id) ?? EMPTY_PORTS,
+  link: (id, port, input) => links.value.get(`${input ? 'in' : 'out'}:${id}:${port}`),
+  readonly: () => !!props.readonly,
+})
 
 function edgeClass(e: CanvasEdge) {
-  const kind = kindOf.value.get(e.source)
-  const cat = kind ? CATEGORY[kind] : 'action'
-  const trail = props.walkedEdges ? (props.walkedEdges.has(e.id) ? ' walked' : ' dim') : ''
-  return `bp-edge cat-${cat}${props.edgeErrors?.has(e.id) ? ' has-error' : ''}${trail}`
+  const out = sourcePort(e)
+  const exec = !out || isExec(out)
+  const line = exec ? `exec${e.sourceHandle === 'no' ? ' branch-no' : ''}` : `data bp-type-${out.type}`
+  const trail = exec && props.walkedEdges ? (props.walkedEdges.has(e.id) ? ' walked' : ' dim') : ''
+  return `bp-edge ${line}${props.edgeErrors?.has(e.id) ? ' has-error' : ''}${trail}`
+}
+
+function sizeOf(id: string): { width: number; height: number } {
+  const m = instance.value?.getInternalNode(id)?.measured
+  if (m?.width && m.height) return { width: m.width, height: m.height }
+  return { width: NODE_WIDTH, height: nodeHeight(props.ports(id) ?? EMPTY_PORTS) }
+}
+
+function newHeight(kind: NodeKind | undefined): number {
+  return nodeHeight(kind && props.kindPorts ? props.kindPorts(kind) : EMPTY_PORTS)
 }
 
 watch(
-  [edges, kindOf, () => props.edgeErrors, () => props.walkedEdges],
+  [edges, () => props.ports, () => props.edgeErrors, () => props.walkedEdges],
   () => {
     if (edges.value.every((e) => e.class === edgeClass(e))) return
     edges.value = edges.value.map((e) => ({ ...e, class: edgeClass(e) }))
@@ -81,16 +110,16 @@ function onDrop(e: DragEvent) {
   if (props.readonly || !kind || !instance.value) return
   e.preventDefault()
   const p = instance.value.screenToFlowPosition({ x: e.clientX, y: e.clientY })
-  emit('dropKind', kind, { x: Math.round(p.x - NODE_WIDTH / 2), y: Math.round(p.y - NODE_HEIGHT / 2) })
+  emit('dropKind', kind, { x: Math.round(p.x - NODE_WIDTH / 2), y: Math.round(p.y - newHeight(kind) / 2) })
 }
 
-function centerPosition(): { x: number; y: number } {
+function centerPosition(kind?: NodeKind): { x: number; y: number } {
   const vf = instance.value
   const el = root.value
   if (!vf || !el) return { x: 0, y: 0 }
   const r = el.getBoundingClientRect()
   const p = vf.screenToFlowPosition({ x: r.left + r.width / 2, y: r.top + r.height / 2 })
-  return { x: Math.round(p.x - NODE_WIDTH / 2), y: Math.round(p.y - NODE_HEIGHT / 2) }
+  return { x: Math.round(p.x - NODE_WIDTH / 2), y: Math.round(p.y - newHeight(kind) / 2) }
 }
 
 async function zoomBy(factor: number) {
@@ -112,7 +141,8 @@ function reveal(id: string) {
   const vf = instance.value
   const n = nodes.value.find((x) => x.id === id)
   if (!vf || !n) return
-  void vf.setCenter(n.position.x + NODE_WIDTH / 2, n.position.y + NODE_HEIGHT / 2, { zoom: vf.getViewport().zoom })
+  const size = sizeOf(id)
+  void vf.setCenter(n.position.x + size.width / 2, n.position.y + size.height / 2, { zoom: vf.getViewport().zoom })
 }
 
 function keepVisible(id: string, coverRight = 0) {
@@ -123,8 +153,9 @@ function keepVisible(id: string, coverRight = 0) {
   const { x, y, zoom: z } = vf.getViewport()
   const { width, height } = el.getBoundingClientRect()
   const margin = 24
-  const w = NODE_WIDTH * z
-  const h = NODE_HEIGHT * z
+  const size = sizeOf(id)
+  const w = size.width * z
+  const h = size.height * z
   const right = Math.max(width - coverRight, w + 2 * margin)
   const left = n.position.x * z + x
   const top = n.position.y * z + y
@@ -230,15 +261,27 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   stroke-width: 2;
   fill: none;
 }
-.bp-canvas :deep(.bp-edge.cat-trigger .vue-flow__edge-path) {
-  stroke: var(--accent);
+.bp-canvas :deep(.bp-type-message),
+.bp-canvas :deep(.bp-type-event) {
+  --type: var(--accent);
 }
-.bp-canvas :deep(.bp-edge.cat-condition .vue-flow__edge-path) {
-  stroke: var(--violet);
+.bp-canvas :deep(.bp-type-member_join) {
+  --type: var(--good);
 }
-.bp-canvas :deep(.bp-edge.cat-action .vue-flow__edge-path) {
-  stroke: var(--coral);
-  stroke-opacity: 0.76;
+.bp-canvas :deep(.bp-type-participant) {
+  --type: var(--warning);
+}
+.bp-canvas :deep(.bp-type-decision) {
+  --type: var(--coral);
+}
+.bp-canvas :deep(.bp-edge.exec .vue-flow__edge-path) {
+  stroke: var(--ink);
+}
+.bp-canvas :deep(.bp-edge.exec.branch-no .vue-flow__edge-path) {
+  stroke-dasharray: 4 4;
+}
+.bp-canvas :deep(.bp-edge.data .vue-flow__edge-path) {
+  stroke: var(--type, var(--edge-strong));
 }
 .bp-canvas :deep(.bp-edge.has-error .vue-flow__edge-path) {
   stroke: var(--red);

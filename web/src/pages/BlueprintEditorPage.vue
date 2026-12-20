@@ -25,7 +25,7 @@ import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import { OUTCOME_TONE, useTraceText } from '../blueprint/trace'
 import { defaultConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
-import { canvasKey, CATEGORY, KIND_ORDER, type Category } from '../blueprint/context'
+import { canvasHostKey, CATEGORY, KIND_ORDER, type Category } from '../blueprint/context'
 import {
   DROP_TYPE,
   flowToGraph,
@@ -36,7 +36,7 @@ import {
   type CanvasNode,
   type NodeKind,
 } from '../blueprint/flow'
-import { kindPorts, newRef, portLookup, portNames, portTable } from '../blueprint/ports'
+import { EMPTY_PORTS, kindPorts, newRef, portLookup, portNames, portTable } from '../blueprint/ports'
 import { locateErrors, locateWarnings, NO_ISSUES, type GraphIssues } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
@@ -123,6 +123,7 @@ const debugLeft = computed(() => {
 
 const selectedNode = computed(() => shownNodes.value.find((n) => n.id === selection.value.node) ?? null)
 const selectedEdge = computed(() => (viewing.value?.edges ?? edges.value).find((e) => e.id === selection.value.edge) ?? null)
+const selectedPorts = computed(() => portNames((selectedNode.value && ports.value(selectedNode.value.id)) || EMPTY_PORTS))
 const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.get(selectedNode.value.id) ?? [] : []))
 const nodeLevelIssues = computed(() => selectedIssues.value.filter((i) => i.path === '' || i.path === 'kind').map((i) => i.code))
@@ -143,6 +144,8 @@ const palette = computed(() => {
   })).filter((g) => g.kinds.length)
 })
 
+const newPorts = (kind: NodeKind) => kindPorts(table.value, kind, event.value)
+
 const upstreamNames = computed(() => {
   const m = new Map<string, string>()
   for (const p of options.value?.llm_upstreams.platform ?? []) m.set(`platform:${p.id}`, p.name)
@@ -150,14 +153,13 @@ const upstreamNames = computed(() => {
   return m
 })
 
-const canvasContext = {
-  ports: (kind: string) => portNames(kindPorts(table.value, kind, shownEvent.value)),
+const canvasHost = {
   errorCount: (id: string) => activeIssues.value.nodes.get(id)?.length ?? 0,
   warningCount: (id: string) => warningMap.value.get(id)?.length ?? 0,
   upstreamName: (r: { kind?: string; id?: number } | undefined) => (r?.kind ? upstreamNames.value.get(`${r.kind}:${r.id}`) ?? null : null),
 }
 
-provide(canvasKey, canvasContext)
+provide(canvasHostKey, canvasHost)
 
 useUnsavedGuard(dirty)
 
@@ -290,7 +292,7 @@ function canAdd(kind: NodeKind) {
 
 function addNode(kind: NodeKind, position?: { x: number; y: number }) {
   if (!canAdd(kind)) return
-  const at = position ?? spread(canvas.value?.centerPosition?.() ?? { x: 0, y: 0 })
+  const at = position ?? spread(canvas.value?.centerPosition?.(kind) ?? { x: 0, y: 0 })
   const node: CanvasNode = {
     id: newId(nodes.value.map((n) => n.id)),
     type: kind,
@@ -739,6 +741,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             v-model:edges="edges"
             :readonly="readonly"
             :ports="ports"
+            :kind-ports="newPorts"
             :type-groups="table.typeGroups"
             :edge-errors="edgeErrors"
             :label="`${detail.name} · v${detail.current_version}`"
@@ -846,9 +849,9 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <h4>{{ t('blueprintEditor.ports') }}</h4>
                 <dl class="bp-info">
                   <dt>{{ t('blueprintTerms.port.in') }}</dt>
-                  <dd class="mono">{{ canvasContext.ports(selectedNode.type!).inputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
+                  <dd class="mono">{{ selectedPorts.inputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
                   <dt>{{ t('blueprintTerms.port.out') }}</dt>
-                  <dd class="mono">{{ canvasContext.ports(selectedNode.type!).outputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
+                  <dd class="mono">{{ selectedPorts.outputs.join(', ') || t('blueprintEditor.noPorts') }}</dd>
                 </dl>
               </section>
               <section v-if="!readonly && selectedNode.type !== 'event_source'" class="bp-section">

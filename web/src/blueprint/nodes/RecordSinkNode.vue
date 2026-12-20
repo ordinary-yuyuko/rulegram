@@ -11,7 +11,7 @@ const label = computed(() => (props.data.config as { label?: string | null }).la
 </script>
 
 <template>
-  <NodeShell :id="id" kind="record_sink" :name="data.name" :selected="selected">
+  <NodeShell :id="id" kind="record_sink" :name="data.name" :ref-name="data.ref" :selected="selected">
     {{ label ? t('blueprintNode.label', { label }) : t('blueprintNode.noLabel') }}
   </NodeShell>
 </template>

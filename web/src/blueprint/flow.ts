@@ -10,15 +10,15 @@ export type NodeData = { name: string; ref: string; config: Record<string, unkno
 export type CanvasNode = FlowNode<NodeData, NodeKind>
 export type CanvasEdge = FlowEdge
 
-export interface Ports {
-  inputs: string[]
-  outputs: string[]
-}
-
 export const DROP_TYPE = 'application/x-rulegram-node'
 
 export const NODE_WIDTH = 168
-export const NODE_HEIGHT = 107
+export const PORT_ROW = 20
+const NODE_CHROME = 76
+
+export function nodeHeight(p: { inputs: unknown[]; outputs: unknown[] }): number {
+  return NODE_CHROME + PORT_ROW * Math.max(p.inputs.length, p.outputs.length)
+}
 
 function clone<T>(v: T): T {
   return v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T)

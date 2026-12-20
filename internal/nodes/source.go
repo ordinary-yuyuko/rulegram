@@ -175,13 +175,36 @@ func (eventSource) Run(_ context.Context, env Env, c Config, _ map[string]Value)
 	snap := env.Snapshot()
 	switch ev {
 	case EventMessage:
-		if snap.Message != nil {
-			vars[VarMessage] = MessageValue{Message: snap.Message, Current: true}
+		if m := snap.Message; m != nil {
+			vars[VarMessage] = MessageValue{Message: m, Current: true}
+			vars[VarSender] = participant(m, snap.Chat.ID)
+			if m.Reply != nil {
+				vars[VarReplyMessage] = MessageValue{Message: m.Reply}
+				vars[VarReplySender] = participant(m.Reply, snap.Chat.ID)
+			}
 		}
 	case EventMemberJoin:
-		if snap.Join != nil {
-			vars[VarMemberJoin] = JoinValue{Join: snap.Join}
+		if j := snap.Join; j != nil {
+			vars[VarMemberJoin] = JoinValue{Join: j}
+			vars[VarMember] = ParticipantValue{ID: j.Member.ID}
+			if material.JoinMethod(*j) == material.JoinByAdded {
+				vars[VarInviter] = ParticipantValue{ID: j.Actor.ID}
+			}
 		}
 	}
 	return Result{Port: PortOut, Vars: vars}, nil
+}
+
+func participant(m *material.Message, groupChatID int64) Value {
+	switch {
+	case m.SenderChat != nil && m.SenderChat.ID == groupChatID:
+		// An anonymous group admin posts as the group itself; giving the group's
+		// chat ID here would make milestone 5's kick target the group.
+		return nil
+	case m.SenderChat != nil:
+		return ParticipantValue{ID: m.SenderChat.ID}
+	case m.From != nil:
+		return ParticipantValue{ID: m.From.ID}
+	}
+	return nil
 }

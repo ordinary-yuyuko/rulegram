@@ -73,17 +73,17 @@ func TestSourceAndRecordRun(t *testing.T) {
 	res, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{Event: EventMessage}, nil)
 	want := map[string]Value{
 		VarMessage:      MessageValue{Message: env.snap.Message, Current: true},
-		VarSender:       nil,
+		VarSender:       ParticipantValue{ID: 9},
 		VarReplyMessage: nil,
 		VarReplySender:  nil,
 	}
 	if err != nil || res.Port != PortOut || res.Step.Decision != nil || !reflect.DeepEqual(res.Vars, want) {
 		t.Fatalf("source = %+v %v", res, err)
 	}
-	join := &material.Join{Member: material.Person{ID: 5}}
+	join := &material.Join{Member: material.Person{ID: 5}, Actor: material.Person{ID: 5}}
 	jenv := &fakeEnv{snap: material.Snapshot{Event: EventMemberJoin, Join: join}}
 	res, err = mustKind(t, KindEventSource).Run(context.Background(), jenv, &EventSourceConfig{Event: EventMemberJoin}, nil)
-	wantJ := map[string]Value{VarMemberJoin: JoinValue{Join: join}, VarMember: nil, VarInviter: nil}
+	wantJ := map[string]Value{VarMemberJoin: JoinValue{Join: join}, VarMember: ParticipantValue{ID: 5}, VarInviter: nil}
 	if err != nil || res.Port != PortOut || !reflect.DeepEqual(res.Vars, wantJ) {
 		t.Fatalf("join source = %+v %v", res, err)
 	}
@@ -220,5 +220,69 @@ func TestStopRun(t *testing.T) {
 	res, err := mustKind(t, KindStop).Run(context.Background(), env, &StopConfig{}, nil)
 	if err != nil || res.Port != PortOut || res.Step.Decision != nil || !env.stopped {
 		t.Fatalf("stop = %+v %v stopped=%v", res, err, env.stopped)
+	}
+}
+
+func TestSourceVars(t *testing.T) {
+	group := material.Chat{ID: -1001, Type: "supergroup"}
+	alice := &material.Person{ID: 9, Name: "Alice"}
+	bob := &material.Person{ID: 11, Name: "Bob"}
+	channel := &material.Chat{ID: -1007, Type: "channel"}
+	p := func(id int64) Value { return ParticipantValue{ID: id} }
+	for _, tc := range []struct {
+		name                string
+		msg                 *material.Message
+		sender, replySender Value
+		reply               bool
+	}{
+		{"from only", &material.Message{ID: 1, From: alice}, p(9), nil, false},
+		{"neither", &material.Message{ID: 1}, nil, nil, false},
+		{"channel identity", &material.Message{ID: 1, From: &material.Person{ID: 136817688}, SenderChat: channel}, p(-1007), nil, false},
+		{"anonymous admin", &material.Message{ID: 1, From: &material.Person{ID: 1087968824}, SenderChat: &group}, nil, nil, false},
+		{"reply", &material.Message{ID: 2, From: alice, Reply: &material.Message{ID: 1, From: bob}}, p(9), p(11), true},
+		{"reply to anonymous admin", &material.Message{ID: 2, From: alice, Reply: &material.Message{ID: 1, SenderChat: &group}}, p(9), nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := &fakeEnv{snap: material.Snapshot{Event: EventMessage, Chat: group, Message: tc.msg}}
+			res, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{Event: EventMessage}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var reply Value
+			if tc.reply {
+				reply = MessageValue{Message: tc.msg.Reply}
+			}
+			want := map[string]Value{
+				VarMessage:      MessageValue{Message: tc.msg, Current: true},
+				VarSender:       tc.sender,
+				VarReplyMessage: reply,
+				VarReplySender:  tc.replySender,
+			}
+			if !reflect.DeepEqual(res.Vars, want) {
+				t.Fatalf("vars = %+v, want %+v", res.Vars, want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name    string
+		join    material.Join
+		inviter Value
+	}{
+		{"self", material.Join{Member: *alice, Actor: *alice}, nil},
+		{"added", material.Join{Member: *alice, Actor: *bob}, p(11)},
+		{"invite link", material.Join{Member: *alice, Actor: *alice, InviteLink: &material.InviteLink{Creator: *bob}}, nil},
+		{"join request", material.Join{Member: *alice, Actor: *bob, ViaJoinRequest: true}, nil},
+	} {
+		t.Run("join "+tc.name, func(t *testing.T) {
+			env := &fakeEnv{snap: material.Snapshot{Event: EventMemberJoin, Chat: group, Join: &tc.join}}
+			res, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{Event: EventMemberJoin}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := map[string]Value{VarMemberJoin: JoinValue{Join: &tc.join}, VarMember: p(9), VarInviter: tc.inviter}
+			if !reflect.DeepEqual(res.Vars, want) {
+				t.Fatalf("vars = %+v, want %+v", res.Vars, want)
+			}
+		})
 	}
 }

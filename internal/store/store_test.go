@@ -487,3 +487,42 @@ func TestBlueprintGroupLimit(t *testing.T) {
 		t.Fatalf("after set = %d, %v", n, err)
 	}
 }
+
+func TestActionLogTableAndGroupSettingDefaults(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	if !m.HasTable(&store.ActionLog{}) {
+		t.Fatal("action_logs missing")
+	}
+	for _, idx := range []string{"idx_action_logs_group", "idx_action_logs_action", "idx_action_logs_result", "idx_action_logs_permission"} {
+		if !m.HasIndex(&store.ActionLog{}, idx) {
+			t.Errorf("index %s missing", idx)
+		}
+	}
+	if !m.HasIndex(&store.ExecutionRecord{}, "idx_execution_records_task") {
+		t.Error("idx_execution_records_task missing")
+	}
+	if !m.HasColumn(&store.GroupAdmin{}, "username") {
+		t.Error("group_admins.username missing")
+	}
+	for _, col := range []string{"delete_service_messages", "mute_channel_as_ban"} {
+		if err := m.DropColumn(&store.Group{}, col); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	if err := db.Exec("INSERT INTO groups (chat_id, title, type, bot_status, joined_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		-43, "old", "supergroup", store.BotStatusPresent, now, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&store.Group{}); err != nil {
+		t.Fatal(err)
+	}
+	var g store.Group
+	if err := db.Where("chat_id = ?", -43).First(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	if g.DeleteServiceMessages != "[]" || g.MuteChannelAsBan {
+		t.Fatalf("old row = %q, %v", g.DeleteServiceMessages, g.MuteChannelAsBan)
+	}
+}

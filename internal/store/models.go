@@ -64,14 +64,18 @@ type Group struct {
 	LLMUpstreamDelegation bool `gorm:"not null;default:false"`
 	BlueprintLimit        *int `gorm:"column:blueprint_limit"`
 	LLMUpstreamLimit      *int `gorm:"column:llm_upstream_limit"`
+
+	DeleteServiceMessages string `gorm:"type:text;not null;default:'[]'"`
+	MuteChannelAsBan      bool   `gorm:"not null;default:false"`
 }
 
 type GroupAdmin struct {
-	GroupID     int64  `gorm:"primaryKey;autoIncrement:false"`
-	Group       Group  `gorm:"constraint:OnDelete:CASCADE"`
-	TelegramID  int64  `gorm:"primaryKey;autoIncrement:false;index"`
-	AdminType   string `gorm:"size:8;not null"`
-	DisplayName string `gorm:"size:256;not null"`
+	GroupID     int64   `gorm:"primaryKey;autoIncrement:false"`
+	Group       Group   `gorm:"constraint:OnDelete:CASCADE"`
+	TelegramID  int64   `gorm:"primaryKey;autoIncrement:false;index"`
+	AdminType   string  `gorm:"size:8;not null"`
+	DisplayName string  `gorm:"size:256;not null"`
+	Username    *string `gorm:"size:64"`
 }
 
 type GroupAllowlistEntry struct {
@@ -257,7 +261,7 @@ type BlueprintVersion struct {
 type ExecutionRecord struct {
 	ID            int64     `gorm:"primaryKey;autoIncrement;index:idx_execution_records_group,priority:2;index:idx_execution_records_label,priority:3;index:idx_execution_records_blueprint,priority:3;index:idx_execution_records_event,priority:3"`
 	CreatedAt     time.Time `gorm:"not null"`
-	GroupID       int64     `gorm:"not null;index:idx_execution_records_group,priority:1;index:idx_execution_records_label,priority:1;index:idx_execution_records_blueprint,priority:1;index:idx_execution_records_event,priority:1"`
+	GroupID       int64     `gorm:"not null;index:idx_execution_records_group,priority:1;index:idx_execution_records_label,priority:1;index:idx_execution_records_blueprint,priority:1;index:idx_execution_records_event,priority:1;index:idx_execution_records_task,priority:1"`
 	Group         Group     `gorm:"constraint:OnDelete:CASCADE"`
 	BlueprintID   int64     `gorm:"not null;index:idx_execution_records_blueprint,priority:2"`
 	BlueprintName string    `gorm:"size:32;not null"`
@@ -272,7 +276,39 @@ type ExecutionRecord struct {
 	Label       *string `gorm:"size:32;index:idx_execution_records_label,priority:2"`
 	TgMessageID *int64
 	SubjectTgID *int64
-	TaskID      string `gorm:"size:64;not null"`
+	TaskID      string `gorm:"size:64;not null;index:idx_execution_records_task,priority:2"`
 	Summary     string `gorm:"type:text;not null"`
 	Trace       string `gorm:"type:text;not null"`
+}
+
+const (
+	ActionSourceBlueprint    = "blueprint"
+	ActionSourceGroupSetting = "group_setting"
+
+	ActionResultOK          = "ok"
+	ActionResultFailed      = "failed"
+	ActionResultUndelivered = "undelivered"
+	ActionResultRateLimited = "rate_limited"
+)
+
+type ActionLog struct {
+	ID            int64     `gorm:"primaryKey;autoIncrement;index:idx_action_logs_group,priority:2;index:idx_action_logs_action,priority:3;index:idx_action_logs_result,priority:3;index:idx_action_logs_permission,priority:3"`
+	CreatedAt     time.Time `gorm:"not null"`
+	GroupID       int64     `gorm:"not null;index:idx_action_logs_group,priority:1;index:idx_action_logs_action,priority:1;index:idx_action_logs_result,priority:1;index:idx_action_logs_permission,priority:1"`
+	Group         Group     `gorm:"constraint:OnDelete:CASCADE"`
+	Source        string    `gorm:"size:16;not null"`
+	BlueprintID   *int64
+	BlueprintName *string `gorm:"size:32"`
+	Version       *int
+	NodeID        *string `gorm:"type:text"`
+	NodeName      *string `gorm:"type:text"`
+	TaskID        *string `gorm:"size:64"`
+	Action        string  `gorm:"size:32;not null;index:idx_action_logs_action,priority:2"`
+	TargetTgID    *int64
+	TargetName    *string `gorm:"size:256"`
+	TgMessageID   *int64
+	Result        string  `gorm:"size:16;not null;index:idx_action_logs_result,priority:2"`
+	Reason        *string `gorm:"size:32"`
+	Permission    bool    `gorm:"not null;index:idx_action_logs_permission,priority:2"`
+	Detail        string  `gorm:"type:text;not null;default:'{}'"`
 }

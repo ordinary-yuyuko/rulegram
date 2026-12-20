@@ -460,3 +460,40 @@ func dump(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
+
+func maybeNilGraph(expr string) Graph {
+	g := us1Graph("d1.money.prob >= 0.5")
+	g.Nodes = append(g.Nodes,
+		GraphNode{ID: "d2id", Kind: nodes.KindDecision, Ref: "d2", Name: "复核", Config: json.RawMessage(decCfg)},
+		GraphNode{ID: "c2id", Kind: nodes.KindCondition, Ref: "c2", Name: "条件2", Config: json.RawMessage(`{"expr":` + strconvQuote(expr) + `}`)},
+	)
+	g.Edges[4] = edge("e5", "p7c1x0", "yes", "c2id", "in")
+	g.Edges = append(g.Edges,
+		edge("e7", "p7c1x0", "no", "d2id", "in"),
+		edge("e8", "source", "message", "d2id", "event"),
+		edge("e9", "c2id", "yes", "q2m8d4", "in"),
+		edge("m1", "d2id", "result", "c2id", "d2"),
+	)
+	return g
+}
+
+func TestValidateMaybeNil(t *testing.T) {
+	v, err := ValidateGraph(context.Background(), maybeNilGraph(`d2.money.answer == "yes"`), 1, jevChecker)
+	if err != nil || len(v.Errors) != 0 || !reflect.DeepEqual(v.Warnings, []Warning{{Location: "edges/m1", Code: CodeMaybeNil}}) {
+		t.Fatalf("errs %+v warns %+v err %v", v.Errors, v.Warnings, err)
+	}
+	v, _ = ValidateGraph(context.Background(), maybeNilGraph(`d2 != nil and d2.money.answer == "yes"`), 1, jevChecker)
+	if len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Fatalf("nil checked: errs %+v warns %+v", v.Errors, v.Warnings)
+	}
+	g := maybeNilGraph(`d2.money.answer == "yes"`)
+	g.Nodes = append(g.Nodes, GraphNode{ID: "lost", Kind: nodes.KindStop, Ref: "s9", Name: "孤立", Config: json.RawMessage(`{}`)})
+	v, _ = ValidateGraph(context.Background(), g, 1, jevChecker)
+	if len(v.Errors) == 0 || len(v.Warnings) != 0 {
+		t.Fatalf("structural error: errs %+v warns %+v", v.Errors, v.Warnings)
+	}
+	v, _ = ValidateGraph(context.Background(), us1Graph("d1.money.prob >= 0.5"), 1, jevChecker)
+	if len(v.Warnings) != 0 {
+		t.Fatalf("on every path: warns %+v", v.Warnings)
+	}
+}

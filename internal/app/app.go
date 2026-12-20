@@ -233,9 +233,10 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	pages := tmepage.New(tmepage.Options{BaseURL: o.TmeBaseURL})
 	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{
-		profiles.KindSender:     profiles.SenderFetcher{TG: tg},
-		profiles.KindReference:  profiles.ReferenceFetcher{TG: tg},
-		profiles.KindPublicPage: profiles.PublicPageFetcher{Pages: pages},
+		profiles.KindSender:          profiles.SenderFetcher{TG: tg},
+		profiles.KindReference:       profiles.ReferenceFetcher{TG: tg},
+		profiles.KindPublicPage:      profiles.PublicPageFetcher{Pages: pages},
+		profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{TG: tg},
 	}, Log: log}
 	if o.TuneProfiles != nil {
 		o.TuneProfiles(&popts)

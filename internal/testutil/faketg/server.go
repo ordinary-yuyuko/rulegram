@@ -48,6 +48,7 @@ type Server struct {
 	fails     []*failRule
 	dm        map[int64]DMState
 	sent      map[int64][]SentMessage
+	files     map[string]*fakeFile
 }
 
 func New(t testing.TB) *Server {
@@ -165,6 +166,10 @@ func (s *Server) WaitFor(method string, n int, timeout time.Duration) []Call {
 }
 
 func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
+	if rest, ok := strings.CutPrefix(r.URL.Path, "/file/bot"); ok {
+		s.serveFile(w, r, rest)
+		return
+	}
 	rest, ok := strings.CutPrefix(r.URL.Path, "/bot")
 	if !ok {
 		http.NotFound(w, r)
@@ -220,7 +225,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		writeFail(w, f)
 		return
 	}
-	if s.handleGroupLocked(w, method, params, call.MessageID) || s.handleActionLocked(w, method, params) {
+	if s.handleGroupLocked(w, method, params, call.MessageID) || s.handleActionLocked(w, method, params) || s.handleFileLocked(w, method, params) {
 		s.mu.Unlock()
 		return
 	}

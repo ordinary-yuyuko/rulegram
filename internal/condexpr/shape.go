@@ -13,7 +13,7 @@ const (
 )
 
 type Shape struct {
-	Kind   Kind             `json:"kind"`
+	Kind   Kind             `json:"kind" enum:"struct,string,number,opaque,any"`
 	Fields map[string]Shape `json:"fields,omitempty"`
 	Values []string         `json:"values,omitempty"`
 }

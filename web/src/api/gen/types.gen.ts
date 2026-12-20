@@ -82,6 +82,23 @@ export type AnswerSummary = {
     question: string;
 };
 
+export type BlueprintCheck = {
+    /**
+     * Data inputs of each condition node, keyed by node ID
+     */
+    conditions: {
+        [key: string]: Condition;
+    };
+    errors: Array<BlueprintProblem> | null;
+    /**
+     * Blueprint ref name to the shape of what it refers to
+     */
+    scope: {
+        [key: string]: Shape;
+    };
+    warnings: Array<BlueprintProblem> | null;
+};
+
 export type BlueprintDetail = {
     created_at: string;
     created_by: RootRef;
@@ -304,11 +321,28 @@ export type Chat = {
     username?: string;
 };
 
+export type CheckBlueprintGraphInputBody = {
+    graph: Graph;
+};
+
 export type ClearProfileCacheInputBody = {
     /**
      * null clears every kind
      */
     kind: string | null;
+};
+
+export type Condition = {
+    inputs: Array<ConditionInput> | null;
+};
+
+export type ConditionInput = {
+    from: number;
+    node: string;
+    port: string;
+    to: number;
+    type: string;
+    var: string;
 };
 
 export type ConditionNode = {
@@ -1002,6 +1036,14 @@ export type SetProfileCacheInputBody = {
     kinds: Array<ProfileCacheTtl> | null;
 };
 
+export type Shape = {
+    fields?: {
+        [key: string]: Shape;
+    };
+    kind: 'struct' | 'string' | 'number' | 'opaque' | 'any';
+    values?: Array<string> | null;
+};
+
 export type Snapshot = {
     chat: Chat;
     event: string;
@@ -1307,6 +1349,61 @@ export type GetGroupResponses = {
 };
 
 export type GetGroupResponse = GetGroupResponses[keyof GetGroupResponses];
+
+export type CheckBlueprintGraphData = {
+    body: CheckBlueprintGraphInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-check';
+};
+
+export type CheckBlueprintGraphErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CheckBlueprintGraphError = CheckBlueprintGraphErrors[keyof CheckBlueprintGraphErrors];
+
+export type CheckBlueprintGraphResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintCheck;
+};
+
+export type CheckBlueprintGraphResponse = CheckBlueprintGraphResponses[keyof CheckBlueprintGraphResponses];
 
 export type CreateBlueprintFolderData = {
     body: CreateBlueprintFolderInputBody;

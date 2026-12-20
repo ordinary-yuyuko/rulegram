@@ -10,6 +10,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
@@ -182,6 +183,22 @@ type SaveBlueprintVersionInput struct {
 	}
 }
 
+type CheckBlueprintGraphInput struct {
+	GroupID int64 `path:"group_id"`
+	Body    struct {
+		Graph blueprint.Graph `json:"graph"`
+	}
+}
+
+type BlueprintCheck struct {
+	Errors     []BlueprintProblem             `json:"errors"`
+	Warnings   []BlueprintProblem             `json:"warnings"`
+	Conditions map[string]blueprint.Condition `json:"conditions" doc:"Data inputs of each condition node, keyed by node ID"`
+	Scope      map[string]condexpr.Shape      `json:"scope" doc:"Blueprint ref name to the shape of what it refers to"`
+}
+
+type BlueprintCheckOutput struct{ Body BlueprintCheck }
+
 type ListBlueprintVersionsInput struct {
 	GroupID     int64 `path:"group_id"`
 	BlueprintID int64 `path:"blueprint_id"`
@@ -293,6 +310,14 @@ func warnings(ws []blueprint.Warning) []BlueprintProblem {
 	out := make([]BlueprintProblem, len(ws))
 	for i, w := range ws {
 		out[i] = BlueprintProblem{Location: w.Location, Code: w.Code, From: w.From, To: w.To, Param: w.Param, Detail: w.Detail}
+	}
+	return out
+}
+
+func problems(fs []blueprint.FieldError) []BlueprintProblem {
+	out := make([]BlueprintProblem, len(fs))
+	for i, f := range fs {
+		out[i] = BlueprintProblem{Location: f.Field, Code: f.Code, From: f.From, To: f.To, Param: f.Param, Detail: f.Detail}
 	}
 	return out
 }
@@ -469,6 +494,17 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 				return nil, mapErr(err)
 			}
 			return &BlueprintOptionsOutput{Body: blueprintOptions(v)}, nil
+		})
+
+	huma.Register(api, op("checkBlueprintGraph", http.MethodPost, "/api/groups/{group_id}/blueprint-check", "Check a blueprint graph without saving it", 0, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *CheckBlueprintGraphInput) (*BlueprintCheckOutput, error) {
+			v, err := svc.CheckGraph(ctx, grantedGroupID(ctx, in.GroupID), in.Body.Graph)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintCheckOutput{Body: BlueprintCheck{
+				Errors: problems(v.Errors), Warnings: warnings(v.Warnings), Conditions: v.Conditions, Scope: v.Scope,
+			}}, nil
 		})
 
 	const folders = "/api/groups/{group_id}/blueprint-folders"

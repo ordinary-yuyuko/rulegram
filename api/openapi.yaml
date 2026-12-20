@@ -183,6 +183,37 @@ components:
         - question
         - answer
       type: object
+    BlueprintCheck:
+      additionalProperties: false
+      properties:
+        conditions:
+          additionalProperties:
+            $ref: "#/components/schemas/Condition"
+          description: Data inputs of each condition node, keyed by node ID
+          type: object
+        errors:
+          items:
+            $ref: "#/components/schemas/BlueprintProblem"
+          type:
+            - array
+            - "null"
+        scope:
+          additionalProperties:
+            $ref: "#/components/schemas/Shape"
+          description: Blueprint ref name to the shape of what it refers to
+          type: object
+        warnings:
+          items:
+            $ref: "#/components/schemas/BlueprintProblem"
+          type:
+            - array
+            - "null"
+      required:
+        - errors
+        - warnings
+        - conditions
+        - scope
+      type: object
     BlueprintDetail:
       additionalProperties: false
       properties:
@@ -782,6 +813,14 @@ components:
         - id
         - type
       type: object
+    CheckBlueprintGraphInputBody:
+      additionalProperties: false
+      properties:
+        graph:
+          $ref: "#/components/schemas/Graph"
+      required:
+        - graph
+      type: object
     ClearProfileCacheInputBody:
       additionalProperties: false
       properties:
@@ -792,6 +831,43 @@ components:
             - "null"
       required:
         - kind
+      type: object
+    Condition:
+      additionalProperties: false
+      properties:
+        inputs:
+          items:
+            $ref: "#/components/schemas/ConditionInput"
+          type:
+            - array
+            - "null"
+      required:
+        - inputs
+      type: object
+    ConditionInput:
+      additionalProperties: false
+      properties:
+        from:
+          format: int64
+          type: integer
+        node:
+          type: string
+        port:
+          type: string
+        to:
+          format: int64
+          type: integer
+        type:
+          type: string
+        var:
+          type: string
+      required:
+        - port
+        - node
+        - var
+        - type
+        - from
+        - to
       type: object
     ConditionNode:
       additionalProperties: false
@@ -2713,6 +2789,30 @@ components:
       required:
         - kinds
       type: object
+    Shape:
+      additionalProperties: false
+      properties:
+        fields:
+          additionalProperties:
+            $ref: "#/components/schemas/Shape"
+          type: object
+        kind:
+          enum:
+            - struct
+            - string
+            - number
+            - opaque
+            - any
+          type: string
+        values:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - kind
+      type: object
     Snapshot:
       additionalProperties: false
       properties:
@@ -3220,6 +3320,82 @@ paths:
       summary: Get a group's home page data
       tags:
         - groups
+  /api/groups/{group_id}/blueprint-check:
+    post:
+      operationId: checkBlueprintGraph
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckBlueprintGraphInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BlueprintCheck"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Check a blueprint graph without saving it
+      tags:
+        - blueprints
   /api/groups/{group_id}/blueprint-folders:
     post:
       operationId: createBlueprintFolder

@@ -5,6 +5,7 @@ package app_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -225,6 +226,97 @@ func msEdges(g msGraphJSON) string {
 	return strings.Join(parts, ",")
 }
 
+type msIssue struct {
+	Location string
+	Code     string
+	From     *int
+	To       *int
+	Param    string
+	Detail   string
+}
+
+func (i msIssue) String() string {
+	s := i.Location + " " + i.Code
+	if i.From != nil && i.To != nil {
+		s += fmt.Sprintf(" [%d,%d)", *i.From, *i.To)
+	}
+	if i.Param != "" {
+		s += " param=" + i.Param
+	}
+	if i.Detail != "" {
+		s += " detail=" + i.Detail
+	}
+	return s
+}
+
+func msIssues(is []msIssue) []string {
+	out := make([]string, len(is))
+	for i, x := range is {
+		out[i] = x.String()
+	}
+	return out
+}
+
+func (e *plEnv) msCheckIssues(t *testing.T, g map[string]any) []string {
+	t.Helper()
+	r := e.call(t, e.owner, http.MethodPost, "/api/groups/"+gcIDs(e.gid)+"/blueprint-check", map[string]any{"graph": g})
+	r.want(t, "checkBlueprintGraph", http.StatusOK)
+	var out struct {
+		Errors []struct {
+			Location string `json:"location"`
+			Code     string `json:"code"`
+			From     *int   `json:"from"`
+			To       *int   `json:"to"`
+			Param    string `json:"param"`
+			Detail   string `json:"detail"`
+		} `json:"errors"`
+	}
+	mustJSON(t, r.body, &out)
+	is := make([]msIssue, len(out.Errors))
+	for i, x := range out.Errors {
+		is[i] = msIssue{x.Location, x.Code, x.From, x.To, x.Param, x.Detail}
+	}
+	return msIssues(is)
+}
+
+func (e *plEnv) msSaveIssues(t *testing.T, id int64, g map[string]any) []string {
+	t.Helper()
+	r := e.bpSave(t, e.owner, id, 1, g)
+	r.wantReason(t, "save", http.StatusUnprocessableEntity, "graph_invalid")
+	var out struct {
+		Errors []struct {
+			Location string `json:"location"`
+			Message  string `json:"message"`
+			Value    *struct {
+				From   *int   `json:"from"`
+				To     *int   `json:"to"`
+				Param  string `json:"param"`
+				Detail string `json:"detail"`
+			} `json:"value"`
+		} `json:"errors"`
+	}
+	mustJSON(t, r.body, &out)
+	is := make([]msIssue, len(out.Errors))
+	for i, x := range out.Errors {
+		is[i] = msIssue{Location: x.Location, Code: x.Message}
+		if x.Value != nil {
+			is[i].From, is[i].To, is[i].Param, is[i].Detail = x.Value.From, x.Value.To, x.Value.Param, x.Value.Detail
+		}
+	}
+	return msIssues(is)
+}
+
+func msWithout(g map[string]any, edgeID string) map[string]any {
+	var es []any
+	for _, x := range g["edges"].([]any) {
+		if x.(map[string]any)["id"] != edgeID {
+			es = append(es, x)
+		}
+	}
+	g["edges"] = es
+	return g
+}
+
 func TestMS45Acceptance(t *testing.T) {
 	const chat = int64(-1008945)
 	e := plStart(t, chat, models.ChatTypeSupergroup, nil)
@@ -389,6 +481,90 @@ func TestMS45Acceptance(t *testing.T) {
 		if msPath(tr) != "src,k2,c1(yes),r1,s1" || tr.Steps[2].Condition.Reads[0].Value != "uncertain" {
 			t.Fatalf("path %s cond %+v", msPath(tr), tr.Steps[2].Condition)
 		}
+	})
+
+	t.Run("US2/6-12 save and check agree", func(t *testing.T) {
+		d := e.bpCreate(t, e.owner, "ms45-us2")
+		jevMoney := func() map[string]any { return msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")) }
+		jevAd := func() map[string]any { return msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("ad")) }
+		oaAd := func() map[string]any { return msDecision("k2", "d2", oa, oaPreset, msYesNo("ad")) }
+		long := strings.Repeat("d1.money.prob >= 0.5 or ", 42) + "true"
+		joinSrc := mjSource(true)
+		joinSrc["id"], joinSrc["ref"] = "src", "src"
+		cases := []struct {
+			name string
+			g    map[string]any
+			want []string
+		}{
+			{"6 edges", map[string]any{"schema": 2, "nodes": []any{plSource(false, false, false), jevMoney(),
+				msDecision("k9", "d9", e.jev, e.jevPreset, msYesNo("x")), msCondNode("c1", "c1", "d1.money.prob > 0.5"), msRecord("r1", "疑似"), msStop("s1")},
+				"edges": []any{
+					edge("x1", "src", "k1"),
+					msLink("x2", "src", "sender", "k1", "event"),
+					edge("x3", "k1", "c1"),
+					msLink("x4", "k1", "result", "c1", "d1"),
+					msLink("x5", "c1", "yes", "r1", "in"),
+					msLink("x6", "c1", "yes", "s1", "in"),
+					msLink("x7", "r1", "out", "k9", "event"),
+					msLink("x8", "src", "message", "k9", "event"),
+					msLink("x9", "src", "reply_message", "k9", "event"),
+					msLink("x10", "k1", "result", "k9", "in"),
+				}}, []string{
+				"edges/x2 edge_type_mismatch param=event,participant",
+				"edges/x6 output_taken",
+				"edges/x7 edge_kind_mismatch",
+				"edges/x9 input_taken",
+				"edges/x10 edge_kind_mismatch",
+			}},
+			{"6 cycle unreachable unconnected", graph2([]any{plSource(false, false, false), jevMoney(), msRecord("r1", "疑似"), msStop("s1"), msStop("s2"), msStop("s3")},
+				[]any{edge("x1", "src", "k1"), edge("x2", "k1", "r1"), edge("x3", "s2", "s3"), edge("x4", "s3", "s2")}), []string{
+				"nodes/s2 cycle",
+				"nodes/s3 cycle",
+				"nodes/s1 unreachable",
+				"nodes/s2 unreachable",
+				"nodes/s3 unreachable",
+				"nodes/s1/ports/in input_unconnected",
+			}},
+			{"7 syntax", msBranch(jevMoney(), "d1.money.prob >=", nil, nil), []string{"nodes/c1/config/expr expr_syntax [15,16)"}},
+			{"7 unknown question", msBranch(jevMoney(), "d1.mony.prob >= 0.5", nil, nil), []string{"nodes/c1/config/expr expr_unknown_field [3,7) param=mony"}},
+			{"7 unknown ref", msWithout(msBranch(jevMoney(), "d3.money.prob >= 0.5", nil, nil), "x5"), []string{"nodes/c1/config/expr expr_unknown_name [0,2) param=d3"}},
+			{"7 prob on llm protocol", msBranch(oaAd(), "d2.ad.prob >= 0.5", nil, nil), []string{"nodes/c1/config/expr expr_unknown_field [6,10) param=prob"}},
+			{"8 yse", msBranch(jevAd(), `d1.ad.answer == "yse"`, nil, nil), []string{"nodes/c1/config/expr expr_value_not_allowed [16,21) param=yse"}},
+			{"8 jev uncertain", msBranch(jevAd(), `d1.ad.answer == "uncertain"`, nil, nil), []string{"nodes/c1/config/expr expr_value_not_allowed [16,27) param=uncertain"}},
+			{"9 only nil", msWithout(msBranch(jevAd(), `src.sender == "x"`, nil, []any{msLink("x6", "src", "sender", "c1", "src.sender")}), "x5"),
+				[]string{"nodes/c1/config/expr expr_only_nil [0,10) param=src.sender"}},
+			{"9 optional chain", msBranch(oaAd(), `d2?.ad?.answer == "yes"`, nil, nil), []string{"nodes/c1/config/expr expr_optional_chain [0,14)"}},
+			{"9 time functions", msWithout(msBranch(jevAd(), `now() > date("2026-01-01")`, nil, nil), "x5"), []string{"nodes/c1/config/expr expr_unknown_name [0,3) param=now"}},
+			{"9 too long", msBranch(jevMoney(), long, nil, nil), []string{fmt.Sprintf("nodes/c1/config/expr expr_too_long [0,%d)", len(long))}},
+			{"10 no data line", msWithout(msBranch(jevMoney(), "d1.money.prob >= 0.5", nil, nil), "x5"), []string{"nodes/c1/ports/d1 input_unconnected"}},
+			{"12 event changed", graph2([]any{joinSrc, msCondNode("c1", "c1", "src.reply_sender != nil"), msRecord("r1", "入群")},
+				[]any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "r1", "in"), msLink("x3", "src", "reply_sender", "c1", "src.reply_sender")}), []string{
+				"edges/x3 edge_endpoint_invalid",
+				"nodes/c1/config/expr expr_unknown_field [4,16) param=reply_sender",
+			}},
+		}
+		for _, tc := range cases {
+			check := e.msCheckIssues(t, tc.g)
+			save := e.msSaveIssues(t, d.ID, tc.g)
+			if !slices.Equal(check, save) {
+				t.Errorf("%s: check %q, save %q", tc.name, check, save)
+			}
+			if !slices.Equal(save, tc.want) {
+				t.Errorf("%s: save %q, want %q", tc.name, save, tc.want)
+			}
+		}
+
+		ok := msBranch(jevMoney(), "d1.money.prob >= 0.5", nil, nil)
+		if check := e.msCheckIssues(t, ok); len(check) != 0 {
+			t.Fatalf("valid check %q", check)
+		}
+		e.bpSave(t, e.owner, d.ID, 1, ok).want(t, "save valid", http.StatusCreated)
+		msg := graph2([]any{plSource(false, false, false), msCondNode("c1", "c1", "src.reply_sender != nil"), msRecord("r1", "回复")},
+			[]any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "r1", "in"), msLink("x3", "src", "reply_sender", "c1", "src.reply_sender")})
+		if check := e.msCheckIssues(t, msg); len(check) != 0 {
+			t.Fatalf("message source check %q", check)
+		}
+		e.bpSave(t, e.owner, d.ID, 2, msg).want(t, "save message source", http.StatusCreated)
 	})
 
 	t.Run("US3/1-4 milestone 4 graph", func(t *testing.T) {

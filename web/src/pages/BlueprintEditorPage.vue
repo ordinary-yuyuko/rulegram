@@ -175,6 +175,8 @@ const check = useGraphCheck({
   readonly: () => readonly.value,
 })
 
+const scope = check.scope
+
 watch(check.result, (r) => {
   if (!r) return
   conditionInputs.value = mergeConditions(conditionInputs.value, r.conditions)
@@ -867,6 +869,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   :config="selectedNode.data.config as ConditionConfig"
                   :issues="selectedIssues"
                   :warnings="selectedWarnings.filter((w) => w.path === 'config/expr')"
+                  :scope="scope"
                   :readonly="readonly"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />

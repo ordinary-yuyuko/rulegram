@@ -81,6 +81,21 @@ const TraceStub = defineComponent({
       })
   },
 })
+const ExprStub = defineComponent({
+  name: 'ExprInput',
+  props: { modelValue: { type: String, required: true }, invalid: Boolean, readonly: Boolean, scope: { type: Object, default: undefined } },
+  emits: ['update:modelValue'],
+  setup(props, { emit }) {
+    return () =>
+      h('textarea', {
+        value: props.modelValue,
+        disabled: props.readonly,
+        'aria-invalid': String(props.invalid),
+        'data-scope': JSON.stringify(props.scope ?? null),
+        onInput: (e: Event) => emit('update:modelValue', (e.target as HTMLTextAreaElement).value),
+      })
+  },
+})
 const Pass = defineComponent({ setup: (_, { slots }) => () => h('div', [slots.header?.(), slots.default?.()]) })
 
 function group(actions: string[]): GroupBody {
@@ -186,6 +201,7 @@ async function mountPage(actions: string[], { realDrawer = false } = {}) {
       stubs: {
         BlueprintCanvas: CanvasStub,
         TraceView: TraceStub,
+        ExprInput: ExprStub,
         ...(realDrawer ? { transition: false } : { NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass }),
       },
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
@@ -737,6 +753,16 @@ describe('BlueprintEditorPage', () => {
       expect(wrapper.get('[data-testid="condition-expr-warnings"]').text()).toContain('outside that range')
       expect(wrapper.get('[data-testid="condition-expr-warnings"]').text()).toContain('50')
       expect(wrapper.find('[data-testid="inspector-warnings"]').exists()).toBe(false)
+    })
+
+    it('hands the scope of the live check to the expression input', async () => {
+      const scope = { d1: { kind: 'struct', fields: { money: { kind: 'struct', fields: { prob: { kind: 'number' } } } } } }
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [] } }, scope }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      expect(JSON.parse(wrapper.get('[data-testid="condition-expr"]').attributes('data-scope')!)).toEqual({})
+      await checked()
+      expect(JSON.parse(wrapper.get('[data-testid="condition-expr"]').attributes('data-scope')!)).toEqual(scope)
     })
 
     it('does not check a read-only blueprint', async () => {

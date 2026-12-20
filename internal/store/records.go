@@ -72,3 +72,19 @@ func CountRecords(ctx context.Context, db *gorm.DB, groupID int64, f RecordFilte
 func GetRecord(ctx context.Context, db *gorm.DB, groupID, id int64) (*ExecutionRecord, error) {
 	return takeOne[ExecutionRecord](ctx, db, false, "id = ? AND group_id = ?", id, groupID)
 }
+
+type RecordTaskRef struct {
+	ID          int64
+	TaskID      string
+	BlueprintID int64
+}
+
+func RecordsByTasks(ctx context.Context, db *gorm.DB, groupID int64, taskIDs []string) ([]RecordTaskRef, error) {
+	if len(taskIDs) == 0 {
+		return nil, nil
+	}
+	var refs []RecordTaskRef
+	err := db.WithContext(ctx).Model(&ExecutionRecord{}).Select("id, task_id, blueprint_id").
+		Where("group_id = ? AND task_id IN ?", groupID, taskIDs).Scan(&refs).Error
+	return refs, translate(err)
+}

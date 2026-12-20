@@ -120,3 +120,30 @@ func TestExecutionRecords(t *testing.T) {
 		t.Fatalf("get other group: %v", err)
 	}
 }
+
+func TestRecordsByTasks(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := newBlueprintGroup(t, db, -100)
+	other := newBlueprintGroup(t, db, -200)
+	v := newRecordVersion(t, db, g.ID, 5, 1)
+	ov := newRecordVersion(t, db, other.ID, 6, 1)
+	mk := func(gid, vid, bid int64, task string) int64 {
+		r := store.ExecutionRecord{CreatedAt: time.Now().UTC(), GroupID: gid, BlueprintID: bid, BlueprintName: "bp", VersionID: vid,
+			Event: "message", Trigger: "auto", TaskID: task, Summary: "{}", Trace: "{}"}
+		if err := store.InsertRecord(ctx, db, &r); err != nil {
+			t.Fatal(err)
+		}
+		return r.ID
+	}
+	a := mk(g.ID, v.ID, 5, "t1")
+	mk(g.ID, v.ID, 5, "t3")
+	mk(other.ID, ov.ID, 6, "t1")
+	refs, err := store.RecordsByTasks(ctx, db, g.ID, []string{"t1", "t2"})
+	if err != nil || len(refs) != 1 || refs[0].ID != a || refs[0].TaskID != "t1" || refs[0].BlueprintID != 5 {
+		t.Fatalf("%+v %v", refs, err)
+	}
+	if refs, err := store.RecordsByTasks(ctx, db, g.ID, nil); err != nil || len(refs) != 0 {
+		t.Fatalf("%+v %v", refs, err)
+	}
+}

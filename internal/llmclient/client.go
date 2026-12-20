@@ -95,6 +95,35 @@ type DecisionRequest struct {
 	Content   json.RawMessage
 	Questions []Question
 	ToolMode  bool
+	Images    []Image
+}
+
+type Image struct {
+	Ref string
+	PNG []byte
+}
+
+const jevImagesHeader = "TypeSafe-Danger-Zone-Images"
+
+// Without images, content stays a plain string and there is no assets key or images header:
+// otherwise the body changes even with all four material options off, breaking "materials byte-identical".
+// Image bytes never go into logs or RequestRecord.
+func imageHeader(req DecisionRequest, protocol string) http.Header {
+	if len(req.Images) == 0 || protocol != ProtocolJev {
+		return nil
+	}
+	return http.Header{jevImagesHeader: {"true"}}
+}
+
+func userContent(req DecisionRequest, text string, image func(Image) map[string]any) any {
+	if len(req.Images) == 0 {
+		return text
+	}
+	blocks := make([]map[string]any, 0, 2*len(req.Images)+1)
+	for _, img := range req.Images {
+		blocks = append(blocks, map[string]any{"type": "text", "text": img.Ref}, image(img))
+	}
+	return append(blocks, map[string]any{"type": "text", "text": text})
 }
 
 type DecisionResult struct {
@@ -133,7 +162,7 @@ func contentText(c json.RawMessage) (string, error) {
 
 var ErrUnknownProtocol = errors.New("upstream: unknown protocol")
 
-func (c *Client) do(ctx context.Context, t Target, method, path string, body []byte) (*rawResponse, RequestRecord, error) {
+func (c *Client) do(ctx context.Context, t Target, method, path string, header http.Header, body []byte) (*rawResponse, RequestRecord, error) {
 	rec := RequestRecord{At: c.clock()}
 	start := time.Now()
 	finish := func(outcome string) { rec.Outcome = outcome; rec.Duration = time.Since(start) }
@@ -163,6 +192,11 @@ func (c *Client) do(ctx context.Context, t Target, method, path string, body []b
 	}
 	if t.Protocol == ProtocolAnthropic {
 		req.Header.Set("anthropic-version", AnthropicVersion)
+	}
+	for k, vs := range header {
+		for _, v := range vs {
+			req.Header.Add(k, v)
+		}
 	}
 
 	resp, err := c.hc.Do(req)
@@ -219,7 +253,7 @@ func (c *Client) ListModels(ctx context.Context, t Target) (ModelList, error) {
 	if !ok {
 		return ModelList{}, ErrUnknownProtocol
 	}
-	raw, rec, err := c.do(ctx, t, http.MethodGet, path, nil)
+	raw, rec, err := c.do(ctx, t, http.MethodGet, path, nil, nil)
 	ml := ModelList{Status: rec.Status, Duration: rec.Duration}
 	if err != nil {
 		return ml, err
@@ -371,7 +405,7 @@ func (c *Client) attempt(ctx context.Context, t Target, req DecisionRequest, mod
 	if err != nil {
 		return attemptResult{err: err}
 	}
-	raw, rec, err := c.do(ctx, t, http.MethodPost, path, body)
+	raw, rec, err := c.do(ctx, t, http.MethodPost, path, imageHeader(req, t.Protocol), body)
 	rec.Mode = mode
 	if err != nil {
 		return attemptResult{rec: rec, sent: true, err: err}

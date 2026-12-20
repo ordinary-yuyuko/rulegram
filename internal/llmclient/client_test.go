@@ -423,3 +423,77 @@ func TestRateLimitAndSnippet(t *testing.T) {
 		}
 	}
 }
+
+var testImages = []Image{{Ref: "img_b", PNG: []byte("\x89PNG-b")}, {Ref: "img_a", PNG: []byte("\x89PNG-a")}}
+
+func TestDecisionBodiesGoldenImages(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(time.Second)
+	schema := string(answerSchema(testQuestions))
+	content := `"{\"text\":\"Buy cheap <watches> & more\"}"`
+	state := `{"text":"Buy cheap <watches> & more"}`
+	sysS, _ := encodeNoHTML(systemPrompt(testQuestions, true))
+	b64b, b64a := "iVBORy1i", "iVBORy1h"
+	oaiUser := `{"content":[{"text":"img_b","type":"text"},{"image_url":{"url":"data:image/png;base64,` + b64b + `"},"type":"image_url"},{"text":"img_a","type":"text"},{"image_url":{"url":"data:image/png;base64,` + b64a + `"},"type":"image_url"},{"text":` + content + `,"type":"text"}],"role":"user"}`
+	antUser := `{"content":[{"text":"img_b","type":"text"},{"source":{"data":"` + b64b + `","media_type":"image/png","type":"base64"},"type":"image"},{"text":"img_a","type":"text"},{"source":{"data":"` + b64a + `","media_type":"image/png","type":"base64"},"type":"image"},{"text":` + content + `,"type":"text"}],"role":"user"}`
+	cases := []struct {
+		tg   Target
+		want string
+	}{
+		{targets(s)[1], `{"messages":[{"content":` + string(sysS) + `,"role":"system"},` + oaiUser + `],"model":"m","response_format":{"json_schema":{"name":"answers","schema":` + schema + `,"strict":true},"type":"json_schema"},"temperature":0}`},
+		{targets(s)[2], `{"max_tokens":1024,"messages":[` + antUser + `],"model":"m","output_config":{"format":{"schema":` + schema + `,"type":"json_schema"}},"system":` + string(sysS) + `,"temperature":0}`},
+		{targets(s)[0], `{"assets":{"img_a":{"data_base64":"` + b64a + `","format":"png","type":"image"},"img_b":{"data_base64":"` + b64b + `","format":"png","type":"image"}},"model":"m","questions":{"q1":{"type":"noul","instructions":"Is this spam?","criteria":{"false":"Just chat","true":"Sells things"}},"q2":{"type":"choice","instructions":"What kind?","criteria":{"ad":"An advertisement","other":null,"scam":null}}},"state":` + state + `}`},
+	}
+	for _, cs := range cases {
+		req := decision("m")
+		req.Params = json.RawMessage(`{"temperature":0}`)
+		req.Images = testImages
+		if _, err := c.Decide(context.Background(), cs.tg, req); err != nil {
+			t.Fatal(err)
+		}
+		r := s.Requests()
+		last := r[len(r)-1]
+		if got := string(last.Body); got != cs.want {
+			t.Errorf("%s\n got %s\nwant %s", cs.tg.Protocol, got, cs.want)
+		}
+		h := last.Header.Get("TypeSafe-Danger-Zone-Images")
+		if (cs.tg.Protocol == ProtocolJev) != (h == "true") {
+			t.Errorf("%s images header %q", cs.tg.Protocol, h)
+		}
+		imgs := fakellm.Images(last.Body, cs.tg.Protocol)
+		if len(imgs) != 2 {
+			t.Errorf("%s fakellm.Images %+v", cs.tg.Protocol, imgs)
+		}
+	}
+}
+
+func TestNoImagesNoJevHeader(t *testing.T) {
+	s := fakellm.New(t)
+	if _, err := newClient(time.Second).Decide(context.Background(), targets(s)[0], decision("m")); err != nil {
+		t.Fatal(err)
+	}
+	r := s.Requests()[0]
+	if _, ok := r.Header["Typesafe-Danger-Zone-Images"]; ok || strings.Contains(string(r.Body), "assets") {
+		t.Fatalf("header %v body %s", r.Header, r.Body)
+	}
+}
+
+func TestModeSwitchKeepsImages(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(time.Second)
+	s.SetStructured(fakellm.StructuredReject400)
+	for _, tg := range targets(s)[1:] {
+		req := decision("m")
+		req.Images = testImages
+		res, err := c.Decide(context.Background(), tg, req)
+		if err != nil || !res.SwitchedToTool {
+			t.Fatalf("%s: %v %+v", tg.Protocol, err, res)
+		}
+		r := s.Requests()
+		for _, rq := range r[len(r)-2:] {
+			if n := len(fakellm.Images(rq.Body, tg.Protocol)); n != 2 {
+				t.Errorf("%s request carries %d images", tg.Protocol, n)
+			}
+		}
+	}
+}

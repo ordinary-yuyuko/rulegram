@@ -1,6 +1,7 @@
 package llmclient
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 )
@@ -14,9 +15,11 @@ func anthropicBody(req DecisionRequest, structured bool) ([]byte, error) {
 	}
 	schema := answerSchema(req.Questions)
 	gen := map[string]json.RawMessage{
-		"model":    marshalNoHTML(req.ModelID),
-		"system":   marshalNoHTML(systemPrompt(req.Questions, structured)),
-		"messages": marshalNoHTML([]map[string]string{{"role": "user", "content": text}}),
+		"model":  marshalNoHTML(req.ModelID),
+		"system": marshalNoHTML(systemPrompt(req.Questions, structured)),
+		"messages": marshalNoHTML([]map[string]any{{"role": "user", "content": userContent(req, text, func(img Image) map[string]any {
+			return map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": "image/png", "data": base64.StdEncoding.EncodeToString(img.PNG)}}
+		})}}),
 	}
 	if structured {
 		gen[outputConfigKey] = marshalNoHTML(map[string]any{

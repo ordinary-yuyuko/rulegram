@@ -1,6 +1,7 @@
 package llmclient
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"strings"
 )
@@ -19,9 +20,11 @@ func openaiBody(req DecisionRequest, structured bool) ([]byte, error) {
 	schema := answerSchema(req.Questions)
 	gen := map[string]json.RawMessage{
 		"model": marshalNoHTML(req.ModelID),
-		"messages": marshalNoHTML([]map[string]string{
+		"messages": marshalNoHTML([]map[string]any{
 			{"role": "system", "content": systemPrompt(req.Questions, structured)},
-			{"role": "user", "content": text},
+			{"role": "user", "content": userContent(req, text, func(img Image) map[string]any {
+				return map[string]any{"type": "image_url", "image_url": map[string]any{"url": "data:image/png;base64," + base64.StdEncoding.EncodeToString(img.PNG)}}
+			})},
 		}),
 	}
 	if structured {

@@ -1,6 +1,9 @@
 package llmclient
 
-import "encoding/json"
+import (
+	"encoding/base64"
+	"encoding/json"
+)
 
 const jevDecidePath = "/v1/systemone"
 
@@ -30,7 +33,15 @@ func jevBody(req DecisionRequest) ([]byte, error) {
 		}
 		qs[questionKey(i)] = jq
 	}
-	return encodeNoHTML(map[string]any{"model": req.ModelID, "state": req.Content, "questions": qs})
+	body := map[string]any{"model": req.ModelID, "state": req.Content, "questions": qs}
+	if len(req.Images) > 0 {
+		assets := make(map[string]any, len(req.Images))
+		for _, img := range req.Images {
+			assets[img.Ref] = map[string]any{"type": "image", "format": "png", "data_base64": base64.StdEncoding.EncodeToString(img.PNG)}
+		}
+		body["assets"] = assets
+	}
+	return encodeNoHTML(body)
 }
 
 func nonEmpty(s string) *string {

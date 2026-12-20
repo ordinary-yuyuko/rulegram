@@ -21,6 +21,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/app"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
@@ -50,6 +51,7 @@ type AppOptions struct {
 	TuneRunner       func(*runner.Options)
 	TuneRecords      func(*records.Options)
 	TuneProfiles     func(*profiles.Options)
+	TuneActions      func(*actions.Options)
 	TuneTG           func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
@@ -160,6 +162,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneRunner:         opts.TuneRunner,
 			TuneRecords:        opts.TuneRecords,
 			TuneProfiles:       opts.TuneProfiles,
+			TuneActions:        opts.TuneActions,
 			Started:            started,
 		}
 	}
@@ -282,22 +285,43 @@ func (e *AppEnv) WaitRecords(t *testing.T, groupID int64, n int, timeout time.Du
 
 func (e *AppEnv) WaitIdle(t *testing.T) {
 	t.Helper()
+	e.waitQueues(t, false)
+}
+
+func (e *AppEnv) WaitIdleScheduled(t *testing.T) {
+	t.Helper()
+	e.waitQueues(t, true)
+}
+
+func (e *AppEnv) waitQueues(t *testing.T, scheduled bool) {
+	t.Helper()
 	ctx := context.Background()
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		pending, err := e.Valkey.LLen(ctx, "asynq:{default}:pending").Result()
-		if err != nil {
-			t.Fatal(err)
+		var pending, active, delayed int64
+		for _, q := range []string{"default", "delete"} {
+			p, err := e.Valkey.LLen(ctx, "asynq:{"+q+"}:pending").Result()
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, err := e.Valkey.LLen(ctx, "asynq:{"+q+"}:active").Result()
+			if err != nil {
+				t.Fatal(err)
+			}
+			pending, active = pending+p, active+a
+			if scheduled {
+				d, err := e.Valkey.ZCard(ctx, "asynq:{"+q+"}:scheduled").Result()
+				if err != nil {
+					t.Fatal(err)
+				}
+				delayed += d
+			}
 		}
-		active, err := e.Valkey.LLen(ctx, "asynq:{default}:active").Result()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if pending == 0 && active == 0 {
+		if pending == 0 && active == 0 && delayed == 0 {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("asynq still has %d pending and %d active tasks", pending, active)
+			t.Fatalf("asynq still has %d pending, %d active and %d delayed tasks", pending, active, delayed)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

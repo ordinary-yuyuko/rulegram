@@ -20,6 +20,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
@@ -70,6 +71,7 @@ type Options struct {
 	TuneRunner       func(*runner.Options)
 	TuneRecords      func(*records.Options)
 	TuneProfiles     func(*profiles.Options)
+	TuneActions      func(*actions.Options)
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }
@@ -228,6 +230,12 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if rnopts.TaskTimeout == 0 {
 		rnopts.TaskTimeout = 2 * time.Minute
 	}
+	taskQueue := queue.NewClient(rdb, rnopts.TaskTimeout)
+	aopts := actions.Options{DB: db, KV: kv.NewStore(rdb), TG: tg, Queue: taskQueue, Groups: grp, DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
+	if o.TuneActions != nil {
+		o.TuneActions(&aopts)
+	}
+	acts := actions.New(aopts)
 
 	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
 	if o.TuneProfiles != nil {
@@ -278,7 +286,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	var botDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "bot") {
-		iopts := intake.Options{DB: db, KV: kv.NewStore(rdb), Queue: queue.NewClient(rdb, rnopts.TaskTimeout), Groups: grp, Log: log}
+		iopts := intake.Options{DB: db, KV: kv.NewStore(rdb), Queue: taskQueue, Groups: grp, Log: log}
 		if o.TuneIntake != nil {
 			o.TuneIntake(&iopts)
 		}
@@ -310,7 +318,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		go func() {
 			defer close(workerDone)
 			worker.Run(ctx, log, func(ctx context.Context) error {
-				return qsrv.Serve(ctx, map[string]queue.Handler{queue.TaskTypeEvent: run.Handle})
+				return qsrv.Serve(ctx, map[string]queue.Handler{queue.TaskTypeEvent: run.Handle, queue.TaskTypeDelete: acts.HandleDelete})
 			}, jobs.Job{
 				Name:  "group-sync-sweep",
 				Every: cfg.Groups.AdminSweepInterval,

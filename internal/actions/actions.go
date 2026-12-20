@@ -1,0 +1,243 @@
+package actions
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/queue"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+)
+
+const (
+	ActionDeleteMessage        = "delete_message"
+	ActionKick                 = "kick"
+	ActionBan                  = "ban"
+	ActionMute                 = "mute"
+	ActionSendMessage          = "send_message"
+	ActionDMAdmins             = "dm_admins"
+	ActionApproveJoinRequest   = "approve_join_request"
+	ActionDeclineJoinRequest   = "decline_join_request"
+	ActionDeleteServiceMessage = "delete_service_message"
+	ActionDeleteSentMessage    = "delete_sent_message"
+)
+
+const (
+	ResultOK          = store.ActionResultOK
+	ResultFailed      = store.ActionResultFailed
+	ResultUndelivered = store.ActionResultUndelivered
+	ResultRateLimited = store.ActionResultRateLimited
+)
+
+const (
+	ReasonTargetUnsupported = "target_unsupported"
+	ReasonEmptyContent      = "empty_content"
+	ReasonNoRecipient       = "no_recipient"
+	ReasonRateLimited       = "rate_limited"
+)
+
+const (
+	GroupTypeGroup      = "group"
+	GroupTypeSupergroup = "supergroup"
+)
+
+func IsPermission(reason string) bool {
+	switch reason {
+	case telegram.ReasonNotAdmin, telegram.ReasonNoDeleteRight, telegram.ReasonNoRestrictRight,
+		telegram.ReasonNoInviteRight, telegram.ReasonNoSendRight:
+		return true
+	}
+	return false
+}
+
+type Telegram interface {
+	DeleteMessage(ctx context.Context, chatID int64, messageID int) error
+	RemoveMember(ctx context.Context, chatID, userID int64) error
+	BanMember(ctx context.Context, chatID, userID int64) error
+	BanSenderChat(ctx context.Context, chatID, senderChatID int64) error
+	MuteMember(ctx context.Context, chatID, userID int64, until time.Time) error
+	SendText(ctx context.Context, chatID int64, m telegram.OutMessage) (int, error)
+	ApproveJoinRequest(ctx context.Context, chatID, userID int64) error
+	DeclineJoinRequest(ctx context.Context, chatID, userID int64) error
+}
+
+type Groups interface {
+	IsServing(ctx context.Context, g *store.Group) (bool, error)
+}
+
+type Options struct {
+	DB            *gorm.DB
+	KV            *kv.Store
+	TG            Telegram
+	Queue         queue.Queue
+	Groups        Groups
+	DefaultLocale string
+	Clock         func() time.Time
+	CallTimeout   time.Duration
+	SendWindow    time.Duration
+	DMWindow      time.Duration
+	Log           *slog.Logger
+}
+
+type Service struct{ o Options }
+
+func New(o Options) *Service {
+	if o.Clock == nil {
+		o.Clock = time.Now
+	}
+	if o.CallTimeout == 0 {
+		o.CallTimeout = 5 * time.Second
+	}
+	if o.SendWindow == 0 {
+		o.SendWindow = time.Minute
+	}
+	if o.DMWindow == 0 {
+		o.DMWindow = time.Minute
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
+	}
+	return &Service{o: o}
+}
+
+type GroupInfo struct {
+	ID               int64
+	ChatID           int64
+	Type             string
+	Title            string
+	MuteChannelAsBan bool
+}
+
+type Source struct {
+	Kind          string
+	BlueprintID   int64
+	BlueprintName string
+	Version       int
+	NodeID        string
+	NodeName      string
+	TaskID        string
+	ServiceKind   string
+}
+
+type Target struct {
+	ID        int64
+	Name      string
+	IsChannel bool
+}
+
+type Mention struct {
+	TgID     int64
+	Name     string
+	Username string
+}
+
+type Message struct {
+	Mentions    []Mention
+	Text        string
+	ReplyTo     int
+	DeleteAfter int
+}
+
+type Recipient struct {
+	TgID     int64
+	Name     string
+	Language string
+}
+
+type DM struct {
+	Recipients   []Recipient
+	Text         string
+	AboutURL     string
+	AboutDeleted bool
+	RecordURL    string
+}
+
+type Request struct {
+	Action    string
+	Group     GroupInfo
+	Source    Source
+	Target    *Target
+	MessageID int
+	Seconds   int
+	Message   *Message
+	DM        *DM
+}
+
+type RecipientResult struct {
+	Recipient
+	Result string
+	Reason string
+	Raw    string
+	Merged int
+}
+
+type Result struct {
+	Result        string
+	Reason        string
+	Raw           string
+	Effective     string
+	SentMessageID int
+	Truncated     bool
+	Recipients    []RecipientResult
+}
+
+func (s *Service) Do(ctx context.Context, req Request) Result {
+	res := s.do(ctx, req)
+	s.writeLog(ctx, req, res)
+	return res
+}
+
+func (s *Service) do(ctx context.Context, req Request) Result {
+	isChannel := req.Target != nil && req.Target.IsChannel
+	ch := chooseCall(req.Action, isChannel, req.Group.Type, req.Group.MuteChannelAsBan)
+	if ch.Reason != "" {
+		return Result{Result: ResultFailed, Reason: ch.Reason}
+	}
+	if ch.Call == telegram.CallSendGroup || ch.Call == telegram.CallSendPrivate {
+		return Result{Result: ResultFailed, Reason: telegram.ReasonOther, Raw: "not implemented"}
+	}
+	cctx, cancel := context.WithTimeout(ctx, s.o.CallTimeout)
+	defer cancel()
+	sent, err := s.call(cctx, ch.Call, req)
+	if err == nil {
+		return Result{Result: ResultOK, Effective: ch.Effective, SentMessageID: sent}
+	}
+	reason, raw := telegram.ClassifyAction(ch.Call, err)
+	switch {
+	case reason == telegram.ReasonGone && ch.Call == telegram.CallDelete:
+		return Result{Result: ResultOK, Effective: ch.Effective}
+	case reason == telegram.ReasonNotStarted || reason == telegram.ReasonBlocked || reason == telegram.ReasonDeactivated:
+		return Result{Result: ResultUndelivered, Reason: reason, Raw: raw}
+	}
+	return Result{Result: ResultFailed, Reason: reason, Raw: raw, Effective: ch.Effective}
+}
+
+func (s *Service) call(ctx context.Context, c telegram.Call, req Request) (int, error) {
+	chat := req.Group.ChatID
+	var target int64
+	if req.Target != nil {
+		target = req.Target.ID
+	}
+	switch c {
+	case telegram.CallDelete:
+		return 0, s.o.TG.DeleteMessage(ctx, chat, req.MessageID)
+	case telegram.CallRemove:
+		return 0, s.o.TG.RemoveMember(ctx, chat, target)
+	case telegram.CallBan:
+		return 0, s.o.TG.BanMember(ctx, chat, target)
+	case telegram.CallBanSenderChat:
+		return 0, s.o.TG.BanSenderChat(ctx, chat, target)
+	case telegram.CallMute:
+		return 0, s.o.TG.MuteMember(ctx, chat, target, muteUntil(s.o.Clock(), req.Seconds))
+	case telegram.CallApprove:
+		return 0, s.o.TG.ApproveJoinRequest(ctx, chat, target)
+	case telegram.CallDecline:
+		return 0, s.o.TG.DeclineJoinRequest(ctx, chat, target)
+	}
+	return 0, fmt.Errorf("actions: no call for %v", c)
+}

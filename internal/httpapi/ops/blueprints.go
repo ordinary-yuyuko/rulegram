@@ -19,7 +19,7 @@ type BlueprintItem struct {
 	ID             int64      `json:"id"`
 	Name           string     `json:"name"`
 	Description    string     `json:"description"`
-	Event          string     `json:"event" enum:"message,member_join"`
+	Event          string     `json:"event" enum:"message,member_join,join_request"`
 	Enabled        bool       `json:"enabled"`
 	DebugUntil     *time.Time `json:"debug_until" nullable:"true" doc:"Debug mode is on while this is in the future"`
 	OnFailure      string     `json:"on_failure" enum:"continue,stop"`
@@ -99,7 +99,7 @@ type BlueprintVar struct {
 }
 
 type BlueprintEvent struct {
-	Event         string         `json:"event" enum:"message,member_join"`
+	Event         string         `json:"event" enum:"message,member_join,join_request"`
 	Blocks        []string       `json:"blocks"`
 	DefaultBlocks []string       `json:"default_blocks"`
 	Vars          []BlueprintVar `json:"vars"`
@@ -155,6 +155,7 @@ type BlueprintOptions struct {
 	TypeGroups   map[string][]string         `json:"type_groups"`
 	LLMUpstreams BlueprintLLMUpstreamOptions `json:"llm_upstreams"`
 	Limits       BlueprintLimits             `json:"limits"`
+	ServiceKinds []string                    `json:"service_kinds" doc:"Service message kinds, in display order"`
 }
 
 type BlueprintPathInput struct {
@@ -167,7 +168,7 @@ type CreateBlueprintInput struct {
 	Body    struct {
 		Name        string `json:"name"`
 		Description string `json:"description,omitempty" doc:"Plain text, at most 200 runes, no control characters"`
-		Event       string `json:"event" doc:"message or member_join"`
+		Event       string `json:"event" doc:"message, member_join or join_request"`
 		SourceName  string `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源"`
 	}
 }
@@ -389,7 +390,8 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 			Ref: v.Limits.Ref, Expr: v.Limits.Expr, MuteSeconds: v.Limits.MuteSeconds,
 			Template: v.Limits.Template, DeleteAfter: v.Limits.DeleteAfter, Mentions: v.Limits.Mentions, DMRecipients: v.Limits.DMRecipients,
 		},
-		TypeGroups: v.TypeGroups,
+		TypeGroups:   v.TypeGroups,
+		ServiceKinds: v.ServiceKinds,
 	}
 	for i, k := range v.NodeKinds {
 		ps := make([]BlueprintPort, len(k.Ports))

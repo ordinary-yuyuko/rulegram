@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -136,7 +137,7 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, name, descripti
 	if code := ValidDescription(description); code != "" {
 		fe = append(fe, FieldError{Field: "description", Code: code})
 	}
-	if event != nodes.EventMessage && event != nodes.EventMemberJoin {
+	if !slices.Contains(nodes.EventOrder, event) {
 		fe = append(fe, FieldError{Field: "event", Code: nodes.CodeUnknownValue})
 	}
 	if sourceName == "" {

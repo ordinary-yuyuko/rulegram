@@ -633,6 +633,7 @@ components:
           enum:
             - message
             - member_join
+            - join_request
           type: string
         folder_id:
           format: int64
@@ -696,6 +697,7 @@ components:
           enum:
             - message
             - member_join
+            - join_request
           type: string
         vars:
           items:
@@ -799,6 +801,7 @@ components:
           enum:
             - message
             - member_join
+            - join_request
           type: string
         id:
           format: int64
@@ -976,6 +979,13 @@ components:
           type:
             - array
             - "null"
+        service_kinds:
+          description: Service message kinds, in display order
+          items:
+            type: string
+          type:
+            - array
+            - "null"
         type_groups:
           additionalProperties:
             items:
@@ -990,6 +1000,7 @@ components:
         - type_groups
         - llm_upstreams
         - limits
+        - service_kinds
       type: object
     BlueprintPlatformLLMUpstream:
       additionalProperties: false
@@ -1378,7 +1389,7 @@ components:
           description: Plain text, at most 200 runes, no control characters
           type: string
         event:
-          description: message or member_join
+          description: message, member_join or join_request
           type: string
         name:
           type: string
@@ -1841,6 +1852,7 @@ components:
           enum:
             - message
             - member_join
+            - join_request
           type: string
         graph:
           $ref: "#/components/schemas/Graph"
@@ -1891,6 +1903,7 @@ components:
           enum:
             - message
             - member_join
+            - join_request
           type: string
         id:
           format: int64
@@ -6193,6 +6206,7 @@ paths:
             enum:
               - message
               - member_join
+              - join_request
             type: string
         - description: Only records with exactly this label
           explode: false

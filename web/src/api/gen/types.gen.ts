@@ -222,7 +222,7 @@ export type BlueprintDetail = {
     debug_until: string | null;
     description: string;
     enabled: boolean;
-    event: 'message' | 'member_join';
+    event: 'message' | 'member_join' | 'join_request';
     folder_id: number;
     graph: Graph;
     id: number;
@@ -236,7 +236,7 @@ export type BlueprintDetail = {
 export type BlueprintEvent = {
     blocks: Array<string> | null;
     default_blocks: Array<string> | null;
-    event: 'message' | 'member_join';
+    event: 'message' | 'member_join' | 'join_request';
     vars: Array<BlueprintVar> | null;
 };
 
@@ -272,7 +272,7 @@ export type BlueprintItem = {
     debug_until: string | null;
     description: string;
     enabled: boolean;
-    event: 'message' | 'member_join';
+    event: 'message' | 'member_join' | 'join_request';
     id: number;
     name: string;
     on_failure: 'continue' | 'stop';
@@ -333,6 +333,10 @@ export type BlueprintOptions = {
     limits: BlueprintLimits;
     llm_upstreams: BlueprintLlmUpstreamOptions;
     node_kinds: Array<BlueprintNodeKind> | null;
+    /**
+     * Service message kinds, in display order
+     */
+    service_kinds: Array<string> | null;
     type_groups: {
         [key: string]: Array<string> | null;
     };
@@ -515,7 +519,7 @@ export type CreateBlueprintInputBody = {
      */
     description?: string;
     /**
-     * message or member_join
+     * message, member_join or join_request
      */
     event: string;
     name: string;
@@ -727,7 +731,7 @@ export type ExecutionRecordDetail = {
     blueprint_name: string;
     created_at: string;
     edited: boolean;
-    event: 'message' | 'member_join';
+    event: 'message' | 'member_join' | 'join_request';
     graph: Graph;
     id: number;
     label: string | null;
@@ -742,7 +746,7 @@ export type ExecutionRecordItem = {
     blueprint_name: string;
     created_at: string;
     edited: boolean;
-    event: 'message' | 'member_join';
+    event: 'message' | 'member_join' | 'join_request';
     id: number;
     label: string | null;
     summary: Summary;
@@ -3144,7 +3148,7 @@ export type ListExecutionRecordsData = {
         /**
          * Only records of this event kind
          */
-        event?: 'message' | 'member_join';
+        event?: 'message' | 'member_join' | 'join_request';
         /**
          * Only records with exactly this label
          */

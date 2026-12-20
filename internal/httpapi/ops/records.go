@@ -20,7 +20,7 @@ type ExecutionRecordItem struct {
 	BlueprintID   int64     `json:"blueprint_id"`
 	BlueprintName string    `json:"blueprint_name"`
 	Version       int       `json:"version"`
-	Event         string    `json:"event" enum:"message,member_join"`
+	Event         string    `json:"event" enum:"message,member_join,join_request"`
 	Trigger       string    `json:"trigger"`
 	Edited        bool      `json:"edited"`
 	Label         *string   `json:"label" nullable:"true"`
@@ -44,7 +44,7 @@ type ExecutionRecordDetail struct {
 type ListExecutionRecordsInput struct {
 	GroupID     int64     `path:"group_id"`
 	BlueprintID int64     `query:"blueprint_id" doc:"Only records of this blueprint"`
-	Event       string    `query:"event" enum:"message,member_join" doc:"Only records of this event kind"`
+	Event       string    `query:"event" enum:"message,member_join,join_request" doc:"Only records of this event kind"`
 	Label       string    `query:"label" doc:"Only records with exactly this label"`
 	Since       time.Time `query:"since" doc:"Only records created at or after this time"`
 	Until       time.Time `query:"until" doc:"Only records created at or before this time"`

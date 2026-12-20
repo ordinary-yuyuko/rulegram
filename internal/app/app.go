@@ -223,7 +223,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if o.Started != nil {
 		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs})
 	}
-	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, Log: log}
+	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, PublicURL: cfg.App.PublicURL, Log: log}
 	if o.TuneRunner != nil {
 		o.TuneRunner(&rnopts)
 	}
@@ -236,6 +236,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneActions(&aopts)
 	}
 	acts := actions.New(aopts)
+	if rnopts.Actions == nil {
+		rnopts.Actions = acts
+	}
 
 	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}, Log: log}
 	if o.TuneProfiles != nil {

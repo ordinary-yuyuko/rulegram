@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
@@ -112,7 +113,13 @@ type JoinValue struct {
 }
 
 type ParticipantValue struct {
-	ID int64
+	ID        int64
+	Name      string
+	Username  string
+	IsBot     bool
+	IsPremium bool
+	IsChannel bool
+	Bio       *string
 }
 
 type DecisionValue struct {
@@ -149,11 +156,58 @@ type Env interface {
 	StopFolder()
 	TaskID() string
 	GroupID() int64
+	Act(ctx context.Context, req actions.Request) actions.Result
+	Group() GroupInfo
+	Admins(ctx context.Context) ([]Admin, error)
+	Deleted(messageID int) bool
+	RecordURL() string
 }
+
+type GroupInfo struct {
+	ID     int64
+	ChatID int64
+	Type   string
+	Title  string
+}
+
+type Admin struct {
+	TgID     int64
+	Name     string
+	Username string
+	Type     string
+	Language string
+}
+
+type ActionError struct {
+	Reason string
+	Raw    string
+}
+
+func (e *ActionError) Error() string { return "nodes: action failed: " + e.Reason }
 
 type StepOutput struct {
 	Decision  *DecisionOutput
 	Condition *ConditionOutput
+	Action    *ActionTrace
+}
+
+type ActionTrace struct {
+	Action      string
+	Result      string
+	Reason      string
+	Raw         string
+	Effective   string
+	Target      *actions.Target
+	MessageID   *int
+	Seconds     *int
+	Text        string
+	Truncated   bool
+	Reads       []condexpr.Read
+	Error       *condexpr.Issue
+	Mentions    []actions.Mention
+	ReplyTo     *int
+	DeleteAfter *int
+	Recipients  []actions.RecipientResult
 }
 
 type DecisionOutput struct {

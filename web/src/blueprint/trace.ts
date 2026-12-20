@@ -1,5 +1,5 @@
 import { useI18n } from 'vue-i18n'
-import type { Answer, ExprIssue, Graph, Read, RecordHit, Step, StepError, Trace } from '../api/gen/types.gen'
+import type { Answer, ExprIssue, Graph, Read, RecordHit, Step, Trace } from '../api/gen/types.gen'
 import { useIssueText } from './text'
 import { hasRefInput, isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
@@ -136,14 +136,14 @@ export function useTraceText() {
   const pick = (base: string, key: string | null | undefined, fallback?: string) =>
     key && te(`${base}.${key}`) ? t(`${base}.${key}`) : (fallback ?? key ?? t('common.unknown'))
   const category = (c: string) => pick('failure.category', c, t('failure.category.internal'))
-  const reasonOf = (e: StepError) => (e.category === 'expression' ? pick('graphError', e.reason, e.reason) : pick('failure.reason', e.reason, e.reason))
+  const reasonOf = (e: { category: string; reason: string }) => (e.category === 'expression' ? pick('graphError', e.reason, e.reason) : pick('failure.reason', e.reason, e.reason))
   const issueText = useIssueText()
   const exprIssue = (e: Pick<ExprIssue, 'code' | 'param' | 'detail'>) => (te(`graphError.${e.code}`) ? issueText.error(e) : e.detail || e.code)
 
   return {
     category,
     reason: reasonOf,
-    failure: (e: StepError | null | undefined) => (e ? `${category(e.category)} · ${reasonOf(e)}` : ''),
+    failure: (e: { category: string; reason: string } | null | undefined) => (e ? `${category(e.category)} · ${reasonOf(e)}` : ''),
     stepFailure: (s: Step) => {
       if (!s.error) return ''
       const cond = s.error.category === 'expression' ? s.condition?.error : undefined

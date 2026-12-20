@@ -13,6 +13,44 @@ export type AccessModeBody = {
     updated_by?: RootRef;
 };
 
+export type ActionMention = {
+    id: number;
+    name: string;
+};
+
+export type ActionRecipient = {
+    id: number;
+    merged: number;
+    name: string;
+    reason: string;
+    result: 'ok' | 'failed' | 'undelivered' | 'rate_limited';
+};
+
+export type ActionStep = {
+    action: 'delete_message' | 'kick' | 'ban' | 'mute' | 'send_message' | 'dm_admins' | 'approve_join_request' | 'decline_join_request' | 'delete_service_message' | 'delete_sent_message';
+    delete_after: number | null;
+    effective: string;
+    error: ExprIssue;
+    mentions: Array<ActionMention> | null;
+    message_id: number | null;
+    raw: string;
+    reads: Array<Read> | null;
+    reason: string;
+    recipients: Array<ActionRecipient> | null;
+    reply_to: number | null;
+    result: '' | 'ok' | 'failed' | 'undelivered' | 'rate_limited';
+    seconds: number | null;
+    target: ActionTarget;
+    text: string;
+    truncated: boolean;
+};
+
+export type ActionTarget = {
+    channel: boolean;
+    id: number;
+    name: string;
+};
+
 export type AddAllowlistInputBody = {
     /**
      * Telegram chat ID of the group (negative)
@@ -953,6 +991,7 @@ export type ProfileUse = {
 
 export type Read = {
     nil: boolean;
+    nil_at?: string;
     path: string;
     value?: unknown;
 };
@@ -1076,6 +1115,7 @@ export type Snapshot = {
 };
 
 export type Step = {
+    action?: ActionStep;
     condition?: ConditionStep;
     decision?: DecisionStep;
     duration_ms: number;
@@ -1089,7 +1129,7 @@ export type Step = {
 };
 
 export type StepError = {
-    category: string;
+    category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action';
     reason: string;
 };
 

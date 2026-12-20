@@ -93,6 +93,25 @@ func ListGroupAdmins(ctx context.Context, db *gorm.DB, groupID int64) ([]GroupAd
 	return out, err
 }
 
+type GroupAdminLanguage struct {
+	TelegramID   int64
+	AdminType    string
+	DisplayName  string
+	Username     *string
+	LanguageCode *string
+}
+
+func ListGroupAdminsWithLanguage(ctx context.Context, db *gorm.DB, groupID int64) ([]GroupAdminLanguage, error) {
+	var out []GroupAdminLanguage
+	err := db.WithContext(ctx).Table("group_admins").
+		Select("group_admins.telegram_id, group_admins.admin_type, group_admins.display_name, group_admins.username, users.language_code").
+		Joins("LEFT JOIN users ON users.telegram_id = group_admins.telegram_id").
+		Where("group_admins.group_id = ?", groupID).
+		Order("group_admins.admin_type DESC, group_admins.telegram_id").
+		Scan(&out).Error
+	return out, err
+}
+
 func GetGroupAdmin(ctx context.Context, db *gorm.DB, groupID, telegramID int64) (*GroupAdmin, error) {
 	var a GroupAdmin
 	err := db.WithContext(ctx).Where("group_id = ? AND telegram_id = ?", groupID, telegramID).Take(&a).Error

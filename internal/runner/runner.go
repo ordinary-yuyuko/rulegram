@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
@@ -40,6 +41,10 @@ type LLMUpstreams interface {
 	Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error)
 }
 
+type Actions interface {
+	Do(ctx context.Context, req actions.Request) actions.Result
+}
+
 type CandidatesFunc func(ctx context.Context, groupID int64, event string) ([]blueprint.Candidate, error)
 
 type Options struct {
@@ -50,6 +55,8 @@ type Options struct {
 	Records        Records
 	Profiles       Profiles
 	LLMUpstreams   LLMUpstreams
+	Actions        Actions
+	PublicURL      string
 	Clock          func() time.Time
 	TaskTimeout    time.Duration
 	CleanupTimeout time.Duration
@@ -140,6 +147,7 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 		trigger = records.TriggerAuto
 	}
 	stopped := map[int64]bool{}
+	task := newTaskState()
 	for _, c := range cands {
 		if ctx.Err() != nil {
 			break
@@ -163,7 +171,7 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 			log.Error("runner read blueprint failed", "blueprint_id", c.BlueprintID, "err", err)
 			r.failNoVersion(&tr)
 		} else {
-			r.execute(ctx, &tr, b, &st, c.SourceConfig, log)
+			r.execute(ctx, &tr, g, task, b, &st, c.SourceConfig, log)
 		}
 		r.finish(&tr, b, debugOn, log)
 		if err == nil && tr.StoppedFolder {
@@ -218,7 +226,7 @@ func (r *Runner) failNoVersion(tr *records.Trace) {
 	tr.Outcome = records.OutcomeFailed
 }
 
-func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Blueprint, st *intake.Staged, src nodes.EventSourceConfig, log *slog.Logger) {
+func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Group, task *taskState, b *store.Blueprint, st *intake.Staged, src nodes.EventSourceConfig, log *slog.Logger) {
 	v, err := store.GetVersion(ctx, r.o.DB, b.GroupID, b.ID, b.CurrentVersion)
 	if err != nil {
 		log.Error("runner read version failed", "blueprint_id", b.ID, "version", b.CurrentVersion, "err", err)
@@ -255,7 +263,8 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 	}
 	vals := map[blueprint.PortRef]nodes.Value{}
 	ran := map[string]bool{}
-	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, looked: map[int64]nodes.ProfileLookup{}}
+	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, looked: map[int64]nodes.ProfileLookup{},
+		group: grp, task: task, tr: tr}
 	defer func() {
 		tr.Profiles = append(tr.Profiles, ev.profiles...)
 		tr.StoppedFolder = tr.StoppedFolder || ev.stopped
@@ -268,6 +277,7 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 			r.fail(tr, step, internalErr())
 			return
 		}
+		ev.node = node
 		res, cfg, err := r.run(ctx, ev, node, source, func(p nodes.Port) nodes.Value {
 			from, ok := feeds[blueprint.PortRef{Node: node.ID, Port: p.Name}]
 			if !ok || !ran[from.Node] {
@@ -285,6 +295,9 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, b *store.Bluepr
 		}
 		if c := res.Step.Condition; c != nil {
 			step.Condition = conditionStep(c)
+		}
+		if a := res.Step.Action; a != nil {
+			step.Action = actionStep(a)
 		}
 		if err != nil {
 			e := classify(ctx, err)
@@ -440,4 +453,31 @@ func answer(a llmclient.Answer) records.Answer {
 		out.Yes = &y
 	}
 	return out
+}
+
+func actionStep(a *nodes.ActionTrace) *records.ActionStep {
+	as := &records.ActionStep{
+		Action: a.Action, Result: a.Result, Reason: a.Reason, Raw: a.Raw, Effective: a.Effective,
+		MessageID: a.MessageID, Seconds: a.Seconds, Text: a.Text, Truncated: a.Truncated,
+		ReplyTo: a.ReplyTo, DeleteAfter: a.DeleteAfter,
+	}
+	if t := a.Target; t != nil {
+		as.Target = &records.ActionTarget{ID: t.ID, Name: t.Name, Channel: t.IsChannel}
+	}
+	if a.Reads != nil {
+		as.Reads = make([]records.Read, len(a.Reads))
+		for i, r := range a.Reads {
+			as.Reads[i] = records.Read{Path: r.Path, Nil: r.Nil, Value: r.Value}
+		}
+	}
+	if e := a.Error; e != nil {
+		as.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail}
+	}
+	for _, m := range a.Mentions {
+		as.Mentions = append(as.Mentions, records.ActionMention{ID: m.TgID, Name: m.Name})
+	}
+	for _, rc := range a.Recipients {
+		as.Recipients = append(as.Recipients, records.ActionRecipient{ID: rc.TgID, Name: rc.Name, Result: rc.Result, Reason: rc.Reason, Merged: rc.Merged})
+	}
+	return as
 }

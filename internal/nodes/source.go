@@ -186,9 +186,9 @@ func (eventSource) Run(_ context.Context, env Env, c Config, _ map[string]Value)
 	case EventMemberJoin:
 		if j := snap.Join; j != nil {
 			vars[VarMemberJoin] = JoinValue{Join: j}
-			vars[VarMember] = ParticipantValue{ID: j.Member.ID}
+			vars[VarMember] = person(j.Member)
 			if material.JoinMethod(*j) == material.JoinByAdded {
-				vars[VarInviter] = ParticipantValue{ID: j.Actor.ID}
+				vars[VarInviter] = person(j.Actor)
 			}
 		}
 	}
@@ -202,9 +202,24 @@ func participant(m *material.Message, groupChatID int64) Value {
 		// chat ID here would make milestone 5's kick target the group.
 		return nil
 	case m.SenderChat != nil:
-		return ParticipantValue{ID: m.SenderChat.ID}
+		return channel(*m.SenderChat)
 	case m.From != nil:
-		return ParticipantValue{ID: m.From.ID}
+		return person(*m.From)
 	}
 	return nil
+}
+
+func person(p material.Person) ParticipantValue {
+	return ParticipantValue{ID: p.ID, Name: p.Name, Username: deref(p.Username), IsBot: p.IsBot, IsPremium: p.IsPremium}
+}
+
+func channel(c material.Chat) ParticipantValue {
+	return ParticipantValue{ID: c.ID, Name: c.Title, Username: deref(c.Username), IsChannel: true}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

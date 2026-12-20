@@ -100,6 +100,45 @@ type Step struct {
 	Error      *StepError     `json:"error,omitempty"`
 	Decision   *DecisionStep  `json:"decision,omitempty"`
 	Condition  *ConditionStep `json:"condition,omitempty"`
+	Action     *ActionStep    `json:"action,omitempty"`
+}
+
+type ActionStep struct {
+	Action      string            `json:"action" enum:"delete_message,kick,ban,mute,send_message,dm_admins,approve_join_request,decline_join_request,delete_service_message,delete_sent_message"`
+	Result      string            `json:"result" enum:",ok,failed,undelivered,rate_limited"`
+	Reason      string            `json:"reason"`
+	Raw         string            `json:"raw"`
+	Effective   string            `json:"effective"`
+	Target      *ActionTarget     `json:"target"`
+	MessageID   *int              `json:"message_id"`
+	Seconds     *int              `json:"seconds"`
+	Text        string            `json:"text"`
+	Truncated   bool              `json:"truncated"`
+	Reads       []Read            `json:"reads"`
+	Error       *ExprIssue        `json:"error"`
+	Mentions    []ActionMention   `json:"mentions"`
+	ReplyTo     *int              `json:"reply_to"`
+	DeleteAfter *int              `json:"delete_after"`
+	Recipients  []ActionRecipient `json:"recipients"`
+}
+
+type ActionTarget struct {
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Channel bool   `json:"channel"`
+}
+
+type ActionMention struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type ActionRecipient struct {
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Result string `json:"result" enum:"ok,failed,undelivered,rate_limited"`
+	Reason string `json:"reason"`
+	Merged int    `json:"merged"`
 }
 
 type ConditionStep struct {
@@ -113,6 +152,7 @@ type Read struct {
 	Path  string `json:"path"`
 	Nil   bool   `json:"nil"`
 	Value any    `json:"value,omitempty"`
+	NilAt string `json:"nil_at,omitempty"`
 }
 
 type ExprIssue struct {
@@ -124,7 +164,7 @@ type ExprIssue struct {
 }
 
 type StepError struct {
-	Category string `json:"category"`
+	Category string `json:"category" enum:"unavailable,upstream,timeout,internal,nil_input,expression,action"`
 	Reason   string `json:"reason"`
 }
 

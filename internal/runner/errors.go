@@ -17,6 +17,7 @@ const (
 	CategoryInternal    = "internal"
 	CategoryNilInput    = "nil_input"
 	CategoryExpression  = "expression"
+	CategoryAction      = "action"
 
 	ReasonTaskTimeout = "task_timeout"
 	ReasonInternal    = "internal"
@@ -44,6 +45,10 @@ func classify(taskCtx context.Context, err error) records.StepError {
 	var ee *nodes.ExprError
 	if errors.As(err, &ee) {
 		return records.StepError{Category: CategoryExpression, Reason: ee.Issue.Code}
+	}
+	var ae *nodes.ActionError
+	if errors.As(err, &ae) {
+		return records.StepError{Category: CategoryAction, Reason: ae.Reason}
 	}
 	var rej *llmupstreams.Rejection
 	if errors.As(err, &rej) {

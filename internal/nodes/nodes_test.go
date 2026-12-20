@@ -10,6 +10,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 )
 
 func mustKind(t *testing.T, name string) Kind {
@@ -349,5 +350,33 @@ func TestIdentProblem(t *testing.T) {
 		if got := IdentProblem(c.s); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.s, got, c.want)
 		}
+	}
+}
+
+func TestParticipantValue(t *testing.T) {
+	group := material.Chat{ID: -1001, Type: "supergroup"}
+	uname := "alice"
+	cname := "news"
+	for _, tc := range []struct {
+		name string
+		msg  *material.Message
+		want ParticipantValue
+	}{
+		{"user", &material.Message{ID: 1, From: &material.Person{ID: 9, Name: "Alice", Username: &uname}},
+			ParticipantValue{ID: 9, Name: "Alice", Username: "alice"}},
+		{"bot", &material.Message{ID: 1, From: &material.Person{ID: 10, Name: "Helper", IsBot: true}},
+			ParticipantValue{ID: 10, Name: "Helper", IsBot: true}},
+		{"premium", &material.Message{ID: 1, From: &material.Person{ID: 11, Name: "Bob", IsPremium: true}},
+			ParticipantValue{ID: 11, Name: "Bob", IsPremium: true}},
+		{"channel", &material.Message{ID: 1, From: &material.Person{ID: 136817688, IsBot: true}, SenderChat: &material.Chat{ID: -1007, Type: "channel", Title: "News", Username: &cname}},
+			ParticipantValue{ID: -1007, Name: "News", Username: "news", IsChannel: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := &fakeEnv{snap: material.Snapshot{Event: EventMessage, Chat: group, Message: tc.msg}}
+			res, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{Event: EventMessage}, nil)
+			if err != nil || !reflect.DeepEqual(res.Vars[VarSender], tc.want) {
+				t.Fatalf("sender = %+v %v, want %+v", res.Vars[VarSender], err, tc.want)
+			}
+		})
 	}
 }

@@ -3,7 +3,7 @@ import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, type PropType } from 'vue'
 import { i18n } from '../i18n'
-import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Step, Trace } from '../api/gen/types.gen'
+import type { Answer, BlueprintEvent, BlueprintNodeKind, Graph, Step, StepError, Trace } from '../api/gen/types.gen'
 import type { CanvasNode } from './flow'
 import type { PortLookup } from './ports'
 import { OPTIONS } from './ports.fixture'
@@ -367,7 +367,7 @@ describe('TraceView', () => {
     ['timeout', 'task_timeout', 'Timed out · The task ran past its total time limit'],
     ['internal', 'internal', 'Internal error · Internal error. Details are in the server log'],
   ])('describes %s / %s', (category, reason, expected) => {
-    const t = trace({ outcome: 'failed', steps: [{ ...trace().steps![1], status: 'failed', port: null, error: { category, reason } }] })
+    const t = trace({ outcome: 'failed', steps: [{ ...trace().steps![1], status: 'failed', port: null, error: { category: category as StepError['category'], reason } }] })
     expect(mountView(t).get('[data-testid="step-error"]').text()).toContain(expected)
   })
 

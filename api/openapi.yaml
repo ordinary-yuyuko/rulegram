@@ -18,6 +18,154 @@ components:
         - mode
         - updated_at
       type: object
+    ActionMention:
+      additionalProperties: false
+      properties:
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    ActionRecipient:
+      additionalProperties: false
+      properties:
+        id:
+          format: int64
+          type: integer
+        merged:
+          format: int64
+          type: integer
+        name:
+          type: string
+        reason:
+          type: string
+        result:
+          enum:
+            - ok
+            - failed
+            - undelivered
+            - rate_limited
+          type: string
+      required:
+        - id
+        - name
+        - result
+        - reason
+        - merged
+      type: object
+    ActionStep:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - delete_message
+            - kick
+            - ban
+            - mute
+            - send_message
+            - dm_admins
+            - approve_join_request
+            - decline_join_request
+            - delete_service_message
+            - delete_sent_message
+          type: string
+        delete_after:
+          format: int64
+          type:
+            - integer
+            - "null"
+        effective:
+          type: string
+        error:
+          $ref: "#/components/schemas/ExprIssue"
+        mentions:
+          items:
+            $ref: "#/components/schemas/ActionMention"
+          type:
+            - array
+            - "null"
+        message_id:
+          format: int64
+          type:
+            - integer
+            - "null"
+        raw:
+          type: string
+        reads:
+          items:
+            $ref: "#/components/schemas/Read"
+          type:
+            - array
+            - "null"
+        reason:
+          type: string
+        recipients:
+          items:
+            $ref: "#/components/schemas/ActionRecipient"
+          type:
+            - array
+            - "null"
+        reply_to:
+          format: int64
+          type:
+            - integer
+            - "null"
+        result:
+          enum:
+            - ""
+            - ok
+            - failed
+            - undelivered
+            - rate_limited
+          type: string
+        seconds:
+          format: int64
+          type:
+            - integer
+            - "null"
+        target:
+          $ref: "#/components/schemas/ActionTarget"
+        text:
+          type: string
+        truncated:
+          type: boolean
+      required:
+        - action
+        - result
+        - reason
+        - raw
+        - effective
+        - target
+        - message_id
+        - seconds
+        - text
+        - truncated
+        - reads
+        - error
+        - mentions
+        - reply_to
+        - delete_after
+        - recipients
+      type: object
+    ActionTarget:
+      additionalProperties: false
+      properties:
+        channel:
+          type: boolean
+        id:
+          format: int64
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
+        - channel
+      type: object
     AddAllowlistInputBody:
       additionalProperties: false
       properties:
@@ -2545,6 +2693,8 @@ components:
       properties:
         nil:
           type: boolean
+        nil_at:
+          type: string
         path:
           type: string
         value: {}
@@ -2868,6 +3018,8 @@ components:
     Step:
       additionalProperties: false
       properties:
+        action:
+          $ref: "#/components/schemas/ActionStep"
         condition:
           $ref: "#/components/schemas/ConditionStep"
         decision:
@@ -2905,6 +3057,14 @@ components:
       additionalProperties: false
       properties:
         category:
+          enum:
+            - unavailable
+            - upstream
+            - timeout
+            - internal
+            - nil_input
+            - expression
+            - action
           type: string
         reason:
           type: string

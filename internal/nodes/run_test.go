@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -23,6 +24,11 @@ type fakeEnv struct {
 	res       llmupstreams.InvokeResult
 	err       error
 	stopped   bool
+	acts      []actions.Request
+	actRes    actions.Result
+	deleted   map[int]bool
+	admins    []Admin
+	recordURL string
 }
 
 func (e *fakeEnv) Snapshot() material.Snapshot { return e.snap }
@@ -38,6 +44,16 @@ func (e *fakeEnv) Invoke(_ context.Context, req llmupstreams.InvokeRequest) (llm
 func (e *fakeEnv) StopFolder()    { e.stopped = true }
 func (e *fakeEnv) TaskID() string { return "task-1" }
 func (e *fakeEnv) GroupID() int64 { return 42 }
+func (e *fakeEnv) Act(_ context.Context, req actions.Request) actions.Result {
+	e.acts = append(e.acts, req)
+	return e.actRes
+}
+func (e *fakeEnv) Group() GroupInfo {
+	return GroupInfo{ID: 42, ChatID: e.snap.Chat.ID, Type: e.snap.Chat.Type, Title: e.snap.Chat.Title}
+}
+func (e *fakeEnv) Admins(context.Context) ([]Admin, error) { return e.admins, nil }
+func (e *fakeEnv) Deleted(id int) bool                     { return e.deleted[id] }
+func (e *fakeEnv) RecordURL() string                       { return e.recordURL }
 
 func runSnap() material.Snapshot {
 	return material.Snapshot{
@@ -73,7 +89,7 @@ func TestSourceAndRecordRun(t *testing.T) {
 	res, err := mustKind(t, KindEventSource).Run(context.Background(), env, &EventSourceConfig{Event: EventMessage}, nil)
 	want := map[string]Value{
 		VarMessage:      MessageValue{Message: env.snap.Message, Current: true},
-		VarSender:       ParticipantValue{ID: 9},
+		VarSender:       ParticipantValue{ID: 9, Name: "Alice"},
 		VarReplyMessage: nil,
 		VarReplySender:  nil,
 	}
@@ -228,7 +244,13 @@ func TestSourceVars(t *testing.T) {
 	alice := &material.Person{ID: 9, Name: "Alice"}
 	bob := &material.Person{ID: 11, Name: "Bob"}
 	channel := &material.Chat{ID: -1007, Type: "channel"}
-	p := func(id int64) Value { return ParticipantValue{ID: id} }
+	p := func(id int64) Value {
+		return map[int64]Value{
+			9:     ParticipantValue{ID: 9, Name: "Alice"},
+			11:    ParticipantValue{ID: 11, Name: "Bob"},
+			-1007: ParticipantValue{ID: -1007, IsChannel: true},
+		}[id]
+	}
 	for _, tc := range []struct {
 		name                string
 		msg                 *material.Message
@@ -306,5 +328,13 @@ func TestDecisionRunReplyMessage(t *testing.T) {
 	}
 	if !reflect.DeepEqual(env.targets, []int64{11}) || replied.Reply == nil || env.snap.Message.Reply != replied {
 		t.Fatalf("targets %v, replied mutated %+v", env.targets, replied)
+	}
+}
+
+func TestActionError(t *testing.T) {
+	var err error = &ActionError{Reason: "no_restrict_right", Raw: "not enough rights"}
+	var ae *ActionError
+	if !errors.As(err, &ae) || ae.Reason != "no_restrict_right" || !strings.Contains(err.Error(), "no_restrict_right") {
+		t.Fatalf("%v", err)
 	}
 }

@@ -279,3 +279,53 @@ func TestDecodeTraceRejectsUnknownVersion(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 }
+
+func TestActionStep(t *testing.T) {
+	var old records.Trace
+	if err := json.Unmarshal([]byte(v1TraceText("ended", "null")), &old); err != nil || len(old.Steps) != 1 || old.Steps[0].Action != nil {
+		t.Fatalf("%+v %v", old, err)
+	}
+	b, _ := json.Marshal(old.Steps[0])
+	if strings.Contains(string(b), `"action"`) {
+		t.Fatalf("%s", b)
+	}
+
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := store.Group{ChatID: -1001234567890, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
+	if err := db.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	v := store.BlueprintVersion{BlueprintID: 5, GroupID: g.ID, Version: 1, Graph: "{}", SavedBy: 1, SavedAt: time.Now().UTC()}
+	if err := db.Omit("Group").Create(&v).Error; err != nil {
+		t.Fatal(err)
+	}
+	svc := records.New(records.Options{DB: db})
+	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
+	tr.GroupID, tr.BlueprintID, tr.VersionID, tr.Version = g.ID, 5, v.ID, 1
+	act := &records.ActionStep{
+		Action: "send_message", Result: "ok", MessageID: ptr(4410), Text: "张三 的消息已删除",
+		Reads:    []records.Read{{Path: "src.sender.name", Value: "张三"}, {Path: "src.reply_sender.name", Nil: true, NilAt: "src.reply_sender"}},
+		Mentions: []records.ActionMention{{ID: 201, Name: "张三"}}, DeleteAfter: ptr(60),
+	}
+	kick := &records.ActionStep{Action: "kick", Result: "failed", Reason: "no_restrict_right", Raw: "not enough rights",
+		Target: &records.ActionTarget{ID: 9, Name: "Alice"}}
+	tr.Steps = append(tr.Steps,
+		records.Step{NodeID: "a1", Kind: "send_message", Name: "提醒", Status: records.StatusOK, Port: ptr("out"), Action: act},
+		records.Step{NodeID: "a2", Kind: "kick", Name: "踢", Status: records.StatusFailed, Error: &records.StepError{Category: "action", Reason: "no_restrict_right"}, Action: kick})
+	if err := svc.WriteRecord(ctx, tr); err != nil {
+		t.Fatal(err)
+	}
+	items, _, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("list: %+v %v", items, err)
+	}
+	_, got, err := svc.GetRecord(ctx, g.ID, items[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := len(got.Steps)
+	if n < 2 || !reflect.DeepEqual(got.Steps[n-2].Action, act) || !reflect.DeepEqual(got.Steps[n-1].Action, kick) || got.Steps[n-1].Error.Category != "action" {
+		t.Fatalf("%+v %+v", got.Steps[n-2].Action, got.Steps[n-1].Action)
+	}
+}

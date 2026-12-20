@@ -52,7 +52,7 @@ type Viewing = { version: number; graph: Graph; nodes: CanvasNode[]; edges: Canv
 type CanvasApi = InstanceType<typeof BlueprintCanvas>
 
 const MANAGE = 'group.blueprints.manage'
-const ICON: Record<NodeKind, IconName> = { event_source: 'bolt', decision: 'decision', record_sink: 'record', stop: 'stop' }
+const ICON: Record<NodeKind, IconName> = { event_source: 'bolt', decision: 'decision', condition: 'branch', record_sink: 'record', stop: 'stop' }
 const CATEGORIES: Category[] = ['trigger', 'condition', 'action']
 
 const { t } = useI18n()

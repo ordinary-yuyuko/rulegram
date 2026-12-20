@@ -13,7 +13,7 @@ import { answerRows, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, tr
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
-const ICON: Record<NodeKind, IconName> = { event_source: 'bolt', decision: 'decision', record_sink: 'record', stop: 'stop' }
+const ICON: Record<NodeKind, IconName> = { event_source: 'bolt', decision: 'decision', condition: 'branch', record_sink: 'record', stop: 'stop' }
 
 const { t, te } = useI18n()
 const text = useTraceText()

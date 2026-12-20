@@ -13,6 +13,7 @@ const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: 
 const ICON: Record<NodeKind, IconName> = {
   event_source: 'bolt',
   decision: 'decision',
+  condition: 'branch',
   record_sink: 'record',
   stop: 'stop',
 }

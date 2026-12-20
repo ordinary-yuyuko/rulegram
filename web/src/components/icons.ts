@@ -33,6 +33,7 @@ export const PATHS = {
   user: '<circle cx="12" cy="8" r="3.6"/><path d="M5 20c.8-3.8 3.6-6 7-6s6.2 2.2 7 6"/>',
   bolt: '<path d="M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z"/>',
   decision: '<path d="M12 3 21 12l-9 9-9-9 9-9Z"/><path d="M10.2 10.2a1.9 1.9 0 1 1 2.6 1.7c-.5.3-.8.6-.8 1.1M12 15.4h.01"/>',
+  branch: '<path d="M3.5 12h5.2M8.7 12l4.6-6h6.2M8.7 12l4.6 6h6.2"/><path d="m17 3.6 2.5 2.4L17 8.4M17 15.6l2.5 2.4-2.5 2.4"/>',
   record: '<path d="M6 3h12v18l-6-4-6 4V3Z"/>',
   stop: '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2L8.2 3Z"/><path d="M9 12h6"/>',
   blueprint: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h4a2 2 0 0 1 2 2v7"/>',

@@ -8,6 +8,7 @@ export type Category = 'trigger' | 'condition' | 'action'
 export const CATEGORY: Record<NodeKind, Category> = {
   event_source: 'trigger',
   decision: 'condition',
+  condition: 'condition',
   record_sink: 'action',
   stop: 'action',
 }

@@ -391,6 +391,10 @@ export type BlueprintProblem = {
 
 export type BlueprintSettings = {
     /**
+     * Dry runs a group may start per minute, 1 to 60
+     */
+    dry_run_per_minute: number;
+    /**
      * 1 to 1000
      */
     group_limit: number;

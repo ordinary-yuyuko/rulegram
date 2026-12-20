@@ -61,7 +61,7 @@ describe('RootSettingsPage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     for (const fn of [...Object.values(api), dialog.warning, toast.success, toast.error]) fn.mockReset()
-    api.getBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 5 }))
+    api.getBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 5, dry_run_per_minute: 10 }))
     api.previewAllBlueprintGc.mockResolvedValue(res({ groups: 3, versions: 17 }))
     api.getProfileCache.mockResolvedValue(res(KINDS))
     api.getGrantDefaults.mockResolvedValue(res(GRANTS))
@@ -96,7 +96,7 @@ describe('RootSettingsPage', () => {
   })
 
   it('saves the default blueprint limit per group', async () => {
-    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 30, send_per_minute: 5 }))
+    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 30, send_per_minute: 5, dry_run_per_minute: 10 }))
     const w = await mountPage()
     expect((w.get('[data-testid="limit-input"]').element as HTMLInputElement).value).toBe('10')
     expect(w.get('[data-testid="limit-save"]').attributes('disabled')).toBeDefined()
@@ -108,12 +108,12 @@ describe('RootSettingsPage', () => {
     await w.get('[data-testid="limit-input"]').setValue('30')
     await w.get('[data-testid="limit-panel"] form').trigger('submit')
     await flushPromises()
-    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 30, send_per_minute: 5 } })
+    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 30, send_per_minute: 5, dry_run_per_minute: 10 } })
     expect(toast.success).toHaveBeenCalledWith('Default blueprint limit saved')
   })
 
   it('saves how many messages each group may send per minute together with the limit', async () => {
-    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 1 }))
+    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 1, dry_run_per_minute: 10 }))
     const w = await mountPage()
     expect((w.get('[data-testid="send-input"]').element as HTMLInputElement).value).toBe('5')
     await w.get('[data-testid="send-input"]').setValue('21')
@@ -125,7 +125,7 @@ describe('RootSettingsPage', () => {
     await w.get('[data-testid="send-input"]').setValue('1')
     await w.get('[data-testid="limit-panel"] form').trigger('submit')
     await flushPromises()
-    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 10, send_per_minute: 1 } })
+    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 10, send_per_minute: 1, dry_run_per_minute: 10 } })
     expect((w.get('[data-testid="send-input"]').element as HTMLInputElement).value).toBe('1')
   })
 

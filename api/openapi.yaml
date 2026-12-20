@@ -1107,6 +1107,10 @@ components:
     BlueprintSettings:
       additionalProperties: false
       properties:
+        dry_run_per_minute:
+          description: Dry runs a group may start per minute, 1 to 60
+          format: int64
+          type: integer
         group_limit:
           description: 1 to 1000
           format: int64
@@ -1118,6 +1122,7 @@ components:
       required:
         - group_limit
         - send_per_minute
+        - dry_run_per_minute
       type: object
     BlueprintTrace:
       additionalProperties: false

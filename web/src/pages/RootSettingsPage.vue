@@ -35,6 +35,7 @@ const limit = ref<number | null>(null)
 const limitValue = ref('')
 const send = ref<number | null>(null)
 const sendValue = ref('')
+const dryRun = ref(10)
 const sendError = ref<string | null>(null)
 const limitLoading = ref(false)
 const limitLoadFailed = ref(false)
@@ -107,6 +108,7 @@ function showSettings(r: BlueprintSettings) {
   limitValue.value = String(r.group_limit)
   send.value = r.send_per_minute
   sendValue.value = String(r.send_per_minute)
+  dryRun.value = r.dry_run_per_minute
 }
 
 function refusedField(err: unknown): 'limit' | 'send' | null {
@@ -124,7 +126,7 @@ async function saveLimit() {
   if (limitError.value || sendError.value) return
   limitSaving.value = true
   try {
-    showSettings(unwrap(await setBlueprintSettings({ body: { group_limit: n, send_per_minute: m } })))
+    showSettings(unwrap(await setBlueprintSettings({ body: { group_limit: n, send_per_minute: m, dry_run_per_minute: dryRun.value } })))
     message.success(t('rootSettings.limitSaved'))
   } catch (err) {
     const field = refusedField(err)

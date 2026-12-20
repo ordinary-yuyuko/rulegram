@@ -17,8 +17,9 @@ type BotStatus struct {
 }
 
 type BlueprintSettings struct {
-	GroupLimit    int `json:"group_limit" doc:"1 to 1000"`
-	SendPerMinute int `json:"send_per_minute" doc:"Messages a group's blueprints may send per minute, 1 to 20"`
+	GroupLimit      int `json:"group_limit" doc:"1 to 1000"`
+	SendPerMinute   int `json:"send_per_minute" doc:"Messages a group's blueprints may send per minute, 1 to 20"`
+	DryRunPerMinute int `json:"dry_run_per_minute" doc:"Dry runs a group may start per minute, 1 to 60"`
 }
 
 type AllBlueprintGCPreview struct {
@@ -101,12 +102,16 @@ func RegisterRootBlueprints(api huma.API, bps *blueprint.Service, grp *groups.Se
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &BlueprintSettingsOutput{Body: BlueprintSettings{GroupLimit: n, SendPerMinute: spm}}, nil
+			dpm, err := bps.DryRunPerMinute(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &BlueprintSettingsOutput{Body: BlueprintSettings{GroupLimit: n, SendPerMinute: spm, DryRunPerMinute: dpm}}, nil
 		})
 
 	huma.Register(api, op("setBlueprintSettings", http.MethodPut, "/api/root/blueprint-settings", "Set the default per-group blueprint limit and the per-group send rate", authz.ActionInstanceBlueprints),
 		func(ctx context.Context, in *SetBlueprintSettingsInput) (*BlueprintSettingsOutput, error) {
-			if err := bps.SetRootSettings(ctx, &in.Body.GroupLimit, &in.Body.SendPerMinute, root(ctx)); err != nil {
+			if err := bps.SetRootSettings(ctx, &in.Body.GroupLimit, &in.Body.SendPerMinute, &in.Body.DryRunPerMinute, root(ctx)); err != nil {
 				return nil, mapErr(err)
 			}
 			return &BlueprintSettingsOutput{Body: in.Body}, nil

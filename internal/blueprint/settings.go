@@ -2,6 +2,7 @@ package blueprint
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 
 	"gorm.io/gorm"
@@ -13,6 +14,13 @@ import (
 const (
 	minGroupLimit = 1
 	maxGroupLimit = 1000
+)
+
+const (
+	SettingDryRunPerMinute = "dryrun.per_minute"
+	DefaultDryRunPerMinute = 10
+	MinDryRunPerMinute     = 1
+	MaxDryRunPerMinute     = 60
 )
 
 type LimitView struct {
@@ -44,15 +52,33 @@ func (s *Service) SendPerMinute(ctx context.Context) (int, error) {
 }
 
 func (s *Service) SetSendPerMinute(ctx context.Context, n int, by int64) error {
-	return s.SetRootSettings(ctx, nil, &n, by)
+	return s.SetRootSettings(ctx, nil, &n, nil, by)
 }
 
-func (s *Service) SetRootSettings(ctx context.Context, groupLimit, sendPerMinute *int, by int64) error {
+func (s *Service) DryRunPerMinute(ctx context.Context) (int, error) {
+	st, err := store.GetSetting(ctx, s.o.DB.WithContext(ctx), SettingDryRunPerMinute)
+	if err != nil {
+		return 0, err
+	}
+	if st == nil {
+		return DefaultDryRunPerMinute, nil
+	}
+	n, err := strconv.Atoi(st.Value)
+	if err != nil {
+		return 0, fmt.Errorf("setting %s: %w", SettingDryRunPerMinute, err)
+	}
+	return n, nil
+}
+
+func (s *Service) SetRootSettings(ctx context.Context, groupLimit, sendPerMinute, dryRunPerMinute *int, by int64) error {
 	if groupLimit != nil && (*groupLimit < minGroupLimit || *groupLimit > maxGroupLimit) {
 		return invalid("group_limit", "out_of_range")
 	}
 	if sendPerMinute != nil && (*sendPerMinute < actions.MinSendPerMinute || *sendPerMinute > actions.MaxSendPerMinute) {
 		return invalid("send_per_minute", "out_of_range")
+	}
+	if dryRunPerMinute != nil && (*dryRunPerMinute < MinDryRunPerMinute || *dryRunPerMinute > MaxDryRunPerMinute) {
+		return invalid("dry_run_per_minute", "out_of_range")
 	}
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if groupLimit != nil {
@@ -61,7 +87,12 @@ func (s *Service) SetRootSettings(ctx context.Context, groupLimit, sendPerMinute
 			}
 		}
 		if sendPerMinute != nil {
-			return store.PutSetting(ctx, tx, actions.SettingSendPerMinute, strconv.Itoa(*sendPerMinute), by, s.now())
+			if err := store.PutSetting(ctx, tx, actions.SettingSendPerMinute, strconv.Itoa(*sendPerMinute), by, s.now()); err != nil {
+				return err
+			}
+		}
+		if dryRunPerMinute != nil {
+			return store.PutSetting(ctx, tx, SettingDryRunPerMinute, strconv.Itoa(*dryRunPerMinute), by, s.now())
 		}
 		return nil
 	})

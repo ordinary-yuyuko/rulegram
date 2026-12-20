@@ -321,7 +321,7 @@ func (e *plEnv) m5Sub(t *testing.T, chat int64, typ models.ChatType) *plEnv {
 
 func (e *plEnv) m5SendPerMinute(t *testing.T, n int) {
 	t.Helper()
-	e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 10, "send_per_minute": n}).want(t, "setBlueprintSettings", http.StatusOK)
+	e.call(t, e.root, http.MethodPut, "/api/root/blueprint-settings", map[string]any{"group_limit": 10, "send_per_minute": n, "dry_run_per_minute": 10}).want(t, "setBlueprintSettings", http.StatusOK)
 }
 
 func (e *plEnv) m5Lang(t *testing.T, tgID int64, lang string) {

@@ -16,6 +16,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
+	taskqueue "github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
 
@@ -42,6 +43,7 @@ type Deps struct {
 	TG     *telegram.Client
 	Groups *groups.Service
 	Intake intake.Accepter
+	Queue  taskqueue.Queue
 }
 
 type handler struct {
@@ -52,6 +54,7 @@ type handler struct {
 	publicURL string
 	log       *slog.Logger
 	queues    *dispatcher
+	queue     taskqueue.Queue
 }
 
 func Start(ctx context.Context, deps Deps, cfg Config) error {
@@ -59,7 +62,7 @@ func Start(ctx context.Context, deps Deps, cfg Config) error {
 	if log == nil {
 		log = slog.Default()
 	}
-	h := &handler{svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queues: newDispatcher()}
+	h := &handler{svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queues: newDispatcher(), queue: deps.Queue}
 	opts := []tgbot.Option{
 		tgbot.WithServerURL(cfg.Endpoint),
 		tgbot.WithSkipGetMe(),

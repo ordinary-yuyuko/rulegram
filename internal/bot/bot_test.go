@@ -30,6 +30,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
@@ -69,6 +70,11 @@ func newEnvIntake(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake
 
 func newEnvFull(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.Accepter, withGroups bool) *env {
 	t.Helper()
+	return newEnvQueue(t, el, log, in, withGroups, nil)
+}
+
+func newEnvQueue(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.Accepter, withGroups bool, q queue.Queue) *env {
+	t.Helper()
 	mr := miniredis.RunT(t)
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr(), MaxRetries: -1})
 	t.Cleanup(func() { _ = rdb.Close() })
@@ -89,7 +95,7 @@ func newEnvFull(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.A
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Groups: gs, Intake: in}, bot.Config{
+		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Groups: gs, Intake: in, Queue: q}, bot.Config{
 			Token: faketg.Token, Endpoint: fake.URL(), PublicURL: publicURL,
 			Log: log,
 		})

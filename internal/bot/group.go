@@ -2,11 +2,14 @@ package bot
 
 import (
 	"context"
+	"encoding/json"
 
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	taskqueue "github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
@@ -88,6 +91,7 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 	}
 
 	if u.Message != nil {
+		h.deleteService(ctx, g, u.Message)
 		h.accept(ctx, chat, u.Message)
 	}
 
@@ -110,6 +114,18 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 			h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, chat.ID, joinSnapshot(chat, cm)))
 		}
 	}
+}
+
+func (h *handler) deleteService(ctx context.Context, g *store.Group, m *models.Message) {
+	kind, ok := serviceKind(m)
+	if !ok || h.queue == nil || !groups.DeletesServiceMessage(g, kind) {
+		return
+	}
+	payload, err := json.Marshal(taskqueue.DeletePayload{GroupID: g.ID, MessageID: m.ID, Action: actions.ActionDeleteServiceMessage, ServiceKind: kind})
+	if err == nil {
+		err = h.queue.Enqueue(ctx, taskqueue.Task{ID: taskqueue.DeleteTaskID(g.ID, m.ID), Type: taskqueue.TaskTypeDelete, Payload: payload})
+	}
+	h.logErr("enqueue service message delete failed", m.Chat.ID, err)
 }
 
 func (h *handler) onGroupEdit(ctx context.Context, m *models.Message) {

@@ -7,10 +7,13 @@ IMAGE ?= rulegram:dev
 
 export COMPOSE
 
-.PHONY: dev gen test test-integration audit build image
+.PHONY: dev valkey gen test test-integration audit build image
 
 dev:
 	PG=$(PG) scripts/dev.sh
+
+valkey:
+	$(COMPOSE_DEV) up -d valkey
 
 gen:
 	go run ./cmd/rulegram openapi -o api/openapi.yaml
@@ -25,7 +28,7 @@ ifeq ($(DB),postgres)
 	$(COMPOSE_DEV) --profile pg up -d valkey postgres
 	RULEGRAM_TEST_DB=postgres RULEGRAM_TEST_PG_DSN='postgres://rulegram:rulegram@127.0.0.1:5432/rulegram?sslmode=disable' go test -tags integration ./...
 else ifeq ($(DB),sqlite)
-	$(COMPOSE_DEV) up -d valkey
+	$(MAKE) valkey
 	RULEGRAM_TEST_DB=sqlite go test -tags integration ./...
 else
 	$(error DB must be sqlite or postgres)

@@ -16,6 +16,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -318,6 +319,26 @@ func msWithout(g map[string]any, edgeID string) map[string]any {
 	}
 	g["edges"] = es
 	return g
+}
+
+func (e *plEnv) msEnableJoin(t *testing.T, g map[string]any) int64 {
+	t.Helper()
+	for _, old := range e.active {
+		e.setEnabled(t, old, false)
+	}
+	e.seq++
+	r := e.call(t, e.owner, http.MethodPost, bpPath(e.gid), map[string]any{"name": "ms45j-" + gcIDs(int64(e.seq)), "event": "member_join"})
+	r.want(t, "createBlueprint", http.StatusCreated)
+	id := gcID(t, r.body)
+	e.bpSave(t, e.owner, id, 1, g).want(t, "saveBlueprintVersion", http.StatusCreated)
+	e.setEnabled(t, id, true)
+	e.active = []int64{id}
+	return id
+}
+
+func msVarBranch(src map[string]any, v string) map[string]any {
+	return graph2([]any{src, msCondNode("c1", "c1", "src."+v+" != nil"), msRecord("r1", v)},
+		[]any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "r1", "in"), msLink("x3", "src", v, "c1", "src."+v)})
 }
 
 func TestMS45Acceptance(t *testing.T) {
@@ -679,6 +700,142 @@ func TestMS45Acceptance(t *testing.T) {
 		e.WaitIdle(t)
 		if n := e.recordCount(t); n != before+1 || got.BlueprintID != ids[0] || *got.Label != "终结前" || !got.Trace.StoppedFolder {
 			t.Fatalf("records %d %+v", n-before, got.plRecordJSON)
+		}
+	})
+
+	t.Run("US5/1 reply sender branch", func(t *testing.T) {
+		id := e.msEnableOnly(t, msVarBranch(plSource(false, false, false), "reply_sender"))[0]
+		e.debug(t, id, true)
+		push("不是回复")
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(no)" {
+			t.Fatalf("plain: %s", p)
+		}
+		e.push(models.Message{Text: "是回复", ReplyToMessage: &models.Message{ID: 5001, From: plFrom(4401, "Eve"), Text: "原消息", Chat: models.Chat{ID: chat}}})
+		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(yes),r1" {
+			t.Fatalf("reply: %s", p)
+		}
+	})
+
+	replyDec := func() map[string]any {
+		d := msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money"))
+		d["config"].(map[string]any)["blocks"] = []string{"message", "reply", "sender"}
+		return d
+	}
+
+	t.Run("US5/2 decision judges the replied message", func(t *testing.T) {
+		g := map[string]any{"schema": 2, "nodes": []any{plSource(false, false, true), msCondNode("c1", "c1", "src.reply_message != nil"), replyDec(), msRecord("r1", "被回复")},
+			"edges": []any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "k1", "in"), edge("x3", "k1", "r1"),
+				msLink("x4", "src", "reply_message", "k1", "event"), msLink("x5", "src", "reply_message", "c1", "src.reply_message")}}
+		if ck := e.msCheck(t, g); len(ck.Errors) != 0 {
+			t.Fatalf("check %+v", ck.Errors)
+		}
+		e.msEnableOnly(t, g)
+		before := e.recordCount(t)
+		e.push(models.Message{Text: "看看这条", ReplyToMessage: &models.Message{ID: 5002, From: plFrom(4402, "Mallory"), Text: "转账 500 给我", Chat: models.Chat{ID: chat}}})
+		got := e.latest(t, before+1)
+		e.WaitIdle(t)
+		var mat map[string]json.RawMessage
+		mustJSON(t, got.Trace.Steps[2].Decision.Material, &mat)
+		if !strings.Contains(string(mat["message"]), "转账 500 给我") || strings.Contains(string(mat["message"]), "看看这条") ||
+			(len(mat["reply"]) != 0 && string(mat["reply"]) != "null") {
+			t.Fatalf("material %s", got.Trace.Steps[2].Decision.Material)
+		}
+		if len(got.Trace.Profiles) != 1 || got.Trace.Profiles[0].Target != "4402" {
+			t.Fatalf("profiles %+v", got.Trace.Profiles)
+		}
+	})
+
+	t.Run("US5/3 replied message missing", func(t *testing.T) {
+		g := map[string]any{"schema": 2, "nodes": []any{plSource(false, false, false), replyDec(), msRecord("r1", "被回复")},
+			"edges": []any{edge("x1", "src", "k1"), edge("x2", "k1", "r1"), msLink("x3", "src", "reply_message", "k1", "event")}}
+		id := e.msEnableOnly(t, g)[0]
+		calls := e.msRequests("/jev")
+		push("没有回复")
+		ts := e.waitTraces(t, id, 1)
+		e.WaitIdle(t)
+		if s := ts[0]; s.Outcome != records.OutcomeFailed || s.FailedNode == nil || *s.FailedNode != "k1" || s.Error.Category != "nil_input" || s.Error.Reason != "event" || e.msRequests("/jev") != calls {
+			t.Fatalf("trace %+v error %+v", s, s.Error)
+		}
+	})
+
+	t.Run("US5/4 one variable per data input", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), replyDec(), msRecord("r1", "x")},
+			[]any{edge("x1", "src", "k1"), edge("x2", "k1", "r1"), msLink("x3", "src", "reply_message", "k1", "event")})
+		if got := e.msCheckIssues(t, g); !slices.Equal(got, []string{"edges/vk1 input_taken"}) {
+			t.Fatalf("check %q", got)
+		}
+	})
+
+	nilGraph := func(expr string) map[string]any {
+		return graph2([]any{plSource(false, false, false), msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")),
+			msCondNode("c1", "c1", "d1.money.prob >= 0.5"), msDecision("k2", "d2", e.jev, e.jevPreset, msYesNo("ad")), msCondNode("c2", "c2", expr), msRecord("r1", "空")},
+			[]any{edge("x1", "src", "k1"), edge("x2", "k1", "c1"), msLink("x3", "c1", "yes", "c2", "in"), msLink("x4", "c1", "no", "k2", "in"),
+				msLink("x5", "c2", "yes", "r1", "in"), msLink("x6", "k1", "result", "c1", "d1"), msLink("x7", "k2", "result", "c2", "d2")})
+	}
+
+	t.Run("US5/5 maybe nil hint", func(t *testing.T) {
+		d := e.bpCreate(t, e.owner, "ms45-us5-nil")
+		r := e.bpSave(t, e.owner, d.ID, 1, nilGraph(`d2.ad.answer == "yes"`))
+		r.want(t, "save maybe nil", http.StatusCreated)
+		var sv bpSavedJSON
+		mustJSON(t, r.body, &sv)
+		if !slices.Equal(sv.Warnings, []bpWarningJSON{{Location: "edges/x7", Code: "maybe_nil"}}) {
+			t.Fatalf("warnings %+v", sv.Warnings)
+		}
+		r = e.bpSave(t, e.owner, d.ID, 2, nilGraph(`d2 != nil and d2.ad.answer == "yes"`))
+		r.want(t, "save nil checked", http.StatusCreated)
+		mustJSON(t, r.body, &sv)
+		if len(sv.Warnings) != 0 {
+			t.Fatalf("nil checked warnings %+v", sv.Warnings)
+		}
+	})
+
+	t.Run("US5/6 reading a skipped decision", func(t *testing.T) {
+		for i, tc := range []struct{ expr, path, category string }{
+			{`d2.ad.answer == "yes"`, "src,k1,c1(yes),c2", "expression"},
+			{`d2 != nil and d2.ad.answer == "yes"`, "src,k1,c1(yes),c2(no)", ""},
+		} {
+			id := e.msEnableOnly(t, nilGraph(tc.expr))[0]
+			e.debug(t, id, true)
+			e.up.SetAnswers(map[string]string{"q1": "0.8"})
+			push("跳过 " + gcIDs(int64(i)))
+			ts := e.waitTraces(t, id, 1)
+			tr := e.trace(t, id, ts[0].ID).Trace
+			cat := ""
+			if ts[0].Error != nil {
+				cat = ts[0].Error.Category
+			}
+			if msPath(tr) != tc.path || cat != tc.category {
+				t.Fatalf("%s: path %s error %+v", tc.expr, msPath(tr), ts[0].Error)
+			}
+		}
+	})
+
+	t.Run("US5/7 channel identity and anonymous admin", func(t *testing.T) {
+		id := e.msEnableOnly(t, msVarBranch(plSource(false, false, false), "sender"))[0]
+		e.debug(t, id, true)
+		e.push(models.Message{Text: "频道身份", From: plFrom(136817688, "Channel_Bot"), SenderChat: &models.Chat{ID: -1007001, Type: models.ChatTypeChannel, Title: "频道"}})
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1" {
+			t.Fatalf("channel identity: %s", p)
+		}
+		e.push(models.Message{Text: "匿名管理员", From: plFrom(1087968824, "GroupAnonymousBot"), SenderChat: &models.Chat{ID: chat, Type: models.ChatTypeSupergroup, Title: "GC"}})
+		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(no)" {
+			t.Fatalf("anonymous admin: %s", p)
+		}
+	})
+
+	t.Run("US5/8 inviter", func(t *testing.T) {
+		e.TG.SetBotAdmin(chat, true)
+		id := e.msEnableJoin(t, msVarBranch(mjSource(false), "inviter"))
+		e.debug(t, id, true)
+		e.TG.AddMemberSilently(chat, 4431, models.ChatMemberTypeMember)
+		e.TG.JoinMember(chat, 4432, faketg.JoinOptions{By: 4431})
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1" {
+			t.Fatalf("added: %s", p)
+		}
+		e.TG.JoinMember(chat, 4433, faketg.JoinOptions{InviteLink: &models.ChatInviteLink{InviteLink: "https://t.me/+y", Creator: models.User{ID: groupOwnerID, FirstName: "Owner"}}})
+		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(no)" {
+			t.Fatalf("invite link: %s", p)
 		}
 	})
 

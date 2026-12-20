@@ -7,12 +7,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-telegram/bot/models"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -565,6 +568,118 @@ func TestMS45Acceptance(t *testing.T) {
 			t.Fatalf("message source check %q", check)
 		}
 		e.bpSave(t, e.owner, d.ID, 2, msg).want(t, "save message source", http.StatusCreated)
+	})
+
+	t.Run("US4/1 merge", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")),
+			msCondNode("c1", "c1", "d1.money.prob >= 0.5"), msCondNode("c2", "c2", "d1.money.prob < 0.3"), msRecord("r1", "汇合")},
+			[]any{edge("x1", "src", "k1"), edge("x2", "k1", "c1"), msLink("x3", "c1", "yes", "r1", "in"), msLink("x4", "c1", "no", "c2", "in"),
+				msLink("x5", "c2", "yes", "r1", "in"), msLink("x6", "k1", "result", "c1", "d1"), msLink("x7", "k1", "result", "c2", "d1")})
+		if ck := e.msCheck(t, g); len(ck.Errors) != 0 {
+			t.Fatalf("check: %+v", ck.Errors)
+		}
+		id := e.msEnableOnly(t, g)[0]
+		for _, tc := range []struct{ prob, path string }{{"0.8", "src,k1,c1(yes),r1"}, {"0.2", "src,k1,c1(no),c2(yes),r1"}} {
+			e.up.SetAnswers(map[string]string{"q1": tc.prob})
+			before := e.recordCount(t)
+			push("汇合 " + tc.prob)
+			got := e.latest(t, before+1)
+			e.WaitIdle(t)
+			if n := e.recordCount(t); n != before+1 || got.BlueprintID != id || got.Label == nil || *got.Label != "汇合" || msPath(got.Trace) != tc.path {
+				t.Fatalf("prob %s: records %d, %+v path %s", tc.prob, n-before, got.plRecordJSON, msPath(got.Trace))
+			}
+		}
+	})
+
+	t.Run("US4/2 chained records", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), msRecord("r0", "疑似"), msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")), msRecord("r1", "已确认")},
+			[]any{edge("x1", "src", "r0"), edge("x2", "r0", "k1"), edge("x3", "k1", "r1")})
+		e.msEnableOnly(t, g)
+		before := e.recordCount(t)
+		push("串联")
+		got := e.latest(t, before+1)
+		e.WaitIdle(t)
+		rs := got.Trace.Records
+		if n := e.recordCount(t); n != before+1 || got.Label == nil || *got.Label != "已确认" || len(rs) != 2 ||
+			rs[0].NodeID != "r0" || *rs[0].Label != "疑似" || rs[1].NodeID != "r1" || *rs[1].Label != "已确认" || got.Summary.Failed != nil {
+			t.Fatalf("records %d, %+v trace records %+v", n-before, got.plRecordJSON, rs)
+		}
+	})
+
+	t.Run("US4/3 last record without label", func(t *testing.T) {
+		last := msRecord("r1", "")
+		last["config"] = map[string]any{"label": nil}
+		g := graph2([]any{plSource(false, false, false), msRecord("r0", "疑似"), last}, []any{edge("x1", "src", "r0"), edge("x2", "r0", "r1")})
+		e.msEnableOnly(t, g)
+		before := e.recordCount(t)
+		push("无标签")
+		got := e.latest(t, before+1)
+		e.WaitIdle(t)
+		if got.Label != nil || len(got.Trace.Records) != 2 || *got.Trace.Records[0].Label != "疑似" || got.Trace.Records[1].Label != nil {
+			t.Fatalf("%+v records %+v", got.plRecordJSON, got.Trace.Records)
+		}
+		for _, it := range e.list(t, e.owner, url.Values{"label": {"疑似"}}).Items {
+			if it.ID == got.ID {
+				t.Fatal("label filter matched an earlier record node's label")
+			}
+		}
+	})
+
+	t.Run("US4/4 failure after record", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), msRecord("r0", "疑似"), msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money"))},
+			[]any{edge("x1", "src", "r0"), edge("x2", "r0", "k1")})
+		id := e.msEnableOnly(t, g)[0]
+		e.up.Script(fakellm.Step{Status: http.StatusUnauthorized, Body: `{"error":{"code":"unauthorized","message":"bad key"}}`})
+		before := e.recordCount(t)
+		push("记录后失败")
+		got := e.latest(t, before+1)
+		ts := e.waitTraces(t, id, 1)
+		e.WaitIdle(t)
+		var item *plRecordJSON
+		for _, it := range e.list(t, e.owner, url.Values{"blueprint_id": {gcIDs(id)}}).Items {
+			if it.ID == got.ID {
+				item = &it
+			}
+		}
+		if item == nil {
+			t.Fatal("record missing from the list")
+		}
+		f := item.Summary.Failed
+		if f == nil || f.Node != "决策d1" || f.Category != "upstream" || f.Reason != "invalid_key" || *item.Label != "疑似" {
+			t.Fatalf("list item %+v failed %+v", item, f)
+		}
+		if got.Trace.Outcome != records.OutcomeFailed || len(got.Trace.Records) != 1 {
+			t.Fatalf("trace %+v", got.Trace)
+		}
+		if s := ts[0]; s.KeptFor != records.KeptForFailed || !s.Recorded || s.FailedNode == nil || *s.FailedNode != "k1" || s.Error.Reason != "invalid_key" {
+			t.Fatalf("temporary trace %+v", s)
+		}
+	})
+
+	t.Run("US4/5 failure before any record", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")), msRecord("r1", "不会写")},
+			[]any{edge("x1", "src", "k1"), edge("x2", "k1", "r1")})
+		id := e.msEnableOnly(t, g)[0]
+		e.up.Script(fakellm.Step{Status: http.StatusUnauthorized, Body: `{"error":{"code":"unauthorized","message":"bad key"}}`})
+		before := e.recordCount(t)
+		push("先失败")
+		ts := e.waitTraces(t, id, 1)
+		e.WaitIdle(t)
+		if n := e.recordCount(t); n != before || ts[0].Recorded || ts[0].Outcome != records.OutcomeFailed {
+			t.Fatalf("records %d trace %+v", n-before, ts[0])
+		}
+	})
+
+	t.Run("US4/6 record then stop", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), msRecord("r1", "终结前"), msStop("s1")}, []any{edge("x1", "src", "r1"), edge("x2", "r1", "s1")})
+		ids := e.msEnableOnly(t, g, e.jevChain("后面", plSource(false, false, false)))
+		before := e.recordCount(t)
+		push("记录后终结")
+		got := e.latest(t, before+1)
+		e.WaitIdle(t)
+		if n := e.recordCount(t); n != before+1 || got.BlueprintID != ids[0] || *got.Label != "终结前" || !got.Trace.StoppedFolder {
+			t.Fatalf("records %d %+v", n-before, got.plRecordJSON)
+		}
 	})
 
 	t.Run("US3/1-4 milestone 4 graph", func(t *testing.T) {

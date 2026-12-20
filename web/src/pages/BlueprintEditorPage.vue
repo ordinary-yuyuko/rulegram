@@ -20,6 +20,7 @@ import { useCursorList } from '../composables/useCursorList'
 import { useGroup } from '../composables/useGroup'
 import { dateTime, dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import ListPager from '../components/ListPager.vue'
 import type { IconName } from '../components/icons'
 import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
@@ -86,6 +87,8 @@ const tracesOpen = ref(false)
 const traces = ref<BlueprintTraceSummary[] | null>(null)
 const tracesLoading = ref(false)
 const tracesError = ref<number | null>(null)
+const tracesPage = ref(1)
+const tracesTotal = ref(0)
 const traceNotice = ref<string | null>(null)
 const openedTrace = shallowRef<BlueprintTrace | null>(null)
 const traceLoading = ref<string | null>(null)
@@ -471,15 +474,32 @@ async function patch(body: UpdateBlueprintInputBody) {
   }
 }
 
+const TRACE_PAGE_SIZE = 50
+
+let tracesGeneration = 0
+
 async function loadTraces() {
+  const gen = ++tracesGeneration
+  const page = tracesPage.value
   tracesLoading.value = true
   try {
-    traces.value = unwrap(await listBlueprintTraces({ path: { group_id: groupId.value, blueprint_id: blueprintId.value } })).items ?? []
+    const r = unwrap(
+      await listBlueprintTraces({ path: { group_id: groupId.value, blueprint_id: blueprintId.value }, query: { page, limit: TRACE_PAGE_SIZE } }),
+    )
+    if (gen !== tracesGeneration) return
+    const last = Math.max(1, Math.ceil(r.total / TRACE_PAGE_SIZE))
+    if (!r.items?.length && page > last) {
+      tracesPage.value = last
+      void loadTraces()
+      return
+    }
+    traces.value = r.items ?? []
+    tracesTotal.value = r.total
     tracesError.value = null
   } catch (err) {
-    tracesError.value = statusOf(err)
+    if (gen === tracesGeneration) tracesError.value = statusOf(err)
   } finally {
-    tracesLoading.value = false
+    if (gen === tracesGeneration) tracesLoading.value = false
   }
 }
 
@@ -487,6 +507,12 @@ function openTraces() {
   tracesOpen.value = true
   openedTrace.value = null
   traceNotice.value = null
+  tracesPage.value = 1
+  void loadTraces()
+}
+
+function turnTracesPage(n: number) {
+  tracesPage.value = n
   void loadTraces()
 }
 
@@ -1045,6 +1071,15 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 </button>
               </li>
             </ol>
+            <ListPager
+              v-if="traces?.length"
+              class="bp-traces-pager"
+              :page="tracesPage"
+              :total="tracesTotal"
+              :page-size="TRACE_PAGE_SIZE"
+              :disabled="tracesLoading"
+              @update:page="turnTracesPage"
+            />
           </template>
         </NDrawerContent>
       </NDrawer>

@@ -549,13 +549,16 @@ describe('BlueprintEditorPage', () => {
           { id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: true, kept_for: 'debug', edited: true, failed_node: null },
           { id: 't0-5', started_at: '2026-12-19T10:00:00Z', outcome: 'failed', recorded: true, kept_for: 'failed', edited: false, failed_node: null, error: { category: 'internal', reason: 'record_write' } },
         ],
+        total: 3,
       }),
     )
     api.getBlueprintTrace.mockResolvedValue(res({ trace: { id: 't2-5' }, graph: GRAPH }))
     const wrapper = await mountPage([])
     await wrapper.get('[data-testid="open-traces"]').trigger('click')
     await flushPromises()
-    expect(api.listBlueprintTraces).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 } })
+    expect(api.listBlueprintTraces).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 1, limit: 50 } })
+    expect(wrapper.get('[data-testid="pager-total"]').text()).toBe('3 in total')
+    expect(wrapper.find('[data-testid="pager-next"]').exists()).toBe(false)
     const failedRow = wrapper.get('[data-testid="trace-t2-5"]')
     expect(failedRow.text()).toContain('Failed')
     expect(failedRow.text()).toContain('Execution failed')
@@ -581,14 +584,37 @@ describe('BlueprintEditorPage', () => {
     expect(wrapper.find('[data-testid="traces"]').exists()).toBe(true)
   })
 
+  it('pages the temporary traces and refreshes the page it is on', async () => {
+    const row = (id: string) => ({ id, started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null })
+    api.listBlueprintTraces.mockResolvedValue(res({ items: Array.from({ length: 50 }, (_, i) => row(`a${i}`)), total: 60 }))
+    const wrapper = await mountPage([])
+    await wrapper.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="pager-total"]').text()).toBe('60 in total')
+    api.listBlueprintTraces.mockResolvedValue(res({ items: Array.from({ length: 10 }, (_, i) => row(`b${i}`)), total: 60 }))
+    await wrapper.get('[data-testid="pager-page-2"]').trigger('click')
+    await flushPromises()
+    expect(api.listBlueprintTraces).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 2, limit: 50 } })
+    expect(wrapper.findAll('[data-testid^="trace-b"]')).toHaveLength(10)
+    await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
+    await flushPromises()
+    expect(api.listBlueprintTraces).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 2, limit: 50 } })
+
+    api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [], total: 40 })).mockResolvedValue(res({ items: [row('c0')], total: 40 }))
+    await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
+    await flushPromises()
+    expect(api.listBlueprintTraces).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 1, limit: 50 } })
+    expect(wrapper.find('[data-testid="trace-c0"]').exists()).toBe(true)
+  })
+
   it('says when there are no temporary traces and when one has expired', async () => {
-    api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [] }))
+    api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [], total: 0 }))
     const wrapper = await mountPage([])
     await wrapper.get('[data-testid="open-traces"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="traces-empty"]').text()).toContain('No temporary traces in the last 24 hours')
 
-    api.listBlueprintTraces.mockResolvedValue(res({ items: [{ id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null }] }))
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [{ id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null }], total: 1 }))
     await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
     await flushPromises()
     api.getBlueprintTrace.mockResolvedValue(failed(404, ''))

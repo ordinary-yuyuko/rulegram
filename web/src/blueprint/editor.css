@@ -737,6 +737,11 @@ textarea.rg-input.bp-short {
   list-style: none;
   overflow: hidden;
 }
+.bp-traces-pager.rg-pager.rg-pager {
+  min-height: 0;
+  padding: 8px 2px 0;
+  border-top: 0;
+}
 .bp-traces li + li {
   border-top: 1px solid var(--edge);
 }

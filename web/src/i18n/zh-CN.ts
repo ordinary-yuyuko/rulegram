@@ -821,6 +821,7 @@ export default {
       images: '图片',
       personalChannel: '个人频道',
       needsGrant: '需要 Root 允许',
+      needsReferences: '要先打开提及与链接的资料',
       notGranted: '这个群已经没有这项的权限，保存时会被关上。',
     },
     decision: {
@@ -976,6 +977,7 @@ export default {
     ttlHint: '现在 {now}，默认 {def}，最长 {max}。',
     ttlSaved: '{kind}的缓存时间已保存',
     noCache: '不缓存',
+    days: '{n} 天',
     hours: '{n} 小时',
     minutes: '{n} 分钟',
     seconds: '{n} 秒',
@@ -989,9 +991,13 @@ export default {
     clearedAll: '资料缓存已全部清空',
     kind: {
       sender: '发言者资料',
+      reference: '提及与链接的资料',
+      public_page: 't.me 公开页',
     },
     kindDesc: {
       sender: '发言者或入群的人的简介。',
+      reference: "消息里 {'@'}用户名 和 t.me 链接指向的用户、群和频道：名字、简介和种类。",
+      public_page: 'Bot API 查不到时读的 t.me 公开页：标题、介绍、种类和人数说明。只缓存找到的页面。',
     },
     grantsTitle: '材料增强与图片存储',
     grantsDesc: '每一项默认允许还是不允许。群可以有自己的例外，在群首页上设置。',
@@ -1114,17 +1120,26 @@ export default {
     },
     profileKind: {
       sender: '发言者资料',
+      reference: '提及与链接的资料',
+      public_page: 't.me 公开页',
     },
     profileSource: {
       cache: '缓存',
       fetched: '现查',
+      task: '本任务里已取过',
+      sample: '试跑样例',
     },
     profileStatus: {
       ok: '取到了',
       not_found: '没有简介',
-      failed: '没取到',
+      failed: '查询失败',
       not_permitted: '不允许取',
-      over_budget: '超出额度',
+      over_budget: '超出预算',
+      unsupported: '不支持',
+    },
+    profileNotFound: {
+      reference: '查不到',
+      public_page: '页面不存在',
     },
     answer: {
       yes: '是',
@@ -1395,6 +1410,7 @@ export default {
     message_empty: "文案是空的，也没有要 {'@'} 的人，执行时会失败",
     unknown: '执行时这个节点可能会失败',
     not_granted: '{item}：这个群没有这项的权限，保存时会被关上',
+    public_pages_inactive: '「提及与链接的资料」关着，t.me 公开页不会去读',
   },
   error: {
     unauthorized: '请先登录',

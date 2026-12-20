@@ -7,6 +7,7 @@ import type { ActionStep, Answer, BlueprintEvent, BlueprintNodeKind, Graph, Step
 import type { CanvasNode } from './flow'
 import type { PortLookup } from './ports'
 import { OPTIONS } from './ports.fixture'
+import TraceHeader from './TraceHeader.vue'
 import TraceView from './TraceView.vue'
 
 const CanvasStub = defineComponent({
@@ -235,7 +236,7 @@ describe('TraceView', () => {
     expect(d.get('[data-testid="answer-1-money"]').text()).toContain('93%')
     expect(d.get('[data-testid="answer-1-kind"]').text()).toContain('ad')
     expect(d.get('[data-testid="answer-1-kind"]').text()).toContain('80%')
-    expect(d.get('[data-testid="step-missing"]').text()).toContain('Sender profile · Not fetched')
+    expect(d.get('[data-testid="step-missing"]').text()).toContain('Sender profile · Lookup failed')
     expect(d.text()).toContain('Material sent to the LLM upstream')
   })
 
@@ -739,6 +740,56 @@ describe('TraceView', () => {
     expect(p).toContain('Cache')
     expect(p).toContain('Fetched')
     expect(w.get('[data-testid="snapshot-raw"]').text()).toContain('"text": "看看 这个"')
+  })
+
+  const PROFILES: Trace['profiles'] = [
+    { kind: 'reference', target: 'spamhub', source: 'fetched', fetched_at: '2026-12-19T09:58:00Z', status: 'ok' },
+    { kind: 'public_page', target: 'https://t.me/+abc', source: 'task', fetched_at: '2026-12-19T09:58:00Z', status: 'failed' },
+    { kind: 'reference', target: 'late', source: '', fetched_at: '2026-12-19T09:58:00Z', status: 'over_budget' },
+    { kind: 'reference', target: 'invite:abc', source: '', fetched_at: '2026-12-19T09:58:00Z', status: 'unsupported' },
+    { kind: 'reference', target: 'all', source: 'sample', fetched_at: '2026-12-19T09:58:00Z', status: 'not_found' },
+  ]
+
+  function expectProfiles(w: ReturnType<typeof mount>) {
+    const row = (i: number) => w.get(`[data-testid="profile-${i}"]`)
+    const status = (i: number) => row(i).get('[data-testid="profile-status"]')
+    const source = (i: number) => row(i).find('[data-testid="profile-source"]')
+
+    expect(row(0).text()).toContain('Mentioned or linked profile')
+    expect(row(0).text()).toContain('spamhub')
+    expect(status(0).text()).toBe('Fetched')
+    expect(status(0).classes()).toContain('tone-good')
+
+    expect(row(1).text()).toContain('t.me public page')
+    expect(status(1).text()).toBe('Lookup failed')
+    expect(status(1).classes()).toContain('tone-warning')
+    expect(source(1).text()).toBe('Already fetched in this task')
+
+    expect(status(2).text()).toBe('Over budget')
+    expect(status(2).classes()).toContain('tone-warning')
+    expect(source(2).exists()).toBe(false)
+
+    expect(status(3).text()).toBe('Not supported')
+    expect(status(3).classes()).not.toContain('tone-warning')
+    expect(status(3).classes()).not.toContain('tone-good')
+    expect(source(3).exists()).toBe(false)
+
+    expect(status(4).text()).toBe('Not found')
+    expect(status(4).classes()).not.toContain('tone-warning')
+    expect(source(4).text()).toBe('Dry-run sample')
+  }
+
+  it('shows the new profile kinds, statuses and sources in the side card', () => {
+    expectProfiles(mountView(trace({ profiles: PROFILES })))
+  })
+
+  it('shows profiles the same way in the header', () => {
+    expectProfiles(mount(TraceHeader, { props: { trace: trace({ profiles: PROFILES }), graph: GRAPH, profiles: true }, global: { plugins: [i18n] } }))
+  })
+
+  it('keeps saying a sender has no bio', () => {
+    const w = mountView(trace({ profiles: [{ kind: 'sender', target: '111', source: 'fetched', fetched_at: '2026-12-19T09:58:00Z', status: 'not_found' }] }))
+    expect(w.get('[data-testid="profile-0"] [data-testid="profile-status"]').text()).toBe('No bio')
   })
 
   it('shows how a member joined', () => {

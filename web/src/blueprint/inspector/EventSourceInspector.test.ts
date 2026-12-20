@@ -128,8 +128,35 @@ describe('EventSourceInspector', () => {
   })
 
   it('leaves every switch usable when everything is granted', () => {
-    const w = mountGranted(defaultSourceConfig('message'), ALL)
+    const w = mountGranted({ ...defaultSourceConfig('message'), references: true }, ALL)
     for (const id of ['references', 'public_pages', 'images', 'personal_channel']) expect(box(w, id).disabled).toBe(false)
     expect(w.findAll('[data-testid^="grant-"]')).toHaveLength(0)
+  })
+
+  it('greys out public pages while mentioned and linked profiles are off', async () => {
+    const w = mountGranted(defaultSourceConfig('message'), ALL)
+    expect(box(w, 'public_pages').disabled).toBe(true)
+    expect(w.get('[data-testid="enrich-row-public_pages"]').classes()).toContain('is-idle')
+    expect(w.get('[data-testid="needs-references"]').text()).toBe('Turn on mentioned and linked profiles first')
+
+    await w.setProps({ config: { ...defaultSourceConfig('message'), references: true } })
+    expect(box(w, 'public_pages').disabled).toBe(false)
+    expect(w.get('[data-testid="enrich-row-public_pages"]').classes()).not.toContain('is-idle')
+    expect(w.find('[data-testid="needs-references"]').exists()).toBe(false)
+  })
+
+  it('still lets public pages be turned off while mentioned and linked profiles are off', async () => {
+    const on = { ...defaultSourceConfig('message'), public_pages: true }
+    const w = mountGranted(on, ALL)
+    expect(box(w, 'public_pages').disabled).toBe(false)
+    expect(w.get('[data-testid="needs-references"]').text()).toBe('Turn on mentioned and linked profiles first')
+    await w.get('[data-testid="source-public_pages"]').setValue(false)
+    expect(w.emitted('update')![0][0]).toEqual({ ...on, public_pages: false })
+  })
+
+  it('says why public pages have no effect in both languages', () => {
+    expect(i18n.global.t('graphWarning.public_pages_inactive')).toMatch(/mentioned and linked profiles/i)
+    i18n.global.locale.value = 'zh-CN'
+    expect(i18n.global.t('graphWarning.public_pages_inactive')).toContain('提及与链接的资料')
   })
 })

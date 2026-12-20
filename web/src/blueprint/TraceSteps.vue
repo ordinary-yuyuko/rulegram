@@ -339,7 +339,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
           <p v-if="s.decision.missing?.length" class="tv-missing" data-testid="step-missing">
             <AppIcon name="warn" :size="12" />
             {{ t('trace.missing') }}
-            <span v-for="m in s.decision.missing" :key="m.kind" class="badge compact tone-warning">{{ text.profileKind(m.kind) }} · {{ text.profileStatus(m.status) }}</span>
+            <span v-for="m in s.decision.missing" :key="m.kind" class="badge compact tone-warning">{{ text.profileKind(m.kind) }} · {{ text.profileStatus(m.status, m.kind) }}</span>
           </p>
 
           <details class="tv-fold">

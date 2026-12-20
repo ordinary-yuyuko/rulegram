@@ -156,7 +156,8 @@ export function useTraceText() {
     keyType: (k: string) => pick('trace.keyType', k),
     profileKind: (k: string) => pick('trace.profileKind', k),
     profileSource: (k: string) => pick('trace.profileSource', k),
-    profileStatus: (k: string) => pick('trace.profileStatus', k),
+    profileStatus: (status: string, kind?: string) =>
+      status === 'not_found' && kind && te(`trace.profileNotFound.${kind}`) ? t(`trace.profileNotFound.${kind}`) : pick('trace.profileStatus', status),
     event: (e: string) => pick('blueprintTerms.event', e),
     kind: (k: string) => pick('blueprintTerms.kind', k),
     answer: (a: Answer) => {
@@ -169,6 +170,13 @@ export function useTraceText() {
 }
 
 export const RECORDED_TONE = 'tone-good'
+
+export const PROFILE_TONE: Record<string, string> = {
+  ok: 'tone-good',
+  failed: 'tone-warning',
+  over_budget: 'tone-warning',
+  not_permitted: 'tone-warning',
+}
 
 export const OUTCOME_TONE: Record<string, string> = {
   ended: '',

@@ -175,23 +175,62 @@ describe('RootSettingsPage', () => {
     expect(w.get('[data-testid="gc-preview"]').text()).toContain('There are no old versions to clean up')
   })
 
-  it('shows only the sender profile cache with its default and maximum, and saves its time', async () => {
-    api.getProfileCache.mockResolvedValue(res({ kinds: [...KINDS.kinds, { kind: 'reference', ttl_seconds: 60, default_seconds: 60, max_seconds: 600 }] }))
-    api.setProfileCache.mockResolvedValue(res({ kinds: [{ ...KINDS.kinds[0], ttl_seconds: 60 }] }))
+  it('shows the sender, reference and public page caches with their default and maximum, and saves their times', async () => {
+    const all = [
+      ...KINDS.kinds,
+      { kind: 'reference', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 },
+      { kind: 'public_page', ttl_seconds: 86400, default_seconds: 86400, max_seconds: 604800 },
+      { kind: 'personal_channel', ttl_seconds: 3600, default_seconds: 3600, max_seconds: 86400 },
+    ]
+    const saved = (kind: string, ttl: number) => res({ kinds: all.map((k) => (k.kind === kind ? { ...k, ttl_seconds: ttl } : k)) })
+    api.getProfileCache.mockResolvedValue(res({ kinds: all }))
     const w = await mountPage()
-    expect(w.findAll('[data-testid^="kind-"]').map((k) => k.attributes('data-testid'))).toEqual(['kind-sender'])
+    expect(w.findAll('[data-testid^="kind-"]').map((k) => k.attributes('data-testid'))).toEqual(['kind-sender', 'kind-reference', 'kind-public_page'])
     expect(w.get('[data-testid="ttl-hint-sender"]').text()).toBe('Now 5 min, default 5 min, at most 1 h.')
+    expect(w.get('[data-testid="kind-reference"]').text()).toContain('Mentioned or linked profiles')
+    expect(w.get('[data-testid="kind-public_page"]').text()).toContain('t.me public pages')
+    expect(w.get('[data-testid="ttl-hint-public_page"]').text()).toBe('Now 1 d, default 1 d, at most 7 d.')
 
     await w.get('[data-testid="ttl-sender"]').setValue('3601')
     await w.get('[data-testid="kind-sender"]').trigger('submit')
     expect(api.setProfileCache).not.toHaveBeenCalled()
     expect(w.get('[data-testid="ttl-error-sender"]').text()).toContain('0 to 3600')
 
+    api.setProfileCache.mockResolvedValue(saved('sender', 60))
     await w.get('[data-testid="ttl-sender"]').setValue('60')
     await w.get('[data-testid="kind-sender"]').trigger('submit')
     await flushPromises()
     expect(api.setProfileCache).toHaveBeenCalledWith({ body: { kinds: [{ kind: 'sender', ttl_seconds: 60 }] } })
     expect(w.get('[data-testid="ttl-hint-sender"]').text()).toContain('Now 1 min')
+
+    api.setProfileCache.mockResolvedValue(saved('reference', 600))
+    await w.get('[data-testid="ttl-reference"]').setValue('600')
+    await w.get('[data-testid="kind-reference"]').trigger('submit')
+    await flushPromises()
+    expect(api.setProfileCache).toHaveBeenLastCalledWith({ body: { kinds: [{ kind: 'reference', ttl_seconds: 600 }] } })
+    expect(w.get('[data-testid="ttl-hint-reference"]').text()).toContain('Now 10 min')
+
+    await w.get('[data-testid="ttl-public_page"]').setValue('604801')
+    await w.get('[data-testid="kind-public_page"]').trigger('submit')
+    expect(api.setProfileCache).toHaveBeenCalledTimes(2)
+    expect(w.get('[data-testid="ttl-error-public_page"]').text()).toContain('0 to 604800')
+
+    api.setProfileCache.mockResolvedValue(saved('public_page', 172800))
+    await w.get('[data-testid="ttl-public_page"]').setValue('172800')
+    await w.get('[data-testid="kind-public_page"]').trigger('submit')
+    await flushPromises()
+    expect(api.setProfileCache).toHaveBeenLastCalledWith({ body: { kinds: [{ kind: 'public_page', ttl_seconds: 172800 }] } })
+    expect(w.get('[data-testid="ttl-hint-public_page"]').text()).toContain('Now 2 d')
+  })
+
+  it('describes every shown cache kind in both languages', () => {
+    for (const locale of ['en', 'zh-CN'] as const) {
+      i18n.global.locale.value = locale
+      for (const kind of ['sender', 'reference', 'public_page']) {
+        expect(i18n.global.te(`rootSettings.kind.${kind}`)).toBe(true)
+        expect(i18n.global.te(`rootSettings.kindDesc.${kind}`)).toBe(true)
+      }
+    }
   })
 
   it('shows a refused cache time from the server', async () => {

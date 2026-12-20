@@ -825,6 +825,7 @@ const en: Widen<typeof zhCN> = {
       images: 'Images',
       personalChannel: 'Personal channels',
       needsGrant: 'Needs Root to allow it',
+      needsReferences: 'Turn on mentioned and linked profiles first',
       notGranted: 'This group no longer has permission for it. It will be turned off on save.',
     },
     decision: {
@@ -980,6 +981,7 @@ const en: Widen<typeof zhCN> = {
     ttlHint: 'Now {now}, default {def}, at most {max}.',
     ttlSaved: 'Cache time saved for {kind}',
     noCache: 'no caching',
+    days: '{n} d',
     hours: '{n} h',
     minutes: '{n} min',
     seconds: '{n} s',
@@ -993,9 +995,13 @@ const en: Widen<typeof zhCN> = {
     clearedAll: 'Profile cache cleared',
     kind: {
       sender: 'Sender profile',
+      reference: 'Mentioned or linked profiles',
+      public_page: 't.me public pages',
     },
     kindDesc: {
       sender: 'The bio of the sender, or of the person who joined.',
+      reference: "The users, groups and channels that {'@'}usernames and t.me links in a message point to: name, bio and type.",
+      public_page: 'The t.me public pages read when the Bot API cannot find a target: title, description, type and member count. Only pages that exist are cached.',
     },
     grantsTitle: 'Material enrichment and image storage',
     grantsDesc: 'Whether each item is allowed by default. A group can have its own exceptions, set on its group home.',
@@ -1118,17 +1124,26 @@ const en: Widen<typeof zhCN> = {
     },
     profileKind: {
       sender: 'Sender profile',
+      reference: 'Mentioned or linked profile',
+      public_page: 't.me public page',
     },
     profileSource: {
       cache: 'Cache',
       fetched: 'Fetched',
+      task: 'Already fetched in this task',
+      sample: 'Dry-run sample',
     },
     profileStatus: {
       ok: 'Fetched',
       not_found: 'No bio',
-      failed: 'Not fetched',
+      failed: 'Lookup failed',
       not_permitted: 'Not permitted',
       over_budget: 'Over budget',
+      unsupported: 'Not supported',
+    },
+    profileNotFound: {
+      reference: 'Not found',
+      public_page: 'Page does not exist',
     },
     answer: {
       yes: 'Yes',
@@ -1399,6 +1414,7 @@ const en: Widen<typeof zhCN> = {
     message_empty: "The text is empty and nobody is {'@'}-mentioned; it will fail when it runs",
     unknown: 'This node may fail when it runs',
     not_granted: '{item}: this group has no permission for it, so it will be turned off on save',
+    public_pages_inactive: 'Mentioned and linked profiles are off, so t.me public pages will not be read',
   },
   error: {
     unauthorized: 'Please log in first',

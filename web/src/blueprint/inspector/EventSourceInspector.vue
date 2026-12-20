@@ -9,7 +9,7 @@ import FieldIssues from './FieldIssues.vue'
 
 type Exclude = NonNullable<SourceConfig['exclude']>
 type Flag = 'edits' | 'sender_profile' | 'references' | 'public_pages' | 'images' | 'personal_channel'
-type Switch = { key: string; label: string; hint?: string; value: boolean; granted: boolean; warnings: Issue[]; set: (v: boolean) => void }
+type Switch = { key: string; label: string; hint?: string; value: boolean; granted: boolean; idle: boolean; warnings: Issue[]; set: (v: boolean) => void }
 
 const FLAGS: Flag[] = ['edits', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel']
 const ENRICH: string[] = ['references', 'public_pages', 'images', 'personal_channel']
@@ -52,6 +52,7 @@ function flag(key: Flag): Switch {
     hint: te(text(`${name}Hint`)) ? t(text(`${name}Hint`)) : undefined,
     value: !!props.config[key],
     granted: !GRANTED.includes(key) || !props.grants || props.grants[key as keyof GrantSet],
+    idle: key === 'public_pages' && !props.config.references,
     warnings: fieldIssues(props.warnings, `config/${key}`).filter((w) => w.code === 'not_granted'),
     set: (v) => edit((c) => (c[key] = v)),
   }
@@ -64,6 +65,7 @@ function excludes(): Switch[] {
     hint: x.hint ? t(text(x.hint)) : undefined,
     value: !!props.config.exclude?.[x.key],
     granted: true,
+    idle: false,
     warnings: [],
     set: (v) => edit((c) => (c.exclude = { ...c.exclude, [x.key]: v })),
   }))
@@ -128,13 +130,13 @@ function edit(fn: (c: SourceConfig) => void) {
     </div>
     <div v-if="enrich.length" class="bp-group bp-enrich" role="group" aria-labelledby="bp-source-enrich" data-testid="source-enrich">
       <span id="bp-source-enrich" class="label">{{ t('blueprintEditor.source.enrich') }}</span>
-      <div v-for="s in enrich" :key="s.key" class="bp-switch-row">
+      <div v-for="s in enrich" :key="s.key" class="bp-switch-row" :class="{ 'is-idle': s.idle }" :data-testid="`enrich-row-${s.key}`">
         <label class="bp-switch">
           <input
             type="checkbox"
             class="rg-switch"
             :checked="s.value"
-            :disabled="readonly || (!s.granted && !s.value)"
+            :disabled="readonly || ((!s.granted || s.idle) && !s.value)"
             :data-testid="`source-${s.key}`"
             @change="s.set(($event.target as HTMLInputElement).checked)"
           />
@@ -143,6 +145,7 @@ function edit(fn: (c: SourceConfig) => void) {
             <AppIcon name="lock" :size="10" />{{ t('blueprintEditor.source.needsGrant') }}
           </span>
         </label>
+        <span v-if="s.idle" class="hint bp-needs" data-testid="needs-references">{{ t('blueprintEditor.source.needsReferences') }}</span>
         <span v-if="s.hint" class="hint">{{ s.hint }}</span>
         <p v-for="(w, i) in s.warnings" :key="i" class="bp-grant-warn" role="status" :data-testid="`not-granted-${s.key}`">
           <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.source.notGranted') }}
@@ -173,6 +176,27 @@ function edit(fn: (c: SourceConfig) => void) {
   gap: 3px;
   margin-left: auto;
   white-space: nowrap;
+}
+.bp-switch-row.is-idle .bp-switch > span:not(.bp-grant) {
+  color: var(--muted);
+}
+.bp-switch-row.is-idle .rg-switch {
+  opacity: 0.55;
+}
+.bp-needs {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.bp-needs::before {
+  content: '';
+  flex: none;
+  width: 10px;
+  height: 7px;
+  margin-top: -3px;
+  border-bottom: 1.5px solid var(--edge-strong);
+  border-left: 1.5px solid var(--edge-strong);
+  border-bottom-left-radius: 3px;
 }
 .bp-grant-warn {
   display: flex;

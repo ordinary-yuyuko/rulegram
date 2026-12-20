@@ -2,21 +2,20 @@
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BlueprintEvent, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
-import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasHostKey } from './context'
 import TraceHeader from './TraceHeader.vue'
+import TraceProfiles from './TraceProfiles.vue'
 import TraceSteps from './TraceSteps.vue'
 import { graphToFlow, type CanvasEdge, type CanvasNode } from './flow'
 import { EMPTY_PORTS, portTable, type PortLookup } from './ports'
-import { failedStep, tracePorts, useTraceText, walkedEdges } from './trace'
+import { failedStep, tracePorts, walkedEdges } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
 
 const { t, te } = useI18n()
-const text = useTraceText()
 
 const steps = computed<Step[]>(() => props.trace.steps ?? [])
 const failed = computed(() => failedStep(props.trace))
@@ -217,15 +216,7 @@ const facts = computed(() => {
           </li>
         </ul>
         <h3 class="tv-h">{{ t('trace.profiles') }}</h3>
-        <p v-if="!trace.profiles?.length" class="muted tv-note">{{ t('trace.noProfiles') }}</p>
-        <ul v-else class="tv-profiles">
-          <li v-for="(p, i) in trace.profiles" :key="i" :data-testid="`profile-${i}`">
-            <span>{{ text.profileKind(p.kind) }} <code class="mono muted">{{ p.target }}</code></span>
-            <span class="badge compact">{{ text.profileSource(p.source) }}</span>
-            <span class="badge compact" :class="p.status === 'ok' ? 'tone-good' : 'tone-warning'">{{ text.profileStatus(p.status) }}</span>
-            <span class="mono muted">{{ dateTimeSeconds(p.fetched_at) }}</span>
-          </li>
-        </ul>
+        <TraceProfiles :profiles="trace.profiles" />
       </section>
     </div>
   </div>
@@ -364,25 +355,6 @@ const facts = computed(() => {
   color: var(--accent);
   font-size: 11px;
   font-weight: 600;
-}
-.tv-profiles {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tv-profiles li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  font-size: 12px;
-  color: var(--soft);
-}
-.tv-profiles li > .mono:last-child {
-  margin-left: auto;
-  font-size: 10px;
 }
 @media (max-width: 1100px) {
   .tv-main,

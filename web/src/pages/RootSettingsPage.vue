@@ -21,8 +21,8 @@ import PageHead from '../components/PageHead.vue'
 
 const MAX_GROUP_LIMIT = 1000
 const MAX_SEND = 20
-// 本里程碑只开放发言者资料，其余资料种类在里程碑 5 才有
-const SHOWN_KINDS = ['sender']
+// 个人频道的资料后端已经有了，等个人频道这项增强做完再在面板上开放
+const SHOWN_KINDS = ['sender', 'reference', 'public_page']
 const GRANT_ITEMS: (keyof GrantSet)[] = ['references', 'public_pages', 'images', 'personal_channel', 'image_storage']
 
 const { t, te } = useI18n()
@@ -85,6 +85,7 @@ function kindName(kind: string) {
 
 function seconds(n: number) {
   if (n === 0) return t('rootSettings.noCache')
+  if (n % 86400 === 0) return t('rootSettings.days', { n: n / 86400 })
   if (n % 3600 === 0) return t('rootSettings.hours', { n: n / 3600 })
   if (n % 60 === 0) return t('rootSettings.minutes', { n: n / 60 })
   return t('rootSettings.seconds', { n })

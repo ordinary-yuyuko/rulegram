@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { Enrichment, Graph, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import TraceProfiles from './TraceProfiles.vue'
 import { failedStep, formatMs, lastRecord, OUTCOME_TONE, RECORDED_TONE, useTraceText } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; profiles?: boolean }>()
@@ -108,15 +109,7 @@ function nodeName(id: string) {
     </p>
     <div v-if="profiles" class="tv-head-profiles">
       <span class="tv-records-h">{{ t('trace.profiles') }}</span>
-      <p v-if="!trace.profiles?.length" class="muted tv-note">{{ t('trace.noProfiles') }}</p>
-      <ul v-else class="tv-profiles">
-        <li v-for="(p, i) in trace.profiles" :key="i" :data-testid="`profile-${i}`">
-          <span>{{ text.profileKind(p.kind) }} <code class="mono muted">{{ p.target }}</code></span>
-          <span class="badge compact">{{ text.profileSource(p.source) }}</span>
-          <span class="badge compact" :class="p.status === 'ok' ? 'tone-good' : 'tone-warning'">{{ text.profileStatus(p.status) }}</span>
-          <span class="mono muted">{{ dateTimeSeconds(p.fetched_at) }}</span>
-        </li>
-      </ul>
+      <TraceProfiles :profiles="trace.profiles" />
     </div>
   </header>
 </template>
@@ -291,29 +284,6 @@ function nodeName(id: string) {
 .tv-head-profiles {
   display: grid;
   gap: 6px;
-}
-.tv-note {
-  margin: 0;
-  font-size: 12px;
-}
-.tv-profiles {
-  display: grid;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tv-profiles li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  font-size: 12px;
-  color: var(--soft);
-}
-.tv-profiles li > .mono:last-child {
-  margin-left: auto;
-  font-size: 10px;
 }
 @media (max-width: 650px) {
   .tv-head {

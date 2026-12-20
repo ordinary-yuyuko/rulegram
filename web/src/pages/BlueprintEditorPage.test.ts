@@ -7,6 +7,7 @@ import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { BlueprintDetail, BlueprintOptions, GroupBody, Graph } from '../api/gen/types.gen'
 import type { CanvasNode } from '../blueprint/flow'
+import type { PortLookup } from '../blueprint/ports'
 import BlueprintEditorPage from './BlueprintEditorPage.vue'
 import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
 
@@ -19,6 +20,7 @@ const api = vi.hoisted(() => ({
   updateBlueprint: vi.fn(),
   listBlueprintTraces: vi.fn(),
   getBlueprintTrace: vi.fn(),
+  checkBlueprintGraph: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -30,7 +32,11 @@ vi.mock('naive-ui', async (orig) => ({
 }))
 
 const CanvasStub = defineComponent({
-  props: { nodes: { type: Array as PropType<CanvasNode[]>, required: true }, readonly: Boolean },
+  props: {
+    nodes: { type: Array as PropType<CanvasNode[]>, required: true },
+    readonly: Boolean,
+    ports: { type: Function as PropType<PortLookup>, default: () => () => undefined },
+  },
   emits: ['select'],
   setup(props, { emit }) {
     return () =>
@@ -38,7 +44,15 @@ const CanvasStub = defineComponent({
         'div',
         { 'data-testid': 'canvas', 'data-readonly': String(props.readonly) },
         props.nodes.map((n) =>
-          h('button', { 'data-testid': `pick-${n.id}`, onClick: () => emit('select', { node: n.id, edge: null }) }, n.data.name),
+          h(
+            'button',
+            {
+              'data-testid': `pick-${n.id}`,
+              'data-inputs': (props.ports(n.id)?.inputs ?? []).map((p) => `${p.name}${p.stray ? '!' : ''}`).join(','),
+              onClick: () => emit('select', { node: n.id, edge: null }),
+            },
+            n.data.name,
+          ),
         ),
       )
   },
@@ -192,6 +206,7 @@ describe('BlueprintEditorPage', () => {
     for (const fn of [...Object.values(api), dialog.warning, dialog.error]) fn.mockReset()
     api.getBlueprint.mockResolvedValue(res(detail()))
     api.getBlueprintOptions.mockResolvedValue(res(OPTIONS))
+    api.checkBlueprintGraph.mockReturnValue(new Promise(() => {}))
     api.listBlueprintVersions.mockResolvedValue(
       res({ items: [{ version: 3, saved_by: SAVER, saved_at: '2026-12-19T10:05:00Z' }, { version: 2, saved_by: SAVER, saved_at: '2026-12-19T10:01:00Z' }], next_cursor: null }),
     )
@@ -557,6 +572,87 @@ describe('BlueprintEditorPage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="trace-notice"]').text()).toContain('expired')
     expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
+  })
+
+  describe('with a condition node', () => {
+    const WITH_CONDITION: Graph = {
+      schema: 2,
+      nodes: [
+        ...GRAPH.nodes!,
+        { id: 'c1', kind: 'condition', name: 'money?', ref: 'c1', position: { x: 480, y: 160 }, config: { expr: 'true' } },
+      ],
+      edges: [...GRAPH.edges!, { id: 'e3', from: { node: 'k1', port: 'out' }, to: { node: 'c1', port: 'in' } }],
+    }
+    const D1 = { port: 'd1', node: 'k1', var: 'result', type: 'decision', from: 0, to: 2 }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      api.getBlueprint.mockResolvedValue(res(detail({ graph: WITH_CONDITION, warnings: [] })))
+      api.getBlueprintOptions.mockResolvedValue(res({ ...OPTIONS, node_kinds: PORT_OPTIONS.node_kinds }))
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [] } }, scope: {} }))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    async function checked() {
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+    }
+
+    it('adds the data input d1 once the check of d1.money.prob >= 0.5 comes back', async () => {
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      expect(api.checkBlueprintGraph).toHaveBeenCalledTimes(1)
+      expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in')
+
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [D1] } }, scope: {} }))
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      await wrapper.get('[data-testid="condition-expr"]').setValue('d1.money.prob >= 0.5')
+      expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in')
+      await checked()
+      expect(api.checkBlueprintGraph).toHaveBeenCalledTimes(2)
+      const sent = api.checkBlueprintGraph.mock.calls[1][0]
+      expect(sent.path).toEqual({ group_id: 12 })
+      expect(sent.body.graph.nodes.find((n: { id: string }) => n.id === 'c1').config).toEqual({ expr: 'd1.money.prob >= 0.5' })
+      expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in,d1')
+    })
+
+    it('keeps the data inputs while the expression does not parse, and puts the check errors on the node', async () => {
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], conditions: { c1: { inputs: [D1] } }, scope: {} }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in,d1')
+
+      api.checkBlueprintGraph.mockResolvedValue(
+        res({
+          errors: [{ location: 'nodes/c1/config/expr', code: 'expr_syntax', from: 0, to: 15 }],
+          warnings: [{ location: 'nodes/k1', code: 'no_key' }],
+          conditions: {},
+          scope: {},
+        }),
+      )
+      await wrapper.get('[data-testid="pick-c1"]').trigger('click')
+      await wrapper.get('[data-testid="condition-expr"]').setValue('d1.money.prob >=')
+      await checked()
+      expect(wrapper.get('[data-testid="pick-c1"]').attributes('data-inputs')).toBe('in,d1')
+      expect(wrapper.get('[data-testid="condition-expr"]').attributes('aria-invalid')).toBe('true')
+      expect(wrapper.find('[data-testid="open-issues"]').exists()).toBe(true)
+    })
+
+    it('adds a condition node after the decision node with the expression true', async () => {
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      const palette = wrapper.findAll('[data-testid^="palette-"]').map((b) => b.attributes('data-testid'))
+      expect(palette.indexOf('palette-condition')).toBe(palette.indexOf('palette-decision') + 1)
+      await wrapper.get('[data-testid="palette-condition"]').trigger('click')
+      const added = wrapper.findAll('[data-testid^="pick-"]').at(-1)!
+      expect(added.text()).toBe('Condition node')
+      expect((wrapper.get('[data-testid="condition-expr"]').element as HTMLTextAreaElement).value).toBe('true')
+    })
+
+    it('does not check a read-only blueprint', async () => {
+      await mountPage([])
+      await checked()
+      expect(api.checkBlueprintGraph).not.toHaveBeenCalled()
+    })
   })
 
   it('refreshes the debug time left every minute', async () => {

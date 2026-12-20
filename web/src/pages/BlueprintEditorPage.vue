@@ -36,7 +36,8 @@ import {
   type CanvasNode,
   type NodeKind,
 } from '../blueprint/flow'
-import { EMPTY_PORTS, kindPorts, newRef, portLookup, portNames, portTable } from '../blueprint/ports'
+import { EMPTY_PORTS, kindPorts, mergeConditions, newRef, portLookup, portNames, portTable, type ConditionInputs } from '../blueprint/ports'
+import { useGraphCheck } from '../blueprint/check'
 import { locateErrors, locateWarnings, NO_ISSUES, type GraphIssues } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
@@ -101,7 +102,13 @@ const graphString = computed(() => JSON.stringify(flowToGraph(nodes.value, edges
 const dirty = computed(() => !!detail.value && graphString.value !== baseline.value)
 const table = computed(() => portTable(options.value))
 const shownNodes = computed(() => viewing.value?.nodes ?? nodes.value)
-const ports = computed(() => portLookup(shownNodes.value, table.value))
+const conditionInputs = shallowRef<ConditionInputs>(new Map())
+const ports = computed(() =>
+  portLookup(shownNodes.value, table.value, {
+    inputs: viewing.value ? new Map() : conditionInputs.value,
+    edges: viewing.value?.edges ?? edges.value,
+  }),
+)
 const source = computed(() => nodes.value.find((n) => n.type === 'event_source'))
 const event = computed<EventKind>(() => ((source.value?.data.config as SourceConfig | undefined)?.event ?? detail.value?.event ?? 'message'))
 const shownEvent = computed<EventKind>(() => {
@@ -162,6 +169,19 @@ const canvasHost = {
 
 provide(canvasHostKey, canvasHost)
 
+const check = useGraphCheck({
+  groupId: () => groupId.value,
+  graph: () => (detail.value && options.value ? flowToGraph(nodes.value, edges.value) : null),
+  readonly: () => readonly.value,
+})
+
+watch(check.result, (r) => {
+  if (!r) return
+  conditionInputs.value = mergeConditions(conditionInputs.value, r.conditions)
+  issues.value = locateErrors(r.errors.map((e) => ({ location: e.location, message: e.code })))
+  warnings.value = r.warnings
+})
+
 useUnsavedGuard(dirty)
 
 const versions = useCursorList<BlueprintVersionMeta>(async (cursor) =>
@@ -205,6 +225,8 @@ async function load() {
     options.value = unwrap(o)
     warnings.value = detail.value.warnings ?? []
     issues.value = NO_ISSUES
+    conditionInputs.value = new Map()
+    check.reset()
     viewing.value = null
     failedRestore.value = null
     notice.value = null

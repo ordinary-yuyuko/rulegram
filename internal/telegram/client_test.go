@@ -109,3 +109,22 @@ func TestGetMePrivacyMode(t *testing.T) {
 		t.Fatalf("privacy on: %+v %v", me, err)
 	}
 }
+
+func TestGetChatAdministratorsUsername(t *testing.T) {
+	fake := faketg.New(t)
+	fake.NewGroup(-100, "g", models.ChatTypeSupergroup)
+	fake.AddMemberSilently(-100, 1, models.ChatMemberTypeOwner)
+	fake.SetBotAdminSilently(-100, true)
+	c := newTestClient(t, fake)
+	ms, err := c.GetChatAdministrators(context.Background(), -100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64]string{}
+	for _, m := range ms {
+		got[m.UserID] = m.Username
+	}
+	if got[faketg.BotID] != faketg.BotUsername || got[1] != "" || len(got) != 2 {
+		t.Errorf("usernames = %v", got)
+	}
+}

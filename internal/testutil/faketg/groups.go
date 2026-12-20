@@ -16,6 +16,7 @@ type Member struct {
 	IsPremium bool
 	Status    models.ChatMemberType
 	IsMember  bool
+	Username  string
 }
 
 type Group struct {
@@ -27,6 +28,9 @@ type Group struct {
 	Bot        Member
 	MigratedTo int64
 	Desc       string
+	Username   string
+
+	actions *groupActions
 }
 
 type failRule struct {
@@ -35,6 +39,7 @@ type failRule struct {
 	n          int
 	code       int
 	retryAfter int
+	desc       string
 }
 
 func botMember(status models.ChatMemberType) Member {
@@ -52,7 +57,7 @@ func (m Member) present() bool {
 }
 
 func (m Member) user() *models.User {
-	u := &models.User{ID: m.ID, IsBot: m.IsBot, IsPremium: m.IsPremium, FirstName: m.FirstName}
+	u := &models.User{ID: m.ID, IsBot: m.IsBot, IsPremium: m.IsPremium, FirstName: m.FirstName, Username: m.Username}
 	if m.ID == BotID {
 		u.Username = BotUsername
 	}
@@ -81,7 +86,7 @@ func (m Member) chatMember() models.ChatMember {
 }
 
 func (g *Group) chat() models.Chat {
-	return models.Chat{ID: g.ID, Type: g.Type, Title: g.Title}
+	return models.Chat{ID: g.ID, Type: g.Type, Title: g.Title, Username: g.Username}
 }
 
 func (g *Group) member(id int64) Member {
@@ -253,6 +258,9 @@ func (s *Server) JoinMember(chatID, userID int64, opts JoinOptions) {
 	s.withLock(func() {
 		g := s.groupLocked(chatID)
 		m := g.member(userID)
+		if m.Status == models.ChatMemberTypeBanned {
+			return
+		}
 		old := m
 		old.Status = models.ChatMemberTypeLeft
 		old.IsMember = false
@@ -283,6 +291,7 @@ func (s *Server) groupMessageLocked(g *Group, fromID int64, fill func(*models.Me
 	s.nextMsg++
 	msg := &models.Message{ID: s.nextMsg, Date: int(time.Now().Unix()), Chat: g.chat(), From: g.member(fromID).user()}
 	fill(msg)
+	g.acts().messages[msg.ID] = false
 	s.pushLocked(models.Update{Message: msg})
 }
 
@@ -343,6 +352,12 @@ func (s *Server) FailNext(method string, chatID int64, n int, code int, retryAft
 	})
 }
 
+func (s *Server) FailNextWith(method string, chatID int64, n int, code int, description string) {
+	s.withLock(func() {
+		s.fails = append(s.fails, &failRule{method: method, chatID: chatID, n: n, code: code, desc: description})
+	})
+}
+
 func (s *Server) takeFailLocked(method string, chatID int64) *failRule {
 	for i, f := range s.fails {
 		if f.method == method && (f.chatID == 0 || f.chatID == chatID) {
@@ -358,6 +373,8 @@ func (s *Server) takeFailLocked(method string, chatID int64) *failRule {
 
 func writeFail(w http.ResponseWriter, f *failRule) {
 	switch {
+	case f.desc != "":
+		writeErr(w, f.code, f.desc)
 	case f.code == http.StatusTooManyRequests:
 		writeErrParams(w, f.code, "Too Many Requests: retry after "+strconv.Itoa(f.retryAfter), map[string]any{"retry_after": f.retryAfter})
 	case f.code == http.StatusForbidden:
@@ -467,7 +484,7 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 			notMember(w, g)
 			return true
 		}
-		writeOK(w, models.Message{ID: msgID, Date: int(time.Now().Unix()), Chat: g.chat(), From: g.Bot.user(), Text: params["text"]})
+		s.groupSendLocked(w, g, params, msgID)
 	default:
 		return false
 	}

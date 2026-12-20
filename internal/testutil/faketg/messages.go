@@ -32,6 +32,7 @@ func (s *Server) fillGroupMessageLocked(chatID int64, m *models.Message) {
 		if m.Chat.ID == 0 {
 			m.Chat = g.chat()
 		}
+		g.acts().messages[m.ID] = false
 	} else if m.Chat.ID == 0 {
 		m.Chat = models.Chat{ID: chatID, Type: models.ChatTypeSupergroup}
 	}
@@ -59,4 +60,65 @@ func (s *Server) PushUpdateTwice(u models.Update) {
 		s.updates = append(s.updates, u, u)
 		s.notifyLocked()
 	})
+}
+
+func (s *Server) SetChatUsername(chatID int64, username string) {
+	s.withLock(func() { s.groupLocked(chatID).Username = username })
+}
+
+func (s *Server) PushJoinRequest(chatID int64, user models.User, bio string, inviteLink *models.ChatInviteLink, date int) {
+	s.withLock(func() {
+		g := s.groupLocked(chatID)
+		if date == 0 {
+			date = int(time.Now().Unix())
+		}
+		g.acts().pending[user.ID] = true
+		s.pushLocked(models.Update{ChatJoinRequest: &models.ChatJoinRequest{
+			Chat:       g.chat(),
+			From:       user,
+			UserChatID: user.ID,
+			Date:       date,
+			Bio:        bio,
+			InviteLink: inviteLink,
+		}})
+	})
+}
+
+const (
+	ServiceJoin            = "join"
+	ServiceLeave           = "leave"
+	ServicePin             = "pin"
+	ServiceChatInfo        = "chat_info"
+	ServiceVideoChat       = "video_chat"
+	ServiceAutoDeleteTimer = "auto_delete_timer"
+)
+
+func (s *Server) PushServiceMessage(chatID int64, kind string, fromID int64) int {
+	var id int
+	s.withLock(func() {
+		g := s.groupLocked(chatID)
+		s.groupMessageLocked(g, fromID, func(m *models.Message) {
+			id = m.ID
+			switch kind {
+			case ServiceJoin:
+				m.NewChatMembers = []models.User{*m.From}
+			case ServiceLeave:
+				m.LeftChatMember = m.From
+			case ServicePin:
+				m.PinnedMessage = &models.MaybeInaccessibleMessage{
+					Type:    models.MaybeInaccessibleMessageTypeMessage,
+					Message: &models.Message{ID: m.ID - 1, Date: m.Date, Chat: m.Chat, Text: "pinned"},
+				}
+			case ServiceChatInfo:
+				m.NewChatTitle = g.Title
+			case ServiceVideoChat:
+				m.VideoChatStarted = &models.VideoChatStarted{}
+			case ServiceAutoDeleteTimer:
+				m.MessageAutoDeleteTimerChanged = &models.MessageAutoDeleteTimerChanged{MessageAutoDeleteTime: 86400}
+			default:
+				panic("faketg: unknown service message kind " + kind)
+			}
+		})
+	})
+	return id
 }

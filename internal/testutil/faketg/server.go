@@ -41,10 +41,12 @@ type Server struct {
 	bios      map[int64]string
 	channels  map[int64]string
 	fails     []*failRule
+	dm        map[int64]DMState
+	sent      map[int64][]SentMessage
 }
 
 func New(t testing.TB) *Server {
-	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}}
+	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, dm: map[int64]DMState{}, sent: map[int64][]SentMessage{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	if t != nil {
 		t.Cleanup(s.Close)
@@ -199,7 +201,11 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		writeFail(w, f)
 		return
 	}
-	if s.handleGroupLocked(w, method, params, call.MessageID) {
+	if s.handleGroupLocked(w, method, params, call.MessageID) || s.handleActionLocked(w, method, params) {
+		s.mu.Unlock()
+		return
+	}
+	if method == "sendMessage" && s.handlePrivateSendLocked(w, chatID, params, call.MessageID) {
 		s.mu.Unlock()
 		return
 	}

@@ -15,6 +15,7 @@ type ChatMember struct {
 	Status    string
 	FirstName string
 	LastName  string
+	Username  string
 }
 
 type ChatInfo struct {
@@ -34,7 +35,7 @@ func (c *Client) GetChatAdministrators(ctx context.Context, chatID int64) ([]Cha
 		if u == nil {
 			continue
 		}
-		out = append(out, ChatMember{UserID: u.ID, IsBot: u.IsBot, Status: string(m.Type), FirstName: u.FirstName, LastName: u.LastName})
+		out = append(out, ChatMember{UserID: u.ID, IsBot: u.IsBot, Status: string(m.Type), FirstName: u.FirstName, LastName: u.LastName, Username: u.Username})
 	}
 	return out, nil
 }

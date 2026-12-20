@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
@@ -74,6 +75,7 @@ type EditorOptions struct {
 	TypeGroups        map[string][]string
 	Limits            Limits
 	ServiceKinds      []string
+	Grants            grants.Set
 }
 
 func portOptions(ps []nodes.Port) []PortOption {
@@ -124,6 +126,11 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 	for _, k := range nodes.All() {
 		out.NodeKinds = append(out.NodeKinds, NodeKindOption{Kind: k.Name(), RefPrefix: k.RefPrefix(), Ports: portOptions(k.Ports(nil))})
 	}
+	gs, err := s.grantsFor(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	out.Grants = gs
 	if s.o.LLMUpstreams == nil {
 		return out, nil
 	}

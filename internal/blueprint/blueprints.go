@@ -57,6 +57,7 @@ type Detail struct {
 	Warnings  []Warning
 	CreatedBy Actor
 	CreatedAt time.Time
+	TurnedOff []TurnedOff
 }
 
 type Patch struct {
@@ -152,6 +153,14 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, name, descripti
 	if err != nil {
 		return nil, err
 	}
+	gs, err := s.grantsFor(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	g, off := TurnOff(g, gs)
+	if _, srcCfg, err = sourceOf(g); err != nil {
+		return nil, err
+	}
 	doc, err := encodeGraph(g)
 	if err != nil {
 		return nil, err
@@ -198,7 +207,12 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, name, descripti
 	if err != nil {
 		return nil, nameTaken(err)
 	}
-	return s.Get(ctx, groupID, id)
+	d, err := s.Get(ctx, groupID, id)
+	if err != nil {
+		return nil, err
+	}
+	d.TurnedOff = off
+	return d, nil
 }
 
 func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
@@ -214,7 +228,11 @@ func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
 	if err != nil {
 		return nil, err
 	}
-	val, err := ValidateGraph(ctx, g, groupID, s.checker())
+	gs, err := s.grantsFor(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	val, err := ValidateGraph(ctx, g, groupID, s.checker(), gs)
 	if err != nil {
 		return nil, err
 	}

@@ -17,8 +17,9 @@ type VersionView struct {
 }
 
 type SaveResult struct {
-	Version  VersionMeta
-	Warnings []Warning
+	Version   VersionMeta
+	Warnings  []Warning
+	TurnedOff []TurnedOff
 }
 
 func sourceOf(g Graph) (event, cfg string, err error) {
@@ -45,7 +46,12 @@ func (s *Service) Save(ctx context.Context, groupID, id, by int64, baseVersion i
 	if _, err := store.GetBlueprint(ctx, s.o.DB, groupID, id); err != nil {
 		return nil, err
 	}
-	val, err := ValidateGraph(ctx, g, groupID, s.checker())
+	gs, err := s.grantsFor(ctx, groupID)
+	if err != nil {
+		return nil, err
+	}
+	g, off := TurnOff(g, gs)
+	val, err := ValidateGraph(ctx, g, groupID, s.checker(), gs)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +100,7 @@ func (s *Service) Save(ctx context.Context, groupID, id, by int64, baseVersion i
 	if warns == nil {
 		warns = []Warning{}
 	}
-	return &SaveResult{Version: VersionMeta{Version: version, SavedBy: actor(by), SavedAt: now}, Warnings: warns}, nil
+	return &SaveResult{Version: VersionMeta{Version: version, SavedBy: actor(by), SavedAt: now}, Warnings: warns, TurnedOff: off}, nil
 }
 
 func (s *Service) ListVersions(ctx context.Context, groupID, id int64, beforeVersion, limit int) ([]VersionMeta, error) {

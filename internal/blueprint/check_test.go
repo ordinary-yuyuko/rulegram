@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
 func checkGraph(expr string) blueprint.Graph {
@@ -44,7 +46,7 @@ func TestCheckGraph(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		saved, err := blueprint.ValidateGraph(ctx, g, gid, nil)
+		saved, err := blueprint.ValidateGraph(ctx, g, gid, nil, grants.Set{})
 		if err != nil || !reflect.DeepEqual(checked.Errors, saved.Errors) || !reflect.DeepEqual(checked.Warnings, saved.Warnings) {
 			t.Errorf("%s: check %+v %+v save %+v %+v", expr, checked.Errors, checked.Warnings, saved.Errors, saved.Warnings)
 		}
@@ -61,5 +63,36 @@ func TestCheckGraph(t *testing.T) {
 	v, err = svc.CheckGraph(ctx, gid, g)
 	if err != nil || len(v.Errors) != 1 || v.Errors[0].Code != blueprint.CodeSchemaUnsupported || v.RefInputs == nil || len(v.RefInputs) != 0 || v.Scope == nil || len(v.Scope) != 0 {
 		t.Errorf("schema: %+v %v", v, err)
+	}
+}
+
+func TestCheckGraphNotGranted(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	g := enrichedSimple()
+	v, err := svc.CheckGraph(ctx, gid, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, w := range v.Warnings {
+		if w.Code == blueprint.CodeNotGranted {
+			n++
+		}
+	}
+	if n != 4 {
+		t.Errorf("not granted %d: %+v", n, v.Warnings)
+	}
+	yes := true
+	if err := db.Model(&store.Group{}).Where("id = ?", gid).Updates(map[string]any{
+		"grant_references": &yes, "grant_public_pages": &yes, "grant_images": &yes, "grant_personal_channel": &yes,
+	}).Error; err != nil {
+		t.Fatal(err)
+	}
+	v, _ = svc.CheckGraph(ctx, gid, g)
+	for _, w := range v.Warnings {
+		if w.Code == blueprint.CodeNotGranted {
+			t.Errorf("granted: %+v", w)
+		}
 	}
 }

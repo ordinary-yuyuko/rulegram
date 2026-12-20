@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
@@ -41,6 +42,7 @@ const (
 	CodePresetNotFound      = "preset_not_found"
 	CodeMaybeNil            = "maybe_nil"
 	CodeMessageEmpty        = "message_empty"
+	CodeNotGranted          = "not_granted"
 	maxPosition             = 1e6
 	reservedOption          = "uncertain"
 )
@@ -86,10 +88,10 @@ type Validation struct {
 	Scope     condexpr.Scope
 }
 
-func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker) (Validation, error) {
+func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set) (Validation, error) {
 	v := &validator{}
 	res := Validation{RefInputs: map[string]Condition{}, Scope: condexpr.Scope{}}
-	warns, err := v.run(ctx, g, groupID, chk, &res)
+	warns, err := v.run(ctx, g, groupID, chk, gs, &res)
 	if err != nil {
 		return Validation{}, err
 	}
@@ -100,7 +102,7 @@ func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checke
 	return res, nil
 }
 
-func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, res *Validation) ([]Warning, error) {
+func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set, res *Validation) ([]Warning, error) {
 	if g.Schema != GraphSchemaVersion {
 		v.add("graph", CodeSchemaUnsupported)
 		return nil, nil
@@ -287,6 +289,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	}
 
 	warns = append(warns, messageEmpty(g, configs)...)
+	warns = append(warns, notGranted(g, configs, gs)...)
 
 	if len(v.errs) == 0 && len(sources) > 0 {
 		warns = append(warns, maybeNil(g, byID, ports, configs, sources[0], nilChecked)...)
@@ -660,4 +663,20 @@ func hasKey(m map[string]int, k string) bool {
 type portKey struct {
 	Node string
 	Port string
+}
+
+func notGranted(g Graph, configs []nodes.Config, gs grants.Set) []Warning {
+	var warns []Warning
+	for i, n := range g.Nodes {
+		sc, ok := configs[i].(*nodes.EventSourceConfig)
+		if !ok {
+			continue
+		}
+		for _, sw := range sourceSwitches {
+			if *sw.on(sc) && !granted(gs, sw.item) {
+				warns = append(warns, Warning{Location: nodeLoc(n.ID) + "/config/" + string(sw.item), Code: CodeNotGranted, Param: string(sw.item)})
+			}
+		}
+	}
+	return warns
 }

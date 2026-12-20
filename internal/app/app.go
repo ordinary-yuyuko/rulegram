@@ -27,6 +27,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
@@ -209,7 +210,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneLLMUpstreams(&copts)
 	}
 	chs := llmupstreams.New(copts)
-	bopts := blueprint.Options{DB: db, LLMUpstreams: chs}
+	bopts := blueprint.Options{DB: db, LLMUpstreams: chs, Grants: grants.New(db)}
 	if o.TuneBlueprint != nil {
 		o.TuneBlueprint(&bopts)
 	}

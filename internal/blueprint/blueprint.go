@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -40,6 +41,7 @@ type LLMUpstreams interface {
 type Options struct {
 	DB            *gorm.DB
 	LLMUpstreams  LLMUpstreams
+	Grants        *grants.Service
 	Clock         func() time.Time
 	DebugDuration time.Duration
 	GCGrace       time.Duration
@@ -63,6 +65,18 @@ func New(o Options) *Service {
 }
 
 func (s *Service) now() time.Time { return s.o.Clock().UTC() }
+
+func (s *Service) grantsFor(ctx context.Context, groupID int64) (grants.Set, error) {
+	grp, err := store.GetGroup(ctx, s.o.DB, groupID)
+	if err != nil {
+		return grants.Set{}, err
+	}
+	gs := s.o.Grants
+	if gs == nil {
+		gs = grants.New(s.o.DB)
+	}
+	return gs.For(ctx, grp)
+}
 
 func (s *Service) checker() nodes.Checker {
 	if s.o.LLMUpstreams == nil {

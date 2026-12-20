@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -132,5 +133,22 @@ func TestDescription(t *testing.T) {
 	l, err := svc.Layout(ctx, gid, 7)
 	if err != nil || l.Folders[0].Blueprints[0].Description != "" {
 		t.Fatalf("layout: %+v %v", l, err)
+	}
+}
+
+func TestCreateTurnedOffAndOptionsGrants(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	d, err := svc.Create(ctx, gid, 7, "a", "", "message", "")
+	if err != nil || d.TurnedOff == nil || len(d.TurnedOff) != 0 {
+		t.Fatalf("create: %+v %v", d, err)
+	}
+	yes := true
+	if err := db.Model(&store.Group{}).Where("id = ?", gid).Update("grant_public_pages", &yes).Error; err != nil {
+		t.Fatal(err)
+	}
+	o, err := svc.Options(ctx, gid)
+	if err != nil || o.Grants != (grants.Set{PublicPages: true}) {
+		t.Errorf("grants %+v %v", o.Grants, err)
 	}
 }

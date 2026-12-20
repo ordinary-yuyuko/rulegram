@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -131,5 +132,53 @@ func TestSaveVersions(t *testing.T) {
 	}
 	if _, err := svc.GetVersion(ctx, gid, d.ID, 9); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing version: %v", err)
+	}
+}
+
+func enrichedSimple() blueprint.Graph {
+	g := simple("message")
+	g.Nodes[0].Config = raw(map[string]any{"event": "message", "edits": true,
+		"exclude":        map[string]any{"admins": false, "bots": true, "channel_forwards": true},
+		"sender_profile": false, "references": true, "public_pages": true, "images": true, "personal_channel": true})
+	return g
+}
+
+func TestSaveTurnsOffNotGranted(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	yes := true
+	if err := db.Model(&store.Group{}).Where("id = ?", gid).Update("grant_images", &yes).Error; err != nil {
+		t.Fatal(err)
+	}
+	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := svc.Save(ctx, gid, d.ID, 8, 1, enrichedSimple())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []blueprint.TurnedOff{{NodeID: "src", Field: "references"}, {NodeID: "src", Field: "public_pages"}, {NodeID: "src", Field: "personal_channel"}}
+	if !reflect.DeepEqual(res.TurnedOff, want) {
+		t.Errorf("turned off %+v", res.TurnedOff)
+	}
+	for _, w := range res.Warnings {
+		if w.Code == blueprint.CodeNotGranted {
+			t.Errorf("warning %+v", w)
+		}
+	}
+	v, _ := store.GetVersion(ctx, db, gid, d.ID, 2)
+	b, _ := store.GetBlueprint(ctx, db, gid, d.ID)
+	for _, s := range []string{v.Graph, b.SourceConfig} {
+		for _, f := range []string{`"references":false`, `"public_pages":false`, `"personal_channel":false`, `"images":true`} {
+			if !strings.Contains(s, f) {
+				t.Errorf("%s missing in %s", f, s)
+			}
+		}
+	}
+
+	res, err = svc.Save(ctx, gid, d.ID, 8, 2, simple("message"))
+	if err != nil || res.TurnedOff == nil || len(res.TurnedOff) != 0 {
+		t.Errorf("nothing to turn off: %+v %v", res, err)
 	}
 }

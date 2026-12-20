@@ -21,8 +21,7 @@ import PageHead from '../components/PageHead.vue'
 
 const MAX_GROUP_LIMIT = 1000
 const MAX_SEND = 20
-// 个人频道的资料后端已经有了，等个人频道这项增强做完再在面板上开放
-const SHOWN_KINDS = ['sender', 'reference', 'public_page']
+const SHOWN_KINDS = ['sender', 'reference', 'public_page', 'personal_channel']
 const GRANT_ITEMS: (keyof GrantSet)[] = ['references', 'public_pages', 'images', 'personal_channel', 'image_storage']
 
 const { t, te } = useI18n()

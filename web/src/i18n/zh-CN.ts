@@ -832,6 +832,7 @@ export default {
       images: '图片',
       personalChannel: '个人频道',
       imagesHint: '只发当前消息和发送者的图。用到的LLM上游要开着「允许图片」，否则不会发。',
+      personalChannelHint: '表达式或文案模板读到 personal_channel 才查。参与者没挂个人频道时它是空，要先和 nil 比较。',
       needsGrant: '需要 Root 允许',
       needsReferences: '要先打开提及与链接的资料',
       notGranted: '这个群已经没有这项的权限，保存时会被关上。',
@@ -1006,11 +1007,13 @@ export default {
       sender: '发言者资料',
       reference: '提及与链接的资料',
       public_page: 't.me 公开页',
+      personal_channel: '个人频道',
     },
     kindDesc: {
       sender: '发言者或入群的人的简介。',
       reference: "消息里 {'@'}用户名 和 t.me 链接指向的用户、群和频道：名字、简介和种类。",
       public_page: 'Bot API 查不到时读的 t.me 公开页：标题、介绍、种类和人数说明。只缓存找到的页面。',
+      personal_channel: '参与者资料上挂的个人频道：订阅数、介绍、头像和最新一帖。',
     },
     grantsTitle: '材料增强与图片存储',
     grantsDesc: '每一项默认允许还是不允许。群可以有自己的例外，在群首页上设置。',
@@ -1160,6 +1163,7 @@ export default {
       sender: '发言者资料',
       reference: '提及与链接的资料',
       public_page: 't.me 公开页',
+      personal_channel: '个人频道',
     },
     profileSource: {
       cache: '缓存',
@@ -1178,6 +1182,7 @@ export default {
     profileNotFound: {
       reference: '查不到',
       public_page: '页面不存在',
+      personal_channel: '查不到',
     },
     answer: {
       yes: '是',

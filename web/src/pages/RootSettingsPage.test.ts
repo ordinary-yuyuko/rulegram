@@ -175,7 +175,7 @@ describe('RootSettingsPage', () => {
     expect(w.get('[data-testid="gc-preview"]').text()).toContain('There are no old versions to clean up')
   })
 
-  it('shows the sender, reference and public page caches with their default and maximum, and saves their times', async () => {
+  it('shows the sender, reference, public page and personal channel caches with their default and maximum, and saves their times', async () => {
     const all = [
       ...KINDS.kinds,
       { kind: 'reference', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 },
@@ -185,11 +185,13 @@ describe('RootSettingsPage', () => {
     const saved = (kind: string, ttl: number) => res({ kinds: all.map((k) => (k.kind === kind ? { ...k, ttl_seconds: ttl } : k)) })
     api.getProfileCache.mockResolvedValue(res({ kinds: all }))
     const w = await mountPage()
-    expect(w.findAll('[data-testid^="kind-"]').map((k) => k.attributes('data-testid'))).toEqual(['kind-sender', 'kind-reference', 'kind-public_page'])
+    expect(w.findAll('[data-testid^="kind-"]').map((k) => k.attributes('data-testid'))).toEqual(['kind-sender', 'kind-reference', 'kind-public_page', 'kind-personal_channel'])
     expect(w.get('[data-testid="ttl-hint-sender"]').text()).toBe('Now 5 min, default 5 min, at most 1 h.')
     expect(w.get('[data-testid="kind-reference"]').text()).toContain('Mentioned or linked profiles')
     expect(w.get('[data-testid="kind-public_page"]').text()).toContain('t.me public pages')
     expect(w.get('[data-testid="ttl-hint-public_page"]').text()).toBe('Now 1 d, default 1 d, at most 7 d.')
+    expect(w.get('[data-testid="kind-personal_channel"]').text()).toContain('Personal channels')
+    expect(w.get('[data-testid="ttl-hint-personal_channel"]').text()).toBe('Now 1 h, default 1 h, at most 1 d.')
 
     await w.get('[data-testid="ttl-sender"]').setValue('3601')
     await w.get('[data-testid="kind-sender"]').trigger('submit')
@@ -226,7 +228,7 @@ describe('RootSettingsPage', () => {
   it('describes every shown cache kind in both languages', () => {
     for (const locale of ['en', 'zh-CN'] as const) {
       i18n.global.locale.value = locale
-      for (const kind of ['sender', 'reference', 'public_page']) {
+      for (const kind of ['sender', 'reference', 'public_page', 'personal_channel']) {
         expect(i18n.global.te(`rootSettings.kind.${kind}`)).toBe(true)
         expect(i18n.global.te(`rootSettings.kindDesc.${kind}`)).toBe(true)
       }

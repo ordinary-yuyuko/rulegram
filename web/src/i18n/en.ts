@@ -836,6 +836,7 @@ const en: Widen<typeof zhCN> = {
       images: 'Images',
       personalChannel: 'Personal channels',
       imagesHint: 'Only the current message’s images and the sender’s are sent. The LLM upstream used must have “Allow images” on, or none are sent.',
+      personalChannelHint: 'Looked up only when an expression or template reads personal_channel. It is nil when the participant has no personal channel, so compare it with nil first.',
       needsGrant: 'Needs Root to allow it',
       needsReferences: 'Turn on mentioned and linked profiles first',
       notGranted: 'This group no longer has permission for it. It will be turned off on save.',
@@ -1010,11 +1011,13 @@ const en: Widen<typeof zhCN> = {
       sender: 'Sender profile',
       reference: 'Mentioned or linked profiles',
       public_page: 't.me public pages',
+      personal_channel: 'Personal channels',
     },
     kindDesc: {
       sender: 'The bio of the sender, or of the person who joined.',
       reference: "The users, groups and channels that {'@'}usernames and t.me links in a message point to: name, bio and type.",
       public_page: 'The t.me public pages read when the Bot API cannot find a target: title, description, type and member count. Only pages that exist are cached.',
+      personal_channel: 'The personal channel on a participant’s profile: subscriber count, description, avatar and latest post.',
     },
     grantsTitle: 'Material enrichment and image storage',
     grantsDesc: 'Whether each item is allowed by default. A group can have its own exceptions, set on its group home.',
@@ -1164,6 +1167,7 @@ const en: Widen<typeof zhCN> = {
       sender: 'Sender profile',
       reference: 'Mentioned or linked profile',
       public_page: 't.me public page',
+      personal_channel: 'Personal channel',
     },
     profileSource: {
       cache: 'Cache',
@@ -1182,6 +1186,7 @@ const en: Widen<typeof zhCN> = {
     profileNotFound: {
       reference: 'Not found',
       public_page: 'Page does not exist',
+      personal_channel: 'Not found',
     },
     answer: {
       yes: 'Yes',

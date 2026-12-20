@@ -97,6 +97,48 @@ describe('complete', () => {
     ])
   })
 
+  it('takes the personal channel of a participant and its fields from the scope', () => {
+    const scope: Scope = {
+      src: {
+        kind: 'struct',
+        fields: {
+          sender: {
+            kind: 'struct',
+            fields: {
+              id: { kind: 'number' },
+              personal_channel: {
+                kind: 'struct',
+                nullable: true,
+                fields: {
+                  id: { kind: 'number' },
+                  title: { kind: 'string' },
+                  username: { kind: 'string' },
+                  subscribers: { kind: 'number' },
+                  description: { kind: 'string' },
+                },
+              },
+            },
+          },
+        },
+      },
+    }
+    expect(complete('src.sender.', 11, scope)!.options).toEqual([
+      { label: 'id', kind: 'number' },
+      { label: 'personal_channel', kind: 'struct', nullable: true },
+    ])
+    expect(complete('src.sender.personal_channel.', 28, scope)!.options).toEqual([
+      { label: 'id', kind: 'number' },
+      { label: 'title', kind: 'string' },
+      { label: 'username', kind: 'string' },
+      { label: 'subscribers', kind: 'number' },
+      { label: 'description', kind: 'string' },
+    ])
+    expect(at('src.sender.personal_channel != nil and src.sender.personal_channel.sub', scope)).toMatchObject({
+      labels: ['id', 'title', 'username', 'subscribers', 'description'],
+    })
+    expect(at('src.sender.', SCOPE)).toMatchObject({ labels: ['id', 'is_bot'] })
+  })
+
   it('offers nothing right after a value or inside a number', () => {
     expect(at('d1.money.prob >= 0.5')).toBeNull()
     expect(at('d1 ')).toBeNull()

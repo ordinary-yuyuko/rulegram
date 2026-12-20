@@ -95,6 +95,15 @@ describe('EventSourceInspector', () => {
     )
   })
 
+  it('says beside personal channels that it is looked up only when read and is nil when there is none', () => {
+    for (const event of ['message', 'member_join', 'join_request'] as const) {
+      const row = mountInspector(event).get('[data-testid="source-personal_channel"]').element.closest('.bp-switch-row')!
+      expect(row.querySelector('.hint')!.textContent).toBe(
+        'Looked up only when an expression or template reads personal_channel. It is nil when the participant has no personal channel, so compare it with nil first.',
+      )
+    }
+  })
+
   it('turns an enrichment switch on', async () => {
     const w = mountInspector('member_join')
     await w.get('[data-testid="source-references"]').setValue(true)

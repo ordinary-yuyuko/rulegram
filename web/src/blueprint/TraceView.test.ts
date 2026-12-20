@@ -749,6 +749,8 @@ describe('TraceView', () => {
     { kind: 'reference', target: 'late', source: '', fetched_at: '2026-12-19T09:58:00Z', status: 'over_budget' },
     { kind: 'reference', target: 'invite:abc', source: '', fetched_at: '2026-12-19T09:58:00Z', status: 'unsupported' },
     { kind: 'reference', target: 'all', source: 'sample', fetched_at: '2026-12-19T09:58:00Z', status: 'not_found' },
+    { kind: 'personal_channel', target: '111:-1001234', source: 'cache', fetched_at: '2026-12-19T09:58:00Z', status: 'ok' },
+    { kind: 'personal_channel', target: '111:-1005678', source: 'fetched', fetched_at: '2026-12-19T09:58:00Z', status: 'not_found' },
   ]
 
   function expectProfiles(w: ReturnType<typeof mount>) {
@@ -778,6 +780,12 @@ describe('TraceView', () => {
     expect(status(4).text()).toBe('Not found')
     expect(status(4).classes()).not.toContain('tone-warning')
     expect(source(4).text()).toBe('Dry-run sample')
+
+    expect(row(5).text()).toContain('Personal channel')
+    expect(row(5).text()).toContain('111:-1001234')
+    expect(status(5).text()).toBe('Fetched')
+    expect(source(5).text()).toBe('Cache')
+    expect(status(6).text()).toBe('Not found')
   }
 
   it('shows the new profile kinds, statuses and sources in the side card', () => {
@@ -807,6 +815,17 @@ describe('TraceView', () => {
         steps: [base.steps![0], { ...base.steps![1], decision: { ...base.steps![1].decision!, images: images as NonNullable<Step['decision']>['images'] } }, base.steps![2]],
       })
     }
+
+    it('names the personal channel images', () => {
+      const w = mountView(
+        withImages({ sent: [], reason: '' }, [
+          { id: 'c1', kind: 'channel_avatar', owner: 'sender', file_id: 'f4', file_unique_id: 'u4', status: 'ok', width: 160, height: 160, bytes: 9000, hash: 'h4', stored: false },
+          { id: 'c2', kind: 'channel_post', owner: 'sender', file_id: 'f5', file_unique_id: 'u5', status: 'ok', width: 800, height: 600, bytes: 52000, hash: 'h5', stored: false },
+        ]),
+      )
+      expect(w.get('[data-testid="image-c1"]').text()).toContain('Channel avatar')
+      expect(w.get('[data-testid="image-c2"]').text()).toContain('Channel’s latest post image')
+    })
 
     it('lists every image entry on its own line with kind, size and status, warning on the ones not fetched', () => {
       const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }))

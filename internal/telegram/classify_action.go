@@ -120,5 +120,15 @@ func ClassifyAction(call Call, err error) (reason string, raw string) {
 		}
 		return row.reason, ""
 	}
-	return ReasonOther, err.Error()
+	return ReasonOther, description(err)
+}
+
+func description(err error) string {
+	msg := err.Error()
+	for _, s := range []error{bot.ErrorBadRequest, bot.ErrorForbidden, bot.ErrorUnauthorized, bot.ErrorNotFound, bot.ErrorConflict} {
+		if errors.Is(err, s) {
+			return strings.TrimPrefix(msg, s.Error()+", ")
+		}
+	}
+	return msg
 }

@@ -70,7 +70,7 @@ func TestClassifyAction(t *testing.T) {
 func TestClassifyActionUnknownKeepsRaw(t *testing.T) {
 	err := badRequest("Bad Request: something new happened")
 	reason, raw := ClassifyAction(CallBan, err)
-	if reason != ReasonOther || raw != err.Error() {
+	if reason != ReasonOther || raw != "Bad Request: something new happened" {
 		t.Errorf("got %q %q", reason, raw)
 	}
 	if _, raw := ClassifyAction(CallBan, badRequest("Bad Request: user not found")); raw != "" {

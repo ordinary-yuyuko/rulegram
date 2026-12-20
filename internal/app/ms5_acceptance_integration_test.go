@@ -1075,12 +1075,12 @@ func TestMS5Acceptance(t *testing.T) {
 		e.TG.FailNextWith("deleteMessage", chat, 1, http.StatusBadRequest, raw)
 		e.push(models.Message{Text: "odd failure", From: sender()})
 		s := m5Step(t, e.msLastTrace(t, id, 1), "del1")
-		if s.Error == nil || s.Error.Reason != "other" || s.Action == nil || !strings.Contains(s.Action.Raw, raw) {
+		if s.Error == nil || s.Error.Reason != "other" || s.Action == nil || s.Action.Raw != raw {
 			t.Fatalf("step %+v action %+v", s.Error, s.Action)
 		}
 		e.m5Checks(t, mark, "", true)
 		p := e.m5LogPage(t, e.owner, "limit=1")
-		if len(p.Items) != 1 || p.Items[0].Reason == nil || *p.Items[0].Reason != "other" || p.Items[0].Raw == nil || !strings.Contains(*p.Items[0].Raw, raw) || p.Items[0].Permission {
+		if len(p.Items) != 1 || p.Items[0].Reason == nil || *p.Items[0].Reason != "other" || p.Items[0].Raw == nil || *p.Items[0].Raw != raw || p.Items[0].Permission {
 			t.Fatalf("latest log %+v", p.Items)
 		}
 	})

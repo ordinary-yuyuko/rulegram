@@ -135,3 +135,17 @@ func LockGroupByID(ctx context.Context, tx *gorm.DB, id int64) (*Group, error) {
 	}
 	return &g, nil
 }
+
+func SetGroupSettings(ctx context.Context, db *gorm.DB, groupID int64, deleteServiceMessages string, muteChannelAsBan bool) error {
+	res := db.WithContext(ctx).Model(&Group{}).Where("id = ?", groupID).UpdateColumns(map[string]any{
+		"delete_service_messages": deleteServiceMessages,
+		"mute_channel_as_ban":     muteChannelAsBan,
+	})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}

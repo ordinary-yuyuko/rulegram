@@ -65,8 +65,8 @@ type plDetailJSON struct {
 }
 
 type plPageJSON struct {
-	Items      []plRecordJSON `json:"items"`
-	NextCursor *string        `json:"next_cursor"`
+	Items []plRecordJSON `json:"items"`
+	Total int            `json:"total"`
 }
 
 func plStart(t *testing.T, chat int64, typ models.ChatType, tune func(*testutil.AppOptions)) *plEnv {
@@ -581,16 +581,27 @@ func TestPipeline(t *testing.T) {
 	t.Run("AS17 筛选和翻页，AS19 谁能看", func(t *testing.T) {
 		all := e.recordCount(t)
 		page := e.list(t, e.admin, url.Values{"limit": {"2"}})
-		if len(page.Items) != 2 || page.NextCursor == nil || page.Items[0].ID < page.Items[1].ID {
+		if len(page.Items) != 2 || page.Total != all || page.Items[0].ID < page.Items[1].ID {
 			t.Fatalf("first page: %+v", page)
 		}
-		seen := len(page.Items)
-		for page.NextCursor != nil {
-			page = e.list(t, e.admin, url.Values{"limit": {"2"}, "cursor": {*page.NextCursor}})
-			seen += len(page.Items)
+		ids := map[int64]bool{}
+		for p := 1; p <= (all+1)/2; p++ {
+			pg := e.list(t, e.admin, url.Values{"limit": {"2"}, "page": {strconv.Itoa(p)}})
+			if pg.Total != all {
+				t.Fatalf("page %d total %d, want %d", p, pg.Total, all)
+			}
+			for _, it := range pg.Items {
+				ids[it.ID] = true
+			}
 		}
-		if seen != all {
-			t.Fatalf("paged through %d of %d records", seen, all)
+		if len(ids) != all {
+			t.Fatalf("paged through %d of %d records", len(ids), all)
+		}
+		if pg := e.list(t, e.admin, url.Values{"limit": {"2"}, "page": {strconv.Itoa(all + 5)}}); len(pg.Items) != 0 || pg.Total != all {
+			t.Fatalf("past the end: %+v", pg)
+		}
+		for _, q := range []string{"limit=101", "limit=0", "page=0"} {
+			e.call(t, e.admin, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/records?"+q, nil).want(t, q, http.StatusUnprocessableEntity)
 		}
 		labeled := e.list(t, e.owner, url.Values{"label": {"疑似广告"}})
 		if len(labeled.Items) == 0 {
@@ -600,6 +611,9 @@ func TestPipeline(t *testing.T) {
 			if it.Label == nil || *it.Label != "疑似广告" {
 				t.Fatalf("label filter returned %+v", it)
 			}
+		}
+		if labeled.Total != len(labeled.Items) {
+			t.Fatalf("label total %d, items %d", labeled.Total, len(labeled.Items))
 		}
 		byBP := e.list(t, e.owner, url.Values{"blueprint_id": {gcIDs(bp)}})
 		for _, it := range byBP.Items {

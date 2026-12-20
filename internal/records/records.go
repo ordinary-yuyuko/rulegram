@@ -343,8 +343,16 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 	})
 }
 
-func (s *Service) ListRecords(ctx context.Context, groupID int64, f store.RecordFilter, beforeID int64, limit int) ([]store.RecordListItem, error) {
-	return store.ListRecords(ctx, s.o.DB, groupID, f, beforeID, limit)
+func (s *Service) ListRecords(ctx context.Context, groupID int64, f store.RecordFilter, offset, limit int) ([]store.RecordListItem, int64, error) {
+	total, err := store.CountRecords(ctx, s.o.DB, groupID, f)
+	if err != nil {
+		return nil, 0, err
+	}
+	items, err := store.ListRecords(ctx, s.o.DB, groupID, f, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
 }
 
 func (s *Service) GetRecord(ctx context.Context, groupID, id int64) (*store.ExecutionRecord, *Trace, error) {

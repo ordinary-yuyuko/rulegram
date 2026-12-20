@@ -81,9 +81,21 @@ func TestExecutionRecords(t *testing.T) {
 	}
 	mu.Unlock()
 
-	page, err := store.ListRecords(ctx, db, g.ID, store.RecordFilter{}, rs[2].ID, 1)
+	page, err := store.ListRecords(ctx, db, g.ID, store.RecordFilter{}, 1, 1)
 	if err != nil || len(page) != 1 || page[0].ID != rs[1].ID {
-		t.Fatalf("cursor: %+v %v", page, err)
+		t.Fatalf("offset: %+v %v", page, err)
+	}
+	if got, err := store.ListRecords(ctx, db, g.ID, store.RecordFilter{}, 3, 10); err != nil || len(got) != 0 {
+		t.Fatalf("past the end: %+v %v", got, err)
+	}
+	if n, err := store.CountRecords(ctx, db, g.ID, store.RecordFilter{}); err != nil || n != 3 {
+		t.Fatalf("count: %d %v", n, err)
+	}
+	if n, _ := store.CountRecords(ctx, db, g.ID, store.RecordFilter{Event: "message"}); n != 2 {
+		t.Fatalf("count event: %d", n)
+	}
+	if n, _ := store.CountRecords(ctx, db, g.ID, store.RecordFilter{Label: &label}); n != 1 {
+		t.Fatalf("count label: %d", n)
 	}
 	if got, _ := store.ListRecords(ctx, db, g.ID, store.RecordFilter{Label: &label}, 0, 10); len(got) != 1 || got[0].ID != rs[0].ID {
 		t.Fatalf("label: %+v", got)

@@ -12,6 +12,18 @@ type PageInput struct {
 	Limit  int    `query:"limit" default:"50" minimum:"1" maximum:"100"`
 }
 
+type PageNumberInput struct {
+	Page  int `query:"page" default:"1" minimum:"1" maximum:"1000000" doc:"1-based page number"`
+	Limit int `query:"limit" default:"50" minimum:"1" maximum:"100"`
+}
+
+func (in PageNumberInput) Offset() int { return (in.Page - 1) * in.Limit }
+
+type NumberedPage[T any] struct {
+	Items []T   `json:"items"`
+	Total int64 `json:"total" doc:"Number of items matching the filters across all pages"`
+}
+
 type Page[T any] struct {
 	Items      []T     `json:"items"`
 	NextCursor *string `json:"next_cursor" nullable:"true"`

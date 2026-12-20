@@ -146,7 +146,7 @@ func TestWriteRecord(t *testing.T) {
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)
 	}
-	items, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
+	items, _, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
 	if err != nil || len(items) != 1 || items[0].Version != 3 || items[0].Label == nil || *items[0].Label != "ad" || !items[0].CreatedAt.Equal(now) {
 		t.Fatalf("list: %+v %v", items, err)
 	}
@@ -177,7 +177,7 @@ func TestWriteRecord(t *testing.T) {
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)
 	}
-	items, err = svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
+	items, _, err = svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
 	if err != nil || len(items) != 2 || items[0].Label != nil {
 		t.Fatalf("null label: %+v %v", items, err)
 	}
@@ -233,7 +233,7 @@ func TestGetRecordV1Trace(t *testing.T) {
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)
 	}
-	items, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
+	items, _, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("list: %+v %v", items, err)
 	}

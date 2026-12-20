@@ -2199,6 +2199,23 @@ components:
       required:
         - items
       type: object
+    NumberedPageExecutionRecordItem:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ExecutionRecordItem"
+          type:
+            - array
+            - "null"
+        total:
+          description: Number of items matching the filters across all pages
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     Origin:
       additionalProperties: false
       properties:
@@ -2252,23 +2269,6 @@ components:
         items:
           items:
             $ref: "#/components/schemas/BlueprintVersionMeta"
-          type:
-            - array
-            - "null"
-        next_cursor:
-          type:
-            - string
-            - "null"
-      required:
-        - items
-        - next_cursor
-      type: object
-    PageExecutionRecordItem:
-      additionalProperties: false
-      properties:
-        items:
-          items:
-            $ref: "#/components/schemas/ExecutionRecordItem"
           type:
             - array
             - "null"
@@ -5223,13 +5223,17 @@ paths:
             description: Only records created at or before this time
             format: date-time
             type: string
-        - description: Opaque cursor from next_cursor of the previous page
+        - description: 1-based page number
           explode: false
           in: query
-          name: cursor
+          name: page
           schema:
-            description: Opaque cursor from next_cursor of the previous page
-            type: string
+            default: 1
+            description: 1-based page number
+            format: int64
+            maximum: 1000000
+            minimum: 1
+            type: integer
         - explode: false
           in: query
           name: limit
@@ -5244,7 +5248,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PageExecutionRecordItem"
+                $ref: "#/components/schemas/NumberedPageExecutionRecordItem"
           description: OK
         "400":
           content:

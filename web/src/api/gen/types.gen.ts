@@ -831,6 +831,14 @@ export type MyGroupsOutputBody = {
     items: Array<MyGroupItem> | null;
 };
 
+export type NumberedPageExecutionRecordItem = {
+    items: Array<ExecutionRecordItem> | null;
+    /**
+     * Number of items matching the filters across all pages
+     */
+    total: number;
+};
+
 export type Origin = {
     name: string;
     type: string;
@@ -849,11 +857,6 @@ export type PageAllowlistItem = {
 
 export type PageBlueprintVersionMeta = {
     items: Array<BlueprintVersionMeta> | null;
-    next_cursor: string | null;
-};
-
-export type PageExecutionRecordItem = {
-    items: Array<ExecutionRecordItem> | null;
     next_cursor: string | null;
 };
 
@@ -2743,9 +2746,9 @@ export type ListExecutionRecordsData = {
          */
         until?: string;
         /**
-         * Opaque cursor from next_cursor of the previous page
+         * 1-based page number
          */
-        cursor?: string;
+        page?: number;
         limit?: number;
     };
     url: '/api/groups/{group_id}/records';
@@ -2788,7 +2791,7 @@ export type ListExecutionRecordsResponses = {
     /**
      * OK
      */
-    200: PageExecutionRecordItem;
+    200: NumberedPageExecutionRecordItem;
 };
 
 export type ListExecutionRecordsResponse = ListExecutionRecordsResponses[keyof ListExecutionRecordsResponses];

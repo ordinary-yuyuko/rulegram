@@ -48,7 +48,7 @@ type ListExecutionRecordsInput struct {
 	Label       string    `query:"label" doc:"Only records with exactly this label"`
 	Since       time.Time `query:"since" doc:"Only records created at or after this time"`
 	Until       time.Time `query:"until" doc:"Only records created at or before this time"`
-	PageInput
+	PageNumberInput
 }
 
 type ExecutionRecordPathInput struct {
@@ -56,7 +56,9 @@ type ExecutionRecordPathInput struct {
 	RecordID int64 `path:"record_id"`
 }
 
-type ExecutionRecordsOutput struct{ Body Page[ExecutionRecordItem] }
+type ExecutionRecordsOutput struct {
+	Body NumberedPage[ExecutionRecordItem]
+}
 type ExecutionRecordOutput struct{ Body ExecutionRecordDetail }
 
 func recordFilter(in *ListExecutionRecordsInput) store.RecordFilter {
@@ -103,21 +105,11 @@ func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service)
 
 	huma.Register(api, op("listExecutionRecords", base, "List a group's execution records, newest first"),
 		func(ctx context.Context, in *ListExecutionRecordsInput) (*ExecutionRecordsOutput, error) {
-			var before int64
-			if _, err := DecodeCursor(in.Cursor, &before); err != nil {
-				return nil, err
-			}
-			rs, err := svc.ListRecords(ctx, grantedGroupID(ctx, in.GroupID), recordFilter(in), before, in.Limit+1)
+			rs, total, err := svc.ListRecords(ctx, grantedGroupID(ctx, in.GroupID), recordFilter(in), in.Offset(), in.Limit)
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			page := Page[ExecutionRecordItem]{Items: []ExecutionRecordItem{}}
-			if len(rs) > in.Limit {
-				rs = rs[:in.Limit]
-				if page.NextCursor, err = EncodeCursor(rs[len(rs)-1].ID); err != nil {
-					return nil, mapErr(err)
-				}
-			}
+			page := NumberedPage[ExecutionRecordItem]{Items: []ExecutionRecordItem{}, Total: total}
 			for _, r := range rs {
 				it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, r.Version, r.Event, r.Trigger, r.Edited, r.Label, r.Summary)
 				if err != nil {

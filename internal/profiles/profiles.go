@@ -142,9 +142,16 @@ func (s *Service) entryTTL(kind Kind, ttl time.Duration, status string) time.Dur
 }
 
 func (s *Service) Get(ctx context.Context, kind Kind, target string) Result {
+	r, _ := s.GetGated(ctx, kind, target, nil)
+	return r
+}
+
+// GetGated: gate is asked only on a cache miss, right before the real fetch, so cached results never
+// use up a caller's lookup budget. gate returning false skips the fetch and writes nothing to the cache.
+func (s *Service) GetGated(ctx context.Context, kind Kind, target string, gate func() (time.Duration, bool)) (Result, bool) {
 	f := s.o.Fetchers[kind]
 	if f == nil {
-		return Result{Status: StatusFailed}
+		return Result{Status: StatusFailed}, true
 	}
 	ttl, err := s.TTL(ctx, kind)
 	if err != nil {
@@ -161,12 +168,20 @@ func (s *Service) Get(ctx context.Context, kind Kind, target string) Result {
 		} else if found {
 			var e entry
 			if json.Unmarshal(b, &e) == nil && currentVersion(kind, e) && e.FetchedAt.Add(s.entryTTL(kind, ttl, e.Status)).After(s.o.Clock()) {
-				return Result{Data: e.Data, Status: e.Status, FromCache: true, FetchedAt: e.FetchedAt}
+				return Result{Data: e.Data, Status: e.Status, FromCache: true, FetchedAt: e.FetchedAt}, true
 			}
 		}
 	}
 
-	fctx, cancel := context.WithTimeout(ctx, s.o.FetchTimeout)
+	timeout := s.o.FetchTimeout
+	if gate != nil {
+		d, ok := gate()
+		if !ok {
+			return Result{}, false
+		}
+		timeout = min(timeout, d)
+	}
+	fctx, cancel := context.WithTimeout(ctx, timeout)
 	data, status := f.Fetch(fctx, target)
 	cancel()
 	now := s.o.Clock().UTC()
@@ -179,7 +194,7 @@ func (s *Service) Get(ctx context.Context, kind Kind, target string) Result {
 			s.o.Log.Warn("profiles: write cache", "kind", kind, "err", err)
 		}
 	}
-	return Result{Data: data, Status: status, FetchedAt: now}
+	return Result{Data: data, Status: status, FetchedAt: now}, true
 }
 
 func currentVersion(kind Kind, e entry) bool {

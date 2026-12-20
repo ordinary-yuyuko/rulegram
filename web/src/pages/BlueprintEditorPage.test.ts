@@ -527,6 +527,7 @@ describe('BlueprintEditorPage', () => {
         items: [
           { id: 't2-5', started_at: '2026-12-19T10:02:00Z', outcome: 'failed', recorded: false, kept_for: 'failed', edited: false, failed_node: 'k1', error: { category: 'upstream', reason: 'invalid_key' } },
           { id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: true, kept_for: 'debug', edited: true, failed_node: null },
+          { id: 't0-5', started_at: '2026-12-19T10:00:00Z', outcome: 'failed', recorded: true, kept_for: 'failed', edited: false, failed_node: null, error: { category: 'internal', reason: 'record_write' } },
         ],
       }),
     )
@@ -543,6 +544,9 @@ describe('BlueprintEditorPage', () => {
     expect(debugRow.text()).toContain('Ended normally')
     expect(debugRow.text()).toContain('Debug mode')
     expect(debugRow.text()).toContain('Edited message')
+    expect(wrapper.get('[data-testid="trace-recorded-t1-5"]').text()).toBe('Recorded')
+    expect(wrapper.find('[data-testid="trace-recorded-t2-5"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="trace-error-t0-5"]').text()).toBe(`${i18n.global.t('failure.category.internal')} · The execution record could not be written`)
 
     await failedRow.trigger('click')
     await flushPromises()

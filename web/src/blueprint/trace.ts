@@ -172,8 +172,9 @@ export function useTraceText() {
   }
 }
 
+export const RECORDED_TONE = 'tone-good'
+
 export const OUTCOME_TONE: Record<string, string> = {
-  recorded: 'tone-good',
   ended: '',
   failed: 'tone-red',
 }

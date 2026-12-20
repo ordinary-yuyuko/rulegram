@@ -477,6 +477,26 @@ describe('TraceView', () => {
     expect(mountView(trace({ records: [] })).find('[data-testid="trace-recorded"]').exists()).toBe(false)
   })
 
+  it('lists every record node it ran, in order with its label, only when there is more than one', () => {
+    const graph: Graph = { ...GRAPH, nodes: [...GRAPH.nodes!, { id: 'r2', kind: 'record_sink', name: '再记一笔', ref: 'r2', position: { x: 720, y: 0 }, config: { label: null } }] }
+    const w = mountView(trace({ records: [{ node_id: 'r1', label: '疑似广告' }, { node_id: 'r2', label: null }] }), graph)
+    const rows = w.findAll('[data-testid^="trace-record-"]')
+    expect(rows.map((r) => r.text())).toEqual(['记录疑似广告', '再记一笔No label'])
+    expect(w.get('[data-testid="trace-records"]').text()).toContain('Record nodes it ran')
+    w.unmount()
+    expect(mountView(trace()).find('[data-testid="trace-records"]').exists()).toBe(false)
+  })
+
+  it('says at the top when the execution record could not be written', () => {
+    const w = mountView(trace({ outcome: 'failed', error: { category: 'internal', reason: 'record_write' } }))
+    expect(w.get('[data-testid="trace-record-write"]').text()).toContain('could not be written')
+    expect(w.element.firstElementChild?.getAttribute('data-testid')).toBe('trace-record-write')
+    w.unmount()
+    expect(mountView(trace()).find('[data-testid="trace-record-write"]').exists()).toBe(false)
+    i18n.global.locale.value = 'zh-CN'
+    expect(mountView(trace({ error: { category: 'internal', reason: 'record_write' } })).get('[data-testid="trace-record-write"]').text()).toBe('这次执行的执行记录没有写进去，执行链只留在临时执行日志里。')
+  })
+
   it('shows 已记录 in Chinese', () => {
     i18n.global.locale.value = 'zh-CN'
     expect(mountView(trace()).get('[data-testid="trace-recorded"]').text()).toBe('已记录 · 标签「疑似广告」')

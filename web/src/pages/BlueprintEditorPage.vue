@@ -23,7 +23,7 @@ import AppIcon from '../components/AppIcon.vue'
 import type { IconName } from '../components/icons'
 import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
-import { OUTCOME_TONE, useTraceText } from '../blueprint/trace'
+import { OUTCOME_TONE, RECORDED_TONE, useTraceText } from '../blueprint/trace'
 import { defaultConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasHostKey, CATEGORY, KIND_ORDER, type Category } from '../blueprint/context'
 import {
@@ -991,10 +991,11 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <button type="button" class="bp-trace" :class="{ failed: s.outcome === 'failed' }" :aria-busy="traceLoading === s.id" :data-testid="`trace-${s.id}`" @click="openTrace(s.id)">
                   <span class="mono bp-trace-time">{{ dateTimeSeconds(s.started_at) }}</span>
                   <span class="badge compact" :class="OUTCOME_TONE[s.outcome]">{{ traceText.outcome(s.outcome) }}</span>
+                  <span v-if="s.recorded" class="badge compact" :class="RECORDED_TONE" :data-testid="`trace-recorded-${s.id}`">{{ t('trace.recorded') }}</span>
                   <span class="badge compact" :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ traceText.keptFor(s.kept_for) }}</span>
                   <span v-if="s.edited" class="badge compact">{{ t('trace.edited') }}</span>
                   <span v-if="s.error" class="bp-trace-error" :data-testid="`trace-error-${s.id}`">
-                    <b>{{ traceNodeName(s.failed_node) }}</b> · {{ traceText.failure(s.error) }}
+                    <template v-if="s.failed_node"><b>{{ traceNodeName(s.failed_node) }}</b> · </template>{{ traceText.failure(s.error) }}
                   </span>
                   <NSpin v-if="traceLoading === s.id" size="small" class="bp-trace-spin" />
                   <AppIcon v-else name="chevron" :size="13" class="bp-trace-go" />

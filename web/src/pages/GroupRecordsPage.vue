@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { NButton, NSpin } from 'naive-ui'
 import { listBlueprints, listExecutionRecords } from '../api/gen/sdk.gen'
-import type { BlueprintItem, ExecutionRecordItem } from '../api/gen/types.gen'
+import type { BlueprintItem, ExecutionRecordItem, FailedSummary } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
 import { useGroup } from '../composables/useGroup'
@@ -21,6 +21,10 @@ const route = useRoute()
 const router = useRouter()
 const { group } = useGroup()
 const text = useTraceText()
+
+function failedAt(f: FailedSummary) {
+  return t('records.failedAt', { node: f.node, reason: text.failure({ category: f.category, reason: f.reason }) })
+}
 
 const groupId = computed(() => group.value.id)
 const canViewBlueprints = computed(() => (group.value.allowed_actions ?? []).includes('group.blueprints.view'))
@@ -218,6 +222,15 @@ function detailLink(r: ExecutionRecordItem) {
                 <span class="rec-tags">
                   <span class="badge compact">{{ t(`blueprintTerms.event.${r.event}`) }}</span>
                   <span v-if="r.edited" class="badge compact tone-warning">{{ t('records.edited') }}</span>
+                  <span
+                    v-if="r.summary.failed"
+                    class="badge compact tone-red rec-failed"
+                    tabindex="0"
+                    :title="failedAt(r.summary.failed)"
+                    :aria-label="`${t('records.failed')}: ${failedAt(r.summary.failed)}`"
+                    :data-testid="`failed-${r.id}`"
+                    ><AppIcon name="warn" :size="11" />{{ t('records.failed') }}</span
+                  >
                 </span>
                 <small>{{ r.blueprint_name }} <span class="mono">v{{ r.version }}</span></small>
               </td>
@@ -306,6 +319,12 @@ function detailLink(r: ExecutionRecordItem) {
   display: flex;
   gap: 4px;
   margin-top: 4px;
+}
+.rec-failed {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: help;
 }
 .rec-excerpt {
   max-width: 340px;

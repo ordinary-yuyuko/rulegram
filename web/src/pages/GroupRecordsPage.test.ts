@@ -119,6 +119,26 @@ describe('GroupRecordsPage', () => {
     expect(second.text()).toContain('None')
   })
 
+  it('tags a failed record and names the failing node and reason on hover', async () => {
+    api.listExecutionRecords.mockResolvedValue(
+      page([
+        item(1002, { summary: { ...item(1002).summary, failed: { node: '金钱', category: 'upstream', reason: 'invalid_key' } } }),
+        item(1001, { summary: { ...item(1001).summary, failed: null } as unknown as ExecutionRecordItem['summary'] }),
+        item(1000),
+      ]),
+    )
+    const { wrapper } = await mountPage()
+    const tag = wrapper.get('[data-testid="failed-1002"]')
+    expect(tag.text()).toBe('Failed')
+    expect(tag.attributes('title')).toContain('金钱')
+    expect(tag.attributes('title')).toContain(i18n.global.t('failure.reason.invalid_key'))
+    expect(wrapper.find('[data-testid="failed-1001"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="failed-1000"]').exists()).toBe(false)
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="failed-1002"]').text()).toBe('失败')
+  })
+
   it('pages with the cursor', async () => {
     api.listExecutionRecords.mockResolvedValueOnce(page([item(1002)], 'c1')).mockResolvedValueOnce(page([item(1001)]))
     const { wrapper } = await mountPage()

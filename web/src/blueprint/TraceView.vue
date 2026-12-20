@@ -9,7 +9,7 @@ import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasHostKey, CATEGORY } from './context'
 import { graphToFlow, type CanvasEdge, type CanvasNode, type NodeKind } from './flow'
 import { EMPTY_PORTS, portTable, type PortLookup } from './ports'
-import { answerRows, exprParts, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, readShown, tracePorts, useTraceText, walkedEdges } from './trace'
+import { answerRows, exprParts, failedStep, formatMs, lastRecord, OUTCOME_TONE, percent, RECORDED_TONE, readShown, tracePorts, useTraceText, walkedEdges } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
@@ -23,6 +23,14 @@ const total = computed(() => Math.max(1, props.trace.duration_ms, ...steps.value
 const failed = computed(() => failedStep(props.trace))
 const table = computed(() => tracePorts(portTable({ node_kinds: props.nodeKinds, events: props.events }), props.graph, props.trace))
 const recorded = computed(() => lastRecord(props.trace))
+const records = computed(() => props.trace.records ?? [])
+const recordWriteFailed = computed(() => props.trace.error?.reason === 'record_write')
+
+function nodeName(id: string) {
+  const s = steps.value.find((x) => x.node_id === id)
+  if (s?.name) return s.name
+  return props.graph?.nodes?.find((n) => n.id === id)?.name || id
+}
 const walked = computed(() => walkedEdges(props.graph, steps.value))
 const stepIndex = computed(() => new Map(steps.value.map((s, i) => [s.node_id, i])))
 
@@ -178,8 +186,11 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 
 <template>
   <div class="tv" :data-testid="`trace-${trace.id}`">
+    <p v-if="recordWriteFailed" class="tv-record-write" role="alert" data-testid="trace-record-write">
+      <AppIcon name="warn" :size="14" /><span>{{ t('trace.recordWrite') }}</span>
+    </p>
     <header class="tv-head">
-      <div class="tv-verdict" :class="trace.outcome === 'ended' && recorded ? OUTCOME_TONE.recorded : OUTCOME_TONE[trace.outcome]" data-testid="trace-outcome">
+      <div class="tv-verdict" :class="trace.outcome === 'ended' && recorded ? RECORDED_TONE : OUTCOME_TONE[trace.outcome]" data-testid="trace-outcome">
         <AppIcon :name="trace.outcome === 'failed' ? 'warn' : recorded ? 'record' : 'check'" :size="18" />
         <div>
           <strong>{{ text.outcome(trace.outcome) }}</strong>
@@ -188,6 +199,16 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             {{ recorded.label ? t('trace.recordedWith', { label: recorded.label }) : t('trace.recordedNoLabel') }}
           </span>
         </div>
+      </div>
+      <div v-if="records.length > 1" class="tv-records" data-testid="trace-records">
+        <span class="tv-records-h">{{ t('trace.records') }}</span>
+        <ol>
+          <li v-for="(r, i) in records" :key="i" :data-testid="`trace-record-${i}`">
+            <AppIcon name="record" :size="12" />
+            <span class="tv-records-name">{{ nodeName(r.node_id) }}</span>
+            <span class="badge compact" :class="r.label ? RECORDED_TONE : ''">{{ r.label ?? t('blueprintNode.noLabel') }}</span>
+          </li>
+        </ol>
       </div>
       <dl class="tv-meta">
         <div>
@@ -523,6 +544,60 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   color: var(--soft);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+.tv-record-write {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--red) 40%, var(--edge));
+  border-left-width: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--red) 9%, var(--surface));
+  color: var(--red);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.tv-records {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+  font-size: 12px;
+}
+.tv-records-h {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+.tv-records ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rec;
+}
+.tv-records li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px 2px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  background: var(--surface);
+  counter-increment: rec;
+}
+.tv-records li::before {
+  content: counter(rec);
+  color: var(--muted);
+  font-family: var(--mono, monospace);
+  font-size: 10.5px;
+}
+.tv-records-name {
+  font-weight: 600;
 }
 .tv-stopped {
   display: inline-flex;

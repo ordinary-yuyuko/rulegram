@@ -928,6 +928,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <EventSourceInspector
                   v-if="selectedNode.type === 'event_source'"
                   :config="selectedNode.data.config as SourceConfig"
+                  :events="options?.events"
                   :issues="selectedIssues"
                   :readonly="readonly"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"

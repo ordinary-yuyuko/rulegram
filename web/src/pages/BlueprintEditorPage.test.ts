@@ -574,7 +574,15 @@ describe('BlueprintEditorPage', () => {
     await wrapper.get('[data-testid="source-event-member_join"]').trigger('click')
     expect(wrapper.get('[data-testid="source-event-member_join"]').attributes('aria-checked')).toBe('true')
     const fields = wrapper.findAll('[data-testid^="source-"]').map((f) => f.attributes('data-testid')).filter((id) => !id!.startsWith('source-event'))
-    expect(fields).toEqual(['source-exclude-bots', 'source-exclude-added_by_admins', 'source-sender_profile'])
+    expect(fields).toEqual([
+      'source-exclude-bots',
+      'source-exclude-added_by_admins',
+      'source-sender_profile',
+      'source-enrich',
+      'source-references',
+      'source-public_pages',
+      'source-personal_channel',
+    ])
     expect((wrapper.get('[data-testid="source-exclude-bots"]').element as HTMLInputElement).checked).toBe(true)
     expect(wrapper.find('[data-testid="member-join-hint"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="editor-event"]').text()).toBe('Member join')
@@ -583,7 +591,14 @@ describe('BlueprintEditorPage', () => {
     await wrapper.get('[data-testid="save"]').trigger('click')
     await flushPromises()
     const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
-    expect(graph.nodes!.find((n) => n.id === 'src')!.config).toEqual({ event: 'member_join', exclude: { bots: true, added_by_admins: true }, sender_profile: true })
+    expect(graph.nodes!.find((n) => n.id === 'src')!.config).toEqual({
+      event: 'member_join',
+      exclude: { bots: true, added_by_admins: true },
+      sender_profile: true,
+      references: false,
+      public_pages: false,
+      personal_channel: false,
+    })
     const added = graph.nodes!.find((n) => n.kind === 'decision' && n.id !== 'k1')!
     expect((added.config as { blocks: string[] }).blocks).toEqual(['member', 'join'])
   })

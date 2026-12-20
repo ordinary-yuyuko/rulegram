@@ -795,6 +795,11 @@ const en: Widen<typeof zhCN> = {
       senderProfile: 'Fetch bios',
       senderProfileHint: 'When off, every participant\'s bio is empty.',
       joinRequestHint: 'The bot needs the “Invite users” right to receive join requests.',
+      enrich: 'Material enrichment',
+      references: 'Mentioned and linked profiles',
+      publicPages: 't.me public pages',
+      images: 'Images',
+      personalChannel: 'Personal channels',
     },
     decision: {
       llmUpstream: 'LLM upstream',

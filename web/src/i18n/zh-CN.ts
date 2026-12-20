@@ -791,6 +791,11 @@ export default {
       senderProfile: '获取简介',
       senderProfileHint: '关着时任何参与者的简介都是空的。',
       joinRequestHint: 'bot 要有「邀请成员」的权限才收得到入群申请。',
+      enrich: '材料增强',
+      references: '提及与链接的资料',
+      publicPages: 't.me 公开页',
+      images: '图片',
+      personalChannel: '个人频道',
     },
     decision: {
       llmUpstream: 'LLM上游',

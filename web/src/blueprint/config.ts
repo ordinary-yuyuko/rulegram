@@ -36,11 +36,20 @@ export const EVENTS: EventKind[] = ['message', 'member_join', 'join_request']
 export function defaultSourceConfig(event: EventKind): SourceConfig {
   switch (event) {
     case 'join_request':
-      return { event }
+      return { event, references: false, public_pages: false, personal_channel: false }
     case 'member_join':
-      return { event, exclude: { bots: true, added_by_admins: true }, sender_profile: true }
+      return { event, exclude: { bots: true, added_by_admins: true }, sender_profile: true, references: false, public_pages: false, personal_channel: false }
     default:
-      return { event, edits: false, exclude: { admins: true, bots: true, channel_forwards: true }, sender_profile: true }
+      return {
+        event,
+        edits: false,
+        exclude: { admins: true, bots: true, channel_forwards: true },
+        sender_profile: true,
+        references: false,
+        public_pages: false,
+        images: false,
+        personal_channel: false,
+      }
   }
 }
 

@@ -1,48 +1,67 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import type { BlueprintEvent } from '../../api/gen/types.gen'
 import { defaultSourceConfig, EVENTS, type EventKind, type SourceConfig } from '../config'
 import { fieldIssues, type Issue } from '../issues'
 import FieldIssues from './FieldIssues.vue'
 
 type Exclude = NonNullable<SourceConfig['exclude']>
+type Flag = 'edits' | 'sender_profile' | 'references' | 'public_pages' | 'images' | 'personal_channel'
+type Switch = { key: string; label: string; hint?: string; value: boolean; set: (v: boolean) => void }
 
-const props = defineProps<{ config: SourceConfig; issues?: Issue[]; readonly?: boolean }>()
+const FLAGS: Flag[] = ['edits', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel']
+const ENRICH: string[] = ['references', 'public_pages', 'images', 'personal_channel']
+const EXCLUDE: Record<EventKind, { key: keyof Exclude; label: string; hint?: string }[]> = {
+  message: [
+    { key: 'admins', label: 'excludeAdmins', hint: 'excludeAdminsHint' },
+    { key: 'bots', label: 'excludeBots' },
+    { key: 'channel_forwards', label: 'excludeChannelForwards' },
+  ],
+  member_join: [
+    { key: 'bots', label: 'excludeJoinBots' },
+    { key: 'added_by_admins', label: 'excludeAddedByAdmins' },
+  ],
+  join_request: [],
+}
+
+const props = defineProps<{ config: SourceConfig; events?: BlueprintEvent[] | null; issues?: Issue[]; readonly?: boolean }>()
 const emit = defineEmits<{ update: [config: SourceConfig] }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const event = computed(() => props.config.event ?? 'message')
+const fields = computed(() => props.events?.find((e) => e.event === event.value)?.config_fields ?? [])
 
-const switches = computed(() => {
-  const exclude = (key: keyof Exclude, label: string, hint?: string) => ({
-    key: `exclude/${key}`,
-    label,
-    hint,
-    value: !!props.config.exclude?.[key],
-    set: (v: boolean) => edit((c) => (c.exclude = { ...c.exclude, [key]: v })),
-  })
-  const top = (key: 'edits' | 'sender_profile', label: string, hint?: string) => ({
+const text = (key: string) => `blueprintEditor.source.${key}`
+const camel = (field: string) => field.replace(/_(\w)/g, (_, c: string) => c.toUpperCase())
+
+function flag(key: Flag): Switch {
+  const name = camel(key)
+  return {
     key,
-    label,
-    hint,
+    label: t(text(name)),
+    hint: te(text(`${name}Hint`)) ? t(text(`${name}Hint`)) : undefined,
     value: !!props.config[key],
-    set: (v: boolean) => edit((c) => (c[key] = v)),
-  })
-  if (event.value === 'join_request') return []
-  return event.value === 'member_join'
-    ? [
-        exclude('bots', t('blueprintEditor.source.excludeJoinBots')),
-        exclude('added_by_admins', t('blueprintEditor.source.excludeAddedByAdmins')),
-        top('sender_profile', t('blueprintEditor.source.senderProfile'), t('blueprintEditor.source.senderProfileHint')),
-      ]
-    : [
-        top('edits', t('blueprintEditor.source.edits')),
-        exclude('admins', t('blueprintEditor.source.excludeAdmins'), t('blueprintEditor.source.excludeAdminsHint')),
-        exclude('bots', t('blueprintEditor.source.excludeBots')),
-        exclude('channel_forwards', t('blueprintEditor.source.excludeChannelForwards')),
-        top('sender_profile', t('blueprintEditor.source.senderProfile'), t('blueprintEditor.source.senderProfileHint')),
-      ]
-})
+    set: (v) => edit((c) => (c[key] = v)),
+  }
+}
+
+function excludes(): Switch[] {
+  return EXCLUDE[event.value].map((x) => ({
+    key: `exclude/${x.key}`,
+    label: t(text(x.label)),
+    hint: x.hint ? t(text(x.hint)) : undefined,
+    value: !!props.config.exclude?.[x.key],
+    set: (v) => edit((c) => (c.exclude = { ...c.exclude, [x.key]: v })),
+  }))
+}
+
+function draw(names: string[]): Switch[] {
+  return names.flatMap((f) => (f === 'exclude' ? excludes() : (FLAGS as string[]).includes(f) ? [flag(f as Flag)] : []))
+}
+
+const base = computed(() => draw(fields.value.filter((f) => !ENRICH.includes(f))))
+const enrich = computed(() => draw(fields.value.filter((f) => ENRICH.includes(f))))
 
 function switchEvent(e: EventKind) {
   if (props.readonly || e === event.value) return
@@ -79,7 +98,7 @@ function edit(fn: (c: SourceConfig) => void) {
       <FieldIssues :codes="fieldIssues(issues, 'config/event')" />
     </fieldset>
     <p v-if="event === 'join_request'" class="hint" data-testid="source-join-request-hint">{{ t('blueprintEditor.source.joinRequestHint') }}</p>
-    <div v-for="s in switches" :key="s.key" class="bp-switch-row">
+    <div v-for="s in base" :key="s.key" class="bp-switch-row">
       <label class="bp-switch">
         <input
           type="checkbox"
@@ -94,6 +113,24 @@ function edit(fn: (c: SourceConfig) => void) {
       <span v-if="s.hint" class="hint">{{ s.hint }}</span>
       <FieldIssues :codes="fieldIssues(issues, `config/${s.key}`)" />
     </div>
+    <div v-if="enrich.length" class="bp-group bp-enrich" role="group" aria-labelledby="bp-source-enrich" data-testid="source-enrich">
+      <span id="bp-source-enrich" class="label">{{ t('blueprintEditor.source.enrich') }}</span>
+      <div v-for="s in enrich" :key="s.key" class="bp-switch-row">
+        <label class="bp-switch">
+          <input
+            type="checkbox"
+            class="rg-switch"
+            :checked="s.value"
+            :disabled="readonly"
+            :data-testid="`source-${s.key.replace('/', '-')}`"
+            @change="s.set(($event.target as HTMLInputElement).checked)"
+          />
+          <span>{{ s.label }}</span>
+        </label>
+        <span v-if="s.hint" class="hint">{{ s.hint }}</span>
+        <FieldIssues :codes="fieldIssues(issues, `config/${s.key}`)" />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -105,6 +142,11 @@ function edit(fn: (c: SourceConfig) => void) {
 }
 .bp-event .rg-seg {
   justify-self: start;
+}
+.bp-enrich {
+  gap: 9px;
+  padding-top: 11px;
+  border-top: 1px solid var(--edge);
 }
 .bp-event .rg-seg button:disabled {
   cursor: default;

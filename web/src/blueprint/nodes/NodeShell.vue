@@ -93,8 +93,9 @@ function connectable(p: CanvasPort, input: boolean) {
       <AppIcon :name="ICON[kind]" :size="14" />
       <span class="bp-node-name" :title="name">{{ name || t(`blueprintTerms.kind.${kind}`) }}</span>
       <code v-if="refName" class="bp-node-ref mono" :title="refName">{{ refName }}</code>
-      <span v-if="errors" class="bp-node-mark tone-red" :title="t('blueprintEditor.issueErrors', { n: errors })" :data-testid="`node-errors-${id}`">
-        <AppIcon name="cross" :size="10" />{{ errors }}
+      <span v-if="errors" class="bp-node-error" :title="t('blueprintEditor.issueErrors', { n: errors })" :data-testid="`node-errors-${id}`">
+        <svg class="bp-node-error-dot" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" /><path d="M4.75 4.75 9.25 9.25M9.25 4.75 4.75 9.25" /></svg>
+        <span v-if="errors > 1" class="bp-node-error-count mono" aria-hidden="true">{{ errors }}</span>
         <span class="sr-only">{{ t('blueprintEditor.issueErrors', { n: errors }) }}</span>
       </span>
       <span v-else-if="warnings" class="bp-node-mark tone-warning" :title="t('blueprintEditor.issueWarnings', { n: warnings })" :data-testid="`node-warnings-${id}`">
@@ -221,6 +222,33 @@ function connectable(p: CanvasPort, input: boolean) {
   background: color-mix(in srgb, var(--tone) 12%, var(--surface));
   color: var(--tone);
   font: 600 10px / 1.5 var(--mono);
+}
+.bp-node-error {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--red);
+}
+.bp-node-error-dot {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.bp-node-error-dot circle {
+  fill: var(--red);
+}
+.bp-node-error-dot path {
+  fill: none;
+  stroke: var(--on-red);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.bp-node-error-count {
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .bp-node-body {
   display: grid;

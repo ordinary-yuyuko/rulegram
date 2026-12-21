@@ -719,6 +719,44 @@ export type DeclineJoinRequestNode = {
     ref?: string;
 };
 
+export type DeleteExecutionRecordsFilter = {
+    /**
+     * Only records of this blueprint
+     */
+    blueprint_id?: number;
+    /**
+     * Only records of this event kind
+     */
+    event?: 'message' | 'member_join' | 'join_request';
+    /**
+     * Only records with any of these labels
+     */
+    labels?: Array<string> | null;
+    /**
+     * Only records created at or after this time
+     */
+    since?: string;
+    /**
+     * Only records created at or before this time
+     */
+    until?: string;
+};
+
+export type DeleteExecutionRecordsInputBody = {
+    /**
+     * Same meaning as listExecutionRecords' query; {} is every record of the group
+     */
+    filter?: DeleteExecutionRecordsFilter;
+    /**
+     * 1 to 100 record IDs; give either ids or filter
+     */
+    ids?: Array<number> | null;
+    /**
+     * With filter: only records with an ID up to this one
+     */
+    max_id?: number;
+};
+
 export type DeleteMessageNode = {
     config?: {
         [key: string]: never;
@@ -731,6 +769,14 @@ export type DeleteMessageNode = {
         y?: number;
     };
     ref?: string;
+};
+
+export type DeletedExecutionRecords = {
+    deleted: number;
+    /**
+     * Records still matching the filter up to max_id; 0 when deleting by ids
+     */
+    remaining: number;
 };
 
 export type DmAdminsNode = {
@@ -4028,6 +4074,57 @@ export type FindExecutionRecordByTraceResponses = {
 };
 
 export type FindExecutionRecordByTraceResponse = FindExecutionRecordByTraceResponses[keyof FindExecutionRecordByTraceResponses];
+
+export type DeleteExecutionRecordsData = {
+    body: DeleteExecutionRecordsInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/records/delete';
+};
+
+export type DeleteExecutionRecordsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteExecutionRecordsError = DeleteExecutionRecordsErrors[keyof DeleteExecutionRecordsErrors];
+
+export type DeleteExecutionRecordsResponses = {
+    /**
+     * OK
+     */
+    200: DeletedExecutionRecords;
+};
+
+export type DeleteExecutionRecordsResponse = DeleteExecutionRecordsResponses[keyof DeleteExecutionRecordsResponses];
 
 export type GetExecutionRecordData = {
     body?: never;

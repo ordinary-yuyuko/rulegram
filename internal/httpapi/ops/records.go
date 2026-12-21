@@ -67,6 +67,30 @@ type ExecutionRecordRef struct {
 
 type ExecutionRecordRefOutput struct{ Body ExecutionRecordRef }
 
+type DeleteExecutionRecordsFilter struct {
+	BlueprintID int64      `json:"blueprint_id,omitempty" required:"false" doc:"Only records of this blueprint"`
+	Event       string     `json:"event,omitempty" required:"false" enum:"message,member_join,join_request" doc:"Only records of this event kind"`
+	Labels      []string   `json:"labels,omitempty" required:"false" maxItems:"10" doc:"Only records with any of these labels"`
+	Since       *time.Time `json:"since,omitempty" required:"false" doc:"Only records created at or after this time"`
+	Until       *time.Time `json:"until,omitempty" required:"false" doc:"Only records created at or before this time"`
+}
+
+type DeleteExecutionRecordsInput struct {
+	GroupID int64 `path:"group_id"`
+	Body    struct {
+		IDs    []int64                       `json:"ids,omitempty" required:"false" doc:"1 to 100 record IDs; give either ids or filter"`
+		Filter *DeleteExecutionRecordsFilter `json:"filter,omitempty" required:"false" doc:"Same meaning as listExecutionRecords' query; {} is every record of the group"`
+		MaxID  int64                         `json:"max_id,omitempty" required:"false" doc:"With filter: only records with an ID up to this one"`
+	}
+}
+
+type DeletedExecutionRecords struct {
+	Deleted   int   `json:"deleted"`
+	Remaining int64 `json:"remaining" doc:"Records still matching the filter up to max_id; 0 when deleting by ids"`
+}
+
+type DeleteExecutionRecordsOutput struct{ Body DeletedExecutionRecords }
+
 type ExecutionRecordsOutput struct {
 	Body NumberedPage[ExecutionRecordItem]
 }
@@ -145,6 +169,26 @@ func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service)
 				return nil, mapErr(err)
 			}
 			return &ExecutionRecordOutput{Body: ExecutionRecordDetail{ExecutionRecordItem: it, Trace: *tr, Graph: g}}, nil
+		})
+
+	huma.Register(api, Action(huma.Operation{
+		OperationID: "deleteExecutionRecords", Method: http.MethodPost, Path: base + "/delete",
+		Summary: "Delete a group's execution records by ID, or up to 500 matching a filter at a time",
+		Tags:    []string{"records"}, Errors: errs,
+	}, authz.ActionGroupRecordsDelete),
+		func(ctx context.Context, in *DeleteExecutionRecordsInput) (*DeleteExecutionRecordsOutput, error) {
+			q := records.DeleteQuery{IDs: in.Body.IDs, MaxID: in.Body.MaxID}
+			if f := in.Body.Filter; f != nil {
+				q.Filter = &store.RecordFilter{Event: f.Event, Labels: f.Labels, Since: f.Since, Until: f.Until}
+				if f.BlueprintID != 0 {
+					q.Filter.BlueprintID = &f.BlueprintID
+				}
+			}
+			n, rem, err := svc.Delete(ctx, grantedGroupID(ctx, in.GroupID), q)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &DeleteExecutionRecordsOutput{Body: DeletedExecutionRecords{Deleted: n, Remaining: rem}}, nil
 		})
 
 	huma.Register(api, op("findExecutionRecordByTrace", base+"/by-trace/{trace_id}", "Find the newest execution record an execution left in this group"),

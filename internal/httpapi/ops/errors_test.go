@@ -14,6 +14,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 )
 
@@ -199,6 +200,8 @@ func TestMapErrRetentionAndRecordsOpError(t *testing.T) {
 	}{
 		{"retention", &retention.OpError{Reason: retention.ReasonInvalidInput, Fields: []retention.FieldError{{Field: "records", Code: "out_of_range"}, {Field: "usage_days", Code: "out_of_range"}}},
 			[]string{"body.records", "body.usage_days"}, []string{"out_of_range", "out_of_range"}},
+		{"records", &records.OpError{Reason: records.ReasonInvalidInput, Fields: []records.FieldError{{Field: "max_id", Code: "required"}}},
+			[]string{"body.max_id"}, []string{"required"}},
 	}
 	for _, c := range cases {
 		err := mapErr(fmt.Errorf("wrapped: %w", c.in))

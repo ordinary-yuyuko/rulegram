@@ -1890,6 +1890,56 @@ components:
       required:
         - kind
       type: object
+    DeleteExecutionRecordsFilter:
+      additionalProperties: false
+      properties:
+        blueprint_id:
+          description: Only records of this blueprint
+          format: int64
+          type: integer
+        event:
+          description: Only records of this event kind
+          enum:
+            - message
+            - member_join
+            - join_request
+          type: string
+        labels:
+          description: Only records with any of these labels
+          items:
+            type: string
+          maxItems: 10
+          type:
+            - array
+            - "null"
+        since:
+          description: Only records created at or after this time
+          format: date-time
+          type: string
+        until:
+          description: Only records created at or before this time
+          format: date-time
+          type: string
+      type: object
+    DeleteExecutionRecordsInputBody:
+      additionalProperties: false
+      properties:
+        filter:
+          $ref: "#/components/schemas/DeleteExecutionRecordsFilter"
+          description: Same meaning as listExecutionRecords' query; {} is every record of the group
+        ids:
+          description: 1 to 100 record IDs; give either ids or filter
+          items:
+            format: int64
+            type: integer
+          type:
+            - array
+            - "null"
+        max_id:
+          description: "With filter: only records with an ID up to this one"
+          format: int64
+          type: integer
+      type: object
     DeleteMessageNode:
       additionalProperties: false
       properties:
@@ -1916,6 +1966,20 @@ components:
           type: string
       required:
         - kind
+      type: object
+    DeletedExecutionRecords:
+      additionalProperties: false
+      properties:
+        deleted:
+          format: int64
+          type: integer
+        remaining:
+          description: Records still matching the filter up to max_id; 0 when deleting by ids
+          format: int64
+          type: integer
+      required:
+        - deleted
+        - remaining
       type: object
     DmAdminsNode:
       additionalProperties: false
@@ -7993,6 +8057,76 @@ paths:
       security:
         - cookieAuth: []
       summary: Find the newest execution record an execution left in this group
+      tags:
+        - records
+  /api/groups/{group_id}/records/delete:
+    post:
+      operationId: deleteExecutionRecords
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteExecutionRecordsInputBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeletedExecutionRecords"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Delete a group's execution records by ID, or up to 500 matching a filter at a time
       tags:
         - records
   /api/groups/{group_id}/records/{record_id}:

@@ -17,6 +17,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
@@ -34,6 +35,7 @@ func mapErr(err error) error {
 	var de *dryrun.Error
 	var fe *dryrun.FormError
 	var re *retention.OpError
+	var rce *records.OpError
 	switch {
 	case err == nil:
 		return nil
@@ -74,6 +76,12 @@ func mapErr(err error) error {
 			fields[i] = blueprint.FieldError{Field: f.Field, Code: f.Code}
 		}
 		return blueprintOpErr(&blueprint.OpError{Reason: re.Reason, Fields: fields})
+	case errors.As(err, &rce):
+		fields := make([]blueprint.FieldError, len(rce.Fields))
+		for i, f := range rce.Fields {
+			fields[i] = blueprint.FieldError{Field: f.Field, Code: f.Code}
+		}
+		return blueprintOpErr(&blueprint.OpError{Reason: rce.Reason, Fields: fields})
 	case errors.Is(err, groups.ErrInvalidLimit):
 		return invalidInput("body", "out_of_range")
 	case errors.Is(err, groups.ErrUnknownServiceKind):

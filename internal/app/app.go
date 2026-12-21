@@ -27,6 +27,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/bot"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/dryrun"
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
@@ -285,10 +286,16 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if rnopts.Actions == nil {
 		rnopts.Actions = acts
 	}
+	if rnopts.Plan == nil {
+		rnopts.Plan = acts
+	}
 
 	errc := make(chan error, 1)
 	var srv *http.Server
 	if slices.Contains(cfg.App.Roles, "http") {
+		dopts := rnopts
+		dopts.Images = nil
+		dry := dryrun.New(dryrun.Options{DB: db, KV: kv.NewStore(rdb), Blueprints: bps, Records: recs, Images: imgs, Runner: runner.New(dopts)})
 		srv = &http.Server{
 			Addr: cfg.App.Listen,
 			Handler: httpapi.NewRouter(httpapi.Deps{
@@ -311,6 +318,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Profiles:     profs,
 				Actions:      acts,
 				Images:       imgs,
+				DryRun:       dry,
 				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 			}),
 			ReadHeaderTimeout: 10 * time.Second,

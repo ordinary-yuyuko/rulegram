@@ -32,6 +32,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -174,6 +175,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneEnrich:         opts.TuneEnrich,
 			TuneActions:        opts.TuneActions,
 			TuneImages:         opts.TuneImages,
+			TuneQueue:          func(q *queue.Options) { q.TaskCheckInterval = 20 * time.Millisecond },
 			TmeBaseURL:         env.TME.URL,
 			Started:            started,
 		}

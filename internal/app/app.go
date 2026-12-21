@@ -79,6 +79,7 @@ type Options struct {
 	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
 	TuneImages       func(*imagestore.Options)
+	TuneQueue        func(*queue.Options)
 	TmeBaseURL string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
@@ -365,7 +366,11 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	var workerDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "worker") {
 		run := runner.New(rnopts)
-		qsrv := queue.NewServer(rdb, queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, Log: log})
+		qopts := queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, Log: log}
+		if o.TuneQueue != nil {
+			o.TuneQueue(&qopts)
+		}
+		qsrv := queue.NewServer(rdb, qopts)
 		workerDone = make(chan struct{})
 		go func() {
 			defer close(workerDone)

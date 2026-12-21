@@ -52,7 +52,10 @@ func (q *asynqClient) Enqueue(ctx context.Context, t Task) error {
 type Options struct {
 	Concurrency int
 	TaskTimeout time.Duration
-	Log         *slog.Logger
+	// TaskCheckInterval is how long an idle worker waits before polling again; zero keeps asynq's
+	// 1s. Shutdown cannot cut that wait short, so tests that stop the app often set it low.
+	TaskCheckInterval time.Duration
+	Log               *slog.Logger
 }
 
 type asynqServer struct {
@@ -71,6 +74,7 @@ func NewServer(rdb *redis.Client, o Options) Server {
 		Queues: map[string]int{QueueDefault: 3, QueueDelete: 1},
 		// asynq 默认每 5 秒才把到点的延时任务转成待处理，照默认值「N 秒后删除」会晚 5 秒以上。
 		DelayedTaskCheckInterval: time.Second,
+		TaskCheckInterval:        o.TaskCheckInterval,
 		// 必须比任务总超时长：到时间还没结束的任务会被放回队列，之后再执行一次，造成重复执行和重复的执行记录。
 		ShutdownTimeout: o.TaskTimeout + 10*time.Second,
 		// 不能随进程信号取消，否则一关机正在执行的任务全被记成失败。

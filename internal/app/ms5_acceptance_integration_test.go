@@ -15,8 +15,10 @@ import (
 	"unicode/utf16"
 
 	"github.com/go-telegram/bot/models"
+	"github.com/hibiken/asynq"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
+	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
@@ -1218,10 +1220,28 @@ func TestMS5Acceptance(t *testing.T) {
 		defer e.m5Settings(t, e.owner, []string{}, false)
 		mark := e.m5Mark(t)
 		before := e.recordCount(t)
+		// Paused queues let the 100 deletes and the blueprint task pile up together, so the check is
+		// on the queue weights and not on how fast the worker drains deletes as they arrive.
+		insp := asynq.NewInspectorFromRedisClient(e.Valkey)
+		for _, q := range []string{queue.QueueDefault, queue.QueueDelete} {
+			if err := insp.PauseQueue(q); err != nil {
+				t.Fatal(err)
+			}
+		}
 		for i := 0; i < 100; i++ {
 			e.TG.PushServiceMessage(chat, faketg.ServiceJoin, int64(8000+i))
 		}
 		e.push(models.Message{Text: "ordinary after joins", From: sender()})
+		eventually(t, "100 deletes and the blueprint task pending", func() bool {
+			d, _ := e.Valkey.LLen(context.Background(), "asynq:{"+queue.QueueDelete+"}:pending").Result()
+			b, _ := e.Valkey.LLen(context.Background(), "asynq:{"+queue.QueueDefault+"}:pending").Result()
+			return d == 100 && b == 1
+		})
+		for _, q := range []string{queue.QueueDelete, queue.QueueDefault} {
+			if err := insp.UnpauseQueue(q); err != nil {
+				t.Fatal(err)
+			}
+		}
 		rs := e.WaitRecords(t, e.gid, before+1, plWait)
 		calls := e.TG.WaitFor("deleteMessage", mark.calls["deleteMessage"]+100, plWait)
 		e.m5Checks(t, mark, "", true)

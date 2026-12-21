@@ -321,3 +321,36 @@ func TestPlanMigration(t *testing.T) {
 		})
 	}
 }
+
+func TestTransitionLeftAt(t *testing.T) {
+	left := func() *store.Group {
+		g := registered(store.BotStatusLeft)
+		g.LeftAt = &tBefore
+		purged := tBefore.Add(time.Minute)
+		g.PurgedAt = &purged
+		return g
+	}
+	t.Run("#1 join update clears left_at", func(t *testing.T) {
+		cur := left()
+		r := Transition(cur, store.AccessModeOpen, false, nil, joinObs(SourceUpdate), tNow)
+		g := r.Group
+		if !r.GroupDirty || g.LeftAt != nil || g.BotStatus != store.BotStatusPresent || !g.JoinedAt.Equal(tNow) ||
+			g.AddedByID == nil || *g.AddedByID != 2 || g.PurgedAt == nil || !g.PurgedAt.Equal(*cur.PurgedAt) {
+			t.Fatalf("group = %+v", g)
+		}
+	})
+	t.Run("#2 query finds bot present", func(t *testing.T) {
+		obs := Observation{ChatID: -100, Type: "supergroup", Present: boolPtr(true), Source: SourceProbe}
+		r := Transition(left(), store.AccessModeOpen, false, nil, obs, tNow)
+		if r.Group.LeftAt != nil || r.Group.BotStatus != store.BotStatusPresent {
+			t.Fatalf("group = %+v", r.Group)
+		}
+	})
+	t.Run("#3 leave sets left_at", func(t *testing.T) {
+		obs := Observation{ChatID: -100, Present: boolPtr(false), Source: SourceUpdate}
+		r := Transition(registered(store.BotStatusPresent), store.AccessModeOpen, false, nil, obs, tNow)
+		if r.Group.LeftAt == nil || !r.Group.LeftAt.Equal(tNow) {
+			t.Fatalf("left_at = %v", r.Group.LeftAt)
+		}
+	})
+}

@@ -76,7 +76,7 @@ func TestGroupRegistry(t *testing.T) {
 			}
 		}
 		it = findRootGroup(list, chat)
-		if n != 1 || it.ID != groupID || !it.Serving || it.AddedBy.TelegramID != other {
+		if n != 1 || it.ID != groupID || !it.Serving || it.AddedBy.TelegramID != other || it.LeftAt != nil {
 			t.Fatalf("%d items for chat; item = %+v, want id %d", n, *it, groupID)
 		}
 	})

@@ -23,6 +23,7 @@ type GroupView struct {
 	AddedByName *string
 	JoinedAt    time.Time
 	LeftAt      *time.Time
+	PurgedAt    *time.Time
 
 	GrantReferences      *bool
 	GrantPublicPages     *bool
@@ -37,7 +38,7 @@ type AllFilter struct {
 	Serving   *bool
 }
 
-const groupColumns = "groups.id, groups.chat_id, groups.title, groups.type, groups.bot_status, groups.added_by_id, groups.added_by_name, groups.joined_at, groups.left_at, " +
+const groupColumns = "groups.id, groups.chat_id, groups.title, groups.type, groups.bot_status, groups.added_by_id, groups.added_by_name, groups.joined_at, groups.left_at, groups.purged_at, " +
 	"groups.grant_references, groups.grant_public_pages, groups.grant_images, groups.grant_personal_channel, groups.grant_image_storage"
 
 func likePattern(q string) string {

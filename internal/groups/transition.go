@@ -91,6 +91,7 @@ func Transition(cur *store.Group, mode string, allowlisted bool, req *store.Admi
 			}
 			r.Group.BotStatus = store.BotStatusPresent
 			r.Group.JoinedAt = now
+			r.Group.LeftAt = nil
 			r.Group.AddedByID, r.Group.AddedByName = nil, nil
 			if obs.Source == SourceUpdate && obs.AddedBy != nil {
 				id, name := obs.AddedBy.ID, obs.AddedBy.Name

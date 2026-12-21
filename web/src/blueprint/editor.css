@@ -8,8 +8,10 @@
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
+  gap: 12px 16px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--edge);
 }
 .bp-title {
   min-width: 0;
@@ -78,19 +80,19 @@
 
 .bp-bar {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px 16px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--edge);
+  min-width: 0;
 }
 .bp-settings {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px 14px;
-  padding: 6px 0;
 }
 .bp-dry-open.busy {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
@@ -719,8 +721,10 @@ textarea.rg-input.bp-short {
   .bp-title h1 {
     font-size: 25px;
   }
+  .bp-bar,
   .bp-settings {
     width: 100%;
+    justify-content: flex-start;
   }
   .bp-work {
     --bp-drawer-w: 100cqw;

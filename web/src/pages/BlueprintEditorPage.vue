@@ -882,48 +882,48 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             <span class="muted">{{ t('blueprintEditor.savedBy', { name: rootName(detail.version.saved_by), time: dateTime(detail.version.saved_at) }) }}</span>
           </p>
         </div>
-      </header>
 
-      <div class="bp-bar">
-        <div class="bp-settings">
-          <span v-if="!detail.enabled" class="badge" data-testid="disabled-badge">{{ t('blueprintEditor.disabled') }}</span>
-          <span v-if="debugLeft > 0" class="badge tone-warning mono" data-testid="debug-badge">{{ t('blueprintEditor.debugBadge', { time: duration(debugLeft) }) }}</span>
-          <NButton size="small" class="rg-subtle" data-testid="open-settings" @click="openSettings">
-            <AppIcon name="settings" :size="14" />{{ t('blueprintEditor.settings') }}
-          </NButton>
-          <NButton size="small" class="rg-subtle" data-testid="open-traces" @click="openTraces">
-            <AppIcon name="lines" :size="14" />{{ t('blueprintEditor.traces') }}
-          </NButton>
-          <NButton size="small" class="rg-subtle" data-testid="open-history" @click="openHistory">
-            <AppIcon name="history" :size="14" />{{ t('blueprintEditor.history') }}
-          </NButton>
-          <NButton
-            v-if="canManage"
-            size="small"
-            class="rg-subtle bp-dry-open"
-            :class="{ busy: dryRunning }"
-            :disabled="!!viewing"
-            :aria-busy="dryRunning"
-            data-testid="open-dry-run"
-            @click="openDryRun"
-          >
-            <NSpin v-if="dryRunning" :size="12" class="bp-dry-spin" /><AppIcon v-else name="bolt" :size="14" />{{
-              dryRunning ? t('blueprintEditor.dryRun.running') : t('blueprintEditor.dryRun.open')
-            }}
-          </NButton>
-          <NButton
-            v-if="canManage"
-            size="small"
-            type="primary"
-            :loading="saving"
-            :disabled="!dirty || !!viewing || saving"
-            data-testid="save"
-            @click="save"
-          >
-            {{ t('blueprintEditor.save') }}
-          </NButton>
+        <div class="bp-bar">
+          <div class="bp-settings">
+            <span v-if="!detail.enabled" class="badge" data-testid="disabled-badge">{{ t('blueprintEditor.disabled') }}</span>
+            <span v-if="debugLeft > 0" class="badge tone-warning mono" data-testid="debug-badge">{{ t('blueprintEditor.debugBadge', { time: duration(debugLeft) }) }}</span>
+            <NButton size="small" class="rg-subtle" data-testid="open-settings" @click="openSettings">
+              <AppIcon name="settings" :size="14" />{{ t('blueprintEditor.settings') }}
+            </NButton>
+            <NButton size="small" class="rg-subtle" data-testid="open-traces" @click="openTraces">
+              <AppIcon name="lines" :size="14" />{{ t('blueprintEditor.traces') }}
+            </NButton>
+            <NButton size="small" class="rg-subtle" data-testid="open-history" @click="openHistory">
+              <AppIcon name="history" :size="14" />{{ t('blueprintEditor.history') }}
+            </NButton>
+            <NButton
+              v-if="canManage"
+              size="small"
+              class="rg-subtle bp-dry-open"
+              :class="{ busy: dryRunning }"
+              :disabled="!!viewing"
+              :aria-busy="dryRunning"
+              data-testid="open-dry-run"
+              @click="openDryRun"
+            >
+              <NSpin v-if="dryRunning" :size="12" class="bp-dry-spin" /><AppIcon v-else name="bolt" :size="14" />{{
+                dryRunning ? t('blueprintEditor.dryRun.running') : t('blueprintEditor.dryRun.open')
+              }}
+            </NButton>
+            <NButton
+              v-if="canManage"
+              size="small"
+              type="primary"
+              :loading="saving"
+              :disabled="!dirty || !!viewing || saving"
+              data-testid="save"
+              @click="save"
+            >
+              {{ t('blueprintEditor.save') }}
+            </NButton>
+          </div>
         </div>
-      </div>
+      </header>
 
       <div v-if="!canManage" class="rg-notice" role="status" data-testid="readonly-notice">
         <AppIcon name="lock" :size="16" /><span>{{ t('blueprintEditor.readonly') }}</span>

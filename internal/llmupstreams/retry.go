@@ -13,6 +13,17 @@ const (
 	StopWaitExceedsDeadline = "wait_exceeds_deadline"
 )
 
+const OutcomeLimitWait = "limit_wait"
+
+type LimitWaitError struct {
+	Why  string
+	Wait time.Duration
+}
+
+func (e *LimitWaitError) Error() string {
+	return "llmupstreams: rate limit wait exceeds deadline (" + e.Why + ")"
+}
+
 type Attempt struct {
 	StartedAt  time.Time
 	Duration   time.Duration
@@ -45,6 +56,10 @@ func attemptOutcome(err error, recs []llmclient.RequestRecord) string {
 	var ue *llmclient.Error
 	if errors.As(err, &ue) {
 		return ue.Kind
+	}
+	var lw *LimitWaitError
+	if errors.As(err, &lw) {
+		return OutcomeLimitWait
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return llmclient.OutcomeCanceled

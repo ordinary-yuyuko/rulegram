@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/backoff"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -45,6 +46,7 @@ type InvokeResult struct {
 	Response          json.RawMessage
 	ResponseTruncated bool
 	Protocol          string
+	Attempts          []Attempt
 }
 
 type invokeTarget struct {
@@ -55,6 +57,7 @@ type invokeTarget struct {
 	rev     int64
 	preset  *store.LLMUpstreamPreset
 	name    string
+	retry   RetrySettings
 }
 
 func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
@@ -112,52 +115,98 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	keyType := base.KeyType
 	llm := it.target.Protocol != store.ProtocolJev
 	markKey := kv.ToolModeKey(it.kindTag, req.LLMUpstream.ID, it.rev, modelID)
-	toolMode := false
-	if llm {
-		ok, err := s.o.KV.Exists(ctx, markKey)
-		if err != nil {
-			log.WarnContext(ctx, "read tool mode mark failed", "model", modelID, "err", err)
+	e := EffectiveOf(it.retry, s.o.Defaults)
+	it.target.Timeout = e.Timeout
+
+	var (
+		res      llmclient.DecisionResult
+		derr     error
+		total    time.Duration
+		requests int
+		attempts []Attempt
+	)
+	for n := 1; ; n++ {
+		started := time.Now()
+		toolMode := false
+		if llm {
+			ok, err := s.o.KV.Exists(ctx, markKey)
+			if err != nil {
+				log.WarnContext(ctx, "read tool mode mark failed", "model", modelID, "err", err)
+			}
+			toolMode = ok && err == nil
 		}
-		toolMode = ok && err == nil
-	}
 
-	res, derr := s.o.Upstream.Decide(ctx, it.target, llmclient.DecisionRequest{
-		ModelID: modelID, Params: params, Content: req.Content, Questions: req.Questions, ToolMode: toolMode, Images: req.Images,
-	})
+		res, derr = s.o.Upstream.Decide(ctx, it.target, llmclient.DecisionRequest{
+			ModelID: modelID, Params: params, Content: req.Content, Questions: req.Questions, ToolMode: toolMode, Images: req.Images,
+		})
 
-	if res.SwitchedToTool {
-		log.InfoContext(ctx, "switched to tool calling", "model", modelID)
-		if err := s.o.KV.SetTTL(context.WithoutCancel(ctx), markKey, s.o.ToolModeTTL); err != nil {
-			log.WarnContext(ctx, "write tool mode mark failed", "model", modelID, "err", err)
+		if res.SwitchedToTool {
+			log.InfoContext(ctx, "switched to tool calling", "model", modelID)
+			if err := s.o.KV.SetTTL(context.WithoutCancel(ctx), markKey, s.o.ToolModeTTL); err != nil {
+				log.WarnContext(ctx, "write tool mode mark failed", "model", modelID, "err", err)
+			}
 		}
-	}
-	if res.ToolAlsoFailed {
-		log.InfoContext(ctx, "tool calling also failed, mark removed", "model", modelID)
-		if err := s.o.KV.Del(context.WithoutCancel(ctx), markKey); err != nil {
-			log.WarnContext(ctx, "delete tool mode mark failed", "model", modelID, "err", err)
+		if res.ToolAlsoFailed {
+			log.InfoContext(ctx, "tool calling also failed, mark removed", "model", modelID)
+			if err := s.o.KV.Del(context.WithoutCancel(ctx), markKey); err != nil {
+				log.WarnContext(ctx, "delete tool mode mark failed", "model", modelID, "err", err)
+			}
 		}
-	}
 
-	s.recordUsage(req.GroupID, req.LLMUpstream, keyType, modelID, req.TaskRef, req.Source, res.Records)
+		// Usage is written as each attempt ends: collected and written after the loop, the rows of requests
+		// already sent would be lost when the task times out between two attempts.
+		s.recordUsage(req.GroupID, req.LLMUpstream, keyType, modelID, req.TaskRef, req.Source, res.Records)
 
-	var total time.Duration
-	mode := ""
-	for _, r := range res.Records {
-		total += r.Duration
-		mode = r.Mode
-	}
+		var dur, waited time.Duration
+		mode := ""
+		for _, r := range res.Records {
+			dur += r.Duration
+			waited += r.Waited
+			mode = r.Mode
+		}
+		total += dur
+		requests += len(res.Records)
 
-	if derr != nil {
 		var ue *llmclient.Error
-		if errors.As(derr, &ue) {
-			attrs := []any{"model", modelID, "mode", mode, "kind", ue.Kind, "status", ue.Status, "reason", ue.Reason, "duration_ms", total.Milliseconds()}
+		if derr != nil && errors.As(derr, &ue) {
+			attrs := []any{"model", modelID, "mode", mode, "kind", ue.Kind, "status", ue.Status, "reason", ue.Reason, "duration_ms", dur.Milliseconds(), "attempt", n}
 			log.WarnContext(ctx, "upstream error", attrs...)
 			if ue.Snippet != "" {
 				log.DebugContext(ctx, "upstream error snippet", append(attrs, "snippet", ue.Snippet)...)
 			}
 		}
-		base.Duration, base.Requests = total, len(res.Records)
+		if len(res.Records) == 0 {
+			break
+		}
+		a := Attempt{StartedAt: started, Duration: dur, Waited: waited, Outcome: attemptOutcome(derr, res.Records), Requests: len(res.Records)}
+		if ue != nil {
+			a.RetryAfter = ue.RetryAfter
+		}
+		attempts = append(attempts, a)
+		last := &attempts[len(attempts)-1]
+		if !shouldRetry(ctx, derr) {
+			break
+		}
+		if n > e.MaxRetries {
+			last.Stop = StopRetriesExhausted
+			break
+		}
+		wait := a.RetryAfter
+		if wait <= 0 {
+			wait = backoff.Delay(e.Backoff, n)
+		}
+		if err := s.o.Sleep(ctx, wait); err != nil {
+			if errors.Is(err, backoff.ErrTooLong) {
+				last.Stop = StopWaitExceedsDeadline
+			}
+			break
+		}
+	}
+
+	if derr != nil {
+		base.Duration, base.Requests = total, requests
 		base.Response, base.ResponseTruncated = res.Response, res.ResponseTruncated
+		base.Attempts = attempts
 		return base, derr
 	}
 
@@ -168,11 +217,12 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		OutputTokens:      res.OutputTokens,
 		Duration:          total,
 		KeyType:           keyType,
-		Requests:          len(res.Records),
+		Requests:          requests,
 		LLMUpstreamName:   base.LLMUpstreamName,
 		Response:          res.Response,
 		ResponseTruncated: res.ResponseTruncated,
 		Protocol:          it.target.Protocol,
+		Attempts:          attempts,
 	}
 	if out.Model == "" {
 		out.Model = modelID

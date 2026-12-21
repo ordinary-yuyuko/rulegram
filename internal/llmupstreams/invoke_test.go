@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/backoff"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
@@ -510,5 +513,199 @@ func TestInvokeImagesUpstreamRejects(t *testing.T) {
 		if len(fakellm.Images(rq.Body, fakellm.ProtocolOpenAI)) != 1 {
 			t.Fatalf("request without image: %s", rq.Body)
 		}
+	}
+}
+
+type fakeSleep struct {
+	mu    sync.Mutex
+	waits []time.Duration
+	hook  func()
+}
+
+func (f *fakeSleep) sleep(ctx context.Context, d time.Duration) error {
+	f.mu.Lock()
+	f.waits = append(f.waits, d)
+	hook := f.hook
+	f.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	if d <= 0 {
+		return nil
+	}
+	if dl, ok := ctx.Deadline(); ok && time.Now().Add(d).After(dl) {
+		return backoff.ErrTooLong
+	}
+	return ctx.Err()
+}
+
+func retrySetup(t *testing.T) (*invEnv, *fakeSleep) {
+	t.Helper()
+	e := invSetup(t)
+	fs := &fakeSleep{}
+	e.svc.o.Defaults = Effective{MaxRetries: 2, Backoff: time.Second}
+	e.svc.o.Sleep = fs.sleep
+	return e, fs
+}
+
+func fail503() fakellm.Step { return fakellm.Step{Status: 503, Body: `{"error":"down"}`} }
+
+func outcomes(as []Attempt) []string {
+	var out []string
+	for _, a := range as {
+		out = append(out, a.Outcome)
+	}
+	return out
+}
+
+func TestInvokeRetrySucceeds(t *testing.T) {
+	e, fs := retrySetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fail503(), fail503())
+	res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
+	if err != nil || res.Answers["is_ad"].Yes != true {
+		t.Fatalf("invoke = %+v %v", res, err)
+	}
+	if got := outcomes(res.Attempts); !reflect.DeepEqual(got, []string{llmclient.KindUpstreamError, llmclient.KindUpstreamError, store.OutcomeOK}) {
+		t.Fatalf("attempts = %v", got)
+	}
+	var sum time.Duration
+	for _, a := range res.Attempts {
+		if a.StartedAt.IsZero() || a.Requests != 1 || a.Stop != "" {
+			t.Fatalf("attempt = %+v", a)
+		}
+		sum += a.Duration
+	}
+	if res.Requests != 3 || res.Duration != sum || len(e.usage(t)) != 3 || e.decisions() != 3 {
+		t.Fatalf("requests %d duration %v/%v usage %d", res.Requests, res.Duration, sum, len(e.usage(t)))
+	}
+	if !reflect.DeepEqual(fs.waits, []time.Duration{time.Second, 2 * time.Second}) {
+		t.Fatalf("waits = %v", fs.waits)
+	}
+}
+
+func TestInvokeRetriesExhausted(t *testing.T) {
+	e, _ := retrySetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	st := fail503()
+	st.Repeat = true
+	e.fake.Script(st)
+	res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
+	ue, ok := err.(*llmclient.Error)
+	if !ok || ue.Kind != llmclient.KindUpstreamError {
+		t.Fatalf("err = %#v", err)
+	}
+	if len(res.Attempts) != 3 || res.Attempts[2].Stop != StopRetriesExhausted || res.Attempts[0].Stop != "" || res.Requests != 3 || len(e.usage(t)) != 3 {
+		t.Fatalf("res = %+v", res)
+	}
+}
+
+func TestInvokeNoRetryKinds(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		key  string
+		step *fakellm.Step
+		kind string
+	}{
+		{"invalid_key", "wrong-key", nil, llmclient.KindInvalidKey},
+		{"bad_request", fakellm.Key, &fakellm.Step{Status: 400, Body: `{"error":{"message":"bad"}}`, Repeat: true}, llmclient.KindBadRequest},
+		{"unparseable", fakellm.Key, &fakellm.Step{Status: 200, Body: `not json`, Repeat: true}, llmclient.KindUnparseable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, fs := retrySetup(t)
+			gid := e.group(t, -100)
+			cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), tc.key)
+			if tc.step != nil {
+				e.fake.Script(*tc.step)
+			}
+			res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
+			var ue *llmclient.Error
+			if !errors.As(err, &ue) || ue.Kind != tc.kind {
+				t.Fatalf("err = %v", err)
+			}
+			if len(res.Attempts) != 1 || res.Attempts[0].Outcome != tc.kind || res.Attempts[0].Stop != "" || len(fs.waits) != 0 {
+				t.Fatalf("attempts = %+v waits %v", res.Attempts, fs.waits)
+			}
+			if res.Attempts[0].Requests != e.decisions() || len(e.usage(t)) != e.decisions() {
+				t.Fatalf("requests %d decisions %d usage %d", res.Attempts[0].Requests, e.decisions(), len(e.usage(t)))
+			}
+		})
+	}
+}
+
+func TestInvokeRetryAfter(t *testing.T) {
+	e, fs := retrySetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fakellm.Step{Status: 429, Header: http.Header{"Retry-After": {"3"}}, Body: `{}`})
+	res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
+	if err != nil || !reflect.DeepEqual(fs.waits, []time.Duration{3 * time.Second}) {
+		t.Fatalf("err %v waits %v", err, fs.waits)
+	}
+	if len(res.Attempts) != 2 || res.Attempts[0].RetryAfter != 3*time.Second || res.Attempts[0].Outcome != llmclient.KindRateLimited {
+		t.Fatalf("attempts = %+v", res.Attempts)
+	}
+}
+
+func TestInvokeRetryAfterExceedsDeadline(t *testing.T) {
+	e, _ := retrySetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fakellm.Step{Status: 429, Header: http.Header{"Retry-After": {"600"}}, Body: `{}`})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	if _, ok := err.(*llmclient.Error); !ok {
+		t.Fatalf("err = %#v", err)
+	}
+	if len(res.Attempts) != 1 || res.Attempts[0].Stop != StopWaitExceedsDeadline || e.decisions() != 1 {
+		t.Fatalf("attempts = %+v", res.Attempts)
+	}
+}
+
+func TestInvokeSwitchThenRetry(t *testing.T) {
+	e, _ := retrySetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fakellm.Step{Status: 400, Body: `{"error":{"message":"unsupported"}}`}, fail503())
+	res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Attempts) != 2 || res.Attempts[0].Requests != 2 || res.Attempts[0].Outcome != llmclient.KindUpstreamError || res.Attempts[1].Requests != 1 {
+		t.Fatalf("attempts = %+v", res.Attempts)
+	}
+	if e.decisions() != 3 || len(e.fake.ToolChoices()) != 1 || res.Requests != 3 || len(e.usage(t)) != 3 {
+		t.Fatalf("decisions %d tool requests %d", e.decisions(), len(e.fake.ToolChoices()))
+	}
+}
+
+func TestInvokeUsagePerAttempt(t *testing.T) {
+	e, fs := retrySetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fail503())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fs.hook = cancel
+	res, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	if !errors.Is(err, context.Canceled) && err == nil {
+		t.Fatalf("err = %v", err)
+	}
+	if rows := e.usage(t); len(rows) != 1 || rows[0].Outcome != llmclient.KindUpstreamError || e.decisions() != 1 || len(res.Attempts) != 1 {
+		t.Fatalf("rows %+v decisions %d attempts %+v", rows, e.decisions(), res.Attempts)
+	}
+}
+
+func TestInvokeZeroDefaultsNoRetry(t *testing.T) {
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.fake.Script(fail503())
+	res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
+	if err == nil || e.decisions() != 1 || len(res.Attempts) != 1 || res.Attempts[0].Stop != StopRetriesExhausted {
+		t.Fatalf("res %+v err %v decisions %d", res, err, e.decisions())
 	}
 }

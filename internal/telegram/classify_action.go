@@ -3,6 +3,7 @@ package telegram
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/go-telegram/bot"
 )
@@ -89,6 +90,14 @@ func rightFor(call Call) string {
 	default:
 		return ReasonNoSendRight
 	}
+}
+
+func RetryAfter(err error) (time.Duration, bool) {
+	var tmr *bot.TooManyRequestsError
+	if !errors.As(err, &tmr) {
+		return 0, false
+	}
+	return time.Duration(tmr.RetryAfter) * time.Second, true
 }
 
 func ClassifyAction(call Call, err error) (reason string, raw string) {

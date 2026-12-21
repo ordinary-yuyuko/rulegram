@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot"
 )
@@ -94,5 +95,28 @@ func TestClassifyActionRightsByCall(t *testing.T) {
 		if got, _ := ClassifyAction(call, err); got != w {
 			t.Errorf("call %v: got %q, want %q", call, got, w)
 		}
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+		d    time.Duration
+		ok   bool
+	}{
+		{"with retry_after", &bot.TooManyRequestsError{Message: "Too Many Requests", RetryAfter: 3}, 3 * time.Second, true},
+		{"without retry_after", &bot.TooManyRequestsError{Message: "Too Many Requests"}, 0, true},
+		{"wrapped", fmt.Errorf("send: %w", &bot.TooManyRequestsError{Message: "Too Many Requests", RetryAfter: 2}), 2 * time.Second, true},
+		{"other", badRequest("Bad Request: user not found"), 0, false},
+		{"nil", nil, 0, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d, ok := RetryAfter(c.err)
+			if d != c.d || ok != c.ok {
+				t.Errorf("RetryAfter(%v) = %s %v, want %s %v", c.err, d, ok, c.d, c.ok)
+			}
+		})
 	}
 }

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 	"fmt"
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"slices"
 	"strconv"
 	"strings"
@@ -43,6 +44,7 @@ type env struct {
 	node     *blueprint.GraphNode
 	admins   []nodes.Admin
 	adminsOK bool
+	pngs     map[string]*imaging.Image
 }
 
 var _ nodes.Env = (*env)(nil)
@@ -64,6 +66,27 @@ func (e *env) startEnrichment() {
 		Images:          state(e.src.Images, g.Images),
 		PersonalChannel: state(e.src.PersonalChannel, g.PersonalChannel),
 	}
+}
+
+func (e *env) startImageStorage(g *blueprint.Graph) {
+	is := &records.ImageStorage{Wanted: records.ImageStorageMetadata, Actual: records.ImageStorageMetadata}
+	for _, n := range g.Nodes {
+		if n.Kind != nodes.KindRecordSink {
+			continue
+		}
+		k, _ := nodes.Get(nodes.KindRecordSink)
+		c, errs := k.ParseConfig(n.Config, nil)
+		if rc, ok := c.(*nodes.RecordSinkConfig); ok && len(errs) == 0 && rc.ImageStorage == nodes.ImageStorageStored {
+			is.Wanted = records.ImageStorageStored
+			if e.task.grants.ImageStorage {
+				is.Actual = records.ImageStorageStored
+			} else {
+				is.Downgraded = true
+			}
+		}
+		break
+	}
+	e.tr.ImageStorage = is
 }
 
 func (e *env) on(it grants.Item) bool {

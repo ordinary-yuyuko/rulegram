@@ -16,6 +16,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
@@ -48,6 +49,10 @@ type Actions interface {
 	Do(ctx context.Context, req actions.Request) actions.Result
 }
 
+type Images interface {
+	Put(ctx context.Context, img imaging.Image) error
+}
+
 type CandidatesFunc func(ctx context.Context, groupID int64, event string) ([]blueprint.Candidate, error)
 
 type Options struct {
@@ -60,10 +65,12 @@ type Options struct {
 	Grants         Grants
 	LLMUpstreams   LLMUpstreams
 	Actions        Actions
+	Images         Images
 	PublicURL      string
 	Clock          func() time.Time
 	TaskTimeout    time.Duration
 	CleanupTimeout time.Duration
+	PutTimeout     time.Duration
 	Log            *slog.Logger
 	ImageRef       func() string
 }
@@ -84,6 +91,9 @@ func New(o Options) *Runner {
 	}
 	if o.CleanupTimeout == 0 {
 		o.CleanupTimeout = 5 * time.Second
+	}
+	if o.PutTimeout == 0 {
+		o.PutTimeout = 10 * time.Second
 	}
 	if o.Log == nil {
 		o.Log = slog.Default()
@@ -186,13 +196,14 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 		}
 		tr := r.newTrace(taskID, trigger, g.ID, b, &st, edited)
 		debugOn := b.DebugUntil != nil && b.DebugUntil.After(r.o.Clock())
+		var ev *env
 		if err != nil {
 			log.Error("runner read blueprint failed", "blueprint_id", c.BlueprintID, "err", err)
 			r.failNoVersion(&tr)
 		} else {
-			r.execute(ctx, &tr, g, task, b, &st, c.SourceConfig, log)
+			ev = r.execute(ctx, &tr, g, task, b, &st, c.SourceConfig, log)
 		}
-		r.finish(&tr, b, debugOn, log)
+		r.finish(&tr, b, debugOn, ev, log)
 		if err == nil && tr.StoppedFolder {
 			stopped[b.FolderID] = true
 		}
@@ -245,23 +256,25 @@ func (r *Runner) failNoVersion(tr *records.Trace) {
 	tr.Outcome = records.OutcomeFailed
 }
 
-func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Group, task *taskState, b *store.Blueprint, st *intake.Staged, src nodes.EventSourceConfig, log *slog.Logger) {
+func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Group, task *taskState, b *store.Blueprint, st *intake.Staged, src nodes.EventSourceConfig, log *slog.Logger) *env {
 	v, err := store.GetVersion(ctx, r.o.DB, b.GroupID, b.ID, b.CurrentVersion)
 	if err != nil {
 		log.Error("runner read version failed", "blueprint_id", b.ID, "version", b.CurrentVersion, "err", err)
 		r.failNoVersion(tr)
-		return
+		return nil
 	}
 	tr.VersionID, tr.Version = v.ID, v.Version
 	g, err := blueprint.DecodeGraph(v.Graph)
 	if err != nil {
 		log.Error("runner bad graph", "blueprint_id", b.ID, "version", v.Version, "err", err)
 		r.failNoVersion(tr)
-		return
+		return nil
 	}
 	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, group: grp, task: task, tr: tr}
 	ev.startEnrichment()
+	ev.startImageStorage(&g)
 	r.walk(ctx, &g, src, ev, tr, log)
+	return ev
 }
 
 func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSourceConfig, ev *env, tr *records.Trace, log *slog.Logger) {
@@ -410,8 +423,11 @@ func (r *Runner) run(ctx context.Context, ev *env, n *blueprint.GraphNode, sourc
 	return res, cfg, err
 }
 
-func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, log *slog.Logger) {
+func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, ev *env, log *slog.Logger) {
 	tr.DurationMS = r.now().Sub(tr.StartedAt).Milliseconds()
+	if tr.Recorded != nil || tr.Outcome == records.OutcomeFailed || debugOn {
+		r.storeImages(tr, ev, log)
+	}
 	if tr.Recorded != nil && r.o.Records != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
 		err := r.o.Records.WriteRecord(ctx, *tr)
@@ -447,6 +463,40 @@ func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, log
 		}
 	}
 	log.Info("runner blueprint executed", attrs...)
+}
+
+func (r *Runner) storeImages(tr *records.Trace, ev *env, log *slog.Logger) {
+	if ev == nil || r.o.Images == nil || tr.ImageStorage == nil || tr.ImageStorage.Actual != records.ImageStorageStored {
+		return
+	}
+	sent := map[string]bool{}
+	for _, s := range tr.Steps {
+		if s.Decision != nil && s.Decision.Images != nil {
+			for _, im := range s.Decision.Images.Sent {
+				sent[im.Image] = true
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), r.o.PutTimeout)
+	defer cancel()
+	done := map[string]bool{}
+	for i := range tr.Images {
+		it := &tr.Images[i]
+		img := ev.pngs[it.ID]
+		if it.Status != enrich.StatusImageOK || it.Hash == nil || img == nil || !sent[it.ID] {
+			continue
+		}
+		ok, tried := done[*it.Hash]
+		if !tried {
+			err := r.o.Images.Put(ctx, *img)
+			if err != nil {
+				log.Error("runner put image failed", "blueprint_id", tr.BlueprintID, "image", it.ID, "err", err)
+			}
+			ok = err == nil
+			done[*it.Hash] = ok
+		}
+		it.Stored = ok
+	}
 }
 
 func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {

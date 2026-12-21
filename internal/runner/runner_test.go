@@ -3,9 +3,12 @@ package runner_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -20,6 +23,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
@@ -1480,4 +1484,176 @@ func TestRecordedAndRecordURL(t *testing.T) {
 			t.Fatalf("log recorded %v labels %v", l.Recorded, l.Labels)
 		}
 	})
+}
+
+type imagesTG struct{ png []byte }
+
+func (f *imagesTG) GetUserProfile(_ context.Context, id int64) (telegram.Profile, string, error) {
+	return telegram.Profile{ID: id, Type: "private"}, telegram.ProfileOK, nil
+}
+
+func (f *imagesTG) DownloadFile(_ context.Context, file material.File, _ int64) ([]byte, telegram.FileStatus, error) {
+	if file.FileUniqueID == "gone" {
+		return nil, telegram.FileUnavailable, nil
+	}
+	return f.png, telegram.FileOK, nil
+}
+
+type imagesLLM struct{ invoker }
+
+func (imagesLLM) AcceptsImages(context.Context, int64, llmupstreams.LLMUpstreamRef) (bool, error) {
+	return true, nil
+}
+
+type putSink struct {
+	mu   sync.Mutex
+	put  []imaging.Image
+	err  error
+	ctxs []time.Duration
+}
+
+func (p *putSink) Put(ctx context.Context, img imaging.Image) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if d, ok := ctx.Deadline(); ok {
+		p.ctxs = append(p.ctxs, time.Until(d))
+	}
+	if p.err != nil {
+		return p.err
+	}
+	p.put = append(p.put, img)
+	return nil
+}
+
+func testPNG(t *testing.T) []byte {
+	t.Helper()
+	m := image.NewRGBA(image.Rect(0, 0, 40, 30))
+	for i := range m.Pix {
+		m.Pix[i] = 120
+	}
+	var b bytes.Buffer
+	if err := png.Encode(&b, m); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func (h *harness) imageFlow(t *testing.T, storage string, debug *time.Time) {
+	t.Helper()
+	src := srcCfg()
+	src.Images = true
+	sink := blueprint.GraphNode{ID: "r", Kind: nodes.KindRecordSink, Name: "记录", Config: json.RawMessage(`{"image_storage":"` + storage + `"}`)}
+	nds := []blueprint.GraphNode{decisionNode("d")}
+	edges := [][2]string{{"src", "d"}}
+	if storage != "" {
+		nds = append(nds, sink)
+		edges = append(edges, [2]string{"d", "r"})
+	}
+	h.add(t, bp{src: src, nodes: nds, edges: edges, debug: debug})
+}
+
+func (h *harness) runImages(t *testing.T, puts *putSink) {
+	t.Helper()
+	pngb := testPNG(t)
+	tg := &imagesTG{png: pngb}
+	h.tune = func(o *runner.Options) {
+		profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}})
+		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Telegram: tg})
+		o.LLMUpstreams = imagesLLM{h.invoke}
+		if puts != nil {
+			o.Images = puts
+		}
+	}
+	st := intake.Staged{
+		Snapshot: material.Snapshot{V: material.SchemaVersion, Event: material.EventMessage, Chat: material.Chat{ID: h.group.ChatID, Type: "supergroup"},
+			Message: &material.Message{ID: 7, Text: "buy now", From: &material.Person{ID: 9, Name: "Alice"}, Media: []material.Media{
+				{Type: "photo", Files: []material.File{{Role: material.RoleOriginal, FileID: "Fup", FileUniqueID: "up", Width: 40, Height: 30}}},
+				{Type: "photo", Files: []material.File{{Role: material.RoleOriginal, FileID: "Fgone", FileUniqueID: "gone", Width: 40, Height: 30}}},
+			}}},
+		Facts:      nodes.Facts{Message: &nodes.MessageFacts{}},
+		AcceptedAt: time.Now().UTC(),
+	}
+	raw, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.kv.SetJSON(context.Background(), kv.TaskKey("t1"), raw, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	h.run(t, "t1")
+}
+
+func TestImageStorageTiers(t *testing.T) {
+	for _, c := range []struct {
+		name, storage string
+		granted       bool
+		want          records.ImageStorage
+	}{
+		{"no record node", "", true, records.ImageStorage{Wanted: "metadata", Actual: "metadata"}},
+		{"metadata", "metadata", true, records.ImageStorage{Wanted: "metadata", Actual: "metadata"}},
+		{"stored granted", "stored", true, records.ImageStorage{Wanted: "stored", Actual: "stored"}},
+		{"stored not granted", "stored", false, records.ImageStorage{Wanted: "stored", Actual: "metadata", Downgraded: true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.grants.set = grants.Set{Images: true, ImageStorage: c.granted}
+			now := time.Now().Add(time.Hour)
+			h.imageFlow(t, c.storage, &now)
+			puts := &putSink{}
+			h.runImages(t, puts)
+			if len(h.recs.logs) != 1 {
+				t.Fatalf("logs %+v", h.recs.logs)
+			}
+			tr := h.recs.logs[0]
+			if tr.ImageStorage == nil || *tr.ImageStorage != c.want {
+				t.Fatalf("image_storage %+v", tr.ImageStorage)
+			}
+			if len(tr.Images) != 2 {
+				t.Fatalf("entries %+v", tr.Images)
+			}
+			stored := c.want.Actual == "stored"
+			for _, it := range tr.Images {
+				if want := stored && it.Status == "ok"; it.Stored != want {
+					t.Errorf("entry %+v stored %v", it, it.Stored)
+				}
+			}
+			if want := map[bool]int{true: 1, false: 0}[stored]; len(puts.put) != want {
+				t.Fatalf("puts %d", len(puts.put))
+			}
+			if stored {
+				ok := tr.Images[0]
+				if ok.Status != "ok" {
+					ok = tr.Images[1]
+				}
+				if puts.put[0].Hash != *ok.Hash || len(puts.put[0].PNG) == 0 || puts.ctxs[0] <= 5*time.Second || puts.ctxs[0] > 10*time.Second {
+					t.Fatalf("put %+v %v", puts.put[0].Hash, puts.ctxs)
+				}
+				if c.storage != "" && (len(h.recs.traces) != 1 || !h.recs.traces[0].Images[0].Stored && !h.recs.traces[0].Images[1].Stored) {
+					t.Fatalf("record %+v", h.recs.traces)
+				}
+			}
+			b, _ := json.Marshal(tr)
+			if strings.Contains(string(b), base64.StdEncoding.EncodeToString(testPNG(t))[:40]) {
+				t.Fatalf("base64 in trace")
+			}
+		})
+	}
+}
+
+func TestImageStoragePutFails(t *testing.T) {
+	h := newHarness(t)
+	h.grants.set = grants.Set{Images: true, ImageStorage: true}
+	h.imageFlow(t, "stored", nil)
+	h.runImages(t, &putSink{err: errors.New("read-only file system")})
+	if len(h.recs.traces) != 1 || h.recs.traces[0].Outcome != records.OutcomeEnded || len(h.recs.logs) != 0 {
+		t.Fatalf("traces %+v logs %+v", h.recs.traces, h.recs.logs)
+	}
+	for _, it := range h.recs.traces[0].Images {
+		if it.Stored {
+			t.Fatalf("entry %+v", it)
+		}
+	}
+	if e := h.log.has("runner put image failed"); e == nil || e.level != slog.LevelError {
+		t.Fatalf("no log")
+	}
 }

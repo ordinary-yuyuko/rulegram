@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -160,6 +161,10 @@ func (e *env) imageEntry(u imageUse, r enrich.ImageResult) string {
 	if r.Status == enrich.StatusImageOK && r.Image != nil {
 		w, h, n, hash := r.Image.Width, r.Image.Height, int64(len(r.Image.PNG)), r.Image.Hash
 		it.Width, it.Height, it.Bytes, it.Hash = &w, &h, &n, &hash
+		if e.pngs == nil {
+			e.pngs = map[string]*imaging.Image{}
+		}
+		e.pngs[it.ID] = r.Image
 	}
 	e.tr.Images = append(e.tr.Images, it)
 	return it.ID

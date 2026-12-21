@@ -103,7 +103,7 @@ func TestActionErrorCategory(t *testing.T) {
 	r := New(Options{Log: slog.New(slog.DiscardHandler)})
 	tr := &records.Trace{}
 	r.fail(tr, records.Step{NodeID: "a1"}, classify(context.Background(), err))
-	r.finish(tr, &store.Blueprint{OnFailure: store.OnFailureStop}, false, r.o.Log)
+	r.finish(tr, &store.Blueprint{OnFailure: store.OnFailureStop}, false, nil, r.o.Log)
 	if !tr.StoppedFolder || tr.Outcome != records.OutcomeFailed {
 		t.Fatalf("%+v", tr)
 	}

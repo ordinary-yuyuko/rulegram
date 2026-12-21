@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alicebob/miniredis/v2"
+	"github.com/redis/go-redis/v9"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -265,11 +269,13 @@ func TestTraceV3RoundTrip(t *testing.T) {
 	in := msgTrace(material.Chat{ID: -1001, Type: "supergroup"}, "hello")
 	in.Steps = append(in.Steps, records.Step{NodeID: "l1", Kind: "add_labels", Name: "标签", Status: records.StatusOK, Port: ptr("out"),
 		Labels: &records.StepLabels{Added: []string{"ad"}, Dropped: []string{"x"}}})
+	in.ImageStorage = &records.ImageStorage{Wanted: "stored", Actual: "metadata", Downgraded: true}
 	b, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(b), `"recorded":"r1","labels":["first","ad"]`) || !strings.Contains(string(b), `"labels":{"added":["ad"],"dropped":["x"]}`) || strings.Contains(string(b), `"records"`) {
+	if !strings.Contains(string(b), `"recorded":"r1","labels":["first","ad"]`) || !strings.Contains(string(b), `"labels":{"added":["ad"],"dropped":["x"]}`) ||
+		!strings.Contains(string(b), `"image_storage":{"wanted":"stored","actual":"metadata","downgraded":true}`) || strings.Contains(string(b), `"records"`) {
 		t.Fatalf("%s", b)
 	}
 	out, err := records.DecodeTrace(b)
@@ -361,5 +367,69 @@ func TestTraceEnrichmentJSON(t *testing.T) {
 	old, err := records.DecodeTrace([]byte(`{"v":3,"outcome":"ended"}`))
 	if err != nil || old.Enrichment != nil {
 		t.Fatalf("%+v %v", old.Enrichment, err)
+	}
+}
+
+func storedEntry(id, hash string, stored bool) records.ImageEntry {
+	return records.ImageEntry{ID: id, Kind: "photo", Owner: records.ImageOwnerMessage, FileID: "F" + id, FileUniqueID: "U" + id, Hash: ptr(hash), Status: "ok", Stored: stored}
+}
+
+func TestImageRefs(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := store.Group{ChatID: -1001234567890, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
+	if err := db.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	v := store.BlueprintVersion{BlueprintID: 5, GroupID: g.ID, Version: 3, Graph: "{}", SavedBy: 1, SavedAt: time.Now().UTC()}
+	if err := db.Omit("Group").Create(&v).Error; err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
+	mr := miniredis.RunT(t)
+	c := redis.NewClient(&redis.Options{Addr: mr.Addr()})
+	t.Cleanup(func() { _ = c.Close() })
+	svc := records.New(records.Options{DB: db, KV: kv.NewStore(c), Clock: func() time.Time { return now }})
+
+	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
+	tr.GroupID, tr.BlueprintID, tr.VersionID, tr.Version = g.ID, 5, v.ID, 3
+	tr.ImageStorage = &records.ImageStorage{Wanted: "stored", Actual: "stored"}
+	tr.Images = []records.ImageEntry{storedEntry("i1", a, true), storedEntry("i2", a, true), storedEntry("i3", b, false)}
+	if err := svc.WriteRecord(ctx, tr); err != nil {
+		t.Fatal(err)
+	}
+	var refs []store.ImageRef
+	if err := db.Find(&refs).Error; err != nil || len(refs) != 1 || refs[0].Hash != a || refs[0].GroupID != g.ID || refs[0].RecordID == nil || refs[0].ExpiresAt != nil {
+		t.Fatalf("record refs: %+v %v", refs, err)
+	}
+	_, got, err := svc.GetRecord(ctx, g.ID, *refs[0].RecordID)
+	if err != nil || got.ImageStorage == nil || *got.ImageStorage != (records.ImageStorage{Wanted: "stored", Actual: "stored"}) || len(got.Images) != 3 {
+		t.Fatalf("trace: %+v %v", got, err)
+	}
+
+	db.Exec("DELETE FROM image_refs")
+	tr.ID, tr.Outcome = "t9-5", records.OutcomeFailed
+	tr.Images[2].Stored = true
+	if err := svc.WriteTrace(ctx, tr, records.KeptForFailed); err != nil {
+		t.Fatal(err)
+	}
+	refs = nil
+	if err := db.Order("hash").Find(&refs).Error; err != nil || len(refs) != 2 || refs[0].Hash != a || refs[1].Hash != b || refs[0].RecordID != nil ||
+		refs[0].ExpiresAt == nil || !refs[0].ExpiresAt.Equal(now.Add(24*time.Hour)) {
+		t.Fatalf("trace refs: %+v %v", refs, err)
+	}
+
+	db.Exec("DELETE FROM image_refs")
+	tr.Images = []records.ImageEntry{storedEntry("i1", a, false)}
+	if err := svc.WriteRecord(ctx, tr); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.WriteTrace(ctx, tr, records.KeptForFailed); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if db.Model(&store.ImageRef{}).Count(&n); n != 0 {
+		t.Fatalf("metadata refs %d", n)
 	}
 }

@@ -30,8 +30,24 @@ func (s *Service) WriteTrace(ctx context.Context, t Trace, keptFor string) error
 	if err != nil {
 		return fmt.Errorf("trace: %w", err)
 	}
-	return s.o.KV.PutTrace(ctx, t.BlueprintID, t.ID, b, s.o.Clock(), s.o.TraceTTL, s.o.TraceCap)
+	if err := s.o.KV.PutTrace(ctx, t.BlueprintID, t.ID, b, s.o.Clock(), s.o.TraceTTL, s.o.TraceCap); err != nil {
+		return err
+	}
+	refs := imageRefs(t)
+	if len(refs) == 0 || s.o.DB == nil {
+		return nil
+	}
+	exp := s.o.Clock().UTC().Add(traceImageTTL)
+	for i := range refs {
+		refs[i].ExpiresAt = &exp
+	}
+	if err := store.InsertImageRefs(ctx, s.o.DB, refs); err != nil {
+		s.o.Log.Error("records write trace image refs failed", "group_id", t.GroupID, "blueprint_id", t.BlueprintID, "err", err)
+	}
+	return nil
 }
+
+const traceImageTTL = 24 * time.Hour
 
 func (s *Service) ListTraces(ctx context.Context, blueprintID int64, offset, limit int) ([]TraceSummary, int, error) {
 	raws, err := s.o.KV.RecentTraces(ctx, blueprintID, s.o.TraceCap)

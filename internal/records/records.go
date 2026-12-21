@@ -65,6 +65,7 @@ type Trace struct {
 	Recorded      *string           `json:"recorded"`
 	Labels        []string          `json:"labels"`
 	Enrichment    *Enrichment       `json:"enrichment,omitempty"`
+	ImageStorage  *ImageStorage     `json:"image_storage,omitempty"`
 	Error         *StepError        `json:"error,omitempty"`
 	Snapshot      material.Snapshot `json:"snapshot"`
 	Facts         Facts             `json:"facts"`
@@ -85,6 +86,17 @@ type Enrichment struct {
 	PublicPages     string `json:"public_pages" enum:"on,off,not_granted"`
 	Images          string `json:"images" enum:"on,off,not_granted"`
 	PersonalChannel string `json:"personal_channel" enum:"on,off,not_granted"`
+}
+
+const (
+	ImageStorageMetadata = "metadata"
+	ImageStorageStored   = "stored"
+)
+
+type ImageStorage struct {
+	Wanted     string `json:"wanted" enum:"metadata,stored"`
+	Actual     string `json:"actual" enum:"metadata,stored"`
+	Downgraded bool   `json:"downgraded"`
 }
 
 type Facts struct {
@@ -435,8 +447,28 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		if err := store.InsertRecord(ctx, tx, &r); err != nil {
 			return err
 		}
-		return store.InsertRecordLabels(ctx, tx, r.ID, r.GroupID, t.Labels)
+		if err := store.InsertRecordLabels(ctx, tx, r.ID, r.GroupID, t.Labels); err != nil {
+			return err
+		}
+		refs := imageRefs(t)
+		for i := range refs {
+			refs[i].RecordID = &r.ID
+		}
+		return store.InsertImageRefs(ctx, tx, refs)
 	})
+}
+
+func imageRefs(t Trace) []store.ImageRef {
+	var refs []store.ImageRef
+	seen := map[string]bool{}
+	for _, it := range t.Images {
+		if !it.Stored || it.Hash == nil || seen[*it.Hash] {
+			continue
+		}
+		seen[*it.Hash] = true
+		refs = append(refs, store.ImageRef{GroupID: t.GroupID, Hash: *it.Hash})
+	}
+	return refs
 }
 
 func (s *Service) ListRecords(ctx context.Context, groupID int64, f store.RecordFilter, offset, limit int) ([]store.RecordListItem, int64, error) {

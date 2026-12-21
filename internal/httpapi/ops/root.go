@@ -12,6 +12,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -26,7 +27,16 @@ type RootGroupItem struct {
 	JoinedAt  time.Time  `json:"joined_at"`
 	LeftAt    *time.Time `json:"left_at" nullable:"true"`
 	GroupLimitsBody
-	GrantsCustom bool `json:"grants_custom" doc:"The group has its own grant exceptions"`
+	GrantsCustom bool       `json:"grants_custom" doc:"The group has its own grant exceptions"`
+	PurgeAt      *time.Time `json:"purge_at,omitempty" required:"false" doc:"When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet"`
+	PurgedAt     *time.Time `json:"purged_at,omitempty" required:"false" doc:"When the group's data was deleted; absent unless the bot left and it was purged after leaving"`
+}
+
+func purgedAt(botStatus string, leftAt, purgedAt *time.Time) *time.Time {
+	if botStatus != store.BotStatusLeft || purgedAt == nil || (leftAt != nil && purgedAt.Before(*leftAt)) {
+		return nil
+	}
+	return purgedAt
 }
 
 type ListAllGroupsInput struct {
@@ -44,7 +54,7 @@ type idKey struct {
 	ID int64 `json:"id"`
 }
 
-func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Service) {
+func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Service, ret *retention.Service) {
 	huma.Register(api, Action(huma.Operation{
 		OperationID: "listAllGroups",
 		Method:      http.MethodGet,
@@ -81,6 +91,8 @@ func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Servic
 				ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, BotStatus: g.BotStatus, Serving: g.Serving,
 				AddedBy: addedBy(g.AddedByID, g.AddedByName), JoinedAt: g.JoinedAt, LeftAt: g.LeftAt,
 				GroupLimitsBody: groupLimits(limits[g.ID]),
+				PurgeAt:         ret.PurgeAt(g.BotStatus, g.LeftAt, g.PurgedAt),
+				PurgedAt:        purgedAt(g.BotStatus, g.LeftAt, g.PurgedAt),
 				GrantsCustom: grants.Custom(&store.Group{GrantReferences: g.GrantReferences, GrantPublicPages: g.GrantPublicPages,
 					GrantImages: g.GrantImages, GrantPersonalChannel: g.GrantPersonalChannel, GrantImageStorage: g.GrantImageStorage}),
 			})

@@ -1781,6 +1781,14 @@ export type RootGroupItem = {
     id: number;
     joined_at: string;
     left_at: string | null;
+    /**
+     * When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet
+     */
+    purge_at?: string;
+    /**
+     * When the group's data was deleted; absent unless the bot left and it was purged after leaving
+     */
+    purged_at?: string;
     serving: boolean;
     title: string;
     type: 'group' | 'supergroup';

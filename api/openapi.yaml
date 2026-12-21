@@ -4543,6 +4543,14 @@ components:
           type:
             - string
             - "null"
+        purge_at:
+          description: When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet
+          format: date-time
+          type: string
+        purged_at:
+          description: When the group's data was deleted; absent unless the bot left and it was purged after leaving
+          format: date-time
+          type: string
         serving:
           type: boolean
         title:

@@ -222,34 +222,11 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		PublicURL:   cfg.App.PublicURL,
 		BotUsername: me.Username,
 	})
-	up := llmclient.New(llmclient.Options{Transport: o.LLMTransport, Timeout: cfg.LLM.Timeout, Version: o.Version})
-	usage := &lateNodeUsage{}
-	copts := llmupstreams.Options{
-		DB:        db,
-		KV:        kv.NewStore(rdb),
-		Upstream:  up,
-		Key:       key,
-		Log:       log,
-		NodeUsage: usage,
-	}
-	if o.TuneLLMUpstreams != nil {
-		o.TuneLLMUpstreams(&copts)
-	}
-	chs := llmupstreams.New(copts)
-	bopts := blueprint.Options{DB: db, LLMUpstreams: chs, Grants: grs}
-	if o.TuneBlueprint != nil {
-		o.TuneBlueprint(&bopts)
-	}
-	bps := blueprint.New(bopts)
-	usage.u = bps
 	ropts := records.Options{DB: db, KV: kv.NewStore(rdb), Log: log}
 	if o.TuneRecords != nil {
 		o.TuneRecords(&ropts)
 	}
 	recs := records.New(ropts)
-	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs})
-	}
 	pages := tmepage.New(tmepage.Options{BaseURL: o.TmeBaseURL})
 	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{
 		profiles.KindSender:          profiles.SenderFetcher{TG: tg},
@@ -266,7 +243,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneEnrich(&eopts)
 	}
 	enr := enrich.New(eopts)
-	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, Enrich: enr, Grants: grs,
+	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, Enrich: enr, Grants: grs,
 		PublicURL: cfg.App.PublicURL, Log: log}
 	rnopts.MaxWait = cfg.Queue.MaxWait
 	if slices.Contains(cfg.App.Roles, "worker") {
@@ -277,6 +254,35 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	if rnopts.TaskTimeout == 0 {
 		rnopts.TaskTimeout = 2 * time.Minute
+	}
+	up := llmclient.New(llmclient.Options{Transport: o.LLMTransport, Timeout: cfg.LLM.Timeout, Version: o.Version})
+	usage := &lateNodeUsage{}
+	copts := llmupstreams.Options{
+		DB:          db,
+		KV:          kv.NewStore(rdb),
+		Upstream:    up,
+		Key:         key,
+		Log:         log,
+		NodeUsage:   usage,
+		Defaults:    llmupstreams.Effective{Timeout: cfg.LLM.Timeout, MaxRetries: cfg.LLM.MaxRetries, Backoff: cfg.LLM.RetryBackoff},
+		TaskTimeout: rnopts.TaskTimeout,
+		Location:    cfg.Quota.Location(),
+	}
+	if o.TuneLLMUpstreams != nil {
+		o.TuneLLMUpstreams(&copts)
+	}
+	chs := llmupstreams.New(copts)
+	bopts := blueprint.Options{DB: db, LLMUpstreams: chs, Grants: grs}
+	if o.TuneBlueprint != nil {
+		o.TuneBlueprint(&bopts)
+	}
+	bps := blueprint.New(bopts)
+	usage.u = bps
+	if o.Started != nil {
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs})
+	}
+	if rnopts.LLMUpstreams == nil {
+		rnopts.LLMUpstreams = chs
 	}
 	taskQueue := queue.NewClient(rdb, rnopts.TaskTimeout)
 	aopts := actions.Options{DB: db, KV: kv.NewStore(rdb), TG: tg, Queue: taskQueue, Groups: grp, DefaultLocale: cfg.Groups.DefaultLocale, Log: log}

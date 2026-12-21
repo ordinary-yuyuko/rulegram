@@ -453,6 +453,20 @@ export default {
         retry_backoff_ms: '要在 0.1 到 30 秒之间',
       },
     },
+    limits: {
+      legend: '限流',
+      desc: '这个平台LLM上游上所有群和试跑一起算，超过的请求排队等。',
+      maxConcurrency: '最大并发',
+      perMinute: '每分钟请求数',
+      unlimited: '不限',
+      emptyUnlimited: '留空表示不限',
+      notNumber: '要填数字',
+      notInteger: '要填整数',
+      range: {
+        max_concurrency: '要在 1 到 100 之间',
+        per_minute: '要在 1 到 6000 之间',
+      },
+    },
   },
   group: {
     section: '群首页',
@@ -1431,6 +1445,7 @@ export default {
       timeout_network: '超时或网络不通',
       unparseable: '响应无法解析',
       task_timeout: '任务超过了总时限',
+      limit_wait: '等限流超时',
       staging_missing: '任务暂存已过期，事件快照取不到了',
       internal: '内部错误，详情在程序日志里',
       record_write: '执行记录没写进去',

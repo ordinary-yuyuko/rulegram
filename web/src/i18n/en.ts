@@ -457,6 +457,20 @@ const en: Widen<typeof zhCN> = {
         retry_backoff_ms: 'Must be between 0.1 and 30 seconds',
       },
     },
+    limits: {
+      legend: 'Rate limits',
+      desc: 'Shared by every group and dry run on this platform LLM upstream. Requests over the limit wait their turn.',
+      maxConcurrency: 'Max concurrency',
+      perMinute: 'Requests per minute',
+      unlimited: 'Unlimited',
+      emptyUnlimited: 'Leave empty for no limit',
+      notNumber: 'Enter a number',
+      notInteger: 'Enter a whole number',
+      range: {
+        max_concurrency: 'Must be between 1 and 100',
+        per_minute: 'Must be between 1 and 6000',
+      },
+    },
   },
   group: {
     section: 'Group home',
@@ -1435,6 +1449,7 @@ const en: Widen<typeof zhCN> = {
       timeout_network: 'Timeout or network failure',
       unparseable: 'Response could not be parsed',
       task_timeout: 'The task ran past its total time limit',
+      limit_wait: 'Timed out waiting for the rate limit',
       staging_missing: 'The staged task expired, so the event snapshot was gone',
       internal: 'Internal error. Details are in the server log',
       record_write: 'The execution record could not be written',

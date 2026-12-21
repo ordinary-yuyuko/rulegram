@@ -1,4 +1,4 @@
-import type { LlmUpstreamEffective, LlmUpstreamRetry, LlmUpstreamTemplate } from './api/gen/types.gen'
+import type { LlmUpstreamEffective, LlmUpstreamLimits, LlmUpstreamRetry, LlmUpstreamTemplate } from './api/gen/types.gen'
 import { HttpError } from './api/result'
 
 export type Protocol = LlmUpstreamTemplate['protocol']
@@ -165,6 +165,65 @@ export function retryErrors(t: T, err: unknown): RetryErrors {
     const text =
       e.message === 'out_of_range'
         ? t(`llmUpstreams.retry.range.${f}`)
+        : FIELD_CODES.has(e.message)
+          ? t(`llmUpstreams.field.${e.message}`)
+          : t('llmUpstreams.field.invalid')
+    out[f] = out[f] ? `${out[f]} · ${text}` : text
+  }
+  return out
+}
+
+export type LimitField = keyof LlmUpstreamLimits
+export type LimitDraft = Record<LimitField, string>
+export type LimitErrors = Partial<Record<LimitField, string>>
+
+export const LIMIT_FIELDS: LimitField[] = ['max_concurrency', 'per_minute']
+
+export function limitsDraft(l?: LlmUpstreamLimits | null): LimitDraft {
+  const out = {} as LimitDraft
+  for (const f of LIMIT_FIELDS) {
+    const v = l?.[f]
+    out[f] = v === null || v === undefined ? '' : String(v)
+  }
+  return out
+}
+
+export function limitsFilled(d: LimitDraft) {
+  return LIMIT_FIELDS.some((f) => d[f].trim() !== '')
+}
+
+export function limitsChanged(d: LimitDraft, l?: LlmUpstreamLimits | null) {
+  const saved = limitsDraft(l)
+  return LIMIT_FIELDS.some((f) => d[f].trim() !== saved[f])
+}
+
+export function parseLimits(t: T, d: LimitDraft): { limits: LlmUpstreamLimits; errors: null } | { limits: null; errors: LimitErrors } {
+  const limits = {} as LlmUpstreamLimits
+  const errors: LimitErrors = {}
+  for (const f of LIMIT_FIELDS) {
+    const raw = d[f].trim()
+    if (raw === '') {
+      limits[f] = null
+      continue
+    }
+    if (!/^\d+$/.test(raw)) {
+      errors[f] = t(/^\d+(\.\d+)?$/.test(raw) ? 'llmUpstreams.limits.notInteger' : 'llmUpstreams.limits.notNumber')
+      continue
+    }
+    limits[f] = Number(raw)
+  }
+  return Object.keys(errors).length ? { limits: null, errors } : { limits, errors: null }
+}
+
+export function limitsErrors(t: T, err: unknown): LimitErrors {
+  const out: LimitErrors = {}
+  if (!(err instanceof HttpError)) return out
+  for (const e of err.errors) {
+    const f = e.location.replace(/^body\./, '').match(/^limits\.(\w+)$/)?.[1] as LimitField | undefined
+    if (!f || !LIMIT_FIELDS.includes(f)) continue
+    const text =
+      e.message === 'out_of_range'
+        ? t(`llmUpstreams.limits.range.${f}`)
         : FIELD_CODES.has(e.message)
           ? t(`llmUpstreams.field.${e.message}`)
           : t('llmUpstreams.field.invalid')

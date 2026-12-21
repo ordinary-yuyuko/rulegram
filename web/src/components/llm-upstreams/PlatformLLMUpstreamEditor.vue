@@ -16,6 +16,11 @@ import {
   BASE_URL_EXAMPLES,
   PROTOCOLS,
   describeError,
+  limitsChanged,
+  limitsDraft,
+  limitsErrors,
+  limitsFilled,
+  parseLimits,
   parseRetry,
   protocolKey,
   retryChanged,
@@ -23,12 +28,14 @@ import {
   retryErrors,
   retryFilled,
   type ErrorText,
+  type LimitErrors,
   type Protocol,
   type RetryErrors,
 } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 import LLMUpstreamPresets from './LLMUpstreamPresets.vue'
+import LimitFields from './LimitFields.vue'
 import RetryFields from './RetryFields.vue'
 
 const props = defineProps<{ llmUpstreamId: number | null }>()
@@ -38,7 +45,7 @@ const { t } = useI18n()
 const dialog = useDialog()
 const message = useMessage()
 
-const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key', 'retry']
+const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key', 'retry', 'limits']
 
 const detail = ref<PlatformLlmUpstreamDetail | null>(null)
 const loading = ref(false)
@@ -51,6 +58,8 @@ const key = ref('')
 const allowImages = ref(false)
 const retry = ref(retryDraft())
 const retryError = ref<RetryErrors | null>(null)
+const limits = ref(limitsDraft())
+const limitsError = ref<LimitErrors | null>(null)
 const overwriting = ref(false)
 const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
@@ -66,7 +75,7 @@ const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || ov
 const dirty = computed(() => {
   const d = detail.value
   if (!d) return true
-  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images || retryChanged(retry.value, d.retry)
+  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images || retryChanged(retry.value, d.retry) || limitsChanged(limits.value, d.limits)
 })
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 
@@ -79,6 +88,8 @@ function apply(d: PlatformLlmUpstreamDetail) {
   allowImages.value = d.allow_images
   retry.value = retryDraft(d.retry)
   retryError.value = null
+  limits.value = limitsDraft(d.limits)
+  limitsError.value = null
   overwriting.value = false
 }
 
@@ -91,6 +102,8 @@ function reset() {
   allowImages.value = false
   retry.value = retryDraft()
   retryError.value = null
+  limits.value = limitsDraft()
+  limitsError.value = null
   overwriting.value = false
   formError.value = null
   testResult.value = null
@@ -136,16 +149,21 @@ watch(
 function fail(err: unknown) {
   formError.value = describeError(t, err, FORM_FIELDS)
   retryError.value = retryErrors(t, err)
+  limitsError.value = limitsErrors(t, err)
 }
 
 async function save() {
   formError.value = null
   retryError.value = null
+  limitsError.value = null
   const d = detail.value
   const sendRetry = isNew.value ? retryFilled(retry.value) : retryChanged(retry.value, d?.retry)
   const parsed = sendRetry ? parseRetry(t, retry.value) : null
-  if (parsed?.errors) {
-    retryError.value = parsed.errors
+  const sendLimits = isNew.value ? limitsFilled(limits.value) : limitsChanged(limits.value, d?.limits)
+  const parsedLimits = sendLimits ? parseLimits(t, limits.value) : null
+  if (parsed?.errors || parsedLimits?.errors) {
+    retryError.value = parsed?.errors ?? null
+    limitsError.value = parsedLimits?.errors ?? null
     return
   }
   if (isNew.value) {
@@ -158,6 +176,7 @@ async function save() {
         ...(key.value ? { key: key.value } : {}),
         allow_images: allowImages.value,
         ...(parsed ? { retry: parsed.retry } : {}),
+        ...(parsedLimits ? { limits: parsedLimits.limits } : {}),
       }
       const created = unwrap(await createLlmUpstream({ body }))
       apply(created)
@@ -177,6 +196,7 @@ async function save() {
   if (key.value !== '') body.key = key.value
   if (allowImages.value !== d.allow_images) body.allow_images = allowImages.value
   if (parsed) body.retry = parsed.retry
+  if (parsedLimits) body.limits = parsedLimits.limits
   await send(d.id, body)
 }
 
@@ -402,6 +422,7 @@ function maskText(last4: string | null) {
             </label>
           </div>
           <RetryFields v-model="retry" :effective="detail?.effective" :warnings="detail?.warnings" :errors="retryError" />
+          <LimitFields v-model="limits" :errors="limitsError" />
           <div class="rg-form-actions">
             <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('llmUpstreams.unsaved') }}</span>
             <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('llmUpstreams.discard') }}</NButton>

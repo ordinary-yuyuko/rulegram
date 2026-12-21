@@ -190,6 +190,42 @@ function actionTrace(a: ActionStep): Trace {
 
 const recipient = (id: number, attempts: Attempt[] | null): ActionRecipient => ({ id, name: `admin ${id}`, merged: 0, reason: '', result: 'ok', attempts })
 
+describe('TraceSteps waiting for the rate limit', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+  })
+
+  function limitWaitTrace(attempts: Attempt[] | null): Trace {
+    const t = trace(attempts)
+    t.outcome = 'failed'
+    t.steps![1] = { ...t.steps![1], status: 'failed', port: null, error: { category: 'timeout', reason: 'limit_wait' } }
+    return t
+  }
+
+  it('says the step timed out waiting for the rate limit and has no attempts', () => {
+    const w = mountSteps(limitWaitTrace(null))
+    const err = w.get('[data-testid="step-1"] [data-testid="step-error"]').text()
+    expect(err).toContain('Timed out · Timed out waiting for the rate limit')
+    expect(err).toContain('limit_wait')
+    expect(w.find('[data-testid="attempts-1"]').exists()).toBe(false)
+  })
+
+  it('names an attempt that stopped at the rate limit', () => {
+    const w = mountSteps(limitWaitTrace([at({ outcome: 'limit_wait', requests: 1, waited_ms: 2500 })]))
+    const box = w.get('[data-testid="attempts-1"]')
+    expect(box.findAll('thead th').map((th) => th.text())).toContain('Rate limit wait')
+    const row = box.get('tbody tr')
+    expect(row.text()).toContain('Timed out waiting for the rate limit')
+    expect(row.text()).toContain('2.50 s')
+  })
+
+  it('shows Chinese text', () => {
+    i18n.global.locale.value = 'zh-CN'
+    const w = mountSteps(limitWaitTrace(null))
+    expect(w.get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('等限流超时')
+  })
+})
+
 describe('TraceSteps action attempts', () => {
   beforeEach(() => {
     i18n.global.locale.value = 'en'

@@ -51,6 +51,7 @@ const DEEPSEEK = {
   preset_count: 1,
   retry: { timeout_ms: null, max_retries: null, retry_backoff_ms: null } as Record<string, number | null>,
   effective: { timeout_ms: 30000, max_retries: 2, retry_backoff_ms: 1000 },
+  limits: { max_concurrency: null, per_minute: null } as Record<string, number | null>,
   warnings: [] as string[],
   ...STAMP,
 }
@@ -468,6 +469,115 @@ describe('RootLLMUpstreamsPage', () => {
       expect(wrapper.get('[data-testid="retry-timeout_ms-error"]').text()).toBe('Must be between 1 and 120 seconds')
       expect(wrapper.find('[data-testid="retry-retry_backoff_ms-error"]').exists()).toBe(false)
       expect(field(wrapper, 'max_retries').attributes('aria-invalid')).toBe('true')
+    })
+  })
+
+  describe('limits group', () => {
+    const field = (wrapper: Awaited<ReturnType<typeof mountPage>>, name: string) => wrapper.get(`[data-testid="limits-${name}"]`)
+
+    it('is its own group where empty means unlimited', async () => {
+      api.getLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, limits: { max_concurrency: 3, per_minute: null } }, [PRESET])))
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      const group = wrapper.get('[data-testid="limits-fields"]')
+      expect(group.element.tagName).toBe('FIELDSET')
+      expect(group.get('legend').text()).toBe('Rate limits')
+      expect(group.text()).toContain('Max concurrency')
+      expect(group.text()).toContain('Requests per minute')
+      expect((field(wrapper, 'max_concurrency').element as HTMLInputElement).value).toBe('3')
+      expect((field(wrapper, 'per_minute').element as HTMLInputElement).value).toBe('')
+      expect(field(wrapper, 'per_minute').attributes('placeholder')).toBe('Unlimited')
+      expect(wrapper.find('[data-testid="limits-max_concurrency-unlimited"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="limits-per_minute-unlimited"]').text()).toBe('Leave empty for no limit')
+    })
+
+    it('sends the whole group only when it changed, and leaves retry alone', async () => {
+      api.updateLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, limits: { max_concurrency: null, per_minute: 120 } }, [PRESET])))
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'per_minute').setValue('120')
+      expect(wrapper.find('[data-testid="unsaved"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).toHaveBeenCalledWith({
+        path: { llm_upstream_id: 3 },
+        body: { limits: { max_concurrency: null, per_minute: 120 } },
+      })
+      expect((field(wrapper, 'per_minute').element as HTMLInputElement).value).toBe('120')
+      expect(wrapper.find('[data-testid="unsaved"]').exists()).toBe(false)
+
+      api.updateLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, name: 'DS', limits: { max_concurrency: null, per_minute: 120 } }, [PRESET])))
+      await wrapper.get('[data-testid="llm-upstream-name"]').setValue('DS')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).toHaveBeenLastCalledWith({ path: { llm_upstream_id: 3 }, body: { name: 'DS' } })
+    })
+
+    it('clears a limit by sending null for the emptied field', async () => {
+      api.getLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, limits: { max_concurrency: 4, per_minute: 60 } }, [PRESET])))
+      api.updateLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, limits: { max_concurrency: null, per_minute: 60 } }, [PRESET])))
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'max_concurrency').setValue('')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).toHaveBeenCalledWith({
+        path: { llm_upstream_id: 3 },
+        body: { limits: { max_concurrency: null, per_minute: 60 } },
+      })
+    })
+
+    it('sends limits on create only when something was filled in', async () => {
+      api.createLlmUpstream.mockResolvedValue(res(detail({ ...JEV, id: 5, name: 'Fast', limits: { max_concurrency: 2, per_minute: null } }), 201))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="llm-upstream-add"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="llm-upstream-name"]').setValue('Fast')
+      await wrapper.get('[data-testid="llm-upstream-base-url"]').setValue('https://api.typesafe.ai')
+      await field(wrapper, 'max_concurrency').setValue('2')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.createLlmUpstream).toHaveBeenCalledWith({
+        body: {
+          name: 'Fast',
+          protocol: 'openai-compatible',
+          base_url: 'https://api.typesafe.ai',
+          allow_images: false,
+          limits: { max_concurrency: 2, per_minute: null },
+        },
+      })
+    })
+
+    it('does not send what is not a whole number', async () => {
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'max_concurrency').setValue('2.5')
+      await field(wrapper, 'per_minute').setValue('abc')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="limits-max_concurrency-error"]').text()).toBe('Enter a whole number')
+      expect(wrapper.get('[data-testid="limits-per_minute-error"]').text()).toBe('Enter a number')
+    })
+
+    it('shows body.limits.* field errors under the matching input', async () => {
+      api.updateLlmUpstream.mockResolvedValue(
+        failed(422, 'invalid_input', [
+          { location: 'body.limits.max_concurrency', message: 'out_of_range' },
+          { location: 'body.limits.per_minute', message: 'out_of_range' },
+        ]),
+      )
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'max_concurrency').setValue('101')
+      await field(wrapper, 'per_minute').setValue('6001')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="form-error"]').text()).toContain('Some input is invalid')
+      expect(wrapper.get('[data-testid="form-error"]').text()).not.toContain('limits')
+      expect(wrapper.get('[data-testid="limits-max_concurrency-error"]').text()).toBe('Must be between 1 and 100')
+      expect(wrapper.get('[data-testid="limits-per_minute-error"]').text()).toBe('Must be between 1 and 6000')
+      expect(field(wrapper, 'per_minute').attributes('aria-invalid')).toBe('true')
     })
   })
 })

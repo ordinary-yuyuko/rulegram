@@ -928,6 +928,7 @@ const en: Widen<typeof zhCN> = {
     tracesBack: 'Back to the list',
     tracesDesc: 'Failed executions, and every execution while debug mode is on, are kept here for 24 hours, up to 50.',
     tracesRefresh: 'Refresh',
+    tracesAuto: 'Refreshes every 5 seconds while the list is open',
     tracesEmpty: 'No temporary traces in the last 24 hours. Turn on debug mode to keep one for every execution.',
     traceExpired: 'This temporary trace has expired.',
     historyEmpty: 'No versions yet',

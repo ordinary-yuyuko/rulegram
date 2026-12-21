@@ -257,6 +257,7 @@ async function rename(wrapper: Awaited<ReturnType<typeof mountPage>>, id: string
 }
 
 enableAutoUnmount(afterEach)
+afterEach(() => vi.useRealTimers())
 
 describe('BlueprintEditorPage', () => {
   beforeEach(() => {
@@ -797,6 +798,7 @@ describe('BlueprintEditorPage', () => {
   })
 
   it('pages the temporary traces and refreshes the page it is on', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const row = (id: string) => ({ id, started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null })
     api.listBlueprintTraces.mockResolvedValue(res({ items: Array.from({ length: 50 }, (_, i) => row(`a${i}`)), total: 60 }))
     const wrapper = await mountPage([])
@@ -808,15 +810,16 @@ describe('BlueprintEditorPage', () => {
     await flushPromises()
     expect(api.listBlueprintTraces).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 2, limit: 50 } })
     expect(wrapper.findAll('[data-testid^="trace-b"]')).toHaveLength(10)
-    await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
+    vi.advanceTimersByTime(5000)
     await flushPromises()
     expect(api.listBlueprintTraces).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 2, limit: 50 } })
 
     api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [], total: 40 })).mockResolvedValue(res({ items: [row('c0')], total: 40 }))
-    await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
+    vi.advanceTimersByTime(5000)
     await flushPromises()
     expect(api.listBlueprintTraces).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 1, limit: 50 } })
     expect(wrapper.find('[data-testid="trace-c0"]').exists()).toBe(true)
+    vi.useRealTimers()
   })
 
   it('refreshes the temporary trace list every 5 seconds while it is shown', async () => {
@@ -836,31 +839,38 @@ describe('BlueprintEditorPage', () => {
       vi.advanceTimersByTime(5000)
       await flushPromises()
       expect(api.listBlueprintTraces).toHaveBeenCalledTimes(2)
-      expect(wrapper.get('[data-testid="traces-refresh"]').attributes('disabled')).toBeUndefined()
+      const button = wrapper.get('[data-testid="traces-refresh"]')
+      expect(button.attributes('disabled')).toBeDefined()
+      const fill = button.get('.bp-traces-auto-fill').element
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
+      expect(wrapper.get('.bp-traces-auto-fill').element).not.toBe(fill)
 
       await wrapper.get('[data-testid="trace-t1-5"]').trigger('click')
       await flushPromises()
       vi.advanceTimersByTime(15000)
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(2)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
 
       await wrapper.get('[data-testid="traces-back"]').trigger('click')
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
       vi.advanceTimersByTime(5000)
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(5)
 
       wrapper.unmount()
       vi.advanceTimersByTime(5000)
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(5)
     } finally {
       vi.useRealTimers()
     }
   })
 
   it('says when there are no temporary traces and when one has expired', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [], total: 0 }))
     const wrapper = await mountPage([])
     await wrapper.get('[data-testid="open-traces"]').trigger('click')
@@ -868,13 +878,14 @@ describe('BlueprintEditorPage', () => {
     expect(wrapper.get('[data-testid="traces-empty"]').text()).toContain('No temporary traces in the last 24 hours')
 
     api.listBlueprintTraces.mockResolvedValue(res({ items: [{ id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null }], total: 1 }))
-    await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
+    vi.advanceTimersByTime(5000)
     await flushPromises()
     api.getBlueprintTrace.mockResolvedValue(failed(404, ''))
     await wrapper.get('[data-testid="trace-t1-5"]').trigger('click')
     await flushPromises()
     expect(wrapper.get('[data-testid="trace-notice"]').text()).toContain('expired')
     expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
+    vi.useRealTimers()
   })
 
   describe('with a condition node', () => {

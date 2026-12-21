@@ -106,6 +106,8 @@ const settingError = ref<string | null>(null)
 const tracesOpen = ref(false)
 const traces = ref<BlueprintTraceSummary[] | null>(null)
 const tracesLoading = ref(false)
+const tracesRefreshing = ref(false)
+const tracesTick = ref(0)
 const tracesError = ref<number | null>(null)
 const tracesPage = ref(1)
 const tracesTotal = ref(0)
@@ -692,7 +694,8 @@ function revertDescription() {
 async function loadTraces(opts?: { silent?: boolean }) {
   const gen = ++tracesGeneration
   const page = tracesPage.value
-  if (!opts?.silent) tracesLoading.value = true
+  if (opts?.silent) tracesRefreshing.value = true
+  else tracesLoading.value = true
   try {
     const r = unwrap(
       await listBlueprintTraces({ path: { group_id: groupId.value, blueprint_id: blueprintId.value }, query: { page, limit: TRACE_PAGE_SIZE } }),
@@ -710,7 +713,10 @@ async function loadTraces(opts?: { silent?: boolean }) {
   } catch (err) {
     if (gen === tracesGeneration) tracesError.value = statusOf(err)
   } finally {
-    if (gen === tracesGeneration) tracesLoading.value = false
+    if (gen === tracesGeneration) {
+      tracesLoading.value = false
+      tracesRefreshing.value = false
+    }
   }
 }
 
@@ -744,6 +750,7 @@ const TRACE_POLL_MS = 5_000
 let tracesPoll: ReturnType<typeof setInterval> | undefined
 
 function pollTraces() {
+  tracesTick.value++
   if (document.hidden || tracesLoading.value) return
   void loadTraces({ silent: true })
 }
@@ -753,6 +760,7 @@ watch([tracesOpen, openedTrace], ([open, opened], [, wasOpened]) => {
   tracesPoll = undefined
   if (!open || opened) return
   if (wasOpened) void loadTraces({ silent: true })
+  tracesTick.value++
   tracesPoll = setInterval(pollTraces, TRACE_POLL_MS)
 })
 
@@ -1296,8 +1304,16 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   @change="patch({ debug: ($event.target as HTMLInputElement).checked })"
                 />
               </label>
-              <NButton size="small" class="rg-subtle" :loading="tracesLoading" data-testid="traces-refresh" @click="loadTraces()">
-                <AppIcon name="refresh" :size="13" />{{ t('blueprintEditor.tracesRefresh') }}
+              <NButton
+                size="small"
+                class="rg-subtle bp-traces-auto"
+                disabled
+                :title="t('blueprintEditor.tracesAuto')"
+                :aria-busy="tracesLoading || tracesRefreshing"
+                data-testid="traces-refresh"
+              >
+                <span :key="tracesTick" class="bp-traces-auto-fill" aria-hidden="true" />
+                <AppIcon name="refresh" :size="13" class="bp-traces-auto-icon" :class="{ spinning: tracesLoading || tracesRefreshing }" />{{ t('blueprintEditor.tracesRefresh') }}
               </NButton>
             </div>
             <div v-if="tracesError !== null" class="rg-notice tone-red" role="alert">

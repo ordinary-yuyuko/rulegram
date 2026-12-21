@@ -226,6 +226,7 @@ type BlueprintCheck struct {
 	Warnings  []BlueprintProblem             `json:"warnings"`
 	RefInputs map[string]blueprint.Condition `json:"ref_inputs" doc:"Ref inputs of each node that has them, keyed by node ID"`
 	Scope     map[string]condexpr.Shape      `json:"scope" doc:"Blueprint ref name to the shape of what it refers to"`
+	Graph     *blueprint.Graph               `json:"graph,omitempty" required:"false" doc:"The upgraded graph; present only when the graph sent was upgraded from an older schema"`
 }
 
 type BlueprintCheckOutput struct{ Body BlueprintCheck }
@@ -639,7 +640,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 				return nil, mapErr(err)
 			}
 			return &BlueprintCheckOutput{Body: BlueprintCheck{
-				Errors: problems(v.Errors), Warnings: warnings(v.Warnings), RefInputs: v.RefInputs, Scope: v.Scope,
+				Errors: problems(v.Errors), Warnings: warnings(v.Warnings), RefInputs: v.RefInputs, Scope: v.Scope, Graph: v.Graph,
 			}}, nil
 		})
 

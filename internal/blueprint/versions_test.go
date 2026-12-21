@@ -182,3 +182,82 @@ func TestSaveTurnsOffNotGranted(t *testing.T) {
 		t.Errorf("nothing to turn off: %+v %v", res, err)
 	}
 }
+
+func protoGraph(withProtocol bool) blueprint.Graph {
+	cfg := map[string]any{
+		"llm_upstream": map[string]any{"kind": "platform", "id": 3},
+		"model":        map[string]any{"preset_id": 11},
+		"blocks":       []string{"message"},
+		"questions":    []any{map[string]any{"name": "q", "type": "yes_no", "instructions": "x", "options": []any{}}},
+	}
+	if withProtocol {
+		cfg["protocol"] = "jev"
+	}
+	d := blueprint.GraphNode{ID: "d1", Kind: "decision", Ref: "d1", Name: "判断", Config: raw(cfg)}
+	return blueprint.Graph{Schema: 2, Nodes: []blueprint.GraphNode{src("message"), d, sink()}, Edges: []blueprint.Edge{
+		link("e1", "src", "d1"), link("e2", "d1", "r1"),
+		{ID: "e3", From: blueprint.PortRef{Node: "src", Port: "message"}, To: blueprint.PortRef{Node: "d1", Port: "event"}},
+	}}
+}
+
+func savedGraph(t *testing.T, db *gorm.DB, gid, id int64, version int) blueprint.Graph {
+	t.Helper()
+	v, err := store.GetVersion(context.Background(), db, gid, id, version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g blueprint.Graph
+	if err := json.Unmarshal([]byte(v.Graph), &g); err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+func TestSavePrepare(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sent := protoGraph(true)
+	if _, err := svc.Save(ctx, gid, d.ID, 8, 1, sent); err != nil {
+		t.Fatalf("save with protocol: %v", err)
+	}
+	got := savedGraph(t, db, gid, d.ID, 2)
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(got.Nodes[1].Config, &m); err != nil || m["protocol"] != nil || len(m) != 4 {
+		t.Fatalf("saved decision config %s", got.Nodes[1].Config)
+	}
+	for _, i := range []int{0, 2} {
+		if string(got.Nodes[i].Config) != string(sent.Nodes[i].Config) {
+			t.Errorf("node %s config %s, sent %s", got.Nodes[i].ID, got.Nodes[i].Config, sent.Nodes[i].Config)
+		}
+	}
+
+	plain := protoGraph(false)
+	if _, err := svc.Save(ctx, gid, d.ID, 8, 2, plain); err != nil {
+		t.Fatal(err)
+	}
+	if got := savedGraph(t, db, gid, d.ID, 3); string(got.Nodes[1].Config) != string(plain.Nodes[1].Config) {
+		t.Errorf("decision config %s, sent %s", got.Nodes[1].Config, plain.Nodes[1].Config)
+	}
+
+	v1 := simple("message")
+	v1.Schema = 1
+	if _, err := svc.Save(ctx, gid, d.ID, 8, 3, v1); err != nil {
+		t.Fatalf("save schema 1: %v", err)
+	}
+	if got := savedGraph(t, db, gid, d.ID, 4); got.Schema != 2 || got.Nodes[0].Ref != "src" {
+		t.Errorf("schema 1 saved as %+v", got)
+	}
+
+	v3 := simple("message")
+	v3.Schema = 3
+	_, err = svc.Save(ctx, gid, d.ID, 8, 4, v3)
+	var oe *blueprint.OpError
+	if !errors.As(err, &oe) || oe.Reason != blueprint.ReasonGraphInvalid || len(oe.Fields) != 1 || oe.Fields[0].Field != "graph" || oe.Fields[0].Code != blueprint.CodeSchemaUnsupported {
+		t.Fatalf("schema 3: %v", err)
+	}
+}

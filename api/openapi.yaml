@@ -672,6 +672,9 @@ components:
           type:
             - array
             - "null"
+        graph:
+          $ref: "#/components/schemas/Graph"
+          description: The upgraded graph; present only when the graph sent was upgraded from an older schema
         ref_inputs:
           additionalProperties:
             $ref: "#/components/schemas/Condition"

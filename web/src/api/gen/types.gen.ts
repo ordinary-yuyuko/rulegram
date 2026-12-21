@@ -228,6 +228,10 @@ export type BanNode = {
 export type BlueprintCheck = {
     errors: Array<BlueprintProblem> | null;
     /**
+     * The upgraded graph; present only when the graph sent was upgraded from an older schema
+     */
+    graph?: Graph;
+    /**
      * Ref inputs of each node that has them, keyed by node ID
      */
     ref_inputs: {

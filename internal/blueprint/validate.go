@@ -90,6 +90,7 @@ type Validation struct {
 	Warnings  []Warning
 	RefInputs map[string]Condition
 	Scope     condexpr.Scope
+	Graph     *Graph
 }
 
 func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set) (Validation, error) {

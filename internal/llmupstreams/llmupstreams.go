@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/backoff"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
@@ -98,6 +99,10 @@ type Options struct {
 	TestCooldown time.Duration
 	ToolModeTTL  time.Duration
 	NodeUsage    NodeUsage
+	Defaults     Effective
+	TaskTimeout  time.Duration
+	Location     *time.Location
+	Sleep        backoff.Sleeper
 }
 
 type Service struct {
@@ -119,6 +124,12 @@ func New(o Options) *Service {
 	}
 	if o.NodeUsage == nil {
 		o.NodeUsage = NoNodeUsage
+	}
+	if o.Location == nil {
+		o.Location = time.UTC
+	}
+	if o.Sleep == nil {
+		o.Sleep = backoff.Sleep
 	}
 	return &Service{o: o}
 }

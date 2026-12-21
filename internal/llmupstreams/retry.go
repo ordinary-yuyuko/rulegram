@@ -1,0 +1,56 @@
+package llmupstreams
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+)
+
+const (
+	StopRetriesExhausted    = "retries_exhausted"
+	StopWaitExceedsDeadline = "wait_exceeds_deadline"
+)
+
+type Attempt struct {
+	StartedAt  time.Time
+	Duration   time.Duration
+	Waited     time.Duration
+	Outcome    string
+	Requests   int
+	RetryAfter time.Duration
+	Stop       string
+}
+
+func shouldRetry(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	var ue *llmclient.Error
+	if !errors.As(err, &ue) {
+		return false
+	}
+	switch ue.Kind {
+	case llmclient.KindRateLimited, llmclient.KindUpstreamError, llmclient.KindTimeoutNetwork:
+		return true
+	}
+	return false
+}
+
+func attemptOutcome(err error, recs []llmclient.RequestRecord) string {
+	if err == nil {
+		return llmclient.OutcomeOK
+	}
+	var ue *llmclient.Error
+	if errors.As(err, &ue) {
+		return ue.Kind
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return llmclient.OutcomeCanceled
+	}
+	if n := len(recs); n > 0 && recs[n-1].Outcome != "" {
+		return recs[n-1].Outcome
+	}
+	return llmclient.OutcomeCanceled
+}

@@ -74,6 +74,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			kindTag: 'p',
 			rev:     c.Rev,
 			name:    c.Name,
+			retry:   RetrySettings{TimeoutMS: c.TimeoutMS, MaxRetries: c.MaxRetries, RetryBackoffMS: c.RetryBackoffMS},
 		}
 		for i := range presets {
 			if m.PresetID != 0 && presets[i].ID == m.PresetID {
@@ -103,6 +104,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			ct:      gc.KeyCiphertext,
 			kindTag: 'g',
 			name:    gc.Name,
+			retry:   RetrySettings{TimeoutMS: gc.TimeoutMS, MaxRetries: gc.MaxRetries, RetryBackoffMS: gc.RetryBackoffMS},
 		}
 		allowImages = gc.AllowImages
 	default:

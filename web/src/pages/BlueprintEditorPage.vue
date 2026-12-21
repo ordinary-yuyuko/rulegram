@@ -689,10 +689,10 @@ function revertDescription() {
   descError.value = null
 }
 
-async function loadTraces() {
+async function loadTraces(opts?: { silent?: boolean }) {
   const gen = ++tracesGeneration
   const page = tracesPage.value
-  tracesLoading.value = true
+  if (!opts?.silent) tracesLoading.value = true
   try {
     const r = unwrap(
       await listBlueprintTraces({ path: { group_id: groupId.value, blueprint_id: blueprintId.value }, query: { page, limit: TRACE_PAGE_SIZE } }),
@@ -739,6 +739,22 @@ async function openTrace(id: string) {
     traceLoading.value = null
   }
 }
+
+const TRACE_POLL_MS = 5_000
+let tracesPoll: ReturnType<typeof setInterval> | undefined
+
+function pollTraces() {
+  if (document.hidden || tracesLoading.value) return
+  void loadTraces({ silent: true })
+}
+
+watch([tracesOpen, openedTrace], ([open, opened], [, wasOpened]) => {
+  clearInterval(tracesPoll)
+  tracesPoll = undefined
+  if (!open || opened) return
+  if (wasOpened) void loadTraces({ silent: true })
+  tracesPoll = setInterval(pollTraces, TRACE_POLL_MS)
+})
 
 function traceNodeName(id: string | null) {
   if (!id) return null
@@ -837,7 +853,10 @@ function onNoticeAction() {
 
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 60_000)))
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => {
+  clearInterval(timer)
+  clearInterval(tracesPoll)
+})
 
 watch([groupId, blueprintId], () => void load(), { immediate: true })
 </script>
@@ -1277,13 +1296,13 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   @change="patch({ debug: ($event.target as HTMLInputElement).checked })"
                 />
               </label>
-              <NButton size="small" class="rg-subtle" :loading="tracesLoading" data-testid="traces-refresh" @click="loadTraces">
+              <NButton size="small" class="rg-subtle" :loading="tracesLoading" data-testid="traces-refresh" @click="loadTraces()">
                 <AppIcon name="refresh" :size="13" />{{ t('blueprintEditor.tracesRefresh') }}
               </NButton>
             </div>
             <div v-if="tracesError !== null" class="rg-notice tone-red" role="alert">
               <AppIcon name="warn" :size="16" /><span>{{ tracesError === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
-              <NButton size="small" @click="loadTraces">{{ t('common.retry') }}</NButton>
+              <NButton size="small" @click="loadTraces()">{{ t('common.retry') }}</NButton>
             </div>
             <div v-else-if="!traces" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
             <p v-else-if="!traces.length" class="bp-traces-empty" data-testid="traces-empty">

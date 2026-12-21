@@ -819,6 +819,47 @@ describe('BlueprintEditorPage', () => {
     expect(wrapper.find('[data-testid="trace-c0"]').exists()).toBe(true)
   })
 
+  it('refreshes the temporary trace list every 5 seconds while it is shown', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      const row = { id: 't1-5', started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null }
+      api.listBlueprintTraces.mockResolvedValue(res({ items: [row], total: 1 }))
+      api.getBlueprintTrace.mockResolvedValue(res({ trace: { id: 't1-5' }, graph: null }))
+      const wrapper = await mountPage([])
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).not.toHaveBeenCalled()
+
+      await wrapper.get('[data-testid="open-traces"]').trigger('click')
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(1)
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(2)
+      expect(wrapper.get('[data-testid="traces-refresh"]').attributes('disabled')).toBeUndefined()
+
+      await wrapper.get('[data-testid="trace-t1-5"]').trigger('click')
+      await flushPromises()
+      vi.advanceTimersByTime(15000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(2)
+
+      await wrapper.get('[data-testid="traces-back"]').trigger('click')
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
+
+      wrapper.unmount()
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('says when there are no temporary traces and when one has expired', async () => {
     api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [], total: 0 }))
     const wrapper = await mountPage([])

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -219,5 +220,40 @@ func TestTracesFilterByEvent(t *testing.T) {
 	}
 	if _, total, err := s.ListTraces(ctx, 2, "", 0, 50); err != nil || total != 6 {
 		t.Fatalf("all: %d %v", total, err)
+	}
+}
+
+func TestTracesExpiredAndQueued(t *testing.T) {
+	s, _, now := traceSvc(t)
+	ctx := context.Background()
+	ex := msgTrace(material.Chat{ID: -1, Type: "group"}, "x")
+	ex.ID, ex.BlueprintID, ex.Outcome, ex.Steps, ex.Recorded = "e-9", 9, records.OutcomeExpired, []records.Step{}, nil
+	ex.QueuedMS = ptr(int64(90000))
+	plain := failedTrace("p-9", 9)
+	*now = now.Add(time.Millisecond)
+	if err := s.WriteTrace(ctx, plain, records.KeptForFailed); err != nil {
+		t.Fatal(err)
+	}
+	*now = now.Add(time.Millisecond)
+	if err := s.WriteTrace(ctx, ex, records.KeptForExpired); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := s.ListTraces(ctx, 9, "", 0, 50)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+	if l := list[0]; l.ID != "e-9" || l.Outcome != "expired" || l.KeptFor != "expired" || l.QueuedMS == nil || *l.QueuedMS != 90000 || l.FailedNode != nil || l.Error != nil {
+		t.Fatalf("expired: %+v", l)
+	}
+	if list[1].QueuedMS != nil {
+		t.Fatalf("plain: %+v", list[1])
+	}
+	got, err := s.GetTrace(ctx, 9, "e-9")
+	if err != nil || got.Outcome != "expired" || got.KeptFor != "expired" || *got.QueuedMS != 90000 || len(got.Steps) != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	b, _ := json.Marshal(list[1])
+	if strings.Contains(string(b), "queued_ms") {
+		t.Fatalf("%s", b)
 	}
 }

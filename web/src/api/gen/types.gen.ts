@@ -66,6 +66,7 @@ export type ActionMention = {
 };
 
 export type ActionRecipient = {
+    attempts?: Array<Attempt> | null;
     id: number;
     merged: number;
     name: string;
@@ -76,6 +77,7 @@ export type ActionRecipient = {
 
 export type ActionStep = {
     action: 'delete_message' | 'kick' | 'ban' | 'mute' | 'send_message' | 'dm_admins' | 'approve_join_request' | 'decline_join_request' | 'delete_service_message' | 'delete_sent_message';
+    attempts?: Array<Attempt> | null;
     delete_after: number | null;
     effective: string;
     error: ExprIssue;
@@ -194,6 +196,16 @@ export type ApproveJoinRequestNode = {
         y?: number;
     };
     ref?: string;
+};
+
+export type Attempt = {
+    duration_ms: number;
+    outcome: string;
+    requests?: number;
+    retry_after_ms?: number;
+    started_at: string;
+    stop?: 'retries_exhausted' | 'wait_exceeds_deadline';
+    waited_ms?: number;
 };
 
 export type BanNode = {
@@ -664,6 +676,7 @@ export type DecisionStep = {
     answers: {
         [key: string]: Answer;
     };
+    attempts?: Array<Attempt> | null;
     images: DecisionImages;
     input_tokens: number | null;
     key_type: string;
@@ -672,6 +685,7 @@ export type DecisionStep = {
     missing: Array<Missing> | null;
     model: string;
     output_tokens: number | null;
+    quota_reset_at?: string;
     requests: number;
     response: unknown;
     response_truncated: boolean;
@@ -1608,7 +1622,7 @@ export type Step = {
 };
 
 export type StepError = {
-    category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action';
+    category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action' | 'quota';
     reason: string;
 };
 
@@ -1672,6 +1686,7 @@ export type Trace = {
     labels: Array<string> | null;
     outcome: string;
     profiles: Array<ProfileUse> | null;
+    queued_ms?: number;
     recorded: string | null;
     snapshot: Snapshot;
     started_at: string;

@@ -20,8 +20,9 @@ import (
 const TraceVersion = 3
 
 const (
-	OutcomeEnded  = "ended"
-	OutcomeFailed = "failed"
+	OutcomeEnded   = "ended"
+	OutcomeFailed  = "failed"
+	OutcomeExpired = "expired"
 
 	StatusOK     = "ok"
 	StatusFailed = "failed"
@@ -34,8 +35,9 @@ const (
 	SourceTask    = "task"
 	SourceSample  = "sample"
 
-	KeptForFailed = "failed"
-	KeptForDebug  = "debug"
+	KeptForFailed  = "failed"
+	KeptForDebug   = "debug"
+	KeptForExpired = "expired"
 
 	TriggerAuto   = "auto"
 	TriggerDryRun = "dry_run"
@@ -76,6 +78,7 @@ type Trace struct {
 	Images        []ImageEntry      `json:"images,omitempty"`
 	Steps         []Step            `json:"steps"`
 	KeptFor       string            `json:"kept_for,omitempty"`
+	QueuedMS      *int64            `json:"queued_ms,omitempty"`
 }
 
 const (
@@ -194,6 +197,7 @@ type ActionStep struct {
 	ReplyTo     *int              `json:"reply_to"`
 	DeleteAfter *int              `json:"delete_after"`
 	Recipients  []ActionRecipient `json:"recipients"`
+	Attempts    []Attempt         `json:"attempts,omitempty"`
 }
 
 type ActionTarget struct {
@@ -210,12 +214,13 @@ type ActionMention struct {
 }
 
 type ActionRecipient struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Result string `json:"result" enum:"ok,failed,undelivered,rate_limited,dry_run"`
-	Reason string `json:"reason"`
-	Merged int    `json:"merged"`
-	Text   string `json:"text,omitempty"`
+	ID       int64     `json:"id"`
+	Name     string    `json:"name"`
+	Result   string    `json:"result" enum:"ok,failed,undelivered,rate_limited,dry_run"`
+	Reason   string    `json:"reason"`
+	Merged   int       `json:"merged"`
+	Text     string    `json:"text,omitempty"`
+	Attempts []Attempt `json:"attempts,omitempty"`
 }
 
 type ConditionStep struct {
@@ -241,7 +246,7 @@ type ExprIssue struct {
 }
 
 type StepError struct {
-	Category string `json:"category" enum:"unavailable,upstream,timeout,internal,nil_input,expression,action"`
+	Category string `json:"category" enum:"unavailable,upstream,timeout,internal,nil_input,expression,action,quota"`
 	Reason   string `json:"reason"`
 }
 
@@ -264,6 +269,18 @@ type DecisionStep struct {
 	Answers           map[string]Answer `json:"answers"`
 	Missing           []Missing         `json:"missing"`
 	Images            *DecisionImages   `json:"images"`
+	Attempts          []Attempt         `json:"attempts,omitempty"`
+	QuotaResetAt      *time.Time        `json:"quota_reset_at,omitempty"`
+}
+
+type Attempt struct {
+	StartedAt    time.Time `json:"started_at"`
+	DurationMS   int64     `json:"duration_ms"`
+	WaitedMS     *int64    `json:"waited_ms,omitempty"`
+	Outcome      string    `json:"outcome"`
+	Requests     *int      `json:"requests,omitempty"`
+	RetryAfterMS *int64    `json:"retry_after_ms,omitempty"`
+	Stop         string    `json:"stop,omitempty" enum:"retries_exhausted,wait_exceeds_deadline"`
 }
 
 type Answer struct {

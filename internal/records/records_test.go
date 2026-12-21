@@ -433,3 +433,59 @@ func TestImageRefs(t *testing.T) {
 		t.Fatalf("metadata refs %d", n)
 	}
 }
+
+func TestTraceAttemptsJSON(t *testing.T) {
+	in := msgTrace(material.Chat{ID: -1001, Type: "supergroup"}, "hello")
+	in.Steps = append(in.Steps, records.Step{NodeID: "a1", Kind: "dm_admins", Name: "私聊", Status: records.StatusOK, Port: ptr("out"),
+		Action: &records.ActionStep{Action: "dm_admins", Result: "ok", Recipients: []records.ActionRecipient{{ID: 1, Name: "a", Result: "ok"}}}})
+	b, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{`"attempts"`, `"queued_ms"`, `"quota_reset_at"`} {
+		if strings.Contains(string(b), k) {
+			t.Fatalf("%s present: %s", k, b)
+		}
+	}
+	out, err := records.DecodeTrace(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b2, _ := json.Marshal(out); string(b2) != string(b) {
+		t.Fatalf("round trip\n%s\n%s", b, b2)
+	}
+
+	at := time.Date(2026, 12, 21, 1, 2, 3, 0, time.UTC)
+	reset := at.Add(time.Hour)
+	in.QueuedMS = ptr(int64(1500))
+	in.Steps[1].Decision.Attempts = []records.Attempt{
+		{StartedAt: at, DurationMS: 12, Outcome: "upstream_error", Requests: ptr(1)},
+		{StartedAt: at, DurationMS: 30, WaitedMS: ptr(int64(5)), Outcome: "rate_limited", Requests: ptr(2), RetryAfterMS: ptr(int64(1000)), Stop: "retries_exhausted"},
+	}
+	in.Steps[2].Decision.QuotaResetAt = &reset
+	in.Steps[len(in.Steps)-1].Action.Attempts = []records.Attempt{{StartedAt: at, DurationMS: 3, Outcome: "ok"}}
+	in.Steps[len(in.Steps)-1].Action.Recipients[0].Attempts = []records.Attempt{{StartedAt: at, DurationMS: 4, Outcome: "telegram_rate_limited"}}
+	b, err = json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{`"queued_ms":1500`, `"quota_reset_at":"2026-12-21T02:02:03Z"`,
+		`{"started_at":"2026-12-21T01:02:03Z","duration_ms":12,"outcome":"upstream_error","requests":1}`,
+		`"waited_ms":5,"outcome":"rate_limited","requests":2,"retry_after_ms":1000,"stop":"retries_exhausted"`,
+		`"attempts":[{"started_at":"2026-12-21T01:02:03Z","duration_ms":3,"outcome":"ok"}]`,
+		`"attempts":[{"started_at":"2026-12-21T01:02:03Z","duration_ms":4,"outcome":"telegram_rate_limited"}]`} {
+		if !strings.Contains(string(b), k) {
+			t.Fatalf("missing %s: %s", k, b)
+		}
+	}
+	out, err = records.DecodeTrace(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(out.Steps[1].Decision.Attempts, in.Steps[1].Decision.Attempts) || *out.QueuedMS != 1500 || !out.Steps[2].Decision.QuotaResetAt.Equal(reset) {
+		t.Fatalf("%+v", out)
+	}
+	if b2, _ := json.Marshal(out); string(b2) != string(b) {
+		t.Fatalf("round trip\n%s\n%s", b, b2)
+	}
+}

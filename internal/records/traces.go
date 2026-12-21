@@ -19,6 +19,7 @@ type TraceSummary struct {
 	Recorded   bool       `json:"recorded"`
 	FailedNode *string    `json:"failed_node"`
 	Error      *StepError `json:"error"`
+	QueuedMS   *int64     `json:"queued_ms,omitempty"`
 }
 
 func (s *Service) WriteTrace(ctx context.Context, t Trace, keptFor string) error {
@@ -64,7 +65,7 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64, event strin
 		if event != "" && t.Event != event {
 			continue
 		}
-		ts := TraceSummary{ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Event: t.Event, Edited: t.Edited, Recorded: t.Recorded != nil}
+		ts := TraceSummary{ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Event: t.Event, Edited: t.Edited, Recorded: t.Recorded != nil, QueuedMS: t.QueuedMS}
 		for _, st := range t.Steps {
 			if st.Status == StatusFailed {
 				id := st.NodeID

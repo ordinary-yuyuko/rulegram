@@ -3,11 +3,17 @@ import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { useDialog } from 'naive-ui'
 
-export function useUnsavedGuard(dirty: Ref<boolean>) {
+export interface UnsavedText {
+  title?: string
+  body?: string
+}
+
+export function useUnsavedGuard(dirty: Ref<boolean>, text: () => UnsavedText = () => ({})) {
   const { t } = useI18n()
   const dialog = useDialog()
 
   function confirmLeave(): Promise<boolean> {
+    const words = text()
     return new Promise((resolve) => {
       let settled = false
       const settle = (ok: boolean) => {
@@ -16,8 +22,8 @@ export function useUnsavedGuard(dirty: Ref<boolean>) {
         resolve(ok)
       }
       dialog.warning({
-        title: t('unsaved.title'),
-        content: t('unsaved.body'),
+        title: words.title ?? t('unsaved.title'),
+        content: words.body ?? t('unsaved.body'),
         positiveText: t('unsaved.leave'),
         negativeText: t('unsaved.stay'),
         autoFocus: false,

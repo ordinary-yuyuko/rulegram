@@ -183,3 +183,14 @@ func (dmAdmins) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	out.Port = PortOut
 	return out, nil
 }
+
+func (dmAdmins) ExportConfig(raw json.RawMessage) (json.RawMessage, error) {
+	m, ok := rawObject(raw)
+	if !ok {
+		return raw, nil
+	}
+	if _, ok := m["selected"]; ok {
+		m["selected"] = json.RawMessage(`[]`)
+	}
+	return encodeObject(m)
+}

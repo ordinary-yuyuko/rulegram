@@ -59,7 +59,7 @@ func TestCheckGraph(t *testing.T) {
 		t.Errorf("structural: %+v %v", v, err)
 	}
 
-	g.Schema = 1
+	g.Schema = 3
 	v, err = svc.CheckGraph(ctx, gid, g)
 	if err != nil || len(v.Errors) != 1 || v.Errors[0].Code != blueprint.CodeSchemaUnsupported || v.RefInputs == nil || len(v.RefInputs) != 0 || v.Scope == nil || len(v.Scope) != 0 {
 		t.Errorf("schema: %+v %v", v, err)
@@ -94,5 +94,62 @@ func TestCheckGraphNotGranted(t *testing.T) {
 		if w.Code == blueprint.CodeNotGranted {
 			t.Errorf("granted: %+v", w)
 		}
+	}
+}
+
+func TestCheckGraphUpgrade(t *testing.T) {
+	ctx := context.Background()
+	svc, _, gid := newService(t)
+
+	v2 := simple("message")
+	v, err := svc.CheckGraph(ctx, gid, v2)
+	if err != nil || v.Graph != nil || len(v.Errors) != 0 {
+		t.Fatalf("schema 2: %+v %v", v, err)
+	}
+
+	v1 := blueprint.Graph{Schema: 1, Nodes: []blueprint.GraphNode{
+		{ID: "a", Kind: "event_source", Name: "消息源", Config: src("message").Config},
+		{ID: "b", Kind: "decision", Name: "判断", Config: decision("x", 4, "message").Config},
+		{ID: "c", Kind: "record_sink", Name: "记录", Config: sink().Config},
+	}, Edges: []blueprint.Edge{link("e1", "a", "b"), link("e2", "b", "c")}}
+	v, err = svc.CheckGraph(ctx, gid, v1)
+	if err != nil || v.Graph == nil || v.Graph.Schema != 2 || len(v.Errors) != 0 {
+		t.Fatalf("schema 1: %+v %v", v, err)
+	}
+	if refs := []string{v.Graph.Nodes[0].Ref, v.Graph.Nodes[1].Ref, v.Graph.Nodes[2].Ref}; !reflect.DeepEqual(refs, []string{"src", "d1", "r1"}) || len(v.Graph.Edges) != 3 {
+		t.Errorf("upgraded %+v", v.Graph)
+	}
+	broken := v1
+	broken.Edges = v1.Edges[:1]
+	v, err = svc.CheckGraph(ctx, gid, broken)
+	if err != nil || v.Graph == nil || len(v.Errors) == 0 {
+		t.Fatalf("schema 1 broken: %+v %v", v, err)
+	}
+	want, _ := blueprint.ValidateGraph(ctx, *v.Graph, gid, nil, grants.Set{})
+	if !reflect.DeepEqual(v.Errors, want.Errors) {
+		t.Errorf("errors %+v, upgraded graph gives %+v", v.Errors, want.Errors)
+	}
+}
+
+func TestCheckGraphProtocolWithoutUpstream(t *testing.T) {
+	ctx := context.Background()
+	svc, _, gid := newService(t)
+	d := blueprint.GraphNode{ID: "d1", Kind: "decision", Ref: "d1", Name: "判断", Config: raw(map[string]any{
+		"protocol": "jev", "model": map[string]any{}, "blocks": []string{"message"},
+		"questions": []any{map[string]any{"name": "money", "type": "yes_no", "instructions": "x", "options": []any{}}},
+	})}
+	c := blueprint.GraphNode{ID: "c1", Kind: "condition", Ref: "c1", Name: "条件", Config: raw(map[string]string{"expr": "d1.money.prob >= 0.5"})}
+	g := blueprint.Graph{Schema: 2, Nodes: []blueprint.GraphNode{src("message"), d, c, sink()}, Edges: []blueprint.Edge{
+		link("e1", "src", "d1"), link("e2", "d1", "c1"),
+		{ID: "e3", From: blueprint.PortRef{Node: "src", Port: "message"}, To: blueprint.PortRef{Node: "d1", Port: "event"}},
+		{ID: "e4", From: blueprint.PortRef{Node: "d1", Port: "result"}, To: blueprint.PortRef{Node: "c1", Port: "d1"}},
+		{ID: "e5", From: blueprint.PortRef{Node: "c1", Port: "yes"}, To: blueprint.PortRef{Node: "r1", Port: "in"}},
+	}}
+	v, err := svc.CheckGraph(ctx, gid, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []blueprint.FieldError{{Field: "nodes/d1/config/llm_upstream", Code: "required"}}; !reflect.DeepEqual(v.Errors, want) {
+		t.Errorf("errors %+v", v.Errors)
 	}
 }

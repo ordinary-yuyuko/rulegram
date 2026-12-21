@@ -7,7 +7,7 @@ export type GraphNode = NonNullable<Graph['nodes']>[number]
 export type GraphEdge = NonNullable<Graph['edges']>[number]
 export type NodeKind = GraphNode['kind']
 
-export type NodeData = { name: string; ref: string; config: Record<string, unknown> }
+export type NodeData = { name: string; ref: string; description?: string; config: Record<string, unknown> }
 export type CanvasNode = FlowNode<NodeData, NodeKind>
 export type CanvasEdge = FlowEdge
 
@@ -15,10 +15,11 @@ export const DROP_TYPE = 'application/x-rulegram-node'
 
 export const NODE_WIDTH = 168
 export const PORT_ROW = 20
+export const NODE_DESCRIPTION = 33
 const NODE_CHROME = 76
 
-export function nodeHeight(p: { inputs: unknown[]; outputs: unknown[] }): number {
-  return NODE_CHROME + PORT_ROW * Math.max(p.inputs.length, p.outputs.length)
+export function nodeHeight(p: { inputs: unknown[]; outputs: unknown[] }, description = ''): number {
+  return NODE_CHROME + (description ? NODE_DESCRIPTION : 0) + PORT_ROW * Math.max(p.inputs.length, p.outputs.length)
 }
 
 function clone<T>(v: T): T {
@@ -31,7 +32,12 @@ export function graphToFlow(graph: Graph): { nodes: CanvasNode[]; edges: CanvasE
       id: n.id ?? '',
       type: n.kind,
       position: { x: n.position?.x ?? 0, y: n.position?.y ?? 0 },
-      data: { name: n.name ?? '', ref: n.ref ?? '', config: clone((n.config ?? {}) as Record<string, unknown>) },
+      data: {
+        name: n.name ?? '',
+        ref: n.ref ?? '',
+        ...(n.description ? { description: n.description } : {}),
+        config: clone((n.config ?? {}) as Record<string, unknown>),
+      },
       deletable: n.kind !== 'event_source',
     }),
   )
@@ -57,6 +63,7 @@ export function flowToGraph(nodes: CanvasNode[], edges: CanvasEdge[]): Graph {
           kind: n.type,
           name: n.data.name,
           ref: n.data.ref,
+          ...(n.data.description ? { description: n.data.description } : {}),
           position: { x: n.position.x, y: n.position.y },
           config: clone(n.data.config),
         }) as GraphNode,

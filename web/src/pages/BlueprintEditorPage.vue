@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { NButton, NDrawer, NDrawerContent, NSpin, useDialog, useMessage } from 'naive-ui'
 import type { Connection } from '@xyflow/vue'
 import {
-  getBlueprint,
-  getBlueprintOptions,
+  exportBlueprint,
   getBlueprintTrace,
   getBlueprintVersion,
   listBlueprintTraces,
   listBlueprintVersions,
   runBlueprintDryRun,
-  saveBlueprintVersion,
   updateBlueprint,
 } from '../api/gen/sdk.gen'
 import type {
@@ -39,6 +37,7 @@ import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import DryRunDialog from '../blueprint/DryRunDialog.vue'
 import DryRunDrawer from '../blueprint/DryRunDrawer.vue'
+import { saveJson } from '../blueprint/download'
 import { formatMs, OUTCOME_TONE, RECORDED_TONE, useTraceText, walkedEdges } from '../blueprint/trace'
 import { defaultConfig, type AddLabelsConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category, type NodeWalk } from '../blueprint/context'
@@ -58,6 +57,9 @@ import { useGraphCheck } from '../blueprint/check'
 import { countIssues, issuesUnder, locate, NO_ISSUES, UNCONNECTED, type GraphIssues, type Issue } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
+import { checkDraft, createFromDraft, draftDetail, loadDraftContext, loadSaved, saveVersion, type Draft, type EditorSource } from '../blueprint/source'
+import { freeName } from '../blueprint/import/names'
+import { abandonImport, activeImport, finishImport, recordCreated, recordSkipped, type ImportSession } from '../blueprint/import/session'
 import ActionInspector from '../blueprint/inspector/ActionInspector.vue'
 import ConditionInspector from '../blueprint/inspector/ConditionInspector.vue'
 import DecisionInspector from '../blueprint/inspector/DecisionInspector.vue'
@@ -77,6 +79,7 @@ const CATEGORIES: Category[] = ['trigger', 'condition', 'action']
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const dialog = useDialog()
 const message = useMessage()
 const { group } = useGroup()
@@ -126,13 +129,26 @@ const dryRunFields = ref<FieldError[]>([])
 const dryResult = shallowRef<{ trace: Trace; graph: Graph } | null>(null)
 const dryDrawerOpen = ref(false)
 const dryDialog = ref<InstanceType<typeof DryRunDialog> | null>(null)
+const session = shallowRef<ImportSession | null>(null)
+const importIndex = ref(0)
+const draft = ref<Draft | null>(null)
+const takenNames = ref<string[]>([])
+const opening = ref(false)
+const creating = ref(false)
+const nameError = ref<string | null>(null)
+const leaving = ref(false)
+const downloading = ref(false)
 
 const groupId = computed(() => group.value.id)
+const sourceKind = computed<EditorSource>(() => (route.name === 'blueprintImport' ? 'draft' : 'saved'))
+const importing = computed(() => sourceKind.value === 'draft')
+const importItem = computed(() => session.value?.file.blueprints?.[importIndex.value] ?? null)
+const importTotal = computed(() => session.value?.file.blueprints?.length ?? 0)
 const blueprintId = computed(() => Number(route.params.blueprintId))
 const canManage = computed(() => (group.value.allowed_actions ?? []).includes(MANAGE))
 const readonly = computed(() => !canManage.value || !!viewing.value)
 const graphString = computed(() => JSON.stringify(flowToGraph(nodes.value, edges.value)))
-const dirty = computed(() => !!detail.value && graphString.value !== baseline.value)
+const dirty = computed(() => (importing.value ? !!session.value && !leaving.value : !!detail.value && graphString.value !== baseline.value))
 const table = computed(() => portTable(options.value))
 const shownNodes = computed(() => viewing.value?.nodes ?? nodes.value)
 const conditionInputs = shallowRef<ConditionInputs>(new Map())
@@ -155,7 +171,10 @@ const edgeWarnings = computed(() => new Map([...warningMap.value.edges].map(([id
 const errorCount = computed(() => countIssues(activeIssues.value))
 const nodeLimit = computed(() => options.value?.limits.nodes ?? 50)
 const descLimit = computed(() => options.value?.limits.description ?? 200)
-const descLength = computed(() => [...descDraft.value].length)
+const descLength = computed(() => [...(importing.value ? (draft.value?.description ?? '') : descDraft.value)].length)
+const nodeDescLimit = computed(() => options.value?.limits.node_description ?? 120)
+const nodeDescLength = computed(() => [...(selectedNode.value?.data.description ?? '')].length)
+const nodeDescIssues = computed(() => selectedIssues.value.filter((i) => i.path === 'description'))
 const descChanged = computed(() => !!detail.value && descDraft.value.trim() !== detail.value.description)
 const debugLeft = computed(() => {
   const until = detail.value?.debug_until
@@ -227,7 +246,7 @@ provide(canvasHostKey, canvasHost)
 const check = useGraphCheck({
   groupId: () => groupId.value,
   graph: () => (detail.value && options.value ? flowToGraph(nodes.value, edges.value) : null),
-  readonly: () => readonly.value,
+  readonly: () => readonly.value || opening.value,
 })
 
 const scope = check.scope
@@ -239,7 +258,7 @@ watch(check.result, (r) => {
   warnings.value = r.warnings
 })
 
-useUnsavedGuard(dirty)
+useUnsavedGuard(dirty, () => (importing.value ? { title: t('blueprintImport.leaveTitle'), body: t('blueprintImport.leaveBody') } : {}))
 
 const versions = useCursorList<BlueprintVersionMeta>(async (cursor) =>
   unwrap(await listBlueprintVersions({ path: { group_id: groupId.value, blueprint_id: blueprintId.value }, query: { cursor } })),
@@ -269,6 +288,7 @@ function setDraft(graph: Graph, asBaseline: boolean) {
 let generation = 0
 
 async function load() {
+  if (importing.value) return loadImport()
   const gen = ++generation
   dryRunGeneration++
   dryRunning.value = false
@@ -279,11 +299,10 @@ async function load() {
   }
   loading.value = true
   try {
-    const path = { group_id: groupId.value, blueprint_id: blueprintId.value }
-    const [d, o] = await Promise.all([getBlueprint({ path }), getBlueprintOptions({ path: { group_id: groupId.value } })])
+    const loaded = await loadSaved(groupId.value, blueprintId.value)
     if (gen !== generation) return
-    detail.value = unwrap(d)
-    options.value = unwrap(o)
+    detail.value = loaded.detail
+    options.value = loaded.options
     warnings.value = detail.value.warnings ?? []
     issues.value = NO_ISSUES
     conditionInputs.value = new Map()
@@ -299,6 +318,137 @@ async function load() {
   } finally {
     if (gen === generation) loading.value = false
   }
+}
+
+async function loadImport() {
+  const gen = ++generation
+  const s = activeImport(groupId.value)
+  if (!s) {
+    leaving.value = true
+    await router.replace(`/groups/${groupId.value}/blueprints`)
+    return
+  }
+  session.value = s
+  importIndex.value = s.index
+  loading.value = true
+  try {
+    const ctx = await loadDraftContext(groupId.value)
+    if (gen !== generation) return
+    options.value = ctx.options
+    takenNames.value = ctx.names
+    loadError.value = null
+    void openItem()
+  } catch (err) {
+    if (gen !== generation) return
+    loadError.value = statusOf(err)
+  } finally {
+    if (gen === generation) loading.value = false
+  }
+}
+
+let openGeneration = 0
+
+async function openItem() {
+  const s = session.value
+  const item = importItem.value
+  if (!s || !item) return
+  const gen = ++openGeneration
+  draft.value = { name: freeName(item.name, [...takenNames.value, ...s.used]).name, description: item.description ?? '', on_failure: item.on_failure ?? 'continue' }
+  detail.value = draftDetail(draft.value, item.graph, s.folder.id)
+  nameError.value = null
+  notice.value = null
+  warnings.value = []
+  issues.value = NO_ISSUES
+  conditionInputs.value = new Map()
+  opening.value = true
+  check.reset()
+  setDraft(item.graph, true)
+  try {
+    const r = await checkDraft(groupId.value, item.graph)
+    if (gen !== openGeneration) return
+    if (r.graph) {
+      setDraft(r.graph, true)
+      detail.value = { ...detail.value, graph: r.graph }
+    }
+    conditionInputs.value = mergeConditions(new Map(), r.ref_inputs)
+    issues.value = locate(r.errors)
+    warnings.value = r.warnings ?? []
+  } catch {
+    if (gen !== openGeneration) return
+  } finally {
+    if (gen === openGeneration) opening.value = false
+  }
+}
+
+const canCreate = computed(() => importing.value && canManage.value && !!draft.value?.name.trim() && !opening.value && !creating.value && errorCount.value === 0)
+
+function blueprintFieldText(code: string) {
+  return t(`blueprints.field.${['required', 'too_long', 'invalid_chars', 'unknown_value'].includes(code) ? code : 'invalid'}`)
+}
+
+async function createAndNext() {
+  const s = session.value
+  const d = draft.value
+  if (!s || !d || !canCreate.value) return
+  creating.value = true
+  nameError.value = null
+  notice.value = null
+  try {
+    await createFromDraft(groupId.value, s.folder.id, d, flowToGraph(nodes.value, edges.value))
+    next(recordCreated(d.name))
+  } catch (err) {
+    const reason = err instanceof HttpError ? err.reason : null
+    const nameField = err instanceof HttpError ? err.errors.find((f) => f.location.replace(/^body\./, '') === 'name') : undefined
+    if (reason === 'graph_invalid' && err instanceof HttpError) showGraphErrors(err.errors, t('blueprintImport.errorsFound', { n: err.errors.length }))
+    else if (reason === 'name_taken') nameError.value = t('blueprints.reason.name_taken')
+    else if (nameField) nameError.value = blueprintFieldText(nameField.message)
+    else if (reason === 'limit_reached') notice.value = { tone: 'tone-red', text: t('blueprints.reason.limit_reached') }
+    else if (reason === 'folder_not_found') {
+      finishImport('folder_gone')
+      void leaveImport()
+    } else notice.value = errorNotice(err, t('blueprintImport.createFailed'))
+  } finally {
+    creating.value = false
+  }
+}
+
+function skipItem() {
+  if (!session.value || creating.value) return
+  next(recordSkipped())
+}
+
+function next(more: boolean) {
+  if (!more) {
+    finishImport()
+    void leaveImport()
+    return
+  }
+  importIndex.value = session.value?.index ?? 0
+  void openItem()
+}
+
+async function leaveImport() {
+  leaving.value = true
+  await router.push(`/groups/${groupId.value}/blueprints`)
+}
+
+function askAbandon() {
+  dialog.warning({
+    title: t('blueprintImport.abandonTitle'),
+    content: t('blueprintImport.abandonConfirm'),
+    positiveText: t('blueprintImport.abandon'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      abandonImport()
+      void leaveImport()
+    },
+  })
+}
+
+function setDraftName(name: string) {
+  if (!draft.value) return
+  draft.value = { ...draft.value, name }
+  nameError.value = null
 }
 
 function select(id: string | null) {
@@ -365,7 +515,7 @@ watch(issueCount, (n) => {
   if (!n) issuesOpen.value = false
 })
 
-function updateNode(id: string, patch: { name?: string; config?: Record<string, unknown> }) {
+function updateNode(id: string, patch: { name?: string; description?: string; config?: Record<string, unknown> }) {
   nodes.value = nodes.value.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n))
 }
 
@@ -455,6 +605,12 @@ function conflictText(err: HttpError) {
   return n ? t('blueprintEditor.conflict', { n }) : t('blueprintEditor.conflictUnknown')
 }
 
+function nodeDescError(i: Issue): string {
+  if (i.code === 'too_long') return t('blueprintEditor.nodeDescriptionTooLong', { n: nodeDescLimit.value })
+  if (i.code === 'invalid_chars') return t('blueprintEditor.nodeDescriptionInvalidChars')
+  return issueText.error(i)
+}
+
 function errorNotice(err: unknown, fallback: string): Notice {
   if (err instanceof HttpError && err.reason === 'version_conflict') return { tone: 'tone-warning', text: conflictText(err), action: 'reload' }
   if (statusOf(err) === 404) return { tone: 'tone-red', text: t('blueprints.reason.gone') }
@@ -463,13 +619,7 @@ function errorNotice(err: unknown, fallback: string): Notice {
 }
 
 async function postVersion(graph: Graph) {
-  const d = detail.value!
-  return unwrap(
-    await saveBlueprintVersion({
-      path: { group_id: groupId.value, blueprint_id: d.id },
-      body: { base_version: d.current_version, graph },
-    }),
-  )
+  return saveVersion(groupId.value, detail.value!, graph)
 }
 
 function applySaved(saved: Awaited<ReturnType<typeof postVersion>>, graph: Graph) {
@@ -540,6 +690,22 @@ async function save() {
     }
   } finally {
     saving.value = false
+  }
+}
+
+async function download() {
+  const d = detail.value
+  if (!d || downloading.value) return
+  if (dirty.value) message.warning(t('blueprintEditor.downloadSavedOnly'))
+  notice.value = null
+  downloading.value = true
+  try {
+    const file = unwrap(await exportBlueprint({ path: { group_id: groupId.value, blueprint_id: d.id } }))
+    saveJson(d.name, file)
+  } catch (err) {
+    notice.value = errorNotice(err, t('blueprintEditor.downloadFailed'))
+  } finally {
+    downloading.value = false
   }
 }
 
@@ -658,6 +824,10 @@ function locateStep(id: string) {
 let tracesGeneration = 0
 
 function openSettings() {
+  if (importing.value) {
+    settingsOpen.value = true
+    return
+  }
   descDraft.value = detail.value?.description ?? ''
   descError.value = null
   settingError.value = null
@@ -864,9 +1034,10 @@ onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 60_000)))
 onBeforeUnmount(() => {
   clearInterval(timer)
   clearInterval(tracesPoll)
+  if (session.value && activeImport(session.value.groupId) === session.value) abandonImport()
 })
 
-watch([groupId, blueprintId], () => void load(), { immediate: true })
+watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true })
 </script>
 
 <template>
@@ -887,7 +1058,75 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
     <section v-else-if="!detail || !options" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
 
     <template v-else>
-      <header class="bp-head">
+      <header v-if="importing && draft && importItem" class="bp-head bp-import-head" data-testid="import-head">
+        <div class="bp-title">
+          <p class="bp-eyebrow mono">
+            <span>04</span> /
+            <RouterLink :to="`/groups/${groupId}/blueprints`" class="bp-crumb">{{ t('blueprintEditor.section') }}</RouterLink>
+            / <span>{{ t('blueprintImport.crumb') }}</span>
+          </p>
+          <div class="bp-title-row">
+            <h1 class="bp-import-progress" data-testid="import-progress">{{ t('blueprintImport.progress', { i: importIndex + 1, n: importTotal, name: importItem.name }) }}</h1>
+            <span class="badge" data-testid="import-folder">
+              <AppIcon name="folder" :size="11" />{{ session?.folder.name }}
+            </span>
+          </div>
+          <ol class="bp-import-steps" :aria-label="t('blueprintImport.stepsLabel')">
+            <li
+              v-for="(r, i) in session?.results ?? []"
+              :key="i"
+              :class="[r, { current: i === importIndex }]"
+              :title="`${i + 1} · ${session?.file.blueprints?.[i]?.name ?? ''} · ${t(`blueprintImport.result.${i === importIndex ? 'current' : r}`)}`"
+            >
+              <span class="sr-only">{{ i + 1 }} · {{ t(`blueprintImport.result.${i === importIndex ? 'current' : r}`) }}</span>
+            </li>
+          </ol>
+          <div class="rg-field bp-import-name">
+            <label for="bp-import-name" class="label">{{ t('blueprints.name') }}</label>
+            <input
+              id="bp-import-name"
+              class="rg-input"
+              :value="draft.name"
+              maxlength="32"
+              autocomplete="off"
+              :disabled="!canManage"
+              :aria-invalid="!!nameError"
+              aria-describedby="bp-import-name-help"
+              data-testid="import-name"
+              @input="setDraftName(($event.target as HTMLInputElement).value)"
+            />
+            <span v-if="nameError" id="bp-import-name-help" class="error" role="alert" data-testid="import-name-error">{{ nameError }}</span>
+            <span v-else id="bp-import-name-help" class="hint">{{ t('blueprintImport.nameHint') }}</span>
+          </div>
+        </div>
+
+        <div class="bp-bar">
+          <div class="bp-settings">
+            <span class="badge" data-testid="editor-event">{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
+            <NButton size="small" class="rg-subtle" data-testid="open-settings" @click="openSettings">
+              <AppIcon name="settings" :size="14" />{{ t('blueprintEditor.settings') }}
+            </NButton>
+            <NButton size="small" class="rg-subtle rg-danger" :disabled="creating" data-testid="import-abandon" @click="askAbandon">
+              {{ t('blueprintImport.abandon') }}
+            </NButton>
+            <NButton size="small" class="rg-subtle" :disabled="creating" data-testid="import-skip" @click="skipItem">
+              {{ t('blueprintImport.skip') }}
+            </NButton>
+            <NButton
+              size="small"
+              type="primary"
+              :loading="creating || opening"
+              :disabled="!canCreate"
+              :title="opening ? t('blueprintImport.checking') : errorCount ? t('blueprintImport.fixFirst') : undefined"
+              data-testid="import-create"
+              @click="createAndNext"
+            >
+              {{ t('blueprintImport.create') }}
+            </NButton>
+          </div>
+        </div>
+      </header>
+      <header v-else class="bp-head">
         <div class="bp-title">
           <p class="bp-eyebrow mono">
             <span>04</span> /
@@ -922,6 +1161,23 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             </NButton>
             <NButton size="small" class="rg-subtle" data-testid="open-history" @click="openHistory">
               <AppIcon name="history" :size="14" />{{ t('blueprintEditor.history') }}
+            </NButton>
+            <NButton size="small" class="rg-subtle" :loading="downloading" :disabled="downloading" data-testid="download" @click="download">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.65"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="display: inline-block; flex: none; vertical-align: middle"
+                aria-hidden="true"
+              >
+                <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg
+              >{{ t('blueprintEditor.download') }}
             </NButton>
             <NButton
               v-if="canManage"
@@ -1040,7 +1296,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             :edge-warnings="edgeWarnings"
             :walked-nodes="walkedNodeMap"
             :walked-edges="walkedEdgeSet"
-            :label="`${detail.name} · v${detail.current_version}`"
+            :label="importing ? (draft?.name ?? '') : `${detail.name} · v${detail.current_version}`"
             @connect="onConnect"
             @select="(s) => (selection = s)"
             @drop-kind="(k, p) => addNode(k, p)"
@@ -1112,6 +1368,30 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   />
                   <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position')" />
                 </label>
+                <div class="rg-field">
+                  <span class="bp-config-label">
+                    <label for="bp-node-description" class="label">{{ t('blueprintEditor.nodeDescription') }}</label>
+                    <span class="mono bp-config-count" :class="{ full: nodeDescLength >= nodeDescLimit }" data-testid="node-description-count">{{
+                      t('blueprintEditor.descriptionCount', { n: nodeDescLength, limit: nodeDescLimit })
+                    }}</span>
+                  </span>
+                  <input
+                    id="bp-node-description"
+                    class="rg-input"
+                    :value="selectedNode.data.description ?? ''"
+                    :maxlength="nodeDescLimit"
+                    :disabled="readonly"
+                    :placeholder="readonly ? undefined : t('blueprintEditor.nodeDescriptionPlaceholder')"
+                    :aria-invalid="nodeDescIssues.length > 0"
+                    :aria-describedby="nodeDescIssues.length ? 'bp-node-description-issues' : undefined"
+                    autocomplete="off"
+                    data-testid="node-description"
+                    @input="updateNode(selectedNode.id, { description: ($event.target as HTMLInputElement).value })"
+                  />
+                  <p v-if="nodeDescIssues.length" id="bp-node-description-issues" class="error" role="alert" data-testid="node-description-issues">
+                    {{ nodeDescIssues.map(nodeDescError).join(' · ') }}
+                  </p>
+                </div>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.nodeRef') }}</span>
                   <input
@@ -1152,6 +1432,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   :issues="selectedIssues"
                   :warnings="selectedWarnings"
                   :readonly="readonly"
+                  :importing="importing"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
                 <ConditionInspector
@@ -1356,7 +1637,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
       </NDrawer>
 
       <DryRunDialog
-        v-if="canManage"
+        v-if="canManage && !importing"
         ref="dryDialog"
         v-model:show="dryRunOpen"
         :group-id="groupId"
@@ -1372,6 +1653,42 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
       <NDrawer v-model:show="settingsOpen" width="min(360px, 100vw)" placement="right" :auto-focus="false">
         <NDrawerContent :title="t('blueprintEditor.settings')" closable>
           <div class="bp-config" data-testid="settings">
+            <template v-if="importing && draft">
+              <p class="bp-config-desc">{{ t('blueprintImport.settingsDesc') }}</p>
+              <section class="bp-config-section">
+                <div class="rg-field">
+                  <span class="bp-config-label">
+                    <label for="bp-description" class="label">{{ t('blueprintEditor.description') }}</label>
+                    <span class="mono bp-config-count" :class="{ full: descLength >= descLimit }" data-testid="description-count">{{ t('blueprintEditor.descriptionCount', { n: descLength, limit: descLimit }) }}</span>
+                  </span>
+                  <input
+                    id="bp-description"
+                    v-model="draft.description"
+                    class="rg-input"
+                    :maxlength="descLimit"
+                    autocomplete="off"
+                    :disabled="!canManage"
+                    data-testid="description-input"
+                  />
+                  <span class="hint">{{ t('blueprintEditor.descriptionHint') }}</span>
+                </div>
+              </section>
+              <section class="bp-config-section">
+                <h3>{{ t('blueprintEditor.settingsRun') }}</h3>
+                <div class="bp-config-row">
+                  <label class="rg-field">
+                    <span class="label">{{ t('blueprintEditor.onFailure') }}</span>
+                    <select v-model="draft.on_failure" class="rg-input" :disabled="!canManage" aria-describedby="bp-on-failure-hint" data-testid="on-failure">
+                      <option value="continue">{{ t('blueprintTerms.onFailure.continue') }}</option>
+                      <option value="stop">{{ t('blueprintTerms.onFailure.stop') }}</option>
+                    </select>
+                  </label>
+                  <p id="bp-on-failure-hint" class="hint">{{ t('blueprintEditor.onFailureHint') }}</p>
+                </div>
+                <p class="hint">{{ t('blueprintImport.disabledHint') }}</p>
+              </section>
+            </template>
+            <template v-else>
             <p class="bp-config-desc">{{ t('blueprintEditor.settingsDesc') }}</p>
             <section class="bp-config-section">
               <form v-if="canManage" class="rg-field" data-testid="description-form" @submit.prevent="saveDescription">
@@ -1463,6 +1780,7 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             <div v-if="settingError" class="rg-notice tone-red" role="alert" data-testid="settings-notice">
               <AppIcon name="warn" :size="16" /><span>{{ settingError }}</span>
             </div>
+            </template>
           </div>
         </NDrawerContent>
       </NDrawer>
@@ -1506,3 +1824,37 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
     </template>
   </div>
 </template>
+
+<style scoped>
+.bp-import-progress {
+  overflow-wrap: anywhere;
+}
+.bp-import-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bp-import-steps li {
+  width: 18px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--edge);
+}
+.bp-import-steps li.created {
+  background: var(--good);
+}
+.bp-import-steps li.skipped {
+  background: color-mix(in srgb, var(--muted) 45%, var(--edge));
+}
+.bp-import-steps li.current {
+  width: 30px;
+  background: var(--accent);
+}
+.bp-import-name {
+  max-width: 360px;
+  margin-top: 10px;
+}
+</style>

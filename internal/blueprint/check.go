@@ -7,5 +7,13 @@ func (s *Service) CheckGraph(ctx context.Context, groupID int64, g Graph) (Valid
 	if err != nil {
 		return Validation{}, err
 	}
-	return ValidateGraph(ctx, g, groupID, s.checker(), gs)
+	g, upgraded := normalize(g)
+	v, err := ValidateGraph(ctx, g, groupID, s.checker(), gs)
+	if err != nil {
+		return Validation{}, err
+	}
+	if upgraded {
+		v.Graph = &g
+	}
+	return v, nil
 }

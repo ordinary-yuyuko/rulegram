@@ -22,12 +22,13 @@ type Position struct {
 }
 
 type GraphNode struct {
-	ID       string          `json:"id"`
-	Kind     string          `json:"kind"`
-	Ref      string          `json:"ref"`
-	Name     string          `json:"name"`
-	Position Position        `json:"position"`
-	Config   json.RawMessage `json:"config"`
+	ID          string          `json:"id"`
+	Kind        string          `json:"kind"`
+	Ref         string          `json:"ref"`
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Position    Position        `json:"position"`
+	Config      json.RawMessage `json:"config"`
 }
 
 type PortRef struct {
@@ -96,6 +97,7 @@ func configSchema(kind string) *huma.Schema {
 		})
 	case nodes.KindDecision:
 		return closed(map[string]*huma.Schema{
+			"protocol": strS(),
 			"llm_upstream": closed(map[string]*huma.Schema{
 				"kind": enumS(nodes.UpstreamPlatform, nodes.UpstreamGroup),
 				"id":   intS(),
@@ -158,12 +160,13 @@ func configSchema(kind string) *huma.Schema {
 
 func nodeSchema(kind string) *huma.Schema {
 	s := closed(map[string]*huma.Schema{
-		"id":       strS(),
-		"kind":     enumS(kind),
-		"ref":      strS(),
-		"name":     strS(),
-		"position": closed(map[string]*huma.Schema{"x": numS(), "y": numS()}),
-		"config":   configSchema(kind),
+		"id":          strS(),
+		"kind":        enumS(kind),
+		"ref":         strS(),
+		"name":        strS(),
+		"description": strS(),
+		"position":    closed(map[string]*huma.Schema{"x": numS(), "y": numS()}),
+		"config":      configSchema(kind),
 	})
 	s.Required = []string{"kind"}
 	return s

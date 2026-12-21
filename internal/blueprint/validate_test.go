@@ -996,3 +996,21 @@ func TestValidateImageStorage(t *testing.T) {
 		t.Errorf("after turning images off: %+v", got)
 	}
 }
+
+func TestValidateNodeDescription(t *testing.T) {
+	g := baseGraph()
+	g.Nodes[0].Description = strings.Repeat("长", nodes.MaxNodeDescription+1)
+	g.Nodes[1].Description = "a\nb"
+	g.Nodes[2].Description = "  简介  "
+	errs, _, err := validate(context.Background(), g, 1, fakeChecker{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []FieldError{
+		{Field: "nodes/src/description", Code: nodes.CodeTooLong},
+		{Field: "nodes/d/description", Code: nodes.CodeInvalidChars},
+	}
+	if !reflect.DeepEqual(errs, want) {
+		t.Fatalf("errs = %+v", errs)
+	}
+}

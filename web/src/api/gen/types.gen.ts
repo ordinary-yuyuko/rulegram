@@ -112,6 +112,7 @@ export type AddLabelsNode = {
     config?: {
         labels: Array<string>;
     };
+    description?: string;
     id?: string;
     kind: 'add_labels';
     name?: string;
@@ -188,6 +189,7 @@ export type ApproveJoinRequestNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'approve_join_request';
     name?: string;
@@ -212,6 +214,7 @@ export type BanNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'ban';
     name?: string;
@@ -224,6 +227,10 @@ export type BanNode = {
 
 export type BlueprintCheck = {
     errors: Array<BlueprintProblem> | null;
+    /**
+     * The upgraded graph; present only when the graph sent was upgraded from an older schema
+     */
+    graph?: Graph;
     /**
      * Ref inputs of each node that has them, keyed by node ID
      */
@@ -266,6 +273,27 @@ export type BlueprintEvent = {
     default_blocks: Array<string> | null;
     event: 'message' | 'member_join' | 'join_request';
     vars: Array<BlueprintVar> | null;
+};
+
+export type BlueprintFile = {
+    blueprints: Array<BlueprintFileItem> | null;
+    /**
+     * Present only in a blueprint folder's file
+     */
+    folder?: BlueprintFileFolder;
+    format: 'rulegram.blueprints';
+    version: 1;
+};
+
+export type BlueprintFileFolder = {
+    name: string;
+};
+
+export type BlueprintFileItem = {
+    description: string;
+    graph: Graph;
+    name: string;
+    on_failure: 'continue' | 'stop';
 };
 
 export type BlueprintFolder = {
@@ -346,6 +374,10 @@ export type BlueprintLimits = {
     mentions: number;
     mute_seconds: number;
     name: number;
+    /**
+     * Max runes in a node description
+     */
+    node_description: number;
     nodes: number;
     options: number;
     questions: number;
@@ -551,6 +583,7 @@ export type ConditionNode = {
     config?: {
         expr: string;
     };
+    description?: string;
     id?: string;
     kind: 'condition';
     name?: string;
@@ -578,12 +611,24 @@ export type CreateBlueprintInputBody = {
      */
     description?: string;
     /**
-     * message, member_join or join_request
+     * message, member_join or join_request; required without graph, and must match the graph's event source when both are given
      */
-    event: string;
+    event?: string;
+    /**
+     * Blueprint folder to put it in; defaults to the default folder
+     */
+    folder_id?: number;
+    /**
+     * Version 1's graph; a blueprint created with a graph starts disabled
+     */
+    graph?: Graph;
     name: string;
     /**
-     * Name of the event source node in version 1; defaults to 消息源
+     * Defaults to continue
+     */
+    on_failure?: 'continue' | 'stop';
+    /**
+     * Name of the event source node in version 1; defaults to 消息源; not allowed with graph
      */
     source_name?: string;
 };
@@ -664,6 +709,7 @@ export type DecisionNode = {
             model_id?: string;
             preset_id?: number;
         };
+        protocol?: string;
         questions?: Array<{
             instructions?: string;
             name?: string;
@@ -676,6 +722,7 @@ export type DecisionNode = {
             yes?: string;
         }>;
     };
+    description?: string;
     id?: string;
     kind: 'decision';
     name?: string;
@@ -709,6 +756,7 @@ export type DeclineJoinRequestNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'decline_join_request';
     name?: string;
@@ -761,6 +809,7 @@ export type DeleteMessageNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'delete_message';
     name?: string;
@@ -785,6 +834,7 @@ export type DmAdminsNode = {
         text: string;
         to: 'owner' | 'admins' | 'selected';
     };
+    description?: string;
     id?: string;
     kind: 'dm_admins';
     name?: string;
@@ -945,6 +995,7 @@ export type EventSourceNode = {
         references?: boolean;
         sender_profile?: boolean;
     };
+    description?: string;
     id?: string;
     kind: 'event_source';
     name?: string;
@@ -1325,6 +1376,7 @@ export type KickNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'kick';
     name?: string;
@@ -1522,6 +1574,7 @@ export type MuteNode = {
     config?: {
         seconds: number;
     };
+    description?: string;
     id?: string;
     kind: 'mute';
     name?: string;
@@ -1707,6 +1760,7 @@ export type RecordSinkNode = {
     config?: {
         image_storage: 'metadata' | 'stored';
     };
+    description?: string;
     id?: string;
     kind: 'record_sink';
     name?: string;
@@ -1823,6 +1877,7 @@ export type SendMessageNode = {
         }>;
         text: string;
     };
+    description?: string;
     id?: string;
     kind: 'send_message';
     name?: string;
@@ -1940,6 +1995,7 @@ export type StopNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'stop';
     name?: string;
@@ -2642,6 +2698,62 @@ export type UpdateBlueprintFolderResponses = {
 
 export type UpdateBlueprintFolderResponse = UpdateBlueprintFolderResponses[keyof UpdateBlueprintFolderResponses];
 
+export type ExportBlueprintFolderData = {
+    body?: never;
+    path: {
+        group_id: number;
+        folder_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-folders/{folder_id}/file';
+};
+
+export type ExportBlueprintFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ExportBlueprintFolderError = ExportBlueprintFolderErrors[keyof ExportBlueprintFolderErrors];
+
+export type ExportBlueprintFolderResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintFile;
+};
+
+export type ExportBlueprintFolderResponse = ExportBlueprintFolderResponses[keyof ExportBlueprintFolderResponses];
+
 export type PreviewBlueprintGcData = {
     body?: never;
     path: {
@@ -3211,6 +3323,62 @@ export type RunBlueprintDryRunResponses = {
 };
 
 export type RunBlueprintDryRunResponse = RunBlueprintDryRunResponses[keyof RunBlueprintDryRunResponses];
+
+export type ExportBlueprintData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/file';
+};
+
+export type ExportBlueprintErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ExportBlueprintError = ExportBlueprintErrors[keyof ExportBlueprintErrors];
+
+export type ExportBlueprintResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintFile;
+};
+
+export type ExportBlueprintResponse = ExportBlueprintResponses[keyof ExportBlueprintResponses];
 
 export type ListBlueprintTracesData = {
     body?: never;

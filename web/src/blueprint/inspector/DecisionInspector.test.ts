@@ -12,7 +12,7 @@ const OPTIONS: BlueprintOptions = {
   events: [{ event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'], vars: [] }],
   type_groups: {},
   llm_upstreams: { platform: [], group: [] },
-  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10, labels_per_record: 10 },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10, labels_per_record: 10, node_description: 120 },
   grants: { references: false, public_pages: false, images: false, personal_channel: false, image_storage: false },
 }
 
@@ -204,5 +204,50 @@ describe('DecisionInspector', () => {
       global: { plugins: [i18n] },
     })
     expect(zh.get('[data-testid="decision-upstream-reason"]').text()).toBe('这个群在这个平台LLM上游上的额度为 0')
+  })
+
+  describe('protocol lock while importing', () => {
+    const options: BlueprintOptions = {
+      ...OPTIONS,
+      llm_upstreams: {
+        platform: [
+          { id: 3, name: 'Jev', protocol: 'jev', allow_images: false, usable: true, reason: null, presets: [{ id: 11, display_name: 'Jev default' }] },
+          { id: 4, name: 'GPT', protocol: 'openai-compatible', allow_images: false, usable: true, reason: null, presets: [{ id: 12, display_name: 'gpt' }] },
+        ],
+        group: [
+          { id: 7, name: 'Own Claude', protocol: 'anthropic-compatible', allow_images: false, usable: true, reason: null },
+          { id: 8, name: 'Own GPT', protocol: 'openai-compatible', allow_images: false, usable: true, reason: null },
+        ],
+      },
+    }
+    const choices = (w: ReturnType<typeof mount>) => w.get('[data-testid="decision-upstream"]').findAll('option').map((o) => o.attributes('value')).filter(Boolean)
+    const mountWith = (config: DecisionConfig, importing: boolean, opts = options) =>
+      mount(DecisionInspector, { props: { config, options: opts, event: 'message', importing }, global: { plugins: [i18n] } })
+
+    it('lists only the LLM upstreams of the protocol the node was exported with, and says why', () => {
+      const w = mountWith({ ...yesNo(), protocol: 'openai-compatible' }, true)
+      expect(choices(w)).toEqual(['platform:4', 'group:8'])
+      expect(w.get('[data-testid="decision-protocol-lock"]').text()).toBe('This node was exported using OpenAI-compatible, so only LLM upstreams of that protocol can be picked.')
+    })
+
+    it('says why the list is empty when no LLM upstream has that protocol', () => {
+      const w = mountWith({ ...yesNo(), protocol: 'gemini' }, true)
+      expect(choices(w)).toEqual([])
+      expect(w.get('[data-testid="decision-protocol-lock"]').text()).toBe('This node was exported using gemini, and this group has no LLM upstream of that protocol. Skip this blueprint, or add such an LLM upstream first.')
+    })
+
+    it('lists everything without a protocol, or outside an import', () => {
+      expect(choices(mountWith(yesNo(), true))).toEqual(['platform:3', 'platform:4', 'group:7', 'group:8'])
+      const outside = mountWith({ ...yesNo(), protocol: 'jev' }, false)
+      expect(choices(outside)).toEqual(['platform:3', 'platform:4', 'group:7', 'group:8'])
+      expect(outside.find('[data-testid="decision-protocol-lock"]').exists()).toBe(false)
+    })
+
+    it('keeps the protocol in the config after picking', async () => {
+      const w = mountWith({ ...yesNo(), protocol: 'jev' }, true)
+      await w.get('[data-testid="decision-upstream"]').setValue('platform:3')
+      const out = w.emitted('update')!.at(-1)![0] as DecisionConfig
+      expect(out).toMatchObject({ protocol: 'jev', llm_upstream: { kind: 'platform', id: 3 }, model: { preset_id: 11 } })
+    })
   })
 })

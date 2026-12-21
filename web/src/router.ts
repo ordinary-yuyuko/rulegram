@@ -23,6 +23,12 @@ export const router = createRouter({
             { path: 'usage', name: 'groupUsage', component: () => import('./pages/GroupUsagePage.vue') },
             { path: 'blueprints', name: 'groupBlueprints', component: () => import('./pages/GroupBlueprintsPage.vue') },
             {
+              path: 'blueprints/import',
+              name: 'blueprintImport',
+              component: () => import('./pages/BlueprintEditorPage.vue'),
+              meta: { wide: true },
+            },
+            {
               path: 'blueprints/:blueprintId',
               name: 'blueprintEditor',
               component: () => import('./pages/BlueprintEditorPage.vue'),

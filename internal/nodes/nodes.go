@@ -1,9 +1,13 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
@@ -20,6 +24,8 @@ const (
 	MaxInstructions = 1000
 	MaxName         = 32
 	MaxRef          = 32
+
+	MaxNodeDescription = 120
 )
 
 const (
@@ -301,6 +307,57 @@ var registry = []Kind{eventSource{}, decision{}, condition{}, addLabels{}, recor
 	actionNode{kind: KindDeclineJoinRequest, input: PortJoinRequest, typ: TypeJoinRequest},
 	sendMessage{},
 	dmAdmins{},
+}
+
+func ValidNodeDescription(s string) string {
+	switch {
+	case !utf8.ValidString(s):
+		return CodeInvalidChars
+	case utf8.RuneCountInString(s) > MaxNodeDescription:
+		return CodeTooLong
+	}
+	if strings.IndexFunc(s, unicode.IsControl) >= 0 {
+		return CodeInvalidChars
+	}
+	return ""
+}
+
+type Exporter interface {
+	ExportConfig(raw json.RawMessage) (json.RawMessage, error)
+}
+
+func ExportConfig(kind string, raw json.RawMessage) (json.RawMessage, error) {
+	k, ok := Get(kind)
+	if !ok {
+		return raw, nil
+	}
+	e, ok := k.(Exporter)
+	if !ok {
+		return raw, nil
+	}
+	return e.ExportConfig(raw)
+}
+
+func rawObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || t[0] != '{' {
+		return nil, false
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(t, &m); err != nil || m == nil {
+		return nil, false
+	}
+	return m, true
+}
+
+func encodeObject(m map[string]json.RawMessage) (json.RawMessage, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(bytes.TrimRight(b.Bytes(), "\n")), nil
 }
 
 func All() []Kind {

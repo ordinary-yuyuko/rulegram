@@ -2,8 +2,10 @@ package blueprint_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -40,18 +42,21 @@ func TestFolderRejections(t *testing.T) {
 		t.Fatalf("bad name: %v", err)
 	}
 
-	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "bp", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SetLayout(ctx, gid, []blueprint.LayoutFolder{{ID: def.ID}, {ID: f.ID, BlueprintIDs: []int64{d.ID}}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.DeleteFolder(ctx, gid, f.ID); reason(err) != blueprint.ReasonFolderNotEmpty {
+	if err := svc.DeleteFolder(ctx, gid, f.ID); err != nil {
 		t.Fatalf("delete non-empty: %v", err)
 	}
+	if _, err := svc.Get(ctx, gid, d.ID); err != store.ErrNotFound {
+		t.Fatalf("blueprint after folder delete: %v", err)
+	}
 
-	for i := 2; i < blueprint.MaxFolders; i++ {
+	for i := 1; i < blueprint.MaxFolders; i++ {
 		if _, err := svc.CreateFolder(ctx, gid, 7, fmt.Sprintf("f%d", i)); err != nil {
 			t.Fatal(err)
 		}
@@ -67,11 +72,11 @@ func TestFolderRejections(t *testing.T) {
 func TestSetLayout(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	a, err := svc.Create(ctx, gid, 7, "a", "", "message", "")
+	a, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := svc.Create(ctx, gid, 7, "b", "", "message", "")
+	b, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,5 +130,69 @@ func TestSetLayout(t *testing.T) {
 	}
 	if bs[0].ID != b.ID || bs[0].Position != 0 || bs[1].ID != a.ID || bs[1].Position != 1 || bs[0].FolderID != f.ID || bs[1].FolderID != f.ID {
 		t.Fatalf("blueprint positions: %+v", bs)
+	}
+}
+
+func TestDeleteFolderWithBlueprints(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	f, err := svc.CreateFolder(ctx, gid, 7, "广告")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, name := range []string{"a", "b"} {
+		g := simple("message")
+		d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: name, Graph: &g, FolderID: &f.ID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, d.ID)
+		v, err := store.GetVersion(ctx, db, gid, d.ID, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := &store.ExecutionRecord{CreatedAt: time.Now().UTC(), GroupID: gid, BlueprintID: d.ID, BlueprintName: name, VersionID: v.ID, Event: "message", Trigger: "live", TaskID: "t" + name, Summary: "{}", Trace: "{}"}
+		if err := store.InsertRecord(ctx, db, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.DeleteFolder(ctx, gid, f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.GetFolder(ctx, db, gid, f.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("folder: %v", err)
+	}
+	for _, id := range ids {
+		if _, err := store.GetBlueprint(ctx, db, gid, id); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("blueprint %d: %v", id, err)
+		}
+		v, err := store.GetVersion(ctx, db, gid, id, 1)
+		if err != nil || v.ReplacedAt == nil {
+			t.Fatalf("version of %d: %+v %v", id, v, err)
+		}
+		var n int64
+		if err := db.Model(&store.ExecutionRecord{}).Where("blueprint_id = ?", id).Count(&n).Error; err != nil || n != 1 {
+			t.Fatalf("records of %d: %d %v", id, n, err)
+		}
+	}
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"}); err != nil {
+		t.Fatalf("reuse name: %v", err)
+	}
+
+	empty, err := svc.CreateFolder(ctx, gid, 7, "空")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteFolder(ctx, gid, empty.ID); err != nil {
+		t.Fatalf("empty: %v", err)
+	}
+	other := store.Group{ChatID: -1002, Title: "o", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
+	if err := db.Create(&other).Error; err != nil {
+		t.Fatal(err)
+	}
+	of := seedFolder(t, db, other.ID, "别人", 0, true)
+	if err := svc.DeleteFolder(ctx, gid, of.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("other group: %v", err)
 	}
 }

@@ -4,12 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { Handle, Position } from '@xyflow/vue'
 import AppIcon from '../../components/AppIcon.vue'
 import { CATEGORY, ICON, useCanvas, type CanvasPort } from '../context'
-import { PORT_ROW, type NodeKind } from '../flow'
+import { NODE_DESCRIPTION, PORT_ROW, type NodeKind } from '../flow'
 import { UNCONNECTED } from '../issues'
 import { isExec } from '../ports'
 import { useIssueText } from '../text'
 
-const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: string; selected?: boolean }>()
+const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: string; description?: string; selected?: boolean }>()
 
 const UNNAMED_EXEC = ['in', 'out']
 
@@ -107,6 +107,9 @@ function connectable(p: CanvasPort, input: boolean) {
         <span class="sr-only">{{ t('blueprintEditor.issueWarnings', { n: warnings }) }}</span>
       </span>
     </header>
+    <p v-if="description" class="bp-node-desc" :style="{ height: `${NODE_DESCRIPTION}px` }" :title="description" :data-testid="`node-description-${id}`">
+      <span>{{ description }}</span>
+    </p>
     <div class="bp-node-body">
       <span class="bp-node-op mono">{{ kind }}</span>
       <div class="bp-node-summary"><slot /></div>
@@ -255,6 +258,25 @@ function connectable(p: CanvasPort, input: boolean) {
   font-weight: 650;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+.bp-node-desc {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px 9px 0;
+  contain: inline-size;
+}
+.bp-node-desc span {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-left: 6px;
+  border-left: 2px solid color-mix(in srgb, var(--cat) 45%, transparent);
+  color: var(--soft);
+  font-size: 11px;
+  line-height: 14px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .bp-node-body {
   display: grid;

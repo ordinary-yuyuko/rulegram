@@ -7,6 +7,7 @@ import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { BlueprintLayout, GroupBody } from '../api/gen/types.gen'
 import GroupBlueprintsPage from './GroupBlueprintsPage.vue'
+import { abandonImport, activeImport, finishImport, recordCreated, recordSkipped, startImport } from '../blueprint/import/session'
 
 const api = vi.hoisted(() => ({
   listBlueprints: vi.fn(),
@@ -21,8 +22,12 @@ const api = vi.hoisted(() => ({
   setBlueprintLayout: vi.fn(),
   previewBlueprintGc: vi.fn(),
   runBlueprintGc: vi.fn(),
+  exportBlueprintFolder: vi.fn(),
+  getBlueprintOptions: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
+const download = vi.hoisted(() => ({ saveJson: vi.fn() }))
+vi.mock('../blueprint/download', async (orig) => ({ ...(await orig<typeof import('../blueprint/download')>()), saveJson: download.saveJson }))
 
 const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({
@@ -120,6 +125,7 @@ async function mountPage(actions: string[], { realModal = false } = {}) {
     history: createMemoryHistory(),
     routes: [
       { path: '/groups/:groupId/blueprints', component: GroupBlueprintsPage },
+      { path: '/groups/:groupId/blueprints/import', name: 'blueprintImport', component: { render: () => h('div', 'import') } },
       { path: '/groups/:groupId/blueprints/:blueprintId', component: { render: () => h('div', 'editor') } },
     ],
   })
@@ -143,10 +149,13 @@ describe('GroupBlueprintsPage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-    for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.info]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.info, download.saveJson]) fn.mockReset()
     api.listBlueprints.mockResolvedValue(res(layout()))
   })
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => {
+    vi.useRealTimers()
+    abandonImport()
+  })
 
   it('lists blueprint folders and their blueprints in order with each setting', async () => {
     const { wrapper } = await mountPage([])
@@ -445,24 +454,137 @@ describe('GroupBlueprintsPage', () => {
     expect(wrapper.get('section[data-testid="folder-7"]').classes()).toContain('off')
 
     expect(wrapper.get('section[data-testid="folder-7"] .rg-panel-head').find('[data-testid="opt-delete"]').exists()).toBe(false)
-    expect(later().get('[data-testid="opt-delete"]').attributes('disabled')).toBeDefined()
+    expect(later().get('[data-testid="opt-delete"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('deletes an empty blueprint folder after confirming and explains a refusal', async () => {
-    api.listBlueprints.mockResolvedValue(res({ ...layout(), folders: [layout().folders![0], { id: 8, name: 'later', enabled: true, is_default: false, blueprints: [] }] }))
-    const { wrapper } = await mountPage(['group.blueprints.manage'])
-    api.deleteBlueprintFolder.mockResolvedValueOnce(failed(409, 'folder_not_empty'))
-    await wrapper.get('section[data-testid="folder-8"] [data-testid="opt-delete"]').trigger('click')
-    dialog.error.mock.calls[0][0].onPositiveClick()
-    await flushPromises()
-    expect(api.deleteBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
-    expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toContain('still has blueprints')
+  describe('delete a blueprint folder', () => {
+    const EMPTY = { id: 8, name: 'later', enabled: true, is_default: false, blueprints: [] }
+    const deleteOf = (w: Awaited<ReturnType<typeof mountPage>>['wrapper'], id: number) => w.get(`section[data-testid="folder-${id}"] .rg-panel-head [data-testid="opt-delete"]`)
+    const body = (call: number) => mount({ render: dialog.error.mock.calls[call][0].content }, { global: { plugins: [i18n] } })
+    const deleted = () => ({ data: undefined, response: new Response(null, { status: 204 }) })
 
-    api.deleteBlueprintFolder.mockResolvedValueOnce({ data: undefined, response: new Response(null, { status: 204 }) })
-    await wrapper.get('section[data-testid="folder-8"] [data-testid="opt-delete"]').trigger('click')
-    dialog.error.mock.calls[1][0].onPositiveClick()
-    await flushPromises()
-    expect(toast.success).toHaveBeenCalledWith('Blueprint folder deleted')
+    it('asks again for the layout and confirms an empty folder the way it always did', async () => {
+      api.listBlueprints.mockResolvedValue(res({ ...layout(), folders: [layout().folders![0], EMPTY] }))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(api.listBlueprints).toHaveBeenCalledTimes(2)
+      expect(dialog.error).toHaveBeenCalledTimes(1)
+      const text = body(0).text()
+      expect(text).toContain('This blueprint folder is empty. Deleting it cannot be undone.')
+      expect(text).toContain('later')
+      expect(body(0).find('[data-testid="folder-delete-list"]').exists()).toBe(false)
+      expect(api.deleteBlueprintFolder).not.toHaveBeenCalled()
+
+      api.deleteBlueprintFolder.mockResolvedValueOnce(deleted())
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(api.deleteBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
+      expect(toast.success).toHaveBeenCalledWith('Blueprint folder deleted')
+      expect(api.listBlueprints).toHaveBeenCalledTimes(3)
+    })
+
+    it('lists the blueprints that go with a non-empty folder, as the fresh layout has them', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      const fresh = layout()
+      fresh.folders![1].blueprints!.push({ id: 14, name: 'flood', description: '', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 1, updated_at: '2026-12-19T09:30:00Z' })
+      api.listBlueprints.mockResolvedValueOnce(res(fresh))
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(api.listBlueprints).toHaveBeenCalledTimes(2)
+      const b = body(0)
+      expect(b.text()).toContain('Deleting this blueprint folder also deletes these blueprints')
+      expect(b.get('[data-testid="folder-delete-list"]').findAll('li').map((li) => li.text())).toEqual(['spam', 'flood'])
+
+      api.deleteBlueprintFolder.mockResolvedValueOnce(deleted())
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(api.deleteBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
+      expect(api.listBlueprints).toHaveBeenCalledTimes(3)
+    })
+
+    it('reports a failed layout request without asking', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      api.listBlueprints.mockResolvedValueOnce(failed(500))
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(dialog.error).not.toHaveBeenCalled()
+      expect(api.deleteBlueprintFolder).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe(i18n.global.t('common.actionFailed'))
+      expect(wrapper.find('section[data-testid="folder-8"]').exists()).toBe(true)
+    })
+
+    it('says so and refreshes when someone else already deleted the folder', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      api.listBlueprints.mockResolvedValueOnce(res({ ...layout(), folder_count: 1, folders: [layout().folders![0]] }))
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(dialog.error).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe('This blueprint folder no longer exists. Someone may have deleted it.')
+      expect(wrapper.find('section[data-testid="folder-8"]').exists()).toBe(false)
+    })
+
+    it('explains a refusal after confirming', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      api.deleteBlueprintFolder.mockResolvedValueOnce(failed(409, 'folder_is_default'))
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toContain('cannot be deleted')
+    })
+
+    it('offers no delete for the default blueprint folder', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('section[data-testid="folder-7"] .rg-panel-head').find('[data-testid="opt-delete"]').exists()).toBe(false)
+      expect(deleteOf(wrapper, 8).text()).toBe('Delete blueprint folder')
+    })
+  })
+
+  describe('download a blueprint folder', () => {
+    const FILE = { format: 'rulegram.blueprints', version: 1, folder: { name: 'later' }, blueprints: [{ name: 'spam', description: '', on_failure: 'continue', graph: { schema: 2, nodes: [], edges: [] } }] }
+    const head = (w: Awaited<ReturnType<typeof mountPage>>['wrapper'], id: number) => w.get(`section[data-testid="folder-${id}"] .rg-panel-head`)
+
+    it('saves the file named after the blueprint folder', async () => {
+      api.exportBlueprintFolder.mockResolvedValue(res(FILE))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await head(wrapper, 8).get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(api.exportBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
+      expect(download.saveJson).toHaveBeenCalledWith('later', FILE)
+    })
+
+    it('is offered for the default blueprint folder and to users who can only view, but only the download', async () => {
+      api.exportBlueprintFolder.mockResolvedValue(res({ ...FILE, folder: { name: '默认' } }))
+      const { wrapper } = await mountPage([])
+      const menu = head(wrapper, 7)
+      expect(menu.findAll('[data-testid^="opt-"]').map((o) => o.attributes('data-testid'))).toEqual(['opt-download'])
+      await menu.get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(api.exportBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 7 } })
+      expect(download.saveJson).toHaveBeenCalledWith('默认', { ...FILE, folder: { name: '默认' } })
+    })
+
+    it('greys the download out for an empty blueprint folder', async () => {
+      api.listBlueprints.mockResolvedValue(res({ ...layout(), folders: [layout().folders![0], { id: 8, name: 'later', enabled: true, is_default: false, blueprints: [] }] }))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(head(wrapper, 8).get('[data-testid="opt-download"]').attributes('disabled')).toBeDefined()
+      expect(head(wrapper, 7).get('[data-testid="opt-download"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('explains folder_empty and other failures', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      api.exportBlueprintFolder.mockResolvedValueOnce(failed(409, 'folder_empty'))
+      await head(wrapper, 8).get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(download.saveJson).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe('This blueprint folder has no blueprints to download.')
+
+      api.exportBlueprintFolder.mockResolvedValueOnce(failed(500))
+      await head(wrapper, 8).get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe(i18n.global.t('common.actionFailed'))
+    })
   })
 
   it('offers no moving to users who cannot manage', async () => {
@@ -572,5 +694,172 @@ describe('GroupBlueprintsPage', () => {
     const { wrapper } = await mountPage(['group.actions.view'])
     const notices = wrapper.get('[data-testid="failure-notices"]').findAll('.rg-notice').map((n) => n.attributes('data-testid'))
     expect(notices).toEqual(['failure-notice-0', 'quota-failure-0'])
+  })
+
+  describe('import', () => {
+    const GRAPH = { schema: 2, nodes: [{ id: 'src', kind: 'event_source', name: '消息源', ref: 'src', position: { x: 0, y: 0 }, config: { event: 'message' } }], edges: [] }
+    const item = (name: string) => ({ name, description: '', on_failure: 'continue', graph: GRAPH })
+    const single = { format: 'rulegram.blueprints', version: 1, blueprints: [item('ad-check')] }
+    const folderFile = (name: string, n = 2) => ({ format: 'rulegram.blueprints', version: 1, folder: { name }, blueprints: Array.from({ length: n }, (_, i) => item(`b${i}`)) })
+    const OPTIONS = { limits: { nodes: 50 } }
+    const created = (id: number, name: string) => res({ id, name, enabled: true, is_default: false, blueprints: [] }, 201)
+
+    async function pick(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper'], content: unknown, name = 'x.rulegram.json') {
+      const text = typeof content === 'string' ? content : JSON.stringify(content)
+      const input = wrapper.get('[data-testid="import-file"]')
+      Object.defineProperty(input.element, 'files', { value: [new File([text], name, { type: 'application/json' })], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+    }
+
+    beforeEach(() => {
+      api.getBlueprintOptions.mockResolvedValue(res(OPTIONS))
+    })
+
+    it('is offered only with group.blueprints.manage', async () => {
+      let { wrapper } = await mountPage([])
+      expect(wrapper.find('[data-testid="import"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="import-file"]').exists()).toBe(false)
+      wrapper.unmount()
+      ;({ wrapper } = await mountPage(['group.blueprints.manage']))
+      expect(wrapper.get('[data-testid="import"]').text()).toBe('Import')
+      expect(wrapper.get('[data-testid="import-file"]').attributes('accept')).toContain('.json')
+    })
+
+    it('asks again for the layout and the options once a file is picked', async () => {
+      api.createBlueprintFolder.mockResolvedValue(created(9, 'Anti-Spam'))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(api.listBlueprints).toHaveBeenCalledTimes(1)
+      await pick(wrapper, folderFile('Anti-Spam'))
+      expect(api.listBlueprints).toHaveBeenCalledTimes(2)
+      expect(api.getBlueprintOptions).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    })
+
+    it.each([
+      ['not JSON', '{oops', 'The file is not JSON.'],
+      ['another format', { format: 'other', version: 1, blueprints: [] }, 'This is not a rulegram blueprint file.'],
+      ['a newer file', { ...single, version: 2 }, 'The file was made by a newer rulegram. Upgrade this instance first.'],
+      ['a newer graph', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, schema: 3 } }] }, 'Blueprint “ad-check” uses a newer graph format than this instance supports.'],
+      ['too many blueprints', folderFile('f', 8), 'The file has 8 blueprints; this group has room for 7 more.'],
+      ['too many nodes', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, nodes: Array(51).fill(GRAPH.nodes[0]) } }] }, 'Blueprint “ad-check” has more than 50 nodes.'],
+    ])('creates nothing when the file is refused: %s', async (_, content, text) => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await pick(wrapper, content)
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe(text)
+      expect(api.createBlueprintFolder).not.toHaveBeenCalled()
+      expect(api.createBlueprint).not.toHaveBeenCalled()
+      expect(activeImport(12)).toBeNull()
+    })
+
+    it('refuses a folder file when the folders are full and a file over 10 MB, without reading on', async () => {
+      api.listBlueprints.mockResolvedValue(res({ ...layout(), folder_count: 20, folder_limit: 20 }))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await pick(wrapper, folderFile('f'))
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe('This group already has the most blueprint folders it can have (20).')
+      const input = wrapper.get('[data-testid="import-file"]')
+      const big = new File(['x'], 'big.json')
+      Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 })
+      Object.defineProperty(input.element, 'files', { value: [big], configurable: true })
+      await input.trigger('change')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe('The file is larger than 10 MB.')
+      expect(api.createBlueprintFolder).not.toHaveBeenCalled()
+    })
+
+    it('creates the blueprint folder of a folder file and opens the import', async () => {
+      api.createBlueprintFolder.mockResolvedValue(created(9, 'Anti-Spam'))
+      const { wrapper, router } = await mountPage(['group.blueprints.manage'])
+      await pick(wrapper, folderFile('Anti-Spam'))
+      expect(api.createBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { name: 'Anti-Spam' } })
+      expect(api.createBlueprint).not.toHaveBeenCalled()
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints/import')
+      expect(activeImport(12)).toMatchObject({ folder: { id: 9, name: 'Anti-Spam' }, index: 0 })
+      expect(activeImport(12)!.file.blueprints).toHaveLength(2)
+    })
+
+    it('adds (2), then (3), to a folder name already in the group, shortening a long one', async () => {
+      const long = 'a'.repeat(32)
+      const base = layout()
+      api.listBlueprints.mockResolvedValue(
+        res({ ...base, folders: [...base.folders!, { id: 20, name: 'later (2)', enabled: true, is_default: false, blueprints: [] }, { id: 21, name: long, enabled: true, is_default: false, blueprints: [] }] }),
+      )
+      api.createBlueprintFolder.mockResolvedValue(created(9, 'x'))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await pick(wrapper, folderFile('later'))
+      expect(api.createBlueprintFolder).toHaveBeenLastCalledWith({ path: { group_id: 12 }, body: { name: 'later (3)' } })
+      abandonImport()
+      await pick(wrapper, folderFile(long))
+      expect(api.createBlueprintFolder).toHaveBeenLastCalledWith({ path: { group_id: 12 }, body: { name: `${'a'.repeat(28)} (2)` } })
+    })
+
+    it('moves on to the next suffix when someone just took the name, at most 5 times', async () => {
+      api.createBlueprintFolder.mockResolvedValueOnce(failed(409, 'name_taken')).mockResolvedValueOnce(failed(409, 'name_taken')).mockResolvedValueOnce(created(9, 'later (4)'))
+      const { wrapper, router } = await mountPage(['group.blueprints.manage'])
+      await pick(wrapper, folderFile('later'))
+      expect(api.createBlueprintFolder.mock.calls.map((c) => c[0].body.name)).toEqual(['later (2)', 'later (3)', 'later (4)'])
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints/import')
+
+      await router.push('/groups/12/blueprints')
+      abandonImport()
+      api.createBlueprintFolder.mockReset()
+      api.createBlueprintFolder.mockResolvedValue(failed(409, 'name_taken'))
+      const second = await mountPage(['group.blueprints.manage'])
+      await pick(second.wrapper, folderFile('Anti-Spam'))
+      expect(api.createBlueprintFolder).toHaveBeenCalledTimes(5)
+      expect(api.createBlueprintFolder.mock.calls.map((c) => c[0].body.name)).toEqual(['Anti-Spam', 'Anti-Spam (2)', 'Anti-Spam (3)', 'Anti-Spam (4)', 'Anti-Spam (5)'])
+      expect(second.wrapper.get('[data-testid="blueprints-notice"]').text()).toContain('already has a blueprint folder with that name')
+      expect(activeImport(12)).toBeNull()
+      expect(second.router.currentRoute.value.path).toBe('/groups/12/blueprints')
+    })
+
+    it('asks which folder a single blueprint goes into, the default one first', async () => {
+      const { wrapper, router } = await mountPage(['group.blueprints.manage'])
+      await pick(wrapper, single)
+      expect(api.createBlueprintFolder).not.toHaveBeenCalled()
+      const form = wrapper.get('[data-testid="import-folder-form"]')
+      expect(form.findAll('input[type="radio"]').map((r) => r.attributes('value'))).toEqual(['7', '8'])
+      expect((wrapper.get('[data-testid="import-folder-7"]').element as HTMLInputElement).checked).toBe(true)
+      await wrapper.get('[data-testid="import-folder-8"]').setValue(true)
+      await form.trigger('submit')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints/import')
+      expect(activeImport(12)).toMatchObject({ folder: { id: 8, name: 'later' }, index: 0 })
+      expect(api.createBlueprint).not.toHaveBeenCalled()
+    })
+
+    it('highlights the folder and says the imported blueprints are disabled when it comes back with some created', async () => {
+      startImport(12, folderFile('later') as never, { id: 8, name: 'later' })
+      recordCreated('b0')
+      recordSkipped()
+      finishImport()
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('section[data-testid="folder-8"]').classes()).toContain('imported')
+      expect(wrapper.get('section[data-testid="folder-7"]').classes()).not.toContain('imported')
+      expect(wrapper.get('[data-testid="import-outcome"]').text()).toBe('The imported blueprints are all disabled. Try them with a dry run before enabling them.')
+    })
+
+    it('says nothing was created when every blueprint was skipped', async () => {
+      startImport(12, folderFile('later') as never, { id: 8, name: 'later' })
+      recordSkipped()
+      recordSkipped()
+      finishImport()
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('section[data-testid="folder-8"]').classes()).toContain('imported')
+      expect(wrapper.get('[data-testid="import-outcome"]').text()).toBe('No blueprints were created.')
+    })
+
+    it('says the folder was deleted when the import stopped for that', async () => {
+      startImport(12, folderFile('later') as never, { id: 99, name: 'gone' })
+      recordCreated('b0')
+      finishImport('folder_gone')
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('[data-testid="import-outcome"]').text()).toBe('The blueprint folder was deleted while importing, so the import stopped. Blueprints created before that: 1.')
+    })
+
+    it('shows neither without an import result', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.find('[data-testid="import-outcome"]').exists()).toBe(false)
+      expect(wrapper.find('section.imported').exists()).toBe(false)
+    })
   })
 })

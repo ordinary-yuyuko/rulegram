@@ -47,7 +47,7 @@ const emptyWarning = computed(() => canvas.nodeWarnings(props.id).find((w) => w.
 </script>
 
 <template>
-  <NodeShell :id="id" :kind="type" :name="data.name" :ref-name="data.ref" :selected="selected">
+  <NodeShell :id="id" :kind="type" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
     <span v-if="summary" :data-testid="`action-summary-${id}`">{{ summary }}</span>
     <span v-else-if="writes" class="bp-node-text" :data-testid="`action-summary-${id}`">
       <span v-if="recipients" class="bp-node-to">{{ recipients }}</span>

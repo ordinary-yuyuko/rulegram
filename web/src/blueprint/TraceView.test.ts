@@ -403,6 +403,14 @@ describe('TraceView', () => {
     expect(w.get('[data-testid="canvas-s1"]').attributes('data-step')).toBeUndefined()
   })
 
+  it('hands the node descriptions of the graph of the time to the canvas', () => {
+    const described: Graph = { ...GRAPH, nodes: GRAPH.nodes!.map((n) => (n.id === 'k1' ? { ...n, description: '看消息里有没有谈钱' } : n)) }
+    const w = mountView(trace(), described)
+    const nodes = w.getComponent(CanvasStub).props('nodes') as CanvasNode[]
+    expect(nodes.find((n) => n.id === 'k1')!.data.description).toBe('看消息里有没有谈钱')
+    expect(nodes.find((n) => n.id === 'r1')!.data).not.toHaveProperty('description')
+  })
+
   describe('an action step', () => {
     const MUTED: Graph = {
       schema: 2,

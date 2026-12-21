@@ -9,9 +9,12 @@ const (
 	ReasonLimitReached    = "limit_reached"
 	ReasonVersionConflict = "version_conflict"
 	ReasonLayoutChanged   = "layout_changed"
-	ReasonFolderNotEmpty  = "folder_not_empty"
 	ReasonFolderIsDefault = "folder_is_default"
+	ReasonFolderEmpty     = "folder_empty"
+	ReasonFolderNotFound  = "folder_not_found"
 )
+
+const CodeMismatch = "mismatch"
 
 type FieldError struct {
 	Field  string

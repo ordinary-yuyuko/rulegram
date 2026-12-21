@@ -68,6 +68,7 @@ type Limits struct {
 	DeleteAfter     int
 	Mentions        int
 	DMRecipients    int
+	NodeDescription int
 }
 
 type EditorOptions struct {
@@ -120,7 +121,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 			Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
 			MuteSeconds: nodes.MaxMuteSeconds,
 			Template:    condexpr.MaxTemplateLen, DeleteAfter: nodes.MaxDeleteAfter, Mentions: nodes.MaxMentions,
-			DMRecipients: nodes.MaxDMRecipients,
+			DMRecipients: nodes.MaxDMRecipients, NodeDescription: nodes.MaxNodeDescription,
 		},
 	}
 	for _, ev := range nodes.EventOrder {

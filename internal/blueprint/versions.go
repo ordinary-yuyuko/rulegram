@@ -46,24 +46,15 @@ func (s *Service) Save(ctx context.Context, groupID, id, by int64, baseVersion i
 	if _, err := store.GetBlueprint(ctx, s.o.DB, groupID, id); err != nil {
 		return nil, err
 	}
-	gs, err := s.grantsFor(ctx, groupID)
+	p, err := s.prepare(ctx, groupID, g)
 	if err != nil {
 		return nil, err
 	}
-	g, off := TurnOff(g, gs)
-	val, err := ValidateGraph(ctx, g, groupID, s.checker(), gs)
-	if err != nil {
-		return nil, err
+	if len(p.Validation.Errors) > 0 {
+		return nil, &OpError{Reason: ReasonGraphInvalid, Fields: p.Validation.Errors}
 	}
-	errs, warns := val.Errors, val.Warnings
-	if len(errs) > 0 {
-		return nil, &OpError{Reason: ReasonGraphInvalid, Fields: errs}
-	}
-	event, srcCfg, err := sourceOf(g)
-	if err != nil {
-		return nil, err
-	}
-	doc, err := encodeGraph(g)
+	warns, off, event, srcCfg := p.Validation.Warnings, p.TurnedOff, p.Event, p.SourceConfig
+	doc, err := encodeGraph(p.Graph)
 	if err != nil {
 		return nil, err
 	}

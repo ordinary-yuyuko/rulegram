@@ -193,7 +193,7 @@ func runParse(t *testing.T, kind string, cfg *EventSourceConfig, cases []parseCa
 			if !reflect.DeepEqual(errs, tc.errs) {
 				t.Fatalf("errs = %v, want %v", errs, tc.errs)
 			}
-			if (c == nil) != (len(tc.errs) > 0) {
+			if c == nil && len(tc.errs) == 0 {
 				t.Fatalf("config = %v with errs %v", c, errs)
 			}
 		})
@@ -395,4 +395,30 @@ func TestDecisionJoinRequestBlocks(t *testing.T) {
 		{"member and join_request", dec(plat, `{"preset_id":1}`, `["member","join_request"]`, q1), nil},
 		{"sender mismatch", dec(plat, `{"preset_id":1}`, `["member","sender"]`, q1), []FieldError{{Path: "blocks/1", Code: CodeMaterialMismatch}}},
 	})
+}
+
+func TestValidNodeDescription(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"120 ascii", strings.Repeat("a", 120), ""},
+		{"121 ascii", strings.Repeat("a", 121), CodeTooLong},
+		{"newline", "a\nb", CodeInvalidChars},
+		{"tab", "a\tb", CodeInvalidChars},
+		{"invalid utf8", "a\xffb", CodeInvalidChars},
+		{"empty", "", ""},
+		{"120 han", strings.Repeat("汉", 120), ""},
+		{"121 han", strings.Repeat("汉", 121), CodeTooLong},
+		{"surrounding spaces", "  a b  ", ""},
+	}
+	if MaxNodeDescription != 120 {
+		t.Fatalf("MaxNodeDescription = %d", MaxNodeDescription)
+	}
+	for _, c := range cases {
+		if got := ValidNodeDescription(c.in); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
 }

@@ -165,6 +165,7 @@ type BlueprintLimits struct {
 	DeleteAfter     int `json:"delete_after" doc:"Max seconds before a sent message is deleted"`
 	Mentions        int `json:"mentions"`
 	DMRecipients    int `json:"dm_recipients"`
+	NodeDescription int `json:"node_description" doc:"Max runes in a node description"`
 }
 
 type BlueprintOptions struct {
@@ -185,10 +186,13 @@ type BlueprintPathInput struct {
 type CreateBlueprintInput struct {
 	GroupID int64 `path:"group_id"`
 	Body    struct {
-		Name        string `json:"name"`
-		Description string `json:"description,omitempty" doc:"Plain text, at most 200 runes, no control characters"`
-		Event       string `json:"event" doc:"message, member_join or join_request"`
-		SourceName  string `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源"`
+		Name        string           `json:"name"`
+		Description string           `json:"description,omitempty" doc:"Plain text, at most 200 runes, no control characters"`
+		Event       string           `json:"event,omitempty" doc:"message, member_join or join_request; required without graph, and must match the graph's event source when both are given"`
+		SourceName  string           `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源; not allowed with graph"`
+		Graph       *blueprint.Graph `json:"graph,omitempty" required:"false" doc:"Version 1's graph; a blueprint created with a graph starts disabled"`
+		FolderID    *int64           `json:"folder_id,omitempty" required:"false" doc:"Blueprint folder to put it in; defaults to the default folder"`
+		OnFailure   string           `json:"on_failure,omitempty" enum:"continue,stop" doc:"Defaults to continue"`
 	}
 }
 
@@ -225,6 +229,7 @@ type BlueprintCheck struct {
 	Warnings  []BlueprintProblem             `json:"warnings"`
 	RefInputs map[string]blueprint.Condition `json:"ref_inputs" doc:"Ref inputs of each node that has them, keyed by node ID"`
 	Scope     map[string]condexpr.Shape      `json:"scope" doc:"Blueprint ref name to the shape of what it refers to"`
+	Graph     *blueprint.Graph               `json:"graph,omitempty" required:"false" doc:"The upgraded graph; present only when the graph sent was upgraded from an older schema"`
 }
 
 type BlueprintCheckOutput struct{ Body BlueprintCheck }
@@ -330,6 +335,40 @@ type BlueprintVersionsOutput struct{ Body Page[BlueprintVersionMeta] }
 type BlueprintVersionOutput struct{ Body BlueprintVersion }
 type BlueprintOptionsOutput struct{ Body BlueprintOptions }
 
+type BlueprintFileFolder struct {
+	Name string `json:"name"`
+}
+
+type BlueprintFileItem struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	OnFailure   string          `json:"on_failure" enum:"continue,stop"`
+	Graph       blueprint.Graph `json:"graph"`
+}
+
+type BlueprintFile struct {
+	Format     string               `json:"format" enum:"rulegram.blueprints"`
+	Version    int                  `json:"version" enum:"1"`
+	Folder     *BlueprintFileFolder `json:"folder,omitempty" doc:"Present only in a blueprint folder's file"`
+	Blueprints []BlueprintFileItem  `json:"blueprints"`
+}
+
+type BlueprintFileOutput struct{ Body BlueprintFile }
+
+func blueprintFileOutput(f *blueprint.File, err error) (*BlueprintFileOutput, error) {
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := BlueprintFile{Format: f.Format, Version: f.Version, Blueprints: make([]BlueprintFileItem, len(f.Blueprints))}
+	if f.Folder != nil {
+		out.Folder = &BlueprintFileFolder{Name: f.Folder.Name}
+	}
+	for i, it := range f.Blueprints {
+		out.Blueprints[i] = BlueprintFileItem{Name: it.Name, Description: it.Description, OnFailure: it.OnFailure, Graph: it.Graph}
+	}
+	return &BlueprintFileOutput{Body: out}, nil
+}
+
 func actorRef(a blueprint.Actor) RootRef {
 	return RootRef{TelegramID: a.TelegramID, DisplayName: a.DisplayName}
 }
@@ -420,6 +459,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 			LabelsPerNode: v.Limits.LabelsPerNode, LabelsPerRecord: v.Limits.LabelsPerRecord,
 			Ref: v.Limits.Ref, Expr: v.Limits.Expr, MuteSeconds: v.Limits.MuteSeconds,
 			Template: v.Limits.Template, DeleteAfter: v.Limits.DeleteAfter, Mentions: v.Limits.Mentions, DMRecipients: v.Limits.DMRecipients,
+			NodeDescription: v.Limits.NodeDescription,
 		},
 		TypeGroups:   v.TypeGroups,
 		ServiceKinds: v.ServiceKinds,
@@ -515,7 +555,10 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 
 	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *CreateBlueprintInput) (*CreatedBlueprintOutput, error) {
-			d, err := svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name, in.Body.Description, in.Body.Event, in.Body.SourceName)
+			d, err := svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), blueprint.CreateInput{
+				Name: in.Body.Name, Description: in.Body.Description, Event: in.Body.Event, SourceName: in.Body.SourceName,
+				Graph: in.Body.Graph, FolderID: in.Body.FolderID, OnFailure: in.Body.OnFailure,
+			})
 			out, err := blueprintDetailOutput(d, err)
 			if err != nil {
 				return nil, err
@@ -526,6 +569,11 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 	huma.Register(api, op("getBlueprint", http.MethodGet, base+"/{blueprint_id}", "Get a blueprint with its current version", 0, authz.ActionGroupBlueprintsView),
 		func(ctx context.Context, in *BlueprintPathInput) (*BlueprintDetailOutput, error) {
 			return blueprintDetailOutput(svc.Get(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID))
+		})
+
+	huma.Register(api, op("exportBlueprint", http.MethodGet, base+"/{blueprint_id}/file", "Download a blueprint as a file", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *BlueprintPathInput) (*BlueprintFileOutput, error) {
+			return blueprintFileOutput(svc.Export(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID))
 		})
 
 	huma.Register(api, op("updateBlueprint", http.MethodPatch, base+"/{blueprint_id}", "Update a blueprint's settings without a new version", 0, authz.ActionGroupBlueprintsManage),
@@ -598,7 +646,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 				return nil, mapErr(err)
 			}
 			return &BlueprintCheckOutput{Body: BlueprintCheck{
-				Errors: problems(v.Errors), Warnings: warnings(v.Warnings), RefInputs: v.RefInputs, Scope: v.Scope,
+				Errors: problems(v.Errors), Warnings: warnings(v.Warnings), RefInputs: v.RefInputs, Scope: v.Scope, Graph: v.Graph,
 			}}, nil
 		})
 
@@ -609,6 +657,11 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			return blueprintFolderOutput(svc.CreateFolder(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name))
 		})
 
+	huma.Register(api, op("exportBlueprintFolder", http.MethodGet, folders+"/{folder_id}/file", "Download a blueprint folder as a file", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *FolderPathInput) (*BlueprintFileOutput, error) {
+			return blueprintFileOutput(svc.ExportFolder(ctx, grantedGroupID(ctx, in.GroupID), in.FolderID))
+		})
+
 	huma.Register(api, op("updateBlueprintFolder", http.MethodPatch, folders+"/{folder_id}", "Rename, enable or disable a blueprint folder", 0, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *UpdateBlueprintFolderInput) (*BlueprintFolderOutput, error) {
 			return blueprintFolderOutput(svc.UpdateFolder(ctx, grantedGroupID(ctx, in.GroupID), in.FolderID, blueprint.FolderPatch{
@@ -616,7 +669,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			}))
 		})
 
-	huma.Register(api, op("deleteBlueprintFolder", http.MethodDelete, folders+"/{folder_id}", "Delete an empty blueprint folder", http.StatusNoContent, authz.ActionGroupBlueprintsManage),
+	huma.Register(api, op("deleteBlueprintFolder", http.MethodDelete, folders+"/{folder_id}", "Delete a blueprint folder and the blueprints in it", http.StatusNoContent, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *FolderPathInput) (*struct{}, error) {
 			return nil, mapErr(svc.DeleteFolder(ctx, grantedGroupID(ctx, in.GroupID), in.FolderID))
 		})

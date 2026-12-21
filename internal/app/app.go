@@ -281,7 +281,17 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	bps := blueprint.New(bopts)
 	usage.u = bps
-	retopts := retention.Options{DB: db, KV: kv.NewStore(rdb), Log: log, AfterLeft: cfg.Groups.RetentionAfterLeft}
+	quotaLoc := cfg.Quota.Location()
+	retopts := retention.Options{DB: db, KV: kv.NewStore(rdb), Log: log, AfterLeft: cfg.Groups.RetentionAfterLeft,
+		GC: func(ctx context.Context, groupID int64) error {
+			_, err := bps.RunGC(ctx, groupID)
+			return err
+		},
+		DayBefore: func(now time.Time, days int) time.Time {
+			y, m, d := now.In(quotaLoc).Date()
+			return llmupstreams.DayStart(y, m, d-days, quotaLoc)
+		},
+	}
 	if o.TuneRetention != nil {
 		o.TuneRetention(&retopts)
 	}
@@ -396,7 +406,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Name:  "group-sync-sweep",
 				Every: cfg.Groups.AdminSweepInterval,
 				Run:   func(ctx context.Context) error { return grp.SweepOnce(ctx, cfg.Groups.AdminSweepConcurrency) },
-			}, imgs.Job())
+			}, imgs.Job(), ret.Job())
 		}()
 	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username)

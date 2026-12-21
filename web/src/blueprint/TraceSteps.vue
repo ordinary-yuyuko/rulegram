@@ -310,12 +310,14 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                   <span v-if="r.reason && r.reason !== 'rate_limited'" class="tv-recipient-reason">{{ text.reason({ category: 'action', reason: r.reason }) }}</span>
                   <span v-if="r.merged" class="muted">{{ t('trace.action.merged', { n: r.merged }) }}</span>
                   <pre v-if="r.text && r.text !== s.action.text" class="tv-expr tv-sent tv-recipient-text mono" :data-testid="`action-${i}-recipient-${r.id}-text`">{{ r.text }}</pre>
+                  <TraceAttempts v-if="r.attempts?.length" class="tv-recipient-attempts" :attempts="r.attempts" category="action" :data-testid="`action-${i}-recipient-${r.id}-attempts`" />
                 </li>
               </ul>
               <p v-if="!s.action.recipients.length" class="muted tv-note">{{ t('trace.action.noRecipients') }}</p>
             </div>
             <TraceReads :reads="s.action.reads" :step="i" />
           </template>
+          <TraceAttempts v-if="s.action.attempts?.length" :attempts="s.action.attempts" category="action" :data-testid="`action-${i}-attempts`" />
           <p v-if="s.action.reason && s.action.reason !== 'rate_limited'" class="tv-action-reason" :data-testid="`action-${i}-reason`">
             <span>{{ text.reason({ category: 'action', reason: s.action.reason }) }}</span>
             <code class="mono">{{ s.action.reason }}</code>
@@ -709,6 +711,10 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   flex-basis: 100%;
   margin: 2px 0 0;
   font-size: 11px;
+}
+.tv-recipient-attempts {
+  flex-basis: 100%;
+  margin: 2px 0 1px;
 }
 .tv-action-reason {
   display: flex;

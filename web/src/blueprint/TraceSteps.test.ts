@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { i18n } from '../i18n'
-import type { Attempt, Step, Trace } from '../api/gen/types.gen'
+import type { ActionRecipient, ActionStep, Attempt, Step, Trace } from '../api/gen/types.gen'
 import TraceAttempts from './TraceAttempts.vue'
 import TraceSteps from './TraceSteps.vue'
 
@@ -154,6 +154,104 @@ describe('TraceSteps attempts', () => {
     i18n.global.locale.value = 'zh-CN'
     const w = mountSteps(trace(THREE))
     expect(w.get('[data-testid="attempts-1"] [data-testid="attempts-stop"]').text()).toBe('没有再试：重试次数用完')
+  })
+})
+
+function actionStep(action: ActionStep): Step {
+  return { node_id: 'a1', kind: action.action, name: '', started_at: '2026-12-19T10:00:05.000Z', duration_ms: 1200, status: 'ok', port: 'out', action }
+}
+
+function action(over: Partial<ActionStep>): ActionStep {
+  return {
+    action: 'ban',
+    delete_after: null,
+    effective: '',
+    error: null as unknown as ActionStep['error'],
+    mentions: null,
+    message_id: null,
+    raw: '',
+    reads: null,
+    reason: '',
+    recipients: null,
+    reply_to: null,
+    result: 'ok',
+    seconds: null,
+    target: null as unknown as ActionStep['target'],
+    text: '',
+    truncated: false,
+    ...over,
+  }
+}
+
+function actionTrace(a: ActionStep): Trace {
+  const base = trace(null)
+  return { ...base, steps: [base.steps![0], actionStep(a)] }
+}
+
+const recipient = (id: number, attempts: Attempt[] | null): ActionRecipient => ({ id, name: `admin ${id}`, merged: 0, reason: '', result: 'ok', attempts })
+
+describe('TraceSteps action attempts', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+  })
+
+  it('lists the attempts of an action step without a requests column', () => {
+    const w = mountSteps(actionTrace(action({ attempts: [at({ outcome: 'telegram_rate_limited', requests: undefined, retry_after_ms: 1000 }), at({ requests: undefined })] })))
+    const box = w.get('[data-testid="action-1-attempts"]')
+    expect(box.findAll('thead th').map((th) => th.text())).toEqual(['#', 'Started', 'Took', 'Result', 'retry-after'])
+    const rows = box.findAll('tbody tr')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toContain('Rate limited by Telegram')
+    expect(rows[0].text()).toContain('1.00 s')
+    expect(rows[1].text()).toContain('Succeeded')
+  })
+
+  it('shows the stop line of an action that ran out of retries', () => {
+    const w = mountSteps(
+      actionTrace(
+        action({
+          result: 'rate_limited',
+          reason: 'rate_limited',
+          attempts: [at({ outcome: 'telegram_rate_limited', requests: undefined }), at({ outcome: 'telegram_rate_limited', requests: undefined }), at({ outcome: 'telegram_rate_limited', requests: undefined, stop: 'retries_exhausted' })],
+        }),
+      ),
+    )
+    const box = w.get('[data-testid="action-1-attempts"]')
+    expect(box.findAll('tbody tr')).toHaveLength(3)
+    expect(box.get('[data-testid="attempts-stop"]').text()).toBe('Not tried again: no retries left')
+  })
+
+  it('gives every admin of a DM its own attempts', async () => {
+    const w = mountSteps(
+      actionTrace(
+        action({
+          action: 'dm_admins',
+          text: 'hi',
+          recipients: [
+            recipient(7, [at({ outcome: 'telegram_rate_limited', requests: undefined, retry_after_ms: 3000 }), at({ requests: undefined, duration_ms: 95 })]),
+            recipient(8, [at({ requests: undefined, duration_ms: 64 })]),
+            recipient(9, null),
+          ],
+        }),
+      ),
+    )
+    expect(w.find('[data-testid="action-1-attempts"]').exists()).toBe(false)
+
+    const first = w.get('[data-testid="action-1-recipient-7-attempts"]')
+    const rows = first.findAll('tbody tr')
+    expect(rows).toHaveLength(2)
+    expect(rows[0].text()).toContain('Rate limited by Telegram')
+    expect(rows[0].text()).toContain('3.00 s')
+    expect(rows[1].text()).toContain('95 ms')
+    expect(first.findAll('thead th').map((th) => th.text())).not.toContain('Requests')
+
+    const second = w.get('[data-testid="action-1-recipient-8-attempts"]')
+    expect(second.find('table').exists()).toBe(false)
+    await second.get('[data-testid="attempts-toggle"]').trigger('click')
+    expect(second.findAll('tbody tr')).toHaveLength(1)
+    expect(second.get('tbody tr').text()).toContain('64 ms')
+
+    expect(w.find('[data-testid="action-1-recipient-9-attempts"]').exists()).toBe(false)
   })
 })
 

@@ -43,6 +43,8 @@ async function mountAt(path: string) {
           { path: 'records', name: 'groupRecords', component: page },
           { path: 'records/:recordId', name: 'executionRecord', component: page },
           { path: 'action-logs', name: 'groupActionLogs', component: page },
+          { path: 'llm-upstreams', name: 'groupLLMUpstreams', component: page },
+          { path: 'usage', name: 'groupUsage', component: page },
         ],
       },
     ],
@@ -93,6 +95,21 @@ describe('GroupLayout', () => {
     expect(link.attributes('href')).toBe('/groups/12/records')
     expect(link.classes()).toContain('is-current')
     expect(wrapper.find('[data-testid="subnav-blueprints"]').exists()).toBe(false)
+  })
+
+  it('shows usage together with the LLM upstreams page', async () => {
+    for (const actions of [[], ['group.llm_upstreams.view', 'group.blueprints.view']]) {
+      api.getGroup.mockResolvedValue({ data: group(actions), response: new Response(null, { status: 200 }) })
+      const wrapper = await mountAt('/groups/12/usage')
+      const upstreams = wrapper.find('[data-testid="subnav-llm-upstreams"]')
+      const usage = wrapper.find('[data-testid="subnav-usage"]')
+      expect(usage.exists()).toBe(upstreams.exists())
+      expect(upstreams.attributes('href')).toBe('/groups/12/llm-upstreams')
+      expect(usage.attributes('href')).toBe('/groups/12/usage')
+      expect(usage.text()).toBe('Usage')
+      expect(usage.classes()).toContain('is-current')
+      wrapper.unmount()
+    }
   })
 
   it('shows the action log page only with group.actions.view', async () => {

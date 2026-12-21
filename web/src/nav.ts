@@ -28,6 +28,7 @@ export const navGroups: NavGroup[] = [
       { name: 'rootGroups', path: '/root/groups', icon: 'globe' },
       { name: 'rootAccess', path: '/root/access', icon: 'gate' },
       { name: 'rootLLMUpstreams', path: '/root/llm-upstreams', icon: 'plug' },
+      { name: 'rootUsage', path: '/root/usage', icon: 'usage' },
       { name: 'rootSettings', path: '/root/settings', icon: 'settings' },
     ],
   },

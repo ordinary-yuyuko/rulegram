@@ -107,6 +107,25 @@ describe('router guard', () => {
     expect(r.meta.requiresAuth).toBe(true)
   })
 
+  it('has the Root usage page and the group usage page', () => {
+    const root = router.resolve('/root/usage')
+    expect(root.name).toBe('rootUsage')
+    expect(root.meta.requiresAuth).toBe(true)
+    const group = router.resolve('/groups/12/usage')
+    expect(group.name).toBe('groupUsage')
+    expect(group.params).toEqual({ groupId: '12' })
+    expect(group.meta.nav).toBe('groups')
+    expect(group.meta.requiresAuth).toBe(true)
+  })
+
+  it('lists the Root usage page in the Root navigation and so in the command palette', async () => {
+    const { navGroups, visibleNavGroups } = await import('./nav')
+    const root = navGroups.find((g) => g.label === 'nav.root')!
+    expect(root.items.map((i) => i.name)).toContain('rootUsage')
+    expect(root.items.find((i) => i.name === 'rootUsage')!.path).toBe('/root/usage')
+    expect(visibleNavGroups(false).flatMap((g) => g.items).some((i) => i.name === 'rootUsage')).toBe(false)
+  })
+
   it('records the reason from a 401 on /api/me and lands on the login page', async () => {
     // beforeEach 重置了模块，要拿和 router 同一份 client 实例，只能在这里动态导入
     const { client } = await import('./api/gen/client.gen')

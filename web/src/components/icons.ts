@@ -26,6 +26,7 @@ export const PATHS = {
   gate: '<path d="M4 21V7l8-4 8 4v14"/><path d="M9 21v-7h6v7M4 11h16"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8m0-5v5h5M4 13a8 8 0 0 0 14.3 4.9L20 16m0 5v-5h-5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
+  usage: '<path d="M4 20h16"/><path d="M7 16v-4m5 4V7m5 9v-6"/>',
   plug: '<path d="M9 3v5m6-5v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0V8Zm5.5 8.5V21"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3m-6-1 2 2"/>',
   stack: '<path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/>',

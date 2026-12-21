@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { ref } from 'vue'
+import { i18n } from '../i18n'
+import { groupKey } from '../composables/useGroup'
+import type { GroupBody } from '../api/gen/types.gen'
+import GroupUsagePage from './GroupUsagePage.vue'
+
+const api = vi.hoisted(() => ({ getGroupUsage: vi.fn() }))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+function group(): GroupBody {
+  return {
+    id: 12,
+    chat_id: -1001234567890,
+    title: 'Example group',
+    type: 'supergroup',
+    bot_status: 'present',
+    serving: true,
+    joined_at: '2026-12-18T10:00:00Z',
+    left_at: null,
+    admins_synced_at: '2026-12-18T10:00:00Z',
+    admins_stale: false,
+    admin_type: 'owner',
+    allowed_actions: ['group.view', 'group.llm_upstreams.view'],
+    admins: [],
+    settings: { delete_service_messages: [], mute_channel_as_ban: false },
+  }
+}
+
+function res(data: unknown, status = 200) {
+  return { data, response: new Response(null, { status }) }
+}
+
+const BODY = {
+  timezone: 'Europe/Berlin',
+  rows: [
+    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'platform', id: 4 }, quota_unit: 'tokens', source: 'blueprint', requests: 3, ok: 2, input_tokens: 10, output_tokens: 2, no_token_requests: 1 },
+    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'group', id: 7 }, quota_unit: null, source: 'blueprint', requests: 1, ok: 1, input_tokens: 5, output_tokens: 1, no_token_requests: 0 },
+  ],
+  groups: [{ id: 12, title: 'Example group' }],
+  llm_upstreams: [
+    { kind: 'platform', id: 4, name: 'Platform GPT' },
+    { kind: 'group', id: 7, name: 'Our DeepSeek' },
+  ],
+}
+
+async function mountPage() {
+  const wrapper = mount(GroupUsagePage, {
+    global: { plugins: [i18n], provide: { [groupKey as symbol]: { group: ref(group()), setGroup: vi.fn(), reload: vi.fn() } } },
+  })
+  await flushPromises()
+  return wrapper
+}
+
+enableAutoUnmount(afterEach)
+
+describe('GroupUsagePage', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+    api.getGroupUsage.mockReset()
+    api.getGroupUsage.mockResolvedValue(res(BODY))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 21, 12, 0, 0))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('asks for this group for the last 7 days, without a group column, and names the time zone', async () => {
+    const w = await mountPage()
+    expect(api.getGroupUsage).toHaveBeenCalledWith({ path: { group_id: 12 }, query: { from: '2026-12-15', to: '2026-12-21' } })
+    expect(w.find('[data-testid="usage-th-group"]').exists()).toBe(false)
+    expect(w.find('[data-testid="usage-filter-group"]').exists()).toBe(false)
+    expect(w.get('[data-testid="usage-note"]').text()).toContain('Europe/Berlin')
+    expect(w.get('[data-testid="usage-row-0"]').text()).toContain('Platform GPT')
+    expect(w.get('[data-testid="usage-row-1"]').text()).toContain('Our DeepSeek')
+  })
+
+  it('sends no request for more than 92 days', async () => {
+    const w = await mountPage()
+    api.getGroupUsage.mockClear()
+    await w.get('[data-testid="usage-to"]').setValue('2027-03-18')
+    await flushPromises()
+    expect(api.getGroupUsage).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="usage-range-error"]').text()).toContain('92 days')
+  })
+
+  it('sends no request when the end is before the start', async () => {
+    const w = await mountPage()
+    api.getGroupUsage.mockClear()
+    await w.get('[data-testid="usage-to"]').setValue('2026-12-01')
+    await flushPromises()
+    expect(api.getGroupUsage).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="usage-range-error"]').exists()).toBe(true)
+  })
+})

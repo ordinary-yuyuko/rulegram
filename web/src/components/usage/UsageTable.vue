@@ -29,6 +29,7 @@ const data = ref<UsageBody | null>(null)
 const timezone = ref('')
 const errorStatus = ref<number | null>(null)
 const loading = ref(false)
+const loadedFrom = ref<string | null>(null)
 let generation = 0
 
 function utcDay(s: string): number | null {
@@ -47,11 +48,13 @@ const rangeError = computed(() => {
 async function fetch() {
   if (rangeError.value) return
   const gen = ++generation
+  const range = { from: from.value, to: to.value }
   loading.value = true
   try {
-    const body = await props.load({ from: from.value, to: to.value })
+    const body = await props.load(range)
     if (gen !== generation) return
     data.value = body
+    loadedFrom.value = range.from
     timezone.value = body.timezone
     errorStatus.value = null
     emit('loaded', body)
@@ -63,6 +66,12 @@ async function fetch() {
     if (gen === generation) loading.value = false
   }
 }
+
+const retained = computed(() => {
+  const d = data.value
+  if (!d?.retained_from || d.retention_days == null || loadedFrom.value === null) return null
+  return loadedFrom.value < d.retained_from ? { days: d.retention_days, from: d.retained_from } : null
+})
 
 watch([from, to, () => props.load], () => void fetch(), { immediate: true })
 
@@ -105,6 +114,9 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
       </NButton>
       <p v-if="rangeError" class="usage-range-error" role="alert" data-testid="usage-range-error">
         <AppIcon name="warn" :size="12" />{{ rangeError }}
+      </p>
+      <p v-else-if="retained" class="usage-retained" role="status" data-testid="usage-retained">
+        <AppIcon name="history" :size="12" />{{ t('usage.retained', { n: retained.days, from: retained.from }) }}
       </p>
     </div>
 
@@ -214,6 +226,19 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
   margin: -3px 0 0;
   color: var(--warning);
   font-size: 11.5px;
+}
+.usage-retained {
+  display: flex;
+  align-items: center;
+  flex-basis: 100%;
+  gap: 5px;
+  margin: -3px 0 0;
+  color: var(--soft);
+  font-size: 11.5px;
+}
+.usage-retained .icon {
+  flex: none;
+  color: var(--muted);
 }
 .usage-note {
   display: flex;

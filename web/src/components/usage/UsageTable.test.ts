@@ -153,4 +153,42 @@ describe('UsageTable', () => {
     expect(w.find('[data-testid="usage-th-group"]').exists()).toBe(false)
     expect(w.find('[data-testid="usage-group-0"]').exists()).toBe(false)
   })
+
+  describe('deleted usage records', () => {
+    it('says how many days of usage records are kept when the range starts before what is left', async () => {
+      const load = vi.fn().mockResolvedValue(body([row()], { retention_days: 92, retained_from: '2026-12-18' }))
+      const w = await mountTable(load)
+      expect(w.get('[data-testid="usage-retained"]').text()).toContain('older than 92 days')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(w.get('[data-testid="usage-retained"]').text()).toContain('92 天前的用量记录已删除')
+    })
+
+    it('says nothing when the range starts on or after the first day left', async () => {
+      const load = vi.fn().mockResolvedValue(body([row()], { retained_from: '2026-12-15' }))
+      const w = await mountTable(load)
+      expect(w.find('[data-testid="usage-retained"]').exists()).toBe(false)
+      load.mockResolvedValue(body([row()], { retained_from: '2026-09-19' }))
+      await w.get('[data-testid="usage-refresh"]').trigger('click')
+      await flushPromises()
+      expect(w.find('[data-testid="usage-retained"]').exists()).toBe(false)
+    })
+
+    it('says nothing when usage records are kept without a limit', async () => {
+      const load = vi.fn().mockResolvedValue(body([row()], { retention_days: null, retained_from: null }))
+      const w = await mountTable(load)
+      expect(w.find('[data-testid="usage-retained"]').exists()).toBe(false)
+    })
+
+    it('follows the start date of the range that was loaded', async () => {
+      const load = vi.fn().mockResolvedValue(body([row()], { retained_from: '2026-12-10' }))
+      const w = await mountTable(load)
+      expect(w.find('[data-testid="usage-retained"]').exists()).toBe(false)
+      await w.get('[data-testid="usage-from"]').setValue('2026-12-01')
+      await flushPromises()
+      expect(load).toHaveBeenLastCalledWith({ from: '2026-12-01', to: '2026-12-21' })
+      expect(w.find('[data-testid="usage-retained"]').exists()).toBe(true)
+      expect(w.find('[data-testid="usage-range-error"]').exists()).toBe(false)
+    })
+  })
 })

@@ -8,22 +8,32 @@ import {
   getBlueprintSettings,
   getGrantDefaults,
   getProfileCache,
+  getRetentionSettings,
   previewAllBlueprintGc,
   runAllBlueprintGc,
   setBlueprintSettings,
   setGrantDefaults,
   setProfileCache,
+  setRetentionSettings,
 } from '../api/gen/sdk.gen'
-import type { AllBlueprintGcPreview, BlueprintSettings, GrantSet, GroupGcResult, ProfileCacheKind } from '../api/gen/types.gen'
+import type { AllBlueprintGcPreview, BlueprintSettings, GrantSet, GroupGcResult, ProfileCacheKind, RetentionSettings } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import LimitInput from '../components/retention/LimitInput.vue'
+import { DAYS_RANGE, RECORDS_RANGE, USAGE_DAYS_RANGE, draftOf, fieldCode, inRange, valueOf, type LimitDraft } from '../components/retention/limits'
 
 const MAX_GROUP_LIMIT = 1000
 const MAX_SEND = 20
 const MAX_DRY_RUN = 60
 const SHOWN_KINDS = ['sender', 'reference', 'public_page', 'personal_channel']
 const GRANT_ITEMS: (keyof GrantSet)[] = ['references', 'public_pages', 'images', 'personal_channel', 'image_storage']
+const RS_FIELDS = ['records', 'days', 'usage_days'] as const
+type RsField = (typeof RS_FIELDS)[number]
+const RS_RANGE = { records: RECORDS_RANGE, days: DAYS_RANGE, usage_days: USAGE_DAYS_RANGE }
+const RS_TESTID = { records: 'rs-records', days: 'rs-days', usage_days: 'rs-usage-days' }
+const RS_LABEL = { records: 'rootSettings.rsRecords', days: 'rootSettings.rsDays', usage_days: 'rootSettings.rsUsageDays' }
+const RS_UNIT = { records: 'retention.recordsUnit', days: 'retention.daysUnit', usage_days: 'retention.daysUnit' }
 
 const { t, te } = useI18n()
 const dialog = useDialog()
@@ -57,6 +67,22 @@ const grantsLoadFailed = ref(false)
 const grantsSaving = ref(false)
 const grantsError = ref<string | null>(null)
 const shownGrants = computed(() => grantsDraft.value ?? grants.value)
+
+const rs = ref<RetentionSettings | null>(null)
+const rsDraft = ref<Record<RsField, LimitDraft>>({ records: draftOf(null), days: draftOf(null), usage_days: draftOf(null) })
+const rsErrors = ref<Partial<Record<RsField, string>>>({})
+const rsLoading = ref(false)
+const rsLoadFailed = ref(false)
+const rsSaving = ref(false)
+const rsError = ref<string | null>(null)
+const rsDirty = computed(() => {
+  const cur = rs.value
+  if (!cur) return false
+  return RS_FIELDS.some((f) => {
+    const d = rsDraft.value[f]
+    return d.unlimited !== (cur[f] === null) || (!d.unlimited && valueOf(d) !== cur[f])
+  })
+})
 
 const kinds = ref<ProfileCacheKind[] | null>(null)
 const ttlValues = ref<Record<string, string>>({})
@@ -180,6 +206,75 @@ async function toggleGrant(item: keyof GrantSet, on: boolean) {
   }
 }
 
+function showRetention(r: RetentionSettings) {
+  rs.value = r
+  rsDraft.value = { records: draftOf(r.records), days: draftOf(r.days), usage_days: draftOf(r.usage_days) }
+}
+
+async function loadRetention() {
+  rsLoading.value = true
+  try {
+    showRetention(unwrap(await getRetentionSettings()))
+    rsLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    rsLoadFailed.value = true
+  } finally {
+    rsLoading.value = false
+  }
+}
+
+function rsRange(f: RsField) {
+  return t('retention.range', RS_RANGE[f])
+}
+
+function askSaveRetention() {
+  const cur = rs.value
+  if (!cur || rsSaving.value) return
+  rsError.value = null
+  const errors: Partial<Record<RsField, string>> = {}
+  for (const f of RS_FIELDS) {
+    const d = rsDraft.value[f]
+    if (d.unlimited) continue
+    if (d.value.trim() === '') errors[f] = t('retention.required')
+    else if (!inRange(valueOf(d), RS_RANGE[f])) errors[f] = rsRange(f)
+  }
+  rsErrors.value = errors
+  if (Object.keys(errors).length) return
+  const body: RetentionSettings = { records: valueOf(rsDraft.value.records), days: valueOf(rsDraft.value.days), usage_days: valueOf(rsDraft.value.usage_days) }
+  const fewer = body.usage_days !== null && (cur.usage_days === null || body.usage_days < cur.usage_days)
+  if (!fewer) return void saveRetention(body)
+  dialog.warning({
+    title: t('rootSettings.rsShrinkTitle'),
+    content: () =>
+      h('div', { class: 'dialog-body' }, [
+        h('p', t('rootSettings.rsShrinkConfirm', { n: body.usage_days })),
+        h('p', { class: 'dialog-warn' }, t('rootSettings.rsShrinkIrreversible')),
+      ]),
+    positiveText: t('rootSettings.rsShrinkRun'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      void saveRetention(body)
+    },
+  })
+}
+
+async function saveRetention(body: RetentionSettings) {
+  rsSaving.value = true
+  try {
+    showRetention(unwrap(await setRetentionSettings({ body })))
+    rsErrors.value = {}
+    message.success(t('rootSettings.rsSaved'))
+  } catch (err) {
+    const refused: Partial<Record<RsField, string>> = {}
+    for (const f of RS_FIELDS) if (fieldCode(err, f)) refused[f] = rsRange(f)
+    rsErrors.value = refused
+    if (!Object.keys(refused).length) rsError.value = failed(err)
+  } finally {
+    rsSaving.value = false
+  }
+}
+
 async function loadPreview() {
   gcError.value = null
   previewing.value = true
@@ -293,6 +388,7 @@ async function clear(kind: string | null) {
 onMounted(() => {
   void loadLimit()
   void loadGrants()
+  void loadRetention()
   void loadPreview()
   void loadCache()
 })
@@ -424,6 +520,49 @@ onMounted(() => {
           </li>
         </ul>
       </template>
+    </section>
+
+    <section class="rg-panel" data-testid="retention-panel" :aria-busy="rsLoading || rsSaving">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="clock" :size="16" />{{ t('rootSettings.rsTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.rsDesc') }}</p>
+        </div>
+        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.rsPerGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+      </div>
+      <div v-if="rsLoadFailed" class="rg-panel-body">
+        <div class="rg-notice tone-red" role="alert">
+          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+          <NButton size="small" :loading="rsLoading" @click="loadRetention">{{ t('common.retry') }}</NButton>
+        </div>
+      </div>
+      <div v-else-if="!rs" class="rg-more"><NSpin size="small" /></div>
+      <form v-else class="rg-panel-body rs" @submit.prevent="askSaveRetention">
+        <div v-if="rsError" class="rg-notice tone-red" role="alert" data-testid="rs-error">
+          <AppIcon name="warn" :size="16" /><span>{{ rsError }}</span>
+        </div>
+        <div class="rs-fields">
+          <LimitInput
+            v-for="f in RS_FIELDS"
+            :key="f"
+            v-model="rsDraft[f]"
+            :class="{ 'rs-usage': f === 'usage_days' }"
+            :label="t(RS_LABEL[f])"
+            :unit="t(RS_UNIT[f])"
+            :error="rsErrors[f]"
+            :disabled="rsSaving"
+            :testid="RS_TESTID[f]"
+          >
+            <template #hint>
+              <span class="hint">{{ f === 'usage_days' ? t('rootSettings.rsUsageHint') : t('rootSettings.rsDefaultHint') }}</span>
+            </template>
+          </LimitInput>
+        </div>
+        <div class="rs-foot">
+          <p class="rs-worker" data-testid="rs-worker"><AppIcon name="warn" :size="12" />{{ t('rootSettings.rsWorker') }}</p>
+          <NButton attr-type="submit" type="primary" :loading="rsSaving" :disabled="rsSaving || !rsDirty" data-testid="rs-save">{{ t('rootSettings.save') }}</NButton>
+        </div>
+      </form>
     </section>
 
     <section class="rg-panel" data-testid="gc-panel">
@@ -562,6 +701,46 @@ onMounted(() => {
 .unit {
   font-size: 12px;
 }
+.rs {
+  display: grid;
+  gap: 14px;
+}
+.rs .rg-notice {
+  margin: 0;
+}
+.rs-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 14px 24px;
+}
+.rs-usage {
+  padding-left: 24px;
+  border-left: 1px dashed var(--edge);
+}
+.rs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+.rs-worker {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 620px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.rs-worker .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
 .gc {
   display: grid;
   gap: 13px;
@@ -666,6 +845,10 @@ onMounted(() => {
   margin-top: 20px;
 }
 @media (max-width: 650px) {
+  .rs-usage {
+    padding-left: 0;
+    border-left: 0;
+  }
   .cache-kind {
     grid-template-columns: 1fr;
   }

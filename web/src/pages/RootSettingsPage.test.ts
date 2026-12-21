@@ -15,6 +15,8 @@ const api = vi.hoisted(() => ({
   clearProfileCache: vi.fn(),
   getGrantDefaults: vi.fn(),
   setGrantDefaults: vi.fn(),
+  getRetentionSettings: vi.fn(),
+  setRetentionSettings: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -31,6 +33,8 @@ function failed(status: number, reason = '', errors: unknown[] = []) {
 }
 
 const GRANTS = { references: true, public_pages: false, images: false, personal_channel: false, image_storage: false }
+
+const RETENTION = { records: 10000, days: 90, usage_days: 92 }
 
 const KINDS = { kinds: [{ kind: 'sender', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 }] }
 
@@ -65,6 +69,8 @@ describe('RootSettingsPage', () => {
     api.previewAllBlueprintGc.mockResolvedValue(res({ groups: 3, versions: 17 }))
     api.getProfileCache.mockResolvedValue(res(KINDS))
     api.getGrantDefaults.mockResolvedValue(res(GRANTS))
+    api.getRetentionSettings.mockResolvedValue(res(RETENTION))
+    api.setRetentionSettings.mockImplementation(({ body }) => Promise.resolve(res(body)))
   })
 
   it('shows the default of each enrichment item and image storage, and saves all five when one changes', async () => {
@@ -308,5 +314,112 @@ describe('RootSettingsPage', () => {
     const w = await mountPage()
     expect(w.find('[data-testid="not-found"]').exists()).toBe(true)
     expect(w.find('[data-testid="limit-panel"]').exists()).toBe(false)
+  })
+
+  describe('retention', () => {
+    const value = (w: Awaited<ReturnType<typeof mountPage>>, id: string) => (w.get(`[data-testid="${id}"]`).element as HTMLInputElement).value
+    const submit = (w: Awaited<ReturnType<typeof mountPage>>) => w.get('[data-testid="retention-panel"] form').trigger('submit')
+
+    it('loads the three values and saves them together', async () => {
+      const w = await mountPage()
+      expect(api.getRetentionSettings).toHaveBeenCalledTimes(1)
+      expect(value(w, 'rs-records')).toBe('10000')
+      expect(value(w, 'rs-days')).toBe('90')
+      expect(value(w, 'rs-usage-days')).toBe('92')
+      expect(w.get('[data-testid="rs-save"]').attributes('disabled')).toBeDefined()
+      await w.get('[data-testid="rs-days"]').setValue('30')
+      await submit(w)
+      await flushPromises()
+      expect(api.setRetentionSettings).toHaveBeenCalledWith({ body: { records: 10000, days: 30, usage_days: 92 } })
+      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(toast.success).toHaveBeenCalledWith('Retention saved')
+    })
+
+    it('sends null for unlimited', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="rs-records-unlimited"]').setValue(true)
+      await submit(w)
+      await flushPromises()
+      expect(api.setRetentionSettings).toHaveBeenCalledWith({ body: { records: null, days: 90, usage_days: 92 } })
+    })
+
+    it('shows unlimited values as switched on', async () => {
+      api.getRetentionSettings.mockResolvedValue(res({ records: null, days: null, usage_days: null }))
+      const w = await mountPage()
+      for (const id of ['rs-records', 'rs-days', 'rs-usage-days']) {
+        expect((w.get(`[data-testid="${id}-unlimited"]`).element as HTMLInputElement).checked).toBe(true)
+        expect((w.get(`[data-testid="${id}"]`).element as HTMLInputElement).disabled).toBe(true)
+      }
+    })
+
+    it('stops fewer than 35 days of usage records before sending and says why at least 35', async () => {
+      const w = await mountPage()
+      const panel = w.get('[data-testid="retention-panel"]')
+      expect(panel.text()).toContain('At least 35 days')
+      expect(panel.text()).toContain('without worker')
+      await w.get('[data-testid="rs-usage-days"]').setValue('30')
+      await submit(w)
+      await flushPromises()
+      expect(api.setRetentionSettings).not.toHaveBeenCalled()
+      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(w.get('[data-testid="rs-usage-days-error"]').text()).toContain('35')
+      expect((w.get('[data-testid="rs-usage-days"]').element as HTMLInputElement).getAttribute('aria-invalid')).toBe('true')
+    })
+
+    it('shows a refused value from the server on its own input', async () => {
+      api.setRetentionSettings.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.days', message: 'out_of_range' }]))
+      const w = await mountPage()
+      await w.get('[data-testid="rs-days"]').setValue('100')
+      await submit(w)
+      await flushPromises()
+      expect(w.get('[data-testid="rs-days-error"]').text()).toContain('3650')
+      expect(w.find('[data-testid="rs-records-error"]').exists()).toBe(false)
+      expect(w.find('[data-testid="rs-usage-days-error"]').exists()).toBe(false)
+    })
+
+    it('asks first when usage records are kept for fewer days', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="rs-usage-days"]').setValue('60')
+      await submit(w)
+      await flushPromises()
+      expect(api.setRetentionSettings).not.toHaveBeenCalled()
+      const opts = dialog.warning.mock.calls[0][0]
+      expect(content(opts)).toContain('cannot be restored')
+      opts.onPositiveClick()
+      await flushPromises()
+      expect(api.setRetentionSettings).toHaveBeenCalledWith({ body: { records: 10000, days: 90, usage_days: 60 } })
+    })
+
+    it('asks first when unlimited usage records get a number of days', async () => {
+      api.getRetentionSettings.mockResolvedValue(res({ ...RETENTION, usage_days: null }))
+      const w = await mountPage()
+      await w.get('[data-testid="rs-usage-days-unlimited"]').setValue(false)
+      await w.get('[data-testid="rs-usage-days"]').setValue('400')
+      await submit(w)
+      await flushPromises()
+      expect(dialog.warning).toHaveBeenCalledTimes(1)
+      expect(api.setRetentionSettings).not.toHaveBeenCalled()
+    })
+
+    it('does not ask when usage records are kept longer or as long', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="rs-usage-days"]').setValue('120')
+      await submit(w)
+      await flushPromises()
+      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 10000, days: 90, usage_days: 120 } })
+
+      await w.get('[data-testid="rs-usage-days-unlimited"]').setValue(true)
+      await submit(w)
+      await flushPromises()
+      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 10000, days: 90, usage_days: null } })
+
+      await w.get('[data-testid="rs-records"]').setValue('5000')
+      await submit(w)
+      await flushPromises()
+      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 5000, days: 90, usage_days: null } })
+    })
   })
 })

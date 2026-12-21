@@ -117,6 +117,7 @@ func (q *m7QuotaBP) run(t *testing.T, text string) records.Step {
 	q.e.push(models.Message{Text: text})
 	tr := q.b.next(t, q.e, 1)[0]
 	q.e.WaitIdle(t)
+	m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 	return m5Step(t, tr, "d1")
 }
 
@@ -243,9 +244,10 @@ func m7US5Main(t *testing.T) {
 			}
 			q := e.m7JevQuota(t, b, name)
 			if dflt {
-				e.m7Quota(t, q.id, "calls", "week", 100)
+				e.m7Quota(t, q.id, "calls", "week", 918273)
 			}
 			e.m7GroupQuota(t, q.id, e.gid, nil, nil, 0)
+			e.m7OwnerNoLeak(t, "918273")
 			l, _ := e.gcEnv.list(t, e.owner, e.gid)
 			for _, p := range l.PlatformLLMUpstreams {
 				if p.ID == q.id && (p.Usable || p.UnusableReason == nil || *p.UnusableReason != llmupstreams.ReasonQuotaZero) {
@@ -291,6 +293,7 @@ func m7US5Main(t *testing.T) {
 		e.m7Quota(t, q.id, "calls", "week", 1)
 		q.ok(t, 1)
 		q.exhausted(t, time.Time{})
+		e.m7OwnerNoLeak(t)
 		l, _ := e.gcEnv.list(t, e.owner, e.gid)
 		for _, p := range l.PlatformLLMUpstreams {
 			if p.ID == q.id && !p.Usable {
@@ -317,6 +320,7 @@ func m7US5Main(t *testing.T) {
 			if st := m5Step(t, tr, "d1"); st.Error != nil {
 				t.Fatalf("group LLM upstream call %d: %+v", i, st.Error)
 			}
+			m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		}
 		if n := countRows(t, e.AppEnv, &store.UsageRecord{}, "llm_upstream_kind = ? AND llm_upstream_id = ?", store.LLMUpstreamKindPlatform, gl); n != 0 {
 			t.Fatalf("%d platform rows with the group LLM upstream's id", n)
@@ -327,17 +331,23 @@ func m7US5Main(t *testing.T) {
 		q := e.m7JevQuota(t, b, "Q9")
 		e.m7Quota(t, q.id, "calls", "week", 1)
 		dry := e.m55Blueprint(t, "message")
-		tr := e.m55Dry(t, e.owner, dry, q.graph(), m55FormMsg("dry", ""), nil).ok(t, "dry run")
+		resp := e.m55Dry(t, e.owner, dry, q.graph(), m55FormMsg("dry", ""), nil)
+		tr := resp.ok(t, "dry run")
+		m7NoLeak(t, resp.body)
 		if st := m5Step(t, tr, "d1"); st.Error != nil {
 			t.Fatalf("dry run %+v", st.Error)
 		}
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		if n := countRows(t, e.AppEnv, &store.UsageRecord{}, "llm_upstream_id = ? AND source = ?", q.id, "dry_run"); n != 1 {
 			t.Fatalf("dry run rows %d", n)
 		}
 		q.exhausted(t, time.Time{})
 		e.m7NoRequests(t, func() {
-			tr = e.m55Dry(t, e.owner, dry, q.graph(), m55FormMsg("dry", ""), nil).ok(t, "dry run over quota")
+			resp = e.m55Dry(t, e.owner, dry, q.graph(), m55FormMsg("dry", ""), nil)
+			tr = resp.ok(t, "dry run over quota")
 		})
+		m7NoLeak(t, resp.body)
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		st := m5Step(t, tr, "d1")
 		if st.Error == nil || st.Error.Category != runner.CategoryQuota || st.Decision == nil || st.Decision.QuotaResetAt == nil {
 			t.Fatalf("dry run step %+v", st)
@@ -355,8 +365,11 @@ func m7US5Main(t *testing.T) {
 			go func() { defer wg.Done(); e.push(models.Message{Text: "burst"}) }()
 		}
 		wg.Wait()
-		b.next(t, e, n)
+		trs := b.next(t, e, n)
 		e.WaitIdle(t)
+		for _, tr := range trs {
+			m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
+		}
 		if ok := q.okRows(t); ok < limit || ok > limit+n-1 {
 			t.Fatalf("ok rows %d", ok)
 		}
@@ -389,6 +402,8 @@ func m7US5Main(t *testing.T) {
 			oq.exhausted(t, time.Time{})
 			e.setEnabled(t, oq.b.id, false)
 		})
+		e.m7GroupQuota(t, q.id, other, "tokens", "month", 918274)
+		e.m7OwnerNoLeak(t, "918274")
 	})
 
 	t.Run("12 默认值不限、群 C 例外每周 3 次：第 4 次被拒，别的群不受影响", func(t *testing.T) {
@@ -403,12 +418,15 @@ func m7US5Main(t *testing.T) {
 			e.setEnabled(t, cq.b.id, false)
 		})
 		q.ok(t, 4)
+		e.m7GroupQuota(t, q.id, c, "calls", "week", 918276)
+		e.m7OwnerNoLeak(t, "918276")
 	})
 
-	t.Run("13 默认每月 1000 token、例外每周 5 次：按次数、按周算", func(t *testing.T) {
+	t.Run("13 默认每月若干 token、例外每周 5 次：按次数、按周算", func(t *testing.T) {
 		q := e.m7JevQuota(t, b, "Q13")
-		e.m7Quota(t, q.id, "tokens", "month", 1000)
+		e.m7Quota(t, q.id, "tokens", "month", 918275)
 		e.m7GroupQuota(t, q.id, e.gid, "calls", "week", 5)
+		e.m7OwnerNoLeak(t, "918275")
 		q.ok(t, 5)
 		q.exhausted(t, m7NextMonday(clk.now(), time.UTC))
 	})

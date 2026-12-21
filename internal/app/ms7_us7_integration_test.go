@@ -29,6 +29,7 @@ func (e *plEnv) m7QuotaFailures(t *testing.T, c *http.Client) quotaFailuresJSON 
 	t.Helper()
 	r := e.call(t, c, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/quota-failures", nil)
 	r.want(t, "listQuotaFailures", http.StatusOK)
+	m7NoLeak(t, r.body)
 	var l quotaFailuresJSON
 	mustJSON(t, r.body, &l)
 	return l
@@ -49,7 +50,10 @@ func m7US7Main(t *testing.T) {
 		q.ok(t, 1)
 		e.up.SetUsage(true, "")
 		dry := e.m55Blueprint(t, "message")
-		e.m55Dry(t, e.owner, dry, q.graph(), m55FormMsg("dry", ""), nil).ok(t, "dry run")
+		resp := e.m55Dry(t, e.owner, dry, q.graph(), m55FormMsg("dry", ""), nil)
+		m7WithinTaskTimeout(t, resp.ok(t, "dry run"), "d1", m7DefaultTaskTimeout)
+		m7NoLeak(t, resp.body)
+		e.m7OwnerNoLeak(t)
 		u := e.m7Usage(t, e.owner, groupUsage)
 		var bp, dr bool
 		for _, r := range u.Rows {
@@ -106,11 +110,12 @@ func m7US7Main(t *testing.T) {
 		exNum, _ := e.platform(t, "U3n", "jev", e.up.JevURL(), "jev-latest")
 		mixed, _ := e.platform(t, "U3m", "jev", e.up.JevURL(), "jev-latest")
 		e.m7Quota(t, q.id, "calls", "week", 100)
-		e.m7Quota(t, exUnl, "calls", "week", 5)
+		e.m7Quota(t, exUnl, "calls", "week", 918277)
 		e.m7GroupQuota(t, exUnl, e.gid, nil, nil, nil)
 		e.m7GroupQuota(t, exNum, e.gid, "calls", "week", 7)
-		e.m7Quota(t, mixed, "calls", "week", 9)
+		e.m7Quota(t, mixed, "calls", "week", 918278)
 		e.m7GroupQuota(t, mixed, e.gid, "tokens", "month", 5000)
+		e.m7OwnerNoLeak(t, "918277", "918278")
 		_, raw := e.gcEnv.list(t, e.owner, e.gid)
 		qb := quotaBlocks(t, raw)
 		if b := qb[q.id]; b == nil || b.Unit != "calls" || b.Period != "week" || b.Limit != 100 || b.Used != 3 || b.NoTokenRequests != 1 || b.ResetAt.IsZero() {
@@ -133,8 +138,9 @@ func m7US7Main(t *testing.T) {
 		gl := gcID(t, r.body)
 		b.save(t, e, plGraph(plSource(false, false, false), decisionNode("d1", "金钱", gl), plRecord("")))
 		e.push(models.Message{Text: "own"})
-		b.next(t, e, 1)
+		m7WithinTaskTimeout(t, b.next(t, e, 1)[0], "d1", m7DefaultTaskTimeout)
 		e.WaitIdle(t)
+		e.m7OwnerNoLeak(t)
 		u := e.m7Usage(t, e.owner, groupUsage, "group_id", gcIDs(other))
 		var own, plat bool
 		for _, r := range u.Rows {
@@ -173,6 +179,7 @@ func m7US7Main(t *testing.T) {
 		r := e.call(t, e.owner, http.MethodGet, groupUsage+usageQ("from", time.Now().UTC().Format(time.DateOnly), "to", time.Now().UTC().Format(time.DateOnly)), nil)
 		r.want(t, "group usage", http.StatusOK)
 		m7NoLeak(t, r.body, "928374650192", "837465019283", "746501928374")
+		e.m7OwnerNoLeak(t, "928374650192", "746501928374")
 		e.call(t, e.root, http.MethodDelete, "/api/root/llm-upstreams/"+gcIDs(q.id)+"/group-quotas/"+gcIDs(e.gid), nil).want(t, "drop exception", http.StatusNoContent)
 	})
 
@@ -181,10 +188,13 @@ func m7US7Main(t *testing.T) {
 		dq := &m7QuotaBP{e: e, id: did, preset: dpreset}
 		e.m7Quota(t, dq.id, "calls", "week", 0)
 		dry := e.m55Blueprint(t, "message")
-		tr := e.m55Dry(t, e.owner, dry, dq.graph(), m55FormMsg("dry", ""), nil).ok(t, "dry run over quota")
+		resp := e.m55Dry(t, e.owner, dry, dq.graph(), m55FormMsg("dry", ""), nil)
+		tr := resp.ok(t, "dry run over quota")
+		m7NoLeak(t, resp.body)
 		if st := m5Step(t, tr, "d1"); st.Error == nil || st.Error.Category != runner.CategoryQuota {
 			t.Fatalf("dry run step %+v", st)
 		}
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		if l := e.m7QuotaFailures(t, e.owner); len(l.Items) != 0 {
 			t.Fatalf("dry run left a mark %+v", l.Items)
 		}

@@ -3,7 +3,9 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -102,14 +104,41 @@ func m7Equal(a, b []string) bool {
 	return true
 }
 
-func m7NoLeak(t *testing.T, body []byte, values ...string) {
+const m7DefaultTaskTimeout = 2 * time.Minute
+
+func m7NoLeak(t *testing.T, body []byte, numbers ...string) {
 	t.Helper()
 	s := string(body)
-	for _, bad := range append([]string{"max_concurrency", "per_minute", `"limits"`}, values...) {
+	for _, bad := range []string{"max_concurrency", "per_minute", `"limits"`} {
 		if strings.Contains(s, bad) {
 			t.Fatalf("group-side response leaks %s: %s", bad, s)
 		}
 	}
+	for _, n := range numbers {
+		for _, bad := range []string{`":` + n + `,`, `":` + n + `}`} {
+			if strings.Contains(s, bad) {
+				t.Fatalf("group-side response leaks %s: %s", n, s)
+			}
+		}
+	}
+}
+
+func (e *plEnv) m7OwnerNoLeak(t *testing.T, numbers ...string) {
+	t.Helper()
+	_, raw := e.gcEnv.list(t, e.owner, e.gid)
+	m7NoLeak(t, raw, numbers...)
+	d := time.Now().UTC().Format(time.DateOnly)
+	r := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/usage"+usageQ("from", d, "to", d), nil)
+	r.want(t, "getGroupUsage", http.StatusOK)
+	m7NoLeak(t, r.body, numbers...)
+	r = e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/blueprint-options", nil)
+	r.want(t, "getBlueprintOptions", http.StatusOK)
+	var opts struct {
+		LLMUpstreams json.RawMessage `json:"llm_upstreams"`
+	}
+	mustJSON(t, r.body, &opts)
+	m7NoLeak(t, opts.LLMUpstreams, numbers...)
+	m7NoLeak(t, bytes.ReplaceAll(r.body, []byte(`"limits":{`), []byte(`"field_limits":{`)), numbers...)
 }
 
 func TestMS7Acceptance(t *testing.T) {
@@ -124,7 +153,7 @@ func TestMS7Acceptance(t *testing.T) {
 }
 
 func m7US1Default(t *testing.T) {
-	const taskTimeout = 2 * time.Minute
+	const taskTimeout = m7DefaultTaskTimeout
 	e := m7Start(t, -1007101, nil)
 	bp := e.m5Enable(t, "", e.jevChain("retry", plSource(false, false, false)))[0]
 	traces := 0
@@ -178,6 +207,7 @@ func m7US1Default(t *testing.T) {
 		if e.decisions() != reqs+4 || e.recordCount(t) != recs+2 {
 			t.Fatalf("requests %d records %d", e.decisions()-reqs, e.recordCount(t)-recs)
 		}
+		m7WithinTaskTimeout(t, tr, "d1", taskTimeout)
 	})
 
 	t.Run("401 400 无法解析只试一次", func(t *testing.T) {
@@ -196,6 +226,7 @@ func m7US1Default(t *testing.T) {
 			if len(as) != 1 || as[0].Outcome != c.kind || as[0].Stop != "" || e.decisions() != reqs+1 || e.m7UsageRows(t) != rows+1 {
 				t.Fatalf("%s: attempts %+v requests %d", c.kind, as, e.decisions()-reqs)
 			}
+			m7WithinTaskTimeout(t, tr, "d1", taskTimeout)
 		}
 	})
 
@@ -228,6 +259,7 @@ func m7US1Default(t *testing.T) {
 		if got := len(e.up.ToolChoices()) - tools; got != 1 {
 			t.Fatalf("%d tool calling requests, want 1", got)
 		}
+		m7WithinTaskTimeout(t, tr, "d1", taskTimeout)
 	})
 
 	t.Run("用平台LLM上游试跑", func(t *testing.T) {
@@ -237,6 +269,7 @@ func m7US1Default(t *testing.T) {
 		if as := m7Attempts(t, tr, "d1"); len(as) != 2 || as[0].Outcome != llmclient.KindUpstreamError || as[1].Outcome != "ok" {
 			t.Fatalf("attempts %+v", as)
 		}
+		m7WithinTaskTimeout(t, tr, "d1", taskTimeout)
 		var rows []store.UsageRecord
 		if err := e.DB.Where("group_id = ?", e.gid).Order("id desc").Limit(2).Find(&rows).Error; err != nil {
 			t.Fatal(err)
@@ -310,6 +343,7 @@ func m7US2(t *testing.T) {
 		e.push(models.Message{Text: text})
 		tr := e.m7Trace(t, id, 1)
 		e.WaitIdle(t)
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		return tr
 	}
 

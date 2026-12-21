@@ -91,6 +91,7 @@ func m7US4Default(t *testing.T) {
 		tr := e.m7Trace(t, bp, 1)
 		e.WaitIdle(t)
 		m7StepError(t, tr, "d1", runner.CategoryUpstream, llmclient.KindRateLimited)
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		start := time.Now()
 		e.push(models.Message{Text: "group again"})
 		tr = e.m7Traces(t, bp, 2)[0]
@@ -98,6 +99,7 @@ func m7US4Default(t *testing.T) {
 		if st := m5Step(t, tr, "d1"); st.Error != nil || m7Waited(st.Decision.Attempts) != 0 || time.Since(start) > 3*time.Second {
 			t.Fatalf("second group call %+v after %v", st, time.Since(start))
 		}
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		if keys := e.m7LLMKeys(t); len(keys) != 0 {
 			t.Fatalf("group LLM upstream touched %v", keys)
 		}
@@ -112,6 +114,7 @@ func m7US4Default(t *testing.T) {
 	t.Run("1 并发 1 时第二个请求等第一个结束", func(t *testing.T) {
 		const hold = 2 * time.Second
 		arrived := make(chan struct{}, 2)
+		e.m7OwnerNoLeak(t)
 		reqs := e.decisions()
 		e.up.Script(fakellm.Step{Delay: hold, Body: ok, Arrived: arrived}, fakellm.Step{Delay: hold, Body: ok, Arrived: arrived})
 		e.push(models.Message{Text: "one"})
@@ -138,6 +141,7 @@ func m7US4Default(t *testing.T) {
 			if m7Waited(st.Decision.Attempts) >= hold/2 {
 				waited++
 			}
+			m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		}
 		if waited != 1 || e.decisions()-reqs != 2 {
 			t.Fatalf("waited %d requests %d", waited, e.decisions()-reqs)
@@ -155,14 +159,18 @@ func m7US4Default(t *testing.T) {
 			t.Fatal("runner request never arrived")
 		}
 		dry := e.m55Blueprint(t, "message")
-		tr := e.m55Dry(t, e.owner, dry, e.jevChain("dry", plSource(false, false, false)), m55FormMsg("dry run", ""), nil).ok(t, "dry run")
+		resp := e.m55Dry(t, e.owner, dry, e.jevChain("dry", plSource(false, false, false)), m55FormMsg("dry run", ""), nil)
+		tr := resp.ok(t, "dry run")
+		m7NoLeak(t, resp.body)
 		st := m5Step(t, tr, "d1")
 		if st.Error != nil || m7Waited(st.Decision.Attempts) < hold/2 {
 			t.Fatalf("dry run step %+v waited %v", st, m7Waited(st.Decision.Attempts))
 		}
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		seen++
-		e.m7Traces(t, bp, seen)
+		m7WithinTaskTimeout(t, e.m7Traces(t, bp, seen)[0], "d1", m7DefaultTaskTimeout)
 		e.WaitIdle(t)
+		e.m7OwnerNoLeak(t)
 	})
 
 	e.m7Limits(t, e.jev, nil, nil)
@@ -174,6 +182,7 @@ func m7US4Default(t *testing.T) {
 		seen++
 		tr := e.m7Traces(t, bp, seen)[0]
 		m7StepError(t, tr, "d1", runner.CategoryUpstream, llmclient.KindRateLimited)
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		if ttl := e.Valkey.PTTL(context.Background(), kv.LLMPauseKey(e.jev)).Val(); ttl <= 0 || ttl > time.Second {
 			t.Fatalf("pause ttl %v", ttl)
 		}
@@ -185,6 +194,7 @@ func m7US4Default(t *testing.T) {
 		if st.Error != nil || m7Waited(st.Decision.Attempts) < 200*time.Millisecond {
 			t.Fatalf("step %+v waited %v", st, m7Waited(st.Decision.Attempts))
 		}
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 	})
 }
 
@@ -201,11 +211,13 @@ func m7US4Short(t *testing.T) {
 		seen++
 		tr := e.m7Traces(t, bp, seen)[0]
 		e.WaitIdle(t)
+		m7WithinTaskTimeout(t, tr, "d1", short)
 		return tr
 	}
 
 	t.Run("2 每分钟 2 时第 3 个等不到下一分钟立刻失败", func(t *testing.T) {
 		e.m7Limits(t, e.jev, nil, 2)
+		e.m7OwnerNoLeak(t)
 		for _, text := range []string{"m1", "m2"} {
 			if st := m5Step(t, next(text), "d1"); st.Error != nil {
 				t.Fatalf("%s: %+v", text, st.Error)
@@ -231,6 +243,7 @@ func m7US4Short(t *testing.T) {
 		tr := e.m7Trace(t, bp4, 1)
 		e.WaitIdle(t)
 		m7StepError(t, tr, "d1", runner.CategoryUpstream, llmclient.KindRateLimited)
+		m7WithinTaskTimeout(t, tr, "d1", short)
 		if ttl := e.Valkey.PTTL(context.Background(), kv.LLMPauseKey(p4)).Val(); ttl <= 0 || ttl > short {
 			t.Fatalf("pause ttl %v", ttl)
 		}
@@ -240,6 +253,7 @@ func m7US4Short(t *testing.T) {
 
 	t.Run("5 并发满了等到任务超时，和上游超时分得开", func(t *testing.T) {
 		e.m7Limits(t, e.jev, 1, nil)
+		e.m7OwnerNoLeak(t)
 		if err := e.Valkey.Set(context.Background(), kv.LLMSlotKey(e.jev, 1), "someone", time.Minute).Err(); err != nil {
 			t.Fatal(err)
 		}
@@ -249,7 +263,6 @@ func m7US4Short(t *testing.T) {
 			if len(st.Decision.Attempts) != 0 {
 				t.Fatalf("attempts %+v", st.Decision.Attempts)
 			}
-			m7WithinTaskTimeout(t, tr, "d1", short)
 		})
 		e.Valkey.Del(context.Background(), kv.LLMSlotKey(e.jev, 1))
 		e.m7Retry(t, e.jev, 1000, 0)

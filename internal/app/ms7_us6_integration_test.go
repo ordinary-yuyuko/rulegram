@@ -142,9 +142,11 @@ func TestMS7US6(t *testing.T) {
 		if s.Outcome == records.OutcomeExpired || s.QueuedMS == nil || *s.QueuedMS > m7us6MaxWait.Milliseconds() {
 			t.Fatalf("summary %+v", s)
 		}
-		if tr := e.trace(t, slow, s.ID).Trace; tr.QueuedMS == nil || len(tr.Steps) == 0 {
+		tr := e.trace(t, slow, s.ID).Trace
+		if tr.QueuedMS == nil || len(tr.Steps) == 0 {
 			t.Fatalf("trace %+v", tr)
 		}
+		m7WithinTaskTimeout(t, tr, "d1", m7DefaultTaskTimeout)
 		e.waitLog(t, `"queued_ms"`, 2)
 		e.debug(t, slow, false)
 	})

@@ -36,3 +36,24 @@ export function dayTime(iso: string, now = Date.now()): string {
   const d = new Date(iso)
   return new Date(now).toDateString() === d.toDateString() ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : dateTime(iso)
 }
+
+const TOKEN_UNITS = [
+  { at: 1e9, suffix: 'B' },
+  { at: 1e6, suffix: 'M' },
+  { at: 1e3, suffix: 'k' },
+] as const
+const TOKEN_DIGITS = 3
+
+export function tokenCountToString(count: number, locale: string): string {
+  const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: TOKEN_DIGITS })
+  const scale = 10 ** TOKEN_DIGITS
+  for (const u of TOKEN_UNITS) {
+    if (Math.abs(count) < u.at) continue
+    // Truncate instead of rounding so a count never shows as reaching the next unit (999,999,600 stays 999.999M).
+    // Dividing by an integer step first keeps float error from truncating 4.096 down to 4.095.
+    const scaled = Math.trunc(count / (u.at / scale)) / scale
+    return `${fmt.format(scaled)}${u.suffix}`
+  }
+  return fmt.format(count)
+}
+

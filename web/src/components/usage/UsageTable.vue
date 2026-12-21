@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton, NSpin } from 'naive-ui'
 import type { UsageBody, UsageRow } from '../../api/gen/types.gen'
 import { statusOf } from '../../api/result'
+import { tokenCountToString } from '../../format'
 import AppIcon from '../AppIcon.vue'
 
 const MAX_DAYS = 92
@@ -78,6 +79,8 @@ const columns = computed(() => (props.showGroup ? 9 : 8))
 
 const number = computed(() => new Intl.NumberFormat(locale.value))
 const n = (v: number) => number.value.format(v)
+const tokens = (v: number) => tokenCountToString(v, locale.value)
+const fullTokens = (v: number) => (Math.abs(v) >= 1000 ? n(v) : undefined)
 const rate = (requests: number, ok: number) => (requests > 0 ? `${(((requests - ok) / requests) * 100).toFixed(1)}%` : '—')
 const groupName = (r: UsageRow) => groupNames.value.get(r.group_id)
 const upstreamName = (r: UsageRow) => upstreamNames.value.get(`${r.llm_upstream.kind}:${r.llm_upstream.id}`)
@@ -150,11 +153,11 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
               {{ rate(r.requests, r.ok) }}
             </td>
             <td class="end num" :data-label="t('usage.inputTokens')">
-              {{ n(r.input_tokens) }}
+              <span :title="fullTokens(r.input_tokens)" :data-testid="`usage-input-${i}`">{{ tokens(r.input_tokens) }}</span>
               <small v-if="noTokens(r)" class="usage-notoken" :data-testid="`usage-notoken-${i}`">{{ t('usage.noTokens', { n: r.no_token_requests }) }}</small>
             </td>
-            <td class="end num" :data-label="t('usage.outputTokens')">{{ n(r.output_tokens) }}</td>
-            <td class="end num" :data-label="t('usage.cacheTokens')" :data-testid="`usage-cache-${i}`">{{ n(r.cache_tokens) }}</td>
+            <td class="end num" :data-label="t('usage.outputTokens')" :title="fullTokens(r.output_tokens)">{{ tokens(r.output_tokens) }}</td>
+            <td class="end num" :data-label="t('usage.cacheTokens')" :title="fullTokens(r.cache_tokens)" :data-testid="`usage-cache-${i}`">{{ tokens(r.cache_tokens) }}</td>
           </tr>
           <tr v-if="!data && loading" class="placeholder">
             <td :colspan="columns"><NSpin size="small" /></td>
@@ -169,9 +172,9 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
             <td class="end num" :data-label="t('usage.requests')" data-testid="usage-total-requests">{{ n(total.requests) }}</td>
             <td class="end num" :data-label="t('usage.ok')" data-testid="usage-total-ok">{{ n(total.ok) }}</td>
             <td class="end num" :data-label="t('usage.failRate')" data-testid="usage-total-rate">{{ rate(total.requests, total.ok) }}</td>
-            <td class="end num" :data-label="t('usage.inputTokens')" data-testid="usage-total-input">{{ n(total.input) }}</td>
-            <td class="end num" :data-label="t('usage.outputTokens')" data-testid="usage-total-output">{{ n(total.output) }}</td>
-            <td class="end num" :data-label="t('usage.cacheTokens')" data-testid="usage-total-cache">{{ n(total.cache) }}</td>
+            <td class="end num" :data-label="t('usage.inputTokens')" :title="fullTokens(total.input)" data-testid="usage-total-input">{{ tokens(total.input) }}</td>
+            <td class="end num" :data-label="t('usage.outputTokens')" :title="fullTokens(total.output)" data-testid="usage-total-output">{{ tokens(total.output) }}</td>
+            <td class="end num" :data-label="t('usage.cacheTokens')" :title="fullTokens(total.cache)" data-testid="usage-total-cache">{{ tokens(total.cache) }}</td>
           </tr>
         </tfoot>
       </table>

@@ -90,16 +90,26 @@ describe('UsageTable', () => {
     expect(total.get('[data-testid="usage-total-requests"]').text()).toBe('20')
     expect(total.get('[data-testid="usage-total-ok"]').text()).toBe('16')
     expect(total.get('[data-testid="usage-total-rate"]').text()).toBe('20.0%')
-    expect(total.get('[data-testid="usage-total-input"]').text()).toBe('1,234')
+    expect(total.get('[data-testid="usage-total-input"]').text()).toBe('1.234k')
+    expect(total.get('[data-testid="usage-total-input"]').attributes('title')).toBe('1,234')
     expect(total.get('[data-testid="usage-total-output"]').text()).toBe('150')
-    expect(total.get('[data-testid="usage-total-cache"]').text()).toBe('3,007')
+    expect(total.get('[data-testid="usage-total-output"]').attributes('title')).toBeUndefined()
+    expect(total.get('[data-testid="usage-total-cache"]').text()).toBe('3.007k')
+  })
+
+  it('shortens token counts and keeps the exact count in the tooltip', async () => {
+    const w = await mountTable(vi.fn().mockResolvedValue(body([row({ input_tokens: 14675 }), row({ day: '2026-12-19', input_tokens: 999 })])))
+    expect(w.get('[data-testid="usage-input-0"]').text()).toBe('14.675k')
+    expect(w.get('[data-testid="usage-input-0"]').attributes('title')).toBe('14,675')
+    expect(w.get('[data-testid="usage-input-1"]').text()).toBe('999')
+    expect(w.get('[data-testid="usage-input-1"]').attributes('title')).toBeUndefined()
   })
 
   it('shows input, output and cache tokens in their own columns', async () => {
     const w = await mountTable(vi.fn().mockResolvedValue(body([row()])))
     const heads = w.findAll('thead th').map((h) => h.text())
     expect(heads.slice(-3)).toEqual(['Input tokens', 'Output tokens', 'Cache tokens'])
-    expect(w.get('[data-testid="usage-cache-0"]').text()).toBe('4,096')
+    expect(w.get('[data-testid="usage-cache-0"]').text()).toBe('4.096k')
   })
 
   it('shows the no-token note only on rows whose quota unit is tokens', async () => {

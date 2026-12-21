@@ -11,7 +11,7 @@ const event = computed(() => (props.data.config as { event?: string }).event)
 </script>
 
 <template>
-  <NodeShell :id="id" kind="event_source" :name="data.name" :ref-name="data.ref" :selected="selected">
+  <NodeShell :id="id" kind="event_source" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
     {{ event ? t(`blueprintTerms.event.${event}`) : '' }}
   </NodeShell>
 </template>

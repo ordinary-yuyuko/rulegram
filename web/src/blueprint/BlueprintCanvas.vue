@@ -213,7 +213,8 @@ function onEdgeHover(e: { event: MouseEvent | TouchEvent; edge: { id: string } }
 function sizeOf(id: string): { width: number; height: number } {
   const m = instance.value?.getInternalNode(id)?.measured
   if (m?.width && m.height) return { width: m.width, height: m.height }
-  return { width: NODE_WIDTH, height: nodeHeight(props.ports(id) ?? EMPTY_PORTS) }
+  const description = nodes.value.find((n) => n.id === id)?.data.description
+  return { width: NODE_WIDTH, height: nodeHeight(props.ports(id) ?? EMPTY_PORTS, description) }
 }
 
 function newHeight(kind: NodeKind | undefined): number {

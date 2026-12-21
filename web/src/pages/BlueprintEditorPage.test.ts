@@ -1361,4 +1361,78 @@ describe('BlueprintEditorPage', () => {
       expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toBe('The uploaded images are too large.')
     })
   })
+
+  describe('node description', () => {
+    const DESCRIBED: Graph = { ...GRAPH, nodes: GRAPH.nodes!.map((n) => (n.id === 'k1' ? { ...n, description: '看有没有谈钱' } : n)) }
+    const saved = () => res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201)
+
+    it('edits the description right after the name, counted against the limit from the options', async () => {
+      api.getBlueprintOptions.mockResolvedValue(res({ ...OPTIONS, limits: { ...OPTIONS.limits, node_description: 64 } }))
+      api.saveBlueprintVersion.mockResolvedValue(saved())
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      const fields = wrapper.get('[data-testid="inspector-k1"]').findAll('input').map((i) => i.attributes('data-testid'))
+      expect(fields.indexOf('node-description')).toBe(fields.indexOf('node-name') + 1)
+      const input = wrapper.get('[data-testid="node-description"]')
+      expect(input.attributes('maxlength')).toBe('64')
+      expect((input.element as HTMLInputElement).value).toBe('')
+      expect(wrapper.get('[data-testid="node-description-count"]').text()).toBe('0 / 64')
+      await input.setValue('看有没有谈钱')
+      expect(wrapper.get('[data-testid="node-description-count"]').text()).toBe('6 / 64')
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+      expect(graph.nodes!.find((n) => n.id === 'k1')!.description).toBe('看有没有谈钱')
+      expect(graph.nodes!.filter((n) => 'description' in n).map((n) => n.id)).toEqual(['k1'])
+    })
+
+    it('leaves the key out once the description is cleared', async () => {
+      api.getBlueprint.mockResolvedValue(res(detail({ graph: DESCRIBED })))
+      api.saveBlueprintVersion.mockResolvedValue(saved())
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      expect((wrapper.get('[data-testid="node-description"]').element as HTMLInputElement).value).toBe('看有没有谈钱')
+      await wrapper.get('[data-testid="node-description"]').setValue('')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+      expect(graph.nodes!.some((n) => 'description' in n)).toBe(false)
+    })
+
+    it('puts the structural errors at nodes/<id>/description on the description field', async () => {
+      api.saveBlueprintVersion.mockResolvedValueOnce(failed(422, 'graph_invalid', [{ location: 'nodes/k1/description', message: 'too_long' }]))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await rename(wrapper, 'k1', 'money2')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="node-description"]').attributes('aria-invalid')).toBe('true')
+      expect(wrapper.get('[data-testid="node-name"]').attributes('aria-invalid')).toBe('false')
+      expect(wrapper.get('[data-testid="node-description-issues"]').text()).toBe('Longer than 120 characters')
+
+      api.saveBlueprintVersion.mockResolvedValueOnce(failed(422, 'graph_invalid', [{ location: 'nodes/k1/description', message: 'invalid_chars' }]))
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="node-description-issues"]').text()).toBe('No line breaks, tabs or other control characters')
+    })
+
+    it('shows the description but does not let it change without group.blueprints.manage', async () => {
+      api.getBlueprint.mockResolvedValue(res(detail({ graph: DESCRIBED })))
+      const wrapper = await mountPage([])
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      const input = wrapper.get('[data-testid="node-description"]')
+      expect((input.element as HTMLInputElement).value).toBe('看有没有谈钱')
+      expect(input.attributes('disabled')).toBeDefined()
+    })
+
+    it('does not count an opened graph as unsaved, with or without descriptions', async () => {
+      for (const graph of [GRAPH, DESCRIBED]) {
+        api.getBlueprint.mockResolvedValue(res(detail({ graph })))
+        const wrapper = await mountPage(['group.blueprints.manage'])
+        expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+        expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined()
+        wrapper.unmount()
+      }
+    })
+  })
 })

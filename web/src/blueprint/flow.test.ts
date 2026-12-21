@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Graph } from '../api/gen/types.gen'
-import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, renameNodeRef, uniqueName } from './flow'
+import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, NODE_DESCRIPTION, nodeHeight, PORT_ROW, renameNodeRef, uniqueName } from './flow'
 import { portLookup, portTable, renameInputs, type ConditionInputs } from './ports'
 import { OPTIONS } from './ports.fixture'
 
@@ -74,6 +74,40 @@ describe('graphToFlow / flowToGraph', () => {
     const { nodes, edges } = graphToFlow(GRAPH)
     const decorated = nodes.map((n) => ({ ...n, selected: true, dragging: false, measured: { width: 168, height: 107 } }))
     expect(flowToGraph(decorated, edges.map((e) => ({ ...e, selected: true, class: 'x' })))).toEqual(GRAPH)
+  })
+
+  it('leaves the description out of nodes that have none', () => {
+    const { nodes, edges } = graphToFlow(GRAPH)
+    expect(nodes.every((n) => !n.data.description)).toBe(true)
+    expect(flowToGraph(nodes, edges).nodes!.some((n) => 'description' in n)).toBe(false)
+  })
+
+  it('carries a node description both ways', () => {
+    const described: Graph = { ...GRAPH, nodes: GRAPH.nodes!.map((n) => (n.id === 'k3f9a2' ? { ...n, description: '看消息里有没有谈钱' } : n)) }
+    const { nodes, edges } = graphToFlow(described)
+    expect(nodes[1].data.description).toBe('看消息里有没有谈钱')
+    expect(flowToGraph(nodes, edges)).toEqual(described)
+  })
+
+  it('drops the key once the description is cleared', () => {
+    const described: Graph = { ...GRAPH, nodes: GRAPH.nodes!.map((n) => (n.id === 'r1' ? { ...n, description: '留个底' } : n)) }
+    const { nodes, edges } = graphToFlow(described)
+    const cleared = nodes.map((n) => (n.id === 'r1' ? { ...n, data: { ...n.data, description: '' } } : n))
+    const out = flowToGraph(cleared, edges)
+    expect('description' in out.nodes!.find((n) => n.id === 'r1')!).toBe(false)
+    expect(out).toEqual(GRAPH)
+  })
+})
+
+describe('nodeHeight', () => {
+  const ports = { inputs: [1, 2], outputs: [1] }
+
+  it('adds a fixed band for a node with a description, so the ports start lower', () => {
+    expect(nodeHeight(ports)).toBe(76 + 2 * PORT_ROW)
+    expect(nodeHeight(ports, '')).toBe(nodeHeight(ports))
+    expect(nodeHeight(ports, '看消息里有没有谈钱')).toBe(nodeHeight(ports) + NODE_DESCRIPTION)
+    expect(nodeHeight(ports, 'x'.repeat(120))).toBe(nodeHeight(ports, 'x'))
+    expect(NODE_DESCRIPTION).toBeGreaterThan(0)
   })
 })
 

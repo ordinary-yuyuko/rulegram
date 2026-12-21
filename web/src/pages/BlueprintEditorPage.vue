@@ -156,6 +156,9 @@ const errorCount = computed(() => countIssues(activeIssues.value))
 const nodeLimit = computed(() => options.value?.limits.nodes ?? 50)
 const descLimit = computed(() => options.value?.limits.description ?? 200)
 const descLength = computed(() => [...descDraft.value].length)
+const nodeDescLimit = computed(() => options.value?.limits.node_description ?? 120)
+const nodeDescLength = computed(() => [...(selectedNode.value?.data.description ?? '')].length)
+const nodeDescIssues = computed(() => selectedIssues.value.filter((i) => i.path === 'description'))
 const descChanged = computed(() => !!detail.value && descDraft.value.trim() !== detail.value.description)
 const debugLeft = computed(() => {
   const until = detail.value?.debug_until
@@ -365,7 +368,7 @@ watch(issueCount, (n) => {
   if (!n) issuesOpen.value = false
 })
 
-function updateNode(id: string, patch: { name?: string; config?: Record<string, unknown> }) {
+function updateNode(id: string, patch: { name?: string; description?: string; config?: Record<string, unknown> }) {
   nodes.value = nodes.value.map((n) => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n))
 }
 
@@ -453,6 +456,12 @@ function nodeName(id: string) {
 function conflictText(err: HttpError) {
   const n = err.detail?.match(/\d+/)?.[0]
   return n ? t('blueprintEditor.conflict', { n }) : t('blueprintEditor.conflictUnknown')
+}
+
+function nodeDescError(i: Issue): string {
+  if (i.code === 'too_long') return t('blueprintEditor.nodeDescriptionTooLong', { n: nodeDescLimit.value })
+  if (i.code === 'invalid_chars') return t('blueprintEditor.nodeDescriptionInvalidChars')
+  return issueText.error(i)
 }
 
 function errorNotice(err: unknown, fallback: string): Notice {
@@ -1112,6 +1121,30 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   />
                   <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position')" />
                 </label>
+                <div class="rg-field">
+                  <span class="bp-config-label">
+                    <label for="bp-node-description" class="label">{{ t('blueprintEditor.nodeDescription') }}</label>
+                    <span class="mono bp-config-count" :class="{ full: nodeDescLength >= nodeDescLimit }" data-testid="node-description-count">{{
+                      t('blueprintEditor.descriptionCount', { n: nodeDescLength, limit: nodeDescLimit })
+                    }}</span>
+                  </span>
+                  <input
+                    id="bp-node-description"
+                    class="rg-input"
+                    :value="selectedNode.data.description ?? ''"
+                    :maxlength="nodeDescLimit"
+                    :disabled="readonly"
+                    :placeholder="readonly ? undefined : t('blueprintEditor.nodeDescriptionPlaceholder')"
+                    :aria-invalid="nodeDescIssues.length > 0"
+                    :aria-describedby="nodeDescIssues.length ? 'bp-node-description-issues' : undefined"
+                    autocomplete="off"
+                    data-testid="node-description"
+                    @input="updateNode(selectedNode.id, { description: ($event.target as HTMLInputElement).value })"
+                  />
+                  <p v-if="nodeDescIssues.length" id="bp-node-description-issues" class="error" role="alert" data-testid="node-description-issues">
+                    {{ nodeDescIssues.map(nodeDescError).join(' · ') }}
+                  </p>
+                </div>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.nodeRef') }}</span>
                   <input

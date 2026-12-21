@@ -18,7 +18,7 @@ const more = computed(() => labels.value.length - shown.value.length)
 </script>
 
 <template>
-  <NodeShell :id="id" kind="add_labels" :name="data.name" :ref-name="data.ref" :selected="selected">
+  <NodeShell :id="id" kind="add_labels" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
     <span v-if="labels.length" class="bp-node-labels" :title="labels.join('\n')" :data-testid="`labels-summary-${id}`">
       <span v-for="(l, i) in shown" :key="i" class="bp-node-label">{{ l }}</span>
       <span v-if="more > 0" class="bp-node-more mono" :data-testid="`labels-more-${id}`">+{{ more }}</span>

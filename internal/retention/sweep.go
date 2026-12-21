@@ -45,6 +45,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 	}{
 		{"records", s.sweepRecords},
 		{"usage", s.sweepUsage},
+		{"left groups", s.sweepLeft},
 	} {
 		if err := step.run(ctx); err != nil {
 			s.o.Log.Warn("retention sweep failed", "step", step.name, "err", err)

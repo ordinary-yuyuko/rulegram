@@ -371,3 +371,22 @@ func TestSweepUsage(t *testing.T) {
 		}
 	})
 }
+
+func TestSweepPurgeRunsWhenUsageFails(t *testing.T) {
+	ctx := context.Background()
+	e := m8bNewSweep(t)
+	e.o.AfterLeft = time.Hour
+	g := e.group(t, -100)
+	e.db.Model(&store.Group{}).Where("id = ?", g.id).Updates(map[string]any{"bot_status": store.BotStatusLeft, "left_at": m8bNow.Add(-2 * time.Hour)})
+	if err := e.db.Migrator().DropTable(&store.UsageRecord{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc().Sweep(ctx); err == nil {
+		t.Fatal("want error")
+	}
+	var bps int64
+	e.db.Model(&store.Blueprint{}).Where("group_id = ?", g.id).Count(&bps)
+	if bps != 0 {
+		t.Fatal("③ did not run")
+	}
+}

@@ -42,6 +42,14 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 - **隐私模式**：bot 在 BotFather 里开着隐私模式时，只收得到命令和回复它的消息，蓝图基本不会执行。到 BotFather 用 `/setprivacy` 关掉，或者把 bot 设为群管理员。开着时启动日志有一条警告，Root 登录后首页顶部也有提示。
 - **成员入群**：Telegram 只把成员状态的变化发给群管理员，所以 bot 要是群管理员，成员入群的蓝图才会执行。
 
+### 图片目录
+
+存下来的图（执行链里的图片）放在图片目录，配置项是 `[images]` 的 `dir`，默认 `/data/images`，环境变量 `RULEGRAM_IMAGES_DIR`。`deploy/compose.yaml` 把 `images` 卷挂在 `/data/images`。
+
+运行角色拆成多个进程时，两边要挂同一个 `images` 卷：worker 角色写图、执行清理任务，http 角色读图、执行试跑。带 worker 角色的进程启动时要求图片目录可写，否则拒绝启动；只开 http 角色时只读即可。
+
+试跑在 http 角色这边执行，所以这边也要能访问 Telegram、t.me 和LLM上游。
+
 ### 加密密钥丢失
 
 ```bash
@@ -91,4 +99,28 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
+```
+
+试跑（`POST /api/groups/{group_id}/blueprints/{blueprint_id}/dry-run`）是同步请求，最长 2 分钟，请求体最大 24 MiB（上传的图按 base64 放在 JSON 里）。代理的超时和请求体上限要放宽到不小于这两个值，否则试跑会被代理切断或返回 413。Caddy 默认不限请求体、不设读写超时，只要没另外加限制就不用改；如果加了，写成：
+
+```caddyfile
+rulegram.example.com {
+	request_body {
+		max_size 24MiB
+	}
+	reverse_proxy 127.0.0.1:8080 {
+		transport http {
+			read_timeout 150s
+			write_timeout 150s
+		}
+	}
+}
+```
+
+Nginx 默认请求体上限 1 MiB、读超时 60 秒，要在 `location /` 里加：
+
+```nginx
+        client_max_body_size 24m;
+        proxy_read_timeout 150s;
+        proxy_send_timeout 150s;
 ```

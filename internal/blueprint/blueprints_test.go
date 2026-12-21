@@ -2,10 +2,14 @@ package blueprint_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
@@ -30,11 +34,11 @@ func TestCreateLimitAndUpdate(t *testing.T) {
 	if err := db.Model(&store.Group{}).Where("id = ?", gid).Update("blueprint_limit", one).Error; err != nil {
 		t.Fatal(err)
 	}
-	d, err := svc.Create(ctx, gid, 7, "a", "", "message", "")
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, gid, 7, "b", "", "message", ""); reason(err) != blueprint.ReasonLimitReached {
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "message"}); reason(err) != blueprint.ReasonLimitReached {
 		t.Fatalf("over limit: %v", err)
 	}
 	on := true
@@ -46,7 +50,7 @@ func TestCreateLimitAndUpdate(t *testing.T) {
 	if err := svc.Delete(ctx, gid, d.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Create(ctx, gid, 7, "a", "", "message", ""); err != nil {
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"}); err != nil {
 		t.Fatalf("reuse name after delete: %v", err)
 	}
 }
@@ -104,10 +108,10 @@ func TestDescription(t *testing.T) {
 		return oe.Fields[0].Field + "/" + oe.Fields[0].Code
 	}
 	long := strings.Repeat("简", blueprint.MaxDescription+1)
-	if _, err := svc.Create(ctx, gid, 7, "x", long, "message", ""); field(err) != "description/too_long" {
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "x", Description: long, Event: "message"}); field(err) != "description/too_long" {
 		t.Fatalf("create too long: %v", err)
 	}
-	d, err := svc.Create(ctx, gid, 7, "a", "拦截 广告", "message", "")
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Description: "拦截 广告", Event: "message"})
 	if err != nil || d.Description != "拦截 广告" {
 		t.Fatalf("create: %+v %v", d, err)
 	}
@@ -142,7 +146,7 @@ func TestDescription(t *testing.T) {
 func TestCreateTurnedOffAndOptionsGrants(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	d, err := svc.Create(ctx, gid, 7, "a", "", "message", "")
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"})
 	if err != nil || d.TurnedOff == nil || len(d.TurnedOff) != 0 {
 		t.Fatalf("create: %+v %v", d, err)
 	}
@@ -153,5 +157,173 @@ func TestCreateTurnedOffAndOptionsGrants(t *testing.T) {
 	o, err := svc.Options(ctx, gid)
 	if err != nil || o.Grants != (grants.Set{PublicPages: true}) {
 		t.Errorf("grants %+v %v", o.Grants, err)
+	}
+}
+
+func createFields(err error) []blueprint.FieldError {
+	var oe *blueprint.OpError
+	if !errors.As(err, &oe) {
+		return nil
+	}
+	return oe.Fields
+}
+
+func countBlueprints(t *testing.T, db *gorm.DB, gid int64) int64 {
+	t.Helper()
+	var n int64
+	if err := db.Model(&store.Blueprint{}).Where("group_id = ?", gid).Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestCreateWithoutGraph(t *testing.T) {
+	ctx := context.Background()
+	svc, _, gid := newService(t)
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"}); err != nil {
+		t.Fatal(err)
+	}
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "message"})
+	if err != nil || !d.Enabled || len(d.Graph.Nodes) != 1 || d.Graph.Nodes[0].Kind != "event_source" || d.OnFailure != "continue" {
+		t.Fatalf("create: %+v %v", d, err)
+	}
+	l, err := svc.Layout(ctx, gid, 7)
+	if err != nil || len(l.Folders) != 1 || !l.Folders[0].IsDefault || len(l.Folders[0].Blueprints) != 2 || l.Folders[0].Blueprints[1].ID != d.ID {
+		t.Fatalf("layout: %+v %v", l, err)
+	}
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "c"}); !reflect.DeepEqual(createFields(err), []blueprint.FieldError{{Field: "event", Code: "required"}}) || reason(err) != blueprint.ReasonInvalidInput {
+		t.Fatalf("no event: %v", err)
+	}
+}
+
+func TestCreateWithGraph(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	g := protoGraph(true)
+	g.Nodes[0] = src("member_join")
+	g.Nodes[1] = decision("d1", 4, "member_join")
+	cfg := map[string]json.RawMessage{}
+	_ = json.Unmarshal(g.Nodes[1].Config, &cfg)
+	cfg["protocol"] = json.RawMessage(`"jev"`)
+	g.Nodes[1].Config = raw(cfg)
+	g.Edges[2].From.Port = "member_join"
+	g.Nodes[0].Config = raw(map[string]any{"event": "member_join", "exclude": map[string]any{"bots": true, "added_by_admins": false}, "sender_profile": true, "personal_channel": true})
+
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Description: "导入", Graph: &g, OnFailure: "stop"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Enabled || d.Event != "member_join" || d.OnFailure != "stop" || d.Description != "导入" || d.CurrentVersion != 1 {
+		t.Fatalf("detail: %+v", d)
+	}
+	if !reflect.DeepEqual(d.TurnedOff, []blueprint.TurnedOff{{NodeID: "src", Field: "personal_channel"}}) || d.Warnings == nil {
+		t.Fatalf("turned off %+v warnings %+v", d.TurnedOff, d.Warnings)
+	}
+	stored := savedGraph(t, db, gid, d.ID, 1)
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(stored.Nodes[1].Config, &m); err != nil || m["protocol"] != nil {
+		t.Fatalf("stored decision %s", stored.Nodes[1].Config)
+	}
+	if len(stored.Nodes) != 3 || !reflect.DeepEqual(stored.Edges, g.Edges) || strings.Contains(string(stored.Nodes[0].Config), `"personal_channel":true`) {
+		t.Fatalf("stored graph %+v", stored)
+	}
+
+	same := simple("member_join")
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "member_join", Graph: &same}); err != nil {
+		t.Fatalf("event matches: %v", err)
+	}
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "c", Event: "message", Graph: &same}); !reflect.DeepEqual(createFields(err), []blueprint.FieldError{{Field: "event", Code: "mismatch"}}) {
+		t.Fatalf("event mismatch: %v", err)
+	}
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "c", SourceName: "源", Graph: &same}); !reflect.DeepEqual(createFields(err), []blueprint.FieldError{{Field: "source_name", Code: "not_applicable"}}) {
+		t.Fatalf("source name: %v", err)
+	}
+
+	v1 := simple("message")
+	v1.Schema = 1
+	d1, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "v1", Graph: &v1})
+	if err != nil {
+		t.Fatalf("schema 1: %v", err)
+	}
+	if got := savedGraph(t, db, gid, d1.ID, 1); got.Schema != 2 || got.Nodes[0].Ref != "src" {
+		t.Fatalf("schema 1 stored %+v", got)
+	}
+
+	n := countBlueprints(t, db, gid)
+	bad := simple("message")
+	bad.Edges = nil
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "bad", Graph: &bad}); reason(err) != blueprint.ReasonGraphInvalid || len(createFields(err)) == 0 {
+		t.Fatalf("graph invalid: %v", err)
+	}
+	if countBlueprints(t, db, gid) != n {
+		t.Fatal("invalid graph created a blueprint")
+	}
+
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Graph: &same}); reason(err) != blueprint.ReasonNameTaken {
+		t.Fatalf("name taken: %v", err)
+	}
+	if err := db.Model(&store.Group{}).Where("id = ?", gid).Update("blueprint_limit", int(n)).Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "z", Graph: &same}); reason(err) != blueprint.ReasonLimitReached {
+		t.Fatalf("limit: %v", err)
+	}
+}
+
+func TestCreateOnFailure(t *testing.T) {
+	ctx := context.Background()
+	svc, _, gid := newService(t)
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"})
+	if err != nil || d.OnFailure != "continue" {
+		t.Fatalf("default: %+v %v", d, err)
+	}
+	d, err = svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "message", OnFailure: "stop"})
+	if err != nil || d.OnFailure != "stop" {
+		t.Fatalf("stop: %+v %v", d, err)
+	}
+	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "c", Event: "message", OnFailure: "x"}); !reflect.DeepEqual(createFields(err), []blueprint.FieldError{{Field: "on_failure", Code: "unknown_value"}}) {
+		t.Fatalf("x: %v", err)
+	}
+}
+
+func TestCreateInFolder(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	f, err := svc.CreateFolder(ctx, gid, 7, "导入")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int64
+	for _, name := range []string{"a", "b", "c"} {
+		g := simple("message")
+		d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: name, Graph: &g, FolderID: &f.ID})
+		if err != nil || d.FolderID != f.ID {
+			t.Fatalf("%s: %+v %v", name, d, err)
+		}
+		ids = append(ids, d.ID)
+	}
+	prev := -1
+	for _, id := range ids {
+		b, err := store.GetBlueprint(ctx, db, gid, id)
+		if err != nil || b.FolderID != f.ID || b.Position <= prev {
+			t.Fatalf("blueprint %d: %+v %v", id, b, err)
+		}
+		prev = b.Position
+	}
+
+	other := store.Group{ChatID: -1002, Title: "o", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
+	if err := db.Create(&other).Error; err != nil {
+		t.Fatal(err)
+	}
+	of := seedFolder(t, db, other.ID, "别人", 0, true)
+	n := countBlueprints(t, db, gid)
+	for _, fid := range []int64{of.ID, 99999} {
+		g := simple("message")
+		if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "x", Graph: &g, FolderID: &fid}); reason(err) != blueprint.ReasonFolderNotFound {
+			t.Fatalf("folder %d: %v", fid, err)
+		}
+	}
+	if countBlueprints(t, db, gid) != n {
+		t.Fatal("created into a foreign folder")
 	}
 }

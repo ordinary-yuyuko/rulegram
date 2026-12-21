@@ -11,11 +11,11 @@ import (
 func TestGroupLLMUpstreamUsers(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	a, err := svc.Create(ctx, gid, 7, "a", "", "message", "")
+	a, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := svc.Create(ctx, gid, 7, "b", "", "message", "")
+	b, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestGroupLLMUpstreamUsers(t *testing.T) {
 		t.Fatalf("other upstream: %+v", refs)
 	}
 
-	old, err := svc.Create(ctx, gid, 7, "old", "", "message", "")
+	old, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "old", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}

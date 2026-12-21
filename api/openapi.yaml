@@ -1602,16 +1602,28 @@ components:
           description: Plain text, at most 200 runes, no control characters
           type: string
         event:
-          description: message, member_join or join_request
+          description: message, member_join or join_request; required without graph, and must match the graph's event source when both are given
           type: string
+        folder_id:
+          description: Blueprint folder to put it in; defaults to the default folder
+          format: int64
+          type: integer
+        graph:
+          $ref: "#/components/schemas/Graph"
+          description: Version 1's graph; a blueprint created with a graph starts disabled
         name:
           type: string
+        on_failure:
+          description: Defaults to continue
+          enum:
+            - continue
+            - stop
+          type: string
         source_name:
-          description: Name of the event source node in version 1; defaults to 消息源
+          description: Name of the event source node in version 1; defaults to 消息源; not allowed with graph
           type: string
       required:
         - name
-        - event
       type: object
     CreateGroupLLMUpstreamInputBody:
       additionalProperties: false

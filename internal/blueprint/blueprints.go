@@ -130,36 +130,85 @@ func DecodeGraph(s string) (Graph, error) {
 	return g, nil
 }
 
-func (s *Service) Create(ctx context.Context, groupID, by int64, name, description, event, sourceName string) (*Detail, error) {
+type CreateInput struct {
+	Name, Description string
+	Event, SourceName string
+	Graph             *Graph
+	FolderID          *int64
+	OnFailure         string
+}
+
+func (s *Service) Create(ctx context.Context, groupID, by int64, in CreateInput) (*Detail, error) {
 	var fe []FieldError
-	if code := ValidName(name); code != "" {
+	if code := ValidName(in.Name); code != "" {
 		fe = append(fe, FieldError{Field: "name", Code: code})
 	}
-	if code := ValidDescription(description); code != "" {
+	if code := ValidDescription(in.Description); code != "" {
 		fe = append(fe, FieldError{Field: "description", Code: code})
 	}
-	if !slices.Contains(nodes.EventOrder, event) {
-		fe = append(fe, FieldError{Field: "event", Code: nodes.CodeUnknownValue})
+	onFailure := in.OnFailure
+	switch onFailure {
+	case "":
+		onFailure = OnFailureContinue
+	case OnFailureContinue, OnFailureStop:
+	default:
+		fe = append(fe, FieldError{Field: "on_failure", Code: nodes.CodeUnknownValue})
 	}
-	if sourceName == "" {
-		sourceName = DefaultSourceName
-	} else if !nodes.ValidNodeName(sourceName) {
-		fe = append(fe, FieldError{Field: "source_name", Code: nodes.CodeInvalidChars})
+	sourceName := in.SourceName
+	if in.Graph == nil {
+		switch {
+		case in.Event == "":
+			fe = append(fe, FieldError{Field: "event", Code: nodes.CodeRequired})
+		case !slices.Contains(nodes.EventOrder, in.Event):
+			fe = append(fe, FieldError{Field: "event", Code: nodes.CodeUnknownValue})
+		}
+		if sourceName == "" {
+			sourceName = DefaultSourceName
+		} else if !nodes.ValidNodeName(sourceName) {
+			fe = append(fe, FieldError{Field: "source_name", Code: nodes.CodeInvalidChars})
+		}
+	} else if sourceName != "" {
+		fe = append(fe, FieldError{Field: "source_name", Code: nodes.CodeNotApplicable})
 	}
 	if len(fe) > 0 {
 		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
 	}
-	g, srcCfg, err := firstGraph(event, sourceName)
-	if err != nil {
-		return nil, err
-	}
-	gs, err := s.grantsFor(ctx, groupID)
-	if err != nil {
-		return nil, err
-	}
-	g, off := TurnOff(g, gs)
-	if _, srcCfg, err = sourceOf(g); err != nil {
-		return nil, err
+
+	var (
+		g      Graph
+		off    []TurnedOff
+		warns  []Warning
+		event  string
+		srcCfg string
+	)
+	if in.Graph != nil {
+		p, err := s.prepare(ctx, groupID, *in.Graph)
+		if err != nil {
+			return nil, err
+		}
+		if len(p.Validation.Errors) > 0 {
+			return nil, &OpError{Reason: ReasonGraphInvalid, Fields: p.Validation.Errors}
+		}
+		if in.Event != "" && in.Event != p.Event {
+			return nil, &OpError{Reason: ReasonInvalidInput, Fields: []FieldError{{Field: "event", Code: CodeMismatch}}}
+		}
+		g, off, warns, event, srcCfg = p.Graph, p.TurnedOff, p.Validation.Warnings, p.Event, p.SourceConfig
+		if warns == nil {
+			warns = []Warning{}
+		}
+	} else {
+		var err error
+		if g, _, err = firstGraph(in.Event, sourceName); err != nil {
+			return nil, err
+		}
+		gs, err := s.grantsFor(ctx, groupID)
+		if err != nil {
+			return nil, err
+		}
+		g, off = TurnOff(g, gs)
+		if event, srcCfg, err = sourceOf(g); err != nil {
+			return nil, err
+		}
 	}
 	doc, err := encodeGraph(g)
 	if err != nil {
@@ -174,6 +223,16 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, name, descripti
 		folder, err := store.EnsureDefaultFolder(ctx, tx, groupID, by)
 		if err != nil {
 			return err
+		}
+		if in.FolderID != nil {
+			f, err := store.GetFolder(ctx, tx, groupID, *in.FolderID)
+			if errors.Is(err, store.ErrNotFound) {
+				return &OpError{Reason: ReasonFolderNotFound}
+			}
+			if err != nil {
+				return err
+			}
+			folder = f
 		}
 		limit, _, err := effectiveLimit(ctx, tx, grp)
 		if err != nil {
@@ -192,8 +251,10 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, name, descripti
 		}
 		now := s.now()
 		b := store.Blueprint{
-			GroupID: groupID, FolderID: folder.ID, Position: pos + 1, Name: name, Description: description, Event: event,
-			Enabled: true, OnFailure: OnFailureContinue, CurrentVersion: 1, SourceConfig: srcCfg,
+			GroupID: groupID, FolderID: folder.ID, Position: pos + 1, Name: in.Name, Description: in.Description, Event: event,
+			// 带图建出来的蓝图一启用就开始处理消息，而它的LLM上游、管理员名单是刚填的，还没试跑过。
+			Enabled:   in.Graph == nil,
+			OnFailure: onFailure, CurrentVersion: 1, SourceConfig: srcCfg,
 			CreatedBy: by, CreatedAt: now, UpdatedAt: now,
 		}
 		if err := store.InsertBlueprint(ctx, tx, &b); err != nil {
@@ -212,6 +273,9 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, name, descripti
 		return nil, err
 	}
 	d.TurnedOff = off
+	if in.Graph != nil {
+		d.Warnings = warns
+	}
 	return d, nil
 }
 

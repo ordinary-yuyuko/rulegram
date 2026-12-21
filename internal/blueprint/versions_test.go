@@ -77,7 +77,7 @@ func reason(err error) string {
 func TestSaveVersions(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "bp", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestSaveTurnsOffNotGranted(t *testing.T) {
 	if err := db.Model(&store.Group{}).Where("id = ?", gid).Update("grant_images", &yes).Error; err != nil {
 		t.Fatal(err)
 	}
-	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "bp", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func savedGraph(t *testing.T, db *gorm.DB, gid, id int64, version int) blueprint
 func TestSavePrepare(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	d, err := svc.Create(ctx, gid, 7, "bp", "", "message", "")
+	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "bp", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}

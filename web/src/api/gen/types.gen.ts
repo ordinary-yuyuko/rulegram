@@ -611,12 +611,24 @@ export type CreateBlueprintInputBody = {
      */
     description?: string;
     /**
-     * message, member_join or join_request
+     * message, member_join or join_request; required without graph, and must match the graph's event source when both are given
      */
-    event: string;
+    event?: string;
+    /**
+     * Blueprint folder to put it in; defaults to the default folder
+     */
+    folder_id?: number;
+    /**
+     * Version 1's graph; a blueprint created with a graph starts disabled
+     */
+    graph?: Graph;
     name: string;
     /**
-     * Name of the event source node in version 1; defaults to 消息源
+     * Defaults to continue
+     */
+    on_failure?: 'continue' | 'stop';
+    /**
+     * Name of the event source node in version 1; defaults to 消息源; not allowed with graph
      */
     source_name?: string;
 };

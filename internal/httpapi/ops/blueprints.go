@@ -186,10 +186,13 @@ type BlueprintPathInput struct {
 type CreateBlueprintInput struct {
 	GroupID int64 `path:"group_id"`
 	Body    struct {
-		Name        string `json:"name"`
-		Description string `json:"description,omitempty" doc:"Plain text, at most 200 runes, no control characters"`
-		Event       string `json:"event" doc:"message, member_join or join_request"`
-		SourceName  string `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源"`
+		Name        string           `json:"name"`
+		Description string           `json:"description,omitempty" doc:"Plain text, at most 200 runes, no control characters"`
+		Event       string           `json:"event,omitempty" doc:"message, member_join or join_request; required without graph, and must match the graph's event source when both are given"`
+		SourceName  string           `json:"source_name,omitempty" doc:"Name of the event source node in version 1; defaults to 消息源; not allowed with graph"`
+		Graph       *blueprint.Graph `json:"graph,omitempty" required:"false" doc:"Version 1's graph; a blueprint created with a graph starts disabled"`
+		FolderID    *int64           `json:"folder_id,omitempty" required:"false" doc:"Blueprint folder to put it in; defaults to the default folder"`
+		OnFailure   string           `json:"on_failure,omitempty" enum:"continue,stop" doc:"Defaults to continue"`
 	}
 }
 
@@ -552,7 +555,10 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 
 	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *CreateBlueprintInput) (*CreatedBlueprintOutput, error) {
-			d, err := svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name, in.Body.Description, in.Body.Event, in.Body.SourceName)
+			d, err := svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), blueprint.CreateInput{
+				Name: in.Body.Name, Description: in.Body.Description, Event: in.Body.Event, SourceName: in.Body.SourceName,
+				Graph: in.Body.Graph, FolderID: in.Body.FolderID, OnFailure: in.Body.OnFailure,
+			})
 			out, err := blueprintDetailOutput(d, err)
 			if err != nil {
 				return nil, err

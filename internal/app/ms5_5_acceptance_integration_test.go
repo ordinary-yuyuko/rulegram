@@ -652,4 +652,5 @@ func TestMS55Acceptance(t *testing.T) {
 	m55US3(t)
 	m55US5(t)
 	m55US6(t)
+	m55US7(t)
 }

@@ -254,6 +254,7 @@ type ActionTrace struct {
 	ReplyTo     *int
 	DeleteAfter *int
 	Recipients  []actions.RecipientResult
+	Attempts    []actions.Attempt
 }
 
 type DecisionOutput struct {

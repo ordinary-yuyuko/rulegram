@@ -109,7 +109,7 @@ func (a actionNode) Run(ctx context.Context, env Env, c Config, in map[string]Va
 		tr.Seconds = &s
 	}
 	res := env.Act(ctx, req)
-	tr.Result, tr.Reason, tr.Raw, tr.Effective = res.Result, res.Reason, res.Raw, res.Effective
+	tr.Result, tr.Reason, tr.Raw, tr.Effective, tr.Attempts = res.Result, res.Reason, res.Raw, res.Effective, res.Attempts
 	out := Result{Step: StepOutput{Action: tr}}
 	if res.Result == actions.ResultFailed {
 		return out, &ActionError{Reason: res.Reason, Raw: res.Raw}

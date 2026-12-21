@@ -197,6 +197,33 @@ func TestActionStepConversion(t *testing.T) {
 	}
 }
 
+func TestActionStepAttempts(t *testing.T) {
+	at := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	a := []actions.Attempt{
+		{StartedAt: at, Duration: 12 * time.Millisecond, Outcome: "telegram_rate_limited", RetryAfter: 1500 * time.Millisecond},
+		{StartedAt: at.Add(time.Second), Duration: 3 * time.Millisecond, Outcome: "telegram_rate_limited", Stop: actions.StopRetriesExhausted},
+	}
+	ra := int64(1500)
+	want := []records.Attempt{
+		{StartedAt: at, DurationMS: 12, Outcome: "telegram_rate_limited", RetryAfterMS: &ra},
+		{StartedAt: at.Add(time.Second), DurationMS: 3, Outcome: "telegram_rate_limited", Stop: actions.StopRetriesExhausted},
+	}
+	got := actionStep(&nodes.ActionTrace{Action: actions.ActionBan, Result: actions.ResultFailed, Attempts: a})
+	if !reflect.DeepEqual(got.Attempts, want) {
+		t.Fatalf("step %+v", got.Attempts)
+	}
+	got = actionStep(&nodes.ActionTrace{Action: actions.ActionDMAdmins, Result: actions.ResultOK,
+		Recipients: []actions.RecipientResult{{Recipient: actions.Recipient{TgID: 1}, Result: actions.ResultOK, Attempts: a[:1]}, {Recipient: actions.Recipient{TgID: 2}, Result: actions.ResultOK}}})
+	if got.Attempts != nil || !reflect.DeepEqual(got.Recipients[0].Attempts, want[:1]) || got.Recipients[1].Attempts != nil {
+		t.Fatalf("dm %+v", got)
+	}
+	for _, x := range append(got.Recipients[0].Attempts, want...) {
+		if x.Requests != nil || x.WaitedMS != nil {
+			t.Fatalf("requests/waited must stay empty %+v", x)
+		}
+	}
+}
+
 func TestEnrichmentStates(t *testing.T) {
 	items := []struct {
 		item grants.Item

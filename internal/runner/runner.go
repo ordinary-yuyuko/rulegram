@@ -585,7 +585,24 @@ func actionStep(a *nodes.ActionTrace) *records.ActionStep {
 		as.Mentions = append(as.Mentions, records.ActionMention{ID: m.TgID, Name: m.Name, Username: m.Username, Channel: m.IsChannel})
 	}
 	for _, rc := range a.Recipients {
-		as.Recipients = append(as.Recipients, records.ActionRecipient{ID: rc.TgID, Name: rc.Name, Result: rc.Result, Reason: rc.Reason, Merged: rc.Merged, Text: rc.Text})
+		as.Recipients = append(as.Recipients, records.ActionRecipient{ID: rc.TgID, Name: rc.Name, Result: rc.Result, Reason: rc.Reason, Merged: rc.Merged, Text: rc.Text,
+			Attempts: actionAttempts(rc.Attempts)})
 	}
+	as.Attempts = actionAttempts(a.Attempts)
 	return as
+}
+
+func actionAttempts(in []actions.Attempt) []records.Attempt {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]records.Attempt, len(in))
+	for i, a := range in {
+		out[i] = records.Attempt{StartedAt: a.StartedAt, DurationMS: a.Duration.Milliseconds(), Outcome: a.Outcome, Stop: a.Stop}
+		if a.RetryAfter > 0 {
+			ms := a.RetryAfter.Milliseconds()
+			out[i].RetryAfterMS = &ms
+		}
+	}
+	return out
 }

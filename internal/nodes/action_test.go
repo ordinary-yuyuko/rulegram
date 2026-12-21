@@ -6,6 +6,7 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -125,5 +126,41 @@ func TestJoinRequestActionRun(t *testing.T) {
 		if !reflect.DeepEqual(env.acts, []actions.Request{{Action: kind, Target: target}}) {
 			t.Errorf("%s req %+v", kind, env.acts)
 		}
+	}
+}
+
+func TestActionTraceAttempts(t *testing.T) {
+	ctx := context.Background()
+	at := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	attempts := []actions.Attempt{
+		{StartedAt: at, Duration: time.Millisecond, Outcome: "telegram_rate_limited", RetryAfter: time.Second},
+		{StartedAt: at, Duration: time.Millisecond, Outcome: "ok"},
+	}
+	env := &fakeEnv{snap: runSnap(), actRes: actions.Result{Result: actions.ResultOK, Attempts: attempts}}
+	res, err := mustKind(t, KindBan).Run(ctx, env, &ActionConfig{}, map[string]Value{"participant": ParticipantValue{ID: 9, Name: "Alice"}})
+	if err != nil || !reflect.DeepEqual(res.Step.Action.Attempts, attempts) {
+		t.Fatalf("ban %+v %v", res.Step.Action, err)
+	}
+	failed := append([]actions.Attempt(nil), attempts[0], attempts[0], attempts[0])
+	failed[2].Stop = actions.StopRetriesExhausted
+	env = &fakeEnv{snap: runSnap(), actRes: actions.Result{Result: actions.ResultFailed, Reason: "telegram_rate_limited", Attempts: failed}}
+	res, err = mustKind(t, KindKick).Run(ctx, env, &ActionConfig{}, map[string]Value{"participant": ParticipantValue{ID: 9, Name: "Alice"}})
+	if err == nil || !reflect.DeepEqual(res.Step.Action.Attempts, failed) {
+		t.Fatalf("kick %+v %v", res.Step.Action, err)
+	}
+	env = &fakeEnv{snap: runSnap(), actRes: actions.Result{Result: actions.ResultOK, SentMessageID: 1, Attempts: attempts}}
+	res, err = mustKind(t, KindSendMessage).Run(ctx, env, sendCfg(t, map[string]any{"text": "hi"}), map[string]Value{})
+	if err != nil || !reflect.DeepEqual(res.Step.Action.Attempts, attempts) {
+		t.Fatalf("send %+v %v", res.Step.Action, err)
+	}
+	recipients := []actions.RecipientResult{
+		{Recipient: actions.Recipient{TgID: 5001}, Result: actions.ResultOK, Attempts: attempts},
+		{Recipient: actions.Recipient{TgID: 5002}, Result: actions.ResultOK, Attempts: attempts[1:]},
+	}
+	env = &fakeEnv{snap: runSnap(), actRes: actions.Result{Result: actions.ResultOK, Recipients: recipients},
+		admins: []Admin{{TgID: 5001, Type: "owner"}, {TgID: 5002, Type: "administrator"}}}
+	res, err = mustKind(t, KindDMAdmins).Run(ctx, env, dmCfg(t, map[string]any{"to": "admins"}), map[string]Value{})
+	if err != nil || !reflect.DeepEqual(res.Step.Action.Recipients, recipients) || res.Step.Action.Attempts != nil {
+		t.Fatalf("dm %+v %v", res.Step.Action, err)
 	}
 }

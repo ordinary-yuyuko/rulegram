@@ -171,7 +171,7 @@ func (dmAdmins) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	}
 
 	res := env.Act(ctx, actions.Request{Action: KindDMAdmins, DM: dm})
-	tr.Result, tr.Reason, tr.Raw, tr.Truncated = res.Result, res.Reason, res.Raw, res.Truncated
+	tr.Result, tr.Reason, tr.Raw, tr.Truncated, tr.Attempts = res.Result, res.Reason, res.Raw, res.Truncated, res.Attempts
 	tr.Recipients = res.Recipients
 	if tr.Recipients == nil {
 		tr.Recipients = []actions.RecipientResult{}

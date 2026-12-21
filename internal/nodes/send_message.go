@@ -235,7 +235,7 @@ func (sendMessage) Run(ctx context.Context, env Env, c Config, in map[string]Val
 	tr.DeleteAfter = &da
 
 	res := env.Act(ctx, actions.Request{Action: KindSendMessage, Message: msg})
-	tr.Result, tr.Reason, tr.Raw, tr.Effective, tr.Truncated = res.Result, res.Reason, res.Raw, res.Effective, res.Truncated
+	tr.Result, tr.Reason, tr.Raw, tr.Effective, tr.Truncated, tr.Attempts = res.Result, res.Reason, res.Raw, res.Effective, res.Truncated, res.Attempts
 	if res.SentMessageID != 0 {
 		id := res.SentMessageID
 		tr.MessageID = &id

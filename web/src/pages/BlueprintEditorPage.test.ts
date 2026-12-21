@@ -22,7 +22,11 @@ const api = vi.hoisted(() => ({
   getBlueprintTrace: vi.fn(),
   checkBlueprintGraph: vi.fn(),
   runBlueprintDryRun: vi.fn(),
+  exportBlueprint: vi.fn(),
 }))
+const download = vi.hoisted(() => ({ saveJson: vi.fn() }))
+vi.mock('../blueprint/download', async (orig) => ({ ...(await orig<typeof import('../blueprint/download')>()), saveJson: download.saveJson }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn() }))
 const canvasApi = vi.hoisted(() => ({ keepVisible: vi.fn() }))
 const dryDialogApi = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
@@ -31,7 +35,7 @@ const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({
   ...(await orig<typeof import('naive-ui')>()),
   useDialog: () => dialog,
-  useMessage: () => ({ success: vi.fn() }),
+  useMessage: () => toast,
 }))
 
 const CanvasStub = defineComponent({
@@ -263,7 +267,7 @@ describe('BlueprintEditorPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
-    for (const fn of [...Object.values(api), dialog.warning, dialog.error, canvasApi.keepVisible, dryDialogApi.refresh]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, canvasApi.keepVisible, dryDialogApi.refresh, download.saveJson, toast.success, toast.warning]) fn.mockReset()
     api.getBlueprint.mockResolvedValue(res(detail()))
     api.getBlueprintOptions.mockResolvedValue(res(OPTIONS))
     api.checkBlueprintGraph.mockReturnValue(new Promise(() => {}))
@@ -1359,6 +1363,49 @@ describe('BlueprintEditorPage', () => {
       const wrapper = await mountPage(['group.blueprints.manage'])
       await dryRun(wrapper)
       expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toBe('The uploaded images are too large.')
+    })
+  })
+
+  describe('download', () => {
+    const FILE = {
+      format: 'rulegram.blueprints',
+      version: 1,
+      blueprints: [{ name: 'ad-check', description: 'Deletes ads', on_failure: 'continue', graph: GRAPH }],
+    }
+
+    it('downloads the saved blueprint as a file, also without group.blueprints.manage', async () => {
+      api.exportBlueprint.mockResolvedValue(res(FILE))
+      const wrapper = await mountPage([])
+      await wrapper.get('[data-testid="download"]').trigger('click')
+      await flushPromises()
+      expect(api.exportBlueprint).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 } })
+      expect(download.saveJson).toHaveBeenCalledWith('ad-check', FILE)
+      expect(toast.warning).not.toHaveBeenCalled()
+    })
+
+    it('says the file is the saved version when there are unsaved changes, and downloads anyway', async () => {
+      api.exportBlueprint.mockResolvedValue(res(FILE))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="download"]').trigger('click')
+      await flushPromises()
+      expect(toast.warning).toHaveBeenCalledWith('The download is the saved version, without the unsaved changes')
+      expect(download.saveJson).toHaveBeenCalledWith('ad-check', FILE)
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+    })
+
+    it('shows the usual failure notice when the download fails', async () => {
+      api.exportBlueprint.mockResolvedValueOnce(failed(500, ''))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="download"]').trigger('click')
+      await flushPromises()
+      expect(download.saveJson).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('Download failed')
+
+      api.exportBlueprint.mockResolvedValueOnce(failed(404, ''))
+      await wrapper.get('[data-testid="download"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain(i18n.global.t('blueprints.reason.gone'))
     })
   })
 

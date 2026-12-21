@@ -8,6 +8,7 @@ import {
   createBlueprintFolder,
   deleteBlueprint,
   deleteBlueprintFolder,
+  exportBlueprintFolder,
   listActionFailures,
   listBlueprints,
   listQuotaFailures,
@@ -23,6 +24,7 @@ import { useGroup } from '../composables/useGroup'
 import { dateTime, dayTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import { saveJson } from '../blueprint/download'
 import { BLUEPRINT_DRAG, dropIndex, folderOf, FOLDER_DRAG, moveBlueprint, moveFolder, sameLayout, toLayoutInput } from '../blueprint/layout'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string }
@@ -33,7 +35,7 @@ type Over = { kind: 'blueprint'; folder: number; before: number } | { kind: 'fol
 const MANAGE = 'group.blueprints.manage'
 const GC = 'group.blueprints.gc'
 const EVENTS: EventKind[] = ['message', 'member_join']
-const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_not_empty', 'folder_is_default', 'layout_changed']
+const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_not_empty', 'folder_is_default', 'folder_empty', 'layout_changed']
 
 const { t, te, locale } = useI18n()
 const router = useRouter()
@@ -246,6 +248,19 @@ async function removeFolder(f: BlueprintFolder) {
   void load()
 }
 
+async function downloadFolder(f: BlueprintFolder) {
+  notice.value = null
+  busy.value = `download:${f.id}`
+  try {
+    saveJson(f.name, unwrap(await exportBlueprintFolder({ path: { group_id: groupId.value, folder_id: f.id } })))
+  } catch (err) {
+    notice.value = { tone: statusOf(err) === 404 || (err instanceof HttpError && err.reason === 'folder_empty') ? 'tone-warning' : 'tone-red', text: failure(err, 'folder') }
+    if (statusOf(err) === 404) void load()
+  } finally {
+    busy.value = null
+  }
+}
+
 async function patch(b: BlueprintItem, body: UpdateBlueprintInputBody) {
   notice.value = null
   busy.value = `${Object.keys(body)[0]}:${b.id}`
@@ -352,17 +367,22 @@ function onBlueprintMenu(f: BlueprintFolder, b: BlueprintItem, i: number, key: s
 
 function folderMenu(f: BlueprintFolder, fi: number): DropdownOption[] {
   const empty = !f.blueprints?.length
+  const download: DropdownOption = { key: 'download', label: t('blueprints.folderDownload'), disabled: empty || busy.value === `download:${f.id}` }
+  if (!canManage.value) return [download]
   return [
-    { key: 'up', label: t('blueprints.moveUp'), disabled: fi === 0 },
-    { key: 'down', label: t('blueprints.moveDown'), disabled: fi === folders.value.length - 1 },
+    download,
+    { type: 'divider', key: 'd0' },
+    { key: 'up', label: t('blueprints.moveUp'), disabled: fi === 0 || !canMove.value },
+    { key: 'down', label: t('blueprints.moveDown'), disabled: fi === folders.value.length - 1 || !canMove.value },
     { type: 'divider', key: 'd1' },
-    { key: 'rename', label: t('blueprints.folderRename') },
-    ...(f.is_default ? [] : [{ key: 'delete', label: empty ? t('blueprints.folderDelete') : t('blueprints.folderDeleteNotEmpty'), disabled: !empty }]),
+    { key: 'rename', label: t('blueprints.folderRename'), disabled: !canMove.value },
+    ...(f.is_default ? [] : [{ key: 'delete', label: empty ? t('blueprints.folderDelete') : t('blueprints.folderDeleteNotEmpty'), disabled: !empty || !canMove.value }]),
   ]
 }
 
 function onFolderMenu(f: BlueprintFolder, fi: number, key: string) {
-  if (key === 'up') moveFolderTo(f, fi - 1)
+  if (key === 'download') void downloadFolder(f)
+  else if (key === 'up') moveFolderTo(f, fi - 1)
   else if (key === 'down') moveFolderTo(f, fi + 2)
   else if (key === 'rename') startRename(f)
   else if (key === 'delete') askDeleteFolder(f)
@@ -671,7 +691,7 @@ watch(
               @change="toggleFolder(f, ($event.target as HTMLInputElement).checked)"
             />
           </label>
-          <NDropdown v-if="canManage" trigger="click" :options="folderMenu(f, fi)" :disabled="!canMove" @select="(k: string) => onFolderMenu(f, fi, k)">
+          <NDropdown trigger="click" :options="folderMenu(f, fi)" @select="(k: string) => onFolderMenu(f, fi, k)">
             <NButton size="small" quaternary class="menu-btn" :aria-label="t('blueprints.folderMenu', { name: f.name })" :data-testid="`folder-menu-${f.id}`">
               <AppIcon name="more" :size="15" />
             </NButton>

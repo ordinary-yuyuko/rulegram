@@ -5,6 +5,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { NButton, NDrawer, NDrawerContent, NSpin, useDialog, useMessage } from 'naive-ui'
 import type { Connection } from '@xyflow/vue'
 import {
+  exportBlueprint,
   getBlueprint,
   getBlueprintOptions,
   getBlueprintTrace,
@@ -39,6 +40,7 @@ import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import DryRunDialog from '../blueprint/DryRunDialog.vue'
 import DryRunDrawer from '../blueprint/DryRunDrawer.vue'
+import { saveJson } from '../blueprint/download'
 import { formatMs, OUTCOME_TONE, RECORDED_TONE, useTraceText, walkedEdges } from '../blueprint/trace'
 import { defaultConfig, type AddLabelsConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category, type NodeWalk } from '../blueprint/context'
@@ -126,6 +128,7 @@ const dryRunFields = ref<FieldError[]>([])
 const dryResult = shallowRef<{ trace: Trace; graph: Graph } | null>(null)
 const dryDrawerOpen = ref(false)
 const dryDialog = ref<InstanceType<typeof DryRunDialog> | null>(null)
+const downloading = ref(false)
 
 const groupId = computed(() => group.value.id)
 const blueprintId = computed(() => Number(route.params.blueprintId))
@@ -552,6 +555,22 @@ async function save() {
   }
 }
 
+async function download() {
+  const d = detail.value
+  if (!d || downloading.value) return
+  if (dirty.value) message.warning(t('blueprintEditor.downloadSavedOnly'))
+  notice.value = null
+  downloading.value = true
+  try {
+    const file = unwrap(await exportBlueprint({ path: { group_id: groupId.value, blueprint_id: d.id } }))
+    saveJson(d.name, file)
+  } catch (err) {
+    notice.value = errorNotice(err, t('blueprintEditor.downloadFailed'))
+  } finally {
+    downloading.value = false
+  }
+}
+
 async function patch(body: UpdateBlueprintInputBody): Promise<unknown> {
   const d = detail.value
   if (!d || !canManage.value) return null
@@ -931,6 +950,23 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             </NButton>
             <NButton size="small" class="rg-subtle" data-testid="open-history" @click="openHistory">
               <AppIcon name="history" :size="14" />{{ t('blueprintEditor.history') }}
+            </NButton>
+            <NButton size="small" class="rg-subtle" :loading="downloading" :disabled="downloading" data-testid="download" @click="download">
+              <svg
+                class="icon"
+                viewBox="0 0 24 24"
+                width="14"
+                height="14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.65"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                style="display: inline-block; flex: none; vertical-align: middle"
+                aria-hidden="true"
+              >
+                <path d="M12 4v11m-5-5 5 5 5-5M5 20h14" /></svg
+              >{{ t('blueprintEditor.download') }}
             </NButton>
             <NButton
               v-if="canManage"

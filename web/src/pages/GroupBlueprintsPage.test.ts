@@ -21,8 +21,11 @@ const api = vi.hoisted(() => ({
   setBlueprintLayout: vi.fn(),
   previewBlueprintGc: vi.fn(),
   runBlueprintGc: vi.fn(),
+  exportBlueprintFolder: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
+const download = vi.hoisted(() => ({ saveJson: vi.fn() }))
+vi.mock('../blueprint/download', async (orig) => ({ ...(await orig<typeof import('../blueprint/download')>()), saveJson: download.saveJson }))
 
 const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({
@@ -143,7 +146,7 @@ describe('GroupBlueprintsPage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
-    for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.info]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.info, download.saveJson]) fn.mockReset()
     api.listBlueprints.mockResolvedValue(res(layout()))
   })
   afterEach(() => vi.useRealTimers())
@@ -463,6 +466,52 @@ describe('GroupBlueprintsPage', () => {
     dialog.error.mock.calls[1][0].onPositiveClick()
     await flushPromises()
     expect(toast.success).toHaveBeenCalledWith('Blueprint folder deleted')
+  })
+
+  describe('download a blueprint folder', () => {
+    const FILE = { format: 'rulegram.blueprints', version: 1, folder: { name: 'later' }, blueprints: [{ name: 'spam', description: '', on_failure: 'continue', graph: { schema: 2, nodes: [], edges: [] } }] }
+    const head = (w: Awaited<ReturnType<typeof mountPage>>['wrapper'], id: number) => w.get(`section[data-testid="folder-${id}"] .rg-panel-head`)
+
+    it('saves the file named after the blueprint folder', async () => {
+      api.exportBlueprintFolder.mockResolvedValue(res(FILE))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await head(wrapper, 8).get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(api.exportBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
+      expect(download.saveJson).toHaveBeenCalledWith('later', FILE)
+    })
+
+    it('is offered for the default blueprint folder and to users who can only view, but only the download', async () => {
+      api.exportBlueprintFolder.mockResolvedValue(res({ ...FILE, folder: { name: '默认' } }))
+      const { wrapper } = await mountPage([])
+      const menu = head(wrapper, 7)
+      expect(menu.findAll('[data-testid^="opt-"]').map((o) => o.attributes('data-testid'))).toEqual(['opt-download'])
+      await menu.get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(api.exportBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 7 } })
+      expect(download.saveJson).toHaveBeenCalledWith('默认', { ...FILE, folder: { name: '默认' } })
+    })
+
+    it('greys the download out for an empty blueprint folder', async () => {
+      api.listBlueprints.mockResolvedValue(res({ ...layout(), folders: [layout().folders![0], { id: 8, name: 'later', enabled: true, is_default: false, blueprints: [] }] }))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(head(wrapper, 8).get('[data-testid="opt-download"]').attributes('disabled')).toBeDefined()
+      expect(head(wrapper, 7).get('[data-testid="opt-download"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('explains folder_empty and other failures', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      api.exportBlueprintFolder.mockResolvedValueOnce(failed(409, 'folder_empty'))
+      await head(wrapper, 8).get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(download.saveJson).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe('This blueprint folder has no blueprints to download.')
+
+      api.exportBlueprintFolder.mockResolvedValueOnce(failed(500))
+      await head(wrapper, 8).get('[data-testid="opt-download"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe(i18n.global.t('common.actionFailed'))
+    })
   })
 
   it('offers no moving to users who cannot manage', async () => {

@@ -15,6 +15,11 @@ const text = useTraceText()
 const failed = computed(() => failedStep(props.trace))
 const recorded = computed(() => !!props.trace.recorded)
 const labels = computed(() => props.trace.labels ?? [])
+const verdictIcon = computed(() => {
+  if (props.trace.outcome === 'failed') return 'warn'
+  if (props.trace.outcome === 'expired') return 'clock'
+  return recorded.value ? 'record' : 'check'
+})
 const recordWriteFailed = computed(() => props.trace.error?.reason === 'record_write')
 const ENRICH_ITEMS: (keyof Enrichment)[] = ['references', 'public_pages', 'images', 'personal_channel']
 const ENRICH_TONE: Record<string, string> = { on: 'tone-good', off: '', not_granted: 'tone-warning' }
@@ -36,7 +41,7 @@ const recordNode = computed(() => {
   </p>
   <header class="tv-head">
     <div class="tv-verdict" :class="trace.outcome === 'ended' && recorded ? RECORDED_TONE : OUTCOME_TONE[trace.outcome]" data-testid="trace-outcome">
-      <AppIcon :name="trace.outcome === 'failed' ? 'warn' : recorded ? 'record' : 'check'" :size="18" />
+      <AppIcon :name="verdictIcon" :size="18" />
       <div>
         <strong>{{ text.outcome(trace.outcome) }}</strong>
         <span v-if="trace.outcome === 'expired'" class="tv-verdict-sub" data-testid="trace-expired">{{ t('trace.expiredBody', { time: formatMs(trace.queued_ms ?? 0) }) }}</span>

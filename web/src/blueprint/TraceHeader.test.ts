@@ -5,6 +5,7 @@ import { i18n } from '../i18n'
 import type { Trace } from '../api/gen/types.gen'
 import TraceHeader from './TraceHeader.vue'
 import TraceView from './TraceView.vue'
+import { PATHS } from '../components/icons'
 
 function trace(over: Partial<Trace> = {}): Trace {
   return {
@@ -89,6 +90,18 @@ describe('TraceHeader', () => {
     expect(v.classes()).not.toContain('tone-red')
     expect(w.get('[data-testid="trace-expired"]').text()).toBe('Queued 1 m 12 s, over the limit; not executed')
     expect(w.get('[data-testid="trace-queued"]').text()).toBe('1 m 12 s')
+  })
+
+  it('marks an expired task with a neutral clock, not the success check', () => {
+    const svg = (html: string) => {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      el.innerHTML = html
+      return el.innerHTML
+    }
+    const icon = (t: Trace) => mountHeader(t).get('[data-testid="trace-outcome"] > svg.icon').element.innerHTML
+    expect(icon(expired())).not.toBe(svg(PATHS.check))
+    expect(icon(expired())).toBe(svg(PATHS.clock))
+    expect(icon(trace())).toBe(svg(PATHS.check))
   })
 
   it('says it in Chinese', () => {

@@ -160,7 +160,8 @@ func TestRecordURL(t *testing.T) {
 	if got := e.RecordURL(); got != "" {
 		t.Fatalf("%q", got)
 	}
-	tr.Records = append(tr.Records, records.RecordHit{NodeID: "r"})
+	sink := "r"
+	tr.Recorded = &sink
 	if got := e.RecordURL(); got != "https://rg.example.com/groups/3/records/by-trace/t1-5" {
 		t.Fatalf("%q", got)
 	}

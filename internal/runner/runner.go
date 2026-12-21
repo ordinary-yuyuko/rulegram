@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"gorm.io/gorm"
@@ -300,7 +301,7 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 			return
 		}
 		ev.node = node
-		res, cfg, err := r.run(ctx, ev, node, source, func(p nodes.Port) nodes.Value {
+		res, _, err := r.run(ctx, ev, node, source, func(p nodes.Port) nodes.Value {
 			from, ok := feeds[blueprint.PortRef{Node: node.ID, Port: p.Name}]
 			if !ok || !ran[from.Node] {
 				return nil
@@ -322,6 +323,9 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 		if a := res.Step.Action; a != nil {
 			step.Action = actionStep(a)
 		}
+		if res.Step.Labels != nil {
+			step.Labels = mergeLabels(tr, res.Step.Labels)
+		}
 		if err != nil {
 			e := classify(ctx, err)
 			if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
@@ -337,11 +341,8 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 		}
 		tr.Steps = append(tr.Steps, step)
 		if node.Kind == nodes.KindRecordSink {
-			hit := records.RecordHit{NodeID: node.ID}
-			if rc, ok := cfg.(*nodes.RecordSinkConfig); ok {
-				hit.Label = rc.Label
-			}
-			tr.Records = append(tr.Records, hit)
+			id := node.ID
+			tr.Recorded = &id
 		}
 		to, ok := next[blueprint.PortRef{Node: node.ID, Port: res.Port}]
 		if !ok || byID[to] == nil {
@@ -350,6 +351,21 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 		}
 		node = byID[to]
 	}
+}
+
+func mergeLabels(tr *records.Trace, labels []string) *records.StepLabels {
+	out := &records.StepLabels{Added: []string{}, Dropped: []string{}}
+	for _, l := range labels {
+		switch {
+		case slices.Contains(tr.Labels, l):
+		case len(tr.Labels) >= nodes.MaxLabelsPerRecord:
+			out.Dropped = append(out.Dropped, l)
+		default:
+			tr.Labels = append(tr.Labels, l)
+			out.Added = append(out.Added, l)
+		}
+	}
+	return out
 }
 
 func (r *Runner) fail(tr *records.Trace, step records.Step, e records.StepError) {
@@ -396,7 +412,7 @@ func (r *Runner) run(ctx context.Context, ev *env, n *blueprint.GraphNode, sourc
 
 func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, log *slog.Logger) {
 	tr.DurationMS = r.now().Sub(tr.StartedAt).Milliseconds()
-	if len(tr.Records) > 0 && r.o.Records != nil {
+	if tr.Recorded != nil && r.o.Records != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
 		err := r.o.Records.WriteRecord(ctx, *tr)
 		cancel()

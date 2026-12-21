@@ -14,6 +14,7 @@ type TraceSummary struct {
 	StartedAt  time.Time  `json:"started_at"`
 	Outcome    string     `json:"outcome"`
 	KeptFor    string     `json:"kept_for"`
+	Event      string     `json:"event"`
 	Edited     bool       `json:"edited"`
 	Recorded   bool       `json:"recorded"`
 	FailedNode *string    `json:"failed_node"`
@@ -22,8 +23,8 @@ type TraceSummary struct {
 
 func (s *Service) WriteTrace(ctx context.Context, t Trace, keptFor string) error {
 	t.KeptFor = keptFor
-	if t.Records == nil {
-		t.Records = []RecordHit{}
+	if t.Labels == nil {
+		t.Labels = []string{}
 	}
 	b, err := json.Marshal(t)
 	if err != nil {
@@ -44,7 +45,7 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64, offset, lim
 			s.o.Log.Warn("trace decode failed", "blueprint_id", blueprintID, "err", err)
 			continue
 		}
-		ts := TraceSummary{ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Edited: t.Edited, Recorded: len(t.Records) > 0}
+		ts := TraceSummary{ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Event: t.Event, Edited: t.Edited, Recorded: t.Recorded != nil}
 		for _, st := range t.Steps {
 			if st.Status == StatusFailed {
 				id := st.NodeID
@@ -84,27 +85,11 @@ func DecodeTrace(b []byte) (Trace, error) {
 	if err := json.Unmarshal(b, &t); err != nil {
 		return Trace{}, err
 	}
-	switch t.V {
-	case TraceVersion:
-	case 1:
-		var old struct {
-			Record *RecordHit `json:"record"`
-		}
-		if err := json.Unmarshal(b, &old); err != nil {
-			return Trace{}, err
-		}
-		if old.Record != nil {
-			t.Records = []RecordHit{*old.Record}
-		}
-		if t.Outcome == "recorded" {
-			t.Outcome = OutcomeEnded
-		}
-		t.V = TraceVersion
-	default:
+	if t.V != TraceVersion {
 		return Trace{}, fmt.Errorf("trace version %d not supported", t.V)
 	}
-	if t.Records == nil {
-		t.Records = []RecordHit{}
+	if t.Labels == nil {
+		t.Labels = []string{}
 	}
 	return t, nil
 }

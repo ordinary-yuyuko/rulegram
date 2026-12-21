@@ -96,7 +96,7 @@ func (e *env) Group() nodes.GroupInfo {
 func (e *env) Deleted(messageID int) bool { return e.task.deleted[messageID] }
 
 func (e *env) RecordURL() string {
-	if len(e.tr.Records) == 0 {
+	if e.tr.Recorded == nil {
 		return ""
 	}
 	return fmt.Sprintf("%s/groups/%d/records/by-trace/%s", strings.TrimRight(e.r.o.PublicURL, "/"), e.group.ID, e.tr.ID)

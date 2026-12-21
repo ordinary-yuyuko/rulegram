@@ -20,7 +20,8 @@ func msgTrace(chat material.Chat, text string) records.Trace {
 	return records.Trace{
 		V: records.TraceVersion, ID: "t1-5", TaskID: "t1", Event: material.EventMessage, Trigger: records.TriggerAuto,
 		Outcome:  records.OutcomeEnded,
-		Records:  []records.RecordHit{{NodeID: "r0", Label: ptr("first")}, {NodeID: "r1", Label: ptr("ad")}},
+		Recorded: ptr("r1"),
+		Labels:   []string{"first", "ad"},
 		Snapshot: material.Snapshot{V: 1, Event: material.EventMessage, Chat: chat, Message: &material.Message{ID: 42, Text: material.OptString(text), From: &material.Person{ID: 111, Name: "Alice", Username: ptr("alice")}}},
 		Profiles: []records.ProfileUse{},
 		Steps: []records.Step{
@@ -159,7 +160,7 @@ func TestWriteRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	items, _, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
-	if err != nil || len(items) != 1 || items[0].Version != 3 || items[0].Label == nil || *items[0].Label != "ad" || !items[0].CreatedAt.Equal(now) {
+	if err != nil || len(items) != 1 || items[0].Version != 3 || !reflect.DeepEqual(items[0].Labels, []string{"first", "ad"}) || !items[0].CreatedAt.Equal(now) {
 		t.Fatalf("list: %+v %v", items, err)
 	}
 	var sum records.Summary
@@ -167,31 +168,41 @@ func TestWriteRecord(t *testing.T) {
 		t.Fatalf("summary: %+v %v", sum, err)
 	}
 	r, got, err := svc.GetRecord(ctx, g.ID, items[0].ID)
-	if err != nil || got.ID != "t1-5" || got.V != 2 || len(got.Steps) != 5 || len(got.Records) != 2 || got.Steps[3].Condition == nil || got.Steps[3].Condition.Reads[0].Value != 0.93 || *r.TgMessageID != 42 || *r.SubjectTgID != 111 || r.Trigger != "auto" {
+	if err != nil || got.ID != "t1-5" || got.V != 3 || len(got.Steps) != 5 || got.Recorded == nil || *got.Recorded != "r1" || !reflect.DeepEqual(got.Labels, []string{"first", "ad"}) || got.Steps[3].Condition == nil || got.Steps[3].Condition.Reads[0].Value != 0.93 || *r.TgMessageID != 42 || *r.SubjectTgID != 111 || r.Trigger != "auto" {
 		t.Fatalf("get: %+v %+v %v", r, got, err)
 	}
 	var raw map[string]any
 	if err := json.Unmarshal([]byte(r.Trace), &raw); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"v", "id", "task_id", "group_id", "blueprint_id", "blueprint_name", "version_id", "version", "event", "trigger", "edited", "edit_date", "started_at", "duration_ms", "outcome", "stopped_folder", "records", "snapshot", "facts", "profiles", "steps"} {
+	for _, k := range []string{"v", "id", "task_id", "group_id", "blueprint_id", "blueprint_name", "version_id", "version", "event", "trigger", "edited", "edit_date", "started_at", "duration_ms", "outcome", "stopped_folder", "recorded", "labels", "snapshot", "facts", "profiles", "steps"} {
 		if _, ok := raw[k]; !ok {
 			t.Fatalf("trace missing %q", k)
 		}
 	}
-	for _, k := range []string{"kept_for", "record", "error"} {
+	for _, k := range []string{"kept_for", "record", "records", "error"} {
 		if _, ok := raw[k]; ok {
 			t.Fatalf("record trace has %q", k)
 		}
 	}
 
-	tr.ID, tr.Records = "t2-5", []records.RecordHit{{NodeID: "r0", Label: ptr("first")}, {NodeID: "r1"}}
+	var rows []store.ExecutionRecordLabel
+	if err := db.Order("position").Find(&rows, "record_id = ?", items[0].ID).Error; err != nil || len(rows) != 2 ||
+		rows[0].Label != "first" || rows[0].Position != 0 || rows[1].Label != "ad" || rows[1].Position != 1 || rows[0].GroupID != g.ID {
+		t.Fatalf("label rows: %+v %v", rows, err)
+	}
+
+	tr.ID, tr.Labels = "t2-5", nil
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)
 	}
 	items, _, err = svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
-	if err != nil || len(items) != 2 || items[0].Label != nil {
-		t.Fatalf("null label: %+v %v", items, err)
+	if err != nil || len(items) != 2 || len(items[0].Labels) != 0 || items[0].Labels == nil || len(items[1].Labels) != 2 {
+		t.Fatalf("no labels: %+v %v", items, err)
+	}
+	items, _, err = svc.ListRecords(ctx, g.ID, store.RecordFilter{Labels: []string{"ad", "other"}}, 0, 10)
+	if err != nil || len(items) != 1 || items[0].ID == 0 || !reflect.DeepEqual(items[0].Labels, []string{"first", "ad"}) {
+		t.Fatalf("filter: %+v %v", items, err)
 	}
 
 	jr := records.Trace{V: records.TraceVersion, Outcome: records.OutcomeEnded, ID: "t3-5", TaskID: "t3", GroupID: g.ID, BlueprintID: 5, BlueprintName: "bp", VersionID: v.ID, Version: 3, Event: material.EventJoinRequest, Trigger: "auto",
@@ -238,77 +249,50 @@ func TestTraceV2JSON(t *testing.T) {
 	}
 }
 
-func v1TraceText(outcome, record string) string {
-	return `{"v":1,"id":"old","task_id":"k","group_id":1,"blueprint_id":5,"blueprint_name":"bp","version_id":1,"version":1,"event":"message","trigger":"auto","edited":false,"edit_date":null,"started_at":"2026-12-01T00:00:00Z","duration_ms":3,"outcome":"` + outcome + `","stopped_folder":false,"record":` + record + `,"snapshot":{},"facts":{},"profiles":[],"steps":[{"node_id":"r","kind":"record_sink","name":"记录","started_at":"2026-12-01T00:00:00Z","duration_ms":0,"status":"ok","port":null}]}`
-}
-
-func TestGetRecordV1Trace(t *testing.T) {
-	ctx := context.Background()
-	db := testutil.OpenTestDB(t)
-	g := store.Group{ChatID: -1001234567890, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
-	if err := db.Create(&g).Error; err != nil {
-		t.Fatal(err)
-	}
-	v := store.BlueprintVersion{BlueprintID: 5, GroupID: g.ID, Version: 1, Graph: "{}", SavedBy: 1, SavedAt: time.Now().UTC()}
-	if err := db.Omit("Group").Create(&v).Error; err != nil {
-		t.Fatal(err)
-	}
-	svc := records.New(records.Options{DB: db})
-	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
-	tr.GroupID, tr.BlueprintID, tr.VersionID, tr.Version = g.ID, 5, v.ID, 1
-	if err := svc.WriteRecord(ctx, tr); err != nil {
-		t.Fatal(err)
-	}
-	items, _, err := svc.ListRecords(ctx, g.ID, store.RecordFilter{}, 0, 10)
-	if err != nil || len(items) != 1 {
-		t.Fatalf("list: %+v %v", items, err)
-	}
-	id := items[0].ID
-	cases := []struct {
-		outcome, record, want string
-		records               []records.RecordHit
-	}{
-		{"recorded", `{"node_id":"r","label":"ad"}`, records.OutcomeEnded, []records.RecordHit{{NodeID: "r", Label: ptr("ad")}}},
-		{"recorded", `{"node_id":"r","label":null}`, records.OutcomeEnded, []records.RecordHit{{NodeID: "r"}}},
-		{"ended", `null`, records.OutcomeEnded, []records.RecordHit{}},
-		{"failed", `null`, records.OutcomeFailed, []records.RecordHit{}},
-	}
-	for _, c := range cases {
-		stored := v1TraceText(c.outcome, c.record)
-		oldSummary := `{"excerpt":"hello","subject":null,"answers":[],"link":null}`
-		if err := db.Model(&store.ExecutionRecord{}).Where("id = ?", id).Updates(map[string]any{"trace": stored, "summary": oldSummary}).Error; err != nil {
-			t.Fatal(err)
-		}
-		r, got, err := svc.GetRecord(ctx, g.ID, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got.V != 2 || got.Outcome != c.want || !reflect.DeepEqual(got.Records, c.records) || len(got.Steps) != 1 || got.Steps[0].Port != nil {
-			t.Fatalf("%s %s: %+v", c.outcome, c.record, got)
-		}
-		if r.Trace != stored {
-			t.Fatalf("stored bytes changed: %s", r.Trace)
-		}
-		var sum records.Summary
-		if err := json.Unmarshal([]byte(r.Summary), &sum); err != nil || sum.Excerpt != "hello" {
-			t.Fatalf("summary: %+v %v", sum, err)
+func TestDecodeTraceVersions(t *testing.T) {
+	for _, b := range []string{`{"v":1,"record":null}`, `{"v":2,"outcome":"ended","records":[]}`, `{"v":4}`} {
+		if _, err := records.DecodeTrace([]byte(b)); err == nil {
+			t.Fatalf("%s: want error", b)
 		}
 	}
-}
-
-func TestDecodeTraceRejectsUnknownVersion(t *testing.T) {
-	if _, err := records.DecodeTrace([]byte(`{"v":3}`)); err == nil {
-		t.Fatal("want error")
-	}
-	got, err := records.DecodeTrace([]byte(`{"v":2,"outcome":"ended","records":[]}`))
-	if err != nil || got.V != 2 || got.Records == nil {
+	got, err := records.DecodeTrace([]byte(`{"v":3,"outcome":"ended","recorded":null}`))
+	if err != nil || got.V != 3 || got.Labels == nil || got.Recorded != nil {
 		t.Fatalf("%+v %v", got, err)
+	}
+}
+
+func TestTraceV3RoundTrip(t *testing.T) {
+	in := msgTrace(material.Chat{ID: -1001, Type: "supergroup"}, "hello")
+	in.Steps = append(in.Steps, records.Step{NodeID: "l1", Kind: "add_labels", Name: "标签", Status: records.StatusOK, Port: ptr("out"),
+		Labels: &records.StepLabels{Added: []string{"ad"}, Dropped: []string{"x"}}})
+	b, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"recorded":"r1","labels":["first","ad"]`) || !strings.Contains(string(b), `"labels":{"added":["ad"],"dropped":["x"]}`) || strings.Contains(string(b), `"records"`) {
+		t.Fatalf("%s", b)
+	}
+	out, err := records.DecodeTrace(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, _ := json.Marshal(out)
+	if string(b) != string(b2) {
+		t.Fatalf("round trip\n%s\n%s", b, b2)
+	}
+	dec, err := records.DecodeTrace([]byte(`{"v":3}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty, _ := json.Marshal(dec)
+	if !strings.Contains(string(empty), `"recorded":null,"labels":[]`) {
+		t.Fatalf("%s", empty)
 	}
 }
 
 func TestActionStep(t *testing.T) {
 	var old records.Trace
-	if err := json.Unmarshal([]byte(v1TraceText("ended", "null")), &old); err != nil || len(old.Steps) != 1 || old.Steps[0].Action != nil {
+	if err := json.Unmarshal([]byte(`{"v":3,"steps":[{"node_id":"r","kind":"record_sink","name":"记录","status":"ok","port":null}]}`), &old); err != nil || len(old.Steps) != 1 || old.Steps[0].Action != nil {
 		t.Fatalf("%+v %v", old, err)
 	}
 	b, _ := json.Marshal(old.Steps[0])
@@ -374,7 +358,7 @@ func TestTraceEnrichmentJSON(t *testing.T) {
 	if strings.Contains(string(b), "enrichment") {
 		t.Fatalf("%s", b)
 	}
-	old, err := records.DecodeTrace([]byte(`{"v":2,"outcome":"ended","records":[]}`))
+	old, err := records.DecodeTrace([]byte(`{"v":3,"outcome":"ended"}`))
 	if err != nil || old.Enrichment != nil {
 		t.Fatalf("%+v %v", old.Enrichment, err)
 	}

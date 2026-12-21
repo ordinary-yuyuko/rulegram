@@ -17,7 +17,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
-const TraceVersion = 2
+const TraceVersion = 3
 
 const (
 	OutcomeEnded  = "ended"
@@ -62,7 +62,8 @@ type Trace struct {
 	DurationMS    int64             `json:"duration_ms"`
 	Outcome       string            `json:"outcome"`
 	StoppedFolder bool              `json:"stopped_folder"`
-	Records       []RecordHit       `json:"records"`
+	Recorded      *string           `json:"recorded"`
+	Labels        []string          `json:"labels"`
 	Enrichment    *Enrichment       `json:"enrichment,omitempty"`
 	Error         *StepError        `json:"error,omitempty"`
 	Snapshot      material.Snapshot `json:"snapshot"`
@@ -84,11 +85,6 @@ type Enrichment struct {
 	PublicPages     string `json:"public_pages" enum:"on,off,not_granted"`
 	Images          string `json:"images" enum:"on,off,not_granted"`
 	PersonalChannel string `json:"personal_channel" enum:"on,off,not_granted"`
-}
-
-type RecordHit struct {
-	NodeID string  `json:"node_id"`
-	Label  *string `json:"label"`
 }
 
 type Facts struct {
@@ -149,6 +145,12 @@ type Step struct {
 	Decision   *DecisionStep  `json:"decision,omitempty"`
 	Condition  *ConditionStep `json:"condition,omitempty"`
 	Action     *ActionStep    `json:"action,omitempty"`
+	Labels     *StepLabels    `json:"labels,omitempty"`
+}
+
+type StepLabels struct {
+	Added   []string `json:"added"`
+	Dropped []string `json:"dropped"`
 }
 
 type ActionStep struct {
@@ -390,8 +392,8 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		return fmt.Errorf("summary: %w", err)
 	}
 	t.KeptFor = ""
-	if t.Records == nil {
-		t.Records = []RecordHit{}
+	if t.Labels == nil {
+		t.Labels = []string{}
 	}
 	tr, err := json.Marshal(t)
 	if err != nil {
@@ -413,9 +415,6 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 	if r.Trigger == "" {
 		r.Trigger = TriggerAuto
 	}
-	if n := len(t.Records); n > 0 {
-		r.Label = t.Records[n-1].Label
-	}
 	snap := t.Snapshot
 	if snap.Message != nil {
 		id := int64(snap.Message.ID)
@@ -433,7 +432,10 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		r.SubjectTgID = &id
 	}
 	return s.o.DB.Transaction(func(tx *gorm.DB) error {
-		return store.InsertRecord(ctx, tx, &r)
+		if err := store.InsertRecord(ctx, tx, &r); err != nil {
+			return err
+		}
+		return store.InsertRecordLabels(ctx, tx, r.ID, r.GroupID, t.Labels)
 	})
 }
 
@@ -445,6 +447,20 @@ func (s *Service) ListRecords(ctx context.Context, groupID int64, f store.Record
 	items, err := store.ListRecords(ctx, s.o.DB, groupID, f, offset, limit)
 	if err != nil {
 		return nil, 0, err
+	}
+	ids := make([]int64, len(items))
+	for i, it := range items {
+		ids[i] = it.ID
+	}
+	labels, err := store.RecordLabels(ctx, s.o.DB, ids)
+	if err != nil {
+		return nil, 0, err
+	}
+	for i := range items {
+		items[i].Labels = labels[items[i].ID]
+		if items[i].Labels == nil {
+			items[i].Labels = []string{}
+		}
 	}
 	return items, total, nil
 }

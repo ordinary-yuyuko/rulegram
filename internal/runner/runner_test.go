@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -244,8 +245,37 @@ func decisionNode(id string) blueprint.GraphNode {
 			`"questions":[{"name":"spam","type":"yes_no","instructions":"is it spam"}]}`)}
 }
 
+const labeledRecord = "labeled_record"
+
 func recordNode(id, label string) blueprint.GraphNode {
-	return blueprint.GraphNode{ID: id, Kind: nodes.KindRecordSink, Name: "记录", Config: json.RawMessage(fmt.Sprintf(`{"label":%q}`, label))}
+	return blueprint.GraphNode{ID: id, Kind: labeledRecord, Name: label}
+}
+
+func labelsNode(id string, labels ...string) blueprint.GraphNode {
+	raw, _ := json.Marshal(map[string]any{"labels": labels})
+	return blueprint.GraphNode{ID: id, Kind: nodes.KindAddLabels, Name: "标签" + id, Config: raw}
+}
+
+func sinkNode(id string) blueprint.GraphNode {
+	return blueprint.GraphNode{ID: id, Kind: nodes.KindRecordSink, Name: "记录" + id, Config: json.RawMessage(`{"image_storage":"metadata"}`)}
+}
+
+func expandRecords(g *blueprint.Graph) {
+	var out []blueprint.GraphNode
+	for _, n := range g.Nodes {
+		if n.Kind != labeledRecord {
+			out = append(out, n)
+			continue
+		}
+		out = append(out, labelsNode(n.ID+"L", n.Name), sinkNode(n.ID))
+		for i := range g.Edges {
+			if g.Edges[i].To.Node == n.ID {
+				g.Edges[i].To.Node = n.ID + "L"
+			}
+		}
+		g.Edges = append(g.Edges, blueprint.Edge{ID: "x-" + n.ID, From: blueprint.PortRef{Node: n.ID + "L", Port: nodes.PortOut}, To: blueprint.PortRef{Node: n.ID, Port: nodes.PortIn}})
+	}
+	g.Nodes = out
 }
 
 func (h *harness) add(t *testing.T, b bp) int64 {
@@ -275,6 +305,11 @@ func (h *harness) add(t *testing.T, b bp) int64 {
 		return row.ID
 	}
 	g := blueprint.Graph{Schema: blueprint.GraphSchemaVersion, Nodes: append([]blueprint.GraphNode{srcNode(b.src)}, b.nodes...)}
+	for i, e := range b.edges {
+		g.Edges = append(g.Edges, blueprint.Edge{ID: fmt.Sprint("e", i), From: blueprint.PortRef{Node: e[0], Port: nodes.PortOut}, To: blueprint.PortRef{Node: e[1], Port: nodes.PortIn}})
+	}
+	g.Edges = append(g.Edges, b.links...)
+	expandRecords(&g)
 	seq := map[string]int{}
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
@@ -289,10 +324,6 @@ func (h *harness) add(t *testing.T, b bp) int64 {
 		seq[n.Kind]++
 		n.Ref = fmt.Sprint(k.RefPrefix(), seq[n.Kind])
 	}
-	for i, e := range b.edges {
-		g.Edges = append(g.Edges, blueprint.Edge{ID: fmt.Sprint("e", i), From: blueprint.PortRef{Node: e[0], Port: nodes.PortOut}, To: blueprint.PortRef{Node: e[1], Port: nodes.PortIn}})
-	}
-	g.Edges = append(g.Edges, b.links...)
 	eventVar := nodes.VarMessage
 	if b.src.Event == nodes.EventMemberJoin {
 		eventVar = nodes.VarMemberJoin
@@ -377,13 +408,13 @@ func TestOrderAndSkips(t *testing.T) {
 	h.run(t, "t1")
 	var labels []string
 	for _, tr := range h.recs.traces {
-		labels = append(labels, *tr.Records[len(tr.Records)-1].Label)
+		labels = append(labels, tr.Labels[len(tr.Labels)-1])
 	}
 	if strings.Join(labels, ",") != "c,a,edits" {
 		t.Fatalf("labels = %v", labels)
 	}
 	tr := h.recs.traces[0]
-	if tr.ID != fmt.Sprintf("t1-%d", c) || tr.Outcome != records.OutcomeEnded || len(tr.Steps) != 3 || tr.Version != 1 || tr.VersionID == 0 || tr.Facts.SenderIsBot == nil || !*tr.Facts.SenderIsBot || tr.Facts.MemberIsBot != nil {
+	if tr.ID != fmt.Sprintf("t1-%d", c) || tr.Outcome != records.OutcomeEnded || len(tr.Steps) != 4 || tr.Version != 1 || tr.VersionID == 0 || tr.Facts.SenderIsBot == nil || !*tr.Facts.SenderIsBot || tr.Facts.MemberIsBot != nil {
 		t.Fatalf("trace = %+v", tr)
 	}
 	if d := tr.Steps[1].Decision; d == nil || d.Answers["spam"].Yes == nil || !*d.Answers["spam"].Yes {
@@ -400,7 +431,7 @@ func TestEditedSkipsWithoutEdits(t *testing.T) {
 	recordFlow(h, t, "yes", func(b *bp) { b.src.Edits = true })
 	h.stage(t, "t1", nodes.MessageFacts{}, 1700000000)
 	h.run(t, "t1")
-	if len(h.recs.traces) != 1 || *h.recs.traces[0].Records[0].Label != "yes" || !h.recs.traces[0].Edited || h.recs.traces[0].EditDate == nil {
+	if len(h.recs.traces) != 1 || h.recs.traces[0].Labels[0] != "yes" || !h.recs.traces[0].Edited || h.recs.traces[0].EditDate == nil {
 		t.Fatalf("traces = %+v", h.recs.traces)
 	}
 }
@@ -680,9 +711,9 @@ func TestNoContentInLogs(t *testing.T) {
 	}
 }
 
-func TestUpstreamNameAndNullLabel(t *testing.T) {
+func TestUpstreamNameAndNoLabels(t *testing.T) {
 	h := newHarness(t)
-	null := blueprint.GraphNode{ID: "r", Kind: nodes.KindRecordSink, Name: "记录", Config: json.RawMessage(`{"label":null}`)}
+	null := sinkNode("r")
 	h.add(t, bp{nodes: []blueprint.GraphNode{decisionNode("d"), null}, edges: [][2]string{{"src", "d"}, {"d", "r"}}})
 	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 		res, err := yes(ctx, req)
@@ -696,8 +727,8 @@ func TestUpstreamNameAndNullLabel(t *testing.T) {
 		t.Fatalf("traces = %d", len(h.recs.traces))
 	}
 	tr := h.recs.traces[0]
-	if len(tr.Records) != 1 || tr.Records[0].Label != nil || tr.Records[0].NodeID != "r" || tr.Steps[2].Port == nil || *tr.Steps[2].Port != nodes.PortOut {
-		t.Fatalf("records = %+v", tr.Records)
+	if tr.Recorded == nil || *tr.Recorded != "r" || len(tr.Labels) != 0 || tr.Steps[2].Port == nil || *tr.Steps[2].Port != nodes.PortOut {
+		t.Fatalf("recorded = %v labels %v", tr.Recorded, tr.Labels)
 	}
 	if u := tr.Steps[1].Decision.LLMUpstream; u == nil || u.Name != "Jev" || u.Kind != "group" || u.ID != 3 {
 		t.Fatalf("llm_upstream = %+v", u)
@@ -722,7 +753,7 @@ func stopFlow(h *harness, t *testing.T, label string, extra ...func(*bp)) int64 
 func (h *harness) labels() string {
 	var out []string
 	for _, tr := range h.recs.traces {
-		out = append(out, *tr.Records[len(tr.Records)-1].Label)
+		out = append(out, tr.Labels[len(tr.Labels)-1])
 	}
 	return strings.Join(out, ",")
 }
@@ -739,7 +770,7 @@ func TestStopNodeStopsFolder(t *testing.T) {
 		t.Fatalf("labels = %q", got)
 	}
 	tr := h.recs.traces[0]
-	if tr.BlueprintID != s || !tr.StoppedFolder || len(tr.Steps) != 3 || tr.Steps[1].Kind != nodes.KindStop {
+	if tr.BlueprintID != s || !tr.StoppedFolder || len(tr.Steps) != 4 || tr.Steps[1].Kind != nodes.KindStop {
 		t.Fatalf("trace = %+v", tr)
 	}
 	if h.recs.traces[1].StoppedFolder {
@@ -872,7 +903,7 @@ func TestWriteRecordFailureWritesTrace(t *testing.T) {
 	h.recs.err = errors.New("db down")
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
-	if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed || len(h.recs.logs[0].Records) != 1 || h.recs.logs[0].Error == nil || h.recs.logs[0].Error.Reason != runner.ReasonRecordWrite {
+	if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed || h.recs.logs[0].Recorded == nil || h.recs.logs[0].Error == nil || h.recs.logs[0].Error.Reason != runner.ReasonRecordWrite {
 		t.Fatalf("logs = %+v", h.recs.logs)
 	}
 }
@@ -922,7 +953,7 @@ func TestRecordThenStop(t *testing.T) {
 		t.Fatalf("labels = %q", got)
 	}
 	tr := h.recs.traces[0]
-	if tr.BlueprintID != id || tr.Outcome != records.OutcomeEnded || !tr.StoppedFolder || len(tr.Steps) != 3 || tr.Steps[2].Kind != nodes.KindStop {
+	if tr.BlueprintID != id || tr.Outcome != records.OutcomeEnded || !tr.StoppedFolder || len(tr.Steps) != 4 || tr.Steps[3].Kind != nodes.KindStop {
 		t.Fatalf("trace = %+v", tr)
 	}
 }
@@ -988,7 +1019,7 @@ func TestConditionNode(t *testing.T) {
 		after := recordFlow(h, t, "after")
 		h.stage(t, "t1", nodes.MessageFacts{}, 0)
 		h.run(t, "t1")
-		if len(h.recs.traces) != 1 || *h.recs.traces[0].Records[0].Label != "after" {
+		if len(h.recs.traces) != 1 || h.recs.traces[0].Labels[0] != "after" {
 			t.Fatalf("traces = %+v", h.recs.traces)
 		}
 		if h.outcomes()[after].attrs["outcome"] != records.OutcomeEnded {
@@ -1006,7 +1037,7 @@ func TestConditionNode(t *testing.T) {
 			t.Fatalf("traces = %+v", h.recs.traces)
 		}
 		tr := h.recs.traces[0]
-		if stepPath(tr) != "src,d,c(yes),r,s" || tr.Outcome != records.OutcomeEnded || *tr.Records[0].Label != "疑似" || !tr.StoppedFolder {
+		if stepPath(tr) != "src,d,c(yes),rL,r,s" || tr.Outcome != records.OutcomeEnded || tr.Labels[0] != "疑似" || !tr.StoppedFolder {
 			t.Fatalf("trace = %s %+v", stepPath(tr), tr)
 		}
 		c := tr.Steps[2].Condition
@@ -1022,7 +1053,7 @@ func TestConditionNode(t *testing.T) {
 			p     float64
 			calls int
 			path  string
-		}{{0.8, 1, "src,d,c(yes),r,s"}, {0.2, 2, "src,d,c(no),d2"}} {
+		}{{0.8, 1, "src,d,c(yes),rL,r,s"}, {0.2, 2, "src,d,c(no),d2"}} {
 			h := newHarness(t)
 			calls := 0
 			h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
@@ -1095,19 +1126,8 @@ func TestConditionNode(t *testing.T) {
 
 func ptrTime(t time.Time) *time.Time { return &t }
 
-func nullRecordNode(id string) blueprint.GraphNode {
-	return blueprint.GraphNode{ID: id, Kind: nodes.KindRecordSink, Name: "记录" + id, Config: json.RawMessage(`{"label":null}`)}
-}
-
 func rejectAll(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 	return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
-}
-
-func labelOf(l *string) string {
-	if l == nil {
-		return "<nil>"
-	}
-	return *l
 }
 
 func TestRecordsLockedCases(t *testing.T) {
@@ -1119,8 +1139,8 @@ func TestRecordsLockedCases(t *testing.T) {
 		}
 	}
 	chain := bp{
-		nodes: []blueprint.GraphNode{recordNode("r0", "疑似"), decisionNode("d"), recordNode("r1", "已确认")},
-		edges: [][2]string{{"src", "r0"}, {"r0", "d"}, {"d", "r1"}},
+		nodes: []blueprint.GraphNode{recordNode("r0", "疑似"), decisionNode("d"), labelsNode("l1", "已确认")},
+		edges: [][2]string{{"src", "r0"}, {"r0", "d"}, {"d", "l1"}},
 	}
 	cases := []struct {
 		name     string
@@ -1130,12 +1150,12 @@ func TestRecordsLockedCases(t *testing.T) {
 		check    func(t *testing.T, h *harness)
 	}{
 		{name: "merge yes", b: merge("true"), check: func(t *testing.T, h *harness) {
-			if len(h.recs.traces) != 1 || stepPath(h.recs.traces[0]) != "src,c(yes),r" || len(h.recs.traces[0].Records) != 1 {
+			if len(h.recs.traces) != 1 || stepPath(h.recs.traces[0]) != "src,c(yes),rL,r" || h.recs.traces[0].Recorded == nil {
 				t.Fatalf("traces %+v", h.recs.traces)
 			}
 		}},
 		{name: "merge no", b: merge("false"), check: func(t *testing.T, h *harness) {
-			if len(h.recs.traces) != 1 || stepPath(h.recs.traces[0]) != "src,c(no),r" || len(h.recs.traces[0].Records) != 1 {
+			if len(h.recs.traces) != 1 || stepPath(h.recs.traces[0]) != "src,c(no),rL,r" || h.recs.traces[0].Recorded == nil {
 				t.Fatalf("traces %+v", h.recs.traces)
 			}
 		}},
@@ -1143,28 +1163,16 @@ func TestRecordsLockedCases(t *testing.T) {
 			if len(h.recs.traces) != 1 {
 				t.Fatalf("traces %+v", h.recs.traces)
 			}
-			rs := h.recs.traces[0].Records
-			if len(rs) != 2 || rs[0].NodeID != "r0" || labelOf(rs[0].Label) != "疑似" || rs[1].NodeID != "r1" || labelOf(rs[1].Label) != "已确认" {
-				t.Fatalf("records %+v", rs)
+			tr := h.recs.traces[0]
+			if tr.Recorded == nil || *tr.Recorded != "r0" || !reflect.DeepEqual(tr.Labels, []string{"疑似", "已确认"}) {
+				t.Fatalf("recorded %v labels %v", tr.Recorded, tr.Labels)
 			}
 			if s := records.BuildSummary(h.recs.traces[0], material.Chat{}); s.Failed != nil {
 				t.Fatalf("summary failed %+v", s.Failed)
 			}
 		}},
-		{name: "last record without label", b: bp{
-			nodes: []blueprint.GraphNode{recordNode("r0", "疑似"), nullRecordNode("r1")},
-			edges: [][2]string{{"src", "r0"}, {"r0", "r1"}},
-		}, check: func(t *testing.T, h *harness) {
-			if len(h.recs.traces) != 1 {
-				t.Fatalf("traces %+v", h.recs.traces)
-			}
-			rs := h.recs.traces[0].Records
-			if len(rs) != 2 || rs[1].Label != nil || labelOf(rs[0].Label) != "疑似" {
-				t.Fatalf("records %+v", rs)
-			}
-		}},
 		{name: "fail after record", b: chain, invoke: rejectAll, check: func(t *testing.T, h *harness) {
-			if len(h.recs.traces) != 1 || h.recs.traces[0].Outcome != records.OutcomeFailed || len(h.recs.traces[0].Records) != 1 {
+			if len(h.recs.traces) != 1 || h.recs.traces[0].Outcome != records.OutcomeFailed || h.recs.traces[0].Recorded == nil {
 				t.Fatalf("traces %+v", h.recs.traces)
 			}
 			if len(h.recs.logs) != 1 || h.recs.logs[0].KeptFor != records.KeptForFailed {
@@ -1189,7 +1197,7 @@ func TestRecordsLockedCases(t *testing.T) {
 			}
 			l := h.recs.logs[0]
 			if l.Outcome != records.OutcomeFailed || l.KeptFor != records.KeptForFailed || l.Error == nil ||
-				*l.Error != (records.StepError{Category: runner.CategoryInternal, Reason: runner.ReasonRecordWrite}) || len(l.Records) != 2 {
+				*l.Error != (records.StepError{Category: runner.CategoryInternal, Reason: runner.ReasonRecordWrite}) || l.Recorded == nil || !reflect.DeepEqual(l.Labels, []string{"疑似", "已确认"}) {
 				t.Fatalf("log %+v", l)
 			}
 			for _, st := range l.Steps {
@@ -1359,4 +1367,117 @@ func TestSourceParticipants(t *testing.T) {
 			}
 		})
 	}
+}
+
+func labelStep(tr records.Trace, id string) *records.StepLabels {
+	for _, s := range tr.Steps {
+		if s.NodeID == id {
+			return s.Labels
+		}
+	}
+	return nil
+}
+
+func TestLabels(t *testing.T) {
+	twelve := make([]string, 12)
+	for i := range twelve {
+		twelve[i] = fmt.Sprint("t", i)
+	}
+	cases := []struct {
+		name  string
+		b     bp
+		check func(t *testing.T, tr records.Trace)
+	}{
+		{name: "two nodes", b: bp{
+			nodes: []blueprint.GraphNode{labelsNode("l1", "ad"), labelsNode("l2", "link"), sinkNode("r")},
+			edges: [][2]string{{"src", "l1"}, {"l1", "l2"}, {"l2", "r"}},
+		}, check: func(t *testing.T, tr records.Trace) {
+			if !reflect.DeepEqual(tr.Labels, []string{"ad", "link"}) {
+				t.Fatalf("labels %v", tr.Labels)
+			}
+			if l := labelStep(tr, "l2"); l == nil || !reflect.DeepEqual(l.Added, []string{"link"}) || len(l.Dropped) != 0 {
+				t.Fatalf("step %+v", l)
+			}
+		}},
+		{name: "same label twice", b: bp{
+			nodes: []blueprint.GraphNode{labelsNode("l1", "ad"), labelsNode("l2", "ad", "x"), sinkNode("r")},
+			edges: [][2]string{{"src", "l1"}, {"l1", "l2"}, {"l2", "r"}},
+		}, check: func(t *testing.T, tr records.Trace) {
+			if !reflect.DeepEqual(tr.Labels, []string{"ad", "x"}) {
+				t.Fatalf("labels %v", tr.Labels)
+			}
+			if l := labelStep(tr, "l2"); l == nil || !reflect.DeepEqual(l.Added, []string{"x"}) || len(l.Dropped) != 0 {
+				t.Fatalf("step %+v", l)
+			}
+		}},
+		{name: "twelve", b: bp{
+			nodes: []blueprint.GraphNode{labelsNode("l1", twelve[:6]...), labelsNode("l2", append([]string{"t0"}, twelve[6:]...)...), sinkNode("r")},
+			edges: [][2]string{{"src", "l1"}, {"l1", "l2"}, {"l2", "r"}},
+		}, check: func(t *testing.T, tr records.Trace) {
+			if !reflect.DeepEqual(tr.Labels, twelve[:10]) {
+				t.Fatalf("labels %v", tr.Labels)
+			}
+			l := labelStep(tr, "l2")
+			if l == nil || !reflect.DeepEqual(l.Added, twelve[6:10]) || !reflect.DeepEqual(l.Dropped, twelve[10:]) {
+				t.Fatalf("step %+v", l)
+			}
+		}},
+		{name: "case differs", b: bp{
+			nodes: []blueprint.GraphNode{labelsNode("l1", "Ab"), labelsNode("l2", "ab"), sinkNode("r")},
+			edges: [][2]string{{"src", "l1"}, {"l1", "l2"}, {"l2", "r"}},
+		}, check: func(t *testing.T, tr records.Trace) {
+			if !reflect.DeepEqual(tr.Labels, []string{"Ab", "ab"}) {
+				t.Fatalf("labels %v", tr.Labels)
+			}
+		}},
+		{name: "after record", b: bp{
+			nodes: []blueprint.GraphNode{labelsNode("l1", "ad"), sinkNode("r"), labelsNode("l2", "link")},
+			edges: [][2]string{{"src", "l1"}, {"l1", "r"}, {"r", "l2"}},
+		}, check: func(t *testing.T, tr records.Trace) {
+			if !reflect.DeepEqual(tr.Labels, []string{"ad", "link"}) || tr.Recorded == nil || *tr.Recorded != "r" {
+				t.Fatalf("labels %v recorded %v", tr.Labels, tr.Recorded)
+			}
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.add(t, tc.b)
+			h.stage(t, "t1", nodes.MessageFacts{}, 0)
+			h.run(t, "t1")
+			if len(h.recs.traces) != 1 {
+				t.Fatalf("traces %+v", h.recs.traces)
+			}
+			tc.check(t, h.recs.traces[0])
+		})
+	}
+}
+
+func TestRecordedAndRecordURL(t *testing.T) {
+	t.Run("reached", func(t *testing.T) {
+		h := newHarness(t)
+		h.add(t, bp{nodes: []blueprint.GraphNode{sinkNode("rec")}, edges: [][2]string{{"src", "rec"}}})
+		h.stage(t, "t1", nodes.MessageFacts{}, 0)
+		h.run(t, "t1")
+		if len(h.recs.traces) != 1 || h.recs.traces[0].Recorded == nil || *h.recs.traces[0].Recorded != "rec" {
+			t.Fatalf("traces %+v", h.recs.traces)
+		}
+	})
+	t.Run("not reached", func(t *testing.T) {
+		h := newHarness(t)
+		h.add(t, bp{
+			debug: ptrTime(time.Now().Add(time.Hour)),
+			nodes: []blueprint.GraphNode{labelsNode("l1", "ad"), condNode("c", "false"), sinkNode("r")},
+			edges: [][2]string{{"src", "l1"}, {"l1", "c"}},
+			links: []blueprint.Edge{link("y", "c", nodes.PortYes, "r", nodes.PortIn)},
+		})
+		h.stage(t, "t1", nodes.MessageFacts{}, 0)
+		h.run(t, "t1")
+		if len(h.recs.traces) != 0 || len(h.recs.logs) != 1 {
+			t.Fatalf("traces %+v logs %+v", h.recs.traces, h.recs.logs)
+		}
+		if l := h.recs.logs[0]; l.Recorded != nil || !reflect.DeepEqual(l.Labels, []string{"ad"}) {
+			t.Fatalf("log recorded %v labels %v", l.Recorded, l.Labels)
+		}
+	})
 }

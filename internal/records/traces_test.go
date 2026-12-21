@@ -70,20 +70,20 @@ func TestTracesCapAndRead(t *testing.T) {
 	}
 }
 
-func TestTracesEmptyRecords(t *testing.T) {
+func TestTracesNotRecorded(t *testing.T) {
 	s, _, _ := traceSvc(t)
 	ctx := context.Background()
 	tr := failedTrace("e-3", 3)
-	tr.Records = nil
+	tr.Recorded = nil
 	if err := s.WriteTrace(ctx, tr, records.KeptForDebug); err != nil {
 		t.Fatal(err)
 	}
 	list, _, err := s.ListTraces(ctx, 3, 0, 50)
-	if err != nil || len(list) != 1 || list[0].Recorded {
+	if err != nil || len(list) != 1 || list[0].Recorded || list[0].Event != material.EventMessage {
 		t.Fatalf("list: %+v %v", list, err)
 	}
 	got, err := s.GetTrace(ctx, 3, "e-3")
-	if err != nil || got.Records == nil || len(got.Records) != 0 {
+	if err != nil || got.Recorded != nil || len(got.Labels) != 2 {
 		t.Fatalf("get: %+v %v", got, err)
 	}
 }
@@ -145,7 +145,7 @@ func TestFactsKeysPerEvent(t *testing.T) {
 	}
 }
 
-func TestTracesV1(t *testing.T) {
+func TestTracesV2Skipped(t *testing.T) {
 	_, mr, _ := traceSvc(t)
 	c := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = c.Close() })
@@ -153,21 +153,16 @@ func TestTracesV1(t *testing.T) {
 	now := time.Now()
 	s := records.New(records.Options{KV: st, Clock: func() time.Time { return now }})
 	ctx := context.Background()
-	stored := `{"v":1,"id":"old-9","blueprint_id":9,"started_at":"2026-12-01T00:00:00Z","outcome":"recorded","record":{"node_id":"r","label":"ad"},"kept_for":"debug","steps":[{"node_id":"r","kind":"record_sink","status":"ok","port":null}]}`
+	stored := `{"v":2,"id":"old-9","blueprint_id":9,"started_at":"2026-12-01T00:00:00Z","outcome":"ended","records":[{"node_id":"r","label":"ad"}],"kept_for":"debug","steps":[]}`
 	if err := st.PutTrace(ctx, 9, "old-9", []byte(stored), now, time.Hour, 50); err != nil {
 		t.Fatal(err)
 	}
 	list, _, err := s.ListTraces(ctx, 9, 0, 50)
-	if err != nil || len(list) != 1 || list[0].Outcome != records.OutcomeEnded || !list[0].Recorded {
+	if err != nil || len(list) != 0 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
-	got, err := s.GetTrace(ctx, 9, "old-9")
-	if err != nil || got.V != 2 || got.Outcome != records.OutcomeEnded || len(got.Records) != 1 || got.Records[0].NodeID != "r" || *got.Records[0].Label != "ad" || got.Steps[0].Port != nil {
-		t.Fatalf("get: %+v %v", got, err)
-	}
-	raw, ok, err := st.TraceInSet(ctx, 9, "old-9")
-	if err != nil || !ok || string(raw) != stored {
-		t.Fatalf("stored bytes changed: %s %v", raw, err)
+	if _, err := s.GetTrace(ctx, 9, "old-9"); err == nil {
+		t.Fatal("v2 trace decoded")
 	}
 }
 

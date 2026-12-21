@@ -2053,6 +2053,14 @@ export type UsageBody = {
      * LLM upstreams seen in rows; a missing one was deleted
      */
     llm_upstreams: Array<UsageLlmUpstream> | null;
+    /**
+     * Earliest day, YYYY-MM-DD in timezone, whose usage is still all there; null when unlimited
+     */
+    retained_from?: string | null;
+    /**
+     * Days usage records are kept; null is unlimited
+     */
+    retention_days?: number | null;
     rows: Array<UsageRow> | null;
     timezone: string;
 };

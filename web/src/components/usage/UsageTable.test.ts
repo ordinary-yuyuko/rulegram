@@ -31,6 +31,8 @@ function body(rows: UsageRow[], over: Partial<UsageBody> = {}): UsageBody {
       { kind: 'platform', id: 4, name: 'Platform GPT' },
       { kind: 'group', id: 7, name: 'Our DeepSeek' },
     ],
+    retention_days: 92,
+    retained_from: '2026-09-19',
     ...over,
   }
 }

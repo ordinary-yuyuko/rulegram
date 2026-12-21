@@ -5229,6 +5229,17 @@ components:
           type:
             - array
             - "null"
+        retained_from:
+          description: Earliest day, YYYY-MM-DD in timezone, whose usage is still all there; null when unlimited
+          type:
+            - string
+            - "null"
+        retention_days:
+          description: Days usage records are kept; null is unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
         rows:
           items:
             $ref: "#/components/schemas/UsageRow"

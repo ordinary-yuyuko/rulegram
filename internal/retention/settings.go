@@ -3,6 +3,7 @@ package retention
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -179,4 +180,12 @@ func (s *Service) SetException(ctx context.Context, groupID int64, l Limits) err
 
 func (s *Service) ClearException(ctx context.Context, groupID int64) error {
 	return s.setCap(ctx, groupID, nil, nil)
+}
+
+func (s *Service) UsageRetention(ctx context.Context) (int, string, error) {
+	days, err := s.UsageDays(ctx)
+	if err != nil || days == Unlimited {
+		return days, "", err
+	}
+	return days, s.o.DayBefore(s.o.Clock(), days).Format(time.DateOnly), nil
 }

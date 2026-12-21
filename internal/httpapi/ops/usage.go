@@ -10,6 +10,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 )
 
 type UsageQueryInput struct {
@@ -60,10 +61,12 @@ type UsageLLMUpstream struct {
 }
 
 type UsageBody struct {
-	Timezone     string             `json:"timezone"`
-	Rows         []UsageRow         `json:"rows"`
-	Groups       []UsageGroup       `json:"groups" doc:"Groups seen in rows; a missing one was deleted"`
-	LLMUpstreams []UsageLLMUpstream `json:"llm_upstreams" doc:"LLM upstreams seen in rows; a missing one was deleted"`
+	Timezone      string             `json:"timezone"`
+	Rows          []UsageRow         `json:"rows"`
+	Groups        []UsageGroup       `json:"groups" doc:"Groups seen in rows; a missing one was deleted"`
+	LLMUpstreams  []UsageLLMUpstream `json:"llm_upstreams" doc:"LLM upstreams seen in rows; a missing one was deleted"`
+	RetentionDays *int               `json:"retention_days" required:"false" nullable:"true" doc:"Days usage records are kept; null is unlimited"`
+	RetainedFrom  *string            `json:"retained_from" required:"false" nullable:"true" doc:"Earliest day, YYYY-MM-DD in timezone, whose usage is still all there; null when unlimited"`
 }
 
 type UsageOutput struct {
@@ -103,6 +106,20 @@ func usageQuery(in UsageQueryInput) (llmupstreams.UsageQuery, error) {
 	return q, nil
 }
 
+func withRetention(ctx context.Context, ret *retention.Service, out *UsageOutput, err error) (*UsageOutput, error) {
+	if err != nil {
+		return nil, err
+	}
+	days, from, err := ret.UsageRetention(ctx)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	if days != retention.Unlimited {
+		out.Body.RetentionDays, out.Body.RetainedFrom = &days, &from
+	}
+	return out, nil
+}
+
 func usageOutput(v llmupstreams.UsageView, err error) (*UsageOutput, error) {
 	var oe *llmupstreams.OpError
 	if errors.As(err, &oe) && oe.Reason == llmupstreams.ReasonInvalidInput {
@@ -131,7 +148,7 @@ func usageOutput(v llmupstreams.UsageView, err error) (*UsageOutput, error) {
 	return &UsageOutput{Body: b}, nil
 }
 
-func RegisterUsage(api huma.API, svc *llmupstreams.Service) {
+func RegisterUsage(api huma.API, svc *llmupstreams.Service, ret *retention.Service) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 
 	huma.Register(api, Action(huma.Operation{
@@ -147,7 +164,8 @@ func RegisterUsage(api huma.API, svc *llmupstreams.Service) {
 				gid := in.GroupID
 				q.GroupID = &gid
 			}
-			return usageOutput(svc.Usage(ctx, q))
+			out, err := usageOutput(svc.Usage(ctx, q))
+			return withRetention(ctx, ret, out, err)
 		})
 
 	huma.Register(api, Action(huma.Operation{
@@ -161,6 +179,7 @@ func RegisterUsage(api huma.API, svc *llmupstreams.Service) {
 			}
 			gid := grantedGroupID(ctx, in.GroupID)
 			q.GroupID = &gid
-			return usageOutput(svc.Usage(ctx, q))
+			out, err := usageOutput(svc.Usage(ctx, q))
+			return withRetention(ctx, ret, out, err)
 		})
 }

@@ -203,3 +203,29 @@ func TestInstance(t *testing.T) {
 		}
 	})
 }
+
+func TestUsageRetention(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Open(t)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 6, 15, 20, 0, 0, 0, time.UTC)
+	s := retention.New(retention.Options{DB: db, Clock: func() time.Time { return now },
+		DayBefore: func(n time.Time, days int) time.Time {
+			y, m, d := n.In(loc).Date()
+			return time.Date(y, m, d-days, 0, 0, 0, 0, loc)
+		}})
+	days, from, err := s.UsageRetention(ctx)
+	if err != nil || days != 92 || from != "2026-03-16" {
+		t.Fatalf("default: %d %q %v", days, from, err)
+	}
+	if err := s.SetInstance(ctx, retention.Limits{10000, 90}, unl, 1); err != nil {
+		t.Fatal(err)
+	}
+	days, from, err = s.UsageRetention(ctx)
+	if err != nil || days != unl || from != "" {
+		t.Fatalf("unlimited: %d %q %v", days, from, err)
+	}
+}

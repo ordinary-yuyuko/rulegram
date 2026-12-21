@@ -123,7 +123,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterRootAccess(api, deps.Access)
 	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
 	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
-	ops.RegisterUsage(api, deps.LLMUpstreams)
+	ops.RegisterUsage(api, deps.LLMUpstreams, deps.Retention)
 	ops.RegisterRetention(api, deps.Retention)
 	ops.RegisterBlueprints(api, deps.Blueprints, deps.Records)
 	ops.RegisterRecords(api, deps.Records, deps.Blueprints)

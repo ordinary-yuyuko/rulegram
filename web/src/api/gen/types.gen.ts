@@ -389,6 +389,9 @@ export type BlueprintPlatformLlmUpstream = {
     name: string;
     presets: Array<BlueprintPresetOption> | null;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    /**
+     * llm_upstream_disabled, no_key, no_models or quota_zero; null when usable
+     */
     reason: string | null;
     usable: boolean;
 };
@@ -600,6 +603,10 @@ export type CreateLlmUpstreamInputBody = {
     limits?: LlmUpstreamLimits;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    /**
+     * default quota per group; unit null = unlimited, limit may be 0
+     */
+    quota?: LlmUpstreamQuota;
     retry?: LlmUpstreamRetry;
 };
 
@@ -1098,7 +1105,7 @@ export type GroupPlatformLlmUpstream = {
     presets: Array<GroupPreset> | null;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     /**
-     * llm_upstream_disabled, no_key or no_models; null when usable
+     * llm_upstream_disabled, no_key, no_models or quota_zero; null when usable
      */
     unusable_reason: string | null;
     usable: boolean;
@@ -1210,6 +1217,17 @@ export type LlmUpstreamEffective = {
     timeout_ms: number;
 };
 
+export type LlmUpstreamGroupQuota = {
+    group_id: number;
+    group_title: string;
+    /**
+     * limit null = unlimited; 0 = the LLM upstream is unusable in this group (quota_zero); otherwise a number with its own unit and period
+     */
+    quota: LlmUpstreamQuota;
+    updated_at: string;
+    updated_by: RootRef;
+};
+
 export type LlmUpstreamLimits = {
     /**
      * null = unlimited
@@ -1228,6 +1246,12 @@ export type LlmUpstreamPreset = {
     id: number;
     model_id: string;
     updated_at: string;
+};
+
+export type LlmUpstreamQuota = {
+    limit: number | null;
+    period: 'week' | 'month';
+    unit: 'calls' | 'tokens';
 };
 
 export type LlmUpstreamRef = {
@@ -1286,6 +1310,10 @@ export type LlmUpstreamTestResult = {
 export type LayoutFolderInput = {
     blueprint_ids: Array<number> | null;
     id: number;
+};
+
+export type ListGroupQuotasOutputBody = {
+    items: Array<LlmUpstreamGroupQuota> | null;
 };
 
 export type ListLlmUpstreamsOutputBody = {
@@ -1438,6 +1466,10 @@ export type PlatformLlmUpstream = {
     name: string;
     preset_count: number;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    /**
+     * default quota per group; unit null = unlimited
+     */
+    quota: LlmUpstreamQuota;
     retry: LlmUpstreamRetry;
     updated_at: string;
     updated_by: RootRef;
@@ -1459,6 +1491,10 @@ export type PlatformLlmUpstreamDetail = {
     preset_count: number;
     presets: Array<LlmUpstreamPreset> | null;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    /**
+     * default quota per group; unit null = unlimited
+     */
+    quota: LlmUpstreamQuota;
     retry: LlmUpstreamRetry;
     updated_at: string;
     updated_by: RootRef;
@@ -1786,6 +1822,10 @@ export type UpdateLlmUpstreamInputBody = {
     key?: string;
     limits?: LlmUpstreamLimits;
     name?: string;
+    /**
+     * default quota per group; unit null = unlimited, limit may be 0; group exceptions are kept
+     */
+    quota?: LlmUpstreamQuota;
     retry?: LlmUpstreamRetry;
 };
 
@@ -5482,6 +5522,161 @@ export type UpdateLlmUpstreamResponses = {
 };
 
 export type UpdateLlmUpstreamResponse = UpdateLlmUpstreamResponses[keyof UpdateLlmUpstreamResponses];
+
+export type ListLlmUpstreamGroupQuotasData = {
+    body?: never;
+    path: {
+        llm_upstream_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/group-quotas';
+};
+
+export type ListLlmUpstreamGroupQuotasErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListLlmUpstreamGroupQuotasError = ListLlmUpstreamGroupQuotasErrors[keyof ListLlmUpstreamGroupQuotasErrors];
+
+export type ListLlmUpstreamGroupQuotasResponses = {
+    /**
+     * OK
+     */
+    200: ListGroupQuotasOutputBody;
+};
+
+export type ListLlmUpstreamGroupQuotasResponse = ListLlmUpstreamGroupQuotasResponses[keyof ListLlmUpstreamGroupQuotasResponses];
+
+export type DeleteLlmUpstreamGroupQuotaData = {
+    body?: never;
+    path: {
+        llm_upstream_id: number;
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}';
+};
+
+export type DeleteLlmUpstreamGroupQuotaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteLlmUpstreamGroupQuotaError = DeleteLlmUpstreamGroupQuotaErrors[keyof DeleteLlmUpstreamGroupQuotaErrors];
+
+export type DeleteLlmUpstreamGroupQuotaResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteLlmUpstreamGroupQuotaResponse = DeleteLlmUpstreamGroupQuotaResponses[keyof DeleteLlmUpstreamGroupQuotaResponses];
+
+export type SetLlmUpstreamGroupQuotaData = {
+    body: LlmUpstreamQuota;
+    path: {
+        llm_upstream_id: number;
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}';
+};
+
+export type SetLlmUpstreamGroupQuotaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetLlmUpstreamGroupQuotaError = SetLlmUpstreamGroupQuotaErrors[keyof SetLlmUpstreamGroupQuotaErrors];
+
+export type SetLlmUpstreamGroupQuotaResponses = {
+    /**
+     * OK
+     */
+    200: LlmUpstreamGroupQuota;
+};
+
+export type SetLlmUpstreamGroupQuotaResponse = SetLlmUpstreamGroupQuotaResponses[keyof SetLlmUpstreamGroupQuotaResponses];
 
 export type DeleteLlmUpstreamKeyData = {
     body?: never;

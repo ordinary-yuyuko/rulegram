@@ -1129,6 +1129,7 @@ components:
             - anthropic-compatible
           type: string
         reason:
+          description: llm_upstream_disabled, no_key, no_models or quota_zero; null when usable
           type:
             - string
             - "null"
@@ -1580,6 +1581,9 @@ components:
             - openai-compatible
             - anthropic-compatible
           type: string
+        quota:
+          $ref: "#/components/schemas/LLMUpstreamQuota"
+          description: default quota per group; unit null = unlimited, limit may be 0
         retry:
           $ref: "#/components/schemas/LLMUpstreamRetry"
       required:
@@ -2865,7 +2869,7 @@ components:
             - anthropic-compatible
           type: string
         unusable_reason:
-          description: llm_upstream_disabled, no_key or no_models; null when usable
+          description: llm_upstream_disabled, no_key, no_models or quota_zero; null when usable
           type:
             - string
             - "null"
@@ -3168,6 +3172,29 @@ components:
         - max_retries
         - retry_backoff_ms
       type: object
+    LLMUpstreamGroupQuota:
+      additionalProperties: false
+      properties:
+        group_id:
+          format: int64
+          type: integer
+        group_title:
+          type: string
+        quota:
+          $ref: "#/components/schemas/LLMUpstreamQuota"
+          description: limit null = unlimited; 0 = the LLM upstream is unusable in this group (quota_zero); otherwise a number with its own unit and period
+        updated_at:
+          format: date-time
+          type: string
+        updated_by:
+          $ref: "#/components/schemas/RootRef"
+      required:
+        - group_id
+        - group_title
+        - quota
+        - updated_by
+        - updated_at
+      type: object
     LLMUpstreamLimits:
       additionalProperties: false
       properties:
@@ -3212,6 +3239,33 @@ components:
         - extra_params
         - created_at
         - updated_at
+      type: object
+    LLMUpstreamQuota:
+      additionalProperties: false
+      properties:
+        limit:
+          format: int64
+          type:
+            - integer
+            - "null"
+        period:
+          enum:
+            - week
+            - month
+          type:
+            - string
+            - "null"
+        unit:
+          enum:
+            - calls
+            - tokens
+          type:
+            - string
+            - "null"
+      required:
+        - unit
+        - period
+        - limit
       type: object
     LLMUpstreamRef:
       additionalProperties: false
@@ -3381,6 +3435,18 @@ components:
       required:
         - id
         - blueprint_ids
+      type: object
+    ListGroupQuotasOutputBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/LLMUpstreamGroupQuota"
+          type:
+            - array
+            - "null"
+      required:
+        - items
       type: object
     ListLLMUpstreamsOutputBody:
       additionalProperties: false
@@ -3815,6 +3881,9 @@ components:
             - openai-compatible
             - anthropic-compatible
           type: string
+        quota:
+          $ref: "#/components/schemas/LLMUpstreamQuota"
+          description: default quota per group; unit null = unlimited
         retry:
           $ref: "#/components/schemas/LLMUpstreamRetry"
         updated_at:
@@ -3844,6 +3913,7 @@ components:
         - updated_at
         - retry
         - limits
+        - quota
         - effective
         - warnings
       type: object
@@ -3891,6 +3961,9 @@ components:
             - openai-compatible
             - anthropic-compatible
           type: string
+        quota:
+          $ref: "#/components/schemas/LLMUpstreamQuota"
+          description: default quota per group; unit null = unlimited
         retry:
           $ref: "#/components/schemas/LLMUpstreamRetry"
         updated_at:
@@ -3921,6 +3994,7 @@ components:
         - updated_at
         - retry
         - limits
+        - quota
         - effective
         - warnings
       type: object
@@ -4778,6 +4852,9 @@ components:
           $ref: "#/components/schemas/LLMUpstreamLimits"
         name:
           type: string
+        quota:
+          $ref: "#/components/schemas/LLMUpstreamQuota"
+          description: default quota per group; unit null = unlimited, limit may be 0; group exceptions are kept
         retry:
           $ref: "#/components/schemas/LLMUpstreamRetry"
       type: object
@@ -9634,6 +9711,211 @@ paths:
       security:
         - cookieAuth: []
       summary: Update a platform LLM upstream
+      tags:
+        - root
+  /api/root/llm-upstreams/{llm_upstream_id}/group-quotas:
+    get:
+      operationId: listLLMUpstreamGroupQuotas
+      parameters:
+        - in: path
+          name: llm_upstream_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListGroupQuotasOutputBody"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: List the per-group quota exceptions of a platform LLM upstream
+      tags:
+        - root
+  /api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}:
+    delete:
+      operationId: deleteLLMUpstreamGroupQuota
+      parameters:
+        - in: path
+          name: llm_upstream_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "204":
+          description: No Content
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Remove a group's quota exception
+      tags:
+        - root
+    put:
+      operationId: setLLMUpstreamGroupQuota
+      parameters:
+        - in: path
+          name: llm_upstream_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LLMUpstreamQuota"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LLMUpstreamGroupQuota"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Conflict
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Set a group's quota exception, replacing the default quota
       tags:
         - root
   /api/root/llm-upstreams/{llm_upstream_id}/key:

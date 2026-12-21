@@ -24,7 +24,7 @@ type GroupPlatformLLMUpstream struct {
 	Protocol       string        `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
 	AllowImages    bool          `json:"allow_images"`
 	Usable         bool          `json:"usable"`
-	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"llm_upstream_disabled, no_key or no_models; null when usable"`
+	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"llm_upstream_disabled, no_key, no_models or quota_zero; null when usable"`
 	Presets        []GroupPreset `json:"presets"`
 }
 

@@ -37,6 +37,7 @@ type PlatformLLMUpstream struct {
 	UpdatedAt   time.Time            `json:"updated_at"`
 	Retry       LLMUpstreamRetry     `json:"retry"`
 	Limits      LLMUpstreamLimits    `json:"limits"`
+	Quota       LLMUpstreamQuota     `json:"quota" doc:"default quota per group; unit null = unlimited"`
 	Effective   LLMUpstreamEffective `json:"effective"`
 	Warnings    []string             `json:"warnings" nullable:"false" enum:"retries_exceed_task_timeout"`
 }
@@ -107,6 +108,7 @@ type CreateLLMUpstreamInput struct {
 		AllowImages bool               `json:"allow_images,omitempty"`
 		Retry       *LLMUpstreamRetry  `json:"retry,omitempty"`
 		Limits      *LLMUpstreamLimits `json:"limits,omitempty"`
+		Quota       *LLMUpstreamQuota  `json:"quota,omitempty" doc:"default quota per group; unit null = unlimited, limit may be 0"`
 	}
 }
 
@@ -120,6 +122,7 @@ type UpdateLLMUpstreamInput struct {
 		Key             *string            `json:"key,omitempty"`
 		Retry           *LLMUpstreamRetry  `json:"retry,omitempty"`
 		Limits          *LLMUpstreamLimits `json:"limits,omitempty"`
+		Quota           *LLMUpstreamQuota  `json:"quota,omitempty" doc:"default quota per group; unit null = unlimited, limit may be 0; group exceptions are kept"`
 		ConfirmClearKey *bool              `json:"confirm_clear_key,omitempty"`
 	}
 }
@@ -196,7 +199,7 @@ func platformLLMUpstream(v llmupstreams.LLMUpstreamView) PlatformLLMUpstream {
 		ID: v.ID, Name: v.Name, Protocol: v.Protocol, BaseURL: v.BaseURL, Enabled: v.Enabled, AllowImages: v.AllowImages,
 		HasKey: v.HasKey, KeyLast4: v.KeyLast4, PresetCount: v.PresetCount,
 		CreatedBy: rootRef(v.CreatedBy), UpdatedBy: rootRef(v.UpdatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
-		Retry: retryOut(v.Retry), Limits: limitsOut(v.Limits), Effective: effectiveOut(v.Effective), Warnings: warningsOut(v.Warnings),
+		Retry: retryOut(v.Retry), Limits: limitsOut(v.Limits), Quota: quotaOut(v.Quota), Effective: effectiveOut(v.Effective), Warnings: warningsOut(v.Warnings),
 	}
 }
 
@@ -321,7 +324,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 		func(ctx context.Context, in *CreateLLMUpstreamInput) (*LLMUpstreamOutput, error) {
 			return llmUpstreamOutput(svc.CreateLLMUpstream(ctx, root(ctx), llmupstreams.CreateLLMUpstreamInput{
 				Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
-				Retry: retryIn(in.Body.Retry), Limits: limitsIn(in.Body.Limits),
+				Retry: retryIn(in.Body.Retry), Limits: limitsIn(in.Body.Limits), Quota: quotaIn(in.Body.Quota),
 			}))
 		})
 
@@ -336,6 +339,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 				Name: in.Body.Name, BaseURL: in.Body.BaseURL, Enabled: in.Body.Enabled, AllowImages: in.Body.AllowImages, Key: in.Body.Key,
 				Retry:           retryIn(in.Body.Retry),
 				Limits:          limitsIn(in.Body.Limits),
+				Quota:           quotaIn(in.Body.Quota),
 				ConfirmClearKey: in.Body.ConfirmClearKey != nil && *in.Body.ConfirmClearKey,
 			}))
 		})
@@ -348,6 +352,34 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 	huma.Register(api, op("deleteLLMUpstreamKey", http.MethodDelete, "/api/root/llm-upstreams/{llm_upstream_id}/key", "Delete a platform LLM upstream's key", http.StatusNoContent),
 		func(ctx context.Context, in *LLMUpstreamPathInput) (*struct{}, error) {
 			return nil, mapErr(svc.DeleteLLMUpstreamKey(ctx, root(ctx), in.LLMUpstreamID))
+		})
+
+	huma.Register(api, op("listLLMUpstreamGroupQuotas", http.MethodGet, "/api/root/llm-upstreams/{llm_upstream_id}/group-quotas", "List the per-group quota exceptions of a platform LLM upstream", 0),
+		func(ctx context.Context, in *LLMUpstreamPathInput) (*ListGroupQuotasOutput, error) {
+			list, err := svc.ListGroupQuotas(ctx, in.LLMUpstreamID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &ListGroupQuotasOutput{}
+			out.Body.Items = make([]LLMUpstreamGroupQuota, len(list))
+			for i, v := range list {
+				out.Body.Items[i] = groupQuotaOut(v)
+			}
+			return out, nil
+		})
+
+	huma.Register(api, op("setLLMUpstreamGroupQuota", http.MethodPut, "/api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}", "Set a group's quota exception, replacing the default quota", 0),
+		func(ctx context.Context, in *SetGroupQuotaInput) (*GroupQuotaOutput, error) {
+			v, err := svc.SetGroupQuota(ctx, root(ctx), in.LLMUpstreamID, in.GroupID, *quotaIn(&in.Body))
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &GroupQuotaOutput{Body: groupQuotaOut(*v)}, nil
+		})
+
+	huma.Register(api, op("deleteLLMUpstreamGroupQuota", http.MethodDelete, "/api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}", "Remove a group's quota exception", http.StatusNoContent),
+		func(ctx context.Context, in *GroupQuotaPathInput) (*struct{}, error) {
+			return nil, mapErr(svc.DeleteGroupQuota(ctx, in.LLMUpstreamID, in.GroupID))
 		})
 
 	huma.Register(api, op("createLLMUpstreamPreset", http.MethodPost, "/api/root/llm-upstreams/{llm_upstream_id}/presets", "Create a model preset", http.StatusCreated),

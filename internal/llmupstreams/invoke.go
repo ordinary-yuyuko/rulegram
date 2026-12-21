@@ -58,6 +58,7 @@ type invokeTarget struct {
 	preset  *store.LLMUpstreamPreset
 	name    string
 	retry   RetrySettings
+	limits  LimitSettings
 }
 
 func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
@@ -117,6 +118,10 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	markKey := kv.ToolModeKey(it.kindTag, req.LLMUpstream.ID, it.rev, modelID)
 	e := EffectiveOf(it.retry, s.o.Defaults)
 	it.target.Timeout = e.Timeout
+	platform := req.LLMUpstream.Kind == store.LLMUpstreamKindPlatform
+	if platform {
+		it.target.Gate = s.gate(req.LLMUpstream.ID, it.limits, e.Timeout, log)
+	}
 
 	var (
 		res      llmclient.DecisionResult
@@ -186,6 +191,9 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		last := &attempts[len(attempts)-1]
 		if !shouldRetry(ctx, derr) {
 			break
+		}
+		if platform && a.Outcome == llmclient.KindRateLimited && a.RetryAfter > 0 {
+			s.pause(ctx, req.LLMUpstream.ID, a.RetryAfter, log)
 		}
 		if n > e.MaxRetries {
 			last.Stop = StopRetriesExhausted

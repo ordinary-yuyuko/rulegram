@@ -75,6 +75,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			rev:     c.Rev,
 			name:    c.Name,
 			retry:   RetrySettings{TimeoutMS: c.TimeoutMS, MaxRetries: c.MaxRetries, RetryBackoffMS: c.RetryBackoffMS},
+			limits:  platformLimits(*c),
 		}
 		for i := range presets {
 			if m.PresetID != 0 && presets[i].ID == m.PresetID {

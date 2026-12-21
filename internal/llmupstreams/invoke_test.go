@@ -205,10 +205,18 @@ func TestInvokeGroupLLMUpstreamMarkRevZero(t *testing.T) {
 
 func TestInvokeValkeyDown(t *testing.T) {
 	e := invSetup(t)
+	ctx := context.Background()
 	gid := e.group(t, -100)
-	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	tid := e.template(t, "t", e.fake.OpenAIURL())
+	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key})
+	if err != nil {
+		t.Fatal(err)
+	}
 	e.mr.Close()
-	if _, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid)); err != nil {
+	if _, err := e.svc.Invoke(ctx, InvokeRequest{
+		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc.ID},
+		Model: ModelChoice{ModelID: invModel}, Content: json.RawMessage(invContent), Questions: invQuestions(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 	if !e.logs.has("WARN", "read tool mode mark failed") {
@@ -520,6 +528,7 @@ type fakeSleep struct {
 	mu    sync.Mutex
 	waits []time.Duration
 	hook  func()
+	ff    func(time.Duration)
 }
 
 func (f *fakeSleep) sleep(ctx context.Context, d time.Duration) error {
@@ -536,13 +545,19 @@ func (f *fakeSleep) sleep(ctx context.Context, d time.Duration) error {
 	if dl, ok := ctx.Deadline(); ok && time.Now().Add(d).After(dl) {
 		return backoff.ErrTooLong
 	}
-	return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if f.ff != nil {
+		f.ff(d)
+	}
+	return nil
 }
 
 func retrySetup(t *testing.T) (*invEnv, *fakeSleep) {
 	t.Helper()
 	e := invSetup(t)
-	fs := &fakeSleep{}
+	fs := &fakeSleep{ff: e.mr.FastForward}
 	e.svc.o.Defaults = Effective{MaxRetries: 2, Backoff: time.Second}
 	e.svc.o.Sleep = fs.sleep
 	return e, fs

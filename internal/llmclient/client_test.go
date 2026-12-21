@@ -497,3 +497,137 @@ func TestModeSwitchKeepsImages(t *testing.T) {
 		}
 	}
 }
+
+type countingGate struct {
+	calls, releases int
+	err             error
+	errOn           int
+	wait            time.Duration
+}
+
+func (g *countingGate) gate(ctx context.Context) (func(), error) {
+	g.calls++
+	if g.err != nil && (g.errOn == 0 || g.errOn == g.calls) {
+		return nil, g.err
+	}
+	if g.wait > 0 {
+		time.Sleep(g.wait)
+	}
+	return func() { g.releases++ }, nil
+}
+
+func TestTargetTimeout(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(10 * time.Second)
+	tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key, Timeout: 100 * time.Millisecond}
+	s.Script(fakellm.Step{Delay: 5 * time.Second})
+	begin := time.Now()
+	_, err := c.ListModels(context.Background(), tg)
+	if e := asError(t, err); e.Kind != KindTimeoutNetwork || !e.TimedOut {
+		t.Fatalf("%+v", e)
+	}
+	if time.Since(begin) > 3*time.Second {
+		t.Fatal("target timeout not used")
+	}
+}
+
+func TestGateCalledAndReleased(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(100 * time.Millisecond)
+	for _, st := range []*fakellm.Step{nil, {Status: 500}, {Delay: 5 * time.Second}} {
+		g := &countingGate{}
+		tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key, Gate: g.gate}
+		if st != nil {
+			s.Script(*st)
+		}
+		res, _ := c.Decide(context.Background(), tg, decision("m"))
+		if g.calls != 1 || g.releases != 1 || len(res.Records) != 1 {
+			t.Errorf("step %+v: calls %d releases %d records %d", st, g.calls, g.releases, len(res.Records))
+		}
+	}
+}
+
+func TestGateError(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(time.Second)
+	gateErr := errors.New("gate closed")
+	g := &countingGate{err: gateErr}
+	tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key, Gate: g.gate}
+	res, err := c.Decide(context.Background(), tg, decision("m"))
+	if err != gateErr || len(res.Records) != 0 || s.Count("/openai/v1/chat/completions") != 0 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	_, err = c.ListModels(context.Background(), tg)
+	if err != gateErr || s.Count("/openai/v1/models") != 0 {
+		t.Fatalf("list: %v", err)
+	}
+}
+
+func TestGateModeSwitching(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(time.Second)
+	s.SetStructured(fakellm.StructuredReject400)
+	s.SetTool(fakellm.ToolCall)
+	g := &countingGate{}
+	tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key, Gate: g.gate}
+	res, err := c.Decide(context.Background(), tg, decision("m"))
+	if err != nil || !res.SwitchedToTool || g.calls != 2 || g.releases != 2 {
+		t.Fatalf("%v %+v %+v", err, res, g)
+	}
+	gateErr := errors.New("gate closed")
+	g = &countingGate{err: gateErr, errOn: 2}
+	tg.Gate = g.gate
+	res, err = c.Decide(context.Background(), tg, decision("m"))
+	if err != gateErr || len(res.Records) != 1 || res.Records[0].Mode != ModeStructured || res.SwitchedToTool || res.ToolAlsoFailed {
+		t.Fatalf("second gate: %v %+v", err, res)
+	}
+	g = &countingGate{err: gateErr}
+	tg.Gate = g.gate
+	_, err = c.Decide(context.Background(), tg, decision("m"))
+	if err != gateErr || g.calls != 1 {
+		t.Fatalf("gate error switched: %v %+v", err, g)
+	}
+}
+
+func TestGateWaitNotTimed(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(10 * time.Second)
+	g := &countingGate{wait: 2 * time.Second}
+	tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key, Gate: g.gate, Timeout: time.Second}
+	res, err := c.Decide(context.Background(), tg, decision("m"))
+	if err != nil || len(res.Records) != 1 {
+		t.Fatalf("%v %+v", err, res)
+	}
+	r := res.Records[0]
+	if r.Waited < 1900*time.Millisecond || r.Waited > 3*time.Second || r.Duration >= time.Second {
+		t.Fatalf("waited %v duration %v", r.Waited, r.Duration)
+	}
+}
+
+func TestRetryAfterHeaders(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(time.Second)
+	tg := targets(s)[1]
+	cases := []struct {
+		status int
+		h      http.Header
+		want   time.Duration
+	}{
+		{429, http.Header{"Retry-After-Ms": {"1500"}}, 1500 * time.Millisecond},
+		{429, http.Header{"Retry-After-Ms": {"1500"}, "Retry-After": {"7"}}, 1500 * time.Millisecond},
+		{429, http.Header{"Retry-After-Ms": {"abc"}, "Retry-After": {"7"}}, 7 * time.Second},
+		{429, http.Header{"Retry-After-Ms": {"-5"}}, 0},
+		{429, http.Header{"Retry-After-Ms": {"999999999999"}}, 24 * time.Hour},
+		{503, http.Header{"Retry-After": {"2"}}, 2 * time.Second},
+		{503, http.Header{"Retry-After-Ms": {"250"}}, 250 * time.Millisecond},
+		{400, http.Header{"Retry-After": {"2"}}, 0},
+		{429, http.Header{"Retry-After": {"-1"}}, 0},
+	}
+	for _, cs := range cases {
+		s.Script(fakellm.Step{Status: cs.status, Header: cs.h, Body: `{}`})
+		_, err := c.ListModels(context.Background(), tg)
+		if e := asError(t, err); e.RetryAfter != cs.want {
+			t.Errorf("%d %v: %v want %v", cs.status, cs.h, e.RetryAfter, cs.want)
+		}
+	}
+}

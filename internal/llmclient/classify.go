@@ -75,6 +75,18 @@ func classifyStatus(status int) (string, bool) {
 
 var retrySeconds = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)
 
+func retryAfter(h http.Header, now time.Time) time.Duration {
+	if v := strings.TrimSpace(h.Get("Retry-After-Ms")); retrySeconds.MatchString(v) {
+		if f, err := strconv.ParseFloat(v, 64); err == nil {
+			if f >= float64(maxRetryAfter.Milliseconds()) {
+				return maxRetryAfter
+			}
+			return time.Duration(f * float64(time.Millisecond))
+		}
+	}
+	return parseRetryAfter(h.Get("Retry-After"), now)
+}
+
 func parseRetryAfter(v string, now time.Time) time.Duration {
 	v = strings.TrimSpace(v)
 	if v == "" {

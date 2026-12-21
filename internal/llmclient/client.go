@@ -62,10 +62,15 @@ type Target struct {
 	Protocol string
 	BaseURL  string
 	Key      string
+	Timeout  time.Duration
+	Gate     Gate
 }
+
+type Gate func(ctx context.Context) (release func(), err error)
 
 type RequestRecord struct {
 	Mode              string
+	Waited            time.Duration
 	At                time.Time
 	Duration          time.Duration
 	Status            int
@@ -162,15 +167,38 @@ func contentText(c json.RawMessage) (string, error) {
 
 var ErrUnknownProtocol = errors.New("upstream: unknown protocol")
 
-func (c *Client) do(ctx context.Context, t Target, method, path string, header http.Header, body []byte) (*rawResponse, RequestRecord, error) {
+func (c *Client) do(ctx context.Context, t Target, method, path string, header http.Header, body []byte) (*rawResponse, RequestRecord, bool, error) {
+	// The gate comes before rec.At and the timeout: moved after them, time spent waiting for the gate
+	// would count against the request's timeout and the usage record's duration.
+	var waited time.Duration
+	if t.Gate != nil {
+		gateStart := time.Now()
+		release, err := t.Gate(ctx)
+		if err != nil {
+			return nil, RequestRecord{}, false, err
+		}
+		defer release()
+		waited = time.Since(gateStart)
+	}
+	raw, rec, err := c.send(ctx, t, method, path, header, body)
+	rec.Waited = waited
+	return raw, rec, true, err
+}
+
+func (c *Client) send(ctx context.Context, t Target, method, path string, header http.Header, body []byte) (*rawResponse, RequestRecord, error) {
 	rec := RequestRecord{At: c.clock()}
 	start := time.Now()
 	finish := func(outcome string) { rec.Outcome = outcome; rec.Duration = time.Since(start) }
 
 	// Each request gets its own deadline derived from ctx instead of http.Client.Timeout: only then can we
 	// tell our deadline (timeout_network, TimedOut) from the caller's (ctx.Err() as is, recorded as
-	// canceled), and the second request after switching 作答方式 still gets a full timeout.
-	reqCtx, cancel := context.WithTimeout(ctx, c.timeout)
+	// canceled), and the second request after switching 作答方式 still gets a full timeout. The length is
+	// the target's own timeout when it sets one (each LLM上游 has its own), else the Client's.
+	timeout := c.timeout
+	if t.Timeout > 0 {
+		timeout = t.Timeout
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	var rd io.Reader
@@ -218,8 +246,8 @@ func (c *Client) do(ctx context.Context, t Target, method, path string, header h
 	}
 	if kind, bad := classifyStatus(resp.StatusCode); bad {
 		e := &Error{Kind: kind, Status: resp.StatusCode, Snippet: snippet(data, t.Key)}
-		if kind == KindRateLimited {
-			e.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"), c.clock())
+		if kind == KindRateLimited || kind == KindUpstreamError {
+			e.RetryAfter = retryAfter(resp.Header, c.clock())
 		}
 		finish(kind)
 		return nil, rec, e
@@ -253,7 +281,7 @@ func (c *Client) ListModels(ctx context.Context, t Target) (ModelList, error) {
 	if !ok {
 		return ModelList{}, ErrUnknownProtocol
 	}
-	raw, rec, err := c.do(ctx, t, http.MethodGet, path, nil, nil)
+	raw, rec, _, err := c.do(ctx, t, http.MethodGet, path, nil, nil)
 	ml := ModelList{Status: rec.Status, Duration: rec.Duration}
 	if err != nil {
 		return ml, err
@@ -405,10 +433,10 @@ func (c *Client) attempt(ctx context.Context, t Target, req DecisionRequest, mod
 	if err != nil {
 		return attemptResult{err: err}
 	}
-	raw, rec, err := c.do(ctx, t, http.MethodPost, path, imageHeader(req, t.Protocol), body)
+	raw, rec, sent, err := c.do(ctx, t, http.MethodPost, path, imageHeader(req, t.Protocol), body)
 	rec.Mode = mode
 	if err != nil {
-		return attemptResult{rec: rec, sent: true, err: err}
+		return attemptResult{rec: rec, sent: sent, err: err}
 	}
 	dec, reason := parse(raw.Body)
 	rec.ResponseModel, rec.InputTokens, rec.OutputTokens = dec.model, dec.in, dec.out

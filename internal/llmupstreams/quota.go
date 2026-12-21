@@ -1,6 +1,8 @@
 package llmupstreams
 
 import (
+	"context"
+	"fmt"
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -78,4 +80,47 @@ func dayStart(y int, m time.Month, d int, loc *time.Location) time.Time {
 		}
 		t = t.Add(time.Hour)
 	}
+}
+
+type QuotaStatus struct {
+	Unit     string
+	Period   string
+	Limit    int64
+	Used     int64
+	NoTokens int64
+	ResetAt  time.Time
+}
+
+func (s *Service) QuotaStatus(ctx context.Context, groupID int64) (map[int64]QuotaStatus, error) {
+	var ups []store.LLMUpstream
+	if err := s.o.DB.WithContext(ctx).Find(&ups).Error; err != nil {
+		return nil, fmt.Errorf("llmupstreams: quota status llm upstreams: %w", err)
+	}
+	exs, err := store.ListGroupQuotasOfGroup(ctx, s.o.DB, groupID)
+	if err != nil {
+		return nil, fmt.Errorf("llmupstreams: quota status group quotas: %w", err)
+	}
+	exByID := make(map[int64]*store.LLMUpstreamGroupQuota, len(exs))
+	for i := range exs {
+		exByID[exs[i].LLMUpstreamID] = &exs[i]
+	}
+	now := s.o.Clock()
+	out := map[int64]QuotaStatus{}
+	for _, u := range ups {
+		q := EffectiveQuota(u, exByID[u.ID])
+		if q.Kind != QuotaKindLimited {
+			continue
+		}
+		start, next := PeriodBounds(now, q.Period, s.o.Location)
+		t, err := store.QuotaUsage(ctx, s.o.DB, groupID, u.ID, start)
+		if err != nil {
+			return nil, fmt.Errorf("llmupstreams: quota status usage: %w", err)
+		}
+		used := t.Calls
+		if q.Unit == QuotaUnitTokens {
+			used = t.Tokens
+		}
+		out[u.ID] = QuotaStatus{Unit: q.Unit, Period: q.Period, Limit: q.Limit, Used: used, NoTokens: t.NoTokens, ResetAt: next}
+	}
+	return out, nil
 }

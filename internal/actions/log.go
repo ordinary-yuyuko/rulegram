@@ -15,6 +15,7 @@ type detail struct {
 	DeleteAfter int    `json:"delete_after,omitempty"`
 	Merged      int    `json:"merged,omitempty"`
 	Raw         string `json:"raw,omitempty"`
+	Attempts    int    `json:"attempts,omitempty"`
 }
 
 func strPtr(v string) *string {
@@ -67,8 +68,13 @@ func buildLog(req Request, res Result, rc *RecipientResult, at time.Time) store.
 	l.Result = res.Result
 	l.Reason = strPtr(res.Reason)
 	d := detail{Effective: res.Effective, ServiceKind: req.Source.ServiceKind, Raw: res.Raw}
+	attempts := len(res.Attempts)
 	if rc != nil {
 		l.Result, l.Reason, d.Raw, d.Merged = rc.Result, strPtr(rc.Reason), rc.Raw, rc.Merged
+		attempts = len(rc.Attempts)
+	}
+	if attempts > 1 {
+		d.Attempts = attempts
 	}
 	l.Permission = l.Reason != nil && IsPermission(*l.Reason)
 	if req.Action == ActionMute {

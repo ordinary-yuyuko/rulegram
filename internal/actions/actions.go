@@ -11,6 +11,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/backoff"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -86,6 +87,7 @@ type Options struct {
 	SendWindow    time.Duration
 	DMWindow      time.Duration
 	Log           *slog.Logger
+	Sleep         backoff.Sleeper
 }
 
 type Service struct{ o Options }
@@ -105,6 +107,9 @@ func New(o Options) *Service {
 	}
 	if o.Log == nil {
 		o.Log = slog.Default()
+	}
+	if o.Sleep == nil {
+		o.Sleep = backoff.Sleep
 	}
 	return &Service{o: o}
 }
@@ -175,11 +180,12 @@ type Request struct {
 
 type RecipientResult struct {
 	Recipient
-	Result string
-	Reason string
-	Raw    string
-	Merged int
-	Text   string
+	Result   string
+	Reason   string
+	Raw      string
+	Merged   int
+	Text     string
+	Attempts []Attempt
 }
 
 type Result struct {
@@ -192,6 +198,7 @@ type Result struct {
 	Text          string
 	Entities      []telegram.Entity
 	Recipients    []RecipientResult
+	Attempts      []Attempt
 }
 
 func (s *Service) Do(ctx context.Context, req Request) Result {
@@ -249,17 +256,17 @@ func (s *Service) do(ctx context.Context, req Request) Result {
 	if ch.Reason != "" {
 		return Result{Result: ResultFailed, Reason: ch.Reason}
 	}
-	cctx, cancel := context.WithTimeout(ctx, s.o.CallTimeout)
-	defer cancel()
-	sent, err := s.call(cctx, ch.Call, req, out)
+	sent, attempts, err := s.callRetrying(ctx, ch, req, out)
 	if err == nil {
-		res := Result{Result: ResultOK, Effective: ch.Effective, SentMessageID: sent}
+		res := Result{Result: ResultOK, Effective: ch.Effective, SentMessageID: sent, Attempts: attempts}
 		if out != nil {
 			res.Truncated = out.Truncated
 		}
 		return res
 	}
-	return classify(ch, err)
+	res := classify(ch, err)
+	res.Attempts = attempts
+	return res
 }
 
 func classify(ch choice, err error) Result {
@@ -345,11 +352,11 @@ func (s *Service) dmOne(ctx context.Context, req Request, dm DM, r Recipient) (R
 	out := ComposeDM(DMParts{Lang: lang, GroupTitle: req.Group.Title, BlueprintName: req.Source.BlueprintName, Body: dm.Text,
 		AboutURL: dm.AboutURL, AboutDeleted: dm.AboutDeleted, RecordURL: dm.RecordURL, Merged: merged})
 	ch := choice{Call: telegram.CallSendPrivate}
-	cctx, cancel := context.WithTimeout(ctx, s.o.CallTimeout)
-	defer cancel()
 	one := req
 	one.Target = &Target{ID: r.TgID, Name: r.Name}
-	if _, err := s.call(cctx, ch.Call, one, &out); err != nil {
+	_, attempts, err := s.callRetrying(ctx, ch, one, &out)
+	rr.Attempts = attempts
+	if err != nil {
 		c := classify(ch, err)
 		rr.Result, rr.Reason, rr.Raw = c.Result, c.Reason, c.Raw
 		return rr, false

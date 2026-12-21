@@ -18,6 +18,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
+	"github.com/ordinary-yuyuko/rulegram/internal/backoff"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -34,6 +35,13 @@ type fakeTG struct {
 	sent  []telegram.OutMessage
 	chats []int64
 	errTo map[int64]error
+	rateN     int
+	rateAfter int
+	rateTo    map[int64]int
+}
+
+func (f *fakeTG) tooMany() error {
+	return &bot.TooManyRequestsError{Message: "Too Many Requests", RetryAfter: f.rateAfter}
 }
 
 type fakeQueue struct {
@@ -52,6 +60,11 @@ func (q *fakeQueue) Enqueue(_ context.Context, t queue.Task) error {
 func (f *fakeTG) rec(ctx context.Context, name string) error {
 	f.mu.Lock()
 	f.calls = append(f.calls, name)
+	if f.rateN > 0 {
+		f.rateN--
+		f.mu.Unlock()
+		return f.tooMany()
+	}
 	f.mu.Unlock()
 	if f.block {
 		<-ctx.Done()
@@ -79,6 +92,10 @@ func (f *fakeTG) SendText(ctx context.Context, chat int64, m telegram.OutMessage
 	f.sent = append(f.sent, m)
 	f.chats = append(f.chats, chat)
 	err := f.errTo[chat]
+	if f.rateTo[chat] > 0 {
+		f.rateTo[chat]--
+		err = f.tooMany()
+	}
 	f.mu.Unlock()
 	if err != nil {
 		_ = f.rec(ctx, "sendMessage")
@@ -109,6 +126,19 @@ type env struct {
 	g   store.Group
 	log *bytes.Buffer
 	q   *fakeQueue
+
+	mu     sync.Mutex
+	sleeps []time.Duration
+}
+
+func (e *env) sleep(ctx context.Context, d time.Duration) error {
+	e.mu.Lock()
+	e.sleeps = append(e.sleeps, d)
+	e.mu.Unlock()
+	if dl, ok := ctx.Deadline(); ok && time.Now().Add(d).After(dl) {
+		return backoff.ErrTooLong
+	}
+	return ctx.Err()
 }
 
 func setup(t *testing.T, groupType string, serving bool, tune func(*actions.Options)) *env {
@@ -122,7 +152,7 @@ func setup(t *testing.T, groupType string, serving bool, tune func(*actions.Opti
 	mr := miniredis.RunT(t)
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
-	o := actions.Options{DB: db, KV: kv.NewStore(rc), Queue: e.q, TG: e.tg, Groups: fakeGroups{serving}, Log: slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	o := actions.Options{DB: db, KV: kv.NewStore(rc), Queue: e.q, TG: e.tg, Groups: fakeGroups{serving}, Log: slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), Sleep: e.sleep}
 	if tune != nil {
 		tune(&o)
 	}
@@ -175,7 +205,7 @@ func TestDo(t *testing.T) {
 		{"mute basic group", actions.GroupTypeGroup, false, nil, false,
 			actions.Request{Action: actions.ActionMute, Target: user}, actions.ResultFailed, telegram.ReasonChatUnsupported, false, "", 0},
 		{"429", actions.GroupTypeSupergroup, false, &bot.TooManyRequestsError{Message: "Too Many Requests", RetryAfter: 3}, false,
-			actions.Request{Action: actions.ActionBan, Target: user}, actions.ResultFailed, telegram.ReasonTelegramRateLimited, false, "", 1},
+			actions.Request{Action: actions.ActionBan, Target: user}, actions.ResultFailed, telegram.ReasonTelegramRateLimited, false, "", 3},
 		{"timeout", actions.GroupTypeSupergroup, false, nil, true,
 			actions.Request{Action: actions.ActionBan, Target: user}, actions.ResultFailed, telegram.ReasonTelegramUnavailable, false, "", 1},
 	}
@@ -193,6 +223,12 @@ func TestDo(t *testing.T) {
 			}
 			if len(e.tg.calls) != c.calls {
 				t.Fatalf("calls %v, want %d", e.tg.calls, c.calls)
+			}
+			if len(res.Attempts) != c.calls {
+				t.Fatalf("attempts %+v, want %d", res.Attempts, c.calls)
+			}
+			if c.name == "429" && res.Attempts[2].Stop != actions.StopRetriesExhausted {
+				t.Fatalf("attempts %+v", res.Attempts)
 			}
 			ls := e.logs(t)
 			if len(ls) != 1 {

@@ -12,10 +12,11 @@ vi.mock('naive-ui', async (orig) => ({
 }))
 
 const dirty = ref(false)
+const text = ref<{ title: string; body: string } | null>(null)
 
 const Editor = defineComponent({
   setup() {
-    useUnsavedGuard(dirty)
+    useUnsavedGuard(dirty, () => text.value ?? {})
     return () => h('div', 'editor')
   },
 })
@@ -40,6 +41,7 @@ describe('useUnsavedGuard', () => {
   beforeEach(() => {
     warning.mockReset()
     dirty.value = false
+    text.value = null
   })
 
   it('lets the user leave without asking when nothing changed', async () => {
@@ -78,6 +80,21 @@ describe('useUnsavedGuard', () => {
     warning.mock.calls[0][0].onAfterLeave()
     await nav
     expect(router.currentRoute.value.path).toBe('/editor')
+  })
+
+  it('says the usual thing unless the page gives its own words', async () => {
+    const router = await setup()
+    dirty.value = true
+    void router.push('/elsewhere')
+    await flushPromises()
+    expect(warning.mock.calls[0][0]).toMatchObject({ title: i18n.global.t('unsaved.title'), content: i18n.global.t('unsaved.body') })
+    warning.mock.calls[0][0].onNegativeClick()
+    await flushPromises()
+
+    text.value = { title: 'Leave the import?', body: 'Created blueprints stay.' }
+    void router.push('/elsewhere')
+    await flushPromises()
+    expect(warning.mock.calls[1][0]).toMatchObject({ title: 'Leave the import?', content: 'Created blueprints stay.' })
   })
 
   it('blocks closing the tab only with unsaved changes', async () => {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, ref, type PropType } from 'vue'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { BlueprintDetail, BlueprintOptions, GroupBody, Graph } from '../api/gen/types.gen'
@@ -10,6 +10,7 @@ import type { CanvasNode } from '../blueprint/flow'
 import type { PortLookup } from '../blueprint/ports'
 import BlueprintEditorPage from './BlueprintEditorPage.vue'
 import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
+import { abandonImport, activeImport, recordCreated, startImport, takeOutcome } from '../blueprint/import/session'
 
 const api = vi.hoisted(() => ({
   getBlueprint: vi.fn(),
@@ -23,6 +24,8 @@ const api = vi.hoisted(() => ({
   checkBlueprintGraph: vi.fn(),
   runBlueprintDryRun: vi.fn(),
   exportBlueprint: vi.fn(),
+  listBlueprints: vi.fn(),
+  createBlueprint: vi.fn(),
 }))
 const download = vi.hoisted(() => ({ saveJson: vi.fn() }))
 vi.mock('../blueprint/download', async (orig) => ({ ...(await orig<typeof import('../blueprint/download')>()), saveJson: download.saveJson }))
@@ -1480,6 +1483,228 @@ describe('BlueprintEditorPage', () => {
         expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined()
         wrapper.unmount()
       }
+    })
+  })
+
+  describe('import mode', () => {
+    const SOURCE = GRAPH.nodes![0]
+    const graphOf = (name: string): Graph => ({ schema: 2, nodes: [{ ...SOURCE, name: `${name} source` }], edges: [] })
+    const item = (name: string, over: Record<string, unknown> = {}) => ({ name, description: '', on_failure: 'continue' as const, graph: graphOf(name), ...over })
+    const FILE = {
+      format: 'rulegram.blueprints' as const,
+      version: 1 as const,
+      folder: { name: 'Anti-Spam' },
+      blueprints: [item('ad-check', { description: 'Deletes ads', on_failure: 'stop' }), item('links'), item('ad-check')],
+    }
+    const LAYOUT = {
+      blueprint_count: 2,
+      blueprint_limit: 10,
+      blueprint_limit_custom: false,
+      folder_count: 2,
+      folder_limit: 20,
+      folders: [
+        { id: 7, name: '默认', enabled: true, is_default: true, blueprints: [{ id: 5, name: 'ad-check', description: '', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 3, updated_at: '' }] },
+        { id: 9, name: 'Anti-Spam', enabled: true, is_default: false, blueprints: [] },
+      ],
+    }
+    const checked = (over: Record<string, unknown> = {}) => res({ errors: [], warnings: [], ref_inputs: {}, scope: {}, ...over })
+    const createdAs = (id: number, name: string) => res(detail({ id, name, enabled: false }), 201)
+    const Blueprints = defineComponent({ render: () => h('div', { 'data-testid': 'blueprints-page' }, 'blueprints') })
+
+    async function mountImport(actions = ['group.blueprints.manage']) {
+      const router = createRouter({
+        history: createMemoryHistory(),
+        routes: [
+          { path: '/groups/:groupId/blueprints', name: 'groupBlueprints', component: Blueprints },
+          { path: '/groups/:groupId/blueprints/import', name: 'blueprintImport', component: BlueprintEditorPage },
+          { path: '/groups/:groupId/blueprints/:blueprintId', name: 'blueprintEditor', component: BlueprintEditorPage },
+          { path: '/elsewhere', component: { render: () => h('div', 'elsewhere') } },
+        ],
+      })
+      await router.push('/groups/12/blueprints/import')
+      const wrapper = mount(defineComponent({ render: () => h(RouterView) }), {
+        global: {
+          plugins: [i18n, router],
+          stubs: { BlueprintCanvas: CanvasStub, TraceView: TraceStub, ExprInput: ExprStub, DryRunDialog: DryDialogStub, NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass },
+          provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
+        },
+      })
+      await flushPromises()
+      return { wrapper, router }
+    }
+
+    const names = (w: Awaited<ReturnType<typeof mountImport>>['wrapper']) => w.findAll('[data-testid^="pick-"]').map((b) => b.text())
+
+    beforeEach(() => {
+      api.listBlueprints.mockResolvedValue(res(LAYOUT))
+      api.checkBlueprintGraph.mockResolvedValue(checked())
+      startImport(12, FILE, { id: 9, name: 'Anti-Spam' })
+    })
+    afterEach(() => abandonImport())
+
+    it('shows the progress and a name box filled from the file, with a suffix when the name is taken', async () => {
+      api.createBlueprint.mockResolvedValue(createdAs(21, 'ad-check (2)'))
+      const { wrapper } = await mountImport()
+      expect(api.getBlueprint).not.toHaveBeenCalled()
+      expect(api.listBlueprints).toHaveBeenCalledWith({ path: { group_id: 12 } })
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 1 / 3: ad-check')
+      const name = wrapper.get('[data-testid="import-name"]')
+      expect((name.element as HTMLInputElement).value).toBe('ad-check (2)')
+      expect(names(wrapper)).toEqual(['ad-check source'])
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 2 / 3: links')
+      expect((wrapper.get('[data-testid="import-name"]').element as HTMLInputElement).value).toBe('links')
+      await wrapper.get('[data-testid="import-skip"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 3 / 3: ad-check')
+      expect((wrapper.get('[data-testid="import-name"]').element as HTMLInputElement).value).toBe('ad-check (3)')
+    })
+
+    it('leaves out everything that belongs to a saved blueprint', async () => {
+      const { wrapper } = await mountImport()
+      for (const id of ['version-strip', 'open-history', 'open-traces', 'open-dry-run', 'download', 'save', 'disabled-badge', 'debug-badge']) {
+        expect(wrapper.find(`[data-testid="${id}"]`).exists()).toBe(false)
+      }
+      await wrapper.get('[data-testid="open-settings"]').trigger('click')
+      const settings = wrapper.get('[data-testid="settings"]')
+      expect(settings.find('[data-testid="description-input"]').exists()).toBe(true)
+      expect(settings.find('[data-testid="on-failure"]').exists()).toBe(true)
+      for (const id of ['toggle-enabled', 'toggle-debug', 'description-save']) expect(settings.find(`[data-testid="${id}"]`).exists()).toBe(false)
+      expect((settings.get('[data-testid="description-input"]').element as HTMLInputElement).value).toBe('Deletes ads')
+      expect((settings.get('[data-testid="on-failure"]').element as HTMLSelectElement).value).toBe('stop')
+      expect(api.updateBlueprint).not.toHaveBeenCalled()
+    })
+
+    it('cannot create while the check is out or found structural errors, but can with only notices', async () => {
+      api.checkBlueprintGraph.mockReturnValueOnce(new Promise(() => {}))
+      let { wrapper } = await mountImport()
+      expect(wrapper.get('[data-testid="import-create"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('[data-testid="import-skip"]').attributes('disabled')).toBeUndefined()
+      wrapper.unmount()
+
+      expect(activeImport(12)).toBeNull()
+      startImport(12, FILE, { id: 9, name: 'Anti-Spam' })
+      api.checkBlueprintGraph.mockResolvedValueOnce(checked({ errors: [{ location: 'nodes/src/config/event', code: 'required' }] }))
+      ;({ wrapper } = await mountImport())
+      expect(wrapper.get('[data-testid="import-create"]').attributes('disabled')).toBeDefined()
+      wrapper.unmount()
+
+      startImport(12, FILE, { id: 9, name: 'Anti-Spam' })
+      api.checkBlueprintGraph.mockResolvedValueOnce(checked({ warnings: [{ location: 'nodes/src', code: 'no_key' }] }))
+      ;({ wrapper } = await mountImport())
+      expect(wrapper.get('[data-testid="import-create"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('creates, skips and creates in the order of the file, then goes back to the blueprints page', async () => {
+      api.createBlueprint.mockResolvedValueOnce(createdAs(21, 'mine')).mockResolvedValueOnce(createdAs(22, 'ad-check (2)'))
+      const { wrapper, router } = await mountImport()
+      await wrapper.get('[data-testid="import-name"]').setValue('mine')
+      await wrapper.get('[data-testid="open-settings"]').trigger('click')
+      await wrapper.get('[data-testid="description-input"]').setValue('Mine now')
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="import-skip"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(api.createBlueprint).toHaveBeenCalledTimes(2)
+      const [first, second] = api.createBlueprint.mock.calls.map((c) => c[0])
+      expect(first).toEqual({ path: { group_id: 12 }, body: { name: 'mine', description: 'Mine now', on_failure: 'stop', folder_id: 9, graph: graphOf('ad-check') } })
+      expect(second).toEqual({ path: { group_id: 12 }, body: { name: 'ad-check (2)', description: '', on_failure: 'continue', folder_id: 9, graph: graphOf('ad-check') } })
+      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints')
+      expect(takeOutcome(12)).toEqual({ groupId: 12, folderId: 9, created: 2 })
+    })
+
+    it('puts the graph from the check on the canvas, only the first time', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const upgraded: Graph = { schema: 2, nodes: [{ ...SOURCE, name: 'upgraded' }], edges: [] }
+      api.checkBlueprintGraph.mockResolvedValue(checked({ graph: { schema: 2, nodes: [{ ...SOURCE, name: 'again' }], edges: [] } }))
+      api.checkBlueprintGraph.mockResolvedValueOnce(checked({ graph: upgraded }))
+      const { wrapper } = await mountImport()
+      expect(api.checkBlueprintGraph.mock.calls[0][0]).toEqual({ path: { group_id: 12 }, body: { graph: graphOf('ad-check') } })
+      expect(names(wrapper)).toEqual(['upgraded'])
+      await rename(wrapper, 'src', 'renamed')
+      vi.advanceTimersByTime(1000)
+      await flushPromises()
+      expect(api.checkBlueprintGraph.mock.calls.length).toBeGreaterThan(1)
+      expect(names(wrapper)).toEqual(['renamed'])
+    })
+
+    it('marks name_taken on the name, stays on limit_reached, and stops when the folder is gone', async () => {
+      api.createBlueprint.mockResolvedValueOnce(failed(409, 'name_taken'))
+      const { wrapper, router } = await mountImport()
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="import-name"]').attributes('aria-invalid')).toBe('true')
+      expect(wrapper.get('[data-testid="import-name-error"]').text()).toContain('already has a blueprint with that name')
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 1 / 3: ad-check')
+
+      api.createBlueprint.mockResolvedValueOnce(failed(422, 'invalid_input', [{ location: 'body.name', message: 'invalid_chars' }]))
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="import-name-error"]').text()).toBe('No whitespace or control characters')
+
+      api.createBlueprint.mockResolvedValueOnce(failed(409, 'limit_reached'))
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('reached its blueprint limit')
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 1 / 3: ad-check')
+
+      api.createBlueprint.mockResolvedValueOnce(failed(409, 'folder_not_found'))
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints')
+      expect(takeOutcome(12)).toEqual({ groupId: 12, folderId: 9, created: 0, aborted: 'folder_gone' })
+      expect(dialog.warning).not.toHaveBeenCalled()
+    })
+
+    it('puts structural errors from a refused create on the nodes and stays on this blueprint', async () => {
+      api.createBlueprint.mockResolvedValueOnce(failed(422, 'graph_invalid', [{ location: 'nodes/src/config/event', message: 'required' }]))
+      const { wrapper } = await mountImport()
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('1 problems')
+      expect(wrapper.find('[data-testid="inspector-src"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 1 / 3: ad-check')
+      expect(wrapper.get('[data-testid="import-create"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('goes back to the blueprints page when there is no import going on', async () => {
+      abandonImport()
+      const { router } = await mountImport()
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints')
+      expect(api.listBlueprints).not.toHaveBeenCalled()
+    })
+
+    it('asks before leaving, saying what stays', async () => {
+      const { router } = await mountImport()
+      const nav = router.push('/elsewhere')
+      await flushPromises()
+      expect(dialog.warning).toHaveBeenCalledTimes(1)
+      const opts = dialog.warning.mock.calls[0][0]
+      expect(opts.title).toBe('Leave the import?')
+      expect(opts.content).toBe('Blueprints already created stay, but the import cannot be picked up again later.')
+      opts.onNegativeClick()
+      await nav
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints/import')
+      expect(activeImport(12)).not.toBeNull()
+    })
+
+    it('gives up the import after confirming and keeps what was created', async () => {
+      recordCreated('ad-check (2)')
+      const { wrapper, router } = await mountImport()
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 2 / 3: links')
+      await wrapper.get('[data-testid="import-abandon"]').trigger('click')
+      expect(dialog.warning).toHaveBeenCalledTimes(1)
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints/import')
+      dialog.warning.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(dialog.warning).toHaveBeenCalledTimes(1)
+      expect(router.currentRoute.value.path).toBe('/groups/12/blueprints')
+      expect(activeImport(12)).toBeNull()
+      expect(takeOutcome(12)).toBeNull()
     })
   })
 })

@@ -1401,6 +1401,7 @@ const en: Widen<typeof zhCN> = {
       failed: 'Download failed',
     },
     sentImages: 'Images sent',
+    imageZoom: 'Click to enlarge',
     noSentImages: 'No images sent',
     imagesDisallowed: 'The LLM upstream does not allow images',
     enrichmentStatus: {

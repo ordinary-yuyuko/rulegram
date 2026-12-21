@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { NModal } from 'naive-ui'
 import type { ActionStep, Answer, Graph, ImageEntry, SentImage, Step, Trace } from '../api/gen/types.gen'
 import AppIcon from '../components/AppIcon.vue'
 import { dateTime, dateTimeSeconds } from '../format'
@@ -159,6 +160,16 @@ function thumbOf(x: ImageEntry | undefined): string | null {
 function lose(hash: string | null) {
   if (!hash || gone.value.has(hash)) return
   gone.value = new Set(gone.value).add(hash)
+}
+
+const zoomed = ref<{ src: string; alt: string; kind: string; size: string; ref: string } | null>(null)
+
+function zoom(x: SentImage) {
+  const entry = imageById.value.get(x.image)
+  const src = thumbOf(entry)
+  if (!src) return
+  const kind = imageKind(entry?.kind)
+  zoomed.value = { src, alt: t('trace.imageThumb', { kind }), kind, size: imageSize(entry), ref: x.ref }
 }
 
 function sentImages(s: Step): SentImage[] {
@@ -457,15 +468,24 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             </p>
             <ul v-else-if="sentImages(s).length" class="tv-sent-list">
               <li v-for="x in sentImages(s)" :key="x.ref" :data-testid="`decision-${i}-image-${x.image}`">
-                <img
+                <button
                   v-if="thumbOf(imageById.get(x.image)) && !gone.has(imageById.get(x.image)!.hash!)"
-                  class="tv-sent-thumb"
-                  :src="thumbOf(imageById.get(x.image))!"
-                  :alt="t('trace.imageThumb', { kind: imageKind(imageById.get(x.image)?.kind) })"
-                  loading="lazy"
-                  decoding="async"
-                  @error="lose(imageById.get(x.image)!.hash)"
-                />
+                  type="button"
+                  class="tv-sent-zoom"
+                  :title="t('trace.imageZoom')"
+                  :aria-label="t('trace.imageZoom')"
+                  :data-testid="`decision-${i}-image-${x.image}-zoom`"
+                  @click="zoom(x)"
+                >
+                  <img
+                    class="tv-sent-thumb"
+                    :src="thumbOf(imageById.get(x.image))!"
+                    :alt="t('trace.imageThumb', { kind: imageKind(imageById.get(x.image)?.kind) })"
+                    loading="lazy"
+                    decoding="async"
+                    @error="lose(imageById.get(x.image)!.hash)"
+                  />
+                </button>
                 <span class="tv-img-kind">{{ imageKind(imageById.get(x.image)?.kind) }}</span>
                 <span class="mono tv-img-size">{{ imageSize(imageById.get(x.image)) }}</span>
                 <code class="mono muted">{{ x.ref }}</code>
@@ -515,6 +535,16 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
         </li>
       </ul>
     </div>
+    <NModal :show="!!zoomed" :auto-focus="false" transform-origin="center" @update:show="(v: boolean) => !v && (zoomed = null)">
+      <div v-if="zoomed" class="tv-zoom" data-testid="image-zoom">
+        <img :src="zoomed.src" :alt="zoomed.alt" decoding="async" />
+        <p class="tv-zoom-caption">
+          <span>{{ zoomed.kind }}</span>
+          <span class="mono">{{ zoomed.size }}</span>
+          <code class="mono">{{ zoomed.ref }}</code>
+        </p>
+      </div>
+    </NModal>
   </section>
 </template>
 
@@ -1296,12 +1326,55 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   padding-left: 3px;
 }
 .tv-sent-thumb {
+  display: block;
   flex: none;
   width: 24px;
   height: 24px;
   border-radius: 3px;
   background: var(--bg);
   object-fit: cover;
+}
+.tv-sent-zoom {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: zoom-in;
+}
+.tv-sent-zoom:hover .tv-sent-thumb {
+  outline: 1px solid var(--accent);
+}
+.tv-sent-zoom:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tv-zoom {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  max-width: 92vw;
+}
+.tv-zoom img {
+  display: block;
+  max-width: min(92vw, 960px);
+  max-height: 82vh;
+  border-radius: 6px;
+  background: var(--bg);
+  object-fit: contain;
+  box-shadow: var(--shadow);
+}
+.tv-zoom-caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--soft);
+  font-size: 12px;
 }
 .tv-image.tone-warning {
   box-shadow: inset 3px 0 var(--tone);

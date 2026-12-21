@@ -1397,6 +1397,7 @@ export default {
       failed: '下载失败',
     },
     sentImages: '发了哪几张图',
+    imageZoom: '点击放大',
     noSentImages: '没有发图片',
     imagesDisallowed: 'LLM上游不允许图片',
     enrichmentStatus: {

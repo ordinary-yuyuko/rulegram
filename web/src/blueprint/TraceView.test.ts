@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, type PropType } from 'vue'
 import { i18n } from '../i18n'
@@ -917,6 +917,24 @@ describe('TraceView', () => {
       await w.get('[data-testid="image-i1-thumb"] img').trigger('error')
       expect(w.find('[data-testid="decision-1-image-i1"] img').exists()).toBe(false)
       expect(w.get('[data-testid="decision-1-image-i1"]').text()).toContain('Photo')
+    })
+
+    it('enlarges a sent image when its thumbnail is clicked, and closes it from the backdrop', async () => {
+      const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, hash: 'ab12' }, IMAGES[1]]
+      const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }, stored), GRAPH, KINDS, OPTIONS.events!)
+      expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull()
+      await w.get('[data-testid="decision-1-image-i1-zoom"]').trigger('click')
+      await flushPromises()
+      const zoom = document.querySelector<HTMLElement>('[data-testid="image-zoom"]')!
+      expect(zoom.querySelector('img')!.getAttribute('src')).toBe('/api/groups/12/images/ab12')
+      expect(zoom.textContent).toContain('Photo')
+      expect(zoom.textContent).toContain('512 × 384')
+      expect(zoom.textContent).toContain('img_3f9a01c2')
+
+      w.findComponent({ name: 'Modal' }).vm.$emit('update:show', false)
+      await flushPromises()
+      expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull()
+      expect(w.findComponent({ name: 'Modal' }).props('maskClosable')).not.toBe(false)
     })
 
     it('shows the image storage level, with a warning when it was downgraded', () => {

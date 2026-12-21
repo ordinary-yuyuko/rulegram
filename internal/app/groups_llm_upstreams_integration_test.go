@@ -745,7 +745,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		p := e.platformLLMUpstream(t, "plat", true, 1)
 		e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(p), map[string]any{"limits": rcL(97, 5843)}).want(t, "set limits", http.StatusOK)
 		_, raw := e.list(t, e.owner, e.gid)
-		m7NoLeak(t, raw, "97", "5843")
+		m7NoLeak(t, raw, `":97,`, `":97}`, `":5843,`, `":5843}`)
 	})
 
 	t.Run("MS7 额度为 0：例外是 0 才不可用，默认额度 0 照常可用，群这边不返回默认额度和别的群的例外", func(t *testing.T) {

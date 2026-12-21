@@ -202,6 +202,57 @@ func TestOpenSQLiteCreatesDir(t *testing.T) {
 	}
 }
 
+func TestOpenMigratesTokenQuotas(t *testing.T) {
+	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "rulegram.db")}
+	db, err := store.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	g := store.Group{ChatID: -1, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}
+	tok, calls := "tokens", "calls"
+	mk := func(name, unit string, limit int64) store.LLMUpstream {
+		u := store.LLMUpstream{Name: name, Protocol: store.ProtocolOpenAI, BaseURL: "https://u", QuotaUnit: &unit, QuotaPeriod: ptr("week"), QuotaLimit: &limit, CreatedBy: 1, UpdatedBy: 1}
+		return u
+	}
+	ut, uc := mk("t", tok, 500), mk("c", calls, 3)
+	for _, v := range []any{&g, &ut, &uc} {
+		if err := db.Create(v).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	ex := store.LLMUpstreamGroupQuota{LLMUpstreamID: ut.ID, GroupID: g.ID, QuotaUnit: &tok, QuotaPeriod: ptr("month"), QuotaLimit: i64(9), UpdatedBy: 1, UpdatedAt: now}
+	if err := db.Create(&ex).Error; err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, _ := db.DB()
+	_ = sqlDB.Close()
+
+	db, err = store.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := db.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	var gotT, gotC store.LLMUpstream
+	db.Take(&gotT, ut.ID)
+	db.Take(&gotC, uc.ID)
+	if gotT.QuotaLimit != nil || *gotT.QuotaInputTokens != 500 || *gotT.QuotaOutputTokens != 500 || *gotT.QuotaCacheTokens != -1 {
+		t.Fatalf("tokens row = %+v", gotT)
+	}
+	if *gotC.QuotaLimit != 3 || gotC.QuotaInputTokens != nil {
+		t.Fatalf("calls row = %+v", gotC)
+	}
+	var gotEx store.LLMUpstreamGroupQuota
+	db.Take(&gotEx, "llm_upstream_id = ?", ut.ID)
+	if gotEx.QuotaLimit != nil || *gotEx.QuotaInputTokens != 9 || *gotEx.QuotaOutputTokens != 9 || *gotEx.QuotaCacheTokens != -1 {
+		t.Fatalf("exception = %+v", gotEx)
+	}
+}
+
 func TestOpenSeedsDefaultTemplatesOnce(t *testing.T) {
 	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "rulegram.db")}
 	open := func() *gorm.DB {

@@ -39,6 +39,7 @@ type InvokeResult struct {
 	Model             string
 	InputTokens       *int64
 	OutputTokens      *int64
+	CacheTokens       *int64
 	Duration          time.Duration
 	KeyType           string
 	Requests          int
@@ -113,7 +114,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		if err := s.checkQuota(ctx, req.GroupID, req.LLMUpstream.ID, it.quota); err != nil {
 			var qe *QuotaError
 			if errors.As(err, &qe) {
-				log.DebugContext(ctx, "invoke rejected", "reason", "quota_exhausted", "used", qe.Used, "limit", qe.Limit)
+				log.DebugContext(ctx, "invoke rejected", "reason", "quota_exhausted", "meter", qe.Meter, "used", qe.Used, "limit", qe.Limit)
 			} else {
 				log.ErrorContext(ctx, "read quota usage failed", "err", err)
 			}
@@ -238,6 +239,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		Model:             res.Model,
 		InputTokens:       res.InputTokens,
 		OutputTokens:      res.OutputTokens,
+		CacheTokens:       res.CacheTokens,
 		Duration:          total,
 		KeyType:           keyType,
 		Requests:          requests,
@@ -259,12 +261,8 @@ func (s *Service) checkQuota(ctx context.Context, groupID, upstreamID int64, q Q
 	if err != nil {
 		return fmt.Errorf("llmupstreams: quota usage: %w", err)
 	}
-	used := t.Calls
-	if q.Unit == QuotaUnitTokens {
-		used = t.Tokens
-	}
-	if used >= q.Limit {
-		return &QuotaError{ResetAt: next, Unit: q.Unit, Limit: q.Limit, Used: used}
+	if m := exhausted(q.Meters(t)); m != nil {
+		return &QuotaError{ResetAt: next, Unit: q.Unit, Meter: m.Name, Limit: m.Limit, Used: m.Used}
 	}
 	return nil
 }

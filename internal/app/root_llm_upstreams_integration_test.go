@@ -59,10 +59,23 @@ type rcQuota struct {
 	Unit   *string `json:"unit"`
 	Period *string `json:"period"`
 	Limit  *int64  `json:"limit"`
+
+	InputTokens  *int64 `json:"input_tokens"`
+	OutputTokens *int64 `json:"output_tokens"`
+	CacheTokens  *int64 `json:"cache_tokens"`
 }
 
+func rcTok(period string, in, out, cache int64) map[string]any {
+	return map[string]any{"unit": "tokens", "period": period, "limit": nil, "input_tokens": in, "output_tokens": out, "cache_tokens": cache}
+}
+
+// A positive tokens limit becomes the same limit on input and output tokens with cache unlimited.
 func rcQ(unit, period, limit any) map[string]any {
-	return map[string]any{"unit": unit, "period": period, "limit": limit}
+	q := map[string]any{"unit": unit, "period": period, "limit": limit, "input_tokens": nil, "output_tokens": nil, "cache_tokens": nil}
+	if n, ok := limit.(int); ok && unit == "tokens" && n > 0 {
+		q["limit"], q["input_tokens"], q["output_tokens"], q["cache_tokens"] = nil, n, n, -1
+	}
+	return q
 }
 
 func (q *rcQuota) String() string {
@@ -968,6 +981,10 @@ func TestRootLLMUpstreams(t *testing.T) {
 			{rcQ("calls", nil, 3), "body.period", "required"},
 			{rcQ("calls", "week", -1), "body.limit", "out_of_range"},
 			{rcQ("calls", "week", int64(1e15)+1), "body.limit", "out_of_range"},
+			{rcTok("week", 0, -1, -1), "body.input_tokens", "out_of_range"},
+			{rcTok("week", -1, int64(1e15)+1, -1), "body.output_tokens", "out_of_range"},
+			{rcTok("week", -1, -1, -1), "body", "all_unlimited"},
+			{map[string]any{"unit": "tokens", "period": "week", "limit": nil, "input_tokens": 5, "output_tokens": nil, "cache_tokens": -1}, "body.output_tokens", "required"},
 		} {
 			r := e.call(t, e.root, http.MethodPut, path(ch.ID, ga), c.body)
 			e.want(t, "exception "+c.location, r, 422, "invalid_input", nil)
@@ -982,6 +999,64 @@ func TestRootLLMUpstreams(t *testing.T) {
 		e.want(t, "missing upstream", e.call(t, e.root, http.MethodPut, path(999999, ga), rcQ(nil, nil, nil)), 404, "", nil)
 		e.want(t, "missing group", e.call(t, e.root, http.MethodPut, path(ch.ID, 999999), rcQ(nil, nil, nil)), 404, "", nil)
 		e.want(t, "list missing upstream", e.call(t, e.root, http.MethodGet, fmt.Sprintf("/api/root/llm-upstreams/%d/group-quotas", 999999), nil), 404, "", nil)
+
+		e.want(t, "set tokens exception", e.call(t, e.root, http.MethodPut, path(ch.ID, ga), rcTok("month", 1, -1, 1e15)), 200, "", &q)
+		if q.Quota.Unit == nil || *q.Quota.Unit != "tokens" || q.Quota.Limit != nil || *q.Quota.InputTokens != 1 || *q.Quota.OutputTokens != -1 || *q.Quota.CacheTokens != 1e15 {
+			t.Fatalf("tokens exception: %+v", q.Quota)
+		}
+
+		byGroup := func(gid int64) string { return fmt.Sprintf("/api/root/groups/%d/llm-upstream-quotas", gid) }
+		for _, c := range []struct {
+			client *http.Client
+			code   int
+		}{{bare(), 401}, {plain, 404}} {
+			e.want(t, "by group auth", e.call(t, c.client, http.MethodGet, byGroup(ga), nil), c.code, "", nil)
+		}
+		e.want(t, "by group missing", e.call(t, e.root, http.MethodGet, byGroup(999999), nil), 404, "", nil)
+		var bg struct {
+			Items []struct {
+				LLMUpstreamID   int64         `json:"llm_upstream_id"`
+				LLMUpstreamName string        `json:"llm_upstream_name"`
+				DefaultQuota    rcQuota       `json:"default_quota"`
+				Exception       *rcGroupQuota `json:"exception"`
+			} `json:"items"`
+		}
+		e.want(t, "by group", e.call(t, e.root, http.MethodGet, byGroup(ga), nil), 200, "", &bg)
+		var mine int
+		for _, it := range bg.Items {
+			if it.LLMUpstreamID != ch.ID {
+				if it.Exception != nil {
+					t.Fatalf("by group other exception: %+v", it)
+				}
+				continue
+			}
+			mine++
+			if it.LLMUpstreamName != ch.Name || it.Exception == nil || it.Exception.GroupID != ga || it.Exception.Quota.Unit == nil || *it.Exception.Quota.Unit != "tokens" {
+				t.Fatalf("by group item: %+v", it)
+			}
+		}
+		if mine != 1 {
+			t.Fatalf("by group items: %+v", bg.Items)
+		}
+		e.want(t, "by group b", e.call(t, e.root, http.MethodGet, byGroup(gb), nil), 200, "", &bg)
+		for _, it := range bg.Items {
+			if it.LLMUpstreamID == ch.ID && (it.Exception == nil || it.Exception.Quota.String() != "calls/week/500") {
+				t.Fatalf("by group b: %+v", it)
+			}
+		}
+		for _, c := range []struct {
+			body     any
+			location string
+			code     string
+		}{
+			{rcTok("week", -2, 0, 0), "body.quota.input_tokens", "out_of_range"},
+			{rcTok("week", -1, -1, -1), "body.quota", "all_unlimited"},
+		} {
+			r := e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": c.body})
+			e.want(t, "default "+c.location, r, 422, "invalid_input", nil)
+			wantFieldError(t, r, c.location, c.code)
+		}
+		e.want(t, "default tokens with 0", e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": rcTok("week", 0, -1, -1)}), 200, "", &ch)
 
 		var before []store.LLMUpstreamGroupQuota
 		e.DB.Order("group_id").Find(&before)

@@ -1078,6 +1078,23 @@ export type GroupLlmUpstream = {
     warnings: Array<'retries_exceed_task_timeout'>;
 };
 
+export type GroupLlmUpstreamQuota = {
+    /**
+     * default quota per group of this platform LLM upstream
+     */
+    default_quota: LlmUpstreamQuota;
+    /**
+     * this group's exception; null when the group follows the default quota
+     */
+    exception?: LlmUpstreamGroupQuota;
+    llm_upstream_id: number;
+    llm_upstream_name: string;
+};
+
+export type GroupLlmUpstreamQuotasOutputBody = {
+    items: Array<GroupLlmUpstreamQuota> | null;
+};
+
 export type GroupLlmUpstreamsBody = {
     delegation: boolean;
     group_llm_upstream_count: number;
@@ -1122,14 +1139,40 @@ export type GroupPreset = {
 };
 
 export type GroupQuota = {
-    limit: number;
+    /**
+     * Tokens unit only; null for the calls unit
+     */
+    cache_tokens?: GroupQuotaMeter;
+    /**
+     * Tokens unit only; null for the calls unit
+     */
+    input_tokens?: GroupQuotaMeter;
+    /**
+     * Calls unit only
+     */
+    limit: number | null;
     /**
      * Successful requests this period that reported no token counts
      */
     no_token_requests: number;
+    /**
+     * Tokens unit only; null for the calls unit
+     */
+    output_tokens?: GroupQuotaMeter;
     period: 'week' | 'month';
     reset_at: string;
     unit: 'calls' | 'tokens';
+    /**
+     * Successful calls this period
+     */
+    used: number;
+};
+
+export type GroupQuotaMeter = {
+    /**
+     * -1 = this kind is unlimited
+     */
+    limit: number;
     used: number;
 };
 
@@ -1237,7 +1280,7 @@ export type LlmUpstreamGroupQuota = {
     group_id: number;
     group_title: string;
     /**
-     * limit null = unlimited; 0 = the LLM upstream is unusable in this group (quota_zero); otherwise a number with its own unit and period
+     * unit tokens: limited by input_tokens, output_tokens and cache_tokens (each -1 or at least 1); otherwise limit null = unlimited; 0 = the LLM upstream is unusable in this group (quota_zero); otherwise a number of calls with its own period
      */
     quota: LlmUpstreamQuota;
     updated_at: string;
@@ -1265,7 +1308,22 @@ export type LlmUpstreamPreset = {
 };
 
 export type LlmUpstreamQuota = {
+    /**
+     * Tokens unit only: limit on cache-read tokens; -1 = unlimited
+     */
+    cache_tokens: number | null;
+    /**
+     * Tokens unit only: limit on input tokens (not served from cache; Anthropic cache writes included); -1 = unlimited
+     */
+    input_tokens: number | null;
+    /**
+     * Calls unit only; null for the tokens unit
+     */
     limit: number | null;
+    /**
+     * Tokens unit only: limit on output tokens; -1 = unlimited
+     */
+    output_tokens: number | null;
     period: 'week' | 'month' | null;
     unit: 'calls' | 'tokens' | null;
 };
@@ -1905,6 +1963,10 @@ export type UsageLlmUpstreamRef = {
 };
 
 export type UsageRow = {
+    /**
+     * Cache-read tokens; not part of input_tokens
+     */
+    cache_tokens: number;
     /**
      * YYYY-MM-DD in timezone
      */
@@ -5134,6 +5196,57 @@ export type SetGroupLimitsResponses = {
 };
 
 export type SetGroupLimitsResponse = SetGroupLimitsResponses[keyof SetGroupLimitsResponses];
+
+export type ListGroupLlmUpstreamQuotasData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/llm-upstream-quotas';
+};
+
+export type ListGroupLlmUpstreamQuotasErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListGroupLlmUpstreamQuotasError = ListGroupLlmUpstreamQuotasErrors[keyof ListGroupLlmUpstreamQuotasErrors];
+
+export type ListGroupLlmUpstreamQuotasResponses = {
+    /**
+     * OK
+     */
+    200: GroupLlmUpstreamQuotasOutputBody;
+};
+
+export type ListGroupLlmUpstreamQuotasResponse = ListGroupLlmUpstreamQuotasResponses[keyof ListGroupLlmUpstreamQuotasResponses];
 
 export type GetLlmUpstreamSettingsData = {
     body?: never;

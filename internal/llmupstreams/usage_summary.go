@@ -27,6 +27,7 @@ type UsageRow struct {
 	OK           int64
 	InputTokens  int64
 	OutputTokens int64
+	CacheTokens  int64
 	NoTokens     int64
 }
 
@@ -121,7 +122,7 @@ func (s *Service) Usage(ctx context.Context, q UsageQuery) (UsageView, error) {
 	for _, r := range raw {
 		row := UsageRow{
 			Day: days[r.Day], GroupID: r.GroupID, Upstream: LLMUpstreamRef{Kind: r.LLMUpstreamKind, ID: r.LLMUpstreamID}, Source: r.Source,
-			Requests: r.Requests, OK: r.OK, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, NoTokens: r.NoTokens,
+			Requests: r.Requests, OK: r.OK, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CacheTokens: r.CacheTokens, NoTokens: r.NoTokens,
 		}
 		if p, ok := platByID[r.LLMUpstreamID]; ok && r.LLMUpstreamKind == store.LLMUpstreamKindPlatform {
 			if eq := EffectiveQuota(p, exByPair[pair{p.ID, r.GroupID}]); eq.Kind == QuotaKindLimited {

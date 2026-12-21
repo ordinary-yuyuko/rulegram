@@ -368,6 +368,20 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 			return out, nil
 		})
 
+	huma.Register(api, op("listGroupLLMUpstreamQuotas", http.MethodGet, "/api/root/groups/{group_id}/llm-upstream-quotas", "List every platform LLM upstream with its default quota and this group's exception", 0),
+		func(ctx context.Context, in *GroupGrantsPathInput) (*GroupLLMUpstreamQuotasOutput, error) {
+			list, err := svc.GroupQuotasOfGroup(ctx, in.GroupID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &GroupLLMUpstreamQuotasOutput{}
+			out.Body.Items = make([]GroupLLMUpstreamQuota, len(list))
+			for i, v := range list {
+				out.Body.Items[i] = groupLLMUpstreamQuotaOut(v)
+			}
+			return out, nil
+		})
+
 	huma.Register(api, op("setLLMUpstreamGroupQuota", http.MethodPut, "/api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}", "Set a group's quota exception, replacing the default quota", 0),
 		func(ctx context.Context, in *SetGroupQuotaInput) (*GroupQuotaOutput, error) {
 			v, err := svc.SetGroupQuota(ctx, root(ctx), in.LLMUpstreamID, in.GroupID, *quotaIn(&in.Body))

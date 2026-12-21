@@ -180,19 +180,52 @@ func validDefaultQuota(q QuotaSettings) (QuotaSettings, []FieldError) {
 	if q.Unit == nil {
 		return QuotaSettings{}, nil
 	}
+	return validQuota(q, "quota.", 0)
+}
+
+// minTokens is the lowest limit a limited token kind may have: 0 is allowed for the default quota (every call is
+// rejected) but not for a group exception, which says that with limit 0 instead.
+func validQuota(q QuotaSettings, prefix string, minTokens int64) (QuotaSettings, []FieldError) {
 	var fe []FieldError
-	if !validQuotaUnit(*q.Unit) {
-		fe = append(fe, FieldError{"quota.unit", CodeNotSupported})
+	if q.Unit == nil {
+		fe = append(fe, FieldError{prefix + "unit", CodeRequired})
+	} else if !validQuotaUnit(*q.Unit) {
+		fe = append(fe, FieldError{prefix + "unit", CodeNotSupported})
 	}
 	if q.Period == nil {
-		fe = append(fe, FieldError{"quota.period", CodeRequired})
+		fe = append(fe, FieldError{prefix + "period", CodeRequired})
 	} else if !validQuotaPeriod(*q.Period) {
-		fe = append(fe, FieldError{"quota.period", CodeNotSupported})
+		fe = append(fe, FieldError{prefix + "period", CodeNotSupported})
 	}
+	if q.Unit != nil && *q.Unit == QuotaUnitTokens {
+		q.Limit = nil
+		all := true
+		for _, f := range []struct {
+			name string
+			v    *int64
+		}{{"input_tokens", q.InputTokens}, {"output_tokens", q.OutputTokens}, {"cache_tokens", q.CacheTokens}} {
+			switch {
+			case f.v == nil:
+				fe = append(fe, FieldError{prefix + f.name, CodeRequired})
+				all = false
+			case *f.v == QuotaNoLimit:
+			case *f.v < minTokens || *f.v > maxQuotaLimit:
+				fe = append(fe, FieldError{prefix + f.name, CodeOutOfRange})
+				all = false
+			default:
+				all = false
+			}
+		}
+		if all {
+			fe = append(fe, FieldError{strings.TrimSuffix(prefix, "."), CodeAllUnlimited})
+		}
+		return q, fe
+	}
+	q.InputTokens, q.OutputTokens, q.CacheTokens = nil, nil, nil
 	if q.Limit == nil {
-		fe = append(fe, FieldError{"quota.limit", CodeRequired})
+		fe = append(fe, FieldError{prefix + "limit", CodeRequired})
 	} else if *q.Limit < 0 || *q.Limit > maxQuotaLimit {
-		fe = append(fe, FieldError{"quota.limit", CodeOutOfRange})
+		fe = append(fe, FieldError{prefix + "limit", CodeOutOfRange})
 	}
 	return q, fe
 }

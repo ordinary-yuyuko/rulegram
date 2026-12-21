@@ -35,6 +35,7 @@ func (s *Service) recordUsage(groupID int64, ref LLMUpstreamRef, keyType, reques
 				KeyType:         keyType,
 				InputTokens:     rec.InputTokens,
 				OutputTokens:    rec.OutputTokens,
+				CacheTokens:     rec.CacheTokens,
 				DurationMS:      rec.Duration.Milliseconds(),
 				Outcome:         rec.Outcome,
 				TaskRef:         optString(taskRef),

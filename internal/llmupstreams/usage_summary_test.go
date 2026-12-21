@@ -146,7 +146,7 @@ func TestQuotaStatus(t *testing.T) {
 	zeroDefault, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), "k")
 	e.setDefaultQuota(t, zeroDefault, calls(0))
 	g, other := e.group(t, -100), e.group(t, -200)
-	e.setGroupQuota(t, unlimitedDefault, g, QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodMonth), Limit: ptr[int64](500)})
+	e.setGroupQuota(t, unlimitedDefault, g, tokensIn(QuotaPeriodMonth, 500, -1, 100))
 	e.setGroupQuota(t, exUnlimited, g, QuotaSettings{})
 	e.setGroupQuota(t, exZero, g, QuotaSettings{Limit: ptr[int64](0)})
 	plat := store.LLMUpstreamKindPlatform
@@ -164,15 +164,19 @@ func TestQuotaStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[int64]QuotaStatus{
-		limitedDefault:   {Unit: QuotaUnitCalls, Period: QuotaPeriodWeek, Limit: 10, Used: 2, NoTokens: 1, ResetAt: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)},
-		unlimitedDefault: {Unit: QuotaUnitTokens, Period: QuotaPeriodMonth, Limit: 500, Used: 14, NoTokens: 1, ResetAt: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
-		zeroDefault:      {Unit: QuotaUnitCalls, Period: QuotaPeriodWeek, Limit: 0, ResetAt: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)},
+		limitedDefault: {Unit: QuotaUnitCalls, Period: QuotaPeriodWeek, Limit: QuotaLimit{Kind: QuotaKindLimited, Unit: QuotaUnitCalls, Period: QuotaPeriodWeek, Limit: 10},
+			Usage: store.UsageTotals{Calls: 2, InputTokens: 7, OutputTokens: 7, NoTokens: 1}, NoTokens: 1, ResetAt: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)},
+		unlimitedDefault: {Unit: QuotaUnitTokens, Period: QuotaPeriodMonth,
+			Limit: QuotaLimit{Kind: QuotaKindLimited, Unit: QuotaUnitTokens, Period: QuotaPeriodMonth, InputTokens: 500, OutputTokens: -1, CacheTokens: 100},
+			Usage: store.UsageTotals{Calls: 2, InputTokens: 7, OutputTokens: 7, NoTokens: 1}, NoTokens: 1, ResetAt: time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
+		zeroDefault: {Unit: QuotaUnitCalls, Period: QuotaPeriodWeek, Limit: QuotaLimit{Kind: QuotaKindLimited, Unit: QuotaUnitCalls, Period: QuotaPeriodWeek},
+			ResetAt: time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)},
 	}
 	if len(st) != len(want) {
 		t.Fatalf("status %+v", st)
 	}
 	for id, w := range want {
-		if got, ok := st[id]; !ok || got.Unit != w.Unit || got.Period != w.Period || got.Limit != w.Limit || got.Used != w.Used ||
+		if got, ok := st[id]; !ok || got.Unit != w.Unit || got.Period != w.Period || got.Limit != w.Limit || got.Usage != w.Usage ||
 			got.NoTokens != w.NoTokens || !got.ResetAt.Equal(w.ResetAt) {
 			t.Errorf("%d: got %+v want %+v", id, got, w)
 		}

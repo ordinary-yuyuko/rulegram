@@ -9,9 +9,12 @@ import (
 )
 
 type QuotaSettings struct {
-	Unit   *string
-	Period *string
-	Limit  *int64
+	Unit         *string
+	Period       *string
+	Limit        *int64
+	InputTokens  *int64
+	OutputTokens *int64
+	CacheTokens  *int64
 }
 
 const (
@@ -20,6 +23,14 @@ const (
 	QuotaPeriodWeek  = "week"
 	QuotaPeriodMonth = "month"
 	maxQuotaLimit    = 1_000_000_000_000_000
+	QuotaNoLimit     = -1
+)
+
+const (
+	MeterCalls        = "calls"
+	MeterInputTokens  = "input_tokens"
+	MeterOutputTokens = "output_tokens"
+	MeterCacheTokens  = "cache_tokens"
 )
 
 const (
@@ -29,30 +40,76 @@ const (
 )
 
 type QuotaLimit struct {
-	Kind   string
-	Unit   string
-	Period string
-	Limit  int64
+	Kind         string
+	Unit         string
+	Period       string
+	Limit        int64
+	InputTokens  int64
+	OutputTokens int64
+	CacheTokens  int64
 }
 
 func EffectiveQuota(u store.LLMUpstream, ex *store.LLMUpstreamGroupQuota) QuotaLimit {
 	if ex != nil {
-		if ex.QuotaLimit == nil {
-			return QuotaLimit{Kind: QuotaKindUnlimited}
-		}
-		if *ex.QuotaLimit == 0 {
+		if ex.QuotaLimit != nil && *ex.QuotaLimit == 0 {
 			return QuotaLimit{Kind: QuotaKindZero}
 		}
-		return limited(ex.QuotaUnit, ex.QuotaPeriod, ex.QuotaLimit)
+		return limited(QuotaSettings{Unit: ex.QuotaUnit, Period: ex.QuotaPeriod, Limit: ex.QuotaLimit,
+			InputTokens: ex.QuotaInputTokens, OutputTokens: ex.QuotaOutputTokens, CacheTokens: ex.QuotaCacheTokens})
 	}
-	return limited(u.QuotaUnit, u.QuotaPeriod, u.QuotaLimit)
+	return limited(QuotaSettings{Unit: u.QuotaUnit, Period: u.QuotaPeriod, Limit: u.QuotaLimit,
+		InputTokens: u.QuotaInputTokens, OutputTokens: u.QuotaOutputTokens, CacheTokens: u.QuotaCacheTokens})
 }
 
-func limited(unit, period *string, limit *int64) QuotaLimit {
-	if unit == nil || period == nil || limit == nil {
+func limited(q QuotaSettings) QuotaLimit {
+	if q.Unit == nil || q.Period == nil {
 		return QuotaLimit{Kind: QuotaKindUnlimited}
 	}
-	return QuotaLimit{Kind: QuotaKindLimited, Unit: *unit, Period: *period, Limit: *limit}
+	if *q.Unit == QuotaUnitTokens {
+		if q.InputTokens == nil || q.OutputTokens == nil || q.CacheTokens == nil {
+			return QuotaLimit{Kind: QuotaKindUnlimited}
+		}
+		return QuotaLimit{Kind: QuotaKindLimited, Unit: *q.Unit, Period: *q.Period,
+			InputTokens: *q.InputTokens, OutputTokens: *q.OutputTokens, CacheTokens: *q.CacheTokens}
+	}
+	if q.Limit == nil {
+		return QuotaLimit{Kind: QuotaKindUnlimited}
+	}
+	return QuotaLimit{Kind: QuotaKindLimited, Unit: *q.Unit, Period: *q.Period, Limit: *q.Limit}
+}
+
+type QuotaMeter struct {
+	Name  string
+	Limit int64
+	Used  int64
+}
+
+// Meters lists every limited kind of q with its usage; a tokens quota leaves out the kinds set to -1.
+func (q QuotaLimit) Meters(t store.UsageTotals) []QuotaMeter {
+	if q.Unit != QuotaUnitTokens {
+		return []QuotaMeter{{MeterCalls, q.Limit, t.Calls}}
+	}
+	all := []QuotaMeter{
+		{MeterInputTokens, q.InputTokens, t.InputTokens},
+		{MeterOutputTokens, q.OutputTokens, t.OutputTokens},
+		{MeterCacheTokens, q.CacheTokens, t.CacheTokens},
+	}
+	out := all[:0]
+	for _, m := range all {
+		if m.Limit != QuotaNoLimit {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+func exhausted(ms []QuotaMeter) *QuotaMeter {
+	for i := range ms {
+		if ms[i].Used >= ms[i].Limit {
+			return &ms[i]
+		}
+	}
+	return nil
 }
 
 func PeriodBounds(now time.Time, period string, loc *time.Location) (start, next time.Time) {
@@ -85,8 +142,8 @@ func dayStart(y int, m time.Month, d int, loc *time.Location) time.Time {
 type QuotaStatus struct {
 	Unit     string
 	Period   string
-	Limit    int64
-	Used     int64
+	Limit    QuotaLimit
+	Usage    store.UsageTotals
 	NoTokens int64
 	ResetAt  time.Time
 }
@@ -116,11 +173,7 @@ func (s *Service) QuotaStatus(ctx context.Context, groupID int64) (map[int64]Quo
 		if err != nil {
 			return nil, fmt.Errorf("llmupstreams: quota status usage: %w", err)
 		}
-		used := t.Calls
-		if q.Unit == QuotaUnitTokens {
-			used = t.Tokens
-		}
-		out[u.ID] = QuotaStatus{Unit: q.Unit, Period: q.Period, Limit: q.Limit, Used: used, NoTokens: t.NoTokens, ResetAt: next}
+		out[u.ID] = QuotaStatus{Unit: q.Unit, Period: q.Period, Limit: q, Usage: t, NoTokens: t.NoTokens, ResetAt: next}
 	}
 	return out, nil
 }

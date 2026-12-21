@@ -19,7 +19,7 @@ type GroupQuotaView struct {
 }
 
 func exceptionSettings(q store.LLMUpstreamGroupQuota) QuotaSettings {
-	return QuotaSettings{Unit: q.QuotaUnit, Period: q.QuotaPeriod, Limit: q.QuotaLimit}
+	return QuotaSettings{Unit: q.QuotaUnit, Period: q.QuotaPeriod, Limit: q.QuotaLimit, InputTokens: q.QuotaInputTokens, OutputTokens: q.QuotaOutputTokens, CacheTokens: q.QuotaCacheTokens}
 }
 
 func (s *Service) ListGroupQuotas(ctx context.Context, upstreamID int64) ([]GroupQuotaView, error) {
@@ -45,25 +45,15 @@ func (s *Service) ListGroupQuotas(ctx context.Context, upstreamID int64) ([]Grou
 	return out, nil
 }
 
+// A tokens exception is limited by its token fields and has a null limit, so a null limit alone does not mean
+// unlimited once any token field is set.
 func validGroupQuota(q QuotaSettings) (QuotaSettings, []FieldError) {
-	if q.Limit == nil || *q.Limit == 0 {
+	tokens := q.Limit == nil && q.Unit != nil && *q.Unit == QuotaUnitTokens &&
+		(q.InputTokens != nil || q.OutputTokens != nil || q.CacheTokens != nil)
+	if !tokens && (q.Limit == nil || *q.Limit == 0) {
 		return QuotaSettings{Limit: q.Limit}, nil
 	}
-	var fe []FieldError
-	if q.Unit == nil {
-		fe = append(fe, FieldError{"unit", CodeRequired})
-	} else if !validQuotaUnit(*q.Unit) {
-		fe = append(fe, FieldError{"unit", CodeNotSupported})
-	}
-	if q.Period == nil {
-		fe = append(fe, FieldError{"period", CodeRequired})
-	} else if !validQuotaPeriod(*q.Period) {
-		fe = append(fe, FieldError{"period", CodeNotSupported})
-	}
-	if *q.Limit < 0 || *q.Limit > maxQuotaLimit {
-		fe = append(fe, FieldError{"limit", CodeOutOfRange})
-	}
-	return q, fe
+	return validQuota(q, "", 1)
 }
 
 func (s *Service) SetGroupQuota(ctx context.Context, by, upstreamID, groupID int64, q QuotaSettings) (*GroupQuotaView, error) {
@@ -84,6 +74,7 @@ func (s *Service) SetGroupQuota(ctx context.Context, by, upstreamID, groupID int
 		}
 		return store.UpsertGroupQuota(ctx, tx, &store.LLMUpstreamGroupQuota{
 			LLMUpstreamID: upstreamID, GroupID: groupID, QuotaUnit: q.Unit, QuotaPeriod: q.Period, QuotaLimit: q.Limit,
+			QuotaInputTokens: q.InputTokens, QuotaOutputTokens: q.OutputTokens, QuotaCacheTokens: q.CacheTokens,
 			UpdatedBy: by, UpdatedAt: s.o.Clock(),
 		})
 	})
@@ -105,4 +96,52 @@ func (s *Service) DeleteGroupQuota(ctx context.Context, upstreamID, groupID int6
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		return store.DeleteGroupQuota(ctx, tx, upstreamID, groupID)
 	})
+}
+
+type GroupQuotaOverview struct {
+	LLMUpstreamID   int64
+	LLMUpstreamName string
+	Default         QuotaSettings
+	Exception       *GroupQuotaView
+}
+
+func (s *Service) GroupQuotasOfGroup(ctx context.Context, groupID int64) ([]GroupQuotaOverview, error) {
+	var g store.Group
+	if err := s.o.DB.WithContext(ctx).Take(&g, groupID).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, store.ErrNotFound
+		}
+		return nil, err
+	}
+	var ups []store.LLMUpstream
+	if err := s.o.DB.WithContext(ctx).Order("id").Find(&ups).Error; err != nil {
+		return nil, err
+	}
+	exs, err := store.ListGroupQuotasOfGroup(ctx, s.o.DB, groupID)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[int64]store.LLMUpstreamGroupQuota, len(exs))
+	ids := make([]int64, 0, len(exs))
+	for _, ex := range exs {
+		byID[ex.LLMUpstreamID] = ex
+		ids = append(ids, ex.UpdatedBy)
+	}
+	actor, err := s.actors(ctx, ids...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]GroupQuotaOverview, 0, len(ups))
+	for _, u := range ups {
+		o := GroupQuotaOverview{
+			LLMUpstreamID:   u.ID,
+			LLMUpstreamName: u.Name,
+			Default:         QuotaSettings{Unit: u.QuotaUnit, Period: u.QuotaPeriod, Limit: u.QuotaLimit, InputTokens: u.QuotaInputTokens, OutputTokens: u.QuotaOutputTokens, CacheTokens: u.QuotaCacheTokens},
+		}
+		if ex, ok := byID[u.ID]; ok {
+			o.Exception = &GroupQuotaView{GroupID: groupID, GroupTitle: g.Title, Quota: exceptionSettings(ex), UpdatedBy: actor(ex.UpdatedBy), UpdatedAt: ex.UpdatedAt}
+		}
+		out = append(out, o)
+	}
+	return out, nil
 }

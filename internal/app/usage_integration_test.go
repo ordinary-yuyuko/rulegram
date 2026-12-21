@@ -31,6 +31,7 @@ type usageJSON struct {
 		OK              int64   `json:"ok"`
 		InputTokens     int64   `json:"input_tokens"`
 		OutputTokens    int64   `json:"output_tokens"`
+		CacheTokens     int64   `json:"cache_tokens"`
 		NoTokenRequests int64   `json:"no_token_requests"`
 	} `json:"rows"`
 	Groups []struct {
@@ -44,13 +45,28 @@ type usageJSON struct {
 	} `json:"llm_upstreams"`
 }
 
+type quotaMeterJSON struct {
+	Limit int64 `json:"limit"`
+	Used  int64 `json:"used"`
+}
+
+func (b *quotaBlockJSON) limit() int64 {
+	if b.Limit == nil {
+		return -999
+	}
+	return *b.Limit
+}
+
 type quotaBlockJSON struct {
-	Unit            string    `json:"unit"`
-	Period          string    `json:"period"`
-	Limit           int64     `json:"limit"`
-	Used            int64     `json:"used"`
-	NoTokenRequests int64     `json:"no_token_requests"`
-	ResetAt         time.Time `json:"reset_at"`
+	Unit            string          `json:"unit"`
+	Period          string          `json:"period"`
+	Limit           *int64          `json:"limit"`
+	Used            int64           `json:"used"`
+	InputTokens     *quotaMeterJSON `json:"input_tokens"`
+	OutputTokens    *quotaMeterJSON `json:"output_tokens"`
+	CacheTokens     *quotaMeterJSON `json:"cache_tokens"`
+	NoTokenRequests int64           `json:"no_token_requests"`
+	ResetAt         time.Time       `json:"reset_at"`
 }
 
 type quotaFailuresJSON struct {
@@ -73,8 +89,8 @@ func usageRow(t *testing.T, e *gcEnv, at time.Time, gid int64, kind string, id i
 	r := store.UsageRecord{At: at.UTC(), GroupID: gid, LLMUpstreamKind: kind, LLMUpstreamID: id, RequestedModel: "m", KeyType: "platform",
 		Outcome: outcome, Source: source}
 	if tokens {
-		n := int64(10)
-		r.InputTokens, r.OutputTokens = &n, &n
+		n, c := int64(10), int64(3)
+		r.InputTokens, r.OutputTokens, r.CacheTokens = &n, &n, &c
 	}
 	if err := store.InsertUsageRecord(context.Background(), e.DB, &r); err != nil {
 		t.Fatal(err)
@@ -197,6 +213,9 @@ func TestUsageAPI(t *testing.T) {
 			if r.Source == "dry_run" {
 				dry = r.Requests == 1 && r.NoTokenRequests == 1
 			}
+			if r.Source == "blueprint" && r.LLMUpstream.Kind == plat && r.LLMUpstream.ID == p && (r.InputTokens != 10 || r.OutputTokens != 10 || r.CacheTokens != 3) {
+				t.Fatalf("token columns %+v", r)
+			}
 			if r.LLMUpstream.ID == 987654 {
 				gone = true
 			}
@@ -243,13 +262,14 @@ func TestUsageAPI(t *testing.T) {
 		if qb[unlimited] != nil || qb[exUnl] != nil {
 			t.Fatalf("unlimited blocks %+v %+v", qb[unlimited], qb[exUnl])
 		}
-		if b := qb[dflt]; b == nil || b.Unit != "calls" || b.Period != "week" || b.Limit != 813579246801 || b.Used != 1 || b.NoTokenRequests != 1 || b.ResetAt.IsZero() {
+		if b := qb[dflt]; b == nil || b.Unit != "calls" || b.Period != "week" || b.limit() != 813579246801 || b.Used != 1 || b.NoTokenRequests != 1 || b.ResetAt.IsZero() {
 			t.Fatalf("default block %+v", b)
 		}
-		if b := qb[exNum]; b == nil || b.Unit != "tokens" || b.Period != "month" || b.Limit != 724681357902 || b.Used != 20 {
+		if b := qb[exNum]; b == nil || b.Unit != "tokens" || b.Period != "month" || b.Limit != nil || b.Used != 1 ||
+			*b.InputTokens != (quotaMeterJSON{724681357902, 10}) || *b.OutputTokens != (quotaMeterJSON{724681357902, 10}) || *b.CacheTokens != (quotaMeterJSON{-1, 3}) {
 			t.Fatalf("exception block %+v", b)
 		}
-		if b := qb[zeroDflt]; b == nil || b.Limit != 0 {
+		if b := qb[zeroDflt]; b == nil || b.limit() != 0 || b.InputTokens != nil {
 			t.Fatalf("zero default block %+v", b)
 		}
 		m7NoLeak(t, raw, "635792468013")

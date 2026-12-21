@@ -10,16 +10,20 @@ import (
 )
 
 type UsageTotals struct {
-	Calls    int64
-	Tokens   int64
-	NoTokens int64
+	Calls        int64
+	InputTokens  int64
+	OutputTokens int64
+	CacheTokens  int64
+	NoTokens     int64
 }
 
 func QuotaUsage(ctx context.Context, db *gorm.DB, groupID, llmUpstreamID int64, since time.Time) (UsageTotals, error) {
 	var t UsageTotals
 	err := db.WithContext(ctx).Model(&UsageRecord{}).
 		Select("COUNT(*) AS calls, "+
-			"COALESCE(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)), 0) AS tokens, "+
+			"COALESCE(SUM(input_tokens), 0) AS input_tokens, "+
+			"COALESCE(SUM(output_tokens), 0) AS output_tokens, "+
+			"COALESCE(SUM(cache_tokens), 0) AS cache_tokens, "+
 			"COALESCE(SUM(CASE WHEN input_tokens IS NULL AND output_tokens IS NULL THEN 1 ELSE 0 END), 0) AS no_tokens").
 		Where("group_id = ? AND llm_upstream_kind = ? AND llm_upstream_id = ? AND at >= ? AND outcome = ?",
 			groupID, LLMUpstreamKindPlatform, llmUpstreamID, since.UTC(), OutcomeOK).
@@ -44,6 +48,7 @@ type UsageSummaryRow struct {
 	OK              int64 `gorm:"column:ok"`
 	InputTokens     int64
 	OutputTokens    int64
+	CacheTokens     int64
 	NoTokens        int64
 }
 
@@ -87,8 +92,9 @@ func UsageSummary(ctx context.Context, db *gorm.DB, f UsageFilter) ([]UsageSumma
 		"SUM(is_ok) AS ok, " +
 		"COALESCE(SUM(input_tokens), 0) AS input_tokens, " +
 		"COALESCE(SUM(output_tokens), 0) AS output_tokens, " +
+		"COALESCE(SUM(cache_tokens), 0) AS cache_tokens, " +
 		"SUM(CASE WHEN is_ok = 1 AND input_tokens IS NULL AND output_tokens IS NULL THEN 1 ELSE 0 END) AS no_tokens " +
-		"FROM (SELECT " + day.String() + " AS day, group_id, llm_upstream_kind, llm_upstream_id, source, input_tokens, output_tokens, " +
+		"FROM (SELECT " + day.String() + " AS day, group_id, llm_upstream_kind, llm_upstream_id, source, input_tokens, output_tokens, cache_tokens, " +
 		"CASE WHEN outcome = ? THEN 1 ELSE 0 END AS is_ok " +
 		"FROM usage_records WHERE " + strings.Join(where, " AND ") + ") t " +
 		"GROUP BY day, group_id, llm_upstream_kind, llm_upstream_id, source " +

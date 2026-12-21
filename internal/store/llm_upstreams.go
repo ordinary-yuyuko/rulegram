@@ -305,7 +305,7 @@ func ListGroupQuotasOfLLMUpstream(ctx context.Context, db *gorm.DB, llmUpstreamI
 func UpsertGroupQuota(ctx context.Context, tx *gorm.DB, q *LLMUpstreamGroupQuota) error {
 	return translate(tx.WithContext(ctx).Omit(clause.Associations).Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "llm_upstream_id"}, {Name: "group_id"}},
-		DoUpdates: clause.AssignmentColumns([]string{"quota_unit", "quota_period", "quota_limit", "updated_by", "updated_at"}),
+		DoUpdates: clause.AssignmentColumns([]string{"quota_unit", "quota_period", "quota_limit", "quota_input_tokens", "quota_output_tokens", "quota_cache_tokens", "updated_by", "updated_at"}),
 	}).Create(q).Error)
 }
 

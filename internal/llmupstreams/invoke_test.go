@@ -771,7 +771,10 @@ func calls(n int64) QuotaSettings {
 	return QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr(n)}
 }
 func tokens(n int64) QuotaSettings {
-	return QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr(n)}
+	return tokensIn(QuotaPeriodWeek, n, n, QuotaNoLimit)
+}
+func tokensIn(period string, in, out, cache int64) QuotaSettings {
+	return QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(period), InputTokens: ptr(in), OutputTokens: ptr(out), CacheTokens: ptr(cache)}
 }
 
 func (e *invEnv) setDefaultQuota(t *testing.T, cid int64, q QuotaSettings) {
@@ -852,9 +855,34 @@ func TestInvokeQuotaTokens(t *testing.T) {
 	e.fake.SetUsage(true, "")
 	e.invokeN(t, req, 2)
 	_, err := e.svc.Invoke(ctx, req)
-	if qe := quotaErr(t, err); qe.Unit != QuotaUnitTokens || qe.Used != 264 || qe.Limit != 200 {
+	if qe := quotaErr(t, err); qe.Unit != QuotaUnitTokens || qe.Meter != MeterInputTokens || qe.Used != 240 || qe.Limit != 200 {
 		t.Fatalf("quota error = %+v", qe)
 	}
+}
+
+func TestInvokeQuotaTokenKinds(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	req := platformReq(gid, cid, pid)
+	e.fake.SetUsage(true, "")
+
+	e.setDefaultQuota(t, cid, tokensIn(QuotaPeriodWeek, QuotaNoLimit, 24, QuotaNoLimit))
+	e.invokeN(t, req, 2)
+	_, err := e.svc.Invoke(ctx, req)
+	if qe := quotaErr(t, err); qe.Meter != MeterOutputTokens || qe.Used != 24 || qe.Limit != 24 {
+		t.Fatalf("output: %+v", qe)
+	}
+
+	e.setDefaultQuota(t, cid, tokensIn(QuotaPeriodWeek, QuotaNoLimit, QuotaNoLimit, 0))
+	_, err = e.svc.Invoke(ctx, req)
+	if qe := quotaErr(t, err); qe.Meter != MeterCacheTokens || qe.Used != 0 || qe.Limit != 0 {
+		t.Fatalf("cache 0: %+v", qe)
+	}
+
+	e.setDefaultQuota(t, cid, tokensIn(QuotaPeriodWeek, 1000, QuotaNoLimit, 1))
+	e.invokeN(t, req, 1)
 }
 
 func TestInvokeQuotaSettingsChange(t *testing.T) {

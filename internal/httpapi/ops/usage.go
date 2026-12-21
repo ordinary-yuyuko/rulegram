@@ -44,6 +44,7 @@ type UsageRow struct {
 	OK              int64               `json:"ok"`
 	InputTokens     int64               `json:"input_tokens"`
 	OutputTokens    int64               `json:"output_tokens"`
+	CacheTokens     int64               `json:"cache_tokens" doc:"Cache-read tokens; not part of input_tokens"`
 	NoTokenRequests int64               `json:"no_token_requests" doc:"Successful requests that reported no token counts"`
 }
 
@@ -114,7 +115,7 @@ func usageOutput(v llmupstreams.UsageView, err error) (*UsageOutput, error) {
 	for i, r := range v.Rows {
 		b.Rows[i] = UsageRow{
 			Day: r.Day, GroupID: r.GroupID, LLMUpstream: UsageLLMUpstreamRef{Kind: r.Upstream.Kind, ID: r.Upstream.ID}, Source: r.Source,
-			Requests: r.Requests, OK: r.OK, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, NoTokenRequests: r.NoTokens,
+			Requests: r.Requests, OK: r.OK, InputTokens: r.InputTokens, OutputTokens: r.OutputTokens, CacheTokens: r.CacheTokens, NoTokenRequests: r.NoTokens,
 		}
 		if r.QuotaUnit != "" {
 			u := r.QuotaUnit

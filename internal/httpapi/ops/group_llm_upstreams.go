@@ -29,13 +29,21 @@ type GroupPlatformLLMUpstream struct {
 	Quota          *GroupQuota   `json:"quota" required:"false" doc:"This group's effective quota and its usage this period; null when unlimited or zero"`
 }
 
+type GroupQuotaMeter struct {
+	Limit int64 `json:"limit" doc:"-1 = this kind is unlimited"`
+	Used  int64 `json:"used"`
+}
+
 type GroupQuota struct {
-	Unit            string    `json:"unit" enum:"calls,tokens"`
-	Period          string    `json:"period" enum:"week,month"`
-	Limit           int64     `json:"limit"`
-	Used            int64     `json:"used"`
-	NoTokenRequests int64     `json:"no_token_requests" doc:"Successful requests this period that reported no token counts"`
-	ResetAt         time.Time `json:"reset_at"`
+	Unit            string           `json:"unit" enum:"calls,tokens"`
+	Period          string           `json:"period" enum:"week,month"`
+	Limit           *int64           `json:"limit" nullable:"true" doc:"Calls unit only"`
+	Used            int64            `json:"used" doc:"Successful calls this period"`
+	InputTokens     *GroupQuotaMeter `json:"input_tokens" required:"false" doc:"Tokens unit only; null for the calls unit"`
+	OutputTokens    *GroupQuotaMeter `json:"output_tokens" required:"false" doc:"Tokens unit only; null for the calls unit"`
+	CacheTokens     *GroupQuotaMeter `json:"cache_tokens" required:"false" doc:"Tokens unit only; null for the calls unit"`
+	NoTokenRequests int64            `json:"no_token_requests" doc:"Successful requests this period that reported no token counts"`
+	ResetAt         time.Time        `json:"reset_at"`
 }
 
 type GroupTemplate struct {
@@ -157,7 +165,7 @@ func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView, quotas map[int6
 		}
 		b.PlatformLLMUpstreams[i] = GroupPlatformLLMUpstream{ID: c.ID, Name: c.Name, Protocol: c.Protocol, AllowImages: c.AllowImages, Usable: c.Usable, UnusableReason: c.UnusableReason, Presets: models}
 		if q, ok := quotas[c.ID]; ok {
-			b.PlatformLLMUpstreams[i].Quota = &GroupQuota{Unit: q.Unit, Period: q.Period, Limit: q.Limit, Used: q.Used, NoTokenRequests: q.NoTokens, ResetAt: q.ResetAt}
+			b.PlatformLLMUpstreams[i].Quota = groupQuotaStatus(q)
 		}
 	}
 	for i, t := range v.Templates {
@@ -236,4 +244,17 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 			}
 			return &LLMUpstreamDelegationOutput{Body: LLMUpstreamDelegationBody{Enabled: in.Body.Enabled}}, nil
 		})
+}
+
+func groupQuotaStatus(q llmupstreams.QuotaStatus) *GroupQuota {
+	out := &GroupQuota{Unit: q.Unit, Period: q.Period, Used: q.Usage.Calls, NoTokenRequests: q.NoTokens, ResetAt: q.ResetAt}
+	if q.Unit != llmupstreams.QuotaUnitTokens {
+		l := q.Limit.Limit
+		out.Limit = &l
+		return out
+	}
+	out.InputTokens = &GroupQuotaMeter{q.Limit.InputTokens, q.Usage.InputTokens}
+	out.OutputTokens = &GroupQuotaMeter{q.Limit.OutputTokens, q.Usage.OutputTokens}
+	out.CacheTokens = &GroupQuotaMeter{q.Limit.CacheTokens, q.Usage.CacheTokens}
+	return out
 }

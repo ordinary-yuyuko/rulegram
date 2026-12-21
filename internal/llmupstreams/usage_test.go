@@ -15,10 +15,10 @@ func TestRecordUsage(t *testing.T) {
 	var logs bytes.Buffer
 	e := newTestService(t, func(o *Options) { o.Log = slog.New(slog.NewTextHandler(&logs, nil)) })
 	at := time.Date(2026, 12, 19, 3, 4, 5, 0, time.UTC)
-	in, out := int64(10), int64(0)
+	in, out, cache := int64(10), int64(0), int64(4)
 	recs := []llmclient.RequestRecord{
 		{Mode: "structured", At: at, Duration: 1500 * time.Millisecond, Status: 400, Outcome: llmclient.KindBadRequest},
-		{Mode: "tool", At: at.Add(2 * time.Second), Duration: 20 * time.Millisecond, Status: 200, ResponseModel: "gpt-r", InputTokens: &in, OutputTokens: &out, Outcome: "ok"},
+		{Mode: "tool", At: at.Add(2 * time.Second), Duration: 20 * time.Millisecond, Status: 200, ResponseModel: "gpt-r", InputTokens: &in, OutputTokens: &out, CacheTokens: &cache, Outcome: "ok"},
 		{Mode: "tool", At: at.Add(3 * time.Second), Duration: 7 * time.Millisecond, Outcome: "canceled"},
 	}
 	e.svc.recordUsage(42, LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: 9}, "group", "my-model", "", "", recs)
@@ -35,10 +35,10 @@ func TestRecordUsage(t *testing.T) {
 			t.Fatalf("row %d: %+v", i, r)
 		}
 	}
-	if got[0].UpstreamStatus == nil || *got[0].UpstreamStatus != 400 || got[0].InputTokens != nil || got[0].OutputTokens != nil || got[0].ResponseModel != nil {
+	if got[0].UpstreamStatus == nil || *got[0].UpstreamStatus != 400 || got[0].InputTokens != nil || got[0].OutputTokens != nil || got[0].CacheTokens != nil || got[0].ResponseModel != nil {
 		t.Fatalf("row 0: %+v", got[0])
 	}
-	if got[1].ResponseModel == nil || *got[1].ResponseModel != "gpt-r" || got[1].InputTokens == nil || *got[1].InputTokens != 10 || got[1].OutputTokens == nil || *got[1].OutputTokens != 0 {
+	if got[1].ResponseModel == nil || *got[1].ResponseModel != "gpt-r" || got[1].InputTokens == nil || *got[1].InputTokens != 10 || got[1].OutputTokens == nil || *got[1].OutputTokens != 0 || got[1].CacheTokens == nil || *got[1].CacheTokens != 4 {
 		t.Fatalf("row 1: %+v", got[1])
 	}
 	if got[2].UpstreamStatus != nil {

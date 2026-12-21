@@ -96,7 +96,7 @@ func TestEffectiveQuota(t *testing.T) {
 	s := func(v string) *string { return &v }
 	n := func(v int64) *int64 { return &v }
 	unlimitedDefault := store.LLMUpstream{}
-	numDefault := store.LLMUpstream{QuotaUnit: s("tokens"), QuotaPeriod: s("month"), QuotaLimit: n(1000)}
+	numDefault := store.LLMUpstream{QuotaUnit: s("tokens"), QuotaPeriod: s("month"), QuotaInputTokens: n(1000), QuotaOutputTokens: n(-1), QuotaCacheTokens: n(0)}
 	zeroDefault := store.LLMUpstream{QuotaUnit: s("calls"), QuotaPeriod: s("week"), QuotaLimit: n(0)}
 	cases := []struct {
 		name string
@@ -110,7 +110,9 @@ func TestEffectiveQuota(t *testing.T) {
 		{"exception number overrides unit and period", numDefault, &store.LLMUpstreamGroupQuota{QuotaUnit: s("calls"), QuotaPeriod: s("week"), QuotaLimit: n(5)}, QuotaLimit{Kind: QuotaKindLimited, Unit: "calls", Period: "week", Limit: 5}},
 		{"exception number, default unlimited", unlimitedDefault, &store.LLMUpstreamGroupQuota{QuotaUnit: s("calls"), QuotaPeriod: s("week"), QuotaLimit: n(3)}, QuotaLimit{Kind: QuotaKindLimited, Unit: "calls", Period: "week", Limit: 3}},
 		{"no exception, default unlimited", unlimitedDefault, nil, QuotaLimit{Kind: QuotaKindUnlimited}},
-		{"no exception, default number", numDefault, nil, QuotaLimit{Kind: QuotaKindLimited, Unit: "tokens", Period: "month", Limit: 1000}},
+		{"no exception, default number", numDefault, nil, QuotaLimit{Kind: QuotaKindLimited, Unit: "tokens", Period: "month", InputTokens: 1000, OutputTokens: -1, CacheTokens: 0}},
+		{"exception tokens", unlimitedDefault, &store.LLMUpstreamGroupQuota{QuotaUnit: s("tokens"), QuotaPeriod: s("week"), QuotaInputTokens: n(-1), QuotaOutputTokens: n(5), QuotaCacheTokens: n(-1)}, QuotaLimit{Kind: QuotaKindLimited, Unit: "tokens", Period: "week", InputTokens: -1, OutputTokens: 5, CacheTokens: -1}},
+		{"tokens without kinds is unlimited", store.LLMUpstream{QuotaUnit: s("tokens"), QuotaPeriod: s("month"), QuotaLimit: n(10)}, nil, QuotaLimit{Kind: QuotaKindUnlimited}},
 		{"no exception, default zero is limited", zeroDefault, nil, QuotaLimit{Kind: QuotaKindLimited, Unit: "calls", Period: "week", Limit: 0}},
 	}
 	for _, c := range cases {
@@ -119,5 +121,31 @@ func TestEffectiveQuota(t *testing.T) {
 				t.Fatalf("got %+v want %+v", got, c.want)
 			}
 		})
+	}
+}
+
+func TestQuotaExhausted(t *testing.T) {
+	tok := QuotaLimit{Kind: QuotaKindLimited, Unit: QuotaUnitTokens, InputTokens: 100, OutputTokens: QuotaNoLimit, CacheTokens: 0}
+	cases := []struct {
+		name string
+		q    QuotaLimit
+		t    store.UsageTotals
+		want string
+	}{
+		{"calls under", QuotaLimit{Unit: QuotaUnitCalls, Limit: 3}, store.UsageTotals{Calls: 2, InputTokens: 1e9}, ""},
+		{"calls at limit", QuotaLimit{Unit: QuotaUnitCalls, Limit: 3}, store.UsageTotals{Calls: 3}, MeterCalls},
+		{"cache 0 rejects at once", tok, store.UsageTotals{}, MeterCacheTokens},
+		{"input reaches limit", QuotaLimit{Unit: QuotaUnitTokens, InputTokens: 100, OutputTokens: -1, CacheTokens: -1}, store.UsageTotals{InputTokens: 100, OutputTokens: 1e12}, MeterInputTokens},
+		{"-1 kinds never exhaust", QuotaLimit{Unit: QuotaUnitTokens, InputTokens: -1, OutputTokens: 10, CacheTokens: -1}, store.UsageTotals{InputTokens: 1e12, CacheTokens: 1e12, OutputTokens: 9}, ""},
+		{"output only", QuotaLimit{Unit: QuotaUnitTokens, InputTokens: 50, OutputTokens: 10, CacheTokens: 50}, store.UsageTotals{InputTokens: 49, OutputTokens: 10, CacheTokens: 49}, MeterOutputTokens},
+	}
+	for _, c := range cases {
+		got := ""
+		if m := exhausted(c.q.Meters(c.t)); m != nil {
+			got = m.Name
+		}
+		if got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
 	}
 }

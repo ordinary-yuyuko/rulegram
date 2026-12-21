@@ -47,8 +47,8 @@ func TestQuotaUsage(t *testing.T) {
 		t.Fatalf("empty: %+v %v", got, err)
 	}
 
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(5), OutputTokens: i64(7)})
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(3)})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(5), OutputTokens: i64(7), CacheTokens: i64(9)})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(3), CacheTokens: i64(2)})
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, OutputTokens: i64(4), Source: "dry_run"})
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10})
 	addUsage(t, db, store.UsageRecord{At: since, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(1)})
@@ -60,7 +60,7 @@ func TestQuotaUsage(t *testing.T) {
 	addUsage(t, db, store.UsageRecord{At: since.Add(-time.Second), GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(100)})
 
 	got, err = store.QuotaUsage(ctx, db, 1, 10, since)
-	want := store.UsageTotals{Calls: 5, Tokens: 5 + 7 + 3 + 4 + 1, NoTokens: 1}
+	want := store.UsageTotals{Calls: 5, InputTokens: 5 + 3 + 1, OutputTokens: 7 + 4, CacheTokens: 9 + 2, NoTokens: 1}
 	if err != nil || got != want {
 		t.Fatalf("got %+v want %+v (%v)", got, want, err)
 	}
@@ -165,7 +165,7 @@ func TestUsageSummary(t *testing.T) {
 	d3 := d0.AddDate(0, 0, 3)
 	bounds := []time.Time{d0, d1, d2, d3}
 
-	addUsage(t, db, store.UsageRecord{At: d0.UTC(), GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(2), OutputTokens: i64(3)})
+	addUsage(t, db, store.UsageRecord{At: d0.UTC(), GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(2), OutputTokens: i64(3), CacheTokens: i64(6)})
 	addUsage(t, db, store.UsageRecord{At: d1.Add(-time.Second).UTC(), GroupID: 1, LLMUpstreamID: 10})
 	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Outcome: "timeout", InputTokens: i64(1)})
 	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Outcome: "timeout"})
@@ -180,7 +180,7 @@ func TestUsageSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []store.UsageSummaryRow{
-		{Day: 0, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 10, Source: "blueprint", Requests: 4, OK: 2, InputTokens: 3, OutputTokens: 3, NoTokens: 1},
+		{Day: 0, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 10, Source: "blueprint", Requests: 4, OK: 2, InputTokens: 3, OutputTokens: 3, CacheTokens: 6, NoTokens: 1},
 		{Day: 0, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 10, Source: "dry_run", Requests: 1, OK: 1, OutputTokens: 4},
 		{Day: 1, GroupID: 1, LLMUpstreamKind: "group", LLMUpstreamID: 10, Source: "blueprint", Requests: 1, OK: 1, InputTokens: 9},
 		{Day: 2, GroupID: 2, LLMUpstreamKind: "platform", LLMUpstreamID: 11, Source: "blueprint", Requests: 1, OK: 1, NoTokens: 1},

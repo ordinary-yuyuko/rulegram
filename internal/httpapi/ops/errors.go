@@ -113,6 +113,8 @@ func opErr(e *llmupstreams.OpError) error {
 		loc := "body." + f.Field
 		if e.Reason == llmupstreams.ReasonInUse {
 			loc = f.Field
+		} else if f.Field == "" {
+			loc = "body"
 		}
 		details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})
 	}

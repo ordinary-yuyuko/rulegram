@@ -57,6 +57,10 @@ func TestGroupQuotas(t *testing.T) {
 		{QuotaSettings{Unit: ptr("bytes"), Period: ptr("day"), Limit: ptr[int64](5)}, []FieldError{{"unit", CodeNotSupported}, {"period", CodeNotSupported}}},
 		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](-1)}, []FieldError{{"limit", CodeOutOfRange}}},
 		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](1e15 + 1)}, []FieldError{{"limit", CodeOutOfRange}}},
+		{tokensIn(QuotaPeriodWeek, 0, -1, 1e15+1), []FieldError{{"input_tokens", CodeOutOfRange}, {"cache_tokens", CodeOutOfRange}}},
+		{tokensIn(QuotaPeriodWeek, -2, -1, -1), []FieldError{{"input_tokens", CodeOutOfRange}}},
+		{tokensIn(QuotaPeriodWeek, -1, -1, -1), []FieldError{{"", CodeAllUnlimited}}},
+		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), InputTokens: ptr[int64](5)}, []FieldError{{"output_tokens", CodeRequired}, {"cache_tokens", CodeRequired}}},
 	} {
 		_, err := e.svc.SetGroupQuota(ctx, 1, cid, a, tc.q)
 		if op := wantOp(t, err, ReasonInvalidInput); !reflect.DeepEqual(op.Fields, tc.fields) {
@@ -65,6 +69,11 @@ func TestGroupQuotas(t *testing.T) {
 	}
 	if _, err := e.svc.SetGroupQuota(ctx, 1, cid, a, calls(1e15)); err != nil {
 		t.Fatal(err)
+	}
+	tq := tokensIn(QuotaPeriodMonth, 1, -1, 1e15)
+	v, err = e.svc.SetGroupQuota(ctx, 1, cid, a, tq)
+	if err != nil || !reflect.DeepEqual(v.Quota, tq) {
+		t.Fatalf("tokens: %+v %v", v, err)
 	}
 	if _, err := e.svc.SetGroupQuota(ctx, 1, 999999, a, calls(1)); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing upstream: %v", err)
@@ -96,5 +105,29 @@ func TestDefaultQuotaChangeKeepsExceptions(t *testing.T) {
 	e.db.Find(&after)
 	if len(after) != 1 || !reflect.DeepEqual(after[0].QuotaLimit, before[0].QuotaLimit) || *after[0].QuotaUnit != QuotaUnitCalls || !after[0].UpdatedAt.Equal(before[0].UpdatedAt) {
 		t.Fatalf("exceptions changed: %+v -> %+v", before, after)
+	}
+}
+
+func TestGroupQuotasOfGroup(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	c1, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), "k")
+	c2, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), "k")
+	g := e.group(t, -300)
+	if _, err := e.svc.SetGroupQuota(ctx, 7, c2, g, calls(5)); err != nil {
+		t.Fatal(err)
+	}
+	l, err := e.svc.GroupQuotasOfGroup(ctx, g)
+	if err != nil || len(l) != 2 || l[0].LLMUpstreamID != c1 || l[1].LLMUpstreamID != c2 {
+		t.Fatalf("list: %+v %v", l, err)
+	}
+	if l[0].Exception != nil || l[0].LLMUpstreamName == "" {
+		t.Fatalf("no exception: %+v", l[0])
+	}
+	if ex := l[1].Exception; ex == nil || ex.GroupID != g || !reflect.DeepEqual(ex.Quota, calls(5)) || ex.UpdatedBy.TelegramID != 7 {
+		t.Fatalf("exception: %+v", l[1].Exception)
+	}
+	if _, err := e.svc.GroupQuotasOfGroup(ctx, 999999); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing group: %v", err)
 	}
 }

@@ -103,7 +103,7 @@ func (s *Service) llmUpstreamView(c store.LLMUpstream, presetCount int64, actor 
 		UpdatedAt:   c.UpdatedAt,
 		Retry:       retry,
 		Limits:      platformLimits(c),
-		Quota:       QuotaSettings{Unit: c.QuotaUnit, Period: c.QuotaPeriod, Limit: c.QuotaLimit},
+		Quota:       QuotaSettings{Unit: c.QuotaUnit, Period: c.QuotaPeriod, Limit: c.QuotaLimit, InputTokens: c.QuotaInputTokens, OutputTokens: c.QuotaOutputTokens, CacheTokens: c.QuotaCacheTokens},
 		Effective:   eff,
 		Warnings:    warn,
 	}
@@ -129,7 +129,8 @@ func setPlatformLimits(c *store.LLMUpstream, l LimitSettings) []string {
 
 func setPlatformQuota(c *store.LLMUpstream, q QuotaSettings) []string {
 	c.QuotaUnit, c.QuotaPeriod, c.QuotaLimit = q.Unit, q.Period, q.Limit
-	return []string{"quota_unit", "quota_period", "quota_limit"}
+	c.QuotaInputTokens, c.QuotaOutputTokens, c.QuotaCacheTokens = q.InputTokens, q.OutputTokens, q.CacheTokens
+	return []string{"quota_unit", "quota_period", "quota_limit", "quota_input_tokens", "quota_output_tokens", "quota_cache_tokens"}
 }
 
 func presetView(m store.LLMUpstreamPreset) PresetView {

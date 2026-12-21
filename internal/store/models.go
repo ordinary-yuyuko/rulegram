@@ -148,11 +148,15 @@ type LLMUpstream struct {
 	QuotaUnit      *string `gorm:"size:8"`
 	QuotaPeriod    *string `gorm:"size:8"`
 	QuotaLimit     *int64
-	Rev            int64     `gorm:"not null;default:0"`
-	CreatedBy      int64     `gorm:"not null"`
-	UpdatedBy      int64     `gorm:"not null"`
-	CreatedAt      time.Time `gorm:"not null"`
-	UpdatedAt      time.Time `gorm:"not null"`
+	// For the tokens unit the limit is split per kind and QuotaLimit stays null; -1 means that kind is unlimited.
+	QuotaInputTokens  *int64
+	QuotaOutputTokens *int64
+	QuotaCacheTokens  *int64
+	Rev               int64     `gorm:"not null;default:0"`
+	CreatedBy         int64     `gorm:"not null"`
+	UpdatedBy         int64     `gorm:"not null"`
+	CreatedAt         time.Time `gorm:"not null"`
+	UpdatedAt         time.Time `gorm:"not null"`
 }
 
 type LLMUpstreamPreset struct {
@@ -199,15 +203,18 @@ type GroupLLMUpstream struct {
 }
 
 type LLMUpstreamGroupQuota struct {
-	LLMUpstreamID int64       `gorm:"primaryKey;autoIncrement:false"`
-	LLMUpstream   LLMUpstream `gorm:"constraint:OnDelete:CASCADE"`
-	GroupID       int64       `gorm:"primaryKey;autoIncrement:false;index:idx_llm_upstream_group_quotas_group"`
-	Group         Group       `gorm:"constraint:OnDelete:CASCADE"`
-	QuotaUnit     *string     `gorm:"size:8"`
-	QuotaPeriod   *string     `gorm:"size:8"`
-	QuotaLimit    *int64
-	UpdatedBy     int64     `gorm:"not null"`
-	UpdatedAt     time.Time `gorm:"not null"`
+	LLMUpstreamID     int64       `gorm:"primaryKey;autoIncrement:false"`
+	LLMUpstream       LLMUpstream `gorm:"constraint:OnDelete:CASCADE"`
+	GroupID           int64       `gorm:"primaryKey;autoIncrement:false;index:idx_llm_upstream_group_quotas_group"`
+	Group             Group       `gorm:"constraint:OnDelete:CASCADE"`
+	QuotaUnit         *string     `gorm:"size:8"`
+	QuotaPeriod       *string     `gorm:"size:8"`
+	QuotaLimit        *int64
+	QuotaInputTokens  *int64
+	QuotaOutputTokens *int64
+	QuotaCacheTokens  *int64
+	UpdatedBy         int64     `gorm:"not null"`
+	UpdatedAt         time.Time `gorm:"not null"`
 }
 
 func (LLMUpstreamGroupQuota) TableName() string { return "llm_upstream_group_quotas" }
@@ -223,6 +230,7 @@ type UsageRecord struct {
 	KeyType         string    `gorm:"size:8;not null"`
 	InputTokens     *int64
 	OutputTokens    *int64
+	CacheTokens     *int64
 	DurationMS      int64  `gorm:"column:duration_ms;not null"`
 	Outcome         string `gorm:"size:16;not null"`
 	UpstreamStatus  *int

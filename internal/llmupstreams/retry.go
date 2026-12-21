@@ -28,12 +28,13 @@ func (e *LimitWaitError) Error() string {
 type QuotaError struct {
 	ResetAt time.Time
 	Unit    string
+	Meter   string
 	Limit   int64
 	Used    int64
 }
 
 func (e *QuotaError) Error() string {
-	return fmt.Sprintf("llmupstreams: quota exhausted (%d/%d %s)", e.Used, e.Limit, e.Unit)
+	return fmt.Sprintf("llmupstreams: quota exhausted (%d/%d %s)", e.Used, e.Limit, e.Meter)
 }
 
 type Attempt struct {

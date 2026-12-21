@@ -118,16 +118,16 @@ func m7US7Main(t *testing.T) {
 		e.m7OwnerNoLeak(t, "918277", "918278")
 		_, raw := e.gcEnv.list(t, e.owner, e.gid)
 		qb := quotaBlocks(t, raw)
-		if b := qb[q.id]; b == nil || b.Unit != "calls" || b.Period != "week" || b.Limit != 100 || b.Used != 3 || b.NoTokenRequests != 1 || b.ResetAt.IsZero() {
+		if b := qb[q.id]; b == nil || b.Unit != "calls" || b.Period != "week" || b.limit() != 100 || b.Used != 3 || b.NoTokenRequests != 1 || b.ResetAt.IsZero() {
 			t.Fatalf("default block %+v", b)
 		}
 		if qb[unl] != nil || qb[exUnl] != nil {
 			t.Fatalf("unlimited %+v %+v", qb[unl], qb[exUnl])
 		}
-		if b := qb[exNum]; b == nil || b.Unit != "calls" || b.Limit != 7 || b.Used != 0 {
+		if b := qb[exNum]; b == nil || b.Unit != "calls" || b.limit() != 7 || b.Used != 0 {
 			t.Fatalf("exception block %+v", b)
 		}
-		if b := qb[mixed]; b == nil || b.Unit != "tokens" || b.Period != "month" || b.Limit != 5000 {
+		if b := qb[mixed]; b == nil || b.Unit != "tokens" || b.Period != "month" || b.Limit != nil || b.InputTokens == nil || b.InputTokens.Limit != 5000 || b.CacheTokens.Limit != -1 {
 			t.Fatalf("mixed block %+v", b)
 		}
 	})

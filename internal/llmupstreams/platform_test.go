@@ -461,8 +461,11 @@ func TestLLMUpstreamQuota(t *testing.T) {
 	}{
 		{QuotaSettings{Unit: ptr(QuotaUnitCalls)}, []FieldError{{"quota.period", CodeRequired}, {"quota.limit", CodeRequired}}},
 		{QuotaSettings{Unit: ptr("x"), Period: ptr("y"), Limit: ptr[int64](1)}, []FieldError{{"quota.unit", CodeNotSupported}, {"quota.period", CodeNotSupported}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](-1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](1e15 + 1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
+		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](-1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
+		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](1e15 + 1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
+		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](5)}, []FieldError{{"quota.input_tokens", CodeRequired}, {"quota.output_tokens", CodeRequired}, {"quota.cache_tokens", CodeRequired}}},
+		{tokensIn(QuotaPeriodWeek, -2, 1e15+1, 0), []FieldError{{"quota.input_tokens", CodeOutOfRange}, {"quota.output_tokens", CodeOutOfRange}}},
+		{tokensIn(QuotaPeriodWeek, -1, -1, -1), []FieldError{{"quota", CodeAllUnlimited}}},
 	} {
 		_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Quota: &tc.q})
 		if op := wantOp(t, err, ReasonInvalidInput); !reflect.DeepEqual(op.Fields, tc.want) {

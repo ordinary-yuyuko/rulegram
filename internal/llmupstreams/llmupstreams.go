@@ -35,6 +35,7 @@ const (
 	CodeNotSupported        = "not_supported"
 	CodeTemplateUnavailable = "template_unavailable"
 	CodeOutOfRange          = "out_of_range"
+	CodeAllUnlimited        = "all_unlimited"
 )
 
 const (

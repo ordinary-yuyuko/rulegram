@@ -106,3 +106,26 @@ func TestDecisionProtocol(t *testing.T) {
 		t.Fatalf("stripped = %s %v", stripped, err)
 	}
 }
+
+func TestDecisionParsePartial(t *testing.T) {
+	k := mustKind(t, KindDecision)
+	c, errs := k.ParseConfig(json.RawMessage(`{"protocol":"jev","blocks":["message"],"questions":`+q1+`}`), nil)
+	want := []FieldError{{Path: "llm_upstream", Code: CodeRequired}, {Path: "model", Code: CodeRequired}}
+	if !reflect.DeepEqual(errs, want) {
+		t.Fatalf("errs = %+v", errs)
+	}
+	dc, ok := c.(*DecisionConfig)
+	if !ok || !reflect.DeepEqual(dc.Blocks, []string{"message"}) || len(dc.Questions) != 1 || dc.Questions[0].Name != "money" {
+		t.Fatalf("config = %+v", c)
+	}
+
+	c, errs = k.ParseConfig(json.RawMessage(dec(`{"kind":"nope","id":1}`, `{}`, blk, q1)), nil)
+	if c == nil || len(errs) != 1 || errs[0].Path != "llm_upstream/kind" {
+		t.Fatalf("sub-path error: %+v %+v", c, errs)
+	}
+
+	c, errs = k.ParseConfig(json.RawMessage(`{"blocks":["message"],"questions":[]}`), nil)
+	if c != nil || len(errs) != 3 {
+		t.Fatalf("other errors: %+v %+v", c, errs)
+	}
+}

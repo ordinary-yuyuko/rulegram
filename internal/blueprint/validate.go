@@ -63,7 +63,8 @@ type Warning struct {
 var graphIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
 type validator struct {
-	errs []FieldError
+	errs    []FieldError
+	partial map[string]bool
 }
 
 func (v *validator) add(field, code string) {
@@ -94,7 +95,7 @@ type Validation struct {
 }
 
 func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set) (Validation, error) {
-	v := &validator{}
+	v := &validator{partial: map[string]bool{}}
 	res := Validation{RefInputs: map[string]Condition{}, Scope: condexpr.Scope{}}
 	warns, err := v.run(ctx, g, groupID, chk, gs, &res)
 	if err != nil {
@@ -229,7 +230,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 
 	checks := make([]*llmupstreams.NodeCheck, len(g.Nodes))
 	for i := range g.Nodes {
-		if dc, ok := configs[i].(*nodes.DecisionConfig); ok && chk != nil {
+		if dc, ok := configs[i].(*nodes.DecisionConfig); ok && chk != nil && !v.partial[g.Nodes[i].ID] {
 			nc, err := chk.Check(ctx, groupID, dc.LLMUpstream, dc.Model)
 			if err != nil {
 				return nil, err
@@ -462,8 +463,11 @@ func (v *validator) parse(n GraphNode, k nodes.Kind, src *nodes.Source) nodes.Co
 		}
 		v.errs = append(v.errs, FieldError{Field: f, Code: fe.Code, From: fe.From, To: fe.To, Param: fe.Param, Detail: fe.Detail})
 	}
-	if len(fes) > 0 {
+	if len(fes) > 0 && c == nil {
 		return nil
+	}
+	if len(fes) > 0 {
+		v.partial[n.ID] = true
 	}
 	return c
 }

@@ -132,7 +132,6 @@ func TestCheckGraphUpgrade(t *testing.T) {
 }
 
 func TestCheckGraphProtocolWithoutUpstream(t *testing.T) {
-	t.Skip("a-blueprint #7: a decision node without llm_upstream fails ParseConfig, so the condition reports edge_ref_mismatch and expr_unknown_name; waiting on a contract decision")
 	ctx := context.Background()
 	svc, _, gid := newService(t)
 	d := blueprint.GraphNode{ID: "d1", Kind: "decision", Ref: "d1", Name: "判断", Config: raw(map[string]any{

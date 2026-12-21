@@ -193,7 +193,7 @@ func runParse(t *testing.T, kind string, cfg *EventSourceConfig, cases []parseCa
 			if !reflect.DeepEqual(errs, tc.errs) {
 				t.Fatalf("errs = %v, want %v", errs, tc.errs)
 			}
-			if (c == nil) != (len(tc.errs) > 0) {
+			if c == nil && len(tc.errs) == 0 {
 				t.Fatalf("config = %v with errs %v", c, errs)
 			}
 		})

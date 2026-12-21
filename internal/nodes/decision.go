@@ -161,9 +161,23 @@ func (decision) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldEr
 	}
 	o.finish()
 	if len(errs) > 0 {
-		return nil, errs
+		for _, e := range errs {
+			if !upstreamPath(e.Path) {
+				return nil, errs
+			}
+		}
+		return &c, errs
 	}
 	return &c, nil
+}
+
+func upstreamPath(p string) bool {
+	for _, k := range []string{"llm_upstream", "model"} {
+		if p == k || strings.HasPrefix(p, k+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 func parseQuestion(raw json.RawMessage, path string, errs *[]FieldError, seen map[string]bool) (Question, bool) {

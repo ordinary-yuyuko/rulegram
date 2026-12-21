@@ -17,7 +17,6 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
 )
 
-// ffSleep records each wait, keeps the deadline check, and moves miniredis forward instead of waiting.
 type ffSleep struct {
 	e     *invEnv
 	mu    sync.Mutex

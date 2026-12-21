@@ -27,7 +27,6 @@ func QuotaUsage(ctx context.Context, db *gorm.DB, groupID, llmUpstreamID int64, 
 	return t, translate(err)
 }
 
-// Bounds holds n+1 ascending instants for n days; day i is [Bounds[i], Bounds[i+1]).
 type UsageFilter struct {
 	Bounds          []time.Time
 	GroupID         *int64
@@ -48,8 +47,6 @@ type UsageSummaryRow struct {
 	NoTokens        int64
 }
 
-// Day bucketing uses boundaries computed in Go: the databases' date functions differ and know nothing of Go's
-// time zone rules (research R9).
 func UsageSummary(ctx context.Context, db *gorm.DB, f UsageFilter) ([]UsageSummaryRow, error) {
 	if len(f.Bounds) < 2 {
 		return nil, nil

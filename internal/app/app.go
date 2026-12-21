@@ -80,7 +80,7 @@ type Options struct {
 	TuneActions      func(*actions.Options)
 	TuneImages       func(*imagestore.Options)
 	TuneQueue        func(*queue.Options)
-	TmeBaseURL string
+	TmeBaseURL       string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }

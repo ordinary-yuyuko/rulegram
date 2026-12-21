@@ -52,7 +52,6 @@ func TestQuotaUsage(t *testing.T) {
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, OutputTokens: i64(4), Source: "dry_run"})
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10})
 	addUsage(t, db, store.UsageRecord{At: since, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(1)})
-	// none of these count
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, Outcome: "unparseable", InputTokens: i64(100)})
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, Outcome: store.OutcomeCanceled})
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 2, LLMUpstreamID: 10, InputTokens: i64(100)})

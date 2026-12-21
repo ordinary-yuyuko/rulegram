@@ -52,10 +52,8 @@ func (e *plEnv) m7GroupQuota(t *testing.T, id, gid int64, unit, period, limit an
 	e.call(t, e.root, http.MethodPut, "/api/root/llm-upstreams/"+gcIDs(id)+"/group-quotas/"+gcIDs(gid), rcQ(unit, period, limit)).want(t, "set group quota", http.StatusOK)
 }
 
-// m7BP is one enabled blueprint reused by every scenario (a group has at most 10 blueprints); each scenario
-// saves a new version pointing at its own platform LLM upstream, so that it counts its own usage.
 type m7BP struct {
-	id        int64
+	id   int64
 	ver  int
 	seen map[string]bool
 }
@@ -77,7 +75,6 @@ func (b *m7BP) save(t *testing.T, e *plEnv, g map[string]any) {
 	b.ver++
 }
 
-// next waits for n traces not seen before; the trace list is capped, so counting them would stall.
 func (b *m7BP) next(t *testing.T, e *plEnv, n int) []records.Trace {
 	t.Helper()
 	var fresh []string
@@ -158,7 +155,6 @@ func m7NextMonday(now time.Time, loc *time.Location) time.Time {
 	return next
 }
 
-// m7InGroup runs fn with e pointed at another group, so that blueprints and pushes go there.
 func (e *plEnv) m7InGroup(gid, chat int64, fn func()) {
 	og, oc, oa := e.gid, e.chat, e.active
 	e.gid, e.chat, e.active = gid, chat, nil

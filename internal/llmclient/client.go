@@ -77,6 +77,7 @@ type RequestRecord struct {
 	ResponseModel     string
 	InputTokens       *int64
 	OutputTokens      *int64
+	CacheTokens       *int64
 	Outcome           string
 	Response          json.RawMessage
 	ResponseTruncated bool
@@ -136,6 +137,7 @@ type DecisionResult struct {
 	Model             string
 	InputTokens       *int64
 	OutputTokens      *int64
+	CacheTokens       *int64
 	Records           []RequestRecord
 	Response          json.RawMessage
 	ResponseTruncated bool
@@ -144,9 +146,9 @@ type DecisionResult struct {
 }
 
 type decoded struct {
-	answers map[string]Answer
-	model   string
-	in, out *int64
+	answers        map[string]Answer
+	model          string
+	in, out, cache *int64
 }
 
 func ValidContent(c json.RawMessage) bool {
@@ -397,6 +399,7 @@ func (c *Client) finishDecision(res DecisionResult, a attemptResult) (DecisionRe
 	res.Model = a.dec.model
 	res.InputTokens = a.dec.in
 	res.OutputTokens = a.dec.out
+	res.CacheTokens = a.dec.cache
 	return res, nil
 }
 
@@ -439,7 +442,7 @@ func (c *Client) attempt(ctx context.Context, t Target, req DecisionRequest, mod
 		return attemptResult{rec: rec, sent: sent, err: err}
 	}
 	dec, reason := parse(raw.Body)
-	rec.ResponseModel, rec.InputTokens, rec.OutputTokens = dec.model, dec.in, dec.out
+	rec.ResponseModel, rec.InputTokens, rec.OutputTokens, rec.CacheTokens = dec.model, dec.in, dec.out, dec.cache
 	if reason != "" {
 		rec.Outcome = KindUnparseable
 		return attemptResult{rec: rec, sent: true, err: &Error{Kind: KindUnparseable, Status: raw.Status, Reason: reason}}

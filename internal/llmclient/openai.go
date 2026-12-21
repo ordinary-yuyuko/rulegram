@@ -62,14 +62,26 @@ func openaiParse(body []byte, qs []Question, structured bool) (decoded, string) 
 			} `json:"message"`
 		} `json:"choices"`
 		Usage struct {
-			In  *int64 `json:"prompt_tokens"`
-			Out *int64 `json:"completion_tokens"`
+			In      *int64 `json:"prompt_tokens"`
+			Out     *int64 `json:"completion_tokens"`
+			Details *struct {
+				Cached *int64 `json:"cached_tokens"`
+			} `json:"prompt_tokens_details"`
 		} `json:"usage"`
 	}
 	if json.Unmarshal(body, &doc) != nil {
 		return d, ReasonWrongShape
 	}
 	d.model, d.in, d.out = doc.Model, doc.Usage.In, doc.Usage.Out
+	// prompt_tokens already includes the cached part; input counts only what was not served from the cache.
+	if doc.Usage.Details != nil && doc.Usage.Details.Cached != nil {
+		c := *doc.Usage.Details.Cached
+		d.cache = &c
+		if d.in != nil {
+			in := max(*d.in-c, 0)
+			d.in = &in
+		}
+	}
 	if doc.Choices == nil || len(*doc.Choices) == 0 {
 		return d, ReasonWrongShape
 	}

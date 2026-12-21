@@ -49,14 +49,24 @@ func anthropicParse(body []byte, qs []Question, structured bool) (decoded, strin
 			Input json.RawMessage `json:"input"`
 		} `json:"content"`
 		Usage struct {
-			In  *int64 `json:"input_tokens"`
-			Out *int64 `json:"output_tokens"`
+			In         *int64 `json:"input_tokens"`
+			Out        *int64 `json:"output_tokens"`
+			CacheWrite *int64 `json:"cache_creation_input_tokens"`
+			CacheRead  *int64 `json:"cache_read_input_tokens"`
 		} `json:"usage"`
 	}
 	if json.Unmarshal(body, &doc) != nil {
 		return d, ReasonWrongShape
 	}
-	d.model, d.in, d.out = doc.Model, doc.Usage.In, doc.Usage.Out
+	d.model, d.in, d.out, d.cache = doc.Model, doc.Usage.In, doc.Usage.Out, doc.Usage.CacheRead
+	// Cache writes are billed as input, so they count as input; only cache reads count as cache.
+	if w := doc.Usage.CacheWrite; w != nil {
+		in := *w
+		if d.in != nil {
+			in += *d.in
+		}
+		d.in = &in
+	}
 	if doc.Content == nil {
 		return d, ReasonWrongShape
 	}

@@ -41,7 +41,7 @@ func TestTracesCapAndRead(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	list, _, err := s.ListTraces(ctx, 7, 0, 50)
+	list, _, err := s.ListTraces(ctx, 7, "", 0, 50)
 	if err != nil || len(list) != 50 {
 		t.Fatalf("list: %d %v", len(list), err)
 	}
@@ -52,10 +52,10 @@ func TestTracesCapAndRead(t *testing.T) {
 	if l.KeptFor != records.KeptForFailed || l.Outcome != records.OutcomeFailed || l.FailedNode == nil || *l.FailedNode != "k2" || l.Error.Reason != "timeout" || !l.Recorded {
 		t.Fatalf("summary: %+v", l)
 	}
-	if page, total, err := s.ListTraces(ctx, 7, 48, 10); err != nil || total != 50 || len(page) != 2 || page[0].ID != "t2-7" || page[1].ID != "t1-7" {
+	if page, total, err := s.ListTraces(ctx, 7, "", 48, 10); err != nil || total != 50 || len(page) != 2 || page[0].ID != "t2-7" || page[1].ID != "t1-7" {
 		t.Fatalf("page: %d %+v %v", total, page, err)
 	}
-	if page, total, err := s.ListTraces(ctx, 7, 50, 10); err != nil || total != 50 || page == nil || len(page) != 0 {
+	if page, total, err := s.ListTraces(ctx, 7, "", 50, 10); err != nil || total != 50 || page == nil || len(page) != 0 {
 		t.Fatalf("past the end: %d %+v %v", total, page, err)
 	}
 	if _, err := s.GetTrace(ctx, 7, "t0-7"); !errors.Is(err, store.ErrNotFound) {
@@ -78,7 +78,7 @@ func TestTracesNotRecorded(t *testing.T) {
 	if err := s.WriteTrace(ctx, tr, records.KeptForDebug); err != nil {
 		t.Fatal(err)
 	}
-	list, _, err := s.ListTraces(ctx, 3, 0, 50)
+	list, _, err := s.ListTraces(ctx, 3, "", 0, 50)
 	if err != nil || len(list) != 1 || list[0].Recorded || list[0].Event != material.EventMessage {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -95,7 +95,7 @@ func TestTracesExpire(t *testing.T) {
 		t.Fatal(err)
 	}
 	mr.FastForward(24 * time.Hour)
-	if list, _, err := s.ListTraces(ctx, 1, 0, 50); err != nil || len(list) != 0 {
+	if list, _, err := s.ListTraces(ctx, 1, "", 0, 50); err != nil || len(list) != 0 {
 		t.Fatalf("list: %v %v", list, err)
 	}
 	if _, err := s.GetTrace(ctx, 1, "a-1"); !errors.Is(err, store.ErrNotFound) {
@@ -115,7 +115,7 @@ func TestTracesTotalSkipsExpired(t *testing.T) {
 		t.Fatal(err)
 	}
 	mr.FastForward(2 * time.Hour)
-	list, total, err := s.ListTraces(ctx, 1, 0, 50)
+	list, total, err := s.ListTraces(ctx, 1, "", 0, 50)
 	if err != nil || total != 1 || len(list) != 1 || list[0].ID != "b-1" {
 		t.Fatalf("list: %d %+v %v", total, list, err)
 	}
@@ -157,7 +157,7 @@ func TestTracesV2Skipped(t *testing.T) {
 	if err := st.PutTrace(ctx, 9, "old-9", []byte(stored), now, time.Hour, 50); err != nil {
 		t.Fatal(err)
 	}
-	list, _, err := s.ListTraces(ctx, 9, 0, 50)
+	list, _, err := s.ListTraces(ctx, 9, "", 0, 50)
 	if err != nil || len(list) != 0 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -181,7 +181,7 @@ func TestTracesTopLevelError(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	list, _, err := s.ListTraces(ctx, 4, 0, 50)
+	list, _, err := s.ListTraces(ctx, 4, "", 0, 50)
 	if err != nil || len(list) != 2 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
@@ -190,5 +190,34 @@ func TestTracesTopLevelError(t *testing.T) {
 	}
 	if l := list[0]; l.FailedNode == nil || *l.FailedNode != "k2" || l.Error.Reason != "timeout" {
 		t.Fatalf("step wins: %+v", l)
+	}
+}
+
+func TestTracesFilterByEvent(t *testing.T) {
+	s, _, now := traceSvc(t)
+	ctx := context.Background()
+	for i := range 6 {
+		*now = now.Add(time.Millisecond)
+		tr := failedTrace(fmt.Sprintf("t%d", i), 2)
+		if i%3 == 0 {
+			tr.Event = "member_join"
+		}
+		if err := s.WriteTrace(ctx, tr, records.KeptForFailed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page, total, err := s.ListTraces(ctx, 2, "member_join", 0, 1)
+	if err != nil || total != 2 || len(page) != 1 || page[0].ID != "t3" {
+		t.Fatalf("first page: %d %+v %v", total, page, err)
+	}
+	page, total, err = s.ListTraces(ctx, 2, "member_join", 1, 1)
+	if err != nil || total != 2 || len(page) != 1 || page[0].ID != "t0" {
+		t.Fatalf("second page: %d %+v %v", total, page, err)
+	}
+	if page, total, err := s.ListTraces(ctx, 2, "message", 0, 50); err != nil || total != 4 || len(page) != 4 || page[0].Event != "message" {
+		t.Fatalf("message: %d %+v %v", total, page, err)
+	}
+	if _, total, err := s.ListTraces(ctx, 2, "", 0, 50); err != nil || total != 6 {
+		t.Fatalf("all: %d %v", total, err)
 	}
 }

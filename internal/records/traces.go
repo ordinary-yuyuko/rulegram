@@ -49,7 +49,7 @@ func (s *Service) WriteTrace(ctx context.Context, t Trace, keptFor string) error
 
 const traceImageTTL = 24 * time.Hour
 
-func (s *Service) ListTraces(ctx context.Context, blueprintID int64, offset, limit int) ([]TraceSummary, int, error) {
+func (s *Service) ListTraces(ctx context.Context, blueprintID int64, event string, offset, limit int) ([]TraceSummary, int, error) {
 	raws, err := s.o.KV.RecentTraces(ctx, blueprintID, s.o.TraceCap)
 	if err != nil {
 		return nil, 0, err
@@ -59,6 +59,9 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64, offset, lim
 		t, err := DecodeTrace(b)
 		if err != nil {
 			s.o.Log.Warn("trace decode failed", "blueprint_id", blueprintID, "err", err)
+			continue
+		}
+		if event != "" && t.Event != event {
 			continue
 		}
 		ts := TraceSummary{ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Event: t.Event, Edited: t.Edited, Recorded: t.Recorded != nil}

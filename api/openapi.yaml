@@ -6116,6 +6116,17 @@ paths:
             maximum: 100
             minimum: 1
             type: integer
+        - description: Only temporary execution logs of this event; total counts the matching ones
+          explode: false
+          in: query
+          name: event
+          schema:
+            description: Only temporary execution logs of this event; total counts the matching ones
+            enum:
+              - message
+              - member_join
+              - join_request
+            type: string
       responses:
         "200":
           content:

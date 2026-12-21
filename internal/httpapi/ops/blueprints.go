@@ -300,6 +300,7 @@ type BlueprintTraceList struct {
 type ListBlueprintTracesInput struct {
 	BlueprintPathInput
 	PageNumberInput
+	Event string `query:"event" required:"false" enum:"message,member_join,join_request" doc:"Only temporary execution logs of this event; total counts the matching ones"`
 }
 
 type BlueprintTrace struct {
@@ -599,7 +600,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			if _, err := svc.Get(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID); err != nil {
 				return nil, mapErr(err)
 			}
-			ts, total, err := recs.ListTraces(ctx, in.BlueprintID, in.Offset(), in.Limit)
+			ts, total, err := recs.ListTraces(ctx, in.BlueprintID, in.Event, in.Offset(), in.Limit)
 			if err != nil {
 				return nil, mapErr(err)
 			}

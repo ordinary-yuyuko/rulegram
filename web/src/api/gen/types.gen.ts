@@ -2841,6 +2841,10 @@ export type ListBlueprintTracesData = {
          */
         page?: number;
         limit?: number;
+        /**
+         * Only temporary execution logs of this event; total counts the matching ones
+         */
+        event?: 'message' | 'member_join' | 'join_request';
     };
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces';
 };

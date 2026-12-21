@@ -22,6 +22,7 @@ const (
 	ReasonTaskTimeout = "task_timeout"
 	ReasonInternal    = "internal"
 	ReasonRecordWrite = "record_write"
+	ReasonLimitWait   = "limit_wait"
 
 	ReasonStagingMissing = "staging_missing"
 )
@@ -35,6 +36,12 @@ type nilInputError struct {
 func (e *nilInputError) Error() string { return "runner: data input " + e.port + " is nil" }
 
 func classify(taskCtx context.Context, err error) records.StepError {
+	// Must come before the task timeout check: waiting for a concurrency slot returns only when the task is
+	// about to time out, so by here the task context has usually expired and would be read as task_timeout.
+	var lw *llmupstreams.LimitWaitError
+	if errors.As(err, &lw) {
+		return records.StepError{Category: CategoryTimeout, Reason: ReasonLimitWait}
+	}
 	if errors.Is(taskCtx.Err(), context.DeadlineExceeded) {
 		return records.StepError{Category: CategoryTimeout, Reason: ReasonTaskTimeout}
 	}

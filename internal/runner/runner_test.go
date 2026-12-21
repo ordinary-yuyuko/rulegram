@@ -1733,3 +1733,24 @@ func TestDecisionRetriesExhausted(t *testing.T) {
 		t.Fatalf("attempts = %+v", as)
 	}
 }
+
+func TestDecisionLimitWait(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "r")
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{}, fmt.Errorf("decide: %w", &llmupstreams.LimitWaitError{Why: "concurrency"})
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 {
+		t.Fatalf("logs = %d", len(h.recs.logs))
+	}
+	tr := h.recs.logs[0]
+	step := tr.Steps[len(tr.Steps)-1]
+	if tr.Outcome != records.OutcomeFailed || step.Error == nil || step.Error.Category != runner.CategoryTimeout || step.Error.Reason != runner.ReasonLimitWait {
+		t.Fatalf("trace %+v step %+v", tr, step.Error)
+	}
+	if step.Decision == nil || step.Decision.Attempts != nil {
+		t.Fatalf("decision = %+v", step.Decision)
+	}
+}

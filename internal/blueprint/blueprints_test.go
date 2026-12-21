@@ -57,6 +57,9 @@ func TestOptionsPortsAndVars(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if o.Limits.NodeDescription != 120 {
+		t.Errorf("limits.node_description = %d", o.Limits.NodeDescription)
+	}
 	var dec *blueprint.NodeKindOption
 	for i := range o.NodeKinds {
 		if o.NodeKinds[i].Kind == "decision" {

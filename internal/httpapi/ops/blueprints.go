@@ -165,6 +165,7 @@ type BlueprintLimits struct {
 	DeleteAfter     int `json:"delete_after" doc:"Max seconds before a sent message is deleted"`
 	Mentions        int `json:"mentions"`
 	DMRecipients    int `json:"dm_recipients"`
+	NodeDescription int `json:"node_description" doc:"Max runes in a node description"`
 }
 
 type BlueprintOptions struct {
@@ -420,6 +421,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 			LabelsPerNode: v.Limits.LabelsPerNode, LabelsPerRecord: v.Limits.LabelsPerRecord,
 			Ref: v.Limits.Ref, Expr: v.Limits.Expr, MuteSeconds: v.Limits.MuteSeconds,
 			Template: v.Limits.Template, DeleteAfter: v.Limits.DeleteAfter, Mentions: v.Limits.Mentions, DMRecipients: v.Limits.DMRecipients,
+			NodeDescription: v.Limits.NodeDescription,
 		},
 		TypeGroups:   v.TypeGroups,
 		ServiceKinds: v.ServiceKinds,

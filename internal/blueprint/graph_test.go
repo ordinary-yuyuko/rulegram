@@ -104,3 +104,37 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 		t.Errorf("mute seconds schema %+v", sec)
 	}
 }
+
+func TestGraphNodeDescriptionJSON(t *testing.T) {
+	g := Graph{Schema: 2, Nodes: []GraphNode{{ID: "a", Kind: nodes.KindStop, Ref: "a", Name: "停", Position: Position{X: 1, Y: 2}, Config: json.RawMessage(`{}`)}}, Edges: []Edge{}}
+	got, err := encodeGraph(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"schema":2,"nodes":[{"id":"a","kind":"stop","ref":"a","name":"停","position":{"x":1,"y":2},"config":{}}],"edges":[]}`
+	if got != want {
+		t.Fatalf("encoded = %s", got)
+	}
+
+	old, err := DecodeGraph(want)
+	if err != nil || len(old.Nodes) != 1 || old.Nodes[0].Description != "" {
+		t.Fatalf("decode old: %+v %v", old, err)
+	}
+
+	g.Nodes[0].Description = "  一段简介  "
+	enc, err := encodeGraph(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := DecodeGraph(enc)
+	if err != nil || back.Nodes[0].Description != "  一段简介  " {
+		t.Fatalf("round trip: %+v %v", back, err)
+	}
+}
+
+func TestNodeSchemaHasDescription(t *testing.T) {
+	s := nodeSchema(nodes.KindStop)
+	if p := s.Properties["description"]; p == nil || p.Type != huma.TypeString {
+		t.Fatalf("description = %+v", p)
+	}
+}

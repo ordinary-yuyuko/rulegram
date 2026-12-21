@@ -398,6 +398,8 @@ components:
           required:
             - labels
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -579,6 +581,8 @@ components:
         config:
           additionalProperties: false
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -636,6 +640,8 @@ components:
         config:
           additionalProperties: false
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -1007,6 +1013,10 @@ components:
         name:
           format: int64
           type: integer
+        node_description:
+          description: Max runes in a node description
+          format: int64
+          type: integer
         nodes:
           format: int64
           type: integer
@@ -1040,6 +1050,7 @@ components:
         - delete_after
         - mentions
         - dm_recipients
+        - node_description
       type: object
     BlueprintNodeKind:
       additionalProperties: false
@@ -1474,6 +1485,8 @@ components:
           required:
             - expr
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -1781,6 +1794,8 @@ components:
                 type: object
               type: array
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -1869,6 +1884,8 @@ components:
         config:
           additionalProperties: false
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -1896,6 +1913,8 @@ components:
         config:
           additionalProperties: false
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -1942,6 +1961,8 @@ components:
             - selected
             - text
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -2258,6 +2279,8 @@ components:
             sender_profile:
               type: boolean
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -3221,6 +3244,8 @@ components:
         config:
           additionalProperties: false
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -3760,6 +3785,8 @@ components:
           required:
             - seconds
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -4307,6 +4334,8 @@ components:
           required:
             - image_storage
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -4483,6 +4512,8 @@ components:
             - mentions
             - delete_after
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:
@@ -4795,6 +4826,8 @@ components:
         config:
           additionalProperties: false
           type: object
+        description:
+          type: string
         id:
           type: string
         kind:

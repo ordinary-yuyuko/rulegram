@@ -3,7 +3,10 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/actions"
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
@@ -20,6 +23,8 @@ const (
 	MaxInstructions = 1000
 	MaxName         = 32
 	MaxRef          = 32
+
+	MaxNodeDescription = 120
 )
 
 const (
@@ -301,6 +306,19 @@ var registry = []Kind{eventSource{}, decision{}, condition{}, addLabels{}, recor
 	actionNode{kind: KindDeclineJoinRequest, input: PortJoinRequest, typ: TypeJoinRequest},
 	sendMessage{},
 	dmAdmins{},
+}
+
+func ValidNodeDescription(s string) string {
+	switch {
+	case !utf8.ValidString(s):
+		return CodeInvalidChars
+	case utf8.RuneCountInString(s) > MaxNodeDescription:
+		return CodeTooLong
+	}
+	if strings.IndexFunc(s, unicode.IsControl) >= 0 {
+		return CodeInvalidChars
+	}
+	return ""
 }
 
 func All() []Kind {

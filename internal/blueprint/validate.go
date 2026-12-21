@@ -161,6 +161,9 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		} else {
 			names[n.Name] = true
 		}
+		if c := nodes.ValidNodeDescription(n.Description); c != "" {
+			v.add(loc+"/description", c)
+		}
 		switch {
 		case nodes.IdentProblem(n.Ref) != "":
 			v.add(loc+"/ref", CodeRefInvalid)

@@ -112,6 +112,7 @@ export type AddLabelsNode = {
     config?: {
         labels: Array<string>;
     };
+    description?: string;
     id?: string;
     kind: 'add_labels';
     name?: string;
@@ -188,6 +189,7 @@ export type ApproveJoinRequestNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'approve_join_request';
     name?: string;
@@ -212,6 +214,7 @@ export type BanNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'ban';
     name?: string;
@@ -346,6 +349,10 @@ export type BlueprintLimits = {
     mentions: number;
     mute_seconds: number;
     name: number;
+    /**
+     * Max runes in a node description
+     */
+    node_description: number;
     nodes: number;
     options: number;
     questions: number;
@@ -551,6 +558,7 @@ export type ConditionNode = {
     config?: {
         expr: string;
     };
+    description?: string;
     id?: string;
     kind: 'condition';
     name?: string;
@@ -676,6 +684,7 @@ export type DecisionNode = {
             yes?: string;
         }>;
     };
+    description?: string;
     id?: string;
     kind: 'decision';
     name?: string;
@@ -709,6 +718,7 @@ export type DeclineJoinRequestNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'decline_join_request';
     name?: string;
@@ -723,6 +733,7 @@ export type DeleteMessageNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'delete_message';
     name?: string;
@@ -739,6 +750,7 @@ export type DmAdminsNode = {
         text: string;
         to: 'owner' | 'admins' | 'selected';
     };
+    description?: string;
     id?: string;
     kind: 'dm_admins';
     name?: string;
@@ -899,6 +911,7 @@ export type EventSourceNode = {
         references?: boolean;
         sender_profile?: boolean;
     };
+    description?: string;
     id?: string;
     kind: 'event_source';
     name?: string;
@@ -1256,6 +1269,7 @@ export type KickNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'kick';
     name?: string;
@@ -1453,6 +1467,7 @@ export type MuteNode = {
     config?: {
         seconds: number;
     };
+    description?: string;
     id?: string;
     kind: 'mute';
     name?: string;
@@ -1638,6 +1653,7 @@ export type RecordSinkNode = {
     config?: {
         image_storage: 'metadata' | 'stored';
     };
+    description?: string;
     id?: string;
     kind: 'record_sink';
     name?: string;
@@ -1704,6 +1720,7 @@ export type SendMessageNode = {
         }>;
         text: string;
     };
+    description?: string;
     id?: string;
     kind: 'send_message';
     name?: string;
@@ -1821,6 +1838,7 @@ export type StopNode = {
     config?: {
         [key: string]: never;
     };
+    description?: string;
     id?: string;
     kind: 'stop';
     name?: string;

@@ -1,7 +1,10 @@
 package ops
 
 import (
+	"slices"
 	"time"
+
+	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 )
@@ -10,6 +13,17 @@ type LLMUpstreamQuota struct {
 	Unit   *string `json:"unit" required:"true" nullable:"true" enum:"calls,tokens"`
 	Period *string `json:"period" required:"true" nullable:"true" enum:"week,month"`
 	Limit  *int64  `json:"limit" required:"true" nullable:"true"`
+}
+
+// huma leaves null out of an enum even when the field is nullable, and the TS generator then drops null from the
+// union type; null stays valid at runtime because huma checks nullable before the enum.
+func (LLMUpstreamQuota) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	for _, k := range []string{"unit", "period"} {
+		if p := s.Properties[k]; p != nil && !slices.Contains(p.Enum, nil) {
+			p.Enum = append(p.Enum, nil)
+		}
+	}
+	return s
 }
 
 type LLMUpstreamGroupQuota struct {

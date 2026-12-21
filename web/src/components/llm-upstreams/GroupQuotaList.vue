@@ -3,7 +3,7 @@ import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import { deleteLlmUpstreamGroupQuota, listAllGroups, listLlmUpstreamGroupQuotas, setLlmUpstreamGroupQuota } from '../../api/gen/sdk.gen'
-import type { LlmUpstreamGroupQuota, LlmUpstreamQuota, RootGroupItem } from '../../api/gen/types.gen'
+import type { LlmUpstreamGroupQuota, RootGroupItem } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
 import { dateTime } from '../../format'
 import {
@@ -13,7 +13,6 @@ import {
   asQuota,
   describeError,
   parseQuotaLimit,
-  quotaBody,
   quotaErrors,
   quotaLimited,
   quotaText,
@@ -30,7 +29,7 @@ type Kind = 'unlimited' | 'zero' | 'limited'
 const KINDS: Kind[] = ['unlimited', 'zero', 'limited']
 const GROUP_PAGE = 100
 
-const props = defineProps<{ llmUpstreamId: number; defaultQuota?: LlmUpstreamQuota | Quota | null }>()
+const props = defineProps<{ llmUpstreamId: number; defaultQuota?: Quota | null }>()
 
 const { t, locale } = useI18n()
 const dialog = useDialog()
@@ -154,7 +153,7 @@ async function save() {
   if (!quota) return
   saving.value = true
   try {
-    unwrap(await setLlmUpstreamGroupQuota({ path: { llm_upstream_id: props.llmUpstreamId, group_id: gid }, body: quotaBody(quota) }))
+    unwrap(await setLlmUpstreamGroupQuota({ path: { llm_upstream_id: props.llmUpstreamId, group_id: gid }, body: quota }))
     message.success(t('llmUpstreams.groupQuotas.saved'))
     close()
     await load()

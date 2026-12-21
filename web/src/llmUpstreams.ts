@@ -232,23 +232,15 @@ export function limitsErrors(t: T, err: unknown): LimitErrors {
   return out
 }
 
-export type QuotaUnit = LlmUpstreamQuota['unit']
-export type QuotaPeriod = LlmUpstreamQuota['period']
-export interface Quota {
-  unit: QuotaUnit | null
-  period: QuotaPeriod | null
-  limit: number | null
-}
+export type QuotaUnit = NonNullable<LlmUpstreamQuota['unit']>
+export type QuotaPeriod = NonNullable<LlmUpstreamQuota['period']>
+export type Quota = LlmUpstreamQuota
 
 export const QUOTA_UNITS: QuotaUnit[] = ['calls', 'tokens']
 export const QUOTA_PERIODS: QuotaPeriod[] = ['week', 'month']
 export const UNLIMITED_QUOTA: Quota = { unit: null, period: null, limit: null }
 
-export function quotaBody(q: Quota): LlmUpstreamQuota {
-  return q as LlmUpstreamQuota
-}
-
-export function asQuota(q?: LlmUpstreamQuota | Quota | null): Quota {
+export function asQuota(q?: Quota | null): Quota {
   return q ? { unit: q.unit ?? null, period: q.period ?? null, limit: q.limit ?? null } : UNLIMITED_QUOTA
 }
 
@@ -263,14 +255,14 @@ export function quotaLimited(q: Quota): q is Quota & { unit: QuotaUnit; period: 
   return q.unit !== null && q.period !== null && q.limit !== null
 }
 
-export function quotaDraft(raw?: LlmUpstreamQuota | Quota | null): QuotaDraft {
+export function quotaDraft(raw?: Quota | null): QuotaDraft {
   const q = asQuota(raw)
   return quotaLimited(q)
     ? { limited: true, limit: String(q.limit), unit: q.unit, period: q.period }
     : { limited: false, limit: '', unit: 'calls', period: 'week' }
 }
 
-export function quotaChanged(d: QuotaDraft, raw?: LlmUpstreamQuota | Quota | null) {
+export function quotaChanged(d: QuotaDraft, raw?: Quota | null) {
   const saved = quotaDraft(raw)
   if (d.limited !== saved.limited) return true
   return d.limited && (d.limit.trim() !== saved.limit || d.unit !== saved.unit || d.period !== saved.period)
@@ -309,7 +301,7 @@ export function quotaErrors(t: T, err: unknown, prefix = 'quota'): QuotaErrors {
   return out
 }
 
-export function quotaText(t: T, locale: string, raw?: LlmUpstreamQuota | Quota | null): string {
+export function quotaText(t: T, locale: string, raw?: Quota | null): string {
   const q = asQuota(raw)
   if (q.limit === null) return t('llmUpstreams.quota.unlimited')
   if (q.limit === 0) return t('llmUpstreams.quota.zero')

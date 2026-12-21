@@ -1266,8 +1266,8 @@ export type LlmUpstreamPreset = {
 
 export type LlmUpstreamQuota = {
     limit: number | null;
-    period: 'week' | 'month';
-    unit: 'calls' | 'tokens';
+    period: 'week' | 'month' | null;
+    unit: 'calls' | 'tokens' | null;
 };
 
 export type LlmUpstreamRef = {

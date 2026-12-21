@@ -24,7 +24,6 @@ import {
   parseQuota,
   parseRetry,
   protocolKey,
-  quotaBody,
   quotaChanged,
   quotaDraft,
   quotaErrors,
@@ -196,7 +195,7 @@ async function save() {
         allow_images: allowImages.value,
         ...(parsed ? { retry: parsed.retry } : {}),
         ...(parsedLimits ? { limits: parsedLimits.limits } : {}),
-        ...(parsedQuota?.quota ? { quota: quotaBody(parsedQuota.quota) } : {}),
+        ...(parsedQuota?.quota ? { quota: parsedQuota.quota } : {}),
       }
       const created = unwrap(await createLlmUpstream({ body }))
       apply(created)
@@ -217,7 +216,7 @@ async function save() {
   if (allowImages.value !== d.allow_images) body.allow_images = allowImages.value
   if (parsed) body.retry = parsed.retry
   if (parsedLimits) body.limits = parsedLimits.limits
-  if (parsedQuota?.quota) body.quota = quotaBody(parsedQuota.quota)
+  if (parsedQuota?.quota) body.quota = parsedQuota.quota
   await send(d.id, body)
 }
 

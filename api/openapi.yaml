@@ -3289,6 +3289,7 @@ components:
           enum:
             - week
             - month
+            - null
           type:
             - string
             - "null"
@@ -3296,6 +3297,7 @@ components:
           enum:
             - calls
             - tokens
+            - null
           type:
             - string
             - "null"

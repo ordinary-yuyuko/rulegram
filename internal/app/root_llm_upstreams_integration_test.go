@@ -52,6 +52,52 @@ type rcLLMUpstream struct {
 	Effective   *rcRetry     `json:"effective"`
 	Warnings    []string     `json:"warnings"`
 	Limits      *rcLimits    `json:"limits"`
+	Quota       *rcQuota     `json:"quota"`
+}
+
+type rcQuota struct {
+	Unit   *string `json:"unit"`
+	Period *string `json:"period"`
+	Limit  *int64  `json:"limit"`
+}
+
+func rcQ(unit, period, limit any) map[string]any {
+	return map[string]any{"unit": unit, "period": period, "limit": limit}
+}
+
+func (q *rcQuota) String() string {
+	if q == nil {
+		return "<nil>"
+	}
+	f := func(p *string) string {
+		if p == nil {
+			return "null"
+		}
+		return *p
+	}
+	l := "null"
+	if q.Limit != nil {
+		l = strconv.FormatInt(*q.Limit, 10)
+	}
+	return f(q.Unit) + "/" + f(q.Period) + "/" + l
+}
+
+type rcGroupQuota struct {
+	GroupID    int64        `json:"group_id"`
+	GroupTitle string       `json:"group_title"`
+	Quota      *rcQuota     `json:"quota"`
+	UpdatedBy  *addedByJSON `json:"updated_by"`
+	UpdatedAt  time.Time    `json:"updated_at"`
+}
+
+func (e *rcEnv) mkGroup(t *testing.T, chat int64, title string) int64 {
+	t.Helper()
+	now := time.Now()
+	g := store.Group{ChatID: chat, Title: title, Type: "supergroup", BotStatus: "member", JoinedAt: now, CreatedAt: now, UpdatedAt: now}
+	if err := e.DB.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	return g.ID
 }
 
 type rcLimits struct {
@@ -831,5 +877,131 @@ func TestRootLLMUpstreams(t *testing.T) {
 		if r := e.patchLLMUpstream(t, ch.ID, map[string]any{"limits": map[string]any{"max_concurrency": 2}}); r.code != 422 {
 			t.Fatalf("limits missing fields: %d %s", r.code, r.body)
 		}
+	})
+
+	t.Run("MS7 额度：每群默认额度和按群例外", func(t *testing.T) {
+		var ch rcLLMUpstream
+		e.want(t, "create with quota", e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams", map[string]any{
+			"name": "MS7Q", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL(), "key": fakellm.Key, "quota": rcQ("calls", "week", 0)}), 201, "", &ch)
+		if ch.Quota.String() != "calls/week/0" {
+			t.Fatalf("created quota %s", ch.Quota)
+		}
+		e.want(t, "patch retry only", e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": rcR(nil, nil, nil)}), 200, "", &ch)
+		if ch.Quota.String() != "calls/week/0" || ch.Limits == nil {
+			t.Fatalf("retry patch changed quota: %s", ch.Quota)
+		}
+		e.want(t, "unlimited", e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": rcQ(nil, "week", 5)}), 200, "", &ch)
+		if ch.Quota.String() != "null/null/null" {
+			t.Fatalf("unlimited quota %s", ch.Quota)
+		}
+		if got := e.getLLMUpstream(t, ch.ID); got.Quota.String() != "null/null/null" {
+			t.Fatalf("get quota %s", got.Quota)
+		}
+		for _, c := range []struct {
+			body     map[string]any
+			location string
+			code     string
+		}{
+			{rcQ("calls", nil, 3), "body.quota.period", "required"},
+			{rcQ("calls", "week", nil), "body.quota.limit", "required"},
+			{rcQ("calls", "week", -1), "body.quota.limit", "out_of_range"},
+			{rcQ("calls", "week", int64(1e15)+1), "body.quota.limit", "out_of_range"},
+		} {
+			r := e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": c.body})
+			e.want(t, "quota "+c.location, r, 422, "invalid_input", nil)
+			wantFieldError(t, r, c.location, c.code)
+		}
+		for _, c := range []struct {
+			body     map[string]any
+			location string
+		}{{rcQ("bytes", "week", 3), "body.quota.unit"}, {rcQ("calls", "day", 3), "body.quota.period"}} {
+			r := e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": c.body})
+			e.want(t, "enum "+c.location, r, 422, "", nil)
+			if !strings.Contains(string(r.body), `"location":"`+c.location+`"`) {
+				t.Fatalf("enum %s: %s", c.location, r.body)
+			}
+		}
+		if r := e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": map[string]any{"unit": "calls"}}); r.code != 422 {
+			t.Fatalf("quota missing fields: %d %s", r.code, r.body)
+		}
+
+		gb := e.mkGroup(t, -1007501, "b 群")
+		ga := e.mkGroup(t, -1007502, "a 群")
+		path := func(id, gid int64) string { return fmt.Sprintf("/api/root/llm-upstreams/%d/group-quotas/%d", id, gid) }
+		list := fmt.Sprintf("/api/root/llm-upstreams/%d/group-quotas", ch.ID)
+		plain := browserFor(t, e.AppEnv, plainUserID)
+		for _, c := range []struct {
+			client *http.Client
+			code   int
+		}{{bare(), 401}, {plain, 404}} {
+			e.want(t, "list auth", e.call(t, c.client, http.MethodGet, list, nil), c.code, "", nil)
+			e.want(t, "set auth", e.call(t, c.client, http.MethodPut, path(ch.ID, ga), rcQ(nil, nil, nil)), c.code, "", nil)
+			e.want(t, "delete auth", e.call(t, c.client, http.MethodDelete, path(ch.ID, ga), nil), c.code, "", nil)
+		}
+
+		var q rcGroupQuota
+		e.want(t, "set number while default unlimited", e.call(t, e.root, http.MethodPut, path(ch.ID, gb), rcQ("calls", "week", 500)), 200, "", &q)
+		if q.GroupID != gb || q.GroupTitle != "b 群" || q.Quota.String() != "calls/week/500" || q.UpdatedBy == nil || q.UpdatedAt.IsZero() {
+			t.Fatalf("set: %+v %s", q, q.Quota)
+		}
+		e.want(t, "set zero", e.call(t, e.root, http.MethodPut, path(ch.ID, ga), rcQ("tokens", "month", 0)), 200, "", &q)
+		if q.Quota.String() != "null/null/0" {
+			t.Fatalf("zero: %s", q.Quota)
+		}
+		e.want(t, "set unlimited", e.call(t, e.root, http.MethodPut, path(ch.ID, ga), rcQ("tokens", "month", nil)), 200, "", &q)
+		if q.Quota.String() != "null/null/null" {
+			t.Fatalf("unlimited: %s", q.Quota)
+		}
+		var l struct {
+			Items []rcGroupQuota `json:"items"`
+		}
+		e.want(t, "list", e.call(t, e.root, http.MethodGet, list, nil), 200, "", &l)
+		if len(l.Items) != 2 || l.Items[0].GroupID != ga || l.Items[1].GroupID != gb {
+			t.Fatalf("list %+v", l.Items)
+		}
+		for _, c := range []struct {
+			body     any
+			location string
+			code     string
+		}{
+			{rcQ(nil, "week", 3), "body.unit", "required"},
+			{rcQ("calls", nil, 3), "body.period", "required"},
+			{rcQ("calls", "week", -1), "body.limit", "out_of_range"},
+			{rcQ("calls", "week", int64(1e15)+1), "body.limit", "out_of_range"},
+		} {
+			r := e.call(t, e.root, http.MethodPut, path(ch.ID, ga), c.body)
+			e.want(t, "exception "+c.location, r, 422, "invalid_input", nil)
+			wantFieldError(t, r, c.location, c.code)
+		}
+		if r := e.call(t, e.root, http.MethodPut, path(ch.ID, ga), rcQ("bytes", "week", 3)); r.code != 422 || !strings.Contains(string(r.body), `"location":"body.unit"`) {
+			t.Fatalf("enum: %d %s", r.code, r.body)
+		}
+		if r := e.call(t, e.root, http.MethodPut, path(ch.ID, ga), map[string]any{"limit": 3}); r.code != 422 {
+			t.Fatalf("missing fields: %d %s", r.code, r.body)
+		}
+		e.want(t, "missing upstream", e.call(t, e.root, http.MethodPut, path(999999, ga), rcQ(nil, nil, nil)), 404, "", nil)
+		e.want(t, "missing group", e.call(t, e.root, http.MethodPut, path(ch.ID, 999999), rcQ(nil, nil, nil)), 404, "", nil)
+		e.want(t, "list missing upstream", e.call(t, e.root, http.MethodGet, fmt.Sprintf("/api/root/llm-upstreams/%d/group-quotas", 999999), nil), 404, "", nil)
+
+		var before []store.LLMUpstreamGroupQuota
+		e.DB.Order("group_id").Find(&before)
+		e.want(t, "default to tokens", e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": rcQ("tokens", "month", 1000)}), 200, "", &ch)
+		e.want(t, "default to unlimited", e.patchLLMUpstream(t, ch.ID, map[string]any{"quota": rcQ(nil, nil, nil)}), 200, "", &ch)
+		var after []store.LLMUpstreamGroupQuota
+		e.DB.Order("group_id").Find(&after)
+		if len(after) != len(before) {
+			t.Fatalf("exceptions changed: %+v -> %+v", before, after)
+		}
+		for i := range after {
+			b, a := before[i], after[i]
+			if a.GroupID != b.GroupID || fmt.Sprint(a.QuotaLimit == nil) != fmt.Sprint(b.QuotaLimit == nil) || (a.QuotaLimit != nil && *a.QuotaLimit != *b.QuotaLimit) || !a.UpdatedAt.Equal(b.UpdatedAt) {
+				t.Fatalf("exception changed: %+v -> %+v", b, a)
+			}
+		}
+		r := e.patchLLMUpstream(t, ch.ID, map[string]any{"base_url": e.other.OpenAIURL()})
+		e.want(t, "host change still 409", r, 409, "key_will_be_cleared", nil)
+
+		e.want(t, "delete", e.call(t, e.root, http.MethodDelete, path(ch.ID, ga), nil), 204, "", nil)
+		e.want(t, "delete again", e.call(t, e.root, http.MethodDelete, path(ch.ID, ga), nil), 404, "", nil)
 	})
 }

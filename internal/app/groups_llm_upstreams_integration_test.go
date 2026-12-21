@@ -748,6 +748,60 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		m7NoLeak(t, raw, "97", "5843")
 	})
 
+	t.Run("MS7 额度为 0：例外是 0 才不可用，默认额度 0 照常可用，群这边不返回默认额度和别的群的例外", func(t *testing.T) {
+		e := gcStart(t, chat)
+		other := e.addGroup(t, chat-1, models.ChatTypeSupergroup, gcOtherOwner)
+		zero := e.platformLLMUpstream(t, "zero", true, 1)
+		dflt := e.platformLLMUpstream(t, "dflt", true, 1)
+		e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(zero), map[string]any{"quota": rcQ("calls", "week", 918273645546)}).want(t, "set default", http.StatusOK)
+		e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(dflt), map[string]any{"quota": rcQ("calls", "week", 0)}).want(t, "set default 0", http.StatusOK)
+		qp := func(id, gid int64) string {
+			return "/api/root/llm-upstreams/" + gcIDs(id) + "/group-quotas/" + gcIDs(gid)
+		}
+		e.call(t, e.root, http.MethodPut, qp(zero, e.gid), rcQ(nil, nil, 0)).want(t, "exception 0", http.StatusOK)
+		e.call(t, e.root, http.MethodPut, qp(zero, other), rcQ("tokens", "month", 564738291827)).want(t, "other group's exception", http.StatusOK)
+		l, raw := e.list(t, e.owner, e.gid)
+		for _, p := range l.PlatformLLMUpstreams {
+			switch p.ID {
+			case zero:
+				if p.Usable || p.UnusableReason == nil || *p.UnusableReason != llmupstreams.ReasonQuotaZero {
+					t.Fatalf("zero: %+v", p)
+				}
+			case dflt:
+				if !p.Usable || p.UnusableReason != nil {
+					t.Fatalf("default 0: %+v", p)
+				}
+			}
+		}
+		m7NoLeak(t, raw, "918273645546", "564738291827")
+		if l, _ := e.list(t, e.root, other); len(l.PlatformLLMUpstreams) != 2 || !l.PlatformLLMUpstreams[0].Usable || !l.PlatformLLMUpstreams[1].Usable {
+			t.Fatalf("other group: %+v", l.PlatformLLMUpstreams)
+		}
+
+		r := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/blueprint-options", nil)
+		r.want(t, "options", http.StatusOK)
+		var o struct {
+			LLMUpstreams struct {
+				Platform []struct {
+					ID     int64   `json:"id"`
+					Usable bool    `json:"usable"`
+					Reason *string `json:"reason"`
+				} `json:"platform"`
+			} `json:"llm_upstreams"`
+		}
+		mustJSON(t, r.body, &o)
+		for _, p := range o.LLMUpstreams.Platform {
+			if (p.ID == zero) != (!p.Usable && p.Reason != nil && *p.Reason == llmupstreams.ReasonQuotaZero) {
+				t.Fatalf("options: %+v", p)
+			}
+		}
+		for _, v := range []string{"918273645546", "564738291827", "max_concurrency", "per_minute"} {
+			if strings.Contains(string(r.body), v) {
+				t.Fatalf("options leak %s", v)
+			}
+		}
+	})
+
 	t.Run("边界情况 1 群迁移合并两行时新行上的群自带LLM上游被级联删除，用量记录保留", func(t *testing.T) {
 		const old, newID = int64(-5903), int64(-1005903)
 		e := gcStart(t, chat)

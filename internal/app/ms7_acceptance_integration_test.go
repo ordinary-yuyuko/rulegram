@@ -119,6 +119,7 @@ func TestMS7Acceptance(t *testing.T) {
 	})
 	t.Run("US2", m7US2)
 	t.Run("US4", m7US4)
+	t.Run("US5", m7US5)
 }
 
 func m7US1Default(t *testing.T) {

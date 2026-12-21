@@ -60,3 +60,17 @@ func (s *Store) TraceInSet(ctx context.Context, blueprintID int64, traceID strin
 	}
 	return b, true, nil
 }
+
+func (s *Store) DropTraces(ctx context.Context, blueprintID int64) error {
+	set := BlueprintTracesKey(blueprintID)
+	ids, err := s.c.ZRange(ctx, set, 0, -1).Result()
+	if err != nil {
+		return err
+	}
+	keys := make([]string, 0, len(ids)+2)
+	for _, id := range ids {
+		keys = append(keys, TraceKey(id))
+	}
+	keys = append(keys, set, QuotaFailKey(blueprintID))
+	return s.c.Del(ctx, keys...).Err()
+}

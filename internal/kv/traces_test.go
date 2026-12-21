@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 )
 
 func TestTraces(t *testing.T) {
@@ -32,5 +34,36 @@ func TestTraces(t *testing.T) {
 	mr.FastForward(2 * time.Hour)
 	if got, _ := s.RecentTraces(ctx, 1, 50); len(got) != 0 {
 		t.Fatalf("after ttl: %q", got)
+	}
+}
+
+func TestDropTraces(t *testing.T) {
+	s, mr := newStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	for i := range 3 {
+		if err := s.PutTrace(ctx, 7, fmt.Sprintf("d%d-1", i), []byte("x"), now, time.Hour, 50); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.PutTrace(ctx, 8, "other-1", []byte("x"), now, time.Hour, 50); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetNX(ctx, kv.QuotaFailKey(7), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropTraces(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{kv.TraceKey("d0-1"), kv.TraceKey("d1-1"), kv.TraceKey("d2-1"), kv.BlueprintTracesKey(7), kv.QuotaFailKey(7)} {
+		if mr.Exists(k) {
+			t.Fatalf("%s left", k)
+		}
+	}
+	if !mr.Exists(kv.TraceKey("other-1")) || !mr.Exists(kv.BlueprintTracesKey(8)) {
+		t.Fatal("other blueprint's traces dropped")
+	}
+	if err := s.DropTraces(ctx, 7); err != nil {
+		t.Fatalf("second call: %v", err)
 	}
 }

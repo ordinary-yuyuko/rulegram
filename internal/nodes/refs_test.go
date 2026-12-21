@@ -112,6 +112,30 @@ func TestPersonalChannelOnDemand(t *testing.T) {
 	}
 }
 
+func TestIsAdminField(t *testing.T) {
+	k := mustKind(t, KindCondition)
+	env := &fakeEnv{admins: []Admin{{TgID: 1}, {TgID: -1007}}}
+	for _, tc := range []struct {
+		name string
+		p    ParticipantValue
+		want string
+	}{
+		{"admin", ParticipantValue{ID: 1}, PortYes},
+		{"member", ParticipantValue{ID: 2}, PortNo},
+		{"channel never admin", ParticipantValue{ID: -1007, IsChannel: true}, PortNo},
+	} {
+		res, err := k.Run(context.Background(), env, parseCond(t, `src.sender.is_admin`), map[string]Value{"src.sender": tc.p})
+		if err != nil || res.Port != tc.want {
+			t.Errorf("%s: %+v %v", tc.name, res, err)
+		}
+	}
+	res, err := k.Run(context.Background(), &fakeEnv{admins: []Admin{{TgID: 2}}}, parseCond(t, `src.sender.is_admin or src.reply_sender.is_admin`),
+		map[string]Value{"src.sender": ParticipantValue{ID: 1}, "src.reply_sender": ParticipantValue{ID: 2}})
+	if err != nil || res.Port != PortYes {
+		t.Errorf("reply_sender: %+v %v", res, err)
+	}
+}
+
 func TestApplicantBioNotLooked(t *testing.T) {
 	bio := "申请里带的"
 	raw, _ := json.Marshal(map[string]string{"expr": `src.applicant.bio == "申请里带的"`})

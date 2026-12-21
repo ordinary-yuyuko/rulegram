@@ -72,11 +72,31 @@ func refInputs(refs []condexpr.Ref, src refSource) []RefInput {
 const (
 	lookupProfile = iota
 	lookupPersonalChannel
+	lookupAdmin
 )
 
 var participantLookups = map[string]int{
 	"bio":              lookupProfile,
 	"personal_channel": lookupPersonalChannel,
+	"is_admin":         lookupAdmin,
+}
+
+// A failed admin lookup reads as "not an admin": admin-only commands then fail
+// closed, and punishing an admin is still refused by the action itself.
+func isGroupAdmin(ctx context.Context, env Env, p ParticipantValue) bool {
+	if p.IsChannel {
+		return false
+	}
+	admins, err := env.Admins(ctx)
+	if err != nil {
+		return false
+	}
+	for _, a := range admins {
+		if a.TgID == p.ID {
+			return true
+		}
+	}
+	return false
 }
 
 func needsLookup(r RefInput, what int) bool {
@@ -119,6 +139,10 @@ func refValues(ctx context.Context, env Env, src refSource, refs []RefInput, in 
 			if !p.ChannelLooked && needsLookup(r, lookupPersonalChannel) {
 				p.PersonalChannel = env.PersonalChannel(ctx, p)
 				p.ChannelLooked = true
+			}
+			if !p.AdminLooked && needsLookup(r, lookupAdmin) {
+				p.IsAdmin = isGroupAdmin(ctx, env, p)
+				p.AdminLooked = true
 			}
 			v = p
 		}

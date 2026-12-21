@@ -120,7 +120,7 @@
 | 条件节点 | `condition` | 执行走到它时算条件表达式，为 true 走「是」、为 false 走「否」两个执行输出之一。对应 UE 蓝图的 Branch | 判断节点、分支节点、if 节点 |
 | 条件表达式 | `expr` | 条件节点里写的那一行，语法用 `expr-lang/expr` 的，如 `d1.ad.prob >= 0.5`、`src.message.text matches "t\\.me/"` | 公式、规则、脚本 |
 | 蓝图类型 | `type`：`message` / `member_join` / `join_request` / `participant` / `decision` | 蓝图变量的值的种类：消息、入群事件、入群申请、参与者、决策结果。数据输入只能读蓝图类型相同的蓝图变量，不做自动转换。具体的类型名不加前缀，提到时说「蓝图类型「参与者」」 | 单说「类型」、数据类型、引脚类型 |
-| 参与者 | 蓝图类型 `participant` | 群事件里出现的一个 Telegram 用户或频道身份。字段有 `id`、`name`、`username`、`is_bot`、`is_premium`、`is_channel`、`bio`（里程碑 5），`personal_channel`（里程碑 5.5，个人频道的 `id`、`title`、`username`、`subscribers`、`description`，没开开关、没有权限或没挂时是空）。不同于「用户」（登录过网页的人）和「Telegram 账号」 | 账号、成员、目标、身份 |
+| 参与者 | 蓝图类型 `participant` | 群事件里出现的一个 Telegram 用户或频道身份。字段有 `id`、`name`、`username`、`is_bot`、`is_premium`、`is_channel`、`bio`（里程碑 5），`is_admin`（是不是本群管理员，按已同步的管理员名单判断；频道身份恒为假），`personal_channel`（里程碑 5.5，个人频道的 `id`、`title`、`username`、`subscribers`、`description`，没开开关、没有权限或没挂时是空）。不同于「用户」（登录过网页的人）和「Telegram 账号」 | 账号、成员、目标、身份 |
 | 决策结果 | 蓝图类型 `decision` | 决策节点的蓝图变量「结果」的蓝图类型。每个问题一组字段：`answer`、`prob`、`probs.<选项 ID>`、`confidence`，有哪些由问题类型和LLM上游协议决定 | JSON、字典 |
 | 蓝图结构类型 | | 有字段的蓝图类型。决策结果的字段由决策节点按配置声明；消息、参与者、入群事件、入群申请的字段是固定的（里程碑 5，见 `ms5_actions.md` §3.4） | 结构类型、对象类型 |
 | 事件（端口写法） | `event` | 写在数据输入上，表示消息、入群事件、入群申请都能读。它是一组蓝图类型，不是一个蓝图类型 | |

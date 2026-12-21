@@ -77,6 +77,7 @@ var FieldTable = map[string][]Field{
 		{"is_bot", flag, func(v Value, _ material.Chat) any { return pv(v).IsBot }},
 		{"is_premium", flag, func(v Value, _ material.Chat) any { return pv(v).IsPremium }},
 		{"is_channel", flag, func(v Value, _ material.Chat) any { return pv(v).IsChannel }},
+		{"is_admin", flag, func(v Value, _ material.Chat) any { return pv(v).IsAdmin }},
 		{"bio", str, func(v Value, _ material.Chat) any { return deref(pv(v).Bio) }},
 		{"personal_channel", personalChannelShape, func(v Value, _ material.Chat) any { return personalChannelValue(pv(v).PersonalChannel) }},
 	},

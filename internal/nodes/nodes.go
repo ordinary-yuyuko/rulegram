@@ -131,6 +131,9 @@ type ParticipantValue struct {
 
 	PersonalChannel *PersonalChannel
 	ChannelLooked   bool
+
+	IsAdmin     bool
+	AdminLooked bool
 }
 
 type PersonalChannel struct {

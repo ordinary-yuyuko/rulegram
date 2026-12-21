@@ -243,7 +243,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneEnrich(&eopts)
 	}
 	enr := enrich.New(eopts)
-	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, Enrich: enr, Grants: grs,
+	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, QuotaMarks: recs, Enrich: enr, Grants: grs,
 		PublicURL: cfg.App.PublicURL, Log: log}
 	rnopts.MaxWait = cfg.Queue.MaxWait
 	if slices.Contains(cfg.App.Roles, "worker") {

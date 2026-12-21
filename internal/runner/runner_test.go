@@ -1776,3 +1776,71 @@ func TestDecisionQuotaExhausted(t *testing.T) {
 		t.Fatalf("decision = %+v", step.Decision)
 	}
 }
+
+type quotaMarks struct {
+	mu    sync.Mutex
+	marks []records.QuotaFailure
+	err   error
+}
+
+func (q *quotaMarks) MarkQuotaFailure(_ context.Context, f records.QuotaFailure) error {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.marks = append(q.marks, f)
+	return q.err
+}
+
+func TestDecisionQuotaExhaustedMarks(t *testing.T) {
+	h := newHarness(t)
+	id := recordFlow(h, t, "r")
+	reset := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{LLMUpstreamName: "平台 GPT"}, fmt.Errorf("decide: %w", &llmupstreams.QuotaError{ResetAt: reset, Unit: "calls", Limit: 3, Used: 3})
+	}
+	qm := &quotaMarks{}
+	h.tune = func(o *runner.Options) { o.QuotaMarks = qm }
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(qm.marks) != 1 {
+		t.Fatalf("marks = %+v", qm.marks)
+	}
+	m := qm.marks[0]
+	step := h.recs.logs[0].Steps[len(h.recs.logs[0].Steps)-1]
+	if m.BlueprintID != id || m.NodeID != "d" || m.NodeName != step.Name || m.LLMUpstreamID != step.Decision.LLMUpstream.ID ||
+		m.LLMUpstreamName != "平台 GPT" || !m.ResetAt.Equal(reset) || m.At.IsZero() {
+		t.Fatalf("mark = %+v", m)
+	}
+}
+
+func TestDecisionQuotaMarkFailureOnlyLogs(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "r")
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{}, &llmupstreams.QuotaError{ResetAt: time.Now().Add(time.Hour)}
+	}
+	qm := &quotaMarks{err: errors.New("valkey down")}
+	h.tune = func(o *runner.Options) { o.QuotaMarks = qm }
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 || h.recs.logs[0].Steps[len(h.recs.logs[0].Steps)-1].Error.Category != runner.CategoryQuota {
+		t.Fatalf("logs = %+v", h.recs.logs)
+	}
+	if h.log.has("runner mark quota failure failed") == nil {
+		t.Fatal("no log")
+	}
+}
+
+func TestDecisionOtherErrorNoMark(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "r")
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{}, &llmupstreams.LimitWaitError{Why: "concurrency"}
+	}
+	qm := &quotaMarks{}
+	h.tune = func(o *runner.Options) { o.QuotaMarks = qm }
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(qm.marks) != 0 {
+		t.Fatalf("marks = %+v", qm.marks)
+	}
+}

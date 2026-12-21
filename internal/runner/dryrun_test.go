@@ -245,8 +245,13 @@ func TestDryRunQuotaExhausted(t *testing.T) {
 	h.invoke = func(ctx context.Context, _ llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 		return llmupstreams.InvokeResult{}, &llmupstreams.QuotaError{ResetAt: reset}
 	}
+	qm := &quotaMarks{}
+	h.tune = func(o *runner.Options) { o.QuotaMarks = qm }
 	id := h.add(t, bp{nodes: []blueprint.GraphNode{decisionNode("d"), sinkNode("r")}, edges: [][2]string{{"src", "d"}, {"d", "r"}}})
 	tr := h.dry(t, context.Background(), id, dryMsg(), enrich.Seed{})
+	if len(qm.marks) != 0 {
+		t.Fatalf("marks = %+v", qm.marks)
+	}
 	last := tr.Steps[len(tr.Steps)-1]
 	if last.NodeID != "d" || last.Error == nil || last.Error.Category != runner.CategoryQuota || last.Decision == nil ||
 		last.Decision.QuotaResetAt == nil || !last.Decision.QuotaResetAt.Equal(reset) {

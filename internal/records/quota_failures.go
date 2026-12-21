@@ -4,13 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
 type QuotaFailure struct {
 	BlueprintID     int64     `json:"-"`
+	BlueprintName   string    `json:"-"`
 	At              time.Time `json:"at"`
 	NodeID          string    `json:"node_id"`
 	NodeName        string    `json:"node_name"`
@@ -56,4 +59,25 @@ func (s *Service) QuotaFailures(ctx context.Context, blueprintIDs []int64) ([]Qu
 		out = append(out, f)
 	}
 	return out, nil
+}
+
+func (s *Service) GroupQuotaFailures(ctx context.Context, groupID int64) ([]QuotaFailure, error) {
+	bs, err := store.ListBlueprints(ctx, s.o.DB, groupID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]int64, len(bs))
+	names := make(map[int64]string, len(bs))
+	for i, b := range bs {
+		ids[i], names[b.ID] = b.ID, b.Name
+	}
+	fs, err := s.QuotaFailures(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range fs {
+		fs[i].BlueprintName = names[fs[i].BlueprintID]
+	}
+	sort.SliceStable(fs, func(i, j int) bool { return fs[i].At.After(fs[j].At) })
+	return fs, nil
 }

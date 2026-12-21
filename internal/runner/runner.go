@@ -36,6 +36,10 @@ type Records interface {
 	WriteTrace(ctx context.Context, t records.Trace, keptFor string) error
 }
 
+type QuotaMarks interface {
+	MarkQuotaFailure(ctx context.Context, f records.QuotaFailure) error
+}
+
 type Grants interface {
 	For(ctx context.Context, g *store.Group) (grants.Set, error)
 }
@@ -65,6 +69,7 @@ type Options struct {
 	Groups         Groups
 	Blueprints     CandidatesFunc
 	Records        Records
+	QuotaMarks     QuotaMarks
 	Enrich         *enrich.Service
 	Grants         Grants
 	LLMUpstreams   LLMUpstreams
@@ -386,6 +391,9 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 			if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
 				log.Error("runner node failed", "blueprint_id", tr.BlueprintID, "node_id", node.ID, "err", err)
 			}
+			if e.Category == CategoryQuota && !ev.dry {
+				r.markQuota(tr, &step, err, log)
+			}
 			r.fail(tr, step, e)
 			return
 		}
@@ -424,6 +432,22 @@ func mergeLabels(tr *records.Trace, labels []string) *records.StepLabels {
 		}
 	}
 	return out
+}
+
+func (r *Runner) markQuota(tr *records.Trace, step *records.Step, err error, log *slog.Logger) {
+	var qe *llmupstreams.QuotaError
+	if r.o.QuotaMarks == nil || !errors.As(err, &qe) {
+		return
+	}
+	f := records.QuotaFailure{BlueprintID: tr.BlueprintID, At: r.now(), NodeID: step.NodeID, NodeName: step.Name, ResetAt: qe.ResetAt}
+	if d := step.Decision; d != nil && d.LLMUpstream != nil {
+		f.LLMUpstreamID, f.LLMUpstreamName = d.LLMUpstream.ID, d.LLMUpstream.Name
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
+	defer cancel()
+	if err := r.o.QuotaMarks.MarkQuotaFailure(ctx, f); err != nil {
+		log.Error("runner mark quota failure failed", "blueprint_id", tr.BlueprintID, "err", err)
+	}
 }
 
 func (r *Runner) fail(tr *records.Trace, step records.Step, e records.StepError) {

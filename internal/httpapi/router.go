@@ -28,6 +28,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/ops"
+	"github.com/ordinary-yuyuko/rulegram/internal/imagestore"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
@@ -61,6 +62,7 @@ type Deps struct {
 	Records      *records.Service
 	Profiles     *profiles.Service
 	Actions      *actions.Service
+	Images       *imagestore.Store
 	BotStatus    ops.BotStatus
 }
 
@@ -119,6 +121,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
 	ops.RegisterBlueprints(api, deps.Blueprints, deps.Records)
 	ops.RegisterRecords(api, deps.Records, deps.Blueprints)
+	ops.RegisterImages(api, deps.Images)
 	ops.RegisterRootBlueprints(api, deps.Blueprints, deps.Groups, deps.BotStatus)
 	ops.RegisterRootGrants(api, deps.Grants)
 	ops.RegisterRootProfiles(api, deps.Profiles)

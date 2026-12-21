@@ -2825,6 +2825,26 @@ components:
         - status
         - stored
       type: object
+    ImageStorage:
+      additionalProperties: false
+      properties:
+        actual:
+          enum:
+            - metadata
+            - stored
+          type: string
+        downgraded:
+          type: boolean
+        wanted:
+          enum:
+            - metadata
+            - stored
+          type: string
+      required:
+        - wanted
+        - actual
+        - downgraded
+      type: object
     InviteLink:
       additionalProperties: false
       properties:
@@ -4276,6 +4296,8 @@ components:
           type: integer
         id:
           type: string
+        image_storage:
+          $ref: "#/components/schemas/ImageStorage"
         images:
           items:
             $ref: "#/components/schemas/ImageEntry"
@@ -6226,6 +6248,90 @@ paths:
       summary: Get one version of a blueprint
       tags:
         - blueprints
+  /api/groups/{group_id}/images/{hash}:
+    get:
+      operationId: getGroupImage
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+        - description: SHA-256 of the processed PNG, 64 lowercase hex characters
+          in: path
+          name: hash
+          required: true
+          schema:
+            description: SHA-256 of the processed PNG, 64 lowercase hex characters
+            pattern: ^[0-9a-f]{64}$
+            type: string
+      responses:
+        "200":
+          content:
+            image/png:
+              schema:
+                contentMediaType: application/octet-stream
+                format: binary
+                type: string
+          description: The PNG
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Get a stored image that one of the group's execution records or execution logs refers to
+      tags:
+        - records
   /api/groups/{group_id}/llm-upstream-delegation:
     put:
       operationId: setLLMUpstreamDelegation

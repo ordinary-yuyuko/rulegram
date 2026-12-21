@@ -1063,6 +1063,12 @@ export type ImageEntry = {
     width: number | null;
 };
 
+export type ImageStorage = {
+    actual: 'metadata' | 'stored';
+    downgraded: boolean;
+    wanted: 'metadata' | 'stored';
+};
+
 export type InviteLink = {
     creator: Person;
     name?: string;
@@ -1579,6 +1585,7 @@ export type Trace = {
     facts: Facts;
     group_id: number;
     id: string;
+    image_storage?: ImageStorage;
     images?: Array<ImageEntry> | null;
     kept_for?: string;
     labels: Array<string> | null;
@@ -2974,6 +2981,61 @@ export type GetBlueprintVersionResponses = {
 };
 
 export type GetBlueprintVersionResponse = GetBlueprintVersionResponses[keyof GetBlueprintVersionResponses];
+
+export type GetGroupImageData = {
+    body?: never;
+    path: {
+        group_id: number;
+        /**
+         * SHA-256 of the processed PNG, 64 lowercase hex characters
+         */
+        hash: string;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/images/{hash}';
+};
+
+export type GetGroupImageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupImageError = GetGroupImageErrors[keyof GetGroupImageErrors];
+
+export type GetGroupImageResponses = {
+    /**
+     * The PNG
+     */
+    200: Blob | File;
+};
+
+export type GetGroupImageResponse = GetGroupImageResponses[keyof GetGroupImageResponses];
 
 export type SetLlmUpstreamDelegationData = {
     body: LlmUpstreamDelegationBody;

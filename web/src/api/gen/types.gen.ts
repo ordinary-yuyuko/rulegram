@@ -1105,6 +1105,10 @@ export type GroupPlatformLlmUpstream = {
     presets: Array<GroupPreset> | null;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     /**
+     * This group's effective quota and its usage this period; null when unlimited or zero
+     */
+    quota?: GroupQuota;
+    /**
      * llm_upstream_disabled, no_key, no_models or quota_zero; null when usable
      */
     unusable_reason: string | null;
@@ -1115,6 +1119,18 @@ export type GroupPreset = {
     display_name: string;
     id: number;
     model_id: string;
+};
+
+export type GroupQuota = {
+    limit: number;
+    /**
+     * Successful requests this period that reported no token counts
+     */
+    no_token_requests: number;
+    period: 'week' | 'month';
+    reset_at: string;
+    unit: 'calls' | 'tokens';
+    used: number;
 };
 
 export type GroupSettingsBody = {
@@ -1534,6 +1550,25 @@ export type ProfileUse = {
     target: string;
 };
 
+export type QuotaFailureItem = {
+    at: string;
+    blueprint_id: number;
+    blueprint_name: string;
+    llm_upstream: QuotaFailureLlmUpstream;
+    node_id: string;
+    node_name: string;
+    reset_at: string;
+};
+
+export type QuotaFailureLlmUpstream = {
+    id: number;
+    name: string;
+};
+
+export type QuotaFailuresOutputBody = {
+    items: Array<QuotaFailureItem> | null;
+};
+
 export type Read = {
     nil: boolean;
     nil_at?: string;
@@ -1838,6 +1873,57 @@ export type UpdatePresetInputBody = {
 export type UpdateTemplateInputBody = {
     enabled?: boolean;
     name?: string;
+};
+
+export type UsageBody = {
+    /**
+     * Groups seen in rows; a missing one was deleted
+     */
+    groups: Array<UsageGroup> | null;
+    /**
+     * LLM upstreams seen in rows; a missing one was deleted
+     */
+    llm_upstreams: Array<UsageLlmUpstream> | null;
+    rows: Array<UsageRow> | null;
+    timezone: string;
+};
+
+export type UsageGroup = {
+    id: number;
+    title: string;
+};
+
+export type UsageLlmUpstream = {
+    id: number;
+    kind: 'platform' | 'group';
+    name: string;
+};
+
+export type UsageLlmUpstreamRef = {
+    id: number;
+    kind: 'platform' | 'group';
+};
+
+export type UsageRow = {
+    /**
+     * YYYY-MM-DD in timezone
+     */
+    day: string;
+    group_id: number;
+    input_tokens: number;
+    llm_upstream: UsageLlmUpstreamRef;
+    /**
+     * Successful requests that reported no token counts
+     */
+    no_token_requests: number;
+    ok: number;
+    output_tokens: number;
+    /**
+     * Unit of this group's effective quota on this platform LLM upstream; null when unlimited, zero, or a group LLM upstream
+     */
+    quota_unit: 'calls' | 'tokens';
+    requests: number;
+    source: 'blueprint' | 'dry_run';
 };
 
 export type CreateLoginRequestData = {
@@ -3626,6 +3712,64 @@ export type TestGroupLlmUpstreamResponses = {
 
 export type TestGroupLlmUpstreamResponse = TestGroupLlmUpstreamResponses[keyof TestGroupLlmUpstreamResponses];
 
+export type ListQuotaFailuresData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/quota-failures';
+};
+
+export type ListQuotaFailuresErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListQuotaFailuresError = ListQuotaFailuresErrors[keyof ListQuotaFailuresErrors];
+
+export type ListQuotaFailuresResponses = {
+    /**
+     * OK
+     */
+    200: QuotaFailuresOutputBody;
+};
+
+export type ListQuotaFailuresResponse = ListQuotaFailuresResponses[keyof ListQuotaFailuresResponses];
+
 export type ListExecutionRecordsData = {
     body?: never;
     path: {
@@ -3910,6 +4054,74 @@ export type SetGroupSettingsResponses = {
 };
 
 export type SetGroupSettingsResponse = SetGroupSettingsResponses[keyof SetGroupSettingsResponses];
+
+export type GetGroupUsageData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query: {
+        /**
+         * First day, YYYY-MM-DD in quota.timezone, inclusive
+         */
+        from: string;
+        /**
+         * Last day, YYYY-MM-DD in quota.timezone, inclusive; at most 92 days after from
+         */
+        to: string;
+        /**
+         * Only this kind of LLM upstream; give together with llm_upstream_id
+         */
+        llm_upstream_kind?: 'platform' | 'group';
+        /**
+         * Only this LLM upstream; give together with llm_upstream_kind
+         */
+        llm_upstream_id?: number;
+    };
+    url: '/api/groups/{group_id}/usage';
+};
+
+export type GetGroupUsageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupUsageError = GetGroupUsageErrors[keyof GetGroupUsageErrors];
+
+export type GetGroupUsageResponses = {
+    /**
+     * OK
+     */
+    200: UsageBody;
+};
+
+export type GetGroupUsageResponse = GetGroupUsageResponses[keyof GetGroupUsageResponses];
 
 export type GetMeData = {
     body?: never;
@@ -6069,6 +6281,76 @@ export type ClearProfileCacheResponses = {
 };
 
 export type ClearProfileCacheResponse = ClearProfileCacheResponses[keyof ClearProfileCacheResponses];
+
+export type GetRootUsageData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * First day, YYYY-MM-DD in quota.timezone, inclusive
+         */
+        from: string;
+        /**
+         * Last day, YYYY-MM-DD in quota.timezone, inclusive; at most 92 days after from
+         */
+        to: string;
+        /**
+         * Only this kind of LLM upstream; give together with llm_upstream_id
+         */
+        llm_upstream_kind?: 'platform' | 'group';
+        /**
+         * Only this LLM upstream; give together with llm_upstream_kind
+         */
+        llm_upstream_id?: number;
+        /**
+         * Only this group
+         */
+        group_id?: number;
+    };
+    url: '/api/root/usage';
+};
+
+export type GetRootUsageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetRootUsageError = GetRootUsageErrors[keyof GetRootUsageErrors];
+
+export type GetRootUsageResponses = {
+    /**
+     * OK
+     */
+    200: UsageBody;
+};
+
+export type GetRootUsageResponse = GetRootUsageResponses[keyof GetRootUsageResponses];
 
 export type DeleteAllSessionsData = {
     body?: never;

@@ -26,6 +26,16 @@ type GroupPlatformLLMUpstream struct {
 	Usable         bool          `json:"usable"`
 	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"llm_upstream_disabled, no_key, no_models or quota_zero; null when usable"`
 	Presets        []GroupPreset `json:"presets"`
+	Quota          *GroupQuota   `json:"quota" required:"false" doc:"This group's effective quota and its usage this period; null when unlimited or zero"`
+}
+
+type GroupQuota struct {
+	Unit            string    `json:"unit" enum:"calls,tokens"`
+	Period          string    `json:"period" enum:"week,month"`
+	Limit           int64     `json:"limit"`
+	Used            int64     `json:"used"`
+	NoTokenRequests int64     `json:"no_token_requests" doc:"Successful requests this period that reported no token counts"`
+	ResetAt         time.Time `json:"reset_at"`
 }
 
 type GroupTemplate struct {
@@ -131,7 +141,7 @@ func groupLLMUpstream(v llmupstreams.GroupLLMUpstreamView) GroupLLMUpstream {
 	}
 }
 
-func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView) GroupLLMUpstreamsBody {
+func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView, quotas map[int64]llmupstreams.QuotaStatus) GroupLLMUpstreamsBody {
 	b := GroupLLMUpstreamsBody{
 		PlatformLLMUpstreams:  make([]GroupPlatformLLMUpstream, len(v.PlatformLLMUpstreams)),
 		Templates:             make([]GroupTemplate, len(v.Templates)),
@@ -146,6 +156,9 @@ func groupLLMUpstreamsBody(v llmupstreams.GroupLLMUpstreamsView) GroupLLMUpstrea
 			models[j] = GroupPreset{ID: m.ID, DisplayName: m.DisplayName, ModelID: m.ModelID}
 		}
 		b.PlatformLLMUpstreams[i] = GroupPlatformLLMUpstream{ID: c.ID, Name: c.Name, Protocol: c.Protocol, AllowImages: c.AllowImages, Usable: c.Usable, UnusableReason: c.UnusableReason, Presets: models}
+		if q, ok := quotas[c.ID]; ok {
+			b.PlatformLLMUpstreams[i].Quota = &GroupQuota{Unit: q.Unit, Period: q.Period, Limit: q.Limit, Used: q.Used, NoTokenRequests: q.NoTokens, ResetAt: q.ResetAt}
+		}
 	}
 	for i, t := range v.Templates {
 		b.Templates[i] = GroupTemplate{ID: t.ID, Name: t.Name, Protocol: t.Protocol, Host: t.Host}
@@ -178,11 +191,16 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 
 	huma.Register(api, op("listGroupLLMUpstreams", http.MethodGet, "/api/groups/{group_id}/llm-upstreams", "List the LLM upstreams a group can use", 0, authz.ActionGroupLLMUpstreamsView),
 		func(ctx context.Context, in *GroupPathInput) (*GroupLLMUpstreamsOutput, error) {
-			v, err := svc.ListForGroup(ctx, grantedGroupID(ctx, in.GroupID))
+			gid := grantedGroupID(ctx, in.GroupID)
+			v, err := svc.ListForGroup(ctx, gid)
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &GroupLLMUpstreamsOutput{Body: groupLLMUpstreamsBody(v)}, nil
+			qs, err := svc.QuotaStatus(ctx, gid)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &GroupLLMUpstreamsOutput{Body: groupLLMUpstreamsBody(v, qs)}, nil
 		})
 
 	huma.Register(api, op("createGroupLLMUpstream", http.MethodPost, "/api/groups/{group_id}/llm-upstreams", "Create a group LLM upstream", http.StatusCreated, authz.ActionGroupLLMUpstreamsManage),

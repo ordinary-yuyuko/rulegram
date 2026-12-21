@@ -452,6 +452,27 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 	return out
 }
 
+type QuotaFailureLLMUpstream struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type QuotaFailureItem struct {
+	BlueprintID   int64                   `json:"blueprint_id"`
+	BlueprintName string                  `json:"blueprint_name"`
+	At            time.Time               `json:"at"`
+	NodeID        string                  `json:"node_id"`
+	NodeName      string                  `json:"node_name"`
+	LLMUpstream   QuotaFailureLLMUpstream `json:"llm_upstream"`
+	ResetAt       time.Time               `json:"reset_at"`
+}
+
+type QuotaFailuresOutput struct {
+	Body struct {
+		Items []QuotaFailureItem `json:"items"`
+	}
+}
+
 func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Service) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	op := func(id, method, path, summary string, status int, action string) huma.Operation {
@@ -473,6 +494,23 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 				return nil, mapErr(err)
 			}
 			return &BlueprintLayoutOutput{Body: blueprintLayout(v)}, nil
+		})
+
+	huma.Register(api, op("listQuotaFailures", http.MethodGet, "/api/groups/{group_id}/quota-failures", "List the blueprints whose decision node last failed because a platform LLM upstream's quota ran out, newest first", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *GroupPathInput) (*QuotaFailuresOutput, error) {
+			fs, err := recs.GroupQuotaFailures(ctx, grantedGroupID(ctx, in.GroupID))
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &QuotaFailuresOutput{}
+			out.Body.Items = make([]QuotaFailureItem, len(fs))
+			for i, f := range fs {
+				out.Body.Items[i] = QuotaFailureItem{
+					BlueprintID: f.BlueprintID, BlueprintName: f.BlueprintName, At: f.At.UTC(), NodeID: f.NodeID, NodeName: f.NodeName,
+					LLMUpstream: QuotaFailureLLMUpstream{ID: f.LLMUpstreamID, Name: f.LLMUpstreamName}, ResetAt: f.ResetAt.UTC(),
+				}
+			}
+			return out, nil
 		})
 
 	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),

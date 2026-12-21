@@ -597,6 +597,7 @@ export type CreateLlmUpstreamInputBody = {
     allow_images?: boolean;
     base_url: string;
     key?: string;
+    limits?: LlmUpstreamLimits;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
     retry?: LlmUpstreamRetry;
@@ -1209,6 +1210,17 @@ export type LlmUpstreamEffective = {
     timeout_ms: number;
 };
 
+export type LlmUpstreamLimits = {
+    /**
+     * null = unlimited
+     */
+    max_concurrency: number | null;
+    /**
+     * null = unlimited
+     */
+    per_minute: number | null;
+};
+
 export type LlmUpstreamPreset = {
     created_at: string;
     display_name: string;
@@ -1422,6 +1434,7 @@ export type PlatformLlmUpstream = {
     has_key: boolean;
     id: number;
     key_last4: string | null;
+    limits: LlmUpstreamLimits;
     name: string;
     preset_count: number;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
@@ -1441,6 +1454,7 @@ export type PlatformLlmUpstreamDetail = {
     has_key: boolean;
     id: number;
     key_last4: string | null;
+    limits: LlmUpstreamLimits;
     name: string;
     preset_count: number;
     presets: Array<LlmUpstreamPreset> | null;
@@ -1770,6 +1784,7 @@ export type UpdateLlmUpstreamInputBody = {
     confirm_clear_key?: boolean;
     enabled?: boolean;
     key?: string;
+    limits?: LlmUpstreamLimits;
     name?: string;
     retry?: LlmUpstreamRetry;
 };

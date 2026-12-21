@@ -1570,6 +1570,8 @@ components:
           type: string
         key:
           type: string
+        limits:
+          $ref: "#/components/schemas/LLMUpstreamLimits"
         name:
           type: string
         protocol:
@@ -3166,6 +3168,25 @@ components:
         - max_retries
         - retry_backoff_ms
       type: object
+    LLMUpstreamLimits:
+      additionalProperties: false
+      properties:
+        max_concurrency:
+          description: null = unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
+        per_minute:
+          description: null = unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - max_concurrency
+        - per_minute
+      type: object
     LLMUpstreamPreset:
       additionalProperties: false
       properties:
@@ -3781,6 +3802,8 @@ components:
           type:
             - string
             - "null"
+        limits:
+          $ref: "#/components/schemas/LLMUpstreamLimits"
         name:
           type: string
         preset_count:
@@ -3820,6 +3843,7 @@ components:
         - created_at
         - updated_at
         - retry
+        - limits
         - effective
         - warnings
       type: object
@@ -3848,6 +3872,8 @@ components:
           type:
             - string
             - "null"
+        limits:
+          $ref: "#/components/schemas/LLMUpstreamLimits"
         name:
           type: string
         preset_count:
@@ -3894,6 +3920,7 @@ components:
         - created_at
         - updated_at
         - retry
+        - limits
         - effective
         - warnings
       type: object
@@ -4747,6 +4774,8 @@ components:
           type: boolean
         key:
           type: string
+        limits:
+          $ref: "#/components/schemas/LLMUpstreamLimits"
         name:
           type: string
         retry:

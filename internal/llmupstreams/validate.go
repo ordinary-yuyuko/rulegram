@@ -154,3 +154,21 @@ func validRetry(r RetrySettings) []FieldError {
 	}
 	return fe
 }
+
+const (
+	minMaxConcurrency = 1
+	maxMaxConcurrency = 100
+	minPerMinute      = 1
+	maxPerMinute      = 6000
+)
+
+func validLimits(l LimitSettings) []FieldError {
+	var fe []FieldError
+	if v := l.MaxConcurrency; v != nil && (*v < minMaxConcurrency || *v > maxMaxConcurrency) {
+		fe = append(fe, FieldError{"limits.max_concurrency", CodeOutOfRange})
+	}
+	if v := l.PerMinute; v != nil && (*v < minPerMinute || *v > maxPerMinute) {
+		fe = append(fe, FieldError{"limits.per_minute", CodeOutOfRange})
+	}
+	return fe
+}

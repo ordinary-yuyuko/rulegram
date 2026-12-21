@@ -36,6 +36,7 @@ type PlatformLLMUpstream struct {
 	CreatedAt   time.Time            `json:"created_at"`
 	UpdatedAt   time.Time            `json:"updated_at"`
 	Retry       LLMUpstreamRetry     `json:"retry"`
+	Limits      LLMUpstreamLimits    `json:"limits"`
 	Effective   LLMUpstreamEffective `json:"effective"`
 	Warnings    []string             `json:"warnings" nullable:"false" enum:"retries_exceed_task_timeout"`
 }
@@ -99,25 +100,27 @@ type LLMUpstreamOutput struct {
 
 type CreateLLMUpstreamInput struct {
 	Body struct {
-		Name        string            `json:"name"`
-		Protocol    string            `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-		BaseURL     string            `json:"base_url"`
-		Key         *string           `json:"key,omitempty"`
-		AllowImages bool              `json:"allow_images,omitempty"`
-		Retry       *LLMUpstreamRetry `json:"retry,omitempty"`
+		Name        string             `json:"name"`
+		Protocol    string             `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+		BaseURL     string             `json:"base_url"`
+		Key         *string            `json:"key,omitempty"`
+		AllowImages bool               `json:"allow_images,omitempty"`
+		Retry       *LLMUpstreamRetry  `json:"retry,omitempty"`
+		Limits      *LLMUpstreamLimits `json:"limits,omitempty"`
 	}
 }
 
 type UpdateLLMUpstreamInput struct {
 	LLMUpstreamID int64 `path:"llm_upstream_id"`
 	Body          struct {
-		Name            *string           `json:"name,omitempty"`
-		BaseURL         *string           `json:"base_url,omitempty"`
-		Enabled         *bool             `json:"enabled,omitempty"`
-		AllowImages     *bool             `json:"allow_images,omitempty"`
-		Key             *string           `json:"key,omitempty"`
-		Retry           *LLMUpstreamRetry `json:"retry,omitempty"`
-		ConfirmClearKey *bool             `json:"confirm_clear_key,omitempty"`
+		Name            *string            `json:"name,omitempty"`
+		BaseURL         *string            `json:"base_url,omitempty"`
+		Enabled         *bool              `json:"enabled,omitempty"`
+		AllowImages     *bool              `json:"allow_images,omitempty"`
+		Key             *string            `json:"key,omitempty"`
+		Retry           *LLMUpstreamRetry  `json:"retry,omitempty"`
+		Limits          *LLMUpstreamLimits `json:"limits,omitempty"`
+		ConfirmClearKey *bool              `json:"confirm_clear_key,omitempty"`
 	}
 }
 
@@ -193,7 +196,7 @@ func platformLLMUpstream(v llmupstreams.LLMUpstreamView) PlatformLLMUpstream {
 		ID: v.ID, Name: v.Name, Protocol: v.Protocol, BaseURL: v.BaseURL, Enabled: v.Enabled, AllowImages: v.AllowImages,
 		HasKey: v.HasKey, KeyLast4: v.KeyLast4, PresetCount: v.PresetCount,
 		CreatedBy: rootRef(v.CreatedBy), UpdatedBy: rootRef(v.UpdatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
-		Retry: retryOut(v.Retry), Effective: effectiveOut(v.Effective), Warnings: warningsOut(v.Warnings),
+		Retry: retryOut(v.Retry), Limits: limitsOut(v.Limits), Effective: effectiveOut(v.Effective), Warnings: warningsOut(v.Warnings),
 	}
 }
 
@@ -318,7 +321,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 		func(ctx context.Context, in *CreateLLMUpstreamInput) (*LLMUpstreamOutput, error) {
 			return llmUpstreamOutput(svc.CreateLLMUpstream(ctx, root(ctx), llmupstreams.CreateLLMUpstreamInput{
 				Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
-				Retry: retryIn(in.Body.Retry),
+				Retry: retryIn(in.Body.Retry), Limits: limitsIn(in.Body.Limits),
 			}))
 		})
 
@@ -332,6 +335,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 			return llmUpstreamOutput(svc.UpdateLLMUpstream(ctx, root(ctx), in.LLMUpstreamID, llmupstreams.UpdateLLMUpstreamInput{
 				Name: in.Body.Name, BaseURL: in.Body.BaseURL, Enabled: in.Body.Enabled, AllowImages: in.Body.AllowImages, Key: in.Body.Key,
 				Retry:           retryIn(in.Body.Retry),
+				Limits:          limitsIn(in.Body.Limits),
 				ConfirmClearKey: in.Body.ConfirmClearKey != nil && *in.Body.ConfirmClearKey,
 			}))
 		})

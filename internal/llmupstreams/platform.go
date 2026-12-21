@@ -41,6 +41,7 @@ type LLMUpstreamView struct {
 	UpdatedAt   time.Time
 	Presets     []PresetView
 	Retry       RetrySettings
+	Limits      LimitSettings
 	Effective   Effective
 	Warnings    []string
 }
@@ -52,6 +53,7 @@ type CreateLLMUpstreamInput struct {
 	Key         *string
 	AllowImages bool
 	Retry       *RetrySettings
+	Limits      *LimitSettings
 }
 
 type UpdateLLMUpstreamInput struct {
@@ -61,6 +63,7 @@ type UpdateLLMUpstreamInput struct {
 	AllowImages     *bool
 	Key             *string
 	Retry           *RetrySettings
+	Limits          *LimitSettings
 	ConfirmClearKey bool
 }
 
@@ -96,6 +99,7 @@ func (s *Service) llmUpstreamView(c store.LLMUpstream, presetCount int64, actor 
 		CreatedAt:   c.CreatedAt,
 		UpdatedAt:   c.UpdatedAt,
 		Retry:       retry,
+		Limits:      platformLimits(c),
 		Effective:   eff,
 		Warnings:    warn,
 	}
@@ -108,6 +112,15 @@ func platformRetry(c store.LLMUpstream) RetrySettings {
 func setPlatformRetry(c *store.LLMUpstream, r RetrySettings) []string {
 	c.TimeoutMS, c.MaxRetries, c.RetryBackoffMS = r.TimeoutMS, r.MaxRetries, r.RetryBackoffMS
 	return []string{"timeout_ms", "max_retries", "retry_backoff_ms"}
+}
+
+func platformLimits(c store.LLMUpstream) LimitSettings {
+	return LimitSettings{MaxConcurrency: c.MaxConcurrency, PerMinute: c.PerMinute}
+}
+
+func setPlatformLimits(c *store.LLMUpstream, l LimitSettings) []string {
+	c.MaxConcurrency, c.PerMinute = l.MaxConcurrency, l.PerMinute
+	return []string{"max_concurrency", "per_minute"}
 }
 
 func presetView(m store.LLMUpstreamPreset) PresetView {
@@ -205,6 +218,9 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 	if in.Retry != nil {
 		fields = append(fields, validRetry(*in.Retry)...)
 	}
+	if in.Limits != nil {
+		fields = append(fields, validLimits(*in.Limits)...)
+	}
 	if err := invalid(fields); err != nil {
 		return nil, err
 	}
@@ -215,6 +231,9 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 	}
 	if in.Retry != nil {
 		setPlatformRetry(&c, *in.Retry)
+	}
+	if in.Limits != nil {
+		setPlatformLimits(&c, *in.Limits)
 	}
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := store.CreateLLMUpstream(ctx, tx, &c); err != nil {
@@ -252,6 +271,9 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 	}
 	if in.Retry != nil {
 		fields = append(fields, validRetry(*in.Retry)...)
+	}
+	if in.Limits != nil {
+		fields = append(fields, validLimits(*in.Limits)...)
 	}
 	if err := invalid(fields); err != nil {
 		return nil, err
@@ -292,6 +314,9 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 		}
 		if in.Retry != nil {
 			cols = append(cols, setPlatformRetry(c, *in.Retry)...)
+		}
+		if in.Limits != nil {
+			cols = append(cols, setPlatformLimits(c, *in.Limits)...)
 		}
 		if len(cols) == 0 {
 			return nil

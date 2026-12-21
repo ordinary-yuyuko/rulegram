@@ -1222,6 +1222,8 @@ export default {
     leaveBody: '已创建的蓝图会留着，之后不能接着导入。',
     abandonTitle: '放弃导入？',
     abandonConfirm: '还没处理的蓝图不会再创建，已创建的蓝图会留着。',
+    protocolLock: '这个节点导出时用的是 {protocol}，只能选这个协议的 LLM 上游。',
+    protocolNone: '这个节点导出时用的是 {protocol}，本群没有这个协议的 LLM 上游。跳过这张蓝图，或先添加一个这样的 LLM 上游。',
     outcome: {
       created: '导入的蓝图全部是停用的，建议先试跑再启用。',
       none: '没有创建任何蓝图。',

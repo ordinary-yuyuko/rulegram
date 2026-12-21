@@ -1432,6 +1432,7 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                   :issues="selectedIssues"
                   :warnings="selectedWarnings"
                   :readonly="readonly"
+                  :importing="importing"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
                 <ConditionInspector

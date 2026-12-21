@@ -1226,6 +1226,8 @@ const en: Widen<typeof zhCN> = {
     leaveBody: 'Blueprints already created stay, but the import cannot be picked up again later.',
     abandonTitle: 'Give up the import?',
     abandonConfirm: 'The blueprints not handled yet will not be created. Blueprints already created stay.',
+    protocolLock: 'This node was exported using {protocol}, so only LLM upstreams of that protocol can be picked.',
+    protocolNone: 'This node was exported using {protocol}, and this group has no LLM upstream of that protocol. Skip this blueprint, or add such an LLM upstream first.',
     outcome: {
       created: 'The imported blueprints are all disabled. Try them with a dry run before enabling them.',
       none: 'No blueprints were created.',

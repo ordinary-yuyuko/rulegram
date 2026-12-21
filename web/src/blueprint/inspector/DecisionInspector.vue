@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
 import type { BlueprintOptions } from '../../api/gen/types.gen'
 import AppIcon from '../../components/AppIcon.vue'
+import { PROTOCOLS, protocolKey, type Protocol } from '../../llmUpstreams'
 import { newQuestion, type DecisionConfig, type EventKind, type Question, type QuestionOption } from '../config'
 import { fieldIssues, issuesUnder, type Issue } from '../issues'
 import { useIssueText } from '../text'
@@ -16,6 +17,7 @@ const props = defineProps<{
   issues?: Issue[]
   warnings?: Issue[]
   readonly?: boolean
+  importing?: boolean
 }>()
 const emit = defineEmits<{ update: [config: DecisionConfig] }>()
 const { t, te } = useI18n()
@@ -24,6 +26,17 @@ const text = useIssueText()
 const platform = computed(() => props.options.llm_upstreams.platform ?? [])
 const own = computed(() => props.options.llm_upstreams.group ?? [])
 const limits = computed(() => props.options.limits)
+const lockedProtocol = computed(() => {
+  const p = props.importing ? props.config.protocol : undefined
+  return typeof p === 'string' && p !== '' ? p : null
+})
+const platformChoices = computed(() => (lockedProtocol.value ? platform.value.filter((p) => p.protocol === lockedProtocol.value) : platform.value))
+const ownChoices = computed(() => (lockedProtocol.value ? own.value.filter((g) => g.protocol === lockedProtocol.value) : own.value))
+const lockedName = computed(() => {
+  const p = lockedProtocol.value
+  if (!p) return ''
+  return (PROTOCOLS as string[]).includes(p) ? t(`protocols.${protocolKey(p as Protocol)}`) : p
+})
 const upstreamValue = computed(() => {
   const u = props.config.llm_upstream
   return u?.kind && u.id !== undefined ? `${u.kind}:${u.id}` : ''
@@ -189,13 +202,13 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
         @change="setUpstream(($event.target as HTMLSelectElement).value)"
       >
         <option value="">{{ t('blueprintEditor.decision.choose') }}</option>
-        <optgroup v-if="platform.length" :label="t('blueprintEditor.decision.platform')">
-          <option v-for="p in platform" :key="`p${p.id}`" :value="`platform:${p.id}`">
+        <optgroup v-if="platformChoices.length" :label="t('blueprintEditor.decision.platform')">
+          <option v-for="p in platformChoices" :key="`p${p.id}`" :value="`platform:${p.id}`">
             {{ p.name }}{{ p.usable ? '' : ` (${t('blueprintEditor.decision.unusable')})` }}
           </option>
         </optgroup>
-        <optgroup v-if="own.length" :label="t('blueprintEditor.decision.group')">
-          <option v-for="g in own" :key="`g${g.id}`" :value="`group:${g.id}`">
+        <optgroup v-if="ownChoices.length" :label="t('blueprintEditor.decision.group')">
+          <option v-for="g in ownChoices" :key="`g${g.id}`" :value="`group:${g.id}`">
             BYOK · {{ g.name }}{{ g.usable ? '' : ` (${t('blueprintEditor.decision.unusable')})` }}
           </option>
         </optgroup>
@@ -203,7 +216,12 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
       <span v-if="imagesNotAllowed" class="bp-images-off" role="status" data-testid="decision-images-not-allowed">
         <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.decision.imagesNotAllowed') }}
       </span>
-      <span v-if="!platform.length && !own.length" class="hint">{{ t('blueprintEditor.decision.noUpstreams') }}</span>
+      <span v-if="lockedProtocol" class="bp-protocol-lock" :class="{ none: !platformChoices.length && !ownChoices.length }" role="note" data-testid="decision-protocol-lock">
+        <AppIcon name="lock" :size="12" />{{
+          platformChoices.length || ownChoices.length ? t('blueprintImport.protocolLock', { protocol: lockedName }) : t('blueprintImport.protocolNone', { protocol: lockedName })
+        }}
+      </span>
+      <span v-else-if="!platform.length && !own.length" class="hint">{{ t('blueprintEditor.decision.noUpstreams') }}</span>
       <span v-else-if="selectedUpstream && !selectedUpstream.usable" class="hint warn" data-testid="decision-upstream-reason">
         {{ reasonText(selectedUpstream.reason) }}
       </span>
@@ -479,5 +497,32 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
 .bp-images-off .icon {
   flex: none;
   margin-top: 2px;
+}
+.bp-protocol-lock {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--edge));
+  border-left-width: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  color: var(--soft);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.bp-protocol-lock .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.bp-protocol-lock.none {
+  border-color: color-mix(in srgb, var(--warning) 30%, var(--edge));
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  color: var(--warning);
+}
+.bp-protocol-lock.none .icon {
+  color: var(--warning);
 }
 </style>

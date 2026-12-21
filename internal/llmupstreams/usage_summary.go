@@ -61,7 +61,7 @@ func (s *Service) Usage(ctx context.Context, q UsageQuery) (UsageView, error) {
 	bounds := make([]time.Time, n+1)
 	days := make([]string, n)
 	for i := range bounds {
-		bounds[i] = dayStart(fy, fm, fd+i, loc)
+		bounds[i] = DayStart(fy, fm, fd+i, loc)
 		if i < n {
 			days[i] = from.AddDate(0, 0, i).Format(time.DateOnly)
 		}

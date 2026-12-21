@@ -37,7 +37,7 @@ func TestDayStart(t *testing.T) {
 	}
 	for _, c := range cases {
 		loc := mustLoc(t, c.loc)
-		got := dayStart(c.y, c.m, c.d, loc)
+		got := DayStart(c.y, c.m, c.d, loc)
 		want, _ := time.Parse(time.RFC3339, c.want)
 		if !got.Equal(want) {
 			t.Errorf("%s %d-%d-%d: got %v want %v", c.loc, c.y, c.m, c.d, got, want)
@@ -45,7 +45,7 @@ func TestDayStart(t *testing.T) {
 		if gy, gm, gd := got.In(loc).Date(); gy != c.y || gm != c.m || gd != c.d {
 			t.Errorf("%s: calendar day %d-%d-%d", c.loc, gy, gm, gd)
 		}
-		if l := dayStart(c.y, c.m, c.d+1, loc).Sub(got); l != c.dayLong {
+		if l := DayStart(c.y, c.m, c.d+1, loc).Sub(got); l != c.dayLong {
 			t.Errorf("%s %d-%d-%d: day length %v want %v", c.loc, c.y, c.m, c.d, l, c.dayLong)
 		}
 	}

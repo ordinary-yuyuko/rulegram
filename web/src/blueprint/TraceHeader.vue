@@ -22,6 +22,7 @@ const enrichment = computed(() => {
   const e = props.trace.enrichment
   return e ? ENRICH_ITEMS.map((item) => ({ item, status: e[item] })) : []
 })
+const storage = computed(() => props.trace.image_storage ?? null)
 const recordNode = computed(() => {
   const id = props.trace.recorded
   if (!id) return ''
@@ -100,6 +101,32 @@ const recordNode = computed(() => {
           >
         </li>
       </ul>
+    </div>
+    <div
+      v-if="storage"
+      class="tv-enrich tv-storage"
+      :class="{ 'tone-warning': storage.downgraded }"
+      :data-actual="storage.actual"
+      data-testid="trace-image-storage"
+    >
+      <span class="tv-records-h">{{ t('trace.imageStorage') }}</span>
+      <span class="tv-enrich-item">
+        <span class="tv-enrich-name">
+          <template v-if="storage.downgraded && storage.wanted !== storage.actual">
+            <del
+              class="tv-storage-wanted"
+              :title="t('trace.imageStorageWanted', { tier: t(`trace.imageStorageTier.${storage.wanted}`) })"
+              data-testid="trace-image-storage-wanted"
+              >{{ t(`trace.imageStorageTier.${storage.wanted}`) }}</del
+            >
+            <span class="tv-storage-arrow" aria-hidden="true">→</span>
+          </template>
+          <span class="tv-storage-actual">{{ t(`trace.imageStorageTier.${storage.actual}`) }}</span>
+        </span>
+        <span v-if="storage.downgraded" class="tv-enrich-status" data-testid="trace-image-storage-downgraded"
+          ><AppIcon name="warn" :size="11" />{{ t('trace.imageStorageDowngraded') }}</span
+        >
+      </span>
     </div>
     <p v-if="trace.stopped_folder" class="tv-stopped" data-testid="trace-stopped-folder">
       <AppIcon name="stop" :size="14" />{{ t('trace.stoppedFolder') }}
@@ -265,6 +292,23 @@ const recordNode = computed(() => {
   font-weight: 550;
 }
 .tv-enrich-item.is-off .tv-enrich-name {
+  color: var(--muted);
+}
+.tv-storage .tv-enrich-name {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.tv-storage-actual {
+  color: var(--ink);
+  font-weight: 550;
+}
+.tv-storage-wanted {
+  color: var(--muted);
+  text-decoration-color: color-mix(in srgb, var(--warning) 70%, var(--muted));
+  text-decoration-thickness: 1.5px;
+}
+.tv-storage-arrow {
   color: var(--muted);
 }
 .tv-stopped {

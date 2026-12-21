@@ -902,6 +902,9 @@ export default {
         metadata: '执行记录里只留图片的种类、尺寸和哈希，不存图片本身。',
         stored: '把发给过模型的图存下来，在执行记录里能看到。',
       },
+      needsGrant: '需要 Root 允许',
+      notGranted: '这个群已经没有存图片的权限，保存时会改成只存元数据。',
+      inactive: '消息源没打开图片，不会存',
     },
     addLabels: {
       labels: '标签',
@@ -1144,6 +1147,16 @@ export default {
     enrichment: '材料增强',
     images: '图片',
     noImages: '这次执行没有取图片。',
+    imageStorage: '图片存储',
+    imageStorageTier: {
+      metadata: '只存元数据',
+      stored: '存图片',
+    },
+    imageStorageDowngraded: '已降级：没有权限',
+    imageStorageWanted: '蓝图里设的是「{tier}」',
+    imageStored: '已存',
+    imageThumb: '缩略图：{kind}',
+    imageGone: '图片已不可用',
     imageSize: '{w} × {h}',
     imageSizeUnknown: '尺寸未知',
     imageKind: {
@@ -1485,6 +1498,7 @@ export default {
     public_pages_inactive: '「提及与链接的资料」关着，t.me 公开页不会去读',
     images_not_allowed: '这个LLM上游不允许图片，不会发图片',
     labels_not_kept: '图里没有记录节点，标签不会留下',
+    image_storage_inactive: '消息源没打开图片，不会存',
   },
   error: {
     unauthorized: '请先登录',

@@ -906,6 +906,9 @@ const en: Widen<typeof zhCN> = {
         metadata: 'The execution record keeps only the kind, size and hash of each image, not the image itself.',
         stored: 'Stores the images sent to the model, so you can see them in the execution record.',
       },
+      needsGrant: 'Needs Root to allow it',
+      notGranted: 'This group no longer has permission to store images. It will be switched to metadata only on save.',
+      inactive: 'The event source does not have images turned on, so nothing will be stored',
     },
     addLabels: {
       labels: 'Labels',
@@ -1148,6 +1151,16 @@ const en: Widen<typeof zhCN> = {
     enrichment: 'Material enrichment',
     images: 'Images',
     noImages: 'No images were fetched in this execution.',
+    imageStorage: 'Image storage',
+    imageStorageTier: {
+      metadata: 'Metadata only',
+      stored: 'Store images',
+    },
+    imageStorageDowngraded: 'Downgraded: no permission',
+    imageStorageWanted: 'The blueprint asks for “{tier}”',
+    imageStored: 'Stored',
+    imageThumb: 'Thumbnail: {kind}',
+    imageGone: 'Image no longer available',
     imageSize: '{w} × {h}',
     imageSizeUnknown: 'Size unknown',
     imageKind: {
@@ -1489,6 +1502,7 @@ const en: Widen<typeof zhCN> = {
     public_pages_inactive: 'Mentioned and linked profiles are off, so t.me public pages will not be read',
     images_not_allowed: 'This LLM upstream does not allow images, so no images will be sent',
     labels_not_kept: 'There is no record node in this graph, so the labels will not be kept',
+    image_storage_inactive: 'The event source does not have images turned on, so nothing will be stored',
   },
   error: {
     unauthorized: 'Please log in first',

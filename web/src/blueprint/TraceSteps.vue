@@ -131,6 +131,26 @@ function imageSize(x: ImageEntry | undefined) {
   return x?.width && x.height ? t('trace.imageSize', { w: x.width, h: x.height }) : t('trace.imageSizeUnknown')
 }
 
+const gone = ref(new Set<string>())
+const hasThumbs = computed(() => images.value.some((x) => x.stored && x.hash))
+
+watch(
+  () => props.trace.id,
+  () => {
+    gone.value = new Set()
+  },
+)
+
+function thumbOf(x: ImageEntry | undefined): string | null {
+  if (!x?.stored || !x.hash) return null
+  return `/api/groups/${props.trace.group_id}/images/${encodeURIComponent(x.hash)}`
+}
+
+function lose(hash: string | null) {
+  if (!hash || gone.value.has(hash)) return
+  gone.value = new Set(gone.value).add(hash)
+}
+
 function sentImages(s: Step): SentImage[] {
   return s.decision?.images?.sent ?? []
 }
@@ -385,6 +405,15 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             </p>
             <ul v-else-if="sentImages(s).length" class="tv-sent-list">
               <li v-for="x in sentImages(s)" :key="x.ref" :data-testid="`decision-${i}-image-${x.image}`">
+                <img
+                  v-if="thumbOf(imageById.get(x.image)) && !gone.has(imageById.get(x.image)!.hash!)"
+                  class="tv-sent-thumb"
+                  :src="thumbOf(imageById.get(x.image))!"
+                  :alt="t('trace.imageThumb', { kind: imageKind(imageById.get(x.image)?.kind) })"
+                  loading="lazy"
+                  decoding="async"
+                  @error="lose(imageById.get(x.image)!.hash)"
+                />
                 <span class="tv-img-kind">{{ imageKind(imageById.get(x.image)?.kind) }}</span>
                 <span class="mono tv-img-size">{{ imageSize(imageById.get(x.image)) }}</span>
                 <code class="mono muted">{{ x.ref }}</code>
@@ -413,9 +442,20 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
     <div v-if="imagesShown" class="tv-images" data-testid="trace-images">
       <h3 class="tv-h">{{ t('trace.images') }} <span class="mono muted">{{ images.length }}</span></h3>
       <p v-if="!images.length" class="muted tv-empty">{{ t('trace.noImages') }}</p>
-      <ul v-else class="tv-image-list">
+      <ul v-else class="tv-image-list" :class="{ 'has-thumbs': hasThumbs }">
         <li v-for="x in images" :key="x.id" class="tv-image" :class="{ 'tone-warning': x.status !== 'ok' }" :data-testid="`image-${x.id}`">
-          <span class="tv-img-kind">{{ imageKind(x.kind) }}<code class="mono muted tv-img-id">{{ x.id }}</code></span>
+          <span v-if="hasThumbs" class="tv-img-thumb-cell">
+            <template v-if="thumbOf(x)">
+              <span v-if="gone.has(x.hash!)" class="tv-img-gone" role="note" :data-testid="`image-${x.id}-gone`">{{ t('trace.imageGone') }}</span>
+              <a v-else class="tv-img-thumb" :href="thumbOf(x)!" target="_blank" rel="noopener" :data-testid="`image-${x.id}-thumb`">
+                <img :src="thumbOf(x)!" :alt="t('trace.imageThumb', { kind: imageKind(x.kind) })" loading="lazy" decoding="async" @error="lose(x.hash)" />
+              </a>
+            </template>
+          </span>
+          <span class="tv-img-kind"
+            >{{ imageKind(x.kind) }}<code class="mono muted tv-img-id">{{ x.id }}</code
+            ><span v-if="x.stored" class="tv-img-stored" :data-testid="`image-${x.id}-stored`"><AppIcon name="record" :size="10" />{{ t('trace.imageStored') }}</span></span
+          >
           <span class="mono tv-img-size">{{ imageSize(x) }}</span>
           <span class="tv-img-status" :data-testid="`image-${x.id}-status`">
             <AppIcon v-if="x.status !== 'ok'" name="warn" :size="11" />{{ imageStatus(x.status) }}
@@ -1095,6 +1135,98 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   font-size: 11px;
   font-weight: 550;
   white-space: nowrap;
+}
+.tv-image-list.has-thumbs .tv-image {
+  grid-template-columns: 64px minmax(0, 1fr) auto auto;
+  grid-template-areas: 'thumb kind size status';
+  padding-left: 9px;
+}
+@media (max-width: 650px) {
+  .tv-image-list.has-thumbs .tv-image {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'thumb kind kind'
+      'thumb size status';
+  }
+}
+.tv-img-thumb-cell {
+  grid-area: thumb;
+  display: block;
+  width: 64px;
+  min-height: 1px;
+}
+.tv-img-thumb,
+.tv-img-gone {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 64px;
+  height: 64px;
+  border-radius: 5px;
+}
+.tv-img-thumb {
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(45deg, color-mix(in srgb, var(--edge) 55%, transparent) 25%, transparent 25% 75%, color-mix(in srgb, var(--edge) 55%, transparent) 75%),
+    linear-gradient(45deg, color-mix(in srgb, var(--edge) 55%, transparent) 25%, transparent 25% 75%, color-mix(in srgb, var(--edge) 55%, transparent) 75%);
+  background-position:
+    0 0,
+    4px 4px;
+  background-size: 8px 8px;
+  transition: border-color 0.16s;
+}
+.tv-img-thumb:hover {
+  border-color: var(--edge-strong);
+}
+.tv-img-thumb:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tv-img-thumb img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.tv-img-gone {
+  padding: 4px;
+  border: 1px dashed color-mix(in srgb, var(--warning) 55%, var(--edge));
+  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
+  color: var(--warning);
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.tv-img-stored {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 3px;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--edge));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.tv-sent-list li:has(.tv-sent-thumb) {
+  align-items: center;
+  padding-left: 3px;
+}
+.tv-sent-thumb {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 3px;
+  background: var(--bg);
+  object-fit: cover;
 }
 .tv-image.tone-warning {
   box-shadow: inset 3px 0 var(--tone);

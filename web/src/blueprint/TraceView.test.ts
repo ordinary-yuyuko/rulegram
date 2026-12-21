@@ -900,12 +900,50 @@ describe('TraceView', () => {
       expect(mountView(withImages(null)).find('[data-testid="decision-1-images"]').exists()).toBe(false)
     })
 
+    it('shows a thumbnail for the stored images and says so when one is no longer available', async () => {
+      const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, hash: 'ab12' }, IMAGES[1], { ...IMAGES[0], id: 'i4', stored: true, hash: 'cd34' }]
+      const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }, stored))
+      const img = w.get('[data-testid="image-i1-thumb"] img')
+      expect(img.attributes('src')).toBe('/api/groups/12/images/ab12')
+      expect(img.attributes('alt')).toBe('Thumbnail: Photo')
+      expect(w.get('[data-testid="image-i1-stored"]').text()).toBe('Stored')
+      expect(w.find('[data-testid="image-i2-thumb"]').exists()).toBe(false)
+      expect(w.find('[data-testid="image-i2-stored"]').exists()).toBe(false)
+      expect(w.get('[data-testid="decision-1-image-i1"] img').attributes('src')).toBe('/api/groups/12/images/ab12')
+      await w.get('[data-testid="image-i4-thumb"] img').trigger('error')
+      expect(w.find('[data-testid="image-i4-thumb"] img').exists()).toBe(false)
+      expect(w.get('[data-testid="image-i4-gone"]').text()).toBe('Image no longer available')
+      expect(w.find('[data-testid="image-i1-thumb"] img').exists()).toBe(true)
+      await w.get('[data-testid="image-i1-thumb"] img').trigger('error')
+      expect(w.find('[data-testid="decision-1-image-i1"] img').exists()).toBe(false)
+      expect(w.get('[data-testid="decision-1-image-i1"]').text()).toContain('Photo')
+    })
+
+    it('shows the image storage level, with a warning when it was downgraded', () => {
+      const plain = mountView(trace({ image_storage: { wanted: 'metadata', actual: 'metadata', downgraded: false } }))
+      const tier = plain.get('[data-testid="trace-image-storage"]')
+      expect(tier.text()).toContain('Image storage')
+      expect(tier.text()).toContain('Metadata only')
+      expect(tier.classes()).not.toContain('tone-warning')
+      expect(plain.find('[data-testid="trace-image-storage-downgraded"]').exists()).toBe(false)
+      const down = mountView(trace({ image_storage: { wanted: 'stored', actual: 'metadata', downgraded: true } }))
+      const d = down.get('[data-testid="trace-image-storage"]')
+      expect(d.classes()).toContain('tone-warning')
+      expect(down.get('[data-testid="trace-image-storage-downgraded"]').text()).toBe('Downgraded: no permission')
+      expect(down.get('[data-testid="trace-image-storage-wanted"]').text()).toBe('Store images')
+      expect(down.get('[data-testid="trace-outcome"]').text()).toContain('Ended normally')
+      expect(mountView(trace()).find('[data-testid="trace-image-storage"]').exists()).toBe(false)
+    })
+
     it('shows the image texts in Chinese', () => {
       i18n.global.locale.value = 'zh-CN'
       const w = mountView(withImages({ sent: [], reason: 'llm_upstream_disallows_images' }))
       expect(w.get('[data-testid="image-i1-status"]').text()).toBe('取到')
       expect(w.get('[data-testid="image-i3-status"]').text()).toBe('下载失败')
       expect(w.get('[data-testid="decision-1-images-reason"]').text()).toBe('LLM上游不允许图片')
+      const z = mountView(trace({ image_storage: { wanted: 'stored', actual: 'metadata', downgraded: true }, images: [{ ...IMAGES[0], stored: true, hash: 'ab12' }] }))
+      expect(z.get('[data-testid="trace-image-storage-downgraded"]').text()).toBe('已降级：没有权限')
+      expect(z.get('[data-testid="image-i1-stored"]').text()).toBe('已存')
     })
   })
 

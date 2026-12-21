@@ -158,7 +158,8 @@ const listedWarnings = computed(() =>
   selectedWarnings.value.filter(
     (w) => w.path !== 'config/expr' && w.path !== 'config/text' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted') &&
       !(selectedNode.value?.type === 'decision' && w.code === 'images_not_allowed') &&
-      !(selectedNode.value?.type === 'add_labels' && w.code === 'labels_not_kept'),
+      !(selectedNode.value?.type === 'add_labels' && w.code === 'labels_not_kept') &&
+      !(selectedNode.value?.type === 'record_sink' && w.path === 'config/image_storage' && (w.code === 'not_granted' || w.code === 'image_storage_inactive')),
   ),
 )
 const nodeLevelIssues = computed(() => selectedIssues.value.filter((i) => i.path === '' || i.path === 'kind').map((i) => i.code))
@@ -1004,7 +1005,9 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                 <RecordSinkInspector
                   v-else-if="selectedNode.type === 'record_sink'"
                   :config="selectedNode.data.config as RecordConfig"
+                  :grants="options?.grants"
                   :issues="selectedIssues"
+                  :warnings="selectedWarnings"
                   :readonly="readonly"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />

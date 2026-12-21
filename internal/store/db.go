@@ -64,7 +64,7 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	}
 	if err := db.AutoMigrate(&User{}, &Session{}, &Group{}, &GroupAdmin{}, &GroupAllowlistEntry{}, &AdmissionRequest{}, &InstanceSetting{},
-		&LLMUpstream{}, &LLMUpstreamPreset{}, &LLMUpstreamTemplate{}, &GroupLLMUpstream{}, &UsageRecord{},
+		&LLMUpstream{}, &LLMUpstreamPreset{}, &LLMUpstreamTemplate{}, &GroupLLMUpstream{}, &LLMUpstreamGroupQuota{}, &UsageRecord{},
 		&BlueprintFolder{}, &Blueprint{}, &BlueprintVersion{}, &ExecutionRecord{}, &ActionLog{},
 		&ExecutionRecordLabel{}, &StoredImage{}, &ImageRef{}); err != nil {
 		_ = sqlDB.Close()

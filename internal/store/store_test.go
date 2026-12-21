@@ -669,3 +669,172 @@ func TestGetSettings(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+var llmUpstreamLimitColumns = []string{"timeout_ms", "max_retries", "retry_backoff_ms", "max_concurrency", "per_minute", "quota_unit", "quota_period", "quota_limit"}
+
+var groupLLMUpstreamLimitColumns = []string{"timeout_ms", "max_retries", "retry_backoff_ms"}
+
+func TestAddLimitColumnsToExistingRows(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	for _, col := range llmUpstreamLimitColumns {
+		if err := m.DropColumn(&store.LLMUpstream{}, col); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, col := range groupLLMUpstreamLimitColumns {
+		if err := m.DropColumn(&store.GroupLLMUpstream{}, col); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	if err := db.Exec("INSERT INTO llm_upstreams (name, protocol, base_url, enabled, allow_images, rev, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"old", store.ProtocolOpenAI, "https://x", true, false, 0, 1, 1, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	g := store.Group{ChatID: -77, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}
+	if err := db.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	tpl := store.LLMUpstreamTemplate{Name: "t", Protocol: store.ProtocolOpenAI, BaseURL: "https://t", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	if err := db.Create(&tpl).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO group_llm_upstreams (group_id, template_id, name, key_ciphertext, allow_images, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		g.ID, tpl.ID, "old", []byte{0}, false, 1, 1, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&store.LLMUpstream{}, &store.GroupLLMUpstream{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range llmUpstreamLimitColumns {
+		if !m.HasColumn(&store.LLMUpstream{}, col) {
+			t.Errorf("llm_upstreams missing %s", col)
+		}
+	}
+	for _, col := range groupLLMUpstreamLimitColumns {
+		if !m.HasColumn(&store.GroupLLMUpstream{}, col) {
+			t.Errorf("group_llm_upstreams missing %s", col)
+		}
+	}
+	var u store.LLMUpstream
+	if err := db.Where("name = ?", "old").First(&u).Error; err != nil {
+		t.Fatal(err)
+	}
+	if u.TimeoutMS != nil || u.MaxRetries != nil || u.RetryBackoffMS != nil || u.MaxConcurrency != nil || u.PerMinute != nil ||
+		u.QuotaUnit != nil || u.QuotaPeriod != nil || u.QuotaLimit != nil {
+		t.Fatalf("old llm upstream limits not null: %+v", u)
+	}
+	var gu store.GroupLLMUpstream
+	if err := db.Where("group_id = ?", g.ID).First(&gu).Error; err != nil {
+		t.Fatal(err)
+	}
+	if gu.TimeoutMS != nil || gu.MaxRetries != nil || gu.RetryBackoffMS != nil {
+		t.Fatalf("old group llm upstream limits not null: %+v", gu)
+	}
+}
+
+func TestLLMUpstreamGroupQuotasAndIndexes(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t).WithContext(ctx)
+	m := db.Migrator()
+	if !m.HasIndex(&store.UsageRecord{}, "idx_usage_quota") || !m.HasIndex(&store.UsageRecord{}, "idx_usage_at") {
+		t.Fatal("usage_records missing quota indexes")
+	}
+	if !m.HasIndex(&store.LLMUpstreamGroupQuota{}, "idx_llm_upstream_group_quotas_group") {
+		t.Fatal("llm_upstream_group_quotas missing group index")
+	}
+	now := time.Now().UTC()
+	g1 := store.Group{ChatID: -2001, Title: "g1", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}
+	g2 := store.Group{ChatID: -2002, Title: "g2", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}
+	for _, g := range []*store.Group{&g1, &g2} {
+		if err := db.Create(g).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := store.LLMUpstream{Name: "a", Protocol: store.ProtocolOpenAI, BaseURL: "https://a", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	b := store.LLMUpstream{Name: "b", Protocol: store.ProtocolOpenAI, BaseURL: "https://b", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	for _, u := range []*store.LLMUpstream{&a, &b} {
+		if err := db.Create(u).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	limit := int64(500)
+	q := func(up, g int64) *store.LLMUpstreamGroupQuota {
+		return &store.LLMUpstreamGroupQuota{LLMUpstreamID: up, GroupID: g, QuotaUnit: ptr("calls"), QuotaPeriod: ptr("week"), QuotaLimit: &limit, UpdatedBy: 1, UpdatedAt: now}
+	}
+	for _, r := range []*store.LLMUpstreamGroupQuota{q(a.ID, g1.ID), q(a.ID, g2.ID), q(b.ID, g1.ID), {LLMUpstreamID: b.ID, GroupID: g2.ID, UpdatedBy: 1, UpdatedAt: now}} {
+		if err := db.Create(r).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.Translate(db.Create(q(a.ID, g1.ID)).Error); !errors.Is(err, store.ErrDuplicate) {
+		t.Fatalf("duplicate quota: %v", err)
+	}
+	var got store.LLMUpstreamGroupQuota
+	if err := db.Where("llm_upstream_id = ? AND group_id = ?", b.ID, g2.ID).First(&got).Error; err != nil ||
+		got.QuotaUnit != nil || got.QuotaPeriod != nil || got.QuotaLimit != nil {
+		t.Fatalf("null quota read: %+v %v", got, err)
+	}
+	count := func() int64 {
+		var n int64
+		db.Model(&store.LLMUpstreamGroupQuota{}).Count(&n)
+		return n
+	}
+	if err := db.Delete(&store.LLMUpstream{}, a.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 2 {
+		t.Fatalf("quotas after llm upstream delete = %d", n)
+	}
+	if err := db.Delete(&store.Group{}, g1.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != 1 {
+		t.Fatalf("quotas after group delete = %d", n)
+	}
+}
+
+func TestLLMUpstreamLimitColumnsBumpRev(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	a := store.LLMUpstream{Name: "a", Protocol: store.ProtocolOpenAI, BaseURL: "https://a", Enabled: true, CreatedBy: 1, UpdatedBy: 1}
+	if err := db.Create(&a).Error; err != nil {
+		t.Fatal(err)
+	}
+	timeout, retries, backoff, conc, rpm, limit := int64(5000), 2, int64(300), 3, 60, int64(1000)
+	set := []func(c *store.LLMUpstream) string{
+		func(c *store.LLMUpstream) string { c.TimeoutMS = &timeout; return "TimeoutMS" },
+		func(c *store.LLMUpstream) string { c.MaxRetries = &retries; return "MaxRetries" },
+		func(c *store.LLMUpstream) string { c.RetryBackoffMS = &backoff; return "RetryBackoffMS" },
+		func(c *store.LLMUpstream) string { c.MaxConcurrency = &conc; return "MaxConcurrency" },
+		func(c *store.LLMUpstream) string { c.PerMinute = &rpm; return "PerMinute" },
+		func(c *store.LLMUpstream) string { c.QuotaUnit = ptr("tokens"); return "QuotaUnit" },
+		func(c *store.LLMUpstream) string { c.QuotaPeriod = ptr("month"); return "QuotaPeriod" },
+		func(c *store.LLMUpstream) string { c.QuotaLimit = &limit; return "QuotaLimit" },
+	}
+	for i, f := range set {
+		err := tx(t, db, func(tx *gorm.DB) error {
+			c, err := store.LockLLMUpstream(ctx, tx, a.ID)
+			if err != nil {
+				return err
+			}
+			if err := store.UpdateLLMUpstream(ctx, tx, c, f(c)); err != nil {
+				return err
+			}
+			return store.BumpLLMUpstreamRev(ctx, tx, a.ID)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := store.GetLLMUpstream(ctx, db, a.ID)
+		if err != nil || got.Rev != int64(i+1) {
+			t.Fatalf("step %d rev: %+v %v", i, got, err)
+		}
+	}
+	got, _ := store.GetLLMUpstream(ctx, db, a.ID)
+	if *got.TimeoutMS != 5000 || *got.MaxRetries != 2 || *got.RetryBackoffMS != 300 || *got.MaxConcurrency != 3 || *got.PerMinute != 60 ||
+		*got.QuotaUnit != "tokens" || *got.QuotaPeriod != "month" || *got.QuotaLimit != 1000 {
+		t.Fatalf("limits read back: %+v", got)
+	}
+}

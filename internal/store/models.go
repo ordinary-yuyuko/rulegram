@@ -132,19 +132,27 @@ const (
 )
 
 type LLMUpstream struct {
-	ID            int64  `gorm:"primaryKey;autoIncrement"`
-	Name          string `gorm:"size:64;not null;uniqueIndex"`
-	Protocol      string `gorm:"size:32;not null"`
-	BaseURL       string `gorm:"size:512;not null"`
-	Enabled       bool   `gorm:"not null"`
-	KeyCiphertext []byte
-	KeyLast4      *string   `gorm:"size:4"`
-	AllowImages   bool      `gorm:"not null;default:false"`
-	Rev           int64     `gorm:"not null;default:0"`
-	CreatedBy     int64     `gorm:"not null"`
-	UpdatedBy     int64     `gorm:"not null"`
-	CreatedAt     time.Time `gorm:"not null"`
-	UpdatedAt     time.Time `gorm:"not null"`
+	ID             int64  `gorm:"primaryKey;autoIncrement"`
+	Name           string `gorm:"size:64;not null;uniqueIndex"`
+	Protocol       string `gorm:"size:32;not null"`
+	BaseURL        string `gorm:"size:512;not null"`
+	Enabled        bool   `gorm:"not null"`
+	KeyCiphertext  []byte
+	KeyLast4       *string `gorm:"size:4"`
+	AllowImages    bool    `gorm:"not null;default:false"`
+	TimeoutMS      *int64  `gorm:"column:timeout_ms"`
+	MaxRetries     *int
+	RetryBackoffMS *int64 `gorm:"column:retry_backoff_ms"`
+	MaxConcurrency *int
+	PerMinute      *int
+	QuotaUnit      *string `gorm:"size:8"`
+	QuotaPeriod    *string `gorm:"size:8"`
+	QuotaLimit     *int64
+	Rev            int64     `gorm:"not null;default:0"`
+	CreatedBy      int64     `gorm:"not null"`
+	UpdatedBy      int64     `gorm:"not null"`
+	CreatedAt      time.Time `gorm:"not null"`
+	UpdatedAt      time.Time `gorm:"not null"`
 }
 
 type LLMUpstreamPreset struct {
@@ -172,27 +180,42 @@ type LLMUpstreamTemplate struct {
 }
 
 type GroupLLMUpstream struct {
-	ID            int64               `gorm:"primaryKey;autoIncrement"`
-	GroupID       int64               `gorm:"not null;uniqueIndex:idx_group_llm_upstreams_name,priority:1"`
-	Group         Group               `gorm:"constraint:OnDelete:CASCADE"`
-	TemplateID    int64               `gorm:"not null;index"`
-	Template      LLMUpstreamTemplate `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
-	Name          string              `gorm:"size:64;not null;uniqueIndex:idx_group_llm_upstreams_name,priority:2"`
-	KeyCiphertext []byte              `gorm:"not null"`
-	KeyLast4      *string             `gorm:"size:4"`
-	AllowImages   bool                `gorm:"not null;default:false"`
-	CreatedBy     int64               `gorm:"not null"`
-	UpdatedBy     int64               `gorm:"not null"`
-	CreatedAt     time.Time           `gorm:"not null"`
-	UpdatedAt     time.Time           `gorm:"not null"`
+	ID             int64               `gorm:"primaryKey;autoIncrement"`
+	GroupID        int64               `gorm:"not null;uniqueIndex:idx_group_llm_upstreams_name,priority:1"`
+	Group          Group               `gorm:"constraint:OnDelete:CASCADE"`
+	TemplateID     int64               `gorm:"not null;index"`
+	Template       LLMUpstreamTemplate `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
+	Name           string              `gorm:"size:64;not null;uniqueIndex:idx_group_llm_upstreams_name,priority:2"`
+	KeyCiphertext  []byte              `gorm:"not null"`
+	KeyLast4       *string             `gorm:"size:4"`
+	AllowImages    bool                `gorm:"not null;default:false"`
+	TimeoutMS      *int64              `gorm:"column:timeout_ms"`
+	MaxRetries     *int
+	RetryBackoffMS *int64    `gorm:"column:retry_backoff_ms"`
+	CreatedBy      int64     `gorm:"not null"`
+	UpdatedBy      int64     `gorm:"not null"`
+	CreatedAt      time.Time `gorm:"not null"`
+	UpdatedAt      time.Time `gorm:"not null"`
+}
+
+type LLMUpstreamGroupQuota struct {
+	LLMUpstreamID int64       `gorm:"primaryKey;autoIncrement:false"`
+	LLMUpstream   LLMUpstream `gorm:"constraint:OnDelete:CASCADE"`
+	GroupID       int64       `gorm:"primaryKey;autoIncrement:false;index:idx_llm_upstream_group_quotas_group"`
+	Group         Group       `gorm:"constraint:OnDelete:CASCADE"`
+	QuotaUnit     *string     `gorm:"size:8"`
+	QuotaPeriod   *string     `gorm:"size:8"`
+	QuotaLimit    *int64
+	UpdatedBy     int64     `gorm:"not null"`
+	UpdatedAt     time.Time `gorm:"not null"`
 }
 
 type UsageRecord struct {
 	ID              int64     `gorm:"primaryKey;autoIncrement"`
-	At              time.Time `gorm:"not null;index:idx_usage_llm_upstream,priority:3;index:idx_usage_group,priority:2"`
-	GroupID         int64     `gorm:"not null;index:idx_usage_group,priority:1"`
-	LLMUpstreamKind string    `gorm:"size:8;not null;index:idx_usage_llm_upstream,priority:1"`
-	LLMUpstreamID   int64     `gorm:"not null;index:idx_usage_llm_upstream,priority:2"`
+	At              time.Time `gorm:"not null;index:idx_usage_llm_upstream,priority:3;index:idx_usage_group,priority:2;index:idx_usage_quota,priority:4;index:idx_usage_at"`
+	GroupID         int64     `gorm:"not null;index:idx_usage_group,priority:1;index:idx_usage_quota,priority:1"`
+	LLMUpstreamKind string    `gorm:"size:8;not null;index:idx_usage_llm_upstream,priority:1;index:idx_usage_quota,priority:2"`
+	LLMUpstreamID   int64     `gorm:"not null;index:idx_usage_llm_upstream,priority:2;index:idx_usage_quota,priority:3"`
 	RequestedModel  string    `gorm:"size:200;not null"`
 	ResponseModel   *string   `gorm:"size:200"`
 	KeyType         string    `gorm:"size:8;not null"`
@@ -281,7 +304,7 @@ type ExecutionRecord struct {
 	Event       string           `gorm:"size:16;not null;index:idx_execution_records_event,priority:2"`
 	Trigger     string           `gorm:"size:8;not null"`
 	TriggeredBy *int64
-	Edited      bool    `gorm:"not null"`
+	Edited      bool `gorm:"not null"`
 	TgMessageID *int64
 	SubjectTgID *int64
 	TaskID      string `gorm:"size:64;not null;index:idx_execution_records_task,priority:2"`

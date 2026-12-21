@@ -18,6 +18,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
@@ -61,11 +62,14 @@ type gcItemJSON struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	} `json:"template"`
-	Protocol       string  `json:"protocol"`
-	Host           string  `json:"host"`
-	KeyLast4       *string `json:"key_last4"`
-	Usable         bool    `json:"usable"`
-	UnusableReason *string `json:"unusable_reason"`
+	Protocol       string   `json:"protocol"`
+	Host           string   `json:"host"`
+	KeyLast4       *string  `json:"key_last4"`
+	Usable         bool     `json:"usable"`
+	UnusableReason *string  `json:"unusable_reason"`
+	Retry          *rcRetry `json:"retry"`
+	Effective      *rcRetry `json:"effective"`
+	Warnings       []string `json:"warnings"`
 }
 
 type gcListJSON struct {
@@ -673,6 +677,67 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		e.call(t, e.root, http.MethodPut, "/api/groups/"+gcIDs(e.gid)+"/llm-upstream-delegation", map[string]any{"enabled": true}).want(t, "root delegation", http.StatusOK)
 		e.call(t, e.root, http.MethodDelete, gcPath(e.gid, gcIDs(id)), nil).want(t, "root delete", http.StatusNoContent)
 		e.call(t, e.plain, http.MethodGet, gcPath(e.gid), nil).want(t, "plain user list", http.StatusNotFound)
+	})
+
+	t.Run("MS7 群自带LLM上游的重试那一组", func(t *testing.T) {
+		e := gcStart(t, chat)
+		e.platformLLMUpstream(t, "plat", true, 1)
+		var it gcItemJSON
+		r := e.call(t, e.owner, http.MethodPost, gcPath(e.gid), map[string]any{"template_id": e.tpl, "name": "r", "key": gcKey1, "retry": rcR(nil, 1, nil)})
+		r.want(t, "create with retry", http.StatusCreated)
+		mustJSON(t, r.body, &it)
+		if it.Retry.String() != "null/1/null" || it.Effective.String() != "30000/1/1000" || it.Warnings == nil || len(it.Warnings) != 0 {
+			t.Fatalf("created %s %s %v", it.Retry, it.Effective, it.Warnings)
+		}
+		r = e.call(t, e.owner, http.MethodPatch, gcPath(e.gid, gcIDs(it.ID)), map[string]any{"name": "r2"})
+		r.want(t, "rename", http.StatusOK)
+		mustJSON(t, r.body, &it)
+		if it.Retry.String() != "null/1/null" {
+			t.Fatalf("rename changed retry: %s", it.Retry)
+		}
+		r = e.call(t, e.owner, http.MethodPatch, gcPath(e.gid, gcIDs(it.ID)), map[string]any{"retry": rcR(60000, 2, nil)})
+		r.want(t, "warn", http.StatusOK)
+		mustJSON(t, r.body, &it)
+		if it.Retry.String() != "60000/2/null" || len(it.Warnings) != 1 || it.Warnings[0] != llmupstreams.WarningRetriesExceedTaskTimeout {
+			t.Fatalf("warn %s %v", it.Retry, it.Warnings)
+		}
+		l, raw := e.list(t, e.owner, e.gid)
+		if g := gcFind(l, it.ID); g == nil || len(g.Warnings) != 1 || g.Effective.String() != "60000/2/1000" {
+			t.Fatalf("list item %+v", g)
+		}
+		var plat struct {
+			PlatformLLMUpstreams []map[string]any `json:"platform_llm_upstreams"`
+		}
+		mustJSON(t, raw, &plat)
+		for _, p := range plat.PlatformLLMUpstreams {
+			for _, k := range []string{"retry", "effective", "warnings"} {
+				if _, ok := p[k]; ok {
+					t.Fatalf("platform LLM upstream exposes %s: %v", k, p)
+				}
+			}
+		}
+		for _, c := range []struct {
+			body     map[string]any
+			location string
+		}{
+			{rcR(999, nil, nil), "body.retry.timeout_ms"},
+			{rcR(120001, nil, nil), "body.retry.timeout_ms"},
+			{rcR(nil, -1, nil), "body.retry.max_retries"},
+			{rcR(nil, 6, nil), "body.retry.max_retries"},
+			{rcR(nil, nil, 99), "body.retry.retry_backoff_ms"},
+			{rcR(nil, nil, 30001), "body.retry.retry_backoff_ms"},
+		} {
+			e.call(t, e.owner, http.MethodPatch, gcPath(e.gid, gcIDs(it.ID)), map[string]any{"retry": c.body}).wantField(t, "out of range", c.location, "out_of_range")
+		}
+		e.call(t, e.owner, http.MethodPost, gcPath(e.gid), map[string]any{"template_id": e.tpl, "name": "bad", "key": gcKey1, "retry": rcR(nil, 6, nil)}).
+			wantField(t, "create out of range", "body.retry.max_retries", "out_of_range")
+		e.call(t, e.admin, http.MethodPatch, gcPath(e.gid, gcIDs(it.ID)), map[string]any{"retry": rcR(nil, 0, nil)}).want(t, "admin without manage", http.StatusForbidden)
+		r = e.call(t, e.owner, http.MethodPatch, gcPath(e.gid, gcIDs(it.ID)), map[string]any{"retry": rcR(nil, nil, nil)})
+		r.want(t, "clear", http.StatusOK)
+		mustJSON(t, r.body, &it)
+		if it.Retry.String() != "null/null/null" || it.Effective.String() != "30000/0/1000" || len(it.Warnings) != 0 {
+			t.Fatalf("cleared %s %s %v", it.Retry, it.Effective, it.Warnings)
+		}
 	})
 
 	t.Run("边界情况 1 群迁移合并两行时新行上的群自带LLM上游被级联删除，用量记录保留", func(t *testing.T) {

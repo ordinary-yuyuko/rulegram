@@ -47,6 +47,39 @@ type rcLLMUpstream struct {
 	PresetCount int          `json:"preset_count"`
 	UpdatedBy   *addedByJSON `json:"updated_by"`
 	Presets     []rcPreset   `json:"presets"`
+	Retry       *rcRetry     `json:"retry"`
+	Effective   *rcRetry     `json:"effective"`
+	Warnings    []string     `json:"warnings"`
+}
+
+type rcRetry struct {
+	TimeoutMS      *int64 `json:"timeout_ms"`
+	MaxRetries     *int   `json:"max_retries"`
+	RetryBackoffMS *int64 `json:"retry_backoff_ms"`
+}
+
+func rcR(timeout, retries, backoff any) map[string]any {
+	return map[string]any{"timeout_ms": timeout, "max_retries": retries, "retry_backoff_ms": backoff}
+}
+
+func (r *rcRetry) String() string {
+	if r == nil {
+		return "<nil>"
+	}
+	f := func(p any) string {
+		switch v := p.(type) {
+		case *int64:
+			if v != nil {
+				return fmt.Sprint(*v)
+			}
+		case *int:
+			if v != nil {
+				return fmt.Sprint(*v)
+			}
+		}
+		return "null"
+	}
+	return f(r.TimeoutMS) + "/" + f(r.MaxRetries) + "/" + f(r.RetryBackoffMS)
 }
 
 type rcTemplate struct {
@@ -654,6 +687,67 @@ func TestRootLLMUpstreams(t *testing.T) {
 			if c.ID == ch.ID {
 				t.Fatalf("deleted LLM upstream still listed: %+v", c)
 			}
+		}
+	})
+
+	t.Run("MS7 重试那一组：整组替换、生效的值、提示、范围", func(t *testing.T) {
+		var ch rcLLMUpstream
+		e.want(t, "create with retry", e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams", map[string]any{
+			"name": "MS7R", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL(), "retry": rcR(5000, 0, nil)}), 201, "", &ch)
+		if ch.Retry.String() != "5000/0/null" || ch.Effective.String() != "5000/0/1000" || ch.Warnings == nil || len(ch.Warnings) != 0 {
+			t.Fatalf("created retry %s effective %s warnings %v", ch.Retry, ch.Effective, ch.Warnings)
+		}
+		e.want(t, "patch name only", e.patchLLMUpstream(t, ch.ID, map[string]any{"name": "MS7R2"}), 200, "", &ch)
+		if ch.Retry.String() != "5000/0/null" {
+			t.Fatalf("retry changed by name patch: %s", ch.Retry)
+		}
+		e.want(t, "patch warn", e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": rcR(60000, 2, nil)}), 200, "", &ch)
+		if ch.Name != "MS7R2" || ch.Retry.String() != "60000/2/null" || len(ch.Warnings) != 1 || ch.Warnings[0] != llmupstreams.WarningRetriesExceedTaskTimeout {
+			t.Fatalf("warn patch: %+v %s", ch, ch.Retry)
+		}
+		if got := e.getLLMUpstream(t, ch.ID); len(got.Warnings) != 1 || got.Effective.String() != "60000/2/1000" {
+			t.Fatalf("get: %v %s", got.Warnings, got.Effective)
+		}
+		var list struct {
+			Items []rcLLMUpstream `json:"items"`
+		}
+		e.want(t, "list", e.call(t, e.root, http.MethodGet, "/api/root/llm-upstreams", nil), 200, "", &list)
+		found := false
+		for _, c := range list.Items {
+			if c.Retry == nil || c.Effective == nil || c.Warnings == nil {
+				t.Fatalf("list item without retry fields: %+v", c)
+			}
+			if c.ID == ch.ID {
+				found = len(c.Warnings) == 1 && c.Retry.String() == "60000/2/null"
+			}
+		}
+		if !found {
+			t.Fatal("list lacks the warning")
+		}
+		e.want(t, "patch clear", e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": rcR(nil, nil, nil)}), 200, "", &ch)
+		if ch.Retry.String() != "null/null/null" || ch.Effective.String() != "1000/0/1000" || len(ch.Warnings) != 0 {
+			t.Fatalf("cleared: %s %s %v", ch.Retry, ch.Effective, ch.Warnings)
+		}
+		for _, c := range []struct {
+			body     map[string]any
+			location string
+		}{
+			{rcR(999, nil, nil), "body.retry.timeout_ms"},
+			{rcR(120001, nil, nil), "body.retry.timeout_ms"},
+			{rcR(nil, -1, nil), "body.retry.max_retries"},
+			{rcR(nil, 6, nil), "body.retry.max_retries"},
+			{rcR(nil, nil, 99), "body.retry.retry_backoff_ms"},
+			{rcR(nil, nil, 30001), "body.retry.retry_backoff_ms"},
+		} {
+			r := e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": c.body})
+			e.want(t, "out of range "+c.location, r, 422, "invalid_input", nil)
+			wantFieldError(t, r, c.location, "out_of_range")
+		}
+		e.want(t, "upper bounds", e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": rcR(120000, 5, 30000)}), 200, "", nil)
+		e.want(t, "lower bounds", e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": rcR(1000, 0, 100)}), 200, "", nil)
+		r := e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": map[string]any{"timeout_ms": 5000}})
+		if r.code != 422 {
+			t.Fatalf("retry missing fields: %d %s", r.code, r.body)
 		}
 	})
 }

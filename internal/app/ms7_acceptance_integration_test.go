@@ -104,6 +104,7 @@ func TestMS7Acceptance(t *testing.T) {
 		t.Run("默认任务超时", m7US1Default)
 		t.Run("短任务超时", m7US1Short)
 	})
+	t.Run("US2", m7US2)
 }
 
 func m7US1Default(t *testing.T) {
@@ -276,4 +277,110 @@ func m7US1Short(t *testing.T) {
 		eventually(t, "usage rows", func() bool { return s.m7UsageRows(t) == rows+sent })
 		m7WithinTaskTimeout(t, tr, "d1", short)
 	})
+}
+
+func m7US2(t *testing.T) {
+	e := m7Start(t, -1007201, func(o *testutil.AppOptions) {
+		o.TuneLLMUpstreams = func(l *llmupstreams.Options) { l.TestCooldown = 200 * time.Millisecond }
+	})
+	a, aPreset := e.platform(t, "A", "openai-compatible", e.up.OpenAIURL(), "m-a")
+	b, bPreset := e.platform(t, "B", "openai-compatible", e.up.OpenAIURL(), "m-b")
+	upPath := "/api/root/llm-upstreams/" + gcIDs(a)
+	e.call(t, e.root, http.MethodPatch, upPath, map[string]any{"retry": rcR(1000, 0, nil)}).want(t, "set A retry", http.StatusOK)
+	run := func(t *testing.T, g map[string]any, text string) records.Trace {
+		t.Helper()
+		id := e.m5Enable(t, "", g)[0]
+		e.push(models.Message{Text: text})
+		tr := e.m7Trace(t, id, 1)
+		e.WaitIdle(t)
+		return tr
+	}
+
+	t.Run("A 不重试、B 用默认值重试", func(t *testing.T) {
+		reqs := e.decisions()
+		e.up.Script(m7Fail(503, nil))
+		as := m7Attempts(t, run(t, plGraph(plSource(false, false, false), plJevDecision("d1", "金钱", a, aPreset, "是否包含金钱"), plRecord("a")), "a 503"), "d1")
+		if len(as) != 1 || as[0].Stop != llmupstreams.StopRetriesExhausted || e.decisions() != reqs+1 {
+			t.Fatalf("A attempts %+v requests %d", as, e.decisions()-reqs)
+		}
+		reqs = e.decisions()
+		e.up.Script(m7Fail(503, nil), m7Fail(503, nil), m7Fail(503, nil))
+		as = m7Attempts(t, run(t, plGraph(plSource(false, false, false), plJevDecision("d1", "金钱", b, bPreset, "是否包含金钱"), plRecord("b")), "b 503"), "d1")
+		if len(as) != 3 || e.decisions() != reqs+3 {
+			t.Fatalf("B attempts %+v requests %d", as, e.decisions()-reqs)
+		}
+	})
+
+	t.Run("A 按自己的超时失败", func(t *testing.T) {
+		e.up.Script(fakellm.Step{Delay: 3 * time.Second})
+		tr := run(t, plGraph(plSource(false, false, false), plJevDecision("d1", "金钱", a, aPreset, "是否包含金钱"), plRecord("a")), "a slow")
+		st := m5Step(t, tr, "d1")
+		as := st.Decision.Attempts
+		if st.Error == nil || len(as) != 1 || as[0].Outcome != llmclient.KindTimeoutNetwork {
+			t.Fatalf("error %+v attempts %+v", st.Error, as)
+		}
+		if d := time.Duration(st.DurationMS) * time.Millisecond; d >= 2500*time.Millisecond {
+			t.Fatalf("decision took %v with a 1s timeout", d)
+		}
+	})
+
+	t.Run("群自带LLM上游重试 1 次", func(t *testing.T) {
+		r := e.call(t, e.owner, http.MethodPost, gcPath(e.gid), map[string]any{"template_id": e.tpl, "name": "own", "key": gcKey1, "retry": rcR(nil, 1, nil)})
+		r.want(t, "create group LLM upstream", http.StatusCreated)
+		gl := gcID(t, r.body)
+		reqs := e.decisions()
+		e.up.Script(m7Fail(503, nil), m7Fail(503, nil))
+		as := m7Attempts(t, run(t, plGraph(plSource(false, false, false), decisionNode("d1", "金钱", gl), plRecord("g")), "group 503"), "d1")
+		if len(as) != 2 || e.decisions() != reqs+2 {
+			t.Fatalf("attempts %+v requests %d", as, e.decisions()-reqs)
+		}
+		e.call(t, e.admin, http.MethodPatch, gcPath(e.gid, gcIDs(gl)), map[string]any{"retry": rcR(nil, 0, nil)}).want(t, "admin edits retry", http.StatusForbidden)
+		e.call(t, e.plain, http.MethodPatch, upPath, map[string]any{"retry": rcR(nil, 0, nil)}).want(t, "member edits platform retry", http.StatusNotFound)
+	})
+
+	t.Run("保存时的提示和超出范围", func(t *testing.T) {
+		r := e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(b), map[string]any{"retry": rcR(60000, 2, nil)})
+		r.want(t, "warn", http.StatusOK)
+		var v rcLLMUpstream
+		mustJSON(t, r.body, &v)
+		if len(v.Warnings) != 1 || v.Warnings[0] != llmupstreams.WarningRetriesExceedTaskTimeout || v.Retry.String() != "60000/2/null" {
+			t.Fatalf("warnings %v retry %s", v.Warnings, v.Retry)
+		}
+		e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(b), map[string]any{"retry": rcR(nil, 6, nil)}).
+			wantField(t, "out of range", "body.retry.max_retries", "out_of_range")
+		e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(b), map[string]any{"retry": rcR(nil, nil, nil)}).want(t, "clear", http.StatusOK)
+	})
+
+	t.Run("测试连接用 LLM上游的超时、不重试", func(t *testing.T) {
+		test := func() gcTestResult {
+			t.Helper()
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				r := e.call(t, e.root, http.MethodPost, upPath+"/test", nil)
+				r.want(t, "test", http.StatusOK)
+				var res gcTestResult
+				mustJSON(t, r.body, &res)
+				if res.Result != "cooldown" || time.Now().After(deadline) {
+					return res
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+		}
+		e.up.Script(fakellm.Step{Delay: 3 * time.Second})
+		res := test()
+		if res.Result != llmclient.KindTimeoutNetwork || !res.TimedOut || res.DurationMs == nil || *res.DurationMs >= 2500 {
+			t.Fatalf("slow test %+v", res)
+		}
+		n := len(e.up.Requests())
+		e.up.Script(m7Fail(503, nil))
+		if res := test(); res.Result != llmclient.KindUpstreamError || len(e.up.Requests()) != n+1 {
+			t.Fatalf("503 test %+v requests %d", res, len(e.up.Requests())-n)
+		}
+	})
+}
+
+type gcTestResult struct {
+	Result     string `json:"result"`
+	TimedOut   bool   `json:"timed_out"`
+	DurationMs *int64 `json:"duration_ms"`
 }

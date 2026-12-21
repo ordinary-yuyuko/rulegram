@@ -21,8 +21,13 @@ import {
   limitsErrors,
   limitsFilled,
   parseLimits,
+  parseQuota,
   parseRetry,
   protocolKey,
+  quotaBody,
+  quotaChanged,
+  quotaDraft,
+  quotaErrors,
   retryChanged,
   retryDraft,
   retryErrors,
@@ -30,12 +35,15 @@ import {
   type ErrorText,
   type LimitErrors,
   type Protocol,
+  type QuotaErrors,
   type RetryErrors,
 } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 import LLMUpstreamPresets from './LLMUpstreamPresets.vue'
+import GroupQuotaList from './GroupQuotaList.vue'
 import LimitFields from './LimitFields.vue'
+import QuotaFields from './QuotaFields.vue'
 import RetryFields from './RetryFields.vue'
 
 const props = defineProps<{ llmUpstreamId: number | null }>()
@@ -45,7 +53,7 @@ const { t } = useI18n()
 const dialog = useDialog()
 const message = useMessage()
 
-const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key', 'retry', 'limits']
+const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key', 'retry', 'limits', 'quota']
 
 const detail = ref<PlatformLlmUpstreamDetail | null>(null)
 const loading = ref(false)
@@ -60,6 +68,8 @@ const retry = ref(retryDraft())
 const retryError = ref<RetryErrors | null>(null)
 const limits = ref(limitsDraft())
 const limitsError = ref<LimitErrors | null>(null)
+const quota = ref(quotaDraft())
+const quotaError = ref<QuotaErrors | null>(null)
 const overwriting = ref(false)
 const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
@@ -75,7 +85,7 @@ const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || ov
 const dirty = computed(() => {
   const d = detail.value
   if (!d) return true
-  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images || retryChanged(retry.value, d.retry) || limitsChanged(limits.value, d.limits)
+  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images || retryChanged(retry.value, d.retry) || limitsChanged(limits.value, d.limits) || quotaChanged(quota.value, d.quota)
 })
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 
@@ -89,7 +99,9 @@ function apply(d: PlatformLlmUpstreamDetail) {
   retry.value = retryDraft(d.retry)
   retryError.value = null
   limits.value = limitsDraft(d.limits)
+  quota.value = quotaDraft(d.quota)
   limitsError.value = null
+  quotaError.value = null
   overwriting.value = false
 }
 
@@ -103,7 +115,9 @@ function reset() {
   retry.value = retryDraft()
   retryError.value = null
   limits.value = limitsDraft()
+  quota.value = quotaDraft()
   limitsError.value = null
+  quotaError.value = null
   overwriting.value = false
   formError.value = null
   testResult.value = null
@@ -150,20 +164,25 @@ function fail(err: unknown) {
   formError.value = describeError(t, err, FORM_FIELDS)
   retryError.value = retryErrors(t, err)
   limitsError.value = limitsErrors(t, err)
+  quotaError.value = quotaErrors(t, err)
 }
 
 async function save() {
   formError.value = null
   retryError.value = null
   limitsError.value = null
+  quotaError.value = null
   const d = detail.value
   const sendRetry = isNew.value ? retryFilled(retry.value) : retryChanged(retry.value, d?.retry)
   const parsed = sendRetry ? parseRetry(t, retry.value) : null
   const sendLimits = isNew.value ? limitsFilled(limits.value) : limitsChanged(limits.value, d?.limits)
   const parsedLimits = sendLimits ? parseLimits(t, limits.value) : null
-  if (parsed?.errors || parsedLimits?.errors) {
+  const sendQuota = isNew.value ? quota.value.limited : quotaChanged(quota.value, d?.quota)
+  const parsedQuota = sendQuota ? parseQuota(t, quota.value) : null
+  if (parsed?.errors || parsedLimits?.errors || parsedQuota?.error) {
     retryError.value = parsed?.errors ?? null
     limitsError.value = parsedLimits?.errors ?? null
+    quotaError.value = parsedQuota?.error ? { limit: parsedQuota.error } : null
     return
   }
   if (isNew.value) {
@@ -177,6 +196,7 @@ async function save() {
         allow_images: allowImages.value,
         ...(parsed ? { retry: parsed.retry } : {}),
         ...(parsedLimits ? { limits: parsedLimits.limits } : {}),
+        ...(parsedQuota?.quota ? { quota: quotaBody(parsedQuota.quota) } : {}),
       }
       const created = unwrap(await createLlmUpstream({ body }))
       apply(created)
@@ -197,6 +217,7 @@ async function save() {
   if (allowImages.value !== d.allow_images) body.allow_images = allowImages.value
   if (parsed) body.retry = parsed.retry
   if (parsedLimits) body.limits = parsedLimits.limits
+  if (parsedQuota?.quota) body.quota = quotaBody(parsedQuota.quota)
   await send(d.id, body)
 }
 
@@ -423,6 +444,7 @@ function maskText(last4: string | null) {
           </div>
           <RetryFields v-model="retry" :effective="detail?.effective" :warnings="detail?.warnings" :errors="retryError" />
           <LimitFields v-model="limits" :errors="limitsError" />
+          <QuotaFields v-model="quota" :errors="quotaError" />
           <div class="rg-form-actions">
             <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('llmUpstreams.unsaved') }}</span>
             <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('llmUpstreams.discard') }}</NButton>
@@ -459,6 +481,8 @@ function maskText(last4: string | null) {
             <AppIcon :name="pickNotice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" /><span>{{ pickNotice.text }}</span>
           </div>
         </div>
+
+        <GroupQuotaList v-if="detail" :llm-upstream-id="detail.id" :default-quota="detail.quota" />
       </div>
 
       <div v-if="detail" class="column presets-column">

@@ -23,6 +23,10 @@ const api = vi.hoisted(() => ({
   testLlmUpstreamTemplate: vi.fn(),
   getLlmUpstreamSettings: vi.fn(),
   setLlmUpstreamSettings: vi.fn(),
+  listLlmUpstreamGroupQuotas: vi.fn(),
+  setLlmUpstreamGroupQuota: vi.fn(),
+  deleteLlmUpstreamGroupQuota: vi.fn(),
+  listAllGroups: vi.fn(),
   getMe: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
@@ -52,6 +56,7 @@ const DEEPSEEK = {
   retry: { timeout_ms: null, max_retries: null, retry_backoff_ms: null } as Record<string, number | null>,
   effective: { timeout_ms: 30000, max_retries: 2, retry_backoff_ms: 1000 },
   limits: { max_concurrency: null, per_minute: null } as Record<string, number | null>,
+  quota: { unit: null, period: null, limit: null } as { unit: string | null; period: string | null; limit: number | null },
   warnings: [] as string[],
   ...STAMP,
 }
@@ -118,6 +123,7 @@ describe('RootLLMUpstreamsPage', () => {
     api.listLlmUpstreams.mockResolvedValue(res({ items: [DEEPSEEK, JEV] }))
     api.listLlmUpstreamTemplates.mockResolvedValue(res({ items: [TEMPLATE] }))
     api.getLlmUpstreamSettings.mockResolvedValue(res({ group_llm_upstream_limit: 10, updated_by: null, updated_at: null }))
+    api.listLlmUpstreamGroupQuotas.mockResolvedValue(res({ items: [] }))
     api.getLlmUpstream.mockImplementation(({ path }: { path: { llm_upstream_id: number } }) =>
       Promise.resolve(res(path.llm_upstream_id === 3 ? detail(DEEPSEEK, [PRESET]) : detail(JEV))),
     )
@@ -578,6 +584,126 @@ describe('RootLLMUpstreamsPage', () => {
       expect(wrapper.get('[data-testid="limits-max_concurrency-error"]').text()).toBe('Must be between 1 and 100')
       expect(wrapper.get('[data-testid="limits-per_minute-error"]').text()).toBe('Must be between 1 and 6000')
       expect(field(wrapper, 'per_minute').attributes('aria-invalid')).toBe('true')
+    })
+  })
+  describe('quota group', () => {
+    const LIMITED = { unit: 'calls', period: 'week', limit: 3 }
+
+    it('is its own group, unlimited hides the amount, unit and period', async () => {
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      const group = wrapper.get('[data-testid="quota-fields"]')
+      expect(group.element.tagName).toBe('FIELDSET')
+      expect(group.get('legend').text()).toBe('Quota')
+      expect(wrapper.get('[data-testid="quota-mode-unlimited"]').attributes('aria-pressed')).toBe('true')
+      expect(wrapper.get('[data-testid="quota-mode-limited"]').attributes('aria-pressed')).toBe('false')
+      for (const f of ['limit', 'unit', 'period']) expect(wrapper.find(`[data-testid="quota-${f}"]`).exists()).toBe(false)
+    })
+
+    it('shows a saved quota and sends unit null when switched to unlimited', async () => {
+      api.getLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, quota: LIMITED }, [PRESET])))
+      api.updateLlmUpstream.mockResolvedValue(res(detail(DEEPSEEK, [PRESET])))
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      expect((wrapper.get('[data-testid="quota-limit"]').element as HTMLInputElement).value).toBe('3')
+      expect((wrapper.get('[data-testid="quota-unit"]').element as HTMLSelectElement).value).toBe('calls')
+      expect((wrapper.get('[data-testid="quota-period"]').element as HTMLSelectElement).value).toBe('week')
+      await wrapper.get('[data-testid="quota-mode-unlimited"]').trigger('click')
+      expect(wrapper.find('[data-testid="quota-limit"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(dialogWarning).not.toHaveBeenCalled()
+      expect(api.updateLlmUpstream).toHaveBeenCalledWith({
+        path: { llm_upstream_id: 3 },
+        body: { quota: { unit: null, period: null, limit: null } },
+      })
+    })
+
+    it('takes 0 as the amount and sends the whole group, leaving retry and limits alone', async () => {
+      api.updateLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, quota: { unit: 'tokens', period: 'month', limit: 0 } }, [PRESET])))
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await wrapper.get('[data-testid="quota-mode-limited"]').trigger('click')
+      expect((wrapper.get('[data-testid="quota-unit"]').element as HTMLSelectElement).value).toBe('calls')
+      expect((wrapper.get('[data-testid="quota-period"]').element as HTMLSelectElement).value).toBe('week')
+      await wrapper.get('[data-testid="quota-limit"]').setValue('0')
+      await wrapper.get('[data-testid="quota-unit"]').setValue('tokens')
+      await wrapper.get('[data-testid="quota-period"]').setValue('month')
+      expect(wrapper.find('[data-testid="unsaved"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).toHaveBeenCalledWith({
+        path: { llm_upstream_id: 3 },
+        body: { quota: { unit: 'tokens', period: 'month', limit: 0 } },
+      })
+      expect(wrapper.find('[data-testid="unsaved"]').exists()).toBe(false)
+    })
+
+    it('does not send the quota when only the name changed', async () => {
+      api.getLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, quota: LIMITED }, [PRESET])))
+      api.updateLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, name: 'DS', quota: LIMITED }, [PRESET])))
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await wrapper.get('[data-testid="llm-upstream-name"]').setValue('DS')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 }, body: { name: 'DS' } })
+    })
+
+    it('sends the quota on create only when limited', async () => {
+      api.createLlmUpstream.mockResolvedValue(res(detail({ ...JEV, id: 5, name: 'Fast', quota: LIMITED }), 201))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="llm-upstream-add"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="group-quotas"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="llm-upstream-name"]').setValue('Fast')
+      await wrapper.get('[data-testid="llm-upstream-base-url"]').setValue('https://api.typesafe.ai')
+      await wrapper.get('[data-testid="quota-mode-limited"]').trigger('click')
+      await wrapper.get('[data-testid="quota-limit"]').setValue('3')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.createLlmUpstream).toHaveBeenCalledWith({
+        body: { name: 'Fast', protocol: 'openai-compatible', base_url: 'https://api.typesafe.ai', allow_images: false, quota: LIMITED },
+      })
+    })
+
+    it('does not send an amount that is not a whole number', async () => {
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await wrapper.get('[data-testid="quota-mode-limited"]').trigger('click')
+      await wrapper.get('[data-testid="quota-limit"]').setValue('1.5')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="quota-limit-error"]').text()).toBe('Enter a whole number')
+      await wrapper.get('[data-testid="quota-limit"]').setValue('')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="quota-limit-error"]').text()).toBe('Enter a number')
+    })
+
+    it('shows body.quota.* field errors under the matching input', async () => {
+      api.updateLlmUpstream.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.quota.limit', message: 'out_of_range' }]))
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await wrapper.get('[data-testid="quota-mode-limited"]').trigger('click')
+      await wrapper.get('[data-testid="quota-limit"]').setValue('9999999999999999')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="form-error"]').text()).not.toContain('quota')
+      expect(wrapper.get('[data-testid="quota-limit-error"]').text()).toBe('Must be between 0 and 10^15')
+      expect(wrapper.get('[data-testid="quota-limit"]').attributes('aria-invalid')).toBe('true')
+    })
+
+    it('lists the per-group exceptions only when editing an existing platform LLM upstream', async () => {
+      api.listLlmUpstreamGroupQuotas.mockResolvedValue(
+        res({ items: [{ group_id: 12, group_title: 'Example group', quota: { unit: null, period: null, limit: 0 }, updated_by: ROOT, updated_at: STAMP.updated_at }] }),
+      )
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      expect(api.listLlmUpstreamGroupQuotas).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 } })
+      expect(wrapper.get('[data-testid="group-quota-12"]').text()).toContain('Example group')
     })
   })
 })

@@ -156,3 +156,56 @@ func TestGroupQuotaExceptions(t *testing.T) {
 	}
 }
 
+func TestUsageSummary(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	loc := time.FixedZone("UTC+8", 8*3600)
+	d0 := time.Date(2026, 12, 18, 0, 0, 0, 0, loc)
+	d1 := d0.AddDate(0, 0, 1)
+	d2 := d0.AddDate(0, 0, 2)
+	d3 := d0.AddDate(0, 0, 3)
+	bounds := []time.Time{d0, d1, d2, d3}
+
+	addUsage(t, db, store.UsageRecord{At: d0.UTC(), GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(2), OutputTokens: i64(3)})
+	addUsage(t, db, store.UsageRecord{At: d1.Add(-time.Second).UTC(), GroupID: 1, LLMUpstreamID: 10})
+	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Outcome: "timeout", InputTokens: i64(1)})
+	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Outcome: "timeout"})
+	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Source: "dry_run", OutputTokens: i64(4)})
+	addUsage(t, db, store.UsageRecord{At: d1.UTC(), GroupID: 1, LLMUpstreamID: 10, LLMUpstreamKind: store.LLMUpstreamKindGroup, InputTokens: i64(9)})
+	addUsage(t, db, store.UsageRecord{At: d2.Add(time.Hour).UTC(), GroupID: 2, LLMUpstreamID: 11})
+	addUsage(t, db, store.UsageRecord{At: d0.Add(-time.Second).UTC(), GroupID: 1, LLMUpstreamID: 10})
+	addUsage(t, db, store.UsageRecord{At: d3.UTC(), GroupID: 1, LLMUpstreamID: 10})
+
+	rows, err := store.UsageSummary(ctx, db, store.UsageFilter{Bounds: bounds})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []store.UsageSummaryRow{
+		{Day: 0, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 10, Source: "blueprint", Requests: 4, OK: 2, InputTokens: 3, OutputTokens: 3, NoTokens: 1},
+		{Day: 0, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 10, Source: "dry_run", Requests: 1, OK: 1, OutputTokens: 4},
+		{Day: 1, GroupID: 1, LLMUpstreamKind: "group", LLMUpstreamID: 10, Source: "blueprint", Requests: 1, OK: 1, InputTokens: 9},
+		{Day: 2, GroupID: 2, LLMUpstreamKind: "platform", LLMUpstreamID: 11, Source: "blueprint", Requests: 1, OK: 1, NoTokens: 1},
+	}
+	if len(rows) != len(want) {
+		t.Fatalf("rows %+v", rows)
+	}
+	for i := range want {
+		if rows[i] != want[i] {
+			t.Fatalf("row %d: got %+v want %+v", i, rows[i], want[i])
+		}
+	}
+
+	rows, err = store.UsageSummary(ctx, db, store.UsageFilter{Bounds: bounds, GroupID: i64(2)})
+	if err != nil || len(rows) != 1 || rows[0].GroupID != 2 {
+		t.Fatalf("by group: %+v %v", rows, err)
+	}
+	kind := store.LLMUpstreamKindGroup
+	rows, err = store.UsageSummary(ctx, db, store.UsageFilter{Bounds: bounds, LLMUpstreamKind: &kind, LLMUpstreamID: i64(10)})
+	if err != nil || len(rows) != 1 || rows[0].LLMUpstreamKind != "group" || rows[0].Day != 1 {
+		t.Fatalf("by upstream: %+v %v", rows, err)
+	}
+	rows, err = store.UsageSummary(ctx, db, store.UsageFilter{Bounds: []time.Time{d1, d2}})
+	if err != nil || len(rows) != 1 || rows[0].Day != 0 || rows[0].LLMUpstreamKind != "group" {
+		t.Fatalf("single day: %+v %v", rows, err)
+	}
+}

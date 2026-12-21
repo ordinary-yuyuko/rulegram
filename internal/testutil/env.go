@@ -137,6 +137,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	}
 	cfg.Secrets.Key = opts.SecretsKey
 	cfg.Images.Dir = t.TempDir()
+	cfg.LLM.MaxRetries = 0
 	if opts.Configure != nil {
 		opts.Configure(cfg)
 	}

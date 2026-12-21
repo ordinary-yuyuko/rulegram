@@ -331,6 +331,40 @@ type BlueprintVersionsOutput struct{ Body Page[BlueprintVersionMeta] }
 type BlueprintVersionOutput struct{ Body BlueprintVersion }
 type BlueprintOptionsOutput struct{ Body BlueprintOptions }
 
+type BlueprintFileFolder struct {
+	Name string `json:"name"`
+}
+
+type BlueprintFileItem struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	OnFailure   string          `json:"on_failure" enum:"continue,stop"`
+	Graph       blueprint.Graph `json:"graph"`
+}
+
+type BlueprintFile struct {
+	Format     string               `json:"format" enum:"rulegram.blueprints"`
+	Version    int                  `json:"version" enum:"1"`
+	Folder     *BlueprintFileFolder `json:"folder,omitempty" doc:"Present only in a blueprint folder's file"`
+	Blueprints []BlueprintFileItem  `json:"blueprints"`
+}
+
+type BlueprintFileOutput struct{ Body BlueprintFile }
+
+func blueprintFileOutput(f *blueprint.File, err error) (*BlueprintFileOutput, error) {
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := BlueprintFile{Format: f.Format, Version: f.Version, Blueprints: make([]BlueprintFileItem, len(f.Blueprints))}
+	if f.Folder != nil {
+		out.Folder = &BlueprintFileFolder{Name: f.Folder.Name}
+	}
+	for i, it := range f.Blueprints {
+		out.Blueprints[i] = BlueprintFileItem{Name: it.Name, Description: it.Description, OnFailure: it.OnFailure, Graph: it.Graph}
+	}
+	return &BlueprintFileOutput{Body: out}, nil
+}
+
 func actorRef(a blueprint.Actor) RootRef {
 	return RootRef{TelegramID: a.TelegramID, DisplayName: a.DisplayName}
 }
@@ -530,6 +564,11 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			return blueprintDetailOutput(svc.Get(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID))
 		})
 
+	huma.Register(api, op("exportBlueprint", http.MethodGet, base+"/{blueprint_id}/file", "Download a blueprint as a file", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *BlueprintPathInput) (*BlueprintFileOutput, error) {
+			return blueprintFileOutput(svc.Export(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID))
+		})
+
 	huma.Register(api, op("updateBlueprint", http.MethodPatch, base+"/{blueprint_id}", "Update a blueprint's settings without a new version", 0, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *UpdateBlueprintInput) (*BlueprintDetailOutput, error) {
 			return blueprintDetailOutput(svc.Update(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, blueprint.Patch{
@@ -609,6 +648,11 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 	huma.Register(api, op("createBlueprintFolder", http.MethodPost, folders, "Create a blueprint folder", http.StatusCreated, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *CreateBlueprintFolderInput) (*BlueprintFolderOutput, error) {
 			return blueprintFolderOutput(svc.CreateFolder(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), in.Body.Name))
+		})
+
+	huma.Register(api, op("exportBlueprintFolder", http.MethodGet, folders+"/{folder_id}/file", "Download a blueprint folder as a file", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *FolderPathInput) (*BlueprintFileOutput, error) {
+			return blueprintFileOutput(svc.ExportFolder(ctx, grantedGroupID(ctx, in.GroupID), in.FolderID))
 		})
 
 	huma.Register(api, op("updateBlueprintFolder", http.MethodPatch, folders+"/{folder_id}", "Rename, enable or disable a blueprint folder", 0, authz.ActionGroupBlueprintsManage),

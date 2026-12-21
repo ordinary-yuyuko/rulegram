@@ -11,6 +11,7 @@ const (
 	ReasonLayoutChanged   = "layout_changed"
 	ReasonFolderNotEmpty  = "folder_not_empty"
 	ReasonFolderIsDefault = "folder_is_default"
+	ReasonFolderEmpty     = "folder_empty"
 )
 
 type FieldError struct {

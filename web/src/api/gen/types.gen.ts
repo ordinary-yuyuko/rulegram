@@ -271,6 +271,27 @@ export type BlueprintEvent = {
     vars: Array<BlueprintVar> | null;
 };
 
+export type BlueprintFile = {
+    blueprints: Array<BlueprintFileItem> | null;
+    /**
+     * Present only in a blueprint folder's file
+     */
+    folder?: BlueprintFileFolder;
+    format: 'rulegram.blueprints';
+    version: 1;
+};
+
+export type BlueprintFileFolder = {
+    name: string;
+};
+
+export type BlueprintFileItem = {
+    description: string;
+    graph: Graph;
+    name: string;
+    on_failure: 'continue' | 'stop';
+};
+
 export type BlueprintFolder = {
     blueprints: Array<BlueprintItem> | null;
     enabled: boolean;
@@ -2534,6 +2555,62 @@ export type UpdateBlueprintFolderResponses = {
 
 export type UpdateBlueprintFolderResponse = UpdateBlueprintFolderResponses[keyof UpdateBlueprintFolderResponses];
 
+export type ExportBlueprintFolderData = {
+    body?: never;
+    path: {
+        group_id: number;
+        folder_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprint-folders/{folder_id}/file';
+};
+
+export type ExportBlueprintFolderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ExportBlueprintFolderError = ExportBlueprintFolderErrors[keyof ExportBlueprintFolderErrors];
+
+export type ExportBlueprintFolderResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintFile;
+};
+
+export type ExportBlueprintFolderResponse = ExportBlueprintFolderResponses[keyof ExportBlueprintFolderResponses];
+
 export type PreviewBlueprintGcData = {
     body?: never;
     path: {
@@ -3103,6 +3180,62 @@ export type RunBlueprintDryRunResponses = {
 };
 
 export type RunBlueprintDryRunResponse = RunBlueprintDryRunResponses[keyof RunBlueprintDryRunResponses];
+
+export type ExportBlueprintData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/file';
+};
+
+export type ExportBlueprintErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ExportBlueprintError = ExportBlueprintErrors[keyof ExportBlueprintErrors];
+
+export type ExportBlueprintResponses = {
+    /**
+     * OK
+     */
+    200: BlueprintFile;
+};
+
+export type ExportBlueprintResponse = ExportBlueprintResponses[keyof ExportBlueprintResponses];
 
 export type ListBlueprintTracesData = {
     body?: never;

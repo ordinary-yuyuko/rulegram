@@ -100,6 +100,7 @@ func TestMapErrBlueprintOpError(t *testing.T) {
 		{in: &blueprint.OpError{Reason: blueprint.ReasonLayoutChanged}, status: http.StatusConflict},
 		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderNotEmpty}, status: http.StatusConflict},
 		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderIsDefault}, status: http.StatusConflict},
+		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderEmpty}, status: http.StatusConflict},
 	}
 	for _, c := range cases {
 		err := mapErr(fmt.Errorf("wrapped: %w", c.in))

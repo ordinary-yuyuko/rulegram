@@ -39,6 +39,12 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 群里的普通消息和成员入群由 bot 角色收下、放进 Valkey 上的队列，worker 角色按蓝图组和蓝图的顺序执行蓝图。只开 bot 不开 worker 时，任务在队列里等，worker 起来后再执行。`worker.concurrency` 是同时执行的任务数，默认 10。
 
+决策调用失败时按 `[llm]` 的 `max_retries`（默认 2，范围 0–5）重试，第一次重试前等 `retry_backoff`（默认 1s，范围 100ms–30s），之后每次翻倍。升级后默认就会重试 2 次，不想要就把 `llm.max_retries` 设成 0。
+
+平台LLM上游的最大并发不要比 `worker.concurrency` 小太多：等并发位的任务一直占着任务执行器的位，别的任务只能排队。
+
+任务从入队到开始执行超过 `queue.max_wait`（默认 10m，范围 1m–55m）就不执行，执行日志里记「过期放弃」。上限比任务暂存的 1 小时短，否则过期的任务记不下这条执行日志。
+
 - **隐私模式**：bot 在 BotFather 里开着隐私模式时，只收得到命令和回复它的消息，蓝图基本不会执行。到 BotFather 用 `/setprivacy` 关掉，或者把 bot 设为群管理员。开着时启动日志有一条警告，Root 登录后首页顶部也有提示。
 - **成员入群**：Telegram 只把成员状态的变化发给群管理员，所以 bot 要是群管理员，成员入群的蓝图才会执行。
 
@@ -65,6 +71,8 @@ rulegram secrets reset [--config <path>] [--yes]
 配置项见 [config.example.toml](config.example.toml)，用 `--config <path>` 指定文件，默认 `./rulegram.toml`；文件不存在时可以全部用环境变量配置。
 
 每一项都能用环境变量覆盖：变量名是 `RULEGRAM_` 加上段名和键名，用 `_` 连接、全部大写，列表用逗号分隔。例如 `auth.root_ids` 对应 `RULEGRAM_AUTH_ROOT_IDS=123,456`。bot token 只用 `RULEGRAM_TELEGRAM_TOKEN` 传入，不要写进配置文件。
+
+额度按 `quota.timezone`（默认 `UTC`）的自然周、自然月算，写 IANA 时区名，如 `Asia/Shanghai`，不能留空，不能写 `Local`。改了它，周期边界跟着变，当前周期的已用量按新边界重新算。
 
 必填项缺失或格式错误、依赖连不上时，进程以退出码 2 退出，并一次性列出所有问题。
 

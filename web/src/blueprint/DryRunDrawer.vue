@@ -23,11 +23,10 @@ function onSelect(id: string, reveal: boolean) {
 <template>
   <NDrawer
     v-model:show="show"
-    width="min(480px, 100vw)"
+    width="max(70vw, min(100vw, 760px))"
     placement="right"
     class="dr-drawer"
-    :show-mask="false"
-    :mask-closable="false"
+    show-mask="transparent"
     :block-scroll="false"
     :trap-focus="false"
     :auto-focus="false"

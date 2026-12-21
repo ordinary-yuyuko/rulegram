@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
@@ -39,7 +40,7 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 		}
 		deleted := 0
 		for _, h := range hashes {
-			n, err := store.DeleteUnreferencedImage(ctx, s.db, h, before)
+			n, removed, err := s.cleanupOne(ctx, h, before)
 			if err != nil {
 				return refs, files, err
 			}
@@ -47,14 +48,9 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 				continue
 			}
 			deleted++
-			if !validHash(h) {
-				continue
+			if removed {
+				files++
 			}
-			if err := os.Remove(s.path(h)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				s.log.Warn("image file not removed", "hash", h, "err", err)
-				continue
-			}
-			files++
 		}
 		if len(hashes) < cleanupBatch || deleted == 0 {
 			break
@@ -62,4 +58,55 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 	}
 	s.log.Info("image cleanup", "refs", refs, "files", files)
 	return refs, files, nil
+}
+
+// The file is moved aside before the row is deleted, not removed after: otherwise a Put (possibly in
+// another worker process sharing the volume) that re-inserts the row between the DELETE and the
+// remove sees the file still there, returns, and is left with a row and refs but no file. With the
+// file moved aside, a Put after the DELETE finds it missing and writes it again; if the DELETE
+// matched nothing (a Put refreshed put_at or a ref appeared), the file is moved back.
+func (s *Store) cleanupOne(ctx context.Context, h string, before time.Time) (n int64, removed bool, err error) {
+	if !validHash(h) {
+		n, err = store.DeleteUnreferencedImage(ctx, s.db, h, before)
+		return n, false, err
+	}
+	p := s.path(h)
+	tomb := ""
+	if f, cerr := os.CreateTemp(filepath.Dir(p), ".del-"+h+"-*"); cerr == nil {
+		tomb = f.Name()
+		f.Close()
+		if rerr := os.Rename(p, tomb); rerr != nil {
+			os.Remove(tomb)
+			tomb = ""
+			if !errors.Is(rerr, fs.ErrNotExist) {
+				s.log.Warn("image file not removed", "hash", h, "err", rerr)
+				return 0, false, nil
+			}
+		}
+	} else if !errors.Is(cerr, fs.ErrNotExist) {
+		s.log.Warn("image file not removed", "hash", h, "err", cerr)
+		return 0, false, nil
+	}
+	if s.beforeRowDelete != nil {
+		s.beforeRowDelete(h)
+	}
+	n, err = store.DeleteUnreferencedImage(ctx, s.db, h, before)
+	if s.afterRowDelete != nil && err == nil {
+		s.afterRowDelete(h)
+	}
+	if tomb == "" {
+		return n, err == nil && n > 0, err
+	}
+	if err != nil || n == 0 {
+		// Same hash means same bytes, so overwriting a file a concurrent Put just wrote is harmless.
+		if rerr := os.Rename(tomb, p); rerr != nil {
+			s.log.Warn("image file not restored", "hash", h, "err", rerr)
+		}
+		return n, false, err
+	}
+	if rerr := os.Remove(tomb); rerr != nil {
+		s.log.Warn("image file not removed", "hash", h, "err", rerr)
+		return n, false, nil
+	}
+	return n, true, nil
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/imagestore"
 	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
@@ -75,5 +76,44 @@ func TestCleanup(t *testing.T) {
 	}
 	if c := countFiles(t, e.dir); c != 0 {
 		t.Errorf("files left = %d", c)
+	}
+}
+
+func TestCleanupRacingPut(t *testing.T) {
+	ctx := context.Background()
+	for _, when := range []string{"before", "after"} {
+		t.Run(when, func(t *testing.T) {
+			e := setup(t)
+			g := newGroup(t, e.db, -100)
+			im := img('a', "a")
+			if err := e.s.Put(ctx, im); err != nil {
+				t.Fatal(err)
+			}
+			e.clk.now = e.clk.now.Add(2 * time.Hour)
+			put := func(string) {
+				exp := e.clk.now.Add(time.Hour)
+				if err := e.s.Put(ctx, im); err != nil {
+					t.Fatal(err)
+				}
+				if err := store.InsertImageRefs(ctx, e.db, []store.ImageRef{{GroupID: g.ID, Hash: im.Hash, ExpiresAt: &exp}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if when == "before" {
+				imagestore.SetCleanupHook(e.s, put, nil)
+			} else {
+				imagestore.SetCleanupHook(e.s, nil, put)
+			}
+			if _, _, err := e.s.Cleanup(ctx); err != nil {
+				t.Fatal(err)
+			}
+			got, err := e.s.Read(ctx, g.ID, im.Hash)
+			if err != nil || string(got) != string(im.PNG) {
+				t.Fatalf("read after racing cleanup: %v", err)
+			}
+			if c := countFiles(t, e.dir); c != 1 {
+				t.Errorf("files = %d, want 1", c)
+			}
+		})
 	}
 }

@@ -32,6 +32,8 @@ type Store struct {
 	db    *gorm.DB
 	clock func() time.Time
 	log   *slog.Logger
+
+	beforeRowDelete, afterRowDelete func(hash string)
 }
 
 func New(o Options) *Store {

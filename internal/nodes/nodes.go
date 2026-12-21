@@ -1,6 +1,7 @@
 package nodes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -319,6 +320,44 @@ func ValidNodeDescription(s string) string {
 		return CodeInvalidChars
 	}
 	return ""
+}
+
+type Exporter interface {
+	ExportConfig(raw json.RawMessage) (json.RawMessage, error)
+}
+
+func ExportConfig(kind string, raw json.RawMessage) (json.RawMessage, error) {
+	k, ok := Get(kind)
+	if !ok {
+		return raw, nil
+	}
+	e, ok := k.(Exporter)
+	if !ok {
+		return raw, nil
+	}
+	return e.ExportConfig(raw)
+}
+
+func rawObject(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	t := bytes.TrimSpace(raw)
+	if len(t) == 0 || t[0] != '{' {
+		return nil, false
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(t, &m); err != nil || m == nil {
+		return nil, false
+	}
+	return m, true
+}
+
+func encodeObject(m map[string]json.RawMessage) (json.RawMessage, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m); err != nil {
+		return nil, err
+	}
+	return json.RawMessage(bytes.TrimRight(b.Bytes(), "\n")), nil
 }
 
 func All() []Kind {

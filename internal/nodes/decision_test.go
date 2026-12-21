@@ -2,6 +2,7 @@ package nodes
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -52,5 +53,56 @@ func TestDecisionRunQuotaResetAt(t *testing.T) {
 				t.Fatalf("decision = %+v", d)
 			}
 		})
+	}
+}
+
+func TestDecisionUpstreamHelper(t *testing.T) {
+	ref, ok := DecisionUpstream(json.RawMessage(dec(grp, `{"model_id":"m"}`, blk, q1)))
+	if !ok || ref != (llmupstreams.LLMUpstreamRef{Kind: UpstreamGroup, ID: 4}) {
+		t.Fatalf("ref = %+v %v", ref, ok)
+	}
+	for _, raw := range []string{`{"blocks":["message"]}`, `[1]`, `{"llm_upstream":"x"}`, `{"llm_upstream":null}`} {
+		if _, ok := DecisionUpstream(json.RawMessage(raw)); ok {
+			t.Errorf("%s: ok", raw)
+		}
+	}
+}
+
+func TestDecisionProtocol(t *testing.T) {
+	for _, p := range []string{`"jev"`, `"anything"`} {
+		raw := `{"protocol":` + p + `,"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":1},"blocks":["message"],"questions":` + q1 + `}`
+		c, errs := mustKind(t, KindDecision).ParseConfig(json.RawMessage(raw), nil)
+		if len(errs) != 0 {
+			t.Fatalf("%s: errs = %+v", p, errs)
+		}
+		want := &DecisionConfig{LLMUpstream: llmupstreams.LLMUpstreamRef{Kind: UpstreamPlatform, ID: 3}, Model: llmupstreams.ModelChoice{PresetID: 1}, Blocks: []string{"message"}, Questions: c.(*DecisionConfig).Questions}
+		if !reflect.DeepEqual(c, want) {
+			t.Errorf("%s: config = %+v", p, c)
+		}
+	}
+
+	in := json.RawMessage(" {\"blocks\": [\"message\"],\"questions\":[]}")
+	out, had, err := StripDecisionProtocol(in)
+	if err != nil || had || string(out) != string(in) {
+		t.Fatalf("strip without key: %s %v %v", out, had, err)
+	}
+	with, err := WithDecisionProtocol(json.RawMessage(dec(plat, `{"preset_id":1}`, blk, q1)), "openai-compatible")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(with, &m); err != nil || string(m["protocol"]) != `"openai-compatible"` {
+		t.Fatalf("with = %s %v", with, err)
+	}
+	if _, errs := mustKind(t, KindDecision).ParseConfig(with, nil); len(errs) != 0 {
+		t.Fatalf("parse with protocol: %+v", errs)
+	}
+	stripped, had, err := StripDecisionProtocol(with)
+	if err != nil || !had {
+		t.Fatalf("strip: %v %v", had, err)
+	}
+	m = nil
+	if err := json.Unmarshal(stripped, &m); err != nil || m["protocol"] != nil || len(m) != 4 {
+		t.Fatalf("stripped = %s %v", stripped, err)
 	}
 }

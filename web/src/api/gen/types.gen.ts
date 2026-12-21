@@ -672,6 +672,7 @@ export type DecisionNode = {
             model_id?: string;
             preset_id?: number;
         };
+        protocol?: string;
         questions?: Array<{
             instructions?: string;
             name?: string;

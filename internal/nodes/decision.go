@@ -63,6 +63,8 @@ func (decision) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldEr
 		return nil, errs
 	}
 	var c DecisionConfig
+	// 下载的文件在这里带着LLM上游的协议，供导入时对照；看着没用，但删掉这一行，finish() 会让导入的图全部报 unknown_value。
+	o.get("protocol")
 
 	upKind := ""
 	if up, ok := o.sub("llm_upstream"); ok {
@@ -548,4 +550,55 @@ func SenderProfile(ctx context.Context, env Env, snap material.Snapshot, blocks 
 		return nil, []Missing{{Kind: "sender", Status: ProfileFailed}}
 	}
 	return nil, nil
+}
+
+func (decision) ExportConfig(raw json.RawMessage) (json.RawMessage, error) {
+	m, ok := rawObject(raw)
+	if !ok {
+		return raw, nil
+	}
+	delete(m, "llm_upstream")
+	delete(m, "model")
+	return encodeObject(m)
+}
+
+func DecisionUpstream(raw json.RawMessage) (llmupstreams.LLMUpstreamRef, bool) {
+	m, ok := rawObject(raw)
+	if !ok {
+		return llmupstreams.LLMUpstreamRef{}, false
+	}
+	var up struct {
+		Kind string `json:"kind"`
+		ID   int64  `json:"id"`
+	}
+	if err := json.Unmarshal(m["llm_upstream"], &up); err != nil || (up.Kind != UpstreamPlatform && up.Kind != UpstreamGroup) {
+		return llmupstreams.LLMUpstreamRef{}, false
+	}
+	return llmupstreams.LLMUpstreamRef{Kind: up.Kind, ID: up.ID}, true
+}
+
+func WithDecisionProtocol(raw json.RawMessage, protocol string) (json.RawMessage, error) {
+	m, ok := rawObject(raw)
+	if !ok {
+		return nil, fmt.Errorf("nodes: decision config is not an object")
+	}
+	p, err := json.Marshal(protocol)
+	if err != nil {
+		return nil, err
+	}
+	m["protocol"] = p
+	return encodeObject(m)
+}
+
+func StripDecisionProtocol(raw json.RawMessage) (json.RawMessage, bool, error) {
+	m, ok := rawObject(raw)
+	if !ok {
+		return raw, false, nil
+	}
+	if _, ok := m["protocol"]; !ok {
+		return raw, false, nil
+	}
+	delete(m, "protocol")
+	out, err := encodeObject(m)
+	return out, true, err
 }

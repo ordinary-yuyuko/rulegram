@@ -97,6 +97,7 @@ func configSchema(kind string) *huma.Schema {
 		})
 	case nodes.KindDecision:
 		return closed(map[string]*huma.Schema{
+			"protocol": strS(),
 			"llm_upstream": closed(map[string]*huma.Schema{
 				"kind": enumS(nodes.UpstreamPlatform, nodes.UpstreamGroup),
 				"id":   intS(),

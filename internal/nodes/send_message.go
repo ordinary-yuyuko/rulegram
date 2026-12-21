@@ -247,3 +247,30 @@ func (sendMessage) Run(ctx context.Context, env Env, c Config, in map[string]Val
 	out.Port = PortOut
 	return out, nil
 }
+
+func (sendMessage) ExportConfig(raw json.RawMessage) (json.RawMessage, error) {
+	m, ok := rawObject(raw)
+	if !ok {
+		return raw, nil
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(m["mentions"], &items); err != nil {
+		return raw, nil
+	}
+	kept := []json.RawMessage{}
+	for _, it := range items {
+		f, ok := rawObject(it)
+		if ok {
+			if _, hasID := f["id"]; hasID {
+				continue
+			}
+		}
+		kept = append(kept, it)
+	}
+	b, err := json.Marshal(kept)
+	if err != nil {
+		return nil, err
+	}
+	m["mentions"] = b
+	return encodeObject(m)
+}

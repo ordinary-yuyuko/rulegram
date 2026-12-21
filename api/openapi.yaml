@@ -1764,6 +1764,8 @@ components:
                   format: int64
                   type: integer
               type: object
+            protocol:
+              type: string
             questions:
               items:
                 additionalProperties: false

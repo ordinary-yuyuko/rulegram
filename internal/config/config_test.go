@@ -37,6 +37,8 @@ root_ids = [111]
 url = "redis://valkey:6379/0"
 [secrets]
 key = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+[images]
+dir = "/srv/images"
 `
 
 var noSecretsKeyTOML = strings.Replace(validTOML, "[secrets]", "[x]", 1)
@@ -66,7 +68,7 @@ func TestDefaults(t *testing.T) {
 		{"llm.timeout", cfg.LLM.Timeout, 30 * time.Second},
 		{"secrets.key", cfg.Secrets.Key, ""},
 		{"worker.concurrency", cfg.Worker.Concurrency, 10},
-		{"images.dir", cfg.Images.Dir, "/data/images"},
+		{"images.dir", cfg.Images.Dir, ""},
 		{"llm.max_retries", cfg.LLM.MaxRetries, 2},
 		{"llm.retry_backoff", cfg.LLM.RetryBackoff, time.Second},
 		{"queue.max_wait", cfg.Queue.MaxWait, 10 * time.Minute},
@@ -189,8 +191,8 @@ func TestValidate(t *testing.T) {
 	}{
 		{"missing root_ids", strings.Replace(validTOML, "root_ids = [111]", "", 1), nil, 1,
 			[]string{"auth.root_ids", "RULEGRAM_AUTH_ROOT_IDS", "at least one Telegram user ID"}},
-		{"all required missing at once", "", nil, 5,
-			[]string{"app.public_url", "telegram.token", "auth.root_ids", "valkey.url", "secrets.key"}},
+		{"all required missing at once", "", nil, 6,
+			[]string{"app.public_url", "telegram.token", "auth.root_ids", "valkey.url", "secrets.key", "images.dir"}},
 		{"invalid cidr", validTOML, map[string]string{"RULEGRAM_NET_TRUSTED_PROXIES": "10.0.0.0/33,nope"}, 2,
 			[]string{"net.trusted_proxies (RULEGRAM_NET_TRUSTED_PROXIES)", "10.0.0.0/33", "nope"}},
 		{"postgres without dsn", validTOML, map[string]string{"RULEGRAM_DATABASE_DRIVER": "postgres"}, 1,
@@ -376,14 +378,17 @@ func TestImagesDir(t *testing.T) {
 		t.Errorf("example images.dir = %q, want data/images", cfg.Images.Dir)
 	}
 
-	clearEnv(t)
-	cfg, err = Load(writeTOML(t, validTOML+"[images]\ndir = \"\"\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	errs := cfg.Validate()
-	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "images.dir (RULEGRAM_IMAGES_DIR)") {
-		t.Errorf("empty images.dir: %v", errs)
+	noImages := strings.Replace(validTOML, "[images]\ndir = \"/srv/images\"\n", "", 1)
+	for name, body := range map[string]string{"missing": noImages, "empty": noImages + "[images]\ndir = \"\"\n"} {
+		clearEnv(t)
+		cfg, err = Load(writeTOML(t, body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		errs := cfg.Validate()
+		if len(errs) != 1 || !strings.Contains(errs[0].Error(), "images.dir (RULEGRAM_IMAGES_DIR)") {
+			t.Errorf("%s images.dir: %v", name, errs)
+		}
 	}
 }
 

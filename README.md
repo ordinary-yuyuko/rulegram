@@ -50,7 +50,7 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 ### 图片目录
 
-存下来的图（执行链里的图片）放在图片目录，配置项是 `[images]` 的 `dir`，默认 `/data/images`，环境变量 `RULEGRAM_IMAGES_DIR`。`deploy/compose.yaml` 把 `images` 卷挂在 `/data/images`。
+存下来的图（执行链里的图片）放在图片目录，配置项是 `[images]` 的 `dir`，环境变量 `RULEGRAM_IMAGES_DIR`。这一项没有默认值，不写就启动不了。`deploy/compose.yaml` 把 `images` 卷挂在 `/data/images`，并用环境变量把图片目录设成它。
 
 运行角色拆成多个进程时，两边要挂同一个 `images` 卷：worker 角色写图、执行清理任务，http 角色读图、执行试跑。带 worker 角色的进程启动时要求图片目录可写，否则拒绝启动；只开 http 角色时只读即可。
 

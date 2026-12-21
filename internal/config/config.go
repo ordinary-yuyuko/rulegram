@@ -119,7 +119,6 @@ func Default() *Config {
 		},
 		LLM:    LLM{Timeout: 30 * time.Second, MaxRetries: 2, RetryBackoff: time.Second},
 		Worker: Worker{Concurrency: 10},
-		Images: Images{Dir: "/data/images"},
 		Queue:  Queue{MaxWait: 10 * time.Minute},
 		Quota:  Quota{Timezone: "UTC"},
 	}

@@ -7,9 +7,10 @@ const (
 	ReasonNoKey               = "no_key"
 	ReasonNoModels            = "no_models"
 	ReasonTemplateDisabled    = "template_disabled"
+	ReasonQuotaZero           = "quota_zero"
 )
 
-func ResolvePlatform(c store.LLMUpstream, presetCount int) (usable bool, reason string) {
+func ResolvePlatform(c store.LLMUpstream, presetCount int, ex *store.LLMUpstreamGroupQuota) (usable bool, reason string) {
 	switch {
 	case !c.Enabled:
 		return false, ReasonLLMUpstreamDisabled
@@ -17,6 +18,8 @@ func ResolvePlatform(c store.LLMUpstream, presetCount int) (usable bool, reason 
 		return false, ReasonNoKey
 	case presetCount <= 0:
 		return false, ReasonNoModels
+	case ex != nil && ex.QuotaLimit != nil && *ex.QuotaLimit == 0:
+		return false, ReasonQuotaZero
 	}
 	return true, ""
 }

@@ -172,3 +172,27 @@ func validLimits(l LimitSettings) []FieldError {
 	}
 	return fe
 }
+
+func validQuotaUnit(u string) bool   { return u == QuotaUnitCalls || u == QuotaUnitTokens }
+func validQuotaPeriod(p string) bool { return p == QuotaPeriodWeek || p == QuotaPeriodMonth }
+
+func validDefaultQuota(q QuotaSettings) (QuotaSettings, []FieldError) {
+	if q.Unit == nil {
+		return QuotaSettings{}, nil
+	}
+	var fe []FieldError
+	if !validQuotaUnit(*q.Unit) {
+		fe = append(fe, FieldError{"quota.unit", CodeNotSupported})
+	}
+	if q.Period == nil {
+		fe = append(fe, FieldError{"quota.period", CodeRequired})
+	} else if !validQuotaPeriod(*q.Period) {
+		fe = append(fe, FieldError{"quota.period", CodeNotSupported})
+	}
+	if q.Limit == nil {
+		fe = append(fe, FieldError{"quota.limit", CodeRequired})
+	} else if *q.Limit < 0 || *q.Limit > maxQuotaLimit {
+		fe = append(fe, FieldError{"quota.limit", CodeOutOfRange})
+	}
+	return q, fe
+}

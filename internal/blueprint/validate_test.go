@@ -205,7 +205,7 @@ func TestValidateGraph(t *testing.T) {
 		{name: "preset not found", chk: fakeChecker{byID: map[int64]llmupstreams.NodeCheck{3: {Found: true}}},
 			mod: func(*Graph) {}, errs: []FieldError{fe("nodes/d/config/model/preset_id", CodePresetNotFound)}},
 	}
-	for _, code := range []string{"llm_upstream_disabled", "no_key", "no_models", "template_disabled", "params_invalid", "params_protected", "params_not_in_preset"} {
+	for _, code := range []string{"llm_upstream_disabled", "no_key", "no_models", "quota_zero", "template_disabled", "params_invalid", "params_protected", "params_not_in_preset"} {
 		cases = append(cases, struct {
 			name  string
 			mod   func(g *Graph)

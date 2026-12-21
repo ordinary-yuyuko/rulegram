@@ -427,3 +427,48 @@ func TestLLMUpstreamRetry(t *testing.T) {
 		t.Fatalf("create fields = %+v", op.Fields)
 	}
 }
+
+func TestLLMUpstreamQuota(t *testing.T) {
+	e := newTestService(t)
+	ctx := context.Background()
+	v := e.mkLLMUpstream(t, "plain", store.ProtocolOpenAI, "https://a.com", nil)
+	if !reflect.DeepEqual(v.Quota, QuotaSettings{}) {
+		t.Fatalf("default = %+v", v.Quota)
+	}
+	q := QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](0)}
+	v, err := e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "q", Protocol: store.ProtocolOpenAI, BaseURL: "https://b.com", Quota: &q})
+	if err != nil || !reflect.DeepEqual(v.Quota, q) {
+		t.Fatalf("create = %+v %v", v, err)
+	}
+	r := e.row(t, v.ID)
+	if *r.QuotaUnit != QuotaUnitCalls || *r.QuotaPeriod != QuotaPeriodWeek || *r.QuotaLimit != 0 {
+		t.Fatalf("row = %+v", r)
+	}
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("q2")})
+	if err != nil || !reflect.DeepEqual(v.Quota, q) {
+		t.Fatalf("not kept = %+v %v", v, err)
+	}
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Quota: &QuotaSettings{Period: ptr(QuotaPeriodMonth), Limit: ptr[int64](9)}})
+	if err != nil || !reflect.DeepEqual(v.Quota, QuotaSettings{}) {
+		t.Fatalf("unlimited = %+v %v", v, err)
+	}
+	if r := e.row(t, v.ID); r.QuotaUnit != nil || r.QuotaPeriod != nil || r.QuotaLimit != nil {
+		t.Fatalf("row not cleared = %+v", r)
+	}
+	for _, tc := range []struct {
+		q    QuotaSettings
+		want []FieldError
+	}{
+		{QuotaSettings{Unit: ptr(QuotaUnitCalls)}, []FieldError{{"quota.period", CodeRequired}, {"quota.limit", CodeRequired}}},
+		{QuotaSettings{Unit: ptr("x"), Period: ptr("y"), Limit: ptr[int64](1)}, []FieldError{{"quota.unit", CodeNotSupported}, {"quota.period", CodeNotSupported}}},
+		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](-1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
+		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](1e15 + 1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
+	} {
+		_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Quota: &tc.q})
+		if op := wantOp(t, err, ReasonInvalidInput); !reflect.DeepEqual(op.Fields, tc.want) {
+			t.Errorf("%+v: %+v", tc.q, op.Fields)
+		}
+		_, err = e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "bad", Protocol: store.ProtocolOpenAI, BaseURL: "https://c.com", Quota: &tc.q})
+		wantOp(t, err, ReasonInvalidInput)
+	}
+}

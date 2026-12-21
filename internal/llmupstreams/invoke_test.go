@@ -766,3 +766,222 @@ func TestInvokePerLLMUpstreamRetry(t *testing.T) {
 		t.Fatalf("group: res %+v err %v decisions %d", res, err, e.decisions()-before)
 	}
 }
+
+func calls(n int64) QuotaSettings {
+	return QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr(n)}
+}
+func tokens(n int64) QuotaSettings {
+	return QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr(n)}
+}
+
+func (e *invEnv) setDefaultQuota(t *testing.T, cid int64, q QuotaSettings) {
+	t.Helper()
+	if _, err := e.svc.UpdateLLMUpstream(context.Background(), 1, cid, UpdateLLMUpstreamInput{Quota: &q}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *invEnv) setGroupQuota(t *testing.T, cid, gid int64, q QuotaSettings) {
+	t.Helper()
+	if _, err := e.svc.SetGroupQuota(context.Background(), 1, cid, gid, q); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func quotaErr(t *testing.T, err error) *QuotaError {
+	t.Helper()
+	var qe *QuotaError
+	if !errors.As(err, &qe) {
+		t.Fatalf("want *QuotaError, got %v", err)
+	}
+	return qe
+}
+
+func nextMonday(now time.Time) time.Time {
+	s, n := PeriodBounds(now, QuotaPeriodWeek, time.UTC)
+	_ = s
+	return n
+}
+
+func (e *invEnv) invokeN(t *testing.T, req InvokeRequest, n int) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		if _, err := e.svc.Invoke(context.Background(), req); err != nil {
+			t.Fatalf("invoke %d: %v", i+1, err)
+		}
+	}
+}
+
+func TestInvokeQuotaCalls(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	now := time.Now()
+	e.svc.o.Clock = func() time.Time { return now }
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.setDefaultQuota(t, cid, calls(3))
+	req := platformReq(gid, cid, pid)
+
+	e.fake.Script(fail503())
+	if _, err := e.svc.Invoke(ctx, req); err == nil {
+		t.Fatal("want failure")
+	}
+	e.invokeN(t, req, 3)
+	_, err := e.svc.Invoke(ctx, req)
+	qe := quotaErr(t, err)
+	if !qe.ResetAt.Equal(nextMonday(now)) || qe.Unit != QuotaUnitCalls || qe.Limit != 3 || qe.Used != 3 {
+		t.Fatalf("quota error = %+v", qe)
+	}
+	if e.decisions() != 4 || len(e.usage(t)) != 4 {
+		t.Fatalf("requests %d usage %d", e.decisions(), len(e.usage(t)))
+	}
+
+	e.svc.o.Clock = func() time.Time { return nextMonday(now) }
+	e.invokeN(t, req, 1)
+}
+
+func TestInvokeQuotaTokens(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.setDefaultQuota(t, cid, tokens(200))
+	req := platformReq(gid, cid, pid)
+	e.fake.SetUsage(false, "")
+	e.invokeN(t, req, 3)
+	e.fake.SetUsage(true, "")
+	e.invokeN(t, req, 2)
+	_, err := e.svc.Invoke(ctx, req)
+	if qe := quotaErr(t, err); qe.Unit != QuotaUnitTokens || qe.Used != 264 || qe.Limit != 200 {
+		t.Fatalf("quota error = %+v", qe)
+	}
+}
+
+func TestInvokeQuotaSettingsChange(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	ex := e.group(t, -200)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.setDefaultQuota(t, cid, calls(1))
+	e.setGroupQuota(t, cid, ex, calls(2))
+	req, exReq := platformReq(gid, cid, pid), platformReq(ex, cid, pid)
+	e.invokeN(t, req, 1)
+	e.invokeN(t, exReq, 2)
+	for _, r := range []InvokeRequest{req, exReq} {
+		if _, err := e.svc.Invoke(ctx, r); err == nil {
+			t.Fatal("want quota error")
+		}
+	}
+	e.setDefaultQuota(t, cid, calls(2))
+	e.invokeN(t, req, 1)
+	quotaErr(t, func() error { _, err := e.svc.Invoke(ctx, exReq); return err }())
+
+	month := calls(2)
+	month.Period = ptr(QuotaPeriodMonth)
+	e.setDefaultQuota(t, cid, month)
+	quotaErr(t, func() error { _, err := e.svc.Invoke(ctx, req); return err }())
+
+	e.setDefaultQuota(t, cid, tokens(1000))
+	e.invokeN(t, req, 1)
+	quotaErr(t, func() error { _, err := e.svc.Invoke(ctx, exReq); return err }())
+
+	e.setDefaultQuota(t, cid, QuotaSettings{})
+	e.invokeN(t, req, 1)
+	quotaErr(t, func() error { _, err := e.svc.Invoke(ctx, exReq); return err }())
+}
+
+func TestInvokeQuotaExceptions(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	now := time.Now()
+	e.svc.o.Clock = func() time.Time { return now }
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+
+	unl := e.group(t, -100)
+	e.setDefaultQuota(t, cid, calls(1))
+	e.setGroupQuota(t, cid, unl, QuotaSettings{})
+	e.invokeN(t, platformReq(unl, cid, pid), 3)
+
+	e.setDefaultQuota(t, cid, QuotaSettings{})
+	c := e.group(t, -200)
+	free := e.group(t, -300)
+	e.setGroupQuota(t, cid, c, calls(3))
+	e.invokeN(t, platformReq(c, cid, pid), 3)
+	quotaErr(t, func() error { _, err := e.svc.Invoke(ctx, platformReq(c, cid, pid)); return err }())
+	e.invokeN(t, platformReq(free, cid, pid), 4)
+
+	month := tokens(1000)
+	month.Period = ptr(QuotaPeriodMonth)
+	e.setDefaultQuota(t, cid, month)
+	g := e.group(t, -400)
+	e.setGroupQuota(t, cid, g, calls(5))
+	e.invokeN(t, platformReq(g, cid, pid), 5)
+	_, err := e.svc.Invoke(ctx, platformReq(g, cid, pid))
+	if qe := quotaErr(t, err); qe.Unit != QuotaUnitCalls || qe.Limit != 5 || !qe.ResetAt.Equal(nextMonday(now)) {
+		t.Fatalf("quota error = %+v", qe)
+	}
+}
+
+func TestInvokeQuotaRejectsFirst(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	zg := e.group(t, -200)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", cid).Update("key_ciphertext", []byte("garbage-ciphertext-xxxxxxxxxxxxxxxx")).Error; err != nil {
+		t.Fatal(err)
+	}
+	e.setDefaultQuota(t, cid, calls(0))
+	e.setGroupQuota(t, cid, zg, QuotaSettings{Limit: ptr[int64](0)})
+	_, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	if qe := quotaErr(t, err); qe.Limit != 0 || qe.Used != 0 {
+		t.Fatalf("quota error = %+v", qe)
+	}
+	_, err = e.svc.Invoke(ctx, platformReq(zg, cid, pid))
+	var rej *Rejection
+	if !errors.As(err, &rej) || rej.Reason != ReasonQuotaZero {
+		t.Fatalf("zero: %v", err)
+	}
+	if e.decisions() != 0 || len(e.usage(t)) != 0 {
+		t.Fatalf("requests %d usage %d", e.decisions(), len(e.usage(t)))
+	}
+}
+
+func TestInvokeQuotaUsageQueryFails(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.setDefaultQuota(t, cid, calls(3))
+	if err := e.db.Migrator().RenameTable("usage_records", "usage_records_gone"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	var qe *QuotaError
+	var rej *Rejection
+	if err == nil || errors.As(err, &qe) || errors.As(err, &rej) || e.decisions() != 0 {
+		t.Fatalf("err = %v, requests %d", err, e.decisions())
+	}
+}
+
+func TestInvokeQuotaGroupLLMUpstream(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	e.setDefaultQuota(t, cid, calls(1))
+	tid := e.template(t, "t", e.fake.OpenAIURL())
+	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gc.ID != cid {
+		if err := e.db.Exec("UPDATE group_llm_upstreams SET id = ? WHERE id = ?", cid, gc.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	greq := InvokeRequest{GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: cid}, Model: ModelChoice{ModelID: invModel}, Content: json.RawMessage(invContent), Questions: invQuestions()}
+	e.invokeN(t, greq, 3)
+	e.invokeN(t, platformReq(gid, cid, pid), 1)
+}

@@ -272,6 +272,44 @@ func TestListForGroup(t *testing.T) {
 	}
 }
 
+func TestListForGroupQuotaZero(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	gid := e.group(t, -100)
+	other := e.group(t, -200)
+	var ids []int64
+	for i := 0; i < 3; i++ {
+		id := e.llmUpstream(t, gcKey)
+		now := time.Now()
+		if err := store.CreateLLMUpstreamPreset(ctx, e.db, &store.LLMUpstreamPreset{LLMUpstreamID: id, DisplayName: "m", ModelID: "m", ExtraParams: "{}", CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", id).Updates(map[string]any{"enabled": true, "quota_unit": "calls", "quota_period": "week", "quota_limit": 0}).Error; err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, id)
+	}
+	e.setException(t, ids[0], gid, nil, nil, ptr[int64](0))
+	e.setException(t, ids[1], gid, ptr("calls"), ptr("week"), ptr[int64](5))
+	e.setException(t, ids[2], other, nil, nil, ptr[int64](0))
+	l, err := e.svc.ListForGroup(ctx, gid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[int64]GroupPlatformLLMUpstreamView{}
+	for _, p := range l.PlatformLLMUpstreams {
+		byID[p.ID] = p
+	}
+	if p := byID[ids[0]]; p.Usable || p.UnusableReason == nil || *p.UnusableReason != ReasonQuotaZero {
+		t.Fatalf("exception zero: %+v", p)
+	}
+	for _, id := range ids[1:] {
+		if p := byID[id]; !p.Usable || p.UnusableReason != nil {
+			t.Fatalf("%d: %+v", id, p)
+		}
+	}
+}
+
 func TestGroupLLMUpstreamCustomLimit(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)

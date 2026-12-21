@@ -3,6 +3,7 @@ package llmupstreams
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
@@ -22,6 +23,17 @@ type LimitWaitError struct {
 
 func (e *LimitWaitError) Error() string {
 	return "llmupstreams: rate limit wait exceeds deadline (" + e.Why + ")"
+}
+
+type QuotaError struct {
+	ResetAt time.Time
+	Unit    string
+	Limit   int64
+	Used    int64
+}
+
+func (e *QuotaError) Error() string {
+	return fmt.Sprintf("llmupstreams: quota exhausted (%d/%d %s)", e.Used, e.Limit, e.Unit)
 }
 
 type Attempt struct {

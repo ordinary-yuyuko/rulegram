@@ -59,6 +59,7 @@ type invokeTarget struct {
 	name    string
 	retry   RetrySettings
 	limits  LimitSettings
+	quota   QuotaLimit
 }
 
 func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, error) {
@@ -95,8 +96,8 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	if c.rej != nil && !c.usable {
 		return rejected(c.rej)
 	}
-	// images_not_allowed must come before writing usage and decrypting the key: placed later, a rejected
-	// call would still leave a usage row.
+	// images_not_allowed and the quota check must come before writing usage and decrypting the key: placed
+	// later, a rejected call would still leave a usage row.
 	if c.it != nil && len(req.Images) > 0 && !c.AllowImages {
 		return rejected(reject(ReasonImagesNotAllowed))
 	}
@@ -105,6 +106,20 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	}
 	it, modelID, params := c.it, c.modelID, c.params
 	base.Model = modelID
+
+	// The quota is checked once, before the key is decrypted: moved into the retry loop, every retry would add a
+	// usage query that gives the same answer.
+	if req.LLMUpstream.Kind == store.LLMUpstreamKindPlatform && it.quota.Kind == QuotaKindLimited {
+		if err := s.checkQuota(ctx, req.GroupID, req.LLMUpstream.ID, it.quota); err != nil {
+			var qe *QuotaError
+			if errors.As(err, &qe) {
+				log.DebugContext(ctx, "invoke rejected", "reason", "quota_exhausted", "used", qe.Used, "limit", qe.Limit)
+			} else {
+				log.ErrorContext(ctx, "read quota usage failed", "err", err)
+			}
+			return base, err
+		}
+	}
 
 	key, err := s.o.Key.Open(it.owner, it.ct)
 	if err != nil {
@@ -236,4 +251,20 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		out.Model = modelID
 	}
 	return out, nil
+}
+
+func (s *Service) checkQuota(ctx context.Context, groupID, upstreamID int64, q QuotaLimit) error {
+	start, next := PeriodBounds(s.o.Clock(), q.Period, s.o.Location)
+	t, err := store.QuotaUsage(ctx, s.o.DB, groupID, upstreamID, start)
+	if err != nil {
+		return fmt.Errorf("llmupstreams: quota usage: %w", err)
+	}
+	used := t.Calls
+	if q.Unit == QuotaUnitTokens {
+		used = t.Tokens
+	}
+	if used >= q.Limit {
+		return &QuotaError{ResetAt: next, Unit: q.Unit, Limit: q.Limit, Used: used}
+	}
+	return nil
 }

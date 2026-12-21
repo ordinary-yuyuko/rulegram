@@ -13,6 +13,14 @@ type QuotaSettings struct {
 }
 
 const (
+	QuotaUnitCalls   = "calls"
+	QuotaUnitTokens  = "tokens"
+	QuotaPeriodWeek  = "week"
+	QuotaPeriodMonth = "month"
+	maxQuotaLimit    = 1_000_000_000_000_000
+)
+
+const (
 	QuotaKindUnlimited = "unlimited"
 	QuotaKindZero      = "zero"
 	QuotaKindLimited   = "limited"
@@ -48,10 +56,10 @@ func limited(unit, period *string, limit *int64) QuotaLimit {
 func PeriodBounds(now time.Time, period string, loc *time.Location) (start, next time.Time) {
 	y, m, d := now.In(loc).Date()
 	switch period {
-	case "week":
+	case QuotaPeriodWeek:
 		back := (int(now.In(loc).Weekday()) + 6) % 7
 		return dayStart(y, m, d-back, loc), dayStart(y, m, d-back+7, loc)
-	case "month":
+	case QuotaPeriodMonth:
 		return dayStart(y, m, 1, loc), dayStart(y, m+1, 1, loc)
 	}
 	return time.Time{}, time.Time{}

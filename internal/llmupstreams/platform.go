@@ -42,6 +42,7 @@ type LLMUpstreamView struct {
 	Presets     []PresetView
 	Retry       RetrySettings
 	Limits      LimitSettings
+	Quota       QuotaSettings
 	Effective   Effective
 	Warnings    []string
 }
@@ -54,6 +55,7 @@ type CreateLLMUpstreamInput struct {
 	AllowImages bool
 	Retry       *RetrySettings
 	Limits      *LimitSettings
+	Quota       *QuotaSettings
 }
 
 type UpdateLLMUpstreamInput struct {
@@ -64,6 +66,7 @@ type UpdateLLMUpstreamInput struct {
 	Key             *string
 	Retry           *RetrySettings
 	Limits          *LimitSettings
+	Quota           *QuotaSettings
 	ConfirmClearKey bool
 }
 
@@ -100,6 +103,7 @@ func (s *Service) llmUpstreamView(c store.LLMUpstream, presetCount int64, actor 
 		UpdatedAt:   c.UpdatedAt,
 		Retry:       retry,
 		Limits:      platformLimits(c),
+		Quota:       QuotaSettings{Unit: c.QuotaUnit, Period: c.QuotaPeriod, Limit: c.QuotaLimit},
 		Effective:   eff,
 		Warnings:    warn,
 	}
@@ -121,6 +125,11 @@ func platformLimits(c store.LLMUpstream) LimitSettings {
 func setPlatformLimits(c *store.LLMUpstream, l LimitSettings) []string {
 	c.MaxConcurrency, c.PerMinute = l.MaxConcurrency, l.PerMinute
 	return []string{"max_concurrency", "per_minute"}
+}
+
+func setPlatformQuota(c *store.LLMUpstream, q QuotaSettings) []string {
+	c.QuotaUnit, c.QuotaPeriod, c.QuotaLimit = q.Unit, q.Period, q.Limit
+	return []string{"quota_unit", "quota_period", "quota_limit"}
 }
 
 func presetView(m store.LLMUpstreamPreset) PresetView {
@@ -221,6 +230,12 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 	if in.Limits != nil {
 		fields = append(fields, validLimits(*in.Limits)...)
 	}
+	var quota QuotaSettings
+	if in.Quota != nil {
+		var fe []FieldError
+		quota, fe = validDefaultQuota(*in.Quota)
+		fields = append(fields, fe...)
+	}
 	if err := invalid(fields); err != nil {
 		return nil, err
 	}
@@ -234,6 +249,9 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 	}
 	if in.Limits != nil {
 		setPlatformLimits(&c, *in.Limits)
+	}
+	if in.Quota != nil {
+		setPlatformQuota(&c, quota)
 	}
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := store.CreateLLMUpstream(ctx, tx, &c); err != nil {
@@ -274,6 +292,12 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 	}
 	if in.Limits != nil {
 		fields = append(fields, validLimits(*in.Limits)...)
+	}
+	var quota QuotaSettings
+	if in.Quota != nil {
+		var fe []FieldError
+		quota, fe = validDefaultQuota(*in.Quota)
+		fields = append(fields, fe...)
 	}
 	if err := invalid(fields); err != nil {
 		return nil, err
@@ -317,6 +341,9 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 		}
 		if in.Limits != nil {
 			cols = append(cols, setPlatformLimits(c, *in.Limits)...)
+		}
+		if in.Quota != nil {
+			cols = append(cols, setPlatformQuota(c, quota)...)
 		}
 		if len(cols) == 0 {
 			return nil

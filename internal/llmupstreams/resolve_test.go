@@ -8,23 +8,38 @@ import (
 
 func TestResolvePlatform(t *testing.T) {
 	key := []byte("ct")
+	ok := store.LLMUpstream{Enabled: true, KeyCiphertext: key}
+	zeroEx := &store.LLMUpstreamGroupQuota{QuotaLimit: ptr[int64](0)}
+	limitedDefault := func(c store.LLMUpstream, n int64) store.LLMUpstream {
+		c.QuotaUnit, c.QuotaPeriod, c.QuotaLimit = ptr("calls"), ptr("week"), ptr(n)
+		return c
+	}
 	cases := []struct {
 		name    string
 		c       store.LLMUpstream
 		presets int
+		ex      *store.LLMUpstreamGroupQuota
 		usable  bool
 		reason  string
 	}{
-		{"disabled, no key, no models", store.LLMUpstream{}, 0, false, ReasonLLMUpstreamDisabled},
-		{"disabled with key and models", store.LLMUpstream{KeyCiphertext: key}, 2, false, ReasonLLMUpstreamDisabled},
-		{"no key, no models", store.LLMUpstream{Enabled: true}, 0, false, ReasonNoKey},
-		{"no key with models", store.LLMUpstream{Enabled: true}, 1, false, ReasonNoKey},
-		{"no models", store.LLMUpstream{Enabled: true, KeyCiphertext: key}, 0, false, ReasonNoModels},
-		{"usable", store.LLMUpstream{Enabled: true, KeyCiphertext: key}, 1, true, ""},
+		{"disabled, no key, no models", store.LLMUpstream{}, 0, nil, false, ReasonLLMUpstreamDisabled},
+		{"disabled with key and models", store.LLMUpstream{KeyCiphertext: key}, 2, nil, false, ReasonLLMUpstreamDisabled},
+		{"no key, no models", store.LLMUpstream{Enabled: true}, 0, nil, false, ReasonNoKey},
+		{"no key with models", store.LLMUpstream{Enabled: true}, 1, nil, false, ReasonNoKey},
+		{"no models", store.LLMUpstream{Enabled: true, KeyCiphertext: key}, 0, nil, false, ReasonNoModels},
+		{"usable", store.LLMUpstream{Enabled: true, KeyCiphertext: key}, 1, nil, true, ""},
+		{"exception zero", limitedDefault(ok, 500), 1, zeroEx, false, ReasonQuotaZero},
+		{"default unlimited, exception zero", ok, 1, zeroEx, false, ReasonQuotaZero},
+		{"default zero, no exception", limitedDefault(ok, 0), 1, nil, true, ""},
+		{"exception unlimited", limitedDefault(ok, 0), 1, &store.LLMUpstreamGroupQuota{}, true, ""},
+		{"exception limited", ok, 1, &store.LLMUpstreamGroupQuota{QuotaUnit: ptr("calls"), QuotaPeriod: ptr("week"), QuotaLimit: ptr[int64](3)}, true, ""},
+		{"disabled and exception zero", store.LLMUpstream{KeyCiphertext: key}, 1, zeroEx, false, ReasonLLMUpstreamDisabled},
+		{"no key and exception zero", store.LLMUpstream{Enabled: true}, 1, zeroEx, false, ReasonNoKey},
+		{"no models and exception zero", ok, 0, zeroEx, false, ReasonNoModels},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			u, r := ResolvePlatform(tc.c, tc.presets)
+			u, r := ResolvePlatform(tc.c, tc.presets, tc.ex)
 			if u != tc.usable || r != tc.reason {
 				t.Fatalf("got (%v, %q), want (%v, %q)", u, r, tc.usable, tc.reason)
 			}

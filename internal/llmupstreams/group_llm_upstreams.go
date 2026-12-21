@@ -311,12 +311,20 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 	if err != nil {
 		return out, err
 	}
+	exs, err := store.ListGroupQuotasOfGroup(ctx, s.o.DB, groupID)
+	if err != nil {
+		return out, err
+	}
+	exOf := make(map[int64]*store.LLMUpstreamGroupQuota, len(exs))
+	for i := range exs {
+		exOf[exs[i].LLMUpstreamID] = &exs[i]
+	}
 	for _, c := range chans {
 		presets, err := store.ListLLMUpstreamPresets(ctx, s.o.DB, c.ID)
 		if err != nil {
 			return out, err
 		}
-		usable, reason := ResolvePlatform(c.LLMUpstream, len(presets))
+		usable, reason := ResolvePlatform(c.LLMUpstream, len(presets), exOf[c.ID])
 		v := GroupPlatformLLMUpstreamView{ID: c.ID, Name: c.Name, Protocol: c.Protocol, AllowImages: c.AllowImages, Usable: usable, UnusableReason: reasonPtr(reason), Presets: []GroupPresetView{}}
 		for _, p := range presets {
 			v.Presets = append(v.Presets, GroupPresetView{ID: p.ID, DisplayName: p.DisplayName, ModelID: p.ModelID})

@@ -3,8 +3,10 @@ package llmupstreams
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -128,5 +130,50 @@ func TestAcceptsImagesUnavailable(t *testing.T) {
 		if err != nil || ok {
 			t.Errorf("%+v: %v %v", ref, ok, err)
 		}
+	}
+}
+
+func (e *tplEnv) setException(t *testing.T, cid, gid int64, unit, period *string, limit *int64) {
+	t.Helper()
+	q := store.LLMUpstreamGroupQuota{LLMUpstreamID: cid, GroupID: gid, QuotaUnit: unit, QuotaPeriod: period, QuotaLimit: limit, UpdatedBy: 1, UpdatedAt: time.Now()}
+	if err := store.UpsertGroupQuota(context.Background(), e.db, &q); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCheckQuotaZero(t *testing.T) {
+	ctx := context.Background()
+	e := invSetup(t)
+	gid := e.group(t, -100)
+	other := e.group(t, -200)
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", cid).Update("allow_images", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	e.setException(t, cid, gid, nil, nil, ptr[int64](0))
+	ref := LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: cid}
+
+	c, err := e.svc.check(ctx, gid, ref, ModelChoice{PresetID: pid})
+	if err != nil || c.usable || c.rej == nil || c.rej.Reason != ReasonQuotaZero {
+		t.Fatalf("check: %+v %v", c, err)
+	}
+	got, err := e.svc.Check(ctx, gid, ref, ModelChoice{PresetID: pid})
+	if err != nil || got != (NodeCheck{true, true, ReasonQuotaZero, llmclient.ProtocolOpenAI, true}) {
+		t.Fatalf("Check: %+v %v", got, err)
+	}
+	if ok, err := e.svc.AcceptsImages(ctx, gid, ref); err != nil || ok {
+		t.Fatalf("AcceptsImages: %v %v", ok, err)
+	}
+	got, err = e.svc.Check(ctx, other, ref, ModelChoice{PresetID: pid})
+	if err != nil || got.Reason != "" {
+		t.Fatalf("other group: %+v %v", got, err)
+	}
+	if ok, err := e.svc.AcceptsImages(ctx, other, ref); err != nil || !ok {
+		t.Fatalf("AcceptsImages other: %v %v", ok, err)
+	}
+	_, err = e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	var rej *Rejection
+	if !errors.As(err, &rej) || rej.Reason != ReasonQuotaZero || e.decisions() != 0 || len(e.usage(t)) != 0 {
+		t.Fatalf("invoke: %v", err)
 	}
 }

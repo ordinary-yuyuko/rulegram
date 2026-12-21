@@ -64,7 +64,13 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 		if err != nil {
 			return checked{}, err
 		}
-		if ok, reason := ResolvePlatform(*c, len(presets)); !ok {
+		ex, err := store.GetGroupQuota(ctx, s.o.DB, c.ID, groupID)
+		if errors.Is(err, store.ErrNotFound) {
+			ex = nil
+		} else if err != nil {
+			return checked{}, err
+		}
+		if ok, reason := ResolvePlatform(*c, len(presets), ex); !ok {
 			resolveRsn = reason
 		}
 		it = &invokeTarget{
@@ -76,6 +82,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 			name:    c.Name,
 			retry:   RetrySettings{TimeoutMS: c.TimeoutMS, MaxRetries: c.MaxRetries, RetryBackoffMS: c.RetryBackoffMS},
 			limits:  platformLimits(*c),
+			quota:   EffectiveQuota(*c, ex),
 		}
 		for i := range presets {
 			if m.PresetID != 0 && presets[i].ID == m.PresetID {

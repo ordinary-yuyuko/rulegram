@@ -124,6 +124,8 @@ func (x *Session) reference(ctx context.Context, t material.Target, pages bool) 
 	} else if pageOK {
 		r.Status, r.Source, r.FetchedAt = profiles.StatusOK, e.page.source, e.page.fetchedAt
 		r.Profile = &material.RefProfile{Kind: e.pg.Kind, Name: e.pg.Title, About: e.pg.Description, Audience: e.pg.Extra}
+	} else if usePage && e.page.status == StatusOverBudget && e.api.status == StatusUnsupported {
+		r.Status = StatusOverBudget
 	} else if usePage && e.page.status == profiles.StatusNotFound {
 		r.Status, r.Source, r.FetchedAt = profiles.StatusNotFound, e.page.source, e.page.fetchedAt
 	}

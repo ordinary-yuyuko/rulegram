@@ -314,3 +314,18 @@ func TestReferencesInviteUnsupported(t *testing.T) {
 		t.Fatalf("calls = %v full07=%+v", e.tg.calls, got["username:full07"])
 	}
 }
+
+func TestReferencesInvitePageOverBudget(t *testing.T) {
+	e := newRefEnv(t)
+	var texts []string
+	for i := 0; i < 8; i++ {
+		name := fmt.Sprintf("full%02d", i)
+		e.channel(name, name, "x")
+		texts = append(texts, "@"+name)
+	}
+	texts = append(texts, "https://t.me/+Zzz")
+	got := e.svc.Session().References(context.Background(), targets(texts...), true)
+	if r := got["invite:Zzz"]; r.Status != StatusOverBudget || r.Profile != nil {
+		t.Fatalf("invite = %+v pages=%v", r, e.pages.calls)
+	}
+}

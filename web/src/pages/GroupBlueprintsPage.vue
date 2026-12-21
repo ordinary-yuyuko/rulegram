@@ -9,6 +9,7 @@ import {
   deleteBlueprint,
   deleteBlueprintFolder,
   exportBlueprintFolder,
+  getBlueprintOptions,
   listActionFailures,
   listBlueprints,
   listQuotaFailures,
@@ -18,13 +19,16 @@ import {
   updateBlueprint,
   updateBlueprintFolder,
 } from '../api/gen/sdk.gen'
-import type { ActionFailureItem, QuotaFailureItem, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
+import type { ActionFailureItem, QuotaFailureItem, BlueprintFile, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime, dayTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import { saveJson } from '../blueprint/download'
+import { gate, parseBlueprintFile, tooLarge, type GateError } from '../blueprint/import/file'
+import { freeName } from '../blueprint/import/names'
+import { startImport, takeOutcome, type ImportOutcome } from '../blueprint/import/session'
 import { BLUEPRINT_DRAG, dropIndex, folderOf, FOLDER_DRAG, moveBlueprint, moveFolder, sameLayout, toLayoutInput } from '../blueprint/layout'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string }
@@ -66,6 +70,12 @@ const folderInput = ref<HTMLInputElement | null>(null)
 const renaming = ref<number | null>(null)
 const renameValue = ref('')
 const renameError = ref<string | null>(null)
+
+const importInput = ref<HTMLInputElement | null>(null)
+const importing = ref(false)
+const pendingFile = ref<BlueprintFile | null>(null)
+const importFolder = ref<number | null>(null)
+const outcome = ref<ImportOutcome | null>(null)
 
 const drag = ref<Drag | null>(null)
 const over = ref<Over | null>(null)
@@ -519,6 +529,106 @@ async function runGc() {
   }
 }
 
+const FOLDER_TRIES = 5
+
+function gateText(e: GateError, file?: BlueprintFile): string {
+  const name = e.index !== undefined ? (file?.blueprints?.[e.index]?.name ?? '') : ''
+  const room = Math.max(0, (layout.value?.blueprint_limit ?? 0) - (layout.value?.blueprint_count ?? 0))
+  return t(`blueprintImport.gate.${e.code}`, {
+    name,
+    n: file?.blueprints?.length ?? 0,
+    room,
+    limit: e.code === 'folders_full' ? (layout.value?.folder_limit ?? 0) : '',
+    nodes: nodeLimit.value,
+  })
+}
+
+const nodeLimit = ref(50)
+
+function chooseImportFile() {
+  if (!importInput.value || importing.value) return
+  importInput.value.value = ''
+  importInput.value.click()
+}
+
+async function onImportFile(e: Event) {
+  const input = e.target as HTMLInputElement
+  const picked = input.files?.[0]
+  if (!picked || importing.value) return
+  notice.value = null
+  outcome.value = null
+  if (tooLarge(picked.size)) {
+    notice.value = { tone: 'tone-red', text: gateText({ code: 'too_large' }) }
+    return
+  }
+  importing.value = true
+  try {
+    const parsed = parseBlueprintFile(await picked.text())
+    const [l, o] = await Promise.all([listBlueprints({ path: { group_id: groupId.value } }), getBlueprintOptions({ path: { group_id: groupId.value } })])
+    const fresh = unwrap(l)
+    const limits = unwrap(o).limits
+    layout.value = fresh
+    nodeLimit.value = limits.nodes
+    if ('error' in parsed) {
+      notice.value = { tone: 'tone-red', text: gateText(parsed.error) }
+      return
+    }
+    const refused = gate(parsed.file, fresh, limits)
+    if (refused) {
+      notice.value = { tone: 'tone-red', text: gateText(refused, parsed.file) }
+      return
+    }
+    if (parsed.file.folder) await importIntoNewFolder(parsed.file, parsed.file.folder.name)
+    else {
+      pendingFile.value = parsed.file
+      importFolder.value = folders.value.find((f) => f.is_default)?.id ?? folders.value[0]?.id ?? null
+    }
+  } catch (err) {
+    notice.value = { tone: 'tone-red', text: failure(err) }
+  } finally {
+    importing.value = false
+  }
+}
+
+async function importIntoNewFolder(file: BlueprintFile, base: string) {
+  const taken = folders.value.map((f) => f.name)
+  let n = 1
+  let last: unknown = null
+  for (let i = 0; i < FOLDER_TRIES; i++) {
+    const next = freeName(base, taken, n)
+    try {
+      const f = unwrap(await createBlueprintFolder({ path: { group_id: groupId.value }, body: { name: next.name } }))
+      await openImport(file, { id: f.id, name: f.name })
+      return
+    } catch (err) {
+      last = err
+      if (!(err instanceof HttpError && err.reason === 'name_taken')) break
+      taken.push(next.name)
+      n = next.n + 1
+    }
+  }
+  notice.value = { tone: 'tone-red', text: failure(last, 'folder') }
+  if (last instanceof HttpError && last.reason === 'limit_reached') void load()
+}
+
+async function confirmImportFolder() {
+  const file = pendingFile.value
+  const f = folders.value.find((x) => x.id === importFolder.value)
+  if (!file || !f) return
+  pendingFile.value = null
+  await openImport(file, { id: f.id, name: f.name })
+}
+
+async function openImport(file: BlueprintFile, folder: { id: number; name: string }) {
+  startImport(groupId.value, file, folder)
+  await router.push({ name: 'blueprintImport', params: { groupId: groupId.value } })
+}
+
+function outcomeText(o: ImportOutcome): string {
+  if (o.aborted === 'folder_gone') return t('blueprintImport.outcome.folderGone', { n: o.created })
+  return o.created ? t('blueprintImport.outcome.created') : t('blueprintImport.outcome.none')
+}
+
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 60_000)))
 onBeforeUnmount(() => clearInterval(timer))
@@ -559,6 +669,7 @@ const ago = (iso: string) => relativeTime(iso, locale.value, now.value)
 watch(
   groupId,
   () => {
+    outcome.value = takeOutcome(groupId.value)
     void load()
     void loadFailures()
     void loadQuotaFailures()
@@ -579,6 +690,26 @@ watch(
         <NButton v-if="canGc" class="rg-subtle" :loading="busy === 'gc'" data-testid="gc" @click="startGc">
           <AppIcon name="sweep" :size="14" />{{ t('blueprints.gc') }}
         </NButton>
+        <template v-if="canManage">
+          <input ref="importInput" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="import-file" @change="onImportFile" />
+          <NButton class="rg-subtle" :loading="importing" :disabled="importing" data-testid="import" @click="chooseImportFile">
+            <svg
+              v-if="!importing"
+              viewBox="0 0 24 24"
+              width="14"
+              height="14"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.65"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              style="display: inline-block; flex: none; vertical-align: middle"
+              aria-hidden="true"
+            >
+              <path d="M12 15V4m-5 5 5-5 5 5M5 20h14" /></svg
+            >{{ t('blueprints.import') }}
+          </NButton>
+        </template>
         <NButton v-if="canManage" class="rg-subtle" :disabled="folderAtLimit" :title="folderAtLimit ? t('blueprints.folderReason.limit_reached', { limit: layout.folder_limit }) : undefined" data-testid="create-folder" @click="openFolderCreate">
           <AppIcon name="folder" :size="14" />{{ t('blueprints.folderCreate') }}
         </NButton>
@@ -649,6 +780,9 @@ watch(
     <div v-else-if="canManage && atLimit" class="rg-notice" role="status" data-testid="at-limit">
       <AppIcon name="box" :size="16" /><span>{{ t('blueprints.atLimit', { limit }) }}</span>
     </div>
+    <div v-if="outcome" class="rg-notice" :class="outcome.aborted || !outcome.created ? 'tone-warning' : 'tone-accent'" role="status" data-testid="import-outcome">
+      <AppIcon :name="outcome.aborted || !outcome.created ? 'warn' : 'check'" :size="16" /><span>{{ outcomeText(outcome) }}</span>
+    </div>
     <div v-if="notice" class="rg-notice" :class="notice.tone" role="alert" data-testid="blueprints-notice">
       <AppIcon name="warn" :size="16" /><span>{{ notice.text }}</span>
     </div>
@@ -668,7 +802,7 @@ watch(
       v-show="total > 0 || folders.length > 1"
       :key="f.id"
       class="rg-panel folder"
-      :class="[{ off: !f.enabled, dragging: drag?.kind === 'folder' && drag.id === f.id }, folderDrop(fi)]"
+      :class="[{ off: !f.enabled, dragging: drag?.kind === 'folder' && drag.id === f.id, imported: outcome?.folderId === f.id }, folderDrop(fi)]"
       :data-testid="`folder-${f.id}`"
       @dragover="overFolder($event, f, fi)"
       @drop="drop"
@@ -864,6 +998,28 @@ watch(
     </div>
   </NModal>
 
+  <NModal :show="!!pendingFile" :auto-focus="false" @update:show="(v: boolean) => !v && (pendingFile = null)">
+    <div class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="import-folder-title">
+      <form data-testid="import-folder-form" @submit.prevent="confirmImportFolder">
+        <h2 id="import-folder-title">{{ t('blueprintImport.pickFolder') }}</h2>
+        <p class="create-desc">{{ t('blueprintImport.pickFolderDesc', { name: pendingFile?.blueprints?.[0]?.name ?? '' }) }}</p>
+        <fieldset class="import-folders">
+          <legend class="sr-only">{{ t('blueprintImport.pickFolder') }}</legend>
+          <label v-for="f in folders" :key="f.id" class="import-folder" :class="{ on: importFolder === f.id }">
+            <input v-model="importFolder" type="radio" name="import-folder" :value="f.id" :data-testid="`import-folder-${f.id}`" />
+            <span class="import-folder-name">{{ f.name }}</span>
+            <span v-if="f.is_default" class="badge compact tone-accent">{{ t('blueprints.folderDefault') }}</span>
+            <span class="muted mono meta">{{ t('blueprints.count', { n: f.blueprints?.length ?? 0 }) }}</span>
+          </label>
+        </fieldset>
+        <div class="rg-form-actions">
+          <NButton class="rg-subtle" @click="pendingFile = null">{{ t('common.cancel') }}</NButton>
+          <NButton attr-type="submit" type="primary" :disabled="importFolder === null" data-testid="import-folder-submit">{{ t('blueprintImport.start') }}</NButton>
+        </div>
+      </form>
+    </div>
+  </NModal>
+
   <NModal v-model:show="folderCreating" :auto-focus="false" :mask-closable="!submitting">
     <div class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="folder-title">
       <form data-testid="folder-form" @submit.prevent="submitFolder">
@@ -932,6 +1088,51 @@ watch(
 }
 .folder.dragging {
   opacity: 0.5;
+}
+.folder.imported {
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--edge));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.import-folders {
+  display: grid;
+  gap: 4px;
+  max-height: 260px;
+  margin: 12px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+}
+.import-folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--bg);
+  cursor: pointer;
+  transition: border-color 0.16s, background 0.16s;
+}
+.import-folder:hover {
+  border-color: var(--edge-strong);
+}
+.import-folder.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));
+}
+.import-folder input {
+  accent-color: var(--accent);
+}
+.import-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .folder.drop-above::before,
 .folder.drop-below::after {

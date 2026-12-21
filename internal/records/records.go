@@ -37,7 +37,10 @@ const (
 	KeptForFailed = "failed"
 	KeptForDebug  = "debug"
 
-	TriggerAuto = "auto"
+	TriggerAuto   = "auto"
+	TriggerDryRun = "dry_run"
+
+	StopWouldStop = "would_stop"
 )
 
 const (
@@ -55,7 +58,7 @@ type Trace struct {
 	VersionID     int64             `json:"version_id"`
 	Version       int               `json:"version"`
 	Event         string            `json:"event"`
-	Trigger       string            `json:"trigger"`
+	Trigger       string            `json:"trigger" enum:"auto,dry_run"`
 	Edited        bool              `json:"edited"`
 	EditDate      *time.Time        `json:"edit_date"`
 	StartedAt     time.Time         `json:"started_at"`
@@ -158,6 +161,15 @@ type Step struct {
 	Condition  *ConditionStep `json:"condition,omitempty"`
 	Action     *ActionStep    `json:"action,omitempty"`
 	Labels     *StepLabels    `json:"labels,omitempty"`
+	Record     *StepRecord    `json:"record,omitempty"`
+	Stop       string         `json:"stop,omitempty" enum:"would_stop"`
+}
+
+type StepRecord struct {
+	WouldRecord  bool     `json:"would_record"`
+	Labels       []string `json:"labels"`
+	ImageStorage string   `json:"image_storage" enum:"metadata,stored"`
+	Downgraded   bool     `json:"downgraded"`
 }
 
 type StepLabels struct {
@@ -167,7 +179,7 @@ type StepLabels struct {
 
 type ActionStep struct {
 	Action      string            `json:"action" enum:"delete_message,kick,ban,mute,send_message,dm_admins,approve_join_request,decline_join_request,delete_service_message,delete_sent_message"`
-	Result      string            `json:"result" enum:",ok,failed,undelivered,rate_limited"`
+	Result      string            `json:"result" enum:",ok,failed,undelivered,rate_limited,dry_run"`
 	Reason      string            `json:"reason"`
 	Raw         string            `json:"raw"`
 	Effective   string            `json:"effective"`
@@ -200,9 +212,10 @@ type ActionMention struct {
 type ActionRecipient struct {
 	ID     int64  `json:"id"`
 	Name   string `json:"name"`
-	Result string `json:"result" enum:"ok,failed,undelivered,rate_limited"`
+	Result string `json:"result" enum:"ok,failed,undelivered,rate_limited,dry_run"`
 	Reason string `json:"reason"`
 	Merged int    `json:"merged"`
+	Text   string `json:"text,omitempty"`
 }
 
 type ConditionStep struct {

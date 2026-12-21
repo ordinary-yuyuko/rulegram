@@ -45,6 +45,7 @@ type env struct {
 	admins   []nodes.Admin
 	adminsOK bool
 	pngs     map[string]*imaging.Image
+	dry      bool
 }
 
 var _ nodes.Env = (*env)(nil)
@@ -110,7 +111,12 @@ func (e *env) on(it grants.Item) bool {
 func (e *env) Snapshot() material.Snapshot { return e.snap }
 func (e *env) TaskID() string              { return e.taskID }
 func (e *env) GroupID() int64              { return e.groupID }
-func (e *env) StopFolder()                 { e.stopped = true }
+
+func (e *env) StopFolder() {
+	if !e.dry {
+		e.stopped = true
+	}
+}
 
 func (e *env) Group() nodes.GroupInfo {
 	return nodes.GroupInfo{ID: e.group.ID, ChatID: e.group.ChatID, Type: e.group.Type, Title: e.group.Title}
@@ -132,6 +138,16 @@ func (e *env) Act(ctx context.Context, req actions.Request) actions.Result {
 		Version: e.tr.Version, TaskID: e.tr.TaskID}
 	if e.node != nil {
 		req.Source.NodeID, req.Source.NodeName = e.node.ID, e.node.Name
+	}
+	if e.dry {
+		if e.r.o.Plan == nil {
+			return actions.Result{Result: actions.ResultFailed, Reason: ReasonInternal}
+		}
+		res := e.r.o.Plan.Plan(ctx, req)
+		if req.Action == actions.ActionDeleteMessage && res.Result != actions.ResultFailed {
+			e.task.deleted[req.MessageID] = true
+		}
+		return res
 	}
 	if e.r.o.Actions == nil {
 		return actions.Result{Result: actions.ResultFailed, Reason: ReasonInternal}
@@ -167,7 +183,10 @@ func (e *env) Admins(ctx context.Context) ([]nodes.Admin, error) {
 }
 
 func (e *env) Invoke(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
-	if req.Source == "" {
+	switch {
+	case e.dry:
+		req.Source = llmupstreams.SourceDryRun
+	case req.Source == "":
 		req.Source = llmupstreams.SourceBlueprint
 	}
 	return e.r.o.LLMUpstreams.Invoke(ctx, req)

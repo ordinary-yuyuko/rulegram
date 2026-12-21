@@ -49,6 +49,10 @@ type Actions interface {
 	Do(ctx context.Context, req actions.Request) actions.Result
 }
 
+type Planner interface {
+	Plan(ctx context.Context, req actions.Request) actions.Result
+}
+
 type Images interface {
 	Put(ctx context.Context, img imaging.Image) error
 }
@@ -65,6 +69,7 @@ type Options struct {
 	Grants         Grants
 	LLMUpstreams   LLMUpstreams
 	Actions        Actions
+	Plan           Planner
 	Images         Images
 	PublicURL      string
 	Clock          func() time.Time
@@ -357,6 +362,9 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 			id := node.ID
 			tr.Recorded = &id
 		}
+		if ev.dry {
+			dryStep(tr, node, &tr.Steps[len(tr.Steps)-1])
+		}
 		to, ok := next[blueprint.PortRef{Node: node.ID, Port: res.Port}]
 		if !ok || byID[to] == nil {
 			tr.Outcome = records.OutcomeEnded
@@ -577,7 +585,7 @@ func actionStep(a *nodes.ActionTrace) *records.ActionStep {
 		as.Mentions = append(as.Mentions, records.ActionMention{ID: m.TgID, Name: m.Name, Username: m.Username, Channel: m.IsChannel})
 	}
 	for _, rc := range a.Recipients {
-		as.Recipients = append(as.Recipients, records.ActionRecipient{ID: rc.TgID, Name: rc.Name, Result: rc.Result, Reason: rc.Reason, Merged: rc.Merged})
+		as.Recipients = append(as.Recipients, records.ActionRecipient{ID: rc.TgID, Name: rc.Name, Result: rc.Result, Reason: rc.Reason, Merged: rc.Merged, Text: rc.Text})
 	}
 	return as
 }

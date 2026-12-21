@@ -62,6 +62,8 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 		nodes.KindSendMessage:        `{"text":"{{ src.sender.name }} 的消息已删除","mention_admins":false,"mentions":[{"id":5001},{"username":"someone"}],"delete_after":60}`,
 		nodes.KindDMAdmins:           `{"to":"selected","selected":[5001,5002],"text":"{{ src.sender.name }} 发了一条可疑消息"}`,
 		nodes.KindApproveJoinRequest: `{}`, nodes.KindDeclineJoinRequest: `{}`,
+		nodes.KindAddLabels:   `{"labels":["广告","链接"]}`,
+		nodes.KindRecordSink:  `{"image_storage":"stored"}`,
 		nodes.KindEventSource: `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"references":true,"public_pages":true,"images":true,"personal_channel":true}`,
 	} {
 		k, _ := nodes.Get(kind)
@@ -79,6 +81,23 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 	src := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindEventSource])
 	if ev := src.Properties["config"].Properties["event"]; len(ev.Enum) != 3 || ev.Enum[2] != nodes.EventJoinRequest {
 		t.Errorf("event enum %v", ev.Enum)
+	}
+	rec := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindRecordSink])
+	if c := rec.Properties["config"]; c.Properties["label"] != nil || len(c.Properties["image_storage"].Enum) != 2 || len(c.Required) != 1 || c.Required[0] != "image_storage" {
+		t.Errorf("record sink config %+v", c)
+	}
+	for _, bad := range []string{`{"label":"a"}`, `{}`} {
+		var v any
+		_ = json.Unmarshal([]byte(`{"id":"n1","kind":"record_sink","ref":"r1","name":"x","config":`+bad+`}`), &v)
+		res := &huma.ValidateResult{}
+		huma.Validate(r, s, huma.NewPathBuffer([]byte{}, 0), huma.ModeWriteToServer, v, res)
+		if len(res.Errors) == 0 {
+			t.Errorf("record sink %s accepted", bad)
+		}
+	}
+	al := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindAddLabels])
+	if l := al.Properties["config"].Properties["labels"]; l == nil || l.Type != huma.TypeArray || l.Items.Type != huma.TypeString {
+		t.Errorf("add labels config %+v", al.Properties["config"])
 	}
 	mute := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindMute])
 	if sec := mute.Properties["config"].Properties["seconds"]; sec == nil || *sec.Maximum != nodes.MaxMuteSeconds || *sec.Minimum != 0 {

@@ -42,7 +42,7 @@ func src(event string) blueprint.GraphNode {
 }
 
 func sink() blueprint.GraphNode {
-	return blueprint.GraphNode{ID: "r1", Kind: "record_sink", Ref: "r1", Name: "记录", Config: raw(map[string]any{"label": nil})}
+	return blueprint.GraphNode{ID: "r1", Kind: "record_sink", Ref: "r1", Name: "记录", Config: raw(map[string]any{"image_storage": "metadata"})}
 }
 
 func decision(id string, glID int64, event string) blueprint.GraphNode {

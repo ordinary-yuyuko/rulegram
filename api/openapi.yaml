@@ -369,6 +369,40 @@ components:
       required:
         - chat_id
       type: object
+    AddLabelsNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          properties:
+            labels:
+              items:
+                type: string
+              type: array
+          required:
+            - labels
+          type: object
+        id:
+          type: string
+        kind:
+          enum:
+            - add_labels
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
     AddedBy:
       additionalProperties: false
       properties:
@@ -910,6 +944,14 @@ components:
         label:
           format: int64
           type: integer
+        labels_per_node:
+          description: Max labels in one add labels node
+          format: int64
+          type: integer
+        labels_per_record:
+          description: Max labels on one execution record
+          format: int64
+          type: integer
         mentions:
           format: int64
           type: integer
@@ -943,6 +985,8 @@ components:
         - name
         - description
         - label
+        - labels_per_node
+        - labels_per_record
         - ref
         - expr
         - mute_seconds
@@ -1166,6 +1210,12 @@ components:
         error:
           $ref: "#/components/schemas/StepError"
           description: null unless the execution failed; the failed step's error, or the trace-level error when no step failed
+        event:
+          enum:
+            - message
+            - member_join
+            - join_request
+          type: string
         failed_node:
           type:
             - string
@@ -1183,7 +1233,7 @@ components:
             - failed
           type: string
         recorded:
-          description: true when the execution passed at least one record node
+          description: true when the execution reached the record node
           type: boolean
         started_at:
           format: date-time
@@ -1194,6 +1244,7 @@ components:
         - outcome
         - kept_for
         - edited
+        - event
         - recorded
         - failed_node
       type: object
@@ -2042,9 +2093,12 @@ components:
         id:
           format: int64
           type: integer
-        label:
+        labels:
+          description: In the order they were added
+          items:
+            type: string
           type:
-            - string
+            - array
             - "null"
         summary:
           $ref: "#/components/schemas/Summary"
@@ -2066,7 +2120,7 @@ components:
         - event
         - trigger
         - edited
-        - label
+        - labels
         - summary
       type: object
     ExecutionRecordItem:
@@ -2091,9 +2145,12 @@ components:
         id:
           format: int64
           type: integer
-        label:
+        labels:
+          description: In the order they were added
+          items:
+            type: string
           type:
-            - string
+            - array
             - "null"
         summary:
           $ref: "#/components/schemas/Summary"
@@ -2111,7 +2168,7 @@ components:
         - event
         - trigger
         - edited
-        - label
+        - labels
         - summary
       type: object
     ExecutionRecordRef:
@@ -2267,6 +2324,7 @@ components:
           items:
             discriminator:
               mapping:
+                add_labels: "#/components/schemas/AddLabelsNode"
                 approve_join_request: "#/components/schemas/ApproveJoinRequestNode"
                 ban: "#/components/schemas/BanNode"
                 condition: "#/components/schemas/ConditionNode"
@@ -2285,6 +2343,7 @@ components:
               - $ref: "#/components/schemas/EventSourceNode"
               - $ref: "#/components/schemas/DecisionNode"
               - $ref: "#/components/schemas/ConditionNode"
+              - $ref: "#/components/schemas/AddLabelsNode"
               - $ref: "#/components/schemas/RecordSinkNode"
               - $ref: "#/components/schemas/StopNode"
               - $ref: "#/components/schemas/DeleteMessageNode"
@@ -3655,29 +3714,19 @@ components:
         - path
         - nil
       type: object
-    RecordHit:
-      additionalProperties: false
-      properties:
-        label:
-          type:
-            - string
-            - "null"
-        node_id:
-          type: string
-      required:
-        - node_id
-        - label
-      type: object
     RecordSinkNode:
       additionalProperties: false
       properties:
         config:
           additionalProperties: false
           properties:
-            label:
-              type:
-                - string
-                - "null"
+            image_storage:
+              enum:
+                - metadata
+                - stored
+              type: string
+          required:
+            - image_storage
           type: object
         id:
           type: string
@@ -4068,6 +4117,8 @@ components:
           $ref: "#/components/schemas/StepError"
         kind:
           type: string
+        labels:
+          $ref: "#/components/schemas/StepLabels"
         name:
           type: string
         node_id:
@@ -4108,6 +4159,25 @@ components:
       required:
         - category
         - reason
+      type: object
+    StepLabels:
+      additionalProperties: false
+      properties:
+        added:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        dropped:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - added
+        - dropped
       type: object
     StopNode:
       additionalProperties: false
@@ -4214,6 +4284,12 @@ components:
             - "null"
         kept_for:
           type: string
+        labels:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
         outcome:
           type: string
         profiles:
@@ -4222,11 +4298,9 @@ components:
           type:
             - array
             - "null"
-        records:
-          items:
-            $ref: "#/components/schemas/RecordHit"
+        recorded:
           type:
-            - array
+            - string
             - "null"
         snapshot:
           $ref: "#/components/schemas/Snapshot"
@@ -4271,7 +4345,8 @@ components:
         - duration_ms
         - outcome
         - stopped_folder
-        - records
+        - recorded
+        - labels
         - snapshot
         - facts
         - profiles
@@ -6632,13 +6707,18 @@ paths:
               - member_join
               - join_request
             type: string
-        - description: Only records with exactly this label
-          explode: false
+        - description: Only records with any of these labels
+          explode: true
           in: query
           name: label
           schema:
-            description: Only records with exactly this label
-            type: string
+            description: Only records with any of these labels
+            items:
+              type: string
+            maxItems: 10
+            type:
+              - array
+              - "null"
         - description: Only records created at or after this time
           explode: false
           in: query

@@ -105,6 +105,20 @@ export type AddAllowlistInputBody = {
     chat_id: number;
 };
 
+export type AddLabelsNode = {
+    config?: {
+        labels: Array<string>;
+    };
+    id?: string;
+    kind: 'add_labels';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
 export type AddedBy = {
     display_name: string;
     telegram_id: number;
@@ -308,6 +322,14 @@ export type BlueprintLimits = {
     expr: number;
     instructions: number;
     label: number;
+    /**
+     * Max labels in one add labels node
+     */
+    labels_per_node: number;
+    /**
+     * Max labels on one execution record
+     */
+    labels_per_record: number;
     mentions: number;
     mute_seconds: number;
     name: number;
@@ -428,12 +450,13 @@ export type BlueprintTraceSummary = {
      * null unless the execution failed; the failed step's error, or the trace-level error when no step failed
      */
     error?: StepError;
+    event: 'message' | 'member_join' | 'join_request';
     failed_node: string | null;
     id: string;
     kept_for: 'failed' | 'debug';
     outcome: 'ended' | 'failed';
     /**
-     * true when the execution passed at least one record node
+     * true when the execution reached the record node
      */
     recorded: boolean;
     started_at: string;
@@ -794,7 +817,10 @@ export type ExecutionRecordDetail = {
     event: 'message' | 'member_join' | 'join_request';
     graph: Graph;
     id: number;
-    label: string | null;
+    /**
+     * In the order they were added
+     */
+    labels: Array<string> | null;
     summary: Summary;
     trace: Trace;
     trigger: string;
@@ -808,7 +834,10 @@ export type ExecutionRecordItem = {
     edited: boolean;
     event: 'message' | 'member_join' | 'join_request';
     id: number;
-    label: string | null;
+    /**
+     * In the order they were added
+     */
+    labels: Array<string> | null;
     summary: Summary;
     trigger: string;
     version: number;
@@ -882,7 +911,7 @@ export type GrantSet = {
 
 export type Graph = {
     edges: Array<Edge> | null;
-    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode | ApproveJoinRequestNode | DeclineJoinRequestNode | SendMessageNode | DmAdminsNode> | null;
+    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | AddLabelsNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode | ApproveJoinRequestNode | DeclineJoinRequestNode | SendMessageNode | DmAdminsNode> | null;
     schema: number;
 };
 
@@ -1334,14 +1363,9 @@ export type Read = {
     value?: unknown;
 };
 
-export type RecordHit = {
-    label: string | null;
-    node_id: string;
-};
-
 export type RecordSinkNode = {
     config?: {
-        label?: string | null;
+        image_storage: 'metadata' | 'stored';
     };
     id?: string;
     kind: 'record_sink';
@@ -1495,6 +1519,7 @@ export type Step = {
     duration_ms: number;
     error?: StepError;
     kind: string;
+    labels?: StepLabels;
     name: string;
     node_id: string;
     port: string | null;
@@ -1505,6 +1530,11 @@ export type Step = {
 export type StepError = {
     category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action';
     reason: string;
+};
+
+export type StepLabels = {
+    added: Array<string> | null;
+    dropped: Array<string> | null;
 };
 
 export type StopNode = {
@@ -1551,9 +1581,10 @@ export type Trace = {
     id: string;
     images?: Array<ImageEntry> | null;
     kept_for?: string;
+    labels: Array<string> | null;
     outcome: string;
     profiles: Array<ProfileUse> | null;
-    records: Array<RecordHit> | null;
+    recorded: string | null;
     snapshot: Snapshot;
     started_at: string;
     steps: Array<Step> | null;
@@ -3295,9 +3326,9 @@ export type ListExecutionRecordsData = {
          */
         event?: 'message' | 'member_join' | 'join_request';
         /**
-         * Only records with exactly this label
+         * Only records with any of these labels
          */
-        label?: string;
+        label?: Array<string> | null;
         /**
          * Only records created at or after this time
          */

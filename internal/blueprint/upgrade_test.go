@@ -38,7 +38,7 @@ func TestDecodeGraphUpgradesSchema1(t *testing.T) {
 	ms4 := []v1Node{
 		{ID: "a", Kind: nodes.KindEventSource, Name: "消息源", Config: json.RawMessage(srcMsg)},
 		{ID: "b", Kind: nodes.KindDecision, Name: "决策", Config: json.RawMessage(decCfg)},
-		{ID: "c", Kind: nodes.KindRecordSink, Name: "记录", Config: json.RawMessage(`{"label":"疑似广告"}`)},
+		{ID: "c", Kind: nodes.KindRecordSink, Name: "记录", Config: json.RawMessage(`{"image_storage":"metadata"}`)},
 	}
 	ms4Edges := []Edge{edge("e1", "a", "out", "b", "in"), edge("e2", "b", "out", "c", "in")}
 

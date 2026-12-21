@@ -63,7 +63,7 @@ func baseGraph() Graph {
 		Nodes: []GraphNode{
 			node("src", nodes.KindEventSource, "消息源", srcMsg),
 			node("d", nodes.KindDecision, "决策", decCfg),
-			node("r", nodes.KindRecordSink, "记录", `{"label":"疑似广告"}`),
+			node("r", nodes.KindRecordSink, "记录", `{"image_storage":"metadata"}`),
 		},
 		Edges: []Edge{edge("e1", "src", "out", "d", "in"), edge("e2", "d", "out", "r", "in"), edge("e3", "src", "message", "d", "event")},
 	}
@@ -89,6 +89,14 @@ func TestValidateGraph(t *testing.T) {
 			g.Nodes = g.Nodes[1:]
 			g.Edges = g.Edges[1:2]
 		}, errs: []FieldError{fe("graph", CodeSourceMissing), fe("nodes/d/ports/in", CodeInputUnconnected), fe("nodes/d/ports/event", CodeInputUnconnected)}},
+		{name: "record extra", mod: func(g *Graph) {
+			g.Nodes = append(g.Nodes, node("r2", nodes.KindRecordSink, "记录2", `{"image_storage":"metadata"}`))
+			g.Edges = append(g.Edges, edge("e4", "r", "out", "r2", "in"))
+		}, errs: []FieldError{fe("nodes/r2", CodeRecordExtra)}},
+		{name: "record extra three", mod: func(g *Graph) {
+			g.Nodes = append(g.Nodes, node("r2", nodes.KindRecordSink, "记录2", `{"image_storage":"metadata"}`), node("r3", nodes.KindRecordSink, "记录3", `{"image_storage":"stored"}`))
+			g.Edges = append(g.Edges, edge("e4", "r", "out", "r2", "in"), edge("e5", "r2", "out", "r3", "in"))
+		}, errs: []FieldError{fe("nodes/r2", CodeRecordExtra), fe("nodes/r3", CodeRecordExtra)}},
 		{name: "source extra", mod: func(g *Graph) {
 			g.Nodes = append(g.Nodes, node("src2", nodes.KindEventSource, "源2", srcMsg))
 		}, errs: []FieldError{fe("nodes/src2", CodeSourceExtra)}},
@@ -135,7 +143,7 @@ func TestValidateGraph(t *testing.T) {
 			g.Edges = append(g.Edges, edge("e4", "r", "out", "d", "in"), edge("e5", "r", "nope", "d", "in"))
 		}, errs: []FieldError{fe("edges/e5", CodeEdgeEndpointInvalid)}},
 		{name: "output taken", mod: func(g *Graph) {
-			g.Nodes = append(g.Nodes, node("r2", nodes.KindRecordSink, "记录2", `{"label":null}`))
+			g.Nodes = append(g.Nodes, node("r2", nodes.KindStop, "记录2", `{}`))
 			g.Edges = append(g.Edges, edge("e4", "d", "out", "r2", "in"))
 		}, errs: []FieldError{fe("edges/e4", CodeOutputTaken)}},
 		{name: "edge kind mismatch", mod: func(g *Graph) {
@@ -234,16 +242,22 @@ func TestValidateGraphConfigCodes(t *testing.T) {
 		{nodes.KindDecision, `{"llm_upstream":{"kind":"platform","id":-1},"model":{"preset_id":11},"blocks":["message"],"questions":[{"name":"a","type":"yes_no","instructions":"x","options":[]}]}`, "llm_upstream/id", nodes.CodeOutOfRange},
 		{nodes.KindDecision, `{"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":11,"model_id":"m"},"blocks":["message"],"questions":[{"name":"a","type":"yes_no","instructions":"x","options":[]}]}`, "model/model_id", nodes.CodeNotApplicable},
 		{nodes.KindDecision, `{"llm_upstream":{"kind":"x","id":3},"model":{},"blocks":["message"],"questions":[{"name":"a","type":"yes_no","instructions":"x","options":[]}]}`, "llm_upstream/kind", nodes.CodeUnknownValue},
-		{nodes.KindRecordSink, `{"label":"a","x":1}`, "x", nodes.CodeUnknownValue},
+		{nodes.KindRecordSink, `{"image_storage":"metadata","x":1}`, "x", nodes.CodeUnknownValue},
+		{nodes.KindRecordSink, `{"image_storage":"metadata","label":"a"}`, "label", nodes.CodeNotApplicable},
+		{nodes.KindAddLabels, `{"labels":["a","a"]}`, "labels/1", nodes.CodeDuplicate},
 	}
 	for _, tc := range cases {
 		g := baseGraph()
-		g.Nodes[1].Kind, g.Nodes[1].Config = tc.kind, json.RawMessage(tc.cfg)
+		at := 1
+		if tc.kind == nodes.KindRecordSink {
+			at = 2
+		}
+		g.Nodes[at].Kind, g.Nodes[at].Config = tc.kind, json.RawMessage(tc.cfg)
 		errs, _, err := validate(context.Background(), g, 1, fakeChecker{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := FieldError{Field: "nodes/d/config/" + tc.field, Code: tc.code}
+		want := FieldError{Field: "nodes/" + g.Nodes[at].ID + "/config/" + tc.field, Code: tc.code}
 		if len(errs) == 0 || errs[0] != want {
 			t.Errorf("%s: errs = %v, want first %v", tc.cfg, errs, want)
 		}
@@ -285,7 +299,7 @@ func us1Graph(expr string) Graph {
 			{ID: "source", Kind: nodes.KindEventSource, Ref: "src", Name: "消息源", Config: json.RawMessage(srcMsg)},
 			{ID: "k3f9a2", Kind: nodes.KindDecision, Ref: "d1", Name: "金钱", Config: json.RawMessage(decCfg)},
 			{ID: "p7c1x0", Kind: nodes.KindCondition, Ref: "c1", Name: "条件", Config: json.RawMessage(`{"expr":` + strconvQuote(expr) + `}`)},
-			{ID: "q2m8d4", Kind: nodes.KindRecordSink, Ref: "r1", Name: "记录", Config: json.RawMessage(`{"label":"疑似"}`)},
+			{ID: "q2m8d4", Kind: nodes.KindRecordSink, Ref: "r1", Name: "记录", Config: json.RawMessage(`{"image_storage":"metadata"}`)},
 			{ID: "w5t3n9", Kind: nodes.KindStop, Ref: "s1", Name: "终结", Config: json.RawMessage(`{}`)},
 		},
 		Edges: []Edge{
@@ -886,5 +900,38 @@ func TestValidateImagesNotAllowed(t *testing.T) {
 	v, err := ValidateGraph(context.Background(), off, 1, noImages, grants.Set{})
 	if err != nil || has(v.Warnings) {
 		t.Errorf("turned off: warns %s err %v", dump(v.Warnings), err)
+	}
+}
+
+func TestValidateLabelsNotKept(t *testing.T) {
+	ctx := context.Background()
+	kept := func(v Validation) []Warning {
+		var got []Warning
+		for _, w := range v.Warnings {
+			if w.Code == CodeLabelsNotKept {
+				got = append(got, w)
+			}
+		}
+		return got
+	}
+	g := baseGraph()
+	g.Nodes = append(g.Nodes, node("l1", nodes.KindAddLabels, "标签1", `{"labels":["ad"]}`), node("l2", nodes.KindAddLabels, "标签2", `{"labels":["link"]}`))
+	g.Edges = append(g.Edges, edge("e4", "r", "out", "l1", "in"), edge("e5", "l1", "out", "l2", "in"))
+	v, err := ValidateGraph(ctx, g, 1, fakeChecker{}, allGranted())
+	if err != nil || len(v.Errors) != 0 {
+		t.Fatalf("errs %v %v", v.Errors, err)
+	}
+	if got := kept(v); len(got) != 0 {
+		t.Fatalf("with record sink: %+v", got)
+	}
+	g.Nodes = append(g.Nodes[:2], g.Nodes[3:]...)
+	g.Edges = []Edge{g.Edges[0], g.Edges[2], edge("e2", "d", "out", "l1", "in"), g.Edges[4]}
+	v, err = ValidateGraph(ctx, g, 1, fakeChecker{}, allGranted())
+	if err != nil || len(v.Errors) != 0 {
+		t.Fatalf("errs %v %v", v.Errors, err)
+	}
+	want := []Warning{{Location: "nodes/l1", Code: CodeLabelsNotKept}, {Location: "nodes/l2", Code: CodeLabelsNotKept}}
+	if got := kept(v); !reflect.DeepEqual(got, want) {
+		t.Fatalf("without record sink: %+v", got)
 	}
 }

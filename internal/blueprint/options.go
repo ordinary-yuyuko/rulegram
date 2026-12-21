@@ -52,20 +52,22 @@ type LLMUpstreamOption struct {
 }
 
 type Limits struct {
-	Nodes        int
-	Questions    int
-	Options      int
-	Instructions int
-	Name         int
-	Description  int
-	Label        int
-	Ref          int
-	Expr         int
-	MuteSeconds  int
-	Template     int
-	DeleteAfter  int
-	Mentions     int
-	DMRecipients int
+	Nodes           int
+	Questions       int
+	Options         int
+	Instructions    int
+	Name            int
+	Description     int
+	Label           int
+	LabelsPerNode   int
+	LabelsPerRecord int
+	Ref             int
+	Expr            int
+	MuteSeconds     int
+	Template        int
+	DeleteAfter     int
+	Mentions        int
+	DMRecipients    int
 }
 
 type EditorOptions struct {
@@ -114,6 +116,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		Limits: Limits{
 			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
 			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,
+			LabelsPerNode: nodes.MaxLabelsPerNode, LabelsPerRecord: nodes.MaxLabelsPerRecord,
 			Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
 			MuteSeconds: nodes.MaxMuteSeconds,
 			Template:    condexpr.MaxTemplateLen, DeleteAfter: nodes.MaxDeleteAfter, Mentions: nodes.MaxMentions,

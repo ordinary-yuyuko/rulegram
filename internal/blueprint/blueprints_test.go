@@ -82,7 +82,7 @@ func TestOptionsPortsAndVars(t *testing.T) {
 		!reflect.DeepEqual(o.Events[1].ConfigFields, []string{"exclude", "sender_profile", "references", "public_pages", "personal_channel"}) {
 		t.Fatalf("config_fields: %v %v", o.Events[0].ConfigFields, o.Events[1].ConfigFields)
 	}
-	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join", "join_request"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 || o.Limits.DMRecipients != 50 {
+	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join", "join_request"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 || o.Limits.DMRecipients != 50 || o.Limits.LabelsPerNode != 10 || o.Limits.LabelsPerRecord != 10 {
 		t.Fatalf("groups/limits: %+v %+v", o.TypeGroups, o.Limits)
 	}
 	if want := []string{"join", "leave", "pin", "chat_info", "video_chat", "auto_delete_timer"}; !reflect.DeepEqual(o.ServiceKinds, want) {

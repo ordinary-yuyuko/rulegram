@@ -46,6 +46,7 @@ var nodeSchemaNames = map[string]string{
 	nodes.KindDecision:      "DecisionNode",
 	nodes.KindCondition:     "ConditionNode",
 	nodes.KindRecordSink:    "RecordSinkNode",
+	nodes.KindAddLabels:     "AddLabelsNode",
 	nodes.KindStop:          "StopNode",
 	nodes.KindDeleteMessage: "DeleteMessageNode",
 	nodes.KindKick:          "KickNode",
@@ -142,9 +143,15 @@ func configSchema(kind string) *huma.Schema {
 		s.Required = []string{"to", "selected", "text"}
 		return s
 	case nodes.KindRecordSink:
-		return closed(map[string]*huma.Schema{
-			"label": {Type: huma.TypeString, Nullable: true},
+		s := closed(map[string]*huma.Schema{"image_storage": enumS(nodes.ImageStorageMetadata, nodes.ImageStorageStored)})
+		s.Required = []string{"image_storage"}
+		return s
+	case nodes.KindAddLabels:
+		s := closed(map[string]*huma.Schema{
+			"labels": {Type: huma.TypeArray, Items: strS()},
 		})
+		s.Required = []string{"labels"}
+		return s
 	}
 	return closed(map[string]*huma.Schema{})
 }

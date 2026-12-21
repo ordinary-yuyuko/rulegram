@@ -149,20 +149,22 @@ type BlueprintLLMUpstreamOptions struct {
 }
 
 type BlueprintLimits struct {
-	Nodes        int `json:"nodes"`
-	Questions    int `json:"questions"`
-	Options      int `json:"options"`
-	Instructions int `json:"instructions"`
-	Name         int `json:"name"`
-	Description  int `json:"description" doc:"Max runes in a blueprint description"`
-	Label        int `json:"label"`
-	Ref          int `json:"ref"`
-	Expr         int `json:"expr"`
-	MuteSeconds  int `json:"mute_seconds"`
-	Template     int `json:"template" doc:"Max code points in a message template"`
-	DeleteAfter  int `json:"delete_after" doc:"Max seconds before a sent message is deleted"`
-	Mentions     int `json:"mentions"`
-	DMRecipients int `json:"dm_recipients"`
+	Nodes           int `json:"nodes"`
+	Questions       int `json:"questions"`
+	Options         int `json:"options"`
+	Instructions    int `json:"instructions"`
+	Name            int `json:"name"`
+	Description     int `json:"description" doc:"Max runes in a blueprint description"`
+	Label           int `json:"label"`
+	LabelsPerNode   int `json:"labels_per_node" doc:"Max labels in one add labels node"`
+	LabelsPerRecord int `json:"labels_per_record" doc:"Max labels on one execution record"`
+	Ref             int `json:"ref"`
+	Expr            int `json:"expr"`
+	MuteSeconds     int `json:"mute_seconds"`
+	Template        int `json:"template" doc:"Max code points in a message template"`
+	DeleteAfter     int `json:"delete_after" doc:"Max seconds before a sent message is deleted"`
+	Mentions        int `json:"mentions"`
+	DMRecipients    int `json:"dm_recipients"`
 }
 
 type BlueprintOptions struct {
@@ -284,7 +286,8 @@ type BlueprintTraceSummary struct {
 	Outcome    string             `json:"outcome" enum:"ended,failed"`
 	KeptFor    string             `json:"kept_for" enum:"failed,debug"`
 	Edited     bool               `json:"edited"`
-	Recorded   bool               `json:"recorded" doc:"true when the execution passed at least one record node"`
+	Event      string             `json:"event" enum:"message,member_join,join_request"`
+	Recorded   bool               `json:"recorded" doc:"true when the execution reached the record node"`
 	FailedNode *string            `json:"failed_node" nullable:"true"`
 	Error      *records.StepError `json:"error" required:"false" doc:"null unless the execution failed; the failed step's error, or the trace-level error when no step failed"`
 }
@@ -412,6 +415,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		Limits: BlueprintLimits{
 			Nodes: v.Limits.Nodes, Questions: v.Limits.Questions, Options: v.Limits.Options,
 			Instructions: v.Limits.Instructions, Name: v.Limits.Name, Description: v.Limits.Description, Label: v.Limits.Label,
+			LabelsPerNode: v.Limits.LabelsPerNode, LabelsPerRecord: v.Limits.LabelsPerRecord,
 			Ref: v.Limits.Ref, Expr: v.Limits.Expr, MuteSeconds: v.Limits.MuteSeconds,
 			Template: v.Limits.Template, DeleteAfter: v.Limits.DeleteAfter, Mentions: v.Limits.Mentions, DMRecipients: v.Limits.DMRecipients,
 		},
@@ -602,7 +606,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			out := &BlueprintTracesOutput{Body: BlueprintTraceList{Items: make([]BlueprintTraceSummary, len(ts)), Total: int64(total)}}
 			for i, t := range ts {
 				out.Body.Items[i] = BlueprintTraceSummary{
-					ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Edited: t.Edited, Recorded: t.Recorded, FailedNode: t.FailedNode, Error: t.Error,
+					ID: t.ID, StartedAt: t.StartedAt, Outcome: t.Outcome, KeptFor: t.KeptFor, Event: t.Event, Edited: t.Edited, Recorded: t.Recorded, FailedNode: t.FailedNode, Error: t.Error,
 				}
 			}
 			return out, nil

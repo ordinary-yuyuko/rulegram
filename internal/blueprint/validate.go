@@ -20,6 +20,8 @@ const (
 	CodeTooManyNodes        = "too_many_nodes"
 	CodeSourceMissing       = "source_missing"
 	CodeSourceExtra         = "source_extra"
+	CodeRecordExtra         = "record_extra"
+	CodeLabelsNotKept       = "labels_not_kept"
 	CodeIDInvalid           = "id_invalid"
 	CodeIDDuplicate         = "id_duplicate"
 	CodeNameInvalid         = "name_invalid"
@@ -148,6 +150,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	refs := map[string]bool{}
 	refOK := make([]bool, len(g.Nodes))
 	sources := []int{}
+	sinks := 0
 	for i, n := range g.Nodes {
 		loc := nodeLoc(n.ID)
 		if !nodes.ValidNodeName(n.Name) {
@@ -179,6 +182,11 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		kinds[i] = k
 		if n.Kind == nodes.KindEventSource {
 			sources = append(sources, i)
+		}
+		if n.Kind == nodes.KindRecordSink {
+			if sinks++; sinks > 1 {
+				v.add(loc, CodeRecordExtra)
+			}
 		}
 	}
 
@@ -292,6 +300,13 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	warns = append(warns, messageEmpty(g, configs)...)
 	warns = append(warns, notGranted(g, configs, gs)...)
 	warns = append(warns, publicPagesInactive(g, configs)...)
+	if sinks == 0 {
+		for _, n := range g.Nodes {
+			if n.Kind == nodes.KindAddLabels {
+				warns = append(warns, Warning{Location: nodeLoc(n.ID), Code: CodeLabelsNotKept})
+			}
+		}
+	}
 
 	if len(v.errs) == 0 && len(sources) > 0 {
 		warns = append(warns, maybeNil(g, byID, ports, configs, sources[0], nilChecked)...)

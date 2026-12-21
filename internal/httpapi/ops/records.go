@@ -23,7 +23,7 @@ type ExecutionRecordItem struct {
 	Event         string    `json:"event" enum:"message,member_join,join_request"`
 	Trigger       string    `json:"trigger"`
 	Edited        bool      `json:"edited"`
-	Label         *string   `json:"label" nullable:"true"`
+	Labels        []string  `json:"labels" doc:"In the order they were added"`
 	Summary       Summary   `json:"summary"`
 }
 
@@ -45,7 +45,7 @@ type ListExecutionRecordsInput struct {
 	GroupID     int64     `path:"group_id"`
 	BlueprintID int64     `query:"blueprint_id" doc:"Only records of this blueprint"`
 	Event       string    `query:"event" enum:"message,member_join,join_request" doc:"Only records of this event kind"`
-	Label       string    `query:"label" doc:"Only records with exactly this label"`
+	Label       []string  `query:"label,explode" maxItems:"10" doc:"Only records with any of these labels"`
 	Since       time.Time `query:"since" doc:"Only records created at or after this time"`
 	Until       time.Time `query:"until" doc:"Only records created at or before this time"`
 	PageNumberInput
@@ -78,9 +78,7 @@ func recordFilter(in *ListExecutionRecordsInput) store.RecordFilter {
 		f.BlueprintID = &in.BlueprintID
 	}
 	f.Event = in.Event
-	if in.Label != "" {
-		f.Label = &in.Label
-	}
+	f.Labels = in.Label
 	if !in.Since.IsZero() {
 		f.Since = &in.Since
 	}
@@ -90,10 +88,10 @@ func recordFilter(in *ListExecutionRecordsInput) store.RecordFilter {
 	return f
 }
 
-func recordItem(id int64, createdAt time.Time, blueprintID int64, blueprintName string, version int, event, trigger string, edited bool, label *string, summary string) (ExecutionRecordItem, error) {
+func recordItem(id int64, createdAt time.Time, blueprintID int64, blueprintName string, version int, event, trigger string, edited bool, labels []string, summary string) (ExecutionRecordItem, error) {
 	it := ExecutionRecordItem{
 		ID: id, CreatedAt: createdAt.UTC(), BlueprintID: blueprintID, BlueprintName: blueprintName, Version: version,
-		Event: event, Trigger: trigger, Edited: edited, Label: label,
+		Event: event, Trigger: trigger, Edited: edited, Labels: labels,
 	}
 	if err := json.Unmarshal([]byte(summary), &it.Summary); err != nil {
 		return it, err
@@ -122,7 +120,7 @@ func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service)
 			}
 			page := NumberedPage[ExecutionRecordItem]{Items: []ExecutionRecordItem{}, Total: total}
 			for _, r := range rs {
-				it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, r.Version, r.Event, r.Trigger, r.Edited, r.Label, r.Summary)
+				it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, r.Version, r.Event, r.Trigger, r.Edited, r.Labels, r.Summary)
 				if err != nil {
 					return nil, mapErr(err)
 				}
@@ -142,7 +140,7 @@ func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service)
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, tr.Version, r.Event, r.Trigger, r.Edited, r.Label, r.Summary)
+			it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, tr.Version, r.Event, r.Trigger, r.Edited, tr.Labels, r.Summary)
 			if err != nil {
 				return nil, mapErr(err)
 			}

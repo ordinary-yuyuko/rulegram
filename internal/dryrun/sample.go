@@ -3,6 +3,7 @@ package dryrun
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
@@ -34,14 +35,14 @@ func (s *Service) sample(ctx context.Context, grp *store.Group, b *store.Bluepri
 		if err != nil {
 			return runner.DryRunInput{}, err
 		}
-		seed := enrich.Seed{Bios: map[int64]string{0: fr.Bio}, Images: map[string]enrich.ImageResult{}}
+		seed := enrich.Seed{Bios: map[int64]string{0: fr.Bio}, Images: map[string][]enrich.ImageResult{}}
 		for _, u := range fr.Uploads {
 			r := enrich.ImageResult{Kind: material.KindPhoto, FileID: u.FileUniqueID, FileUniqueID: u.FileUniqueID, Status: string(u.Status)}
 			if u.Status == imaging.StatusOK {
 				img := u.Image
 				r.Image = &img
 			}
-			seed.Images[u.FileUniqueID] = r
+			seed.Images[u.FileUniqueID] = []enrich.ImageResult{r}
 		}
 		return runner.DryRunInput{Snapshot: fr.Snapshot, Seed: seed}, nil
 	}
@@ -73,12 +74,12 @@ func (s *Service) sample(ctx context.Context, grp *store.Group, b *store.Bluepri
 }
 
 func (s *Service) storedImages(ctx context.Context, groupID int64, entries []records.ImageEntry) enrich.Seed {
-	seed := enrich.Seed{Images: map[string]enrich.ImageResult{}}
+	seed := enrich.Seed{Images: map[string][]enrich.ImageResult{}}
 	for _, it := range entries {
-		if it.Status != enrich.StatusImageOK || !it.Stored || it.Hash == nil || it.FileUniqueID == "" {
+		if it.Status != enrich.StatusImageOK || !it.Stored || it.Hash == nil || it.FileUniqueID == "" || s.o.Images == nil {
 			continue
 		}
-		if _, ok := seed.Images[it.FileUniqueID]; ok || s.o.Images == nil {
+		if slices.ContainsFunc(seed.Images[it.FileUniqueID], func(r enrich.ImageResult) bool { return r.Kind == it.Kind }) {
 			continue
 		}
 		png, err := s.o.Images.Read(ctx, groupID, *it.Hash)
@@ -92,7 +93,7 @@ func (s *Service) storedImages(ctx context.Context, groupID int64, entries []rec
 		if it.Height != nil {
 			img.Height = *it.Height
 		}
-		seed.Images[it.FileUniqueID] = enrich.ImageResult{Kind: it.Kind, FileID: it.FileID, FileUniqueID: it.FileUniqueID, Image: &img, Status: enrich.StatusImageOK}
+		seed.Images[it.FileUniqueID] = append(seed.Images[it.FileUniqueID], enrich.ImageResult{Kind: it.Kind, FileID: it.FileID, FileUniqueID: it.FileUniqueID, Image: &img, Status: enrich.StatusImageOK})
 	}
 	return seed
 }

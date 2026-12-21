@@ -204,11 +204,21 @@ func (f *fakeLookup) DownloadFile(context.Context, material.File, int64) ([]byte
 func TestImageFromSeed(t *testing.T) {
 	s, dl, _ := newImgSession(map[string]dlResp{"b": {b: pngBytes(t, color.White), st: telegram.FileOK}})
 	img := &imaging.Image{}
-	s.Seed(Seed{Images: map[string]ImageResult{
-		"a":        {Kind: material.KindPhoto, FileID: "id-a", FileUniqueID: "a", Image: img, Status: StatusImageOK},
-		"upload:0": {Kind: material.KindPhoto, FileUniqueID: "upload:0", Image: img, Status: StatusImageOK},
+	last := &imaging.Image{}
+	s.Seed(Seed{Images: map[string][]ImageResult{
+		"a":        {{Kind: material.KindPhoto, FileID: "id-a", FileUniqueID: "a", Image: img, Status: StatusImageOK}},
+		"upload:0": {{Kind: material.KindPhoto, FileUniqueID: "upload:0", Image: img, Status: StatusImageOK}},
+		"g": {
+			{Kind: material.KindGIFFirst, FileID: "id-g", FileUniqueID: "g", Image: img, Status: StatusImageOK},
+			{Kind: material.KindGIFLast, FileID: "id-g", FileUniqueID: "g", Image: last, Status: StatusImageOK},
+		},
 	}})
 	ctx := context.Background()
+	gr := s.Image(ctx, pick("g", material.KindGIFFirst, true), nil)
+	if len(gr) != 2 || gr[0].Kind != material.KindGIFFirst || gr[0].Image != img || gr[1].Kind != material.KindGIFLast || gr[1].Image != last ||
+		gr[0].Source != SourceSample || gr[1].Source != SourceSample {
+		t.Fatalf("g = %+v", gr)
+	}
 	for _, uid := range []string{"a", "upload:0"} {
 		r := s.Image(ctx, pick(uid, material.KindPhoto, false), nil)
 		if len(r) != 1 || r[0].Source != SourceSample || r[0].Image != img || r[0].Status != StatusImageOK || r[0].FileUniqueID != uid {

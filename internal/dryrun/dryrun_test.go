@@ -174,7 +174,14 @@ func TestRunOrder(t *testing.T) {
 	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), nil); reason(err) != blueprint.ReasonGraphInvalid {
 		t.Fatalf("graph: %v", err)
 	}
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), [][]byte{make([]byte, dryrun.MaxUploadBytes+1)}); reason(err) != blueprint.ReasonGraphInvalid {
+		t.Fatalf("graph with big image: %v", err)
+	}
 	e.bps.errs = nil
+	var fe *dryrun.FormError
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), [][]byte{{1}, make([]byte, dryrun.MaxUploadBytes+1)}); !errors.As(err, &fe) || len(fe.Fields) != 1 || fe.Fields[0].Field != "images[1]" || fe.Fields[0].Code != "too_large" {
+		t.Fatalf("big image: %v", err)
+	}
 	bads := map[string]dryrun.Sample{
 		dryrun.ReasonSampleNotFound:      {RecordID: i64(9999)},
 		dryrun.ReasonSampleEventMismatch: {FormEvent: material.EventMemberJoin, Form: &dryrun.Form{Member: &dryrun.FormPerson{Name: "A"}, Method: material.JoinBySelf}},
@@ -239,23 +246,30 @@ func TestSampleOwnership(t *testing.T) {
 func TestStoredImagesSeeded(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	h1, h2 := sha("a"), sha("b")
+	h1, h2, h3 := sha("a"), sha("b"), sha("c")
 	w := 10
 	entries := []records.ImageEntry{
 		{ID: "i1", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F1", FileUniqueID: "U1", Width: &w, Height: &w, Hash: &h1, Status: enrich.StatusImageOK, Stored: true},
 		{ID: "i2", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F2", FileUniqueID: "U2", Hash: &h2, Status: enrich.StatusImageOK, Stored: true},
 		{ID: "i3", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F3", FileUniqueID: "U3", Hash: &h1, Status: enrich.StatusImageOK, Stored: false},
+		{ID: "i4", Kind: material.KindGIFFirst, Owner: records.ImageOwnerMessage, FileID: "G", FileUniqueID: "UG", Hash: &h1, Status: enrich.StatusImageOK, Stored: true},
+		{ID: "i5", Kind: material.KindGIFLast, Owner: records.ImageOwnerMessage, FileID: "G", FileUniqueID: "UG", Hash: &h3, Status: enrich.StatusImageOK, Stored: true},
 	}
+	e.imgs[h3] = []byte("png-c")
 	e.imgs[h1] = []byte("png-a")
 	id := e.writeRecord(t, e.group, e.bp, entries)
 	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), dryrun.Sample{RecordID: &id}, nil); err != nil {
 		t.Fatal(err)
 	}
 	seed := e.run.ins[0].Seed
-	if len(seed.Images) != 1 {
+	if len(seed.Images) != 2 || len(seed.Images["U1"]) != 1 {
 		t.Fatalf("seed %+v", seed.Images)
 	}
-	r := seed.Images["U1"]
+	gif := seed.Images["UG"]
+	if len(gif) != 2 || gif[0].Kind != material.KindGIFFirst || string(gif[0].Image.PNG) != "png-a" || gif[1].Kind != material.KindGIFLast || string(gif[1].Image.PNG) != "png-c" {
+		t.Fatalf("UG %+v", gif)
+	}
+	r := seed.Images["U1"][0]
 	if r.Image == nil || string(r.Image.PNG) != "png-a" || r.Image.Hash != h1 || r.Image.Width != 10 || r.Status != enrich.StatusImageOK {
 		t.Fatalf("U1 %+v", r)
 	}
@@ -271,8 +285,12 @@ func TestFormSeedAndBadUpload(t *testing.T) {
 	if in.Seed.Bios[0] != "代发" {
 		t.Fatalf("bios %+v", in.Seed.Bios)
 	}
-	r, ok := in.Seed.Images["upload:0"]
-	if !ok || r.Image != nil || r.Status != string(imaging.StatusDecodeFailed) {
+	rs := in.Seed.Images["upload:0"]
+	if len(rs) != 1 {
+		t.Fatalf("upload %+v", rs)
+	}
+	r := rs[0]
+	if r.Image != nil || r.Status != string(imaging.StatusDecodeFailed) {
 		t.Fatalf("upload %+v", r)
 	}
 	if in.Snapshot.Chat.ID != e.group.ChatID || len(in.Snapshot.Message.Media) != 1 {

@@ -21,9 +21,12 @@ type ImageResult struct {
 
 func (x *Session) Image(ctx context.Context, p material.Pick, fb material.Fallback) []ImageResult {
 	uid := p.File.FileUniqueID
-	if r, ok := x.seed.Images[uid]; ok {
-		r.Source = SourceSample
-		return []ImageResult{r}
+	if rs, ok := x.seed.Images[uid]; ok {
+		out := append([]ImageResult(nil), rs...)
+		for i := range out {
+			out[i].Source = SourceSample
+		}
+		return out
 	}
 	if rs, ok := x.images[uid]; ok {
 		out := append([]ImageResult(nil), rs...)

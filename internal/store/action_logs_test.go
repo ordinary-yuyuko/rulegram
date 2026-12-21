@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/gorm"
+
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
 )
@@ -145,4 +147,73 @@ func TestListActionLogsAndPermissionFailures(t *testing.T) {
 	if err != nil || len(fs) != 0 {
 		t.Fatalf("empty: %+v %v", fs, err)
 	}
+}
+
+func m8bAddLogs(t *testing.T, db *gorm.DB, gid int64, n int, at func(i int) time.Time) []int64 {
+	t.Helper()
+	ids := make([]int64, n)
+	for i := 0; i < n; i++ {
+		l := store.ActionLog{CreatedAt: at(i), GroupID: gid, Source: store.ActionSourceGroupSetting, Action: "delete_service_message", Result: store.ActionResultOK}
+		if err := store.InsertActionLog(context.Background(), db, &l); err != nil {
+			t.Fatal(err)
+		}
+		ids[i] = l.ID
+	}
+	return ids
+}
+
+func m8bLogCount(t *testing.T, db *gorm.DB, gid int64) int64 {
+	t.Helper()
+	var n int64
+	if err := db.Model(&store.ActionLog{}).Where("group_id = ?", gid).Count(&n).Error; err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestTrimActionLogs(t *testing.T) {
+	ctx := context.Background()
+	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	same := func(int) time.Time { return base }
+	t.Run("#11 NthNewestID", func(t *testing.T) {
+		db := testutil.OpenTestDB(t)
+		a, b := newBlueprintGroup(t, db, -100), newBlueprintGroup(t, db, -200)
+		ids := m8bAddLogs(t, db, a.ID, 150, same)
+		m8bAddLogs(t, db, b.ID, 50, same)
+		id, ok, err := store.NthNewestID(ctx, db, store.TrimActionLogs, a.ID, 100)
+		if err != nil || !ok || id != ids[50] {
+			t.Fatalf("nth = %d %v %v", id, ok, err)
+		}
+		if _, ok, err := store.NthNewestID(ctx, db, store.TrimActionLogs, b.ID, 100); err != nil || ok {
+			t.Fatalf("short ok=%v err=%v", ok, err)
+		}
+	})
+	t.Run("#12 belowID", func(t *testing.T) {
+		db := testutil.OpenTestDB(t)
+		a, b := newBlueprintGroup(t, db, -100), newBlueprintGroup(t, db, -200)
+		ids := m8bAddLogs(t, db, a.ID, 10, same)
+		m8bAddLogs(t, db, b.ID, 10, same)
+		n, more := m8bDeleteOldest(t, db, store.TrimActionLogs, a.ID, ids[4], time.Time{}, 500)
+		if n != 4 || more || m8bLogCount(t, db, a.ID) != 6 || m8bLogCount(t, db, b.ID) != 10 {
+			t.Fatalf("deleted %d more %v", n, more)
+		}
+	})
+	t.Run("#13 before", func(t *testing.T) {
+		db := testutil.OpenTestDB(t)
+		a := newBlueprintGroup(t, db, -100)
+		m8bAddLogs(t, db, a.ID, 8, func(i int) time.Time { return base.Add(time.Duration(i) * time.Hour) })
+		n, more := m8bDeleteOldest(t, db, store.TrimActionLogs, a.ID, 0, base.Add(150*time.Minute), 500)
+		if n != 3 || more || m8bLogCount(t, db, a.ID) != 5 {
+			t.Fatalf("deleted %d more %v", n, more)
+		}
+	})
+	t.Run("#14 limit", func(t *testing.T) {
+		db := testutil.OpenTestDB(t)
+		a := newBlueprintGroup(t, db, -100)
+		ids := m8bAddLogs(t, db, a.ID, 10, same)
+		n, more := m8bDeleteOldest(t, db, store.TrimActionLogs, a.ID, ids[8], time.Time{}, 5)
+		if n != 5 || !more || m8bLogCount(t, db, a.ID) != 5 {
+			t.Fatalf("deleted %d more %v", n, more)
+		}
+	})
 }

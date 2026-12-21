@@ -208,3 +208,39 @@ func TestUsageSummary(t *testing.T) {
 		t.Fatalf("single day: %+v %v", rows, err)
 	}
 }
+
+func TestDeleteUsageBefore(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	line := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < 5; i++ {
+		addUsage(t, db, store.UsageRecord{At: line.Add(-time.Duration(i+1) * time.Hour), GroupID: 1, LLMUpstreamID: 1})
+	}
+	addUsage(t, db, store.UsageRecord{At: line, GroupID: 1, LLMUpstreamID: 1})
+	addUsage(t, db, store.UsageRecord{At: line.Add(time.Hour), GroupID: 2, LLMUpstreamID: 1})
+	del := func() int {
+		var n int
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			var err error
+			n, err = store.DeleteUsageBefore(ctx, tx, line, 3)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := del(); n != 3 {
+		t.Fatalf("first batch %d", n)
+	}
+	if n := del(); n != 2 {
+		t.Fatalf("second batch %d", n)
+	}
+	if n := del(); n != 0 {
+		t.Fatalf("third batch %d", n)
+	}
+	var left int64
+	db.Model(&store.UsageRecord{}).Count(&left)
+	if left != 2 {
+		t.Fatalf("left %d", left)
+	}
+}

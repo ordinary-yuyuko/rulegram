@@ -8,6 +8,8 @@ import (
 	"gorm.io/gorm"
 )
 
+const actionLogsTable = "action_logs"
+
 func InsertActionLog(ctx context.Context, db *gorm.DB, l *ActionLog) error {
 	if l.Detail == "" {
 		l.Detail = "{}"

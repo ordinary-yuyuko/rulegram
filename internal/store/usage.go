@@ -103,3 +103,13 @@ func UsageSummary(ctx context.Context, db *gorm.DB, f UsageFilter) ([]UsageSumma
 	err := db.WithContext(ctx).Raw(q, args...).Scan(&out).Error
 	return out, translate(err)
 }
+
+func DeleteUsageBefore(ctx context.Context, tx *gorm.DB, before time.Time, limit int) (int, error) {
+	var ids []int64
+	err := tx.WithContext(ctx).Model(&UsageRecord{}).Where("at < ?", before.UTC()).Order("id").Limit(limit).Pluck("id", &ids).Error
+	if err != nil || len(ids) == 0 {
+		return 0, translate(err)
+	}
+	res := tx.WithContext(ctx).Where("id IN ?", ids).Delete(&UsageRecord{})
+	return int(res.RowsAffected), translate(res.Error)
+}

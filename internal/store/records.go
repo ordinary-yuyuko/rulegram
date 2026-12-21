@@ -130,3 +130,81 @@ func LatestRecordByTask(ctx context.Context, db *gorm.DB, groupID int64, taskID 
 	}
 	return ids[0], nil
 }
+
+type Trimmable int
+
+const (
+	TrimRecords Trimmable = iota
+	TrimActionLogs
+)
+
+func (t Trimmable) table() string {
+	if t == TrimActionLogs {
+		return actionLogsTable
+	}
+	return "execution_records"
+}
+
+func NthNewestID(ctx context.Context, db *gorm.DB, t Trimmable, groupID int64, n int) (int64, bool, error) {
+	var ids []int64
+	err := db.WithContext(ctx).Table(t.table()).Where("group_id = ?", groupID).
+		Order("id DESC").Offset(n-1).Limit(1).Pluck("id", &ids).Error
+	if err != nil || len(ids) == 0 {
+		return 0, false, translate(err)
+	}
+	return ids[0], true, nil
+}
+
+func DeleteOldest(ctx context.Context, tx *gorm.DB, t Trimmable, groupID, belowID int64, before time.Time, limit int) (int, bool, error) {
+	var rows []struct {
+		ID        int64
+		CreatedAt time.Time
+	}
+	err := tx.WithContext(ctx).Table(t.table()).Select("id, created_at").Where("group_id = ?", groupID).
+		Order("id").Limit(limit).Scan(&rows).Error
+	if err != nil {
+		return 0, false, translate(err)
+	}
+	// Stopping at the first row that fits neither rule relies on larger IDs being later; finding rows
+	// by time instead would need an index on created_at.
+	ids := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		if !(belowID != 0 && r.ID < belowID) && !(!before.IsZero() && r.CreatedAt.Before(before)) {
+			break
+		}
+		ids = append(ids, r.ID)
+	}
+	if len(ids) == 0 {
+		return 0, false, nil
+	}
+	res := tx.WithContext(ctx).Table(t.table()).Where("group_id = ? AND id IN ?", groupID, ids).Delete(nil)
+	if res.Error != nil {
+		return 0, false, translate(res.Error)
+	}
+	return int(res.RowsAffected), len(rows) == limit && len(ids) == len(rows), nil
+}
+
+func DeleteRecordsByIDs(ctx context.Context, tx *gorm.DB, groupID int64, ids []int64) (int, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	res := tx.WithContext(ctx).Where("group_id = ? AND id IN ?", groupID, ids).Delete(&ExecutionRecord{})
+	return int(res.RowsAffected), translate(res.Error)
+}
+
+func DeleteRecordsByFilter(ctx context.Context, tx *gorm.DB, groupID int64, f RecordFilter, maxID int64, limit int) (int, error) {
+	var ids []int64
+	err := filterRecords(tx.WithContext(ctx).Table("execution_records AS r"), groupID, f).
+		Where("r.id <= ?", maxID).Order("r.id").Limit(limit).Pluck("r.id", &ids).Error
+	if err != nil {
+		return 0, translate(err)
+	}
+	return DeleteRecordsByIDs(ctx, tx, groupID, ids)
+}
+
+func CountRecordsUpTo(ctx context.Context, db *gorm.DB, groupID int64, f RecordFilter, maxID int64) (int64, error) {
+	var n int64
+	err := filterRecords(db.WithContext(ctx).Table("execution_records AS r"), groupID, f).
+		Where("r.id <= ?", maxID).Count(&n).Error
+	return n, translate(err)
+}

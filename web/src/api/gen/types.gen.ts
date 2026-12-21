@@ -70,7 +70,8 @@ export type ActionRecipient = {
     merged: number;
     name: string;
     reason: string;
-    result: 'ok' | 'failed' | 'undelivered' | 'rate_limited';
+    result: 'ok' | 'failed' | 'undelivered' | 'rate_limited' | 'dry_run';
+    text?: string;
 };
 
 export type ActionStep = {
@@ -85,7 +86,7 @@ export type ActionStep = {
     reason: string;
     recipients: Array<ActionRecipient> | null;
     reply_to: number | null;
-    result: '' | 'ok' | 'failed' | 'undelivered' | 'rate_limited';
+    result: '' | 'ok' | 'failed' | 'undelivered' | 'rate_limited' | 'dry_run';
     seconds: number | null;
     target: ActionTarget;
     text: string;
@@ -718,6 +719,77 @@ export type DmAdminsNode = {
         y?: number;
     };
     ref?: string;
+};
+
+export type DryRunButton = {
+    text: string;
+    url?: string;
+};
+
+export type DryRunForm = {
+    applicant?: DryRunPerson;
+    bio?: string;
+    event: 'message' | 'member_join' | 'join_request';
+    invite_link_name?: string;
+    member?: DryRunPerson;
+    message?: DryRunMessage;
+    method?: 'self' | 'invite_link' | 'join_request' | 'added';
+    reply?: DryRunReply;
+    sender?: DryRunPerson;
+};
+
+export type DryRunInputBody = {
+    graph: Graph;
+    /**
+     * Base64 images, each at most 4 MiB decoded; only with a hand-filled message
+     */
+    images?: Array<string> | null;
+    /**
+     * Exactly one of record_id, trace_id, form
+     */
+    sample: DryRunSample;
+};
+
+export type DryRunMessage = {
+    /**
+     * At most 20
+     */
+    buttons?: Array<DryRunButton> | null;
+    forwarded?: boolean;
+    /**
+     * At most 4096 characters
+     */
+    text?: string;
+};
+
+export type DryRunOutputBody = {
+    trace: Trace;
+};
+
+export type DryRunPerson = {
+    bio?: string;
+    is_bot?: boolean;
+    is_premium?: boolean;
+    name: string;
+    username?: string;
+};
+
+export type DryRunReply = {
+    sender?: DryRunReplyPerson;
+    text?: string;
+};
+
+export type DryRunReplyPerson = {
+    is_bot?: boolean;
+    is_premium?: boolean;
+    name: string;
+    username?: string;
+};
+
+export type DryRunSample = {
+    form?: DryRunForm;
+    record_id?: number;
+    trace_id?: string;
 };
 
 export type Edge = {
@@ -1529,8 +1601,10 @@ export type Step = {
     name: string;
     node_id: string;
     port: string | null;
+    record?: StepRecord;
     started_at: string;
     status: string;
+    stop?: 'would_stop';
 };
 
 export type StepError = {
@@ -1541,6 +1615,13 @@ export type StepError = {
 export type StepLabels = {
     added: Array<string> | null;
     dropped: Array<string> | null;
+};
+
+export type StepRecord = {
+    downgraded: boolean;
+    image_storage: 'metadata' | 'stored';
+    labels: Array<string> | null;
+    would_record: boolean;
 };
 
 export type StopNode = {
@@ -1597,7 +1678,7 @@ export type Trace = {
     steps: Array<Step> | null;
     stopped_folder: boolean;
     task_id: string;
-    trigger: string;
+    trigger: 'auto' | 'dry_run';
     v: number;
     version: number;
     version_id: number;
@@ -2687,6 +2768,66 @@ export type UpdateBlueprintResponses = {
 };
 
 export type UpdateBlueprintResponse = UpdateBlueprintResponses[keyof UpdateBlueprintResponses];
+
+export type RunBlueprintDryRunData = {
+    body: DryRunInputBody;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/dry-run';
+};
+
+export type RunBlueprintDryRunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Request Entity Too Large
+     */
+    413: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RunBlueprintDryRunError = RunBlueprintDryRunErrors[keyof RunBlueprintDryRunErrors];
+
+export type RunBlueprintDryRunResponses = {
+    /**
+     * OK
+     */
+    200: DryRunOutputBody;
+};
+
+export type RunBlueprintDryRunResponse = RunBlueprintDryRunResponses[keyof RunBlueprintDryRunResponses];
 
 export type ListBlueprintTracesData = {
     body?: never;

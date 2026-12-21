@@ -5,12 +5,15 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/access"
 	"github.com/ordinary-yuyuko/rulegram/internal/auth"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/dryrun"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
@@ -27,17 +30,28 @@ func mapErr(err error) error {
 	var oe *llmupstreams.OpError
 	var be *blueprint.OpError
 	var pe *profiles.InvalidInputError
+	var de *dryrun.Error
+	var fe *dryrun.FormError
 	switch {
 	case err == nil:
 		return nil
 	case errors.As(err, &se):
 		return err
 	case errors.As(err, &rl):
-		secs := max(1, int(math.Ceil(rl.RetryAfter.Seconds())))
-		return huma.ErrorWithHeaders(
-			huma.NewError(http.StatusTooManyRequests, "too many login requests"),
-			http.Header{"Retry-After": {strconv.Itoa(secs)}},
-		)
+		return tooMany("too many login requests", rl.RetryAfter, nil)
+	case errors.As(err, &de):
+		return dryRunErr(de)
+	case errors.As(err, &fe):
+		details := make([]error, 0, len(fe.Fields))
+		for _, f := range fe.Fields {
+			loc := "body.sample.form." + f.Field
+			if f.Field == "images" || strings.HasPrefix(f.Field, "images[") || f.Field == "sample" {
+				loc = "body." + f.Field
+			}
+			details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})
+		}
+		return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "invalid sample", details...),
+			http.Header{"X-Rulegram-Reason": {dryrun.ReasonSampleInvalid}})
 	case errors.Is(err, auth.ErrUnauthenticated):
 		return huma.Error401Unauthorized("login required")
 	case errors.Is(err, auth.ErrNotFound), errors.Is(err, store.ErrNotFound):
@@ -62,6 +76,31 @@ func mapErr(err error) error {
 		// 业务层只会把 Valkey 或数据库故障往上抛，契约统一按 503 处理。
 		return huma.Error503ServiceUnavailable("service unavailable")
 	}
+}
+
+func tooMany(msg string, retry time.Duration, h http.Header) error {
+	if h == nil {
+		h = http.Header{}
+	}
+	h.Set("Retry-After", strconv.Itoa(max(1, int(math.Ceil(retry.Seconds())))))
+	return huma.ErrorWithHeaders(huma.NewError(http.StatusTooManyRequests, msg), h)
+}
+
+func dryRunErr(e *dryrun.Error) error {
+	h := http.Header{"X-Rulegram-Reason": {e.Reason}}
+	switch e.Reason {
+	case dryrun.ReasonRateLimited:
+		return tooMany("too many dry runs", e.RetryAfter, h)
+	case dryrun.ReasonUnavailable:
+		return huma.ErrorWithHeaders(huma.Error503ServiceUnavailable("dry run unavailable"), h)
+	case dryrun.ReasonSampleNotFound:
+		return huma.ErrorWithHeaders(huma.Error404NotFound("sample not found"), h)
+	case dryrun.ReasonBlueprintNotFound:
+		return huma.ErrorWithHeaders(huma.Error404NotFound("blueprint not found"), h)
+	case dryrun.ReasonSampleEventMismatch:
+		return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "sample event does not match the graph"), h)
+	}
+	return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, e.Reason), h)
 }
 
 func opErr(e *llmupstreams.OpError) error {

@@ -24,6 +24,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/ordinary-yuyuko/rulegram/internal/dryrun"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi/middleware"
@@ -63,6 +64,7 @@ type Deps struct {
 	Profiles     *profiles.Service
 	Actions      *actions.Service
 	Images       *imagestore.Store
+	DryRun       *dryrun.Service
 	BotStatus    ops.BotStatus
 }
 
@@ -122,6 +124,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterBlueprints(api, deps.Blueprints, deps.Records)
 	ops.RegisterRecords(api, deps.Records, deps.Blueprints)
 	ops.RegisterImages(api, deps.Images)
+	ops.RegisterDryRun(api, deps.DryRun)
 	ops.RegisterRootBlueprints(api, deps.Blueprints, deps.Groups, deps.BotStatus)
 	ops.RegisterRootGrants(api, deps.Grants)
 	ops.RegisterRootProfiles(api, deps.Profiles)

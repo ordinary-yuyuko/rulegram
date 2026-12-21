@@ -67,6 +67,10 @@ func TestDefaults(t *testing.T) {
 		{"secrets.key", cfg.Secrets.Key, ""},
 		{"worker.concurrency", cfg.Worker.Concurrency, 10},
 		{"images.dir", cfg.Images.Dir, "/data/images"},
+		{"llm.max_retries", cfg.LLM.MaxRetries, 2},
+		{"llm.retry_backoff", cfg.LLM.RetryBackoff, time.Second},
+		{"queue.max_wait", cfg.Queue.MaxWait, 10 * time.Minute},
+		{"quota.timezone", cfg.Quota.Timezone, "UTC"},
 	}
 	for _, c := range checks {
 		if !reflect.DeepEqual(c.got, c.want) {
@@ -225,6 +229,30 @@ func TestValidate(t *testing.T) {
 		{"worker.concurrency 100", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "100"}, 0, nil},
 		{"worker.concurrency 101", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "101"}, 1,
 			[]string{"worker.concurrency (RULEGRAM_WORKER_CONCURRENCY) must be between 1 and 100, got 101"}},
+		{"llm.max_retries -1", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "-1"}, 1,
+			[]string{"llm.max_retries (RULEGRAM_LLM_MAX_RETRIES) must be between 0 and 5, got -1"}},
+		{"llm.max_retries 6", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "6"}, 1,
+			[]string{"llm.max_retries (RULEGRAM_LLM_MAX_RETRIES)"}},
+		{"llm.max_retries bounds ok", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "0"}, 0, nil},
+		{"llm.max_retries 5 ok", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "5"}, 0, nil},
+		{"llm.retry_backoff 99ms", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "99ms"}, 1,
+			[]string{"llm.retry_backoff (RULEGRAM_LLM_RETRY_BACKOFF) must be between 100ms and 30s, got 99ms"}},
+		{"llm.retry_backoff 31s", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "31s"}, 1,
+			[]string{"llm.retry_backoff (RULEGRAM_LLM_RETRY_BACKOFF)"}},
+		{"llm.retry_backoff 100ms ok", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "100ms"}, 0, nil},
+		{"llm.retry_backoff 30s ok", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "30s"}, 0, nil},
+		{"queue.max_wait 59s", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "59s"}, 1,
+			[]string{"queue.max_wait (RULEGRAM_QUEUE_MAX_WAIT) must be between 1m and 55m, got 59s"}},
+		{"queue.max_wait 56m", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "56m"}, 1,
+			[]string{"queue.max_wait (RULEGRAM_QUEUE_MAX_WAIT)"}},
+		{"queue.max_wait 1m ok", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "1m"}, 0, nil},
+		{"queue.max_wait 55m ok", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "55m"}, 0, nil},
+		{"quota.timezone empty", validTOML + "[quota]\ntimezone = \"\"\n", nil, 1,
+			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)"}},
+		{"quota.timezone Local", validTOML, map[string]string{"RULEGRAM_QUOTA_TIMEZONE": "Local"}, 1,
+			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)", "Local"}},
+		{"quota.timezone unknown", validTOML, map[string]string{"RULEGRAM_QUOTA_TIMEZONE": "Nope/Zone"}, 1,
+			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)", "Nope/Zone"}},
 		{"bad role and url", validTOML, map[string]string{"RULEGRAM_APP_ROLES": "http,admin", "RULEGRAM_APP_PUBLIC_URL": "not a url"}, 2,
 			[]string{"app.roles", "admin", "app.public_url"}},
 	}
@@ -356,5 +384,37 @@ func TestImagesDir(t *testing.T) {
 	errs := cfg.Validate()
 	if len(errs) != 1 || !strings.Contains(errs[0].Error(), "images.dir (RULEGRAM_IMAGES_DIR)") {
 		t.Errorf("empty images.dir: %v", errs)
+	}
+}
+
+func TestMS7Settings(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("RULEGRAM_LLM_MAX_RETRIES", "4")
+	t.Setenv("RULEGRAM_LLM_RETRY_BACKOFF", "250ms")
+	t.Setenv("RULEGRAM_QUEUE_MAX_WAIT", "3m")
+	t.Setenv("RULEGRAM_QUOTA_TIMEZONE", "Asia/Shanghai")
+	c, err := Load(writeTOML(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.LLM.MaxRetries != 4 || c.LLM.RetryBackoff != 250*time.Millisecond || c.Queue.MaxWait != 3*time.Minute || c.Quota.Timezone != "Asia/Shanghai" {
+		t.Fatalf("env not applied: llm=%+v queue=%+v quota=%+v", c.LLM, c.Queue, c.Quota)
+	}
+	if errs := c.Validate(); len(errs) != 0 {
+		t.Fatalf("unexpected errors: %v", errs)
+	}
+	if loc := c.Quota.Location(); loc == nil || loc.String() != "Asia/Shanghai" {
+		t.Errorf("quota location = %v, want Asia/Shanghai", loc)
+	}
+}
+
+func TestExampleQuota(t *testing.T) {
+	clearEnv(t)
+	c, err := Load(filepath.Join("..", "..", "config.example.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.LLM.MaxRetries != 2 || c.LLM.RetryBackoff != time.Second || c.Queue.MaxWait != 10*time.Minute || c.Quota.Timezone != "UTC" {
+		t.Errorf("example: llm=%+v queue=%+v quota=%+v", c.LLM, c.Queue, c.Quota)
 	}
 }

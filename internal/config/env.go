@@ -23,6 +23,9 @@ func (c *Config) applyEnv(lookup func(string) (string, bool)) {
 		sv := root.Field(i)
 		for j := 0; j < sv.NumField(); j++ {
 			key := sv.Type().Field(j).Tag.Get("toml")
+			if key == "" {
+				continue
+			}
 			env := envName(section, key)
 			raw, ok := lookup(env)
 			if !ok {

@@ -38,8 +38,21 @@ default_locale = "en"
 key = ""
 
 [llm]
-# 发往LLM上游的每个请求的总超时，所有LLM上游共用，范围 1s–10m。
+# 以下三项是默认值，平台LLM上游、群LLM上游上可以各自覆盖。
+# 发往LLM上游的每个请求的总超时，范围 1s–10m。
 timeout = "30s"
+# 一次决策调用失败后最多再试几次，范围 0–5。
+max_retries = 2
+# 第一次重试前等多久，之后每次翻倍，范围 100ms–30s。
+retry_backoff = "1s"
+
+[queue]
+# 任务排队超过这么久还没开始执行就放弃，范围 1m–55m。
+max_wait = "10m"
+
+[quota]
+# 额度按这个时区的自然周、自然月算，写 IANA 时区名，如 UTC、Asia/Shanghai；不能留空，不能写 Local。
+timezone = "UTC"
 
 [worker]
 # 任务执行器同时执行的任务数，范围 1–100。只有开着 worker 角色的进程才用它。

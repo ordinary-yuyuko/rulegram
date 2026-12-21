@@ -60,6 +60,26 @@ func (c *Config) Validate() []error {
 	if t := c.LLM.Timeout; t < time.Second || t > 10*time.Minute {
 		fail("llm", "timeout", "must be between 1s and 10m, got %s", t)
 	}
+	if n := c.LLM.MaxRetries; n < 0 || n > 5 {
+		fail("llm", "max_retries", "must be between 0 and 5, got %d", n)
+	}
+	if d := c.LLM.RetryBackoff; d < 100*time.Millisecond || d > 30*time.Second {
+		fail("llm", "retry_backoff", "must be between 100ms and 30s, got %s", d)
+	}
+	if d := c.Queue.MaxWait; d < time.Minute || d > 55*time.Minute {
+		fail("queue", "max_wait", "must be between 1m and 55m, got %s", d)
+	}
+	c.Quota.loc = nil
+	switch tz := c.Quota.Timezone; tz {
+	case "", "Local":
+		fail("quota", "timezone", "must be an IANA time zone name such as UTC or Asia/Shanghai, got %q", tz)
+	default:
+		if loc, err := time.LoadLocation(tz); err != nil {
+			fail("quota", "timezone", "unknown time zone %q", tz)
+		} else {
+			c.Quota.loc = loc
+		}
+	}
 	if n := c.Worker.Concurrency; n < 1 || n > 100 {
 		fail("worker", "concurrency", "must be between 1 and 100, got %d", n)
 	}

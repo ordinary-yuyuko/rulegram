@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"time"
+	// Looks unused, but without it startup fails on images that ship no zoneinfo files.
+	_ "time/tzdata"
 
 	"github.com/BurntSushi/toml"
 )
@@ -24,6 +26,8 @@ type Config struct {
 	LLM      LLM      `toml:"llm"`
 	Worker   Worker   `toml:"worker"`
 	Images   Images   `toml:"images"`
+	Queue    Queue    `toml:"queue"`
+	Quota    Quota    `toml:"quota"`
 
 	envErrs []error
 }
@@ -41,7 +45,23 @@ type Worker struct {
 }
 
 type LLM struct {
-	Timeout time.Duration `toml:"timeout"`
+	Timeout      time.Duration `toml:"timeout"`
+	MaxRetries   int           `toml:"max_retries"`
+	RetryBackoff time.Duration `toml:"retry_backoff"`
+}
+
+type Queue struct {
+	MaxWait time.Duration `toml:"max_wait"`
+}
+
+type Quota struct {
+	Timezone string `toml:"timezone"`
+
+	loc *time.Location
+}
+
+func (q Quota) Location() *time.Location {
+	return q.loc
 }
 
 type App struct {
@@ -97,9 +117,11 @@ func Default() *Config {
 			AdminSweepConcurrency: 2,
 			DefaultLocale:         "en",
 		},
-		LLM:    LLM{Timeout: 30 * time.Second},
+		LLM:    LLM{Timeout: 30 * time.Second, MaxRetries: 2, RetryBackoff: time.Second},
 		Worker: Worker{Concurrency: 10},
 		Images: Images{Dir: "/data/images"},
+		Queue:  Queue{MaxWait: 10 * time.Minute},
+		Quota:  Quota{Timezone: "UTC"},
 	}
 }
 

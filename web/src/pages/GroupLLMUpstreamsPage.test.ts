@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
+import { h, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { GroupBody } from '../api/gen/types.gen'
@@ -88,9 +89,17 @@ function failed(status: number, reason?: string, errors: unknown[] = []) {
 
 async function mountPage(actions: string[]) {
   const reload = vi.fn().mockResolvedValue(undefined)
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/groups/:groupId/llm-upstreams', component: GroupLLMUpstreamsPage },
+      { path: '/groups/:groupId/usage', component: { render: () => h('div', 'usage') } },
+    ],
+  })
+  await router.push('/groups/12/llm-upstreams')
   const wrapper = mount(GroupLLMUpstreamsPage, {
     global: {
-      plugins: [i18n],
+      plugins: [i18n, router],
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload } },
     },
   })
@@ -311,5 +320,61 @@ describe('GroupLLMUpstreamsPage', () => {
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
     expect(wrapper.get('[data-testid="platform-reason-3"]').text()).toBe('不可用：额度为 0')
+  })
+  describe('quota of platform LLM upstreams', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(Date.parse('2026-12-21T10:00:00Z'))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    function withQuota(quota: unknown, over: Record<string, unknown> = {}) {
+      const base = body()
+      api.listGroupLlmUpstreams.mockResolvedValue(res({ ...base, platform_llm_upstreams: [{ ...base.platform_llm_upstreams[0], quota, ...over }] }))
+    }
+
+    it('says unlimited when quota is null', async () => {
+      withQuota(null)
+      const { wrapper } = await mountPage([])
+      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toBe('Unlimited')
+      expect(wrapper.find('[data-testid="platform-quota-reset-3"]').exists()).toBe(false)
+    })
+
+    it('shows used, limit, unit, period and when it resets', async () => {
+      withQuota({ unit: 'calls', period: 'week', limit: 500, used: 120, no_token_requests: 0, reset_at: '2026-12-23T10:00:00Z' })
+      const { wrapper } = await mountPage([])
+      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('120 / 500 calls per week')
+      const reset = wrapper.get('[data-testid="platform-quota-reset-3"]')
+      expect(reset.text()).toBe('resets in 2 days')
+      expect(reset.attributes('title')).toMatch(/^2026-12-2[34] \d\d:\d\d$/)
+      expect(wrapper.find('[data-testid="platform-quota-notoken-3"]').exists()).toBe(false)
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('120 / 500 次 · 每周')
+    })
+
+    it('shows 0 / 0 for a default quota of 0 and keeps it available', async () => {
+      withQuota({ unit: 'calls', period: 'month', limit: 0, used: 0, no_token_requests: 0, reset_at: '2027-01-01T00:00:00Z' })
+      const { wrapper } = await mountPage([])
+      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('0 / 0 calls per month')
+      expect(wrapper.get('[data-testid="platform-3"]').text()).toContain('Available')
+    })
+
+    it('notes requests without token counts only when the unit is tokens', async () => {
+      withQuota({ unit: 'tokens', period: 'week', limit: 100000, used: 2500, no_token_requests: 3, reset_at: '2026-12-23T10:00:00Z' })
+      let { wrapper } = await mountPage([])
+      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('2,500 / 100,000 tokens per week')
+      expect(wrapper.get('[data-testid="platform-quota-notoken-3"]').text()).toBe('3 requests had no token counts')
+      wrapper.unmount()
+
+      withQuota({ unit: 'calls', period: 'week', limit: 500, used: 12, no_token_requests: 3, reset_at: '2026-12-23T10:00:00Z' })
+      ;({ wrapper } = await mountPage([]))
+      expect(wrapper.find('[data-testid="platform-quota-notoken-3"]').exists()).toBe(false)
+    })
+
+    it('links to the usage page of this group', async () => {
+      const { wrapper } = await mountPage([])
+      expect(wrapper.get('[data-testid="usage-link"]').attributes('href')).toBe('/groups/12/usage')
+    })
   })
 })

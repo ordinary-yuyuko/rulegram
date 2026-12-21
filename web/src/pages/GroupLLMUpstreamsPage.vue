@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import { deleteGroupLlmUpstream, listGroupLlmUpstreams, setLlmUpstreamDelegation, testGroupLlmUpstream, updateGroupLlmUpstream } from '../api/gen/sdk.gen'
-import type { LlmUpstreamTestResult, GroupLlmUpstream, GroupLlmUpstreamsBody, UpdateGroupLlmUpstreamInputBody } from '../api/gen/types.gen'
+import type { LlmUpstreamTestResult, GroupLlmUpstream, GroupLlmUpstreamsBody, GroupPlatformLlmUpstream, GroupQuota, UpdateGroupLlmUpstreamInputBody } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
 import { describeError, parseRetry, protocolKey, retryChanged, retryDraft, retryErrors, type ErrorText, type RetryErrors } from '../llmUpstreams'
 import { useGroup } from '../composables/useGroup'
+import { dateTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import TestResult from '../components/TestResult.vue'
@@ -19,7 +21,7 @@ type Editing = { id: number; mode: 'rename' | 'key' | 'retry' }
 const MANAGE = 'group.llm_upstreams.manage'
 const DELEGATE = 'group.llm_upstreams.delegate'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const dialog = useDialog()
 const message = useMessage()
 const { group, reload } = useGroup()
@@ -59,6 +61,26 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+const number = computed(() => new Intl.NumberFormat(locale.value))
+
+function quotaOf(c: GroupPlatformLlmUpstream): GroupQuota | null {
+  return c.quota ?? null
+}
+
+function quotaText(q: GroupQuota) {
+  const n = number.value
+  return t('groupLLMUpstreams.quotaUsed', {
+    used: n.format(q.used),
+    limit: n.format(q.limit),
+    unit: t(`groupLLMUpstreams.quotaUnit.${q.unit}`),
+    period: t(`llmUpstreams.quota.per.${q.period}`),
+  })
+}
+
+function quotaFill(q: GroupQuota) {
+  return q.limit > 0 ? Math.min(100, (q.used / q.limit) * 100) : 100
 }
 
 function mask(last4: string | null) {
@@ -208,6 +230,11 @@ onMounted(load)
 <template>
   <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('groupLLMUpstreams.title')">
     {{ t('groupLLMUpstreams.desc') }}
+    <template #actions>
+      <RouterLink :to="`/groups/${groupId}/usage`" class="rg-link" data-testid="usage-link">
+        <AppIcon name="usage" :size="14" />{{ t('groupLLMUpstreams.usageLink') }}<AppIcon name="arrow" :size="13" />
+      </RouterLink>
+    </template>
   </PageHead>
 
   <section v-if="loadError === 404 || loadError === 403" class="rg-state" data-testid="llm-upstreams-not-found">
@@ -239,6 +266,7 @@ onMounted(load)
               <th scope="col">{{ t('llmUpstreams.name') }}</th>
               <th scope="col">{{ t('llmUpstreams.protocol') }}</th>
               <th scope="col">{{ t('llmUpstreams.presetsTitle') }}</th>
+              <th scope="col">{{ t('groupLLMUpstreams.quotaTitle') }}</th>
               <th scope="col">{{ t('groupLLMUpstreams.status') }}</th>
             </tr>
           </thead>
@@ -259,6 +287,21 @@ onMounted(load)
                 </span>
                 <span v-else class="muted">{{ t('llmUpstreams.presetsEmpty') }}</span>
               </td>
+              <td :data-label="t('groupLLMUpstreams.quotaTitle')">
+                <div v-if="quotaOf(c)" class="pq" :class="{ full: quotaOf(c)!.used >= quotaOf(c)!.limit }" :data-testid="`platform-quota-${c.id}`">
+                  <span class="pq-used">{{ quotaText(quotaOf(c)!) }}</span>
+                  <span class="meter" aria-hidden="true"><i :style="{ width: `${quotaFill(quotaOf(c)!)}%` }" /></span>
+                  <time class="pq-reset" :datetime="quotaOf(c)!.reset_at" :title="dateTime(quotaOf(c)!.reset_at)" :data-testid="`platform-quota-reset-${c.id}`">
+                    {{ t('groupLLMUpstreams.quotaReset', { time: relativeTime(quotaOf(c)!.reset_at, locale) }) }}
+                  </time>
+                  <small v-if="quotaOf(c)!.unit === 'tokens' && quotaOf(c)!.no_token_requests > 0" :data-testid="`platform-quota-notoken-${c.id}`">
+                    {{ t('usage.noTokens', { n: quotaOf(c)!.no_token_requests }) }}
+                  </small>
+                </div>
+                <span v-else class="muted" :data-testid="`platform-quota-${c.id}`">{{
+                  c.unusable_reason === 'quota_zero' ? t('llmUpstreams.quota.zero') : t('llmUpstreams.quota.unlimited')
+                }}</span>
+              </td>
               <td :data-label="t('groupLLMUpstreams.status')">
                 <span v-if="c.usable" class="badge tone-good"><i class="dot" />{{ t('groupLLMUpstreams.usable') }}</span>
                 <span v-else class="badge tone-warning" :data-testid="`platform-reason-${c.id}`">
@@ -267,7 +310,7 @@ onMounted(load)
               </td>
             </tr>
             <tr v-if="platform.length === 0" class="placeholder">
-              <td colspan="4">{{ t('groupLLMUpstreams.platformEmpty') }}</td>
+              <td colspan="5">{{ t('groupLLMUpstreams.platformEmpty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -564,6 +607,32 @@ onMounted(load)
 }
 .quota.full {
   color: var(--warning);
+}
+.pq {
+  display: grid;
+  gap: 4px;
+  min-width: 150px;
+  max-width: 220px;
+}
+.pq-used {
+  color: var(--ink);
+  font: 600 11.5px var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pq-reset {
+  color: var(--muted);
+  font-size: 11px;
+  cursor: help;
+}
+.rg-table td .pq small {
+  margin: 0;
+}
+.pq.full .pq-used {
+  color: var(--warning);
+}
+.pq.full .meter i {
+  background: var(--warning);
 }
 .quota.full .meter i {
   background: var(--warning);

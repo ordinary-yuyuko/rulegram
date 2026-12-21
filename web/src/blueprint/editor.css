@@ -780,6 +780,13 @@ textarea.rg-input.bp-short {
   margin: 0;
   font-size: 12px;
 }
+.bp-traces-debug {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
 .bp-traces-empty {
   display: grid;
   justify-items: center;

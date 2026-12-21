@@ -1264,7 +1264,19 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           <template v-else>
             <div class="bp-traces-head">
               <p class="muted">{{ t('blueprintEditor.tracesDesc') }}</p>
-              <span v-if="debugLeft > 0" class="badge tone-warning mono">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+              <label class="bp-traces-debug">
+                <span>{{ t('blueprintEditor.debug') }}</span>
+                <span v-if="debugLeft > 0" class="badge compact tone-warning mono">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+                <input
+                  type="checkbox"
+                  class="rg-switch"
+                  :checked="debugLeft > 0"
+                  :disabled="!canManage || patching === 'debug'"
+                  :title="t('blueprintEditor.debugHint')"
+                  data-testid="traces-toggle-debug"
+                  @change="patch({ debug: ($event.target as HTMLInputElement).checked })"
+                />
+              </label>
               <NButton size="small" class="rg-subtle" :loading="tracesLoading" data-testid="traces-refresh" @click="loadTraces">
                 <AppIcon name="refresh" :size="13" />{{ t('blueprintEditor.tracesRefresh') }}
               </NButton>

@@ -575,6 +575,27 @@ describe('BlueprintEditorPage', () => {
     expect(api.updateBlueprint).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { on_failure: 'stop' } })
   })
 
+  it('turns debug mode on from the temporary traces drawer', async () => {
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [], total: 0 }))
+    api.updateBlueprint.mockResolvedValue(res(detail({ debug_until: new Date(Date.now() + 24 * 3600_000).toISOString() })))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    const debug = wrapper.get('[data-testid="traces-toggle-debug"]')
+    expect((debug.element as HTMLInputElement).checked).toBe(false)
+    ;(debug.element as HTMLInputElement).checked = true
+    await debug.trigger('change')
+    await flushPromises()
+    expect(api.updateBlueprint).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { debug: true } })
+    expect((wrapper.get('[data-testid="traces-toggle-debug"]').element as HTMLInputElement).checked).toBe(true)
+    wrapper.unmount()
+
+    const viewer = await mountPage([])
+    await viewer.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    expect(viewer.get('[data-testid="traces-toggle-debug"]').attributes('disabled')).toBeDefined()
+  })
+
   it('shows the description under the title', async () => {
     const wrapper = await mountPage([])
     const desc = wrapper.get('[data-testid="editor-description"]')

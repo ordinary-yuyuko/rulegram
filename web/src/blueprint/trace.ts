@@ -177,7 +177,14 @@ export const PROFILE_TONE: Record<string, string> = {
   not_permitted: 'tone-warning',
 }
 
+export const KEPT_TONE: Record<string, string> = {
+  failed: 'tone-red',
+  debug: 'tone-warning',
+  expired: '',
+}
+
 export const OUTCOME_TONE: Record<string, string> = {
   ended: '',
   failed: 'tone-red',
+  expired: '',
 }

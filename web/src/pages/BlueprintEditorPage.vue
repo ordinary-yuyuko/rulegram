@@ -39,7 +39,7 @@ import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import DryRunDialog from '../blueprint/DryRunDialog.vue'
 import DryRunDrawer from '../blueprint/DryRunDrawer.vue'
-import { OUTCOME_TONE, RECORDED_TONE, useTraceText, walkedEdges } from '../blueprint/trace'
+import { formatMs, OUTCOME_TONE, RECORDED_TONE, useTraceText, walkedEdges } from '../blueprint/trace'
 import { defaultConfig, type AddLabelsConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category, type NodeWalk } from '../blueprint/context'
 import {
@@ -1280,9 +1280,10 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
               <li v-for="s in traces" :key="s.id">
                 <button type="button" class="bp-trace" :class="{ failed: s.outcome === 'failed' }" :aria-busy="traceLoading === s.id" :data-testid="`trace-${s.id}`" @click="openTrace(s.id)">
                   <span class="mono bp-trace-time">{{ dateTimeSeconds(s.started_at) }}</span>
-                  <span class="badge compact" :class="OUTCOME_TONE[s.outcome]">{{ traceText.outcome(s.outcome) }}</span>
+                  <span v-if="s.outcome !== 'expired'" class="badge compact" :class="OUTCOME_TONE[s.outcome]">{{ traceText.outcome(s.outcome) }}</span>
                   <span v-if="s.recorded" class="badge compact" :class="RECORDED_TONE" :data-testid="`trace-recorded-${s.id}`">{{ t('trace.recorded') }}</span>
-                  <span class="badge compact" :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ traceText.keptFor(s.kept_for) }}</span>
+                  <span v-if="s.kept_for === 'expired'" class="badge compact" data-testid="trace-kept-expired">{{ traceText.keptFor(s.kept_for) }} · {{ t('trace.queuedFor', { time: formatMs(s.queued_ms ?? 0) }) }}</span>
+                  <span v-else class="badge compact" :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ traceText.keptFor(s.kept_for) }}</span>
                   <span v-if="s.edited" class="badge compact">{{ t('trace.edited') }}</span>
                   <span v-if="s.error" class="bp-trace-error" :data-testid="`trace-error-${s.id}`">
                     <template v-if="s.failed_node"><b>{{ traceNodeName(s.failed_node) }}</b> · </template>{{ traceText.failure(s.error) }}

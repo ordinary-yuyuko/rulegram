@@ -116,6 +116,21 @@ describe('DryRunDialog', () => {
     expect(w.emitted('run')).toEqual([[{ trace_id: 't-join' }, []]])
   })
 
+  it('lists an expired trace with a neutral label and how long it queued, and still lets it be picked', async () => {
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [{ ...traceItem('t-late', 'message'), outcome: 'expired', kept_for: 'expired', queued_ms: 2500 }], total: 1 }))
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')
+    const row = w.get('[data-testid="dry-run-trace-t-late"]')
+    const badge = row.get('[data-testid="trace-kept-expired"]')
+    expect(badge.text()).toBe('Expired · queued 2.50 s')
+    expect(badge.classes()).not.toContain('tone-red')
+    expect(badge.classes()).not.toContain('tone-warning')
+    await row.trigger('click')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toEqual([[{ trace_id: 't-late' }, []]])
+  })
+
   it('says when no temporary trace matches the event kind', async () => {
     api.listBlueprintTraces.mockResolvedValue(res({ items: [], total: 0 }))
     const w = mountDialog('join_request')

@@ -8,7 +8,7 @@ import { unwrap, type FieldError } from '../api/result'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import type { EventKind } from './config'
-import { OUTCOME_TONE, useTraceText } from './trace'
+import { formatMs, OUTCOME_TONE, useTraceText } from './trace'
 
 type Tab = 'records' | 'traces' | 'form'
 type Upload = { key: number; name: string; size: number; url: string; base64: string }
@@ -426,8 +426,9 @@ watch(
                 <span class="mono dr-time">{{ dateTimeSeconds(s.started_at) }}</span>
                 <span class="dr-main">
                   <span class="dr-badges">
-                    <span class="badge compact" :class="OUTCOME_TONE[s.outcome]">{{ traceText.outcome(s.outcome) }}</span>
-                    <span class="badge compact" :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ traceText.keptFor(s.kept_for) }}</span>
+                    <span v-if="s.outcome !== 'expired'" class="badge compact" :class="OUTCOME_TONE[s.outcome]">{{ traceText.outcome(s.outcome) }}</span>
+                    <span v-if="s.kept_for === 'expired'" class="badge compact" data-testid="trace-kept-expired">{{ traceText.keptFor(s.kept_for) }} · {{ t('trace.queuedFor', { time: formatMs(s.queued_ms ?? 0) }) }}</span>
+                  <span v-else class="badge compact" :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ traceText.keptFor(s.kept_for) }}</span>
                     <span v-if="s.edited" class="badge compact">{{ t('trace.edited') }}</span>
                   </span>
                   <span v-if="s.error" class="dr-excerpt tone-red">{{ traceText.failure(s.error) }}</span>

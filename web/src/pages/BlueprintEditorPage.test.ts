@@ -755,6 +755,26 @@ describe('BlueprintEditorPage', () => {
     expect(wrapper.find('[data-testid="traces"]').exists()).toBe(true)
   })
 
+  it('lists an expired trace with a neutral label and how long it queued', async () => {
+    api.listBlueprintTraces.mockResolvedValue(
+      res({ items: [{ id: 't3-5', started_at: '2026-12-19T10:03:00Z', outcome: 'expired', recorded: false, kept_for: 'expired', edited: false, failed_node: null, queued_ms: 61000 }], total: 1 }),
+    )
+    const wrapper = await mountPage([])
+    await wrapper.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    const row = wrapper.get('[data-testid="trace-t3-5"]')
+    expect(row.classes()).not.toContain('failed')
+    const badge = row.get('[data-testid="trace-kept-expired"]')
+    expect(badge.text()).toBe('Expired · queued 1 m 1 s')
+    expect(badge.classes()).not.toContain('tone-red')
+    expect(badge.classes()).not.toContain('tone-warning')
+    expect(row.find('.tone-red').exists()).toBe(false)
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(row.get('[data-testid="trace-kept-expired"]').text()).toBe('过期放弃 · 排了 1 m 1 s')
+    i18n.global.locale.value = 'en'
+  })
+
   it('pages the temporary traces and refreshes the page it is on', async () => {
     const row = (id: string) => ({ id, started_at: '2026-12-19T10:01:00Z', outcome: 'ended', recorded: false, kept_for: 'debug', edited: false, failed_node: null })
     api.listBlueprintTraces.mockResolvedValue(res({ items: Array.from({ length: 50 }, (_, i) => row(`a${i}`)), total: 60 }))

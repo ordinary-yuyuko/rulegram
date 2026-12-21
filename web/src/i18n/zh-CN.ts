@@ -1204,6 +1204,9 @@ export default {
     event: '事件',
     startedAt: '开始时间',
     duration: '耗时',
+    queued: '排队',
+    queuedFor: '排了 {time}',
+    expiredBody: '排队 {time}，超过上限，没有执行',
     triggerLabel: '触发方式',
     keptForLabel: '为什么留下',
     edited: '编辑后的消息',
@@ -1298,10 +1301,12 @@ export default {
     outcome: {
       ended: '正常结束',
       failed: '执行失败',
+      expired: '过期放弃',
     },
     keptFor: {
       failed: '执行失败',
       debug: '调试模式',
+      expired: '过期放弃',
     },
     trigger: {
       auto: '自动',

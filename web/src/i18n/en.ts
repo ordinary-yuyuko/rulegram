@@ -1208,6 +1208,9 @@ const en: Widen<typeof zhCN> = {
     event: 'Event',
     startedAt: 'Started',
     duration: 'Duration',
+    queued: 'Queued',
+    queuedFor: 'queued {time}',
+    expiredBody: 'Queued {time}, over the limit; not executed',
     triggerLabel: 'Trigger',
     keptForLabel: 'Kept because',
     edited: 'Edited message',
@@ -1302,10 +1305,12 @@ const en: Widen<typeof zhCN> = {
     outcome: {
       ended: 'Ended normally',
       failed: 'Failed',
+      expired: 'Expired',
     },
     keptFor: {
       failed: 'Execution failed',
       debug: 'Debug mode',
+      expired: 'Expired',
     },
     trigger: {
       auto: 'Automatic',

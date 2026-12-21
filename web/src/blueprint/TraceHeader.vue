@@ -5,7 +5,7 @@ import type { Enrichment, Graph, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import TraceProfiles from './TraceProfiles.vue'
-import { failedStep, formatMs, OUTCOME_TONE, RECORDED_TONE, useTraceText } from './trace'
+import { failedStep, formatMs, KEPT_TONE, OUTCOME_TONE, RECORDED_TONE, useTraceText } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; profiles?: boolean }>()
 
@@ -39,6 +39,7 @@ const recordNode = computed(() => {
       <AppIcon :name="trace.outcome === 'failed' ? 'warn' : recorded ? 'record' : 'check'" :size="18" />
       <div>
         <strong>{{ text.outcome(trace.outcome) }}</strong>
+        <span v-if="trace.outcome === 'expired'" class="tv-verdict-sub" data-testid="trace-expired">{{ t('trace.expiredBody', { time: formatMs(trace.queued_ms ?? 0) }) }}</span>
         <span v-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.stepFailure(failed) }}</span>
         <span v-if="recorded" class="tv-verdict-sub" data-testid="trace-recorded">{{ t('trace.recordedAt', { node: recordNode }) }}</span>
       </div>
@@ -71,6 +72,10 @@ const recordNode = computed(() => {
         <dt>{{ t('trace.startedAt') }}</dt>
         <dd class="mono">{{ dateTimeSeconds(trace.started_at) }}</dd>
       </div>
+      <div v-if="trace.queued_ms != null">
+        <dt>{{ t('trace.queued') }}</dt>
+        <dd class="mono" data-testid="trace-queued">{{ formatMs(trace.queued_ms) }}</dd>
+      </div>
       <div>
         <dt>{{ t('trace.duration') }}</dt>
         <dd class="mono" data-testid="trace-duration">{{ formatMs(trace.duration_ms) }}</dd>
@@ -81,7 +86,7 @@ const recordNode = computed(() => {
       </div>
       <div v-if="trace.kept_for">
         <dt>{{ t('trace.keptForLabel') }}</dt>
-        <dd><span class="badge compact" :class="trace.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ text.keptFor(trace.kept_for) }}</span></dd>
+        <dd><span class="badge compact" :class="KEPT_TONE[trace.kept_for] ?? 'tone-warning'">{{ text.keptFor(trace.kept_for) }}</span></dd>
       </div>
     </dl>
     <div v-if="enrichment.length" class="tv-enrich" data-testid="trace-enrichment">

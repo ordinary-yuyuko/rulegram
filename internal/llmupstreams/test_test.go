@@ -201,3 +201,58 @@ func TestTestGroupLLMUpstream(t *testing.T) {
 		t.Fatalf("invalid key: %+v %v", r, err)
 	}
 }
+
+func TestTestUsesEffectiveTimeout(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	e.fake.SetKeys(fakellm.Key)
+	e.svc.o.Defaults = Effective{Timeout: 100 * time.Millisecond, MaxRetries: 2, Backoff: time.Millisecond}
+	slow := fakellm.Step{Delay: 400 * time.Millisecond}
+
+	plain := e.llmUpstream(t, fakellm.Key)
+	e.fake.Script(slow)
+	if r, err := e.svc.TestLLMUpstream(ctx, plain); err != nil || r.Result != llmclient.KindTimeoutNetwork {
+		t.Fatalf("defaults timeout: %+v %v", r, err)
+	}
+
+	own := e.llmUpstream(t, fakellm.Key)
+	if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", own).Update("timeout_ms", 1000).Error; err != nil {
+		t.Fatal(err)
+	}
+	e.fake.Script(slow)
+	if r, err := e.svc.TestLLMUpstream(ctx, own); err != nil || r.Result == llmclient.KindTimeoutNetwork {
+		t.Fatalf("own timeout: %+v %v", r, err)
+	}
+
+	gid := e.group(t, -100)
+	tid := e.template(t, "t", e.fake.OpenAIURL())
+	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key, Retry: &RetrySettings{TimeoutMS: ptr(int64(1000))}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.fake.Script(slow)
+	if r, err := e.svc.TestGroupLLMUpstream(ctx, gid, gc.ID); err != nil || r.Result == llmclient.KindTimeoutNetwork {
+		t.Fatalf("group own timeout: %+v %v", r, err)
+	}
+
+	e.svc.o.Defaults.Timeout = time.Second
+	tid2 := e.template(t, "t2", e.fake.OpenAIURL())
+	e.fake.Script(slow)
+	if r, err := e.svc.TestTemplate(ctx, tid2); err != nil || r.Result == llmclient.KindTimeoutNetwork {
+		t.Fatalf("template defaults timeout: %+v %v", r, err)
+	}
+}
+
+func TestTestDoesNotRetry(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	e.fake.SetKeys(fakellm.Key)
+	e.svc.o.Defaults = Effective{Timeout: time.Second, MaxRetries: 5, Backoff: time.Millisecond}
+	id := e.llmUpstream(t, fakellm.Key)
+	n := len(e.fake.Requests())
+	e.fake.Script(fakellm.Step{Status: 503, Body: `{}`}, fakellm.Step{Status: 503, Body: `{}`})
+	r, err := e.svc.TestLLMUpstream(ctx, id)
+	if err != nil || r.Result != llmclient.KindUpstreamError || len(e.fake.Requests())-n != 1 {
+		t.Fatalf("result %+v err %v requests %d", r, err, len(e.fake.Requests())-n)
+	}
+}

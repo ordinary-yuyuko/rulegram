@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -326,5 +328,50 @@ func TestGroupLLMUpstreamCustomLimit(t *testing.T) {
 	v, err := e.svc.ListForGroup(ctx, higher)
 	if err != nil || v.GroupLLMUpstreamCount != 4 || v.GroupLLMUpstreamLimit != 2 {
 		t.Fatalf("after clearing: %+v %v", v, err)
+	}
+}
+
+func TestGroupLLMUpstreamRetry(t *testing.T) {
+	ctx := context.Background()
+	e := tplSetup(t)
+	e.svc.o.Defaults = Effective{Timeout: 30 * time.Second, MaxRetries: 2, Backoff: time.Second}
+	e.svc.o.TaskTimeout = 120 * time.Second
+	def := e.svc.o.Defaults
+	gid := e.group(t, -100)
+	tid := e.template(t, "t", "https://a.example.com")
+
+	_, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "bad", Key: gcKey, Retry: &RetrySettings{MaxRetries: ptr(6)}})
+	var op *OpError
+	if !errors.As(err, &op) || !reflect.DeepEqual(op.Fields, []FieldError{{"retry.max_retries", CodeOutOfRange}}) {
+		t.Fatalf("create bad: %v", err)
+	}
+
+	v, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c", Key: gcKey, Retry: &RetrySettings{MaxRetries: ptr(1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *v.Retry.MaxRetries != 1 || v.Effective != (Effective{Timeout: 30 * time.Second, MaxRetries: 1, Backoff: time.Second}) || len(v.Warnings) != 0 {
+		t.Fatalf("view: %+v", v)
+	}
+	v, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Name: ptr("c2")})
+	if err != nil || v.Retry.MaxRetries == nil || *v.Retry.MaxRetries != 1 {
+		t.Fatalf("retry not kept: %+v %v", v, err)
+	}
+	v, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(60000))}})
+	if err != nil || v.Retry.MaxRetries != nil || !reflect.DeepEqual(v.Warnings, []string{WarningRetriesExceedTaskTimeout}) {
+		t.Fatalf("replace: %+v %v", v, err)
+	}
+	l, err := e.svc.ListForGroup(ctx, gid)
+	if err != nil || len(l.GroupLLMUpstreams) != 1 || !reflect.DeepEqual(l.GroupLLMUpstreams[0].Warnings, []string{WarningRetriesExceedTaskTimeout}) ||
+		l.GroupLLMUpstreams[0].Effective.Timeout != 60*time.Second {
+		t.Fatalf("list: %+v %v", l.GroupLLMUpstreams, err)
+	}
+	_, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(120001))}})
+	if !errors.As(err, &op) || !reflect.DeepEqual(op.Fields, []FieldError{{"retry.timeout_ms", CodeOutOfRange}}) {
+		t.Fatalf("update bad: %v", err)
+	}
+	v, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Retry: &RetrySettings{}})
+	if err != nil || v.Retry != (RetrySettings{}) || v.Effective != def || len(v.Warnings) != 0 {
+		t.Fatalf("cleared: %+v %v", v, err)
 	}
 }

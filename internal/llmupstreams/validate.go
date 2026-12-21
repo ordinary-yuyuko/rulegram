@@ -131,3 +131,26 @@ func validProtocol(p string) bool {
 	}
 	return false
 }
+
+const (
+	minTimeoutMS      = 1000
+	maxTimeoutMS      = 120000
+	minMaxRetries     = 0
+	maxMaxRetries     = 5
+	minRetryBackoffMS = 100
+	maxRetryBackoffMS = 30000
+)
+
+func validRetry(r RetrySettings) []FieldError {
+	var fe []FieldError
+	if v := r.TimeoutMS; v != nil && (*v < minTimeoutMS || *v > maxTimeoutMS) {
+		fe = append(fe, FieldError{"retry.timeout_ms", CodeOutOfRange})
+	}
+	if v := r.MaxRetries; v != nil && (*v < minMaxRetries || *v > maxMaxRetries) {
+		fe = append(fe, FieldError{"retry.max_retries", CodeOutOfRange})
+	}
+	if v := r.RetryBackoffMS; v != nil && (*v < minRetryBackoffMS || *v > maxRetryBackoffMS) {
+		fe = append(fe, FieldError{"retry.retry_backoff_ms", CodeOutOfRange})
+	}
+	return fe
+}

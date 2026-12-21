@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -338,5 +339,91 @@ func TestPresets(t *testing.T) {
 	}
 	if _, err := e.svc.CreatePreset(ctx, rootID, oa.ID+1000, CreatePresetInput{DisplayName: "z", ModelID: "m"}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing LLM upstream: %v", err)
+	}
+}
+
+func retryDefaults(o *Options) {
+	o.Defaults = Effective{Timeout: 30 * time.Second, MaxRetries: 2, Backoff: time.Second}
+	o.TaskTimeout = 120 * time.Second
+}
+
+func TestLLMUpstreamRetry(t *testing.T) {
+	e := newTestService(t, retryDefaults)
+	ctx := context.Background()
+	def := e.svc.o.Defaults
+
+	v := e.mkLLMUpstream(t, "plain", store.ProtocolOpenAI, "https://a.com", nil)
+	if v.Retry != (RetrySettings{}) || v.Effective != def || len(v.Warnings) != 0 {
+		t.Fatalf("default view = %+v", v)
+	}
+
+	v, err := e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{
+		Name: "own", Protocol: store.ProtocolOpenAI, BaseURL: "https://b.com",
+		Retry: &RetrySettings{TimeoutMS: ptr(int64(5000)), MaxRetries: ptr(0)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *v.Retry.TimeoutMS != 5000 || *v.Retry.MaxRetries != 0 || v.Retry.RetryBackoffMS != nil ||
+		v.Effective != (Effective{Timeout: 5 * time.Second, MaxRetries: 0, Backoff: time.Second}) {
+		t.Fatalf("own view = %+v", v)
+	}
+	r := e.row(t, v.ID)
+	if r.TimeoutMS == nil || *r.TimeoutMS != 5000 || r.MaxRetries == nil || *r.MaxRetries != 0 || r.RetryBackoffMS != nil {
+		t.Fatalf("row = %+v", r)
+	}
+
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("own2")})
+	if err != nil || v.Retry.TimeoutMS == nil || *v.Retry.TimeoutMS != 5000 {
+		t.Fatalf("retry not kept: %+v %v", v, err)
+	}
+	rev := e.row(t, v.ID).Rev
+
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(60000)), MaxRetries: ptr(2)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Name != "own2" || v.Retry.RetryBackoffMS != nil || !reflect.DeepEqual(v.Warnings, []string{WarningRetriesExceedTaskTimeout}) {
+		t.Fatalf("warn view = %+v", v)
+	}
+	if e.row(t, v.ID).Rev != rev+1 {
+		t.Fatal("retry change did not bump rev")
+	}
+	got, err := e.svc.GetLLMUpstream(ctx, v.ID)
+	if err != nil || !reflect.DeepEqual(got.Warnings, []string{WarningRetriesExceedTaskTimeout}) {
+		t.Fatalf("get warnings = %+v %v", got, err)
+	}
+	list, err := e.svc.ListLLMUpstreams(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range list {
+		want := def
+		var warn []string
+		if l.ID == v.ID {
+			want = Effective{Timeout: 60 * time.Second, MaxRetries: 2, Backoff: time.Second}
+			warn = []string{WarningRetriesExceedTaskTimeout}
+		}
+		if l.Effective != want || len(l.Warnings) != len(warn) {
+			t.Fatalf("list item = %+v", l)
+		}
+	}
+
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Retry: &RetrySettings{}})
+	if err != nil || v.Retry != (RetrySettings{}) || v.Effective != def || len(v.Warnings) != 0 {
+		t.Fatalf("cleared view = %+v %v", v, err)
+	}
+
+	rev = e.row(t, v.ID).Rev
+	_, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(999)), MaxRetries: ptr(6), RetryBackoffMS: ptr(int64(30001))}})
+	op := wantOp(t, err, ReasonInvalidInput)
+	want := []FieldError{{"retry.timeout_ms", CodeOutOfRange}, {"retry.max_retries", CodeOutOfRange}, {"retry.retry_backoff_ms", CodeOutOfRange}}
+	if !reflect.DeepEqual(op.Fields, want) || e.row(t, v.ID).Rev != rev {
+		t.Fatalf("fields = %+v", op.Fields)
+	}
+	_, err = e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "bad", Protocol: store.ProtocolOpenAI, BaseURL: "https://c.com", Retry: &RetrySettings{RetryBackoffMS: ptr(int64(99))}})
+	op = wantOp(t, err, ReasonInvalidInput)
+	if !reflect.DeepEqual(op.Fields, []FieldError{{"retry.retry_backoff_ms", CodeOutOfRange}}) {
+		t.Fatalf("create fields = %+v", op.Fields)
 	}
 }

@@ -17,12 +17,14 @@ type CreateGroupLLMUpstreamInput struct {
 	Name        string
 	Key         string
 	AllowImages bool
+	Retry       *RetrySettings
 }
 
 type UpdateGroupLLMUpstreamInput struct {
 	Name        *string
 	Key         *string
 	AllowImages *bool
+	Retry       *RetrySettings
 }
 
 type GroupPresetView struct {
@@ -66,6 +68,9 @@ type GroupLLMUpstreamView struct {
 	CreatedBy      Actor
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Retry          RetrySettings
+	Effective      Effective
+	Warnings       []string
 }
 
 type GroupLLMUpstreamsView struct {
@@ -103,11 +108,13 @@ func (s *Service) groupLLMUpstreamView(ctx context.Context, gc store.GroupLLMUps
 	if err != nil {
 		return GroupLLMUpstreamView{}, err
 	}
-	return buildGroupLLMUpstreamView(gc, names), nil
+	return s.buildGroupLLMUpstreamView(gc, names), nil
 }
 
-func buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map[int64]string) GroupLLMUpstreamView {
+func (s *Service) buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map[int64]string) GroupLLMUpstreamView {
 	_, usable, reason := ResolveGroup(gc, gc.Template, gc.GroupID)
+	retry := groupRetry(gc)
+	eff, warn := s.retryView(retry)
 	by := Actor{TelegramID: gc.CreatedBy}
 	if n, ok := names[gc.CreatedBy]; ok {
 		by.DisplayName = &n
@@ -125,7 +132,19 @@ func buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map[int64]string
 		CreatedBy:      by,
 		CreatedAt:      gc.CreatedAt,
 		UpdatedAt:      gc.UpdatedAt,
+		Retry:          retry,
+		Effective:      eff,
+		Warnings:       warn,
 	}
+}
+
+func groupRetry(gc store.GroupLLMUpstream) RetrySettings {
+	return RetrySettings{TimeoutMS: gc.TimeoutMS, MaxRetries: gc.MaxRetries, RetryBackoffMS: gc.RetryBackoffMS}
+}
+
+func setGroupRetry(gc *store.GroupLLMUpstream, r RetrySettings) []string {
+	gc.TimeoutMS, gc.MaxRetries, gc.RetryBackoffMS = r.TimeoutMS, r.MaxRetries, r.RetryBackoffMS
+	return []string{"timeout_ms", "max_retries", "retry_backoff_ms"}
 }
 
 func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64, in CreateGroupLLMUpstreamInput) (*GroupLLMUpstreamView, error) {
@@ -137,6 +156,9 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 	key, code := validKey(in.Key)
 	if code != "" {
 		fe = append(fe, FieldError{Field: "key", Code: code})
+	}
+	if in.Retry != nil {
+		fe = append(fe, validRetry(*in.Retry)...)
 	}
 	if len(fe) > 0 {
 		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
@@ -171,6 +193,9 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 		gc := store.GroupLLMUpstream{
 			GroupID: groupID, TemplateID: tpl.ID, Name: name, AllowImages: in.AllowImages,
 			CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
+		}
+		if in.Retry != nil {
+			setGroupRetry(&gc, *in.Retry)
 		}
 		// Insert a placeholder first and seal afterwards: the ciphertext's owner contains the
 		// row id, which only exists after the insert (research R2).
@@ -214,6 +239,9 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 			fe = append(fe, FieldError{Field: "key", Code: code})
 		}
 	}
+	if in.Retry != nil {
+		fe = append(fe, validRetry(*in.Retry)...)
+	}
 	if len(fe) > 0 {
 		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
 	}
@@ -235,6 +263,9 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 		if in.AllowImages != nil {
 			gc.AllowImages = *in.AllowImages
 			fields = append(fields, "allow_images")
+		}
+		if in.Retry != nil {
+			fields = append(fields, setGroupRetry(gc, *in.Retry)...)
 		}
 		gc.UpdatedBy = by
 		gc.UpdatedAt = s.o.Clock()
@@ -314,7 +345,7 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 		return out, err
 	}
 	for _, gc := range gcs {
-		out.GroupLLMUpstreams = append(out.GroupLLMUpstreams, buildGroupLLMUpstreamView(gc, names))
+		out.GroupLLMUpstreams = append(out.GroupLLMUpstreams, s.buildGroupLLMUpstreamView(gc, names))
 	}
 	out.GroupLLMUpstreamCount = len(gcs)
 	if out.GroupLLMUpstreamLimit, _, err = effectiveGroupLimit(ctx, s.o.DB, &g); err != nil {

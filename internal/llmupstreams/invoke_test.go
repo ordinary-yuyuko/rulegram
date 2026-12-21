@@ -709,3 +709,45 @@ func TestInvokeZeroDefaultsNoRetry(t *testing.T) {
 		t.Fatalf("res %+v err %v decisions %d", res, err, e.decisions())
 	}
 }
+
+func TestInvokePerLLMUpstreamRetry(t *testing.T) {
+	ctx := context.Background()
+	e, _ := retrySetup(t)
+	gid := e.group(t, -100)
+
+	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	if _, err := e.svc.UpdateLLMUpstream(ctx, 1, cid, UpdateLLMUpstreamInput{Retry: &RetrySettings{MaxRetries: ptr(0)}}); err != nil {
+		t.Fatal(err)
+	}
+	e.fake.Script(fail503())
+	res, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
+	if err == nil || e.decisions() != 1 || len(res.Attempts) != 1 {
+		t.Fatalf("no retry: res %+v err %v decisions %d", res, err, e.decisions())
+	}
+
+	e.svc.o.Defaults.Timeout = 100 * time.Millisecond
+	slow, spid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
+	if _, err := e.svc.UpdateLLMUpstream(ctx, 1, slow, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(1000)), MaxRetries: ptr(0)}}); err != nil {
+		t.Fatal(err)
+	}
+	e.fake.Script(fakellm.Step{Delay: 400 * time.Millisecond})
+	if res, err := e.svc.Invoke(ctx, platformReq(gid, slow, spid)); err != nil {
+		t.Fatalf("own timeout: res %+v err %v", res, err)
+	}
+
+	e.svc.o.Defaults.Timeout = 0
+	tid := e.template(t, "t", e.fake.OpenAIURL())
+	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key, Retry: &RetrySettings{MaxRetries: ptr(1)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := e.decisions()
+	e.fake.Script(fail503(), fail503())
+	res, err = e.svc.Invoke(ctx, InvokeRequest{
+		GroupID: gid, LLMUpstream: LLMUpstreamRef{Kind: store.LLMUpstreamKindGroup, ID: gc.ID},
+		Model: ModelChoice{ModelID: invModel}, Content: json.RawMessage(invContent), Questions: invQuestions(),
+	})
+	if err == nil || len(res.Attempts) != 2 || e.decisions()-before != 2 {
+		t.Fatalf("group: res %+v err %v decisions %d", res, err, e.decisions()-before)
+	}
+}

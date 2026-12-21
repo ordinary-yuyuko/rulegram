@@ -40,6 +40,9 @@ type LLMUpstreamView struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	Presets     []PresetView
+	Retry       RetrySettings
+	Effective   Effective
+	Warnings    []string
 }
 
 type CreateLLMUpstreamInput struct {
@@ -48,6 +51,7 @@ type CreateLLMUpstreamInput struct {
 	BaseURL     string
 	Key         *string
 	AllowImages bool
+	Retry       *RetrySettings
 }
 
 type UpdateLLMUpstreamInput struct {
@@ -56,6 +60,7 @@ type UpdateLLMUpstreamInput struct {
 	Enabled         *bool
 	AllowImages     *bool
 	Key             *string
+	Retry           *RetrySettings
 	ConfirmClearKey bool
 }
 
@@ -73,7 +78,9 @@ func (s *Service) actors(ctx context.Context, ids ...int64) (func(int64) Actor, 
 	}, nil
 }
 
-func llmUpstreamView(c store.LLMUpstream, presetCount int64, actor func(int64) Actor) LLMUpstreamView {
+func (s *Service) llmUpstreamView(c store.LLMUpstream, presetCount int64, actor func(int64) Actor) LLMUpstreamView {
+	retry := platformRetry(c)
+	eff, warn := s.retryView(retry)
 	return LLMUpstreamView{
 		ID:          c.ID,
 		Name:        c.Name,
@@ -88,7 +95,19 @@ func llmUpstreamView(c store.LLMUpstream, presetCount int64, actor func(int64) A
 		UpdatedBy:   actor(c.UpdatedBy),
 		CreatedAt:   c.CreatedAt,
 		UpdatedAt:   c.UpdatedAt,
+		Retry:       retry,
+		Effective:   eff,
+		Warnings:    warn,
 	}
+}
+
+func platformRetry(c store.LLMUpstream) RetrySettings {
+	return RetrySettings{TimeoutMS: c.TimeoutMS, MaxRetries: c.MaxRetries, RetryBackoffMS: c.RetryBackoffMS}
+}
+
+func setPlatformRetry(c *store.LLMUpstream, r RetrySettings) []string {
+	c.TimeoutMS, c.MaxRetries, c.RetryBackoffMS = r.TimeoutMS, r.MaxRetries, r.RetryBackoffMS
+	return []string{"timeout_ms", "max_retries", "retry_backoff_ms"}
 }
 
 func presetView(m store.LLMUpstreamPreset) PresetView {
@@ -117,7 +136,7 @@ func (s *Service) ListLLMUpstreams(ctx context.Context) ([]LLMUpstreamView, erro
 	}
 	out := make([]LLMUpstreamView, len(rows))
 	for i, r := range rows {
-		out[i] = llmUpstreamView(r.LLMUpstream, r.PresetCount, actor)
+		out[i] = s.llmUpstreamView(r.LLMUpstream, r.PresetCount, actor)
 	}
 	return out, nil
 }
@@ -135,7 +154,7 @@ func (s *Service) GetLLMUpstream(ctx context.Context, id int64) (*LLMUpstreamVie
 	if err != nil {
 		return nil, err
 	}
-	v := llmUpstreamView(*c, int64(len(models)), actor)
+	v := s.llmUpstreamView(*c, int64(len(models)), actor)
 	v.Presets = make([]PresetView, len(models))
 	for i, m := range models {
 		v.Presets[i] = presetView(m)
@@ -183,6 +202,9 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 			fields = append(fields, FieldError{"key", code})
 		}
 	}
+	if in.Retry != nil {
+		fields = append(fields, validRetry(*in.Retry)...)
+	}
 	if err := invalid(fields); err != nil {
 		return nil, err
 	}
@@ -190,6 +212,9 @@ func (s *Service) CreateLLMUpstream(ctx context.Context, by int64, in CreateLLMU
 	c := store.LLMUpstream{
 		Name: name, Protocol: in.Protocol, BaseURL: baseURL, Enabled: true, AllowImages: in.AllowImages,
 		CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
+	}
+	if in.Retry != nil {
+		setPlatformRetry(&c, *in.Retry)
 	}
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := store.CreateLLMUpstream(ctx, tx, &c); err != nil {
@@ -224,6 +249,9 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 		if key, code = validKey(*in.Key); code != "" {
 			fields = append(fields, FieldError{"key", code})
 		}
+	}
+	if in.Retry != nil {
+		fields = append(fields, validRetry(*in.Retry)...)
 	}
 	if err := invalid(fields); err != nil {
 		return nil, err
@@ -261,6 +289,9 @@ func (s *Service) UpdateLLMUpstream(ctx context.Context, by, id int64, in Update
 		if in.Key != nil {
 			s.sealLLMUpstreamKey(c, key)
 			cols = append(cols, "key_ciphertext", "key_last4")
+		}
+		if in.Retry != nil {
+			cols = append(cols, setPlatformRetry(c, *in.Retry)...)
 		}
 		if len(cols) == 0 {
 			return nil

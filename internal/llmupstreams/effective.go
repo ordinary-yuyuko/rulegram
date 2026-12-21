@@ -27,3 +27,17 @@ func EffectiveOf(own RetrySettings, defaults Effective) Effective {
 	}
 	return e
 }
+
+const WarningRetriesExceedTaskTimeout = "retries_exceed_task_timeout"
+
+func RetryWarnings(e Effective, taskTimeout time.Duration) []string {
+	if taskTimeout > 0 && e.Timeout*time.Duration(e.MaxRetries+1) > taskTimeout {
+		return []string{WarningRetriesExceedTaskTimeout}
+	}
+	return []string{}
+}
+
+func (s *Service) retryView(own RetrySettings) (Effective, []string) {
+	e := EffectiveOf(own, s.o.Defaults)
+	return e, RetryWarnings(e, s.o.TaskTimeout)
+}

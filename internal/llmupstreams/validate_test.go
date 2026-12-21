@@ -1,6 +1,7 @@
 package llmupstreams
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -127,5 +128,37 @@ func TestValidProtocol(t *testing.T) {
 		if got := validProtocol(p); got != want {
 			t.Errorf("validProtocol(%q) = %v; want %v", p, got, want)
 		}
+	}
+}
+
+func TestValidRetry(t *testing.T) {
+	i64 := func(v int64) *int64 { return &v }
+	in := func(v int) *int { return &v }
+	for _, tc := range []struct {
+		name string
+		r    RetrySettings
+		want []FieldError
+	}{
+		{"empty", RetrySettings{}, nil},
+		{"lower bounds", RetrySettings{TimeoutMS: i64(1000), MaxRetries: in(0), RetryBackoffMS: i64(100)}, nil},
+		{"upper bounds", RetrySettings{TimeoutMS: i64(120000), MaxRetries: in(5), RetryBackoffMS: i64(30000)}, nil},
+		{"timeout low", RetrySettings{TimeoutMS: i64(999)}, []FieldError{{"retry.timeout_ms", CodeOutOfRange}}},
+		{"timeout high", RetrySettings{TimeoutMS: i64(120001)}, []FieldError{{"retry.timeout_ms", CodeOutOfRange}}},
+		{"retries low", RetrySettings{MaxRetries: in(-1)}, []FieldError{{"retry.max_retries", CodeOutOfRange}}},
+		{"retries high", RetrySettings{MaxRetries: in(6)}, []FieldError{{"retry.max_retries", CodeOutOfRange}}},
+		{"backoff low", RetrySettings{RetryBackoffMS: i64(99)}, []FieldError{{"retry.retry_backoff_ms", CodeOutOfRange}}},
+		{"backoff high", RetrySettings{RetryBackoffMS: i64(30001)}, []FieldError{{"retry.retry_backoff_ms", CodeOutOfRange}}},
+		{"all bad", RetrySettings{TimeoutMS: i64(0), MaxRetries: in(9), RetryBackoffMS: i64(0)}, []FieldError{
+			{"retry.timeout_ms", CodeOutOfRange}, {"retry.max_retries", CodeOutOfRange}, {"retry.retry_backoff_ms", CodeOutOfRange}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := validRetry(tc.r)
+			if len(got) == 0 && len(tc.want) == 0 {
+				return
+			}
+			if !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("validRetry = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }

@@ -174,7 +174,7 @@ func TestBlueprintFolders(t *testing.T) {
 				continue
 			}
 			dt := e.detail(t, e.owner, r.ID)
-			if !dt.Trace.StoppedFolder || !slices.Equal(stepKinds(dt.Trace), []string{"event_source", "stop", "record_sink"}) || dt.Trace.Outcome != records.OutcomeEnded || len(dt.Trace.Records) != 1 {
+			if !dt.Trace.StoppedFolder || !slices.Equal(stepKinds(dt.Trace), []string{"event_source", "stop", "add_labels", "record_sink"}) || dt.Trace.Outcome != records.OutcomeEnded || dt.Trace.Recorded == nil {
 				t.Fatalf("AS4 AS5 B trace: stopped %v steps %v outcome %s", dt.Trace.StoppedFolder, stepKinds(dt.Trace), dt.Trace.Outcome)
 			}
 			break

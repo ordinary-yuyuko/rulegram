@@ -55,7 +55,7 @@ func msChoice(name string, opts ...string) map[string]any {
 
 func msRecord(id, label string) map[string]any {
 	return map[string]any{"id": id, "kind": "record_sink", "ref": id, "name": "记录" + id, "position": map[string]any{"x": 720, "y": 0},
-		"config": map[string]any{"label": label}}
+		"config": map[string]any{"image_storage": "metadata"}, labelsKey: label}
 }
 
 func msStop(id string) map[string]any {
@@ -152,7 +152,7 @@ func msSchema1(nodes ...map[string]any) string {
 	for i, n := range nodes {
 		c := map[string]any{}
 		for k, v := range n {
-			if k != "ref" {
+			if k != "ref" && k != labelsKey {
 				c[k] = v
 			}
 		}
@@ -370,12 +370,12 @@ func TestMS45Acceptance(t *testing.T) {
 			t.Fatalf("records = %d, want %d", n, before+1)
 		}
 		last := e.detail(t, e.owner, rs[len(rs)-1].ID)
-		if last.BlueprintID != after || last.Label == nil || *last.Label != "后面" {
+		if last.BlueprintID != after || !slices.Equal(last.Labels, []string{"后面"}) {
 			t.Fatalf("later blueprint record: %+v", last.plRecordJSON)
 		}
 		tr := e.msLastTrace(t, branch, 1)
-		if msPath(tr) != "src,k3f9a2,c1(no)" || tr.Outcome != "ended" || len(tr.Records) != 0 {
-			t.Fatalf("low trace %s %s %+v", msPath(tr), tr.Outcome, tr.Records)
+		if msPath(tr) != "src,k3f9a2,c1(no)" || tr.Outcome != "ended" || tr.Recorded != nil {
+			t.Fatalf("low trace %s %s %+v", msPath(tr), tr.Outcome, tr.Recorded)
 		}
 
 		e.up.SetAnswers(map[string]string{"q1": "0.8"})
@@ -388,8 +388,8 @@ func TestMS45Acceptance(t *testing.T) {
 		}
 		dt := e.detail(t, e.owner, rs[len(rs)-1].ID)
 		tr = dt.Trace
-		if dt.BlueprintID != branch || dt.Label == nil || *dt.Label != "疑似" || msPath(tr) != "src,k3f9a2,c1(yes),r1,s1" ||
-			!slices.Equal(stepKinds(tr), []string{"event_source", "decision", "condition", "record_sink", "stop"}) {
+		if dt.BlueprintID != branch || !slices.Equal(dt.Labels, []string{"疑似"}) || msPath(tr) != "src,k3f9a2,c1(yes),r1l,r1,s1" ||
+			!slices.Equal(stepKinds(tr), []string{"event_source", "decision", "condition", "add_labels", "record_sink", "stop"}) {
 			t.Fatalf("high record %+v path %s", dt.plRecordJSON, msPath(tr))
 		}
 		c := tr.Steps[2].Condition
@@ -434,7 +434,7 @@ func TestMS45Acceptance(t *testing.T) {
 			prob  string
 			calls int
 			path  string
-		}{{"0.8", 0, "src,k1,c1(yes),r1,s1"}, {"0.2", 1, "src,k1,c1(no),k2"}} {
+		}{{"0.8", 0, "src,k1,c1(yes),r1l,r1,s1"}, {"0.2", 1, "src,k1,c1(no),k2"}} {
 			e.up.SetAnswers(map[string]string{"q2": tc.prob})
 			before := e.msRequests("/openai")
 			push("消息 " + tc.prob)
@@ -461,8 +461,8 @@ func TestMS45Acceptance(t *testing.T) {
 			e.debug(t, id, true)
 			push("常量 " + tc.expr)
 			tr := e.msLastTrace(t, id, 1)
-			if tr.Steps[1].Port == nil || *tr.Steps[1].Port != tc.port || (tc.port == "yes") != (len(tr.Records) == 1) {
-				t.Fatalf("%s: path %s records %+v", tc.expr, msPath(tr), tr.Records)
+			if tr.Steps[1].Port == nil || *tr.Steps[1].Port != tc.port || (tc.port == "yes") != (tr.Recorded != nil) {
+				t.Fatalf("%s: path %s recorded %+v", tc.expr, msPath(tr), tr.Recorded)
 			}
 		}
 	})
@@ -502,7 +502,7 @@ func TestMS45Acceptance(t *testing.T) {
 		push("不好说")
 		rs := e.WaitRecords(t, e.gid, before+1, plWait)
 		tr := e.detail(t, e.owner, rs[len(rs)-1].ID).Trace
-		if msPath(tr) != "src,k2,c1(yes),r1,s1" || tr.Steps[2].Condition.Reads[0].Value != "uncertain" {
+		if msPath(tr) != "src,k2,c1(yes),r1l,r1,s1" || tr.Steps[2].Condition.Reads[0].Value != "uncertain" {
 			t.Fatalf("path %s cond %+v", msPath(tr), tr.Steps[2].Condition)
 		}
 	})
@@ -522,7 +522,7 @@ func TestMS45Acceptance(t *testing.T) {
 			want []string
 		}{
 			{"6 edges", map[string]any{"schema": 2, "nodes": []any{plSource(false, false, false), jevMoney(),
-				msDecision("k9", "d9", e.jev, e.jevPreset, msYesNo("x")), msCondNode("c1", "c1", "d1.money.prob > 0.5"), msRecord("r1", "疑似"), msStop("s1")},
+				msDecision("k9", "d9", e.jev, e.jevPreset, msYesNo("x")), msCondNode("c1", "c1", "d1.money.prob > 0.5"), m55Sink("r1"), msStop("s1")},
 				"edges": []any{
 					edge("x1", "src", "k1"),
 					msLink("x2", "src", "sender", "k1", "event"),
@@ -601,48 +601,46 @@ func TestMS45Acceptance(t *testing.T) {
 			t.Fatalf("check: %+v", ck.Errors)
 		}
 		id := e.msEnableOnly(t, g)[0]
-		for _, tc := range []struct{ prob, path string }{{"0.8", "src,k1,c1(yes),r1"}, {"0.2", "src,k1,c1(no),c2(yes),r1"}} {
+		for _, tc := range []struct{ prob, path string }{{"0.8", "src,k1,c1(yes),r1l,r1"}, {"0.2", "src,k1,c1(no),c2(yes),r1l,r1"}} {
 			e.up.SetAnswers(map[string]string{"q1": tc.prob})
 			before := e.recordCount(t)
 			push("汇合 " + tc.prob)
 			got := e.latest(t, before+1)
 			e.WaitIdle(t)
-			if n := e.recordCount(t); n != before+1 || got.BlueprintID != id || got.Label == nil || *got.Label != "汇合" || msPath(got.Trace) != tc.path {
+			if n := e.recordCount(t); n != before+1 || got.BlueprintID != id || !slices.Equal(got.Labels, []string{"汇合"}) || msPath(got.Trace) != tc.path {
 				t.Fatalf("prob %s: records %d, %+v path %s", tc.prob, n-before, got.plRecordJSON, msPath(got.Trace))
 			}
 		}
 	})
 
 	t.Run("US4/2 chained records", func(t *testing.T) {
-		g := graph2([]any{plSource(false, false, false), msRecord("r0", "疑似"), msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")), msRecord("r1", "已确认")},
-			[]any{edge("x1", "src", "r0"), edge("x2", "r0", "k1"), edge("x3", "k1", "r1")})
+		g := graph2([]any{plSource(false, false, false), msRecord("r0", "疑似"), msDecision("k1", "d1", e.jev, e.jevPreset, msYesNo("money")), plLabels("l1", "已确认")},
+			[]any{edge("x1", "src", "r0"), edge("x2", "r0", "k1"), edge("x3", "k1", "l1")})
 		e.msEnableOnly(t, g)
 		before := e.recordCount(t)
 		push("串联")
 		got := e.latest(t, before+1)
 		e.WaitIdle(t)
-		rs := got.Trace.Records
-		if n := e.recordCount(t); n != before+1 || got.Label == nil || *got.Label != "已确认" || len(rs) != 2 ||
-			rs[0].NodeID != "r0" || *rs[0].Label != "疑似" || rs[1].NodeID != "r1" || *rs[1].Label != "已确认" || got.Summary.Failed != nil {
-			t.Fatalf("records %d, %+v trace records %+v", n-before, got.plRecordJSON, rs)
+		tr := got.Trace
+		if n := e.recordCount(t); n != before+1 || !slices.Equal(got.Labels, []string{"疑似", "已确认"}) || !slices.Equal(tr.Labels, []string{"疑似", "已确认"}) ||
+			tr.Recorded == nil || *tr.Recorded != "r0" || got.Summary.Failed != nil {
+			t.Fatalf("records %d, %+v trace recorded %v labels %v", n-before, got.plRecordJSON, tr.Recorded, tr.Labels)
 		}
 	})
 
-	t.Run("US4/3 last record without label", func(t *testing.T) {
-		last := msRecord("r1", "")
-		last["config"] = map[string]any{"label": nil}
-		g := graph2([]any{plSource(false, false, false), msRecord("r0", "疑似"), last}, []any{edge("x1", "src", "r0"), edge("x2", "r0", "r1")})
+	t.Run("US4/3 record without labels", func(t *testing.T) {
+		g := graph2([]any{plSource(false, false, false), msRecord("r1", "")}, []any{edge("x1", "src", "r1")})
 		e.msEnableOnly(t, g)
 		before := e.recordCount(t)
 		push("无标签")
 		got := e.latest(t, before+1)
 		e.WaitIdle(t)
-		if got.Label != nil || len(got.Trace.Records) != 2 || *got.Trace.Records[0].Label != "疑似" || got.Trace.Records[1].Label != nil {
-			t.Fatalf("%+v records %+v", got.plRecordJSON, got.Trace.Records)
+		if len(got.Labels) != 0 || len(got.Trace.Labels) != 0 || got.Trace.Recorded == nil {
+			t.Fatalf("%+v labels %+v", got.plRecordJSON, got.Trace.Labels)
 		}
 		for _, it := range e.list(t, e.owner, url.Values{"label": {"疑似"}}).Items {
 			if it.ID == got.ID {
-				t.Fatal("label filter matched an earlier record node's label")
+				t.Fatal("label filter matched a record without labels")
 			}
 		}
 	})
@@ -667,10 +665,10 @@ func TestMS45Acceptance(t *testing.T) {
 			t.Fatal("record missing from the list")
 		}
 		f := item.Summary.Failed
-		if f == nil || f.Node != "决策d1" || f.Category != "upstream" || f.Reason != "invalid_key" || *item.Label != "疑似" {
+		if f == nil || f.Node != "决策d1" || f.Category != "upstream" || f.Reason != "invalid_key" || !slices.Equal(item.Labels, []string{"疑似"}) {
 			t.Fatalf("list item %+v failed %+v", item, f)
 		}
-		if got.Trace.Outcome != records.OutcomeFailed || len(got.Trace.Records) != 1 {
+		if got.Trace.Outcome != records.OutcomeFailed || got.Trace.Recorded == nil {
 			t.Fatalf("trace %+v", got.Trace)
 		}
 		if s := ts[0]; s.KeptFor != records.KeptForFailed || !s.Recorded || s.FailedNode == nil || *s.FailedNode != "k1" || s.Error.Reason != "invalid_key" {
@@ -699,7 +697,7 @@ func TestMS45Acceptance(t *testing.T) {
 		push("记录后终结")
 		got := e.latest(t, before+1)
 		e.WaitIdle(t)
-		if n := e.recordCount(t); n != before+1 || got.BlueprintID != ids[0] || *got.Label != "终结前" || !got.Trace.StoppedFolder {
+		if n := e.recordCount(t); n != before+1 || got.BlueprintID != ids[0] || !slices.Equal(got.Labels, []string{"终结前"}) || !got.Trace.StoppedFolder {
 			t.Fatalf("records %d %+v", n-before, got.plRecordJSON)
 		}
 	})
@@ -712,7 +710,7 @@ func TestMS45Acceptance(t *testing.T) {
 			t.Fatalf("plain: %s", p)
 		}
 		e.push(models.Message{Text: "是回复", ReplyToMessage: &models.Message{ID: 5001, From: plFrom(4401, "Eve"), Text: "原消息", Chat: models.Chat{ID: chat}}})
-		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(yes),r1" {
+		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(yes),r1l,r1" {
 			t.Fatalf("reply: %s", p)
 		}
 	})
@@ -724,7 +722,7 @@ func TestMS45Acceptance(t *testing.T) {
 	}
 
 	t.Run("US5/2 decision judges the replied message", func(t *testing.T) {
-		g := map[string]any{"schema": 2, "nodes": []any{plSource(false, false, true), msCondNode("c1", "c1", "src.reply_message != nil"), replyDec(), msRecord("r1", "被回复")},
+		g := map[string]any{"schema": 2, "nodes": []any{plSource(false, false, true), msCondNode("c1", "c1", "src.reply_message != nil"), replyDec(), m55Sink("r1")},
 			"edges": []any{edge("x1", "src", "c1"), msLink("x2", "c1", "yes", "k1", "in"), edge("x3", "k1", "r1"),
 				msLink("x4", "src", "reply_message", "k1", "event"), msLink("x5", "src", "reply_message", "c1", "src.reply_message")}}
 		if ck := e.msCheck(t, g); len(ck.Errors) != 0 {
@@ -750,7 +748,7 @@ func TestMS45Acceptance(t *testing.T) {
 	})
 
 	t.Run("US5/3 replied message missing", func(t *testing.T) {
-		g := map[string]any{"schema": 2, "nodes": []any{plSource(false, false, false), replyDec(), msRecord("r1", "被回复")},
+		g := map[string]any{"schema": 2, "nodes": []any{plSource(false, false, false), replyDec(), m55Sink("r1")},
 			"edges": []any{edge("x1", "src", "k1"), edge("x2", "k1", "r1"), msLink("x3", "src", "reply_message", "k1", "event")}}
 		id := e.msEnableOnly(t, g)[0]
 		calls := e.msRequests("/jev")
@@ -820,7 +818,7 @@ func TestMS45Acceptance(t *testing.T) {
 		id := e.msEnableOnly(t, msVarBranch(plSource(false, false, false), "sender"))[0]
 		e.debug(t, id, true)
 		e.push(models.Message{Text: "频道身份", From: plFrom(136817688, "Channel_Bot"), SenderChat: &models.Chat{ID: -1007001, Type: models.ChatTypeChannel, Title: "频道"}})
-		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1" {
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1l,r1" {
 			t.Fatalf("channel identity: %s", p)
 		}
 		e.push(models.Message{Text: "匿名管理员", From: plFrom(1087968824, "GroupAnonymousBot"), SenderChat: &models.Chat{ID: chat, Type: models.ChatTypeSupergroup, Title: "GC"}})
@@ -835,7 +833,7 @@ func TestMS45Acceptance(t *testing.T) {
 		e.debug(t, id, true)
 		e.TG.AddMemberSilently(chat, 4431, models.ChatMemberTypeMember)
 		e.TG.JoinMember(chat, 4432, faketg.JoinOptions{By: 4431})
-		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1" {
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1l,r1" {
 			t.Fatalf("added: %s", p)
 		}
 		e.TG.JoinMember(chat, 4433, faketg.JoinOptions{InviteLink: &models.ChatInviteLink{InviteLink: "https://t.me/+y", Creator: models.User{ID: groupOwnerID, FirstName: "Owner"}}})
@@ -864,7 +862,7 @@ func TestMS45Acceptance(t *testing.T) {
 		}
 		tr := got.Trace
 		if got.BlueprintID != id || got.Version != 2 || !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) ||
-			tr.Outcome != "ended" || len(tr.Records) != 1 || *tr.Records[0].Label != "疑似广告" {
+			tr.Outcome != "ended" || tr.Recorded == nil || *tr.Recorded != "r1" || len(tr.Labels) != 0 {
 			t.Fatalf("v1 record %+v steps %v", got.plRecordJSON, stepKinds(tr))
 		}
 		if !bytes.Equal(tr.Steps[1].Decision.Material, want.Trace.Steps[1].Decision.Material) || string(e.lastDecisionBody(t)["questions"]) != wantQ {
@@ -916,7 +914,7 @@ func TestMS45Acceptance(t *testing.T) {
 		push("横线问题")
 		got := e.latest(t, before+1)
 		e.WaitIdle(t)
-		if got.BlueprintID != id || len(got.Summary.Answers) != 1 || got.Summary.Answers[0].Question != "money-x" || len(got.Trace.Records) != 1 {
+		if got.BlueprintID != id || len(got.Summary.Answers) != 1 || got.Summary.Answers[0].Question != "money-x" || got.Trace.Recorded == nil {
 			t.Fatalf("dash record %+v", got.plRecordJSON)
 		}
 		var full map[string]any
@@ -928,31 +926,26 @@ func TestMS45Acceptance(t *testing.T) {
 		}
 	})
 
-	t.Run("US3/7 version 1 trace", func(t *testing.T) {
+	t.Run("US3/7 old trace versions", func(t *testing.T) {
 		var src store.ExecutionRecord
-		if err := e.DB.Where("group_id = ? AND label = ?", e.gid, "疑似广告").Order("id DESC").Take(&src).Error; err != nil {
+		if err := e.DB.Where("group_id = ? AND EXISTS (SELECT 1 FROM execution_record_labels l WHERE l.record_id = execution_records.id AND l.label = ?)", e.gid, "疑似广告").
+			Order("id DESC").Take(&src).Error; err != nil {
 			t.Fatal(err)
 		}
 		var tr map[string]any
 		mustJSON(t, []byte(src.Trace), &tr)
-		rs := tr["records"].([]any)
-		tr["v"], tr["outcome"], tr["record"] = 1, "recorded", rs[0]
-		delete(tr, "records")
-		for _, s := range tr["steps"].([]any) {
-			if m := s.(map[string]any); m["kind"] == "record_sink" {
-				m["port"] = nil
+		if tr["v"] != float64(3) {
+			t.Fatalf("trace version %v", tr["v"])
+		}
+		for _, v := range []int{1, 2} {
+			tr["v"] = v
+			b, _ := json.Marshal(tr)
+			old := src
+			old.ID, old.Trace = 0, string(b)
+			if err := e.DB.Omit("Group", "Version").Create(&old).Error; err != nil {
+				t.Fatal(err)
 			}
-		}
-		b, _ := json.Marshal(tr)
-		old := src
-		old.ID, old.Trace = 0, string(b)
-		if err := e.DB.Omit("Group", "Version").Create(&old).Error; err != nil {
-			t.Fatal(err)
-		}
-		got := e.detail(t, e.owner, old.ID)
-		if got.Trace.V != 2 || got.Trace.Outcome != "ended" || len(got.Trace.Records) != 1 || *got.Trace.Records[0].Label != "疑似广告" ||
-			!slices.Equal(stepKinds(got.Trace), []string{"event_source", "decision", "record_sink"}) || got.Trace.Steps[2].Port != nil || len(got.Graph.Nodes) != 3 {
-			t.Fatalf("v1 trace read as %+v", got.Trace)
+			e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/records/"+gcIDs(old.ID), nil).want(t, "old trace", http.StatusServiceUnavailable)
 		}
 	})
 }

@@ -441,17 +441,17 @@ func TestMS5Acceptance(t *testing.T) {
 		g := graph2([]any{
 			plSource(false, false, false), d1,
 			msCondNode("c1", "c1", probs(">= 0.5")+" >= 3"),
-			m5Action("del1", "delete_message", "a1", nil), m5Action("kick1", "kick", "a2", nil), msRecord("r1", "广告"),
+			m5Action("del1", "delete_message", "a1", nil), m5Action("kick1", "kick", "a2", nil), plLabels("la", "广告"), m55Sink("r1"),
 			msCondNode("c2", "c2", probs("> 0.3")+" >= 1"), d2,
 			msCondNode("c3", "c3", `d2.ad.answer == "yes"`),
-			m5Action("del2", "delete_message", "a3", nil), m5Action("kick2", "kick", "a4", nil), msRecord("r2", "广告2"),
+			m5Action("del2", "delete_message", "a3", nil), m5Action("kick2", "kick", "a4", nil), plLabels("lb", "广告2"),
 		}, []any{
 			edge("x1", "src", "k1"), edge("x2", "k1", "c1"), msLink("x3", "k1", "result", "c1", "d1"),
-			msLink("x4", "c1", "yes", "del1", "in"), edge("x5", "del1", "kick1"), edge("x6", "kick1", "r1"),
+			msLink("x4", "c1", "yes", "del1", "in"), edge("x5", "del1", "kick1"), edge("x6", "kick1", "la"), edge("x6r", "la", "r1"),
 			msLink("x7", "src", "message", "del1", "message"), msLink("x8", "src", "sender", "kick1", "participant"),
 			msLink("x9", "c1", "no", "c2", "in"), msLink("x10", "k1", "result", "c2", "d1"),
 			msLink("x11", "c2", "yes", "k2", "in"), edge("x12", "k2", "c3"), msLink("x13", "k2", "result", "c3", "d2"),
-			msLink("x14", "c3", "yes", "del2", "in"), edge("x15", "del2", "kick2"), edge("x16", "kick2", "r2"),
+			msLink("x14", "c3", "yes", "del2", "in"), edge("x15", "del2", "kick2"), edge("x16", "kick2", "lb"), edge("x16r", "lb", "r1"),
 			msLink("x17", "src", "message", "del2", "message"), msLink("x18", "src", "sender", "kick2", "participant"),
 		})
 		if ck := e.msCheck(t, g); len(ck.Errors) != 0 {
@@ -468,8 +468,8 @@ func TestMS5Acceptance(t *testing.T) {
 			del     string
 			kick    string
 		}{
-			{"jev yes", map[string]string{"q1": "0.9", "q2": "0.9", "q3": "0.9", "q4": "0.1", "q5": "0.1"}, "src,k1,c1(yes),del1,kick1,r1", 0, "del1", "kick1"},
-			{"llm yes", map[string]string{"q1": "yes", "q2": "0.1", "q3": "0.1", "q4": "0.1", "q5": "0.1"}, "src,k1,c1(no),c2(yes),k2,c3(yes),del2,kick2,r2", 1, "del2", "kick2"},
+			{"jev yes", map[string]string{"q1": "0.9", "q2": "0.9", "q3": "0.9", "q4": "0.1", "q5": "0.1"}, "src,k1,c1(yes),del1,kick1,la,r1", 0, "del1", "kick1"},
+			{"llm yes", map[string]string{"q1": "yes", "q2": "0.1", "q3": "0.1", "q4": "0.1", "q5": "0.1"}, "src,k1,c1(no),c2(yes),k2,c3(yes),del2,kick2,lb,r1", 1, "del2", "kick2"},
 			{"jev sure no", map[string]string{"q1": "0.1", "q2": "0.1", "q3": "0.1", "q4": "0.1", "q5": "0.1"}, "src,k1,c1(no),c2(no)", 0, "", ""},
 		} {
 			e.up.SetAnswers(tc.answers)
@@ -864,7 +864,7 @@ func TestMS5Acceptance(t *testing.T) {
 		e.debug(t, id, true)
 		mark := e.m5Mark(t)
 		e.TG.JoinMember(chat, 5601, faketg.JoinOptions{InviteLink: &models.ChatInviteLink{InviteLink: "https://t.me/+z", Creator: models.User{ID: groupOwnerID, FirstName: "Owner"}}})
-		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1" {
+		if p := msPath(e.msLastTrace(t, id, 1)); p != "src,c1(yes),r1l,r1" {
 			t.Fatalf("invite link join: %s", p)
 		}
 		e.TG.JoinMember(chat, 5602, faketg.JoinOptions{})
@@ -942,7 +942,7 @@ func TestMS5Acceptance(t *testing.T) {
 			t.Fatalf("not reply: %s", p)
 		}
 		e.push(models.Message{Text: "reply", From: sender(), ReplyToMessage: &models.Message{ID: 1, Text: "orig", From: from, Chat: models.Chat{ID: chat, Type: models.ChatTypeSupergroup}}})
-		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(yes),r1" {
+		if p := msPath(e.msLastTrace(t, id, 2)); p != "src,c1(yes),r1l,r1" {
 			t.Fatalf("reply: %s", p)
 		}
 		e.m5Checks(t, mark, "", true)
@@ -1385,7 +1385,7 @@ func TestMS5Acceptance(t *testing.T) {
 			if i == 6 {
 				want = "rate_limited"
 			}
-			if s.Status != records.StatusOK || s.Action == nil || s.Action.Result != want || msPath(tr) != "src,sm1,r1" {
+			if s.Status != records.StatusOK || s.Action == nil || s.Action.Result != want || msPath(tr) != "src,sm1,r1l,r1" {
 				t.Fatalf("send %d: path %s step %+v action %+v", i, msPath(tr), s, s.Action)
 			}
 		}

@@ -69,7 +69,7 @@ func TestMemberJoin(t *testing.T) {
 		e.TG.SetUserKind(chat, 201, false, true)
 		e.TG.JoinMember(chat, 201, faketg.JoinOptions{})
 		d := e.latest(t, 1)
-		if d.Event != "member_join" || d.BlueprintID != bp || d.Label == nil || *d.Label != "入群" || d.Summary.Subject == nil {
+		if d.Event != "member_join" || d.BlueprintID != bp || !slices.Equal(d.Labels, []string{"入群"}) || d.Summary.Subject == nil {
 			t.Fatalf("record: %+v", d.plRecordJSON)
 		}
 		if d.Trace.Snapshot.Join == nil || d.Trace.Snapshot.Join.Member.ID != 201 {

@@ -48,7 +48,7 @@ type plRecordJSON struct {
 	Event         string          `json:"event"`
 	Trigger       string          `json:"trigger"`
 	Edited        bool            `json:"edited"`
-	Label         *string         `json:"label"`
+	Labels        []string        `json:"labels"`
 	Summary       records.Summary `json:"summary"`
 }
 
@@ -137,7 +137,48 @@ func plJevDecision(id, name string, upID, presetID int64, instructions string) m
 
 func plRecord(label string) map[string]any {
 	return map[string]any{"id": "r1", "kind": "record_sink", "ref": "r1", "name": "记录", "position": map[string]any{"x": 480, "y": 0},
-		"config": map[string]any{"label": label}}
+		"config": map[string]any{"image_storage": "metadata"}, labelsKey: label}
+}
+
+const labelsKey = "_labels"
+
+func plLabels(id string, labels ...string) map[string]any {
+	return map[string]any{"id": id, "kind": "add_labels", "ref": "l" + id, "name": "标签" + id, "position": map[string]any{"x": 360, "y": 0},
+		"config": map[string]any{"labels": labels}}
+}
+
+func expandLabels(ns, es []any) ([]any, []any) {
+	var outN []any
+	outE := append([]any(nil), es...)
+	for _, n := range ns {
+		m := n.(map[string]any)
+		label, ok := m[labelsKey].(string)
+		if !ok {
+			outN = append(outN, n)
+			continue
+		}
+		c := make(map[string]any, len(m))
+		for k, v := range m {
+			if k != labelsKey {
+				c[k] = v
+			}
+		}
+		if label == "" {
+			outN = append(outN, c)
+			continue
+		}
+		id := m["id"].(string)
+		lid := id + "l"
+		outN = append(outN, plLabels(lid, label), c)
+		for i, e := range outE {
+			em := e.(map[string]any)
+			if to := em["to"].(map[string]any); to["node"] == id && to["port"] == "in" {
+				outE[i] = map[string]any{"id": em["id"], "from": em["from"], "to": map[string]any{"node": lid, "port": "in"}}
+			}
+		}
+		outE = append(outE, edge("lx"+id, lid, id))
+	}
+	return outN, outE
 }
 
 func plGraph(nodes ...map[string]any) map[string]any {
@@ -153,6 +194,7 @@ func plGraph(nodes ...map[string]any) map[string]any {
 }
 
 func graph2(ns []any, es []any) map[string]any {
+	ns, es = expandLabels(ns, es)
 	srcID, srcVar := "", "message"
 	for _, n := range ns {
 		m := n.(map[string]any)
@@ -348,7 +390,7 @@ func TestPipeline(t *testing.T) {
 	t.Run("AS1-2 AS18 执行记录的列表、详情和用量记录的任务 ID", func(t *testing.T) {
 		e.push(models.Message{Text: "转账 500 给我"})
 		d := e.latest(t, 1)
-		if d.Event != "message" || d.Trigger != "auto" || d.Edited || d.Label == nil || *d.Label != "疑似广告" || d.BlueprintID != bp || d.Version != 2 {
+		if d.Event != "message" || d.Trigger != "auto" || d.Edited || !slices.Equal(d.Labels, []string{"疑似广告"}) || d.BlueprintID != bp || d.Version != 2 {
 			t.Fatalf("record fields: %+v", d.plRecordJSON)
 		}
 		s := d.Summary
@@ -359,8 +401,8 @@ func TestPipeline(t *testing.T) {
 			t.Fatalf("supergroup record has no link: %+v", s.Link)
 		}
 		tr := d.Trace
-		if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) || tr.Outcome != records.OutcomeEnded ||
-			len(tr.Records) != 1 || tr.Records[0].NodeID != "r1" || tr.Steps[2].Port == nil || *tr.Steps[2].Port != "out" {
+		if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "add_labels", "record_sink"}) || tr.Outcome != records.OutcomeEnded ||
+			tr.Recorded == nil || *tr.Recorded != "r1" || tr.Steps[3].Port == nil || *tr.Steps[3].Port != "out" {
 			t.Fatalf("steps %v outcome %s", stepKinds(tr), tr.Outcome)
 		}
 		if tr.Snapshot.Message == nil || tr.Snapshot.Message.Text != "转账 500 给我" {
@@ -370,7 +412,7 @@ func TestPipeline(t *testing.T) {
 		if dec == nil || dec.Model == "" || dec.KeyType != "platform" || dec.Requests != 1 || dec.InputTokens == nil || dec.Answers["money"].Probability == nil {
 			t.Fatalf("decision step: %+v", dec)
 		}
-		if len(d.Graph.Nodes) != 3 {
+		if len(d.Graph.Nodes) != 4 {
 			t.Fatalf("graph: %+v", d.Graph)
 		}
 		var u []store.UsageRecord
@@ -502,7 +544,7 @@ func TestPipeline(t *testing.T) {
 		}
 		graphLabel := func(d plDetailJSON) string {
 			for _, nd := range d.Graph.Nodes {
-				if nd.Kind == "record_sink" {
+				if nd.Kind == "add_labels" {
 					return string(nd.Config)
 				}
 			}
@@ -561,7 +603,7 @@ func TestPipeline(t *testing.T) {
 		n := e.recordCount(t)
 		e.push(models.Message{Text: "three protocols"})
 		d := e.latest(t, n+1)
-		if !slices.Equal(stepKinds(d.Trace), []string{"event_source", "decision", "decision", "decision", "record_sink"}) {
+		if !slices.Equal(stepKinds(d.Trace), []string{"event_source", "decision", "decision", "decision", "add_labels", "record_sink"}) {
 			t.Fatalf("steps %v", stepKinds(d.Trace))
 		}
 		for _, s := range d.Trace.Steps[1:4] {
@@ -608,7 +650,7 @@ func TestPipeline(t *testing.T) {
 			t.Fatal("no records with label")
 		}
 		for _, it := range labeled.Items {
-			if it.Label == nil || *it.Label != "疑似广告" {
+			if !slices.Contains(it.Labels, "疑似广告") {
 				t.Fatalf("label filter returned %+v", it)
 			}
 		}

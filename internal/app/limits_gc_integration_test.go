@@ -463,7 +463,7 @@ func TestBlueprintGC(t *testing.T) {
 		}
 		for _, r := range rs {
 			d := e.detail(t, e.owner, r.ID)
-			if d.Version != 2 || len(d.Graph.Nodes) != 3 {
+			if d.Version != 2 || len(d.Graph.Nodes) != 4 {
 				t.Fatalf("record %d after gc: v%d graph %+v", r.ID, d.Version, d.Graph)
 			}
 		}

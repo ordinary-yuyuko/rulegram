@@ -28,7 +28,7 @@ func TestMS4Acceptance(t *testing.T) {
 		t.Fatalf("saved: %s", r.body)
 	}
 	e.setEnabled(t, d.ID, true)
-	if got := e.bpGet(t, e.owner, d.ID); !got.Enabled || got.CurrentVersion != 2 || len(got.Graph.Nodes) != 3 {
+	if got := e.bpGet(t, e.owner, d.ID); !got.Enabled || got.CurrentVersion != 2 || len(got.Graph.Nodes) != 4 {
 		t.Fatalf("blueprint after enable: %+v", got)
 	}
 
@@ -42,15 +42,15 @@ func TestMS4Acceptance(t *testing.T) {
 	}
 	it := page.Items[0]
 	if it.BlueprintID != d.ID || it.BlueprintName != "money-check" || it.Version != 2 || it.Event != "message" ||
-		it.Label == nil || *it.Label != "疑似广告" || it.Summary.Excerpt != "转账 500 给我" ||
+		!slices.Equal(it.Labels, []string{"疑似广告"}) || it.Summary.Excerpt != "转账 500 给我" ||
 		len(it.Summary.Answers) != 1 || it.Summary.Answers[0].Question != "money" || it.Summary.Answers[0].Probability == nil {
 		t.Fatalf("list item: %+v", it)
 	}
 
 	dt := e.detail(t, e.owner, it.ID)
 	tr := dt.Trace
-	if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "record_sink"}) || tr.Outcome != "ended" ||
-		len(tr.Records) != 1 || tr.Records[0].Label == nil || *tr.Records[0].Label != "疑似广告" || tr.Steps[2].Port == nil || *tr.Steps[2].Port != "out" {
+	if !slices.Equal(stepKinds(tr), []string{"event_source", "decision", "add_labels", "record_sink"}) || tr.Outcome != "ended" ||
+		tr.Recorded == nil || *tr.Recorded != "r1" || !slices.Equal(tr.Labels, []string{"疑似广告"}) || tr.Steps[3].Port == nil || *tr.Steps[3].Port != "out" {
 		t.Fatalf("steps %v outcome %s", stepKinds(tr), tr.Outcome)
 	}
 	dec := tr.Steps[1].Decision
@@ -58,7 +58,7 @@ func TestMS4Acceptance(t *testing.T) {
 		*dec.Answers["money"].Probability != *it.Summary.Answers[0].Probability {
 		t.Fatalf("decision step: %+v", dec)
 	}
-	if len(dt.Graph.Nodes) != 3 {
+	if len(dt.Graph.Nodes) != 4 {
 		t.Fatalf("graph of the record: %+v", dt.Graph)
 	}
 	if keys := e.taskKeys(t); len(keys) != 0 {

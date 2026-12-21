@@ -99,7 +99,7 @@ func decisionNode(id, name string, glID int64) map[string]any {
 
 func recordNode(id string) map[string]any {
 	return map[string]any{"id": id, "kind": "record_sink", "ref": id, "name": "记录", "position": map[string]any{"x": 480, "y": 0},
-		"config": map[string]any{"label": "疑似广告"}}
+		"config": map[string]any{"image_storage": "metadata"}}
 }
 
 func edge(id, from, to string) map[string]any {

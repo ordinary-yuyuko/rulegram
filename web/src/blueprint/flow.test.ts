@@ -31,7 +31,7 @@ const GRAPH: Graph = {
         ],
       },
     },
-    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 480, y: 0 }, config: { label: null } },
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 480, y: 0 }, config: { image_storage: 'metadata' } },
     { id: 's1', kind: 'stop', name: '终结', ref: 's1', position: { x: 480, y: 160 }, config: {} },
   ],
   edges: [
@@ -57,11 +57,11 @@ describe('graphToFlow / flowToGraph', () => {
 
   it('copies config so canvas edits do not reach the source graph', () => {
     const { nodes, edges } = graphToFlow(GRAPH)
-    ;(nodes[2].data.config as { label: string | null }).label = 'changed'
-    expect(GRAPH.nodes![2].config).toEqual({ label: null })
+    ;(nodes[2].data.config as { image_storage: string }).image_storage = 'stored'
+    expect(GRAPH.nodes![2].config).toEqual({ image_storage: 'metadata' })
     const back = flowToGraph(nodes, edges)
-    ;(nodes[2].data.config as { label: string | null }).label = 'again'
-    expect(back.nodes![2].config).toEqual({ label: 'changed' })
+    ;(nodes[2].data.config as { image_storage: string }).image_storage = 'metadata'
+    expect(back.nodes![2].config).toEqual({ image_storage: 'stored' })
   })
 
   it('writes schema 2 and keeps a missing ref empty', () => {

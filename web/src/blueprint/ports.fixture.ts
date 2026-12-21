@@ -22,6 +22,7 @@ export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_gro
         { name: 'no', kind: 'exec_out' },
       ],
     },
+    { kind: 'add_labels', ref_prefix: 'l', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
     { kind: 'record_sink', ref_prefix: 'r', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
     { kind: 'stop', ref_prefix: 's', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
   ],

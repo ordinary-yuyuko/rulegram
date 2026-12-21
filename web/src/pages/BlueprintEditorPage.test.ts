@@ -136,7 +136,7 @@ const GRAPH: Graph = {
       position: { x: 240, y: 0 },
       config: { llm_upstream: { kind: 'platform', id: 3 }, model: { preset_id: 11 }, blocks: ['message'], questions: [{ name: 'q1', type: 'yes_no', instructions: '', options: [] }] },
     },
-    { id: 'r1', kind: 'record_sink', name: 'record', ref: 'r1', position: { x: 480, y: 0 }, config: { label: null } },
+    { id: 'r1', kind: 'record_sink', name: 'record', ref: 'r1', position: { x: 480, y: 0 }, config: { image_storage: 'metadata' } },
   ],
   edges: [
     { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } },
@@ -181,7 +181,7 @@ const OPTIONS: BlueprintOptions = {
     platform: [{ id: 3, name: 'Jev', protocol: 'jev', allow_images: false, usable: false, reason: 'no_key', presets: [{ id: 11, display_name: 'Jev default' }] }],
     group: [],
   },
-  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50 },
+  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10, labels_per_record: 10 },
   grants: { references: false, public_pages: false, images: false, personal_channel: false, image_storage: false },
 }
 
@@ -294,6 +294,35 @@ describe('BlueprintEditorPage', () => {
     expect(added.name).toBe('Decision node')
     expect(added.id).toMatch(/^[a-z0-9]{6}$/)
     expect(added.config).toEqual({ blocks: ['message', 'sender'], questions: [{ name: 'q1', type: 'yes_no', instructions: '', options: [] }] })
+  })
+
+  it('adds an add labels node before the record node in the palette and edits it in its own inspector', async () => {
+    api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    const palette = wrapper.findAll('[data-testid^="palette-"]').map((b) => b.attributes('data-testid'))
+    expect(palette.indexOf('palette-add_labels')).toBe(palette.indexOf('palette-record_sink') - 1)
+    await wrapper.get('[data-testid="palette-add_labels"]').trigger('click')
+    const pick = wrapper.findAll('[data-testid^="pick-"]').find((b) => b.text() === 'Add labels')!
+    await pick.trigger('click')
+    expect(wrapper.find('[data-testid="add-labels"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="inspector-warnings"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="add-labels-add"]').trigger('click')
+    await flushPromises()
+    const input = wrapper.get('[data-testid="add-labels-input"]')
+    await input.setValue('广告')
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    await wrapper.get('[data-testid="save"]').trigger('click')
+    await flushPromises()
+    const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+    expect(graph.nodes!.find((n) => n.kind === 'add_labels')!.config).toEqual({ labels: ['广告'] })
+  })
+
+  it('shows the image storage options for the record node', async () => {
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="pick-r1"]').trigger('click')
+    expect(wrapper.get('[data-testid="record-storage-metadata"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.find('[data-testid="record-label"]').exists()).toBe(false)
   })
 
   it('saves on top of the current version and marks the result as applied', async () => {
@@ -684,7 +713,7 @@ describe('BlueprintEditorPage', () => {
     const view = wrapper.get('[data-testid="trace-view"]')
     expect(view.attributes('data-trace')).toBe('t2-5')
     expect(view.attributes('data-graph')).toBe('yes')
-    expect(view.attributes('data-kinds')).toBe('4')
+    expect(view.attributes('data-kinds')).toBe('5')
 
     await wrapper.get('[data-testid="traces-back"]').trigger('click')
     expect(wrapper.find('[data-testid="trace-view"]').exists()).toBe(false)

@@ -35,7 +35,7 @@ import ListPager from '../components/ListPager.vue'
 import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
 import { OUTCOME_TONE, RECORDED_TONE, useTraceText } from '../blueprint/trace'
-import { defaultConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
+import { defaultConfig, type AddLabelsConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category } from '../blueprint/context'
 import {
   DROP_TYPE,
@@ -58,6 +58,7 @@ import ConditionInspector from '../blueprint/inspector/ConditionInspector.vue'
 import DecisionInspector from '../blueprint/inspector/DecisionInspector.vue'
 import EventSourceInspector from '../blueprint/inspector/EventSourceInspector.vue'
 import FieldIssues from '../blueprint/inspector/FieldIssues.vue'
+import AddLabelsInspector from '../blueprint/inspector/AddLabelsInspector.vue'
 import RecordSinkInspector from '../blueprint/inspector/RecordSinkInspector.vue'
 import StopInspector from '../blueprint/inspector/StopInspector.vue'
 import '../blueprint/editor.css'
@@ -156,7 +157,8 @@ const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.n
 const listedWarnings = computed(() =>
   selectedWarnings.value.filter(
     (w) => w.path !== 'config/expr' && w.path !== 'config/text' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted') &&
-      !(selectedNode.value?.type === 'decision' && w.code === 'images_not_allowed'),
+      !(selectedNode.value?.type === 'decision' && w.code === 'images_not_allowed') &&
+      !(selectedNode.value?.type === 'add_labels' && w.code === 'labels_not_kept'),
   ),
 )
 const nodeLevelIssues = computed(() => selectedIssues.value.filter((i) => i.path === '' || i.path === 'kind').map((i) => i.code))
@@ -1004,7 +1006,16 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
                   :config="selectedNode.data.config as RecordConfig"
                   :issues="selectedIssues"
                   :readonly="readonly"
-                  :max-label="options.limits.label"
+                  @update="(c) => updateNode(selectedNode!.id, { config: c })"
+                />
+                <AddLabelsInspector
+                  v-else-if="selectedNode.type === 'add_labels'"
+                  :config="selectedNode.data.config as AddLabelsConfig"
+                  :issues="selectedIssues"
+                  :warnings="selectedWarnings"
+                  :readonly="readonly"
+                  :max-labels="options.limits.labels_per_node"
+                  :max-length="options.limits.label"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
                 <ActionInspector

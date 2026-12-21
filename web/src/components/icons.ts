@@ -35,6 +35,7 @@ export const PATHS = {
   decision: '<path d="M12 3 21 12l-9 9-9-9 9-9Z"/><path d="M10.2 10.2a1.9 1.9 0 1 1 2.6 1.7c-.5.3-.8.6-.8 1.1M12 15.4h.01"/>',
   branch: '<path d="M3.5 12h5.2M8.7 12l4.6-6h6.2M8.7 12l4.6 6h6.2"/><path d="m17 3.6 2.5 2.4L17 8.4M17 15.6l2.5 2.4-2.5 2.4"/>',
   record: '<path d="M6 3h12v18l-6-4-6 4V3Z"/>',
+  tag: '<path d="M3 12.2V4a1 1 0 0 1 1-1h8.2a1 1 0 0 1 .7.3l7.8 7.8a1 1 0 0 1 0 1.4l-8.2 8.2a1 1 0 0 1-1.4 0l-7.8-7.8a1 1 0 0 1-.3-.7Z"/><circle cx="7.8" cy="7.8" r="1.6"/>',
   stop: '<path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2L8.2 3Z"/><path d="M9 12h6"/>',
   blueprint: '<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h4a2 2 0 0 1 2 2v7"/>',
   history: '<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8m0-5v5h5"/><path d="M12 7v5l3 2"/>',

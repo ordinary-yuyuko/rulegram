@@ -1,4 +1,4 @@
-import type { BlueprintEvent, ConditionNode, DecisionNode, DmAdminsNode, EventSourceNode, MuteNode, RecordSinkNode, SendMessageNode } from '../api/gen/types.gen'
+import type { AddLabelsNode, BlueprintEvent, ConditionNode, DecisionNode, DmAdminsNode, EventSourceNode, MuteNode, RecordSinkNode, SendMessageNode } from '../api/gen/types.gen'
 import type { NodeKind } from './flow'
 
 export type SourceConfig = NonNullable<EventSourceNode['config']>
@@ -7,6 +7,9 @@ export type Question = NonNullable<DecisionConfig['questions']>[number]
 export type QuestionOption = NonNullable<Question['options']>[number]
 export type ConditionConfig = NonNullable<ConditionNode['config']>
 export type RecordConfig = NonNullable<RecordSinkNode['config']>
+export type ImageStorage = RecordConfig['image_storage']
+export const IMAGE_STORAGE: ImageStorage[] = ['metadata', 'stored']
+export type AddLabelsConfig = NonNullable<AddLabelsNode['config']>
 export type EventKind = NonNullable<SourceConfig['event']>
 export type MuteConfig = NonNullable<MuteNode['config']>
 export type SendMessageConfig = NonNullable<SendMessageNode['config']>
@@ -62,7 +65,9 @@ export function defaultConfig(kind: NodeKind, event: EventKind, events: Blueprin
     case 'condition':
       return { expr: 'true' } satisfies ConditionConfig
     case 'record_sink':
-      return { label: null } satisfies RecordConfig
+      return { image_storage: 'metadata' } satisfies RecordConfig
+    case 'add_labels':
+      return { labels: [] } satisfies AddLabelsConfig
     case 'mute':
       return { seconds: 3600 } satisfies MuteConfig
     case 'send_message':

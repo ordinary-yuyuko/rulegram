@@ -7,7 +7,7 @@ import { duration } from './config'
 import { CATEGORY, ICON } from './context'
 import TraceReads from './TraceReads.vue'
 import type { NodeKind } from './flow'
-import { answerRows, exprParts, formatMs, percent, useTraceText } from './trace'
+import { answerRows, exprParts, formatMs, LABELS_PER_RECORD, percent, useTraceText } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; selected: string | null }>()
 const emit = defineEmits<{ select: [nodeId: string, reveal: boolean] }>()
@@ -195,6 +195,22 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             <code class="mono">{{ s.condition.error.code }}</code>
           </p>
           <TraceReads :reads="s.condition.reads" :step="i" />
+        </div>
+
+        <div v-if="s.labels" class="tv-condition tv-step-labels" :data-testid="`labels-${i}`">
+          <div class="tv-lbl-row">
+            <span class="tv-cond-label">{{ t('trace.labelsAdded') }}</span>
+            <ul v-if="s.labels.added?.length" class="tv-lbl-list">
+              <li v-for="(l, j) in s.labels.added" :key="j" class="tv-lbl" :data-testid="`labels-${i}-added-${j}`">{{ l }}</li>
+            </ul>
+            <span v-else class="muted tv-note" :data-testid="`labels-${i}-none`">{{ t('trace.labelsNoneAdded') }}</span>
+          </div>
+          <div v-if="s.labels.dropped?.length" class="tv-lbl-row" :data-testid="`labels-${i}-dropped`">
+            <p class="tv-img-warn tone-warning" role="note"><AppIcon name="warn" :size="12" />{{ t('trace.labelsDropped', { n: LABELS_PER_RECORD }) }}</p>
+            <ul class="tv-lbl-list">
+              <li v-for="(l, j) in s.labels.dropped" :key="j" class="tv-lbl dropped" :data-testid="`labels-${i}-dropped-${j}`">{{ l }}</li>
+            </ul>
+          </div>
         </div>
 
         <div v-if="s.action" class="tv-action" :data-testid="`action-${i}`">
@@ -666,6 +682,40 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   color: var(--muted);
   font-size: 10px;
   letter-spacing: 0.03em;
+}
+.tv-step-labels {
+  gap: 7px;
+}
+.tv-lbl-row {
+  display: grid;
+  gap: 5px;
+}
+.tv-lbl-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-lbl {
+  --tone: var(--accent);
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--edge));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--surface));
+  color: var(--tone);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tv-lbl.dropped {
+  --tone: var(--muted);
+  border-style: dashed;
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--muted) 70%, transparent);
 }
 .tv-branch {
   display: inline-flex;

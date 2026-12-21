@@ -50,7 +50,7 @@ const GRAPH: Graph = {
       position: { x: 240, y: 0 },
       config: { questions: [{ name: 'money', type: 'yes_no', instructions: 'x', options: [] }, { name: 'kind', type: 'choice', instructions: 'y', options: [] }] },
     },
-    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 480, y: 0 }, config: { label: '疑似广告' } },
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 480, y: 0 }, config: { image_storage: 'metadata' } },
     { id: 's1', kind: 'stop', name: '终结', ref: 's1', position: { x: 480, y: 160 }, config: {} },
   ],
   edges: [
@@ -62,7 +62,7 @@ const GRAPH: Graph = {
 
 function trace(over: Partial<Trace> = {}): Trace {
   return {
-    v: 2,
+    v: 3,
     id: 'task1-5',
     task_id: 'task1',
     group_id: 12,
@@ -78,7 +78,8 @@ function trace(over: Partial<Trace> = {}): Trace {
     duration_ms: 1830,
     outcome: 'ended',
     stopped_folder: false,
-    records: [{ node_id: 'r1', label: '疑似广告' }],
+    recorded: 'r1',
+    labels: ['疑似广告'],
     snapshot: {
       v: 1,
       event: 'message',
@@ -171,7 +172,7 @@ function branched(step: Step, next?: Step): Trace {
   const [src, k1] = trace().steps!
   return trace({
     steps: [src, k1, step, ...(next ? [next] : [])],
-    records: next?.node_id === 'r1' ? [{ node_id: 'r1', label: '疑似广告' }] : [],
+    recorded: next?.node_id === 'r1' ? 'r1' : null,
     outcome: step.status === 'failed' ? 'failed' : 'ended',
   })
 }
@@ -211,7 +212,7 @@ describe('TraceView', () => {
   it('shows how the execution ended and when it ran', () => {
     const w = mountView(trace())
     expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Ended normally')
-    expect(w.get('[data-testid="trace-recorded"]').text()).toBe('Recorded · label “疑似广告”')
+    expect(w.get('[data-testid="trace-recorded"]').text()).toBe('Recorded · 记录')
     expect(w.get('[data-testid="trace-blueprint"]').text()).toBe('ad-check v3')
     expect(w.get('[data-testid="trace-edited"]').text()).toContain('Edited')
     expect(w.get('[data-testid="trace-duration"]').text()).toBe('1.83 s')
@@ -366,7 +367,7 @@ describe('TraceView', () => {
   it('names the failure category and reason of a failed step', () => {
     const t = trace({
       outcome: 'failed',
-      records: [],
+      recorded: null,
       kept_for: 'failed',
       steps: [
         trace().steps![0],
@@ -439,7 +440,7 @@ describe('TraceView', () => {
     })
     const run = (step: Step) => {
       const [src, k1] = trace().steps!
-      return mountView(trace({ steps: [src, k1, step], records: [], outcome: step.status === 'failed' ? 'failed' : 'ended' }), MUTED, OPTIONS.node_kinds!)
+      return mountView(trace({ steps: [src, k1, step], recorded: null, outcome: step.status === 'failed' ? 'failed' : 'ended' }), MUTED, OPTIONS.node_kinds!)
     }
 
     it.each([
@@ -489,7 +490,7 @@ describe('TraceView', () => {
     }
     const runSent = (step: Step) => {
       const [src, k1] = trace().steps!
-      return mountView(trace({ steps: [src, k1, step], records: [], outcome: step.status === 'failed' ? 'failed' : 'ended' }), SENT, OPTIONS.node_kinds!)
+      return mountView(trace({ steps: [src, k1, step], recorded: null, outcome: step.status === 'failed' ? 'failed' : 'ended' }), SENT, OPTIONS.node_kinds!)
     }
 
     it('shows the text a send message step sent, that it was cut, whom it mentioned, the reply and the reads', () => {
@@ -678,28 +679,54 @@ describe('TraceView', () => {
     expect(w.get('[data-testid="canvas-k1"]').attributes('data-outputs')).toBe('out,result')
   })
 
-  it('shows the last record node label beside how it ended', () => {
-    const t = trace({ records: [{ node_id: 'r0', label: '先' }, { node_id: 'r1', label: null }] })
-    expect(mountView(t).get('[data-testid="trace-recorded"]').text()).toBe('Recorded · no label')
+  it('names the record node it reached beside how it ended', () => {
+    expect(mountView(trace()).get('[data-testid="trace-recorded"]').text()).toBe('Recorded · 记录')
   })
 
-  it('shows recorded on a failed execution too, and nothing without record nodes', () => {
+  it('shows recorded on a failed execution too, and nothing when no record node ran', () => {
     const failed = trace({ outcome: 'failed', steps: [{ ...trace().steps![1], status: 'failed', port: null, error: { category: 'upstream', reason: 'invalid_key' } }] })
     const w = mountView(failed)
     expect(w.get('[data-testid="trace-outcome"]').text()).toContain('Failed')
-    expect(w.get('[data-testid="trace-recorded"]').text()).toContain('疑似广告')
+    expect(w.find('[data-testid="trace-recorded"]').exists()).toBe(true)
     w.unmount()
-    expect(mountView(trace({ records: [] })).find('[data-testid="trace-recorded"]').exists()).toBe(false)
+    expect(mountView(trace({ recorded: null })).find('[data-testid="trace-recorded"]').exists()).toBe(false)
   })
 
-  it('lists every record node it ran, in order with its label, only when there is more than one', () => {
-    const graph: Graph = { ...GRAPH, nodes: [...GRAPH.nodes!, { id: 'r2', kind: 'record_sink', name: '再记一笔', ref: 'r2', position: { x: 720, y: 0 }, config: { label: null } }] }
-    const w = mountView(trace({ records: [{ node_id: 'r1', label: '疑似广告' }, { node_id: 'r2', label: null }] }), graph)
-    const rows = w.findAll('[data-testid^="trace-record-"]')
-    expect(rows.map((r) => r.text())).toEqual(['记录疑似广告', '再记一笔No label'])
-    expect(w.get('[data-testid="trace-records"]').text()).toContain('Record nodes it ran')
+  it('shows every label of the run at the top, in order', () => {
+    const w = mountView(trace({ labels: ['广告', 'Ab', 'ab'] }))
+    expect(w.get('[data-testid="trace-labels"]').text()).toContain('Labels')
+    expect(w.findAll('[data-testid^="trace-label-"]').map((l) => l.text())).toEqual(['广告', 'Ab', 'ab'])
+    expect(w.find('[data-testid="trace-labels-unkept"]').exists()).toBe(false)
+  })
+
+  it('says a recorded run has no labels, and that labels of an unrecorded run stay only in the temporary trace', () => {
+    const w = mountView(trace({ labels: [] }))
+    expect(w.get('[data-testid="trace-no-labels"]').text()).toBe('No labels')
     w.unmount()
-    expect(mountView(trace()).find('[data-testid="trace-records"]').exists()).toBe(false)
+    const u = mountView(trace({ recorded: null, labels: ['广告'] }))
+    expect(u.get('[data-testid="trace-labels-unkept"]').text()).toContain('temporary trace')
+    u.unmount()
+    expect(mountView(trace({ recorded: null, labels: null })).find('[data-testid="trace-labels"]').exists()).toBe(false)
+  })
+
+  it('writes which labels an add labels step added and which it dropped', () => {
+    i18n.global.locale.value = 'zh-CN'
+    const [src, k1, r1] = trace().steps!
+    const step: Step = { node_id: 'l1', kind: 'add_labels', name: '标记', started_at: '', duration_ms: 0, status: 'ok', port: 'out', labels: { added: ['广告', '链接'], dropped: ['k', 'l'] } }
+    const w = mountView(trace({ steps: [src, k1, step, r1] }))
+    const s = w.get('[data-testid="labels-2"]')
+    expect(s.findAll('[data-testid^="labels-2-added-"]').map((x) => x.text())).toEqual(['广告', '链接'])
+    expect(w.get('[data-testid="labels-2-dropped"]').text()).toContain('超过 10 个')
+    expect(s.findAll('[data-testid^="labels-2-dropped-"]').map((x) => x.text())).toEqual(['k', 'l'])
+    expect(w.get('[data-testid="step-2"]').classes()).toContain('cat-action')
+  })
+
+  it('says when an add labels step had nothing new to add', () => {
+    const [src, k1, r1] = trace().steps!
+    const step: Step = { node_id: 'l1', kind: 'add_labels', name: '标记', started_at: '', duration_ms: 0, status: 'ok', port: 'out', labels: { added: [], dropped: [] } }
+    const w = mountView(trace({ steps: [src, k1, step, r1] }))
+    expect(w.get('[data-testid="labels-2-none"]').text()).toBe('All were already there; nothing new added')
+    expect(w.find('[data-testid="labels-2-dropped"]').exists()).toBe(false)
   })
 
   it('says at the top when the execution record could not be written', () => {
@@ -714,7 +741,7 @@ describe('TraceView', () => {
 
   it('shows 已记录 in Chinese', () => {
     i18n.global.locale.value = 'zh-CN'
-    expect(mountView(trace()).get('[data-testid="trace-recorded"]').text()).toBe('已记录 · 标签「疑似广告」')
+    expect(mountView(trace()).get('[data-testid="trace-recorded"]').text()).toBe('已记录 · 记录')
   })
 
   it('says so when the version of the time has been cleaned up', () => {

@@ -36,6 +36,7 @@ export const CATEGORY: Record<KnownKind, Category> = {
   dm_admins: 'action',
   approve_join_request: 'action',
   decline_join_request: 'action',
+  add_labels: 'action',
   record_sink: 'action',
   stop: 'action',
 }
@@ -52,11 +53,12 @@ export const ICON: Record<KnownKind, IconName> = {
   dm_admins: 'shield',
   approve_join_request: 'check',
   decline_join_request: 'cross',
+  add_labels: 'tag',
   record_sink: 'record',
   stop: 'stop',
 }
 
-export const KIND_ORDER = ['event_source', 'decision', 'condition', ...ACTION_KINDS, 'record_sink', 'stop'] as NodeKind[]
+export const KIND_ORDER = ['event_source', 'decision', 'condition', ...ACTION_KINDS, 'add_labels', 'record_sink', 'stop'] as NodeKind[]
 
 export interface CanvasHost {
   errorCount: (nodeId: string) => number

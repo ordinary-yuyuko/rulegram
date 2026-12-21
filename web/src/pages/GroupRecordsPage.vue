@@ -9,14 +9,17 @@ import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import LabelsInput from '../components/LabelsInput.vue'
 import ListPager from '../components/ListPager.vue'
 import PageHead from '../components/PageHead.vue'
 import { EVENTS, type EventKind } from '../blueprint/config'
 import { useTraceText } from '../blueprint/trace'
 
-type Filters = { blueprint: string; event: '' | EventKind; label: string; since: string; until: string }
+type Filters = { blueprint: string; event: '' | EventKind; labels: string[]; since: string; until: string }
 
 const PAGE_SIZE = 50
+const MAX_LABELS = 10
+const LABEL_LENGTH = 32
 
 const { t } = useI18n()
 const route = useRoute()
@@ -35,12 +38,17 @@ function str(v: LocationQuery[string]): string {
   return typeof v === 'string' ? v : ''
 }
 
+function labelsOf(v: LocationQuery[string]): string[] {
+  const all = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && x !== '')
+  return [...new Set(all)].slice(0, MAX_LABELS)
+}
+
 function fromQuery(q: LocationQuery): Filters {
   const event = str(q.event)
   return {
     blueprint: /^\d+$/.test(str(q.blueprint)) ? str(q.blueprint) : '',
     event: (EVENTS as string[]).includes(event) ? (event as EventKind) : '',
-    label: str(q.label),
+    labels: labelsOf(q.label),
     since: str(q.since),
     until: str(q.until),
   }
@@ -53,7 +61,6 @@ function pageOf(q: LocationQuery): number {
 
 const filters = ref<Filters>(fromQuery(route.query))
 const pageNo = ref(pageOf(route.query))
-const labelDraft = ref(filters.value.label)
 const blueprints = ref<BlueprintItem[]>([])
 
 // datetime-local 没有时区，按浏览器本地时间理解，再转成 RFC 3339 发给服务端
@@ -71,7 +78,7 @@ const error = shallowRef<unknown>(null)
 const panel = ref<HTMLElement | null>(null)
 
 const errorStatus = computed(() => (error.value ? statusOf(error.value) : null))
-const filtered = computed(() => Object.values(filters.value).some((v) => v !== ''))
+const filtered = computed(() => Object.values(filters.value).some((v) => (Array.isArray(v) ? v.length > 0 : v !== '')))
 
 let generation = 0
 
@@ -89,7 +96,7 @@ async function load() {
           limit: PAGE_SIZE,
           blueprint_id: f.blueprint ? Number(f.blueprint) : undefined,
           event: f.event || undefined,
-          label: f.label || undefined,
+          label: f.labels.length ? f.labels : undefined,
           since: toIso(f.since),
           until: toIso(f.until),
         },
@@ -118,13 +125,8 @@ function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
   pageNo.value = 1
 }
 
-function applyLabel() {
-  setFilter('label', labelDraft.value.trim())
-}
-
 function clearFilters() {
-  labelDraft.value = ''
-  filters.value = { blueprint: '', event: '', label: '', since: '', until: '' }
+  filters.value = { blueprint: '', event: '', labels: [], since: '', until: '' }
   pageNo.value = 1
 }
 
@@ -137,7 +139,9 @@ async function turnPage(n: number) {
 watch(
   [filters, pageNo],
   ([f, page]) => {
-    const query: Record<string, string> = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''))
+    const { labels, ...rest } = f
+    const query: Record<string, string | string[]> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== ''))
+    if (labels.length) query.label = labels
     if (page > 1) query.page = String(page)
     void router.replace({ query })
     void load()
@@ -188,7 +192,7 @@ function detailLink(r: ExecutionRecordItem) {
     </div>
 
     <section ref="panel" class="rg-panel" :aria-busy="loading">
-      <form class="rec-filters" role="search" data-testid="filters" @submit.prevent="applyLabel">
+      <form class="rec-filters" role="search" data-testid="filters" @submit.prevent>
         <label v-if="blueprints.length" class="rg-field">
           <span class="label">{{ t('records.filterBlueprint') }}</span>
           <select
@@ -219,10 +223,19 @@ function detailLink(r: ExecutionRecordItem) {
             </button>
           </div>
         </div>
-        <label class="rg-field">
-          <span class="label">{{ t('records.filterLabel') }} <span class="muted">· {{ t('records.filterLabelHint') }}</span></span>
-          <input v-model="labelDraft" class="rg-input" maxlength="32" autocomplete="off" data-testid="filter-label" @blur="applyLabel" />
-        </label>
+        <div class="rg-field rec-labels">
+          <span id="rec-labels" class="label">{{ t('records.filterLabel') }} <span class="muted">· {{ t('records.filterLabelHint', { n: MAX_LABELS }) }}</span></span>
+          <LabelsInput
+            :value="filters.labels"
+            :max="MAX_LABELS"
+            :max-length="LABEL_LENGTH"
+            trim
+            :label="t('records.filterLabel')"
+            describedby="rec-labels"
+            testid="filter-label"
+            @update="(v) => setFilter('labels', v)"
+          />
+        </div>
         <label class="rg-field">
           <span class="label">{{ t('records.since') }}</span>
           <input
@@ -294,9 +307,11 @@ function detailLink(r: ExecutionRecordItem) {
               <td class="rec-excerpt" :data-label="t('records.excerpt')">
                 <span class="rec-excerpt-text" :data-testid="`excerpt-${r.id}`">{{ r.summary.excerpt }}</span>
               </td>
-              <td :data-label="t('records.label')">
-                <span v-if="r.label" class="badge compact tone-accent rec-label" :data-testid="`label-${r.id}`">{{ r.label }}</span>
-                <span v-else class="muted">{{ t('records.noLabel') }}</span>
+              <td class="rec-labels-cell" :data-label="t('records.label')">
+                <ul v-if="r.labels?.length" class="rec-label-list" :data-testid="`labels-${r.id}`">
+                  <li v-for="(l, i) in r.labels" :key="i" class="badge compact tone-accent rec-label" :title="l" :data-testid="`label-${r.id}-${i}`">{{ l }}</li>
+                </ul>
+                <span v-else class="muted" :data-testid="`labels-${r.id}`">{{ t('records.noLabel') }}</span>
               </td>
               <td class="end">
                 <RouterLink :to="detailLink(r)" class="rg-link" :aria-label="t('records.openNamed', { id: r.id })" :data-testid="`open-${r.id}`">
@@ -341,8 +356,20 @@ function detailLink(r: ExecutionRecordItem) {
   width: 196px;
   font-size: 11px;
 }
-.rec-filters input[data-testid='filter-label'] {
-  width: 150px;
+.rec-labels {
+  width: 300px;
+  max-width: 100%;
+}
+.rec-labels-cell {
+  max-width: 220px;
+}
+.rec-label-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .rec-actions {
   display: flex;
@@ -426,7 +453,7 @@ function detailLink(r: ExecutionRecordItem) {
   .rec-filters .rg-field,
   .rec-filters select.rg-input,
   .rec-filters input[type='datetime-local'],
-  .rec-filters input[data-testid='filter-label'] {
+  .rec-filters .rec-labels {
     width: 100%;
     flex-basis: 100%;
   }

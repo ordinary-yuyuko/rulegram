@@ -40,7 +40,7 @@ function item(id: number, over: Partial<ExecutionRecordItem> = {}): ExecutionRec
     event: 'message',
     trigger: 'auto',
     edited: false,
-    label: '疑似广告',
+    labels: ['疑似广告'],
     summary: {
       excerpt: '看看 这个',
       subject: { name: 'Alice', username: 'alice' },
@@ -82,6 +82,15 @@ async function mountPage(actions: string[] = [], path = '/groups/12/records') {
   return { wrapper, router }
 }
 
+async function addLabel(wrapper: ReturnType<typeof mount>, text: string) {
+  await wrapper.get('[data-testid="filter-label-add"]').trigger('click')
+  await flushPromises()
+  const input = wrapper.get('[data-testid="filter-label-input"]')
+  await input.setValue(text)
+  await input.trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+}
+
 function lastQuery() {
   return api.listExecutionRecords.mock.calls.at(-1)![0].query
 }
@@ -94,7 +103,7 @@ describe('GroupRecordsPage', () => {
     i18n.global.locale.value = 'en'
     api.listExecutionRecords.mockReset()
     api.listBlueprints.mockReset()
-    api.listExecutionRecords.mockResolvedValue(page([item(1002), item(1001, { event: 'member_join', label: null, edited: true, summary: { excerpt: 'Bob', subject: { name: 'Bob', username: null }, answers: null, link: null } })]))
+    api.listExecutionRecords.mockResolvedValue(page([item(1002), item(1001, { event: 'member_join', labels: null, edited: true, summary: { excerpt: 'Bob', subject: { name: 'Bob', username: null }, answers: null, link: null } })]))
     api.listBlueprints.mockResolvedValue(
       res({ folders: [{ id: 7, name: '默认', enabled: true, is_default: true, blueprints: [{ id: 5, name: 'ad-check' }, { id: 9, name: 'welcome' }] }] }),
     )
@@ -122,7 +131,8 @@ describe('GroupRecordsPage', () => {
     expect(wrapper.get('[data-testid="excerpt-1002"]').text()).toBe('看看 这个')
     expect(wrapper.get('[data-testid="subject-1002"]').text()).toContain('Alice')
     expect(wrapper.get('[data-testid="subject-1002"]').text()).toContain('@alice')
-    expect(wrapper.get('[data-testid="label-1002"]').text()).toBe('疑似广告')
+    expect(wrapper.findAll('[data-testid^="label-1002-"]').map((l) => l.text())).toEqual(['疑似广告'])
+    expect(wrapper.get('[data-testid="labels-1001"]').text()).toBe('None')
     expect(first.text()).not.toContain('93%')
     expect(wrapper.get('[data-testid="open-1002"]').attributes('href')).toBe('/groups/12/records/1002')
 
@@ -198,7 +208,7 @@ describe('GroupRecordsPage', () => {
     await wrapper.get('[data-testid="records-refresh"]').trigger('click')
     await flushPromises()
     expect(api.listExecutionRecords).toHaveBeenCalledTimes(calls + 1)
-    expect(lastQuery()).toEqual({ page: 2, limit: 50, label: 'spam' })
+    expect(lastQuery()).toEqual({ page: 2, limit: 50, label: ['spam'] })
     expect(wrapper.get('[data-testid="pager-total"]').text()).toBe('121 in total')
     expect(wrapper.findAll('[data-testid^="record-"]').map((r) => r.attributes('data-testid'))).toEqual(['record-1999'])
   })
@@ -226,15 +236,16 @@ describe('GroupRecordsPage', () => {
     await flushPromises()
     expect(lastQuery()).toMatchObject({ blueprint_id: 9, event: 'member_join' })
 
-    await wrapper.get('[data-testid="filter-label"]').setValue(' 疑似广告 ')
-    await wrapper.get('[data-testid="filters"]').trigger('submit')
-    await flushPromises()
-    expect(lastQuery()).toMatchObject({ label: '疑似广告' })
+    await addLabel(wrapper, ' 疑似广告 ')
+    expect(lastQuery()).toMatchObject({ label: ['疑似广告'] })
+    await addLabel(wrapper, 'spam')
+    expect(lastQuery()).toMatchObject({ label: ['疑似广告', 'spam'] })
 
     await wrapper.get('[data-testid="filter-since"]').setValue('2026-12-19T08:00')
     await flushPromises()
     expect(lastQuery().since).toBe(new Date('2026-12-19T08:00').toISOString())
-    expect(router.currentRoute.value.query).toEqual({ blueprint: '9', event: 'member_join', label: '疑似广告', since: '2026-12-19T08:00' })
+    expect(router.currentRoute.value.query).toEqual({ blueprint: '9', event: 'member_join', label: ['疑似广告', 'spam'], since: '2026-12-19T08:00' })
+    expect(router.currentRoute.value.fullPath).toContain('label=%E7%96%91%E4%BC%BC%E5%B9%BF%E5%91%8A&label=spam')
     expect(wrapper.get('[data-testid="open-1002"]').attributes('href')).toContain('/groups/12/records/1002?')
 
     api.listExecutionRecords.mockResolvedValue(page([]))
@@ -249,8 +260,31 @@ describe('GroupRecordsPage', () => {
   })
 
   it('reads the filters from the address', async () => {
-    await mountPage([], '/groups/12/records?event=message&label=spam&blueprint=x')
-    expect(lastQuery()).toEqual({ page: 1, limit: 50, event: 'message', label: 'spam' })
+    const { wrapper } = await mountPage([], '/groups/12/records?event=message&label=spam&label=ad&label=spam&blueprint=x')
+    expect(lastQuery()).toEqual({ page: 1, limit: 50, event: 'message', label: ['spam', 'ad'] })
+    expect(wrapper.findAll('[data-testid^="filter-label-tag-"]').map((t) => t.text())).toEqual(['spam', 'ad'])
+  })
+
+  it('removes a label from the filter and the address', async () => {
+    const { wrapper, router } = await mountPage([], '/groups/12/records?label=spam&label=ad')
+    await wrapper.get('[data-testid="filter-label-remove-0"]').trigger('click')
+    await flushPromises()
+    expect(lastQuery()).toEqual({ page: 1, limit: 50, label: ['ad'] })
+    expect(router.currentRoute.value.query).toEqual({ label: ['ad'] })
+  })
+
+  it('takes at most 10 labels in the filter and says it matches any of them', async () => {
+    const ten = Array.from({ length: 12 }, (_, i) => `label=l${i}`).join('&')
+    const { wrapper } = await mountPage([], `/groups/12/records?${ten}`)
+    expect(lastQuery().label).toHaveLength(10)
+    expect(wrapper.get('[data-testid="filter-label-add"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="filters"]').text()).toContain('Has any of them, up to 10')
+  })
+
+  it('shows every label of a record', async () => {
+    api.listExecutionRecords.mockResolvedValue(page([item(1003, { labels: ['广告', 'Ab', 'ab'] })]))
+    const { wrapper } = await mountPage()
+    expect(wrapper.findAll('[data-testid^="label-1003-"]').map((l) => l.text())).toEqual(['广告', 'Ab', 'ab'])
   })
 
   it('does not offer the blueprint filter without group.blueprints.view', async () => {

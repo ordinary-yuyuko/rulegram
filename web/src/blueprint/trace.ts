@@ -1,5 +1,5 @@
 import { useI18n } from 'vue-i18n'
-import type { Answer, ExprIssue, Graph, Read, RecordHit, Step, Trace } from '../api/gen/types.gen'
+import type { Answer, ExprIssue, Graph, Read, Step, Trace } from '../api/gen/types.gen'
 import { useIssueText } from './text'
 import { hasRefInput, isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
@@ -111,11 +111,6 @@ export function readShown(r: Read): ReadShown {
   return { kind: 'value', text: JSON.stringify(r.value) }
 }
 
-export function lastRecord(trace: Trace): RecordHit | undefined {
-  const r = trace.records ?? []
-  return r[r.length - 1]
-}
-
 export function walkedEdges(graph: Graph | null | undefined, steps: Step[]): Set<string> {
   const ids = new Set<string>()
   for (let i = 0; i + 1 < steps.length; i++) {
@@ -170,6 +165,8 @@ export function useTraceText() {
 }
 
 export const RECORDED_TONE = 'tone-good'
+
+export const LABELS_PER_RECORD = 10
 
 export const PROFILE_TONE: Record<string, string> = {
   ok: 'tone-good',

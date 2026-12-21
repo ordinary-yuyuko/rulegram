@@ -7,11 +7,19 @@ import NodeShell from './NodeShell.vue'
 
 const props = defineProps<NodeProps<CanvasNode>>()
 const { t } = useI18n()
-const label = computed(() => (props.data.config as { label?: string | null }).label)
+const stored = computed(() => (props.data.config as { image_storage?: unknown } | undefined)?.image_storage === 'stored')
 </script>
 
 <template>
   <NodeShell :id="id" kind="record_sink" :name="data.name" :ref-name="data.ref" :selected="selected">
-    {{ label ? t('blueprintNode.label', { label }) : t('blueprintNode.noLabel') }}
+    <span class="bp-node-storage" :class="{ stored }" :data-testid="`record-summary-${id}`"
+      >{{ t(`blueprintNode.imageStorage.${stored ? 'stored' : 'metadata'}`) }}</span
+    >
   </NodeShell>
 </template>
+
+<style scoped>
+.bp-node-storage.stored {
+  color: var(--ink);
+}
+</style>

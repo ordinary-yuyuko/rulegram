@@ -5,7 +5,7 @@ import type { Enrichment, Graph, Trace } from '../api/gen/types.gen'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import TraceProfiles from './TraceProfiles.vue'
-import { failedStep, formatMs, lastRecord, OUTCOME_TONE, RECORDED_TONE, useTraceText } from './trace'
+import { failedStep, formatMs, OUTCOME_TONE, RECORDED_TONE, useTraceText } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; profiles?: boolean }>()
 
@@ -13,8 +13,8 @@ const { t } = useI18n()
 const text = useTraceText()
 
 const failed = computed(() => failedStep(props.trace))
-const recorded = computed(() => lastRecord(props.trace))
-const records = computed(() => props.trace.records ?? [])
+const recorded = computed(() => !!props.trace.recorded)
+const labels = computed(() => props.trace.labels ?? [])
 const recordWriteFailed = computed(() => props.trace.error?.reason === 'record_write')
 const ENRICH_ITEMS: (keyof Enrichment)[] = ['references', 'public_pages', 'images', 'personal_channel']
 const ENRICH_TONE: Record<string, string> = { on: 'tone-good', off: '', not_granted: 'tone-warning' }
@@ -22,12 +22,11 @@ const enrichment = computed(() => {
   const e = props.trace.enrichment
   return e ? ENRICH_ITEMS.map((item) => ({ item, status: e[item] })) : []
 })
-
-function nodeName(id: string) {
-  const s = props.trace.steps?.find((x) => x.node_id === id)
-  if (s?.name) return s.name
-  return props.graph?.nodes?.find((n) => n.id === id)?.name || id
-}
+const recordNode = computed(() => {
+  const id = props.trace.recorded
+  if (!id) return ''
+  return props.trace.steps?.find((x) => x.node_id === id)?.name || props.graph?.nodes?.find((n) => n.id === id)?.name || id
+})
 </script>
 
 <template>
@@ -40,20 +39,18 @@ function nodeName(id: string) {
       <div>
         <strong>{{ text.outcome(trace.outcome) }}</strong>
         <span v-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.stepFailure(failed) }}</span>
-        <span v-if="recorded" class="tv-verdict-sub" data-testid="trace-recorded">
-          {{ recorded.label ? t('trace.recordedWith', { label: recorded.label }) : t('trace.recordedNoLabel') }}
-        </span>
+        <span v-if="recorded" class="tv-verdict-sub" data-testid="trace-recorded">{{ t('trace.recordedAt', { node: recordNode }) }}</span>
       </div>
     </div>
-    <div v-if="records.length > 1" class="tv-records" data-testid="trace-records">
-      <span class="tv-records-h">{{ t('trace.records') }}</span>
-      <ol>
-        <li v-for="(r, i) in records" :key="i" :data-testid="`trace-record-${i}`">
-          <AppIcon name="record" :size="12" />
-          <span class="tv-records-name">{{ nodeName(r.node_id) }}</span>
-          <span class="badge compact" :class="r.label ? RECORDED_TONE : ''">{{ r.label ?? t('blueprintNode.noLabel') }}</span>
+    <div v-if="labels.length || recorded" class="tv-labels" data-testid="trace-labels">
+      <span class="tv-records-h">{{ t('trace.labels') }}</span>
+      <ul v-if="labels.length">
+        <li v-for="(l, i) in labels" :key="i" class="tv-label" :data-testid="`trace-label-${i}`">
+          <AppIcon name="tag" :size="10" /><span>{{ l }}</span>
         </li>
-      </ol>
+      </ul>
+      <span v-else class="muted" data-testid="trace-no-labels">{{ t('trace.noLabels') }}</span>
+      <span v-if="labels.length && !recorded" class="tv-labels-note muted" data-testid="trace-labels-unkept">{{ t('trace.labelsUnkept') }}</span>
     </div>
     <dl class="tv-meta">
       <div>
@@ -186,45 +183,47 @@ function nodeName(id: string) {
   font-size: 12.5px;
   font-weight: 600;
 }
-.tv-records {
+.tv-labels {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 12px;
   font-size: 12px;
 }
+.tv-labels ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tv-label {
+  --tone: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--edge));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--tone) 10%, var(--surface));
+  color: var(--tone);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.35;
+}
+.tv-label span {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.tv-labels-note {
+  font-size: 11px;
+}
 .tv-records-h {
   color: var(--muted);
   font-size: 11px;
   letter-spacing: 0.04em;
-}
-.tv-records ol {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  counter-reset: rec;
-}
-.tv-records li {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 2px 4px 2px 7px;
-  border: 1px solid var(--edge);
-  border-radius: 5px;
-  background: var(--surface);
-  counter-increment: rec;
-}
-.tv-records li::before {
-  content: counter(rec);
-  color: var(--muted);
-  font-family: var(--mono, monospace);
-  font-size: 10.5px;
-}
-.tv-records-name {
-  font-weight: 600;
 }
 .tv-enrich {
   display: flex;

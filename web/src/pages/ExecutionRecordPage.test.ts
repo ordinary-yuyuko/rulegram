@@ -54,7 +54,7 @@ const GRAPH: Graph = {
   schema: 2,
   nodes: [
     { id: 'src', kind: 'event_source', name: '消息源', ref: 'src', position: { x: 0, y: 0 }, config: { event: 'message' } },
-    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 240, y: 0 }, config: { label: '疑似广告' } },
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 240, y: 0 }, config: { image_storage: 'metadata' } },
   ],
   edges: [{ id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'r1', port: 'in' } }],
 }
@@ -69,9 +69,9 @@ function detail(link: string | null): ExecutionRecordDetail {
     event: 'message',
     trigger: 'auto',
     edited: false,
-    label: '疑似广告',
+    labels: ['疑似广告', '链接'],
     summary: { excerpt: 'hi', subject: { name: 'Alice', username: null }, answers: null, link },
-    trace: { v: 2, id: 'task1-5', outcome: 'ended', records: [{ node_id: 'r1', label: '疑似广告' }] } as Trace,
+    trace: { v: 3, id: 'task1-5', outcome: 'ended', recorded: 'r1', labels: ['疑似广告', '链接'] } as Trace,
     graph: GRAPH,
   }
 }
@@ -80,7 +80,7 @@ function res(data: unknown, status = 200) {
   return { data, response: new Response(null, { status }) }
 }
 
-async function mountPage(actions: string[] = [], path = '/groups/12/records/1001?label=x') {
+async function mountPage(actions: string[] = [], path = '/groups/12/records/1001?label=x&label=y') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -125,7 +125,18 @@ describe('ExecutionRecordPage', () => {
     const view = w.get('[data-testid="trace-view"]')
     expect(view.attributes('data-trace')).toBe('task1-5')
     expect(view.attributes('data-graph')).toBe('2')
-    expect(w.get('[data-testid="back"]').attributes('href')).toBe('/groups/12/records?label=x')
+    expect(w.get('[data-testid="back"]').attributes('href')).toBe('/groups/12/records?label=x&label=y')
+  })
+
+  it('shows every label of the record in the head', async () => {
+    const w = await mountPage()
+    expect(w.findAll('[data-testid^="record-label-"]').map((l) => l.text())).toEqual(['疑似广告', '链接'])
+  })
+
+  it('shows no labels when the record has none', async () => {
+    api.getExecutionRecord.mockResolvedValue(res({ ...detail(null), labels: null }))
+    const w = await mountPage()
+    expect(w.find('[data-testid="record-labels"]').exists()).toBe(false)
   })
 
   it('links to the message in Telegram for a supergroup', async () => {

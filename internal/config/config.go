@@ -102,6 +102,7 @@ type Groups struct {
 	AdminSweepInterval    time.Duration `toml:"admin_sweep_interval"`
 	AdminSweepConcurrency int           `toml:"admin_sweep_concurrency"`
 	DefaultLocale         string        `toml:"default_locale"`
+	RetentionAfterLeft    time.Duration `toml:"retention_after_left"`
 }
 
 func Default() *Config {

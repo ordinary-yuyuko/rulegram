@@ -73,6 +73,12 @@ type Group struct {
 	GrantImages          *bool `gorm:"column:grant_images"`
 	GrantPersonalChannel *bool `gorm:"column:grant_personal_channel"`
 	GrantImageStorage    *bool `gorm:"column:grant_image_storage"`
+
+	RetentionCapRecords *int       `gorm:"column:retention_cap_records"`
+	RetentionCapDays    *int       `gorm:"column:retention_cap_days"`
+	RetentionRecords    *int       `gorm:"column:retention_records"`
+	RetentionDays       *int       `gorm:"column:retention_days"`
+	PurgedAt            *time.Time `gorm:"column:purged_at"`
 }
 
 type GroupAdmin struct {

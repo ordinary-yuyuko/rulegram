@@ -105,6 +105,9 @@ func (c *Config) Validate() []error {
 	if n := c.Groups.AdminSweepConcurrency; n < 1 || n > 16 {
 		fail("groups", "admin_sweep_concurrency", "must be between 1 and 16, got %d", n)
 	}
+	if d := c.Groups.RetentionAfterLeft; d != 0 && d < time.Hour {
+		fail("groups", "retention_after_left", "must be 0 or at least 1h, got %s", d)
+	}
 	switch c.Groups.DefaultLocale {
 	case "zh-CN", "en":
 	default:

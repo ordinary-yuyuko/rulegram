@@ -65,6 +65,7 @@ func TestDefaults(t *testing.T) {
 		{"groups.admin_sweep_interval", cfg.Groups.AdminSweepInterval, time.Minute},
 		{"groups.admin_sweep_concurrency", cfg.Groups.AdminSweepConcurrency, 2},
 		{"groups.default_locale", cfg.Groups.DefaultLocale, "en"},
+		{"groups.retention_after_left", cfg.Groups.RetentionAfterLeft, time.Duration(0)},
 		{"llm.timeout", cfg.LLM.Timeout, 30 * time.Second},
 		{"secrets.key", cfg.Secrets.Key, ""},
 		{"worker.concurrency", cfg.Worker.Concurrency, 10},
@@ -255,6 +256,12 @@ func TestValidate(t *testing.T) {
 			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)", "Local"}},
 		{"quota.timezone unknown", validTOML, map[string]string{"RULEGRAM_QUOTA_TIMEZONE": "Nope/Zone"}, 1,
 			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)", "Nope/Zone"}},
+		{"groups.retention_after_left 0 ok", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "0"}, 0, nil},
+		{"groups.retention_after_left 1h ok", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "1h"}, 0, nil},
+		{"groups.retention_after_left 59m", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "59m"}, 1,
+			[]string{"groups.retention_after_left (RULEGRAM_GROUPS_RETENTION_AFTER_LEFT)", "59m"}},
+		{"groups.retention_after_left -1h", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "-1h"}, 1,
+			[]string{"groups.retention_after_left (RULEGRAM_GROUPS_RETENTION_AFTER_LEFT)"}},
 		{"bad role and url", validTOML, map[string]string{"RULEGRAM_APP_ROLES": "http,admin", "RULEGRAM_APP_PUBLIC_URL": "not a url"}, 2,
 			[]string{"app.roles", "admin", "app.public_url"}},
 	}
@@ -410,6 +417,28 @@ func TestMS7Settings(t *testing.T) {
 	}
 	if loc := c.Quota.Location(); loc == nil || loc.String() != "Asia/Shanghai" {
 		t.Errorf("quota location = %v, want Asia/Shanghai", loc)
+	}
+}
+
+func TestRetentionAfterLeft(t *testing.T) {
+	clearEnv(t)
+	c, err := Load(writeTOML(t, validTOML+"[groups]\nretention_after_left = \"2h\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Groups.RetentionAfterLeft != 2*time.Hour {
+		t.Errorf("toml retention_after_left = %v", c.Groups.RetentionAfterLeft)
+	}
+	t.Setenv("RULEGRAM_GROUPS_RETENTION_AFTER_LEFT", "72h")
+	c, err = Load(writeTOML(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Groups.RetentionAfterLeft != 72*time.Hour {
+		t.Errorf("env retention_after_left = %v", c.Groups.RetentionAfterLeft)
+	}
+	if errs := c.Validate(); len(errs) != 0 {
+		t.Errorf("unexpected errors %v", errs)
 	}
 }
 

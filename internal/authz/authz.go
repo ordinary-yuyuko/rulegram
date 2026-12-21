@@ -32,6 +32,8 @@ const (
 	ActionGroupBlueprintsView       = "group.blueprints.view"
 	ActionGroupBlueprintsManage     = "group.blueprints.manage"
 	ActionGroupRecordsView          = "group.records.view"
+	ActionGroupRecordsDelete        = "group.records.delete"
+	ActionGroupRetentionManage      = "group.retention.manage"
 	ActionGroupBlueprintsGC         = "group.blueprints.gc"
 	ActionInstanceBlueprints        = "instance.blueprints.manage"
 	ActionInstanceProfiles          = "instance.profiles.manage"
@@ -60,6 +62,8 @@ var Table = map[string]Entry{
 	ActionGroupBlueprintsView:       {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
 	ActionGroupBlueprintsManage:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
 	ActionGroupRecordsView:          {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupRecordsDelete:        {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupRetentionManage:      {Types: []string{store.AdminTypeOwner}},
 	ActionGroupBlueprintsGC:         {Types: []string{store.AdminTypeOwner}},
 	ActionInstanceBlueprints:        {},
 	ActionInstanceProfiles:          {},
@@ -70,7 +74,8 @@ var Table = map[string]Entry{
 var groupActions = []string{
 	ActionGroupView, ActionGroupInfoRefresh,
 	ActionGroupLLMUpstreamsView, ActionGroupLLMUpstreamsManage, ActionGroupLLMUpstreamsDelegate,
-	ActionGroupBlueprintsView, ActionGroupBlueprintsManage, ActionGroupRecordsView, ActionGroupBlueprintsGC,
+	ActionGroupBlueprintsView, ActionGroupBlueprintsManage, ActionGroupRecordsView,
+	ActionGroupRecordsDelete, ActionGroupRetentionManage, ActionGroupBlueprintsGC,
 	ActionGroupActionsView, ActionGroupSettingsManage,
 }
 

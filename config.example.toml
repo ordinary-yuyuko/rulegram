@@ -30,6 +30,8 @@ admin_refresh = "5m"
 admin_sweep_interval = "1m"
 admin_sweep_concurrency = 2
 default_locale = "en"
+# bot 离群多久以后删掉这个群的数据；0 不删，否则不小于 1h；各进程要一致
+retention_after_left = "0s"
 
 [secrets]
 # 加密密钥。生成：openssl rand -base64 32

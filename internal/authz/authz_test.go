@@ -169,6 +169,8 @@ func TestTable(t *testing.T) {
 		"group.blueprints.view":         {Types: []string{"owner", "admin"}},
 		"group.blueprints.manage":       {Types: []string{"owner", "admin"}},
 		"group.records.view":            {Types: []string{"owner", "admin"}},
+		"group.records.delete":          {Types: []string{"owner", "admin"}},
+		"group.retention.manage":        {Types: []string{"owner"}},
 		"group.blueprints.gc":           {Types: []string{"owner"}},
 		"instance.blueprints.manage":    {},
 		"instance.profiles.manage":      {},
@@ -184,7 +186,9 @@ func TestTable(t *testing.T) {
 		authz.ActionInstanceGroups != "instance.groups.list" || authz.ActionInstanceAccessMgr != "instance.access.manage" ||
 		authz.ActionInstanceLLMUpstreams != "instance.llm_upstreams.manage" ||
 		authz.ActionGroupBlueprintsView != "group.blueprints.view" || authz.ActionGroupBlueprintsManage != "group.blueprints.manage" ||
-		authz.ActionGroupRecordsView != "group.records.view" || authz.ActionGroupBlueprintsGC != "group.blueprints.gc" ||
+		authz.ActionGroupRecordsView != "group.records.view" ||
+		authz.ActionGroupRecordsDelete != "group.records.delete" || authz.ActionGroupRetentionManage != "group.retention.manage" ||
+		authz.ActionGroupBlueprintsGC != "group.blueprints.gc" ||
 		authz.ActionInstanceBlueprints != "instance.blueprints.manage" || authz.ActionInstanceProfiles != "instance.profiles.manage" ||
 		authz.ActionGroupActionsView != "group.actions.view" || authz.ActionGroupSettingsManage != "group.settings.manage" {
 		t.Fatal("action names changed")
@@ -195,9 +199,9 @@ func TestAllowedActions(t *testing.T) {
 	off := &store.Group{}
 	on := &store.Group{LLMUpstreamDelegation: true}
 	all := []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate",
-		"group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.blueprints.gc", "group.actions.view", "group.settings.manage"}
-	adm := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.actions.view", "group.settings.manage"}
-	admOn := []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.actions.view", "group.settings.manage"}
+		"group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.retention.manage", "group.blueprints.gc", "group.actions.view", "group.settings.manage"}
+	adm := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage"}
+	admOn := []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage"}
 	cases := []struct {
 		c    authz.Caller
 		typ  string

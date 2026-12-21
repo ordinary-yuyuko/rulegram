@@ -656,6 +656,37 @@ func TestAddGrantColumnsAndUsageSourceToExistingRows(t *testing.T) {
 	}
 }
 
+func TestAddRetentionColumnsToExistingRows(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	cols := []string{"retention_cap_records", "retention_cap_days", "retention_records", "retention_days", "purged_at"}
+	for _, col := range cols {
+		if err := m.DropColumn(&store.Group{}, col); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Now().UTC()
+	if err := db.Exec("INSERT INTO groups (chat_id, title, type, bot_status, joined_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		-42, "old", "supergroup", store.BotStatusPresent, now, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&store.Group{}); err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range cols {
+		if !m.HasColumn(&store.Group{}, col) {
+			t.Fatalf("column %s missing", col)
+		}
+	}
+	var g store.Group
+	if err := db.Where("chat_id = ?", -42).First(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	if g.RetentionCapRecords != nil || g.RetentionCapDays != nil || g.RetentionRecords != nil || g.RetentionDays != nil || g.PurgedAt != nil {
+		t.Fatalf("old row retention columns not null: %+v", g)
+	}
+}
+
 func TestLabelsAndImageRefsCascade(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	f := newBlueprintFixture(t, db, -100)

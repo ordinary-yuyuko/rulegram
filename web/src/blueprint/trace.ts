@@ -145,6 +145,8 @@ export function useTraceText() {
       return `${category(s.error.category)} · ${cond ? exprIssue(cond) : reasonOf(s.error)}`
     },
     exprIssue,
+    attemptOutcome: (outcome: string, category: string) => (outcome === 'ok' ? t('trace.attempt.ok') : reasonOf({ category, reason: outcome })),
+    attemptStop: (stop: string) => pick('trace.attempt.stop', stop),
     outcome: (o: string) => pick('trace.outcome', o),
     keptFor: (k: string) => pick('trace.keptFor', k),
     trigger: (k: string) => pick('trace.trigger', k),

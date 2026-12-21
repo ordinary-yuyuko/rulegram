@@ -6,6 +6,7 @@ import AppIcon from '../components/AppIcon.vue'
 import { duration } from './config'
 import { CATEGORY, ICON } from './context'
 import TraceReads from './TraceReads.vue'
+import TraceAttempts from './TraceAttempts.vue'
 import type { NodeKind } from './flow'
 import { answerRows, exprParts, formatMs, LABELS_PER_RECORD, percent, useTraceText } from './trace'
 
@@ -384,6 +385,8 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
               </dd>
             </div>
           </dl>
+
+          <TraceAttempts v-if="s.decision.attempts?.length" :attempts="s.decision.attempts" requests :data-testid="`attempts-${i}`" />
 
           <div v-if="s.decision.answers && Object.keys(s.decision.answers).length" class="tv-answers">
             <div

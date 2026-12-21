@@ -69,18 +69,46 @@ function quotaOf(c: GroupPlatformLlmUpstream): GroupQuota | null {
   return c.quota ?? null
 }
 
+const TOKEN_KINDS = ['input_tokens', 'output_tokens', 'cache_tokens'] as const
+
+function meters(q: GroupQuota) {
+  return TOKEN_KINDS.flatMap((k) => (q[k] ? [{ kind: k, ...q[k]! }] : []))
+}
+
 function quotaText(q: GroupQuota) {
   const n = number.value
+  if (q.unit === 'tokens') {
+    const kinds = meters(q)
+      .map((m) =>
+        t('groupLLMUpstreams.quotaKind', {
+          kind: t(`llmUpstreams.quota.kinds.${m.kind}`),
+          used: n.format(m.used),
+          limit: m.limit === -1 ? t('llmUpstreams.quota.unlimited') : n.format(m.limit),
+        }),
+      )
+      .join(' · ')
+    return t('groupLLMUpstreams.quotaTokensUsed', { kinds, period: t(`llmUpstreams.quota.per.${q.period}`) })
+  }
   return t('groupLLMUpstreams.quotaUsed', {
     used: n.format(q.used),
-    limit: n.format(q.limit),
+    limit: n.format(q.limit ?? 0),
     unit: t(`groupLLMUpstreams.quotaUnit.${q.unit}`),
     period: t(`llmUpstreams.quota.per.${q.period}`),
   })
 }
 
+function fill(used: number, limit: number) {
+  return limit > 0 ? Math.min(100, (used / limit) * 100) : 100
+}
+
 function quotaFill(q: GroupQuota) {
-  return q.limit > 0 ? Math.min(100, (q.used / q.limit) * 100) : 100
+  if (q.unit === 'tokens') return Math.max(0, ...meters(q).filter((m) => m.limit !== -1).map((m) => fill(m.used, m.limit)))
+  return fill(q.used, q.limit ?? 0)
+}
+
+function quotaFull(q: GroupQuota) {
+  if (q.unit === 'tokens') return meters(q).some((m) => m.limit !== -1 && m.used >= m.limit)
+  return q.used >= (q.limit ?? 0)
 }
 
 function mask(last4: string | null) {
@@ -288,7 +316,7 @@ onMounted(load)
                 <span v-else class="muted">{{ t('llmUpstreams.presetsEmpty') }}</span>
               </td>
               <td :data-label="t('groupLLMUpstreams.quotaTitle')">
-                <div v-if="quotaOf(c)" class="pq" :class="{ full: quotaOf(c)!.used >= quotaOf(c)!.limit }" :data-testid="`platform-quota-${c.id}`">
+                <div v-if="quotaOf(c)" class="pq" :class="{ full: quotaFull(quotaOf(c)!) }" :data-testid="`platform-quota-${c.id}`">
                   <span class="pq-used">{{ quotaText(quotaOf(c)!) }}</span>
                   <span class="meter" aria-hidden="true"><i :style="{ width: `${quotaFill(quotaOf(c)!)}%` }" /></span>
                   <time class="pq-reset" :datetime="quotaOf(c)!.reset_at" :title="dateTime(quotaOf(c)!.reset_at)" :data-testid="`platform-quota-reset-${c.id}`">
@@ -618,7 +646,6 @@ onMounted(load)
   color: var(--ink);
   font: 600 11.5px var(--mono);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 .pq-reset {
   color: var(--muted);

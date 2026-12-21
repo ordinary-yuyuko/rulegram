@@ -16,6 +16,7 @@ function row(over: Partial<UsageRow> = {}): UsageRow {
     ok: 29,
     input_tokens: 18234,
     output_tokens: 950,
+    cache_tokens: 4096,
     no_token_requests: 0,
     ...over,
   }
@@ -82,7 +83,7 @@ describe('UsageTable', () => {
 
   it('adds up a total row', async () => {
     const load = vi.fn().mockResolvedValue(
-      body([row({ requests: 10, ok: 9, input_tokens: 1000, output_tokens: 100 }), row({ day: '2026-12-19', requests: 10, ok: 7, input_tokens: 234, output_tokens: 50 })]),
+      body([row({ requests: 10, ok: 9, input_tokens: 1000, output_tokens: 100, cache_tokens: 3000 }), row({ day: '2026-12-19', requests: 10, ok: 7, input_tokens: 234, output_tokens: 50, cache_tokens: 7 })]),
     )
     const w = await mountTable(load)
     const total = w.get('[data-testid="usage-total"]')
@@ -91,6 +92,14 @@ describe('UsageTable', () => {
     expect(total.get('[data-testid="usage-total-rate"]').text()).toBe('20.0%')
     expect(total.get('[data-testid="usage-total-input"]').text()).toBe('1,234')
     expect(total.get('[data-testid="usage-total-output"]').text()).toBe('150')
+    expect(total.get('[data-testid="usage-total-cache"]').text()).toBe('3,007')
+  })
+
+  it('shows input, output and cache tokens in their own columns', async () => {
+    const w = await mountTable(vi.fn().mockResolvedValue(body([row()])))
+    const heads = w.findAll('thead th').map((h) => h.text())
+    expect(heads.slice(-3)).toEqual(['Input tokens', 'Output tokens', 'Cache tokens'])
+    expect(w.get('[data-testid="usage-cache-0"]').text()).toBe('4,096')
   })
 
   it('shows the no-token note only on rows whose quota unit is tokens', async () => {

@@ -361,15 +361,45 @@ describe('GroupLLMUpstreamsPage', () => {
     })
 
     it('notes requests without token counts only when the unit is tokens', async () => {
-      withQuota({ unit: 'tokens', period: 'week', limit: 100000, used: 2500, no_token_requests: 3, reset_at: '2026-12-23T10:00:00Z' })
+      withQuota({
+        unit: 'tokens',
+        period: 'week',
+        limit: null,
+        used: 9,
+        input_tokens: { limit: 100000, used: 2500 },
+        output_tokens: { limit: -1, used: 40 },
+        cache_tokens: { limit: 0, used: 0 },
+        no_token_requests: 3,
+        reset_at: '2026-12-23T10:00:00Z',
+      })
       let { wrapper } = await mountPage([])
-      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('2,500 / 100,000 tokens per week')
+      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('Input 2,500 / 100,000 · Output 40 / Unlimited · Cache 0 / 0 tokens per week')
+      expect(wrapper.get('[data-testid="platform-quota-3"]').classes()).toContain('full')
       expect(wrapper.get('[data-testid="platform-quota-notoken-3"]').text()).toBe('3 requests had no token counts')
       wrapper.unmount()
 
       withQuota({ unit: 'calls', period: 'week', limit: 500, used: 12, no_token_requests: 3, reset_at: '2026-12-23T10:00:00Z' })
       ;({ wrapper } = await mountPage([]))
       expect(wrapper.find('[data-testid="platform-quota-notoken-3"]').exists()).toBe(false)
+    })
+
+    it('is full only when a limited token kind is used up', async () => {
+      withQuota({
+        unit: 'tokens',
+        period: 'month',
+        limit: null,
+        used: 1,
+        input_tokens: { limit: 100, used: 50 },
+        output_tokens: { limit: -1, used: 999 },
+        cache_tokens: { limit: -1, used: 999 },
+        no_token_requests: 0,
+        reset_at: '2027-01-01T00:00:00Z',
+      })
+      const { wrapper } = await mountPage([])
+      expect(wrapper.get('[data-testid="platform-quota-3"]').classes()).not.toContain('full')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('输入 50 / 100 · 输出 999 / 不限 · 缓存 999 / 不限 token · 每月')
     })
 
     it('links to the usage page of this group', async () => {

@@ -14,6 +14,9 @@ const api = vi.hoisted(() => ({
   setGroupSettings: vi.fn(),
   getGroupGrants: vi.fn(),
   setGroupGrants: vi.fn(),
+  listGroupLlmUpstreamQuotas: vi.fn(),
+  setLlmUpstreamGroupQuota: vi.fn(),
+  deleteLlmUpstreamGroupQuota: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -89,6 +92,7 @@ describe('GroupHomePage', () => {
     messageSuccess.mockReset()
     api.getGroup.mockReset().mockResolvedValue(ok(group()))
     api.refreshGroupInfo.mockReset()
+    api.listGroupLlmUpstreamQuotas.mockReset().mockResolvedValue(ok({ items: [] }))
     api.setGroupSettings.mockReset()
     api.getGroupGrants.mockReset().mockResolvedValue(ok(GRANTS))
     api.setGroupGrants.mockReset()
@@ -304,5 +308,28 @@ describe('GroupHomePage', () => {
     const admin = await mountPage()
     expect(admin.wrapper.find('[data-testid="group-grants"]').exists()).toBe(false)
     expect(api.getGroupGrants).not.toHaveBeenCalled()
+    expect(admin.wrapper.find('[data-testid="group-llm-quotas"]').exists()).toBe(false)
+    expect(api.listGroupLlmUpstreamQuotas).not.toHaveBeenCalled()
+  })
+
+  it('shows Root the platform LLM upstream quotas of this group below the grants', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    api.listGroupLlmUpstreamQuotas.mockResolvedValue(
+      ok({
+        items: [
+          {
+            llm_upstream_id: 3,
+            llm_upstream_name: 'Platform GPT',
+            default_quota: { unit: null, period: null, limit: null, input_tokens: null, output_tokens: null, cache_tokens: null },
+            exception: null,
+          },
+        ],
+      }),
+    )
+    const { wrapper } = await mountPage()
+    expect(api.listGroupLlmUpstreamQuotas).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const block = wrapper.get('[data-testid="group-llm-quotas"]')
+    expect(block.text()).toContain('Platform LLM upstream quotas')
+    expect(block.get('[data-testid="group-llm-quota-default-3"]').text()).toBe('Default: Unlimited')
   })
 })

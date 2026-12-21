@@ -10,6 +10,7 @@ import { useGroup } from '../composables/useGroup'
 import { dateTime, minutesSince, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import GroupLLMUpstreamQuotas from '../components/llm-upstreams/GroupLLMUpstreamQuotas.vue'
 
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
 
@@ -405,6 +406,7 @@ onBeforeUnmount(() => clearInterval(waitTimer))
     </template>
     <div v-else class="rg-more"><NSpin size="small" /></div>
   </section>
+  <GroupLLMUpstreamQuotas v-if="isRoot" :group-id="group.id" />
 </template>
 
 <style scoped>

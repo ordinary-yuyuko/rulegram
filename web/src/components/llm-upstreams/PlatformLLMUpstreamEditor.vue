@@ -40,7 +40,6 @@ import {
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 import LLMUpstreamPresets from './LLMUpstreamPresets.vue'
-import GroupQuotaList from './GroupQuotaList.vue'
 import LimitFields from './LimitFields.vue'
 import QuotaFields from './QuotaFields.vue'
 import RetryFields from './RetryFields.vue'
@@ -178,10 +177,10 @@ async function save() {
   const parsedLimits = sendLimits ? parseLimits(t, limits.value) : null
   const sendQuota = isNew.value ? quota.value.limited : quotaChanged(quota.value, d?.quota)
   const parsedQuota = sendQuota ? parseQuota(t, quota.value) : null
-  if (parsed?.errors || parsedLimits?.errors || parsedQuota?.error) {
+  if (parsed?.errors || parsedLimits?.errors || parsedQuota?.errors) {
     retryError.value = parsed?.errors ?? null
     limitsError.value = parsedLimits?.errors ?? null
-    quotaError.value = parsedQuota?.error ? { limit: parsedQuota.error } : null
+    quotaError.value = parsedQuota?.errors ?? null
     return
   }
   if (isNew.value) {
@@ -481,7 +480,6 @@ function maskText(last4: string | null) {
           </div>
         </div>
 
-        <GroupQuotaList v-if="detail" :llm-upstream-id="detail.id" :default-quota="detail.quota" />
       </div>
 
       <div v-if="detail" class="column presets-column">

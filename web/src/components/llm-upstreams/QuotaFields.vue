@@ -1,95 +1,51 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
-import { QUOTA_PERIODS, QUOTA_UNITS, type QuotaDraft, type QuotaErrors } from '../../llmUpstreams'
+import type { QuotaDraft, QuotaErrors } from '../../llmUpstreams'
+import QuotaLimitInputs from './QuotaLimitInputs.vue'
 
 defineProps<{ errors?: QuotaErrors | null }>()
 const draft = defineModel<QuotaDraft>({ required: true })
 
 const { t } = useI18n()
 
-function set<K extends keyof QuotaDraft>(field: K, value: QuotaDraft[K]) {
-  draft.value = { ...draft.value, [field]: value }
+function setLimited(limited: boolean) {
+  draft.value = { ...draft.value, limited }
 }
 </script>
 
 <template>
   <fieldset class="rg-fieldset" data-testid="quota-fields">
-    <legend>{{ t('llmUpstreams.quota.legend') }}</legend>
-    <p class="rg-fieldset-desc">{{ t('llmUpstreams.quota.desc') }}</p>
-    <div class="rg-field">
-      <span class="label" id="quota-mode-label">{{ t('llmUpstreams.quota.perGroup') }}</span>
-      <div class="rg-seg quota-seg" role="group" aria-labelledby="quota-mode-label">
-        <button type="button" :aria-pressed="!draft.limited" data-testid="quota-mode-unlimited" @click="set('limited', false)">
-          {{ t('llmUpstreams.quota.unlimited') }}
-        </button>
-        <button type="button" :aria-pressed="draft.limited" data-testid="quota-mode-limited" @click="set('limited', true)">
-          {{ t('llmUpstreams.quota.limited') }}
-        </button>
-      </div>
-    </div>
-    <div v-if="draft.limited" class="rg-fieldset-grid quota-grid">
-      <label class="rg-field">
-        <span class="label">{{ t('llmUpstreams.quota.limit') }}</span>
+    <legend>
+      <label class="quota-switch">
         <input
-          :value="draft.limit"
-          class="rg-input mono"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          spellcheck="false"
-          :aria-invalid="!!errors?.limit"
-          data-testid="quota-limit"
-          @input="set('limit', ($event.target as HTMLInputElement).value)"
+          type="checkbox"
+          role="switch"
+          class="rg-switch"
+          :checked="draft.limited"
+          data-testid="quota-mode"
+          @change="setLimited(($event.target as HTMLInputElement).checked)"
         />
-        <span v-if="errors?.limit" class="error" data-testid="quota-limit-error">{{ errors.limit }}</span>
-        <span v-else-if="draft.limit.trim() === '0'" class="hint" data-testid="quota-limit-zero">{{ t('llmUpstreams.quota.zeroHint') }}</span>
+        <span>{{ t('llmUpstreams.quota.legend') }}</span>
+        <small v-if="!draft.limited" class="quota-off">{{ t('llmUpstreams.quota.unlimited') }}</small>
       </label>
-      <label class="rg-field">
-        <span class="label">{{ t('llmUpstreams.quota.unit') }}</span>
-        <select
-          :value="draft.unit"
-          class="rg-input"
-          :aria-invalid="!!errors?.unit"
-          data-testid="quota-unit"
-          @change="set('unit', ($event.target as HTMLSelectElement).value as QuotaDraft['unit'])"
-        >
-          <option v-for="u in QUOTA_UNITS" :key="u" :value="u">{{ t(`llmUpstreams.quota.units.${u}`) }}</option>
-        </select>
-        <span v-if="errors?.unit" class="error">{{ errors.unit }}</span>
-      </label>
-      <label class="rg-field">
-        <span class="label">{{ t('llmUpstreams.quota.period') }}</span>
-        <select
-          :value="draft.period"
-          class="rg-input"
-          :aria-invalid="!!errors?.period"
-          data-testid="quota-period"
-          @change="set('period', ($event.target as HTMLSelectElement).value as QuotaDraft['period'])"
-        >
-          <option v-for="p in QUOTA_PERIODS" :key="p" :value="p">{{ t(`llmUpstreams.quota.per.${p}`) }}</option>
-        </select>
-        <span v-if="errors?.period" class="error">{{ errors.period }}</span>
-      </label>
-    </div>
+    </legend>
+    <template v-if="draft.limited">
+      <p class="rg-fieldset-desc">{{ t('llmUpstreams.quota.desc') }}</p>
+      <QuotaLimitInputs v-model="draft" :errors="errors" prefix="quota" scope="default" />
+    </template>
   </fieldset>
 </template>
 
 <style scoped>
-.quota-seg {
-  align-self: start;
+.quota-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
-.quota-grid {
-  animation: enter 0.15s ease-out;
-}
-@keyframes enter {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .quota-grid {
-    animation: none;
-  }
+.quota-off {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
 }
 </style>

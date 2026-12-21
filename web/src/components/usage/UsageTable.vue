@@ -70,11 +70,11 @@ const upstreamNames = computed(() => new Map((data.value?.llm_upstreams ?? []).m
 const rows = computed(() => [...(data.value?.rows ?? [])].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)))
 const total = computed(() =>
   rows.value.reduce(
-    (s, r) => ({ requests: s.requests + r.requests, ok: s.ok + r.ok, input: s.input + r.input_tokens, output: s.output + r.output_tokens }),
-    { requests: 0, ok: 0, input: 0, output: 0 },
+    (s, r) => ({ requests: s.requests + r.requests, ok: s.ok + r.ok, input: s.input + r.input_tokens, output: s.output + r.output_tokens, cache: s.cache + r.cache_tokens }),
+    { requests: 0, ok: 0, input: 0, output: 0, cache: 0 },
   ),
 )
-const columns = computed(() => (props.showGroup ? 8 : 7))
+const columns = computed(() => (props.showGroup ? 9 : 8))
 
 const number = computed(() => new Intl.NumberFormat(locale.value))
 const n = (v: number) => number.value.format(v)
@@ -128,6 +128,7 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
             <th scope="col" class="end">{{ t('usage.failRate') }}</th>
             <th scope="col" class="end">{{ t('usage.inputTokens') }}</th>
             <th scope="col" class="end">{{ t('usage.outputTokens') }}</th>
+            <th scope="col" class="end">{{ t('usage.cacheTokens') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -153,6 +154,7 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
               <small v-if="noTokens(r)" class="usage-notoken" :data-testid="`usage-notoken-${i}`">{{ t('usage.noTokens', { n: r.no_token_requests }) }}</small>
             </td>
             <td class="end num" :data-label="t('usage.outputTokens')">{{ n(r.output_tokens) }}</td>
+            <td class="end num" :data-label="t('usage.cacheTokens')" :data-testid="`usage-cache-${i}`">{{ n(r.cache_tokens) }}</td>
           </tr>
           <tr v-if="!data && loading" class="placeholder">
             <td :colspan="columns"><NSpin size="small" /></td>
@@ -169,6 +171,7 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
             <td class="end num" :data-label="t('usage.failRate')" data-testid="usage-total-rate">{{ rate(total.requests, total.ok) }}</td>
             <td class="end num" :data-label="t('usage.inputTokens')" data-testid="usage-total-input">{{ n(total.input) }}</td>
             <td class="end num" :data-label="t('usage.outputTokens')" data-testid="usage-total-output">{{ n(total.output) }}</td>
+            <td class="end num" :data-label="t('usage.cacheTokens')" data-testid="usage-total-cache">{{ n(total.cache) }}</td>
           </tr>
         </tfoot>
       </table>

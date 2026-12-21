@@ -13,8 +13,8 @@ function res(data: unknown, status = 200) {
 const BODY = {
   timezone: 'Asia/Shanghai',
   rows: [
-    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'platform', id: 4 }, quota_unit: null, source: 'blueprint', requests: 3, ok: 3, input_tokens: 10, output_tokens: 2, no_token_requests: 0 },
-    { day: '2026-12-20', group_id: 13, llm_upstream: { kind: 'group', id: 7 }, quota_unit: null, source: 'dry_run', requests: 1, ok: 1, input_tokens: 5, output_tokens: 1, no_token_requests: 0 },
+    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'platform', id: 4 }, quota_unit: null, source: 'blueprint', requests: 3, ok: 3, input_tokens: 10, output_tokens: 2, cache_tokens: 4, no_token_requests: 0 },
+    { day: '2026-12-20', group_id: 13, llm_upstream: { kind: 'group', id: 7 }, quota_unit: null, source: 'dry_run', requests: 1, ok: 1, input_tokens: 5, output_tokens: 1, cache_tokens: 0, no_token_requests: 0 },
   ],
   groups: [
     { id: 12, title: 'Example group' },
@@ -50,6 +50,7 @@ describe('RootUsagePage', () => {
     expect((w.get('[data-testid="usage-from"]').element as HTMLInputElement).value).toBe('2026-12-15')
     expect((w.get('[data-testid="usage-to"]').element as HTMLInputElement).value).toBe('2026-12-21')
     expect(w.find('[data-testid="usage-th-group"]').exists()).toBe(true)
+    expect(w.get('[data-testid="usage-total-cache"]').text()).toBe('4')
     expect(w.get('[data-testid="usage-note"]').text()).toContain('Asia/Shanghai')
   })
 

@@ -35,8 +35,8 @@ function res(data: unknown, status = 200) {
 const BODY = {
   timezone: 'Europe/Berlin',
   rows: [
-    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'platform', id: 4 }, quota_unit: 'tokens', source: 'blueprint', requests: 3, ok: 2, input_tokens: 10, output_tokens: 2, no_token_requests: 1 },
-    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'group', id: 7 }, quota_unit: null, source: 'blueprint', requests: 1, ok: 1, input_tokens: 5, output_tokens: 1, no_token_requests: 0 },
+    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'platform', id: 4 }, quota_unit: 'tokens', source: 'blueprint', requests: 3, ok: 2, input_tokens: 10, output_tokens: 2, cache_tokens: 4, no_token_requests: 1 },
+    { day: '2026-12-20', group_id: 12, llm_upstream: { kind: 'group', id: 7 }, quota_unit: null, source: 'blueprint', requests: 1, ok: 1, input_tokens: 5, output_tokens: 1, cache_tokens: 0, no_token_requests: 0 },
   ],
   groups: [{ id: 12, title: 'Example group' }],
   llm_upstreams: [
@@ -73,6 +73,7 @@ describe('GroupUsagePage', () => {
     expect(w.get('[data-testid="usage-note"]').text()).toContain('Europe/Berlin')
     expect(w.get('[data-testid="usage-row-0"]').text()).toContain('Platform GPT')
     expect(w.get('[data-testid="usage-row-1"]').text()).toContain('Our DeepSeek')
+    expect(w.get('[data-testid="usage-cache-0"]').text()).toBe('4')
   })
 
   it('sends no request for more than 92 days', async () => {

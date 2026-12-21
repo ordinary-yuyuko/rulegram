@@ -3,7 +3,6 @@ package ops
 import (
 	"context"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -96,11 +95,6 @@ func RegisterDryRun(api huma.API, svc *dryrun.Service) {
 		BodyReadTimeout: dryRunReadTimeout,
 	}, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *DryRunInput) (*DryRunOutput, error) {
-			for i, b := range in.Body.Images {
-				if len(b) > dryrun.MaxUploadBytes {
-					return nil, mapErr(&dryrun.FormError{Fields: []dryrun.FieldError{{Field: "images[" + strconv.Itoa(i) + "]", Code: "too_large"}}})
-				}
-			}
 			ctx, cancel := context.WithTimeout(ctx, dryRunTimeout)
 			defer cancel()
 			tr, err := svc.Run(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, in.Body.Graph, dryRunSample(in.Body.Sample), in.Body.Images)

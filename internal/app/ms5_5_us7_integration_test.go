@@ -499,6 +499,8 @@ func m55US7(t *testing.T) {
 		e.m55Dry(t, e.owner, id, g, m55FormMsg("x", ""), [][]byte{bytes.Repeat([]byte{1}, 4<<20+1)}).want(t, "big image", http.StatusUnprocessableEntity, "sample_invalid")
 		big := append([]byte(`{"graph":{},"sample":{"trace_id":"`), bytes.Repeat([]byte("a"), 25<<20)...)
 		big = append(big, []byte(`"}}`)...)
+		bad := plGraph(plSource(false, false, false), plJevDecision("d1", "金钱", e.jev+999, e.jevPreset, "x"))
+		e.m55Dry(t, e.owner, id, bad, m55FormMsg("x", ""), [][]byte{bytes.Repeat([]byte{1}, 4<<20+1)}).want(t, "bad graph big image", http.StatusUnprocessableEntity, "graph_invalid")
 		e.m55DryRaw(t, e.owner, id, big).want(t, "25 MiB", http.StatusRequestEntityTooLarge, "")
 		e.m55Dry(t, e.owner, id+999, g, m55FormMsg("x", ""), nil).want(t, "unknown blueprint", http.StatusNotFound, "blueprint_not_found")
 		if n, _ := e.Valkey.Exists(context.Background(), kv.DryRateKey(e.gid)).Result(); n != 0 {

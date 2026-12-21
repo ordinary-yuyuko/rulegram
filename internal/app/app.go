@@ -79,7 +79,6 @@ type Options struct {
 	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
 	TuneImages       func(*imagestore.Options)
-	// TmeBaseURL replaces https://t.me for public pages; only tests set it.
 	TmeBaseURL string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)

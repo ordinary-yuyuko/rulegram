@@ -12,10 +12,24 @@ import {
 } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamTestResult, PlatformLlmUpstreamDetail, UpdateLlmUpstreamInputBody } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
-import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../llmUpstreams'
+import {
+  BASE_URL_EXAMPLES,
+  PROTOCOLS,
+  describeError,
+  parseRetry,
+  protocolKey,
+  retryChanged,
+  retryDraft,
+  retryErrors,
+  retryFilled,
+  type ErrorText,
+  type Protocol,
+  type RetryErrors,
+} from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 import LLMUpstreamPresets from './LLMUpstreamPresets.vue'
+import RetryFields from './RetryFields.vue'
 
 const props = defineProps<{ llmUpstreamId: number | null }>()
 const emit = defineEmits<{ saved: [llmUpstream: PlatformLlmUpstreamDetail]; close: [] }>()
@@ -24,7 +38,7 @@ const { t } = useI18n()
 const dialog = useDialog()
 const message = useMessage()
 
-const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key']
+const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key', 'retry']
 
 const detail = ref<PlatformLlmUpstreamDetail | null>(null)
 const loading = ref(false)
@@ -35,6 +49,8 @@ const protocol = ref<Protocol>('openai-compatible')
 const baseUrl = ref('')
 const key = ref('')
 const allowImages = ref(false)
+const retry = ref(retryDraft())
+const retryError = ref<RetryErrors | null>(null)
 const overwriting = ref(false)
 const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
@@ -50,7 +66,7 @@ const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || ov
 const dirty = computed(() => {
   const d = detail.value
   if (!d) return true
-  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images
+  return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images || retryChanged(retry.value, d.retry)
 })
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 
@@ -61,6 +77,8 @@ function apply(d: PlatformLlmUpstreamDetail) {
   baseUrl.value = d.base_url
   key.value = ''
   allowImages.value = d.allow_images
+  retry.value = retryDraft(d.retry)
+  retryError.value = null
   overwriting.value = false
 }
 
@@ -71,6 +89,8 @@ function reset() {
   baseUrl.value = ''
   key.value = ''
   allowImages.value = false
+  retry.value = retryDraft()
+  retryError.value = null
   overwriting.value = false
   formError.value = null
   testResult.value = null
@@ -113,30 +133,50 @@ watch(
   { immediate: true },
 )
 
+function fail(err: unknown) {
+  formError.value = describeError(t, err, FORM_FIELDS)
+  retryError.value = retryErrors(t, err)
+}
+
 async function save() {
   formError.value = null
+  retryError.value = null
+  const d = detail.value
+  const sendRetry = isNew.value ? retryFilled(retry.value) : retryChanged(retry.value, d?.retry)
+  const parsed = sendRetry ? parseRetry(t, retry.value) : null
+  if (parsed?.errors) {
+    retryError.value = parsed.errors
+    return
+  }
   if (isNew.value) {
     saving.value = true
     try {
-      const body = { name: name.value, protocol: protocol.value, base_url: baseUrl.value, ...(key.value ? { key: key.value } : {}), allow_images: allowImages.value }
-      const d = unwrap(await createLlmUpstream({ body }))
-      apply(d)
+      const body = {
+        name: name.value,
+        protocol: protocol.value,
+        base_url: baseUrl.value,
+        ...(key.value ? { key: key.value } : {}),
+        allow_images: allowImages.value,
+        ...(parsed ? { retry: parsed.retry } : {}),
+      }
+      const created = unwrap(await createLlmUpstream({ body }))
+      apply(created)
       message.success(t('llmUpstreams.created'))
-      emit('saved', d)
+      emit('saved', created)
     } catch (err) {
-      formError.value = describeError(t, err, FORM_FIELDS)
+      fail(err)
     } finally {
       saving.value = false
     }
     return
   }
-  const d = detail.value
   if (!d) return
   const body: UpdateLlmUpstreamInputBody = {}
   if (name.value !== d.name) body.name = name.value
   if (baseUrl.value !== d.base_url) body.base_url = baseUrl.value
   if (key.value !== '') body.key = key.value
   if (allowImages.value !== d.allow_images) body.allow_images = allowImages.value
+  if (parsed) body.retry = parsed.retry
   await send(d.id, body)
 }
 
@@ -152,7 +192,7 @@ async function send(id: number, body: UpdateLlmUpstreamInputBody) {
       askClearKey(id, body)
       return
     }
-    formError.value = describeError(t, err, FORM_FIELDS)
+    fail(err)
   } finally {
     saving.value = false
   }
@@ -361,6 +401,7 @@ function maskText(last4: string | null) {
               <span class="hint">{{ t('llmUpstreams.allowImagesHint') }}</span>
             </label>
           </div>
+          <RetryFields v-model="retry" :effective="detail?.effective" :warnings="detail?.warnings" :errors="retryError" />
           <div class="rg-form-actions">
             <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('llmUpstreams.unsaved') }}</span>
             <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('llmUpstreams.discard') }}</NButton>

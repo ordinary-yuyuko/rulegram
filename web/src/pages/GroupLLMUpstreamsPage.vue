@@ -5,15 +5,16 @@ import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import { deleteGroupLlmUpstream, listGroupLlmUpstreams, setLlmUpstreamDelegation, testGroupLlmUpstream, updateGroupLlmUpstream } from '../api/gen/sdk.gen'
 import type { LlmUpstreamTestResult, GroupLlmUpstream, GroupLlmUpstreamsBody, UpdateGroupLlmUpstreamInputBody } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
-import { describeError, protocolKey, type ErrorText } from '../llmUpstreams'
+import { describeError, parseRetry, protocolKey, retryChanged, retryDraft, retryErrors, type ErrorText, type RetryErrors } from '../llmUpstreams'
 import { useGroup } from '../composables/useGroup'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import TestResult from '../components/TestResult.vue'
 import GroupLLMUpstreamCreate from '../components/llm-upstreams/GroupLLMUpstreamCreate.vue'
+import RetryFields from '../components/llm-upstreams/RetryFields.vue'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string; lines?: string[] }
-type Editing = { id: number; mode: 'rename' | 'key' }
+type Editing = { id: number; mode: 'rename' | 'key' | 'retry' }
 
 const MANAGE = 'group.llm_upstreams.manage'
 const DELEGATE = 'group.llm_upstreams.delegate'
@@ -31,6 +32,8 @@ const creating = ref(false)
 const editing = ref<Editing | null>(null)
 const editValue = ref('')
 const editError = ref<ErrorText | null>(null)
+const editRetry = ref(retryDraft())
+const editRetryError = ref<RetryErrors | null>(null)
 const saving = ref(false)
 const testing = ref<number | null>(null)
 const results = ref<Record<number, LlmUpstreamTestResult | string>>({})
@@ -71,12 +74,43 @@ function onCreated(ch: GroupLlmUpstream) {
 function startEdit(ch: GroupLlmUpstream, mode: Editing['mode']) {
   editing.value = { id: ch.id, mode }
   editValue.value = mode === 'rename' ? ch.name : ''
+  editRetry.value = retryDraft(ch.retry)
   editError.value = null
+  editRetryError.value = null
+}
+
+function hasRetryWarning(ch: GroupLlmUpstream) {
+  return ch.warnings?.includes('retries_exceed_task_timeout') ?? false
+}
+
+async function saveRetry(ch: GroupLlmUpstream) {
+  editError.value = null
+  editRetryError.value = null
+  const parsed = parseRetry(t, editRetry.value)
+  if (parsed.errors) {
+    editRetryError.value = parsed.errors
+    return
+  }
+  saving.value = true
+  try {
+    const saved = unwrap(await updateGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id }, body: { retry: parsed.retry } }))
+    message.success(t('groupLLMUpstreams.retrySaved'))
+    editRetry.value = retryDraft(saved.retry)
+    if (!hasRetryWarning(saved)) editing.value = null
+    await load()
+  } catch (err) {
+    editError.value = describeError(t, err, ['retry'])
+    editRetryError.value = retryErrors(t, err)
+    if (statusOf(err) === 404) void load()
+  } finally {
+    saving.value = false
+  }
 }
 
 async function saveEdit(ch: GroupLlmUpstream) {
   const e = editing.value
   if (!e) return
+  if (e.mode === 'retry') return saveRetry(ch)
   const body: UpdateGroupLlmUpstreamInputBody = e.mode === 'rename' ? { name: editValue.value } : { key: editValue.value }
   editError.value = null
   saving.value = true
@@ -335,6 +369,14 @@ onMounted(load)
                   <span class="title">
                     <span class="badge compact tone-accent byok">BYOK</span>{{ ch.name }}
                     <span v-if="ch.allow_images" class="badge compact tone-accent images-mark" :data-testid="`own-images-${ch.id}`">{{ t('groupLLMUpstreams.imagesAllowed') }}</span>
+                    <span
+                      v-if="hasRetryWarning(ch)"
+                      class="badge compact tone-warning images-mark warn-mark"
+                      :title="t('llmUpstreams.retry.exceeds')"
+                      :data-testid="`own-warn-${ch.id}`"
+                    >
+                      <AppIcon name="warn" :size="10" />{{ t('llmUpstreams.retry.warnMark') }}
+                    </span>
                   </span>
                   <small>{{ t('groupLLMUpstreams.createdBy', { name: ch.created_by.display_name || ch.created_by.telegram_id }) }}</small>
                 </td>
@@ -378,13 +420,29 @@ onMounted(load)
                     </NButton>
                     <NButton size="small" class="rg-subtle" :data-testid="`own-rename-${ch.id}`" @click="startEdit(ch, 'rename')">{{ t('groupLLMUpstreams.rename') }}</NButton>
                     <NButton size="small" class="rg-subtle" :data-testid="`own-rekey-${ch.id}`" @click="startEdit(ch, 'key')">{{ t('groupLLMUpstreams.replaceKey') }}</NButton>
+                    <NButton size="small" class="rg-subtle" :data-testid="`own-retry-${ch.id}`" @click="startEdit(ch, 'retry')">{{ t('groupLLMUpstreams.editRetry') }}</NButton>
                     <NButton size="small" class="rg-danger" :data-testid="`own-delete-${ch.id}`" @click="askDelete(ch)">{{ t('llmUpstreams.delete') }}</NButton>
                   </span>
                 </td>
               </tr>
               <tr v-if="canManage && (editing?.id === ch.id || results[ch.id])" class="detail-row">
                 <td :colspan="7">
-                  <form v-if="editing?.id === ch.id" class="inline-edit" :data-testid="`own-edit-${ch.id}`" @submit.prevent="saveEdit(ch)">
+                  <form
+                    v-if="editing?.id === ch.id && editing.mode === 'retry'"
+                    class="retry-edit"
+                    :data-testid="`own-edit-${ch.id}`"
+                    @submit.prevent="saveEdit(ch)"
+                  >
+                    <RetryFields v-model="editRetry" :effective="ch.effective" :warnings="ch.warnings" :errors="editRetryError" />
+                    <div class="rg-form-actions">
+                      <span v-if="editError && !Object.keys(editRetryError ?? {}).length" class="grow error" role="alert">{{ editError.summary }}</span>
+                      <NButton class="rg-subtle" :disabled="saving" @click="editing = null">{{ t('common.cancel') }}</NButton>
+                      <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !retryChanged(editRetry, ch.retry)" data-testid="edit-save">
+                        {{ t('llmUpstreams.save') }}
+                      </NButton>
+                    </div>
+                  </form>
+                  <form v-else-if="editing?.id === ch.id" class="inline-edit" :data-testid="`own-edit-${ch.id}`" @submit.prevent="saveEdit(ch)">
                     <label class="rg-field">
                       <span class="label">{{ t(editing.mode === 'rename' ? 'llmUpstreams.name' : 'groupLLMUpstreams.newKey') }}</span>
                       <input
@@ -553,6 +611,18 @@ onMounted(load)
 }
 .inline-edit .rg-field {
   width: min(100%, 380px);
+}
+.retry-edit {
+  display: grid;
+  gap: 10px;
+  max-width: 620px;
+  margin-bottom: 10px;
+}
+.rg-form-actions .error {
+  color: var(--red);
+}
+.warn-mark {
+  cursor: help;
 }
 .rg-notice.flush {
   margin: 0;

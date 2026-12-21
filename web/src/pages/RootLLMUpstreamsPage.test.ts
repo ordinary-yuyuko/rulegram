@@ -49,6 +49,9 @@ const DEEPSEEK = {
   key_last4: '9f2c',
   allow_images: true,
   preset_count: 1,
+  retry: { timeout_ms: null, max_retries: null, retry_backoff_ms: null } as Record<string, number | null>,
+  effective: { timeout_ms: 30000, max_retries: 2, retry_backoff_ms: 1000 },
+  warnings: [] as string[],
   ...STAMP,
 }
 const JEV = { ...DEEPSEEK, id: 4, name: 'Jev', protocol: 'jev', base_url: 'https://api.typesafe.ai', has_key: false, key_last4: null, allow_images: false, preset_count: 0, enabled: false }
@@ -334,5 +337,137 @@ describe('RootLLMUpstreamsPage', () => {
     const wrapper = await mountPage()
     expect(wrapper.get('[data-testid="not-found"]').text()).toContain('Not found')
     expect(wrapper.find('[data-testid="llm-upstreams-panel"]').exists()).toBe(false)
+  })
+  describe('retry group', () => {
+    const field = (wrapper: Awaited<ReturnType<typeof mountPage>>, name: string) => wrapper.get(`[data-testid="retry-${name}"]`)
+
+    it('puts the effective values in the placeholders and says empty uses the default', async () => {
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      const group = wrapper.get('[data-testid="retry-fields"]')
+      expect(group.element.tagName).toBe('FIELDSET')
+      expect(group.get('legend').text()).toBe('Retries')
+      expect(field(wrapper, 'timeout_ms').attributes('placeholder')).toBe('30')
+      expect(field(wrapper, 'max_retries').attributes('placeholder')).toBe('2')
+      expect(field(wrapper, 'retry_backoff_ms').attributes('placeholder')).toBe('1')
+      for (const name of ['timeout_ms', 'max_retries', 'retry_backoff_ms']) {
+        expect((field(wrapper, name).element as HTMLInputElement).value).toBe('')
+        expect(wrapper.get(`[data-testid="retry-${name}-default"]`).text()).toBe('Leave empty to use the default')
+      }
+      expect(wrapper.find('[data-testid="retry-warning"]').exists()).toBe(false)
+    })
+
+    it('sends the whole group in milliseconds, backoff with one decimal', async () => {
+      api.updateLlmUpstream.mockResolvedValue(
+        res(detail({ ...DEEPSEEK, retry: { timeout_ms: 5000, max_retries: 0, retry_backoff_ms: null }, effective: { timeout_ms: 5000, max_retries: 0, retry_backoff_ms: 1000 } }, [PRESET])),
+      )
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'timeout_ms').setValue('5')
+      await field(wrapper, 'max_retries').setValue('0')
+      expect(wrapper.find('[data-testid="retry-timeout_ms-default"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="retry-retry_backoff_ms-default"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="unsaved"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).toHaveBeenCalledWith({
+        path: { llm_upstream_id: 3 },
+        body: { retry: { timeout_ms: 5000, max_retries: 0, retry_backoff_ms: null } },
+      })
+      expect((field(wrapper, 'timeout_ms').element as HTMLInputElement).value).toBe('5')
+      expect((field(wrapper, 'max_retries').element as HTMLInputElement).value).toBe('0')
+
+      api.updateLlmUpstream.mockResolvedValue(res(detail({ ...DEEPSEEK, retry: { timeout_ms: null, max_retries: null, retry_backoff_ms: 1500 } }, [PRESET])))
+      await field(wrapper, 'timeout_ms').setValue('')
+      await field(wrapper, 'max_retries').setValue('')
+      await field(wrapper, 'retry_backoff_ms').setValue('1.5')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).toHaveBeenLastCalledWith({
+        path: { llm_upstream_id: 3 },
+        body: { retry: { timeout_ms: null, max_retries: null, retry_backoff_ms: 1500 } },
+      })
+    })
+
+    it('sends retry on create only when something was filled in', async () => {
+      api.createLlmUpstream.mockResolvedValue(res(detail({ ...JEV, id: 5, name: 'Fast', retry: { timeout_ms: 10000, max_retries: null, retry_backoff_ms: null } }), 201))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="llm-upstream-add"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="retry-fields"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="llm-upstream-name"]').setValue('Fast')
+      await wrapper.get('[data-testid="llm-upstream-base-url"]').setValue('https://api.typesafe.ai')
+      await field(wrapper, 'timeout_ms').setValue('10')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.createLlmUpstream).toHaveBeenCalledWith({
+        body: {
+          name: 'Fast',
+          protocol: 'openai-compatible',
+          base_url: 'https://api.typesafe.ai',
+          allow_images: false,
+          retry: { timeout_ms: 10000, max_retries: null, retry_backoff_ms: null },
+        },
+      })
+    })
+
+    it('does not send what is not a number', async () => {
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'timeout_ms').setValue('1.5')
+      await field(wrapper, 'retry_backoff_ms').setValue('0.25')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateLlmUpstream).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="retry-timeout_ms-error"]').text()).toBe('Enter a whole number')
+      expect(wrapper.get('[data-testid="retry-retry_backoff_ms-error"]').text()).toBe('At most one decimal place')
+    })
+
+    it('shows the warning after saving and marks the LLM upstream in the list', async () => {
+      api.updateLlmUpstream.mockResolvedValue(
+        res(
+          detail(
+            { ...DEEPSEEK, retry: { timeout_ms: 60000, max_retries: null, retry_backoff_ms: null }, effective: { timeout_ms: 60000, max_retries: 2, retry_backoff_ms: 1000 }, warnings: ['retries_exceed_task_timeout'] },
+            [PRESET],
+          ),
+        ),
+      )
+      const wrapper = await mountPage()
+      expect(wrapper.find('[data-testid="llm-upstream-warn-3"]').exists()).toBe(false)
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'timeout_ms').setValue('60')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="retry-warning"]').text()).toContain('With these settings, retries may not finish in time')
+      expect(wrapper.get('[data-testid="llm-upstream-warn-3"]').text()).toContain('Retries may run out of time')
+    })
+
+    it('marks LLM upstreams with warnings in the list on load', async () => {
+      api.listLlmUpstreams.mockResolvedValue(res({ items: [{ ...DEEPSEEK, warnings: ['retries_exceed_task_timeout'] }, JEV] }))
+      const wrapper = await mountPage()
+      expect(wrapper.find('[data-testid="llm-upstream-warn-3"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="llm-upstream-warn-4"]').exists()).toBe(false)
+    })
+
+    it('shows body.retry.* field errors under the matching input', async () => {
+      api.updateLlmUpstream.mockResolvedValue(
+        failed(422, 'invalid_input', [
+          { location: 'body.retry.max_retries', message: 'out_of_range' },
+          { location: 'body.retry.timeout_ms', message: 'out_of_range' },
+        ]),
+      )
+      const wrapper = await mountPage()
+      await openLLMUpstream(wrapper, 3)
+      await field(wrapper, 'timeout_ms').setValue('500')
+      await field(wrapper, 'max_retries').setValue('9')
+      await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="form-error"]').text()).toContain('Some input is invalid')
+      expect(wrapper.get('[data-testid="form-error"]').text()).not.toContain('retry')
+      expect(wrapper.get('[data-testid="retry-max_retries-error"]').text()).toBe('Must be between 0 and 5')
+      expect(wrapper.get('[data-testid="retry-timeout_ms-error"]').text()).toBe('Must be between 1 and 120 seconds')
+      expect(wrapper.find('[data-testid="retry-retry_backoff_ms-error"]').exists()).toBe(false)
+      expect(field(wrapper, 'max_retries').attributes('aria-invalid')).toBe('true')
+    })
   })
 })

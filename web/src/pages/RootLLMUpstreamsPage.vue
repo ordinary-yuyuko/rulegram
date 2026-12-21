@@ -227,6 +227,14 @@ onMounted(() => {
                 <span class="title">
                   {{ c.name }}
                   <span v-if="c.allow_images" class="badge compact tone-accent images-mark" :data-testid="`llm-upstream-images-${c.id}`">{{ t('llmUpstreams.imagesAllowed') }}</span>
+                  <span
+                    v-if="c.warnings?.includes('retries_exceed_task_timeout')"
+                    class="badge compact tone-warning images-mark warn-mark"
+                    :title="t('llmUpstreams.retry.exceeds')"
+                    :data-testid="`llm-upstream-warn-${c.id}`"
+                  >
+                    <AppIcon name="warn" :size="10" />{{ t('llmUpstreams.retry.warnMark') }}
+                  </span>
                 </span>
                 <small class="mono">{{ c.base_url }}</small>
               </td>
@@ -366,6 +374,9 @@ onMounted(() => {
 .images-mark {
   margin-left: 6px;
   vertical-align: 1px;
+}
+.warn-mark {
+  cursor: help;
 }
 .rg-table tr.selected {
   background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));

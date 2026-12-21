@@ -1,4 +1,4 @@
-import type { LlmUpstreamTemplate } from './api/gen/types.gen'
+import type { LlmUpstreamEffective, LlmUpstreamRetry, LlmUpstreamTemplate } from './api/gen/types.gen'
 import { HttpError } from './api/result'
 
 export type Protocol = LlmUpstreamTemplate['protocol']
@@ -95,4 +95,80 @@ export function jsonObjectHint(text: string): 'empty' | 'ok' | 'bad' {
   } catch {
     return 'bad'
   }
+}
+
+export type RetryField = keyof LlmUpstreamRetry
+export type RetryDraft = Record<RetryField, string>
+export type RetryErrors = Partial<Record<RetryField, string>>
+
+export const RETRY_FIELDS: RetryField[] = ['timeout_ms', 'max_retries', 'retry_backoff_ms']
+
+const RETRY_PATTERN: Record<RetryField, { re: RegExp; message: string }> = {
+  timeout_ms: { re: /^\d+$/, message: 'notInteger' },
+  max_retries: { re: /^\d+$/, message: 'notInteger' },
+  retry_backoff_ms: { re: /^\d+(\.\d)?$/, message: 'oneDecimal' },
+}
+
+function retryShown(field: RetryField, v: number) {
+  return String(field === 'max_retries' ? v : v / 1000)
+}
+
+export function retryDraft(r?: LlmUpstreamRetry | null): RetryDraft {
+  const out = {} as RetryDraft
+  for (const f of RETRY_FIELDS) {
+    const v = r?.[f]
+    out[f] = v === null || v === undefined ? '' : retryShown(f, v)
+  }
+  return out
+}
+
+export function retryPlaceholders(e?: LlmUpstreamEffective | null): RetryDraft {
+  const out = {} as RetryDraft
+  for (const f of RETRY_FIELDS) out[f] = e ? retryShown(f, e[f]) : ''
+  return out
+}
+
+export function retryFilled(d: RetryDraft) {
+  return RETRY_FIELDS.some((f) => d[f].trim() !== '')
+}
+
+export function retryChanged(d: RetryDraft, r?: LlmUpstreamRetry | null) {
+  const saved = retryDraft(r)
+  return RETRY_FIELDS.some((f) => d[f].trim() !== saved[f])
+}
+
+export function parseRetry(t: T, d: RetryDraft): { retry: LlmUpstreamRetry; errors: null } | { retry: null; errors: RetryErrors } {
+  const retry = {} as LlmUpstreamRetry
+  const errors: RetryErrors = {}
+  for (const f of RETRY_FIELDS) {
+    const raw = d[f].trim()
+    if (raw === '') {
+      retry[f] = null
+      continue
+    }
+    const rule = RETRY_PATTERN[f]
+    if (!rule.re.test(raw)) {
+      errors[f] = t(/^\d+(\.\d+)?$/.test(raw) ? `llmUpstreams.retry.${rule.message}` : 'llmUpstreams.retry.notNumber')
+      continue
+    }
+    retry[f] = f === 'max_retries' ? Number(raw) : Math.round(Number(raw) * 1000)
+  }
+  return Object.keys(errors).length ? { retry: null, errors } : { retry, errors: null }
+}
+
+export function retryErrors(t: T, err: unknown): RetryErrors {
+  const out: RetryErrors = {}
+  if (!(err instanceof HttpError)) return out
+  for (const e of err.errors) {
+    const f = e.location.replace(/^body\./, '').match(/^retry\.(\w+)$/)?.[1] as RetryField | undefined
+    if (!f || !RETRY_FIELDS.includes(f)) continue
+    const text =
+      e.message === 'out_of_range'
+        ? t(`llmUpstreams.retry.range.${f}`)
+        : FIELD_CODES.has(e.message)
+          ? t(`llmUpstreams.field.${e.message}`)
+          : t('llmUpstreams.field.invalid')
+    out[f] = out[f] ? `${out[f]} · ${text}` : text
+  }
+  return out
 }

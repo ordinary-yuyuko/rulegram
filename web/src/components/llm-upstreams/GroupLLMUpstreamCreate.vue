@@ -5,20 +5,23 @@ import { NButton } from 'naive-ui'
 import { createGroupLlmUpstream } from '../../api/gen/sdk.gen'
 import type { GroupLlmUpstream, GroupTemplate } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
-import { describeError, protocolKey, type ErrorText } from '../../llmUpstreams'
+import { describeError, parseRetry, protocolKey, retryDraft, retryErrors, retryFilled, type ErrorText, type RetryErrors } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
+import RetryFields from './RetryFields.vue'
 
 const props = defineProps<{ groupId: number; templates: GroupTemplate[]; limit: number }>()
 const emit = defineEmits<{ created: [llmUpstream: GroupLlmUpstream]; refresh: []; close: [] }>()
 
 const { t } = useI18n()
 
-const FORM_FIELDS = ['template_id', 'name', 'key']
+const FORM_FIELDS = ['template_id', 'name', 'key', 'retry']
 
 const templateId = ref<number | null>(props.templates[0]?.id ?? null)
 const name = ref('')
 const key = ref('')
 const allowImages = ref(false)
+const retry = ref(retryDraft())
+const retryError = ref<RetryErrors | null>(null)
 const saving = ref(false)
 const error = ref<ErrorText | null>(null)
 
@@ -34,16 +37,29 @@ watch(
 async function save() {
   if (templateId.value === null) return
   error.value = null
+  retryError.value = null
+  const parsed = retryFilled(retry.value) ? parseRetry(t, retry.value) : null
+  if (parsed?.errors) {
+    retryError.value = parsed.errors
+    return
+  }
   saving.value = true
   try {
-    const ch = unwrap(
-      await createGroupLlmUpstream({ path: { group_id: props.groupId }, body: { template_id: templateId.value, name: name.value, key: key.value, allow_images: allowImages.value } }),
-    )
+    const body = {
+      template_id: templateId.value,
+      name: name.value,
+      key: key.value,
+      allow_images: allowImages.value,
+      ...(parsed ? { retry: parsed.retry } : {}),
+    }
+    const ch = unwrap(await createGroupLlmUpstream({ path: { group_id: props.groupId }, body }))
     name.value = ''
     key.value = ''
     allowImages.value = false
+    retry.value = retryDraft()
     emit('created', ch)
   } catch (err) {
+    retryError.value = retryErrors(t, err)
     const e = describeError(t, err, FORM_FIELDS)
     if (err instanceof HttpError && err.reason === 'limit_reached') e.summary = t('groupLLMUpstreams.limitReached', { limit: props.limit })
     error.value = e
@@ -102,6 +118,7 @@ async function save() {
         </span>
         <span class="hint">{{ t('groupLLMUpstreams.allowImagesHint') }}</span>
       </label>
+      <RetryFields v-model="retry" class="span-all" :errors="retryError" />
     </div>
     <div class="rg-form-actions">
       <NButton class="rg-subtle" :disabled="saving" @click="emit('close')">{{ t('common.cancel') }}</NButton>
@@ -159,6 +176,9 @@ select.rg-input {
 }
 .images-switch .label {
   margin: 0;
+}
+.span-all {
+  grid-column: 1 / -1;
 }
 @keyframes enter {
   from {

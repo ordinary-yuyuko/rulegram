@@ -56,6 +56,9 @@ const OWN = {
   created_by: { telegram_id: 111, display_name: 'Alice' },
   created_at: '2026-12-19T11:00:00Z',
   updated_at: '2026-12-19T11:00:00Z',
+  retry: { timeout_ms: null, max_retries: 1, retry_backoff_ms: null } as Record<string, number | null>,
+  effective: { timeout_ms: 30000, max_retries: 1, retry_backoff_ms: 1000 },
+  warnings: [] as string[],
 }
 const SHORT = { ...OWN, id: 8, name: 'Short key', key_last4: null, allow_images: false, usable: false, unusable_reason: 'template_disabled' }
 
@@ -78,9 +81,9 @@ function res(data: unknown, status = 200) {
   return { data, response: new Response(null, { status }) }
 }
 
-function failed(status: number, reason?: string) {
+function failed(status: number, reason?: string, errors: unknown[] = []) {
   const headers = reason ? { 'X-Rulegram-Reason': reason } : undefined
-  return { data: undefined, error: { status }, response: new Response(null, { status, headers }) }
+  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers }) }
 }
 
 async function mountPage(actions: string[]) {
@@ -238,5 +241,64 @@ describe('GroupLLMUpstreamsPage', () => {
     const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
     expect(wrapper.get('[data-testid="create"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="limit-hint"]').text()).toContain('(10)')
+  })
+  it('has the retry group when creating and sends it only when filled in', async () => {
+    api.createGroupLlmUpstream.mockResolvedValue(res({ ...OWN, id: 9, name: 'Patient' }, 201))
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    const form = wrapper.get('[data-testid="create-form"]')
+    expect(form.get('[data-testid="retry-fields"]').get('legend').text()).toBe('Retries')
+    expect(form.get('[data-testid="retry-max_retries-default"]').text()).toBe('Leave empty to use the default')
+    await wrapper.get('[data-testid="create-name"]').setValue('Patient')
+    await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
+    await form.get('[data-testid="retry-max_retries"]').setValue('1')
+    await form.get('[data-testid="retry-retry_backoff_ms"]').setValue('0.5')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(api.createGroupLlmUpstream).toHaveBeenCalledWith({
+      path: { group_id: 12 },
+      body: { template_id: 2, name: 'Patient', key: 'sk-secret-value', allow_images: false, retry: { timeout_ms: null, max_retries: 1, retry_backoff_ms: 500 } },
+    })
+  })
+
+  it('shows body.retry.* errors under the matching input when creating', async () => {
+    api.createGroupLlmUpstream.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.retry.retry_backoff_ms', message: 'out_of_range' }]))
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    const form = wrapper.get('[data-testid="create-form"]')
+    await wrapper.get('[data-testid="create-name"]').setValue('Patient')
+    await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
+    await form.get('[data-testid="retry-retry_backoff_ms"]').setValue('60')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(form.get('[data-testid="retry-retry_backoff_ms-error"]').text()).toBe('Must be between 0.1 and 30 seconds')
+  })
+
+  it('edits the retry group of a group LLM upstream inline', async () => {
+    const { wrapper } = await mountPage([])
+    expect(wrapper.find('[data-testid="own-retry-7"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    const page = await mountPage(['group.llm_upstreams.manage'])
+    const w = page.wrapper
+    await w.get('[data-testid="own-retry-7"]').trigger('click')
+    const form = w.get('[data-testid="own-edit-7"]')
+    expect(form.get('[data-testid="retry-timeout_ms"]').attributes('placeholder')).toBe('30')
+    expect((form.get('[data-testid="retry-max_retries"]').element as HTMLInputElement).value).toBe('1')
+    expect(form.find('[data-testid="retry-max_retries-default"]').exists()).toBe(false)
+    expect(form.get('[data-testid="retry-timeout_ms-default"]').text()).toBe('Leave empty to use the default')
+
+    const warned = { ...OWN, retry: { timeout_ms: 60000, max_retries: 1, retry_backoff_ms: null }, warnings: ['retries_exceed_task_timeout'] }
+    api.updateGroupLlmUpstream.mockResolvedValue(res(warned))
+    api.listGroupLlmUpstreams.mockResolvedValue(res(body({ group_llm_upstreams: [warned, SHORT] })))
+    await form.get('[data-testid="retry-timeout_ms"]').setValue('60')
+    await form.trigger('submit')
+    await flushPromises()
+    expect(api.updateGroupLlmUpstream).toHaveBeenCalledWith({
+      path: { group_id: 12, group_llm_upstream_id: 7 },
+      body: { retry: { timeout_ms: 60000, max_retries: 1, retry_backoff_ms: null } },
+    })
+    expect(w.get('[data-testid="own-edit-7"]').get('[data-testid="retry-warning"]').text()).toContain('retries may not finish in time')
+    expect(w.get('[data-testid="own-warn-7"]').text()).toContain('Retries may run out of time')
   })
 })

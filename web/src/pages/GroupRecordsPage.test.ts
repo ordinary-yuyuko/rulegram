@@ -11,6 +11,10 @@ import GroupRecordsPage from './GroupRecordsPage.vue'
 const api = vi.hoisted(() => ({ listExecutionRecords: vi.fn(), listBlueprints: vi.fn(), getGroupRetention: vi.fn(), deleteExecutionRecords: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
+const dialog = vi.hoisted(() => ({ error: vi.fn() }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }))
+vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useDialog: () => dialog, useMessage: () => toast }))
+
 function group(actions: string[]): GroupBody {
   return {
     id: 12,
@@ -96,6 +100,24 @@ async function addLabel(wrapper: ReturnType<typeof mount>, text: string) {
   await flushPromises()
 }
 
+function content(opts: { content: unknown }) {
+  const c = opts.content
+  if (typeof c === 'string') return c
+  return mount({ render: c as () => unknown }, { global: { plugins: [i18n] } }).text()
+}
+
+function deleted(n: number, remaining = 0) {
+  return res({ deleted: n, remaining })
+}
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+const DELETE = 'group.records.delete'
+
 function lastQuery() {
   return api.listExecutionRecords.mock.calls.at(-1)![0].query
 }
@@ -111,6 +133,7 @@ describe('GroupRecordsPage', () => {
     api.getGroupRetention.mockReset()
     api.deleteExecutionRecords.mockReset()
     api.getGroupRetention.mockResolvedValue(retention(10000, 90))
+    for (const fn of [dialog.error, toast.success, toast.info, toast.error]) fn.mockReset()
     api.listExecutionRecords.mockResolvedValue(page([item(1002), item(1001, { event: 'member_join', labels: null, edited: true, summary: { excerpt: 'Bob', subject: { name: 'Bob', username: null }, answers: null, link: null } })]))
     api.listBlueprints.mockResolvedValue(
       res({ folders: [{ id: 7, name: '默认', enabled: true, is_default: true, blueprints: [{ id: 5, name: 'ad-check' }, { id: 9, name: 'welcome' }] }] }),
@@ -343,6 +366,178 @@ describe('GroupRecordsPage', () => {
       expect(wrapper.find('[data-testid="records-retention"]').exists()).toBe(false)
       expect(wrapper.findAll('[data-testid^="record-"]')).toHaveLength(2)
       expect(wrapper.find('[data-testid="records-load-error"]').exists()).toBe(false)
+    })
+  })
+
+  describe('deleting', () => {
+    it('offers no check boxes and no delete buttons without group.records.delete', async () => {
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="select-all"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="select-1002"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="delete-selected"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="delete-filtered"]').exists()).toBe(false)
+    })
+
+    it('deletes the checked records after confirming how many, then reloads the list', async () => {
+      api.deleteExecutionRecords.mockResolvedValue(deleted(2))
+      const { wrapper } = await mountPage([DELETE])
+      expect(wrapper.find('[data-testid="delete-selected"]').exists()).toBe(false)
+      expect(wrapper.findAll('thead th')).toHaveLength(7)
+      await wrapper.get('[data-testid="select-1002"]').setValue(true)
+      await wrapper.get('[data-testid="select-1001"]').setValue(true)
+      expect(wrapper.get('[data-testid="delete-selected"]').text()).toContain('(2)')
+      expect((wrapper.get('[data-testid="select-all"]').element as HTMLInputElement).checked).toBe(true)
+
+      await wrapper.get('[data-testid="delete-selected"]').trigger('click')
+      expect(api.deleteExecutionRecords).not.toHaveBeenCalled()
+      const opts = dialog.error.mock.calls[0][0]
+      expect(content(opts)).toContain('2 execution records')
+      const calls = api.listExecutionRecords.mock.calls.length
+      opts.onPositiveClick()
+      await flushPromises()
+      expect(api.deleteExecutionRecords).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { ids: [1002, 1001] } })
+      expect(api.listExecutionRecords).toHaveBeenCalledTimes(calls + 1)
+      expect(lastQuery()).toEqual({ page: 1, limit: 50 })
+      expect(toast.success).toHaveBeenCalledWith('2 execution records deleted')
+      expect((wrapper.get('[data-testid="select-1002"]').element as HTMLInputElement).checked).toBe(false)
+    })
+
+    it('checks and unchecks the whole page from the header', async () => {
+      const { wrapper } = await mountPage([DELETE])
+      await wrapper.get('[data-testid="select-all"]').setValue(true)
+      expect(wrapper.get('[data-testid="delete-selected"]').text()).toContain('(2)')
+      await wrapper.get('[data-testid="select-1001"]').setValue(false)
+      expect((wrapper.get('[data-testid="select-all"]').element as HTMLInputElement).indeterminate).toBe(true)
+      expect(wrapper.get('[data-testid="delete-selected"]').text()).toContain('(1)')
+      await wrapper.get('[data-testid="select-all"]').setValue(true)
+      expect(wrapper.get('[data-testid="delete-selected"]').text()).toContain('(2)')
+      await wrapper.get('[data-testid="select-all"]').setValue(false)
+      expect(wrapper.find('[data-testid="delete-selected"]').exists()).toBe(false)
+    })
+
+    it('clears the checks on another page, another filter and a refresh', async () => {
+      api.listExecutionRecords.mockResolvedValue(page(many(2000, 50), 120))
+      const { wrapper } = await mountPage([DELETE])
+      const check = async () => {
+        await wrapper.get('[data-testid="select-2000"]').setValue(true)
+        expect(wrapper.find('[data-testid="delete-selected"]').exists()).toBe(true)
+      }
+      const cleared = () => {
+        expect(wrapper.find('[data-testid="delete-selected"]').exists()).toBe(false)
+        expect((wrapper.get('[data-testid="select-2000"]').element as HTMLInputElement).checked).toBe(false)
+      }
+      await check()
+      await wrapper.get('[data-testid="pager-next"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="pager-prev"]').trigger('click')
+      await flushPromises()
+      cleared()
+
+      await check()
+      await wrapper.get('[data-testid="filter-event-message"]').trigger('click')
+      await flushPromises()
+      cleared()
+
+      await check()
+      await wrapper.get('[data-testid="records-refresh"]').trigger('click')
+      await flushPromises()
+      cleared()
+    })
+
+    it('deletes everything the filters match in rounds up to the newest id it counted', async () => {
+      const { wrapper } = await mountPage([DELETE], '/groups/12/records?event=message&label=spam')
+      api.listExecutionRecords.mockResolvedValueOnce(page([item(1500)], 1200))
+      api.deleteExecutionRecords.mockResolvedValueOnce(deleted(500, 700)).mockResolvedValueOnce(deleted(500, 200)).mockResolvedValueOnce(deleted(200, 0))
+      await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+      await flushPromises()
+      expect(api.listExecutionRecords).toHaveBeenLastCalledWith({ path: { group_id: 12 }, query: { page: 1, limit: 1, event: 'message', label: ['spam'] } })
+      const opts = dialog.error.mock.calls[0][0]
+      expect(content(opts)).toContain('1200 execution records')
+      expect(content(opts)).not.toContain('No filters')
+      expect(api.deleteExecutionRecords).not.toHaveBeenCalled()
+
+      const calls = api.listExecutionRecords.mock.calls.length
+      opts.onPositiveClick()
+      await flushPromises()
+      expect(api.deleteExecutionRecords).toHaveBeenCalledTimes(3)
+      for (const [arg] of api.deleteExecutionRecords.mock.calls) {
+        expect(arg).toEqual({ path: { group_id: 12 }, body: { filter: { event: 'message', labels: ['spam'] }, max_id: 1500 } })
+      }
+      expect(api.listExecutionRecords).toHaveBeenCalledTimes(calls + 1)
+      expect(lastQuery()).toEqual({ page: 1, limit: 50, event: 'message', label: ['spam'] })
+      expect(toast.success).toHaveBeenCalledWith('1200 execution records deleted')
+      expect(wrapper.find('[data-testid="delete-progress"]').exists()).toBe(false)
+    })
+
+    it('says so when no filters are set', async () => {
+      const { wrapper } = await mountPage([DELETE])
+      api.listExecutionRecords.mockResolvedValueOnce(page([item(1500)], 1500))
+      await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+      await flushPromises()
+      expect(content(dialog.error.mock.calls[0][0])).toContain('No filters are set; all 1500 execution records of this group will be deleted')
+    })
+
+    it('does not ask when nothing matches, and reports a failed count', async () => {
+      const { wrapper } = await mountPage([DELETE], '/groups/12/records?event=join_request')
+      api.listExecutionRecords.mockResolvedValueOnce(page([], 0))
+      await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+      await flushPromises()
+      expect(dialog.error).not.toHaveBeenCalled()
+      expect(toast.info).toHaveBeenCalledWith('No execution records to delete')
+
+      api.listExecutionRecords.mockResolvedValueOnce({ data: undefined, error: { status: 500 }, response: new Response(null, { status: 500 }) })
+      await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+      await flushPromises()
+      expect(dialog.error).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-testid="delete-error"]').exists()).toBe(true)
+    })
+
+    it('stops sending rounds when stopped and says how many were deleted', async () => {
+      const { wrapper } = await mountPage([DELETE])
+      api.listExecutionRecords.mockResolvedValueOnce(page([item(1500)], 1500))
+      const second = deferred<ReturnType<typeof deleted>>()
+      api.deleteExecutionRecords.mockResolvedValueOnce(deleted(500, 1000)).mockReturnValueOnce(second.promise).mockResolvedValue(deleted(500, 0))
+      await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+      await flushPromises()
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(wrapper.get('[data-testid="delete-progress"]').text()).toContain('500 / 1500')
+      await wrapper.get('[data-testid="delete-stop"]').trigger('click')
+      second.resolve(deleted(500, 500))
+      await flushPromises()
+      expect(api.deleteExecutionRecords).toHaveBeenCalledTimes(2)
+      expect(wrapper.find('[data-testid="delete-progress"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="delete-result"]').text()).toContain('1000')
+      expect(lastQuery()).toEqual({ page: 1, limit: 50 })
+    })
+
+    it('stops on a failed round and says how many were deleted before it', async () => {
+      const { wrapper } = await mountPage([DELETE])
+      api.listExecutionRecords.mockResolvedValueOnce(page([item(1500)], 1500))
+      api.deleteExecutionRecords.mockResolvedValueOnce(deleted(300, 1200)).mockResolvedValueOnce({ data: undefined, error: { status: 500 }, response: new Response(null, { status: 500 }) })
+      await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+      await flushPromises()
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(api.deleteExecutionRecords).toHaveBeenCalledTimes(2)
+      const result = wrapper.get('[data-testid="delete-result"]')
+      expect(result.classes()).toContain('tone-red')
+      expect(result.text()).toContain('300')
+    })
+
+    it('sends no more rounds after leaving the page', async () => {
+      const { wrapper } = await mountPage([DELETE])
+      api.listExecutionRecords.mockResolvedValueOnce(page([item(1500)], 1500))
+      const first = deferred<ReturnType<typeof deleted>>()
+      api.deleteExecutionRecords.mockReturnValueOnce(first.promise).mockResolvedValue(deleted(500, 0))
+      await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+      await flushPromises()
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      wrapper.unmount()
+      first.resolve(deleted(500, 1000))
+      await flushPromises()
+      expect(api.deleteExecutionRecords).toHaveBeenCalledTimes(1)
     })
   })
 })

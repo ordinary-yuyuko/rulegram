@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowRef, watch } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
-import { NButton, NSpin } from 'naive-ui'
-import { getGroupRetention, listBlueprints, listExecutionRecords } from '../api/gen/sdk.gen'
-import type { BlueprintItem, ExecutionRecordItem, FailedSummary, RetentionPair } from '../api/gen/types.gen'
+import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { deleteExecutionRecords, getGroupRetention, listBlueprints, listExecutionRecords } from '../api/gen/sdk.gen'
+import type { BlueprintItem, DeleteExecutionRecordsFilter, ExecutionRecordItem, FailedSummary, RetentionPair } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
@@ -17,6 +17,8 @@ import { EVENTS, type EventKind } from '../blueprint/config'
 import { useTraceText } from '../blueprint/trace'
 
 type Filters = { blueprint: string; event: '' | EventKind; labels: string[]; since: string; until: string }
+type Notice = { tone: 'tone-red' | 'tone-warning'; text: string; id: 'delete-error' | 'delete-result' }
+type Bulk = { total: number; deleted: number; stopping: boolean }
 
 const PAGE_SIZE = 50
 const MAX_LABELS = 10
@@ -27,6 +29,8 @@ const route = useRoute()
 const router = useRouter()
 const { group } = useGroup()
 const text = useTraceText()
+const dialog = useDialog()
+const message = useMessage()
 
 function failedAt(f: FailedSummary) {
   return t('records.failedAt', { node: f.node, reason: text.failure({ category: f.category, reason: f.reason }) })
@@ -34,6 +38,7 @@ function failedAt(f: FailedSummary) {
 
 const groupId = computed(() => group.value.id)
 const canViewBlueprints = computed(() => (group.value.allowed_actions ?? []).includes('group.blueprints.view'))
+const canDelete = computed(() => (group.value.allowed_actions ?? []).includes('group.records.delete'))
 
 function str(v: LocationQuery[string]): string {
   return typeof v === 'string' ? v : ''
@@ -81,6 +86,23 @@ const panel = ref<HTMLElement | null>(null)
 const errorStatus = computed(() => (error.value ? statusOf(error.value) : null))
 const filtered = computed(() => Object.values(filters.value).some((v) => (Array.isArray(v) ? v.length > 0 : v !== '')))
 
+function filterOf(f: Filters): DeleteExecutionRecordsFilter {
+  const out: DeleteExecutionRecordsFilter = {}
+  if (f.blueprint) out.blueprint_id = Number(f.blueprint)
+  if (f.event) out.event = f.event
+  if (f.labels.length) out.labels = [...f.labels]
+  const since = toIso(f.since)
+  const until = toIso(f.until)
+  if (since) out.since = since
+  if (until) out.until = until
+  return out
+}
+
+function queryOf(f: Filters, page: number, limit: number) {
+  const { labels, ...rest } = filterOf(f)
+  return { page, limit, ...rest, ...(labels ? { label: labels } : {}) }
+}
+
 let generation = 0
 
 async function load() {
@@ -88,21 +110,9 @@ async function load() {
   const f = filters.value
   const page = pageNo.value
   loading.value = true
+  selected.value = []
   try {
-    const r = unwrap(
-      await listExecutionRecords({
-        path: { group_id: groupId.value },
-        query: {
-          page,
-          limit: PAGE_SIZE,
-          blueprint_id: f.blueprint ? Number(f.blueprint) : undefined,
-          event: f.event || undefined,
-          label: f.labels.length ? f.labels : undefined,
-          since: toIso(f.since),
-          until: toIso(f.until),
-        },
-      }),
-    )
+    const r = unwrap(await listExecutionRecords({ path: { group_id: groupId.value }, query: queryOf(f, page, PAGE_SIZE) }))
     if (gen !== generation) return
     const last = Math.max(1, Math.ceil(r.total / PAGE_SIZE))
     if (!r.items?.length && page > last) {
@@ -159,6 +169,138 @@ async function loadBlueprints() {
     blueprints.value = []
   }
 }
+
+const selected = ref<number[]>([])
+const bulk = ref<Bulk | null>(null)
+const counting = ref(false)
+const deletingIds = ref(false)
+const notice = ref<Notice | null>(null)
+let stopped = false
+let alive = true
+
+const busy = computed(() => bulk.value !== null || counting.value || deletingIds.value)
+const allPicked = computed(() => items.value.length > 0 && items.value.every((r) => selected.value.includes(r.id)))
+const somePicked = computed(() => selected.value.length > 0 && !allPicked.value)
+const progress = computed(() => (bulk.value && bulk.value.total > 0 ? Math.min(100, (bulk.value.deleted / bulk.value.total) * 100) : 0))
+
+function pick(id: number, on: boolean) {
+  const rest = selected.value.filter((x) => x !== id)
+  selected.value = on ? items.value.map((r) => r.id).filter((x) => x === id || rest.includes(x)) : rest
+}
+
+function pickAll(on: boolean) {
+  selected.value = on ? items.value.map((r) => r.id) : []
+}
+
+function confirmBody(lines: string[]) {
+  return () => h('div', { class: 'dialog-body' }, [...lines.map((l) => h('p', l)), h('p', { class: 'dialog-warn' }, t('records.deleteIrreversible'))])
+}
+
+function askDeleteSelected() {
+  const ids = [...selected.value]
+  if (!ids.length || busy.value) return
+  dialog.error({
+    title: t('records.deleteTitle'),
+    content: confirmBody([t('records.deleteSelectedConfirm', { n: ids.length })]),
+    positiveText: t('records.delete'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      void deleteSelected(ids)
+    },
+  })
+}
+
+async function deleteSelected(ids: number[]) {
+  notice.value = null
+  deletingIds.value = true
+  try {
+    const r = unwrap(await deleteExecutionRecords({ path: { group_id: groupId.value }, body: { ids } }))
+    message.success(t('records.deletedN', { n: r.deleted }))
+  } catch {
+    notice.value = { tone: 'tone-red', text: t('records.deleteFailed'), id: 'delete-result' }
+  } finally {
+    deletingIds.value = false
+  }
+  await load()
+}
+
+async function askDeleteFiltered() {
+  if (busy.value) return
+  const id = groupId.value
+  const f = filters.value
+  const hasFilter = filtered.value
+  notice.value = null
+  counting.value = true
+  let total = 0
+  let maxId = 0
+  try {
+    const r = unwrap(await listExecutionRecords({ path: { group_id: id }, query: queryOf(f, 1, 1) }))
+    total = r.total
+    maxId = r.items?.[0]?.id ?? 0
+  } catch {
+    notice.value = { tone: 'tone-red', text: t('records.countFailed'), id: 'delete-error' }
+    return
+  } finally {
+    counting.value = false
+  }
+  if (total === 0 || maxId === 0) {
+    message.info(t('records.nothingToDelete'))
+    return
+  }
+  dialog.error({
+    title: t('records.deleteTitle'),
+    content: confirmBody([
+      hasFilter ? t('records.deleteFilteredConfirm', { n: total }) : t('records.deleteAllConfirm', { n: total }),
+      t('records.deleteInRounds'),
+    ]),
+    positiveText: t('records.delete'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: () => {
+      void deleteFiltered(id, filterOf(f), maxId, total)
+    },
+  })
+}
+
+async function deleteFiltered(id: number, filter: DeleteExecutionRecordsFilter, maxId: number, total: number) {
+  stopped = false
+  const run: Bulk = { total, deleted: 0, stopping: false }
+  bulk.value = run
+  let outcome: 'done' | 'stopped' | 'failed' = 'done'
+  try {
+    for (;;) {
+      if (stopped) {
+        outcome = 'stopped'
+        break
+      }
+      const r = unwrap(await deleteExecutionRecords({ path: { group_id: id }, body: { filter, max_id: maxId } }))
+      run.deleted += r.deleted
+      bulk.value = { ...run, stopping: stopped }
+      if (r.remaining === 0) break
+      if (r.deleted === 0) {
+        outcome = 'stopped'
+        break
+      }
+    }
+  } catch {
+    outcome = 'failed'
+  }
+  bulk.value = null
+  if (!alive) return
+  if (outcome === 'done') message.success(t('records.deletedN', { n: run.deleted }))
+  else if (outcome === 'stopped') notice.value = { tone: 'tone-warning', text: t('records.stopped', { n: run.deleted }), id: 'delete-result' }
+  else notice.value = { tone: 'tone-red', text: t('records.partFailed', { n: run.deleted }), id: 'delete-result' }
+  if (id === groupId.value) await load()
+}
+
+function stop() {
+  stopped = true
+  if (bulk.value) bulk.value = { ...bulk.value, stopping: true }
+}
+
+onBeforeUnmount(() => {
+  stopped = true
+  alive = false
+})
 
 const retention = ref<RetentionPair | null>(null)
 
@@ -284,10 +426,62 @@ function detailLink(r: ExecutionRecordItem) {
         </span>
       </form>
 
+      <div v-if="canDelete" class="rec-bulk" :class="{ running: bulk }" data-testid="records-bulk">
+        <template v-if="bulk">
+          <div class="rec-progress" role="status" data-testid="delete-progress">
+            <span class="rec-progress-label">
+              <NSpin :size="12" />{{ bulk.stopping ? t('records.stopping') : t('records.deleting') }}
+              <b class="mono">{{ t('records.progress', { done: bulk.deleted, total: bulk.total }) }}</b>
+            </span>
+            <span class="rec-progress-bar" aria-hidden="true"><i :style="{ width: `${progress}%` }" /></span>
+          </div>
+          <NButton size="small" class="rg-subtle" :disabled="bulk.stopping" data-testid="delete-stop" @click="stop">
+            <AppIcon name="stop" :size="13" />{{ t('records.stop') }}
+          </NButton>
+        </template>
+        <template v-else>
+          <span class="rec-picked" :class="{ on: selected.length }" data-testid="picked-count">
+            {{ selected.length ? t('records.selectedN', { n: selected.length }) : t('records.selectHint') }}
+          </span>
+          <span class="rec-bulk-actions">
+            <NButton
+              v-if="selected.length"
+              size="small"
+              class="rg-danger"
+              :loading="deletingIds"
+              :disabled="busy"
+              data-testid="delete-selected"
+              @click="askDeleteSelected"
+            >
+              <AppIcon name="trash" :size="13" />{{ t('records.deleteSelected', { n: selected.length }) }}
+            </NButton>
+            <NButton size="small" class="rg-danger rec-delete-all" :loading="counting" :disabled="busy" data-testid="delete-filtered" @click="askDeleteFiltered">
+              {{ t('records.deleteFiltered') }}
+            </NButton>
+          </span>
+        </template>
+      </div>
+      <div v-if="notice" class="rg-notice" :class="notice.tone" role="alert" :data-testid="notice.id">
+        <AppIcon name="warn" :size="16" /><span>{{ notice.text }}</span>
+        <NButton size="tiny" quaternary :aria-label="t('records.dismiss')" @click="notice = null"><AppIcon name="cross" :size="12" /></NButton>
+      </div>
+
       <div class="rg-table-wrap">
         <table class="rg-table rec-table">
           <thead>
             <tr>
+              <th v-if="canDelete" scope="col" class="rec-pick">
+                <input
+                  type="checkbox"
+                  class="rg-check"
+                  :checked="allPicked"
+                  :indeterminate="somePicked"
+                  :disabled="busy || items.length === 0"
+                  :aria-label="t('records.selectAll')"
+                  data-testid="select-all"
+                  @change="pickAll(($event.target as HTMLInputElement).checked)"
+                />
+              </th>
               <th scope="col">{{ t('records.time') }}</th>
               <th scope="col">{{ t('records.blueprint') }}</th>
               <th scope="col">{{ t('records.subject') }}</th>
@@ -297,7 +491,18 @@ function detailLink(r: ExecutionRecordItem) {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in items" :key="r.id" :data-testid="`record-${r.id}`">
+            <tr v-for="r in items" :key="r.id" :class="{ picked: selected.includes(r.id) }" :data-testid="`record-${r.id}`">
+              <td v-if="canDelete" class="rec-pick">
+                <input
+                  type="checkbox"
+                  class="rg-check"
+                  :checked="selected.includes(r.id)"
+                  :disabled="busy"
+                  :aria-label="t('records.selectOne', { id: r.id })"
+                  :data-testid="`select-${r.id}`"
+                  @change="pick(r.id, ($event.target as HTMLInputElement).checked)"
+                />
+              </td>
               <td class="lead rec-when">
                 <span class="mono rec-time">{{ dateTime(r.created_at) }}</span>
                 <span class="rec-tags">
@@ -338,7 +543,7 @@ function detailLink(r: ExecutionRecordItem) {
               </td>
             </tr>
             <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="records-empty">
-              <td colspan="6">
+              <td :colspan="canDelete ? 7 : 6">
                 <template v-if="filtered">{{ t('records.noMatch') }}</template>
                 <template v-else>
                   <strong class="rec-empty-title">{{ t('records.empty') }}</strong>
@@ -370,6 +575,91 @@ function detailLink(r: ExecutionRecordItem) {
 }
 .rec-retention > .icon {
   flex: none;
+}
+.rec-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-height: 43px;
+  padding: 6px 15px;
+  border-bottom: 1px solid var(--edge);
+}
+.rec-bulk.running {
+  background: color-mix(in srgb, var(--red) 5%, var(--surface));
+}
+.rec-picked {
+  color: var(--muted);
+  font-size: 11px;
+}
+.rec-picked.on {
+  color: var(--ink);
+  font-weight: 600;
+}
+.rec-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.rec-progress {
+  display: grid;
+  flex: 1 1 260px;
+  gap: 6px;
+  max-width: 520px;
+}
+.rec-progress-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+  font-size: 11.5px;
+}
+.rec-progress-label b {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.rec-progress-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border: 1px solid var(--edge);
+  border-radius: 3px;
+  background: var(--surface-2);
+}
+.rec-progress-bar i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  transition: width 0.3s ease-out;
+}
+.rec-bulk.running .n-button {
+  margin-left: auto;
+}
+.rec-table .rec-pick {
+  width: 38px;
+  padding-right: 0;
+}
+.rec-table tbody tr.picked {
+  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));
+  box-shadow: inset 2px 0 var(--accent);
+}
+.rec-table tbody tr.picked:hover {
+  background: var(--accent-soft);
+}
+.rg-check {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.rg-check:disabled {
+  cursor: default;
+  opacity: 0.48;
 }
 .rec-filters {
   display: flex;
@@ -470,6 +760,11 @@ function detailLink(r: ExecutionRecordItem) {
   margin-bottom: 4px;
   color: var(--ink);
 }
+@media (prefers-reduced-motion: reduce) {
+  .rec-progress-bar i {
+    transition: none;
+  }
+}
 @media (max-width: 1150px) {
   .rec-blueprint-name {
     max-width: 110px;
@@ -496,6 +791,24 @@ function detailLink(r: ExecutionRecordItem) {
   }
   .rec-actions {
     margin-left: 0;
+  }
+  .rec-bulk {
+    padding: 6px 9px;
+  }
+  .rec-bulk-actions {
+    margin-left: 0;
+  }
+  .rec-table tr {
+    position: relative;
+  }
+  .rec-table td.rec-pick {
+    position: absolute;
+    top: 10px;
+    right: 9px;
+    width: auto;
+  }
+  .rec-table td.rec-pick + td.lead {
+    padding-right: 26px;
   }
   .rec-when {
     white-space: normal;

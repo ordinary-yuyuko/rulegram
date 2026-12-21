@@ -559,6 +559,7 @@ func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {
 		Response:          d.Response,
 		ResponseTruncated: d.ResponseTruncated,
 		Missing:           []records.Missing{},
+		QuotaResetAt:      d.QuotaResetAt,
 	}
 	for _, m := range d.Missing {
 		ds.Missing = append(ds.Missing, records.Missing{Kind: m.Kind, Status: m.Status})

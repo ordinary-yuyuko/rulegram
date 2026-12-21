@@ -18,11 +18,14 @@ const (
 	CategoryNilInput    = "nil_input"
 	CategoryExpression  = "expression"
 	CategoryAction      = "action"
+	CategoryQuota       = "quota"
 
 	ReasonTaskTimeout = "task_timeout"
 	ReasonInternal    = "internal"
 	ReasonRecordWrite = "record_write"
 	ReasonLimitWait   = "limit_wait"
+
+	ReasonQuotaExhausted = "quota_exhausted"
 
 	ReasonStagingMissing = "staging_missing"
 )
@@ -38,6 +41,10 @@ func (e *nilInputError) Error() string { return "runner: data input " + e.port +
 func classify(taskCtx context.Context, err error) records.StepError {
 	// Must come before the task timeout check: waiting for a concurrency slot returns only when the task is
 	// about to time out, so by here the task context has usually expired and would be read as task_timeout.
+	var qe *llmupstreams.QuotaError
+	if errors.As(err, &qe) {
+		return records.StepError{Category: CategoryQuota, Reason: ReasonQuotaExhausted}
+	}
 	var lw *llmupstreams.LimitWaitError
 	if errors.As(err, &lw) {
 		return records.StepError{Category: CategoryTimeout, Reason: ReasonLimitWait}

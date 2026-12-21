@@ -3,6 +3,7 @@ package nodes
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -494,6 +495,11 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	out.OutputTokens = res.OutputTokens
 	out.Duration = res.Duration
 	out.Attempts = res.Attempts
+	var qe *llmupstreams.QuotaError
+	if errors.As(err, &qe) {
+		reset := qe.ResetAt
+		out.QuotaResetAt = &reset
+	}
 	if err != nil {
 		return Result{Step: StepOutput{Decision: out, Images: imgs}}, err
 	}

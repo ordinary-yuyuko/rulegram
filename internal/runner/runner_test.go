@@ -1754,3 +1754,25 @@ func TestDecisionLimitWait(t *testing.T) {
 		t.Fatalf("decision = %+v", step.Decision)
 	}
 }
+
+func TestDecisionQuotaExhausted(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "r")
+	reset := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		return llmupstreams.InvokeResult{}, fmt.Errorf("decide: %w", &llmupstreams.QuotaError{ResetAt: reset, Unit: "calls", Limit: 3, Used: 3})
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 {
+		t.Fatalf("logs = %d", len(h.recs.logs))
+	}
+	tr := h.recs.logs[0]
+	step := tr.Steps[len(tr.Steps)-1]
+	if tr.Outcome != records.OutcomeFailed || step.Error == nil || step.Error.Category != runner.CategoryQuota || step.Error.Reason != runner.ReasonQuotaExhausted {
+		t.Fatalf("trace %+v step %+v", tr, step.Error)
+	}
+	if step.Decision == nil || step.Decision.Attempts != nil || step.Decision.QuotaResetAt == nil || !step.Decision.QuotaResetAt.Equal(reset) {
+		t.Fatalf("decision = %+v", step.Decision)
+	}
+}

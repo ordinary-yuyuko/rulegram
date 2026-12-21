@@ -35,3 +35,25 @@ func TestClassifyLimitWait(t *testing.T) {
 		}
 	}
 }
+
+func TestClassifyQuota(t *testing.T) {
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	qe := &llmupstreams.QuotaError{ResetAt: time.Now(), Unit: "calls", Limit: 3, Used: 3}
+	want := records.StepError{Category: CategoryQuota, Reason: ReasonQuotaExhausted}
+	for name, tc := range map[string]struct {
+		ctx context.Context
+		err error
+	}{
+		"quota":               {context.Background(), qe},
+		"quota, task expired": {expired, qe},
+		"wrapped quota":       {expired, fmt.Errorf("node: %w", qe)},
+	} {
+		if got := classify(tc.ctx, tc.err); got != want {
+			t.Errorf("%s: classify = %+v", name, got)
+		}
+	}
+	if got := classify(context.Background(), &llmupstreams.Rejection{Reason: llmupstreams.ReasonQuotaZero}); got != (records.StepError{Category: CategoryUnavailable, Reason: llmupstreams.ReasonQuotaZero}) {
+		t.Errorf("quota zero: %+v", got)
+	}
+}

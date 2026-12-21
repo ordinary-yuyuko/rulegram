@@ -272,6 +272,7 @@ type DecisionOutput struct {
 	Answers           map[string]llmclient.Answer
 	Missing           []Missing
 	Attempts          []llmupstreams.Attempt
+	QuotaResetAt      *time.Time
 }
 
 type Missing struct {

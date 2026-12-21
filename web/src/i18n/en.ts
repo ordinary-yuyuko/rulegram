@@ -1787,6 +1787,15 @@ const en: Widen<typeof zhCN> = {
     empty: 'No usage in this period',
     loadFailed: 'Usage did not load.',
   },
+  retention: {
+    unlimited: 'Unlimited',
+    summary: {
+      both: "This group's execution records and action logs are kept up to {records} records and {days} days",
+      daysOnly: "This group's execution records and action logs are kept up to {days} days; the number of records is unlimited",
+      recordsOnly: "This group's execution records and action logs are kept up to {records} records; the number of days is unlimited",
+      none: "This group's execution records and action logs are not deleted automatically",
+    },
+  },
 }
 
 export default en

@@ -1783,4 +1783,13 @@ export default {
     empty: '这段时间没有用量',
     loadFailed: '用量没有加载成功。',
   },
+  retention: {
+    unlimited: '不限',
+    summary: {
+      both: '本群的执行记录和动作日志最多留 {records} 条、{days} 天',
+      daysOnly: '本群的执行记录和动作日志最多留 {days} 天，条数不限',
+      recordsOnly: '本群的执行记录和动作日志最多留 {records} 条，天数不限',
+      none: '本群的执行记录和动作日志不自动删除',
+    },
+  },
 } as const

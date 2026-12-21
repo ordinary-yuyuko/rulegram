@@ -8,7 +8,7 @@ import { groupKey } from '../composables/useGroup'
 import type { ExecutionRecordItem, GroupBody } from '../api/gen/types.gen'
 import GroupRecordsPage from './GroupRecordsPage.vue'
 
-const api = vi.hoisted(() => ({ listExecutionRecords: vi.fn(), listBlueprints: vi.fn() }))
+const api = vi.hoisted(() => ({ listExecutionRecords: vi.fn(), listBlueprints: vi.fn(), getGroupRetention: vi.fn(), deleteExecutionRecords: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 function group(actions: string[]): GroupBody {
@@ -59,6 +59,11 @@ function page(items: ExecutionRecordItem[], total = items.length) {
   return res({ items, total })
 }
 
+function retention(records: number | null, days: number | null) {
+  const pair = { records, days }
+  return res({ effective: pair, cap: pair, cap_custom: false, own: { records: null, days: null }, capped: { records: false, days: false } })
+}
+
 function many(from: number, n: number) {
   return Array.from({ length: n }, (_, i) => item(from - i))
 }
@@ -103,6 +108,9 @@ describe('GroupRecordsPage', () => {
     i18n.global.locale.value = 'en'
     api.listExecutionRecords.mockReset()
     api.listBlueprints.mockReset()
+    api.getGroupRetention.mockReset()
+    api.deleteExecutionRecords.mockReset()
+    api.getGroupRetention.mockResolvedValue(retention(10000, 90))
     api.listExecutionRecords.mockResolvedValue(page([item(1002), item(1001, { event: 'member_join', labels: null, edited: true, summary: { excerpt: 'Bob', subject: { name: 'Bob', username: null }, answers: null, link: null } })]))
     api.listBlueprints.mockResolvedValue(
       res({ folders: [{ id: 7, name: '默认', enabled: true, is_default: true, blueprints: [{ id: 5, name: 'ad-check' }, { id: 9, name: 'welcome' }] }] }),
@@ -303,5 +311,38 @@ describe('GroupRecordsPage', () => {
     api.listExecutionRecords.mockResolvedValue({ data: undefined, error: { status: 404 }, response: new Response(null, { status: 404 }) })
     const { wrapper } = await mountPage()
     expect(wrapper.find('[data-testid="records-not-found"]').exists()).toBe(true)
+  })
+
+  describe('retention', () => {
+    it('says above the filters how many records and days are kept', async () => {
+      const { wrapper } = await mountPage()
+      expect(api.getGroupRetention).toHaveBeenCalledWith({ path: { group_id: 12 } })
+      const line = wrapper.get('[data-testid="records-retention"]')
+      expect(line.text()).toContain('10000 records')
+      expect(line.text()).toContain('90 days')
+      expect(line.element.compareDocumentPosition(wrapper.get('[data-testid="filters"]').element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('says unlimited for an item without a limit', async () => {
+      api.getGroupRetention.mockResolvedValue(retention(null, 90))
+      i18n.global.locale.value = 'zh-CN'
+      const { wrapper } = await mountPage()
+      expect(wrapper.get('[data-testid="records-retention"]').text()).toContain('最多留 90 天，条数不限')
+    })
+
+    it('says nothing is deleted automatically when both are unlimited', async () => {
+      api.getGroupRetention.mockResolvedValue(retention(null, null))
+      i18n.global.locale.value = 'zh-CN'
+      const { wrapper } = await mountPage()
+      expect(wrapper.get('[data-testid="records-retention"]').text()).toContain('不自动删除')
+    })
+
+    it('leaves the line out when it does not load and still lists the records', async () => {
+      api.getGroupRetention.mockResolvedValue({ data: undefined, error: { status: 500 }, response: new Response(null, { status: 500 }) })
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="records-retention"]').exists()).toBe(false)
+      expect(wrapper.findAll('[data-testid^="record-"]')).toHaveLength(2)
+      expect(wrapper.find('[data-testid="records-load-error"]').exists()).toBe(false)
+    })
   })
 })

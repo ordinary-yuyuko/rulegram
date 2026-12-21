@@ -3,8 +3,8 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
 import { NButton, NSpin } from 'naive-ui'
-import { listBlueprints, listExecutionRecords } from '../api/gen/sdk.gen'
-import type { BlueprintItem, ExecutionRecordItem, FailedSummary } from '../api/gen/types.gen'
+import { getGroupRetention, listBlueprints, listExecutionRecords } from '../api/gen/sdk.gen'
+import type { BlueprintItem, ExecutionRecordItem, FailedSummary, RetentionPair } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
@@ -12,6 +12,7 @@ import AppIcon from '../components/AppIcon.vue'
 import LabelsInput from '../components/LabelsInput.vue'
 import ListPager from '../components/ListPager.vue'
 import PageHead from '../components/PageHead.vue'
+import { summaryText } from '../components/retention/limits'
 import { EVENTS, type EventKind } from '../blueprint/config'
 import { useTraceText } from '../blueprint/trace'
 
@@ -159,11 +160,25 @@ async function loadBlueprints() {
   }
 }
 
+const retention = ref<RetentionPair | null>(null)
+
+async function loadRetention() {
+  const id = groupId.value
+  retention.value = null
+  try {
+    const r = unwrap(await getGroupRetention({ path: { group_id: id } }))
+    if (id === groupId.value) retention.value = r.effective
+  } catch {
+    retention.value = null
+  }
+}
+
 watch(
   groupId,
   () => {
     void load()
     void loadBlueprints()
+    void loadRetention()
   },
   { immediate: true },
 )
@@ -192,6 +207,9 @@ function detailLink(r: ExecutionRecordItem) {
     </div>
 
     <section ref="panel" class="rg-panel" :aria-busy="loading">
+      <p v-if="retention" class="rec-retention" data-testid="records-retention">
+        <AppIcon name="clock" :size="12" /><span>{{ summaryText(t, retention) }}</span>
+      </p>
       <form class="rec-filters" role="search" data-testid="filters" @submit.prevent>
         <label v-if="blueprints.length" class="rg-field">
           <span class="label">{{ t('records.filterBlueprint') }}</span>
@@ -338,6 +356,21 @@ function detailLink(r: ExecutionRecordItem) {
 </template>
 
 <style scoped>
+.rec-retention {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 15px;
+  border-bottom: 1px solid var(--edge);
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+}
+.rec-retention > .icon {
+  flex: none;
+}
 .rec-filters {
   display: flex;
   flex-wrap: wrap;
@@ -447,7 +480,8 @@ function detailLink(r: ExecutionRecordItem) {
   }
 }
 @media (max-width: 650px) {
-  .rec-filters {
+  .rec-filters,
+  .rec-retention {
     padding: 10px 9px;
   }
   .rec-filters .rg-field,

@@ -55,6 +55,7 @@ func setBaseEnv(t *testing.T, tg *faketg.Server, valkeyURL string) {
 	t.Setenv("RULEGRAM_DATABASE_DSN", filepath.Join(t.TempDir(), "rulegram.db"))
 	t.Setenv("RULEGRAM_NET_TRUSTED_PROXIES", "")
 	t.Setenv("RULEGRAM_LOG_LEVEL", "info")
+	t.Setenv("RULEGRAM_IMAGES_DIR", t.TempDir())
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
@@ -145,6 +146,42 @@ func TestStartupChecks(t *testing.T) {
 		if n := len(tg.Calls("getMe")); n != 0 {
 			t.Errorf("getMe called %d times", n)
 		}
+	})
+}
+
+func TestStartupImagesDir(t *testing.T) {
+	t.Run("worker cannot write", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		blocker := filepath.Join(t.TempDir(), "file")
+		if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("RULEGRAM_IMAGES_DIR", filepath.Join(blocker, "images"))
+		var stderr syncBuffer
+		err := runFromEnv(t, context.Background(), []string{"worker"}, &stderr)
+		wantExit2(t, err, &stderr, "images dir", blocker)
+	})
+
+	t.Run("http only read-only dir", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		dir := filepath.Join(t.TempDir(), "ro")
+		if err := os.Mkdir(dir, 0o555); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("RULEGRAM_IMAGES_DIR", dir)
+		var stderr syncBuffer
+		startAndStop(t, &stderr)
+	})
+
+	t.Run("http only missing dir", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		t.Setenv("RULEGRAM_IMAGES_DIR", filepath.Join(t.TempDir(), "absent"))
+		var stderr syncBuffer
+		err := runFromEnv(t, context.Background(), []string{"http"}, &stderr)
+		wantExit2(t, err, &stderr, "images dir")
 	})
 }
 

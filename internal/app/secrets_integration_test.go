@@ -227,6 +227,7 @@ func runWithDB(t *testing.T, db *gorm.DB, key string) {
 	cfg.App.PublicURL = "http://" + ln.Addr().String()
 	cfg.App.Listen = ln.Addr().String()
 	cfg.App.Roles = []string{"http"}
+	cfg.Images.Dir = t.TempDir()
 	cfg.Telegram.Token = faketg.Token
 	cfg.Telegram.APIEndpoint = tg.URL()
 	cfg.Auth.RootIDs = []int64{1}

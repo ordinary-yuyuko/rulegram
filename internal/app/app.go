@@ -31,6 +31,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
+	"github.com/ordinary-yuyuko/rulegram/internal/imagestore"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
@@ -76,6 +77,7 @@ type Options struct {
 	TuneProfiles     func(*profiles.Options)
 	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
+	TuneImages       func(*imagestore.Options)
 	// TmeBaseURL replaces https://t.me for public pages; only tests set it.
 	TmeBaseURL string
 	// Started receives the services so tests can call them directly.
@@ -87,6 +89,7 @@ type Started struct {
 	LLMUpstreams *llmupstreams.Service
 	Blueprints   *blueprint.Service
 	Records      *records.Service
+	Images       *imagestore.Store
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -149,6 +152,21 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 
 	grs := grants.New(db)
+	iopts := imagestore.Options{Dir: cfg.Images.Dir, DB: db, Log: log}
+	if o.TuneImages != nil {
+		o.TuneImages(&iopts)
+	}
+	imgs := imagestore.New(iopts)
+	switch {
+	case slices.Contains(cfg.App.Roles, "worker"):
+		if err := imagestore.CheckDir(iopts.Dir, true); err != nil {
+			return startupErr(o.Stderr, "%v (images.dir, RULEGRAM_IMAGES_DIR)", err)
+		}
+	case slices.Contains(cfg.App.Roles, "http"):
+		if err := imagestore.CheckDir(iopts.Dir, false); err != nil {
+			return startupErr(o.Stderr, "%v (images.dir, RULEGRAM_IMAGES_DIR)", err)
+		}
+	}
 
 	tg, err := telegram.New(cfg.Telegram.Token, cfg.Telegram.APIEndpoint, o.TelegramHTTPClient)
 	if err != nil {
@@ -229,7 +247,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	recs := records.New(ropts)
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs})
 	}
 	pages := tmepage.New(tmepage.Options{BaseURL: o.TmeBaseURL})
 	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{
@@ -249,6 +267,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	enr := enrich.New(eopts)
 	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, Enrich: enr, Grants: grs,
 		PublicURL: cfg.App.PublicURL, Log: log}
+	if slices.Contains(cfg.App.Roles, "worker") {
+		rnopts.Images = imgs
+	}
 	if o.TuneRunner != nil {
 		o.TuneRunner(&rnopts)
 	}
@@ -289,6 +310,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Records:      recs,
 				Profiles:     profs,
 				Actions:      acts,
+				Images:       imgs,
 				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
@@ -346,7 +368,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Name:  "group-sync-sweep",
 				Every: cfg.Groups.AdminSweepInterval,
 				Run:   func(ctx context.Context) error { return grp.SweepOnce(ctx, cfg.Groups.AdminSweepConcurrency) },
-			})
+			}, imgs.Job())
 		}()
 	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username)

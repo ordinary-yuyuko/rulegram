@@ -27,6 +27,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/imagestore"
 	"github.com/ordinary-yuyuko/rulegram/internal/intake"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
@@ -55,6 +56,7 @@ type AppOptions struct {
 	TuneProfiles     func(*profiles.Options)
 	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
+	TuneImages       func(*imagestore.Options)
 	TuneTG           func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
@@ -77,6 +79,8 @@ type AppEnv struct {
 	LLMUpstreams *llmupstreams.Service
 	Blueprints   *blueprint.Service
 	Records      *records.Service
+	Images       *imagestore.Store
+	ImagesDir    string
 	StartRoles   func(t *testing.T, roles ...string)
 }
 
@@ -131,6 +135,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 		opts.SecretsKey = RandomSecretsKey(t)
 	}
 	cfg.Secrets.Key = opts.SecretsKey
+	cfg.Images.Dir = t.TempDir()
 	if opts.Configure != nil {
 		opts.Configure(cfg)
 	}
@@ -168,6 +173,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneProfiles:       opts.TuneProfiles,
 			TuneEnrich:         opts.TuneEnrich,
 			TuneActions:        opts.TuneActions,
+			TuneImages:         opts.TuneImages,
 			TmeBaseURL:         env.TME.URL,
 			Started:            started,
 		}
@@ -217,6 +223,8 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.LLMUpstreams = st.LLMUpstreams
 	env.Blueprints = st.Blueprints
 	env.Records = st.Records
+	env.Images = st.Images
+	env.ImagesDir = cfg.Images.Dir
 
 	env.NewBrowser = func() *http.Client {
 		jar, _ := cookiejar.New(nil)
@@ -287,6 +295,10 @@ func (e *AppEnv) WaitRecords(t *testing.T, groupID int64, n int, timeout time.Du
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
+}
+
+func (e *AppEnv) RunImageCleanup(ctx context.Context) (refs, files int, err error) {
+	return e.Images.Cleanup(ctx)
 }
 
 func (e *AppEnv) WaitIdle(t *testing.T) {

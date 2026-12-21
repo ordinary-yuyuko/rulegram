@@ -19,6 +19,7 @@ func TestPipelineKeys(t *testing.T) {
 		{kv.BlueprintTracesKey(9), "rg:bp:traces:9"},
 		{kv.ProfileGenKey("sender"), "rg:prof:gen:sender"},
 		{kv.ProfileKey(3, "sender", "123"), "rg:prof:3:sender:123"},
+		{kv.QuotaFailKey(9), "rg:bp:quota:9"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
@@ -60,5 +61,26 @@ func TestSetJSONGetBytes(t *testing.T) {
 	mr.FastForward(time.Minute + time.Second)
 	if _, ok, err := s.GetBytes(ctx, key); err != nil || ok {
 		t.Fatalf("after expiry: ok=%v err=%v", ok, err)
+	}
+}
+
+func TestGetMany(t *testing.T) {
+	ctx := context.Background()
+	s, _ := newStore(t)
+	if err := s.SetJSON(ctx, "a", []byte("1"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetJSON(ctx, "c", []byte("3"), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetMany(ctx, []string{"a", "b", "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || string(got[0]) != "1" || got[1] != nil || string(got[2]) != "3" {
+		t.Fatalf("got %q", got)
+	}
+	if got, err := s.GetMany(ctx, nil); err != nil || len(got) != 0 {
+		t.Fatalf("empty: %q %v", got, err)
 	}
 }

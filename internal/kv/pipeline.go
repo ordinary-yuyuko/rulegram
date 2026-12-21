@@ -57,3 +57,24 @@ func (s *Store) GetBytes(ctx context.Context, key string) ([]byte, bool, error) 
 	}
 	return b, true, nil
 }
+
+func QuotaFailKey(blueprintID int64) string {
+	return fmt.Sprintf("rg:bp:quota:%d", blueprintID)
+}
+
+func (s *Store) GetMany(ctx context.Context, keys []string) ([][]byte, error) {
+	if len(keys) == 0 {
+		return [][]byte{}, nil
+	}
+	vals, err := s.c.MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, err
+	}
+	out := make([][]byte, len(vals))
+	for i, v := range vals {
+		if str, ok := v.(string); ok {
+			out[i] = []byte(str)
+		}
+	}
+	return out, nil
+}

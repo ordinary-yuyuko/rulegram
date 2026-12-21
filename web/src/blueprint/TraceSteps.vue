@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { ActionStep, Answer, Graph, ImageEntry, SentImage, Step, Trace } from '../api/gen/types.gen'
 import AppIcon from '../components/AppIcon.vue'
+import { dateTime, dateTimeSeconds } from '../format'
 import { duration } from './config'
 import { CATEGORY, ICON } from './context'
 import TraceReads from './TraceReads.vue'
@@ -197,7 +198,8 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
           <span v-if="s.port" class="mono">→ {{ s.port }}</span>
           <span v-else-if="s.status !== 'failed'" class="muted">{{ t('trace.noPort') }}</span>
           <span v-if="s.error" class="tv-error" data-testid="step-error">
-            <strong>{{ text.category(s.error.category) }}</strong><template v-if="!(s.error.category === 'expression' && (s.condition?.error || s.action?.error))"> · {{ text.reason(s.error) }}</template>
+            <strong>{{ text.category(s.error.category) }}</strong><template v-if="s.error.category === 'quota'"><template v-if="s.decision?.quota_reset_at"> · <span :title="dateTimeSeconds(s.decision.quota_reset_at)" :data-testid="`step-${i}-quota-reset`">{{ t('trace.quotaReset', { time: dateTime(s.decision.quota_reset_at) }) }}</span></template></template
+            ><template v-else-if="!(s.error.category === 'expression' && (s.condition?.error || s.action?.error))"> · {{ text.reason(s.error) }}</template>
             <code class="mono">{{ s.error.reason }}</code>
           </span>
         </p>

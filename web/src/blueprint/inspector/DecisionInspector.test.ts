@@ -162,4 +162,22 @@ describe('DecisionInspector', () => {
     }
     expect(wrapper.find('[data-testid="add-question"]').exists()).toBe(false)
   })
+  it('explains a platform LLM upstream whose quota for this group is 0', () => {
+    const options: BlueprintOptions = {
+      ...OPTIONS,
+      llm_upstreams: { platform: [{ id: 3, name: 'Jev', protocol: 'jev', allow_images: false, usable: false, reason: 'quota_zero', presets: [] }], group: [] },
+    }
+    const wrapper = mount(DecisionInspector, {
+      props: { config: { ...yesNo(), llm_upstream: { kind: 'platform' as const, id: 3 } }, options, event: 'message' },
+      global: { plugins: [i18n] },
+    })
+    expect(wrapper.get('[data-testid="decision-upstream-reason"]').text()).toBe('This group\'s quota on this platform LLM upstream is 0')
+    expect(wrapper.get('[data-testid="decision-upstream"]').text()).toContain('Jev (unavailable)')
+    i18n.global.locale.value = 'zh-CN'
+    const zh = mount(DecisionInspector, {
+      props: { config: { ...yesNo(), llm_upstream: { kind: 'platform' as const, id: 3 } }, options, event: 'message' },
+      global: { plugins: [i18n] },
+    })
+    expect(zh.get('[data-testid="decision-upstream-reason"]').text()).toBe('这个群在这个平台LLM上游上的额度为 0')
+  })
 })

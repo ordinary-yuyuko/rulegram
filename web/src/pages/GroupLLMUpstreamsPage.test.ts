@@ -301,4 +301,15 @@ describe('GroupLLMUpstreamsPage', () => {
     expect(w.get('[data-testid="own-edit-7"]').get('[data-testid="retry-warning"]').text()).toContain('retries may not finish in time')
     expect(w.get('[data-testid="own-warn-7"]').text()).toContain('Retries may run out of time')
   })
+  it('says a platform LLM upstream whose quota for this group is 0 is unavailable', async () => {
+    const base = body()
+    api.listGroupLlmUpstreams.mockResolvedValue(
+      res({ ...base, platform_llm_upstreams: [{ ...base.platform_llm_upstreams[0], usable: false, unusable_reason: 'quota_zero' }] }),
+    )
+    const { wrapper } = await mountPage([])
+    expect(wrapper.get('[data-testid="platform-reason-3"]').text()).toBe('Unavailable: the quota is 0')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="platform-reason-3"]').text()).toBe('不可用：额度为 0')
+  })
 })

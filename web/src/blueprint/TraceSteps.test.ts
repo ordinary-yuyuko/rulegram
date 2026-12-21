@@ -4,6 +4,7 @@ import { i18n } from '../i18n'
 import type { ActionRecipient, ActionStep, Attempt, Step, Trace } from '../api/gen/types.gen'
 import TraceAttempts from './TraceAttempts.vue'
 import TraceSteps from './TraceSteps.vue'
+import { dateTime } from '../format'
 
 function decisionStep(attempts: Attempt[] | null): Step {
   return {
@@ -303,5 +304,48 @@ describe('TraceAttempts', () => {
     })
     expect(w.findAll('thead th').map((th) => th.text())).toEqual(['#', 'Started', 'Took', 'Result', 'retry-after'])
     expect(w.findAll('tbody tr')[0].text()).toContain('Rate limited by Telegram')
+  })
+})
+
+describe('TraceSteps quota used up', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+  })
+
+  function quotaTrace(resetAt?: string): Trace {
+    const t = trace(null)
+    t.outcome = 'failed'
+    const step = t.steps![1]
+    t.steps![1] = {
+      ...step,
+      status: 'failed',
+      port: null,
+      error: { category: 'quota', reason: 'quota_exhausted' },
+      decision: { ...step.decision!, requests: 0, input_tokens: null, output_tokens: null, ...(resetAt ? { quota_reset_at: resetAt } : {}) },
+    }
+    return t
+  }
+
+  it('says the quota is used up and when it resets', () => {
+    const resetAt = '2026-12-28T00:00:00Z'
+    const w = mountSteps(quotaTrace(resetAt))
+    const err = w.get('[data-testid="step-1"] [data-testid="step-error"]').text()
+    expect(err).toContain('Quota used up')
+    expect(err).toContain('quota_exhausted')
+    expect(w.get('[data-testid="step-1-quota-reset"]').text()).toBe(`resets ${dateTime(resetAt)}`)
+  })
+
+  it('leaves out the reset time when there is none', () => {
+    const w = mountSteps(quotaTrace())
+    expect(w.get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('Quota used up')
+    expect(w.find('[data-testid="step-1-quota-reset"]').exists()).toBe(false)
+  })
+
+  it('shows Chinese text', () => {
+    i18n.global.locale.value = 'zh-CN'
+    const resetAt = '2026-12-28T00:00:00Z'
+    const w = mountSteps(quotaTrace(resetAt))
+    expect(w.get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('额度已用完')
+    expect(w.get('[data-testid="step-1-quota-reset"]').text()).toBe(`${dateTime(resetAt)} 重置`)
   })
 })

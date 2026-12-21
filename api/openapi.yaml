@@ -5908,7 +5908,7 @@ paths:
           description: Service Unavailable
       security:
         - cookieAuth: []
-      summary: Delete an empty blueprint folder
+      summary: Delete a blueprint folder and the blueprints in it
       tags:
         - blueprints
     patch:

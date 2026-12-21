@@ -128,7 +128,7 @@ export const createBlueprintFolder = <ThrowOnError extends boolean = false>(opti
 });
 
 /**
- * Delete an empty blueprint folder
+ * Delete a blueprint folder and the blueprints in it
  */
 export const deleteBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<DeleteBlueprintFolderData, ThrowOnError>): RequestResult<DeleteBlueprintFolderResponses, DeleteBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBlueprintFolderResponses, DeleteBlueprintFolderErrors, ThrowOnError>({
     security: [{

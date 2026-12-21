@@ -669,7 +669,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			}))
 		})
 
-	huma.Register(api, op("deleteBlueprintFolder", http.MethodDelete, folders+"/{folder_id}", "Delete an empty blueprint folder", http.StatusNoContent, authz.ActionGroupBlueprintsManage),
+	huma.Register(api, op("deleteBlueprintFolder", http.MethodDelete, folders+"/{folder_id}", "Delete a blueprint folder and the blueprints in it", http.StatusNoContent, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *FolderPathInput) (*struct{}, error) {
 			return nil, mapErr(svc.DeleteFolder(ctx, grantedGroupID(ctx, in.GroupID), in.FolderID))
 		})

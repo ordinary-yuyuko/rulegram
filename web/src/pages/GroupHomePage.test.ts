@@ -17,6 +17,10 @@ const api = vi.hoisted(() => ({
   listGroupLlmUpstreamQuotas: vi.fn(),
   setLlmUpstreamGroupQuota: vi.fn(),
   deleteLlmUpstreamGroupQuota: vi.fn(),
+  getGroupRetention: vi.fn(),
+  setGroupRetention: vi.fn(),
+  setGroupRetentionCap: vi.fn(),
+  deleteGroupRetentionCap: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -59,6 +63,14 @@ const GRANTS = {
   custom: true,
 }
 
+const RETENTION = {
+  cap: { records: 500, days: null },
+  cap_custom: true,
+  own: { records: null, days: null },
+  effective: { records: 500, days: null },
+  capped: { records: false, days: false },
+}
+
 function ok(data: unknown) {
   return { data, response: new Response(null, { status: 200 }) }
 }
@@ -96,6 +108,10 @@ describe('GroupHomePage', () => {
     api.setGroupSettings.mockReset()
     api.getGroupGrants.mockReset().mockResolvedValue(ok(GRANTS))
     api.setGroupGrants.mockReset()
+    api.getGroupRetention.mockReset().mockResolvedValue(ok(RETENTION))
+    api.setGroupRetention.mockReset()
+    api.setGroupRetentionCap.mockReset()
+    api.deleteGroupRetentionCap.mockReset()
   })
   afterEach(() => vi.useRealTimers())
 
@@ -331,5 +347,51 @@ describe('GroupHomePage', () => {
     const block = wrapper.get('[data-testid="group-llm-quotas"]')
     expect(block.text()).toContain('Platform LLM upstream quotas')
     expect(block.get('[data-testid="group-llm-quota-default-3"]').text()).toBe('Default: Unlimited')
+  })
+
+  it('shows the retention block after the group settings and no exception block to a non-Root user', async () => {
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    const { wrapper } = await mountPage()
+    expect(api.getGroupRetention).toHaveBeenCalledTimes(1)
+    expect(api.getGroupRetention).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const block = wrapper.get('[data-testid="group-retention"]')
+    const settings = wrapper.get('[data-testid="group-settings"]')
+    expect(settings.element.compareDocumentPosition(block.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(settings.element.nextElementSibling).toBe(block.element)
+    expect(wrapper.find('[data-testid="group-retention-cap"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="retention-readonly"]').exists()).toBe(true)
+  })
+
+  it('lets the owner save with group.retention.manage', async () => {
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ['group.view', 'group.retention.manage'] })))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="retention-save"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="retention-readonly"]').exists()).toBe(false)
+  })
+
+  it('shows Root the exception block beside the other Root blocks and updates the owner block after revoking', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    api.deleteGroupRetentionCap.mockResolvedValue(ok({ ...RETENTION, cap: { records: 10000, days: 90 }, cap_custom: false, effective: { records: 10000, days: 90 } }))
+    const { wrapper } = await mountPage()
+    expect(api.getGroupRetention).toHaveBeenCalledTimes(1)
+    const cap = wrapper.get('[data-testid="group-retention-cap"]')
+    const quotas = wrapper.get('[data-testid="group-llm-quotas"]')
+    expect(quotas.element.nextElementSibling).toBe(cap.element)
+    expect((wrapper.get('[data-testid="retention-records"]').element as HTMLInputElement).placeholder).toContain('500')
+    await wrapper.get('[data-testid="cap-revoke"]').trigger('click')
+    await flushPromises()
+    expect((wrapper.get('[data-testid="retention-records"]').element as HTMLInputElement).placeholder).toContain('10000')
+    expect(wrapper.get('[data-testid="retention-effective"]').text()).toContain('90 days')
+  })
+
+  it('says so when the retention does not load', async () => {
+    api.getGroupRetention.mockResolvedValue(failed(500))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="retention-load-failed"]').exists()).toBe(true)
+    api.getGroupRetention.mockResolvedValue(ok(RETENTION))
+    await wrapper.get('[data-testid="retention-retry"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="retention-effective"]').exists()).toBe(true)
   })
 })

@@ -2,15 +2,17 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useMessage } from 'naive-ui'
-import { getGroupGrants, refreshGroupInfo, setGroupGrants, setGroupSettings } from '../api/gen/sdk.gen'
-import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupSettingsInputBody } from '../api/gen/types.gen'
+import { getGroupGrants, getGroupRetention, refreshGroupInfo, setGroupGrants, setGroupSettings } from '../api/gen/sdk.gen'
+import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupRetention as Retention, GroupSettingsInputBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
-import { unwrap } from '../api/result'
+import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime, minutesSince, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import GroupLLMUpstreamQuotas from '../components/llm-upstreams/GroupLLMUpstreamQuotas.vue'
+import GroupRetention from '../components/retention/GroupRetention.vue'
+import GroupRetentionCap from '../components/retention/GroupRetentionCap.vue'
 
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
 
@@ -175,6 +177,35 @@ watch(
   ([root]) => {
     grants.value = null
     if (root) void loadGrants()
+  },
+  { immediate: true },
+)
+
+const canManageRetention = computed(() => (group.value.allowed_actions ?? []).includes('group.retention.manage'))
+const retention = ref<Retention | null>(null)
+const retentionFailed = ref(false)
+const retentionHidden = ref(false)
+
+async function loadRetention() {
+  const id = group.value.id
+  retentionFailed.value = false
+  try {
+    const r = unwrap(await getGroupRetention({ path: { group_id: id } }))
+    if (id === group.value.id) retention.value = r
+  } catch (err) {
+    if (id !== group.value.id) return
+    const status = statusOf(err)
+    if (status === 403 || status === 404) retentionHidden.value = true
+    else retentionFailed.value = true
+  }
+}
+
+watch(
+  () => group.value.id,
+  () => {
+    retention.value = null
+    retentionHidden.value = false
+    void loadRetention()
   },
   { immediate: true },
 )
@@ -355,6 +386,14 @@ onBeforeUnmount(() => clearInterval(waitTimer))
       </span>
     </label>
   </section>
+  <GroupRetention
+    v-if="!retentionHidden"
+    v-model:retention="retention"
+    :group-id="group.id"
+    :failed="retentionFailed"
+    :can-manage="canManageRetention"
+    @retry="loadRetention"
+  />
   <section v-if="isRoot" class="rg-panel" data-testid="group-grants" :aria-busy="grantsLoading || grantsSaving">
     <div class="rg-panel-head">
       <div>
@@ -407,6 +446,7 @@ onBeforeUnmount(() => clearInterval(waitTimer))
     <div v-else class="rg-more"><NSpin size="small" /></div>
   </section>
   <GroupLLMUpstreamQuotas v-if="isRoot" :group-id="group.id" />
+  <GroupRetentionCap v-if="isRoot && !retentionHidden" v-model:retention="retention" :group-id="group.id" :failed="retentionFailed" @retry="loadRetention" />
 </template>
 
 <style scoped>

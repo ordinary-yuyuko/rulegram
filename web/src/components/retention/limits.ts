@@ -1,4 +1,5 @@
 import type { RetentionPair } from '../../api/gen/types.gen'
+import { HttpError } from '../../api/result'
 
 type T = (key: string, named?: Record<string, unknown>) => string
 
@@ -39,4 +40,15 @@ export function summaryText(t: T, p: RetentionPair): string {
   if (p.records === null) return t('retention.summary.daysOnly', { days: p.days })
   if (p.days === null) return t('retention.summary.recordsOnly', { records: p.records })
   return t('retention.summary.both', { records: p.records, days: p.days })
+}
+
+export function pairText(t: T, p: RetentionPair): string {
+  const records = p.records === null ? t('retention.recordsUnlimited') : t('retention.recordsN', { n: p.records })
+  const days = p.days === null ? t('retention.daysUnlimited') : t('retention.daysN', { n: p.days })
+  return t('retention.pair', { records, days })
+}
+
+export function fieldCode(err: unknown, field: string): string | null {
+  if (!(err instanceof HttpError) || err.status !== 422) return null
+  return err.errors.find((e) => e.location === `body.${field}`)?.message || null
 }

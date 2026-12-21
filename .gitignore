@@ -45,3 +45,7 @@ web/node_modules/
 dev.toml
 /data/
 /bin/
+# BEGIN oh-my-opencode-slim worktrees
+.slim/worktrees/
+.slim/worktrees.json
+# END oh-my-opencode-slim worktrees

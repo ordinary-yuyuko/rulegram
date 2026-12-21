@@ -34,6 +34,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/web"
 )
@@ -65,6 +66,7 @@ type Deps struct {
 	Actions      *actions.Service
 	Images       *imagestore.Store
 	DryRun       *dryrun.Service
+	Retention    *retention.Service
 	BotStatus    ops.BotStatus
 }
 

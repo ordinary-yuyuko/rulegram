@@ -34,6 +34,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
@@ -58,6 +59,7 @@ type AppOptions struct {
 	TuneEnrich       func(*enrich.Options)
 	TuneActions      func(*actions.Options)
 	TuneImages       func(*imagestore.Options)
+	TuneRetention    func(*retention.Options)
 	TuneTG           func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
@@ -81,6 +83,7 @@ type AppEnv struct {
 	Blueprints   *blueprint.Service
 	Records      *records.Service
 	Images       *imagestore.Store
+	Retention    *retention.Service
 	ImagesDir    string
 	StartRoles   func(t *testing.T, roles ...string)
 }
@@ -176,6 +179,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneEnrich:         opts.TuneEnrich,
 			TuneActions:        opts.TuneActions,
 			TuneImages:         opts.TuneImages,
+			TuneRetention:      opts.TuneRetention,
 			TuneQueue:          func(q *queue.Options) { q.TaskCheckInterval = 20 * time.Millisecond },
 			TmeBaseURL:         env.TME.URL,
 			Started:            started,
@@ -227,6 +231,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.Blueprints = st.Blueprints
 	env.Records = st.Records
 	env.Images = st.Images
+	env.Retention = st.Retention
 	env.ImagesDir = cfg.Images.Dir
 
 	env.NewBrowser = func() *http.Client {

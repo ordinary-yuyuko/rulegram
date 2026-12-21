@@ -62,6 +62,8 @@ func QuotaFailKey(blueprintID int64) string {
 	return fmt.Sprintf("rg:bp:quota:%d", blueprintID)
 }
 
+func RetentionSweepKey() string { return "rg:retention:sweep" }
+
 func (s *Store) GetMany(ctx context.Context, keys []string) ([][]byte, error) {
 	if len(keys) == 0 {
 		return [][]byte{}, nil

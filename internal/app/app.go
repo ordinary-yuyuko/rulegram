@@ -42,6 +42,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
 	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -80,6 +81,7 @@ type Options struct {
 	TuneActions      func(*actions.Options)
 	TuneImages       func(*imagestore.Options)
 	TuneQueue        func(*queue.Options)
+	TuneRetention    func(*retention.Options)
 	TmeBaseURL       string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
@@ -91,6 +93,7 @@ type Started struct {
 	Blueprints   *blueprint.Service
 	Records      *records.Service
 	Images       *imagestore.Store
+	Retention    *retention.Service
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -278,8 +281,13 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	bps := blueprint.New(bopts)
 	usage.u = bps
+	retopts := retention.Options{DB: db, KV: kv.NewStore(rdb), Log: log, AfterLeft: cfg.Groups.RetentionAfterLeft}
+	if o.TuneRetention != nil {
+		o.TuneRetention(&retopts)
+	}
+	ret := retention.New(retopts)
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret})
 	}
 	if rnopts.LLMUpstreams == nil {
 		rnopts.LLMUpstreams = chs
@@ -326,6 +334,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Actions:      acts,
 				Images:       imgs,
 				DryRun:       dry,
+				Retention:    ret,
 				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 			}),
 			ReadHeaderTimeout: 10 * time.Second,

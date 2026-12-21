@@ -1203,6 +1203,10 @@ button.tv-sent-chip:focus-visible {
 .tv-sent-list code {
   font-size: 10px;
 }
+.tv-sent-text .tv-img-size {
+  grid-area: auto;
+  justify-self: start;
+}
 .tv-img-warn {
   display: flex;
   align-items: center;

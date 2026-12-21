@@ -810,7 +810,8 @@ const en: Widen<typeof zhCN> = {
     folderRename: 'Rename',
     folderDownload: 'Download blueprint folder',
     folderDelete: 'Delete blueprint folder',
-    folderDeleteNotEmpty: 'Delete blueprint folder (empty it first)',
+    folderDeleteWithBlueprints: 'Deleting this blueprint folder also deletes these blueprints ({n}). This cannot be undone.',
+    folderDeleteListLabel: 'Blueprints in “{name}”',
     folderDeleteTitle: 'Delete blueprint folder',
     folderDeleteConfirm: 'This blueprint folder is empty. Deleting it cannot be undone.',
     folderDeleted: 'Blueprint folder deleted',
@@ -832,7 +833,6 @@ const en: Widen<typeof zhCN> = {
       gone: 'This blueprint folder no longer exists. Someone may have deleted it.',
     },
     reason: {
-      folder_not_empty: 'The blueprint folder still has blueprints. Move or delete them first.',
       folder_is_default: 'The default blueprint folder cannot be deleted.',
       folder_empty: 'This blueprint folder has no blueprints to download.',
       layout_changed: 'Someone created, deleted or moved a blueprint while you were arranging. The latest order has been reloaded; please arrange again.',

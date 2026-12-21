@@ -448,24 +448,91 @@ describe('GroupBlueprintsPage', () => {
     expect(wrapper.get('section[data-testid="folder-7"]').classes()).toContain('off')
 
     expect(wrapper.get('section[data-testid="folder-7"] .rg-panel-head').find('[data-testid="opt-delete"]').exists()).toBe(false)
-    expect(later().get('[data-testid="opt-delete"]').attributes('disabled')).toBeDefined()
+    expect(later().get('[data-testid="opt-delete"]').attributes('disabled')).toBeUndefined()
   })
 
-  it('deletes an empty blueprint folder after confirming and explains a refusal', async () => {
-    api.listBlueprints.mockResolvedValue(res({ ...layout(), folders: [layout().folders![0], { id: 8, name: 'later', enabled: true, is_default: false, blueprints: [] }] }))
-    const { wrapper } = await mountPage(['group.blueprints.manage'])
-    api.deleteBlueprintFolder.mockResolvedValueOnce(failed(409, 'folder_not_empty'))
-    await wrapper.get('section[data-testid="folder-8"] [data-testid="opt-delete"]').trigger('click')
-    dialog.error.mock.calls[0][0].onPositiveClick()
-    await flushPromises()
-    expect(api.deleteBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
-    expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toContain('still has blueprints')
+  describe('delete a blueprint folder', () => {
+    const EMPTY = { id: 8, name: 'later', enabled: true, is_default: false, blueprints: [] }
+    const deleteOf = (w: Awaited<ReturnType<typeof mountPage>>['wrapper'], id: number) => w.get(`section[data-testid="folder-${id}"] .rg-panel-head [data-testid="opt-delete"]`)
+    const body = (call: number) => mount({ render: dialog.error.mock.calls[call][0].content }, { global: { plugins: [i18n] } })
+    const deleted = () => ({ data: undefined, response: new Response(null, { status: 204 }) })
 
-    api.deleteBlueprintFolder.mockResolvedValueOnce({ data: undefined, response: new Response(null, { status: 204 }) })
-    await wrapper.get('section[data-testid="folder-8"] [data-testid="opt-delete"]').trigger('click')
-    dialog.error.mock.calls[1][0].onPositiveClick()
-    await flushPromises()
-    expect(toast.success).toHaveBeenCalledWith('Blueprint folder deleted')
+    it('asks again for the layout and confirms an empty folder the way it always did', async () => {
+      api.listBlueprints.mockResolvedValue(res({ ...layout(), folders: [layout().folders![0], EMPTY] }))
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(api.listBlueprints).toHaveBeenCalledTimes(2)
+      expect(dialog.error).toHaveBeenCalledTimes(1)
+      const text = body(0).text()
+      expect(text).toContain('This blueprint folder is empty. Deleting it cannot be undone.')
+      expect(text).toContain('later')
+      expect(body(0).find('[data-testid="folder-delete-list"]').exists()).toBe(false)
+      expect(api.deleteBlueprintFolder).not.toHaveBeenCalled()
+
+      api.deleteBlueprintFolder.mockResolvedValueOnce(deleted())
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(api.deleteBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
+      expect(toast.success).toHaveBeenCalledWith('Blueprint folder deleted')
+      expect(api.listBlueprints).toHaveBeenCalledTimes(3)
+    })
+
+    it('lists the blueprints that go with a non-empty folder, as the fresh layout has them', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      const fresh = layout()
+      fresh.folders![1].blueprints!.push({ id: 14, name: 'flood', description: '', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 1, updated_at: '2026-12-19T09:30:00Z' })
+      api.listBlueprints.mockResolvedValueOnce(res(fresh))
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(api.listBlueprints).toHaveBeenCalledTimes(2)
+      const b = body(0)
+      expect(b.text()).toContain('Deleting this blueprint folder also deletes these blueprints')
+      expect(b.get('[data-testid="folder-delete-list"]').findAll('li').map((li) => li.text())).toEqual(['spam', 'flood'])
+
+      api.deleteBlueprintFolder.mockResolvedValueOnce(deleted())
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(api.deleteBlueprintFolder).toHaveBeenCalledWith({ path: { group_id: 12, folder_id: 8 } })
+      expect(api.listBlueprints).toHaveBeenCalledTimes(3)
+    })
+
+    it('reports a failed layout request without asking', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      api.listBlueprints.mockResolvedValueOnce(failed(500))
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(dialog.error).not.toHaveBeenCalled()
+      expect(api.deleteBlueprintFolder).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe(i18n.global.t('common.actionFailed'))
+      expect(wrapper.find('section[data-testid="folder-8"]').exists()).toBe(true)
+    })
+
+    it('says so and refreshes when someone else already deleted the folder', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      api.listBlueprints.mockResolvedValueOnce(res({ ...layout(), folder_count: 1, folders: [layout().folders![0]] }))
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      expect(dialog.error).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toBe('This blueprint folder no longer exists. Someone may have deleted it.')
+      expect(wrapper.find('section[data-testid="folder-8"]').exists()).toBe(false)
+    })
+
+    it('explains a refusal after confirming', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      await deleteOf(wrapper, 8).trigger('click')
+      await flushPromises()
+      api.deleteBlueprintFolder.mockResolvedValueOnce(failed(409, 'folder_is_default'))
+      dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(wrapper.get('[data-testid="blueprints-notice"]').text()).toContain('cannot be deleted')
+    })
+
+    it('offers no delete for the default blueprint folder', async () => {
+      const { wrapper } = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('section[data-testid="folder-7"] .rg-panel-head').find('[data-testid="opt-delete"]').exists()).toBe(false)
+      expect(deleteOf(wrapper, 8).text()).toBe('Delete blueprint folder')
+    })
   })
 
   describe('download a blueprint folder', () => {

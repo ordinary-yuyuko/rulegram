@@ -806,7 +806,8 @@ export default {
     folderRename: '改名',
     folderDownload: '下载蓝图组',
     folderDelete: '删除蓝图组',
-    folderDeleteNotEmpty: '删除蓝图组（先清空）',
+    folderDeleteWithBlueprints: '删除这个蓝图组会同时删除以下蓝图（{n} 个），删除后不能恢复。',
+    folderDeleteListLabel: '「{name}」里的蓝图',
     folderDeleteTitle: '删除蓝图组',
     folderDeleteConfirm: '这个蓝图组是空的，删除后不能恢复。',
     folderDeleted: '蓝图组已删除',
@@ -828,7 +829,6 @@ export default {
       gone: '这个蓝图组已经不存在了，可能被别人删除了。',
     },
     reason: {
-      folder_not_empty: '蓝图组里还有蓝图，先把它们移走或删掉。',
       folder_is_default: '默认蓝图组不能删除。',
       folder_empty: '这个蓝图组里没有蓝图，没有可下载的内容。',
       layout_changed: '在你调整期间，有人新建、删除或移动了蓝图。已重新载入最新的顺序，请再排一次。',

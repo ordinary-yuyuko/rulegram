@@ -35,7 +35,7 @@ type Over = { kind: 'blueprint'; folder: number; before: number } | { kind: 'fol
 const MANAGE = 'group.blueprints.manage'
 const GC = 'group.blueprints.gc'
 const EVENTS: EventKind[] = ['message', 'member_join']
-const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_not_empty', 'folder_is_default', 'folder_empty', 'layout_changed']
+const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_is_default', 'folder_empty', 'layout_changed']
 
 const { t, te, locale } = useI18n()
 const router = useRouter()
@@ -222,10 +222,39 @@ async function toggleFolder(f: BlueprintFolder, enabled: boolean) {
   }
 }
 
-function askDeleteFolder(f: BlueprintFolder) {
+async function askDeleteFolder(f: BlueprintFolder) {
+  notice.value = null
+  busy.value = `folder:${f.id}`
+  let fresh: BlueprintLayout
+  try {
+    fresh = unwrap(await listBlueprints({ path: { group_id: groupId.value } }))
+  } catch (err) {
+    notice.value = { tone: 'tone-red', text: failure(err, 'folder') }
+    return
+  } finally {
+    busy.value = null
+  }
+  layout.value = fresh
+  const current = fresh.folders?.find((x) => x.id === f.id)
+  if (!current) {
+    notice.value = { tone: 'tone-warning', text: t('blueprints.folderReason.gone') }
+    return
+  }
+  const names = (current.blueprints ?? []).map((b) => b.name)
   dialog.error({
     title: t('blueprints.folderDeleteTitle'),
-    content: () => h('div', { class: 'dialog-body' }, [h('p', t('blueprints.folderDeleteConfirm')), h('div', { class: 'dialog-target' }, f.name)]),
+    content: () =>
+      h('div', { class: 'dialog-body' }, [
+        h('p', names.length ? t('blueprints.folderDeleteWithBlueprints', { n: names.length }) : t('blueprints.folderDeleteConfirm')),
+        h('div', { class: 'dialog-target' }, current.name),
+        names.length
+          ? h(
+              'ul',
+              { class: 'folder-delete-list', 'aria-label': t('blueprints.folderDeleteListLabel', { name: current.name }), 'data-testid': 'folder-delete-list' },
+              names.map((n, i) => h('li', { key: i }, n)),
+            )
+          : null,
+      ]),
     positiveText: t('blueprints.delete'),
     negativeText: t('common.cancel'),
     onPositiveClick: () => {
@@ -376,7 +405,7 @@ function folderMenu(f: BlueprintFolder, fi: number): DropdownOption[] {
     { key: 'down', label: t('blueprints.moveDown'), disabled: fi === folders.value.length - 1 || !canMove.value },
     { type: 'divider', key: 'd1' },
     { key: 'rename', label: t('blueprints.folderRename'), disabled: !canMove.value },
-    ...(f.is_default ? [] : [{ key: 'delete', label: empty ? t('blueprints.folderDelete') : t('blueprints.folderDeleteNotEmpty'), disabled: !empty || !canMove.value }]),
+    ...(f.is_default ? [] : [{ key: 'delete', label: t('blueprints.folderDelete'), disabled: !canMove.value || busy.value === `folder:${f.id}` }]),
   ]
 }
 
@@ -385,7 +414,7 @@ function onFolderMenu(f: BlueprintFolder, fi: number, key: string) {
   else if (key === 'up') moveFolderTo(f, fi - 1)
   else if (key === 'down') moveFolderTo(f, fi + 2)
   else if (key === 'rename') startRename(f)
-  else if (key === 'delete') askDeleteFolder(f)
+  else if (key === 'delete') void askDeleteFolder(f)
 }
 
 function startDrag(e: DragEvent, d: Drag) {
@@ -1069,5 +1098,40 @@ watch(
   .folder {
     transition: none;
   }
+}
+</style>
+
+<style>
+.folder-delete-list {
+  max-height: 172px;
+  margin: 6px 0 0;
+  padding: 3px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, var(--edge));
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--red) 5%, var(--side));
+  list-style: none;
+}
+.folder-delete-list li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 26px;
+  padding: 3px 9px;
+  color: var(--ink);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.folder-delete-list li::before {
+  flex: none;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--red);
+  content: '';
+}
+.folder-delete-list li + li {
+  border-top: 1px solid color-mix(in srgb, var(--edge) 70%, transparent);
 }
 </style>

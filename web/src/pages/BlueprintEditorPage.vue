@@ -866,19 +866,21 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             <span>04</span> /
             <RouterLink :to="`/groups/${groupId}/blueprints`" class="bp-crumb">{{ t('blueprintEditor.section') }}</RouterLink>
           </p>
-          <h1 data-testid="editor-title">{{ detail.name }}</h1>
+          <div class="bp-title-row">
+            <h1 data-testid="editor-title">{{ detail.name }}</h1>
+            <div class="bp-version" data-testid="version-strip">
+              <span class="mono">v{{ viewing ? viewing.version : detail.current_version }}</span>
+              <span class="bp-version-sep" aria-hidden="true" />
+              <span v-if="viewing" class="badge tone-accent" data-testid="version-state">{{ t('blueprintEditor.viewing') }}</span>
+              <span v-else-if="dirty" class="badge tone-warning" data-testid="version-state">{{ t('blueprintEditor.unsaved') }}</span>
+              <span v-else class="badge tone-good" data-testid="version-state"><i class="dot" />{{ t('blueprintEditor.applied') }}</span>
+            </div>
+          </div>
           <p v-if="detail.description" class="bp-summary" :title="detail.description" data-testid="editor-description">{{ detail.description }}</p>
           <p class="bp-meta">
             <span class="badge" data-testid="editor-event">{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
             <span class="muted">{{ t('blueprintEditor.savedBy', { name: rootName(detail.version.saved_by), time: dateTime(detail.version.saved_at) }) }}</span>
           </p>
-        </div>
-        <div class="bp-version" data-testid="version-strip">
-          <span class="mono">v{{ viewing ? viewing.version : detail.current_version }}</span>
-          <span class="bp-version-sep" aria-hidden="true" />
-          <span v-if="viewing" class="badge tone-accent" data-testid="version-state">{{ t('blueprintEditor.viewing') }}</span>
-          <span v-else-if="dirty" class="badge tone-warning" data-testid="version-state">{{ t('blueprintEditor.unsaved') }}</span>
-          <span v-else class="badge tone-good" data-testid="version-state"><i class="dot" />{{ t('blueprintEditor.applied') }}</span>
         </div>
       </header>
 

@@ -30,7 +30,14 @@
 .bp-crumb:hover {
   color: var(--accent);
 }
+.bp-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
 .bp-title h1 {
+  min-width: 0;
   font-size: 28px;
   overflow-wrap: anywhere;
 }

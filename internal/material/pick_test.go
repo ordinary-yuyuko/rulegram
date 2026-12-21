@@ -82,3 +82,36 @@ func TestPickMedia(t *testing.T) {
 		})
 	}
 }
+
+func TestPickOversized(t *testing.T) {
+	big := orig("l", 1280, 960, 5<<20)
+	for _, tc := range []struct {
+		name string
+		m    Media
+		want string
+		kind string
+		ok   bool
+	}{
+		{"photo all over", Media{Type: "photo", Files: []File{orig("m", 640, 480, 4<<20+1), big}}, "l", KindPhoto, true},
+		{"photo fits", Media{Type: "photo", Files: []File{orig("s", 90, 60, 1), big}}, "", "", false},
+		{"photo none", Media{Type: "photo"}, "", "", false},
+		{"gif big no thumb", Media{Type: "document", MimeType: "image/gif", Files: []File{orig("g", 400, 300, 4<<20+1)}}, "g", KindGIFFirst, true},
+		{"gif big with thumb", Media{Type: "document", MimeType: "image/gif", Files: []File{orig("g", 400, 300, 4<<20+1), thumb("t")}}, "", "", false},
+		{"gif small", Media{Type: "document", MimeType: "image/gif", Files: []File{orig("g", 400, 300, 1)}}, "", "", false},
+		{"pdf big", Media{Type: "document", MimeType: "application/pdf", Files: []File{big}}, "", "", false},
+		{"video", Media{Type: "video", Files: []File{big}}, "", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, ok := PickOversized(tc.m)
+			if ok != tc.ok || (ok && (p.File.FileID != tc.want || p.Kind != tc.kind)) {
+				t.Fatalf("got %+v %v", p, ok)
+			}
+		})
+	}
+	if f, ok := LargestOversized([]File{orig("m", 640, 480, 4<<20+1), big}); !ok || f.FileID != "l" {
+		t.Fatalf("largest %+v %v", f, ok)
+	}
+	if _, ok := LargestOversized([]File{orig("s", 90, 60, 1), big}); ok {
+		t.Fatal("fits")
+	}
+}

@@ -287,3 +287,24 @@ func TestEnrichImagesFailuresOnlyWarn(t *testing.T) {
 		})
 	}
 }
+
+func TestEnrichImagesTooLargeRecorded(t *testing.T) {
+	f := newImgFixture(t, true)
+	e, tr := f.env(f.task(), imgSrc, 5)
+	snap := refSnap("hi")
+	snap.Message.Media = []material.Media{
+		{Type: "photo", Files: []material.File{{Role: material.RoleOriginal, FileID: "Fbig", FileUniqueID: "big", Width: 2000, Height: 1500, Bytes: 5 << 20}}},
+		{Type: "document", MimeType: "image/gif", Files: []material.File{{Role: material.RoleOriginal, FileID: "Fgif", FileUniqueID: "gif", Width: 400, Height: 300, Bytes: 5 << 20}}},
+	}
+	got := e.Enrich(context.Background(), snap, []string{"message"}, llmupstreams.LLMUpstreamRef{})
+	if len(got.Images) != 0 || len(f.tg.downloads) != 0 || len(tr.Images) != 2 {
+		t.Fatalf("got %+v entries %+v downloads %v", got, tr.Images, f.tg.downloads)
+	}
+	want := []struct{ kind, uid string }{{material.KindPhoto, "big"}, {material.KindGIFFirst, "gif"}}
+	for i, it := range tr.Images {
+		if it.Status != string(telegram.FileTooLarge) || it.Kind != want[i].kind || it.FileUniqueID != want[i].uid ||
+			it.Owner != records.ImageOwnerMessage || it.Media == nil || *it.Media != i || it.Width != nil {
+			t.Fatalf("entry %d %+v", i, it)
+		}
+	}
+}

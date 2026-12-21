@@ -17,6 +17,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
 
 func newImageRef() string {
@@ -67,16 +68,21 @@ func (e *env) enrichImages(ctx context.Context, snap material.Snapshot, blocks [
 			if f, ok := material.PickPhoto(files); ok {
 				p := material.Pick{File: f, Kind: material.KindChannelPost}
 				uses = append(uses, imageUse{key: material.ImageChannelPost, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
+			} else if f, ok := material.LargestOversized(files); ok {
+				uses = append(uses, imageUse{key: material.ImageChannelPost, owner: records.ImageOwnerSender, res: tooLarge(f, material.KindChannelPost)})
 			}
 		}
 	}
 	if slices.Contains(blocks, material.BlockMessage) && e.snap.Message != nil && snap.Message.ID == e.snap.Message.ID {
 		for i, m := range snap.Message.Media {
+			i := i
 			p, fb, ok := material.PickMedia(m)
 			if !ok {
+				if big, ok := material.PickOversized(m); ok {
+					uses = append(uses, imageUse{owner: records.ImageOwnerMessage, media: &i, res: tooLarge(big.File, big.Kind)})
+				}
 				continue
 			}
-			i := i
 			uses = append(uses, imageUse{owner: records.ImageOwnerMessage, media: &i, res: s.Image(ctx, p, fb)})
 		}
 	}
@@ -168,6 +174,10 @@ func (e *env) imageEntry(u imageUse, r enrich.ImageResult) string {
 	}
 	e.tr.Images = append(e.tr.Images, it)
 	return it.ID
+}
+
+func tooLarge(f material.File, kind string) []enrich.ImageResult {
+	return []enrich.ImageResult{{Kind: kind, FileID: f.FileID, FileUniqueID: f.FileUniqueID, Status: string(telegram.FileTooLarge)}}
 }
 
 func strconv64(n int64) string { return strconv.FormatInt(n, 10) }

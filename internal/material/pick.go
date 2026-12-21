@@ -99,3 +99,34 @@ func fileByRole(files []File, role string) (File, bool) {
 	}
 	return File{}, false
 }
+
+func PickOversized(m Media) (Pick, bool) {
+	switch m.Type {
+	case "photo":
+		f, ok := LargestOversized(m.Files)
+		return Pick{File: f, Kind: KindPhoto}, ok
+	case "document":
+		orig, hasOrig := fileByRole(m.Files, RoleOriginal)
+		if _, hasThumb := fileByRole(m.Files, RoleThumbnail); m.MimeType == "image/gif" && hasOrig && !hasThumb && orig.Bytes > MaxImageBytes {
+			return Pick{File: orig, Kind: KindGIFFirst}, true
+		}
+	}
+	return Pick{}, false
+}
+
+func LargestOversized(sizes []File) (File, bool) {
+	var largest File
+	found := false
+	for _, f := range sizes {
+		if f.Role != RoleOriginal {
+			continue
+		}
+		if f.Bytes <= MaxImageBytes {
+			return File{}, false
+		}
+		if !found || longSide(f) > longSide(largest) {
+			largest, found = f, true
+		}
+	}
+	return largest, found
+}

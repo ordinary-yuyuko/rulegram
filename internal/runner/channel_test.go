@@ -27,6 +27,7 @@ type chTG struct {
 	allFail    bool
 	getChat    []int64
 	posts      int
+	postBytes  int
 }
 
 func (f *chTG) GetUserProfile(ctx context.Context, id int64) (telegram.Profile, string, error) {
@@ -48,7 +49,7 @@ func (f *chTG) PersonalChannelPost(_ context.Context, user int64) (telegram.Chan
 		return telegram.ChannelPost{}, telegram.ProfileFailed, nil
 	}
 	return telegram.ChannelPost{ChatID: f.chats[user], ID: 3, Date: 100, Text: "hello",
-		Photo: []telegram.PhotoSize{{FileID: "Fpost", FileUniqueID: "upost", Width: 800, Height: 600}}}, telegram.ProfileOK, nil
+		Photo: []telegram.PhotoSize{{FileID: "Fpost", FileUniqueID: "upost", Width: 800, Height: 600, FileSize: f.postBytes}}}, telegram.ProfileOK, nil
 }
 
 func (f *chTG) MemberCount(context.Context, int64) (int, string, error) {
@@ -246,3 +247,23 @@ func TestEnrichPersonalChannelImages(t *testing.T) {
 	}
 }
 
+func TestEnrichPersonalChannelPostTooLarge(t *testing.T) {
+	f := newChFixture(t)
+	f.tg.postBytes = 5 << 20
+	src := chSrc
+	src.Images = true
+	e, tr := f.env(allGrants(), src)
+	got := e.Enrich(context.Background(), refSnap("x"), []string{"sender"}, llmupstreams.LLMUpstreamRef{})
+	var post *records.ImageEntry
+	for i, it := range tr.Images {
+		if it.Kind == material.KindChannelPost {
+			post = &tr.Images[i]
+		}
+	}
+	if post == nil || post.Status != string(telegram.FileTooLarge) || post.FileUniqueID != "upost" || post.Owner != records.ImageOwnerSender || len(got.Images) != 2 {
+		t.Fatalf("images %+v sent %d", tr.Images, len(got.Images))
+	}
+	if _, ok := got.Extra.Images[material.ImageChannelPost]; ok {
+		t.Fatalf("post sent %+v", got.Extra.Images)
+	}
+}

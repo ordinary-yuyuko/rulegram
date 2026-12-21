@@ -76,7 +76,7 @@ const localErrors = ref<Record<string, string>>({})
 let uploadKey = 0
 
 const eventName = computed(() => traceText.event(props.event))
-const shownTraces = computed(() => (traces.value ?? []).filter((x) => x.event === props.event))
+const shownTraces = computed(() => traces.value ?? [])
 const canMoreRecords = computed(() => !!records.value && records.value.length < recordsTotal.value)
 const canMoreTraces = computed(() => !!traces.value && traces.value.length < tracesTotal.value)
 const canSubmit = computed(() => !props.running && (tab.value === 'form' || picked.value?.tab === tab.value))
@@ -129,7 +129,7 @@ async function loadTraces(more = false) {
   tracesLoading.value = true
   try {
     const r = unwrap(
-      await listBlueprintTraces({ path: { group_id: props.groupId, blueprint_id: props.blueprintId }, query: { page, limit: TRACE_PAGE } }),
+      await listBlueprintTraces({ path: { group_id: props.groupId, blueprint_id: props.blueprintId }, query: { event: props.event, page, limit: TRACE_PAGE } }),
     )
     if (gen !== tracesGen) return
     traces.value = more ? [...(traces.value ?? []), ...(r.items ?? [])] : (r.items ?? [])

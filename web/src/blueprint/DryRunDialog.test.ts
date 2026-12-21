@@ -105,18 +105,19 @@ describe('DryRunDialog', () => {
     expect(api.listExecutionRecords).toHaveBeenLastCalledWith({ path: { group_id: 12 }, query: { blueprint_id: 5, event: 'member_join', page: 1, limit: 20 } })
   })
 
-  it('lists only the temporary traces of the same event kind', async () => {
+  it('asks the server for the temporary traces of the same event kind', async () => {
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [traceItem('t-join', 'member_join')], total: 1 }))
     const w = mountDialog('member_join')
     await flushPromises()
+    expect(api.listBlueprintTraces).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { event: 'member_join', page: 1, limit: 50 } })
     await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')
-    expect(w.find('[data-testid="dry-run-trace-t-msg"]').exists()).toBe(false)
     await w.get('[data-testid="dry-run-trace-t-join"]').trigger('click')
     await w.get('[data-testid="dry-run-submit"]').trigger('click')
     expect(w.emitted('run')).toEqual([[{ trace_id: 't-join' }, []]])
   })
 
   it('says when no temporary trace matches the event kind', async () => {
-    api.listBlueprintTraces.mockResolvedValue(res({ items: [traceItem('t-msg', 'message')], total: 1 }))
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [], total: 0 }))
     const w = mountDialog('join_request')
     await flushPromises()
     await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')

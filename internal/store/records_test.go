@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -32,19 +33,24 @@ func TestExecutionRecords(t *testing.T) {
 	ov := newRecordVersion(t, db, other.ID, 6, 1)
 
 	base := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)
-	label := "ad"
-	mk := func(gid, vid, bid int64, event string, l *string, at time.Time) store.ExecutionRecord {
+	mk := func(gid, vid, bid int64, event string, at time.Time) store.ExecutionRecord {
 		return store.ExecutionRecord{CreatedAt: at, GroupID: gid, BlueprintID: bid, BlueprintName: "bp", VersionID: vid,
-			Event: event, Trigger: "auto", Label: l, TaskID: "task", Summary: `{"excerpt":"x"}`, Trace: `{"v":1,"secret":"TRACE"}`}
+			Event: event, Trigger: "auto", TaskID: "task", Summary: `{"excerpt":"x"}`, Trace: `{"v":1,"secret":"TRACE"}`}
 	}
 	rs := []store.ExecutionRecord{
-		mk(g.ID, v.ID, 5, "message", &label, base),
-		mk(g.ID, v.ID, 5, "member_join", nil, base.Add(time.Minute)),
-		mk(g.ID, v.ID, 5, "message", nil, base.Add(2*time.Minute)),
-		mk(other.ID, ov.ID, 6, "message", &label, base),
+		mk(g.ID, v.ID, 5, "message", base),
+		mk(g.ID, v.ID, 5, "member_join", base.Add(time.Minute)),
+		mk(g.ID, v.ID, 5, "message", base.Add(2*time.Minute)),
+		mk(other.ID, ov.ID, 6, "message", base),
 	}
+	labels := [][]string{{"link", "ad"}, {"x"}, nil, {"ad"}}
 	for i := range rs {
-		if err := tx(t, db, func(tx *gorm.DB) error { return store.InsertRecord(ctx, tx, &rs[i]) }); err != nil {
+		if err := tx(t, db, func(tx *gorm.DB) error {
+			if err := store.InsertRecord(ctx, tx, &rs[i]); err != nil {
+				return err
+			}
+			return store.InsertRecordLabels(ctx, tx, rs[i].ID, rs[i].GroupID, labels[i])
+		}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,11 +100,24 @@ func TestExecutionRecords(t *testing.T) {
 	if n, _ := store.CountRecords(ctx, db, g.ID, store.RecordFilter{Event: "message"}); n != 2 {
 		t.Fatalf("count event: %d", n)
 	}
-	if n, _ := store.CountRecords(ctx, db, g.ID, store.RecordFilter{Label: &label}); n != 1 {
+	if n, _ := store.CountRecords(ctx, db, g.ID, store.RecordFilter{Labels: []string{"ad", "other"}}); n != 1 {
 		t.Fatalf("count label: %d", n)
 	}
-	if got, _ := store.ListRecords(ctx, db, g.ID, store.RecordFilter{Label: &label}, 0, 10); len(got) != 1 || got[0].ID != rs[0].ID {
+	if got, _ := store.ListRecords(ctx, db, g.ID, store.RecordFilter{Labels: []string{"ad", "other"}}, 0, 10); len(got) != 1 || got[0].ID != rs[0].ID {
 		t.Fatalf("label: %+v", got)
+	}
+	if got, _ := store.ListRecords(ctx, db, g.ID, store.RecordFilter{Labels: []string{"x", "link"}}, 0, 10); len(got) != 2 || got[0].ID != rs[1].ID || got[1].ID != rs[0].ID {
+		t.Fatalf("labels any: %+v", got)
+	}
+	if n, _ := store.CountRecords(ctx, db, g.ID, store.RecordFilter{Labels: []string{"AD"}}); n != 0 {
+		t.Fatalf("label case: %d", n)
+	}
+	byID, err := store.RecordLabels(ctx, db, []int64{rs[0].ID, rs[1].ID, rs[2].ID})
+	if err != nil || !reflect.DeepEqual(byID[rs[0].ID], []string{"link", "ad"}) || !reflect.DeepEqual(byID[rs[1].ID], []string{"x"}) || len(byID[rs[2].ID]) != 0 {
+		t.Fatalf("record labels: %+v %v", byID, err)
+	}
+	if byID, err := store.RecordLabels(ctx, db, nil); err != nil || len(byID) != 0 {
+		t.Fatalf("no ids: %+v %v", byID, err)
 	}
 	if got, _ := store.ListRecords(ctx, db, g.ID, store.RecordFilter{Event: "member_join"}, 0, 10); len(got) != 1 || got[0].ID != rs[1].ID {
 		t.Fatalf("event: %+v", got)
@@ -113,7 +132,7 @@ func TestExecutionRecords(t *testing.T) {
 	}
 
 	r, err := store.GetRecord(ctx, db, g.ID, rs[0].ID)
-	if err != nil || r.Trace != rs[0].Trace || r.Label == nil || *r.Label != "ad" {
+	if err != nil || r.Trace != rs[0].Trace {
 		t.Fatalf("get: %+v %v", r, err)
 	}
 	if _, err := store.GetRecord(ctx, db, g.ID, rs[3].ID); !errors.Is(err, store.ErrNotFound) {

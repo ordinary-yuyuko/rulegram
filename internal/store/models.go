@@ -268,9 +268,9 @@ type BlueprintVersion struct {
 }
 
 type ExecutionRecord struct {
-	ID            int64     `gorm:"primaryKey;autoIncrement;index:idx_execution_records_group,priority:2;index:idx_execution_records_label,priority:3;index:idx_execution_records_blueprint,priority:3;index:idx_execution_records_event,priority:3"`
+	ID            int64     `gorm:"primaryKey;autoIncrement;index:idx_execution_records_group,priority:2;index:idx_execution_records_blueprint,priority:3;index:idx_execution_records_event,priority:3"`
 	CreatedAt     time.Time `gorm:"not null"`
-	GroupID       int64     `gorm:"not null;index:idx_execution_records_group,priority:1;index:idx_execution_records_label,priority:1;index:idx_execution_records_blueprint,priority:1;index:idx_execution_records_event,priority:1;index:idx_execution_records_task,priority:1"`
+	GroupID       int64     `gorm:"not null;index:idx_execution_records_group,priority:1;index:idx_execution_records_blueprint,priority:1;index:idx_execution_records_event,priority:1;index:idx_execution_records_task,priority:1"`
 	Group         Group     `gorm:"constraint:OnDelete:CASCADE"`
 	BlueprintID   int64     `gorm:"not null;index:idx_execution_records_blueprint,priority:2"`
 	BlueprintName string    `gorm:"size:32;not null"`
@@ -282,7 +282,6 @@ type ExecutionRecord struct {
 	Trigger     string           `gorm:"size:8;not null"`
 	TriggeredBy *int64
 	Edited      bool    `gorm:"not null"`
-	Label       *string `gorm:"size:32;index:idx_execution_records_label,priority:2"`
 	TgMessageID *int64
 	SubjectTgID *int64
 	TaskID      string `gorm:"size:64;not null;index:idx_execution_records_task,priority:2"`

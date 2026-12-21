@@ -101,3 +101,31 @@ func TestTurnOff(t *testing.T) {
 		}
 	})
 }
+
+func TestTurnOffImageStorage(t *testing.T) {
+	g := baseGraph()
+	g.Nodes[0] = node("src", nodes.KindEventSource, "消息源", srcAllOn)
+	g.Nodes[2] = node("r", nodes.KindRecordSink, "记录", `{"image_storage":"stored"}`)
+	before, _ := json.Marshal(g)
+
+	out, off := TurnOff(g, withGrant(withGrant(allGranted(), grants.ImageStorage, false), grants.Images, false))
+	want := []TurnedOff{{"src", "images"}, {"r", "image_storage"}}
+	if !reflect.DeepEqual(off, want) {
+		t.Fatalf("turned off %+v", off)
+	}
+	if m := sourceCfg(t, out, "r"); m["image_storage"] != "metadata" {
+		t.Errorf("record config %v", m)
+	}
+	if after, _ := json.Marshal(g); string(after) != string(before) {
+		t.Errorf("input changed: %s", after)
+	}
+
+	out, off = TurnOff(g, allGranted())
+	if len(off) != 0 || string(out.Nodes[2].Config) != `{"image_storage":"stored"}` {
+		t.Errorf("granted: %+v %s", off, out.Nodes[2].Config)
+	}
+	g.Nodes[2] = node("r", nodes.KindRecordSink, "记录", `{"image_storage":"metadata"}`)
+	if _, off = TurnOff(g, grants.Set{}); len(off) != 4 {
+		t.Errorf("metadata: %+v", off)
+	}
+}

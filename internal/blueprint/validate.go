@@ -16,38 +16,39 @@ import (
 const MaxGraphErrors = 100
 
 const (
-	CodeSchemaUnsupported   = "schema_unsupported"
-	CodeTooManyNodes        = "too_many_nodes"
-	CodeSourceMissing       = "source_missing"
-	CodeSourceExtra         = "source_extra"
-	CodeRecordExtra         = "record_extra"
-	CodeLabelsNotKept       = "labels_not_kept"
-	CodeIDInvalid           = "id_invalid"
-	CodeIDDuplicate         = "id_duplicate"
-	CodeNameInvalid         = "name_invalid"
-	CodeNameDuplicate       = "name_duplicate"
-	CodePositionInvalid     = "position_invalid"
-	CodeEdgeEndpointInvalid = "edge_endpoint_invalid"
-	CodeOutputTaken         = "output_taken"
-	CodeInputTaken          = "input_taken"
-	CodeEdgeKindMismatch    = "edge_kind_mismatch"
-	CodeEdgeTypeMismatch    = "edge_type_mismatch"
-	CodeEdgeRefMismatch     = "edge_ref_mismatch"
-	CodeRefInvalid          = "ref_invalid"
-	CodeRefDuplicate        = "ref_duplicate"
-	CodeRefReserved         = "ref_reserved"
-	CodeReserved            = "reserved"
-	CodeCycle               = "cycle"
-	CodeUnreachable         = "unreachable"
-	CodeInputUnconnected    = "input_unconnected"
-	CodeLLMUpstreamNotFound = "llm_upstream_not_found"
-	CodePresetNotFound      = "preset_not_found"
-	CodeMaybeNil            = "maybe_nil"
-	CodeMessageEmpty        = "message_empty"
-	CodeNotGranted          = "not_granted"
-	CodePublicPagesInactive = "public_pages_inactive"
-	maxPosition             = 1e6
-	reservedOption          = "uncertain"
+	CodeSchemaUnsupported    = "schema_unsupported"
+	CodeTooManyNodes         = "too_many_nodes"
+	CodeSourceMissing        = "source_missing"
+	CodeSourceExtra          = "source_extra"
+	CodeRecordExtra          = "record_extra"
+	CodeLabelsNotKept        = "labels_not_kept"
+	CodeIDInvalid            = "id_invalid"
+	CodeIDDuplicate          = "id_duplicate"
+	CodeNameInvalid          = "name_invalid"
+	CodeNameDuplicate        = "name_duplicate"
+	CodePositionInvalid      = "position_invalid"
+	CodeEdgeEndpointInvalid  = "edge_endpoint_invalid"
+	CodeOutputTaken          = "output_taken"
+	CodeInputTaken           = "input_taken"
+	CodeEdgeKindMismatch     = "edge_kind_mismatch"
+	CodeEdgeTypeMismatch     = "edge_type_mismatch"
+	CodeEdgeRefMismatch      = "edge_ref_mismatch"
+	CodeRefInvalid           = "ref_invalid"
+	CodeRefDuplicate         = "ref_duplicate"
+	CodeRefReserved          = "ref_reserved"
+	CodeReserved             = "reserved"
+	CodeCycle                = "cycle"
+	CodeUnreachable          = "unreachable"
+	CodeInputUnconnected     = "input_unconnected"
+	CodeLLMUpstreamNotFound  = "llm_upstream_not_found"
+	CodePresetNotFound       = "preset_not_found"
+	CodeMaybeNil             = "maybe_nil"
+	CodeMessageEmpty         = "message_empty"
+	CodeNotGranted           = "not_granted"
+	CodePublicPagesInactive  = "public_pages_inactive"
+	CodeImageStorageInactive = "image_storage_inactive"
+	maxPosition              = 1e6
+	reservedOption           = "uncertain"
 )
 
 type Warning struct {
@@ -300,6 +301,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	warns = append(warns, messageEmpty(g, configs)...)
 	warns = append(warns, notGranted(g, configs, gs)...)
 	warns = append(warns, publicPagesInactive(g, configs)...)
+	warns = append(warns, imageStorageInactive(g, configs)...)
 	if sinks == 0 {
 		for _, n := range g.Nodes {
 			if n.Kind == nodes.KindAddLabels {
@@ -692,8 +694,11 @@ type portKey struct {
 }
 
 func notGranted(g Graph, configs []nodes.Config, gs grants.Set) []Warning {
-	var warns []Warning
+	var warns, records []Warning
 	for i, n := range g.Nodes {
+		if rc, ok := configs[i].(*nodes.RecordSinkConfig); ok && rc.ImageStorage == nodes.ImageStorageStored && !gs.ImageStorage {
+			records = append(records, Warning{Location: nodeLoc(n.ID) + "/config/image_storage", Code: CodeNotGranted, Param: string(grants.ImageStorage)})
+		}
 		sc, ok := configs[i].(*nodes.EventSourceConfig)
 		if !ok {
 			continue
@@ -704,7 +709,35 @@ func notGranted(g Graph, configs []nodes.Config, gs grants.Set) []Warning {
 			}
 		}
 	}
+	return append(warns, records...)
+}
+
+func imageStorageInactive(g Graph, configs []nodes.Config) []Warning {
+	images := false
+	for _, c := range configs {
+		if sc, ok := c.(*nodes.EventSourceConfig); ok && sc.Images && hasField(sc.Event, "images") {
+			images = true
+		}
+	}
+	if images {
+		return nil
+	}
+	var warns []Warning
+	for i, n := range g.Nodes {
+		if rc, ok := configs[i].(*nodes.RecordSinkConfig); ok && rc.ImageStorage == nodes.ImageStorageStored {
+			warns = append(warns, Warning{Location: nodeLoc(n.ID) + "/config/image_storage", Code: CodeImageStorageInactive})
+		}
+	}
 	return warns
+}
+
+func hasField(event, field string) bool {
+	for _, f := range nodes.Events[event].ConfigFields {
+		if f == field {
+			return true
+		}
+	}
+	return false
 }
 
 func publicPagesInactive(g Graph, configs []nodes.Config) []Warning {

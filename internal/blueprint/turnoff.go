@@ -54,7 +54,15 @@ func TurnOff(g Graph, s grants.Set) (Graph, []TurnedOff) {
 	out := g
 	out.Nodes = append([]GraphNode(nil), g.Nodes...)
 	off := []TurnedOff{}
+	var records []TurnedOff
 	for i, n := range out.Nodes {
+		if rc, ok := parsedRecord(n); ok {
+			if rc.ImageStorage == nodes.ImageStorageStored && !s.ImageStorage {
+				records = append(records, TurnedOff{NodeID: n.ID, Field: string(grants.ImageStorage)})
+				out.Nodes[i].Config = json.RawMessage(`{"image_storage":"` + nodes.ImageStorageMetadata + `"}`)
+			}
+			continue
+		}
 		sc, ok := parsedSource(n)
 		if !ok {
 			continue
@@ -76,5 +84,18 @@ func TurnOff(g Graph, s grants.Set) (Graph, []TurnedOff) {
 		}
 		out.Nodes[i].Config = b
 	}
-	return out, off
+	return out, append(off, records...)
+}
+
+func parsedRecord(n GraphNode) (*nodes.RecordSinkConfig, bool) {
+	if n.Kind != nodes.KindRecordSink {
+		return nil, false
+	}
+	k, _ := nodes.Get(nodes.KindRecordSink)
+	c, errs := k.ParseConfig(n.Config, nil)
+	if len(errs) > 0 {
+		return nil, false
+	}
+	rc, ok := c.(*nodes.RecordSinkConfig)
+	return rc, ok
 }

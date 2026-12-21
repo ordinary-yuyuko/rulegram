@@ -94,7 +94,7 @@ func TestValidateGraph(t *testing.T) {
 			g.Edges = append(g.Edges, edge("e4", "r", "out", "r2", "in"))
 		}, errs: []FieldError{fe("nodes/r2", CodeRecordExtra)}},
 		{name: "record extra three", mod: func(g *Graph) {
-			g.Nodes = append(g.Nodes, node("r2", nodes.KindRecordSink, "记录2", `{"image_storage":"metadata"}`), node("r3", nodes.KindRecordSink, "记录3", `{"image_storage":"stored"}`))
+			g.Nodes = append(g.Nodes, node("r2", nodes.KindRecordSink, "记录2", `{"image_storage":"metadata"}`), node("r3", nodes.KindRecordSink, "记录3", `{"image_storage":"metadata"}`))
 			g.Edges = append(g.Edges, edge("e4", "r", "out", "r2", "in"), edge("e5", "r2", "out", "r3", "in"))
 		}, errs: []FieldError{fe("nodes/r2", CodeRecordExtra), fe("nodes/r3", CodeRecordExtra)}},
 		{name: "source extra", mod: func(g *Graph) {
@@ -933,5 +933,66 @@ func TestValidateLabelsNotKept(t *testing.T) {
 	want := []Warning{{Location: "nodes/l1", Code: CodeLabelsNotKept}, {Location: "nodes/l2", Code: CodeLabelsNotKept}}
 	if got := kept(v); !reflect.DeepEqual(got, want) {
 		t.Fatalf("without record sink: %+v", got)
+	}
+}
+
+func TestValidateImageStorage(t *testing.T) {
+	ctx := context.Background()
+	srcImages := `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"images":true}`
+	pick := func(v Validation, code string) []Warning {
+		var got []Warning
+		for _, w := range v.Warnings {
+			if w.Code == code {
+				got = append(got, w)
+			}
+		}
+		return got
+	}
+	stored := func(src string) Graph {
+		g := baseGraph()
+		g.Nodes[0] = node("src", nodes.KindEventSource, "消息源", src)
+		g.Nodes[2] = node("r", nodes.KindRecordSink, "记录", `{"image_storage":"stored"}`)
+		return g
+	}
+	inactive := []Warning{{Location: "nodes/r/config/image_storage", Code: CodeImageStorageInactive}}
+	notGranted := []Warning{{Location: "nodes/r/config/image_storage", Code: CodeNotGranted, Param: "image_storage"}}
+
+	v, err := ValidateGraph(ctx, stored(srcImages), 1, fakeChecker{}, withGrant(allGranted(), grants.ImageStorage, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := pick(v, CodeNotGranted); !reflect.DeepEqual(got, notGranted) {
+		t.Errorf("not granted: %+v", got)
+	}
+	if got := pick(v, CodeImageStorageInactive); len(got) != 0 {
+		t.Errorf("images on: %+v", got)
+	}
+	v, _ = ValidateGraph(ctx, stored(srcImages), 1, fakeChecker{}, allGranted())
+	if got := pick(v, CodeNotGranted); len(got) != 0 {
+		t.Errorf("granted: %+v", got)
+	}
+
+	join := stored(srcJoin)
+	join.Nodes[1].Config = json.RawMessage(`{"llm_upstream":{"kind":"platform","id":3},"model":{"preset_id":11},"blocks":["member"],"questions":[{"name":"spam","type":"yes_no","instructions":"x","options":[]}]}`)
+	join.Edges[2] = edge("e3", "src", nodes.VarMemberJoin, "d", "event")
+	for name, g := range map[string]Graph{"images off": stored(srcMsg), "join": join} {
+		v, err := ValidateGraph(ctx, g, 1, fakeChecker{}, allGranted())
+		if err != nil || len(v.Errors) != 0 {
+			t.Fatalf("%s: %v %v", name, v.Errors, err)
+		}
+		if got := pick(v, CodeImageStorageInactive); !reflect.DeepEqual(got, inactive) {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	v, _ = ValidateGraph(ctx, baseGraph(), 1, fakeChecker{}, allGranted())
+	if got := pick(v, CodeImageStorageInactive); len(got) != 0 {
+		t.Errorf("metadata: %+v", got)
+	}
+
+	gs := withGrant(allGranted(), grants.Images, false)
+	off, _ := TurnOff(stored(srcImages), gs)
+	v, _ = ValidateGraph(ctx, off, 1, fakeChecker{}, gs)
+	if got := pick(v, CodeImageStorageInactive); !reflect.DeepEqual(got, inactive) {
+		t.Errorf("after turning images off: %+v", got)
 	}
 }

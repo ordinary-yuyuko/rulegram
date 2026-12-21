@@ -5,6 +5,7 @@ import { defineComponent, h } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { installObserver } from '../testing/observer'
+import { dateTime } from '../format'
 import RootGroupsPage from './RootGroupsPage.vue'
 
 const api = vi.hoisted(() => ({ listAllGroups: vi.fn(), getMe: vi.fn(), setGroupLimits: vi.fn() }))
@@ -210,5 +211,39 @@ describe('RootGroupsPage', () => {
     const input = document.querySelector<HTMLInputElement>('[data-testid="limit-blueprint_limit"]')!
     input.focus()
     expect(document.activeElement).toBe(input)
+  })
+
+  it('says in the bot status when a left group’s data will be or was deleted', async () => {
+    const future = new Date(Date.now() + 3 * 86_400_000).toISOString()
+    const past = new Date(Date.now() - 60_000).toISOString()
+    const left = { bot_status: 'left', serving: false, left_at: '2026-10-01T00:00:00Z' }
+    api.listAllGroups.mockResolvedValue(
+      page([
+        group(4, { ...left, purged_at: '2026-12-20T03:00:00Z' }),
+        group(3, { ...left, purge_at: future }),
+        group(2, { ...left, purge_at: past }),
+        group(1, left),
+        group(5),
+      ]),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="purge-4"]').text()).toBe('Data deleted')
+    expect(wrapper.get('[data-testid="purge-3"]').text()).toBe(`To be deleted on ${dateTime(future)}`)
+    expect(wrapper.get('[data-testid="purge-2"]').text()).toBe('Deleting soon')
+    expect(wrapper.find('[data-testid="purge-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="purge-5"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="group-1"]').text()).toContain('Bot not in group')
+
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="purge-4"]').text()).toBe('数据已删除')
+    expect(wrapper.get('[data-testid="purge-3"]').text()).toBe(`将于 ${dateTime(future)} 删除`)
+    expect(wrapper.get('[data-testid="purge-2"]').text()).toBe('即将删除')
+  })
+
+  it('says the data was deleted even when a time to delete is also given', async () => {
+    api.listAllGroups.mockResolvedValue(page([group(1, { bot_status: 'left', serving: false, purged_at: '2026-12-20T03:00:00Z', purge_at: '2026-12-19T03:00:00Z' })]))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="purge-1"]').text()).toBe('Data deleted')
   })
 })

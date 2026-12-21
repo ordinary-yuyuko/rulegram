@@ -209,6 +209,9 @@ const en: Widen<typeof zhCN> = {
     limitGone: 'This group no longer exists.',
     grantsCustom: 'Permission exceptions',
     grantsCustomHint: 'This group has its own permissions for material enrichment and image storage. Change them on the group home.',
+    purged: 'Data deleted',
+    purgeAt: 'To be deleted on {time}',
+    purgeSoon: 'Deleting soon',
   },
   groupNav: {
     actionLogs: 'Action log',

@@ -81,6 +81,12 @@ watch(query, () => {
 })
 watch([applied, botStatus, serving], () => void list.reset())
 
+function purgeOf(g: RootGroupItem) {
+  if (g.purged_at) return { kind: 'purged' as const, at: g.purged_at }
+  if (!g.purge_at) return null
+  return { kind: Date.parse(g.purge_at) <= Date.now() ? ('soon' as const) : ('at' as const), at: g.purge_at }
+}
+
 function servingTone(g: RootGroupItem) {
   if (g.serving) return 'tone-good'
   return g.bot_status === 'present' ? 'tone-warning' : ''
@@ -240,6 +246,15 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                 <span class="badge" :class="g.bot_status === 'present' ? 'tone-good' : ''">
                   <i class="dot" />{{ t(`groupTerms.${g.bot_status}`) }}
                 </span>
+                <small v-if="purgeOf(g)" class="purge" :class="purgeOf(g)!.kind" :title="dateTime(purgeOf(g)!.at)" :data-testid="`purge-${g.id}`">
+                  <AppIcon :name="purgeOf(g)!.kind === 'purged' ? 'trash' : 'clock'" :size="10" /><span>{{
+                    purgeOf(g)!.kind === 'purged'
+                      ? t('rootGroups.purged')
+                      : purgeOf(g)!.kind === 'soon'
+                        ? t('rootGroups.purgeSoon')
+                        : t('rootGroups.purgeAt', { time: dateTime(purgeOf(g)!.at) })
+                  }}</span>
+                </small>
               </td>
               <td :data-label="t('groupTerms.servingStatus')">
                 <span class="badge" :class="servingTone(g)">{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
@@ -343,6 +358,27 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 </template>
 
 <style scoped>
+.purge {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.purge .icon {
+  flex: none;
+}
+.purge.at,
+.purge.soon {
+  color: var(--warning);
+}
+.purge.soon {
+  font-weight: 600;
+}
+.purge.purged {
+  color: var(--muted);
+}
 .usage {
   display: grid;
   gap: 3px;

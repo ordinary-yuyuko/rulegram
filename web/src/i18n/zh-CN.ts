@@ -205,6 +205,9 @@ export default {
     limitGone: '这个群已经不存在了。',
     grantsCustom: '权限例外',
     grantsCustomHint: '这个群的材料增强和图片存储有单独的权限，在群首页上改。',
+    purged: '数据已删除',
+    purgeAt: '将于 {time} 删除',
+    purgeSoon: '即将删除',
   },
   groupNav: {
     actionLogs: '动作日志',

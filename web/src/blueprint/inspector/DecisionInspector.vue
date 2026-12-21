@@ -145,8 +145,18 @@ function addQuestion() {
   edit((c) => (c.questions = [...(c.questions ?? []), newQuestion((c.questions ?? []).map((q) => q.name ?? ''))]))
 }
 
+const collapsed = ref<boolean[]>([])
+
+function toggleQuestion(i: number) {
+  collapsed.value[i] = !collapsed.value[i]
+}
+
+const questionTitle = (q: Question, i: number) => q.instructions?.trim() || t('blueprintEditor.decision.question', { n: i + 1 })
+const questionHasIssues = (i: number) => issuesUnder(props.issues, `config/questions/${i}`).length > 0
+
 function removeQuestion(i: number) {
   stash.value.splice(i, 1)
+  collapsed.value.splice(i, 1)
   edit((c) => c.questions?.splice(i, 1))
 }
 
@@ -280,7 +290,19 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
       <FieldIssues :codes="at('questions')" />
       <fieldset v-for="(q, i) in questions" :key="i" class="bp-question" :data-testid="`question-${i}`">
         <legend class="bp-question-head">
-          <span>{{ t('blueprintEditor.decision.question', { n: i + 1 }) }}</span>
+          <button
+            type="button"
+            class="bp-question-toggle"
+            :class="{ open: !collapsed[i] }"
+            :aria-expanded="!collapsed[i]"
+            :title="questionTitle(q, i)"
+            :data-testid="`question-${i}-toggle`"
+            @click="toggleQuestion(i)"
+          >
+            <AppIcon name="chevron" :size="12" class="bp-question-chevron" />
+            <span class="bp-question-title" :data-testid="`question-${i}-title`">{{ questionTitle(q, i) }}</span>
+            <AppIcon v-if="collapsed[i] && questionHasIssues(i)" name="warn" :size="12" class="bp-question-flag" :data-testid="`question-${i}-flag`" />
+          </button>
           <button
             v-if="!readonly"
             type="button"
@@ -292,137 +314,139 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
             <AppIcon name="trash" :size="13" />
           </button>
         </legend>
-        <label class="rg-field">
-          <span class="label">{{ t('blueprintEditor.decision.questionId') }}</span>
-          <input
-            class="rg-input mono"
-            :value="q.name ?? ''"
-            :maxlength="limits.name"
-            :disabled="readonly"
-            placeholder="money"
-            spellcheck="false"
-            autocomplete="off"
-            :aria-invalid="invalid(`questions/${i}/name`)"
-            :data-testid="`question-${i}-name`"
-            @input="editQuestion(i, (x) => (x.name = ($event.target as HTMLInputElement).value))"
-          />
-          <span class="hint">{{ t('blueprintEditor.decision.questionIdHint') }}</span>
-          <FieldIssues :codes="at(`questions/${i}/name`)" />
-        </label>
-        <label class="rg-field">
-          <span class="label">{{ t('blueprintEditor.decision.content') }}</span>
-          <textarea
-            class="rg-input bp-prose bp-ask"
-            :value="q.instructions ?? ''"
-            :maxlength="limits.instructions"
-            :disabled="readonly"
-            :placeholder="t('blueprintEditor.decision.contentPlaceholder')"
-            :aria-invalid="invalid(`questions/${i}/instructions`)"
-            :data-testid="`question-${i}-instructions`"
-            @input="editQuestion(i, (x) => (x.instructions = ($event.target as HTMLTextAreaElement).value))"
-          />
-          <span class="hint">{{ t('blueprintEditor.decision.contentHint') }}</span>
-          <FieldIssues :codes="at(`questions/${i}/instructions`)" />
-        </label>
-        <label class="rg-field">
-          <span class="label">{{ t('blueprintEditor.decision.type') }}</span>
-          <select
-            class="rg-input"
-            :value="q.type ?? 'yes_no'"
-            :disabled="readonly"
-            :data-testid="`question-${i}-type`"
-            @change="setType(i, ($event.target as HTMLSelectElement).value as 'yes_no' | 'choice')"
-          >
-            <option value="yes_no">{{ t('blueprintEditor.questionType.yes_no') }}</option>
-            <option value="choice">{{ t('blueprintEditor.questionType.choice') }}</option>
-          </select>
-          <FieldIssues :codes="at(`questions/${i}/type`)" />
-        </label>
-
-        <div v-if="q.type === 'choice'" class="bp-options" :data-testid="`question-${i}-options`">
-          <div class="bp-group-head">
-            <span class="label">{{ t('blueprintEditor.decision.options') }}</span>
-            <span class="muted mono bp-count">{{ q.options?.length ?? 0 }} / {{ limits.options }}</span>
-          </div>
-          <span class="hint">{{ t('blueprintEditor.decision.optionsHint') }}</span>
-          <p v-if="optionIssues(i).length" class="error" role="alert" :data-testid="`question-${i}-options-error`">
-            {{ optionIssues(i).map((c) => (c === 'options_range' ? optionsRangeText : text.error(c))).join(' · ') }}
-          </p>
-          <div v-if="q.yes || q.no" class="bp-stray-criteria" role="alert" :data-testid="`question-${i}-stray-criteria`">
-            <span>{{ t('blueprintEditor.decision.criteriaOnChoice') }}</span>
-            <NButton v-if="!readonly" size="tiny" class="rg-subtle" @click="clearCriteria(i)">{{ t('blueprintEditor.decision.clearCriteria') }}</NButton>
-          </div>
-          <div v-for="(o, j) in q.options ?? []" :key="j" class="bp-option" :data-testid="`question-${i}-option-${j}`">
-            <span class="bp-option-n">{{ t('blueprintEditor.decision.option', { n: j + 1 }) }}</span>
-            <button
-              v-if="!readonly"
-              type="button"
-              class="bp-icon-button"
-              :disabled="(q.options?.length ?? 0) <= MIN_OPTIONS"
-              :aria-label="t('blueprintEditor.decision.removeOption', { n: j + 1 })"
-              :title="(q.options?.length ?? 0) <= MIN_OPTIONS ? t('blueprintEditor.decision.keepTwo') : t('blueprintEditor.decision.removeOption', { n: j + 1 })"
-              :data-testid="`question-${i}-option-${j}-remove`"
-              @click="removeOption(i, j)"
-            >
-              <AppIcon name="cross" :size="12" />
-            </button>
-            <label class="rg-field">
-              <span class="label">{{ t('blueprintEditor.decision.optionName') }}</span>
-              <input
-                class="rg-input mono"
-                :value="o.name ?? ''"
-                :maxlength="limits.name"
-                :disabled="readonly"
-                spellcheck="false"
-                autocomplete="off"
-                :aria-invalid="invalid(`questions/${i}/options/${j}/name`)"
-                :data-testid="`question-${i}-option-${j}-name`"
-                @input="editQuestion(i, (x) => (x.options![j].name = ($event.target as HTMLInputElement).value))"
-              />
-              <FieldIssues :codes="at(`questions/${i}/options/${j}/name`)" />
-            </label>
-            <label class="rg-field">
-              <span class="label">{{ t('blueprintEditor.decision.optionDescription') }}</span>
-              <textarea
-                class="rg-input bp-short"
-                :value="o.description ?? ''"
-                :maxlength="limits.instructions"
-                :disabled="readonly"
-                :aria-invalid="invalid(`questions/${i}/options/${j}/description`)"
-                :data-testid="`question-${i}-option-${j}-description`"
-                @input="editQuestion(i, (x) => (x.options![j].description = ($event.target as HTMLTextAreaElement).value))"
-              />
-              <FieldIssues :codes="at(`questions/${i}/options/${j}/description`)" />
-            </label>
-          </div>
-          <NButton
-            v-if="!readonly && (q.options?.length ?? 0) < limits.options"
-            size="tiny"
-            class="rg-subtle"
-            :data-testid="`question-${i}-add-option`"
-            @click="addOption(i)"
-          >
-            <AppIcon name="plus" :size="12" />{{ t('blueprintEditor.decision.addOption') }}
-          </NButton>
-        </div>
-
-        <div v-else class="bp-criteria" :data-testid="`question-${i}-criteria`">
-          <label v-for="k in (['yes', 'no'] as const)" :key="k" class="rg-field">
-            <span class="label">{{ t(`blueprintEditor.decision.${k}`) }}</span>
+        <template v-if="!collapsed[i]">
+          <label class="rg-field">
+            <span class="label">{{ t('blueprintEditor.decision.questionId') }}</span>
+            <input
+              class="rg-input mono"
+              :value="q.name ?? ''"
+              :maxlength="limits.name"
+              :disabled="readonly"
+              placeholder="money"
+              spellcheck="false"
+              autocomplete="off"
+              :aria-invalid="invalid(`questions/${i}/name`)"
+              :data-testid="`question-${i}-name`"
+              @input="editQuestion(i, (x) => (x.name = ($event.target as HTMLInputElement).value))"
+            />
+            <span class="hint">{{ t('blueprintEditor.decision.questionIdHint') }}</span>
+            <FieldIssues :codes="at(`questions/${i}/name`)" />
+          </label>
+          <label class="rg-field">
+            <span class="label">{{ t('blueprintEditor.decision.content') }}</span>
             <textarea
-              class="rg-input bp-short"
-              :value="q[k] ?? ''"
+              class="rg-input bp-prose bp-ask"
+              :value="q.instructions ?? ''"
               :maxlength="limits.instructions"
               :disabled="readonly"
-              :placeholder="t(`blueprintEditor.decision.${k}Placeholder`)"
-              :aria-invalid="invalid(`questions/${i}/${k}`)"
-              :data-testid="`question-${i}-${k}`"
-              @input="setCriterion(i, k, ($event.target as HTMLTextAreaElement).value)"
+              :placeholder="t('blueprintEditor.decision.contentPlaceholder')"
+              :aria-invalid="invalid(`questions/${i}/instructions`)"
+              :data-testid="`question-${i}-instructions`"
+              @input="editQuestion(i, (x) => (x.instructions = ($event.target as HTMLTextAreaElement).value))"
             />
-            <FieldIssues :codes="at(`questions/${i}/${k}`)" />
+            <span class="hint">{{ t('blueprintEditor.decision.contentHint') }}</span>
+            <FieldIssues :codes="at(`questions/${i}/instructions`)" />
           </label>
-          <span class="hint">{{ t('blueprintEditor.decision.criteriaHint') }}</span>
-        </div>
+          <label class="rg-field">
+            <span class="label">{{ t('blueprintEditor.decision.type') }}</span>
+            <select
+              class="rg-input"
+              :value="q.type ?? 'yes_no'"
+              :disabled="readonly"
+              :data-testid="`question-${i}-type`"
+              @change="setType(i, ($event.target as HTMLSelectElement).value as 'yes_no' | 'choice')"
+            >
+              <option value="yes_no">{{ t('blueprintEditor.questionType.yes_no') }}</option>
+              <option value="choice">{{ t('blueprintEditor.questionType.choice') }}</option>
+            </select>
+            <FieldIssues :codes="at(`questions/${i}/type`)" />
+          </label>
+  
+          <div v-if="q.type === 'choice'" class="bp-options" :data-testid="`question-${i}-options`">
+            <div class="bp-group-head">
+              <span class="label">{{ t('blueprintEditor.decision.options') }}</span>
+              <span class="muted mono bp-count">{{ q.options?.length ?? 0 }} / {{ limits.options }}</span>
+            </div>
+            <span class="hint">{{ t('blueprintEditor.decision.optionsHint') }}</span>
+            <p v-if="optionIssues(i).length" class="error" role="alert" :data-testid="`question-${i}-options-error`">
+              {{ optionIssues(i).map((c) => (c === 'options_range' ? optionsRangeText : text.error(c))).join(' · ') }}
+            </p>
+            <div v-if="q.yes || q.no" class="bp-stray-criteria" role="alert" :data-testid="`question-${i}-stray-criteria`">
+              <span>{{ t('blueprintEditor.decision.criteriaOnChoice') }}</span>
+              <NButton v-if="!readonly" size="tiny" class="rg-subtle" @click="clearCriteria(i)">{{ t('blueprintEditor.decision.clearCriteria') }}</NButton>
+            </div>
+            <div v-for="(o, j) in q.options ?? []" :key="j" class="bp-option" :data-testid="`question-${i}-option-${j}`">
+              <span class="bp-option-n">{{ t('blueprintEditor.decision.option', { n: j + 1 }) }}</span>
+              <button
+                v-if="!readonly"
+                type="button"
+                class="bp-icon-button"
+                :disabled="(q.options?.length ?? 0) <= MIN_OPTIONS"
+                :aria-label="t('blueprintEditor.decision.removeOption', { n: j + 1 })"
+                :title="(q.options?.length ?? 0) <= MIN_OPTIONS ? t('blueprintEditor.decision.keepTwo') : t('blueprintEditor.decision.removeOption', { n: j + 1 })"
+                :data-testid="`question-${i}-option-${j}-remove`"
+                @click="removeOption(i, j)"
+              >
+                <AppIcon name="cross" :size="12" />
+              </button>
+              <label class="rg-field">
+                <span class="label">{{ t('blueprintEditor.decision.optionName') }}</span>
+                <input
+                  class="rg-input mono"
+                  :value="o.name ?? ''"
+                  :maxlength="limits.name"
+                  :disabled="readonly"
+                  spellcheck="false"
+                  autocomplete="off"
+                  :aria-invalid="invalid(`questions/${i}/options/${j}/name`)"
+                  :data-testid="`question-${i}-option-${j}-name`"
+                  @input="editQuestion(i, (x) => (x.options![j].name = ($event.target as HTMLInputElement).value))"
+                />
+                <FieldIssues :codes="at(`questions/${i}/options/${j}/name`)" />
+              </label>
+              <label class="rg-field">
+                <span class="label">{{ t('blueprintEditor.decision.optionDescription') }}</span>
+                <textarea
+                  class="rg-input bp-short"
+                  :value="o.description ?? ''"
+                  :maxlength="limits.instructions"
+                  :disabled="readonly"
+                  :aria-invalid="invalid(`questions/${i}/options/${j}/description`)"
+                  :data-testid="`question-${i}-option-${j}-description`"
+                  @input="editQuestion(i, (x) => (x.options![j].description = ($event.target as HTMLTextAreaElement).value))"
+                />
+                <FieldIssues :codes="at(`questions/${i}/options/${j}/description`)" />
+              </label>
+            </div>
+            <NButton
+              v-if="!readonly && (q.options?.length ?? 0) < limits.options"
+              size="tiny"
+              class="rg-subtle"
+              :data-testid="`question-${i}-add-option`"
+              @click="addOption(i)"
+            >
+              <AppIcon name="plus" :size="12" />{{ t('blueprintEditor.decision.addOption') }}
+            </NButton>
+          </div>
+  
+          <div v-else class="bp-criteria" :data-testid="`question-${i}-criteria`">
+            <label v-for="k in (['yes', 'no'] as const)" :key="k" class="rg-field">
+              <span class="label">{{ t(`blueprintEditor.decision.${k}`) }}</span>
+              <textarea
+                class="rg-input bp-short"
+                :value="q[k] ?? ''"
+                :maxlength="limits.instructions"
+                :disabled="readonly"
+                :placeholder="t(`blueprintEditor.decision.${k}Placeholder`)"
+                :aria-invalid="invalid(`questions/${i}/${k}`)"
+                :data-testid="`question-${i}-${k}`"
+                @input="setCriterion(i, k, ($event.target as HTMLTextAreaElement).value)"
+              />
+              <FieldIssues :codes="at(`questions/${i}/${k}`)" />
+            </label>
+            <span class="hint">{{ t('blueprintEditor.decision.criteriaHint') }}</span>
+          </div>
+        </template>
       </fieldset>
       <NButton
         v-if="!readonly && questions.length < limits.questions"

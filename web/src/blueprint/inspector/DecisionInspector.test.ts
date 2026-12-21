@@ -52,6 +52,31 @@ describe('DecisionInspector', () => {
     expect(wrapper.get('[data-testid="question-0-criteria"]').text()).toContain('Both can be left empty.')
   })
 
+  it('titles a question by its content, or by its number while the content is empty, and folds it away', async () => {
+    const config: DecisionConfig = {
+      blocks: ['message'],
+      questions: [
+        { name: 'money', type: 'yes_no', instructions: '  Is this about money?  ', options: [] },
+        { name: 'q2', type: 'yes_no', instructions: '', options: [] },
+      ],
+    }
+    const { wrapper } = mountInspector(config, [{ path: 'config/questions/1/instructions', code: 'required' }])
+    expect(wrapper.get('[data-testid="question-0-title"]').text()).toBe('Is this about money?')
+    expect(wrapper.get('[data-testid="question-0-toggle"]').attributes('title')).toBe('Is this about money?')
+    expect(wrapper.get('[data-testid="question-1-title"]').text()).toBe('Question 2')
+
+    const toggle = wrapper.get('[data-testid="question-1-toggle"]')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.find('[data-testid="question-1-flag"]').exists()).toBe(false)
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('[data-testid="question-1-name"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="question-1-flag"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="question-0-name"]').exists()).toBe(true)
+    await toggle.trigger('click')
+    expect(wrapper.find('[data-testid="question-1-name"]').exists()).toBe(true)
+  })
+
   it('writes the yes and no texts, and drops one when it is emptied', async () => {
     const q = mountInspector(yesNo())
     await q.wrapper.get('[data-testid="question-0-yes"]').setValue('Mentions a transfer')

@@ -27,14 +27,14 @@ import (
 )
 
 type fakeTG struct {
-	mu    sync.Mutex
-	calls []string
-	err   error
-	block bool
-	until time.Time
-	sent  []telegram.OutMessage
-	chats []int64
-	errTo map[int64]error
+	mu        sync.Mutex
+	calls     []string
+	err       error
+	block     bool
+	until     time.Time
+	sent      []telegram.OutMessage
+	chats     []int64
+	errTo     map[int64]error
 	rateN     int
 	rateAfter int
 	rateTo    map[int64]int

@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CheckBlueprintGraphData, CheckBlueprintGraphErrors, CheckBlueprintGraphResponses, ClearProfileCacheData, ClearProfileCacheErrors, ClearProfileCacheResponses, CreateBlueprintData, CreateBlueprintErrors, CreateBlueprintFolderData, CreateBlueprintFolderErrors, CreateBlueprintFolderResponses, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamErrors, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamErrors, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetErrors, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateErrors, CreateLlmUpstreamTemplateResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteBlueprintData, DeleteBlueprintErrors, DeleteBlueprintFolderData, DeleteBlueprintFolderErrors, DeleteBlueprintFolderResponses, DeleteBlueprintResponses, DeleteGroupLlmUpstreamData, DeleteGroupLlmUpstreamErrors, DeleteGroupLlmUpstreamResponses, DeleteLlmUpstreamData, DeleteLlmUpstreamErrors, DeleteLlmUpstreamGroupQuotaData, DeleteLlmUpstreamGroupQuotaErrors, DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamKeyData, DeleteLlmUpstreamKeyErrors, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetData, DeleteLlmUpstreamPresetErrors, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateData, DeleteLlmUpstreamTemplateErrors, DeleteLlmUpstreamTemplateResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, FindExecutionRecordByTraceData, FindExecutionRecordByTraceErrors, FindExecutionRecordByTraceResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetBlueprintData, GetBlueprintErrors, GetBlueprintOptionsData, GetBlueprintOptionsErrors, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsData, GetBlueprintSettingsErrors, GetBlueprintSettingsResponses, GetBlueprintTraceData, GetBlueprintTraceErrors, GetBlueprintTraceResponses, GetBlueprintVersionData, GetBlueprintVersionErrors, GetBlueprintVersionResponses, GetBotStatusData, GetBotStatusErrors, GetBotStatusResponses, GetExecutionRecordData, GetExecutionRecordErrors, GetExecutionRecordResponses, GetGrantDefaultsData, GetGrantDefaultsErrors, GetGrantDefaultsResponses, GetGroupData, GetGroupErrors, GetGroupGrantsData, GetGroupGrantsErrors, GetGroupGrantsResponses, GetGroupImageData, GetGroupImageErrors, GetGroupImageResponses, GetGroupResponses, GetGroupUsageData, GetGroupUsageErrors, GetGroupUsageResponses, GetLlmUpstreamData, GetLlmUpstreamErrors, GetLlmUpstreamResponses, GetLlmUpstreamSettingsData, GetLlmUpstreamSettingsErrors, GetLlmUpstreamSettingsResponses, GetMeData, GetMeErrors, GetMeResponses, GetProfileCacheData, GetProfileCacheErrors, GetProfileCacheResponses, GetRootUsageData, GetRootUsageErrors, GetRootUsageResponses, ListActionFailuresData, ListActionFailuresErrors, ListActionFailuresResponses, ListActionLogsData, ListActionLogsErrors, ListActionLogsResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListBlueprintsData, ListBlueprintsErrors, ListBlueprintsResponses, ListBlueprintTracesData, ListBlueprintTracesErrors, ListBlueprintTracesResponses, ListBlueprintVersionsData, ListBlueprintVersionsErrors, ListBlueprintVersionsResponses, ListExecutionRecordsData, ListExecutionRecordsErrors, ListExecutionRecordsResponses, ListGroupLlmUpstreamQuotasData, ListGroupLlmUpstreamQuotasErrors, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsData, ListGroupLlmUpstreamsErrors, ListGroupLlmUpstreamsResponses, ListLlmUpstreamGroupQuotasData, ListLlmUpstreamGroupQuotasErrors, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsData, ListLlmUpstreamsErrors, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesData, ListLlmUpstreamTemplatesErrors, ListLlmUpstreamTemplatesResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListQuotaFailuresData, ListQuotaFailuresErrors, ListQuotaFailuresResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, PreviewAllBlueprintGcData, PreviewAllBlueprintGcErrors, PreviewAllBlueprintGcResponses, PreviewBlueprintGcData, PreviewBlueprintGcErrors, PreviewBlueprintGcResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, RunAllBlueprintGcData, RunAllBlueprintGcErrors, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunErrors, RunBlueprintDryRunResponses, RunBlueprintGcData, RunBlueprintGcErrors, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionErrors, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutErrors, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsErrors, SetBlueprintSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsErrors, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsErrors, SetGroupGrantsResponses, SetGroupLimitsData, SetGroupLimitsErrors, SetGroupLimitsResponses, SetGroupSettingsData, SetGroupSettingsErrors, SetGroupSettingsResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationErrors, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaErrors, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsErrors, SetLlmUpstreamSettingsResponses, SetProfileCacheData, SetProfileCacheErrors, SetProfileCacheResponses, TestGroupLlmUpstreamData, TestGroupLlmUpstreamErrors, TestGroupLlmUpstreamResponses, TestLlmUpstreamData, TestLlmUpstreamErrors, TestLlmUpstreamResponses, TestLlmUpstreamTemplateData, TestLlmUpstreamTemplateErrors, TestLlmUpstreamTemplateResponses, UpdateBlueprintData, UpdateBlueprintErrors, UpdateBlueprintFolderData, UpdateBlueprintFolderErrors, UpdateBlueprintFolderResponses, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamErrors, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamErrors, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetErrors, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateErrors, UpdateLlmUpstreamTemplateResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, CheckBlueprintGraphData, CheckBlueprintGraphErrors, CheckBlueprintGraphResponses, ClearProfileCacheData, ClearProfileCacheErrors, ClearProfileCacheResponses, CreateBlueprintData, CreateBlueprintErrors, CreateBlueprintFolderData, CreateBlueprintFolderErrors, CreateBlueprintFolderResponses, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamErrors, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamErrors, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetErrors, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateErrors, CreateLlmUpstreamTemplateResponses, CreateLoginRequestData, CreateLoginRequestErrors, CreateLoginRequestResponses, DeleteAllSessionsData, DeleteAllSessionsErrors, DeleteAllSessionsResponses, DeleteBlueprintData, DeleteBlueprintErrors, DeleteBlueprintFolderData, DeleteBlueprintFolderErrors, DeleteBlueprintFolderResponses, DeleteBlueprintResponses, DeleteGroupLlmUpstreamData, DeleteGroupLlmUpstreamErrors, DeleteGroupLlmUpstreamResponses, DeleteGroupRetentionCapData, DeleteGroupRetentionCapErrors, DeleteGroupRetentionCapResponses, DeleteLlmUpstreamData, DeleteLlmUpstreamErrors, DeleteLlmUpstreamGroupQuotaData, DeleteLlmUpstreamGroupQuotaErrors, DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamKeyData, DeleteLlmUpstreamKeyErrors, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetData, DeleteLlmUpstreamPresetErrors, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateData, DeleteLlmUpstreamTemplateErrors, DeleteLlmUpstreamTemplateResponses, DeleteSessionData, DeleteSessionErrors, DeleteSessionResponses, FindExecutionRecordByTraceData, FindExecutionRecordByTraceErrors, FindExecutionRecordByTraceResponses, GetAccessModeData, GetAccessModeErrors, GetAccessModeResponses, GetBlueprintData, GetBlueprintErrors, GetBlueprintOptionsData, GetBlueprintOptionsErrors, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsData, GetBlueprintSettingsErrors, GetBlueprintSettingsResponses, GetBlueprintTraceData, GetBlueprintTraceErrors, GetBlueprintTraceResponses, GetBlueprintVersionData, GetBlueprintVersionErrors, GetBlueprintVersionResponses, GetBotStatusData, GetBotStatusErrors, GetBotStatusResponses, GetExecutionRecordData, GetExecutionRecordErrors, GetExecutionRecordResponses, GetGrantDefaultsData, GetGrantDefaultsErrors, GetGrantDefaultsResponses, GetGroupData, GetGroupErrors, GetGroupGrantsData, GetGroupGrantsErrors, GetGroupGrantsResponses, GetGroupImageData, GetGroupImageErrors, GetGroupImageResponses, GetGroupResponses, GetGroupRetentionData, GetGroupRetentionErrors, GetGroupRetentionResponses, GetGroupUsageData, GetGroupUsageErrors, GetGroupUsageResponses, GetLlmUpstreamData, GetLlmUpstreamErrors, GetLlmUpstreamResponses, GetLlmUpstreamSettingsData, GetLlmUpstreamSettingsErrors, GetLlmUpstreamSettingsResponses, GetMeData, GetMeErrors, GetMeResponses, GetProfileCacheData, GetProfileCacheErrors, GetProfileCacheResponses, GetRetentionSettingsData, GetRetentionSettingsErrors, GetRetentionSettingsResponses, GetRootUsageData, GetRootUsageErrors, GetRootUsageResponses, ListActionFailuresData, ListActionFailuresErrors, ListActionFailuresResponses, ListActionLogsData, ListActionLogsErrors, ListActionLogsResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListBlueprintsData, ListBlueprintsErrors, ListBlueprintsResponses, ListBlueprintTracesData, ListBlueprintTracesErrors, ListBlueprintTracesResponses, ListBlueprintVersionsData, ListBlueprintVersionsErrors, ListBlueprintVersionsResponses, ListExecutionRecordsData, ListExecutionRecordsErrors, ListExecutionRecordsResponses, ListGroupLlmUpstreamQuotasData, ListGroupLlmUpstreamQuotasErrors, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsData, ListGroupLlmUpstreamsErrors, ListGroupLlmUpstreamsResponses, ListLlmUpstreamGroupQuotasData, ListLlmUpstreamGroupQuotasErrors, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsData, ListLlmUpstreamsErrors, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesData, ListLlmUpstreamTemplatesErrors, ListLlmUpstreamTemplatesResponses, ListMyGroupsData, ListMyGroupsErrors, ListMyGroupsResponses, ListQuotaFailuresData, ListQuotaFailuresErrors, ListQuotaFailuresResponses, ListSessionsData, ListSessionsErrors, ListSessionsResponses, LogoutData, LogoutErrors, LogoutResponses, PollLoginRequestData, PollLoginRequestErrors, PollLoginRequestResponses, PreviewAllBlueprintGcData, PreviewAllBlueprintGcErrors, PreviewAllBlueprintGcResponses, PreviewBlueprintGcData, PreviewBlueprintGcErrors, PreviewBlueprintGcResponses, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RejectAdmissionRequestResponses, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RemoveAllowlistEntryResponses, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RestoreAdmissionRequestResponses, RunAllBlueprintGcData, RunAllBlueprintGcErrors, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunErrors, RunBlueprintDryRunResponses, RunBlueprintGcData, RunBlueprintGcErrors, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionErrors, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeErrors, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutErrors, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsErrors, SetBlueprintSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsErrors, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsErrors, SetGroupGrantsResponses, SetGroupLimitsData, SetGroupLimitsErrors, SetGroupLimitsResponses, SetGroupRetentionCapData, SetGroupRetentionCapErrors, SetGroupRetentionCapResponses, SetGroupRetentionData, SetGroupRetentionErrors, SetGroupRetentionResponses, SetGroupSettingsData, SetGroupSettingsErrors, SetGroupSettingsResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationErrors, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaErrors, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsErrors, SetLlmUpstreamSettingsResponses, SetProfileCacheData, SetProfileCacheErrors, SetProfileCacheResponses, SetRetentionSettingsData, SetRetentionSettingsErrors, SetRetentionSettingsResponses, TestGroupLlmUpstreamData, TestGroupLlmUpstreamErrors, TestGroupLlmUpstreamResponses, TestLlmUpstreamData, TestLlmUpstreamErrors, TestLlmUpstreamResponses, TestLlmUpstreamTemplateData, TestLlmUpstreamTemplateErrors, TestLlmUpstreamTemplateResponses, UpdateBlueprintData, UpdateBlueprintErrors, UpdateBlueprintFolderData, UpdateBlueprintFolderErrors, UpdateBlueprintFolderResponses, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamErrors, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamErrors, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetErrors, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateErrors, UpdateLlmUpstreamTemplateResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -541,6 +541,36 @@ export const refreshGroupInfo = <ThrowOnError extends boolean = false>(options: 
 });
 
 /**
+ * Get how long a group's execution records and action logs are kept
+ */
+export const getGroupRetention = <ThrowOnError extends boolean = false>(options: Options<GetGroupRetentionData, ThrowOnError>): RequestResult<GetGroupRetentionResponses, GetGroupRetentionErrors, ThrowOnError> => (options.client ?? client).get<GetGroupRetentionResponses, GetGroupRetentionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/retention',
+    ...options
+});
+
+/**
+ * Set the group owner's own retention, no wider than the cap
+ */
+export const setGroupRetention = <ThrowOnError extends boolean = false>(options: Options<SetGroupRetentionData, ThrowOnError>): RequestResult<SetGroupRetentionResponses, SetGroupRetentionErrors, ThrowOnError> => (options.client ?? client).put<SetGroupRetentionResponses, SetGroupRetentionErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/groups/{group_id}/retention',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Replace a group's settings
  */
 export const setGroupSettings = <ThrowOnError extends boolean = false>(options: Options<SetGroupSettingsData, ThrowOnError>): RequestResult<SetGroupSettingsResponses, SetGroupSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetGroupSettingsResponses, SetGroupSettingsErrors, ThrowOnError>({
@@ -881,6 +911,36 @@ export const listGroupLlmUpstreamQuotas = <ThrowOnError extends boolean = false>
 });
 
 /**
+ * Remove Root's retention exception for a group
+ */
+export const deleteGroupRetentionCap = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupRetentionCapData, ThrowOnError>): RequestResult<DeleteGroupRetentionCapResponses, DeleteGroupRetentionCapErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupRetentionCapResponses, DeleteGroupRetentionCapErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/groups/{group_id}/retention-cap',
+    ...options
+});
+
+/**
+ * Set Root's retention exception for a group
+ */
+export const setGroupRetentionCap = <ThrowOnError extends boolean = false>(options: Options<SetGroupRetentionCapData, ThrowOnError>): RequestResult<SetGroupRetentionCapResponses, SetGroupRetentionCapErrors, ThrowOnError> => (options.client ?? client).put<SetGroupRetentionCapResponses, SetGroupRetentionCapErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/groups/{group_id}/retention-cap',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
  * Get the group LLM upstream limit
  */
 export const getLlmUpstreamSettings = <ThrowOnError extends boolean = false>(options?: Options<GetLlmUpstreamSettingsData, ThrowOnError>): RequestResult<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError>({
@@ -1212,6 +1272,36 @@ export const clearProfileCache = <ThrowOnError extends boolean = false>(options:
             type: 'apiKey'
         }],
     url: '/api/root/profile-cache/clear',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Get the default retention and how long usage records are kept
+ */
+export const getRetentionSettings = <ThrowOnError extends boolean = false>(options?: Options<GetRetentionSettingsData, ThrowOnError>): RequestResult<GetRetentionSettingsResponses, GetRetentionSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetRetentionSettingsResponses, GetRetentionSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/retention-settings',
+    ...options
+});
+
+/**
+ * Set the default retention and how long usage records are kept
+ */
+export const setRetentionSettings = <ThrowOnError extends boolean = false>(options: Options<SetRetentionSettingsData, ThrowOnError>): RequestResult<SetRetentionSettingsResponses, SetRetentionSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetRetentionSettingsResponses, SetRetentionSettingsErrors, ThrowOnError>({
+    security: [{
+            in: 'cookie',
+            name: 'rg_session',
+            type: 'apiKey'
+        }],
+    url: '/api/root/retention-settings',
     ...options,
     headers: {
         'Content-Type': 'application/json',

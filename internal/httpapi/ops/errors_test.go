@@ -14,6 +14,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 )
 
 func TestMapErrOpError(t *testing.T) {
@@ -185,6 +186,37 @@ func TestMapErrGraphProblemValue(t *testing.T) {
 		b, _ := json.Marshal(d.Value)
 		if string(b) != c.want {
 			t.Fatalf("%s: value = %s, want %s", c.name, b, c.want)
+		}
+	}
+}
+
+func TestMapErrRetentionAndRecordsOpError(t *testing.T) {
+	cases := []struct {
+		name string
+		in   error
+		locs []string
+		msgs []string
+	}{
+		{"retention", &retention.OpError{Reason: retention.ReasonInvalidInput, Fields: []retention.FieldError{{Field: "records", Code: "out_of_range"}, {Field: "usage_days", Code: "out_of_range"}}},
+			[]string{"body.records", "body.usage_days"}, []string{"out_of_range", "out_of_range"}},
+	}
+	for _, c := range cases {
+		err := mapErr(fmt.Errorf("wrapped: %w", c.in))
+		var hw huma.HeadersError
+		if !errors.As(err, &hw) || hw.GetHeaders().Get("X-Rulegram-Reason") != "invalid_input" {
+			t.Fatalf("%s: headers %v", c.name, err)
+		}
+		var m *huma.ErrorModel
+		if !errors.As(err, &m) || m.Status != http.StatusUnprocessableEntity {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		var locs, msgs []string
+		for _, d := range m.Errors {
+			locs = append(locs, d.Location)
+			msgs = append(msgs, d.Message)
+		}
+		if !reflect.DeepEqual(locs, c.locs) || !reflect.DeepEqual(msgs, c.msgs) {
+			t.Fatalf("%s: errors %+v", c.name, m.Errors)
 		}
 	}
 }

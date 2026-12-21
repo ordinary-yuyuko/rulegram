@@ -1176,6 +1176,29 @@ export type GroupQuotaMeter = {
     used: number;
 };
 
+export type GroupRetention = {
+    /**
+     * What Root allows this group
+     */
+    cap: RetentionPair;
+    /**
+     * The cap is Root's exception for this group, not the instance default
+     */
+    cap_custom: boolean;
+    /**
+     * The owner's value is wider than the cap, so the cap applies
+     */
+    capped: RetentionCapped;
+    /**
+     * What the group's records are deleted by
+     */
+    effective: RetentionPair;
+    /**
+     * What the group owner set
+     */
+    own: RetentionOwn;
+};
+
 export type GroupSettingsBody = {
     /**
      * Service message kinds the bot deletes
@@ -1652,6 +1675,48 @@ export type RefreshBody = {
     group: GroupBody;
     result: 'refreshed' | 'cooldown' | 'failed';
     retry_after_seconds: number;
+};
+
+export type RetentionCapped = {
+    days: boolean;
+    records: boolean;
+};
+
+export type RetentionOwn = {
+    /**
+     * null is not set
+     */
+    days: number | null;
+    /**
+     * null is not set
+     */
+    records: number | null;
+};
+
+export type RetentionPair = {
+    /**
+     * null is unlimited
+     */
+    days: number | null;
+    /**
+     * null is unlimited
+     */
+    records: number | null;
+};
+
+export type RetentionSettings = {
+    /**
+     * Default days per group, 1 to 3650; null is unlimited
+     */
+    days: number | null;
+    /**
+     * Default record count per group, 1 to 10000000; null is unlimited
+     */
+    records: number | null;
+    /**
+     * Days usage records are kept, 35 to 3650; null is unlimited
+     */
+    usage_days: number | null;
 };
 
 export type RootGroupItem = {
@@ -4066,6 +4131,108 @@ export type RefreshGroupInfoResponses = {
 
 export type RefreshGroupInfoResponse = RefreshGroupInfoResponses[keyof RefreshGroupInfoResponses];
 
+export type GetGroupRetentionData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/retention';
+};
+
+export type GetGroupRetentionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupRetentionError = GetGroupRetentionErrors[keyof GetGroupRetentionErrors];
+
+export type GetGroupRetentionResponses = {
+    /**
+     * OK
+     */
+    200: GroupRetention;
+};
+
+export type GetGroupRetentionResponse = GetGroupRetentionResponses[keyof GetGroupRetentionResponses];
+
+export type SetGroupRetentionData = {
+    body: RetentionOwn;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/retention';
+};
+
+export type SetGroupRetentionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupRetentionError = SetGroupRetentionErrors[keyof SetGroupRetentionErrors];
+
+export type SetGroupRetentionResponses = {
+    /**
+     * OK
+     */
+    200: GroupRetention;
+};
+
+export type SetGroupRetentionResponse = SetGroupRetentionResponses[keyof SetGroupRetentionResponses];
+
 export type SetGroupSettingsData = {
     body: GroupSettingsInputBody;
     path: {
@@ -5248,6 +5415,108 @@ export type ListGroupLlmUpstreamQuotasResponses = {
 
 export type ListGroupLlmUpstreamQuotasResponse = ListGroupLlmUpstreamQuotasResponses[keyof ListGroupLlmUpstreamQuotasResponses];
 
+export type DeleteGroupRetentionCapData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/retention-cap';
+};
+
+export type DeleteGroupRetentionCapErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteGroupRetentionCapError = DeleteGroupRetentionCapErrors[keyof DeleteGroupRetentionCapErrors];
+
+export type DeleteGroupRetentionCapResponses = {
+    /**
+     * OK
+     */
+    200: GroupRetention;
+};
+
+export type DeleteGroupRetentionCapResponse = DeleteGroupRetentionCapResponses[keyof DeleteGroupRetentionCapResponses];
+
+export type SetGroupRetentionCapData = {
+    body: RetentionPair;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/retention-cap';
+};
+
+export type SetGroupRetentionCapErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupRetentionCapError = SetGroupRetentionCapErrors[keyof SetGroupRetentionCapErrors];
+
+export type SetGroupRetentionCapResponses = {
+    /**
+     * OK
+     */
+    200: GroupRetention;
+};
+
+export type SetGroupRetentionCapResponse = SetGroupRetentionCapResponses[keyof SetGroupRetentionCapResponses];
+
 export type GetLlmUpstreamSettingsData = {
     body?: never;
     path?: never;
@@ -6394,6 +6663,104 @@ export type ClearProfileCacheResponses = {
 };
 
 export type ClearProfileCacheResponse = ClearProfileCacheResponses[keyof ClearProfileCacheResponses];
+
+export type GetRetentionSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/retention-settings';
+};
+
+export type GetRetentionSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetRetentionSettingsError = GetRetentionSettingsErrors[keyof GetRetentionSettingsErrors];
+
+export type GetRetentionSettingsResponses = {
+    /**
+     * OK
+     */
+    200: RetentionSettings;
+};
+
+export type GetRetentionSettingsResponse = GetRetentionSettingsResponses[keyof GetRetentionSettingsResponses];
+
+export type SetRetentionSettingsData = {
+    body: RetentionSettings;
+    path?: never;
+    query?: never;
+    url: '/api/root/retention-settings';
+};
+
+export type SetRetentionSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetRetentionSettingsError = SetRetentionSettingsErrors[keyof SetRetentionSettingsErrors];
+
+export type SetRetentionSettingsResponses = {
+    /**
+     * OK
+     */
+    200: RetentionSettings;
+};
+
+export type SetRetentionSettingsResponse = SetRetentionSettingsResponses[keyof SetRetentionSettingsResponses];
 
 export type GetRootUsageData = {
     body?: never;

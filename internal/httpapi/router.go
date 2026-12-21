@@ -124,6 +124,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
 	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
 	ops.RegisterUsage(api, deps.LLMUpstreams)
+	ops.RegisterRetention(api, deps.Retention)
 	ops.RegisterBlueprints(api, deps.Blueprints, deps.Records)
 	ops.RegisterRecords(api, deps.Records, deps.Blueprints)
 	ops.RegisterImages(api, deps.Images)

@@ -2994,6 +2994,31 @@ components:
         - limit
         - used
       type: object
+    GroupRetention:
+      additionalProperties: false
+      properties:
+        cap:
+          $ref: "#/components/schemas/RetentionPair"
+          description: What Root allows this group
+        cap_custom:
+          description: The cap is Root's exception for this group, not the instance default
+          type: boolean
+        capped:
+          $ref: "#/components/schemas/RetentionCapped"
+          description: The owner's value is wider than the cap, so the cap applies
+        effective:
+          $ref: "#/components/schemas/RetentionPair"
+          description: What the group's records are deleted by
+        own:
+          $ref: "#/components/schemas/RetentionOwn"
+          description: What the group owner set
+      required:
+        - effective
+        - cap
+        - cap_custom
+        - own
+        - capped
+      type: object
     GroupSettingsBody:
       additionalProperties: false
       properties:
@@ -4346,6 +4371,81 @@ components:
         - result
         - retry_after_seconds
         - group
+      type: object
+    RetentionCapped:
+      additionalProperties: false
+      properties:
+        days:
+          type: boolean
+        records:
+          type: boolean
+      required:
+        - records
+        - days
+      type: object
+    RetentionOwn:
+      additionalProperties: false
+      properties:
+        days:
+          description: null is not set
+          format: int64
+          type:
+            - integer
+            - "null"
+        records:
+          description: null is not set
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - records
+        - days
+      type: object
+    RetentionPair:
+      additionalProperties: false
+      properties:
+        days:
+          description: null is unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
+        records:
+          description: null is unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - records
+        - days
+      type: object
+    RetentionSettings:
+      additionalProperties: false
+      properties:
+        days:
+          description: Default days per group, 1 to 3650; null is unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
+        records:
+          description: Default record count per group, 1 to 10000000; null is unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
+        usage_days:
+          description: Days usage records are kept, 35 to 3650; null is unlimited
+          format: int64
+          type:
+            - integer
+            - "null"
+      required:
+        - records
+        - days
+        - usage_days
       type: object
     RootGroupItem:
       additionalProperties: false
@@ -8025,6 +8125,139 @@ paths:
       summary: Refresh the group's title, type and admin list from Telegram
       tags:
         - groups
+  /api/groups/{group_id}/retention:
+    get:
+      operationId: getGroupRetention
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupRetention"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Get how long a group's execution records and action logs are kept
+      tags:
+        - groups
+    put:
+      operationId: setGroupRetention
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetentionOwn"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupRetention"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Set the group owner's own retention, no wider than the cap
+      tags:
+        - groups
   /api/groups/{group_id}/settings:
     put:
       operationId: setGroupSettings
@@ -9510,6 +9743,139 @@ paths:
       summary: List every platform LLM upstream with its default quota and this group's exception
       tags:
         - root
+  /api/root/groups/{group_id}/retention-cap:
+    delete:
+      operationId: deleteGroupRetentionCap
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupRetention"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Remove Root's retention exception for a group
+      tags:
+        - root
+    put:
+      operationId: setGroupRetentionCap
+      parameters:
+        - in: path
+          name: group_id
+          required: true
+          schema:
+            format: int64
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetentionPair"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupRetention"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Set Root's retention exception for a group
+      tags:
+        - root
   /api/root/llm-upstream-settings:
     get:
       operationId: getLLMUpstreamSettings
@@ -10950,6 +11316,125 @@ paths:
       security:
         - cookieAuth: []
       summary: Clear cached profiles of one kind, or of every kind
+      tags:
+        - root
+  /api/root/retention-settings:
+    get:
+      operationId: getRetentionSettings
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionSettings"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Get the default retention and how long usage records are kept
+      tags:
+        - root
+    put:
+      operationId: setRetentionSettings
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RetentionSettings"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RetentionSettings"
+          description: OK
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Bad Request
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unauthorized
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Forbidden
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Not Found
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Unprocessable Entity
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Internal Server Error
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorModel"
+          description: Service Unavailable
+      security:
+        - cookieAuth: []
+      summary: Set the default retention and how long usage records are kept
       tags:
         - root
   /api/root/usage:

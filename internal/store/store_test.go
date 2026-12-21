@@ -738,6 +738,9 @@ func TestLLMUpstreamGroupQuotasAndIndexes(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t).WithContext(ctx)
 	m := db.Migrator()
+	if !m.HasTable("llm_upstream_group_quotas") {
+		t.Fatal("missing table llm_upstream_group_quotas")
+	}
 	if !m.HasIndex(&store.UsageRecord{}, "idx_usage_quota") || !m.HasIndex(&store.UsageRecord{}, "idx_usage_at") {
 		t.Fatal("usage_records missing quota indexes")
 	}

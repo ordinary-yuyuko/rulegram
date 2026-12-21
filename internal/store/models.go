@@ -210,6 +210,8 @@ type LLMUpstreamGroupQuota struct {
 	UpdatedAt     time.Time `gorm:"not null"`
 }
 
+func (LLMUpstreamGroupQuota) TableName() string { return "llm_upstream_group_quotas" }
+
 type UsageRecord struct {
 	ID              int64     `gorm:"primaryKey;autoIncrement"`
 	At              time.Time `gorm:"not null;index:idx_usage_llm_upstream,priority:3;index:idx_usage_group,priority:2;index:idx_usage_quota,priority:4;index:idx_usage_at"`

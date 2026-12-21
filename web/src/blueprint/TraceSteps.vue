@@ -164,6 +164,11 @@ function lose(hash: string | null) {
 
 const zoomed = ref<{ src: string; alt: string; kind: string; size: string; ref: string } | null>(null)
 
+function zoomable(x: SentImage) {
+  const entry = imageById.value.get(x.image)
+  return !!thumbOf(entry) && !gone.value.has(entry!.hash!)
+}
+
 function zoom(x: SentImage) {
   const entry = imageById.value.get(x.image)
   const src = thumbOf(entry)
@@ -468,16 +473,16 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             </p>
             <ul v-else-if="sentImages(s).length" class="tv-sent-list">
               <li v-for="x in sentImages(s)" :key="x.ref" :data-testid="`decision-${i}-image-${x.image}`">
-                <button
-                  v-if="thumbOf(imageById.get(x.image)) && !gone.has(imageById.get(x.image)!.hash!)"
-                  type="button"
-                  class="tv-sent-zoom"
-                  :title="t('trace.imageZoom')"
-                  :aria-label="t('trace.imageZoom')"
-                  :data-testid="`decision-${i}-image-${x.image}-zoom`"
-                  @click="zoom(x)"
+                <component
+                  :is="zoomable(x) ? 'button' : 'div'"
+                  class="tv-sent-chip"
+                  :type="zoomable(x) ? 'button' : undefined"
+                  :title="zoomable(x) ? t('trace.imageZoom') : undefined"
+                  :data-testid="zoomable(x) ? `decision-${i}-image-${x.image}-zoom` : undefined"
+                  @click="zoomable(x) && zoom(x)"
                 >
                   <img
+                    v-if="zoomable(x)"
                     class="tv-sent-thumb"
                     :src="thumbOf(imageById.get(x.image))!"
                     :alt="t('trace.imageThumb', { kind: imageKind(imageById.get(x.image)?.kind) })"
@@ -485,10 +490,14 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                     decoding="async"
                     @error="lose(imageById.get(x.image)!.hash)"
                   />
-                </button>
-                <span class="tv-img-kind">{{ imageKind(imageById.get(x.image)?.kind) }}</span>
-                <span class="mono tv-img-size">{{ imageSize(imageById.get(x.image)) }}</span>
-                <code class="mono muted">{{ x.ref }}</code>
+                  <span class="tv-sent-text">
+                    <span class="tv-sent-line">
+                      <span class="tv-img-kind">{{ imageKind(imageById.get(x.image)?.kind) }}</span>
+                      <code class="mono muted">{{ x.ref }}</code>
+                    </span>
+                    <span class="mono tv-img-size">{{ imageSize(imageById.get(x.image)) }}</span>
+                  </span>
+                </component>
               </li>
             </ul>
             <p v-else class="muted tv-note">{{ t('trace.noSentImages') }}</p>
@@ -1153,15 +1162,43 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   padding: 0;
   list-style: none;
 }
-.tv-sent-list li {
+.tv-sent-chip {
   display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  padding: 4px 10px 4px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+}
+button.tv-sent-chip {
+  cursor: zoom-in;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+button.tv-sent-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--edge));
+  background: var(--hover);
+}
+button.tv-sent-chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.tv-sent-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.tv-sent-line {
+  display: flex;
   align-items: baseline;
   gap: 6px;
-  padding: 2px 7px;
-  border: 1px solid var(--edge);
-  border-radius: 5px;
-  background: var(--surface);
-  font-size: 11px;
+  white-space: nowrap;
 }
 .tv-sent-list code {
   font-size: 10px;
@@ -1321,33 +1358,19 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   line-height: 1.5;
   white-space: nowrap;
 }
-.tv-sent-list li:has(.tv-sent-thumb) {
-  align-items: center;
-  padding-left: 3px;
-}
 .tv-sent-thumb {
   display: block;
   flex: none;
-  width: 24px;
-  height: 24px;
-  border-radius: 3px;
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
   background: var(--bg);
   object-fit: cover;
 }
-.tv-sent-zoom {
-  flex: none;
-  padding: 0;
-  border: 0;
-  border-radius: 3px;
-  background: none;
-  cursor: zoom-in;
-}
-.tv-sent-zoom:hover .tv-sent-thumb {
-  outline: 1px solid var(--accent);
-}
-.tv-sent-zoom:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
+@media (prefers-reduced-motion: reduce) {
+  button.tv-sent-chip {
+    transition: none;
+  }
 }
 .tv-zoom {
   display: grid;

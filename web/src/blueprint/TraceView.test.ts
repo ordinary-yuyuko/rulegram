@@ -883,7 +883,8 @@ describe('TraceView', () => {
       const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }))
       const sent = w.get('[data-testid="decision-1-images"]')
       expect(sent.text()).toContain('Images sent')
-      expect(w.findAll('[data-testid="decision-1-images"] li').map((li) => li.text())).toEqual(['Photo512 × 384img_3f9a01c2'])
+      expect(w.findAll('[data-testid="decision-1-images"] li').map((li) => li.text())).toEqual(['Photoimg_3f9a01c2512 × 384'])
+      expect(w.find('[data-testid="decision-1-images"] button').exists()).toBe(false)
       expect(w.find('[data-testid="decision-1-images-reason"]').exists()).toBe(false)
     })
 
@@ -923,7 +924,10 @@ describe('TraceView', () => {
       const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, hash: 'ab12' }, IMAGES[1]]
       const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }, stored), GRAPH, KINDS, OPTIONS.events!)
       expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull()
-      await w.get('[data-testid="decision-1-image-i1-zoom"]').trigger('click')
+      const chip = w.get('[data-testid="decision-1-image-i1-zoom"]')
+      expect(chip.element.tagName).toBe('BUTTON')
+      expect(chip.text()).toBe('Photoimg_3f9a01c2512 × 384')
+      await chip.trigger('click')
       await flushPromises()
       const zoom = document.querySelector<HTMLElement>('[data-testid="image-zoom"]')!
       expect(zoom.querySelector('img')!.getAttribute('src')).toBe('/api/groups/12/images/ab12')

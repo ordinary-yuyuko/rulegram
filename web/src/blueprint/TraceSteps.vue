@@ -15,7 +15,15 @@ const emit = defineEmits<{ select: [nodeId: string, reveal: boolean] }>()
 const { t, te } = useI18n()
 const text = useTraceText()
 
-const ACTION_TONE: Record<string, string> = { ok: 'tone-good', failed: 'tone-red', undelivered: 'tone-warning', rate_limited: 'tone-warning' }
+const ACTION_TONE: Record<string, string> = { ok: 'tone-good', failed: 'tone-red', undelivered: 'tone-warning', rate_limited: 'tone-warning', dry_run: 'tone-dry' }
+
+function resultText(r: string) {
+  return r === 'dry_run' ? t('trace.dryRun.notDone') : t(`actions.result.${r}`)
+}
+
+function planned(s: Step) {
+  return s.status !== 'failed' && (s.action?.result === 'dry_run' || !!s.record?.would_record || s.stop === 'would_stop')
+}
 
 function actionName(a: string) {
   return te(`actions.action.${a}`) ? t(`actions.action.${a}`) : a
@@ -180,7 +188,8 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             <code class="mono">{{ s.kind }}</code>
           </button>
           <span class="tv-step-time mono">{{ formatMs(s.duration_ms) }}</span>
-          <span class="badge compact" :class="s.status === 'failed' ? 'tone-red' : 'tone-good'">{{ s.status === 'failed' ? t('trace.stepFailed') : t('trace.stepOk') }}</span>
+          <span v-if="planned(s)" class="badge compact tone-dry" :data-testid="`step-${i}-dry`">{{ t('trace.dryRun.badge') }}</span>
+          <span v-else class="badge compact" :class="s.status === 'failed' ? 'tone-red' : 'tone-good'">{{ s.status === 'failed' ? t('trace.stepFailed') : t('trace.stepOk') }}</span>
         </div>
         <div class="tv-bar" aria-hidden="true"><i :style="{ width: `${Math.max(1.5, (s.duration_ms / total) * 100)}%` }" /></div>
         <p class="tv-step-line">
@@ -233,10 +242,11 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
           </div>
         </div>
 
-        <div v-if="s.action" class="tv-action" :data-testid="`action-${i}`">
+        <div v-if="s.action" class="tv-action" :class="{ 'is-dry': s.action.result === 'dry_run' }" :data-testid="`action-${i}`">
+          <span v-if="s.action.result === 'dry_run'" class="tv-cond-label" :data-testid="`action-${i}-would`">{{ t('trace.dryRun.wouldDo') }}</span>
           <div class="tv-cond-head">
             <span class="tv-action-did" :data-testid="`action-${i}-did`">{{ actionText(s.action) }}</span>
-            <span v-if="s.action.result" class="badge compact" :class="ACTION_TONE[s.action.result]" :data-testid="`action-${i}-result`">{{ t(`actions.result.${s.action.result}`) }}</span>
+            <span v-if="s.action.result" class="badge compact" :class="ACTION_TONE[s.action.result]" :data-testid="`action-${i}-result`">{{ resultText(s.action.result) }}</span>
           </div>
           <dl class="tv-kv">
             <div v-if="s.action.target">
@@ -295,9 +305,10 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
               <ul>
                 <li v-for="r in s.action.recipients" :key="r.id" :data-testid="`action-${i}-recipient-${r.id}`">
                   <span class="tv-recipient-name">{{ r.name }} <code class="mono muted">{{ r.id }}</code></span>
-                  <span class="badge compact" :class="ACTION_TONE[r.result]">{{ t(`actions.result.${r.result}`) }}</span>
+                  <span class="badge compact" :class="ACTION_TONE[r.result]">{{ resultText(r.result) }}</span>
                   <span v-if="r.reason && r.reason !== 'rate_limited'" class="tv-recipient-reason">{{ text.reason({ category: 'action', reason: r.reason }) }}</span>
                   <span v-if="r.merged" class="muted">{{ t('trace.action.merged', { n: r.merged }) }}</span>
+                  <pre v-if="r.text && r.text !== s.action.text" class="tv-expr tv-sent tv-recipient-text mono" :data-testid="`action-${i}-recipient-${r.id}-text`">{{ r.text }}</pre>
                 </li>
               </ul>
               <p v-if="!s.action.recipients.length" class="muted tv-note">{{ t('trace.action.noRecipients') }}</p>
@@ -312,6 +323,40 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             <summary>{{ t('trace.action.raw') }}</summary>
             <pre class="mono">{{ s.action.raw }}</pre>
           </details>
+        </div>
+
+        <div v-if="s.record?.would_record" class="tv-action is-dry" :data-testid="`record-${i}`">
+          <span class="tv-cond-label">{{ t('trace.dryRun.wouldDo') }}</span>
+          <div class="tv-cond-head">
+            <span class="tv-action-did"><AppIcon name="record" :size="12" />{{ t('trace.dryRun.wouldRecord') }}</span>
+            <span class="badge compact tone-dry">{{ t('trace.dryRun.notDone') }}</span>
+          </div>
+          <dl class="tv-kv">
+            <div class="wide">
+              <dt>{{ t('trace.dryRun.labels') }}</dt>
+              <dd :data-testid="`record-${i}-labels`">
+                <ul v-if="s.record.labels?.length" class="tv-lbl-list">
+                  <li v-for="(l, j) in s.record.labels" :key="j" class="tv-lbl">{{ l }}</li>
+                </ul>
+                <span v-else class="muted">{{ t('trace.dryRun.noLabels') }}</span>
+              </dd>
+            </div>
+            <div class="wide">
+              <dt>{{ t('trace.dryRun.storage') }}</dt>
+              <dd :data-testid="`record-${i}-storage`">
+                <span>{{ t(`trace.imageStorageTier.${s.record.image_storage}`) }}</span>
+                <span v-if="s.record.downgraded" class="badge compact tone-warning" :data-testid="`record-${i}-downgraded`"><AppIcon name="warn" :size="10" />{{ t('trace.imageStorageDowngraded') }}</span>
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div v-if="s.stop === 'would_stop'" class="tv-action is-dry" :data-testid="`stop-${i}`">
+          <span class="tv-cond-label">{{ t('trace.dryRun.wouldDo') }}</span>
+          <div class="tv-cond-head">
+            <span class="tv-action-did"><AppIcon name="stop" :size="12" />{{ t('trace.dryRun.wouldStop') }}</span>
+            <span class="badge compact tone-dry">{{ t('trace.dryRun.notDone') }}</span>
+          </div>
         </div>
 
         <div v-if="s.decision && open.has(s.node_id)" class="tv-decision" :data-testid="`decision-${i}`">
@@ -640,8 +685,27 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   background: var(--surface-2);
 }
 .tv-action-did {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
+}
+.tv-action.is-dry {
+  border: 1px dashed color-mix(in srgb, var(--soft) 55%, var(--edge));
+  background: color-mix(in srgb, var(--surface-2) 60%, var(--surface));
+}
+.tv-action.is-dry .tv-action-did {
+  color: var(--soft);
+}
+.tone-dry {
+  --tone: var(--soft);
+  border-style: dashed;
+}
+.tv-recipient-text {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-size: 11px;
 }
 .tv-action-reason {
   display: flex;

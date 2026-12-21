@@ -11,6 +11,7 @@ import {
   getBlueprintVersion,
   listBlueprintTraces,
   listBlueprintVersions,
+  runBlueprintDryRun,
   saveBlueprintVersion,
   updateBlueprint,
 } from '../api/gen/sdk.gen'
@@ -22,11 +23,13 @@ import type {
   BlueprintTraceSummary,
   BlueprintTurnedOff,
   BlueprintVersionMeta,
+  DryRunSample,
   Graph,
   RootRef,
+  Trace,
   UpdateBlueprintInputBody,
 } from '../api/gen/types.gen'
-import { HttpError, statusOf, unwrap } from '../api/result'
+import { HttpError, statusOf, unwrap, type FieldError } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
 import { useGroup } from '../composables/useGroup'
 import { dateTime, dateTimeSeconds } from '../format'
@@ -34,9 +37,11 @@ import AppIcon from '../components/AppIcon.vue'
 import ListPager from '../components/ListPager.vue'
 import BlueprintCanvas from '../blueprint/BlueprintCanvas.vue'
 import TraceView from '../blueprint/TraceView.vue'
-import { OUTCOME_TONE, RECORDED_TONE, useTraceText } from '../blueprint/trace'
+import DryRunDialog from '../blueprint/DryRunDialog.vue'
+import DryRunDrawer from '../blueprint/DryRunDrawer.vue'
+import { OUTCOME_TONE, RECORDED_TONE, useTraceText, walkedEdges } from '../blueprint/trace'
 import { defaultConfig, type AddLabelsConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
-import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category } from '../blueprint/context'
+import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category, type NodeWalk } from '../blueprint/context'
 import {
   DROP_TYPE,
   flowToGraph,
@@ -112,6 +117,13 @@ const canvas = ref<CanvasApi | null>(null)
 const work = ref<HTMLElement | null>(null)
 const issuesOpen = ref(false)
 const now = ref(Date.now())
+const dryRunOpen = ref(false)
+const dryRunning = ref(false)
+const dryRunError = ref<string | null>(null)
+const dryRunFields = ref<FieldError[]>([])
+const dryResult = shallowRef<{ trace: Trace; graph: Graph } | null>(null)
+const dryDrawerOpen = ref(false)
+const dryDialog = ref<InstanceType<typeof DryRunDialog> | null>(null)
 
 const groupId = computed(() => group.value.id)
 const blueprintId = computed(() => Number(route.params.blueprintId))
@@ -169,6 +181,16 @@ const flaggedNodes = computed(() =>
 const issueCount = computed(() => errorCount.value + countIssues(warningMap.value))
 const selectedPortIssues = computed(() => issuesUnder(selectedIssues.value, 'ports'))
 const inspectorOpen = computed(() => !!selectedNode.value || !!selectedEdge.value || issuesOpen.value)
+const walkedNodeMap = computed(() => {
+  const r = dryResult.value
+  if (!r) return undefined
+  const m = new Map<string, NodeWalk>()
+  ;(r.trace.steps ?? []).forEach((s, i) => {
+    if (!m.has(s.node_id)) m.set(s.node_id, { step: i + 1, failed: s.status === 'failed' })
+  })
+  return m
+})
+const walkedEdgeSet = computed(() => (dryResult.value ? walkedEdges(dryResult.value.graph, dryResult.value.trace.steps ?? []) : undefined))
 
 const palette = computed(() => {
   const q = paletteQuery.value.trim().toLowerCase()
@@ -246,6 +268,9 @@ let generation = 0
 
 async function load() {
   const gen = ++generation
+  dryRunGeneration++
+  dryRunning.value = false
+  clearDryRun()
   if (!Number.isSafeInteger(blueprintId.value) || blueprintId.value <= 0) {
     loadError.value = 404
     return
@@ -473,6 +498,18 @@ function turnedOffText(list: BlueprintTurnedOff[]) {
   return t('blueprintEditor.turnedOff', { items: [...new Set(items)].join(t('blueprintTerms.listSep')) })
 }
 
+function showGraphErrors(errors: FieldError[], text: string) {
+  issues.value = locate(errors)
+  notice.value = { tone: 'tone-red', text }
+  const first = nodes.value.find((n) => issues.value.nodes.has(n.id))
+  if (first) {
+    select(first.id)
+    void focusFirstInvalid()
+  } else if (issues.value.graph.length || issues.value.edges.size) {
+    openIssues()
+  }
+}
+
 async function save() {
   if (!detail.value || readonly.value || saving.value) return
   let graph = flowToGraph(nodes.value, edges.value)
@@ -495,15 +532,7 @@ async function save() {
     if (notes.length) notice.value = { tone: 'tone-warning', text: notes.join(' ') }
   } catch (err) {
     if (err instanceof HttpError && err.reason === 'graph_invalid') {
-      issues.value = locate(err.errors)
-      notice.value = { tone: 'tone-red', text: t('blueprintEditor.errorsFound', { n: err.errors.length }) }
-      const first = nodes.value.find((n) => issues.value.nodes.has(n.id))
-      if (first) {
-        select(first.id)
-        void focusFirstInvalid()
-      } else if (issues.value.graph.length || issues.value.edges.size) {
-        openIssues()
-      }
+      showGraphErrors(err.errors, t('blueprintEditor.errorsFound', { n: err.errors.length }))
     } else {
       notice.value = errorNotice(err, t('blueprintEditor.saveFailed'))
     }
@@ -536,6 +565,93 @@ async function patch(body: UpdateBlueprintInputBody): Promise<unknown> {
 }
 
 const TRACE_PAGE_SIZE = 50
+
+let dryRunGeneration = 0
+
+function openDryRun() {
+  if (!dryRunning.value) {
+    dryRunError.value = null
+    dryRunFields.value = []
+  }
+  dryRunOpen.value = true
+}
+
+function clearDryRun() {
+  dryResult.value = null
+  dryDrawerOpen.value = false
+}
+
+watch(graphString, () => {
+  if (dryResult.value) clearDryRun()
+})
+
+function dryRunErrorText(err: unknown): string {
+  const reason = err instanceof HttpError ? err.reason : null
+  const status = statusOf(err)
+  if (reason === 'sample_event_mismatch') return t('blueprintEditor.dryRun.error.mismatch')
+  if (reason === 'sample_not_found') return t('blueprintEditor.dryRun.error.notFound')
+  if (reason === 'sample_invalid' || (status === 422 && reason === 'invalid_input')) return t('blueprintEditor.dryRun.error.invalid')
+  if (status === 413) return t('blueprintEditor.dryRun.error.tooLarge')
+  if (reason === 'dry_run_rate_limited' || status === 429) {
+    const n = err instanceof HttpError ? err.retryAfter : null
+    return n ? t('blueprintEditor.dryRun.error.rateLimited', { n }) : t('blueprintEditor.dryRun.error.rateLimitedSoon')
+  }
+  if (reason === 'dry_run_unavailable' || status === 503) return t('blueprintEditor.dryRun.error.unavailable')
+  if (status === 404) return t('blueprints.reason.gone')
+  return t('blueprintEditor.dryRun.error.failed')
+}
+
+async function runDryRun(sample: DryRunSample, images: string[]) {
+  if (!detail.value || dryRunning.value || viewing.value) return
+  const gen = ++dryRunGeneration
+  const sent = graphString.value
+  const graph = flowToGraph(nodes.value, edges.value)
+  dryRunning.value = true
+  dryRunError.value = null
+  dryRunFields.value = []
+  try {
+    const r = unwrap(
+      await runBlueprintDryRun({
+        path: { group_id: groupId.value, blueprint_id: blueprintId.value },
+        body: { graph, sample, ...(images.length ? { images } : {}) },
+      }),
+    )
+    if (gen !== dryRunGeneration) return
+    if (graphString.value !== sent) {
+      notice.value = { tone: 'tone-warning', text: t('blueprintEditor.dryRun.stale') }
+      return
+    }
+    dryResult.value = { trace: r.trace, graph }
+    dryRunOpen.value = false
+    dryDrawerOpen.value = true
+    message.success(t('blueprintEditor.dryRun.done'))
+  } catch (err) {
+    if (gen !== dryRunGeneration) return
+    if (err instanceof HttpError && err.reason === 'graph_invalid') {
+      dryRunOpen.value = false
+      if (graphString.value !== sent) notice.value = { tone: 'tone-warning', text: t('blueprintEditor.dryRun.stale') }
+      else showGraphErrors(err.errors, t('blueprintEditor.dryRun.error.graphInvalid', { n: err.errors.length }))
+      return
+    }
+    const text = dryRunErrorText(err)
+    if (err instanceof HttpError && err.status === 422 && err.reason !== 'sample_event_mismatch') {
+      dryRunFields.value = err.errors
+      dryRunOpen.value = true
+    }
+    if (err instanceof HttpError && err.reason === 'sample_not_found') dryDialog.value?.refresh()
+    if (dryRunOpen.value) dryRunError.value = text
+    else notice.value = { tone: statusOf(err) === 429 ? 'tone-warning' : 'tone-red', text }
+  } finally {
+    if (gen === dryRunGeneration) dryRunning.value = false
+  }
+}
+
+function locateStep(id: string) {
+  const drawer = document.querySelector<HTMLElement>('.dr-drawer')
+  const stage = work.value?.querySelector<HTMLElement>('.bp-canvas')
+  const cover = drawer && stage ? Math.max(0, stage.getBoundingClientRect().right - drawer.getBoundingClientRect().left) : 0
+  canvas.value?.keepVisible?.(id, cover)
+}
 
 let tracesGeneration = 0
 
@@ -782,6 +898,20 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           <NButton
             v-if="canManage"
             size="small"
+            class="rg-subtle bp-dry-open"
+            :class="{ busy: dryRunning }"
+            :disabled="!!viewing"
+            :aria-busy="dryRunning"
+            data-testid="open-dry-run"
+            @click="openDryRun"
+          >
+            <NSpin v-if="dryRunning" :size="12" class="bp-dry-spin" /><AppIcon v-else name="bolt" :size="14" />{{
+              dryRunning ? t('blueprintEditor.dryRun.running') : t('blueprintEditor.dryRun.open')
+            }}
+          </NButton>
+          <NButton
+            v-if="canManage"
+            size="small"
             type="primary"
             :loading="saving"
             :disabled="!dirty || !!viewing || saving"
@@ -879,6 +1009,8 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
             :type-groups="table.typeGroups"
             :edge-errors="edgeErrors"
             :edge-warnings="edgeWarnings"
+            :walked-nodes="walkedNodeMap"
+            :walked-edges="walkedEdgeSet"
             :label="`${detail.name} · v${detail.current_version}`"
             @connect="onConnect"
             @select="(s) => (selection = s)"
@@ -1172,6 +1304,20 @@ watch([groupId, blueprintId], () => void load(), { immediate: true })
           </template>
         </NDrawerContent>
       </NDrawer>
+
+      <DryRunDialog
+        v-if="canManage"
+        ref="dryDialog"
+        v-model:show="dryRunOpen"
+        :group-id="groupId"
+        :blueprint-id="blueprintId"
+        :event="event"
+        :running="dryRunning"
+        :error="dryRunError"
+        :field-errors="dryRunFields"
+        @run="runDryRun"
+      />
+      <DryRunDrawer v-if="dryResult" v-model:show="dryDrawerOpen" :trace="dryResult.trace" :graph="dryResult.graph" @locate="locateStep" @clear="clearDryRun" />
 
       <NDrawer v-model:show="settingsOpen" width="min(360px, 100vw)" placement="right" :auto-focus="false">
         <NDrawerContent :title="t('blueprintEditor.settings')" closable>

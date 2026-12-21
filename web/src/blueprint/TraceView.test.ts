@@ -973,4 +973,130 @@ describe('TraceView', () => {
     expect(w.text()).toContain('Bob')
     expect(w.text()).toContain('被 Carol @carol 拉进来')
   })
+
+  describe('a dry run', () => {
+    const DRY: Graph = {
+      schema: 2,
+      nodes: [
+        ...GRAPH.nodes!,
+        { id: 'a1', kind: 'delete_message', name: '删除', ref: 'a1', position: { x: 480, y: 0 }, config: {} },
+        { id: 'a2', kind: 'dm_admins', name: '私聊', ref: 'a2', position: { x: 720, y: 0 }, config: { text: 'look', to: 'admins', selected: [] } },
+      ],
+      edges: GRAPH.edges,
+    }
+    const action = (over: Partial<ActionStep>): ActionStep => ({
+      action: 'delete_message',
+      result: 'dry_run',
+      reason: '',
+      raw: '',
+      effective: '',
+      target: { id: 111, name: 'Alice', channel: false },
+      message_id: 42,
+      seconds: null,
+      text: '',
+      truncated: false,
+      reads: null,
+      error: null as never,
+      mentions: null,
+      reply_to: null,
+      delete_after: null,
+      recipients: null,
+      ...over,
+    })
+    const step = (over: Partial<Step>): Step => ({ node_id: 'x', kind: 'stop', name: '', started_at: '', duration_ms: 0, status: 'ok', port: 'out', ...over })
+    const dry = (steps: Step[], over: Partial<Trace> = {}) => {
+      const [src] = trace().steps!
+      return mountView(trace({ trigger: 'dry_run', task_id: 'dry-ab12', recorded: null, steps: [src, ...steps], ...over }), DRY, OPTIONS.node_kinds!)
+    }
+
+    it('says it was a dry run in the header', () => {
+      const w = dry([])
+      expect(w.text()).toContain('Dry run')
+      i18n.global.locale.value = 'zh-CN'
+      expect(dry([]).text()).toContain('试跑')
+    })
+
+    it('shows what an action node would do, apart from what was really done', () => {
+      const w = dry([step({ node_id: 'a1', kind: 'delete_message', name: '删除', action: action({}) })])
+      const box = w.get('[data-testid="action-1"]')
+      expect(box.classes()).toContain('is-dry')
+      expect(w.get('[data-testid="action-1-would"]').text()).toBe('Would do')
+      const r = w.get('[data-testid="action-1-result"]')
+      expect(r.text()).toBe('Not carried out')
+      expect(r.classes()).toContain('tone-dry')
+      expect(r.classes()).not.toContain('tone-good')
+      expect(w.get('[data-testid="step-1-dry"]').text()).toBe('Dry run')
+      expect(w.get('[data-testid="step-1"]').find('.tone-good').exists()).toBe(false)
+    })
+
+    it('shows the text each admin would get', () => {
+      i18n.global.locale.value = 'zh-CN'
+      const w = dry([
+        step({
+          node_id: 'a2',
+          kind: 'dm_admins',
+          name: '私聊',
+          action: action({
+            action: 'dm_admins',
+            target: null as never,
+            message_id: null,
+            text: 'look',
+            recipients: [{ id: 7, name: 'Owner', result: 'dry_run', reason: '', merged: 0, text: 'look\nhttps://example.test/records/1' }],
+          }),
+        }),
+      ])
+      expect(w.get('[data-testid="action-1-would"]').text()).toBe('会做什么')
+      expect(w.get('[data-testid="action-1-recipient-7"]').text()).toContain('没有真做')
+      expect(w.get('[data-testid="action-1-recipient-7-text"]').text()).toContain('https://example.test/records/1')
+    })
+
+    it('keeps a failed planned action looking failed', () => {
+      const w = dry([
+        step({ node_id: 'a1', kind: 'delete_message', name: '删除', status: 'failed', port: '', error: { category: 'action', reason: 'other' } as StepError, action: action({ result: 'failed', reason: 'other' }) }),
+      ])
+      expect(w.get('[data-testid="action-1-result"]').classes()).toContain('tone-red')
+      expect(w.find('[data-testid="step-1-dry"]').exists()).toBe(false)
+      expect(w.get('[data-testid="action-1"]').classes()).not.toContain('is-dry')
+    })
+
+    it('says the record node would write an execution record, with the labels and the image storage of that moment', () => {
+      const w = dry(
+        [step({ node_id: 'r1', kind: 'record_sink', name: '记录', record: { would_record: true, labels: ['广告', 'spam'], image_storage: 'metadata', downgraded: true } })],
+        { labels: ['广告', 'spam', 'later'] },
+      )
+      const box = w.get('[data-testid="record-1"]')
+      expect(box.text()).toContain('Would write an execution record')
+      expect(box.classes()).toContain('is-dry')
+      expect(w.get('[data-testid="record-1-labels"]').findAll('li').map((l) => l.text())).toEqual(['广告', 'spam'])
+      expect(w.get('[data-testid="record-1-storage"]').text()).toContain('Metadata only')
+      expect(w.get('[data-testid="record-1-downgraded"]').text()).toBe('Downgraded: no permission')
+      expect(w.find('[data-testid="step-1-dry"]').exists()).toBe(true)
+      expect(w.find('[data-testid="trace-labels-unkept"]').exists()).toBe(false)
+    })
+
+    it('says when the record node had no labels yet', () => {
+      i18n.global.locale.value = 'zh-CN'
+      const w = dry([step({ node_id: 'r1', kind: 'record_sink', name: '记录', record: { would_record: true, labels: [], image_storage: 'stored', downgraded: false } })])
+      expect(w.get('[data-testid="record-1"]').text()).toContain('会写执行记录')
+      expect(w.get('[data-testid="record-1-labels"]').text()).toBe('没有标签')
+      expect(w.get('[data-testid="record-1-storage"]').text()).toBe('存图片')
+      expect(w.find('[data-testid="record-1-downgraded"]').exists()).toBe(false)
+    })
+
+    it('says the stop node would stop the blueprint folder', () => {
+      const w = dry([step({ node_id: 's1', kind: 'stop', name: '终结', port: null, stop: 'would_stop' })])
+      expect(w.get('[data-testid="stop-1"]').text()).toContain('Would stop this blueprint folder')
+      expect(w.find('[data-testid="step-1-dry"]').exists()).toBe(true)
+      i18n.global.locale.value = 'zh-CN'
+      const z = dry([step({ node_id: 's1', kind: 'stop', name: '终结', port: null, stop: 'would_stop' })])
+      expect(z.get('[data-testid="stop-1"]').text()).toContain('会终结本蓝图组')
+    })
+
+    it('shows none of this on a real execution', () => {
+      const w = mountView(trace())
+      expect(w.find('[data-testid^="record-"]').exists()).toBe(false)
+      expect(w.find('[data-testid^="stop-"]').exists()).toBe(false)
+      expect(w.find('.tone-dry').exists()).toBe(false)
+    })
+  })
 })

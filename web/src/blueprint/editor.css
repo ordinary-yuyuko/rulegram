@@ -85,6 +85,15 @@
   gap: 8px 14px;
   padding: 6px 0;
 }
+.bp-dry-open.busy {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface));
+  color: var(--accent);
+}
+.bp-dry-spin {
+  --n-color: currentColor;
+  margin-right: 1px;
+}
 .bp-banner-actions {
   display: inline-flex;
   flex-wrap: wrap;

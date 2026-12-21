@@ -12,6 +12,7 @@ export class HttpError extends Error {
     readonly reason: string | null = null,
     readonly errors: FieldError[] = [],
     readonly detail: string | null = null,
+    readonly retryAfter: number | null = null,
   ) {
     super(`HTTP ${status}`)
   }
@@ -42,10 +43,22 @@ function fieldErrorsOf(body: unknown): FieldError[] {
     }))
 }
 
+function retryAfterOf(response: Response | undefined): number | null {
+  const v = response?.headers.get('Retry-After')
+  if (!v || !/^\d+$/.test(v.trim())) return null
+  return Number(v.trim())
+}
+
 export function unwrap<T>(result: ApiResult<T>): T {
   const response = result.response
   if (!response?.ok || result.data === undefined) {
-    throw new HttpError(response?.status ?? 0, response?.headers.get(REASON_HEADER) ?? null, fieldErrorsOf(result.error), detailOf(result.error))
+    throw new HttpError(
+      response?.status ?? 0,
+      response?.headers.get(REASON_HEADER) ?? null,
+      fieldErrorsOf(result.error),
+      detailOf(result.error),
+      retryAfterOf(response),
+    )
   }
   return result.data
 }

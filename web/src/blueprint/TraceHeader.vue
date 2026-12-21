@@ -51,7 +51,7 @@ const recordNode = computed(() => {
         </li>
       </ul>
       <span v-else class="muted" data-testid="trace-no-labels">{{ t('trace.noLabels') }}</span>
-      <span v-if="labels.length && !recorded" class="tv-labels-note muted" data-testid="trace-labels-unkept">{{ t('trace.labelsUnkept') }}</span>
+      <span v-if="labels.length && !recorded && trace.trigger !== 'dry_run'" class="tv-labels-note muted" data-testid="trace-labels-unkept">{{ t('trace.labelsUnkept') }}</span>
     </div>
     <dl class="tv-meta">
       <div>

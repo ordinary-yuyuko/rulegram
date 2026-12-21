@@ -21,6 +21,7 @@ import PageHead from '../components/PageHead.vue'
 
 const MAX_GROUP_LIMIT = 1000
 const MAX_SEND = 20
+const MAX_DRY_RUN = 60
 const SHOWN_KINDS = ['sender', 'reference', 'public_page', 'personal_channel']
 const GRANT_ITEMS: (keyof GrantSet)[] = ['references', 'public_pages', 'images', 'personal_channel', 'image_storage']
 
@@ -34,7 +35,9 @@ const limit = ref<number | null>(null)
 const limitValue = ref('')
 const send = ref<number | null>(null)
 const sendValue = ref('')
-const dryRun = ref(10)
+const dryRun = ref<number | null>(null)
+const dryRunValue = ref('')
+const dryRunError = ref<string | null>(null)
 const sendError = ref<string | null>(null)
 const limitLoading = ref(false)
 const limitLoadFailed = ref(false)
@@ -67,7 +70,10 @@ function parseInt10(v: string) {
 }
 const parsedLimit = computed(() => parseInt10(limitValue.value))
 const parsedSend = computed(() => parseInt10(sendValue.value))
-const limitDirty = computed(() => limit.value !== null && (parsedLimit.value !== limit.value || parsedSend.value !== send.value))
+const parsedDryRun = computed(() => parseInt10(dryRunValue.value))
+const limitDirty = computed(
+  () => limit.value !== null && (parsedLimit.value !== limit.value || parsedSend.value !== send.value || parsedDryRun.value !== dryRun.value),
+)
 const shownKinds = computed(() => (kinds.value ?? []).filter((k) => SHOWN_KINDS.includes(k.kind)))
 const resultTotal = computed(() => (results.value ?? []).reduce((n, r) => n + r.deleted, 0))
 const resultFailed = computed(() => (results.value ?? []).filter((r) => r.error).length)
@@ -109,28 +115,35 @@ function showSettings(r: BlueprintSettings) {
   send.value = r.send_per_minute
   sendValue.value = String(r.send_per_minute)
   dryRun.value = r.dry_run_per_minute
+  dryRunValue.value = String(r.dry_run_per_minute)
 }
 
-function refusedField(err: unknown): 'limit' | 'send' | null {
+function refusedField(err: unknown): 'limit' | 'send' | 'dryRun' | null {
   if (!(err instanceof HttpError) || err.status !== 422) return null
-  return err.errors.some((e) => e.location === 'body.send_per_minute') ? 'send' : 'limit'
+  if (err.errors.some((e) => e.location === 'body.send_per_minute')) return 'send'
+  if (err.errors.some((e) => e.location === 'body.dry_run_per_minute')) return 'dryRun'
+  return 'limit'
 }
 
 async function saveLimit() {
   limitError.value = null
   sendError.value = null
+  dryRunError.value = null
   const n = parsedLimit.value
   const m = parsedSend.value
+  const d = parsedDryRun.value
   if (!Number.isInteger(n) || n < 1 || n > MAX_GROUP_LIMIT) limitError.value = t('rootSettings.limitRange')
   if (!Number.isInteger(m) || m < 1 || m > MAX_SEND) sendError.value = t('rootSettings.sendRange')
-  if (limitError.value || sendError.value) return
+  if (!Number.isInteger(d) || d < 1 || d > MAX_DRY_RUN) dryRunError.value = t('rootSettings.dryRunRange')
+  if (limitError.value || sendError.value || dryRunError.value) return
   limitSaving.value = true
   try {
-    showSettings(unwrap(await setBlueprintSettings({ body: { group_limit: n, send_per_minute: m, dry_run_per_minute: dryRun.value } })))
+    showSettings(unwrap(await setBlueprintSettings({ body: { group_limit: n, send_per_minute: m, dry_run_per_minute: d } })))
     message.success(t('rootSettings.limitSaved'))
   } catch (err) {
     const field = refusedField(err)
     if (field === 'send') sendError.value = t('rootSettings.sendRange')
+    else if (field === 'dryRun') dryRunError.value = t('rootSettings.dryRunRange')
     else limitError.value = field === 'limit' ? t('rootSettings.limitRange') : failed(err)
   } finally {
     limitSaving.value = false
@@ -346,6 +359,23 @@ onMounted(() => {
           </span>
           <span v-if="sendError" class="error" role="alert" data-testid="send-error">{{ sendError }}</span>
           <span v-else class="hint">{{ t('rootSettings.sendHint') }}</span>
+        </label>
+        <label class="rg-field">
+          <span class="label">{{ t('rootSettings.dryRunInput') }}</span>
+          <span class="row">
+            <input
+              v-model="dryRunValue"
+              class="rg-input mono num"
+              inputmode="numeric"
+              autocomplete="off"
+              :disabled="dryRun === null"
+              :aria-invalid="!!dryRunError"
+              data-testid="dry-run-input"
+            />
+            <span class="muted unit">{{ t('rootSettings.dryRunUnit') }}</span>
+          </span>
+          <span v-if="dryRunError" class="error" role="alert" data-testid="dry-run-error">{{ dryRunError }}</span>
+          <span v-else class="hint">{{ t('rootSettings.dryRunHint') }}</span>
         </label>
       </form>
     </section>

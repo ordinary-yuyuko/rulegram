@@ -1,0 +1,264 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+import { i18n } from '../i18n'
+import type { BlueprintTraceSummary, ExecutionRecordItem } from '../api/gen/types.gen'
+import type { FieldError } from '../api/result'
+import DryRunDialog from './DryRunDialog.vue'
+import type { EventKind } from './config'
+
+const api = vi.hoisted(() => ({ listExecutionRecords: vi.fn(), listBlueprintTraces: vi.fn() }))
+vi.mock('../api/gen/sdk.gen', () => api)
+
+const Show = defineComponent({
+  props: { show: Boolean },
+  setup(props, { slots }) {
+    return () => (props.show ? h('div', slots.default?.()) : null)
+  },
+})
+
+function res(data: unknown, status = 200) {
+  return { data, response: new Response(null, { status }) }
+}
+
+function record(id: number, over: Partial<ExecutionRecordItem> = {}): ExecutionRecordItem {
+  return {
+    id,
+    blueprint_id: 5,
+    blueprint_name: 'ad-check',
+    version: 3,
+    event: 'message',
+    trigger: 'auto',
+    edited: false,
+    created_at: '2026-12-19T10:00:00Z',
+    labels: ['广告'],
+    summary: { subject: { kind: 'user', id: 111, name: 'Alice', username: 'alice' } as never, excerpt: '进群领福利', answers: null, link: null },
+    ...over,
+  }
+}
+
+function traceItem(id: string, event: BlueprintTraceSummary['event']): BlueprintTraceSummary {
+  return { id, event, edited: false, failed_node: null, kept_for: 'debug', outcome: 'ended', recorded: false, started_at: '2026-12-19T10:00:00Z' }
+}
+
+function mountDialog(event: EventKind = 'message', over: { running?: boolean; error?: string | null; fieldErrors?: FieldError[] } = {}) {
+  return mount(DryRunDialog, {
+    props: { show: true, groupId: 12, blueprintId: 5, event, running: false, error: null, fieldErrors: [], ...over },
+    global: { plugins: [i18n], stubs: { NModal: Show, Modal: Show } },
+  })
+}
+
+function png(name: string, bytes: number) {
+  return new File([new Uint8Array(bytes)], name, { type: 'image/png' })
+}
+
+async function choose(w: ReturnType<typeof mountDialog>, files: File[]) {
+  const input = w.get('[data-testid="form-images"]')
+  Object.defineProperty(input.element, 'files', { value: files, configurable: true })
+  await input.trigger('change')
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, 0))
+    await flushPromises()
+  }
+}
+
+enableAutoUnmount(afterEach)
+
+describe('DryRunDialog', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+    api.listExecutionRecords.mockReset()
+    api.listBlueprintTraces.mockReset()
+    api.listExecutionRecords.mockResolvedValue(res({ items: [record(77), record(78, { labels: [] })], total: 2 }))
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [traceItem('t-msg', 'message'), traceItem('t-join', 'member_join')], total: 2 }))
+  })
+
+  it('offers execution records, temporary traces and a form, and says what a dry run does and does not do', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    expect(w.findAll('[role="tab"]').map((b) => b.text())).toEqual(['Execution records', 'Temporary traces', 'Fill in'])
+    const caveats = w.get('[data-testid="dry-run-caveats"]').text()
+    expect(caveats).toContain('not carried out')
+    expect(caveats).toContain('really call the LLM upstream')
+    expect(caveats).toContain('rights')
+  })
+
+  it('lists the execution records of this blueprint for the event kind of the graph and runs with the one picked', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    expect(api.listExecutionRecords).toHaveBeenCalledWith({ path: { group_id: 12 }, query: { blueprint_id: 5, event: 'message', page: 1, limit: 20 } })
+    expect(w.get('[data-testid="dry-run-record-77"]').text()).toContain('Alice')
+    expect(w.get('[data-testid="dry-run-record-77"]').text()).toContain('进群领福利')
+    expect(w.get('[data-testid="dry-run-record-77"]').text()).toContain('广告')
+    expect(w.get('[data-testid="dry-run-submit"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="dry-run-record-77"]').trigger('click')
+    expect(w.get('[data-testid="dry-run-record-77"]').attributes('aria-checked')).toBe('true')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toEqual([[{ record_id: 77 }, []]])
+  })
+
+  it('asks for the records again when the event kind of the graph changes', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.setProps({ event: 'member_join' })
+    await flushPromises()
+    expect(api.listExecutionRecords).toHaveBeenLastCalledWith({ path: { group_id: 12 }, query: { blueprint_id: 5, event: 'member_join', page: 1, limit: 20 } })
+  })
+
+  it('lists only the temporary traces of the same event kind', async () => {
+    const w = mountDialog('member_join')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')
+    expect(w.find('[data-testid="dry-run-trace-t-msg"]').exists()).toBe(false)
+    await w.get('[data-testid="dry-run-trace-t-join"]').trigger('click')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toEqual([[{ trace_id: 't-join' }, []]])
+  })
+
+  it('says when no temporary trace matches the event kind', async () => {
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [traceItem('t-msg', 'message')], total: 1 }))
+    const w = mountDialog('join_request')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')
+    expect(w.get('[data-testid="dry-run-traces-empty"]').text()).toContain('Join request')
+  })
+
+  it('does not carry a picked sample over to another tab', async () => {
+    const w = mountDialog()
+    await flushPromises()
+    await w.get('[data-testid="dry-run-record-77"]').trigger('click')
+    await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')
+    expect(w.get('[data-testid="dry-run-submit"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('fills in a message with its sender, buttons and reply', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    expect(w.find('[data-testid="form-member-name"]').exists()).toBe(false)
+    expect(w.text()).toContain('may come out rotated')
+    expect(w.text()).toContain('thrown away')
+    await w.get('[data-testid="form-text"]').setValue('进 @somechannel 领福利')
+    await w.get('[data-testid="form-add-button"]').trigger('click')
+    await w.get('[data-testid="form-button-text-0"]').setValue('领取')
+    await w.get('[data-testid="form-sender-name"]').setValue('张三')
+    await w.get('[data-testid="form-sender-username"]').setValue('zs')
+    await w.get('[data-testid="form-sender-bio"]').setValue('代发')
+    await w.get('[data-testid="form-reply"]').setValue(true)
+    await w.get('[data-testid="form-reply-text"]').setValue('原话')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toEqual([
+      [
+        {
+          form: {
+            event: 'message',
+            message: { text: '进 @somechannel 领福利', buttons: [{ text: '领取' }] },
+            sender: { name: '张三', username: 'zs', bio: '代发' },
+            reply: { text: '原话' },
+          },
+        },
+        [],
+      ],
+    ])
+  })
+
+  it('needs the sender name before running', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toBeUndefined()
+    expect(w.get('[data-testid="form-sender-name-error"]').text()).toBe('Required')
+  })
+
+  it('fills in a member join with how they joined', async () => {
+    const w = mountDialog('member_join')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    expect(w.find('[data-testid="form-text"]').exists()).toBe(false)
+    expect(w.find('[data-testid="form-images"]').exists()).toBe(false)
+    await w.get('[data-testid="form-member-name"]').setValue('Bob')
+    await w.get('[data-testid="form-member-bio"]').setValue('hi')
+    expect(w.find('[data-testid="form-invite-link"]').exists()).toBe(false)
+    await w.get('[data-testid="form-method-invite_link"]').trigger('click')
+    await w.get('[data-testid="form-invite-link"]').setValue('ads')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toEqual([[{ form: { event: 'member_join', member: { name: 'Bob', bio: 'hi' }, method: 'invite_link', invite_link_name: 'ads' } }, []]])
+  })
+
+  it('fills in a join request with the bio written in it', async () => {
+    i18n.global.locale.value = 'zh-CN'
+    const w = mountDialog('join_request')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    expect(w.text()).toContain('申请里的简介')
+    await w.get('[data-testid="form-applicant-name"]').setValue('Carol')
+    await w.get('[data-testid="form-request-bio"]').setValue('想进群')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toEqual([[{ form: { event: 'join_request', applicant: { name: 'Carol' }, bio: '想进群' } }, []]])
+  })
+
+  it('reads chosen images as base64 and sends them with the form', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    await choose(w, [new File([new Uint8Array([1, 2, 3])], 'a.png', { type: 'image/png' })])
+    expect(w.findAll('[data-testid="form-uploads"] > li')).toHaveLength(1)
+    await w.get('[data-testid="form-sender-name"]').setValue('张三')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')![0][1]).toEqual(['AQID'])
+  })
+
+  it('stops at 4 images when choosing them', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    await choose(w, ['1', '2', '3', '4', '5'].map((n) => png(`${n}.png`, 8)))
+    expect(w.findAll('[data-testid="form-uploads"] > li')).toHaveLength(4)
+    expect(w.get('[data-testid="form-upload-notes"]').text()).toContain('At most 4 images')
+    expect(w.get('[data-testid="form-images"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('turns away an image over 4 MiB when choosing it', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    await choose(w, [png('big.png', (4 << 20) + 1), png('ok.png', 4 << 20)])
+    expect(w.findAll('[data-testid="form-uploads"] > li')).toHaveLength(1)
+    expect(w.get('[data-testid="form-upload-notes"]').text()).toContain('“big.png” is over 4 MiB')
+  })
+
+  it('turns away a file that is not an image', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    await choose(w, [new File(['x'], 'a.txt', { type: 'text/plain' })])
+    expect(w.find('[data-testid="form-uploads"]').exists()).toBe(false)
+    expect(w.get('[data-testid="form-upload-notes"]').text()).toContain('not an image')
+  })
+
+  it('puts what the server refused on the form fields and switches to the form', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.setProps({
+      fieldErrors: [
+        { location: 'body.sample.form.sender.name', message: 'required' },
+        { location: 'body.images', message: 'too_many' },
+      ],
+      error: 'Some fields of the sample are not valid. Fix them as shown.',
+    })
+    expect(w.get('[data-testid="dry-run-error"]').text()).toContain('not valid')
+    expect(w.get('[data-testid="form-sender-name-error"]').text()).toBe('Required')
+    expect(w.get('[data-testid="form-images-error"]').text()).toBe('Too many')
+  })
+
+  it('says it is running and can still be closed', async () => {
+    const w = mountDialog('message', { running: true })
+    await flushPromises()
+    expect(w.get('[data-testid="dry-run-waiting"]').text()).toContain('2 minutes')
+    expect(w.get('[data-testid="dry-run-submit"]').text()).toBe('Dry run in progress')
+    expect(w.get('[data-testid="dry-run-submit"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="dry-run-close"]').trigger('click')
+    expect(w.emitted('update:show')).toEqual([[false]])
+  })
+})

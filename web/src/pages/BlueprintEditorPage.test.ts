@@ -21,7 +21,10 @@ const api = vi.hoisted(() => ({
   listBlueprintTraces: vi.fn(),
   getBlueprintTrace: vi.fn(),
   checkBlueprintGraph: vi.fn(),
+  runBlueprintDryRun: vi.fn(),
 }))
+const canvasApi = vi.hoisted(() => ({ keepVisible: vi.fn() }))
+const dryDialogApi = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
@@ -37,13 +40,21 @@ const CanvasStub = defineComponent({
     readonly: Boolean,
     ports: { type: Function as PropType<PortLookup>, default: () => () => undefined },
     edgeWarnings: { type: Map as PropType<Map<string, string>>, default: undefined },
+    walkedNodes: { type: Map as PropType<Map<string, { step: number; failed: boolean }>>, default: undefined },
+    walkedEdges: { type: Set as PropType<Set<string>>, default: undefined },
   },
   emits: ['select'],
-  setup(props, { emit }) {
+  setup(props, { emit, expose }) {
+    expose(canvasApi)
     return () =>
       h(
         'div',
-        { 'data-testid': 'canvas', 'data-readonly': String(props.readonly) },
+        {
+          'data-testid': 'canvas',
+          'data-readonly': String(props.readonly),
+          'data-walked-nodes': props.walkedNodes ? [...props.walkedNodes].map(([id, w]) => `${id}:${w.step}${w.failed ? '!' : ''}`).join(',') : undefined,
+          'data-walked-edges': props.walkedEdges ? [...props.walkedEdges].join(',') : undefined,
+        },
         [
           ...[...(props.edgeWarnings ?? [])].map(([id, text]) => h('i', { 'data-testid': `edge-warning-${id}` }, text)),
           ...props.nodes.map((n) =>
@@ -94,6 +105,29 @@ const ExprStub = defineComponent({
         'data-scope': JSON.stringify(props.scope ?? null),
         onInput: (e: Event) => emit('update:modelValue', (e.target as HTMLTextAreaElement).value),
       })
+  },
+})
+const DryDialogStub = defineComponent({
+  name: 'DryRunDialog',
+  props: {
+    show: Boolean,
+    event: { type: String, default: '' },
+    running: Boolean,
+    error: { type: String, default: null },
+    fieldErrors: { type: Array, default: () => [] },
+  },
+  emits: ['run', 'update:show'],
+  setup(props, { emit, expose }) {
+    expose(dryDialogApi)
+    return () =>
+      props.show
+        ? h('div', { 'data-testid': 'dry-dialog', 'data-event': props.event, 'data-running': String(props.running) }, [
+            h('p', { 'data-testid': 'dry-dialog-error' }, props.error ?? ''),
+            h('i', { 'data-testid': 'dry-dialog-fields' }, JSON.stringify(props.fieldErrors)),
+            h('button', { 'data-testid': 'dry-dialog-run', onClick: () => emit('run', { record_id: 77 }, []) }),
+            h('button', { 'data-testid': 'dry-dialog-close', onClick: () => emit('update:show', false) }),
+          ])
+        : null
   },
 })
 const Pass = defineComponent({ setup: (_, { slots }) => () => h('div', [slots.header?.(), slots.default?.()]) })
@@ -206,6 +240,7 @@ async function mountPage(actions: string[], { realDrawer = false } = {}) {
         BlueprintCanvas: CanvasStub,
         TraceView: TraceStub,
         ExprInput: ExprStub,
+        DryRunDialog: DryDialogStub,
         ...(realDrawer ? { transition: false } : { NDrawer: Show, Drawer: Show, NDrawerContent: Pass, DrawerContent: Pass }),
       },
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
@@ -227,7 +262,7 @@ describe('BlueprintEditorPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
-    for (const fn of [...Object.values(api), dialog.warning, dialog.error]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, canvasApi.keepVisible, dryDialogApi.refresh]) fn.mockReset()
     api.getBlueprint.mockResolvedValue(res(detail()))
     api.getBlueprintOptions.mockResolvedValue(res(OPTIONS))
     api.checkBlueprintGraph.mockReturnValue(new Promise(() => {}))
@@ -1033,5 +1068,204 @@ describe('BlueprintEditorPage', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  describe('dry run', () => {
+    const DRY_TRACE = {
+      v: 3,
+      id: 'dry-ab12-5',
+      task_id: 'dry-ab12',
+      group_id: 12,
+      blueprint_id: 5,
+      blueprint_name: 'ad-check',
+      version_id: 31,
+      version: 3,
+      event: 'message',
+      trigger: 'dry_run',
+      edited: false,
+      edit_date: null,
+      started_at: '2026-12-19T10:00:00Z',
+      duration_ms: 120,
+      outcome: 'ended',
+      stopped_folder: false,
+      recorded: null,
+      labels: [],
+      snapshot: { v: 1, event: 'message', chat: { id: -100123, type: 'supergroup' } },
+      facts: {},
+      profiles: [],
+      steps: [
+        { node_id: 'src', kind: 'event_source', name: '消息源', started_at: '', duration_ms: 0, status: 'ok', port: 'out' },
+        { node_id: 'k1', kind: 'decision', name: 'money', started_at: '', duration_ms: 100, status: 'failed', port: null, error: { category: 'upstream', reason: 'timeout' } },
+      ],
+    }
+
+    function deferred<T>() {
+      let resolve!: (v: T) => void
+      const promise = new Promise<T>((r) => (resolve = r))
+      return { promise, resolve }
+    }
+
+    async function dryRun(wrapper: Awaited<ReturnType<typeof mountPage>>) {
+      await wrapper.get('[data-testid="open-dry-run"]').trigger('click')
+      await wrapper.get('[data-testid="dry-dialog-run"]').trigger('click')
+      await flushPromises()
+    }
+
+    it('is not offered without group.blueprints.manage', async () => {
+      const wrapper = await mountPage([])
+      expect(wrapper.find('[data-testid="open-dry-run"]').exists()).toBe(false)
+    })
+
+    it('dry runs the unsaved graph and marks the walked nodes and lines on the canvas', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(res({ trace: DRY_TRACE }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.get('[data-testid="open-dry-run"]').text()).toBe('Dry run')
+      expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-nodes')).toBeUndefined()
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="open-dry-run"]').trigger('click')
+      expect(wrapper.get('[data-testid="dry-dialog"]').attributes('data-event')).toBe('message')
+      await wrapper.get('[data-testid="dry-dialog-run"]').trigger('click')
+      await flushPromises()
+      const call = api.runBlueprintDryRun.mock.calls[0][0]
+      expect(call.path).toEqual({ group_id: 12, blueprint_id: 5 })
+      expect(call.body.sample).toEqual({ record_id: 77 })
+      expect(call.body.images).toBeUndefined()
+      expect(call.body.graph.nodes.find((n: { id: string }) => n.id === 'r1').name).toBe('ads')
+      const canvas = wrapper.get('[data-testid="canvas"]')
+      expect(canvas.attributes('data-walked-nodes')).toBe('src:1,k1:2!')
+      expect(canvas.attributes('data-walked-edges')).toBe('e1')
+      expect(wrapper.find('[data-testid="dry-dialog"]').exists()).toBe(false)
+      const drawer = wrapper.get('[data-testid="dry-run-drawer"]')
+      expect(drawer.text()).toContain('Dry run')
+      expect(drawer.text()).toContain('no action node was carried out')
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+    })
+
+    it('finds the node of a step on the canvas', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(res({ trace: DRY_TRACE }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      canvasApi.keepVisible.mockReset()
+      await wrapper.get('[data-testid="dry-run-drawer"] [data-testid="step-1"] .tv-step-title').trigger('focus')
+      expect(canvasApi.keepVisible).toHaveBeenCalledWith('k1', expect.any(Number))
+    })
+
+    it('clears the marks and the result once the graph changes', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(res({ trace: DRY_TRACE }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.find('[data-testid="dry-run-drawer"]').exists()).toBe(true)
+      await rename(wrapper, 'k1', 'money2')
+      expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-nodes')).toBeUndefined()
+      expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-edges')).toBeUndefined()
+      expect(wrapper.find('[data-testid="dry-run-drawer"]').exists()).toBe(false)
+    })
+
+    it('shows it is running, lets the dialog close without cancelling, and drops a result for a graph that has changed since', async () => {
+      const pending = deferred<ReturnType<typeof res>>()
+      api.runBlueprintDryRun.mockReturnValue(pending.promise)
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="open-dry-run"]').trigger('click')
+      await wrapper.get('[data-testid="dry-dialog-run"]').trigger('click')
+      expect(wrapper.get('[data-testid="open-dry-run"]').text()).toBe('Dry run in progress')
+      expect(wrapper.get('[data-testid="dry-dialog"]').attributes('data-running')).toBe('true')
+      await wrapper.get('[data-testid="dry-dialog-close"]').trigger('click')
+      expect(wrapper.find('[data-testid="dry-dialog"]').exists()).toBe(false)
+      await rename(wrapper, 'r1', 'ads')
+      pending.resolve(res({ trace: DRY_TRACE }))
+      await flushPromises()
+      expect(api.runBlueprintDryRun).toHaveBeenCalledTimes(1)
+      expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-nodes')).toBeUndefined()
+      expect(wrapper.find('[data-testid="dry-run-drawer"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('The graph changed during the dry run')
+      expect(wrapper.get('[data-testid="open-dry-run"]').text()).toBe('Dry run')
+    })
+
+    it('keeps a result that comes back after the dialog was closed', async () => {
+      const pending = deferred<ReturnType<typeof res>>()
+      api.runBlueprintDryRun.mockReturnValue(pending.promise)
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="open-dry-run"]').trigger('click')
+      await wrapper.get('[data-testid="dry-dialog-run"]').trigger('click')
+      await wrapper.get('[data-testid="dry-dialog-close"]').trigger('click')
+      pending.resolve(res({ trace: DRY_TRACE }))
+      await flushPromises()
+      expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-nodes')).toBe('src:1,k1:2!')
+    })
+
+    it('locates graph errors like a refused save', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'nodes/k1/config/questions/0/instructions', message: 'required' }]))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.find('[data-testid="dry-dialog"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('1 errors')
+      expect(wrapper.get('[data-testid="inspector-k1"]').get('[data-testid="question-0"]').text()).toContain('Required')
+    })
+
+    it('says when the sample is a different event kind', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(failed(422, 'sample_event_mismatch'))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toBe('The sample is a different event kind from the blueprint.')
+      expect(wrapper.get('[data-testid="dry-dialog-fields"]').text()).toBe('[]')
+    })
+
+    it('says when the sample is gone and refreshes the lists', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(failed(404, 'sample_not_found'))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toBe('This sample is gone; the list has been refreshed.')
+      expect(dryDialogApi.refresh).toHaveBeenCalled()
+    })
+
+    it('puts a refused form on its fields', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(failed(422, 'sample_invalid', [{ location: 'body.sample.form.sender.name', message: 'required' }]))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toContain('not valid')
+      expect(JSON.parse(wrapper.get('[data-testid="dry-dialog-fields"]').text())).toEqual([{ location: 'body.sample.form.sender.name', message: 'required' }])
+    })
+
+    it('says how long to wait when dry runs are too frequent', async () => {
+      api.runBlueprintDryRun.mockResolvedValue({
+        data: undefined,
+        error: { status: 429 },
+        response: new Response(null, { status: 429, headers: { 'X-Rulegram-Reason': 'dry_run_rate_limited', 'Retry-After': '37' } }),
+      })
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toBe('Too many dry runs. Try again in 37 s.')
+    })
+
+    it('says in Chinese how long to wait when the dialog was closed meanwhile', async () => {
+      i18n.global.locale.value = 'zh-CN'
+      const pending = deferred<unknown>()
+      api.runBlueprintDryRun.mockReturnValue(pending.promise)
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="open-dry-run"]').trigger('click')
+      await wrapper.get('[data-testid="dry-dialog-run"]').trigger('click')
+      await wrapper.get('[data-testid="dry-dialog-close"]').trigger('click')
+      pending.resolve({
+        data: undefined,
+        error: { status: 429 },
+        response: new Response(null, { status: 429, headers: { 'X-Rulegram-Reason': 'dry_run_rate_limited', 'Retry-After': '5' } }),
+      })
+      await flushPromises()
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('试跑太频繁，5 秒后再试。')
+    })
+
+    it('says when dry runs are not available right now', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(failed(503, 'dry_run_unavailable'))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toBe('Dry runs are not available right now. Try again later.')
+    })
+
+    it('says when the uploaded images are too large', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(failed(413, ''))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      expect(wrapper.get('[data-testid="dry-dialog-error"]').text()).toBe('The uploaded images are too large.')
+    })
   })
 })

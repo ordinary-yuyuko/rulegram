@@ -139,6 +139,44 @@ describe('RootSettingsPage', () => {
     expect(w.find('[data-testid="limit-error"]').exists()).toBe(false)
   })
 
+  it('saves how many dry runs each group may start per minute, from 1 to 60', async () => {
+    api.setBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 5, dry_run_per_minute: 30 }))
+    const w = await mountPage()
+    expect(w.get('[data-testid="limit-panel"]').text()).toContain('Dry runs per group per minute')
+    expect((w.get('[data-testid="dry-run-input"]').element as HTMLInputElement).value).toBe('10')
+    expect(w.get('[data-testid="limit-save"]').attributes('disabled')).toBeDefined()
+    for (const bad of ['0', '61', 'x']) {
+      await w.get('[data-testid="dry-run-input"]').setValue(bad)
+      await w.get('[data-testid="limit-panel"] form').trigger('submit')
+      expect(w.get('[data-testid="dry-run-error"]').text()).toContain('1 to 60')
+    }
+    expect(api.setBlueprintSettings).not.toHaveBeenCalled()
+
+    await w.get('[data-testid="dry-run-input"]').setValue('30')
+    await w.get('[data-testid="limit-panel"] form').trigger('submit')
+    await flushPromises()
+    expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 10, send_per_minute: 5, dry_run_per_minute: 30 } })
+    expect((w.get('[data-testid="dry-run-input"]').element as HTMLInputElement).value).toBe('30')
+    expect(w.find('[data-testid="dry-run-error"]').exists()).toBe(false)
+  })
+
+  it('shows a refused dry run rate from the server on its own input', async () => {
+    api.setBlueprintSettings.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.dry_run_per_minute', message: 'out_of_range' }]))
+    const w = await mountPage()
+    await w.get('[data-testid="dry-run-input"]').setValue('20')
+    await w.get('[data-testid="limit-panel"] form').trigger('submit')
+    await flushPromises()
+    expect(w.get('[data-testid="dry-run-error"]').text()).toContain('1 to 60')
+    expect(w.find('[data-testid="limit-error"]').exists()).toBe(false)
+    expect(w.find('[data-testid="send-error"]').exists()).toBe(false)
+  })
+
+  it('names the dry run rate in Chinese', async () => {
+    i18n.global.locale.value = 'zh-CN'
+    const w = await mountPage()
+    expect(w.get('[data-testid="limit-panel"]').text()).toContain('试跑每群每分钟次数')
+  })
+
   it('previews cleaning up every group, confirms that deleted versions cannot be restored, and lists the results', async () => {
     api.runAllBlueprintGc.mockResolvedValue(
       res({

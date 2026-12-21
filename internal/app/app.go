@@ -268,6 +268,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	enr := enrich.New(eopts)
 	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, LLMUpstreams: chs, Enrich: enr, Grants: grs,
 		PublicURL: cfg.App.PublicURL, Log: log}
+	rnopts.MaxWait = cfg.Queue.MaxWait
 	if slices.Contains(cfg.App.Roles, "worker") {
 		rnopts.Images = imgs
 	}

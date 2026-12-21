@@ -76,6 +76,7 @@ type Options struct {
 	TaskTimeout    time.Duration
 	CleanupTimeout time.Duration
 	PutTimeout     time.Duration
+	MaxWait        time.Duration
 	Log            *slog.Logger
 	ImageRef       func() string
 }
@@ -172,6 +173,10 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 	if trigger == "" {
 		trigger = records.TriggerAuto
 	}
+	if queued := r.o.Clock().Sub(st.AcceptedAt); r.o.MaxWait > 0 && queued > r.o.MaxWait {
+		r.expire(ctx, taskID, trigger, g.ID, cands, &st, edited, queued, log)
+		return
+	}
 	stopped := map[int64]bool{}
 	task := newTaskState()
 	task.session = r.o.Enrich.Session()
@@ -215,6 +220,34 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 	}
 }
 
+func (r *Runner) expire(ctx context.Context, taskID, trigger string, groupID int64, cands []blueprint.Candidate, st *intake.Staged, edited bool, queued time.Duration, log *slog.Logger) {
+	n := 0
+	for _, c := range cands {
+		if blueprint.Excluded(c.SourceConfig, st.Facts, edited) {
+			continue
+		}
+		b, err := store.GetBlueprint(ctx, r.o.DB, groupID, c.BlueprintID)
+		if err != nil || !b.Enabled {
+			continue
+		}
+		// Whether an earlier blueprint in the folder would have stopped it is only known by executing that one, so every blueprint that would have run gets its own entry.
+		tr := r.newTrace(taskID, trigger, groupID, b, st, edited)
+		tr.Outcome = records.OutcomeExpired
+		tr.Version = b.CurrentVersion
+		n++
+		if r.o.Records == nil {
+			continue
+		}
+		wctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
+		err = r.o.Records.WriteTrace(wctx, tr, records.KeptForExpired)
+		cancel()
+		if err != nil {
+			log.Error("runner write trace failed", "blueprint_id", tr.BlueprintID, "err", err)
+		}
+	}
+	log.Info("runner task expired", "queued_ms", queued.Milliseconds(), "count", n)
+}
+
 func (r *Runner) cleanup(taskID string, log *slog.Logger) {
 	// The task's context has usually expired by now (that is often why we are here), and using it would make the delete fail outright.
 	ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
@@ -239,6 +272,10 @@ func (r *Runner) newTrace(taskID, trigger string, groupID int64, b *store.Bluepr
 		Snapshot:      st.Snapshot,
 		Profiles:      []records.ProfileUse{},
 		Steps:         []records.Step{},
+	}
+	if !st.AcceptedAt.IsZero() {
+		q := tr.StartedAt.Sub(st.AcceptedAt).Milliseconds()
+		tr.QueuedMS = &q
 	}
 	if edited {
 		d := time.Unix(int64(st.Snapshot.Message.EditDate), 0).UTC()
@@ -462,6 +499,9 @@ func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, ev 
 		}
 	}
 	attrs := []any{"blueprint_id", tr.BlueprintID, "version", tr.Version, "outcome", tr.Outcome, "duration_ms", tr.DurationMS}
+	if tr.QueuedMS != nil {
+		attrs = append(attrs, "queued_ms", *tr.QueuedMS)
+	}
 	if tr.Outcome == records.OutcomeFailed && tr.Error != nil {
 		attrs = append(attrs, "category", tr.Error.Category, "reason", tr.Error.Reason)
 	} else if tr.Outcome == records.OutcomeFailed && len(tr.Steps) > 0 {

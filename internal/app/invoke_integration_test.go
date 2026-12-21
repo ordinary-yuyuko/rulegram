@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -556,6 +557,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		if ue := run(fakellm.Step{Status: 429, Header: http.Header{"Retry-After": {"3"}}, Body: `{}`}, llmclient.KindRateLimited); ue.RetryAfter != 3*time.Second {
 			t.Fatalf("retry after %v", ue.RetryAfter)
 		}
+		f.env.Valkey.Del(f.ctx, kv.LLMPauseKey(jevCh))
 		date := time.Now().Add(5 * time.Second).UTC().Format(http.TimeFormat)
 		if ue := run(fakellm.Step{Status: 429, Header: http.Header{"Retry-After": {date}}, Body: `{}`}, llmclient.KindRateLimited); ue.RetryAfter < 3*time.Second || ue.RetryAfter > 6*time.Second {
 			t.Fatalf("retry after date %v", ue.RetryAfter)

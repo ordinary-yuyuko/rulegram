@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,29 @@ type rcLLMUpstream struct {
 	Retry       *rcRetry     `json:"retry"`
 	Effective   *rcRetry     `json:"effective"`
 	Warnings    []string     `json:"warnings"`
+	Limits      *rcLimits    `json:"limits"`
+}
+
+type rcLimits struct {
+	MaxConcurrency *int `json:"max_concurrency"`
+	PerMinute      *int `json:"per_minute"`
+}
+
+func rcL(conc, perMin any) map[string]any {
+	return map[string]any{"max_concurrency": conc, "per_minute": perMin}
+}
+
+func (l *rcLimits) String() string {
+	if l == nil {
+		return "<nil>"
+	}
+	f := func(p *int) string {
+		if p == nil {
+			return "null"
+		}
+		return strconv.Itoa(*p)
+	}
+	return f(l.MaxConcurrency) + "/" + f(l.PerMinute)
 }
 
 type rcRetry struct {
@@ -748,6 +772,64 @@ func TestRootLLMUpstreams(t *testing.T) {
 		r := e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": map[string]any{"timeout_ms": 5000}})
 		if r.code != 422 {
 			t.Fatalf("retry missing fields: %d %s", r.code, r.body)
+		}
+	})
+
+	t.Run("MS7 限流那一组：整组替换、范围、只给 limits 时 retry 不动", func(t *testing.T) {
+		var ch rcLLMUpstream
+		e.want(t, "create with limits", e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams", map[string]any{
+			"name": "MS7L", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL(), "retry": rcR(5000, nil, nil), "limits": rcL(3, nil)}), 201, "", &ch)
+		if ch.Limits.String() != "3/null" || ch.Retry.String() != "5000/null/null" {
+			t.Fatalf("created limits %s retry %s", ch.Limits, ch.Retry)
+		}
+		e.want(t, "patch limits only", e.patchLLMUpstream(t, ch.ID, map[string]any{"limits": rcL(nil, 120)}), 200, "", &ch)
+		if ch.Limits.String() != "null/120" || ch.Retry.String() != "5000/null/null" {
+			t.Fatalf("limits patch: limits %s retry %s", ch.Limits, ch.Retry)
+		}
+		e.want(t, "patch retry only", e.patchLLMUpstream(t, ch.ID, map[string]any{"retry": rcR(nil, nil, nil)}), 200, "", &ch)
+		if ch.Limits.String() != "null/120" {
+			t.Fatalf("retry patch changed limits: %s", ch.Limits)
+		}
+		if got := e.getLLMUpstream(t, ch.ID); got.Limits.String() != "null/120" {
+			t.Fatalf("get limits %s", got.Limits)
+		}
+		var list struct {
+			Items []rcLLMUpstream `json:"items"`
+		}
+		e.want(t, "list", e.call(t, e.root, http.MethodGet, "/api/root/llm-upstreams", nil), 200, "", &list)
+		for _, c := range list.Items {
+			if c.Limits == nil {
+				t.Fatalf("list item without limits: %+v", c)
+			}
+		}
+		for _, c := range []struct {
+			body     map[string]any
+			location string
+		}{
+			{rcL(0, nil), "body.limits.max_concurrency"},
+			{rcL(101, nil), "body.limits.max_concurrency"},
+			{rcL(nil, 0), "body.limits.per_minute"},
+			{rcL(nil, 6001), "body.limits.per_minute"},
+		} {
+			r := e.patchLLMUpstream(t, ch.ID, map[string]any{"limits": c.body})
+			e.want(t, "out of range "+c.location, r, 422, "invalid_input", nil)
+			wantFieldError(t, r, c.location, "out_of_range")
+		}
+		r := e.call(t, e.root, http.MethodPost, "/api/root/llm-upstreams", map[string]any{
+			"name": "MS7L2", "protocol": fakellm.ProtocolOpenAI, "base_url": e.up.OpenAIURL(), "limits": rcL(nil, 6001)})
+		e.want(t, "create out of range", r, 422, "invalid_input", nil)
+		wantFieldError(t, r, "body.limits.per_minute", "out_of_range")
+		e.want(t, "upper bounds", e.patchLLMUpstream(t, ch.ID, map[string]any{"limits": rcL(100, 6000)}), 200, "", nil)
+		e.want(t, "lower bounds", e.patchLLMUpstream(t, ch.ID, map[string]any{"limits": rcL(1, 1)}), 200, "", &ch)
+		if ch.Limits.String() != "1/1" {
+			t.Fatalf("lower bounds %s", ch.Limits)
+		}
+		e.want(t, "clear", e.patchLLMUpstream(t, ch.ID, map[string]any{"limits": rcL(nil, nil)}), 200, "", &ch)
+		if ch.Limits.String() != "null/null" {
+			t.Fatalf("cleared %s", ch.Limits)
+		}
+		if r := e.patchLLMUpstream(t, ch.ID, map[string]any{"limits": map[string]any{"max_concurrency": 2}}); r.code != 422 {
+			t.Fatalf("limits missing fields: %d %s", r.code, r.body)
 		}
 	})
 }

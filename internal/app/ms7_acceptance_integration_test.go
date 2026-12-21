@@ -3,13 +3,16 @@
 package app_test
 
 import (
+	"context"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
@@ -99,12 +102,23 @@ func m7Equal(a, b []string) bool {
 	return true
 }
 
+func m7NoLeak(t *testing.T, body []byte, values ...string) {
+	t.Helper()
+	s := string(body)
+	for _, bad := range append([]string{"max_concurrency", "per_minute", `"limits"`}, values...) {
+		if strings.Contains(s, bad) {
+			t.Fatalf("group-side response leaks %s: %s", bad, s)
+		}
+	}
+}
+
 func TestMS7Acceptance(t *testing.T) {
 	t.Run("US1", func(t *testing.T) {
 		t.Run("默认任务超时", m7US1Default)
 		t.Run("短任务超时", m7US1Short)
 	})
 	t.Run("US2", m7US2)
+	t.Run("US4", m7US4)
 }
 
 func m7US1Default(t *testing.T) {
@@ -262,6 +276,7 @@ func m7US1Short(t *testing.T) {
 	})
 
 	t.Run("任务在两次尝试之间超时", func(t *testing.T) {
+		s.Valkey.Del(context.Background(), kv.LLMPauseKey(s.jev))
 		reqs, rows := s.decisions(), s.m7UsageRows(t)
 		s.up.Script(m7Fail(503, http.Header{"Retry-After": {"1"}}), fakellm.Step{Delay: 30 * time.Second})
 		s.push(models.Message{Text: "timeout between"})

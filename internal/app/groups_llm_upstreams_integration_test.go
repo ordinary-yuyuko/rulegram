@@ -740,6 +740,14 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		}
 	})
 
+	t.Run("MS7 群这边不返回平台LLM上游的限流", func(t *testing.T) {
+		e := gcStart(t, chat)
+		p := e.platformLLMUpstream(t, "plat", true, 1)
+		e.call(t, e.root, http.MethodPatch, "/api/root/llm-upstreams/"+gcIDs(p), map[string]any{"limits": rcL(97, 5843)}).want(t, "set limits", http.StatusOK)
+		_, raw := e.list(t, e.owner, e.gid)
+		m7NoLeak(t, raw, "97", "5843")
+	})
+
 	t.Run("边界情况 1 群迁移合并两行时新行上的群自带LLM上游被级联删除，用量记录保留", func(t *testing.T) {
 		const old, newID = int64(-5903), int64(-1005903)
 		e := gcStart(t, chat)

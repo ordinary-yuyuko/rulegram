@@ -408,6 +408,16 @@ func TestEnsureFresh(t *testing.T) {
 	if err != nil || !fr.Gone {
 		t.Fatalf("gone: %+v %v", fr, err)
 	}
+
+	late := h.seed(t, -66, store.BotStatusPresent, refresh+time.Second, ann)
+	h.tg.set(func() { h.tg.admins[-66] = []telegram.ChatMember{botMember(), owner(1, "Ann")} })
+	if _, err := h.svc.EnsureFresh(ctx, late); err != nil {
+		t.Fatal(err)
+	}
+	fr, err = h.svc.EnsureFresh(ctx, late)
+	if err != nil || fr.Stale || h.tg.count("admins:-66") != 1 {
+		t.Fatalf("stale row read before another sync finished: %+v %v, calls %d", fr, err, h.tg.count("admins:-66"))
+	}
 }
 
 func TestObserveJoinAndLeave(t *testing.T) {

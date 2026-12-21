@@ -44,14 +44,16 @@ type flights struct {
 	m  map[flightKey]*inflight
 }
 
-// flightKey keeps 刷新群信息 out of plain syncs: joining one would skip getChat.
+// flightKey keeps 刷新群信息 out of plain syncs: joining one would skip getChat. fresh marks
+// EnsureFresh's flight, which may end without syncing, so plain syncs must not join it either.
 type flightKey struct {
 	id       int64
 	withInfo bool
+	fresh    bool
 }
 
 func (s *Service) Sync(ctx context.Context, g *store.Group, opts SyncOptions) (SyncResult, error) {
-	return s.shared(ctx, flightKey{g.ID, opts.WithChatInfo}, func(c context.Context) (SyncResult, error) { return s.syncChat(c, g.ChatID, opts) })
+	return s.shared(ctx, flightKey{id: g.ID, withInfo: opts.WithChatInfo}, func(c context.Context) (SyncResult, error) { return s.syncChat(c, g.ChatID, opts) })
 }
 
 // SyncChat is Sync for a chat that may not be registered yet. An unregistered chat is keyed by its
@@ -65,7 +67,7 @@ func (s *Service) SyncChat(ctx context.Context, chatID int64, opts SyncOptions) 
 			return s.Sync(ctx, g, opts)
 		}
 	}
-	return s.shared(ctx, flightKey{chatID, opts.WithChatInfo}, func(c context.Context) (SyncResult, error) { return s.syncChat(c, chatID, opts) })
+	return s.shared(ctx, flightKey{id: chatID, withInfo: opts.WithChatInfo}, func(c context.Context) (SyncResult, error) { return s.syncChat(c, chatID, opts) })
 }
 
 // findMigrated looks for the basic group an unknown supergroup was upgraded from. Its migration
@@ -259,7 +261,7 @@ func (s *Service) EnsureFresh(ctx context.Context, g *store.Group) (Freshness, e
 	if !s.Stale(g) {
 		return Freshness{Group: g}, nil
 	}
-	_, err := s.Sync(ctx, g, SyncOptions{})
+	_, err := s.refresh(ctx, g)
 	if ctx.Err() != nil {
 		return Freshness{}, ctx.Err()
 	}
@@ -274,4 +276,19 @@ func (s *Service) EnsureFresh(ctx context.Context, g *store.Group) (Freshness, e
 		return Freshness{Group: g, Stale: true}, nil
 	}
 	return Freshness{}, errors.Join(ErrAdminsUnavailable, err)
+}
+
+// refresh re-reads the group inside the flight: a caller that read the stale row just before an
+// earlier sync finished would otherwise start a second getChatAdministrators for the same list.
+func (s *Service) refresh(ctx context.Context, g *store.Group) (SyncResult, error) {
+	return s.shared(ctx, flightKey{id: g.ID, fresh: true}, func(c context.Context) (SyncResult, error) {
+		ng, err := store.GetGroup(c, s.o.DB, g.ID)
+		if err != nil {
+			return SyncResult{}, err
+		}
+		if !s.Stale(ng) {
+			return SyncResult{ChatID: ng.ChatID, Present: ng.BotStatus == store.BotStatusPresent}, nil
+		}
+		return s.Sync(c, ng, SyncOptions{})
+	})
 }

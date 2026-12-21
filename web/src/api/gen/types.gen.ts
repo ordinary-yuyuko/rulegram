@@ -466,8 +466,12 @@ export type BlueprintTraceSummary = {
     event: 'message' | 'member_join' | 'join_request';
     failed_node: string | null;
     id: string;
-    kept_for: 'failed' | 'debug';
-    outcome: 'ended' | 'failed';
+    kept_for: 'failed' | 'debug' | 'expired';
+    outcome: 'ended' | 'failed' | 'expired';
+    /**
+     * How long the task waited in the queue; absent for dry runs and older logs
+     */
+    queued_ms?: number;
     /**
      * true when the execution reached the record node
      */

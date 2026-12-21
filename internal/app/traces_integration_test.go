@@ -10,9 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
 	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
@@ -75,7 +78,7 @@ func TestTraces(t *testing.T) {
 			t.Fatal("failed run wrote an execution record")
 		}
 		s := ts[0]
-		if s.KeptFor != records.KeptForFailed || s.Outcome != records.OutcomeFailed || s.FailedNode == nil || *s.FailedNode != "d1" ||
+		if s.KeptFor != records.KeptForFailed || s.Outcome != records.OutcomeFailed || s.FailedNode == nil || *s.FailedNode != "d1" || s.QueuedMS == nil || *s.QueuedMS < 0 ||
 			s.Error == nil || s.Error.Category != runner.CategoryUpstream || s.Error.Reason != "invalid_key" {
 			t.Fatalf("summary: %+v error %+v", s, s.Error)
 		}
@@ -189,7 +192,7 @@ func TestTracesClockAndTimeout(t *testing.T) {
 	clock := newTestClock()
 	e := plStart(t, chat, models.ChatTypeSupergroup, func(o *testutil.AppOptions) {
 		o.TuneBlueprint = func(b *blueprint.Options) { b.Clock = clock.Now }
-		o.TuneRunner = func(r *runner.Options) { r.Clock = clock.Now; r.TaskTimeout = 2 * time.Second }
+		o.TuneRunner = func(r *runner.Options) { r.Clock = clock.Now; r.TaskTimeout = 2 * time.Second; r.MaxWait = 0 }
 	})
 	bp, _ := e.only(t, e.jevChain("clock", plSource(false, true, false)))
 
@@ -234,4 +237,35 @@ func TestTracesClockAndTimeout(t *testing.T) {
 		}
 		e.WaitIdle(t)
 	})
+}
+
+func TestTracesExpiredSummary(t *testing.T) {
+	const chat = int64(-1006903)
+	e := plStart(t, chat, models.ChatTypeSupergroup, func(o *testutil.AppOptions) {
+		o.TuneRunner = func(r *runner.Options) {
+			r.Clock = func() time.Time { return time.Now().Add(3 * time.Second) }
+			r.MaxWait = time.Second
+		}
+	})
+	bp, _ := e.only(t, e.jevChain("expired", plSource(false, true, false)))
+	calls := e.decisions()
+	e.push(models.Message{Text: "late"})
+	ts := e.waitTraces(t, bp, 1)
+	e.WaitIdle(t)
+	s := ts[0]
+	if s.Outcome != records.OutcomeExpired || s.KeptFor != records.KeptForExpired || s.QueuedMS == nil || *s.QueuedMS < 3000 ||
+		s.FailedNode != nil || s.Error != nil || s.Recorded {
+		t.Fatalf("summary: %+v", s)
+	}
+	if e.decisions() != calls || e.recordCount(t) != 0 {
+		t.Fatal("expired task executed")
+	}
+
+	api := humachi.New(chi.NewMux(), httpapi.NewAPIConfig("test"))
+	httpapi.RegisterOperations(api, httpapi.Deps{})
+	sum := api.OpenAPI().Components.Schemas.Map()["BlueprintTraceSummary"]
+	if sum == nil || sum.Properties["queued_ms"] == nil ||
+		!slices.Contains(sum.Properties["outcome"].Enum, any("expired")) || !slices.Contains(sum.Properties["kept_for"].Enum, any("expired")) {
+		t.Fatal("BlueprintTraceSummary schema lacks queued_ms or the expired values")
+	}
 }

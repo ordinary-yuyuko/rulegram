@@ -1272,12 +1272,18 @@ components:
           enum:
             - failed
             - debug
+            - expired
           type: string
         outcome:
           enum:
             - ended
             - failed
+            - expired
           type: string
+        queued_ms:
+          description: How long the task waited in the queue; absent for dry runs and older logs
+          format: int64
+          type: integer
         recorded:
           description: true when the execution reached the record node
           type: boolean

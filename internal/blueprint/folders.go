@@ -119,12 +119,14 @@ func (s *Service) DeleteFolder(ctx context.Context, groupID, id int64) error {
 		if f.IsDefault != nil && *f.IsDefault {
 			return &OpError{Reason: ReasonFolderIsDefault}
 		}
-		var n int64
-		if err := tx.WithContext(ctx).Model(&store.Blueprint{}).Where("group_id = ? AND folder_id = ?", groupID, id).Count(&n).Error; err != nil {
+		var ids []int64
+		if err := tx.WithContext(ctx).Model(&store.Blueprint{}).Where("group_id = ? AND folder_id = ?", groupID, id).Order("id").Pluck("id", &ids).Error; err != nil {
 			return err
 		}
-		if n > 0 {
-			return &OpError{Reason: ReasonFolderNotEmpty}
+		for _, bid := range ids {
+			if err := s.deleteTx(ctx, tx, groupID, bid); err != nil {
+				return err
+			}
 		}
 		return store.DeleteFolder(ctx, tx, groupID, id)
 	})

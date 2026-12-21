@@ -98,7 +98,6 @@ func TestMapErrBlueprintOpError(t *testing.T) {
 		{in: &blueprint.OpError{Reason: blueprint.ReasonLimitReached, Msg: "blueprints: 50"}, status: http.StatusConflict},
 		{in: &blueprint.OpError{Reason: blueprint.ReasonVersionConflict, Msg: "current version 3"}, status: http.StatusConflict},
 		{in: &blueprint.OpError{Reason: blueprint.ReasonLayoutChanged}, status: http.StatusConflict},
-		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderNotEmpty}, status: http.StatusConflict},
 		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderIsDefault}, status: http.StatusConflict},
 		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderEmpty}, status: http.StatusConflict},
 		{in: &blueprint.OpError{Reason: blueprint.ReasonFolderNotFound}, status: http.StatusConflict},

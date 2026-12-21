@@ -372,15 +372,19 @@ func (s *Service) Update(ctx context.Context, groupID, id int64, p Patch) (*Deta
 
 func (s *Service) Delete(ctx context.Context, groupID, id int64) error {
 	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		b, err := store.LockBlueprint(ctx, tx, groupID, id)
-		if err != nil {
-			return err
-		}
-		if err := store.MarkReplaced(ctx, tx, groupID, id, b.CurrentVersion, s.now()); err != nil && !errors.Is(err, store.ErrNotFound) {
-			return err
-		}
-		return store.DeleteBlueprint(ctx, tx, groupID, id)
+		return s.deleteTx(ctx, tx, groupID, id)
 	})
+}
+
+func (s *Service) deleteTx(ctx context.Context, tx *gorm.DB, groupID, id int64) error {
+	b, err := store.LockBlueprint(ctx, tx, groupID, id)
+	if err != nil {
+		return err
+	}
+	if err := store.MarkReplaced(ctx, tx, groupID, id, b.CurrentVersion, s.now()); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	return store.DeleteBlueprint(ctx, tx, groupID, id)
 }
 
 func (s *Service) ensureDefaultFolder(ctx context.Context, groupID, by int64) error {

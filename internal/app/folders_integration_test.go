@@ -317,7 +317,17 @@ func TestBlueprintFolderRules(t *testing.T) {
 		f := e.folder(t, "有东西")
 		id := e.bp(t, "message", nil)
 		e.place(t, f, id)
-		e.call(t, e.owner, http.MethodDelete, fdPath(e.gid, gcIDs(f)), nil).wantReason(t, "delete non-empty", http.StatusConflict, "folder_not_empty")
+		e.call(t, e.owner, http.MethodDelete, fdPath(e.gid, gcIDs(f)), nil).want(t, "delete non-empty", http.StatusNoContent)
+		for _, x := range e.layout(t).Folders {
+			if x.ID == f {
+				t.Fatal("deleted non-empty folder still listed")
+			}
+			for _, b := range x.Blueprints {
+				if b.ID == id {
+					t.Fatal("blueprint of deleted folder still listed")
+				}
+			}
+		}
 		empty := e.folder(t, "空")
 		e.call(t, e.owner, http.MethodDelete, fdPath(e.gid, gcIDs(empty)), nil).want(t, "delete empty", http.StatusNoContent)
 		for _, x := range e.layout(t).Folders {
@@ -325,8 +335,6 @@ func TestBlueprintFolderRules(t *testing.T) {
 				t.Fatal("deleted folder still listed")
 			}
 		}
-		e.place(t, def.ID, id)
-		e.call(t, e.owner, http.MethodDelete, fdPath(e.gid, gcIDs(f)), nil).want(t, "delete emptied", http.StatusNoContent)
 	})
 
 	t.Run("AS13 蓝图组重名", func(t *testing.T) {

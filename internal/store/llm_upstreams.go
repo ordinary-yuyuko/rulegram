@@ -276,3 +276,39 @@ func DeleteGroupLLMUpstream(ctx context.Context, tx *gorm.DB, groupID, id int64)
 func InsertUsageRecord(ctx context.Context, db *gorm.DB, r *UsageRecord) error {
 	return translate(db.WithContext(ctx).Create(r).Error)
 }
+
+type GroupQuotaRow struct {
+	LLMUpstreamGroupQuota
+	GroupTitle string
+}
+
+func GetGroupQuota(ctx context.Context, db *gorm.DB, llmUpstreamID, groupID int64) (*LLMUpstreamGroupQuota, error) {
+	return takeOne[LLMUpstreamGroupQuota](ctx, db, false, "llm_upstream_id = ? AND group_id = ?", llmUpstreamID, groupID)
+}
+
+func ListGroupQuotasOfGroup(ctx context.Context, db *gorm.DB, groupID int64) ([]LLMUpstreamGroupQuota, error) {
+	var out []LLMUpstreamGroupQuota
+	err := db.WithContext(ctx).Where("group_id = ?", groupID).Order("llm_upstream_id").Find(&out).Error
+	return out, translate(err)
+}
+
+func ListGroupQuotasOfLLMUpstream(ctx context.Context, db *gorm.DB, llmUpstreamID int64) ([]GroupQuotaRow, error) {
+	var out []GroupQuotaRow
+	err := db.WithContext(ctx).Table("llm_upstream_group_quotas AS q").
+		Select("q.*, groups.title AS group_title").
+		Joins("JOIN groups ON groups.id = q.group_id").
+		Where("q.llm_upstream_id = ?", llmUpstreamID).
+		Order("groups.title, groups.id").Scan(&out).Error
+	return out, translate(err)
+}
+
+func UpsertGroupQuota(ctx context.Context, tx *gorm.DB, q *LLMUpstreamGroupQuota) error {
+	return translate(tx.WithContext(ctx).Omit(clause.Associations).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "llm_upstream_id"}, {Name: "group_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"quota_unit", "quota_period", "quota_limit", "updated_by", "updated_at"}),
+	}).Create(q).Error)
+}
+
+func DeleteGroupQuota(ctx context.Context, tx *gorm.DB, llmUpstreamID, groupID int64) error {
+	return deleteWhere(ctx, tx, &LLMUpstreamGroupQuota{}, "llm_upstream_id = ? AND group_id = ?", llmUpstreamID, groupID)
+}

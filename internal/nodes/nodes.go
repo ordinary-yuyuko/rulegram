@@ -271,6 +271,7 @@ type DecisionOutput struct {
 	ResponseTruncated bool
 	Answers           map[string]llmclient.Answer
 	Missing           []Missing
+	Attempts          []llmupstreams.Attempt
 }
 
 type Missing struct {

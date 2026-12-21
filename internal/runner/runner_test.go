@@ -1657,3 +1657,79 @@ func TestImageStoragePutFails(t *testing.T) {
 		t.Fatalf("no log")
 	}
 }
+
+func TestDecisionAttempts(t *testing.T) {
+	at := time.Date(2026, 12, 21, 1, 2, 3, 0, time.UTC)
+	h := newHarness(t)
+	recordFlow(h, t, "r")
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		res, err := yes(ctx, req)
+		res.Requests = 3
+		res.Attempts = []llmupstreams.Attempt{
+			{StartedAt: at, Duration: 1500 * time.Millisecond, Waited: 200 * time.Millisecond, Outcome: llmclient.KindUpstreamError, Requests: 1, RetryAfter: 3 * time.Second},
+			{StartedAt: at.Add(5 * time.Second), Duration: 10 * time.Millisecond, Outcome: llmclient.KindUpstreamError, Requests: 1},
+			{StartedAt: at.Add(8 * time.Second), Duration: 20 * time.Millisecond, Outcome: "ok", Requests: 1},
+		}
+		return res, err
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.traces) != 1 {
+		t.Fatalf("traces = %d", len(h.recs.traces))
+	}
+	tr := h.recs.traces[0]
+	if tr.Outcome != records.OutcomeEnded || tr.Recorded == nil || *tr.Recorded != "r" {
+		t.Fatalf("trace = %+v", tr)
+	}
+	i64 := func(v int64) *int64 { return &v }
+	one := 1
+	want := []records.Attempt{
+		{StartedAt: at, DurationMS: 1500, WaitedMS: i64(200), Outcome: llmclient.KindUpstreamError, Requests: &one, RetryAfterMS: i64(3000)},
+		{StartedAt: at.Add(5 * time.Second), DurationMS: 10, Outcome: llmclient.KindUpstreamError, Requests: &one},
+		{StartedAt: at.Add(8 * time.Second), DurationMS: 20, Outcome: "ok", Requests: &one},
+	}
+	if got := tr.Steps[1].Decision.Attempts; !reflect.DeepEqual(got, want) {
+		t.Fatalf("attempts = %+v", got)
+	}
+	raw, err := json.Marshal(tr.Steps[1].Decision.Attempts[1])
+	if err != nil || strings.Contains(string(raw), "waited_ms") || strings.Contains(string(raw), "retry_after_ms") || strings.Contains(string(raw), "stop") {
+		t.Fatalf("json = %s %v", raw, err)
+	}
+}
+
+func TestDecisionRetriesExhausted(t *testing.T) {
+	h := newHarness(t)
+	first := h.add(t, bp{onFailure: store.OnFailureContinue, nodes: []blueprint.GraphNode{recordNode("r0", "before"), decisionNode("d")},
+		edges: [][2]string{{"src", "r0"}, {"r0", "d"}}})
+	recordFlow(h, t, "after")
+	calls := 0
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		calls++
+		if calls > 1 {
+			return yes(ctx, req)
+		}
+		var as []llmupstreams.Attempt
+		for i := 0; i < 3; i++ {
+			as = append(as, llmupstreams.Attempt{StartedAt: time.Now(), Outcome: llmclient.KindUpstreamError, Requests: 1})
+		}
+		as[2].Stop = llmupstreams.StopRetriesExhausted
+		return llmupstreams.InvokeResult{Requests: 3, Attempts: as}, &llmclient.Error{Kind: llmclient.KindUpstreamError, Status: 503}
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if got := h.labels(); got != "before,after" {
+		t.Fatalf("labels = %q", got)
+	}
+	tr := h.recs.traces[0]
+	if tr.BlueprintID != first || tr.Outcome != records.OutcomeFailed {
+		t.Fatalf("trace = %+v", tr)
+	}
+	step := tr.Steps[len(tr.Steps)-1]
+	if step.Error == nil || step.Error.Category != runner.CategoryUpstream || step.Error.Reason != llmclient.KindUpstreamError {
+		t.Fatalf("step error = %+v", step.Error)
+	}
+	as := step.Decision.Attempts
+	if len(as) != 3 || as[2].Stop != llmupstreams.StopRetriesExhausted || as[0].Stop != "" {
+		t.Fatalf("attempts = %+v", as)
+	}
+}

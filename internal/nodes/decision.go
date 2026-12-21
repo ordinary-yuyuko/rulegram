@@ -493,6 +493,7 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	out.InputTokens = res.InputTokens
 	out.OutputTokens = res.OutputTokens
 	out.Duration = res.Duration
+	out.Attempts = res.Attempts
 	if err != nil {
 		return Result{Step: StepOutput{Decision: out, Images: imgs}}, err
 	}

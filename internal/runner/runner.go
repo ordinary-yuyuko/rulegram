@@ -563,6 +563,18 @@ func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {
 	for _, m := range d.Missing {
 		ds.Missing = append(ds.Missing, records.Missing{Kind: m.Kind, Status: m.Status})
 	}
+	for _, a := range d.Attempts {
+		n := a.Requests
+		ds.Attempts = append(ds.Attempts, records.Attempt{
+			StartedAt:    a.StartedAt,
+			DurationMS:   a.Duration.Milliseconds(),
+			WaitedMS:     optMS(a.Waited),
+			Outcome:      a.Outcome,
+			Requests:     &n,
+			RetryAfterMS: optMS(a.RetryAfter),
+			Stop:         a.Stop,
+		})
+	}
 	if ok && d.Answers != nil {
 		ds.Answers = make(map[string]records.Answer, len(d.Answers))
 		for q, a := range d.Answers {
@@ -570,6 +582,14 @@ func decisionStep(d *nodes.DecisionOutput, ok bool) *records.DecisionStep {
 		}
 	}
 	return ds
+}
+
+func optMS(d time.Duration) *int64 {
+	if d <= 0 {
+		return nil
+	}
+	ms := d.Milliseconds()
+	return &ms
 }
 
 func decisionImages(im *nodes.ImagesOutput) *records.DecisionImages {

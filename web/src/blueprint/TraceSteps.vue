@@ -163,6 +163,7 @@ function lose(hash: string | null) {
 }
 
 const zoomed = ref<{ src: string; alt: string; kind: string; size: string; ref: string } | null>(null)
+const zoomOpen = ref(false)
 
 function zoomable(x: SentImage) {
   const entry = imageById.value.get(x.image)
@@ -175,6 +176,7 @@ function zoom(x: SentImage) {
   if (!src) return
   const kind = imageKind(entry?.kind)
   zoomed.value = { src, alt: t('trace.imageThumb', { kind }), kind, size: imageSize(entry), ref: x.ref }
+  zoomOpen.value = true
 }
 
 function sentImages(s: Step): SentImage[] {
@@ -544,7 +546,8 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
         </li>
       </ul>
     </div>
-    <NModal :show="!!zoomed" :auto-focus="false" transform-origin="center" @update:show="(v: boolean) => !v && (zoomed = null)">
+    <!-- 内容要留到关闭动画结束：NModal 在 after-leave 才解除页面滚动锁，内容提前消失这个事件就不来，页面会一直滚不动 -->
+    <NModal v-model:show="zoomOpen" :auto-focus="false" transform-origin="center" @after-leave="zoomed = null">
       <div v-if="zoomed" class="tv-zoom" data-testid="image-zoom">
         <img :src="zoomed.src" :alt="zoomed.alt" decoding="async" />
         <p class="tv-zoom-caption">

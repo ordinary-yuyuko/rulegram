@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h, type PropType } from 'vue'
@@ -922,7 +922,10 @@ describe('TraceView', () => {
 
     it('enlarges a sent image when its thumbnail is clicked, and closes it from the backdrop', async () => {
       const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, hash: 'ab12' }, IMAGES[1]]
-      const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }, stored), GRAPH, KINDS, OPTIONS.events!)
+      const w = mount(TraceView, {
+        props: { trace: withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }, stored), graph: GRAPH, nodeKinds: KINDS, events: OPTIONS.events! },
+        global: { plugins: [i18n], stubs: { BlueprintCanvas: CanvasStub, transition: false } },
+      })
       expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull()
       const chip = w.get('[data-testid="decision-1-image-i1-zoom"]')
       expect(chip.element.tagName).toBe('BUTTON')
@@ -934,10 +937,11 @@ describe('TraceView', () => {
       expect(zoom.textContent).toContain('Photo')
       expect(zoom.textContent).toContain('512 × 384')
       expect(zoom.textContent).toContain('img_3f9a01c2')
+      expect(document.documentElement.style.overflow).toBe('hidden')
 
       w.findComponent({ name: 'Modal' }).vm.$emit('update:show', false)
-      await flushPromises()
-      expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull()
+      await vi.waitFor(() => expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull())
+      expect(document.documentElement.style.overflow).toBe('')
       expect(w.findComponent({ name: 'Modal' }).props('maskClosable')).not.toBe(false)
     })
 

@@ -589,6 +589,7 @@ export type CreateGroupLlmUpstreamInputBody = {
     allow_images?: boolean;
     key: string;
     name: string;
+    retry?: LlmUpstreamRetry;
     template_id: number;
 };
 
@@ -598,6 +599,7 @@ export type CreateLlmUpstreamInputBody = {
     key?: string;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    retry?: LlmUpstreamRetry;
 };
 
 export type CreatePresetInputBody = {
@@ -1051,11 +1053,13 @@ export type GroupLlmUpstream = {
     allow_images: boolean;
     created_at: string;
     created_by: RootRef;
+    effective: LlmUpstreamEffective;
     host: string;
     id: number;
     key_last4: string | null;
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    retry: LlmUpstreamRetry;
     template: GroupTemplateRef;
     /**
      * template_disabled; null when usable
@@ -1063,6 +1067,7 @@ export type GroupLlmUpstream = {
     unusable_reason: string | null;
     updated_at: string;
     usable: boolean;
+    warnings: Array<'retries_exceed_task_timeout'>;
 };
 
 export type GroupLlmUpstreamsBody = {
@@ -1198,6 +1203,12 @@ export type LlmUpstreamDelegationBody = {
     enabled: boolean;
 };
 
+export type LlmUpstreamEffective = {
+    max_retries: number;
+    retry_backoff_ms: number;
+    timeout_ms: number;
+};
+
 export type LlmUpstreamPreset = {
     created_at: string;
     display_name: string;
@@ -1211,6 +1222,21 @@ export type LlmUpstreamRef = {
     id: number;
     kind: string;
     name: string;
+};
+
+export type LlmUpstreamRetry = {
+    /**
+     * null uses llm.max_retries
+     */
+    max_retries: number | null;
+    /**
+     * null uses llm.retry_backoff
+     */
+    retry_backoff_ms: number | null;
+    /**
+     * null uses llm.timeout
+     */
+    timeout_ms: number | null;
 };
 
 export type LlmUpstreamSettingsBody = {
@@ -1391,6 +1417,7 @@ export type PlatformLlmUpstream = {
     base_url: string;
     created_at: string;
     created_by: RootRef;
+    effective: LlmUpstreamEffective;
     enabled: boolean;
     has_key: boolean;
     id: number;
@@ -1398,8 +1425,10 @@ export type PlatformLlmUpstream = {
     name: string;
     preset_count: number;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    retry: LlmUpstreamRetry;
     updated_at: string;
     updated_by: RootRef;
+    warnings: Array<'retries_exceed_task_timeout'>;
 };
 
 export type PlatformLlmUpstreamDetail = {
@@ -1407,6 +1436,7 @@ export type PlatformLlmUpstreamDetail = {
     base_url: string;
     created_at: string;
     created_by: RootRef;
+    effective: LlmUpstreamEffective;
     enabled: boolean;
     has_key: boolean;
     id: number;
@@ -1415,8 +1445,10 @@ export type PlatformLlmUpstreamDetail = {
     preset_count: number;
     presets: Array<LlmUpstreamPreset> | null;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    retry: LlmUpstreamRetry;
     updated_at: string;
     updated_by: RootRef;
+    warnings: Array<'retries_exceed_task_timeout'>;
 };
 
 export type PollBody = {
@@ -1729,6 +1761,7 @@ export type UpdateGroupLlmUpstreamInputBody = {
     allow_images?: boolean;
     key?: string;
     name?: string;
+    retry?: LlmUpstreamRetry;
 };
 
 export type UpdateLlmUpstreamInputBody = {
@@ -1738,6 +1771,7 @@ export type UpdateLlmUpstreamInputBody = {
     enabled?: boolean;
     key?: string;
     name?: string;
+    retry?: LlmUpstreamRetry;
 };
 
 export type UpdatePresetInputBody = {

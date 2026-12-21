@@ -22,19 +22,22 @@ type LLMUpstreamPreset struct {
 }
 
 type PlatformLLMUpstream struct {
-	ID          int64     `json:"id"`
-	Name        string    `json:"name"`
-	Protocol    string    `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-	BaseURL     string    `json:"base_url"`
-	Enabled     bool      `json:"enabled"`
-	AllowImages bool      `json:"allow_images"`
-	HasKey      bool      `json:"has_key"`
-	KeyLast4    *string   `json:"key_last4" nullable:"true"`
-	PresetCount int64     `json:"preset_count"`
-	CreatedBy   RootRef   `json:"created_by"`
-	UpdatedBy   RootRef   `json:"updated_by"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID          int64                `json:"id"`
+	Name        string               `json:"name"`
+	Protocol    string               `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	BaseURL     string               `json:"base_url"`
+	Enabled     bool                 `json:"enabled"`
+	AllowImages bool                 `json:"allow_images"`
+	HasKey      bool                 `json:"has_key"`
+	KeyLast4    *string              `json:"key_last4" nullable:"true"`
+	PresetCount int64                `json:"preset_count"`
+	CreatedBy   RootRef              `json:"created_by"`
+	UpdatedBy   RootRef              `json:"updated_by"`
+	CreatedAt   time.Time            `json:"created_at"`
+	UpdatedAt   time.Time            `json:"updated_at"`
+	Retry       LLMUpstreamRetry     `json:"retry"`
+	Effective   LLMUpstreamEffective `json:"effective"`
+	Warnings    []string             `json:"warnings" nullable:"false" enum:"retries_exceed_task_timeout"`
 }
 
 type PlatformLLMUpstreamDetail struct {
@@ -96,23 +99,25 @@ type LLMUpstreamOutput struct {
 
 type CreateLLMUpstreamInput struct {
 	Body struct {
-		Name        string  `json:"name"`
-		Protocol    string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-		BaseURL     string  `json:"base_url"`
-		Key         *string `json:"key,omitempty"`
-		AllowImages bool    `json:"allow_images,omitempty"`
+		Name        string            `json:"name"`
+		Protocol    string            `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+		BaseURL     string            `json:"base_url"`
+		Key         *string           `json:"key,omitempty"`
+		AllowImages bool              `json:"allow_images,omitempty"`
+		Retry       *LLMUpstreamRetry `json:"retry,omitempty"`
 	}
 }
 
 type UpdateLLMUpstreamInput struct {
 	LLMUpstreamID int64 `path:"llm_upstream_id"`
 	Body          struct {
-		Name            *string `json:"name,omitempty"`
-		BaseURL         *string `json:"base_url,omitempty"`
-		Enabled         *bool   `json:"enabled,omitempty"`
-		AllowImages     *bool   `json:"allow_images,omitempty"`
-		Key             *string `json:"key,omitempty"`
-		ConfirmClearKey *bool   `json:"confirm_clear_key,omitempty"`
+		Name            *string           `json:"name,omitempty"`
+		BaseURL         *string           `json:"base_url,omitempty"`
+		Enabled         *bool             `json:"enabled,omitempty"`
+		AllowImages     *bool             `json:"allow_images,omitempty"`
+		Key             *string           `json:"key,omitempty"`
+		Retry           *LLMUpstreamRetry `json:"retry,omitempty"`
+		ConfirmClearKey *bool             `json:"confirm_clear_key,omitempty"`
 	}
 }
 
@@ -188,6 +193,7 @@ func platformLLMUpstream(v llmupstreams.LLMUpstreamView) PlatformLLMUpstream {
 		ID: v.ID, Name: v.Name, Protocol: v.Protocol, BaseURL: v.BaseURL, Enabled: v.Enabled, AllowImages: v.AllowImages,
 		HasKey: v.HasKey, KeyLast4: v.KeyLast4, PresetCount: v.PresetCount,
 		CreatedBy: rootRef(v.CreatedBy), UpdatedBy: rootRef(v.UpdatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		Retry: retryOut(v.Retry), Effective: effectiveOut(v.Effective), Warnings: warningsOut(v.Warnings),
 	}
 }
 
@@ -312,6 +318,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 		func(ctx context.Context, in *CreateLLMUpstreamInput) (*LLMUpstreamOutput, error) {
 			return llmUpstreamOutput(svc.CreateLLMUpstream(ctx, root(ctx), llmupstreams.CreateLLMUpstreamInput{
 				Name: in.Body.Name, Protocol: in.Body.Protocol, BaseURL: in.Body.BaseURL, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
+				Retry: retryIn(in.Body.Retry),
 			}))
 		})
 
@@ -324,6 +331,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 		func(ctx context.Context, in *UpdateLLMUpstreamInput) (*LLMUpstreamOutput, error) {
 			return llmUpstreamOutput(svc.UpdateLLMUpstream(ctx, root(ctx), in.LLMUpstreamID, llmupstreams.UpdateLLMUpstreamInput{
 				Name: in.Body.Name, BaseURL: in.Body.BaseURL, Enabled: in.Body.Enabled, AllowImages: in.Body.AllowImages, Key: in.Body.Key,
+				Retry:           retryIn(in.Body.Retry),
 				ConfirmClearKey: in.Body.ConfirmClearKey != nil && *in.Body.ConfirmClearKey,
 			}))
 		})

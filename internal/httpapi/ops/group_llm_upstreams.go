@@ -41,18 +41,21 @@ type GroupTemplateRef struct {
 }
 
 type GroupLLMUpstream struct {
-	ID             int64            `json:"id"`
-	Name           string           `json:"name"`
-	Template       GroupTemplateRef `json:"template"`
-	Protocol       string           `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
-	Host           string           `json:"host"`
-	KeyLast4       *string          `json:"key_last4" nullable:"true"`
-	AllowImages    bool             `json:"allow_images"`
-	Usable         bool             `json:"usable"`
-	UnusableReason *string          `json:"unusable_reason" nullable:"true" doc:"template_disabled; null when usable"`
-	CreatedBy      RootRef          `json:"created_by"`
-	CreatedAt      time.Time        `json:"created_at"`
-	UpdatedAt      time.Time        `json:"updated_at"`
+	ID             int64                `json:"id"`
+	Name           string               `json:"name"`
+	Template       GroupTemplateRef     `json:"template"`
+	Protocol       string               `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Host           string               `json:"host"`
+	KeyLast4       *string              `json:"key_last4" nullable:"true"`
+	AllowImages    bool                 `json:"allow_images"`
+	Usable         bool                 `json:"usable"`
+	UnusableReason *string              `json:"unusable_reason" nullable:"true" doc:"template_disabled; null when usable"`
+	CreatedBy      RootRef              `json:"created_by"`
+	CreatedAt      time.Time            `json:"created_at"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	Retry          LLMUpstreamRetry     `json:"retry"`
+	Effective      LLMUpstreamEffective `json:"effective"`
+	Warnings       []string             `json:"warnings" nullable:"false" enum:"retries_exceed_task_timeout"`
 }
 
 type GroupLLMUpstreamsBody struct {
@@ -80,10 +83,11 @@ type GroupLLMUpstreamPathInput struct {
 type CreateGroupLLMUpstreamInput struct {
 	GroupID int64 `path:"group_id"`
 	Body    struct {
-		TemplateID  int64  `json:"template_id"`
-		Name        string `json:"name"`
-		Key         string `json:"key"`
-		AllowImages bool   `json:"allow_images,omitempty"`
+		TemplateID  int64             `json:"template_id"`
+		Name        string            `json:"name"`
+		Key         string            `json:"key"`
+		AllowImages bool              `json:"allow_images,omitempty"`
+		Retry       *LLMUpstreamRetry `json:"retry,omitempty"`
 	}
 }
 
@@ -91,9 +95,10 @@ type UpdateGroupLLMUpstreamInput struct {
 	GroupID            int64 `path:"group_id"`
 	GroupLLMUpstreamID int64 `path:"group_llm_upstream_id"`
 	Body               struct {
-		Name        *string `json:"name,omitempty"`
-		Key         *string `json:"key,omitempty"`
-		AllowImages *bool   `json:"allow_images,omitempty"`
+		Name        *string           `json:"name,omitempty"`
+		Key         *string           `json:"key,omitempty"`
+		AllowImages *bool             `json:"allow_images,omitempty"`
+		Retry       *LLMUpstreamRetry `json:"retry,omitempty"`
 	}
 }
 
@@ -122,6 +127,7 @@ func groupLLMUpstream(v llmupstreams.GroupLLMUpstreamView) GroupLLMUpstream {
 		ID: v.ID, Name: v.Name, Template: GroupTemplateRef{ID: v.Template.ID, Name: v.Template.Name},
 		Protocol: v.Protocol, Host: v.Host, KeyLast4: v.KeyLast4, AllowImages: v.AllowImages, Usable: v.Usable, UnusableReason: v.UnusableReason,
 		CreatedBy: rootRef(v.CreatedBy), CreatedAt: v.CreatedAt, UpdatedAt: v.UpdatedAt,
+		Retry: retryOut(v.Retry), Effective: effectiveOut(v.Effective), Warnings: warningsOut(v.Warnings),
 	}
 }
 
@@ -183,6 +189,7 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 		func(ctx context.Context, in *CreateGroupLLMUpstreamInput) (*GroupLLMUpstreamOutput, error) {
 			return groupLLMUpstreamOutput(svc.CreateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), llmupstreams.CreateGroupLLMUpstreamInput{
 				TemplateID: in.Body.TemplateID, Name: in.Body.Name, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
+				Retry: retryIn(in.Body.Retry),
 			}))
 		})
 
@@ -190,6 +197,7 @@ func RegisterGroupLLMUpstreams(api huma.API, svc *llmupstreams.Service, grp *gro
 		func(ctx context.Context, in *UpdateGroupLLMUpstreamInput) (*GroupLLMUpstreamOutput, error) {
 			return groupLLMUpstreamOutput(svc.UpdateGroupLLMUpstream(ctx, caller(ctx), grantedGroupID(ctx, in.GroupID), in.GroupLLMUpstreamID, llmupstreams.UpdateGroupLLMUpstreamInput{
 				Name: in.Body.Name, Key: in.Body.Key, AllowImages: in.Body.AllowImages,
+				Retry: retryIn(in.Body.Retry),
 			}))
 		})
 

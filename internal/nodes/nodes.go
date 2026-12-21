@@ -28,6 +28,7 @@ const (
 	KindRecordSink  = "record_sink"
 	KindStop        = "stop"
 	KindCondition   = "condition"
+	KindAddLabels   = "add_labels"
 )
 
 const (
@@ -230,6 +231,7 @@ type StepOutput struct {
 	Condition *ConditionOutput
 	Action    *ActionTrace
 	Images    *ImagesOutput
+	Labels    []string
 }
 
 type ActionTrace struct {
@@ -284,7 +286,7 @@ type Kind interface {
 	Run(ctx context.Context, env Env, c Config, in map[string]Value) (Result, error)
 }
 
-var registry = []Kind{eventSource{}, decision{}, condition{}, recordSink{}, stop{},
+var registry = []Kind{eventSource{}, decision{}, condition{}, addLabels{}, recordSink{}, stop{},
 	actionNode{kind: KindDeleteMessage, input: PortMessage, typ: TypeMessage},
 	actionNode{kind: KindKick, input: PortParticipant, typ: TypeParticipant},
 	actionNode{kind: KindBan, input: PortParticipant, typ: TypeParticipant},

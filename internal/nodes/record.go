@@ -7,8 +7,13 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
 )
 
+const (
+	ImageStorageMetadata = "metadata"
+	ImageStorageStored   = "stored"
+)
+
 type RecordSinkConfig struct {
-	Label *string
+	ImageStorage string
 }
 
 type recordSink struct{}
@@ -24,18 +29,14 @@ func (recordSink) ParseConfig(raw json.RawMessage, _ *Source) (Config, []FieldEr
 		return nil, errs
 	}
 	var c RecordSinkConfig
-	if v, ok := o.get("label"); !ok {
-		o.fail("label", CodeRequired)
-	} else if !isNull(v) {
-		var s string
-		if err := json.Unmarshal(v, &s); err != nil {
-			o.fail("label", CodeUnknownValue)
-		} else if code := labelName(s); code != "" {
-			o.fail("label", code)
+	if s, ok := o.str("image_storage"); ok {
+		if s == ImageStorageMetadata || s == ImageStorageStored {
+			c.ImageStorage = s
 		} else {
-			c.Label = &s
+			o.fail("image_storage", CodeUnknownValue)
 		}
 	}
+	o.forbid("label")
 	o.finish()
 	if len(errs) > 0 {
 		return nil, errs

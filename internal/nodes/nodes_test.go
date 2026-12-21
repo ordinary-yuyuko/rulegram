@@ -50,7 +50,7 @@ func TestRegistryAndPorts(t *testing.T) {
 		{KindRecordSink, "r", nil, []Port{in, out}},
 		{KindStop, "s", nil, []Port{in, out}},
 	}
-	if len(All()) != 13 {
+	if len(All()) != 14 {
 		t.Fatalf("All() = %d kinds", len(All()))
 	}
 	for _, tc := range cases {
@@ -325,19 +325,6 @@ func TestDecisionWarnings(t *testing.T) {
 	if ws := k.Warnings(context.Background(), fakeChecker{Found: true, PresetFound: true}, 1, c); ws != nil {
 		t.Fatalf("warnings = %v", ws)
 	}
-}
-
-func TestRecordSinkConfig(t *testing.T) {
-	runParse(t, KindRecordSink, nil, []parseCase{
-		{"label", `{"label":"疑似广告"}`, nil},
-		{"null", `{"label":null}`, nil},
-		{"missing", `{}`, []FieldError{{Path: "label", Code: CodeRequired}}},
-		{"empty", `{"label":""}`, []FieldError{{Path: "label", Code: CodeRequired}}},
-		{"long", `{"label":"` + strings.Repeat("a", 33) + `"}`, []FieldError{{Path: "label", Code: CodeTooLong}}},
-		{"space edge", `{"label":"a "}`, []FieldError{{Path: "label", Code: CodeInvalidChars}}},
-		{"control", `{"label":"a\nb"}`, []FieldError{{Path: "label", Code: CodeInvalidChars}}},
-		{"type", `{"label":1}`, []FieldError{{Path: "label", Code: CodeUnknownValue}}},
-	})
 }
 
 func TestStopConfig(t *testing.T) {

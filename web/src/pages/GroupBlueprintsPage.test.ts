@@ -11,6 +11,7 @@ import GroupBlueprintsPage from './GroupBlueprintsPage.vue'
 const api = vi.hoisted(() => ({
   listBlueprints: vi.fn(),
   listActionFailures: vi.fn(),
+  listQuotaFailures: vi.fn(),
   createBlueprint: vi.fn(),
   updateBlueprint: vi.fn(),
   deleteBlueprint: vi.fn(),
@@ -515,5 +516,61 @@ describe('GroupBlueprintsPage', () => {
     ;({ wrapper } = await mountPage([]))
     expect(api.listActionFailures).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="failure-notice-0"]').exists()).toBe(false)
+  })
+  const QUOTA_FAILURE = {
+    blueprint_id: 5,
+    blueprint_name: 'ad-check',
+    at: '2026-12-19T08:00:00Z',
+    node_id: 'n3',
+    node_name: 'Judge ads',
+    llm_upstream: { id: 4, name: 'Platform GPT' },
+    reset_at: '2026-12-21T00:00:00Z',
+  }
+  const PERMISSION_FAILURE = { source: 'blueprint', blueprint_id: 5, blueprint_name: 'ad-check', reason: 'no_delete_right', count: 12, last_at: '2026-12-19T09:42:00Z' }
+
+  it('shows recent quota failures as warnings with relative times', async () => {
+    api.listQuotaFailures.mockResolvedValue(res({ items: [QUOTA_FAILURE, { ...QUOTA_FAILURE, blueprint_id: 11, blueprint_name: 'spam', node_name: 'Judge spam' }] }))
+    const { wrapper } = await mountPage([])
+    expect(api.listQuotaFailures).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const first = wrapper.get('[data-testid="quota-failure-0"]')
+    expect(first.classes()).toContain('rg-notice')
+    expect(first.classes()).toContain('tone-warning')
+    expect(first.text()).toContain('“Judge ads” in blueprint “ad-check” failed 2 hours ago because the quota of “Platform GPT” ran out; it resets in 2 days')
+    const times = first.findAll('time')
+    expect(times[0].attributes('datetime')).toBe(QUOTA_FAILURE.at)
+    expect(times[0].attributes('title')).toMatch(/^2026-12-19 \d\d:\d\d$/)
+    expect(times[1].attributes('datetime')).toBe(QUOTA_FAILURE.reset_at)
+    expect(times[1].attributes('title')).toMatch(/^2026-12-2[01] \d\d:\d\d$/)
+    expect(wrapper.get('[data-testid="quota-failure-1"]').text()).toContain('“Judge spam” in blueprint “spam”')
+  })
+
+  it('shows no quota failure notice when there are none', async () => {
+    api.listQuotaFailures.mockResolvedValue(res({ items: [] }))
+    const { wrapper } = await mountPage([])
+    expect(wrapper.find('[data-testid="quota-failure-0"]').exists()).toBe(false)
+  })
+
+  it('keeps permission failures when quota failures fail to load, and the other way round', async () => {
+    api.listActionFailures.mockResolvedValue(res({ items: [PERMISSION_FAILURE] }))
+    api.listQuotaFailures.mockResolvedValue(failed(500))
+    let { wrapper } = await mountPage(['group.actions.view'])
+    expect(wrapper.find('[data-testid="failure-notice-0"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="quota-failure-0"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="blueprints-load-error"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    api.listActionFailures.mockResolvedValue(failed(500))
+    api.listQuotaFailures.mockResolvedValue(res({ items: [QUOTA_FAILURE] }))
+    ;({ wrapper } = await mountPage(['group.actions.view']))
+    expect(wrapper.find('[data-testid="failure-notice-0"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="quota-failure-0"]').exists()).toBe(true)
+  })
+
+  it('puts quota failures right after the permission failures', async () => {
+    api.listActionFailures.mockResolvedValue(res({ items: [PERMISSION_FAILURE] }))
+    api.listQuotaFailures.mockResolvedValue(res({ items: [QUOTA_FAILURE] }))
+    const { wrapper } = await mountPage(['group.actions.view'])
+    const notices = wrapper.get('[data-testid="failure-notices"]').findAll('.rg-notice').map((n) => n.attributes('data-testid'))
+    expect(notices).toEqual(['failure-notice-0', 'quota-failure-0'])
   })
 })

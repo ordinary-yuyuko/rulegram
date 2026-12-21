@@ -10,16 +10,17 @@ import {
   deleteBlueprintFolder,
   listActionFailures,
   listBlueprints,
+  listQuotaFailures,
   previewBlueprintGc,
   runBlueprintGc,
   setBlueprintLayout,
   updateBlueprint,
   updateBlueprintFolder,
 } from '../api/gen/sdk.gen'
-import type { ActionFailureItem, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
+import type { ActionFailureItem, QuotaFailureItem, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
-import { dateTime, dayTime } from '../format'
+import { dateTime, dayTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import { BLUEPRINT_DRAG, dropIndex, folderOf, FOLDER_DRAG, moveBlueprint, moveFolder, sameLayout, toLayoutInput } from '../blueprint/layout'
@@ -494,11 +495,24 @@ function failureParts(f: ActionFailureItem) {
   return { source, right, n: String(f.count), time: dayTime(f.last_at) }
 }
 
+const quotaFailures = ref<QuotaFailureItem[]>([])
+
+async function loadQuotaFailures() {
+  try {
+    quotaFailures.value = unwrap(await listQuotaFailures({ path: { group_id: groupId.value } })).items ?? []
+  } catch {
+    quotaFailures.value = []
+  }
+}
+
+const ago = (iso: string) => relativeTime(iso, locale.value, now.value)
+
 watch(
   groupId,
   () => {
     void load()
     void loadFailures()
+    void loadQuotaFailures()
   },
   { immediate: true },
 )
@@ -541,7 +555,7 @@ watch(
   <section v-else-if="!layout" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
 
   <template v-else>
-    <template v-if="failures.length">
+    <div v-if="failures.length || quotaFailures.length" class="failure-notices" data-testid="failure-notices">
       <div
         v-for="(f, i) in failures"
         :key="`${f.source}-${f.blueprint_id}-${f.reason}`"
@@ -560,7 +574,23 @@ watch(
           {{ t('actionLogs.failureLink') }}<AppIcon name="arrow" :size="13" />
         </RouterLink>
       </div>
-    </template>
+      <div
+        v-for="(f, i) in quotaFailures"
+        :key="`quota-${f.blueprint_id}`"
+        class="rg-notice tone-warning"
+        role="status"
+        :data-testid="`quota-failure-${i}`"
+      >
+        <AppIcon name="warn" :size="16" />
+        <Translation keypath="blueprints.quotaFailure" tag="span" scope="global">
+          <template #blueprint>{{ f.blueprint_name }}</template>
+          <template #node>{{ f.node_name || f.node_id }}</template>
+          <template #upstream>{{ f.llm_upstream.name }}</template>
+          <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ ago(f.at) }}</time></template>
+          <template #reset><time :datetime="f.reset_at" :title="dateTime(f.reset_at)">{{ ago(f.reset_at) }}</time></template>
+        </Translation>
+      </div>
+    </div>
     <div v-if="!canManage" class="rg-notice" role="status" data-testid="readonly-notice">
       <AppIcon name="lock" :size="16" /><span>{{ t('blueprints.readonly') }}</span>
     </div>
@@ -811,6 +841,9 @@ watch(
 </template>
 
 <style scoped>
+.failure-notices {
+  display: contents;
+}
 .failure-link {
   flex: none;
   margin-left: auto;

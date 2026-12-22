@@ -387,6 +387,7 @@ function detailLink(r: ExecutionRecordItem) {
             @update="(v) => setFilter('labels', v)"
           />
         </div>
+        <span class="rec-break" aria-hidden="true" />
         <label class="rg-field">
           <span class="label">{{ t('records.since') }}</span>
           <input
@@ -673,9 +674,15 @@ function detailLink(r: ExecutionRecordItem) {
   width: 196px;
   font-size: 11px;
 }
-.rec-labels {
+.rec-filters .rec-labels {
+  flex: 1 1 300px;
   width: 300px;
   max-width: 100%;
+}
+.rec-break {
+  flex-basis: 100%;
+  height: 0;
+  margin-top: -11px;
 }
 .rec-labels-cell {
   max-width: 220px;
@@ -786,6 +793,9 @@ function detailLink(r: ExecutionRecordItem) {
   }
   .rec-actions {
     margin-left: 0;
+  }
+  .rec-break {
+    display: none;
   }
   .rec-bulk {
     padding: 6px 9px;

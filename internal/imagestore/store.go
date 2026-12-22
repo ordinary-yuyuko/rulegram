@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -204,6 +205,8 @@ func (s *Store) Read(ctx context.Context, groupID int64, key string) ([]byte, er
 	return io.ReadAll(rc)
 }
 
+var probeStat = os.Stat
+
 func CheckDir(dir string, writable bool) error {
 	if !writable {
 		f, err := os.Open(dir)
@@ -225,8 +228,14 @@ func CheckDir(dir string, writable bool) error {
 	}
 	name := f.Name()
 	f.Close()
+	// Image keys are case-sensitive and file names are the keys: where case is ignored, two images would share
+	// one file, and a group could be shown another group's image.
+	_, serr := probeStat(filepath.Join(dir, strings.ToUpper(filepath.Base(name))))
 	if err := os.Remove(name); err != nil {
 		return fmt.Errorf("images dir %s is not writable: %w", dir, err)
+	}
+	if serr == nil {
+		return fmt.Errorf("images dir %s is on a case-insensitive file system", dir)
 	}
 	return nil
 }

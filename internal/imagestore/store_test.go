@@ -246,6 +246,39 @@ func TestCheckDir(t *testing.T) {
 	}
 }
 
+func TestCheckDirCase(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "images")
+	var asked []string
+	fold := func(name string) (os.FileInfo, error) {
+		asked = append(asked, name)
+		es, err := os.ReadDir(filepath.Dir(name))
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range es {
+			if strings.EqualFold(e.Name(), filepath.Base(name)) {
+				return e.Info()
+			}
+		}
+		return nil, os.ErrNotExist
+	}
+	t.Cleanup(imagestore.SetProbeStat(fold))
+	err := imagestore.CheckDir(dir, true)
+	if err == nil || !strings.Contains(err.Error(), dir) || !strings.Contains(err.Error(), "case-insensitive") {
+		t.Errorf("case-insensitive dir: err = %v", err)
+	}
+	if len(asked) != 1 || filepath.Dir(asked[0]) != dir || filepath.Base(asked[0]) != strings.ToUpper(filepath.Base(asked[0])) {
+		t.Errorf("looked up %v, want one upper-case name in %s", asked, dir)
+	}
+	if n := countFiles(t, dir); n != 0 {
+		t.Errorf("probe left behind: %d files", n)
+	}
+	asked = nil
+	if err := imagestore.CheckDir(dir, false); err != nil || len(asked) != 0 {
+		t.Errorf("http role: err = %v, looked up %v", err, asked)
+	}
+}
+
 func TestJob(t *testing.T) {
 	e := setup(t)
 	j := e.s.Job()

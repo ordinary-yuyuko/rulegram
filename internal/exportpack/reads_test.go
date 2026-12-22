@@ -10,7 +10,7 @@ import (
 )
 
 func readsGraph() *blueprint.Graph {
-	return &blueprint.Graph{Nodes: []blueprint.GraphNode{
+	return &blueprint.Graph{Schema: blueprint.GraphSchemaVersion, Nodes: []blueprint.GraphNode{
 		{ID: "n1", Kind: nodes.KindEventSource, Ref: "src", Config: json.RawMessage(`{"event":"message"}`)},
 		{ID: "n2", Kind: nodes.KindDecision, Ref: "d1", Config: json.RawMessage(`{}`)},
 		{ID: "n3", Kind: nodes.KindCondition, Ref: "c1", Config: json.RawMessage(`{}`)},

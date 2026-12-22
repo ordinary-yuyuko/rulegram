@@ -2,9 +2,11 @@ package exportpack
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
 
@@ -101,9 +103,164 @@ func classifyRead(g *blueprint.Graph, path string) (string, bool) {
 	return class, true
 }
 
-func (r *row) readValue(class string, v any) any {
-	if s, ok := v.(string); ok && (class == classText || class == classDecision) {
-		return r.text(s)
+func readVar(path string) string {
+	segs := strings.Split(path, ".")
+	if len(segs) < 2 {
+		return ""
+	}
+	return segs[1]
+}
+
+func (r *row) whoOf(v string) (ident, bool, bool) {
+	snap := r.snap
+	var p *material.Person
+	switch v {
+	case nodes.VarSender, nodes.VarReplySender:
+		m := snap.Message
+		if m != nil && v == nodes.VarReplySender {
+			m = m.Reply
+		}
+		if m == nil {
+			return ident{}, false, false
+		}
+		if c := m.SenderChat; c != nil {
+			if r.isGroupChat(c.ID) {
+				return ident{}, true, true
+			}
+			return chatIdent(*c), false, true
+		}
+		p = m.From
+	case nodes.VarMember:
+		if snap.Join != nil {
+			p = &snap.Join.Member
+		}
+	case nodes.VarInviter:
+		if snap.Join != nil {
+			p = &snap.Join.Actor
+		}
+	case nodes.VarApplicant:
+		if snap.JoinRequest != nil {
+			p = &snap.JoinRequest.Applicant
+		}
+	}
+	if p == nil {
+		return ident{}, false, false
+	}
+	return personIdent(*p), false, true
+}
+
+func (r *row) varMessageID(v string) (int, bool) {
+	m := r.snap.Message
+	if v == nodes.VarReplyMessage && m != nil {
+		m = m.Reply
+	}
+	if m == nil || (v != nodes.VarMessage && v != nodes.VarReplyMessage) {
+		return 0, false
+	}
+	return m.ID, true
+}
+
+func (r *row) textValue(v any) any {
+	switch x := v.(type) {
+	case string:
+		return r.text(x)
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = r.textValue(e)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, e := range x {
+			out[k] = r.textValue(e)
+		}
+		return out
 	}
 	return v
+}
+
+func (r *row) readValue(class, v string, val any) (any, bool) {
+	s, isStr := val.(string)
+	switch class {
+	case classText, classDecision:
+		return r.textValue(val), true
+	case classProfiles:
+		if r.on(optProfiles) {
+			return nil, false
+		}
+		return r.textValue(val), true
+	case classUserIDs:
+		n, ok := val.(float64)
+		if !ok || !r.on(optUserIDs) && !r.on(optGroup) {
+			return val, true
+		}
+		who, isGroup, found := r.whoOf(v)
+		switch {
+		case isGroup || r.isGroupChat(int64(n)):
+			return float64(r.groupID(int64(n))), true
+		case !found:
+			who = ident{}
+		}
+		who.id, who.hasID = int64(n), true
+		return float64(r.idOf(who)), true
+	case classNames:
+		if !isStr {
+			return val, true
+		}
+		who, isGroup, found := r.whoOf(v)
+		switch {
+		case isGroup:
+			return r.groupName(s), true
+		case !found:
+			return r.text(s), true
+		}
+		return r.nameOf(who, s), true
+	case classLinks:
+		if list, ok := val.([]any); ok {
+			out := make([]any, len(list))
+			for i, e := range list {
+				if es, ok := e.(string); ok {
+					out[i] = r.link(es)
+				} else {
+					out[i] = e
+				}
+			}
+			return out, true
+		}
+		if isStr {
+			return r.link(s), true
+		}
+	case classContacts:
+		list, ok := val.([]any)
+		if !ok || !r.on(optContacts) {
+			return r.textValue(val), true
+		}
+		out := make([]any, len(list))
+		for i, e := range list {
+			if u, ok := e.(string); ok && strings.HasPrefix(u, "@") {
+				out[i] = "@" + r.mentionAlias(u[1:])
+			} else {
+				out[i] = r.textValue(e)
+			}
+		}
+		return out, true
+	case classMessageID:
+		if n, ok := val.(float64); ok {
+			return float64(r.messageID(int(n))), true
+		}
+	case classMessageLink:
+		if !isStr || s == "" || !r.on(optGroup) {
+			return val, true
+		}
+		if id, ok := r.varMessageID(v); ok {
+			return "https://t.me/group_1/" + strconv.Itoa(r.messageID(id)), true
+		}
+		return r.text(s), true
+	case classInviteLinkName:
+		if isStr {
+			return r.snapInviteName(s), true
+		}
+	}
+	return val, true
 }

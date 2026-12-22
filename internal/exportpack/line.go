@@ -376,8 +376,17 @@ type outStepRecord struct {
 	Downgraded   bool     `json:"downgraded"`
 }
 
+type groupInfo struct {
+	ChatID   int64
+	Title    string
+	Username *string
+}
+
 type liner struct {
-	graphs *graphCache
+	graphs    *graphCache
+	ids       *idTable
+	redaction *[]string
+	group     groupInfo
 }
 
 func newLiner(db *gorm.DB) *liner {
@@ -387,7 +396,7 @@ func newLiner(db *gorm.DB) *liner {
 }
 
 func newLinerWith(get versionGetter) *liner {
-	return &liner{graphs: newGraphCache(get)}
+	return &liner{graphs: newGraphCache(get), ids: newIDTable()}
 }
 
 func (l *liner) line(ctx context.Context, rec store.ExecutionRecord, t records.Trace) (*Line, error) {
@@ -395,7 +404,7 @@ func (l *liner) line(ctx context.Context, rec store.ExecutionRecord, t records.T
 	if err != nil {
 		return nil, err
 	}
-	r := &row{graph: g, chat: t.Snapshot.Chat}
+	r := l.newRow(t, g)
 	labels := r.texts(t.Labels)
 	if labels == nil {
 		labels = []string{}
@@ -411,6 +420,9 @@ func (l *liner) line(ctx context.Context, rec store.ExecutionRecord, t records.T
 		Trace:     r.trace(t),
 	}
 	out.Trace.Labels = labels
+	if l.ids.err != nil {
+		return nil, l.ids.err
+	}
 	return out, nil
 }
 
@@ -427,11 +439,89 @@ func reasonCode(s string) string {
 }
 
 type row struct {
-	graph *blueprint.Graph
-	chat  material.Chat
+	graph    *blueprint.Graph
+	snap     material.Snapshot
+	chat     material.Chat
+	group    groupInfo
+	ids      *idTable
+	opts     map[string]bool
+	redacted bool
+	rep      replacer
+	people   map[string]ident
+	dropped  map[string]bool
 }
 
-func (r *row) text(s string) string { return s }
+func (l *liner) newRow(t records.Trace, g *blueprint.Graph) *row {
+	r := &row{graph: g, snap: t.Snapshot, chat: t.Snapshot.Chat, group: l.group, ids: l.ids, opts: map[string]bool{},
+		people: map[string]ident{}, dropped: map[string]bool{}}
+	if l.redaction != nil {
+		r.redacted = true
+		for _, o := range *l.redaction {
+			r.opts[o] = true
+		}
+	}
+	r.buildReplacer()
+	return r
+}
+
+func (r *row) on(opt string) bool { return r.opts[opt] }
+
+func (r *row) isGroupChat(id int64) bool {
+	return id != 0 && (id == r.chat.ID || id == r.group.ChatID)
+}
+
+func (r *row) num(p ident) int { return r.ids.person(p) }
+
+func prefix(p ident) string {
+	if p.channel {
+		return "channel_"
+	}
+	return "user_"
+}
+
+func (r *row) alias(p ident) string { return prefix(p) + strconv.Itoa(r.num(p)) }
+
+func (r *row) idOf(p ident) int64 {
+	if !r.on(optUserIDs) {
+		return p.id
+	}
+	return int64(r.num(p))
+}
+
+func (r *row) nameOf(p ident, s string) string {
+	if !r.on(optNames) {
+		return s
+	}
+	return r.alias(p)
+}
+
+func (r *row) usernameOf(p ident, u *string) *string {
+	if u == nil || !r.on(optNames) {
+		return u
+	}
+	v := r.alias(p)
+	return &v
+}
+
+func personIdent(p material.Person) ident {
+	return ident{id: p.ID, hasID: true, username: deref(p.Username), name: p.Name}
+}
+
+func chatIdent(c material.Chat) ident {
+	return ident{id: c.ID, hasID: true, username: deref(c.Username), name: c.Title, channel: true}
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func (r *row) text(s string) string {
+	out, _ := r.rep.apply(s, nil)
+	return out
+}
 
 func (r *row) optText(s material.OptString) material.OptString {
 	return material.OptString(r.text(string(s)))
@@ -456,11 +546,38 @@ func (r *row) texts(ss []string) []string {
 	return out
 }
 
-func (r *row) userID(id int64) int64 { return id }
+func (r *row) replace(text string, ents []material.Entity) (string, []material.Entity) {
+	return r.rep.apply(text, ents)
+}
 
-func (r *row) groupID(id int64) int64 { return id }
+func (r *row) groupID(id int64) int64 {
+	if r.on(optGroup) {
+		return 1
+	}
+	return id
+}
 
-func (r *row) messageID(id int) int { return id }
+func (r *row) groupName(s string) string {
+	if r.on(optGroup) && s != "" {
+		return "group_1"
+	}
+	return s
+}
+
+func (r *row) groupUsername(u *string) *string {
+	if r.on(optGroup) && u != nil {
+		v := "group_1"
+		return &v
+	}
+	return u
+}
+
+func (r *row) messageID(id int) int {
+	if r.on(optGroup) {
+		return r.ids.message(int64(id))
+	}
+	return id
+}
 
 func (r *row) messageIDPtr(id *int) *int {
 	if id == nil {
@@ -470,21 +587,12 @@ func (r *row) messageIDPtr(id *int) *int {
 	return &v
 }
 
-func (r *row) name(s string) string { return s }
-
-func (r *row) username(u *string) *string {
-	if u == nil {
-		return nil
+func (r *row) link(s string) string {
+	if s == "" || !r.on(optLinks) {
+		return s
 	}
-	v := r.name(*u)
-	return &v
+	return "https://link.invalid/" + strconv.Itoa(r.ids.link(s))
 }
-
-func (r *row) groupName(s string) string { return s }
-
-func (r *row) groupUsername(u *string) *string { return u }
-
-func (r *row) link(s string) string { return s }
 
 func (r *row) linkPtr(s *string) *string {
 	if s == nil {
@@ -494,15 +602,66 @@ func (r *row) linkPtr(s *string) *string {
 	return &v
 }
 
-func (r *row) inviteLinkName(s string) string { return s }
+func (r *row) snapInvite() *material.InviteLink {
+	switch {
+	case r.snap.Join != nil:
+		return r.snap.Join.InviteLink
+	case r.snap.JoinRequest != nil:
+		return r.snap.JoinRequest.InviteLink
+	}
+	return nil
+}
 
-func (r *row) inviteCreator(p material.Person) outPerson { return r.person(p) }
+func (r *row) inviteLinkName(name string, creator int64) string {
+	if name == "" || !r.on(optGroup) {
+		return name
+	}
+	return "invite_link_" + strconv.Itoa(r.ids.invite(name, creator))
+}
 
-func (r *row) bio(s string) string { return r.text(s) }
+func (r *row) snapInviteName(name string) string {
+	if l := r.snapInvite(); l != nil && l.Name == name {
+		return r.inviteLinkName(name, l.Creator.ID)
+	}
+	if r.on(optGroup) && name != "" {
+		return r.inviteLinkName(name, 0)
+	}
+	return name
+}
 
-func (r *row) fileRef(s string) present[string] { return some(s) }
+func (r *row) inviteCreator(p material.Person) outPerson {
+	if !r.on(optGroup) {
+		return outPerson{ID: p.ID, Name: p.Name, Username: p.Username, IsBot: p.IsBot, IsPremium: p.IsPremium}
+	}
+	id := personIdent(p)
+	alias := r.alias(id)
+	out := outPerson{ID: int64(r.num(id)), Name: alias, IsBot: p.IsBot, IsPremium: p.IsPremium}
+	if p.Username != nil {
+		out.Username = &alias
+	}
+	return out
+}
 
-func (r *row) imageKey(k *string) present[string] { return present[string]{V: k, Set: true} }
+func (r *row) bio(s string) string {
+	if r.on(optProfiles) {
+		return ""
+	}
+	return r.text(s)
+}
+
+func (r *row) fileRef(s string) present[string] {
+	if r.redacted {
+		return present[string]{}
+	}
+	return some(s)
+}
+
+func (r *row) imageKey(k *string) present[string] {
+	if r.redacted {
+		return present[string]{}
+	}
+	return present[string]{V: k, Set: true}
+}
 
 func (r *row) trace(t records.Trace) outTrace {
 	out := outTrace{
@@ -535,13 +694,19 @@ func (r *row) trace(t records.Trace) outTrace {
 	if s := t.ImageStorage; s != nil {
 		out.ImageStorage = &outImageStorage{Wanted: s.Wanted, Actual: s.Actual, Downgraded: s.Downgraded}
 	}
-	if t.Profiles != nil {
+	if r.on(optProfiles) {
+		out.Profiles = []outProfileUse{}
+	} else if t.Profiles != nil {
 		out.Profiles = make([]outProfileUse, len(t.Profiles))
 		for i, p := range t.Profiles {
 			out.Profiles[i] = outProfileUse{Kind: p.Kind, Target: r.profileTarget(p.Target), Source: p.Source, FetchedAt: p.FetchedAt, Status: p.Status}
 		}
 	}
 	for _, im := range t.Images {
+		if r.on(optProfiles) && profileImageKinds[im.Kind] {
+			r.dropped[im.ID] = true
+			continue
+		}
 		out.Images = append(out.Images, outImageEntry{
 			ID: im.ID, Kind: im.Kind, Owner: im.Owner, Media: im.Media,
 			FileID: r.fileRef(im.FileID), FileUniqueID: r.fileRef(im.FileUniqueID),
@@ -556,7 +721,7 @@ func (r *row) trace(t records.Trace) outTrace {
 
 func (r *row) profileTarget(s string) string {
 	if id, err := strconv.ParseInt(s, 10, 64); err == nil {
-		return strconv.FormatInt(r.userID(id), 10)
+		return strconv.FormatInt(r.idOf(ident{id: id, hasID: true}), 10)
 	}
 	return r.text(s)
 }
@@ -585,7 +750,8 @@ func (r *row) snapshot(s material.Snapshot) outSnapshot {
 }
 
 func (r *row) person(p material.Person) outPerson {
-	return outPerson{ID: r.userID(p.ID), Name: r.name(p.Name), Username: r.username(p.Username), IsBot: p.IsBot, IsPremium: p.IsPremium}
+	id := personIdent(p)
+	return outPerson{ID: r.idOf(id), Name: r.nameOf(id, p.Name), Username: r.usernameOf(id, p.Username), IsBot: p.IsBot, IsPremium: p.IsPremium}
 }
 
 func (r *row) personPtr(p *material.Person) *outPerson {
@@ -603,23 +769,31 @@ func (r *row) senderChat(c *material.Chat) *outChat {
 	if c.ID == r.chat.ID {
 		return &outChat{ID: r.groupID(c.ID), Type: c.Type, Title: r.groupName(c.Title), Username: r.groupUsername(c.Username)}
 	}
-	return &outChat{ID: r.userID(c.ID), Type: c.Type, Title: r.name(c.Title), Username: r.username(c.Username)}
+	id := chatIdent(*c)
+	out := &outChat{ID: r.idOf(id), Type: c.Type, Title: c.Title, Username: r.usernameOf(id, c.Username)}
+	if c.Title != "" {
+		out.Title = r.nameOf(id, c.Title)
+	}
+	return out
 }
 
 func (r *row) inviteLink(l *material.InviteLink) *outInviteLink {
 	if l == nil {
 		return nil
 	}
-	return &outInviteLink{Name: r.inviteLinkName(l.Name), Creator: r.inviteCreator(l.Creator)}
+	return &outInviteLink{Name: r.inviteLinkName(l.Name, l.Creator.ID), Creator: r.inviteCreator(l.Creator)}
 }
 
 func (r *row) message(m *material.Message) *outMessage {
 	out := &outMessage{
 		ID: r.messageID(m.ID), Date: m.Date, EditDate: m.EditDate,
 		From: r.personPtr(m.From), SenderChat: r.senderChat(m.SenderChat), IsAutomaticForward: m.IsAutomaticForward,
-		Text: r.optText(m.Text), Entities: r.entities(m.Entities), Caption: r.optText(m.Caption), CaptionEntities: r.entities(m.CaptionEntities),
 		ViaBot: r.personPtr(m.ViaBot), Quote: r.textPtr(m.Quote),
 	}
+	text, ents := r.replace(string(m.Text), m.Entities)
+	out.Text, out.Entities = material.OptString(text), r.entities(ents)
+	caption, cents := r.replace(string(m.Caption), m.CaptionEntities)
+	out.Caption, out.CaptionEntities = material.OptString(caption), r.entities(cents)
 	if m.Media != nil {
 		out.Media = make([]outMedia, len(m.Media))
 		for i, md := range m.Media {
@@ -644,7 +818,8 @@ func (r *row) message(m *material.Message) *outMessage {
 		}
 	}
 	if o := m.ForwardOrigin; o != nil {
-		out.ForwardOrigin = &outOrigin{Type: o.Type, Name: r.name(o.Name), Username: r.username(o.Username)}
+		id := originIdent(*o)
+		out.ForwardOrigin = &outOrigin{Type: o.Type, Name: r.nameOf(id, o.Name), Username: r.usernameOf(id, o.Username)}
 	}
 	if m.Reply != nil {
 		out.Reply = r.message(m.Reply)
@@ -705,8 +880,11 @@ func (r *row) decision(nodeID string, d *records.DecisionStep) *outDecision {
 		out.Images = &outDecisionImages{Reason: im.Reason}
 		if im.Sent != nil {
 			out.Images.Sent = make([]outSentImage, len(im.Sent))
-			for i, s := range im.Sent {
-				out.Images.Sent[i] = outSentImage{Ref: s.Ref, Image: s.Image}
+			out.Images.Sent = out.Images.Sent[:0]
+			for _, s := range im.Sent {
+				if !r.dropped[s.Image] {
+					out.Images.Sent = append(out.Images.Sent, outSentImage{Ref: s.Ref, Image: s.Image})
+				}
 			}
 		}
 	}
@@ -738,7 +916,11 @@ func (r *row) action(a *records.ActionStep) *outAction {
 		Reads: r.reads(a.Reads), Error: exprIssue(a.Error), ReplyTo: r.messageIDPtr(a.ReplyTo), DeleteAfter: a.DeleteAfter,
 		Attempts: attempts(a.Attempts)}
 	if tg := a.Target; tg != nil {
-		out.Target = &outTarget{ID: r.userID(tg.ID), Name: r.name(tg.Name), Channel: tg.Channel}
+		id := ident{id: tg.ID, hasID: true, name: tg.Name, channel: tg.Channel}
+		out.Target = &outTarget{ID: r.idOf(id), Name: r.nameOf(id, tg.Name), Channel: tg.Channel}
+		if r.isGroupChat(tg.ID) {
+			out.Target.ID, out.Target.Name = r.groupID(tg.ID), r.groupName(tg.Name)
+		}
 	}
 	if a.Mentions != nil {
 		out.Mentions = []outMention{}
@@ -746,11 +928,12 @@ func (r *row) action(a *records.ActionStep) *outAction {
 			if m.Source != actions.MentionEvent {
 				continue
 			}
+			id := ident{id: m.ID, hasID: true, username: m.Username, name: m.Name, channel: m.Channel}
 			u := m.Username
 			if u != "" {
-				u = r.name(u)
+				u = *r.usernameOf(id, &u)
 			}
-			out.Mentions = append(out.Mentions, outMention{ID: r.userID(m.ID), Name: r.name(m.Name), Username: u, Channel: m.Channel})
+			out.Mentions = append(out.Mentions, outMention{ID: r.idOf(id), Name: r.nameOf(id, m.Name), Username: u, Channel: m.Channel})
 		}
 	}
 	return out
@@ -767,7 +950,9 @@ func (r *row) reads(rs []records.Read) []outRead {
 			continue
 		}
 		if class, ok := classifyRead(r.graph, rd.Path); ok {
-			out[i].Value = r.readValue(class, rd.Value)
+			if v, keep := r.readValue(class, readVar(rd.Path), rd.Value); keep {
+				out[i].Value = v
+			}
 		}
 	}
 	return out

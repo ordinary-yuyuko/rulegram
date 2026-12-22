@@ -149,6 +149,20 @@ func newFixture(t *testing.T) fixture {
 	f.drop("steps")
 	f.drop("event")
 	f.drop("snapshot.event")
+	for _, msg := range []*material.Message{tr.Snapshot.Message, tr.Snapshot.Message.Reply} {
+		for _, es := range [][]material.Entity{msg.Entities, msg.CaptionEntities} {
+			for i := range es {
+				es[i].Offset, es[i].Length = 0, 3
+			}
+		}
+	}
+	marks := f.marks[:0]
+	for _, m := range f.marks {
+		if k := m.Keys[len(m.Keys)-1]; k != "material.Entity.offset" && k != "material.Entity.length" {
+			marks = append(marks, m)
+		}
+	}
+	f.marks = marks
 	tr.Event = material.EventMessage
 	tr.Snapshot.Event = material.EventMessage
 

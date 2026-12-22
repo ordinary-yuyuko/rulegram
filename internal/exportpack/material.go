@@ -3,6 +3,9 @@ package exportpack
 import (
 	"bytes"
 	"encoding/json"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 )
 
 type outMaterial struct {
@@ -121,36 +124,65 @@ func (r *row) material(raw json.RawMessage) *outMaterial {
 	if t := bytes.TrimSpace(raw); len(t) == 0 || t[0] != '{' || json.Unmarshal(t, &m) != nil {
 		return nil
 	}
+	msg := r.snap.Message
 	if s := m.Sender.V; s != nil {
-		r.matSender(s)
+		r.matSenderVar(s, nodes.VarSender)
 	}
 	if s := m.Member.V; s != nil {
-		r.matSender(s)
+		v := nodes.VarMember
+		if r.snap.Join == nil {
+			v = nodes.VarApplicant
+		}
+		r.matSenderVar(s, v)
 	}
 	if rp := m.Reply.V; rp != nil {
-		r.matSender(&rp.Sender)
-		r.matSegments(rp.Message)
+		r.matSenderVar(&rp.Sender, nodes.VarReplySender)
+		var reply *material.Message
+		if msg != nil {
+			reply = msg.Reply
+		}
+		r.matSegments(rp.Message, reply)
 		rp.Quote = r.textPtr(rp.Quote)
 	}
 	if ms := m.Message.V; ms != nil {
-		r.matSegments(*ms)
+		r.matSegments(*ms, msg)
 	}
 	if j := m.Join.V; j != nil {
-		j.InviteLinkName = r.inviteLinkName(j.InviteLinkName)
-		if a := j.AddedBy; a != nil {
-			a.Name = r.name(a.Name)
-			a.Username = r.username(a.Username)
+		j.InviteLinkName = r.snapInviteName(j.InviteLinkName)
+		if a := j.AddedBy; a != nil && r.snap.Join != nil {
+			who := personIdent(r.snap.Join.Actor)
+			a.Name = r.nameOf(who, a.Name)
+			a.Username = r.usernameOf(who, a.Username)
+		} else if a != nil {
+			a.Name = r.text(a.Name)
 		}
 	}
 	if j := m.JoinRequest.V; j != nil {
-		j.InviteLinkName = r.inviteLinkName(j.InviteLinkName)
+		j.InviteLinkName = r.snapInviteName(j.InviteLinkName)
 	}
 	return &m
 }
 
-func (r *row) matSender(s *matSender) {
-	s.Name = r.name(s.Name)
-	s.Username = r.username(s.Username)
+func (r *row) matSenderVar(s *matSender, v string) {
+	who, isGroup, found := r.whoOf(v)
+	r.matSender(s, who, isGroup, found)
+}
+
+func (r *row) matSender(s *matSender, who ident, isGroup, found bool) {
+	switch {
+	case isGroup:
+		s.Name = r.groupName(s.Name)
+		s.Username = r.groupUsername(s.Username)
+	case found:
+		s.Name = r.nameOf(who, s.Name)
+		s.Username = r.usernameOf(who, s.Username)
+	default:
+		s.Name = r.text(s.Name)
+	}
+	if r.on(optProfiles) {
+		s.Bio, s.Description, s.Links, s.Avatar, s.PersonalChannel = nil, nil, nil, "", present[matChannel]{}
+		return
+	}
 	s.Bio = r.textPtr(s.Bio)
 	s.Description = r.textPtr(s.Description)
 	r.matBioLinks(s.Links)
@@ -178,10 +210,19 @@ func (r *row) matRefProfile(p *matRefProfile) {
 	p.Name = r.text(p.Name)
 	p.Bio = r.textPtr(p.Bio)
 	p.Description = r.textPtr(p.Description)
+	p.Audience = r.text(p.Audience)
 	r.matBioLinks(p.Links)
 }
 
-func (r *row) matSegments(ss []matSegment) {
+func (r *row) displayName(p ident, name string, username *string) string {
+	n, u := r.nameOf(p, name), r.usernameOf(p, username)
+	if u != nil && *u != "" {
+		return n + " (@" + *u + ")"
+	}
+	return n
+}
+
+func (r *row) matSegments(ss []matSegment, src *material.Message) {
 	for i := range ss {
 		s := &ss[i]
 		s.Text = r.text(s.Text)
@@ -189,11 +230,28 @@ func (r *row) matSegments(ss []matSegment) {
 		for k, u := range s.Links {
 			s.Links[k] = r.link(u)
 		}
-		s.ViaBot = r.name(s.ViaBot)
-		s.ForwardedFrom = r.name(s.ForwardedFrom)
-		r.matRefProfile(s.Profile.V)
-		for _, p := range s.Profiles {
-			r.matRefProfile(p)
+		switch {
+		case s.ViaBot == "":
+		case src != nil && src.ViaBot != nil && r.on(optNames):
+			s.ViaBot = r.displayName(personIdent(*src.ViaBot), src.ViaBot.Name, src.ViaBot.Username)
+		default:
+			s.ViaBot = r.text(s.ViaBot)
+		}
+		switch {
+		case s.ForwardedFrom == "":
+		case src != nil && src.ForwardOrigin != nil && r.on(optNames):
+			o := src.ForwardOrigin
+			s.ForwardedFrom = r.displayName(originIdent(*o), o.Name, o.Username)
+		default:
+			s.ForwardedFrom = r.text(s.ForwardedFrom)
+		}
+		if r.on(optProfiles) {
+			s.Profile, s.Profiles = present[matRefProfile]{}, nil
+		} else {
+			r.matRefProfile(s.Profile.V)
+			for _, p := range s.Profiles {
+				r.matRefProfile(p)
+			}
 		}
 		for j := range s.Media {
 			md := &s.Media[j]

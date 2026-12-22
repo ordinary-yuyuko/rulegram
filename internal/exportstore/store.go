@@ -46,7 +46,7 @@ func Open(cfg config.Exports) (*Registry, error) {
 		case "local":
 			r.backends[id] = &local{dir: b.Dir}
 		case "s3":
-			return nil, fmt.Errorf("exports.backends.%s: type s3 is not supported yet", id)
+			r.backends[id] = newS3(b)
 		default:
 			return nil, fmt.Errorf("exports.backends.%s: unknown type %q", id, b.Type)
 		}

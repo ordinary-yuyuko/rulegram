@@ -150,8 +150,12 @@ func TestRegistry(t *testing.T) {
 		t.Error("no backend selected but current ok")
 	}
 
-	if _, err := exportstore.Open(config.Exports{Backends: map[string]config.ExportBackend{"s": {Type: "s3"}}}); err == nil {
-		t.Error("s3 accepted")
+	r, err = exportstore.Open(config.Exports{Backends: map[string]config.ExportBackend{"s": {Type: "s3", Region: "us-east-1", Bucket: "b"}}})
+	if err != nil {
+		t.Fatalf("s3 rejected: %v", err)
+	}
+	if _, ok := r.Get("s"); !ok {
+		t.Error("s missing")
 	}
 
 	f := fakeBackend{}

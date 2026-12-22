@@ -254,6 +254,23 @@ func TestGroupLLMUpstreamLimit(t *testing.T) {
 	}
 }
 
+func TestProgramIdentitySetting(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	if v, by, at, err := store.GetProgramIdentity(ctx, db); err != nil || v != nil || by != nil || at != nil {
+		t.Fatalf("default: %v %v %v %v", v, by, at, err)
+	}
+	when := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	want := store.ProgramIdentity{Enabled: false, Referer: "https://example.com/bot", Title: "MyBot"}
+	if err := tx(t, db, func(tx *gorm.DB) error { return store.SetProgramIdentity(ctx, tx, want, 42, when) }); err != nil {
+		t.Fatal(err)
+	}
+	v, by, at, err := store.GetProgramIdentity(ctx, db)
+	if err != nil || v == nil || *v != want || by == nil || *by != 42 || at == nil || !at.Equal(when) {
+		t.Fatalf("set: %v %v %v %v", v, by, at, err)
+	}
+}
+
 func TestGetUserDisplayNames(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -236,6 +237,36 @@ func GetGroupLLMUpstreamLimit(ctx context.Context, db *gorm.DB) (limit int, by *
 
 func SetGroupLLMUpstreamLimit(ctx context.Context, tx *gorm.DB, n int, by int64, at time.Time) error {
 	return translate(PutSetting(ctx, tx, SettingGroupLLMUpstreamLimit, strconv.Itoa(n), by, at))
+}
+
+type ProgramIdentity struct {
+	Enabled bool   `json:"enabled"`
+	Referer string `json:"referer"`
+	Title   string `json:"title"`
+}
+
+func GetProgramIdentity(ctx context.Context, db *gorm.DB) (id *ProgramIdentity, by *int64, at *time.Time, err error) {
+	s, err := GetSetting(ctx, db, SettingProgramIdentity)
+	if err != nil {
+		return nil, nil, nil, translate(err)
+	}
+	if s == nil {
+		return nil, nil, nil, nil
+	}
+	var v ProgramIdentity
+	if err := json.Unmarshal([]byte(s.Value), &v); err != nil {
+		return nil, nil, nil, fmt.Errorf("setting %s: %w", SettingProgramIdentity, err)
+	}
+	t := s.UpdatedAt
+	return &v, s.UpdatedBy, &t, nil
+}
+
+func SetProgramIdentity(ctx context.Context, tx *gorm.DB, v ProgramIdentity, by int64, at time.Time) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return translate(PutSetting(ctx, tx, SettingProgramIdentity, string(b), by, at))
 }
 
 func CreateGroupLLMUpstream(ctx context.Context, tx *gorm.DB, c *GroupLLMUpstream) error {

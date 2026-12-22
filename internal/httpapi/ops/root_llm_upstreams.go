@@ -465,7 +465,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 
 	huma.Register(api, op("setLLMUpstreamSettings", http.MethodPut, "/api/root/llm-upstream-settings", "Set the group LLM upstream limit", 0),
 		func(ctx context.Context, in *SetLLMUpstreamSettingsInput) (*LLMUpstreamSettingsOutput, error) {
-			s, err := svc.SetSettings(ctx, root(ctx), in.Body.GroupLLMUpstreamLimit)
+			s, err := svc.SetSettings(ctx, root(ctx), llmupstreams.SettingsUpdate{GroupLLMUpstreamLimit: &in.Body.GroupLLMUpstreamLimit})
 			return settingsOutput(ctx, svc, s, err)
 		})
 }

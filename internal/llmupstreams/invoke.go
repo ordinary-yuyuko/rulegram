@@ -128,6 +128,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		return base, fmt.Errorf("llmupstreams: open key of %s: %w", it.owner, err)
 	}
 	it.target.Key = string(key)
+	it.target.Identity = s.identity(ctx, log)
 
 	keyType := base.KeyType
 	llm := !llmclient.IsDecisionProtocol(it.target.Protocol)

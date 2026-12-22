@@ -24,8 +24,21 @@ type TemplateUpdate struct {
 
 type Settings struct {
 	GroupLLMUpstreamLimit int
+	ProgramIdentity       ProgramIdentity
 	UpdatedBy             *int64
 	UpdatedAt             *time.Time
+}
+
+type SettingsUpdate struct {
+	GroupLLMUpstreamLimit *int
+	ProgramIdentity       *ProgramIdentity
+}
+
+func latest(by1 *int64, at1 *time.Time, by2 *int64, at2 *time.Time) (*int64, *time.Time) {
+	if at2 != nil && (at1 == nil || at2.After(*at1)) {
+		return by2, at2
+	}
+	return by1, at1
 }
 
 func tplNameTaken(err error) error {
@@ -140,21 +153,47 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{GroupLLMUpstreamLimit: limit, UpdatedBy: by, UpdatedAt: at}, nil
+	id, idBy, idAt, err := getProgramIdentity(ctx, s)
+	if err != nil {
+		return Settings{}, err
+	}
+	by, at = latest(by, at, idBy, idAt)
+	return Settings{GroupLLMUpstreamLimit: limit, ProgramIdentity: id, UpdatedBy: by, UpdatedAt: at}, nil
 }
 
-func (s *Service) SetSettings(ctx context.Context, by int64, limit int) (Settings, error) {
-	if !validLimit(limit) {
-		return Settings{}, tplInvalid(FieldError{Field: "group_llm_upstream_limit", Code: CodeOutOfRange})
+func (s *Service) SetSettings(ctx context.Context, by int64, u SettingsUpdate) (Settings, error) {
+	var errs []FieldError
+	if u.GroupLLMUpstreamLimit != nil && !validLimit(*u.GroupLLMUpstreamLimit) {
+		errs = append(errs, FieldError{Field: "group_llm_upstream_limit", Code: CodeOutOfRange})
+	}
+	var id ProgramIdentity
+	if u.ProgramIdentity != nil {
+		var idErrs []FieldError
+		id, idErrs = validIdentity(*u.ProgramIdentity)
+		errs = append(errs, idErrs...)
+	}
+	if len(errs) > 0 {
+		return Settings{}, tplInvalid(errs...)
 	}
 	now := s.o.Clock()
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		return store.SetGroupLLMUpstreamLimit(ctx, tx, limit, by, now)
+		if u.GroupLLMUpstreamLimit != nil {
+			if err := store.SetGroupLLMUpstreamLimit(ctx, tx, *u.GroupLLMUpstreamLimit, by, now); err != nil {
+				return err
+			}
+		}
+		if u.ProgramIdentity != nil {
+			return store.SetProgramIdentity(ctx, tx, store.ProgramIdentity{Enabled: id.Enabled, Referer: id.Referer, Title: id.Title}, by, now)
+		}
+		return nil
 	})
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{GroupLLMUpstreamLimit: limit, UpdatedBy: &by, UpdatedAt: &now}, nil
+	if u.ProgramIdentity != nil {
+		s.idCache.invalidate()
+	}
+	return s.GetSettings(ctx)
 }
 
 func (s *Service) Actors(ctx context.Context, ids ...int64) (func(int64) Actor, error) {

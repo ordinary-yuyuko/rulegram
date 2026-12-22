@@ -49,7 +49,7 @@ func TestGroupLLMUpstreamLimit(t *testing.T) {
 	e := tplSetup(t)
 	gid := e.group(t, -100)
 	tid := e.template(t, "t", "https://a.example.com")
-	if _, err := e.svc.SetSettings(ctx, 1, 3); err != nil {
+	if _, err := e.svc.SetSettings(ctx, 1, limitUpdate(3)); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -76,7 +76,7 @@ func TestGroupLLMUpstreamLimit(t *testing.T) {
 		t.Fatalf("rows %d ok %d %v", n, ok, err)
 	}
 
-	if _, err := e.svc.SetSettings(ctx, 1, 2); err != nil {
+	if _, err := e.svc.SetSettings(ctx, 1, limitUpdate(2)); err != nil {
 		t.Fatal(err)
 	}
 	v, err := e.svc.ListForGroup(ctx, gid)
@@ -314,7 +314,7 @@ func TestGroupLLMUpstreamCustomLimit(t *testing.T) {
 	ctx := context.Background()
 	e := tplSetup(t)
 	tid := e.template(t, "t", "https://a.example.com")
-	if _, err := e.svc.SetSettings(ctx, 1, 2); err != nil {
+	if _, err := e.svc.SetSettings(ctx, 1, limitUpdate(2)); err != nil {
 		t.Fatal(err)
 	}
 	setCustom := func(gid int64, n *int) {

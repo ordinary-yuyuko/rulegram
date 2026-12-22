@@ -86,6 +86,7 @@ func (s *Service) runTest(ctx context.Context, cooldownKey, kind string, id int6
 	if err != nil {
 		return TestResult{}, err
 	}
+	t.Identity = s.identity(ctx, s.o.Log)
 	ml, err := s.o.Upstream.ListModels(ctx, t)
 	res := testResult(ml, err, t.Key != "")
 	if res.Result == "" {

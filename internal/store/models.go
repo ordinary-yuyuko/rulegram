@@ -138,6 +138,7 @@ const (
 
 	SettingSecretsCheck          = "secrets.check"
 	SettingGroupLLMUpstreamLimit = "llm_upstreams.group_limit"
+	SettingProgramIdentity       = "llm_upstreams.program_identity"
 
 	DefaultGroupLLMUpstreamLimit = 10
 )

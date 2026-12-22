@@ -83,7 +83,7 @@ func TestGroupLLMUpstreamLimitSettings(t *testing.T) {
 		t.Fatalf("default: %+v %v", s, err)
 	}
 	for _, n := range []int{0, 1001} {
-		_, err := e.svc.SetSettings(ctx, 1, n)
+		_, err := e.svc.SetSettings(ctx, 1, limitUpdate(n))
 		var op *OpError
 		if !errors.As(err, &op) || op.Reason != ReasonInvalidInput || len(op.Fields) != 1 ||
 			op.Fields[0] != (FieldError{Field: "group_llm_upstream_limit", Code: CodeOutOfRange}) {
@@ -91,7 +91,7 @@ func TestGroupLLMUpstreamLimitSettings(t *testing.T) {
 		}
 	}
 	for _, n := range []int{1, 1000} {
-		if _, err := e.svc.SetSettings(ctx, 7, n); err != nil {
+		if _, err := e.svc.SetSettings(ctx, 7, limitUpdate(n)); err != nil {
 			t.Fatalf("limit %d: %v", n, err)
 		}
 		s, err := e.svc.GetSettings(ctx)
@@ -100,3 +100,5 @@ func TestGroupLLMUpstreamLimitSettings(t *testing.T) {
 		}
 	}
 }
+
+func limitUpdate(n int) SettingsUpdate { return SettingsUpdate{GroupLLMUpstreamLimit: &n} }

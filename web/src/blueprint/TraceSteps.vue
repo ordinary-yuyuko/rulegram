@@ -143,7 +143,7 @@ function imageSize(x: ImageEntry | undefined) {
 }
 
 const gone = ref(new Set<string>())
-const hasThumbs = computed(() => images.value.some((x) => x.stored && x.key))
+const hasThumbs = computed(() => images.value.some((x) => x.status === 'ok' && x.stored))
 
 watch(
   () => props.trace.id,
@@ -152,8 +152,14 @@ watch(
   },
 )
 
+function imageState(x: ImageEntry | undefined): 'stored' | 'gone' | 'not_stored' | null {
+  if (x?.status !== 'ok') return null
+  if (!x.stored) return 'not_stored'
+  return x.key && !gone.value.has(x.key) ? 'stored' : 'gone'
+}
+
 function thumbOf(x: ImageEntry | undefined): string | null {
-  if (!x?.stored || !x.key) return null
+  if (!x?.key || imageState(x) !== 'stored') return null
   return `/api/groups/${props.trace.group_id}/images/${encodeURIComponent(x.key)}`
 }
 
@@ -166,8 +172,7 @@ const zoomed = ref<{ src: string; alt: string; kind: string; size: string; ref: 
 const zoomOpen = ref(false)
 
 function zoomable(x: SentImage) {
-  const entry = imageById.value.get(x.image)
-  return !!thumbOf(entry) && !gone.value.has(entry!.key!)
+  return !!thumbOf(imageById.value.get(x.image))
 }
 
 function zoom(x: SentImage) {
@@ -528,16 +533,15 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
       <ul v-else class="tv-image-list" :class="{ 'has-thumbs': hasThumbs }">
         <li v-for="x in images" :key="x.id" class="tv-image" :class="{ 'tone-warning': x.status !== 'ok' }" :data-testid="`image-${x.id}`">
           <span v-if="hasThumbs" class="tv-img-thumb-cell">
-            <template v-if="thumbOf(x)">
-              <span v-if="gone.has(x.key!)" class="tv-img-gone" role="note" :data-testid="`image-${x.id}-gone`">{{ t('trace.imageGone') }}</span>
-              <a v-else class="tv-img-thumb" :href="thumbOf(x)!" target="_blank" rel="noopener" :data-testid="`image-${x.id}-thumb`">
-                <img :src="thumbOf(x)!" :alt="t('trace.imageThumb', { kind: imageKind(x.kind) })" loading="lazy" decoding="async" @error="lose(x.key)" />
-              </a>
-            </template>
+            <span v-if="imageState(x) === 'gone'" class="tv-img-gone" role="note" :data-testid="`image-${x.id}-gone`">{{ t('trace.imageGone') }}</span>
+            <a v-else-if="thumbOf(x)" class="tv-img-thumb" :href="thumbOf(x)!" target="_blank" rel="noopener" :data-testid="`image-${x.id}-thumb`">
+              <img :src="thumbOf(x)!" :alt="t('trace.imageThumb', { kind: imageKind(x.kind) })" loading="lazy" decoding="async" @error="lose(x.key)" />
+            </a>
           </span>
           <span class="tv-img-kind"
             >{{ imageKind(x.kind) }}<code class="mono muted tv-img-id">{{ x.id }}</code
-            ><span v-if="x.stored" class="tv-img-stored" :data-testid="`image-${x.id}-stored`"><AppIcon name="record" :size="10" />{{ t('trace.imageStored') }}</span></span
+            ><span v-if="imageState(x) === 'stored'" class="tv-img-stored" :data-testid="`image-${x.id}-stored`"><AppIcon name="record" :size="10" />{{ t('trace.imageStored') }}</span
+            ><span v-else-if="imageState(x) === 'not_stored'" class="tv-img-stored off" :data-testid="`image-${x.id}-not-stored`">{{ t('trace.imageNotStored') }}</span></span
           >
           <span class="mono tv-img-size">{{ imageSize(x) }}</span>
           <span class="tv-img-status" :data-testid="`image-${x.id}-status`">
@@ -1364,6 +1368,11 @@ button.tv-sent-chip:focus-visible {
   font-weight: 550;
   line-height: 1.5;
   white-space: nowrap;
+}
+.tv-img-stored.off {
+  border-color: var(--edge);
+  background: var(--surface);
+  color: var(--muted);
 }
 .tv-sent-thumb {
   display: block;

@@ -1024,7 +1024,7 @@ const en: Widen<typeof zhCN> = {
     record: {
       imageStorage: 'Image storage',
       storageHint: {
-        metadata: 'The execution record keeps only the kind, size and hash of each image, not the image itself.',
+        metadata: 'The execution record keeps only the kind, dimensions and size of each image, not the image itself.',
         stored: 'Stores the images sent to the model, so you can see them in the execution record.',
       },
       needsGrant: 'Needs Root to allow it',
@@ -1448,6 +1448,7 @@ const en: Widen<typeof zhCN> = {
     imageStorageDowngraded: 'Downgraded: no permission',
     imageStorageWanted: 'The blueprint asks for “{tier}”',
     imageStored: 'Stored',
+    imageNotStored: 'Not stored',
     imageThumb: 'Thumbnail: {kind}',
     imageGone: 'Image no longer available',
     imageSize: '{w} × {h}',

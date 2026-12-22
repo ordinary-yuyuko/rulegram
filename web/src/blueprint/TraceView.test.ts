@@ -922,10 +922,74 @@ describe('TraceView', () => {
       await w.get('[data-testid="image-i4-thumb"] img').trigger('error')
       expect(w.find('[data-testid="image-i4-thumb"] img').exists()).toBe(false)
       expect(w.get('[data-testid="image-i4-gone"]').text()).toBe('Image no longer available')
+      expect(w.find('[data-testid="image-i4-stored"]').exists()).toBe(false)
+      expect(w.find('[data-testid="image-i4-not-stored"]').exists()).toBe(false)
       expect(w.find('[data-testid="image-i1-thumb"] img').exists()).toBe(true)
+      expect(w.find('[data-testid="image-i1-stored"]').exists()).toBe(true)
       await w.get('[data-testid="image-i1-thumb"] img').trigger('error')
+      expect(w.find('[data-testid="image-i1-stored"]').exists()).toBe(false)
       expect(w.find('[data-testid="decision-1-image-i1"] img').exists()).toBe(false)
+      expect(w.find('[data-testid="decision-1-image-i1-zoom"]').exists()).toBe(false)
       expect(w.get('[data-testid="decision-1-image-i1"]').text()).toContain('Photo')
+    })
+
+    it('treats a failed image as no longer available everywhere it appears', async () => {
+      const w = mountView(
+        withImages({ sent: [{ ref: 'img_1', image: 'i1' }], reason: '' }, [
+          { ...IMAGES[0], stored: true, key: 'ab12' },
+          { ...IMAGES[0], id: 'i4', stored: true, key: 'ab12' },
+        ]),
+      )
+      await w.get('[data-testid="decision-1-image-i1"] img').trigger('error')
+      for (const id of ['i1', 'i4']) {
+        expect(w.find(`[data-testid="image-${id}-gone"]`).exists()).toBe(true)
+        expect(w.find(`[data-testid="image-${id}-stored"]`).exists()).toBe(false)
+      }
+      expect(w.find('img').exists()).toBe(false)
+    })
+
+    it('says a stored image without a key is no longer available, without requesting it', () => {
+      const w = mountView(withImages({ sent: [{ ref: 'img_1', image: 'i1' }], reason: '' }, [{ ...IMAGES[0], stored: true, key: null }]))
+      expect(w.get('[data-testid="image-i1-gone"]').text()).toBe('Image no longer available')
+      expect(w.find('[data-testid="image-i1-stored"]').exists()).toBe(false)
+      expect(w.find('[data-testid="image-i1-not-stored"]').exists()).toBe(false)
+      expect(w.find('[data-testid="decision-1-image-i1-zoom"]').exists()).toBe(false)
+      expect(w.find('img').exists()).toBe(false)
+    })
+
+    it('says an image was not stored, with no thumbnail and no room left for one', () => {
+      const w = mountView(withImages({ sent: [{ ref: 'img_1', image: 'i1' }], reason: '' }))
+      expect(w.get('[data-testid="image-i1-not-stored"]').text()).toBe('Not stored')
+      expect(w.find('[data-testid="image-i1-stored"]').exists()).toBe(false)
+      expect(w.find('[data-testid="image-i1-gone"]').exists()).toBe(false)
+      expect(w.find('.has-thumbs').exists()).toBe(false)
+      expect(w.find('img').exists()).toBe(false)
+    })
+
+    it.each([true, false])('does not say whether an image that was not fetched is stored (stored: %s)', (stored) => {
+      const w = mountView(withImages({ sent: [], reason: '' }, [{ ...IMAGES[1], stored, key: null }, { ...IMAGES[2], stored, key: 'h3' }]))
+      for (const id of ['i2', 'i3']) {
+        for (const mark of ['stored', 'not-stored', 'gone', 'thumb']) expect(w.find(`[data-testid="image-${id}-${mark}"]`).exists()).toBe(false)
+      }
+      expect(w.find('.has-thumbs').exists()).toBe(false)
+    })
+
+    it('tells stored, no longer available and not stored apart in one execution chain', () => {
+      const w = mountView(
+        withImages({ sent: ['a', 'b', 'c'].map((image) => ({ ref: `img_${image}`, image })), reason: '' }, [
+          { ...IMAGES[0], id: 'a', stored: true, key: 'AQAD_x-1' },
+          { ...IMAGES[0], id: 'b', stored: true, key: null },
+          { ...IMAGES[0], id: 'c', stored: false, key: 'AQAD_x-3' },
+        ]),
+      )
+      const marks = (id: string) => ['thumb', 'stored', 'gone', 'not-stored'].filter((m) => w.find(`[data-testid="image-${id}-${m}"]`).exists())
+      expect(marks('a')).toEqual(['thumb', 'stored'])
+      expect(marks('b')).toEqual(['gone'])
+      expect(marks('c')).toEqual(['not-stored'])
+      expect(w.findAll('img').map((x) => x.attributes('src'))).toEqual(['/api/groups/12/images/AQAD_x-1', '/api/groups/12/images/AQAD_x-1'])
+      expect(w.find('[data-testid="decision-1-image-a-zoom"]').exists()).toBe(true)
+      expect(w.find('[data-testid="decision-1-image-b-zoom"]').exists()).toBe(false)
+      expect(w.find('[data-testid="decision-1-image-c-zoom"]').exists()).toBe(false)
     })
 
     it('enlarges a sent image when its thumbnail is clicked, and closes it from the backdrop', async () => {
@@ -978,6 +1042,9 @@ describe('TraceView', () => {
       const z = mountView(trace({ image_storage: { wanted: 'stored', actual: 'metadata', downgraded: true }, images: [{ ...IMAGES[0], stored: true, key: 'ab12' }] }))
       expect(z.get('[data-testid="trace-image-storage-downgraded"]').text()).toBe('已降级：没有权限')
       expect(z.get('[data-testid="image-i1-stored"]').text()).toBe('已存')
+      expect(w.get('[data-testid="image-i1-not-stored"]').text()).toBe('未存')
+      const g = mountView(trace({ images: [{ ...IMAGES[0], stored: true, key: null }] }))
+      expect(g.get('[data-testid="image-i1-gone"]').text()).toBe('图片已失效')
     })
   })
 

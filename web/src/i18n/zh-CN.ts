@@ -1020,7 +1020,7 @@ export default {
     record: {
       imageStorage: '图片存储',
       storageHint: {
-        metadata: '执行记录里只留图片的种类、尺寸和哈希，不存图片本身。',
+        metadata: '执行记录里只留图片的种类、尺寸和大小，不存图片本身。',
         stored: '把发给过模型的图存下来，在执行记录里能看到。',
       },
       needsGrant: '需要 Root 允许',
@@ -1444,8 +1444,9 @@ export default {
     imageStorageDowngraded: '已降级：没有权限',
     imageStorageWanted: '蓝图里设的是「{tier}」',
     imageStored: '已存',
+    imageNotStored: '未存',
     imageThumb: '缩略图：{kind}',
-    imageGone: '图片已不可用',
+    imageGone: '图片已失效',
     imageSize: '{w} × {h}',
     imageSizeUnknown: '尺寸未知',
     imageKind: {

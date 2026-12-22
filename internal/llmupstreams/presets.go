@@ -44,7 +44,7 @@ func validPresetParams(protocol, raw string) (string, []FieldError) {
 	if code != "" {
 		return "", []FieldError{{"extra_params", code}}
 	}
-	if protocol == store.ProtocolJev && norm != "{}" {
+	if llmclient.IsDecisionProtocol(protocol) && norm != "{}" {
 		return "", []FieldError{{"extra_params", CodeNotSupported}}
 	}
 	var fields []FieldError

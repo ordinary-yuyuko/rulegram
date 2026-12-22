@@ -145,6 +145,25 @@ func TestDecisionFields(t *testing.T) {
 				"spam": map[string]any{"answer": "yes"},
 				"kind": map[string]any{"answer": "ad"},
 			}},
+		{llmclient.ProtocolOpenRouterDecisions,
+			st(map[string]condexpr.Shape{
+				"spam": st(map[string]condexpr.Shape{"answer": str("yes", "no"), "prob": num}),
+				"kind": st(map[string]condexpr.Shape{"answer": str("ad", "chat"), "prob": num,
+					"probs": st(map[string]condexpr.Shape{"ad": num, "chat": num}), "confidence": num}),
+			}),
+			map[string]any{
+				"spam": map[string]any{"answer": "yes", "prob": 0.9},
+				"kind": map[string]any{"answer": "ad", "prob": 0.9, "probs": map[string]any{"ad": 0.9, "chat": 0.1}, "confidence": 0.7},
+			}},
+		{llmclient.ProtocolOpenRouterLLM,
+			st(map[string]condexpr.Shape{
+				"spam": st(map[string]condexpr.Shape{"answer": str("yes", "no", "uncertain")}),
+				"kind": st(map[string]condexpr.Shape{"answer": str("ad", "chat", "uncertain")}),
+			}),
+			map[string]any{
+				"spam": map[string]any{"answer": "yes"},
+				"kind": map[string]any{"answer": "ad"},
+			}},
 	}
 	k := mustKind(t, KindDecision)
 	for _, tc := range cases {

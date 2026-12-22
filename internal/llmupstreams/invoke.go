@@ -130,7 +130,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	it.target.Key = string(key)
 
 	keyType := base.KeyType
-	llm := it.target.Protocol != store.ProtocolJev
+	llm := !llmclient.IsDecisionProtocol(it.target.Protocol)
 	markKey := kv.ToolModeKey(it.kindTag, req.LLMUpstream.ID, it.rev, modelID)
 	e := EffectiveOf(it.retry, s.o.Defaults)
 	it.target.Timeout = e.Timeout

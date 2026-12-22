@@ -110,6 +110,8 @@ var DefaultTemplates = []LLMUpstreamTemplate{
 	{Name: "DeepSeek", Protocol: ProtocolOpenAI, BaseURL: "https://api.deepseek.com"},
 	{Name: "Claude", Protocol: ProtocolAnthropic, BaseURL: "https://api.anthropic.com"},
 	{Name: "JEV/Decision", Protocol: ProtocolJev, BaseURL: "https://api.typesafe.ai"},
+	{Name: "OpenRouter", Protocol: ProtocolOpenRouterLLM, BaseURL: "https://openrouter.ai/api/v1"},
+	{Name: "OpenRouter Decisions", Protocol: ProtocolOpenRouterDecisions, BaseURL: "https://openrouter.ai/api/v1"},
 }
 
 func seed(db *gorm.DB) error {

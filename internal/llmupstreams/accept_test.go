@@ -49,6 +49,8 @@ func TestAccept(t *testing.T) {
 		{"params invalid json", plat, oai, ModelChoice{PresetID: preID, ExtraParams: json.RawMessage(`{"a":`)}, preset, ReasonParamsInvalid, nil, "", ""},
 		{"params too large", grp, oai, ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(big)}, nil, ReasonParamsInvalid, nil, "", ""},
 		{"jev with params", grp, jev, ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"a":1}`)}, nil, ReasonParamsInvalid, nil, "", ""},
+		{"openrouter decisions with params", grp, store.ProtocolOpenRouterDecisions, ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"a":1}`)}, nil, ReasonParamsInvalid, nil, "", ""},
+		{"protected openrouter llm", grp, store.ProtocolOpenRouterLLM, ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"tools":[]}`)}, nil, ReasonParamsProtected, []string{"tools"}, "", ""},
 		{"jev with protected-looking params", grp, jev, ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"model":1}`)}, nil, ReasonParamsInvalid, nil, "", ""},
 		{"protected openai", grp, oai, ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"tools":[],"model":"x","temperature":1}`)}, nil, ReasonParamsProtected, []string{"model", "tools"}, "", ""},
 		{"protected anthropic nested", grp, anth, ModelChoice{ModelID: "m", ExtraParams: json.RawMessage(`{"output_config":{"format":{}}}`)}, nil, ReasonParamsProtected, []string{"output_config.format"}, "", ""},

@@ -283,6 +283,15 @@ func TestOpenSeedsDefaultTemplatesOnce(t *testing.T) {
 			t.Fatalf("template %d = %+v", i, g)
 		}
 	}
+	or := map[string]string{}
+	for _, g := range got {
+		if g.BaseURL == "https://openrouter.ai/api/v1" {
+			or[g.Name] = g.Protocol
+		}
+	}
+	if len(or) != 2 || or["OpenRouter"] != store.ProtocolOpenRouterLLM || or["OpenRouter Decisions"] != store.ProtocolOpenRouterDecisions {
+		t.Fatalf("openrouter templates = %v", or)
+	}
 
 	if err := db.Delete(&store.LLMUpstreamTemplate{}, got[0].ID).Error; err != nil {
 		t.Fatal(err)

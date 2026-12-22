@@ -71,7 +71,7 @@ func Accept(kind, protocol string, m ModelChoice, preset *store.LLMUpstreamPrese
 	}
 
 	norm, code := llmclient.NormalizeParams(string(m.ExtraParams))
-	if code != "" || (protocol == store.ProtocolJev && norm != "{}") {
+	if code != "" || (llmclient.IsDecisionProtocol(protocol) && norm != "{}") {
 		return "", nil, reject(ReasonParamsInvalid)
 	}
 	params := json.RawMessage(norm)

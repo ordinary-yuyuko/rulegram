@@ -126,7 +126,7 @@ func validLimit(n int) bool {
 
 func validProtocol(p string) bool {
 	switch p {
-	case store.ProtocolJev, store.ProtocolOpenAI, store.ProtocolAnthropic:
+	case store.ProtocolJev, store.ProtocolOpenAI, store.ProtocolAnthropic, store.ProtocolOpenRouterLLM, store.ProtocolOpenRouterDecisions:
 		return true
 	}
 	return false

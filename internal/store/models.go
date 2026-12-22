@@ -127,6 +127,9 @@ const (
 	ProtocolOpenAI    = "openai-compatible"
 	ProtocolAnthropic = "anthropic-compatible"
 
+	ProtocolOpenRouterLLM       = "openrouter-llm"
+	ProtocolOpenRouterDecisions = "openrouter-decisions"
+
 	LLMUpstreamKindPlatform = "platform"
 	LLMUpstreamKindGroup    = "group"
 

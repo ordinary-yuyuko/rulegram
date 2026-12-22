@@ -399,7 +399,7 @@ func floatOrNil(p *float64) any {
 }
 
 func (v DecisionValue) Shape() condexpr.Shape {
-	jev := v.Protocol == llmclient.ProtocolJev
+	jev := llmclient.IsDecisionProtocol(v.Protocol)
 	s := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
 	for _, q := range v.Questions {
 		qs := condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
@@ -414,7 +414,7 @@ func (v DecisionValue) Shape() condexpr.Shape {
 }
 
 func (v DecisionValue) Map() map[string]any {
-	jev := v.Protocol == llmclient.ProtocolJev
+	jev := llmclient.IsDecisionProtocol(v.Protocol)
 	m := make(map[string]any, len(v.Questions))
 	for _, q := range v.Questions {
 		a, ok := v.Answers[q.Name]

@@ -76,8 +76,10 @@
 |---|---|---|---|
 | LLM上游 | `internal/llmupstreams`；`LLMUpstreamRef{Kind, ID}` | 节点能选的、发出决策调用的地方，泛指平台LLM上游和群自带LLM上游 | 渠道、单说「上游」 |
 | 平台LLM上游 | `LLMUpstream` / `llm_upstreams` | Root 建的 LLM上游，带平台密钥和模型预设，所有群可用 | 平台渠道 |
-| LLM上游协议 | `protocol`：`jev` / `openai-compatible` / `anthropic-compatible` | LLM上游说的接口格式 | 渠道协议 |
-| LLM 协议 | `openai-compatible`、`anthropic-compatible` | 两种大模型协议的合称，与 `jev` 区分。不确定、作答方式只在 LLM 协议上有 | LLM 渠道 |
+| LLM上游协议 | `protocol`：`jev` / `openai-compatible` / `anthropic-compatible` / `openrouter-llm` / `openrouter-decisions` | LLM上游说的接口格式 | 渠道协议 |
+| LLM 协议 | `openai-compatible`、`anthropic-compatible`、`openrouter-llm` | 大模型协议的合称，与决策协议区分。不确定、作答方式只在 LLM 协议上有 | LLM 渠道 |
+| 决策协议 | `jev`、`openrouter-decisions`；`llmclient.IsDecisionProtocol` | 答案带概率、没有不确定和作答方式、额外请求参数必须是 `{}` 的协议 | |
+| 程序身份 | 实例设置 `llm_upstreams.program_identity` | Root 设的一份全实例设置，默认开。开着时发给所有LLM上游的请求带 `User-Agent: rulegram/<版本>`，OpenRouter 的两个协议再带 `HTTP-Referer`（地址）和 `X-OpenRouter-Title`（名称）；关掉时这些都不发 | |
 | LLM上游模板 | `LLMUpstreamTemplate` / `llm_upstream_templates` | Root 建的「名称 + LLM上游协议 + base URL」，不带密钥。群自带密钥只能发往模板里的地址 | 渠道模板 |
 | 群自带LLM上游 | `GroupLLMUpstream` / `group_llm_upstreams` | 一个群基于LLM上游模板建的LLM上游，恰好一把群自带密钥，只属于这个群 | 群自带渠道、群渠道 |
 | 平台密钥 | 密钥类型 `platform` | Root 填在平台LLM上游上的密钥 | |

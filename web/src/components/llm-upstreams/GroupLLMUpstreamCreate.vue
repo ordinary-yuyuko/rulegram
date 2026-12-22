@@ -5,7 +5,7 @@ import { NButton } from 'naive-ui'
 import { createGroupLlmUpstream } from '../../api/gen/sdk.gen'
 import type { GroupLlmUpstream, GroupTemplate } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
-import { describeError, parseRetry, protocolKey, retryDraft, retryErrors, retryFilled, type ErrorText, type RetryErrors } from '../../llmUpstreams'
+import { describeError, isOpenRouterProtocol, parseRetry, protocolKey, retryDraft, retryErrors, retryFilled, type ErrorText, type RetryErrors } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import RetryFields from './RetryFields.vue'
 
@@ -89,6 +89,9 @@ async function save() {
         </select>
         <span v-if="selected" class="hint">
           {{ t(`protocols.${protocolKey(selected.protocol)}`) }} · <span class="mono">{{ selected.host }}</span>
+        </span>
+        <span v-if="selected && isOpenRouterProtocol(selected.protocol)" class="hint identity-note" data-testid="create-identity-note">
+          <AppIcon name="tag" :size="12" />{{ t('groupLLMUpstreams.openRouterIdentity') }}
         </span>
         <span v-if="error?.fields.template_id" class="error">{{ error.fields.template_id }}</span>
       </label>
@@ -179,6 +182,16 @@ select.rg-input {
 }
 .images-switch .label {
   margin: 0;
+}
+.identity-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+}
+.identity-note .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
 }
 .images-caveat {
   display: flex;

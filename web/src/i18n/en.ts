@@ -278,6 +278,7 @@ const en: Widen<typeof zhCN> = {
     images: 'Images',
     allowImages: 'Allow images',
     allowImagesHint: 'Turn on only if the model accepts images. If it doesn’t, turning this on makes decision nodes fail.',
+    openRouterIdentity: 'Requests to OpenRouter carry the program identity Root has set (an address and a name), so OpenRouter can tell which app they come from. Not sent if Root has turned it off.',
     allowImagesToggle: 'Allow images: {name}',
     allowImagesOn: '“{name}” now allows images',
     allowImagesOff: '“{name}” no longer allows images',

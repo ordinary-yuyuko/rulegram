@@ -232,6 +232,18 @@ describe('GroupLLMUpstreamsPage', () => {
     expect(wrapper.get('[data-testid="create-images-caveat"]').text()).toContain('only models like TypeSafe jev accept images')
   })
 
+  it('says the program identity Root set is sent when the template is OpenRouter', async () => {
+    api.listGroupLlmUpstreams.mockResolvedValue(
+      res(body({ templates: [body().templates[0], { id: 6, name: 'OpenRouter', protocol: 'openrouter-llm', host: 'https://openrouter.ai' }] })),
+    )
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    expect(wrapper.find('[data-testid="create-identity-note"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="create-template"]').setValue(6)
+    expect(wrapper.get('[data-testid="create-identity-note"]').text()).toContain('carry the program identity Root has set')
+    expect(wrapper.find('[data-testid="create-images-caveat"]').exists()).toBe(false)
+  })
+
   it('turns images on and off for a group LLM upstream from the list', async () => {
     api.updateGroupLlmUpstream.mockResolvedValue(res({ ...SHORT, allow_images: true }))
     const { wrapper } = await mountPage(['group.llm_upstreams.manage'])

@@ -274,6 +274,7 @@ export default {
     images: '图片',
     allowImages: '允许图片',
     allowImagesHint: '只在模型能收图片时打开。模型不收图片却打开了，决策节点会失败。',
+    openRouterIdentity: '发给 OpenRouter 的请求会带上 Root 设的程序身份（地址和名称），OpenRouter 能看出请求来自哪个应用。Root 关掉程序身份时不带。',
     allowImagesToggle: '允许图片：{name}',
     allowImagesOn: '「{name}」已允许图片',
     allowImagesOff: '「{name}」已不再允许图片',

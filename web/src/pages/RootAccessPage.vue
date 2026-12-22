@@ -362,7 +362,7 @@ onMounted(() => {
               <th scope="col">{{ t('access.createdBy') }}</th>
               <th scope="col">{{ t('access.time') }}</th>
               <th scope="col">{{ t('groupTerms.botStatus') }}</th>
-              <th scope="col" class="end"><span class="sr-only">{{ t('access.remove') }}</span></th>
+              <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -439,7 +439,7 @@ onMounted(() => {
               <th scope="col">{{ t('groupTerms.addedBy') }}</th>
               <th scope="col">{{ t('access.count') }}</th>
               <th scope="col">{{ t('access.lastSeen') }}</th>
-              <th scope="col" class="end"><span class="sr-only">{{ t('rootGroups.actions') }}</span></th>
+              <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
             </tr>
           </thead>
           <tbody>

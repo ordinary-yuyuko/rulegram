@@ -383,7 +383,7 @@ function askDelete(e: RecordExportBody) {
                   <small v-if="e.skipped_records" class="mono exp-skip">{{ t('recordExportList.skippedRecords', { n: e.skipped_records }) }}</small>
                   <small v-if="e.skipped_images" class="mono exp-skip">{{ t('recordExportList.skippedImages', { n: e.skipped_images }) }}</small>
                 </template>
-                <span v-else class="muted">—</span>
+                <span v-else class="muted mono">—</span>
               </td>
               <td class="end mono exp-nowrap" :data-label="t('recordExportList.size')" :data-testid="`size-${e.id}`">
                 <span :class="{ muted: e.size_bytes === null }">{{ sizeText(e.size_bytes) }}</span>

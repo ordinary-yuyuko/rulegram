@@ -481,6 +481,7 @@ onMounted(load)
                   <span class="rg-actions">
                     <NButton
                       size="small"
+                      class="rg-subtle"
                       :disabled="ch.unusable_reason === 'template_disabled' || testing === ch.id"
                       :loading="testing === ch.id"
                       :title="ch.unusable_reason === 'template_disabled' ? t('llmUpstreams.reason.template_disabled') : undefined"

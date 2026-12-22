@@ -267,6 +267,7 @@ function save(item: GroupLlmUpstreamQuota) {
 .gq-empty {
   padding: 12px 15px;
   color: var(--muted);
+  font-size: 12px;
 }
 @media (max-width: 650px) {
   .gq-main {

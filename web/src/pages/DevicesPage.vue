@@ -340,6 +340,9 @@ onMounted(load)
   font-size: 12px;
   white-space: nowrap;
 }
+.summary > div:last-of-type {
+  border-right: 0;
+}
 .summary > div > .icon {
   color: var(--accent);
 }

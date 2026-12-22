@@ -39,6 +39,9 @@ defineProps<{ index: string; section: string; title: string }>()
   color: var(--muted);
   font-size: 13px;
 }
+.actions :deep(.rg-link) {
+  font-size: 12.5px;
+}
 @media (max-width: 650px) {
   .page-head {
     align-items: flex-start;

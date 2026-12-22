@@ -1001,7 +1001,7 @@ onMounted(() => {
             {{ t('rootSettings.ttlHint', { now: seconds(k.ttl_seconds), def: seconds(k.default_seconds), max: seconds(k.max_seconds) }) }}
           </span>
         </label>
-        <NButton size="small" class="rg-subtle cache-clear" :loading="cacheBusy === `clear:${k.kind}`" :data-testid="`clear-${k.kind}`" @click="askClear(k.kind)">
+        <NButton size="small" class="rg-danger cache-clear" :loading="cacheBusy === `clear:${k.kind}`" :data-testid="`clear-${k.kind}`" @click="askClear(k.kind)">
           {{ t('rootSettings.clear') }}
         </NButton>
       </form>

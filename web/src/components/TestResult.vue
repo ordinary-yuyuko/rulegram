@@ -11,12 +11,21 @@ const emit = defineEmits<{ pick: [models: string[]] }>()
 const { t } = useI18n()
 
 const picked = ref<string[]>([])
+const query = ref('')
 watch(
   () => props.result,
-  () => (picked.value = []),
+  () => {
+    picked.value = []
+    query.value = ''
+  },
 )
 
 const models = computed(() => props.result.models ?? [])
+const shownModels = computed(() => {
+  const words = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  if (!props.pickable || !words.length) return models.value
+  return models.value.filter((m) => words.every((w) => m.toLowerCase().includes(w)))
+})
 
 const tone = computed(() => {
   switch (props.result.result) {
@@ -65,10 +74,11 @@ const hint = computed(() => {
   return ''
 })
 
-const allPicked = computed(() => models.value.length > 0 && picked.value.length === models.value.length)
+const allPicked = computed(() => shownModels.value.length > 0 && shownModels.value.every((m) => picked.value.includes(m)))
 
 function toggleAll() {
-  picked.value = allPicked.value ? [] : [...models.value]
+  const shown = new Set(shownModels.value)
+  picked.value = allPicked.value ? picked.value.filter((m) => !shown.has(m)) : [...new Set([...picked.value, ...shownModels.value])]
 }
 </script>
 
@@ -101,12 +111,28 @@ function toggleAll() {
           <b>{{ t('testResult.pickTitle') }}</b>
           <small>{{ t('testResult.pickHint') }}</small>
         </div>
-        <NButton size="small" class="rg-subtle" data-testid="pick-all" @click="toggleAll">
-          {{ t(allPicked ? 'testResult.pickNone' : 'testResult.pickAll') }}
+        <NButton size="small" class="rg-subtle" :disabled="shownModels.length === 0" data-testid="pick-all" @click="toggleAll">
+          {{ t(query.trim() ? (allPicked ? 'testResult.pickNoneShown' : 'testResult.pickAllShown') : allPicked ? 'testResult.pickNone' : 'testResult.pickAll') }}
         </NButton>
       </div>
-      <ul :class="{ pickable }">
-        <li v-for="m in models" :key="m">
+      <div v-if="pickable" class="models-search">
+        <label class="rg-search">
+          <AppIcon name="search" :size="14" />
+          <input
+            v-model="query"
+            type="search"
+            autocomplete="off"
+            spellcheck="false"
+            :aria-label="t('testResult.searchModels')"
+            :placeholder="t('testResult.searchModels')"
+            data-testid="pick-search"
+          />
+        </label>
+        <span class="mono count" data-testid="pick-count">{{ t('testResult.shownCount', { shown: shownModels.length, total: models.length }) }}</span>
+      </div>
+      <p v-if="pickable && shownModels.length === 0" class="no-match" data-testid="pick-no-match">{{ t('testResult.noMatch') }}</p>
+      <ul v-else :class="{ pickable }">
+        <li v-for="m in shownModels" :key="m">
           <label v-if="pickable" class="model">
             <input v-model="picked" type="checkbox" :value="m" :data-testid="`pick-${m}`" />
             <span class="mono">{{ m }}</span>
@@ -217,6 +243,32 @@ function toggleAll() {
   font-weight: 600;
 }
 .models-head small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.models-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px 8px;
+}
+.models-search .rg-search {
+  flex: 1;
+  width: auto;
+  min-height: 28px;
+}
+.models-search .rg-search input {
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.count {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.no-match {
+  padding: 4px 12px 12px;
   color: var(--muted);
   font-size: 11px;
 }

@@ -242,6 +242,30 @@ describe('RootLLMUpstreamsPage', () => {
     expect(wrapper.get('[data-testid="pick-notice"]').text()).toContain('Created 2')
   })
 
+  it('narrows the fetched models with a search box and selects only the ones found', async () => {
+    api.testLlmUpstream.mockResolvedValue(res(testResult({ models: ['openai/gpt-5', 'anthropic/claude-opus', 'openai/gpt-5-mini', 'google/gemini'] })))
+    api.createLlmUpstreamPreset.mockImplementation(({ body }: { body: { model_id: string } }) => Promise.resolve(res({ ...PRESET, id: 20, ...body }, 201)))
+    const wrapper = await mountPage()
+    await openLLMUpstream(wrapper, 3)
+    await wrapper.get('[data-testid="preset-fetch"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="pick-count"]').text()).toBe('4 / 4')
+
+    await wrapper.get('[data-testid="pick-search"]').setValue('OPENAI gpt')
+    expect(wrapper.find('[data-testid="pick-google/gemini"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="pick-count"]').text()).toBe('2 / 4')
+    expect(wrapper.get('[data-testid="pick-all"]').text()).toBe('Select all found')
+    await wrapper.get('[data-testid="pick-all"]').trigger('click')
+
+    await wrapper.get('[data-testid="pick-search"]').setValue('nothing-like-this')
+    expect(wrapper.get('[data-testid="pick-no-match"]').text()).toContain('No model matches')
+    await wrapper.get('[data-testid="pick-search"]').setValue('')
+    expect(wrapper.get('[data-testid="create-presets"]').text()).toBe('Create model presets (2)')
+    await wrapper.get('[data-testid="create-presets"]').trigger('click')
+    await flushPromises()
+    expect(api.createLlmUpstreamPreset.mock.calls.map(([a]) => a.body.model_id)).toEqual(['openai/gpt-5', 'openai/gpt-5-mini'])
+  })
+
   it('reuses the models of a test that just succeeded when fetching hits the cooldown', async () => {
     const wrapper = await mountPage()
     await openLLMUpstream(wrapper, 3)

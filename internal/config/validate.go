@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"reflect"
+	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -112,6 +115,77 @@ func (c *Config) Validate() []error {
 	case "zh-CN", "en":
 	default:
 		fail("groups", "default_locale", "must be zh-CN or en, got %q", c.Groups.DefaultLocale)
+	}
+	errs = append(errs, c.validateExports()...)
+	return errs
+}
+
+var backendIDPattern = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+
+func (c *Config) validateExports() []error {
+	var errs []error
+	fail := func(id, key, format string, args ...any) {
+		errs = append(errs, fmt.Errorf("config error: exports.backends.%s.%s (%s) %s", id, key, backendEnvName(id, key), fmt.Sprintf(format, args...)))
+	}
+	if c.Exports.Backend != "" {
+		if _, ok := c.Exports.Backends[c.Exports.Backend]; !ok {
+			errs = append(errs, fmt.Errorf("config error: exports.backend (%s) refers to undefined backend %q", envName("exports", "backend"), c.Exports.Backend))
+		}
+	}
+	if c.Exports.TempDir == "" {
+		errs = append(errs, fmt.Errorf("config error: exports.temp_dir (%s) is required", envName("exports", "temp_dir")))
+	}
+	ids := make([]string, 0, len(c.Exports.Backends))
+	for id := range c.Exports.Backends {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	envOwner := map[string]string{}
+	for _, id := range ids {
+		if !backendIDPattern.MatchString(id) {
+			errs = append(errs, fmt.Errorf("config error: exports.backends.%s invalid backend ID, must be 1-32 characters of a-z, 0-9 and -", id))
+			continue
+		}
+		b := c.Exports.Backends[id]
+		bt := reflect.TypeOf(b)
+		for i := 0; i < bt.NumField(); i++ {
+			key := bt.Field(i).Tag.Get("toml")
+			env := backendEnvName(id, key)
+			if other, ok := envOwner[env]; ok {
+				errs = append(errs, fmt.Errorf("config error: exports.backends.%s.%s (%s) environment variable name collides with exports.backends.%s", id, key, env, other))
+				continue
+			}
+			envOwner[env] = id + "." + key
+		}
+		checkURL := func(key, v string, required bool) {
+			if v == "" {
+				if required {
+					fail(id, key, "is required")
+				}
+				return
+			}
+			u, err := url.Parse(v)
+			if err != nil || u.Scheme == "" || u.Host == "" {
+				fail(id, key, "must be an absolute URL, got %q", v)
+			}
+		}
+		switch b.Type {
+		case "local":
+			if b.Dir == "" {
+				fail(id, "dir", "is required")
+			}
+		case "s3":
+			checkURL("endpoint", b.Endpoint, true)
+			checkURL("public_endpoint", b.PublicEndpoint, false)
+			if b.Region == "" {
+				fail(id, "region", "is required")
+			}
+			if b.Bucket == "" {
+				fail(id, "bucket", "is required")
+			}
+		default:
+			fail(id, "type", "must be local or s3, got %q", b.Type)
+		}
 	}
 	return errs
 }

@@ -452,3 +452,124 @@ func TestExampleQuota(t *testing.T) {
 		t.Errorf("example: llm=%+v queue=%+v quota=%+v", c.LLM, c.Queue, c.Quota)
 	}
 }
+
+func TestExports(t *testing.T) {
+	clearEnv(t)
+	cfg, err := Load(writeTOML(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Exports.TempDir != "data/exports-tmp" || cfg.Exports.Backend != "" {
+		t.Errorf("exports defaults = %+v", cfg.Exports)
+	}
+	if errs := cfg.Validate(); len(errs) != 0 {
+		t.Errorf("empty backend: %v", errs)
+	}
+
+	clearEnv(t)
+	cfg, err = Load(writeTOML(t, validTOML+`
+[exports]
+backend = "nope"
+[exports.backends.odd]
+type = "ftp"
+[exports.backends.s3-main]
+type = "s3"
+endpoint = "https://s3.example.com"
+region = "us-east-1"
+[exports.backends.l1]
+type = "local"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs := cfg.Validate()
+	joined := ""
+	for _, e := range errs {
+		joined += e.Error() + "\n"
+	}
+	for _, want := range []string{
+		"exports.backend (RULEGRAM_EXPORTS_BACKEND)",
+		"exports.backends.odd.type (RULEGRAM_EXPORTS_BACKENDS_ODD_TYPE)",
+		"exports.backends.s3-main.bucket (RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_BUCKET)",
+		"exports.backends.l1.dir (RULEGRAM_EXPORTS_BACKENDS_L1_DIR)",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("missing %q in %s", want, joined)
+		}
+	}
+	if len(errs) != 4 {
+		t.Errorf("errs = %v", errs)
+	}
+
+	clearEnv(t)
+	cfg, err = Load(writeTOML(t, validTOML+`
+[exports.backends.Bad_ID]
+type = "local"
+dir = "x"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := cfg.Validate(); len(errs) != 1 || !strings.Contains(errs[0].Error(), "exports.backends.Bad_ID") {
+		t.Errorf("bad id: %v", errs)
+	}
+
+	clearEnv(t)
+	t.Setenv("RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_SECRET_ACCESS_KEY", "topsecret")
+	t.Setenv("RULEGRAM_EXPORTS_BACKENDS_GHOST_TYPE", "local")
+	t.Setenv("RULEGRAM_EXPORTS_BACKENDS_GHOST_DIR", "/g")
+	t.Setenv("RULEGRAM_EXPORTS_BACKEND", "s3-main")
+	t.Setenv("RULEGRAM_EXPORTS_TEMP_DIR", "/t")
+	cfg, err = Load(writeTOML(t, validTOML+`
+[exports.backends.s3-main]
+type = "s3"
+endpoint = "https://s3.example.com"
+region = "us-east-1"
+bucket = "b"
+secret_access_key = "fromfile"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Exports.Backends["s3-main"].SecretAccessKey; got != "topsecret" {
+		t.Errorf("secret = %q", got)
+	}
+	if _, ok := cfg.Exports.Backends["ghost"]; ok || len(cfg.Exports.Backends) != 1 {
+		t.Errorf("env created backend: %+v", cfg.Exports.Backends)
+	}
+	if cfg.Exports.Backend != "s3-main" || cfg.Exports.TempDir != "/t" {
+		t.Errorf("exports env = %+v", cfg.Exports)
+	}
+	if errs := cfg.Validate(); len(errs) != 0 {
+		t.Errorf("errs = %v", errs)
+	}
+
+	clearEnv(t)
+	cfg, err = Load(writeTOML(t, validTOML+`
+[exports.backends.x]
+type = "s3"
+endpoint = "https://s3.example.com"
+region = "r"
+bucket = "b"
+secret_access_key = "hush-hush"
+[exports.backends.x-public]
+type = "s3"
+endpoint = "notaurl"
+region = "r"
+bucket = "b"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	errs = cfg.Validate()
+	joined = ""
+	for _, e := range errs {
+		joined += e.Error() + "\n"
+	}
+	if !strings.Contains(joined, "RULEGRAM_EXPORTS_BACKENDS_X_PUBLIC_ENDPOINT") || !strings.Contains(joined, "exports.backends.x-public.endpoint") || len(errs) != 2 {
+		t.Errorf("collision: %v", errs)
+	}
+	if strings.Contains(joined, "hush-hush") {
+		t.Errorf("secret leaked: %s", joined)
+	}
+}

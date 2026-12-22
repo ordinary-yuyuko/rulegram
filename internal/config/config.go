@@ -28,6 +28,7 @@ type Config struct {
 	Images   Images   `toml:"images"`
 	Queue    Queue    `toml:"queue"`
 	Quota    Quota    `toml:"quota"`
+	Exports  Exports  `toml:"exports"`
 
 	envErrs []error
 }
@@ -38,6 +39,25 @@ type Secrets struct {
 
 type Images struct {
 	Dir string `toml:"dir"`
+}
+
+type Exports struct {
+	Backend  string                   `toml:"backend"`
+	TempDir  string                   `toml:"temp_dir"`
+	Backends map[string]ExportBackend `toml:"backends"`
+}
+
+type ExportBackend struct {
+	Type            string `toml:"type"`
+	Dir             string `toml:"dir"`
+	Endpoint        string `toml:"endpoint"`
+	PublicEndpoint  string `toml:"public_endpoint"`
+	Region          string `toml:"region"`
+	Bucket          string `toml:"bucket"`
+	Prefix          string `toml:"prefix"`
+	PathStyle       bool   `toml:"path_style"`
+	AccessKeyID     string `toml:"access_key_id"`
+	SecretAccessKey string `toml:"secret_access_key"`
 }
 
 type Worker struct {
@@ -118,10 +138,11 @@ func Default() *Config {
 			AdminSweepConcurrency: 2,
 			DefaultLocale:         "en",
 		},
-		LLM:    LLM{Timeout: 30 * time.Second, MaxRetries: 2, RetryBackoff: time.Second},
-		Worker: Worker{Concurrency: 10},
-		Queue:  Queue{MaxWait: 10 * time.Minute},
-		Quota:  Quota{Timezone: "UTC"},
+		LLM:     LLM{Timeout: 30 * time.Second, MaxRetries: 2, RetryBackoff: time.Second},
+		Worker:  Worker{Concurrency: 10},
+		Queue:   Queue{MaxWait: 10 * time.Minute},
+		Quota:   Quota{Timezone: "UTC"},
+		Exports: Exports{TempDir: "data/exports-tmp"},
 	}
 }
 

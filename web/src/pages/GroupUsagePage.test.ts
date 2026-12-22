@@ -25,6 +25,7 @@ function group(): GroupBody {
     allowed_actions: ['group.view', 'group.llm_upstreams.view'],
     admins: [],
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
+    record_exports: { available: false, delegation: false },
   }
 }
 

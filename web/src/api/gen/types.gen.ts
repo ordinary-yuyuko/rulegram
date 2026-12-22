@@ -662,6 +662,19 @@ export type CreatePresetInputBody = {
     model_id: string;
 };
 
+export type CreateRecordExportBody = {
+    /**
+     * Which records; {} is all
+     */
+    filter?: DeleteExecutionRecordsFilter;
+    limit: RecordExportLimit;
+    /**
+     * null is no redaction
+     */
+    redaction?: Array<string> | null;
+    with_images?: boolean;
+};
+
 export type CreateTemplateInputBody = {
     base_url: string;
     name: string;
@@ -1135,6 +1148,7 @@ export type GroupBody = {
     id: number;
     joined_at: string;
     left_at: string | null;
+    record_exports: GroupRecordExports;
     serving: boolean;
     settings: GroupSettingsBody;
     title: string;
@@ -1272,6 +1286,17 @@ export type GroupQuotaMeter = {
      */
     limit: number;
     used: number;
+};
+
+export type GroupRecordExports = {
+    /**
+     * The instance has a storage backend for record exports
+     */
+    available: boolean;
+    /**
+     * Admins may export records
+     */
+    delegation: boolean;
 };
 
 export type GroupRetention = {
@@ -1763,6 +1788,175 @@ export type Read = {
     value?: unknown;
 };
 
+export type RecordExportBackend = {
+    id: string;
+    type: 'local' | 's3';
+};
+
+export type RecordExportBody = {
+    /**
+     * Queued exports ahead of this one across the instance; only while queued
+     */
+    ahead: number | null;
+    counts_toward_limit: boolean;
+    expires_at: string | null;
+    fail_reason: 'too_large' | 'empty' | 'unreadable' | 'system';
+    filter: DeleteExecutionRecordsFilter;
+    id: number;
+    images: number | null;
+    limit: RecordExportLimit;
+    matched: number;
+    /**
+     * Records written so far while running
+     */
+    progress: number;
+    records: number | null;
+    redaction: Array<string> | null;
+    size_bytes: number | null;
+    skipped_images: number | null;
+    skipped_records: number | null;
+    status: 'queued' | 'running' | 'ready' | 'expired' | 'deleted' | 'failed' | 'canceled';
+    submitted_at: string;
+    /**
+     * null when the submitter is unknown
+     */
+    submitted_by?: RecordExportSubmitter;
+    with_images: boolean;
+};
+
+export type RecordExportDelegationBody = {
+    enabled: boolean;
+};
+
+export type RecordExportLimit = {
+    mode: 'all' | 'newest' | 'oldest';
+    /**
+     * At least 1 unless mode is all
+     */
+    n?: number;
+};
+
+export type RecordExportListBody = {
+    items: Array<RecordExportBody> | null;
+    limit: number;
+    max_bytes: number;
+    page: number;
+    quota: RecordExportQuota;
+    total: number;
+    window: RecordExportWindow;
+};
+
+export type RecordExportPreviewBody = {
+    matched: number;
+    will_export: number;
+};
+
+export type RecordExportQueryBody = {
+    /**
+     * Which records; {} is all
+     */
+    filter?: DeleteExecutionRecordsFilter;
+    limit: RecordExportLimit;
+};
+
+export type RecordExportQuota = {
+    /**
+     * -1 is unlimited
+     */
+    limit: number;
+    period: 'day' | 'week';
+    resets_at: string;
+    used: number;
+};
+
+export type RecordExportSettingsBody = {
+    /**
+     * null when no backend is configured
+     */
+    readonly backend?: RecordExportBackend;
+    /**
+     * 0-120
+     */
+    batch_gap_minutes: number;
+    /**
+     * 1-8
+     */
+    concurrency: number;
+    /**
+     * 0-100; -1 is unlimited; 0 turns exports off
+     */
+    limit_count: number;
+    /**
+     * day or week
+     */
+    limit_period: string;
+    /**
+     * 104857600-10737418240
+     */
+    max_bytes: number;
+    readonly timezone: string;
+    /**
+     * 1-30
+     */
+    ttl_days: number;
+    /**
+     * HH:MM; the same as window_start is all day
+     */
+    window_end: string;
+    /**
+     * HH:MM in the quota timezone
+     */
+    window_start: string;
+};
+
+export type RecordExportSettingsInputBody = {
+    /**
+     * 0-120
+     */
+    batch_gap_minutes: number;
+    /**
+     * 1-8
+     */
+    concurrency: number;
+    /**
+     * 0-100; -1 is unlimited; 0 turns exports off
+     */
+    limit_count: number;
+    /**
+     * day or week
+     */
+    limit_period: string;
+    /**
+     * 104857600-10737418240
+     */
+    max_bytes: number;
+    /**
+     * 1-30
+     */
+    ttl_days: number;
+    /**
+     * HH:MM; the same as window_start is all day
+     */
+    window_end: string;
+    /**
+     * HH:MM in the quota timezone
+     */
+    window_start: string;
+};
+
+export type RecordExportSubmitter = {
+    id: number;
+    name: string;
+};
+
+export type RecordExportWindow = {
+    end: string;
+    next_open_at: string | null;
+    open: boolean;
+    start: string;
+    timezone: string;
+};
+
 export type RecordSinkNode = {
     config?: {
         image_storage: 'metadata' | 'stored';
@@ -2176,6 +2370,41 @@ export type UsageRow = {
     quota_unit: 'calls' | 'tokens';
     requests: number;
     source: 'blueprint' | 'dry_run';
+};
+
+export type RecordExportSettingsBodyWritable = {
+    /**
+     * 0-120
+     */
+    batch_gap_minutes: number;
+    /**
+     * 1-8
+     */
+    concurrency: number;
+    /**
+     * 0-100; -1 is unlimited; 0 turns exports off
+     */
+    limit_count: number;
+    /**
+     * day or week
+     */
+    limit_period: string;
+    /**
+     * 104857600-10737418240
+     */
+    max_bytes: number;
+    /**
+     * 1-30
+     */
+    ttl_days: number;
+    /**
+     * HH:MM; the same as window_start is all day
+     */
+    window_end: string;
+    /**
+     * HH:MM in the quota timezone
+     */
+    window_start: string;
 };
 
 export type CreateLoginRequestData = {
@@ -4133,6 +4362,420 @@ export type ListQuotaFailuresResponses = {
 };
 
 export type ListQuotaFailuresResponse = ListQuotaFailuresResponses[keyof ListQuotaFailuresResponses];
+
+export type SetRecordExportDelegationData = {
+    body: RecordExportDelegationBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/record-export-delegation';
+};
+
+export type SetRecordExportDelegationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetRecordExportDelegationError = SetRecordExportDelegationErrors[keyof SetRecordExportDelegationErrors];
+
+export type SetRecordExportDelegationResponses = {
+    /**
+     * OK
+     */
+    200: RecordExportDelegationBody;
+};
+
+export type SetRecordExportDelegationResponse = SetRecordExportDelegationResponses[keyof SetRecordExportDelegationResponses];
+
+export type ListRecordExportsData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: {
+        /**
+         * 1-based page number
+         */
+        page?: number;
+        limit?: number;
+    };
+    url: '/api/groups/{group_id}/record-exports';
+};
+
+export type ListRecordExportsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListRecordExportsError = ListRecordExportsErrors[keyof ListRecordExportsErrors];
+
+export type ListRecordExportsResponses = {
+    /**
+     * OK
+     */
+    200: RecordExportListBody;
+};
+
+export type ListRecordExportsResponse = ListRecordExportsResponses[keyof ListRecordExportsResponses];
+
+export type CreateRecordExportData = {
+    body: CreateRecordExportBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/record-exports';
+};
+
+export type CreateRecordExportErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CreateRecordExportError = CreateRecordExportErrors[keyof CreateRecordExportErrors];
+
+export type CreateRecordExportResponses = {
+    /**
+     * Created
+     */
+    201: RecordExportBody;
+};
+
+export type CreateRecordExportResponse = CreateRecordExportResponses[keyof CreateRecordExportResponses];
+
+export type PreviewRecordExportData = {
+    body: RecordExportQueryBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/record-exports/preview';
+};
+
+export type PreviewRecordExportErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type PreviewRecordExportError = PreviewRecordExportErrors[keyof PreviewRecordExportErrors];
+
+export type PreviewRecordExportResponses = {
+    /**
+     * OK
+     */
+    200: RecordExportPreviewBody;
+};
+
+export type PreviewRecordExportResponse = PreviewRecordExportResponses[keyof PreviewRecordExportResponses];
+
+export type DeleteRecordExportData = {
+    body?: never;
+    path: {
+        group_id: number;
+        export_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/record-exports/{export_id}';
+};
+
+export type DeleteRecordExportErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteRecordExportError = DeleteRecordExportErrors[keyof DeleteRecordExportErrors];
+
+export type DeleteRecordExportResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteRecordExportResponse = DeleteRecordExportResponses[keyof DeleteRecordExportResponses];
+
+export type CancelRecordExportData = {
+    body?: never;
+    path: {
+        group_id: number;
+        export_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/record-exports/{export_id}/cancel';
+};
+
+export type CancelRecordExportErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type CancelRecordExportError = CancelRecordExportErrors[keyof CancelRecordExportErrors];
+
+export type CancelRecordExportResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type CancelRecordExportResponse = CancelRecordExportResponses[keyof CancelRecordExportResponses];
+
+export type DownloadRecordExportData = {
+    body?: never;
+    path: {
+        group_id: number;
+        export_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/record-exports/{export_id}/download';
+};
+
+export type DownloadRecordExportErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DownloadRecordExportError = DownloadRecordExportErrors[keyof DownloadRecordExportErrors];
+
+export type DownloadRecordExportResponses = {
+    /**
+     * The zip file; Range is supported
+     */
+    200: Blob | File;
+};
+
+export type DownloadRecordExportResponse = DownloadRecordExportResponses[keyof DownloadRecordExportResponses];
 
 export type ListExecutionRecordsData = {
     body?: never;
@@ -6951,6 +7594,96 @@ export type ClearProfileCacheResponses = {
 };
 
 export type ClearProfileCacheResponse = ClearProfileCacheResponses[keyof ClearProfileCacheResponses];
+
+export type GetRecordExportSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/record-export-settings';
+};
+
+export type GetRecordExportSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetRecordExportSettingsError = GetRecordExportSettingsErrors[keyof GetRecordExportSettingsErrors];
+
+export type GetRecordExportSettingsResponses = {
+    /**
+     * OK
+     */
+    200: RecordExportSettingsBody;
+};
+
+export type GetRecordExportSettingsResponse = GetRecordExportSettingsResponses[keyof GetRecordExportSettingsResponses];
+
+export type SetRecordExportSettingsData = {
+    body: RecordExportSettingsInputBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/record-export-settings';
+};
+
+export type SetRecordExportSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetRecordExportSettingsError = SetRecordExportSettingsErrors[keyof SetRecordExportSettingsErrors];
+
+export type SetRecordExportSettingsResponses = {
+    /**
+     * OK
+     */
+    200: RecordExportSettingsBody;
+};
+
+export type SetRecordExportSettingsResponse = SetRecordExportSettingsResponses[keyof SetRecordExportSettingsResponses];
 
 export type GetRetentionSettingsData = {
     body?: never;

@@ -10,6 +10,7 @@ import (
 
 	"github.com/ordinary-yuyuko/rulegram/internal/authz"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/ordinary-yuyuko/rulegram/internal/recordexports"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -79,21 +80,27 @@ func groupSettingsBody(s groups.Settings) GroupSettingsBody {
 }
 
 type GroupBody struct {
-	ID             int64             `json:"id"`
-	ChatID         int64             `json:"chat_id"`
-	Title          string            `json:"title"`
-	Type           string            `json:"type" enum:"group,supergroup"`
-	BotStatus      string            `json:"bot_status" enum:"present,left"`
-	Serving        bool              `json:"serving"`
-	AddedBy        *AddedBy          `json:"added_by" required:"false" doc:"null when unknown"`
-	JoinedAt       time.Time         `json:"joined_at"`
-	LeftAt         *time.Time        `json:"left_at" nullable:"true"`
-	AdminsSyncedAt *time.Time        `json:"admins_synced_at" nullable:"true"`
-	AdminsStale    bool              `json:"admins_stale"`
-	AdminType      *string           `json:"admin_type" enum:"owner,admin" nullable:"true"`
-	AllowedActions []string          `json:"allowed_actions"`
-	Admins         []GroupAdminItem  `json:"admins"`
-	Settings       GroupSettingsBody `json:"settings"`
+	ID             int64              `json:"id"`
+	ChatID         int64              `json:"chat_id"`
+	Title          string             `json:"title"`
+	Type           string             `json:"type" enum:"group,supergroup"`
+	BotStatus      string             `json:"bot_status" enum:"present,left"`
+	Serving        bool               `json:"serving"`
+	AddedBy        *AddedBy           `json:"added_by" required:"false" doc:"null when unknown"`
+	JoinedAt       time.Time          `json:"joined_at"`
+	LeftAt         *time.Time         `json:"left_at" nullable:"true"`
+	AdminsSyncedAt *time.Time         `json:"admins_synced_at" nullable:"true"`
+	AdminsStale    bool               `json:"admins_stale"`
+	AdminType      *string            `json:"admin_type" enum:"owner,admin" nullable:"true"`
+	AllowedActions []string           `json:"allowed_actions"`
+	Admins         []GroupAdminItem   `json:"admins"`
+	Settings       GroupSettingsBody  `json:"settings"`
+	RecordExports  GroupRecordExports `json:"record_exports"`
+}
+
+type GroupRecordExports struct {
+	Available  bool `json:"available" doc:"The instance has a storage backend for record exports"`
+	Delegation bool `json:"delegation" doc:"Admins may export records"`
 }
 
 type GroupPathInput struct {
@@ -114,7 +121,7 @@ type RefreshOutput struct {
 	Body RefreshBody
 }
 
-func groupBody(ctx context.Context, svc *groups.Service, groupID int64, grant authz.Grant) (GroupBody, error) {
+func groupBody(ctx context.Context, svc *groups.Service, rx *recordexports.Service, groupID int64, grant authz.Grant) (GroupBody, error) {
 	d, err := svc.Detail(ctx, groupID)
 	if err != nil {
 		return GroupBody{}, err
@@ -128,6 +135,7 @@ func groupBody(ctx context.Context, svc *groups.Service, groupID int64, grant au
 		AllowedActions: authz.AllowedActions(caller, grant.AdminType, grant.Group),
 		Admins:         make([]GroupAdminItem, 0, len(d.Admins)),
 		Settings:       groupSettingsBody(groups.SettingsOf(&g)),
+		RecordExports:  GroupRecordExports{Available: rx != nil && rx.Enabled(), Delegation: g.RecordExportDelegation},
 	}
 	if grant.AdminType != "" {
 		t := grant.AdminType
@@ -139,7 +147,7 @@ func groupBody(ctx context.Context, svc *groups.Service, groupID int64, grant au
 	return b, nil
 }
 
-func RegisterGroups(api huma.API, svc *groups.Service) {
+func RegisterGroups(api huma.API, svc *groups.Service, rx *recordexports.Service) {
 	huma.Register(api, huma.Operation{
 		OperationID: "listMyGroups",
 		Method:      http.MethodGet,
@@ -171,7 +179,7 @@ func RegisterGroups(api huma.API, svc *groups.Service) {
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
 	}, authz.ActionGroupView), func(ctx context.Context, in *GroupPathInput) (*GroupOutput, error) {
 		grant, _ := Granted(ctx)
-		b, err := groupBody(ctx, svc, in.GroupID, grant)
+		b, err := groupBody(ctx, svc, rx, in.GroupID, grant)
 		if err != nil {
 			return nil, mapErr(err)
 		}
@@ -227,7 +235,7 @@ func RegisterGroups(api huma.API, svc *groups.Service) {
 		if res.Result == groups.RefreshDone {
 			grant.Stale = false
 		}
-		b, err := groupBody(ctx, svc, in.GroupID, grant)
+		b, err := groupBody(ctx, svc, rx, in.GroupID, grant)
 		if err != nil {
 			return nil, mapErr(err)
 		}

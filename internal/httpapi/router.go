@@ -33,6 +33,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/ordinary-yuyuko/rulegram/internal/recordexports"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
@@ -42,6 +43,8 @@ import (
 const CookieAuth = ops.CookieAuth
 
 type BotStatus = ops.BotStatus
+
+type RecordExportBackend = ops.RecordExportBackend
 
 type Deps struct {
 	Version   string
@@ -68,6 +71,9 @@ type Deps struct {
 	DryRun       *dryrun.Service
 	Retention    *retention.Service
 	BotStatus    ops.BotStatus
+
+	RecordExports       *recordexports.Service
+	RecordExportBackend *ops.RecordExportBackend
 }
 
 type Authorizer interface {
@@ -118,7 +124,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterAuth(api, deps.Auth, deps.Secure)
 	ops.RegisterMe(api, deps.Auth, deps.Secure)
 	ops.RegisterSessions(api, deps.Auth, deps.Secure)
-	ops.RegisterGroups(api, deps.Groups)
+	ops.RegisterGroups(api, deps.Groups, deps.RecordExports)
 	ops.RegisterRootGroups(api, deps.Groups, deps.Blueprints, deps.Retention)
 	ops.RegisterRootAccess(api, deps.Access)
 	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
@@ -133,6 +139,8 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterRootGrants(api, deps.Grants)
 	ops.RegisterRootProfiles(api, deps.Profiles)
 	ops.RegisterActions(api, deps.Actions)
+	ops.RegisterRecordExports(api, deps.RecordExports, deps.Groups)
+	ops.RegisterRootRecordExports(api, deps.RecordExports, deps.RecordExportBackend)
 }
 
 func NewRouter(deps Deps) http.Handler {

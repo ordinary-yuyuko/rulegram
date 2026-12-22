@@ -392,6 +392,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				DryRun:       dry,
 				Retention:    ret,
 				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
+
+				RecordExports:       rxs,
+				RecordExportBackend: exportBackend(cfg.Exports),
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
@@ -517,4 +520,12 @@ type lateNodeUsage struct{ u llmupstreams.NodeUsage }
 
 func (l *lateNodeUsage) GroupLLMUpstreamUsers(ctx context.Context, groupID, id int64) ([]llmupstreams.NodeRef, error) {
 	return l.u.GroupLLMUpstreamUsers(ctx, groupID, id)
+}
+
+func exportBackend(c config.Exports) *httpapi.RecordExportBackend {
+	b, ok := c.Backends[c.Backend]
+	if c.Backend == "" || !ok {
+		return nil
+	}
+	return &httpapi.RecordExportBackend{ID: c.Backend, Type: b.Type}
 }

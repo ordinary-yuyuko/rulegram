@@ -28,6 +28,7 @@ type Download struct {
 	URL  string
 	File *os.File
 	Size int64
+	Name string
 }
 
 type Registry struct {

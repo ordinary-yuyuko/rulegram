@@ -194,6 +194,14 @@ type List struct {
 	MaxBytes int64
 }
 
+func (s *Service) Now() time.Time {
+	return s.o.Clock()
+}
+
+func (s *Service) Timezone() string {
+	return s.o.Location.String()
+}
+
 func (s *Service) Enabled() bool {
 	_, _, ok := s.o.Backends.Current()
 	return ok
@@ -473,6 +481,7 @@ func (s *Service) Download(ctx context.Context, groupID, id int64) (exportstore.
 		s.o.Log.Warn("record export download failed", "export_id", r.ID, "group_id", groupID, "backend", r.BackendID, "err", err)
 		return exportstore.Download{}, ErrUnavailable
 	}
+	d.Name = name
 	return d, nil
 }
 

@@ -341,6 +341,61 @@ describe('RootLLMUpstreamsPage', () => {
     expect(api.createLlmUpstreamPreset).toHaveBeenCalledWith({ path: { llm_upstream_id: 4 }, body: { display_name: 'Jev default', model_id: 'jev-1' } })
   })
 
+  it('offers all five protocols in a dropdown, grouped by kind, with OpenRouter examples', async () => {
+    api.createLlmUpstream.mockResolvedValue(res(detail({ ...JEV, id: 5, name: 'OR', protocol: 'openrouter-llm', base_url: 'https://openrouter.ai/api/v1' }), 201))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="llm-upstream-add"]').trigger('click')
+    await flushPromises()
+    const select = wrapper.get('[data-testid="llm-upstream-protocol-select"]')
+    const groups = select.findAll('optgroup')
+    expect(groups.map((g) => g.attributes('label'))).toEqual(['LLM protocols', 'Decision protocols (answers with probabilities)'])
+    expect(groups.map((g) => g.findAll('option').map((o) => o.text()))).toEqual([
+      ['OpenAI-compatible', 'Anthropic-compatible', 'OpenRouter'],
+      ['JEV/Decision', 'OpenRouter Decisions'],
+    ])
+    expect(select.findAll('option').map((o) => o.attributes('value')).sort()).toEqual(
+      ['anthropic-compatible', 'jev', 'openai-compatible', 'openrouter-decisions', 'openrouter-llm'],
+    )
+    await select.setValue('openrouter-llm')
+    expect(wrapper.get('[data-testid="llm-upstream-base-url"]').attributes('placeholder')).toBe('https://openrouter.ai/api/v1')
+    await wrapper.get('[data-testid="llm-upstream-name"]').setValue('OR')
+    await wrapper.get('[data-testid="llm-upstream-base-url"]').setValue('https://openrouter.ai/api/v1')
+    await wrapper.get('[data-testid="llm-upstream-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.createLlmUpstream).toHaveBeenCalledWith({
+      body: { name: 'OR', protocol: 'openrouter-llm', base_url: 'https://openrouter.ai/api/v1', allow_images: false },
+    })
+    expect(wrapper.get('[data-testid="llm-upstream-5"]').text()).toContain('OpenRouter')
+  })
+
+  it('warns that images on OpenRouter Decisions only work for some models', async () => {
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="llm-upstream-add"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="allow-images-caveat"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="llm-upstream-protocol-select"]').setValue('openrouter-decisions')
+    expect(wrapper.get('[data-testid="allow-images-caveat"]').text()).toContain('only models like TypeSafe jev accept images')
+    await wrapper.get('[data-testid="llm-upstream-protocol-select"]').setValue('jev')
+    expect(wrapper.find('[data-testid="allow-images-caveat"]').exists()).toBe(false)
+  })
+
+  it('treats OpenRouter Decisions presets like jev: no extra request parameters', async () => {
+    const ORD = { ...JEV, id: 6, name: 'ORD', protocol: 'openrouter-decisions', base_url: 'https://openrouter.ai/api/v1' }
+    const ORL = { ...JEV, id: 7, name: 'ORL', protocol: 'openrouter-llm', base_url: 'https://openrouter.ai/api/v1' }
+    api.listLlmUpstreams.mockResolvedValue(res({ items: [ORD, ORL] }))
+    api.getLlmUpstream.mockImplementation(({ path }: { path: { llm_upstream_id: number } }) => Promise.resolve(res(detail(path.llm_upstream_id === 6 ? ORD : ORL))))
+    const wrapper = await mountPage()
+    await openLLMUpstream(wrapper, 6)
+    await wrapper.get('[data-testid="preset-add"]').trigger('click')
+    expect(wrapper.find('[data-testid="preset-extra-field"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="jev-note"]').text()).toBe('LLM upstreams with a decision protocol have no extra request parameters.')
+
+    await openLLMUpstream(wrapper, 7)
+    await wrapper.get('[data-testid="preset-add"]').trigger('click')
+    expect(wrapper.find('[data-testid="preset-extra-field"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="preset-extra-field"]').text()).toContain('{"temperature": 0}')
+  })
+
   it('deletes a platform LLM upstream after confirming and closes its editor', async () => {
     api.deleteLlmUpstream.mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) })
     const wrapper = await mountPage()

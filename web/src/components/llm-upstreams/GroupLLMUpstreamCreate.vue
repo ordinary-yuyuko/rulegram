@@ -117,6 +117,9 @@ async function save() {
           <span class="label">{{ t('groupLLMUpstreams.allowImages') }}</span>
         </span>
         <span class="hint">{{ t('groupLLMUpstreams.allowImagesHint') }}</span>
+        <span v-if="selected?.protocol === 'openrouter-decisions'" class="hint images-caveat" data-testid="create-images-caveat">
+          <AppIcon name="warn" :size="12" />{{ t('llmUpstreams.allowImagesOpenRouterDecisions') }}
+        </span>
       </label>
       <RetryFields v-model="retry" class="span-all" :errors="retryError" />
     </div>
@@ -176,6 +179,16 @@ select.rg-input {
 }
 .images-switch .label {
   margin: 0;
+}
+.images-caveat {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--warning);
+}
+.images-caveat .icon {
+  flex: none;
+  margin-top: 2px;
 }
 .span-all {
   grid-column: 1 / -1;

@@ -3,28 +3,42 @@ import { HttpError } from './api/result'
 
 export type Protocol = LlmUpstreamTemplate['protocol']
 
-export const PROTOCOLS: Protocol[] = ['jev', 'openai-compatible', 'anthropic-compatible']
+export const PROTOCOLS: Protocol[] = ['jev', 'openai-compatible', 'anthropic-compatible', 'openrouter-llm', 'openrouter-decisions']
 
-const PROTOCOL_KEY: Record<Protocol, 'jev' | 'openai' | 'anthropic'> = {
+const PROTOCOL_KEY: Record<Protocol, 'jev' | 'openai' | 'anthropic' | 'openrouter' | 'openrouterDecisions'> = {
   jev: 'jev',
   'openai-compatible': 'openai',
   'anthropic-compatible': 'anthropic',
+  'openrouter-llm': 'openrouter',
+  'openrouter-decisions': 'openrouterDecisions',
 }
 
 export function protocolKey(p: Protocol) {
   return PROTOCOL_KEY[p]
 }
 
+export function isDecisionProtocol(p: Protocol) {
+  return p === 'jev' || p === 'openrouter-decisions'
+}
+
+export function isOpenRouterProtocol(p: Protocol) {
+  return p === 'openrouter-llm' || p === 'openrouter-decisions'
+}
+
 export const BASE_URL_EXAMPLES: Record<Protocol, string[]> = {
   jev: ['https://api.typesafe.ai'],
   'openai-compatible': ['https://api.openai.com/v1', 'https://api.deepseek.com'],
   'anthropic-compatible': ['https://api.anthropic.com', 'https://api.deepseek.com/anthropic'],
+  'openrouter-llm': ['https://openrouter.ai/api/v1'],
+  'openrouter-decisions': ['https://openrouter.ai/api/v1'],
 }
 
 export const EXTRA_PARAM_EXAMPLES: Record<Protocol, string[]> = {
   jev: [],
   'openai-compatible': ['{"temperature": 0}', '{"reasoning_effort": "low"}'],
   'anthropic-compatible': ['{"temperature": 0}', '{"max_tokens": 2048}'],
+  'openrouter-llm': ['{"temperature": 0}', '{"reasoning_effort": "low"}'],
+  'openrouter-decisions': [],
 }
 
 const REASONS = new Set([

@@ -221,6 +221,17 @@ describe('GroupLLMUpstreamsPage', () => {
     })
   })
 
+  it('warns about images when the template is OpenRouter Decisions', async () => {
+    api.listGroupLlmUpstreams.mockResolvedValue(
+      res(body({ templates: [body().templates[0], { id: 5, name: 'OpenRouter Decisions', protocol: 'openrouter-decisions', host: 'https://openrouter.ai' }] })),
+    )
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    expect(wrapper.find('[data-testid="create-images-caveat"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="create-template"]').setValue(5)
+    expect(wrapper.get('[data-testid="create-images-caveat"]').text()).toContain('only models like TypeSafe jev accept images')
+  })
+
   it('turns images on and off for a group LLM upstream from the list', async () => {
     api.updateGroupLlmUpstream.mockResolvedValue(res({ ...SHORT, allow_images: true }))
     const { wrapper } = await mountPage(['group.llm_upstreams.manage'])

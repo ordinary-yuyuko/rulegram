@@ -5,9 +5,10 @@ import { NButton, useMessage } from 'naive-ui'
 import { createLlmUpstreamTemplate, testLlmUpstreamTemplate, updateLlmUpstreamTemplate } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamTemplate, LlmUpstreamTestResult } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
-import { BASE_URL_EXAMPLES, PROTOCOLS, describeError, protocolKey, type ErrorText, type Protocol } from '../../llmUpstreams'
+import { BASE_URL_EXAMPLES, describeError, protocolKey, type ErrorText, type Protocol } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
+import ProtocolPicker from './ProtocolPicker.vue'
 
 const props = defineProps<{ template: LlmUpstreamTemplate | null }>()
 const emit = defineEmits<{ saved: [template: LlmUpstreamTemplate]; close: [] }>()
@@ -120,18 +121,7 @@ async function runTest() {
           </label>
           <div class="rg-field">
             <span class="label">{{ t('llmUpstreams.protocol') }}</span>
-            <div v-if="isNew" class="rg-seg protocol-seg" role="group" :aria-label="t('llmUpstreams.protocol')">
-              <button
-                v-for="p in PROTOCOLS"
-                :key="p"
-                type="button"
-                :aria-pressed="protocol === p"
-                :data-testid="`template-protocol-${p}`"
-                @click="protocol = p"
-              >
-                {{ t(`protocols.${protocolKey(p)}`) }}
-              </button>
-            </div>
+            <ProtocolPicker v-if="isNew" v-model="protocol" :invalid="!!formError?.fields.protocol" testid="template-protocol-select" />
             <div v-else class="rg-readonly"><AppIcon name="lock" :size="13" />{{ t(`protocols.${protocolKey(protocol)}`) }}</div>
             <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
           </div>
@@ -190,29 +180,6 @@ async function runTest() {
 .rg-notice.form-notice,
 .rg-notice.flush {
   margin: 0;
-}
-.protocol-seg {
-  display: inline-grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  align-self: start;
-}
-.protocol-seg button {
-  position: relative;
-  padding: 2px 14px;
-}
-.protocol-seg button + button::before {
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: -1px;
-  width: 1px;
-  background: var(--edge);
-  content: '';
-}
-.protocol-seg button[aria-pressed='true']::before,
-.protocol-seg button[aria-pressed='true'] + button::before {
-  opacity: 0;
 }
 .examples {
   display: flex;

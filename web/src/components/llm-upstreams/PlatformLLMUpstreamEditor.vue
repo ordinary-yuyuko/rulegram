@@ -13,7 +13,6 @@ import type { LlmUpstreamTestResult, PlatformLlmUpstreamDetail, UpdateLlmUpstrea
 import { HttpError, unwrap } from '../../api/result'
 import {
   BASE_URL_EXAMPLES,
-  PROTOCOLS,
   describeError,
   limitsChanged,
   limitsDraft,
@@ -40,6 +39,7 @@ import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 import LLMUpstreamPresets from './LLMUpstreamPresets.vue'
 import LimitFields from './LimitFields.vue'
+import ProtocolPicker from './ProtocolPicker.vue'
 import QuotaFields from './QuotaFields.vue'
 import RetryFields from './RetryFields.vue'
 
@@ -341,18 +341,7 @@ function maskText(last4: string | null) {
             </label>
             <div class="rg-field">
               <span class="label">{{ t('llmUpstreams.protocol') }}</span>
-              <div v-if="isNew" class="rg-seg protocol-seg" role="group" :aria-label="t('llmUpstreams.protocol')">
-                <button
-                  v-for="p in PROTOCOLS"
-                  :key="p"
-                  type="button"
-                  :aria-pressed="protocol === p"
-                  :data-testid="`protocol-${p}`"
-                  @click="protocol = p"
-                >
-                  {{ t(`protocols.${protocolKey(p)}`) }}
-                </button>
-              </div>
+              <ProtocolPicker v-if="isNew" v-model="protocol" :invalid="!!formError?.fields.protocol" testid="llm-upstream-protocol-select" />
               <div v-else class="rg-readonly" data-testid="llm-upstream-protocol">
                 <AppIcon name="lock" :size="13" />{{ t(`protocols.${protocolKey(protocol)}`) }}
               </div>
@@ -414,6 +403,9 @@ function maskText(last4: string | null) {
                 <span class="label">{{ t('llmUpstreams.allowImages') }}</span>
               </span>
               <span class="hint">{{ t('llmUpstreams.allowImagesHint') }}</span>
+              <span v-if="protocol === 'openrouter-decisions'" class="hint images-caveat" data-testid="allow-images-caveat">
+                <AppIcon name="warn" :size="12" />{{ t('llmUpstreams.allowImagesOpenRouterDecisions') }}
+              </span>
             </label>
           </div>
           <RetryFields v-model="retry" :effective="detail?.effective" :warnings="detail?.warnings" :errors="retryError" />
@@ -495,29 +487,6 @@ function maskText(last4: string | null) {
 .rg-notice.form-notice {
   margin: 0;
 }
-.protocol-seg {
-  display: inline-grid;
-  grid-auto-columns: 1fr;
-  grid-auto-flow: column;
-  align-self: start;
-}
-.protocol-seg button {
-  position: relative;
-  padding: 2px 14px;
-}
-.protocol-seg button + button::before {
-  position: absolute;
-  top: 6px;
-  bottom: 6px;
-  left: -1px;
-  width: 1px;
-  background: var(--edge);
-  content: '';
-}
-.protocol-seg button[aria-pressed='true']::before,
-.protocol-seg button[aria-pressed='true'] + button::before {
-  opacity: 0;
-}
 .examples {
   display: flex;
   flex-wrap: wrap;
@@ -558,6 +527,16 @@ function maskText(last4: string | null) {
 }
 .images-switch .label {
   margin: 0;
+}
+.images-caveat {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--warning);
+}
+.images-caveat .icon {
+  flex: none;
+  margin-top: 2px;
 }
 .key-mask .muted {
   font-size: 11px;

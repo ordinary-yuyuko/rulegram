@@ -5,7 +5,7 @@ import { NButton, useDialog, useMessage } from 'naive-ui'
 import { createLlmUpstreamPreset, deleteLlmUpstreamPreset, testLlmUpstream, updateLlmUpstreamPreset } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamPreset, LlmUpstreamTestResult, PlatformLlmUpstreamDetail } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
-import { EXTRA_PARAM_EXAMPLES, describeError, jsonObjectHint, type ErrorText } from '../../llmUpstreams'
+import { EXTRA_PARAM_EXAMPLES, describeError, isDecisionProtocol, jsonObjectHint, type ErrorText } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 
@@ -31,7 +31,7 @@ const picking = ref(false)
 const pickNotice = ref<{ tone: string; text: string } | null>(null)
 
 const presets = computed(() => props.llmUpstream.presets ?? [])
-const isJev = computed(() => props.llmUpstream.protocol === 'jev')
+const isDecision = computed(() => isDecisionProtocol(props.llmUpstream.protocol))
 const examples = computed(() => EXTRA_PARAM_EXAMPLES[props.llmUpstream.protocol])
 const extraHint = computed(() => jsonObjectHint(extra.value))
 
@@ -71,7 +71,7 @@ async function save() {
       const body = {
         display_name: displayName.value,
         model_id: modelId.value,
-        ...(!isJev.value && extra.value.trim() ? { extra_params: extra.value } : {}),
+        ...(!isDecision.value && extra.value.trim() ? { extra_params: extra.value } : {}),
       }
       unwrap(await createLlmUpstreamPreset({ path, body }))
       message.success(t('llmUpstreams.presetCreated'))
@@ -79,7 +79,7 @@ async function save() {
       const body = {
         display_name: displayName.value,
         model_id: modelId.value,
-        ...(!isJev.value ? { extra_params: extra.value.trim() ? extra.value : '{}' } : {}),
+        ...(!isDecision.value ? { extra_params: extra.value.trim() ? extra.value : '{}' } : {}),
       }
       unwrap(await updateLlmUpstreamPreset({ path: { ...path, preset_id: target.id }, body }))
       message.success(t('llmUpstreams.presetSaved'))
@@ -217,7 +217,7 @@ function askDelete(p: LlmUpstreamPreset) {
           <input v-model="modelId" class="rg-input mono" autocomplete="off" spellcheck="false" :aria-invalid="!!formError?.fields.model_id" data-testid="preset-model-id" />
           <span v-if="formError?.fields.model_id" class="error">{{ formError.fields.model_id }}</span>
         </label>
-        <div v-if="!isJev" class="rg-field wide" data-testid="preset-extra-field">
+        <div v-if="!isDecision" class="rg-field wide" data-testid="preset-extra-field">
           <label class="label" for="preset-extra">{{ t('llmUpstreams.extraParams') }}</label>
           <textarea
             id="preset-extra"
@@ -248,7 +248,7 @@ function askDelete(p: LlmUpstreamPreset) {
             </button>
           </span>
         </div>
-        <p v-else class="hint wide jev-note" data-testid="jev-note">{{ t('llmUpstreams.jevNoExtra') }}</p>
+        <p v-else class="hint wide jev-note" data-testid="jev-note">{{ t('llmUpstreams.decisionNoExtra') }}</p>
       </div>
       <div class="rg-form-actions">
         <NButton class="rg-subtle" :disabled="saving" @click="close">{{ t('common.cancel') }}</NButton>
@@ -264,7 +264,7 @@ function askDelete(p: LlmUpstreamPreset) {
           <tr>
             <th scope="col">{{ t('llmUpstreams.displayName') }}</th>
             <th scope="col">{{ t('llmUpstreams.modelId') }}</th>
-            <th v-if="!isJev" scope="col">{{ t('llmUpstreams.extraParams') }}</th>
+            <th v-if="!isDecision" scope="col">{{ t('llmUpstreams.extraParams') }}</th>
             <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
           </tr>
         </thead>
@@ -277,7 +277,7 @@ function askDelete(p: LlmUpstreamPreset) {
           >
             <td class="lead"><span class="title">{{ p.display_name }}</span></td>
             <td class="mono" :data-label="t('llmUpstreams.modelId')">{{ p.model_id }}</td>
-            <td v-if="!isJev" :data-label="t('llmUpstreams.extraParams')">
+            <td v-if="!isDecision" :data-label="t('llmUpstreams.extraParams')">
               <code v-if="p.extra_params !== '{}'" class="params mono">{{ p.extra_params }}</code>
               <span v-else class="muted">{{ t('llmUpstreams.noExtra') }}</span>
             </td>
@@ -289,7 +289,7 @@ function askDelete(p: LlmUpstreamPreset) {
             </td>
           </tr>
           <tr v-if="presets.length === 0" class="placeholder" data-testid="presets-empty">
-            <td :colspan="isJev ? 3 : 4">{{ t('llmUpstreams.presetsEmpty') }}</td>
+            <td :colspan="isDecision ? 3 : 4">{{ t('llmUpstreams.presetsEmpty') }}</td>
           </tr>
         </tbody>
       </table>

@@ -925,6 +925,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         reason:
           type:
@@ -1201,6 +1203,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         reason:
           description: llm_upstream_disabled, no_key, no_models or quota_zero; null when usable
@@ -1668,6 +1672,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         quota:
           $ref: "#/components/schemas/LLMUpstreamQuota"
@@ -1724,6 +1730,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
       required:
         - name
@@ -2931,6 +2939,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         retry:
           $ref: "#/components/schemas/LLMUpstreamRetry"
@@ -3085,6 +3095,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         quota:
           $ref: "#/components/schemas/GroupQuota"
@@ -3278,6 +3290,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
       required:
         - id
@@ -3662,6 +3676,8 @@ components:
         group_llm_upstream_limit:
           format: int64
           type: integer
+        program_identity:
+          $ref: "#/components/schemas/ProgramIdentityBody"
         updated_at:
           format: date-time
           type:
@@ -3672,6 +3688,7 @@ components:
           description: null when never changed
       required:
         - group_llm_upstream_limit
+        - program_identity
         - updated_at
       type: object
     LLMUpstreamTemplate:
@@ -3699,6 +3716,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         updated_at:
           format: date-time
@@ -4230,6 +4249,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         quota:
           $ref: "#/components/schemas/LLMUpstreamQuota"
@@ -4310,6 +4331,8 @@ components:
             - jev
             - openai-compatible
             - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
           type: string
         quota:
           $ref: "#/components/schemas/LLMUpstreamQuota"
@@ -4456,6 +4479,45 @@ components:
         - source
         - fetched_at
         - status
+      type: object
+    ProgramIdentityBody:
+      additionalProperties: false
+      properties:
+        default_referer:
+          readOnly: true
+          type: string
+        default_title:
+          readOnly: true
+          type: string
+        enabled:
+          description: "Off: no User-Agent for any protocol and no OpenRouter identity headers"
+          type: boolean
+        referer:
+          description: Sent to OpenRouter as HTTP-Referer
+          type: string
+        title:
+          description: Sent to OpenRouter as X-OpenRouter-Title
+          type: string
+      required:
+        - enabled
+        - referer
+        - title
+        - default_referer
+        - default_title
+      type: object
+    ProgramIdentityInput:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        referer:
+          description: Empty restores the default
+          type: string
+        title:
+          description: Empty restores the default
+          type: string
+      required:
+        - enabled
       type: object
     QuotaFailureItem:
       additionalProperties: false
@@ -5289,8 +5351,8 @@ components:
         group_llm_upstream_limit:
           format: int64
           type: integer
-      required:
-        - group_llm_upstream_limit
+        program_identity:
+          $ref: "#/components/schemas/ProgramIdentityInput"
       type: object
     SetProfileCacheInputBody:
       additionalProperties: false
@@ -11315,7 +11377,7 @@ paths:
           description: Service Unavailable
       security:
         - cookieAuth: []
-      summary: Get the group LLM upstream limit
+      summary: Get LLM upstream settings
       tags:
         - root
     put:
@@ -11377,7 +11439,7 @@ paths:
           description: Service Unavailable
       security:
         - cookieAuth: []
-      summary: Set the group LLM upstream limit
+      summary: Set LLM upstream settings
       tags:
         - root
   /api/root/llm-upstream-templates:

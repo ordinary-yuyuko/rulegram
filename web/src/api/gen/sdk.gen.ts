@@ -1087,7 +1087,7 @@ export const setGroupRetentionCap = <ThrowOnError extends boolean = false>(optio
 });
 
 /**
- * Get the group LLM upstream limit
+ * Get LLM upstream settings
  */
 export const getLlmUpstreamSettings = <ThrowOnError extends boolean = false>(options?: Options<GetLlmUpstreamSettingsData, ThrowOnError>): RequestResult<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError>({
     security: [{
@@ -1100,7 +1100,7 @@ export const getLlmUpstreamSettings = <ThrowOnError extends boolean = false>(opt
 });
 
 /**
- * Set the group LLM upstream limit
+ * Set LLM upstream settings
  */
 export const setLlmUpstreamSettings = <ThrowOnError extends boolean = false>(options: Options<SetLlmUpstreamSettingsData, ThrowOnError>): RequestResult<SetLlmUpstreamSettingsResponses, SetLlmUpstreamSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetLlmUpstreamSettingsResponses, SetLlmUpstreamSettingsErrors, ThrowOnError>({
     security: [{

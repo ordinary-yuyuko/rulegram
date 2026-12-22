@@ -24,7 +24,7 @@ type LLMUpstreamPreset struct {
 type PlatformLLMUpstream struct {
 	ID          int64                `json:"id"`
 	Name        string               `json:"name"`
-	Protocol    string               `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Protocol    string               `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 	BaseURL     string               `json:"base_url"`
 	Enabled     bool                 `json:"enabled"`
 	AllowImages bool                 `json:"allow_images"`
@@ -50,7 +50,7 @@ type PlatformLLMUpstreamDetail struct {
 type LLMUpstreamTemplate struct {
 	ID         int64     `json:"id"`
 	Name       string    `json:"name"`
-	Protocol   string    `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Protocol   string    `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 	BaseURL    string    `json:"base_url"`
 	Enabled    bool      `json:"enabled"`
 	GroupCount int64     `json:"group_count"`
@@ -70,10 +70,25 @@ type LLMUpstreamTestResult struct {
 	Detail            *string  `json:"detail" nullable:"true"`
 }
 
+type ProgramIdentityBody struct {
+	Enabled        bool   `json:"enabled" doc:"Off: no User-Agent for any protocol and no OpenRouter identity headers"`
+	Referer        string `json:"referer" doc:"Sent to OpenRouter as HTTP-Referer"`
+	Title          string `json:"title" doc:"Sent to OpenRouter as X-OpenRouter-Title"`
+	DefaultReferer string `json:"default_referer" readOnly:"true"`
+	DefaultTitle   string `json:"default_title" readOnly:"true"`
+}
+
+type ProgramIdentityInput struct {
+	Enabled bool   `json:"enabled"`
+	Referer string `json:"referer,omitempty" doc:"Empty restores the default"`
+	Title   string `json:"title,omitempty" doc:"Empty restores the default"`
+}
+
 type LLMUpstreamSettingsBody struct {
-	GroupLLMUpstreamLimit int        `json:"group_llm_upstream_limit"`
-	UpdatedBy             *RootRef   `json:"updated_by" required:"false" doc:"null when never changed"`
-	UpdatedAt             *time.Time `json:"updated_at" nullable:"true"`
+	GroupLLMUpstreamLimit int                 `json:"group_llm_upstream_limit"`
+	ProgramIdentity       ProgramIdentityBody `json:"program_identity"`
+	UpdatedBy             *RootRef            `json:"updated_by" required:"false" doc:"null when never changed"`
+	UpdatedAt             *time.Time          `json:"updated_at" nullable:"true"`
 }
 
 type LLMUpstreamPathInput struct {
@@ -102,7 +117,7 @@ type LLMUpstreamOutput struct {
 type CreateLLMUpstreamInput struct {
 	Body struct {
 		Name        string             `json:"name"`
-		Protocol    string             `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+		Protocol    string             `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 		BaseURL     string             `json:"base_url"`
 		Key         *string            `json:"key,omitempty"`
 		AllowImages bool               `json:"allow_images,omitempty"`
@@ -167,7 +182,7 @@ type TemplateOutput struct {
 type CreateTemplateInput struct {
 	Body struct {
 		Name     string `json:"name"`
-		Protocol string `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+		Protocol string `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 		BaseURL  string `json:"base_url"`
 	}
 }
@@ -186,7 +201,8 @@ type LLMUpstreamSettingsOutput struct {
 
 type SetLLMUpstreamSettingsInput struct {
 	Body struct {
-		GroupLLMUpstreamLimit int `json:"group_llm_upstream_limit"`
+		GroupLLMUpstreamLimit *int                  `json:"group_llm_upstream_limit,omitempty"`
+		ProgramIdentity       *ProgramIdentityInput `json:"program_identity,omitempty"`
 	}
 }
 
@@ -260,7 +276,15 @@ func settingsOutput(ctx context.Context, svc *llmupstreams.Service, s llmupstrea
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	out := &LLMUpstreamSettingsOutput{Body: LLMUpstreamSettingsBody{GroupLLMUpstreamLimit: s.GroupLLMUpstreamLimit, UpdatedAt: s.UpdatedAt}}
+	id := s.ProgramIdentity
+	out := &LLMUpstreamSettingsOutput{Body: LLMUpstreamSettingsBody{
+		GroupLLMUpstreamLimit: s.GroupLLMUpstreamLimit,
+		ProgramIdentity: ProgramIdentityBody{
+			Enabled: id.Enabled, Referer: id.Referer, Title: id.Title,
+			DefaultReferer: llmupstreams.DefaultIdentityReferer, DefaultTitle: llmupstreams.DefaultIdentityTitle,
+		},
+		UpdatedAt: s.UpdatedAt,
+	}}
 	if s.UpdatedBy != nil {
 		actor, err := svc.Actors(ctx, *s.UpdatedBy)
 		if err != nil {
@@ -457,15 +481,19 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 			return testOutput(svc.TestTemplate(ctx, in.TemplateID))
 		})
 
-	huma.Register(api, op("getLLMUpstreamSettings", http.MethodGet, "/api/root/llm-upstream-settings", "Get the group LLM upstream limit", 0),
+	huma.Register(api, op("getLLMUpstreamSettings", http.MethodGet, "/api/root/llm-upstream-settings", "Get LLM upstream settings", 0),
 		func(ctx context.Context, _ *struct{}) (*LLMUpstreamSettingsOutput, error) {
 			s, err := svc.GetSettings(ctx)
 			return settingsOutput(ctx, svc, s, err)
 		})
 
-	huma.Register(api, op("setLLMUpstreamSettings", http.MethodPut, "/api/root/llm-upstream-settings", "Set the group LLM upstream limit", 0),
+	huma.Register(api, op("setLLMUpstreamSettings", http.MethodPut, "/api/root/llm-upstream-settings", "Set LLM upstream settings", 0),
 		func(ctx context.Context, in *SetLLMUpstreamSettingsInput) (*LLMUpstreamSettingsOutput, error) {
-			s, err := svc.SetSettings(ctx, root(ctx), llmupstreams.SettingsUpdate{GroupLLMUpstreamLimit: &in.Body.GroupLLMUpstreamLimit})
+			u := llmupstreams.SettingsUpdate{GroupLLMUpstreamLimit: in.Body.GroupLLMUpstreamLimit}
+			if p := in.Body.ProgramIdentity; p != nil {
+				u.ProgramIdentity = &llmupstreams.ProgramIdentity{Enabled: p.Enabled, Referer: p.Referer, Title: p.Title}
+			}
+			s, err := svc.SetSettings(ctx, root(ctx), u)
 			return settingsOutput(ctx, svc, s, err)
 		})
 }

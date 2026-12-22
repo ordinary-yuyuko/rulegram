@@ -127,7 +127,7 @@ type BlueprintPresetOption struct {
 type BlueprintPlatformLLMUpstream struct {
 	ID          int64                   `json:"id"`
 	Name        string                  `json:"name"`
-	Protocol    string                  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Protocol    string                  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 	AllowImages bool                    `json:"allow_images"`
 	Usable      bool                    `json:"usable"`
 	Reason      *string                 `json:"reason" nullable:"true" doc:"llm_upstream_disabled, no_key, no_models or quota_zero; null when usable"`
@@ -137,7 +137,7 @@ type BlueprintPlatformLLMUpstream struct {
 type BlueprintGroupLLMUpstream struct {
 	ID          int64   `json:"id"`
 	Name        string  `json:"name"`
-	Protocol    string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Protocol    string  `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 	AllowImages bool    `json:"allow_images"`
 	Usable      bool    `json:"usable"`
 	Reason      *string `json:"reason" nullable:"true"`

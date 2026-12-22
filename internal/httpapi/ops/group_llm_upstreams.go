@@ -21,7 +21,7 @@ type GroupPreset struct {
 type GroupPlatformLLMUpstream struct {
 	ID             int64         `json:"id"`
 	Name           string        `json:"name"`
-	Protocol       string        `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Protocol       string        `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 	AllowImages    bool          `json:"allow_images"`
 	Usable         bool          `json:"usable"`
 	UnusableReason *string       `json:"unusable_reason" nullable:"true" doc:"llm_upstream_disabled, no_key, no_models or quota_zero; null when usable"`
@@ -49,7 +49,7 @@ type GroupQuota struct {
 type GroupTemplate struct {
 	ID       int64  `json:"id"`
 	Name     string `json:"name"`
-	Protocol string `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Protocol string `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 	Host     string `json:"host"`
 }
 
@@ -62,7 +62,7 @@ type GroupLLMUpstream struct {
 	ID             int64                `json:"id"`
 	Name           string               `json:"name"`
 	Template       GroupTemplateRef     `json:"template"`
-	Protocol       string               `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible"`
+	Protocol       string               `json:"protocol" enum:"jev,openai-compatible,anthropic-compatible,openrouter-llm,openrouter-decisions"`
 	Host           string               `json:"host"`
 	KeyLast4       *string              `json:"key_last4" nullable:"true"`
 	AllowImages    bool                 `json:"allow_images"`

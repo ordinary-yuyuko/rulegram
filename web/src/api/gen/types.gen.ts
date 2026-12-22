@@ -317,7 +317,7 @@ export type BlueprintGroupLlmUpstream = {
     allow_images: boolean;
     id: number;
     name: string;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     reason: string | null;
     usable: boolean;
 };
@@ -421,7 +421,7 @@ export type BlueprintPlatformLlmUpstream = {
     id: number;
     name: string;
     presets: Array<BlueprintPresetOption> | null;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     /**
      * llm_upstream_disabled, no_key, no_models or quota_zero; null when usable
      */
@@ -648,7 +648,7 @@ export type CreateLlmUpstreamInputBody = {
     key?: string;
     limits?: LlmUpstreamLimits;
     name: string;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     /**
      * default quota per group; unit null = unlimited, limit may be 0
      */
@@ -678,7 +678,7 @@ export type CreateRecordExportBody = {
 export type CreateTemplateInputBody = {
     base_url: string;
     name: string;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
 };
 
 export type CreatedBlueprint = {
@@ -1178,7 +1178,7 @@ export type GroupLlmUpstream = {
     id: number;
     key_last4: string | null;
     name: string;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     retry: LlmUpstreamRetry;
     template: GroupTemplateRef;
     /**
@@ -1232,7 +1232,7 @@ export type GroupPlatformLlmUpstream = {
     id: number;
     name: string;
     presets: Array<GroupPreset> | null;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     /**
      * This group's effective quota and its usage this period; null when unlimited or zero
      */
@@ -1348,7 +1348,7 @@ export type GroupTemplate = {
     host: string;
     id: number;
     name: string;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
 };
 
 export type GroupTemplateRef = {
@@ -1504,6 +1504,7 @@ export type LlmUpstreamRetry = {
 
 export type LlmUpstreamSettingsBody = {
     group_llm_upstream_limit: number;
+    program_identity: ProgramIdentityBody;
     updated_at: string | null;
     /**
      * null when never changed
@@ -1519,7 +1520,7 @@ export type LlmUpstreamTemplate = {
     group_count: number;
     id: number;
     name: string;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     updated_at: string;
     updated_by: RootRef;
 };
@@ -1693,7 +1694,7 @@ export type PlatformLlmUpstream = {
     limits: LlmUpstreamLimits;
     name: string;
     preset_count: number;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     /**
      * default quota per group; unit null = unlimited
      */
@@ -1718,7 +1719,7 @@ export type PlatformLlmUpstreamDetail = {
     name: string;
     preset_count: number;
     presets: Array<LlmUpstreamPreset> | null;
-    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible';
+    protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     /**
      * default quota per group; unit null = unlimited
      */
@@ -1760,6 +1761,35 @@ export type ProfileUse = {
     source: '' | 'fetched' | 'cache' | 'task' | 'sample';
     status: 'ok' | 'not_found' | 'failed' | 'over_budget' | 'unsupported';
     target: string;
+};
+
+export type ProgramIdentityBody = {
+    readonly default_referer: string;
+    readonly default_title: string;
+    /**
+     * Off: no User-Agent for any protocol and no OpenRouter identity headers
+     */
+    enabled: boolean;
+    /**
+     * Sent to OpenRouter as HTTP-Referer
+     */
+    referer: string;
+    /**
+     * Sent to OpenRouter as X-OpenRouter-Title
+     */
+    title: string;
+};
+
+export type ProgramIdentityInput = {
+    enabled: boolean;
+    /**
+     * Empty restores the default
+     */
+    referer?: string;
+    /**
+     * Empty restores the default
+     */
+    title?: string;
 };
 
 export type QuotaFailureItem = {
@@ -2132,7 +2162,8 @@ export type SetGroupLimitsInputBody = {
 };
 
 export type SetLlmUpstreamSettingsInputBody = {
-    group_llm_upstream_limit: number;
+    group_llm_upstream_limit?: number;
+    program_identity?: ProgramIdentityInput;
 };
 
 export type SetProfileCacheInputBody = {
@@ -2370,6 +2401,31 @@ export type UsageRow = {
     quota_unit: 'calls' | 'tokens';
     requests: number;
     source: 'blueprint' | 'dry_run';
+};
+
+export type LlmUpstreamSettingsBodyWritable = {
+    group_llm_upstream_limit: number;
+    program_identity: ProgramIdentityBodyWritable;
+    updated_at: string | null;
+    /**
+     * null when never changed
+     */
+    updated_by?: RootRef;
+};
+
+export type ProgramIdentityBodyWritable = {
+    /**
+     * Off: no User-Agent for any protocol and no OpenRouter identity headers
+     */
+    enabled: boolean;
+    /**
+     * Sent to OpenRouter as HTTP-Referer
+     */
+    referer: string;
+    /**
+     * Sent to OpenRouter as X-OpenRouter-Title
+     */
+    title: string;
 };
 
 export type RecordExportSettingsBodyWritable = {

@@ -147,11 +147,11 @@ describe('GroupRecordsPage', () => {
     expect(rows).toEqual(['record-1002', 'record-1001'])
 
     const headers = wrapper.findAll('thead th').map((th) => th.text())
-    expect(headers).toEqual(['Time', 'Blueprint', 'Sender', 'Message', 'Label', 'Actions'])
+    expect(headers).toEqual(['Time', 'Blueprint', 'Sender', 'Message', 'Label'])
 
     const first = wrapper.get('[data-testid="record-1002"]')
     const cells = first.findAll('td')
-    expect(cells).toHaveLength(6)
+    expect(cells).toHaveLength(5)
     expect(cells[0].text()).toContain('Message')
     expect(cells[0].text()).not.toContain('ad-check')
     expect(cells[1].attributes('data-testid')).toBe('blueprint-1002')
@@ -171,6 +171,17 @@ describe('GroupRecordsPage', () => {
     expect(second.text()).toContain('Member join')
     expect(second.text()).toContain('edited')
     expect(second.text()).toContain('None')
+  })
+
+  it('opens a record by clicking anywhere on its row, but not on its checkbox', async () => {
+    const { wrapper, router } = await mountPage([DELETE])
+    await wrapper.get('[data-testid="select-1002"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/groups/12/records')
+
+    await wrapper.get('[data-testid="excerpt-1002"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/groups/12/records/1002')
   })
 
   it('tags a failed record and names the failing node and reason on hover', async () => {
@@ -382,7 +393,7 @@ describe('GroupRecordsPage', () => {
       api.deleteExecutionRecords.mockResolvedValue(deleted(2))
       const { wrapper } = await mountPage([DELETE])
       expect(wrapper.find('[data-testid="delete-selected"]').exists()).toBe(false)
-      expect(wrapper.findAll('thead th')).toHaveLength(7)
+      expect(wrapper.findAll('thead th')).toHaveLength(6)
       await wrapper.get('[data-testid="select-1002"]').setValue(true)
       await wrapper.get('[data-testid="select-1001"]').setValue(true)
       expect(wrapper.get('[data-testid="delete-selected"]').text()).toContain('(2)')

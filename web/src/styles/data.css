@@ -169,6 +169,9 @@
 .rg-table tbody tr:hover {
   background: var(--surface-2);
 }
+.rg-table tbody tr.rg-row-link {
+  cursor: pointer;
+}
 .rg-table .placeholder td {
   height: 92px;
   text-align: center;

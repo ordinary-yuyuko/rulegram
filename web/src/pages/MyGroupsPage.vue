@@ -8,8 +8,10 @@ import type { MyGroupItem } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import { useRowLink } from '../composables/useRowLink'
 
 const { t } = useI18n()
+const openRow = useRowLink()
 
 const groups = ref<MyGroupItem[]>([])
 const loading = ref(false)
@@ -62,11 +64,10 @@ onMounted(load)
             <th scope="col">{{ t('groupTerms.chatId') }}</th>
             <th scope="col">{{ t('groupTerms.adminType') }}</th>
             <th scope="col">{{ t('groupTerms.servingStatus') }}</th>
-            <th scope="col" class="end"><span class="sr-only">{{ t('myGroups.open') }}</span></th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="g in groups" :key="g.id" :data-testid="`group-${g.id}`">
+          <tr v-for="g in groups" :key="g.id" class="rg-row-link" :data-testid="`group-${g.id}`" @click="openRow($event, `/groups/${g.id}`)">
             <td class="lead">
               <RouterLink :to="`/groups/${g.id}`" class="group-link">
                 <span class="group-mark" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
@@ -83,14 +84,9 @@ onMounted(load)
             <td :data-label="t('groupTerms.servingStatus')">
               <span class="badge" :class="g.serving ? 'tone-good' : 'tone-warning'"><i class="dot" />{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
             </td>
-            <td class="end">
-              <RouterLink :to="`/groups/${g.id}`" class="rg-link" :aria-label="t('myGroups.openGroup', { name: g.title })">
-                {{ t('myGroups.open') }}<AppIcon name="arrow" :size="13" />
-              </RouterLink>
-            </td>
           </tr>
           <tr v-if="loading && !loaded" class="placeholder">
-            <td colspan="5"><NSpin size="small" /></td>
+            <td colspan="4"><NSpin size="small" /></td>
           </tr>
         </tbody>
       </table>

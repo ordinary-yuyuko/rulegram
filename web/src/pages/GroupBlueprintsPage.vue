@@ -22,6 +22,7 @@ import {
 import type { ActionFailureItem, QuotaFailureItem, BlueprintFile, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
+import { useRowLink } from '../composables/useRowLink'
 import { dateTime, dayTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
@@ -43,6 +44,7 @@ const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_is_defa
 
 const { t, te, locale } = useI18n()
 const router = useRouter()
+const openRow = useRowLink()
 const dialog = useDialog()
 const message = useMessage()
 const { group } = useGroup()
@@ -880,15 +882,16 @@ watch(
             <tr
               v-for="(b, i) in f.blueprints ?? []"
               :key="b.id"
-              :class="[{ off: !b.enabled, dragging: drag?.kind === 'blueprint' && drag.id === b.id }, rowDrop(f, i)]"
+              :class="['rg-row-link', { off: !b.enabled, dragging: drag?.kind === 'blueprint' && drag.id === b.id }, rowDrop(f, i)]"
               :draggable="canMove"
               :data-testid="`blueprint-${b.id}`"
+              @click="openRow($event, `/groups/${groupId}/blueprints/${b.id}`)"
               @dragstart="startDrag($event, { kind: 'blueprint', id: b.id })"
               @dragend="endDrag"
               @dragover="overRow($event, f, i)"
               @drop="drop"
             >
-              <td v-if="canManage" class="grip-col" aria-hidden="true"><span class="grip"><AppIcon name="grip" :size="14" /></span></td>
+              <td v-if="canManage" class="grip-col" aria-hidden="true" @click.stop><span class="grip"><AppIcon name="grip" :size="14" /></span></td>
               <td class="lead">
                 <RouterLink
                   :to="`/groups/${groupId}/blueprints/${b.id}`"
@@ -923,9 +926,6 @@ watch(
               <td class="mono" :data-label="t('blueprints.updated')">{{ dateTime(b.updated_at) }}</td>
               <td class="end">
                 <span class="rg-actions">
-                  <RouterLink :to="`/groups/${groupId}/blueprints/${b.id}`" class="rg-link" draggable="false" :aria-label="t('blueprints.openNamed', { name: b.name })">
-                    {{ t('blueprints.open') }}<AppIcon name="arrow" :size="13" />
-                  </RouterLink>
                   <NDropdown v-if="canManage" trigger="click" :options="blueprintMenu(f, i)" :disabled="!canMove" @select="(k: string) => onBlueprintMenu(f, b, i, k)">
                     <NButton size="small" quaternary class="menu-btn" :aria-label="t('blueprints.blueprintMenu', { name: b.name })" :data-testid="`menu-${b.id}`">
                       <AppIcon name="more" :size="15" />

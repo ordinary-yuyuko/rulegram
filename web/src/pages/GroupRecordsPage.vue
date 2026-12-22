@@ -7,6 +7,7 @@ import { deleteExecutionRecords, getGroupRetention, listBlueprints, listExecutio
 import type { BlueprintItem, DeleteExecutionRecordsFilter, ExecutionRecordItem, FailedSummary, RetentionPair } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
+import { useRowLink } from '../composables/useRowLink'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import LabelsInput from '../components/LabelsInput.vue'
@@ -27,6 +28,7 @@ const LABEL_LENGTH = 32
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const openRow = useRowLink()
 const { group } = useGroup()
 const text = useTraceText()
 const dialog = useDialog()
@@ -487,12 +489,18 @@ function detailLink(r: ExecutionRecordItem) {
               <th scope="col">{{ t('records.subject') }}</th>
               <th scope="col">{{ t('records.excerpt') }}</th>
               <th scope="col">{{ t('records.label') }}</th>
-              <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in items" :key="r.id" :class="{ picked: selected.includes(r.id) }" :data-testid="`record-${r.id}`">
-              <td v-if="canDelete" class="rec-pick">
+            <tr
+              v-for="r in items"
+              :key="r.id"
+              class="rg-row-link"
+              :class="{ picked: selected.includes(r.id) }"
+              :data-testid="`record-${r.id}`"
+              @click="openRow($event, detailLink(r))"
+            >
+              <td v-if="canDelete" class="rec-pick" @click.stop>
                 <input
                   type="checkbox"
                   class="rg-check"
@@ -504,7 +512,9 @@ function detailLink(r: ExecutionRecordItem) {
                 />
               </td>
               <td class="lead rec-when">
-                <span class="mono rec-time">{{ dateTime(r.created_at) }}</span>
+                <RouterLink :to="detailLink(r)" class="mono rec-time" :aria-label="t('records.openNamed', { id: r.id })" :data-testid="`open-${r.id}`">{{
+                  dateTime(r.created_at)
+                }}</RouterLink>
                 <span class="rec-tags">
                   <span class="badge compact">{{ t(`blueprintTerms.event.${r.event}`) }}</span>
                   <span v-if="r.edited" class="badge compact tone-warning">{{ t('records.edited') }}</span>
@@ -536,14 +546,9 @@ function detailLink(r: ExecutionRecordItem) {
                 </ul>
                 <span v-else class="muted" :data-testid="`labels-${r.id}`">{{ t('records.noLabel') }}</span>
               </td>
-              <td class="end">
-                <RouterLink :to="detailLink(r)" class="rg-link" :aria-label="t('records.openNamed', { id: r.id })" :data-testid="`open-${r.id}`">
-                  {{ t('records.open') }}<AppIcon name="arrow" :size="13" />
-                </RouterLink>
-              </td>
             </tr>
             <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="records-empty">
-              <td :colspan="canDelete ? 7 : 6">
+              <td :colspan="canDelete ? 6 : 5">
                 <template v-if="filtered">{{ t('records.noMatch') }}</template>
                 <template v-else>
                   <strong class="rec-empty-title">{{ t('records.empty') }}</strong>
@@ -706,6 +711,7 @@ function detailLink(r: ExecutionRecordItem) {
   display: block;
   color: var(--ink);
   font-size: 12px;
+  text-decoration: none;
 }
 .rec-tags {
   display: flex;

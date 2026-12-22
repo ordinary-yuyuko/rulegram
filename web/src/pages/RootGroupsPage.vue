@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import { useRowLink } from '../composables/useRowLink'
 import { NButton, NModal, NSpin, useMessage } from 'naive-ui'
 import { listAllGroups, setGroupLimits } from '../api/gen/sdk.gen'
 import type { GroupLimit, RootGroupItem } from '../api/gen/types.gen'
@@ -17,6 +18,7 @@ type ServingFilter = 'all' | 'true' | 'false'
 const SEARCH_DELAY_MS = 300
 
 const { t } = useI18n()
+const openRow = useRowLink()
 const message = useMessage()
 
 type LimitKey = 'blueprint_limit' | 'llm_upstream_limit'
@@ -236,9 +238,9 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
             </tr>
           </thead>
           <tbody>
-            <tr v-for="g in items" :key="g.id" :data-testid="`group-${g.id}`">
+            <tr v-for="g in items" :key="g.id" class="rg-row-link" :data-testid="`group-${g.id}`" @click="openRow($event, `/groups/${g.id}`)">
               <td class="lead">
-                <span class="title">{{ g.title || t('groupTerms.untitled') }}</span>
+                <RouterLink :to="`/groups/${g.id}`" class="title row-title" :data-testid="`open-${g.id}`">{{ g.title || t('groupTerms.untitled') }}</RouterLink>
                 <small>{{ t(`groupTerms.${g.type}`) }}</small>
               </td>
               <td class="mono" :data-label="t('groupTerms.chatId')">{{ g.chat_id }}</td>
@@ -289,9 +291,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               <td class="end">
                 <span class="rg-actions">
                   <NButton size="small" class="rg-subtle" :data-testid="`edit-limits-${g.id}`" @click="openLimits(g)">{{ t('rootGroups.editLimits') }}</NButton>
-                  <RouterLink :to="`/groups/${g.id}`" class="rg-link" :data-testid="`open-${g.id}`">
-                    {{ t('rootGroups.open') }}<AppIcon name="arrow" :size="13" />
-                  </RouterLink>
                 </span>
               </td>
             </tr>
@@ -358,6 +357,12 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 </template>
 
 <style scoped>
+.row-title {
+  display: block;
+}
+.row-title:hover {
+  color: var(--accent);
+}
 .purge {
   display: flex;
   align-items: center;

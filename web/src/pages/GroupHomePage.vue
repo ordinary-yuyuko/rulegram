@@ -568,6 +568,9 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   gap: 9px;
   cursor: pointer;
 }
+.gs-kinds .gs-toggle {
+  align-items: center;
+}
 .gs-toggle:has(input:disabled) {
   cursor: default;
 }
@@ -612,6 +615,17 @@ onBeforeUnmount(() => clearInterval(waitTimer))
 }
 .gg-row + .gg-row {
   border-top: 1px solid var(--edge);
+}
+@media (min-width: 651px) {
+  .gg-list {
+    display: grid;
+    grid-template-columns: minmax(180px, 1fr) auto minmax(92px, auto);
+  }
+  .gg-row {
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    column-gap: 18px;
+  }
 }
 .gg-name b {
   display: block;

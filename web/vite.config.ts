@@ -2,19 +2,24 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue()],
+  // mockServiceWorker.js 只在 mock 模式下作为静态资源提供，不进生产构建
+  publicDir: mode === 'mock' ? 'mock-public' : 'public',
   build: {
     // web/dist/.gitkeep 必须保留，否则 go:embed all:dist 在全新检出时找不到目录
     emptyOutDir: false,
   },
   server: {
-    proxy: {
-      '/api': 'http://127.0.0.1:8080',
-      '/healthz': 'http://127.0.0.1:8080',
-    },
+    proxy:
+      mode === 'mock'
+        ? undefined
+        : {
+            '/api': 'http://127.0.0.1:8080',
+            '/healthz': 'http://127.0.0.1:8080',
+          },
   },
   test: {
     environment: 'jsdom',
   },
-})
+}))

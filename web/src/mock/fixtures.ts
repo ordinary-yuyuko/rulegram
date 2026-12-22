@@ -1,0 +1,528 @@
+import type {
+  AccessModeBody,
+  ActionLogItem,
+  BlueprintSettings,
+  GrantSet,
+  GroupGrants,
+  ProfileCache,
+  RecordExportSettingsBody,
+  RetentionSettings,
+  BlueprintDetail,
+  BlueprintLayout,
+  BlueprintOptions,
+  BlueprintVersionMeta,
+  BotStatus,
+  ExecutionRecordDetail,
+  ExecutionRecordItem,
+  Graph,
+  GroupBody,
+  GroupLlmUpstream,
+  GroupLlmUpstreamsBody,
+  GroupRetention,
+  ListLlmUpstreamsOutputBody,
+  ListTemplatesOutputBody,
+  LlmUpstreamSettingsBody,
+  LoginRequestBody,
+  MeBody,
+  MyGroupItem,
+  PageAdmissionRequestItem,
+  PageAllowlistItem,
+  PageBlueprintVersionMeta,
+  PageRootGroupItem,
+  PlatformLlmUpstream,
+  PlatformLlmUpstreamDetail,
+  RecordExportBody,
+  RecordExportListBody,
+  RootGroupItem,
+  RootRef,
+  SessionItem,
+  Trace,
+  UsageBody,
+  UsageRow,
+} from '../api/gen/types.gen'
+import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
+
+export const GROUP_ID = 12
+export const BLUEPRINT_ID = 5
+export const RECORD_ID = 1001
+export const TRACE_ID = 'task1-5'
+
+const NOW = new Date('2026-12-22T10:00:00Z')
+const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
+const day = (offset: number) => new Date(NOW.getTime() - offset * 86_400_000).toISOString().slice(0, 10)
+
+const ROOT: RootRef = { telegram_id: 999, display_name: 'Root' }
+const ALICE = { telegram_id: 111, display_name: 'Alice' } satisfies RootRef
+
+export const ME: MeBody = { telegram_id: 999, display_name: 'Root', username: 'root', is_root: true }
+
+export const LOGIN_REQUEST: LoginRequestBody = {
+  deep_link: 'https://t.me/rulegram_bot?start=login-mock',
+  digits: 4821,
+  expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+}
+
+export const BOT_STATUS: BotStatus = { username: 'rulegram_bot', can_read_all_group_messages: true }
+
+export const SESSIONS: SessionItem[] = [
+  { id: 'cur', browser: 'Chrome · Windows', ip: '203.0.113.7', created_at: ago(600), last_used_at: ago(1), current: true },
+  { id: 'old', browser: 'Firefox · Linux', ip: '198.51.100.2', created_at: ago(9000), last_used_at: ago(180), current: false },
+  { id: 'phone', browser: 'Safari · iOS', ip: '192.0.2.44', created_at: ago(20000), last_used_at: ago(3000), current: false },
+]
+
+export const MY_GROUPS: MyGroupItem[] = [
+  { id: GROUP_ID, chat_id: -1001234567890, title: 'Example group', type: 'supergroup', admin_type: 'owner', serving: true },
+  { id: 13, chat_id: -1009876543210, title: 'Other group', type: 'supergroup', admin_type: 'admin', serving: true },
+  { id: 14, chat_id: -555, title: 'Blocked group', type: 'group', admin_type: 'admin', serving: false },
+]
+
+export const ALL_ACTIONS = [
+  'group.view',
+  'group.info.refresh',
+  'group.settings.manage',
+  'group.blueprints.view',
+  'group.blueprints.manage',
+  'group.blueprints.gc',
+  'group.llm_upstreams.view',
+  'group.llm_upstreams.manage',
+  'group.llm_upstreams.delegate',
+  'group.records.view',
+  'group.records.delete',
+  'group.records.export',
+  'group.records.export.delegate',
+  'group.retention.manage',
+  'group.actions.view',
+]
+
+export function group(id: number): GroupBody {
+  const known = MY_GROUPS.find((g) => g.id === id) ?? MY_GROUPS[0]
+  return {
+    id,
+    chat_id: known.chat_id,
+    title: known.title,
+    type: known.type,
+    bot_status: 'present',
+    serving: known.serving,
+    added_by: ALICE,
+    joined_at: ago(6000),
+    left_at: null,
+    admins_synced_at: ago(5),
+    admins_stale: false,
+    admin_type: 'owner',
+    allowed_actions: ALL_ACTIONS,
+    admins: [
+      { telegram_id: 111, display_name: 'Alice', username: 'alice', admin_type: 'owner' },
+      { telegram_id: 222, display_name: 'Bob', username: null, admin_type: 'admin' },
+    ],
+    settings: { delete_service_messages: ['join', 'pin'], mute_channel_as_ban: false },
+    record_exports: { available: true, delegation: true },
+  }
+}
+
+export const GRAPH: Graph = {
+  schema: 2,
+  nodes: [
+    {
+      id: 'src',
+      kind: 'event_source',
+      name: '消息源',
+      ref: 'src',
+      position: { x: 0, y: 0 },
+      config: { event: 'message', edits: false, exclude: { admins: true, bots: true, channel_forwards: true }, sender_profile: true },
+    },
+    {
+      id: 'k1',
+      kind: 'decision',
+      name: '广告判断',
+      ref: 'd1',
+      position: { x: 260, y: 0 },
+      config: {
+        llm_upstream: { kind: 'platform', id: 3 },
+        model: { preset_id: 11 },
+        blocks: ['message'],
+        questions: [{ name: 'ad', type: 'yes_no', instructions: '这条消息是不是广告？', options: [] }],
+      },
+    },
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 520, y: 0 }, config: { image_storage: 'metadata' } },
+  ],
+  edges: [
+    { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'k1', port: 'in' } },
+    { id: 'e2', from: { node: 'src', port: 'message' }, to: { node: 'k1', port: 'event' } },
+    { id: 'e3', from: { node: 'k1', port: 'out' }, to: { node: 'r1', port: 'in' } },
+  ],
+}
+
+export const BLUEPRINT_OPTIONS: BlueprintOptions = {
+  service_kinds: ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer'],
+  node_kinds: PORT_OPTIONS.node_kinds,
+  events: [
+    {
+      event: 'message',
+      blocks: ['sender', 'reply', 'message'],
+      default_blocks: ['message', 'sender'],
+      config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'],
+      vars: PORT_OPTIONS.events![0].vars,
+    },
+    {
+      event: 'member_join',
+      blocks: ['member', 'join'],
+      default_blocks: ['member', 'join'],
+      config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'],
+      vars: PORT_OPTIONS.events![1].vars,
+    },
+  ],
+  type_groups: PORT_OPTIONS.type_groups,
+  llm_upstreams: {
+    platform: [
+      { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', allow_images: true, usable: true, reason: null, presets: [{ id: 11, display_name: 'DeepSeek low' }] },
+    ],
+    group: [],
+  },
+  limits: {
+    nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200,
+    mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10,
+    labels_per_record: 10, node_description: 120,
+  },
+  grants: { references: true, public_pages: false, images: true, personal_channel: false, image_storage: true },
+}
+
+const VERSION: BlueprintVersionMeta = { version: 3, saved_by: ALICE, saved_at: ago(60) }
+
+export const BLUEPRINT_VERSIONS: PageBlueprintVersionMeta = {
+  items: [VERSION, { version: 2, saved_by: ALICE, saved_at: ago(600) }, { version: 1, saved_by: ROOT, saved_at: ago(3000) }],
+  next_cursor: null,
+}
+
+export function blueprint(id: number): BlueprintDetail {
+  const item = BLUEPRINTS.folders!.flatMap((f) => f.blueprints ?? []).find((b) => b.id === id)
+  return {
+    id,
+    name: item?.name ?? 'ad-check',
+    description: item?.description ?? '删除广告',
+    event: 'message',
+    enabled: item?.enabled ?? true,
+    debug_until: null,
+    on_failure: 'continue',
+    folder_id: 7,
+    current_version: 3,
+    version: VERSION,
+    graph: GRAPH,
+    warnings: [],
+    created_by: ALICE,
+    created_at: ago(3000),
+    updated_at: ago(60),
+  }
+}
+
+export const BLUEPRINTS: BlueprintLayout = {
+  blueprint_count: 3,
+  blueprint_limit: 10,
+  blueprint_limit_custom: false,
+  folder_count: 2,
+  folder_limit: 10,
+  folders: [
+    {
+      id: 7,
+      name: '默认',
+      is_default: true,
+      enabled: true,
+      blueprints: [
+        { id: BLUEPRINT_ID, name: 'ad-check', description: '删除广告', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 3, updated_at: ago(60) },
+        { id: 6, name: 'welcome', description: '新成员欢迎', event: 'member_join', enabled: true, debug_until: null, on_failure: 'stop', current_version: 1, updated_at: ago(900) },
+      ],
+    },
+    {
+      id: 8,
+      name: '实验',
+      is_default: false,
+      enabled: false,
+      blueprints: [
+        { id: 9, name: 'link-audit', description: '链接审查', event: 'message', enabled: false, debug_until: null, on_failure: 'continue', current_version: 2, updated_at: ago(2000) },
+      ],
+    },
+  ],
+}
+
+function recordItem(id: number, i: number): ExecutionRecordItem {
+  return {
+    id,
+    created_at: ago(i * 37),
+    blueprint_id: BLUEPRINT_ID,
+    blueprint_name: 'ad-check',
+    version: 3,
+    event: 'message',
+    trigger: 'auto',
+    edited: i % 5 === 0,
+    labels: i % 2 === 0 ? ['疑似广告'] : ['疑似广告', '链接'],
+    summary: {
+      excerpt: ['看看 这个', '加我领福利', '今天天气不错', '低价出售账号'][i % 4],
+      subject: { name: ['Alice', 'Bob', 'Carol'][i % 3], username: i % 3 === 2 ? null : 'user' + i },
+      answers: [{ node: '广告判断', question: 'ad', answer: i % 3 === 0 ? 'no' : 'yes', probability: 0.6 + (i % 4) / 10 }],
+      link: `https://t.me/c/1234567890/${40 + i}`,
+    },
+  }
+}
+
+export const RECORDS: ExecutionRecordItem[] = Array.from({ length: 12 }, (_, i) => recordItem(RECORD_ID - i, i))
+
+const TRACE: Trace = {
+  v: 3,
+  id: TRACE_ID,
+  task_id: 'task1',
+  group_id: GROUP_ID,
+  blueprint_id: BLUEPRINT_ID,
+  blueprint_name: 'ad-check',
+  version: 3,
+  version_id: 3,
+  event: 'message',
+  trigger: 'auto',
+  outcome: 'ended',
+  recorded: 'r1',
+  labels: ['疑似广告', '链接'],
+  edited: false,
+  edit_date: null,
+  started_at: ago(5),
+  duration_ms: 1240,
+  stopped_folder: false,
+  profiles: [],
+  steps: [],
+  facts: {} as Trace['facts'],
+  snapshot: {} as Trace['snapshot'],
+}
+
+export const RECORD: ExecutionRecordDetail = {
+  ...recordItem(RECORD_ID, 1),
+  trace: TRACE,
+  graph: GRAPH,
+}
+
+export const ACTION_LOGS: ActionLogItem[] = Array.from({ length: 8 }, (_, i) => ({
+  id: 100 - i,
+  action: (['delete_message', 'mute', 'kick', 'ban'] as const)[i % 4],
+  blueprint_id: BLUEPRINT_ID,
+  blueprint_name: 'ad-check',
+  created_at: ago(i * 45),
+  delete_after: null,
+  effective: null,
+  merged: null,
+  message_id: 42 + i,
+  node_id: 'k1',
+  node_name: '广告判断',
+  permission: false,
+  raw: null,
+  reason: null,
+  record_id: i % 2 === 0 ? RECORD_ID - i : null,
+  result: i === 3 ? 'failed' : 'ok',
+  seconds: null,
+  service_kind: 'join',
+  source: 'blueprint',
+  target: { id: 777 + i, name: ['Alice', 'Bob', 'Carol'][i % 3] },
+  version: 3,
+}))
+
+export const RETENTION: GroupRetention = {
+  cap: { records: 10000, days: 90 },
+  cap_custom: false,
+  own: { records: null, days: null },
+  effective: { records: 10000, days: 90 },
+  capped: { records: false, days: false },
+}
+
+function usageRows(groupIds: number[]): UsageRow[] {
+  const rows: UsageRow[] = []
+  for (let d = 6; d >= 0; d--) {
+    for (const gid of groupIds) {
+      const n = 20 + ((d * 7 + gid) % 13) * 4
+      rows.push({ day: day(d), group_id: gid, llm_upstream: { kind: 'platform', id: 3 }, quota_unit: 'tokens', source: 'blueprint', requests: n, ok: n - 1, input_tokens: n * 820, output_tokens: n * 35, cache_tokens: n * 300, no_token_requests: 0 })
+      rows.push({ day: day(d), group_id: gid, llm_upstream: { kind: 'group', id: 7 }, quota_unit: 'calls', source: 'dry_run', requests: 3, ok: 3, input_tokens: 2100, output_tokens: 90, cache_tokens: 0, no_token_requests: 0 })
+    }
+  }
+  return rows
+}
+
+export function usage(groupIds: number[]): UsageBody {
+  return {
+    timezone: 'Asia/Shanghai',
+    rows: usageRows(groupIds),
+    groups: MY_GROUPS.filter((g) => groupIds.includes(g.id)).map((g) => ({ id: g.id, title: g.title })),
+    llm_upstreams: [
+      { kind: 'platform', id: 3, name: 'DeepSeek' },
+      { kind: 'group', id: 7, name: 'Our DeepSeek' },
+    ],
+    retention_days: 92,
+    retained_from: day(91),
+  }
+}
+
+const OWN_UPSTREAM: GroupLlmUpstream = {
+  id: 7,
+  name: 'Our DeepSeek',
+  template: { id: 2, name: 'DeepSeek BYOK' },
+  protocol: 'openai-compatible',
+  host: 'https://api.deepseek.com',
+  key_last4: 'a1b2',
+  allow_images: true,
+  usable: true,
+  unusable_reason: null,
+  created_by: ALICE,
+  created_at: ago(4000),
+  updated_at: ago(4000),
+  retry: { timeout_ms: null, max_retries: 1, retry_backoff_ms: null },
+  effective: { timeout_ms: 30000, max_retries: 1, retry_backoff_ms: 1000 },
+  warnings: [],
+}
+
+export const GROUP_UPSTREAMS: GroupLlmUpstreamsBody = {
+  platform_llm_upstreams: [
+    { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', allow_images: true, usable: true, unusable_reason: null, presets: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
+    { id: 4, name: 'Jev', protocol: 'jev', allow_images: false, usable: false, unusable_reason: 'no_key', presets: [] },
+  ],
+  templates: [{ id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', host: 'https://api.deepseek.com' }],
+  group_llm_upstreams: [OWN_UPSTREAM],
+  group_llm_upstream_count: 1,
+  group_llm_upstream_limit: 10,
+  delegation: false,
+}
+
+const STAMP: Pick<PlatformLlmUpstream, 'created_by' | 'updated_by' | 'created_at' | 'updated_at'> = { created_by: ROOT, updated_by: ROOT, created_at: ago(5000), updated_at: ago(300) }
+
+const PLATFORM_DEEPSEEK: PlatformLlmUpstream = {
+  id: 3,
+  name: 'DeepSeek',
+  protocol: 'openai-compatible',
+  base_url: 'https://api.deepseek.com',
+  enabled: true,
+  has_key: true,
+  key_last4: '9f2c',
+  allow_images: true,
+  preset_count: 1,
+  retry: { timeout_ms: null, max_retries: null, retry_backoff_ms: null },
+  effective: { timeout_ms: 30000, max_retries: 2, retry_backoff_ms: 1000 },
+  limits: { max_concurrency: null, per_minute: null },
+  quota: { unit: null, period: null, limit: null, input_tokens: null, output_tokens: null, cache_tokens: null },
+  warnings: [],
+  ...STAMP,
+}
+
+export const PLATFORM_UPSTREAMS: ListLlmUpstreamsOutputBody = {
+  items: [PLATFORM_DEEPSEEK, { ...PLATFORM_DEEPSEEK, id: 4, name: 'Jev', protocol: 'jev', base_url: 'https://api.typesafe.ai', has_key: false, key_last4: null, allow_images: false, preset_count: 0, enabled: false }],
+}
+
+export const PLATFORM_UPSTREAM_DETAIL: PlatformLlmUpstreamDetail = {
+  ...PLATFORM_DEEPSEEK,
+  presets: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat', extra_params: '{"reasoning_effort":"low"}', created_at: STAMP.created_at, updated_at: STAMP.updated_at }],
+}
+
+export const TEMPLATES: ListTemplatesOutputBody = {
+  items: [{ id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', base_url: 'https://api.deepseek.com', enabled: true, group_count: 3, ...STAMP }],
+}
+
+export const UPSTREAM_SETTINGS: LlmUpstreamSettingsBody = {
+  group_llm_upstream_limit: 10,
+  program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/rulegram', title: 'rulegram', default_referer: 'https://github.com/madousho-ai/rulegram', default_title: 'rulegram' },
+  updated_at: null,
+}
+
+function exportItem(id: number, over: Partial<RecordExportBody>): RecordExportBody {
+  return {
+    id,
+    submitted_at: ago(id * 300),
+    submitted_by: { id: 111, name: 'Alice' },
+    filter: {},
+    limit: { mode: 'all', n: 0 },
+    with_images: false,
+    redaction: ['group'],
+    status: 'ready',
+    fail_reason: null,
+    counts_toward_limit: true,
+    ahead: null,
+    matched: 1200,
+    progress: 0,
+    records: 1200,
+    skipped_records: 0,
+    images: 0,
+    skipped_images: 0,
+    size_bytes: 5 * 1024 * 1024,
+    expires_at: new Date(NOW.getTime() + 6 * 86_400_000).toISOString(),
+    ...over,
+  }
+}
+
+export const RECORD_EXPORTS: RecordExportListBody = {
+  items: [
+    exportItem(4, { status: 'running', progress: 340, records: null, skipped_records: null, images: null, skipped_images: null, size_bytes: null, expires_at: null }),
+    exportItem(3, { status: 'ready' }),
+    exportItem(2, { status: 'failed', fail_reason: 'too_large', records: null, size_bytes: null, expires_at: null }),
+    exportItem(1, { status: 'expired' }),
+  ],
+  total: 4,
+  page: 1,
+  limit: 20,
+  quota: { limit: 3, period: 'day', used: 1, resets_at: new Date(NOW.getTime() + 86_400_000).toISOString() },
+  window: { start: '03:00', end: '06:00', timezone: 'Asia/Shanghai', open: false, next_open_at: new Date(NOW.getTime() + 17 * 3600_000).toISOString() },
+  max_bytes: 2147483648,
+}
+
+export const ALL_GROUPS: PageRootGroupItem = {
+  items: MY_GROUPS.map((g): RootGroupItem => ({
+    id: g.id,
+    chat_id: g.chat_id,
+    title: g.title,
+    type: g.type,
+    bot_status: 'present',
+    serving: g.serving,
+    added_by: ALICE,
+    joined_at: ago(6000),
+    left_at: null,
+    blueprints: { count: 3, limit: 10, custom: false },
+    group_llm_upstreams: { count: 1, limit: 3, custom: g.id === 13 },
+    grants_custom: false,
+  })),
+  next_cursor: null,
+}
+
+export const ALLOWLIST: PageAllowlistItem = {
+  items: [
+    { chat_id: -1001234567890, title: 'Example group', source: 'mode_switch', created_by: ROOT, created_at: ago(7000), group: { id: GROUP_ID, bot_status: 'present' } },
+    { chat_id: -1002, title: null, source: 'manual', created_by: { telegram_id: 998, display_name: null }, created_at: ago(3000) },
+  ],
+  next_cursor: null,
+}
+
+export const ADMISSION_REQUESTS: PageAdmissionRequestItem = {
+  items: [
+    { chat_id: -1003, title: 'Request -1003', added_by: ALICE, first_seen_at: ago(900), last_seen_at: ago(60), count: 2, status: 'pending' },
+    { chat_id: -1004, title: 'Request -1004', added_by: ALICE, first_seen_at: ago(1900), last_seen_at: ago(600), count: 1, status: 'pending' },
+  ],
+  next_cursor: null,
+}
+
+export const ACCESS_MODE: AccessModeBody = { mode: 'allowlist', updated_at: ago(2000), updated_by: ROOT }
+
+export const BLUEPRINT_SETTINGS: BlueprintSettings = { group_limit: 10, dry_run_per_minute: 6, send_per_minute: 20 }
+
+export const GRANT_DEFAULTS: GrantSet = { references: true, public_pages: false, images: true, personal_channel: false, image_storage: false }
+
+export const GROUP_GRANTS: GroupGrants = {
+  custom: true,
+  defaults: GRANT_DEFAULTS,
+  exceptions: { references: null, public_pages: true, images: null, personal_channel: null, image_storage: true },
+  effective: { ...GRANT_DEFAULTS, public_pages: true, image_storage: true },
+}
+
+export const RETENTION_SETTINGS: RetentionSettings = { records: 10000, days: 90, usage_days: 92 }
+
+export const RECORD_EXPORT_SETTINGS: RecordExportSettingsBody = {
+  window_start: '03:00',
+  window_end: '06:00',
+  concurrency: 1,
+  batch_gap_minutes: 5,
+  limit_count: 3,
+  limit_period: 'day',
+  ttl_days: 7,
+  max_bytes: 2147483648,
+  timezone: 'Asia/Shanghai',
+  backend: { id: 'main', type: 'local' },
+}
+
+export const PROFILE_CACHE: ProfileCache = { kinds: [{ kind: 'sender', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 }] }

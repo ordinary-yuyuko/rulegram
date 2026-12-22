@@ -42,6 +42,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/logx"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
+	"github.com/ordinary-yuyuko/rulegram/internal/recordexports"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
@@ -70,31 +71,33 @@ type Options struct {
 	// Listener, when set, replaces listening on app.listen; tests use it to bind a random port.
 	Listener net.Listener
 	// TuneGroups lets tests inject a clock and shorten cooldowns; Valkey's clock cannot be moved.
-	TuneGroups       func(*groups.Options)
-	LLMTransport     http.RoundTripper
-	TuneLLMUpstreams func(*llmupstreams.Options)
-	TuneBlueprint    func(*blueprint.Options)
-	TuneIntake       func(*intake.Options)
-	TuneRunner       func(*runner.Options)
-	TuneRecords      func(*records.Options)
-	TuneProfiles     func(*profiles.Options)
-	TuneEnrich       func(*enrich.Options)
-	TuneActions      func(*actions.Options)
-	TuneImages       func(*imagestore.Options)
-	TuneQueue        func(*queue.Options)
-	TuneRetention    func(*retention.Options)
-	TmeBaseURL       string
+	TuneGroups        func(*groups.Options)
+	LLMTransport      http.RoundTripper
+	TuneLLMUpstreams  func(*llmupstreams.Options)
+	TuneBlueprint     func(*blueprint.Options)
+	TuneIntake        func(*intake.Options)
+	TuneRunner        func(*runner.Options)
+	TuneRecords       func(*records.Options)
+	TuneProfiles      func(*profiles.Options)
+	TuneEnrich        func(*enrich.Options)
+	TuneActions       func(*actions.Options)
+	TuneImages        func(*imagestore.Options)
+	TuneQueue         func(*queue.Options)
+	TuneRetention     func(*retention.Options)
+	TuneRecordExports func(*recordexports.Options)
+	TmeBaseURL        string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
 }
 
 type Started struct {
-	Groups       *groups.Service
-	LLMUpstreams *llmupstreams.Service
-	Blueprints   *blueprint.Service
-	Records      *records.Service
-	Images       *imagestore.Store
-	Retention    *retention.Service
+	Groups        *groups.Service
+	LLMUpstreams  *llmupstreams.Service
+	Blueprints    *blueprint.Service
+	Records       *records.Service
+	Images        *imagestore.Store
+	Retention     *retention.Service
+	RecordExports *recordexports.Service
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -188,7 +191,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		}
 	}
 
-	if _, err := exportstore.Open(cfg.Exports); err != nil {
+	exportBackends, err := exportstore.Open(cfg.Exports)
+	if err != nil {
 		return startupErr(o.Stderr, "%v", err)
 	}
 	if slices.Contains(cfg.App.Roles, "worker") && len(cfg.Exports.Backends) > 0 {
@@ -333,8 +337,13 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneRetention(&retopts)
 	}
 	ret := retention.New(retopts)
+	rxopts := recordexports.Options{DB: db, Backends: exportBackends, Images: imgs, Location: quotaLoc, TempDir: cfg.Exports.TempDir, Log: log}
+	if o.TuneRecordExports != nil {
+		o.TuneRecordExports(&rxopts)
+	}
+	rxs := recordexports.New(rxopts)
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret, RecordExports: rxs})
 	}
 	if rnopts.LLMUpstreams == nil {
 		rnopts.LLMUpstreams = chs
@@ -439,11 +448,11 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			defer close(workerDone)
 			worker.Run(ctx, log, func(ctx context.Context) error {
 				return qsrv.Serve(ctx, map[string]queue.Handler{queue.TaskTypeEvent: run.Handle, queue.TaskTypeDelete: acts.HandleDelete})
-			}, jobs.Job{
+			}, append([]jobs.Job{{
 				Name:  "group-sync-sweep",
 				Every: cfg.Groups.AdminSweepInterval,
 				Run:   func(ctx context.Context) error { return grp.SweepOnce(ctx, cfg.Groups.AdminSweepConcurrency) },
-			}, imgs.Job(), ret.Job())
+			}, imgs.Job(), ret.Job()}, rxs.Jobs()...)...)
 		}()
 	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username)

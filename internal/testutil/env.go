@@ -33,6 +33,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
+	"github.com/ordinary-yuyuko/rulegram/internal/recordexports"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/retention"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
@@ -48,19 +49,21 @@ type AppOptions struct {
 	// TuneGroups sets groups.Options fields such as Clock or shorter cooldowns.
 	TuneGroups func(*groups.Options)
 	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
-	SecretsKey       string
-	LLM              *fakellm.Server
-	TuneLLMUpstreams func(*llmupstreams.Options)
-	TuneBlueprint    func(*blueprint.Options)
-	TuneIntake       func(*intake.Options)
-	TuneRunner       func(*runner.Options)
-	TuneRecords      func(*records.Options)
-	TuneProfiles     func(*profiles.Options)
-	TuneEnrich       func(*enrich.Options)
-	TuneActions      func(*actions.Options)
-	TuneImages       func(*imagestore.Options)
-	TuneRetention    func(*retention.Options)
-	TuneTG           func(*faketg.Server)
+	SecretsKey        string
+	LLM               *fakellm.Server
+	TuneLLMUpstreams  func(*llmupstreams.Options)
+	TuneBlueprint     func(*blueprint.Options)
+	TuneIntake        func(*intake.Options)
+	TuneRunner        func(*runner.Options)
+	TuneRecords       func(*records.Options)
+	TuneProfiles      func(*profiles.Options)
+	TuneEnrich        func(*enrich.Options)
+	TuneActions       func(*actions.Options)
+	TuneImages        func(*imagestore.Options)
+	TuneRetention     func(*retention.Options)
+	TuneRecordExports func(*recordexports.Options)
+	NoRecordExports   bool
+	TuneTG            func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
 	// e.g. a second fakellm or a closed port.
 	ExtraLLMHosts []string
@@ -78,14 +81,15 @@ type AppEnv struct {
 	Valkey     *redis.Client
 	NewBrowser func() *http.Client
 	// Groups is the running app's groups service, for calling SweepOnce directly.
-	Groups       *groups.Service
-	LLMUpstreams *llmupstreams.Service
-	Blueprints   *blueprint.Service
-	Records      *records.Service
-	Images       *imagestore.Store
-	Retention    *retention.Service
-	ImagesDir    string
-	StartRoles   func(t *testing.T, roles ...string)
+	Groups        *groups.Service
+	LLMUpstreams  *llmupstreams.Service
+	Blueprints    *blueprint.Service
+	Records       *records.Service
+	Images        *imagestore.Store
+	Retention     *retention.Service
+	RecordExports *recordexports.Service
+	ImagesDir     string
+	StartRoles    func(t *testing.T, roles ...string)
 }
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
@@ -141,6 +145,10 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	cfg.Secrets.Key = opts.SecretsKey
 	cfg.Images.Dir = t.TempDir()
 	cfg.LLM.MaxRetries = 0
+	if !opts.NoRecordExports {
+		cfg.Exports = config.Exports{Backend: "local", TempDir: t.TempDir(),
+			Backends: map[string]config.ExportBackend{"local": {Type: "local", Dir: t.TempDir()}}}
+	}
 	if opts.Configure != nil {
 		opts.Configure(cfg)
 	}
@@ -180,9 +188,15 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneActions:        opts.TuneActions,
 			TuneImages:         opts.TuneImages,
 			TuneRetention:      opts.TuneRetention,
-			TuneQueue:          func(q *queue.Options) { q.TaskCheckInterval = 20 * time.Millisecond },
-			TmeBaseURL:         env.TME.URL,
-			Started:            started,
+			TuneRecordExports: func(o *recordexports.Options) {
+				o.ScheduleEvery, o.CleanEvery = 24*time.Hour, 24*time.Hour
+				if opts.TuneRecordExports != nil {
+					opts.TuneRecordExports(o)
+				}
+			},
+			TuneQueue:  func(q *queue.Options) { q.TaskCheckInterval = 20 * time.Millisecond },
+			TmeBaseURL: env.TME.URL,
+			Started:    started,
 		}
 	}
 	go func() {
@@ -232,6 +246,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.Records = st.Records
 	env.Images = st.Images
 	env.Retention = st.Retention
+	env.RecordExports = st.RecordExports
 	env.ImagesDir = cfg.Images.Dir
 
 	env.NewBrowser = func() *http.Client {

@@ -7,7 +7,7 @@ IMAGE ?= rulegram:dev
 
 export COMPOSE
 
-.PHONY: dev valkey gen test test-integration audit build image
+.PHONY: dev valkey s3 gen test test-integration audit build image
 
 dev:
 	PG=$(PG) scripts/dev.sh
@@ -15,6 +15,10 @@ dev:
 valkey:
 	mkdir -p data/valkey
 	$(COMPOSE_DEV) up -d valkey
+
+s3:
+	$(COMPOSE_DEV) --profile s3 up -d s3
+	for i in $$(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8333/ && exit 0; sleep 1; done; echo "s3 did not start" >&2; exit 1
 
 gen:
 	go run ./cmd/rulegram openapi -o api/openapi.yaml
@@ -28,10 +32,12 @@ test-integration:
 ifeq ($(DB),postgres)
 	mkdir -p data/valkey data/postgres
 	$(COMPOSE_DEV) --profile pg up -d valkey postgres
-	RULEGRAM_TEST_DB=postgres RULEGRAM_TEST_PG_DSN='postgres://rulegram:rulegram@127.0.0.1:5432/rulegram?sslmode=disable' go test -tags integration ./...
+	$(MAKE) s3
+	RULEGRAM_TEST_S3_ENDPOINT=http://127.0.0.1:8333 RULEGRAM_TEST_DB=postgres RULEGRAM_TEST_PG_DSN='postgres://rulegram:rulegram@127.0.0.1:5432/rulegram?sslmode=disable' go test -tags integration ./...
 else ifeq ($(DB),sqlite)
 	$(MAKE) valkey
-	RULEGRAM_TEST_DB=sqlite go test -tags integration ./...
+	$(MAKE) s3
+	RULEGRAM_TEST_S3_ENDPOINT=http://127.0.0.1:8333 RULEGRAM_TEST_DB=sqlite go test -tags integration ./...
 else
 	$(error DB must be sqlite or postgres)
 endif

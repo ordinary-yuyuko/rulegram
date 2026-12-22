@@ -50,8 +50,13 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+      - run: |
+          docker run -d --name s3 -p 8333:8333 -e AWS_ACCESS_KEY_ID=rulegram -e AWS_SECRET_ACCESS_KEY=rulegram-secret docker.io/chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168 server -s3
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8333/ && exit 0; sleep 1; done; docker logs s3; exit 1
       - run: go test ./...
       - run: go test -tags integration ./...
+        env:
+          RULEGRAM_TEST_S3_ENDPOINT: http://127.0.0.1:8333
       - run: git diff --exit-code go.sum web/pnpm-lock.yaml
 
   web:

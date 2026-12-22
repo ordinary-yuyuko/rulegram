@@ -17,3 +17,13 @@ services:
       - "5432:5432"
     volumes:
       - ../data/postgres:/var/lib/postgresql
+
+  s3:
+    image: docker.io/chrislusf/seaweedfs:4.58@sha256:f26673b1a6c7545d8b68f70513ebe07b71d2c5d1173357039e5b679bcb5ea168
+    profiles: [s3]
+    command: server -s3
+    environment:
+      AWS_ACCESS_KEY_ID: rulegram
+      AWS_SECRET_ACCESS_KEY: rulegram-secret
+    ports:
+      - "8333:8333"

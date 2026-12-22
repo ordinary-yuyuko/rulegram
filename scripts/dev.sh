@@ -42,7 +42,7 @@ cleanup() {
 	done
 	wait 2>/dev/null || true
 	# 服务退出前还要用 Valkey，所以等进程都退完再关容器；不带 --profile pg 时 postgres 不会被关掉。
-	$COMPOSE -f "$compose_file" --profile pg down
+	$COMPOSE -f "$compose_file" --profile pg --profile s3 down
 }
 trap cleanup EXIT INT TERM
 

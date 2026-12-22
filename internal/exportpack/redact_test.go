@@ -15,6 +15,9 @@ import (
 var allOptions = []string{"group", "user_ids", "names", "profiles", "contacts", "links"}
 
 func markOption(m mark) string {
+	if slices.Equal(m.Keys, []string{contactsKey}) {
+		return "contacts"
+	}
 	for _, k := range m.Keys[:len(m.Keys)-1] {
 		switch k {
 		case "material.InviteLink.creator":

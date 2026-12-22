@@ -76,7 +76,9 @@ func (f *filler) fill(v reflect.Value, path string, keys []string) {
 		v.SetInt(n)
 		f.marks = append(f.marks, mark{Path: path, Keys: append([]string(nil), keys...), Value: strconv.FormatInt(n, 10), Num: true})
 	case reflect.Float32, reflect.Float64:
-		v.SetFloat(0.25)
+		x := float64(910000+f.next()) / 1e6
+		v.SetFloat(x)
+		f.marks = append(f.marks, mark{Path: path, Keys: append([]string(nil), keys...), Value: strconv.FormatFloat(x, 'f', -1, 64), Num: true})
 	case reflect.Bool:
 		v.SetBool(true)
 	case reflect.Pointer:
@@ -129,6 +131,8 @@ func (f *filler) drop(prefix string) {
 var fixtureKinds = []string{"decision", "condition", "add_labels", "record_sink", "kick", "send_message", "dm_admins", "mystery_kind"}
 
 const unknownStep = 7
+
+const contactsKey = "contacts"
 
 type fixture struct {
 	Trace  records.Trace
@@ -218,6 +222,19 @@ func newFixture(t *testing.T) fixture {
 			f.drop(p + ".action.mentions[0].source")
 			s.Action.Mentions[0].Source = "event"
 		}
+	}
+	msg := tr.Snapshot.Message
+	text := string(msg.Text) + " hi @ctmention and tmname call +15550001 or ct@mail.example"
+	msg.Text = material.OptString(text)
+	msg.Entities = append(msg.Entities,
+		ent("mention", text, "@ctmention"),
+		ent("phone_number", text, "+15550001"),
+		ent("email", text, "ct@mail.example"))
+	tm := ent("text_mention", text, "tmname")
+	tm.User = &material.Person{ID: 919999001, Name: "Tm Person"}
+	msg.Entities = append(msg.Entities, tm)
+	for _, v := range []string{"@ctmention", "tmname", "+15550001", "ct@mail.example"} {
+		f.marks = append(f.marks, mark{Path: "snapshot.message.text#" + v, Keys: []string{contactsKey}, Value: v})
 	}
 	dec := tr.Steps[0].Decision
 	raw, err := material.Render(tr.Snapshot, allBlocks(), material.Extra{})

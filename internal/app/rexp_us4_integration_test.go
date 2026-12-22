@@ -84,6 +84,21 @@ func TestRecordExportUS4(t *testing.T) {
 		if string(bytes.TrimSpace(r.body)) == "" || !bytes.Contains(r.body, []byte(`"enabled":true`)) {
 			t.Fatalf("body %s", r.body)
 		}
+		ready := e.rxMustCreate(t, e.admin, gid, map[string]any{})
+		e.rxRunBatch(t)
+		d := e.rxDownload(t, e.admin, gid, ready.ID)
+		if d.code != http.StatusOK || len(rxUnzipBytes(t, d.body).lines) == 0 {
+			t.Fatalf("admin download = %d", d.code)
+		}
+		e.call(t, e.admin, http.MethodDelete, rxPath(gid, "/"+gcIDs(ready.ID)), nil).want(t, "admin delete", http.StatusNoContent)
+		if r := e.rxExport(t, ready.ID); r.Status != store.RecordExportDeleted {
+			t.Fatalf("after admin delete = %+v", r)
+		}
+		queued := e.rxMustCreate(t, e.admin, gid, map[string]any{})
+		e.call(t, e.admin, http.MethodPost, rxPath(gid, "/"+gcIDs(queued.ID)+"/cancel"), nil).want(t, "admin cancel", http.StatusNoContent)
+		if r := e.rxExport(t, queued.ID); r.Status != store.RecordExportCanceled {
+			t.Fatalf("after admin cancel = %+v", r)
+		}
 		adminExport = e.rxMustCreate(t, e.admin, gid, map[string]any{})
 		e.rxList(t, e.admin, gid)
 		e.call(t, e.admin, http.MethodPost, rxPath(gid, "/preview"), map[string]any{"limit": map[string]any{"mode": "all"}}).want(t, "admin preview", http.StatusOK)

@@ -38,6 +38,42 @@ func TestGroupAndRootOperationsDeclareAction(t *testing.T) {
 	}
 }
 
+func TestRecordExportOperationsDeclareAction(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
+	want := map[string]string{
+		"previewRecordExport":       authz.ActionGroupRecordsExport,
+		"createRecordExport":        authz.ActionGroupRecordsExport,
+		"listRecordExports":         authz.ActionGroupRecordsExport,
+		"cancelRecordExport":        authz.ActionGroupRecordsExport,
+		"deleteRecordExport":        authz.ActionGroupRecordsExport,
+		"downloadRecordExport":      authz.ActionGroupRecordsExport,
+		"setRecordExportDelegation": authz.ActionGroupRecordsExportDelegate,
+		"getRecordExportSettings":   authz.ActionInstanceRecordExports,
+		"setRecordExportSettings":   authz.ActionInstanceRecordExports,
+	}
+	got := map[string]string{}
+	for _, item := range api.OpenAPI().Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
+			if op == nil {
+				continue
+			}
+			if _, ok := want[op.OperationID]; ok {
+				got[op.OperationID], _ = op.Metadata[ops.MetaAction].(string)
+			}
+		}
+	}
+	for id, a := range want {
+		if g, ok := got[id]; !ok || g != a {
+			t.Errorf("%s declares %q, want %q", id, g, a)
+		}
+	}
+	if authz.ActionGroupRecordsExport != "group.records.export" || authz.ActionGroupRecordsExportDelegate != "group.records.export.delegate" ||
+		authz.ActionInstanceRecordExports != "instance.record_exports.manage" {
+		t.Fatal("record export action names changed")
+	}
+}
+
 type fakeAuthz struct {
 	err    error
 	called *[]string

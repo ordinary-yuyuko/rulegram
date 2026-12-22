@@ -34,7 +34,7 @@ func appears(doc string, m mark) bool {
 	if !m.Num {
 		return strings.Contains(doc, m.Value)
 	}
-	return regexp.MustCompile(`(^|[^0-9])` + m.Value + `([^0-9]|$)`).MatchString(doc)
+	return regexp.MustCompile(`(^|[^0-9])` + regexp.QuoteMeta(m.Value) + `([^0-9]|$)`).MatchString(doc)
 }
 
 func alwaysDropped(m mark) bool {

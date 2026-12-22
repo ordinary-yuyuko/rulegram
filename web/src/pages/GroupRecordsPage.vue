@@ -12,18 +12,17 @@ import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import LabelsInput from '../components/LabelsInput.vue'
 import ListPager from '../components/ListPager.vue'
+import RecordExportDialog from '../components/RecordExportDialog.vue'
 import PageHead from '../components/PageHead.vue'
 import { summaryText } from '../components/retention/limits'
 import { EVENTS, type EventKind } from '../blueprint/config'
 import { useTraceText } from '../blueprint/trace'
+import { emptyFilters, filterOf, LABEL_LENGTH, MAX_LABELS, type Filters } from '../recordFilter'
 
-type Filters = { blueprint: string; event: '' | EventKind; labels: string[]; since: string; until: string }
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string; id: 'delete-error' | 'delete-result' }
 type Bulk = { total: number; deleted: number; stopping: boolean }
 
 const PAGE_SIZE = 50
-const MAX_LABELS = 10
-const LABEL_LENGTH = 32
 
 const { t } = useI18n()
 const route = useRoute()
@@ -41,6 +40,14 @@ function failedAt(f: FailedSummary) {
 const groupId = computed(() => group.value.id)
 const canViewBlueprints = computed(() => (group.value.allowed_actions ?? []).includes('group.blueprints.view'))
 const canDelete = computed(() => (group.value.allowed_actions ?? []).includes('group.records.delete'))
+const exportsAvailable = computed(() => group.value.record_exports?.available === true)
+const canExport = computed(() => exportsAvailable.value && (group.value.allowed_actions ?? []).includes('group.records.export'))
+const exportOpen = ref(false)
+const exportListLink = computed(() => ({ name: 'groupRecordExports', params: { groupId: String(groupId.value) } }))
+
+function exported() {
+  void router.push(exportListLink.value)
+}
 
 function str(v: LocationQuery[string]): string {
   return typeof v === 'string' ? v : ''
@@ -71,13 +78,6 @@ const filters = ref<Filters>(fromQuery(route.query))
 const pageNo = ref(pageOf(route.query))
 const blueprints = ref<BlueprintItem[]>([])
 
-// datetime-local 没有时区，按浏览器本地时间理解，再转成 RFC 3339 发给服务端
-function toIso(local: string): string | undefined {
-  if (!local) return undefined
-  const ms = Date.parse(local)
-  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString()
-}
-
 const items = shallowRef<ExecutionRecordItem[]>([])
 const total = ref(0)
 const loading = ref(false)
@@ -87,18 +87,6 @@ const panel = ref<HTMLElement | null>(null)
 
 const errorStatus = computed(() => (error.value ? statusOf(error.value) : null))
 const filtered = computed(() => Object.values(filters.value).some((v) => (Array.isArray(v) ? v.length > 0 : v !== '')))
-
-function filterOf(f: Filters): DeleteExecutionRecordsFilter {
-  const out: DeleteExecutionRecordsFilter = {}
-  if (f.blueprint) out.blueprint_id = Number(f.blueprint)
-  if (f.event) out.event = f.event
-  if (f.labels.length) out.labels = [...f.labels]
-  const since = toIso(f.since)
-  const until = toIso(f.until)
-  if (since) out.since = since
-  if (until) out.until = until
-  return out
-}
 
 function queryOf(f: Filters, page: number, limit: number) {
   const { labels, ...rest } = filterOf(f)
@@ -139,7 +127,7 @@ function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
 }
 
 function clearFilters() {
-  filters.value = { blueprint: '', event: '', labels: [], since: '', until: '' }
+  filters.value = emptyFilters()
   pageNo.value = 1
 }
 
@@ -195,7 +183,8 @@ function pickAll(on: boolean) {
 }
 
 function confirmBody(lines: string[]) {
-  return () => h('div', { class: 'dialog-body' }, [...lines.map((l) => h('p', l)), h('p', { class: 'dialog-warn' }, t('records.deleteIrreversible'))])
+  const all = exportsAvailable.value ? [...lines, t('records.deleteExported')] : lines
+  return () => h('div', { class: 'dialog-body' }, [...all.map((l) => h('p', l)), h('p', { class: 'dialog-warn' }, t('records.deleteIrreversible'))])
 }
 
 function askDeleteSelected() {
@@ -419,6 +408,16 @@ function detailLink(r: ExecutionRecordItem) {
           />
         </label>
         <span class="rec-actions">
+          <template v-if="canExport">
+            <NButton size="small" class="rg-subtle" data-testid="records-export" @click="exportOpen = true">
+              <AppIcon name="box" :size="13" />{{ t('records.export') }}
+            </NButton>
+            <RouterLink v-slot="{ href, navigate }" :to="exportListLink" custom>
+              <NButton tag="a" :href="href" size="small" class="rg-subtle" data-testid="records-export-list" @click="navigate">
+                <AppIcon name="lines" :size="13" />{{ t('records.exportList') }}
+              </NButton>
+            </RouterLink>
+          </template>
           <NButton v-if="filtered" size="small" class="rg-subtle" data-testid="clear-filters" @click="clearFilters">
             <AppIcon name="cross" :size="12" />{{ t('records.clear') }}
           </NButton>
@@ -563,6 +562,8 @@ function detailLink(r: ExecutionRecordItem) {
       <ListPager v-else-if="loaded" :page="pageNo" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
     </section>
   </template>
+
+  <RecordExportDialog v-if="canExport" v-model:show="exportOpen" :group-id="groupId" :filters="filters" :blueprints="blueprints" @submitted="exported" />
 </template>
 
 <style scoped>
@@ -653,18 +654,6 @@ function detailLink(r: ExecutionRecordItem) {
 }
 .rec-table tbody tr.picked:hover {
   background: var(--accent-soft);
-}
-.rg-check {
-  display: block;
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-.rg-check:disabled {
-  cursor: default;
-  opacity: 0.48;
 }
 .rec-filters {
   display: flex;

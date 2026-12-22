@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { h, ref } from 'vue'
+import { defineComponent, h, ref } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
@@ -15,7 +15,7 @@ const dialog = vi.hoisted(() => ({ error: vi.fn() }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useDialog: () => dialog, useMessage: () => toast }))
 
-function group(actions: string[]): GroupBody {
+function group(actions: string[], available = false): GroupBody {
   return {
     id: 12,
     chat_id: -1001234567890,
@@ -31,7 +31,7 @@ function group(actions: string[]): GroupBody {
     allowed_actions: ['group.view', 'group.records.view', ...actions],
     admins: [],
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
-    record_exports: { available: false, delegation: false },
+    record_exports: { available, delegation: false },
   }
 }
 
@@ -73,19 +73,30 @@ function many(from: number, n: number) {
   return Array.from({ length: n }, (_, i) => item(from - i))
 }
 
-async function mountPage(actions: string[] = [], path = '/groups/12/records') {
+const DialogStub = defineComponent({
+  name: 'RecordExportDialog',
+  props: { show: Boolean, groupId: Number, filters: Object, blueprints: Array },
+  emits: ['update:show', 'submitted'],
+  setup(props) {
+    return () => (props.show ? h('div', { 'data-testid': 'export-dialog-stub' }) : null)
+  },
+})
+
+async function mountPage(actions: string[] = [], path = '/groups/12/records', available = false) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/groups/:groupId/records', component: GroupRecordsPage },
       { path: '/groups/:groupId/records/:recordId', component: { render: () => h('div', 'detail') } },
+      { path: '/groups/:groupId/record-exports', name: 'groupRecordExports', component: { render: () => h('div', 'exports') } },
     ],
   })
   await router.push(path)
   const wrapper = mount(GroupRecordsPage, {
     global: {
       plugins: [i18n, router],
-      provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
+      provide: { [groupKey as symbol]: { group: ref(group(actions, available)), setGroup: vi.fn(), reload: vi.fn() } },
+      stubs: { RecordExportDialog: DialogStub },
     },
   })
   await flushPromises()
@@ -118,6 +129,8 @@ function deferred<T>() {
 }
 
 const DELETE = 'group.records.delete'
+const EXPORT = 'group.records.export'
+const EXPORTED = 'Packages already exported still contain these execution records until they expire.'
 
 function lastQuery() {
   return api.listExecutionRecords.mock.calls.at(-1)![0].query
@@ -550,6 +563,73 @@ describe('GroupRecordsPage', () => {
       first.resolve(deleted(500, 1000))
       await flushPromises()
       expect(api.deleteExecutionRecords).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('export', () => {
+    it('shows neither button without group.records.export or when exports are not available', async () => {
+      for (const [actions, available] of [
+        [[], true],
+        [[EXPORT], false],
+        [[], false],
+      ] as [string[], boolean][]) {
+        const { wrapper } = await mountPage(actions, '/groups/12/records', available)
+        expect(wrapper.find('[data-testid="records-export"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="records-export-list"]').exists()).toBe(false)
+        expect(wrapper.findComponent(DialogStub).exists()).toBe(false)
+        wrapper.unmount()
+      }
+    })
+
+    it('shows both buttons with the permission when exports are available, the list one linking to the export list', async () => {
+      const { wrapper } = await mountPage([EXPORT], '/groups/12/records', true)
+      expect(wrapper.get('[data-testid="records-export"]').text()).toContain('Export')
+      const link = wrapper.get('[data-testid="records-export-list"]')
+      expect(link.text()).toContain('Export list')
+      expect(link.attributes('href')).toBe('/groups/12/record-exports')
+    })
+
+    it('opens the dialog with the current filters and the loaded blueprints', async () => {
+      const { wrapper } = await mountPage([EXPORT, 'group.blueprints.view'], '/groups/12/records?blueprint=5&event=message&label=spam&since=2026-12-01T00:00', true)
+      const stub = wrapper.getComponent(DialogStub)
+      expect(stub.props('show')).toBe(false)
+      await wrapper.get('[data-testid="records-export"]').trigger('click')
+      expect(stub.props('show')).toBe(true)
+      expect(stub.props('groupId')).toBe(12)
+      expect(stub.props('filters')).toEqual({ blueprint: '5', event: 'message', labels: ['spam'], since: '2026-12-01T00:00', until: '' })
+      expect(stub.props('blueprints')).toEqual([
+        { id: 5, name: 'ad-check' },
+        { id: 9, name: 'welcome' },
+      ])
+    })
+
+    it('goes to the export list after submitting without a toast of its own', async () => {
+      const { wrapper, router } = await mountPage([EXPORT], '/groups/12/records', true)
+      await wrapper.get('[data-testid="records-export"]').trigger('click')
+      const stub = wrapper.getComponent(DialogStub)
+      stub.vm.$emit('update:show', false)
+      stub.vm.$emit('submitted', { id: 31 })
+      await flushPromises()
+      expect(router.currentRoute.value.path).toBe('/groups/12/record-exports')
+      expect(toast.success).not.toHaveBeenCalled()
+    })
+
+    it('adds the exported sentence to both delete confirmations only when exports are available', async () => {
+      for (const available of [true, false]) {
+        dialog.error.mockReset()
+        const { wrapper } = await mountPage([DELETE], '/groups/12/records', available)
+        await wrapper.get('[data-testid="select-1002"]').setValue(true)
+        await wrapper.get('[data-testid="delete-selected"]').trigger('click')
+        api.listExecutionRecords.mockResolvedValueOnce(page([item(1500)], 1500))
+        await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
+        await flushPromises()
+        expect(dialog.error).toHaveBeenCalledTimes(2)
+        for (const [opts] of dialog.error.mock.calls) {
+          if (available) expect(content(opts)).toContain(EXPORTED)
+          else expect(content(opts)).not.toContain(EXPORTED)
+        }
+        wrapper.unmount()
+      }
     })
   })
 })

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useMessage } from 'naive-ui'
-import { getGroupGrants, getGroupRetention, refreshGroupInfo, setGroupGrants, setGroupSettings } from '../api/gen/sdk.gen'
+import { getGroupGrants, getGroupRetention, refreshGroupInfo, setGroupGrants, setGroupSettings, setRecordExportDelegation } from '../api/gen/sdk.gen'
 import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupRetention as Retention, GroupSettingsInputBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
 import { statusOf, unwrap } from '../api/result'
@@ -124,6 +124,29 @@ function toggleKind(kind: ServiceKind, on: boolean) {
 
 function toggleMuteAsBan(on: boolean) {
   void saveSettings({ ...settings.value, mute_channel_as_ban: on })
+}
+
+const exportsAvailable = computed(() => !!group.value.record_exports?.available)
+const canDelegateExports = computed(() => (group.value.allowed_actions ?? []).includes('group.records.export.delegate'))
+const delegationDraft = ref<boolean | null>(null)
+const exportDelegation = computed(() => delegationDraft.value ?? !!group.value.record_exports?.delegation)
+const savingDelegation = ref(false)
+const delegationFailed = ref(false)
+
+async function toggleExportDelegation(enabled: boolean) {
+  delegationDraft.value = enabled
+  delegationFailed.value = false
+  savingDelegation.value = true
+  try {
+    const body = unwrap(await setRecordExportDelegation({ path: { group_id: group.value.id }, body: { enabled } }))
+    setGroup({ ...group.value, record_exports: { ...group.value.record_exports, delegation: body.enabled } })
+    message.success(t(body.enabled ? 'groupSettings.recordExportDelegationOn' : 'groupSettings.recordExportDelegationOff'))
+  } catch {
+    delegationFailed.value = true
+  } finally {
+    delegationDraft.value = null
+    savingDelegation.value = false
+  }
 }
 
 const isRoot = computed(() => !!auth.me?.is_root)
@@ -385,6 +408,35 @@ onBeforeUnmount(() => clearInterval(waitTimer))
         <small>{{ t('groupSettings.muteChannelAsBanDesc') }}</small>
       </span>
     </label>
+    <div v-if="exportsAvailable" class="gs-export" data-testid="record-export-delegation-row">
+      <div v-if="delegationFailed" class="rg-notice tone-red" role="alert" data-testid="record-export-delegation-failed">
+        <AppIcon name="warn" :size="16" /><span>{{ t('groupSettings.recordExportDelegationFailed') }}</span>
+      </div>
+      <label v-if="canDelegateExports" class="gs-toggle gs-single">
+        <input
+          type="checkbox"
+          role="switch"
+          class="rg-switch"
+          :checked="exportDelegation"
+          :disabled="savingDelegation"
+          data-testid="record-export-delegation"
+          @change="toggleExportDelegation(($event.target as HTMLInputElement).checked)"
+        />
+        <span>
+          <b>{{ t('groupSettings.recordExportDelegation') }}</b>
+          <small>{{ t('groupSettings.recordExportDelegationDesc') }}</small>
+        </span>
+      </label>
+      <div v-else class="gs-single gs-readonly">
+        <b>{{ t('groupSettings.recordExportDelegation') }}</b>
+        <small>{{ t('groupSettings.recordExportDelegationDesc') }}</small>
+        <p class="gs-state" data-testid="record-export-delegation-state">
+          <AppIcon :name="exportDelegation ? 'check' : 'lock'" :size="13" />
+          <span>{{ t(exportDelegation ? 'groupSettings.recordExportDelegationStateOn' : 'groupSettings.recordExportDelegationStateOff') }}</span>
+          <span class="gs-who">· {{ t('groupSettings.recordExportDelegationReadonly') }}</span>
+        </p>
+      </div>
+    </div>
   </section>
   <GroupRetention
     v-if="!retentionHidden"
@@ -521,6 +573,30 @@ onBeforeUnmount(() => clearInterval(waitTimer))
 }
 .gs-single {
   padding: 12px 15px;
+}
+.gs-export {
+  border-top: 1px solid var(--edge);
+}
+.gs-readonly b {
+  display: block;
+  color: var(--ink);
+}
+.gs-readonly small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.gs-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  color: var(--soft);
+  font-size: 12px;
+}
+.gs-who {
+  color: var(--muted);
 }
 .gg-list {
   margin: 0;

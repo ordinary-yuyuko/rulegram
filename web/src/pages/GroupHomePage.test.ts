@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   setGroupRetention: vi.fn(),
   setGroupRetentionCap: vi.fn(),
   deleteGroupRetentionCap: vi.fn(),
+  setRecordExportDelegation: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -52,6 +53,7 @@ function group(extra: Record<string, unknown> = {}) {
       { telegram_id: 111, display_name: 'Alice', admin_type: 'owner' },
     ],
     settings: { delete_service_messages: ['pin'], mute_channel_as_ban: false },
+    record_exports: { available: true, delegation: false },
     ...extra,
   }
 }
@@ -112,6 +114,7 @@ describe('GroupHomePage', () => {
     api.setGroupRetention.mockReset()
     api.setGroupRetentionCap.mockReset()
     api.deleteGroupRetentionCap.mockReset()
+    api.setRecordExportDelegation.mockReset()
   })
   afterEach(() => vi.useRealTimers())
 
@@ -393,5 +396,66 @@ describe('GroupHomePage', () => {
     await wrapper.get('[data-testid="retention-retry"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="retention-effective"]').exists()).toBe(true)
+  })
+
+  describe('record export delegation', () => {
+    const OWNER = ['group.view', 'group.settings.manage', 'group.records.export', 'group.records.export.delegate']
+    const ADMIN = ['group.view', 'group.settings.manage']
+    const box = (w: Awaited<ReturnType<typeof mountPage>>['wrapper']) => w.get('[data-testid="record-export-delegation"]').element as HTMLInputElement
+
+    it('lets the owner turn it on through its own endpoint, not the group settings', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.setRecordExportDelegation.mockResolvedValue(ok({ enabled: true }))
+      const { wrapper } = await mountPage()
+      const panel = wrapper.get('[data-testid="group-settings"]')
+      expect(panel.text()).toContain('Let group admins export execution records')
+      expect(panel.text()).toContain("pack up the group's messages and personal profiles")
+      expect(box(wrapper).checked).toBe(false)
+      expect(box(wrapper).disabled).toBe(false)
+      expect(wrapper.find('[data-testid="record-export-delegation-state"]').exists()).toBe(false)
+
+      await wrapper.get('[data-testid="record-export-delegation"]').setValue(true)
+      await flushPromises()
+      expect(api.setRecordExportDelegation).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { enabled: true } })
+      expect(api.setGroupSettings).not.toHaveBeenCalled()
+      expect(box(wrapper).checked).toBe(true)
+      expect(messageSuccess).toHaveBeenCalledWith('Group admins can now export execution records')
+
+      api.setRecordExportDelegation.mockResolvedValue(ok({ enabled: false }))
+      await wrapper.get('[data-testid="record-export-delegation"]').setValue(false)
+      await flushPromises()
+      expect(api.setRecordExportDelegation).toHaveBeenLastCalledWith({ path: { group_id: 12 }, body: { enabled: false } })
+      expect(box(wrapper).checked).toBe(false)
+    })
+
+    it('shows a group admin the current value read-only', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ADMIN, record_exports: { available: true, delegation: true } })))
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="record-export-delegation"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="record-export-delegation-state"]').text()).toContain('The owner lets group admins export execution records')
+
+      api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ADMIN })))
+      const off = await mountPage()
+      expect(off.wrapper.get('[data-testid="record-export-delegation-state"]').text()).toContain('Only the owner can export execution records')
+    })
+
+    it('does not show the switch when the instance has no storage backend', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER, record_exports: { available: false, delegation: true } })))
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="record-export-delegation"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="record-export-delegation-state"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="group-settings"]').text()).not.toContain('export execution records')
+    })
+
+    it('puts the switch back and says so when saving fails', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.setRecordExportDelegation.mockResolvedValue(failed(500))
+      const { wrapper } = await mountPage()
+      await wrapper.get('[data-testid="record-export-delegation"]').setValue(true)
+      await flushPromises()
+      expect(box(wrapper).checked).toBe(false)
+      expect(wrapper.get('[data-testid="record-export-delegation-failed"]').text()).toContain('This setting was not saved and has been restored')
+      expect(messageSuccess).not.toHaveBeenCalled()
+    })
   })
 })

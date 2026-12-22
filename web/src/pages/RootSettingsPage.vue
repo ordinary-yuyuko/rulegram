@@ -8,15 +8,26 @@ import {
   getBlueprintSettings,
   getGrantDefaults,
   getProfileCache,
+  getRecordExportSettings,
   getRetentionSettings,
   previewAllBlueprintGc,
   runAllBlueprintGc,
   setBlueprintSettings,
   setGrantDefaults,
   setProfileCache,
+  setRecordExportSettings,
   setRetentionSettings,
 } from '../api/gen/sdk.gen'
-import type { AllBlueprintGcPreview, BlueprintSettings, GrantSet, GroupGcResult, ProfileCacheKind, RetentionSettings } from '../api/gen/types.gen'
+import type {
+  AllBlueprintGcPreview,
+  BlueprintSettings,
+  GrantSet,
+  GroupGcResult,
+  ProfileCacheKind,
+  RecordExportSettingsBody,
+  RecordExportSettingsInputBody,
+  RetentionSettings,
+} from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
@@ -34,6 +45,44 @@ const RS_RANGE = { records: RECORDS_RANGE, days: DAYS_RANGE, usage_days: USAGE_D
 const RS_TESTID = { records: 'rs-records', days: 'rs-days', usage_days: 'rs-usage-days' }
 const RS_LABEL = { records: 'rootSettings.rsRecords', days: 'rootSettings.rsDays', usage_days: 'rootSettings.rsUsageDays' }
 const RS_UNIT = { records: 'retention.recordsUnit', days: 'retention.daysUnit', usage_days: 'retention.daysUnit' }
+
+const MB = 1048576
+const GB = 1073741824
+const RE_BYTES = { min: 104857600, max: 10737418240 }
+const RE_FIELDS = ['window_start', 'window_end', 'concurrency', 'batch_gap_minutes', 'limit_count', 'limit_period', 'ttl_days', 'max_bytes'] as const
+type ReField = (typeof RE_FIELDS)[number]
+type SizeUnit = 'mb' | 'gb'
+type ReDraft = {
+  window_start: string
+  window_end: string
+  concurrency: string
+  batch_gap_minutes: string
+  count: LimitDraft
+  limit_period: 'day' | 'week'
+  ttl_days: string
+  size: string
+  unit: SizeUnit
+}
+const RE_INT = {
+  concurrency: { min: 1, max: 8, error: 'rootSettings.recordExports.concurrencyRange' },
+  batch_gap_minutes: { min: 0, max: 120, error: 'rootSettings.recordExports.batchGapRange' },
+  ttl_days: { min: 1, max: 30, error: 'rootSettings.recordExports.ttlRange' },
+} as const
+const RE_NUMBERS = [
+  { field: 'concurrency', key: 'concurrency', testid: 're-concurrency' },
+  { field: 'batch_gap_minutes', key: 'batchGap', testid: 're-batch-gap' },
+  { field: 'ttl_days', key: 'ttl', testid: 're-ttl' },
+] as const
+const RE_ERROR: Record<ReField, string> = {
+  window_start: 'rootSettings.recordExports.invalidFormat',
+  window_end: 'rootSettings.recordExports.invalidFormat',
+  concurrency: RE_INT.concurrency.error,
+  batch_gap_minutes: RE_INT.batch_gap_minutes.error,
+  limit_count: 'rootSettings.recordExports.countRange',
+  limit_period: 'rootSettings.recordExports.invalid',
+  ttl_days: RE_INT.ttl_days.error,
+  max_bytes: 'rootSettings.recordExports.maxBytesRange',
+}
 
 const { t, te } = useI18n()
 const dialog = useDialog()
@@ -83,6 +132,14 @@ const rsDirty = computed(() => {
     return d.unlimited !== (cur[f] === null) || (!d.unlimited && valueOf(d) !== cur[f])
   })
 })
+
+const re = ref<RecordExportSettingsBody | null>(null)
+const reDraft = ref<ReDraft | null>(null)
+const reErrors = ref<Partial<Record<ReField, string>>>({})
+const reLoading = ref(false)
+const reLoadFailed = ref(false)
+const reSaving = ref(false)
+const reError = ref<string | null>(null)
 
 const kinds = ref<ProfileCacheKind[] | null>(null)
 const ttlValues = ref<Record<string, string>>({})
@@ -275,6 +332,133 @@ async function saveRetention(body: RetentionSettings) {
   }
 }
 
+function sizeText(bytes: number, unit: SizeUnit) {
+  return String(bytes / (unit === 'gb' ? GB : MB))
+}
+
+function bytesOf(size: string, unit: SizeUnit) {
+  const v = size.trim()
+  if (!/^\d+(\.\d+)?$/.test(v)) return NaN
+  return Math.round(Number(v) * (unit === 'gb' ? GB : MB))
+}
+
+function intOf(v: string) {
+  return /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN
+}
+
+function showExports(r: RecordExportSettingsBody) {
+  re.value = r
+  const unit: SizeUnit = r.max_bytes % GB === 0 ? 'gb' : 'mb'
+  reDraft.value = {
+    window_start: r.window_start,
+    window_end: r.window_end,
+    concurrency: String(r.concurrency),
+    batch_gap_minutes: String(r.batch_gap_minutes),
+    count: draftOf(r.limit_count === -1 ? null : r.limit_count),
+    limit_period: r.limit_period === 'week' ? 'week' : 'day',
+    ttl_days: String(r.ttl_days),
+    size: sizeText(r.max_bytes, unit),
+    unit,
+  }
+}
+
+function exportsBody(d: ReDraft): RecordExportSettingsInputBody {
+  const count = valueOf(d.count)
+  return {
+    window_start: d.window_start,
+    window_end: d.window_end,
+    concurrency: intOf(d.concurrency),
+    batch_gap_minutes: intOf(d.batch_gap_minutes),
+    limit_count: count === null ? -1 : count,
+    limit_period: d.limit_period,
+    ttl_days: intOf(d.ttl_days),
+    max_bytes: bytesOf(d.size, d.unit),
+  }
+}
+
+const reDirty = computed(() => {
+  const cur = re.value
+  const d = reDraft.value
+  if (!cur || !d) return false
+  const next = exportsBody(d)
+  return RE_FIELDS.some((f) => next[f] !== cur[f])
+})
+
+function setUnit(unit: SizeUnit) {
+  const d = reDraft.value
+  if (!d || d.unit === unit) return
+  const bytes = bytesOf(d.size, d.unit)
+  reDraft.value = { ...d, unit, size: Number.isFinite(bytes) ? sizeText(bytes, unit) : d.size }
+}
+
+async function loadExports() {
+  reLoading.value = true
+  try {
+    showExports(unwrap(await getRecordExportSettings()))
+    reLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    reLoadFailed.value = true
+  } finally {
+    reLoading.value = false
+  }
+}
+
+function checkExports(body: RecordExportSettingsInputBody, d: ReDraft) {
+  const errors: Partial<Record<ReField, string>> = {}
+  for (const f of ['window_start', 'window_end'] as const) if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(body[f])) errors[f] = t(RE_ERROR[f])
+  for (const f of ['concurrency', 'batch_gap_minutes', 'ttl_days'] as const) {
+    const r = RE_INT[f]
+    if (!inRange(body[f], r)) errors[f] = t(r.error)
+  }
+  if (!d.count.unlimited && d.count.value.trim() === '') errors.limit_count = t('retention.required')
+  else if (!d.count.unlimited && !inRange(body.limit_count, { min: 0, max: 100 })) errors.limit_count = t(RE_ERROR.limit_count)
+  if (!inRange(body.max_bytes, RE_BYTES)) errors.max_bytes = t(RE_ERROR.max_bytes)
+  return errors
+}
+
+async function saveExports() {
+  const d = reDraft.value
+  if (!d || reSaving.value) return
+  reError.value = null
+  const body = exportsBody(d)
+  const errors = checkExports(body, d)
+  reErrors.value = errors
+  if (Object.keys(errors).length) {
+    reError.value = t('rootSettings.recordExports.invalid')
+    return
+  }
+  reSaving.value = true
+  try {
+    showExports(unwrap(await setRecordExportSettings({ body })))
+    reErrors.value = {}
+    message.success(t('rootSettings.recordExports.saved'))
+  } catch (err) {
+    const refused: Partial<Record<ReField, string>> = {}
+    for (const f of RE_FIELDS) {
+      const code = fieldCode(err, f)
+      if (code) refused[f] = t(code === 'invalid_format' ? 'rootSettings.recordExports.invalidFormat' : RE_ERROR[f])
+    }
+    reErrors.value = refused
+    if (Object.keys(refused).length) reError.value = t('rootSettings.recordExports.invalid')
+    else {
+      failed(err)
+      reError.value = statusOf(err) === 503 ? t('common.unavailable') : t('rootSettings.recordExports.saveFailed')
+    }
+  } finally {
+    reSaving.value = false
+  }
+}
+
+function backendText(r: RecordExportSettingsBody) {
+  if (!r.backend) return t('rootSettings.recordExports.backendNone')
+  const type = r.backend.type
+  return t('rootSettings.recordExports.backendIs', {
+    id: r.backend.id,
+    type: te(`rootSettings.recordExports.backendType.${type}`) ? t(`rootSettings.recordExports.backendType.${type}`) : type,
+  })
+}
+
 async function loadPreview() {
   gcError.value = null
   previewing.value = true
@@ -389,6 +573,7 @@ onMounted(() => {
   void loadLimit()
   void loadGrants()
   void loadRetention()
+  void loadExports()
   void loadPreview()
   void loadCache()
 })
@@ -561,6 +746,148 @@ onMounted(() => {
         <div class="rs-foot">
           <p class="rs-worker" data-testid="rs-worker"><AppIcon name="warn" :size="12" />{{ t('rootSettings.rsWorker') }}</p>
           <NButton attr-type="submit" type="primary" :loading="rsSaving" :disabled="rsSaving || !rsDirty" data-testid="rs-save">{{ t('rootSettings.save') }}</NButton>
+        </div>
+      </form>
+    </section>
+
+    <section class="rg-panel" data-testid="re-panel" :aria-busy="reLoading || reSaving">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('rootSettings.recordExports.title') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.recordExports.desc') }}</p>
+        </div>
+      </div>
+      <div v-if="reLoadFailed" class="rg-panel-body">
+        <div class="rg-notice tone-red" role="alert" data-testid="re-load-failed">
+          <AppIcon name="warn" :size="16" /><span>{{ t('rootSettings.recordExports.loadFailed') }}</span>
+          <NButton size="small" :loading="reLoading" data-testid="re-retry" @click="loadExports">{{ t('common.retry') }}</NButton>
+        </div>
+      </div>
+      <div v-else-if="!re || !reDraft" class="rg-more"><NSpin size="small" /></div>
+      <form v-else class="rg-panel-body rs" novalidate @submit.prevent="saveExports">
+        <div v-if="reError" class="rg-notice tone-red" role="alert" data-testid="re-error">
+          <AppIcon name="warn" :size="16" /><span>{{ reError }}</span>
+        </div>
+        <div class="rs-fields">
+          <div class="rg-field re-window">
+            <span id="re-window-label" class="label">{{ t('rootSettings.recordExports.window') }}</span>
+            <span class="row">
+              <input
+                v-model="reDraft.window_start"
+                type="time"
+                class="rg-input mono re-time"
+                aria-describedby="re-window-label"
+                :aria-label="t('rootSettings.recordExports.windowStart')"
+                :disabled="reSaving"
+                :aria-invalid="!!reErrors.window_start"
+                data-testid="re-window-start"
+              />
+              <span class="muted" aria-hidden="true">–</span>
+              <input
+                v-model="reDraft.window_end"
+                type="time"
+                class="rg-input mono re-time"
+                aria-describedby="re-window-label"
+                :aria-label="t('rootSettings.recordExports.windowEnd')"
+                :disabled="reSaving"
+                :aria-invalid="!!reErrors.window_end"
+                data-testid="re-window-end"
+              />
+              <span class="badge compact re-tz" data-testid="re-timezone">{{ t('rootSettings.recordExports.timezone', { tz: re.timezone }) }}</span>
+            </span>
+            <span v-if="reErrors.window_start" class="error" role="alert" data-testid="re-window-start-error">{{ reErrors.window_start }}</span>
+            <span v-if="reErrors.window_end" class="error" role="alert" data-testid="re-window-end-error">{{ reErrors.window_end }}</span>
+            <span v-if="!reErrors.window_start && !reErrors.window_end" class="hint">{{ t('rootSettings.recordExports.windowHint') }}</span>
+          </div>
+          <label v-for="n in RE_NUMBERS" :key="n.field" class="rg-field">
+            <span class="label">{{ t(`rootSettings.recordExports.${n.key}`) }}</span>
+            <span class="row">
+              <input
+                v-model="reDraft[n.field]"
+                class="rg-input mono num"
+                inputmode="numeric"
+                autocomplete="off"
+                :disabled="reSaving"
+                :aria-invalid="!!reErrors[n.field]"
+                :data-testid="n.testid"
+              />
+              <span class="muted unit">{{ t(`rootSettings.recordExports.${n.key}Unit`) }}</span>
+            </span>
+            <span v-if="reErrors[n.field]" class="error" role="alert" :data-testid="`${n.testid}-error`">{{ reErrors[n.field] }}</span>
+            <span v-else class="hint">{{ t(`rootSettings.recordExports.${n.key}Hint`) }}</span>
+          </label>
+          <div class="re-frequency">
+            <LimitInput
+              v-model="reDraft.count"
+              :label="t('rootSettings.recordExports.frequency')"
+              :unit="t('rootSettings.recordExports.countUnit')"
+              :error="reErrors.limit_count ?? reErrors.limit_period"
+              :disabled="reSaving"
+              testid="re-count"
+            >
+              <template #hint>
+                <span class="hint">{{ t('rootSettings.recordExports.frequencyHint') }}</span>
+              </template>
+            </LimitInput>
+            <div class="rg-seg re-seg" role="radiogroup" :aria-label="t('rootSettings.recordExports.frequency')">
+              <button
+                v-for="p in (['day', 'week'] as const)"
+                :key="p"
+                type="button"
+                role="radio"
+                :aria-checked="reDraft.limit_period === p"
+                :aria-pressed="reDraft.limit_period === p"
+                :disabled="reSaving || reDraft.count.unlimited"
+                :data-testid="`re-period-${p}`"
+                @click="reDraft.limit_period = p"
+              >
+                {{ t(p === 'day' ? 'rootSettings.recordExports.perDay' : 'rootSettings.recordExports.perWeek') }}
+              </button>
+            </div>
+          </div>
+          <label class="rg-field">
+            <span class="label">{{ t('rootSettings.recordExports.maxBytes') }}</span>
+            <span class="row">
+              <input
+                v-model="reDraft.size"
+                class="rg-input mono num"
+                inputmode="decimal"
+                autocomplete="off"
+                :disabled="reSaving"
+                :aria-invalid="!!reErrors.max_bytes"
+                data-testid="re-max-bytes"
+              />
+              <span class="rg-seg re-seg" role="radiogroup" :aria-label="t('rootSettings.recordExports.maxBytes')">
+                <button
+                  v-for="u in (['mb', 'gb'] as const)"
+                  :key="u"
+                  type="button"
+                  role="radio"
+                  :aria-checked="reDraft.unit === u"
+                  :aria-pressed="reDraft.unit === u"
+                  :disabled="reSaving"
+                  :data-testid="`re-unit-${u}`"
+                  @click="setUnit(u)"
+                >
+                  {{ t(`rootSettings.recordExports.${u}`) }}
+                </button>
+              </span>
+            </span>
+            <span v-if="reErrors.max_bytes" class="error" role="alert" data-testid="re-max-bytes-error">{{ reErrors.max_bytes }}</span>
+            <span v-else class="hint">{{ t('rootSettings.recordExports.maxBytesHint') }}</span>
+          </label>
+          <div class="rg-field">
+            <span class="label">{{ t('rootSettings.recordExports.backend') }}</span>
+            <span class="row">
+              <span class="badge re-backend" :class="re.backend ? 'tone-good' : 'tone-warning'" data-testid="re-backend">
+                <AppIcon :name="re.backend ? 'check' : 'warn'" :size="12" />{{ backendText(re) }}
+              </span>
+            </span>
+            <span class="hint">{{ t('rootSettings.recordExports.backendHint') }}</span>
+          </div>
+        </div>
+        <div class="rs-foot re-foot">
+          <NButton attr-type="submit" type="primary" :loading="reSaving" :disabled="reSaving || !reDirty" data-testid="re-save">{{ t('rootSettings.save') }}</NButton>
         </div>
       </form>
     </section>
@@ -740,6 +1067,30 @@ onMounted(() => {
   flex: none;
   margin-top: 2px;
   color: var(--warning);
+}
+.re-time {
+  width: 112px;
+  font-variant-numeric: tabular-nums;
+}
+.re-tz {
+  color: var(--muted);
+  font-family: var(--mono);
+}
+.re-frequency {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+.re-seg {
+  justify-self: start;
+}
+.re-backend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.re-foot {
+  justify-content: flex-end;
 }
 .gc {
   display: grid;

@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   setGrantDefaults: vi.fn(),
   getRetentionSettings: vi.fn(),
   setRetentionSettings: vi.fn(),
+  getRecordExportSettings: vi.fn(),
+  setRecordExportSettings: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -35,6 +37,30 @@ function failed(status: number, reason = '', errors: unknown[] = []) {
 const GRANTS = { references: true, public_pages: false, images: false, personal_channel: false, image_storage: false }
 
 const RETENTION = { records: 10000, days: 90, usage_days: 92 }
+
+const EXPORTS = {
+  window_start: '03:00',
+  window_end: '06:00',
+  concurrency: 1,
+  batch_gap_minutes: 5,
+  limit_count: 1,
+  limit_period: 'day',
+  ttl_days: 7,
+  max_bytes: 2147483648,
+  timezone: 'Asia/Shanghai',
+  backend: { id: 'main', type: 'local' },
+}
+
+const EXPORTS_BODY = {
+  window_start: '03:00',
+  window_end: '06:00',
+  concurrency: 1,
+  batch_gap_minutes: 5,
+  limit_count: 1,
+  limit_period: 'day',
+  ttl_days: 7,
+  max_bytes: 2147483648,
+}
 
 const KINDS = { kinds: [{ kind: 'sender', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 }] }
 
@@ -71,6 +97,8 @@ describe('RootSettingsPage', () => {
     api.getGrantDefaults.mockResolvedValue(res(GRANTS))
     api.getRetentionSettings.mockResolvedValue(res(RETENTION))
     api.setRetentionSettings.mockImplementation(({ body }) => Promise.resolve(res(body)))
+    api.getRecordExportSettings.mockResolvedValue(res(EXPORTS))
+    api.setRecordExportSettings.mockImplementation(({ body }) => Promise.resolve(res({ ...EXPORTS, ...body })))
   })
 
   it('shows the default of each enrichment item and image storage, and saves all five when one changes', async () => {
@@ -420,6 +448,150 @@ describe('RootSettingsPage', () => {
       await flushPromises()
       expect(dialog.warning).not.toHaveBeenCalled()
       expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 5000, days: 90, usage_days: null } })
+    })
+  })
+
+  describe('record exports', () => {
+    type W = Awaited<ReturnType<typeof mountPage>>
+    const input = (w: W, id: string) => w.get(`[data-testid="${id}"]`).element as HTMLInputElement
+    const submit = (w: W) => w.get('[data-testid="re-panel"] form').trigger('submit')
+
+    it('loads every setting after the retention panel, saves all eight together and shows the timezone and backend', async () => {
+      const w = await mountPage()
+      expect(api.getRecordExportSettings).toHaveBeenCalledTimes(1)
+      const panel = w.get('[data-testid="re-panel"]')
+      expect(w.get('[data-testid="retention-panel"]').element.nextElementSibling).toBe(panel.element)
+      expect(panel.text()).toContain('Execution record export')
+      expect(input(w, 're-window-start').value).toBe('03:00')
+      expect(input(w, 're-window-end').value).toBe('06:00')
+      expect(w.get('[data-testid="re-timezone"]').text()).toBe('In Asia/Shanghai')
+      expect(input(w, 're-concurrency').value).toBe('1')
+      expect(input(w, 're-batch-gap').value).toBe('5')
+      expect(input(w, 're-count').value).toBe('1')
+      expect(input(w, 're-count-unlimited').checked).toBe(false)
+      expect(w.get('[data-testid="re-period-day"]').attributes('aria-checked')).toBe('true')
+      expect(input(w, 're-ttl').value).toBe('7')
+      expect(input(w, 're-max-bytes').value).toBe('2')
+      expect(w.get('[data-testid="re-unit-gb"]').attributes('aria-checked')).toBe('true')
+      expect(w.get('[data-testid="re-backend"]').text()).toBe('main (Local directory)')
+      expect(w.get('[data-testid="re-save"]').attributes('disabled')).toBeDefined()
+
+      await w.get('[data-testid="re-window-start"]').setValue('22:30')
+      await w.get('[data-testid="re-concurrency"]').setValue('3')
+      await w.get('[data-testid="re-batch-gap"]').setValue('0')
+      await w.get('[data-testid="re-count"]').setValue('4')
+      await w.get('[data-testid="re-period-week"]').trigger('click')
+      await w.get('[data-testid="re-ttl"]').setValue('30')
+      expect(w.get('[data-testid="re-save"]').attributes('disabled')).toBeUndefined()
+      await submit(w)
+      await flushPromises()
+      expect(api.setRecordExportSettings).toHaveBeenCalledWith({
+        body: { ...EXPORTS_BODY, window_start: '22:30', concurrency: 3, batch_gap_minutes: 0, limit_count: 4, limit_period: 'week', ttl_days: 30 },
+      })
+      expect(Object.keys(api.setRecordExportSettings.mock.calls[0][0].body).sort()).toEqual(Object.keys(EXPORTS_BODY).sort())
+      expect(toast.success).toHaveBeenCalledWith('Execution record export settings saved')
+      expect(w.get('[data-testid="re-save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('sends -1 for unlimited and shows -1 as unlimited', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="re-count-unlimited"]').setValue(true)
+      expect(input(w, 're-count').disabled).toBe(true)
+      await submit(w)
+      await flushPromises()
+      expect(api.setRecordExportSettings).toHaveBeenCalledWith({ body: { ...EXPORTS_BODY, limit_count: -1 } })
+
+      api.getRecordExportSettings.mockResolvedValue(res({ ...EXPORTS, limit_count: -1 }))
+      const again = await mountPage()
+      expect(input(again, 're-count-unlimited').checked).toBe(true)
+      expect(input(again, 're-count').disabled).toBe(true)
+    })
+
+    it('shows a refused value from the server on its own input', async () => {
+      api.setRecordExportSettings.mockResolvedValue(
+        failed(422, 'invalid_input', [
+          { location: 'body.window_end', message: 'invalid_format' },
+          { location: 'body.ttl_days', message: 'out_of_range' },
+        ]),
+      )
+      const w = await mountPage()
+      await w.get('[data-testid="re-ttl"]').setValue('9')
+      await submit(w)
+      await flushPromises()
+      expect(w.get('[data-testid="re-window-end-error"]').text()).toBe('Use HH:MM')
+      expect(input(w, 're-window-end').getAttribute('aria-invalid')).toBe('true')
+      expect(w.get('[data-testid="re-ttl-error"]').text()).toBe('Enter a whole number from 1 to 30')
+      expect(input(w, 're-ttl').getAttribute('aria-invalid')).toBe('true')
+      expect(w.find('[data-testid="re-window-start-error"]').exists()).toBe(false)
+      expect(w.find('[data-testid="re-concurrency-error"]').exists()).toBe(false)
+      expect(w.get('[data-testid="re-error"]').text()).toContain('Some settings are not valid')
+      expect(toast.success).not.toHaveBeenCalled()
+    })
+
+    it('stops values out of range before sending', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="re-concurrency"]').setValue('9')
+      await w.get('[data-testid="re-count"]').setValue('101')
+      await w.get('[data-testid="re-unit-mb"]').trigger('click')
+      await w.get('[data-testid="re-max-bytes"]').setValue('99')
+      await submit(w)
+      await flushPromises()
+      expect(api.setRecordExportSettings).not.toHaveBeenCalled()
+      expect(w.get('[data-testid="re-concurrency-error"]').text()).toBe('Enter a whole number from 1 to 8')
+      expect(w.get('[data-testid="re-count-error"]').text()).toBe('Enter a whole number from 0 to 100')
+      expect(w.get('[data-testid="re-max-bytes-error"]').text()).toBe('Enter a size from 100 MB to 10 GB')
+    })
+
+    it('says exports are unavailable when no backend is configured', async () => {
+      api.getRecordExportSettings.mockResolvedValue(res({ ...EXPORTS, backend: null }))
+      const w = await mountPage()
+      expect(w.get('[data-testid="re-backend"]').text()).toBe('Not configured, exports are unavailable')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(w.get('[data-testid="re-backend"]').text()).toBe('没有配置，导出不可用')
+    })
+
+    it('converts the size limit between MB and GB without losing anything', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="re-unit-mb"]').trigger('click')
+      expect(input(w, 're-max-bytes').value).toBe('2048')
+      await w.get('[data-testid="re-max-bytes"]').setValue('1536')
+      await w.get('[data-testid="re-unit-gb"]').trigger('click')
+      expect(input(w, 're-max-bytes').value).toBe('1.5')
+      await w.get('[data-testid="re-unit-mb"]').trigger('click')
+      expect(input(w, 're-max-bytes').value).toBe('1536')
+      await w.get('[data-testid="re-max-bytes"]').setValue('100')
+      await w.get('[data-testid="re-unit-gb"]').trigger('click')
+      await w.get('[data-testid="re-unit-mb"]').trigger('click')
+      expect(input(w, 're-max-bytes').value).toBe('100')
+      await w.get('[data-testid="re-unit-gb"]').trigger('click')
+      await submit(w)
+      await flushPromises()
+      expect(api.setRecordExportSettings).toHaveBeenLastCalledWith({ body: { ...EXPORTS_BODY, max_bytes: 104857600 } })
+
+      expect(w.get('[data-testid="re-unit-mb"]').attributes('aria-checked')).toBe('true')
+      await w.get('[data-testid="re-unit-gb"]').trigger('click')
+      await w.get('[data-testid="re-max-bytes"]').setValue('10')
+      await submit(w)
+      await flushPromises()
+      expect(api.setRecordExportSettings).toHaveBeenLastCalledWith({ body: { ...EXPORTS_BODY, max_bytes: 10737418240 } })
+    })
+
+    it('shows a size that is not a whole number of GB in MB', async () => {
+      api.getRecordExportSettings.mockResolvedValue(res({ ...EXPORTS, max_bytes: 104857600 }))
+      const w = await mountPage()
+      expect(input(w, 're-max-bytes').value).toBe('100')
+      expect(w.get('[data-testid="re-unit-mb"]').attributes('aria-checked')).toBe('true')
+    })
+
+    it('says so and offers a retry when the settings do not load', async () => {
+      api.getRecordExportSettings.mockResolvedValue(failed(500))
+      const w = await mountPage()
+      expect(w.get('[data-testid="re-load-failed"]').text()).toContain('did not load')
+      api.getRecordExportSettings.mockResolvedValue(res(EXPORTS))
+      await w.get('[data-testid="re-retry"]').trigger('click')
+      await flushPromises()
+      expect(input(w, 're-ttl').value).toBe('7')
     })
   })
 })

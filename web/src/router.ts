@@ -35,6 +35,12 @@ export const router = createRouter({
               meta: { wide: true },
             },
             { path: 'records', name: 'groupRecords', component: () => import('./pages/GroupRecordsPage.vue'), meta: { roomy: true } },
+            {
+              path: 'record-exports',
+              name: 'groupRecordExports',
+              component: () => import('./pages/GroupRecordExportsPage.vue'),
+              meta: { roomy: true },
+            },
             { path: 'records/by-trace/:traceId', name: 'recordByTrace', component: () => import('./pages/RecordByTracePage.vue') },
             { path: 'records/:recordId', name: 'executionRecord', component: () => import('./pages/ExecutionRecordPage.vue'), meta: { wide: true } },
             { path: 'action-logs', name: 'groupActionLogs', component: () => import('./pages/GroupActionLogsPage.vue'), meta: { roomy: true } },

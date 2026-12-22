@@ -144,7 +144,14 @@ type Mention struct {
 	Name      string
 	Username  string
 	IsChannel bool
+	Source    string
 }
+
+const (
+	MentionEvent  = "event"
+	MentionAdmins = "admins"
+	MentionFixed  = "fixed"
+)
 
 type Message struct {
 	Mentions    []Mention

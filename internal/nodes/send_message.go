@@ -166,8 +166,8 @@ func (sendMessage) RefVar(string) string { return "" }
 
 func (sendMessage) Warnings(context.Context, Checker, int64, Config) []Warning { return nil }
 
-func adminMention(a Admin) actions.Mention {
-	return actions.Mention{TgID: a.TgID, Name: a.Name, Username: a.Username}
+func adminMention(a Admin, source string) actions.Mention {
+	return actions.Mention{TgID: a.TgID, Name: a.Name, Username: a.Username, Source: source}
 }
 
 func (sendMessage) Run(ctx context.Context, env Env, c Config, in map[string]Value) (Result, error) {
@@ -187,7 +187,7 @@ func (sendMessage) Run(ctx context.Context, env Env, c Config, in map[string]Val
 
 	var mentions []actions.Mention
 	if p, ok := in[PortMention].(ParticipantValue); ok {
-		mentions = append(mentions, actions.Mention{TgID: p.ID, Name: p.Name, Username: p.Username, IsChannel: p.IsChannel})
+		mentions = append(mentions, actions.Mention{TgID: p.ID, Name: p.Name, Username: p.Username, IsChannel: p.IsChannel, Source: actions.MentionEvent})
 	}
 	needAdmins := sc.MentionAdmins
 	for _, m := range sc.Mentions {
@@ -204,7 +204,7 @@ func (sendMessage) Run(ctx context.Context, env Env, c Config, in map[string]Val
 				return sorted[i].Type == store.AdminTypeOwner && sorted[j].Type != store.AdminTypeOwner
 			})
 			for _, a := range sorted {
-				mentions = append(mentions, adminMention(a))
+				mentions = append(mentions, adminMention(a, actions.MentionAdmins))
 			}
 		}
 		for _, m := range sc.Mentions {
@@ -213,7 +213,7 @@ func (sendMessage) Run(ctx context.Context, env Env, c Config, in map[string]Val
 			}
 			for _, a := range admins {
 				if a.TgID == m.ID {
-					mentions = append(mentions, adminMention(a))
+					mentions = append(mentions, adminMention(a, actions.MentionFixed))
 					break
 				}
 			}
@@ -221,7 +221,7 @@ func (sendMessage) Run(ctx context.Context, env Env, c Config, in map[string]Val
 	}
 	for _, m := range sc.Mentions {
 		if m.ID == 0 {
-			mentions = append(mentions, actions.Mention{Username: m.Username})
+			mentions = append(mentions, actions.Mention{Username: m.Username, Source: actions.MentionFixed})
 		}
 	}
 	msg := &actions.Message{Mentions: mentions, Text: rendered.Text, DeleteAfter: sc.DeleteAfter}

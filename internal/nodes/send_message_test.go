@@ -147,11 +147,11 @@ func TestSendMessageRun(t *testing.T) {
 		t.Fatalf("run %+v %v", res, err)
 	}
 	wantMentions := []actions.Mention{
-		{TgID: 3, Name: "C", Username: "cc"},
-		{TgID: 5001, Name: "群主", Username: "boss"},
-		{TgID: 5002, Name: "管理"},
-		{TgID: 5002, Name: "管理"},
-		{Username: "someone"},
+		{TgID: 3, Name: "C", Username: "cc", Source: actions.MentionEvent},
+		{TgID: 5001, Name: "群主", Username: "boss", Source: actions.MentionAdmins},
+		{TgID: 5002, Name: "管理", Source: actions.MentionAdmins},
+		{TgID: 5002, Name: "管理", Source: actions.MentionFixed},
+		{Username: "someone", Source: actions.MentionFixed},
 	}
 	if len(env.acts) != 1 {
 		t.Fatalf("acts %+v", env.acts)
@@ -166,6 +166,18 @@ func TestSendMessageRun(t *testing.T) {
 		!reflect.DeepEqual(tr.Mentions, wantMentions) || tr.Result != actions.ResultOK ||
 		!reflect.DeepEqual(tr.Reads, []condexpr.Read{{Path: "src.sender.name", Value: "Alice"}}) {
 		t.Fatalf("trace %+v", tr)
+	}
+
+	env = &fakeEnv{snap: runSnap(), actRes: ok, admins: admins}
+	res, err = k.Run(ctx, env, sendCfg(t, map[string]any{"text": "hi", "mention_admins": true}),
+		map[string]Value{PortMention: ParticipantValue{ID: 5002, Name: "管理"}})
+	wantBoth := []actions.Mention{
+		{TgID: 5002, Name: "管理", Source: actions.MentionEvent},
+		{TgID: 5001, Name: "群主", Username: "boss", Source: actions.MentionAdmins},
+		{TgID: 5002, Name: "管理", Source: actions.MentionAdmins},
+	}
+	if err != nil || !reflect.DeepEqual(res.Step.Action.Mentions, wantBoth) {
+		t.Fatalf("sender is admin %+v %v", res.Step.Action.Mentions, err)
 	}
 
 	env = &fakeEnv{snap: runSnap(), actRes: actions.Result{Result: actions.ResultOK, SentMessageID: 1, Truncated: true}, deleted: map[int]bool{7: true}}

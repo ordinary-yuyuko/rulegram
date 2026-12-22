@@ -216,6 +216,12 @@ components:
           type: integer
         name:
           type: string
+        source:
+          enum:
+            - event
+            - admins
+            - fixed
+          type: string
         username:
           type: string
       required:

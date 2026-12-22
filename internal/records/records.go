@@ -227,6 +227,7 @@ type ActionMention struct {
 	Name     string `json:"name"`
 	Username string `json:"username,omitempty"`
 	Channel  bool   `json:"channel,omitempty"`
+	Source   string `json:"source,omitempty" required:"false" enum:"event,admins,fixed"`
 }
 
 type ActionRecipient struct {

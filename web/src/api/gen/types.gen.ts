@@ -62,6 +62,7 @@ export type ActionMention = {
     channel?: boolean;
     id: number;
     name: string;
+    source?: 'event' | 'admins' | 'fixed';
     username?: string;
 };
 

@@ -44,6 +44,21 @@ func TestComposeGroup(t *testing.T) {
 	}
 }
 
+func TestComposeGroupIgnoresSource(t *testing.T) {
+	plain := []actions.Mention{{TgID: 1, Name: "张三"}, {TgID: 1, Name: "张三"}, {TgID: 2, Name: "李四", Username: "li"}, {Username: "li"}}
+	sourced := []actions.Mention{
+		{TgID: 1, Name: "张三", Source: actions.MentionEvent},
+		{TgID: 1, Name: "张三", Source: actions.MentionAdmins},
+		{TgID: 2, Name: "李四", Username: "li", Source: actions.MentionAdmins},
+		{Username: "li", Source: actions.MentionFixed},
+	}
+	want := actions.ComposeGroup(plain, "你好")
+	got := actions.ComposeGroup(sourced, "你好")
+	if got.Text != "张三 @li 你好" || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v want %+v", got, want)
+	}
+}
+
 func TestComposeGroupTruncate(t *testing.T) {
 	got := actions.ComposeGroup([]actions.Mention{{TgID: 1, Name: "张三"}}, strings.Repeat("字", 5000))
 	units := utf16.Encode([]rune(got.Text))

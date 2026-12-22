@@ -186,12 +186,12 @@ func TestActionStepConversion(t *testing.T) {
 		Text: "hi", Truncated: true, ReplyTo: &reply, DeleteAfter: &after,
 		Reads:    []condexpr.Read{{Path: "src.reply_sender.name", Nil: true, NilAt: "src.reply_sender"}},
 		Error:    &condexpr.Issue{Code: "expr_runtime", From: 2, To: 5},
-		Mentions: []actions.Mention{{TgID: 201, Name: "Ann"}, {TgID: -1007, Name: "News", IsChannel: true}, {Username: "someone"}}})
+		Mentions: []actions.Mention{{TgID: 201, Name: "Ann", Source: actions.MentionEvent}, {TgID: -1007, Name: "News", IsChannel: true, Source: actions.MentionAdmins}, {Username: "someone", Source: actions.MentionFixed}}})
 	want = &records.ActionStep{Action: actions.ActionSendMessage, Result: actions.ResultOK, MessageID: &mid,
 		Text: "hi", Truncated: true, ReplyTo: &reply, DeleteAfter: &after,
 		Reads:    []records.Read{{Path: "src.reply_sender.name", Nil: true, NilAt: "src.reply_sender"}},
 		Error:    &records.ExprIssue{Code: "expr_runtime", From: 2, To: 5},
-		Mentions: []records.ActionMention{{ID: 201, Name: "Ann"}, {ID: -1007, Name: "News", Channel: true}, {Username: "someone"}}}
+		Mentions: []records.ActionMention{{ID: 201, Name: "Ann", Source: "event"}, {ID: -1007, Name: "News", Channel: true, Source: "admins"}, {Username: "someone", Source: "fixed"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%+v", got)
 	}

@@ -676,7 +676,7 @@ func actionStep(a *nodes.ActionTrace) *records.ActionStep {
 		as.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail}
 	}
 	for _, m := range a.Mentions {
-		as.Mentions = append(as.Mentions, records.ActionMention{ID: m.TgID, Name: m.Name, Username: m.Username, Channel: m.IsChannel})
+		as.Mentions = append(as.Mentions, records.ActionMention{ID: m.TgID, Name: m.Name, Username: m.Username, Channel: m.IsChannel, Source: m.Source})
 	}
 	for _, rc := range a.Recipients {
 		as.Recipients = append(as.Recipients, records.ActionRecipient{ID: rc.TgID, Name: rc.Name, Result: rc.Result, Reason: rc.Reason, Merged: rc.Merged, Text: rc.Text,

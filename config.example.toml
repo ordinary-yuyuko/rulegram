@@ -63,3 +63,29 @@ concurrency = 10
 [images]
 # 执行记录存下的图片放在这里。
 dir = "data/images"
+
+[exports]
+# 新的执行记录导出存到哪个存储后端，写下面某一段的 ID；留空则不提供导出。
+backend = ""
+# 打包用的临时目录，只有带 worker 角色的进程用。要留「并发数 × 2 × 单个文件大小上限」。
+temp_dir = "data/exports-tmp"
+
+# 存储后端的 ID：1–32 个字符，小写字母、数字、-。
+# [exports.backends.local-main]
+# type = "local"
+# dir = "data/exports"
+
+# [exports.backends.s3-main]
+# type = "s3"
+# # 上传和删除走这里
+# endpoint = "https://s3.example.com"
+# # 下载链接用的地址；留空同 endpoint
+# public_endpoint = ""
+# region = "us-east-1"
+# bucket = "rulegram-exports"
+# # 对象名前缀，可空
+# prefix = ""
+# path_style = true
+# # 密钥建议用环境变量 RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_ACCESS_KEY_ID、RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_SECRET_ACCESS_KEY
+# access_key_id = ""
+# secret_access_key = ""

@@ -79,6 +79,38 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 `groups.retention_after_left`（环境变量 `RULEGRAM_GROUPS_RETENTION_AFTER_LEFT`）是离群数据保留期：bot 离群超过这么久，就删掉这个群的蓝图组、蓝图、版本、执行记录、动作日志、临时执行日志、群自带LLM上游、群设置和群管理名单。群的登记、用量记录、Bot加群白名单、Bot准入申请和 Root 给这个群设的例外都保留，bot 回群后照样生效。默认 `0`，不删；要开就不小于 `1h`。期限内 bot 被拉回群就不删。运行角色拆成多个进程时，各进程的这一项要一致。
 
+### 执行记录导出
+
+群主（以及群主允许了的群管理员）可以把执行记录导出成一个下载文件。导出由 worker 角色在 Root 设的时间段里打包，存到配置文件 `[exports]` 指定的存储后端，过了有效期自动删除。`exports.backend` 留空时照常启动，只是不提供导出；已有的导出只要它的后端还配着，照样能下载和清理。
+
+存储后端写在 `[exports.backends.<ID>]` 下，ID 是 1–32 个小写字母、数字或 `-`，`exports.backend` 写其中一个 ID：
+
+- **本地目录**：`type = "local"`，`dir` 是存放目录。运行角色拆成多个进程时，http 和 worker 要挂同一个卷：worker 写文件、删过期文件，http 读文件给人下载。带 worker 角色的进程启动时要求这个目录可写。
+- **S3**：`type = "s3"`，`endpoint`、`region`、`bucket` 必填；`public_endpoint` 是下载链接用的地址，留空同 `endpoint`；`prefix` 是对象名前缀；兼容 S3 的自建服务一般要 `path_style = true`。`access_key_id`、`secret_access_key` 建议用环境变量传入。
+
+每个后端的字段都能用环境变量覆盖，变量名是 `RULEGRAM_EXPORTS_BACKENDS_` 加上 ID（大写、`-` 换成 `_`）和字段名（大写），例如 `RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_SECRET_ACCESS_KEY`。**环境变量只能覆盖配置文件里已经写了的后端，不能凭空建一个。**`exports.backend` 指的后端不存在、`type` 不认得或缺必填字段时拒绝启动。
+
+- **临时目录**：`exports.temp_dir`（默认 `data/exports-tmp`，环境变量 `RULEGRAM_EXPORTS_TEMP_DIR`）是打包时用的，只有带 worker 角色的进程用，启动时要求可写。要留够「并发数 × 2 × 单个文件大小上限」，并发数和单个文件大小上限在「系统设置」里，默认 1 和 2 GB，就是 4 GB。
+- **用 S3 就是交给第三方存放**：导出文件里有群消息和个人资料，存到 S3 就是交给这个服务存放，建议打开桶的服务端加密。
+- **桶的生命周期规则**：建议给桶配一条生命周期规则，清掉没传完的分段上传，以及因故漏删、早已过了有效期的文件。
+- **换后端**：改了 `exports.backend` 之后，新的导出存到新后端，旧导出还在旧后端里。旧后端那一段配置要留到上面的文件都过期清完，删早了这些导出既下载不了也清不掉。
+- **对时**：有效期、时间段和批次间隔都按各进程的本机时间算，部署在多台机器上时要对好时间（如开 NTP）。
+- **只开 http 和 bot**：提交的导出一直排队，等 worker 起来再打包。
+
+**Compose 部署**：`deploy/compose.yaml` 没有挂配置文件，而环境变量建不了后端，所以要用导出就得自己写一份配置文件挂到容器的 `/rulegram.toml`，并用 `--config` 指过去（镜像的工作目录是 `/home/nonroot`，默认的 `./rulegram.toml` 读不到 `/rulegram.toml`）。目录写在 `data` 卷里，例如：
+
+```toml
+[exports]
+backend = "local-main"
+temp_dir = "/data/exports-tmp"
+
+[exports.backends.local-main]
+type = "local"
+dir = "/data/exports"
+```
+
+在 `compose.yaml` 的 `rulegram` 服务 `volumes` 下加一行 `- ./rulegram.toml:/rulegram.toml:ro`，再加 `command: ["--config", "/rulegram.toml"]`（接在入口的 `serve` 后面）。用 S3 时密钥仍可放在 `.env` 里。
+
 ### 蓝图文件
 
 蓝图编辑器的「下载」把一张蓝图存成 `*.rulegram.json`，蓝图页蓝图组菜单里的「下载蓝图组」把整个蓝图组存成一个文件。文件里只有蓝图名、蓝图简介、执行失败时和当前版本的图（含节点简介和画布位置），不带启用状态、调试模式、版本历史、执行记录和用量。和群绑定的配置下载时清空：决策节点选的LLM上游和模型、私聊管理员选的名单、发送消息里按用户 ID 的 @；决策节点会记下原来LLM上游的协议。

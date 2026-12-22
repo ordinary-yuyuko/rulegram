@@ -208,3 +208,60 @@ func CountRecordsUpTo(ctx context.Context, db *gorm.DB, groupID int64, f RecordF
 		Where("r.id <= ?", maxID).Count(&n).Error
 	return n, translate(err)
 }
+
+type ExportRecord struct {
+	ExecutionRecord
+	Labels []string
+}
+
+func RecordExportPage(ctx context.Context, db *gorm.DB, groupID int64, f RecordFilter, afterID, maxID int64, limit int) ([]ExportRecord, error) {
+	var rs []ExecutionRecord
+	err := filterRecords(db.WithContext(ctx).Table("execution_records AS r").Select("r.*"), groupID, f).
+		Where("r.id > ? AND r.id <= ?", afterID, maxID).Order("r.id").Limit(limit).Find(&rs).Error
+	if err != nil {
+		return nil, translate(err)
+	}
+	ids := make([]int64, len(rs))
+	for i, r := range rs {
+		ids[i] = r.ID
+	}
+	labels, err := RecordLabels(ctx, db, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ExportRecord, len(rs))
+	for i, r := range rs {
+		out[i] = ExportRecord{ExecutionRecord: r, Labels: labels[r.ID]}
+		if out[i].Labels == nil {
+			out[i].Labels = []string{}
+		}
+	}
+	return out, nil
+}
+
+func NthNewestMatching(ctx context.Context, db *gorm.DB, groupID int64, f RecordFilter, maxID int64, n int) (int64, bool, error) {
+	var ids []int64
+	err := filterRecords(db.WithContext(ctx).Table("execution_records AS r"), groupID, f).
+		Where("r.id <= ?", maxID).Order("r.id DESC").Offset(n-1).Limit(1).Pluck("r.id", &ids).Error
+	if err != nil {
+		return 0, false, translate(err)
+	}
+	if len(ids) > 0 {
+		return ids[0], true, nil
+	}
+	err = filterRecords(db.WithContext(ctx).Table("execution_records AS r"), groupID, f).
+		Where("r.id <= ?", maxID).Order("r.id").Limit(1).Pluck("r.id", &ids).Error
+	if err != nil || len(ids) == 0 {
+		return 0, false, translate(err)
+	}
+	return ids[0], true, nil
+}
+
+func MaxRecordID(ctx context.Context, db *gorm.DB, groupID int64) (int64, error) {
+	var ids []int64
+	err := db.WithContext(ctx).Model(&ExecutionRecord{}).Where("group_id = ?", groupID).Order("id DESC").Limit(1).Pluck("id", &ids).Error
+	if err != nil || len(ids) == 0 {
+		return 0, translate(err)
+	}
+	return ids[0], nil
+}

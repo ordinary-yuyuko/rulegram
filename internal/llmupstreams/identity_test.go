@@ -150,3 +150,27 @@ func TestProgramIdentitySentByInvokeAndTest(t *testing.T) {
 		}
 	}
 }
+
+func TestTestOpenRouterVerifiesKey(t *testing.T) {
+	ctx := context.Background()
+	for _, p := range []string{store.ProtocolOpenRouterLLM, store.ProtocolOpenRouterDecisions} {
+		e := invSetup(t)
+		good, _ := e.platform(t, p, e.fake.OpenRouterURL(), fakellm.Key)
+		bad, _ := e.platform(t, p, e.fake.OpenRouterURL(), "sk-or-wrong-key")
+		if res, err := e.svc.TestLLMUpstream(ctx, good); err != nil || res.Result != TestResultOK || len(res.Models) != 1 {
+			t.Fatalf("%s good: %+v %v", p, res, err)
+		}
+
+		res, err := e.svc.TestLLMUpstream(ctx, bad)
+		if err != nil || res.Result != "invalid_key" || res.UpstreamStatus == nil || *res.UpstreamStatus != 401 {
+			t.Fatalf("%s bad: %+v %v", p, res, err)
+		}
+		var paths []string
+		for _, r := range e.fake.Requests() {
+			paths = append(paths, r.Path)
+		}
+		if strings.Join(paths, ",") != "/openrouter/api/v1/key,/openrouter/api/v1/models,/openrouter/api/v1/key" {
+			t.Fatalf("%s paths %v", p, paths)
+		}
+	}
+}

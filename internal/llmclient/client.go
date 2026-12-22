@@ -298,6 +298,17 @@ func modelsPath(protocol string) (string, bool) {
 	return "", false
 }
 
+func HasKeyEndpoint(protocol string) bool { return isOpenRouter(protocol) }
+
+// OpenRouter's model list does not check the key, so a test connection would pass with a wrong one.
+func (c *Client) VerifyKey(ctx context.Context, t Target) (ModelList, error) {
+	if !HasKeyEndpoint(t.Protocol) {
+		return ModelList{}, ErrUnknownProtocol
+	}
+	_, rec, _, err := c.do(ctx, t, http.MethodGet, "/key", nil, nil)
+	return ModelList{Status: rec.Status, Duration: rec.Duration}, err
+}
+
 func (c *Client) ListModels(ctx context.Context, t Target) (ModelList, error) {
 	path, ok := modelsPath(t.Protocol)
 	if !ok {

@@ -155,3 +155,20 @@ func TestIdentityHeaders(t *testing.T) {
 		}
 	}
 }
+
+func TestVerifyKey(t *testing.T) {
+	s := fakellm.New(t)
+	c := newClient(time.Second)
+	tg := openrouterTargets(s)[1]
+	if ml, err := c.VerifyKey(context.Background(), tg); err != nil || ml.Status != 200 || s.Requests()[0].Path != "/openrouter/api/v1/key" {
+		t.Fatalf("ok: %+v %v", ml, err)
+	}
+	tg.Key = "wrong"
+	_, err := c.VerifyKey(context.Background(), tg)
+	if e := asError(t, err); e.Kind != KindInvalidKey {
+		t.Fatalf("wrong key: %+v", e)
+	}
+	if _, err := c.VerifyKey(context.Background(), targets(s)[0]); err != ErrUnknownProtocol {
+		t.Fatalf("jev: %v", err)
+	}
+}

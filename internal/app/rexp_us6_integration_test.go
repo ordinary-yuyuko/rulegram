@@ -5,15 +5,25 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/exportstore"
@@ -42,10 +52,12 @@ func (f *rxFlaky) Delete(ctx context.Context, key string) error {
 func TestRecordExportUS6(t *testing.T) {
 	flaky := &rxFlaky{}
 	oldDir := t.TempDir()
+	s3b := rxS3Backend(t)
+	var reg *exportstore.Registry
 	e := rxStart(t, -1009300, func(o *testutil.AppOptions) {
 		m8bAfterLeft(time.Hour)(o)
 		o.TuneRecordExports = func(r *recordexports.Options) {
-			reg, err := exportstore.Open(config.Exports{Backend: "old", Backends: map[string]config.ExportBackend{
+			oldReg, err := exportstore.Open(config.Exports{Backend: "old", Backends: map[string]config.ExportBackend{
 				"old": {Type: "local", Dir: oldDir}}})
 			if err != nil {
 				t.Fatal(err)
@@ -54,11 +66,18 @@ func TestRecordExportUS6(t *testing.T) {
 			if !ok {
 				t.Fatal("no current backend")
 			}
-			old, _ := reg.Get("old")
+			old, _ := oldReg.Get("old")
 			flaky.Backend = cur
-			r.Backends = exportstore.NewRegistry("local", map[string]exportstore.Backend{"local": flaky, "old": old})
+			reg = exportstore.NewRegistry("local", map[string]exportstore.Backend{"local": flaky, "old": old, "s3": s3b})
+			r.Backends = reg
 		}
 	})
+
+	useCurrent := func(t *testing.T, id string) {
+		t.Helper()
+		old, _ := reg.Get("old")
+		*reg = *exportstore.NewRegistry(id, map[string]exportstore.Backend{"local": flaky, "old": old, "s3": s3b})
+	}
 
 	t.Run("pipeline#32 离群清数据后导出都标了群已清，清理后对象没了", func(t *testing.T) {
 		const chat = int64(-1009301)
@@ -249,6 +268,82 @@ func TestRecordExportUS6(t *testing.T) {
 		}
 	})
 
+	t.Run("US6-2 US6-6 换了当前后端：旧导出仍从本地目录下载、删除，新导出进 S3", func(t *testing.T) {
+		e.rxRecordWith(t, rxRec{gid: gid, bp: bp, vid: vid})
+		before := e.rxMustCreate(t, e.owner, gid, map[string]any{})
+		e.rxRunBatch(t)
+		old := e.rxExport(t, before.ID)
+		useCurrent(t, "s3")
+		defer useCurrent(t, "local")
+		if d := e.rxDownload(t, e.owner, gid, before.ID); d.code != http.StatusOK || len(rxUnzipBytes(t, d.body).lines) == 0 {
+			t.Fatalf("old export download = %d", d.code)
+		}
+		after := e.rxMustCreate(t, e.owner, gid, map[string]any{})
+		e.rxRunBatch(t)
+		if r := e.rxExport(t, after.ID); r.Status != store.RecordExportReady || r.BackendID != "s3" {
+			t.Fatalf("new export = %+v", r)
+		}
+		if d := e.rxDownload(t, e.owner, gid, after.ID); d.code != http.StatusFound {
+			t.Fatalf("new export download = %d", d.code)
+		}
+		e.call(t, e.owner, http.MethodDelete, rxPath(gid, "/"+gcIDs(before.ID)), nil).want(t, "delete old", http.StatusNoContent)
+		e.clk.Advance(time.Minute)
+		e.rxClean(t)
+		if slices.Contains(e.rxFiles(t), e.rxObject(old, 1)) {
+			t.Fatal("old export object left in the local backend")
+		}
+	})
+
+	t.Run("http-ui#11 #15 S3 下载：302，跟过去的 zip 能解开，链接最多 5 分钟且不晚于到期；日志里没有签名", func(t *testing.T) {
+		useCurrent(t, "s3")
+		defer useCurrent(t, "local")
+		it := e.rxMustCreate(t, e.owner, gid, map[string]any{"redaction": nil})
+		e.rxRunBatch(t)
+		d := e.rxDownload(t, e.owner, gid, it.ID)
+		if d.code != http.StatusFound || d.header.Get("Cache-Control") != "no-store" {
+			t.Fatalf("download = %d %v", d.code, d.header)
+		}
+		loc, err := url.Parse(d.header.Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig := loc.Query().Get("X-Amz-Signature")
+		if sig == "" {
+			t.Fatalf("no signature in %s", loc)
+		}
+		if got := rxExpires(t, loc); got <= 0 || got > 300 {
+			t.Fatalf("X-Amz-Expires = %d", got)
+		}
+		resp, err := http.Get(loc.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("follow = %d %v", resp.StatusCode, err)
+		}
+		if p := rxUnzipBytes(t, body); len(p.lines) == 0 || p.manifest["format"] != "rulegram.record-export" {
+			t.Fatalf("zip from S3: %v", p.manifest)
+		}
+		if err := e.DB.Model(&store.RecordExport{}).Where("id = ?", it.ID).Update("expires_at", e.clk.Now().Add(2*time.Minute)).Error; err != nil {
+			t.Fatal(err)
+		}
+		near := e.rxDownload(t, e.owner, gid, it.ID)
+		nloc, err := url.Parse(near.header.Get("Location"))
+		if err != nil || near.code != http.StatusFound {
+			t.Fatalf("near expiry = %d %v", near.code, err)
+		}
+		if got := rxExpires(t, nloc); got <= 0 || got > 120 {
+			t.Fatalf("near expiry X-Amz-Expires = %d", got)
+		}
+		for _, s := range []string{sig, nloc.Query().Get("X-Amz-Signature")} {
+			if strings.Contains(e.log.String(), s) {
+				t.Fatal("signed link in the log")
+			}
+		}
+	})
+
 	t.Run("US6-11 结束状态满 90 天，清理后从导出列表里没了", func(t *testing.T) {
 		ids := []int64{}
 		for _, it := range e.rxList(t, e.owner, gid).Items {
@@ -275,4 +370,39 @@ func rxFileName(t *testing.T, h http.Header) string {
 		t.Fatalf("Content-Disposition %q: %v", h.Get("Content-Disposition"), err)
 	}
 	return params["filename"]
+}
+
+func rxExpires(t *testing.T, u *url.URL) int {
+	t.Helper()
+	n, err := strconv.Atoi(u.Query().Get("X-Amz-Expires"))
+	if err != nil {
+		t.Fatalf("X-Amz-Expires in %s: %v", u, err)
+	}
+	return n
+}
+
+func rxS3Backend(t *testing.T) exportstore.Backend {
+	t.Helper()
+	ep := os.Getenv("RULEGRAM_TEST_S3_ENDPOINT")
+	if ep == "" {
+		t.Fatal("RULEGRAM_TEST_S3_ENDPOINT is not set; run make s3")
+	}
+	buf := make([]byte, 6)
+	if _, err := rand.Read(buf); err != nil {
+		t.Fatal(err)
+	}
+	bucket := "rulegram-rx-" + hex.EncodeToString(buf)
+	c := s3.New(s3.Options{Region: "us-east-1", BaseEndpoint: aws.String(ep), UsePathStyle: true,
+		Credentials: credentials.NewStaticCredentialsProvider("rulegram", "rulegram-secret", "")})
+	if _, err := c.CreateBucket(context.Background(), &s3.CreateBucketInput{Bucket: aws.String(bucket)}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := exportstore.Open(config.Exports{Backend: "s3", Backends: map[string]config.ExportBackend{"s3": {
+		Type: "s3", Endpoint: ep, Region: "us-east-1", Bucket: bucket, Prefix: "exports/", PathStyle: true,
+		AccessKeyID: "rulegram", SecretAccessKey: "rulegram-secret"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := r.Get("s3")
+	return b
 }

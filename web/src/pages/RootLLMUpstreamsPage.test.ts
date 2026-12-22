@@ -71,6 +71,12 @@ const PRESET = {
 }
 const TEMPLATE = { id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', base_url: 'https://api.deepseek.com', enabled: true, group_count: 3, ...STAMP }
 
+const IDENTITY = { enabled: true, referer: 'https://github.com/madousho-ai/rulegram', title: 'rulegram', default_referer: 'https://github.com/madousho-ai/rulegram', default_title: 'rulegram' }
+
+function settings(identity: Partial<typeof IDENTITY> = {}) {
+  return { group_llm_upstream_limit: 10, program_identity: { ...IDENTITY, ...identity }, updated_by: null, updated_at: null }
+}
+
 function detail(c: typeof DEEPSEEK | typeof JEV, presets: unknown[] = []) {
   return { ...c, presets }
 }
@@ -122,7 +128,7 @@ describe('RootLLMUpstreamsPage', () => {
     dialogError.mockReset()
     api.listLlmUpstreams.mockResolvedValue(res({ items: [DEEPSEEK, JEV] }))
     api.listLlmUpstreamTemplates.mockResolvedValue(res({ items: [TEMPLATE] }))
-    api.getLlmUpstreamSettings.mockResolvedValue(res({ group_llm_upstream_limit: 10, updated_by: null, updated_at: null }))
+    api.getLlmUpstreamSettings.mockResolvedValue(res(settings()))
     api.listLlmUpstreamGroupQuotas.mockResolvedValue(res({ items: [] }))
     api.getLlmUpstream.mockImplementation(({ path }: { path: { llm_upstream_id: number } }) =>
       Promise.resolve(res(path.llm_upstream_id === 3 ? detail(DEEPSEEK, [PRESET]) : detail(JEV))),
@@ -429,6 +435,72 @@ describe('RootLLMUpstreamsPage', () => {
     expect(wrapper.get('[data-testid="not-found"]').text()).toContain('Not found')
     expect(wrapper.find('[data-testid="llm-upstreams-panel"]').exists()).toBe(false)
   })
+  describe('program identity', () => {
+    it('shows the saved identity with its defaults and the headers it sends', async () => {
+      api.getLlmUpstreamSettings.mockResolvedValue(res(settings({ referer: 'https://bot.example.com', title: 'My Bot' })))
+      const wrapper = await mountPage()
+      expect((wrapper.get('[data-testid="identity-enabled"]').element as HTMLInputElement).checked).toBe(true)
+      expect((wrapper.get('[data-testid="identity-referer"]').element as HTMLInputElement).value).toBe('https://bot.example.com')
+      expect((wrapper.get('[data-testid="identity-title"]').element as HTMLInputElement).value).toBe('My Bot')
+      expect(wrapper.get('[data-testid="identity-panel"]').text()).toContain('Affects the User-Agent of every LLM upstream')
+      expect(wrapper.get('[data-testid="identity-panel"]').text()).toContain('Leave empty for the default https://github.com/madousho-ai/rulegram')
+      const preview = wrapper.get('[data-testid="identity-preview"]').text()
+      expect(preview).toContain('HTTP-Referer: https://bot.example.com')
+      expect(preview).toContain('X-OpenRouter-Title: My Bot')
+      expect(preview).toContain('User-Agent: rulegram/')
+      expect(wrapper.get('[data-testid="identity-save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('turns the identity off and sends only that, keeping the saved address and name', async () => {
+      api.setLlmUpstreamSettings.mockResolvedValue(res(settings({ enabled: false })))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="identity-enabled"]').setValue(false)
+      expect(wrapper.get('[data-testid="identity-preview-off"]').text()).toBe('No program identity and no User-Agent.')
+      expect(wrapper.get('[data-testid="identity-referer"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-testid="identity-panel"] form').trigger('submit')
+      await flushPromises()
+      expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({
+        body: { program_identity: { enabled: false, referer: 'https://github.com/madousho-ai/rulegram', title: 'rulegram' } },
+      })
+      expect((wrapper.get('[data-testid="identity-enabled"]').element as HTMLInputElement).checked).toBe(false)
+      expect(wrapper.get('[data-testid="identity-save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('restores each field to its default', async () => {
+      api.getLlmUpstreamSettings.mockResolvedValue(res(settings({ referer: 'https://bot.example.com', title: 'My Bot' })))
+      api.setLlmUpstreamSettings.mockResolvedValue(res(settings()))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="identity-referer-restore"]').trigger('click')
+      expect((wrapper.get('[data-testid="identity-referer"]').element as HTMLInputElement).value).toBe('https://github.com/madousho-ai/rulegram')
+      expect(wrapper.get('[data-testid="identity-referer-restore"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-testid="identity-title"]').setValue('')
+      expect(wrapper.get('[data-testid="identity-preview"]').text()).toContain('X-OpenRouter-Title: rulegram')
+      expect(wrapper.get('[data-testid="identity-title-restore"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-testid="identity-panel"] form').trigger('submit')
+      await flushPromises()
+      expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({
+        body: { program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/rulegram', title: '' } },
+      })
+      expect((wrapper.get('[data-testid="identity-title"]').element as HTMLInputElement).value).toBe('rulegram')
+    })
+
+    it('shows server errors under the matching field', async () => {
+      api.setLlmUpstreamSettings.mockResolvedValue(
+        failed(422, undefined, [
+          { location: 'body.program_identity.referer', message: 'invalid_url' },
+          { location: 'body.program_identity.title', message: 'invalid_title' },
+        ]),
+      )
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="identity-referer"]').setValue('ftp://x')
+      await wrapper.get('[data-testid="identity-title"]').setValue('机器人')
+      await wrapper.get('[data-testid="identity-panel"] form').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="identity-referer-error"]').text()).toContain('Not a valid address')
+      expect(wrapper.get('[data-testid="identity-title-error"]').text()).toBe('English letters, digits, spaces and common symbols only.')
+    })
+  })
+
   describe('retry group', () => {
     const field = (wrapper: Awaited<ReturnType<typeof mountPage>>, name: string) => wrapper.get(`[data-testid="retry-${name}"]`)
 

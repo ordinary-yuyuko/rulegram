@@ -10,6 +10,7 @@ import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import LLMUpstreamLimit from '../components/llm-upstreams/LLMUpstreamLimit.vue'
 import PlatformLLMUpstreamEditor from '../components/llm-upstreams/PlatformLLMUpstreamEditor.vue'
+import ProgramIdentityPanel from '../components/llm-upstreams/ProgramIdentityPanel.vue'
 import TemplateEditor from '../components/llm-upstreams/TemplateEditor.vue'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string }
@@ -367,6 +368,8 @@ onMounted(() => {
     />
 
     <LLMUpstreamLimit @not-found="limitNotFound = true" />
+
+    <ProgramIdentityPanel @not-found="limitNotFound = true" />
   </template>
 </template>
 

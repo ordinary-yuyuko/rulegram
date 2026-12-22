@@ -18,6 +18,7 @@ type ImageResult struct {
 	Image        *imaging.Image
 	Status       string
 	Source       string
+	Pooled       bool
 }
 
 func (x *Session) Image(ctx context.Context, p material.Pick, fb material.Fallback) []ImageResult {
@@ -36,9 +37,33 @@ func (x *Session) Image(ctx context.Context, p material.Pick, fb material.Fallba
 		}
 		return out
 	}
-	rs := x.fetchImage(ctx, p, fb)
+	rs := x.poolImage(ctx, p)
+	if len(rs) == 0 {
+		rs = x.fetchImage(ctx, p, fb)
+	}
 	x.images[uid] = rs
 	return append([]ImageResult(nil), rs...)
+}
+
+func (x *Session) poolImage(ctx context.Context, p material.Pick) []ImageResult {
+	if x.o.Pool == nil {
+		return nil
+	}
+	imgs, _ := x.o.Pool.Lookup(ctx, p.File.FileUniqueID, p.Frames, true)
+	var out []ImageResult
+	for i := range imgs {
+		kind := p.Kind
+		if p.Frames {
+			kind = material.KindGIFFirst
+			if i > 0 {
+				kind = material.KindGIFLast
+			}
+		}
+		r := ImageResult{Kind: kind, FileID: p.File.FileID, FileUniqueID: p.File.FileUniqueID, Image: &imgs[i], Status: StatusImageOK, Source: SourcePool, Pooled: true}
+		r.Key, _ = material.ImageKey(r.FileUniqueID, kind)
+		out = append(out, r)
+	}
+	return out
 }
 
 func (x *Session) fetchImage(ctx context.Context, p material.Pick, fb material.Fallback) []ImageResult {

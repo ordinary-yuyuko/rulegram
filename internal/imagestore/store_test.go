@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,5 +251,121 @@ func TestJob(t *testing.T) {
 	j := e.s.Job()
 	if j.Name != "image-cleanup" || j.Every != time.Hour || j.Run == nil {
 		t.Fatalf("job %+v", j)
+	}
+}
+
+func (e env) put(t *testing.T, ims ...keyed) {
+	t.Helper()
+	for _, im := range ims {
+		if err := e.s.Put(context.Background(), im.key, im.im, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func (e env) lookup(t *testing.T, uid string, frames, repair bool, want ...string) {
+	t.Helper()
+	imgs, oversize := e.s.Lookup(context.Background(), uid, frames, repair)
+	if oversize {
+		t.Errorf("%s: oversize", uid)
+	}
+	var got []string
+	for _, im := range imgs {
+		if im.Width != 4 || im.Height != 3 {
+			t.Errorf("%s: size %dx%d", uid, im.Width, im.Height)
+		}
+		got = append(got, string(im.PNG))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("%s: images %q, want %q", uid, got, want)
+	}
+}
+
+func TestLookupStatic(t *testing.T) {
+	e := setup(t)
+	e.put(t, img("AQADa", "png-a"))
+	e.lookup(t, "AQADa", false, true, "png-a")
+	e.lookup(t, "AQADA", false, true)
+	e.lookup(t, "AQADa", true, true)
+	for _, uid := range []string{"", "upload:0", "../x", strings.Repeat("a", 65)} {
+		e.lookup(t, uid, false, true)
+	}
+}
+
+func TestLookupGIF(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	e.put(t, img("one-first", "1f"), img("two-last", "2l"), img("nofile-last", "3l"))
+	for _, im := range []keyed{img("two-first", "2f"), img("norow-first", "4f"), img("nofile-first", "3f")} {
+		if err := e.s.Put(ctx, im.key, im.im, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Remove(filePath(e.dir, "nofile-last")); err != nil {
+		t.Fatal(err)
+	}
+	e.lookup(t, "one", true, true, "1f")
+	e.lookup(t, "two", true, true, "2f", "2l")
+	e.lookup(t, "norow", true, true)
+	e.lookup(t, "nofile", true, true)
+	e.lookup(t, "absent", true, true)
+}
+
+func TestLookupRepair(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name   string
+		age    time.Duration
+		repair bool
+		kept   bool
+	}{
+		{"old", time.Hour + time.Second, true, false},
+		{"recent", time.Hour - time.Second, true, true},
+		{"old, no repair", time.Hour + time.Second, false, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := setup(t)
+			g := newGroup(t, e.db, -100)
+			e.put(t, img("AQADa", "png-a"))
+			exp := e.clk.now.Add(24 * time.Hour)
+			if err := store.InsertImageRefs(ctx, e.db, []store.ImageRef{
+				{GroupID: g.ID, Key: "AQADa", ExpiresAt: &exp},
+				{GroupID: g.ID, Key: "AQADa", Strong: true, ExpiresAt: &exp},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filePath(e.dir, "AQADa")); err != nil {
+				t.Fatal(err)
+			}
+			e.clk.now = e.clk.now.Add(c.age)
+			e.lookup(t, "AQADa", false, c.repair)
+			_, err := store.GetPoolImage(ctx, e.db, "AQADa")
+			if c.kept && err != nil || !c.kept && !errors.Is(err, store.ErrNotFound) {
+				t.Errorf("row: %v", err)
+			}
+			var weak, strong int64
+			e.db.Model(&store.ImageRef{}).Where("NOT strong").Count(&weak)
+			e.db.Model(&store.ImageRef{}).Where("strong").Count(&strong)
+			if (weak == 1) != c.kept || strong != 1 {
+				t.Errorf("weak refs %d strong refs %d", weak, strong)
+			}
+		})
+	}
+}
+
+func TestLookupUnreadableDir(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	e.put(t, img("AQADa", "png-a"))
+	if err := os.RemoveAll(e.dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(e.dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.now = e.clk.now.Add(2 * time.Hour)
+	e.lookup(t, "AQADa", false, true)
+	if _, err := store.GetPoolImage(ctx, e.db, "AQADa"); err != nil {
+		t.Errorf("row: %v", err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"image/color"
 	"image/gif"
 	"image/png"
+	"slices"
 	"testing"
 	"time"
 
@@ -242,5 +243,111 @@ func TestImageFromSeed(t *testing.T) {
 	}
 	if len(dl.got) != 1 || dl.got[0] != "b" {
 		t.Fatalf("downloads = %v", dl.got)
+	}
+}
+
+type poolCall struct {
+	uid            string
+	frames, repair bool
+}
+
+type fakePool struct {
+	images map[string][]imaging.Image
+	got    []poolCall
+}
+
+func (p *fakePool) Lookup(_ context.Context, uid string, frames, repair bool) ([]imaging.Image, bool) {
+	p.got = append(p.got, poolCall{uid, frames, repair})
+	return p.images[uid], false
+}
+
+func newPoolSession(pool *fakePool, files map[string]dlResp) (*Session, *fakeDL) {
+	c := newClock()
+	dl := &fakeDL{c: c, files: files}
+	return New(Options{Telegram: dl, Clock: c.Now, Pool: pool}).Session(), dl
+}
+
+func TestImageFromPool(t *testing.T) {
+	pool := &fakePool{images: map[string][]imaging.Image{"a": {{PNG: []byte("png-a"), Width: 4, Height: 3}}}}
+	s, dl := newPoolSession(pool, map[string]dlResp{"b": {b: pngBytes(t, color.White), st: telegram.FileOK, took: time.Second}})
+	ctx := context.Background()
+	before, _ := s.Downloads().Take()
+	r := s.Image(ctx, pick("a", material.KindSenderAvatar, false), nil)
+	if len(r) != 1 || r[0].Kind != material.KindSenderAvatar || r[0].FileID != "id-a" || r[0].FileUniqueID != "a" || r[0].Key != "a" ||
+		r[0].Status != StatusImageOK || r[0].Source != SourcePool || !r[0].Pooled ||
+		r[0].Image == nil || string(r[0].Image.PNG) != "png-a" || r[0].Image.Width != 4 || r[0].Image.Height != 3 {
+		t.Fatalf("a = %+v", r)
+	}
+	if left, _ := s.Downloads().Take(); left != before || len(dl.got) != 0 {
+		t.Fatalf("budget %v of %v, downloads %v", left, before, dl.got)
+	}
+	r = s.Image(ctx, pick("b", material.KindPhoto, false), nil)
+	if len(r) != 1 || r[0].Source != SourceFetched || r[0].Pooled || r[0].Status != StatusImageOK {
+		t.Fatalf("b = %+v", r)
+	}
+	if want := []poolCall{{"a", false, true}, {"b", false, true}}; !slices.Equal(pool.got, want) {
+		t.Fatalf("lookups %+v, want %+v", pool.got, want)
+	}
+}
+
+func TestImageFromPoolWithoutBudget(t *testing.T) {
+	pool := &fakePool{images: map[string][]imaging.Image{"a": {{PNG: []byte("png-a")}}}}
+	s, dl := newPoolSession(pool, nil)
+	left, _ := s.Downloads().Take()
+	s.Downloads().Spend(left)
+	ctx := context.Background()
+	if r := s.Image(ctx, pick("a", material.KindPhoto, false), nil); len(r) != 1 || r[0].Status != StatusImageOK || !r[0].Pooled {
+		t.Fatalf("a = %+v", r)
+	}
+	if r := s.Image(ctx, pick("b", material.KindPhoto, false), nil); len(r) != 1 || r[0].Status != StatusOverBudget || r[0].Pooled {
+		t.Fatalf("b = %+v", r)
+	}
+	if len(dl.got) != 0 {
+		t.Fatalf("downloads = %v", dl.got)
+	}
+}
+
+func TestImageGIFFromPool(t *testing.T) {
+	pool := &fakePool{images: map[string][]imaging.Image{
+		"two": {{PNG: []byte("first")}, {PNG: []byte("last")}},
+		"one": {{PNG: []byte("only")}},
+	}}
+	s, dl := newPoolSession(pool, nil)
+	ctx := context.Background()
+	r := s.Image(ctx, pick("two", material.KindGIFFirst, true), nil)
+	if len(r) != 2 || r[0].Kind != material.KindGIFFirst || r[0].Key != "two-first" || string(r[0].Image.PNG) != "first" ||
+		r[1].Kind != material.KindGIFLast || r[1].Key != "two-last" || string(r[1].Image.PNG) != "last" || !r[0].Pooled || !r[1].Pooled {
+		t.Fatalf("two = %+v", r)
+	}
+	r = s.Image(ctx, pick("one", material.KindGIFFirst, true), nil)
+	if len(r) != 1 || r[0].Kind != material.KindGIFFirst || r[0].Key != "one-first" || string(r[0].Image.PNG) != "only" {
+		t.Fatalf("one = %+v", r)
+	}
+	if want := []poolCall{{"two", true, true}, {"one", true, true}}; !slices.Equal(pool.got, want) || len(dl.got) != 0 {
+		t.Fatalf("lookups %+v downloads %v", pool.got, dl.got)
+	}
+}
+
+func TestImagePoolOrder(t *testing.T) {
+	pool := &fakePool{images: map[string][]imaging.Image{"a": {{PNG: []byte("png-a")}}, "seeded": {{PNG: []byte("pool")}}}}
+	s, _ := newPoolSession(pool, map[string]dlResp{"b": {b: pngBytes(t, color.White), st: telegram.FileOK}})
+	img := &imaging.Image{}
+	s.Seed(Seed{Images: map[string][]ImageResult{"seeded": {{Kind: material.KindPhoto, FileUniqueID: "seeded", Image: img, Status: StatusImageOK}}}})
+	ctx := context.Background()
+	if r := s.Image(ctx, pick("seeded", material.KindPhoto, false), nil); len(r) != 1 || r[0].Source != SourceSample || r[0].Image != img || r[0].Pooled {
+		t.Fatalf("seeded = %+v", r)
+	}
+	if len(pool.got) != 0 {
+		t.Fatalf("lookups %+v", pool.got)
+	}
+	for uid, pooled := range map[string]bool{"a": true, "b": false} {
+		first := s.Image(ctx, pick(uid, material.KindPhoto, false), nil)
+		second := s.Image(ctx, pick(uid, material.KindPhoto, false), nil)
+		if len(first) != 1 || len(second) != 1 || first[0].Pooled != pooled || second[0].Pooled != pooled || second[0].Source != SourceTask {
+			t.Fatalf("%s = %+v then %+v", uid, first, second)
+		}
+	}
+	if len(pool.got) != 2 {
+		t.Fatalf("lookups %+v", pool.got)
 	}
 }

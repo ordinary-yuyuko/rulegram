@@ -241,7 +241,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneProfiles(&popts)
 	}
 	profs := profiles.New(popts)
-	eopts := enrich.Options{Profiles: profs, Telegram: tg, Pages: pages}
+	eopts := enrich.Options{Profiles: profs, Telegram: tg, Pages: pages, Pool: imgs}
 	if o.TuneEnrich != nil {
 		o.TuneEnrich(&eopts)
 	}

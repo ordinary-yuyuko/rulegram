@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
 	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
@@ -14,17 +15,23 @@ type Telegram interface {
 	DownloadFile(ctx context.Context, f material.File, limit int64) ([]byte, telegram.FileStatus, error)
 }
 
+type Pool interface {
+	Lookup(ctx context.Context, fileUniqueID string, frames, repair bool) ([]imaging.Image, bool)
+}
+
 const (
 	SourceFetched = "fetched"
 	SourceCache   = "cache"
 	SourceTask    = "task"
 	SourceSample  = "sample"
+	SourcePool    = "pool"
 )
 
 type Options struct {
 	Profiles   *profiles.Service
 	Telegram   Telegram
 	Pages      profiles.PageFetcher
+	Pool       Pool
 	Budget     Budget
 	ImageLimit int64
 	Clock      func() time.Time

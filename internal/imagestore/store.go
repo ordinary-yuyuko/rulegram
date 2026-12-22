@@ -56,6 +56,60 @@ func (s *Store) path(key string) string {
 	return filepath.Join(s.dir, hex.EncodeToString(sum[:1]), key+".png")
 }
 
+// repair is false for dry runs: they run in the http role, whose images dir may be read-only or mounted wrong,
+// and there every lookup would look like a lost file and drop a row the workers still use.
+func (s *Store) Lookup(ctx context.Context, fileUniqueID string, frames, repair bool) (imgs []imaging.Image, oversize bool) {
+	kind := material.KindPhoto
+	if frames {
+		kind = material.KindGIFFirst
+	}
+	key, ok := material.ImageKey(fileUniqueID, kind)
+	if !ok {
+		return nil, false
+	}
+	img, paired, ok := s.load(ctx, key, repair)
+	if !ok {
+		return nil, false
+	}
+	imgs = []imaging.Image{img}
+	if frames && paired {
+		key, _ = material.ImageKey(fileUniqueID, material.KindGIFLast)
+		last, _, ok := s.load(ctx, key, repair)
+		if !ok {
+			return nil, false
+		}
+		imgs = append(imgs, last)
+	}
+	return imgs, false
+}
+
+func (s *Store) load(ctx context.Context, key string, repair bool) (img imaging.Image, paired, ok bool) {
+	row, err := store.GetPoolImage(ctx, s.db, key)
+	if errors.Is(err, store.ErrNotFound) {
+		return imaging.Image{}, false, false
+	}
+	if err != nil {
+		s.log.Warn("pool image lookup failed", "key", key, "err", err)
+		return imaging.Image{}, false, false
+	}
+	b, err := os.ReadFile(s.path(key))
+	if errors.Is(err, fs.ErrNotExist) {
+		if repair {
+			// Only rows older than the grace: Put writes the row before the file, so a recent row may belong to
+			// an image another process is still writing, and deleting it would leave a file cleanup never finds.
+			if _, err := store.DeletePoolImage(ctx, s.db, key, s.clock().UTC().Add(-unusedGrace), false); err != nil {
+				s.log.Warn("pool image row not removed", "key", key, "err", err)
+			}
+		}
+		return imaging.Image{}, false, false
+	}
+	if err != nil {
+		s.log.Warn("pool image not readable", "key", key, "err", err)
+		return imaging.Image{}, false, false
+	}
+	return imaging.Image{PNG: b, Width: row.Width, Height: row.Height}, row.Paired, true
+}
+
 func (s *Store) Put(ctx context.Context, key string, img imaging.Image, paired bool) error {
 	if !material.ValidImageKey(key) {
 		return fmt.Errorf("imagestore: invalid image key %q", key)

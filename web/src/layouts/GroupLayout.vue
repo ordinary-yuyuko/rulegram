@@ -21,7 +21,7 @@ const canViewBlueprints = computed(() => (group.value?.allowed_actions ?? []).in
 const inBlueprints = computed(() => route.name === 'groupBlueprints' || route.name === 'blueprintEditor')
 const canViewRecords = computed(() => (group.value?.allowed_actions ?? []).includes('group.records.view'))
 const canViewActionLogs = computed(() => (group.value?.allowed_actions ?? []).includes('group.actions.view'))
-const inRecords = computed(() => route.name === 'groupRecords' || route.name === 'executionRecord')
+const inRecords = computed(() => route.name === 'groupRecords' || route.name === 'executionRecord' || route.name === 'groupRecordExports')
 
 let generation = 0
 

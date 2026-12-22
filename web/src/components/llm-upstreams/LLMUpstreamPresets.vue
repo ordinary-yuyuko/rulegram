@@ -2,13 +2,14 @@
 import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, useDialog, useMessage } from 'naive-ui'
-import { createLlmUpstreamPreset, deleteLlmUpstreamPreset, updateLlmUpstreamPreset } from '../../api/gen/sdk.gen'
-import type { LlmUpstreamPreset, PlatformLlmUpstreamDetail } from '../../api/gen/types.gen'
+import { createLlmUpstreamPreset, deleteLlmUpstreamPreset, testLlmUpstream, updateLlmUpstreamPreset } from '../../api/gen/sdk.gen'
+import type { LlmUpstreamPreset, LlmUpstreamTestResult, PlatformLlmUpstreamDetail } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
 import { EXTRA_PARAM_EXAMPLES, describeError, jsonObjectHint, type ErrorText } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
+import TestResult from '../TestResult.vue'
 
-const props = defineProps<{ llmUpstream: PlatformLlmUpstreamDetail }>()
+const props = defineProps<{ llmUpstream: PlatformLlmUpstreamDetail; dirty: boolean; lastTest: LlmUpstreamTestResult | null }>()
 const emit = defineEmits<{ changed: [] }>()
 
 const { t } = useI18n()
@@ -24,6 +25,10 @@ const extra = ref('')
 const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
 const listNotice = ref<string | null>(null)
+const fetching = ref(false)
+const fetched = ref<LlmUpstreamTestResult | null>(null)
+const picking = ref(false)
+const pickNotice = ref<{ tone: string; text: string } | null>(null)
 
 const presets = computed(() => props.llmUpstream.presets ?? [])
 const isJev = computed(() => props.llmUpstream.protocol === 'jev')
@@ -33,6 +38,13 @@ const extraHint = computed(() => jsonObjectHint(extra.value))
 watch(
   () => props.llmUpstream.id,
   () => close(),
+)
+watch(
+  [() => props.llmUpstream.id, () => props.llmUpstream.base_url],
+  () => {
+    fetched.value = null
+    pickNotice.value = null
+  },
 )
 
 function open(p: LlmUpstreamPreset | 'new') {
@@ -82,6 +94,48 @@ async function save() {
   }
 }
 
+async function fetchModels() {
+  if (props.dirty) return
+  const id = props.llmUpstream.id
+  fetching.value = true
+  fetched.value = null
+  pickNotice.value = null
+  try {
+    const r = unwrap(await testLlmUpstream({ path: { llm_upstream_id: id } }))
+    if (props.llmUpstream.id !== id) return
+    // 拉取和测试连接共用同一个 5 秒冷却；刚测试成功就来拉取时，直接用那次的模型列表。
+    fetched.value = r.result === 'cooldown' && props.lastTest?.result === 'ok' ? props.lastTest : r
+  } catch (err) {
+    if (props.llmUpstream.id === id) pickNotice.value = { tone: 'tone-red', text: describeError(t, err).summary }
+  } finally {
+    fetching.value = false
+  }
+}
+
+async function pickModels(models: string[]) {
+  const id = props.llmUpstream.id
+  picking.value = true
+  pickNotice.value = null
+  const errors: string[] = []
+  for (const m of models) {
+    try {
+      unwrap(await createLlmUpstreamPreset({ path: { llm_upstream_id: id }, body: { display_name: m, model_id: m } }))
+    } catch (err) {
+      errors.push(`${m}（${describeError(t, err).summary}）`)
+    }
+  }
+  picking.value = false
+  if (props.llmUpstream.id !== id) return
+  const ok = models.length - errors.length
+  if (errors.length) {
+    pickNotice.value = { tone: ok ? 'tone-warning' : 'tone-red', text: t('testResult.createPartial', { ok, failed: errors.length, list: errors.join('、') }) }
+  } else {
+    pickNotice.value = { tone: 'tone-good', text: t('testResult.createdPresets', { n: ok }) }
+    fetched.value = null
+  }
+  if (ok) emit('changed')
+}
+
 function askDelete(p: LlmUpstreamPreset) {
   dialog.error({
     title: t('llmUpstreams.presetDeleteTitle'),
@@ -111,10 +165,34 @@ function askDelete(p: LlmUpstreamPreset) {
         <h3><AppIcon name="sliders" :size="14" />{{ t('llmUpstreams.presetsTitle') }}<span class="count mono">{{ presets.length }}</span></h3>
         <p>{{ t('llmUpstreams.presetsDesc') }}</p>
       </div>
-      <NButton v-if="editing !== 'new'" size="small" type="primary" data-testid="preset-add" @click="open('new')">
-        <template #icon><AppIcon name="plus" :size="14" /></template>
-        {{ t('llmUpstreams.addPreset') }}
-      </NButton>
+      <div class="head-actions">
+        <NButton
+          size="small"
+          :disabled="dirty || fetching || picking"
+          :loading="fetching"
+          :title="dirty ? t('llmUpstreams.fetchDirty') : undefined"
+          data-testid="preset-fetch"
+          @click="fetchModels"
+        >
+          <template #icon><AppIcon name="refresh" :size="14" /></template>
+          {{ t('llmUpstreams.fetchModels') }}
+        </NButton>
+        <NButton v-if="editing !== 'new'" size="small" type="primary" data-testid="preset-add" @click="open('new')">
+          <template #icon><AppIcon name="plus" :size="14" /></template>
+          {{ t('llmUpstreams.addPreset') }}
+        </NButton>
+      </div>
+    </div>
+
+    <div v-if="fetched" class="fetched" data-testid="preset-fetched">
+      <div class="fetched-head">
+        <b class="form-title">{{ t('llmUpstreams.fetchModels') }}</b>
+        <NButton size="small" class="rg-subtle" :disabled="picking" data-testid="preset-fetched-close" @click="fetched = null">{{ t('llmUpstreams.close') }}</NButton>
+      </div>
+      <TestResult :result="fetched" pickable :picking="picking" @pick="pickModels" />
+    </div>
+    <div v-if="pickNotice" class="rg-notice flush" :class="pickNotice.tone" role="status" data-testid="pick-notice">
+      <AppIcon :name="pickNotice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" /><span>{{ pickNotice.text }}</span>
     </div>
 
     <div v-if="listNotice" class="rg-notice tone-red flush" role="alert"><AppIcon name="warn" :size="16" /><span>{{ listNotice }}</span></div>
@@ -250,6 +328,21 @@ function askDelete(p: LlmUpstreamPreset) {
   font-size: 12px;
   margin-top: 2px;
 }
+.head-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+.fetched {
+  display: grid;
+  gap: 8px;
+  margin: 0 15px 15px;
+}
+.fetched-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
 .rg-notice.flush {
   margin: 0 15px 11px;
 }
@@ -344,7 +437,8 @@ function askDelete(p: LlmUpstreamPreset) {
     flex-direction: column;
     padding: 9px;
   }
-  .preset-form {
+  .preset-form,
+  .fetched {
     margin: 0 9px 9px;
   }
 }

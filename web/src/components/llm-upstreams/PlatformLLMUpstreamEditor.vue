@@ -4,7 +4,6 @@ import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import {
   createLlmUpstream,
-  createLlmUpstreamPreset,
   deleteLlmUpstreamKey,
   getLlmUpstream,
   testLlmUpstream,
@@ -75,8 +74,6 @@ const formError = ref<ErrorText | null>(null)
 const testing = ref(false)
 const testResult = ref<LlmUpstreamTestResult | null>(null)
 const testError = ref<string | null>(null)
-const picking = ref(false)
-const pickNotice = ref<{ tone: string; text: string } | null>(null)
 
 const isNew = computed(() => props.llmUpstreamId === null)
 const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || overwriting.value)
@@ -120,7 +117,6 @@ function reset() {
   formError.value = null
   testResult.value = null
   testError.value = null
-  pickNotice.value = null
 }
 
 async function load(id: number) {
@@ -224,6 +220,8 @@ async function send(id: number, body: UpdateLlmUpstreamInputBody) {
   try {
     const d = unwrap(await updateLlmUpstream({ path: { llm_upstream_id: id }, body }))
     apply(d)
+    testResult.value = null
+    testError.value = null
     message.success(t('llmUpstreams.saved'))
     emit('saved', d)
   } catch (err) {
@@ -278,7 +276,6 @@ async function runTest() {
   if (!d || dirty.value) return
   testing.value = true
   testError.value = null
-  pickNotice.value = null
   try {
     testResult.value = unwrap(await testLlmUpstream({ path: { llm_upstream_id: d.id } }))
   } catch (err) {
@@ -287,27 +284,6 @@ async function runTest() {
   } finally {
     testing.value = false
   }
-}
-
-async function pickModels(models: string[]) {
-  const d = detail.value
-  if (!d) return
-  picking.value = true
-  pickNotice.value = null
-  const failed: string[] = []
-  for (const m of models) {
-    try {
-      unwrap(await createLlmUpstreamPreset({ path: { llm_upstream_id: d.id }, body: { display_name: m, model_id: m } }))
-    } catch (err) {
-      failed.push(`${m}（${describeError(t, err).summary}）`)
-    }
-  }
-  picking.value = false
-  const ok = models.length - failed.length
-  pickNotice.value = failed.length
-    ? { tone: ok ? 'tone-warning' : 'tone-red', text: t('testResult.createPartial', { ok, failed: failed.length, list: failed.join('、') }) }
-    : { tone: 'tone-good', text: t('testResult.createdPresets', { n: ok }) }
-  if (ok) await reload()
 }
 
 function cancelOverwrite() {
@@ -469,21 +445,18 @@ function maskText(last4: string | null) {
           </div>
         </form>
 
-        <div v-if="detail && (dirty || testError || testResult || pickNotice)" class="test-block" data-testid="test-block">
+        <div v-if="detail && (dirty || testError || testResult)" class="test-block" data-testid="test-block">
           <p v-if="dirty" class="dirty-hint" data-testid="test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
           <div v-if="testError" class="rg-notice tone-red flush" role="alert" data-testid="test-error">
             <AppIcon name="warn" :size="16" /><span>{{ testError }}</span>
           </div>
-          <TestResult v-if="testResult" :result="testResult" pickable :picking="picking" @pick="pickModels" />
-          <div v-if="pickNotice" class="rg-notice flush" :class="pickNotice.tone" role="status" data-testid="pick-notice">
-            <AppIcon :name="pickNotice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" /><span>{{ pickNotice.text }}</span>
-          </div>
+          <TestResult v-if="testResult" :result="testResult" />
         </div>
 
       </div>
 
       <div v-if="detail" class="column presets-column">
-        <LLMUpstreamPresets :llm-upstream="detail" @changed="reload" />
+        <LLMUpstreamPresets :llm-upstream="detail" :dirty="dirty" :last-test="testResult" @changed="reload" />
       </div>
       <div v-else class="column presets-column placeholder-column">
         <AppIcon name="sliders" :size="20" />

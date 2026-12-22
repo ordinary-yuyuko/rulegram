@@ -388,6 +388,8 @@ export default {
     presetsEmpty: '还没有模型预设',
     presetsAfterCreate: '保存平台LLM上游之后，在这里添加模型预设。',
     addPreset: '新增模型预设',
+    fetchModels: '从上游拉取模型',
+    fetchDirty: '有未保存的改动，先保存再拉取模型。',
     editPreset: '编辑模型预设：{name}',
     presetCreated: '模型预设已新建',
     presetSaved: '模型预设已保存',

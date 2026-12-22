@@ -392,6 +392,8 @@ const en: Widen<typeof zhCN> = {
     presetsEmpty: 'No model presets yet',
     presetsAfterCreate: 'Save the platform LLM upstream, then add model presets here.',
     addPreset: 'New model preset',
+    fetchModels: 'Fetch models from upstream',
+    fetchDirty: 'You have unsaved changes. Save before fetching models.',
     editPreset: 'Edit model preset: {name}',
     presetCreated: 'Model preset created',
     presetSaved: 'Model preset saved',

@@ -201,11 +201,26 @@ describe('RootLLMUpstreamsPage', () => {
     expect(test().attributes('disabled')).toBeUndefined()
 
     api.testLlmUpstream.mockResolvedValue(res(testResult()))
-    api.createLlmUpstreamPreset.mockImplementation(({ body }: { body: { model_id: string } }) => Promise.resolve(res({ ...PRESET, id: 20, ...body }, 201)))
     await test().trigger('click')
     await flushPromises()
     expect(api.testLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 } })
     expect(wrapper.get('[data-testid="test-headline"]').text()).toBe('Connected')
+    expect(wrapper.find('[data-testid="create-presets"]').exists()).toBe(false)
+  })
+
+  it('fetches models next to the presets and creates presets from the picked ones', async () => {
+    const wrapper = await mountPage()
+    await openLLMUpstream(wrapper, 3)
+    const fetchButton = () => wrapper.get('[data-testid="preset-fetch"]')
+    await wrapper.get('[data-testid="llm-upstream-name"]').setValue('DeepSeek 2')
+    expect(fetchButton().attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="llm-upstream-name"]').setValue('DeepSeek')
+
+    api.testLlmUpstream.mockResolvedValue(res(testResult()))
+    api.createLlmUpstreamPreset.mockImplementation(({ body }: { body: { model_id: string } }) => Promise.resolve(res({ ...PRESET, id: 20, ...body }, 201)))
+    await fetchButton().trigger('click')
+    await flushPromises()
+    expect(api.testLlmUpstream).toHaveBeenCalledWith({ path: { llm_upstream_id: 3 } })
 
     await wrapper.get('[data-testid="pick-deepseek-chat"]').setValue(true)
     await wrapper.get('[data-testid="pick-deepseek-reasoner"]').setValue(true)
@@ -217,6 +232,20 @@ describe('RootLLMUpstreamsPage', () => {
       path: { llm_upstream_id: 3 },
       body: { display_name: 'deepseek-reasoner', model_id: 'deepseek-reasoner' },
     })
+    expect(wrapper.find('[data-testid="preset-fetched"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="pick-notice"]').text()).toContain('Created 2')
+  })
+
+  it('reuses the models of a test that just succeeded when fetching hits the cooldown', async () => {
+    const wrapper = await mountPage()
+    await openLLMUpstream(wrapper, 3)
+    api.testLlmUpstream.mockResolvedValueOnce(res(testResult()))
+    await wrapper.get('[data-testid="test"]').trigger('click')
+    await flushPromises()
+    api.testLlmUpstream.mockResolvedValueOnce(res(testResult({ result: 'cooldown', retry_after_seconds: 4, duration_ms: null, upstream_status: null, models: null })))
+    await wrapper.get('[data-testid="preset-fetch"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="pick-deepseek-chat"]').exists()).toBe(true)
   })
 
   it('shows each test result, telling a timeout from an unreachable address', async () => {

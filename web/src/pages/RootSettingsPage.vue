@@ -605,59 +605,63 @@ onMounted(() => {
           <NButton size="small" :loading="limitLoading" @click="loadLimit">{{ t('common.retry') }}</NButton>
         </div>
       </div>
-      <form v-else class="rg-panel-body" @submit.prevent="saveLimit">
-        <label class="rg-field">
-          <span class="label">{{ t('rootSettings.limitInput') }}</span>
-          <span class="row">
-            <input
-              v-model="limitValue"
-              class="rg-input mono num"
-              inputmode="numeric"
-              autocomplete="off"
-              :disabled="limit === null"
-              :aria-invalid="!!limitError"
-              data-testid="limit-input"
-            />
-            <span class="muted unit">{{ t('rootSettings.limitUnit') }}</span>
-            <NButton attr-type="submit" type="primary" :loading="limitSaving" :disabled="limitSaving || !limitDirty" data-testid="limit-save">{{ t('rootSettings.save') }}</NButton>
-          </span>
-          <span v-if="limitError" class="error" role="alert" data-testid="limit-error">{{ limitError }}</span>
-          <span v-else class="hint">{{ t('rootSettings.limitHint') }}</span>
-        </label>
-        <label class="rg-field">
-          <span class="label">{{ t('rootSettings.sendInput') }}</span>
-          <span class="row">
-            <input
-              v-model="sendValue"
-              class="rg-input mono num"
-              inputmode="numeric"
-              autocomplete="off"
-              :disabled="send === null"
-              :aria-invalid="!!sendError"
-              data-testid="send-input"
-            />
-            <span class="muted unit">{{ t('rootSettings.sendUnit') }}</span>
-          </span>
-          <span v-if="sendError" class="error" role="alert" data-testid="send-error">{{ sendError }}</span>
-          <span v-else class="hint">{{ t('rootSettings.sendHint') }}</span>
-        </label>
-        <label class="rg-field">
-          <span class="label">{{ t('rootSettings.dryRunInput') }}</span>
-          <span class="row">
-            <input
-              v-model="dryRunValue"
-              class="rg-input mono num"
-              inputmode="numeric"
-              autocomplete="off"
-              :disabled="dryRun === null"
-              :aria-invalid="!!dryRunError"
-              data-testid="dry-run-input"
-            />
-            <span class="muted unit">{{ t('rootSettings.dryRunUnit') }}</span>
-          </span>
-          <span v-if="dryRunError" class="error" role="alert" data-testid="dry-run-error">{{ dryRunError }}</span>
-          <span v-else class="hint">{{ t('rootSettings.dryRunHint') }}</span>
-        </label>
+      <form v-else class="rg-panel-body rs" @submit.prevent="saveLimit">
+        <div class="rs-fields">
+          <label class="rg-field">
+            <span class="label">{{ t('rootSettings.limitInput') }}</span>
+            <span class="row">
+              <input
+                v-model="limitValue"
+                class="rg-input mono num"
+                inputmode="numeric"
+                autocomplete="off"
+                :disabled="limit === null"
+                :aria-invalid="!!limitError"
+                data-testid="limit-input"
+              />
+              <span class="muted unit">{{ t('rootSettings.limitUnit') }}</span>
+            </span>
+            <span v-if="limitError" class="error" role="alert" data-testid="limit-error">{{ limitError }}</span>
+            <span v-else class="hint">{{ t('rootSettings.limitHint') }}</span>
+          </label>
+          <label class="rg-field">
+            <span class="label">{{ t('rootSettings.sendInput') }}</span>
+            <span class="row">
+              <input
+                v-model="sendValue"
+                class="rg-input mono num"
+                inputmode="numeric"
+                autocomplete="off"
+                :disabled="send === null"
+                :aria-invalid="!!sendError"
+                data-testid="send-input"
+              />
+              <span class="muted unit">{{ t('rootSettings.sendUnit') }}</span>
+            </span>
+            <span v-if="sendError" class="error" role="alert" data-testid="send-error">{{ sendError }}</span>
+            <span v-else class="hint">{{ t('rootSettings.sendHint') }}</span>
+          </label>
+          <label class="rg-field">
+            <span class="label">{{ t('rootSettings.dryRunInput') }}</span>
+            <span class="row">
+              <input
+                v-model="dryRunValue"
+                class="rg-input mono num"
+                inputmode="numeric"
+                autocomplete="off"
+                :disabled="dryRun === null"
+                :aria-invalid="!!dryRunError"
+                data-testid="dry-run-input"
+              />
+              <span class="muted unit">{{ t('rootSettings.dryRunUnit') }}</span>
+            </span>
+            <span v-if="dryRunError" class="error" role="alert" data-testid="dry-run-error">{{ dryRunError }}</span>
+            <span v-else class="hint">{{ t('rootSettings.dryRunHint') }}</span>
+          </label>
+        </div>
+        <div class="rs-foot re-foot">
+          <NButton attr-type="submit" type="primary" :loading="limitSaving" :disabled="limitSaving || !limitDirty" data-testid="limit-save">{{ t('rootSettings.save') }}</NButton>
+        </div>
       </form>
     </section>
 
@@ -828,22 +832,24 @@ onMounted(() => {
               <template #hint>
                 <span class="hint">{{ t('rootSettings.recordExports.frequencyHint') }}</span>
               </template>
+              <template #after>
+                <div class="rg-seg re-seg" role="radiogroup" :aria-label="t('rootSettings.recordExports.frequency')">
+                  <button
+                    v-for="p in (['day', 'week'] as const)"
+                    :key="p"
+                    type="button"
+                    role="radio"
+                    :aria-checked="reDraft.limit_period === p"
+                    :aria-pressed="reDraft.limit_period === p"
+                    :disabled="reSaving || reDraft.count.unlimited"
+                    :data-testid="`re-period-${p}`"
+                    @click="reDraft.limit_period = p"
+                  >
+                    {{ t(p === 'day' ? 'rootSettings.recordExports.perDay' : 'rootSettings.recordExports.perWeek') }}
+                  </button>
+                </div>
+              </template>
             </LimitInput>
-            <div class="rg-seg re-seg" role="radiogroup" :aria-label="t('rootSettings.recordExports.frequency')">
-              <button
-                v-for="p in (['day', 'week'] as const)"
-                :key="p"
-                type="button"
-                role="radio"
-                :aria-checked="reDraft.limit_period === p"
-                :aria-pressed="reDraft.limit_period === p"
-                :disabled="reSaving || reDraft.count.unlimited"
-                :data-testid="`re-period-${p}`"
-                @click="reDraft.limit_period = p"
-              >
-                {{ t(p === 'day' ? 'rootSettings.recordExports.perDay' : 'rootSettings.recordExports.perWeek') }}
-              </button>
-            </div>
           </div>
           <label class="rg-field">
             <span class="label">{{ t('rootSettings.recordExports.maxBytes') }}</span>
@@ -1080,6 +1086,11 @@ onMounted(() => {
   display: grid;
   align-content: start;
   gap: 6px;
+}
+@media (min-width: 901px) {
+  .re-frequency {
+    grid-column: span 2;
+  }
 }
 .re-seg {
   justify-self: start;

@@ -44,6 +44,7 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
         />
         <span>{{ t('retention.unlimited') }}</span>
       </label>
+      <slot name="after" />
     </span>
     <span v-if="error" class="error" role="alert" :data-testid="`${testid}-error`">{{ error }}</span>
     <slot v-else name="hint" />

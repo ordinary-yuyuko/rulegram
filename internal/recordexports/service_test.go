@@ -276,6 +276,15 @@ func TestList(t *testing.T) {
 	if l.Window.Start != "03:00" || l.Window.End != "06:00" || l.Window.Timezone != "Asia/Shanghai" {
 		t.Errorf("window = %+v", l.Window)
 	}
+	if l.Window.Open || l.Window.NextOpenAt == nil || !l.Window.NextOpenAt.Equal(time.Date(2026, 12, 23, 3, 0, 0, 0, shanghai)) {
+		t.Errorf("closed window = %+v", l.Window)
+	}
+	e.clk.Set(time.Date(2026, 12, 22, 20, 0, 0, 0, time.UTC))
+	if lo, err := e.svc.List(ctx, g.ID, 1, 2); err != nil || !lo.Window.Open || lo.Window.NextOpenAt == nil ||
+		!lo.Window.NextOpenAt.Equal(time.Date(2026, 12, 24, 3, 0, 0, 0, shanghai)) {
+		t.Errorf("open window = %+v, %v", lo.Window, err)
+	}
+	e.clk.Set(t0)
 	if l.MaxBytes != 2147483648 {
 		t.Errorf("max_bytes = %d", l.MaxBytes)
 	}

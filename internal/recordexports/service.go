@@ -25,10 +25,14 @@ type Options struct {
 	TempDir  string
 	Clock    func() time.Time
 	Log      *slog.Logger
+
+	ScheduleEvery time.Duration
+	CleanEvery    time.Duration
 }
 
 type Service struct {
-	o Options
+	o     Options
+	owner string
 }
 
 func New(o Options) *Service {
@@ -44,7 +48,13 @@ func New(o Options) *Service {
 	if o.Backends == nil {
 		o.Backends = exportstore.NewRegistry("", nil)
 	}
-	return &Service{o: o}
+	if o.ScheduleEvery == 0 {
+		o.ScheduleEvery = 10 * time.Second
+	}
+	if o.CleanEvery == 0 {
+		o.CleanEvery = 10 * time.Minute
+	}
+	return &Service{o: o, owner: newOwner()}
 }
 
 const (
@@ -167,9 +177,11 @@ type Quota struct {
 }
 
 type Window struct {
-	Start    string
-	End      string
-	Timezone string
+	Start      string
+	End        string
+	Timezone   string
+	Open       bool
+	NextOpenAt *time.Time
 }
 
 type List struct {
@@ -397,7 +409,9 @@ func (s *Service) List(ctx context.Context, groupID int64, page, limit int) (Lis
 		return List{}, err
 	}
 	l.Quota = Quota{Limit: set.LimitCount, Period: set.LimitPeriod, Used: used, ResetsAt: next}
-	l.Window = Window{Start: set.WindowStart, End: set.WindowEnd, Timezone: s.o.Location.String()}
+	now := s.o.Clock()
+	l.Window = Window{Start: set.WindowStart, End: set.WindowEnd, Timezone: s.o.Location.String(),
+		Open: inWindow(now, set.WindowStart, set.WindowEnd, s.o.Location), NextOpenAt: nextOpen(now, set.WindowStart, set.WindowEnd, s.o.Location)}
 	l.MaxBytes = set.MaxBytes
 	return l, nil
 }

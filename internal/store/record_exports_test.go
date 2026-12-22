@@ -306,3 +306,185 @@ func TestRecordExportRows(t *testing.T) {
 		t.Fatalf("counted after cancel and delete = %d, %v", n, err)
 	}
 }
+
+func acquire(t *testing.T, db *gorm.DB, owner string, now time.Time) (store.ExportLease, bool) {
+	t.Helper()
+	var l store.ExportLease
+	var ok bool
+	err := db.Transaction(func(tx *gorm.DB) error {
+		var err error
+		l, ok, err = store.AcquireExportLease(context.Background(), tx, owner, now, now.Add(90*time.Second))
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l, ok
+}
+
+func TestExportLease(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	now := time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)
+
+	a, ok := acquire(t, db, "a", now)
+	if !ok || a.Generation != 1 || a.TookOver || a.LastBatchEndedAt != nil {
+		t.Fatalf("first acquire = %+v, %v", a, ok)
+	}
+	if _, ok := acquire(t, db, "b", now.Add(89*time.Second)); ok {
+		t.Fatal("acquired a held lease")
+	}
+	if n, err := store.RenewExportLease(ctx, db, "b", a.Generation, now.Add(time.Hour)); err != nil || n != 0 {
+		t.Fatalf("renew by another owner = %d, %v", n, err)
+	}
+	if n, err := store.RenewExportLease(ctx, db, "a", a.Generation, now.Add(200*time.Second)); err != nil || n != 1 {
+		t.Fatalf("renew = %d, %v", n, err)
+	}
+	if _, ok := acquire(t, db, "b", now.Add(100*time.Second)); ok {
+		t.Fatal("acquired a renewed lease")
+	}
+	ended := now.Add(150 * time.Second)
+	if n, err := store.ReleaseExportLease(ctx, db, "a", a.Generation, &ended); err != nil || n != 1 {
+		t.Fatalf("release = %d, %v", n, err)
+	}
+	row, err := store.GetExportScheduler(ctx, db)
+	if err != nil || row.Owner != "" || row.LeaseUntil != nil || row.LastBatchEndedAt == nil || !row.LastBatchEndedAt.Equal(ended) {
+		t.Fatalf("released row = %+v, %v", row, err)
+	}
+
+	b, ok := acquire(t, db, "b", now.Add(160*time.Second))
+	if !ok || b.Generation != 2 || b.TookOver || b.LastBatchEndedAt == nil || !b.LastBatchEndedAt.Equal(ended) {
+		t.Fatalf("acquire after release = %+v, %v", b, ok)
+	}
+	c, ok := acquire(t, db, "c", now.Add(160*time.Second+90*time.Second))
+	if !ok || c.Generation != 3 || !c.TookOver {
+		t.Fatalf("takeover = %+v, %v", c, ok)
+	}
+	if n, err := store.ReleaseExportLease(ctx, db, "b", b.Generation, nil); err != nil || n != 0 {
+		t.Fatalf("old owner released = %d, %v", n, err)
+	}
+	if n, err := store.ReleaseExportLease(ctx, db, "c", c.Generation, nil); err != nil || n != 1 {
+		t.Fatalf("release without batch end = %d, %v", n, err)
+	}
+	if row, _ := store.GetExportScheduler(ctx, db); !row.LastBatchEndedAt.Equal(ended) {
+		t.Fatalf("release without batch end changed it: %+v", row)
+	}
+}
+
+func TestExportTransitions(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := newBlueprintGroup(t, db, -100)
+	now := time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)
+	if ok, err := store.HasExportWork(ctx, db); err != nil || ok {
+		t.Fatalf("work on empty table = %v, %v", ok, err)
+	}
+	var ids []int64
+	for range 4 {
+		ids = append(ids, newRecordExport(t, db, g.ID, store.RecordExportQueued, now).ID)
+	}
+	if ok, err := store.HasExportWork(ctx, db); err != nil || !ok {
+		t.Fatalf("work = %v, %v", ok, err)
+	}
+	q, err := store.ListQueuedExports(ctx, db, 3)
+	if err != nil || len(q) != 3 || q[0].ID != ids[0] || q[2].ID != ids[2] {
+		t.Fatalf("queued = %+v, %v", q, err)
+	}
+	const tok = "0123456789abcdef0123456789abcdef"
+	for _, id := range ids[:3] {
+		if n, err := store.StartRecordExport(ctx, db, id, 5, now, "main", tok); err != nil || n != 1 {
+			t.Fatalf("start = %d, %v", n, err)
+		}
+	}
+	if n, err := store.StartRecordExport(ctx, db, ids[0], 5, now, "main", tok); err != nil || n != 0 {
+		t.Fatalf("start running = %d, %v", n, err)
+	}
+	r, _ := store.GetRecordExport(ctx, db, g.ID, ids[0])
+	if r.Status != store.RecordExportRunning || r.Generation != 5 || r.AttemptNo != 1 || r.BackendID != "main" || r.ObjectToken != tok || !r.StartedAt.Equal(now) {
+		t.Fatalf("started = %+v", r)
+	}
+
+	if n, err := store.SetExportProgress(ctx, db, ids[0], 4, 10); err != nil || n != 0 {
+		t.Fatalf("progress with old generation = %d, %v", n, err)
+	}
+	if n, err := store.SetExportProgress(ctx, db, ids[0], 5, 10); err != nil || n != 1 {
+		t.Fatalf("progress = %d, %v", n, err)
+	}
+	later := now.Add(time.Hour)
+	res := store.ExportResult{Attempt: 1, Records: 12, SkippedRecords: 1, Images: 3, SkippedImages: 2, SizeBytes: 999, ExpiresAt: later.Add(7 * 24 * time.Hour)}
+	if n, err := store.MarkExportReady(ctx, db, ids[0], 4, res, later); err != nil || n != 0 {
+		t.Fatalf("ready with old generation = %d, %v", n, err)
+	}
+	if n, err := store.MarkExportReady(ctx, db, ids[0], 5, res, later); err != nil || n != 1 {
+		t.Fatalf("ready = %d, %v", n, err)
+	}
+	r, _ = store.GetRecordExport(ctx, db, g.ID, ids[0])
+	if r.Status != store.RecordExportReady || r.PublishedAttempt != 1 || r.RecordCount != 12 || r.SkippedRecords != 1 || r.ImageCount != 3 ||
+		r.SkippedImages != 2 || r.SizeBytes != 999 || !r.ExpiresAt.Equal(res.ExpiresAt) || !r.AttemptEndedAt.Equal(later) || !r.CleanupDueAt.Equal(later) || r.ClosedAt != nil {
+		t.Fatalf("ready row = %+v", r)
+	}
+
+	if n, err := store.MarkExportFailed(ctx, db, ids[1], 5, store.RecordExportEmpty, later); err != nil || n != 1 {
+		t.Fatalf("failed = %d, %v", n, err)
+	}
+	r, _ = store.GetRecordExport(ctx, db, g.ID, ids[1])
+	if r.Status != store.RecordExportFailed || r.FailReason != store.RecordExportEmpty || r.CountsTowardLimit || !r.ClosedAt.Equal(later) || !r.CleanupDueAt.Equal(later) {
+		t.Fatalf("failed row = %+v", r)
+	}
+
+	if n, err := store.RequeueExport(ctx, db, ids[2], 5, later, false); err != nil || n != 1 {
+		t.Fatalf("requeue = %d, %v", n, err)
+	}
+	r, _ = store.GetRecordExport(ctx, db, g.ID, ids[2])
+	if r.Status != store.RecordExportQueued || r.FailureCount != 0 || !r.AttemptEndedAt.Equal(later) || !r.CleanupDueAt.Equal(later) || r.BackendID != "main" {
+		t.Fatalf("requeued row = %+v", r)
+	}
+	for i, want := range []string{store.RecordExportQueued, store.RecordExportQueued, store.RecordExportFailed} {
+		if n, err := store.StartRecordExport(ctx, db, ids[2], int64(6+i), later, "other", "ffffffffffffffffffffffffffffffff"); err != nil || n != 1 {
+			t.Fatalf("restart = %d, %v", n, err)
+		}
+		if n, err := store.RequeueExport(ctx, db, ids[2], int64(6+i), later, true); err != nil || n != 1 {
+			t.Fatalf("requeue with failure = %d, %v", n, err)
+		}
+		r, _ = store.GetRecordExport(ctx, db, g.ID, ids[2])
+		if r.Status != want || r.FailureCount != i+1 || r.AttemptNo != i+2 || r.BackendID != "main" || r.ObjectToken != tok {
+			t.Fatalf("after failure %d: %+v", i+1, r)
+		}
+	}
+	if r.FailReason != store.RecordExportSystem || r.CountsTowardLimit || r.ClosedAt == nil {
+		t.Fatalf("third failure = %+v", r)
+	}
+
+	tl := newRecordExport(t, db, g.ID, store.RecordExportQueued, now)
+	store.StartRecordExport(ctx, db, tl.ID, 9, now, "main", tok)
+	store.MarkExportFailed(ctx, db, tl.ID, 9, store.RecordExportTooLarge, later)
+	if r, _ := store.GetRecordExport(ctx, db, g.ID, tl.ID); !r.CountsTowardLimit {
+		t.Fatalf("too_large stopped counting: %+v", r)
+	}
+}
+
+func TestRequeueAbandonedExports(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := newBlueprintGroup(t, db, -100)
+	now := time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)
+	fresh := newRecordExport(t, db, g.ID, store.RecordExportRunning, now)
+	last := newRecordExport(t, db, g.ID, store.RecordExportRunning, now)
+	db.Model(&store.RecordExport{}).Where("id = ?", last.ID).Update("failure_count", 2)
+	queued := newRecordExport(t, db, g.ID, store.RecordExportQueued, now)
+	if err := store.RequeueAbandonedExports(ctx, db, now); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := store.GetRecordExport(ctx, db, g.ID, fresh.ID)
+	if r.Status != store.RecordExportQueued || r.FailureCount != 1 || !r.CleanupDueAt.Equal(now) {
+		t.Fatalf("fresh = %+v", r)
+	}
+	r, _ = store.GetRecordExport(ctx, db, g.ID, last.ID)
+	if r.Status != store.RecordExportFailed || r.FailReason != store.RecordExportSystem || r.CountsTowardLimit || r.FailureCount != 3 {
+		t.Fatalf("third time = %+v", r)
+	}
+	r, _ = store.GetRecordExport(ctx, db, g.ID, queued.ID)
+	if r.FailureCount != 0 || r.AttemptEndedAt != nil {
+		t.Fatalf("queued row touched: %+v", r)
+	}
+}

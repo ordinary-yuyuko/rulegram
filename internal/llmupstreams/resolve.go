@@ -1,6 +1,6 @@
 package llmupstreams
 
-import "github.com/ordinary-yuyuko/rulegram/internal/store"
+import "github.com/madousho-ai/rulegram/internal/store"
 
 const (
 	ReasonLLMUpstreamDisabled = "llm_upstream_disabled"

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/material"
 )
 
 func TestImageKeyPattern(t *testing.T) {

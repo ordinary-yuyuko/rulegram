@@ -15,9 +15,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/exportpack"
-	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/exportpack"
+	"github.com/madousho-ai/rulegram/internal/jobs"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 var (

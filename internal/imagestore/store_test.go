@@ -15,10 +15,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/imagestore"
-	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/imagestore"
+	"github.com/madousho-ai/rulegram/internal/imaging"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 type clock struct{ now time.Time }

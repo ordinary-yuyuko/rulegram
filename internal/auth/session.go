@@ -9,8 +9,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/clientinfo"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 const (

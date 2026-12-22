@@ -20,8 +20,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
-	"github.com/ordinary-yuyuko/rulegram/internal/exportstore"
+	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/exportstore"
 )
 
 const (

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketme"
+	"github.com/madousho-ai/rulegram/internal/testutil/faketme"
 )
 
 func mustParse(t *testing.T, p faketme.Page) (Page, bool) {

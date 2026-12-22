@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/records"
 )
 
 func TestClassifyLimitWait(t *testing.T) {

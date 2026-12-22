@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/imagestore"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/imagestore"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func TestCleanup(t *testing.T) {

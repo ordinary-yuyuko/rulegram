@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
 )
 
 const rcCooldown = 300 * time.Millisecond

@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
-	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
-	"github.com/ordinary-yuyuko/rulegram/internal/tmepage"
+	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/profiles"
+	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/tmepage"
 )
 
 const (

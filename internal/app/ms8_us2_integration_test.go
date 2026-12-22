@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func m8us2Raw(t *testing.T, v any) map[string]any {

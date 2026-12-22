@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/grants"
-	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
+	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/nodes"
 )
 
 const srcAllOn = `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"references":true,"public_pages":true,"images":true,"personal_channel":true}`

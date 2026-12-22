@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
-	"github.com/ordinary-yuyuko/rulegram/internal/grants"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func checkGraph(expr string) blueprint.Graph {

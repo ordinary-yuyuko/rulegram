@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func (s *Service) GroupLLMUpstreamUsers(ctx context.Context, groupID, groupLLMUpstreamID int64) ([]llmupstreams.NodeRef, error) {

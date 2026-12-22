@@ -9,8 +9,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 func m8bIntp(n int) *int              { return &n }

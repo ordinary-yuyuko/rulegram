@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 func TestSplitTraceID(t *testing.T) {

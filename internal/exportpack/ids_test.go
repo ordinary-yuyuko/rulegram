@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func redactLiner(opts ...string) *liner {

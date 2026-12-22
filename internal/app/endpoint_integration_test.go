@@ -5,7 +5,7 @@ package app_test
 import (
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 // StartApp's Telegram client fails the test on any request to a host other than faketg, so a clean

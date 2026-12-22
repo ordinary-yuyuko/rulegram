@@ -14,10 +14,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
-	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/botmsg"
+	"github.com/madousho-ai/rulegram/internal/clientinfo"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 const (

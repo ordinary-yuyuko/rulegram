@@ -3,7 +3,7 @@ package llmupstreams
 import (
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func TestResolvePlatform(t *testing.T) {

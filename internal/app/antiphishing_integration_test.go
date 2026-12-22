@@ -10,12 +10,12 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
-	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/rulegram/internal/botmsg"
+	"github.com/madousho-ai/rulegram/internal/clientinfo"
+	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
 )
 
 // quietWindow bounds how long we watch for a message that must not be sent.

@@ -7,8 +7,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/actions"
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/rulegram/internal/material"
 )
 
 func dmCfg(t *testing.T, cfg map[string]any) *DMAdminsConfig {

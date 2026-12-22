@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 func getMe(t *testing.T, env *testutil.AppEnv, c *http.Client, session string) (*http.Response, []byte) {

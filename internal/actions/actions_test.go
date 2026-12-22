@@ -17,13 +17,13 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/actions"
-	"github.com/ordinary-yuyuko/rulegram/internal/backoff"
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/queue"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/rulegram/internal/backoff"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/queue"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 )
 
 type fakeTG struct {

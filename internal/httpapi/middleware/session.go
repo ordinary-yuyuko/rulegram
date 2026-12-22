@@ -3,7 +3,7 @@ package middleware
 import (
 	"net/http"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/auth"
+	"github.com/madousho-ai/rulegram/internal/auth"
 )
 
 const (

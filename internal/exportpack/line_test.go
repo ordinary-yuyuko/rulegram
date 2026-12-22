@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/records"
 )
 
 func buildLine(t *testing.T, fx fixture) (string, map[string]any) {

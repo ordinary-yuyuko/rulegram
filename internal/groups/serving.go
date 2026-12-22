@@ -8,10 +8,10 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/botmsg"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 // Serving is 服务中: the bot is in the group and the allowlist does not block it.

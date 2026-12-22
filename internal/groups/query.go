@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 type GroupView struct {

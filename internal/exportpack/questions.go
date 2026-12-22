@@ -6,9 +6,9 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
-	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 const graphCacheSize = 64

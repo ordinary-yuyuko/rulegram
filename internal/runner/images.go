@@ -9,15 +9,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
-	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
-	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
-	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/enrich"
+	"github.com/madousho-ai/rulegram/internal/imaging"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/rulegram/internal/profiles"
+	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 func newImageRef() string {

@@ -5,9 +5,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 const (

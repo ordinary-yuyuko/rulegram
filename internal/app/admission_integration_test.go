@@ -11,12 +11,12 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
-	"github.com/ordinary-yuyuko/rulegram/internal/groups"
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/botmsg"
+	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/groups"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 type rootRefJSON struct {

@@ -3,23 +3,23 @@ package runner
 import (
 	"context"
 	"fmt"
-	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
+	"github.com/madousho-ai/rulegram/internal/imaging"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/actions"
-	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
-	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
-	"github.com/ordinary-yuyuko/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/enrich"
+	"github.com/madousho-ai/rulegram/internal/grants"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
-	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
-	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/rulegram/internal/profiles"
+	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 type taskState struct {

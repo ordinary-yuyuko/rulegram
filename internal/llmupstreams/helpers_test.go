@@ -10,11 +10,11 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
-	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/secrets"
+	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 )
 
 type testEnv struct {

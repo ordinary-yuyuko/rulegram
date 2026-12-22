@@ -3,7 +3,7 @@ package groups
 import (
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 type Source int

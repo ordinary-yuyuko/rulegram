@@ -6,8 +6,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/authz"
-	"github.com/ordinary-yuyuko/rulegram/internal/retention"
+	"github.com/madousho-ai/rulegram/internal/authz"
+	"github.com/madousho-ai/rulegram/internal/retention"
 )
 
 type RetentionPair struct {

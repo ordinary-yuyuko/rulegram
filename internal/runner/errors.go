@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/rulegram/internal/records"
 )
 
 const (

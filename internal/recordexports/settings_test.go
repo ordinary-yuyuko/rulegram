@@ -8,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/recordexports"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/recordexports"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func defaults() recordexports.Settings {

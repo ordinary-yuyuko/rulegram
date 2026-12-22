@@ -8,8 +8,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 const maxModelIDLen = 200

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/exportstore"
+	"github.com/madousho-ai/rulegram/internal/exportstore"
 )
 
 const testKey = "0123456789abcdef0123456789abcdef/1.zip"

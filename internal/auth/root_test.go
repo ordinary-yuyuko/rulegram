@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/auth"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/auth"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 func TestRootIsDecidedByConfigNotSession(t *testing.T) {

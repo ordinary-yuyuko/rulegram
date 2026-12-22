@@ -8,9 +8,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/retention"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/rulegram/internal/retention"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 )
 
 func m8bSetup(t *testing.T) (*gorm.DB, *retention.Service, int64) {

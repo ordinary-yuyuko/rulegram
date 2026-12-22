@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 type UsernameLooker interface {

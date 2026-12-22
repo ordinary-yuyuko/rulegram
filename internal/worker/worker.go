@@ -4,7 +4,7 @@ import (
 	"context"
 	"log/slog"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
+	"github.com/madousho-ai/rulegram/internal/jobs"
 )
 
 func Run(ctx context.Context, log *slog.Logger, serve func(context.Context) error, list ...jobs.Job) {

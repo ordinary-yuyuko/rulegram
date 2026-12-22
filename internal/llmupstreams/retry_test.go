@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
 )
 
 func TestRetryRule(t *testing.T) {

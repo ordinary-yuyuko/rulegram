@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/actions"
-	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
+	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/rulegram/internal/condexpr"
 )
 
 const (

@@ -16,13 +16,13 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
-	"github.com/ordinary-yuyuko/rulegram/internal/groups"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/groups"
+	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
 )
 
 const (

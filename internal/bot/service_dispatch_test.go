@@ -15,10 +15,10 @@ import (
 	"github.com/go-telegram/bot/models"
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/groups"
-	"github.com/ordinary-yuyuko/rulegram/internal/queue"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/rulegram/internal/groups"
+	"github.com/madousho-ai/rulegram/internal/queue"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
 )
 
 type fakeQueue struct {

@@ -7,13 +7,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/access"
-	"github.com/ordinary-yuyuko/rulegram/internal/authz"
-	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
-	"github.com/ordinary-yuyuko/rulegram/internal/grants"
-	"github.com/ordinary-yuyuko/rulegram/internal/groups"
-	"github.com/ordinary-yuyuko/rulegram/internal/retention"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/access"
+	"github.com/madousho-ai/rulegram/internal/authz"
+	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groups"
+	"github.com/madousho-ai/rulegram/internal/retention"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 type RootGroupItem struct {

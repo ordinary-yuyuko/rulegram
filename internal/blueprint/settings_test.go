@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func TestSendPerMinute(t *testing.T) {

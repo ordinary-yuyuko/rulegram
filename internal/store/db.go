@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/config"
 )
 
 const sqliteParams = "_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL&_foreign_keys=on"

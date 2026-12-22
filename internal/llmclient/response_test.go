@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
 )
 
 func jevTarget(s *fakellm.Server) Target {

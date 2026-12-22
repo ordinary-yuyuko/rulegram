@@ -6,8 +6,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/imaging"
+	"github.com/madousho-ai/rulegram/internal/material"
 )
 
 const (

@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
-	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/rulegram/internal/material"
 )
 
 const (

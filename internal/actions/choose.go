@@ -3,7 +3,7 @@ package actions
 import (
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 type choice struct {

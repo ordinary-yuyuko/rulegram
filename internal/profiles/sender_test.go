@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 type stubTG struct {

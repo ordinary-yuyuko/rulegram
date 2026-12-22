@@ -17,12 +17,12 @@ import (
 	"github.com/go-telegram/bot/models"
 	"github.com/hibiken/asynq"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/actions"
-	"github.com/ordinary-yuyuko/rulegram/internal/queue"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/rulegram/internal/queue"
+	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
 )
 
 var m5ActionMethods = []string{"deleteMessage", "unbanChatMember", "banChatMember", "banChatSenderChat", "restrictChatMember",

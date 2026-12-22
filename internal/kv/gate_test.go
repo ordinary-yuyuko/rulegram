@@ -7,7 +7,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/kv"
 )
 
 const gateID = int64(7)

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/recordexports"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/rulegram/internal/recordexports"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 )
 
 func TestSchedulersOneGenerationAtATime(t *testing.T) {

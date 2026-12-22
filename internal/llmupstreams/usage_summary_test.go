@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func (e *invEnv) addUsage(t *testing.T, at time.Time, gid int64, kind string, id int64, outcome, source string, in, out *int64) {

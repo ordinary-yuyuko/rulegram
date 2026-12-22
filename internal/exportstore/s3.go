@@ -11,7 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/s3/transfermanager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/config"
 )
 
 const s3PartSize = 5 << 20

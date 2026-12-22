@@ -5,7 +5,7 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/groups"
+	"github.com/madousho-ai/rulegram/internal/groups"
 )
 
 func TestServiceKind(t *testing.T) {

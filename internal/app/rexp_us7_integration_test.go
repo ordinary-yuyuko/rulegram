@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/exportstore"
-	"github.com/ordinary-yuyuko/rulegram/internal/recordexports"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/exportstore"
+	"github.com/madousho-ai/rulegram/internal/recordexports"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
 const rxSignature = "rxSigQ7mZ4kP"

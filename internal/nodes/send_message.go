@@ -7,9 +7,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/actions"
-	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 const KindSendMessage = actions.ActionSendMessage

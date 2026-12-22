@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 func TestChooseCall(t *testing.T) {

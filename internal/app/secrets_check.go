@@ -9,9 +9,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/config"
-	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/rulegram/internal/secrets"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 var errSecretsMismatch = errors.New(`secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys`)

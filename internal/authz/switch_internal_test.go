@@ -3,7 +3,7 @@ package authz
 import (
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func TestTableSwitchesKnown(t *testing.T) {

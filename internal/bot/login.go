@@ -8,8 +8,8 @@ import (
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/auth"
-	"github.com/ordinary-yuyuko/rulegram/internal/botmsg"
+	"github.com/madousho-ai/rulegram/internal/auth"
+	"github.com/madousho-ai/rulegram/internal/botmsg"
 )
 
 func parseCommand(text string) (cmd, arg string) {

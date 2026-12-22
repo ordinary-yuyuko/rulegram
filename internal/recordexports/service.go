@@ -12,9 +12,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/exportpack"
-	"github.com/ordinary-yuyuko/rulegram/internal/exportstore"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/exportpack"
+	"github.com/madousho-ai/rulegram/internal/exportstore"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 type Options struct {

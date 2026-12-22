@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
+	"github.com/madousho-ai/rulegram/internal/clientinfo"
 )
 
 func ClientInfo(resolver *clientinfo.Resolver) func(http.Handler) http.Handler {

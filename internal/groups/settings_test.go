@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func TestSettings(t *testing.T) {

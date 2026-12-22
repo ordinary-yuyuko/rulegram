@@ -14,13 +14,13 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
-	"github.com/ordinary-yuyuko/rulegram/internal/records"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketme"
+	"github.com/madousho-ai/rulegram/internal/enrich"
+	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/rulegram/internal/testutil/faketme"
 )
 
 var m55Items = []string{"references", "public_pages", "images", "personal_channel", "image_storage"}

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/actions"
-	"github.com/ordinary-yuyuko/rulegram/internal/condexpr"
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
 )
 
 func sendCfg(t *testing.T, cfg map[string]any) *SendMessageConfig {

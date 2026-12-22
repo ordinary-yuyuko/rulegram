@@ -8,10 +8,10 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/profiles"
+	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 )
 
 type fakeChannel struct {

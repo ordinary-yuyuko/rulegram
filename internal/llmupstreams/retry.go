@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
+	"github.com/madousho-ai/rulegram/internal/llmclient"
 )
 
 const (

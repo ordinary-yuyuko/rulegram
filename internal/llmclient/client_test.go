@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
 )
 
 var testQuestions = []Question{

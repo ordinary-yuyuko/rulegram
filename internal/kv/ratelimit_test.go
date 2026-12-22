@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/clientinfo"
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/clientinfo"
+	"github.com/madousho-ai/rulegram/internal/kv"
 )
 
 func TestAllow(t *testing.T) {

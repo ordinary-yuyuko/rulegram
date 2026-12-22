@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func TestServingGoMatchesSQL(t *testing.T) {

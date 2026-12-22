@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
+	"github.com/madousho-ai/rulegram/internal/secrets"
 )
 
 func (c *Config) Validate() []error {

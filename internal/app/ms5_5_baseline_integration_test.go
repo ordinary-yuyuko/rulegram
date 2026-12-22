@@ -13,7 +13,7 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
 )
 
 const m55GoldenDir = "testdata/ms5_5_baseline"

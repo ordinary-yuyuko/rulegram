@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/kv"
 )
 
 func TestPipelineKeys(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/authz"
+	"github.com/madousho-ai/rulegram/internal/authz"
 )
 
 // MetaAction names the 群操作 an operation needs; the router hook authorizes it before the handler runs.

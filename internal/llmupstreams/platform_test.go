@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/secrets"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/secrets"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 const rootID = 999

@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
 )
 
 func actionFake(t *testing.T) (*faketg.Server, *Client) {

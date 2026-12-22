@@ -8,9 +8,9 @@ import (
 
 	"gorm.io/gorm/clause"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/kv"
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
-	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
+	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 var onConflictNothing = clause.OnConflict{Columns: []clause.Column{{Name: "chat_id"}}, DoNothing: true}

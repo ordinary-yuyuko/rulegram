@@ -1,4 +1,4 @@
-module github.com/ordinary-yuyuko/rulegram
+module github.com/madousho-ai/rulegram
 
 go 1.27
 

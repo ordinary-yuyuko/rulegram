@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 func (e *m8bEnv) listPage(t *testing.T, c *http.Client, gid int64, q url.Values) plPageJSON {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/ordinary-yuyuko/rulegram/internal/profiles"
+	"github.com/madousho-ai/rulegram/internal/profiles"
 )
 
 type ChannelResult struct {

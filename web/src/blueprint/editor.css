@@ -415,20 +415,13 @@
   gap: 3px;
 }
 .bp-switch-row .hint {
-  padding-left: 37px;
+  padding-left: 39px;
   color: var(--muted);
   font-size: 11px;
 }
 .bp-switch {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
   color: var(--soft);
   font-size: 12px;
-  cursor: pointer;
-}
-.bp-switch .rg-switch {
-  margin-top: 1px;
 }
 .bp-group {
   display: grid;
@@ -688,13 +681,8 @@ textarea.rg-input.bp-short {
   font-size: 11px;
 }
 .bp-config-switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
   color: var(--ink);
   font-size: 12px;
-  cursor: pointer;
 }
 .bp-config-switch > span {
   display: inline-flex;
@@ -702,8 +690,8 @@ textarea.rg-input.bp-short {
   align-items: center;
   gap: 6px;
 }
-.bp-config-switch:has(.rg-switch:disabled) {
-  cursor: default;
+.bp-config-switch + .hint {
+  padding-left: 39px;
 }
 .bp-config .rg-notice {
   margin: 0;

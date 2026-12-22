@@ -688,7 +688,7 @@ onMounted(() => {
         </div>
         <ul class="grants">
           <li v-for="item in GRANT_ITEMS" :key="item" :class="{ 'grant-storage': item === 'image_storage' }">
-            <label class="grant-toggle">
+            <label class="rg-toggle">
               <input
                 type="checkbox"
                 role="switch"
@@ -1169,24 +1169,6 @@ onMounted(() => {
 }
 .grants li.grant-storage {
   border-top-style: dashed;
-}
-.grant-toggle {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  cursor: pointer;
-}
-.grant-toggle:has(input:disabled) {
-  cursor: default;
-}
-.grant-toggle b {
-  display: block;
-  color: var(--ink);
-}
-.grant-toggle small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
 }
 .cache-kind {
   display: grid;

@@ -452,6 +452,29 @@ textarea.rg-input {
   cursor: default;
   opacity: 0.48;
 }
+/* 1lh 是 label 的行高：名称不要另设字号，字号放在 label 上，开关才对得上名称那一行的中线 */
+.rg-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+.rg-toggle > .rg-switch {
+  margin-top: max(0px, calc((1lh - 17px) / 2));
+}
+.rg-toggle:has(> .rg-switch:disabled) {
+  cursor: default;
+}
+.rg-toggle b {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+.rg-toggle small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
 .rg-check {
   display: block;
   flex: none;

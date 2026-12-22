@@ -106,7 +106,7 @@ onMounted(load)
     </div>
     <form v-else class="identity" @submit.prevent="save">
       <div class="settings">
-        <label class="switch-row">
+        <label class="rg-toggle switch-row">
           <input v-model="enabled" type="checkbox" role="switch" class="rg-switch" :disabled="!saved" data-testid="identity-enabled" />
           <span>
             <b>{{ t('llmUpstreams.identity.enabled') }}</b>
@@ -184,23 +184,9 @@ onMounted(load)
   gap: 15px;
 }
 .switch-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-}
-.switch-row .rg-switch {
-  margin-top: 1px;
-}
-.switch-row b {
-  display: block;
   font-size: 12px;
-  font-weight: 600;
 }
 .switch-row small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
   font-size: 11px;
 }
 .rg-form-grid {

@@ -848,6 +848,7 @@ watch(
           <label class="folder-switch">
             <input
               type="checkbox"
+              role="switch"
               class="rg-switch"
               :checked="f.enabled"
               :disabled="!canManage || busy === `folder:${f.id}`"
@@ -907,6 +908,7 @@ watch(
               <td :data-label="t('blueprints.enabled')">
                 <input
                   type="checkbox"
+                  role="switch"
                   class="rg-switch"
                   :checked="b.enabled"
                   :disabled="!canManage || busy === `enabled:${b.id}`"

@@ -374,7 +374,7 @@ onMounted(load)
       </div>
 
       <div class="delegation" data-testid="delegation">
-        <label v-if="canDelegate" class="toggle">
+        <label v-if="canDelegate" class="rg-toggle toggle">
           <input
             type="checkbox"
             role="switch"
@@ -678,16 +678,6 @@ onMounted(load)
 }
 .toggle {
   display: inline-flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-}
-.toggle .rg-switch {
-  margin-top: 2px;
-}
-.toggle b {
-  display: block;
-  font-weight: 600;
 }
 .toggle small {
   color: var(--muted);

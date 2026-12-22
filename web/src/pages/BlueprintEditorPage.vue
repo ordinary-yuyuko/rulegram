@@ -1577,6 +1577,7 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                 <span v-if="debugLeft > 0" class="badge compact tone-warning mono">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
                 <input
                   type="checkbox"
+                  role="switch"
                   class="rg-switch"
                   :checked="debugLeft > 0"
                   :disabled="!canManage || patching === 'debug'"
@@ -1727,10 +1728,10 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
             <section class="bp-config-section">
               <h3>{{ t('blueprintEditor.settingsRun') }}</h3>
               <div class="bp-config-row">
-                <label class="bp-config-switch">
-                  <span>{{ t('blueprintEditor.enabled') }}</span>
+                <label class="rg-toggle bp-config-switch">
                   <input
                     type="checkbox"
+                    role="switch"
                     class="rg-switch"
                     :checked="detail.enabled"
                     :disabled="!canManage || patching === 'enabled'"
@@ -1738,17 +1739,15 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                     data-testid="toggle-enabled"
                     @change="patch({ enabled: ($event.target as HTMLInputElement).checked })"
                   />
+                  <span>{{ t('blueprintEditor.enabled') }}</span>
                 </label>
                 <p id="bp-enabled-hint" class="hint">{{ t('blueprintEditor.enabledHint') }}</p>
               </div>
               <div class="bp-config-row">
-                <label class="bp-config-switch">
-                  <span>
-                    {{ t('blueprintEditor.debug') }}
-                    <span v-if="debugLeft > 0" class="badge compact tone-warning mono" data-testid="debug-left">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
-                  </span>
+                <label class="rg-toggle bp-config-switch">
                   <input
                     type="checkbox"
+                    role="switch"
                     class="rg-switch"
                     :checked="debugLeft > 0"
                     :disabled="!canManage || patching === 'debug'"
@@ -1756,6 +1755,10 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                     data-testid="toggle-debug"
                     @change="patch({ debug: ($event.target as HTMLInputElement).checked })"
                   />
+                  <span>
+                    {{ t('blueprintEditor.debug') }}
+                    <span v-if="debugLeft > 0" class="badge compact tone-warning mono" data-testid="debug-left">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+                  </span>
                 </label>
                 <p id="bp-debug-hint" class="hint">{{ t('blueprintEditor.debugHint') }}</p>
               </div>

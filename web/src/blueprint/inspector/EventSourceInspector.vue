@@ -114,9 +114,10 @@ function edit(fn: (c: SourceConfig) => void) {
     </fieldset>
     <p v-if="event === 'join_request'" class="hint" data-testid="source-join-request-hint">{{ t('blueprintEditor.source.joinRequestHint') }}</p>
     <div v-for="s in base" :key="s.key" class="bp-switch-row">
-      <label class="bp-switch">
+      <label class="rg-toggle bp-switch">
         <input
           type="checkbox"
+          role="switch"
           class="rg-switch"
           :checked="s.value"
           :disabled="readonly"
@@ -131,9 +132,10 @@ function edit(fn: (c: SourceConfig) => void) {
     <div v-if="enrich.length" class="bp-group bp-enrich" role="group" aria-labelledby="bp-source-enrich" data-testid="source-enrich">
       <span id="bp-source-enrich" class="label">{{ t('blueprintEditor.source.enrich') }}</span>
       <div v-for="s in enrich" :key="s.key" class="bp-switch-row" :class="{ 'is-idle': s.idle }" :data-testid="`enrich-row-${s.key}`">
-        <label class="bp-switch">
+        <label class="rg-toggle bp-switch">
           <input
             type="checkbox"
+            role="switch"
             class="rg-switch"
             :checked="s.value"
             :disabled="readonly || ((!s.granted || s.idle) && !s.value)"

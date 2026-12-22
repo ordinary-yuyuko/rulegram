@@ -250,9 +250,10 @@ const notes = computed(() =>
       </details>
       <template v-if="kind === 'send_message'">
         <div class="bp-switch-row">
-          <label class="bp-switch">
+          <label class="rg-toggle bp-switch">
             <input
               type="checkbox"
+              role="switch"
               class="rg-switch"
               :checked="!!send.mention_admins"
               :disabled="readonly"

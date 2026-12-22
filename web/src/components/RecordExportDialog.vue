@@ -321,7 +321,7 @@ onBeforeUnmount(() => {
         </fieldset>
 
         <div class="rx-options">
-          <label class="rx-switch">
+          <label class="rg-toggle rx-switch">
             <input v-model="withImages" type="checkbox" role="switch" class="rg-switch" data-testid="export-images" />
             <span class="rx-switch-text">
               <b>{{ t('recordExportDialog.withImages') }}</b>
@@ -331,7 +331,7 @@ onBeforeUnmount(() => {
             </span>
           </label>
 
-          <label class="rx-switch">
+          <label class="rg-toggle rx-switch">
             <input v-model="redact" type="checkbox" role="switch" class="rg-switch" data-testid="export-redact" />
             <span class="rx-switch-text">
               <b>{{ t('recordExportDialog.redact') }}</b>
@@ -504,22 +504,10 @@ onBeforeUnmount(() => {
   gap: 10px;
 }
 .rx-switch {
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  cursor: pointer;
-}
-.rx-switch .rg-switch {
-  margin-top: 2px;
-}
-.rx-switch-text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
   font-size: 12px;
 }
-.rx-switch-text b {
-  font-weight: 600;
+.rx-switch-text {
+  min-width: 0;
 }
 .rx-switch-text small {
   font-size: 11px;

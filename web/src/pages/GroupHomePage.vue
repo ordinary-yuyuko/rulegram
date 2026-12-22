@@ -393,7 +393,7 @@ onBeforeUnmount(() => clearInterval(waitTimer))
         </label>
       </div>
     </fieldset>
-    <label class="gs-toggle gs-single">
+    <label class="rg-toggle gs-single">
       <input
         type="checkbox"
         role="switch"
@@ -412,7 +412,7 @@ onBeforeUnmount(() => clearInterval(waitTimer))
       <div v-if="delegationFailed" class="rg-notice tone-red" role="alert" data-testid="record-export-delegation-failed">
         <AppIcon name="warn" :size="16" /><span>{{ t('groupSettings.recordExportDelegationFailed') }}</span>
       </div>
-      <label v-if="canDelegateExports" class="gs-toggle gs-single">
+      <label v-if="canDelegateExports" class="rg-toggle gs-single">
         <input
           type="checkbox"
           role="switch"
@@ -548,6 +548,7 @@ onBeforeUnmount(() => clearInterval(waitTimer))
 .gs-single b {
   display: block;
   color: var(--ink);
+  font-weight: 600;
 }
 .gs-group legend small,
 .gs-single small {
@@ -588,9 +589,6 @@ onBeforeUnmount(() => clearInterval(waitTimer))
 }
 .gs-toggle:has(input:disabled) {
   cursor: default;
-}
-.gs-single .rg-switch {
-  margin-top: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
   .gs-kinds .gs-toggle {

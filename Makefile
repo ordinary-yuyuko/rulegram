@@ -13,6 +13,7 @@ dev:
 	PG=$(PG) scripts/dev.sh
 
 valkey:
+	mkdir -p data/valkey
 	$(COMPOSE_DEV) up -d valkey
 
 gen:
@@ -25,6 +26,7 @@ test:
 
 test-integration:
 ifeq ($(DB),postgres)
+	mkdir -p data/valkey
 	$(COMPOSE_DEV) --profile pg up -d valkey postgres
 	RULEGRAM_TEST_DB=postgres RULEGRAM_TEST_PG_DSN='postgres://rulegram:rulegram@127.0.0.1:5432/rulegram?sslmode=disable' go test -tags integration ./...
 else ifeq ($(DB),sqlite)

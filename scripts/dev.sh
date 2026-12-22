@@ -24,7 +24,7 @@ fi
 
 compose_file=deploy/compose.dev.yaml
 # podman 不会替绑定挂载建源目录，目录不在就起不来。
-mkdir -p data/valkey
+mkdir -p data/valkey data/postgres
 if [[ "${PG:-}" == "1" ]]; then
 	$COMPOSE -f "$compose_file" --profile pg up -d valkey postgres
 	export RULEGRAM_DATABASE_DRIVER=postgres
@@ -41,6 +41,8 @@ cleanup() {
 		kill -- "-$pid" 2>/dev/null || kill "$pid" 2>/dev/null || true
 	done
 	wait 2>/dev/null || true
+	# 服务退出前还要用 Valkey，所以等进程都退完再关容器；不带 --profile pg 时 postgres 不会被关掉。
+	$COMPOSE -f "$compose_file" --profile pg down
 }
 trap cleanup EXIT INT TERM
 

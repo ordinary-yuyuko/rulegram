@@ -4560,6 +4560,7 @@ components:
             - empty
             - unreadable
             - system
+            - null
           type:
             - string
             - "null"

@@ -1800,7 +1800,7 @@ export type RecordExportBody = {
     ahead: number | null;
     counts_toward_limit: boolean;
     expires_at: string | null;
-    fail_reason: 'too_large' | 'empty' | 'unreadable' | 'system';
+    fail_reason: 'too_large' | 'empty' | 'unreadable' | 'system' | null;
     filter: DeleteExecutionRecordsFilter;
     id: number;
     images: number | null;

@@ -81,6 +81,13 @@ type RecordExportBody struct {
 	ExpiresAt         *time.Time                   `json:"expires_at" nullable:"true"`
 }
 
+func (RecordExportBody) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	if p := s.Properties["fail_reason"]; p != nil && !slices.Contains(p.Enum, nil) {
+		p.Enum = append(p.Enum, nil)
+	}
+	return s
+}
+
 type RecordExportOutput struct {
 	Body RecordExportBody
 }

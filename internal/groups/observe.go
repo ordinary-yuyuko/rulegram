@@ -136,6 +136,10 @@ func (s *Service) ObserveMigration(ctx context.Context, oldChatID, newChatID int
 			return nil
 		}
 		if plan.DeleteID != 0 {
+			// 必须在 DeleteGroup 之前、同一个事务里：行删掉以后就没人知道这些导出的文件属于一个已经不在的群
+			if err := store.RevokeGroupExports(ctx, tx, plan.DeleteID, s.o.Clock()); err != nil {
+				return err
+			}
 			if err := store.DeleteGroup(ctx, tx, plan.DeleteID); err != nil {
 				return err
 			}

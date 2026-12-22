@@ -223,3 +223,60 @@ func RequeueExport(ctx context.Context, db *gorm.DB, id, gen int64, at time.Time
 	res := running(ctx, db, id, gen).Updates(requeue(at, countFailure))
 	return res.RowsAffected, res.Error
 }
+
+func revokeSet(at time.Time) map[string]any {
+	return map[string]any{
+		"status": gorm.Expr("CASE status WHEN ? THEN ? WHEN ? THEN ? WHEN ? THEN ? ELSE status END",
+			RecordExportQueued, RecordExportCanceled, RecordExportRunning, RecordExportCanceled, RecordExportReady, RecordExportDeleted),
+		"closed_at":           gorm.Expr("CASE WHEN closed_at IS NULL THEN ? ELSE closed_at END", at),
+		"attempt_ended_at":    gorm.Expr("CASE WHEN status = ? THEN ? ELSE attempt_ended_at END", RecordExportRunning, at),
+		"counts_toward_limit": false,
+		"purge":               true,
+		"filter":              "{}",
+		"submitted_by":        nil,
+		"submitted_by_name":   "",
+		"cleanup_due_at":      at,
+	}
+}
+
+func RevokeGroupExports(ctx context.Context, tx *gorm.DB, groupID int64, at time.Time) error {
+	return tx.WithContext(ctx).Model(&RecordExport{}).Where("group_id = ?", groupID).Updates(revokeSet(at.UTC())).Error
+}
+
+func RevokeOrphanExports(ctx context.Context, db *gorm.DB, at time.Time) error {
+	return db.WithContext(ctx).Model(&RecordExport{}).
+		Where("purge = ? AND NOT EXISTS (SELECT 1 FROM groups WHERE groups.id = record_exports.group_id)", false).
+		Updates(revokeSet(at.UTC())).Error
+}
+
+func ExpireRecordExports(ctx context.Context, db *gorm.DB, now time.Time, limit int) error {
+	now = now.UTC()
+	ids := db.Model(&RecordExport{}).Select("id").Where("status = ? AND expires_at <= ?", RecordExportReady, now).Order("id").Limit(limit)
+	return db.WithContext(ctx).Model(&RecordExport{}).Where("id IN (?) AND status = ? AND expires_at <= ?", ids, RecordExportReady, now).
+		Updates(map[string]any{"status": RecordExportExpired, "closed_at": now, "cleanup_due_at": now}).Error
+}
+
+func ListExportsToClean(ctx context.Context, db *gorm.DB, now time.Time, limit int) ([]RecordExport, error) {
+	var out []RecordExport
+	err := db.WithContext(ctx).Where("cleanup_due_at <= ? AND status <> ?", now.UTC(), RecordExportRunning).
+		Order("cleanup_due_at, id").Limit(limit).Find(&out).Error
+	return out, err
+}
+
+func SetExportCleanup(ctx context.Context, db *gorm.DB, id int64, attemptNo int, due *time.Time) (int64, error) {
+	var v any
+	if due != nil {
+		v = due.UTC()
+	}
+	res := db.WithContext(ctx).Model(&RecordExport{}).Where("id = ? AND attempt_no = ? AND status <> ?", id, attemptNo, RecordExportRunning).
+		Update("cleanup_due_at", v)
+	return res.RowsAffected, res.Error
+}
+
+func DeleteClosedExports(ctx context.Context, db *gorm.DB, closedBefore time.Time, limit int) error {
+	ids := db.Model(&RecordExport{}).Select("id").
+		Where("status IN ? AND cleanup_due_at IS NULL AND (purge = ? OR closed_at <= ?)",
+			[]string{RecordExportExpired, RecordExportDeleted, RecordExportFailed, RecordExportCanceled}, true, closedBefore.UTC()).
+		Order("id").Limit(limit)
+	return db.WithContext(ctx).Where("id IN (?)", ids).Delete(&RecordExport{}).Error
+}

@@ -34,14 +34,19 @@ func PurgeGroupContent(ctx context.Context, tx *gorm.DB, groupID int64, at time.
 			return translate(err)
 		}
 	}
+	// 必须和删内容在同一个事务里：留在外面的话，导出行和群内容可能一个清了一个没清
+	if err := RevokeGroupExports(ctx, tx, groupID, at); err != nil {
+		return err
+	}
 	err := tx.Model(&Group{}).Where("id = ?", groupID).Updates(map[string]any{
-		"delete_service_messages": "[]",
-		"mute_channel_as_ban":     false,
-		"llm_upstream_delegation": false,
-		"retention_records":       nil,
-		"retention_days":          nil,
-		"admins_synced_at":        nil,
-		"purged_at":               at.UTC(),
+		"delete_service_messages":  "[]",
+		"mute_channel_as_ban":      false,
+		"llm_upstream_delegation":  false,
+		"record_export_delegation": false,
+		"retention_records":        nil,
+		"retention_days":           nil,
+		"admins_synced_at":         nil,
+		"purged_at":                at.UTC(),
 	}).Error
 	return translate(err)
 }

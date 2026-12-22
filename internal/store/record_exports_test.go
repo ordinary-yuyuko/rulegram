@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -487,4 +488,84 @@ func TestRequeueAbandonedExports(t *testing.T) {
 	if r.FailureCount != 0 || r.AttemptEndedAt != nil {
 		t.Fatalf("queued row touched: %+v", r)
 	}
+}
+
+func TestRevokeGroupExports(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := newBlueprintGroup(t, db, -100)
+	other := newBlueprintGroup(t, db, -200)
+	now := time.Date(2026, 12, 22, 3, 0, 0, 0, time.UTC)
+	closed := now.Add(-time.Hour)
+	ended := now.Add(-2 * time.Hour)
+	by := int64(7)
+	mk := func(gid int64, status string, cols map[string]any) int64 {
+		e := newRecordExport(t, db, gid, status, now.Add(-time.Hour))
+		cols["filter"], cols["submitted_by"], cols["submitted_by_name"] = `{"event":"message"}`, by, "Alice"
+		cols["backend_id"], cols["object_token"], cols["attempt_no"] = "main", "0123456789abcdef0123456789abcdef", 2
+		if err := db.Model(&store.RecordExport{}).Where("id = ?", e.ID).Updates(cols).Error; err != nil {
+			t.Fatal(err)
+		}
+		return e.ID
+	}
+	ids := map[string]int64{
+		store.RecordExportQueued:   mk(g.ID, store.RecordExportQueued, map[string]any{}),
+		store.RecordExportRunning:  mk(g.ID, store.RecordExportRunning, map[string]any{"attempt_ended_at": ended}),
+		store.RecordExportReady:    mk(g.ID, store.RecordExportReady, map[string]any{"published_attempt": 2, "expires_at": now.Add(time.Hour)}),
+		store.RecordExportExpired:  mk(g.ID, store.RecordExportExpired, map[string]any{"closed_at": closed}),
+		store.RecordExportDeleted:  mk(g.ID, store.RecordExportDeleted, map[string]any{"closed_at": closed}),
+		store.RecordExportFailed:   mk(g.ID, store.RecordExportFailed, map[string]any{"closed_at": closed, "fail_reason": store.RecordExportTooLarge}),
+		store.RecordExportCanceled: mk(g.ID, store.RecordExportCanceled, map[string]any{"closed_at": closed, "counts_toward_limit": false}),
+	}
+	keep := mk(other.ID, store.RecordExportReady, map[string]any{"expires_at": now.Add(time.Hour)})
+	before := row(t, db, keep)
+
+	if err := db.Transaction(func(tx *gorm.DB) error { return store.RevokeGroupExports(ctx, tx, g.ID, now) }); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		store.RecordExportQueued: store.RecordExportCanceled, store.RecordExportRunning: store.RecordExportCanceled,
+		store.RecordExportReady: store.RecordExportDeleted, store.RecordExportExpired: store.RecordExportExpired,
+		store.RecordExportDeleted: store.RecordExportDeleted, store.RecordExportFailed: store.RecordExportFailed,
+		store.RecordExportCanceled: store.RecordExportCanceled,
+	}
+	for from, id := range ids {
+		r := row(t, db, id)
+		if r.Status != want[from] || r.CountsTowardLimit || !r.Purge || r.Filter != "{}" || r.SubmittedBy != nil || r.SubmittedByName != "" ||
+			r.CleanupDueAt == nil || !r.CleanupDueAt.Equal(now) || r.ClosedAt == nil {
+			t.Errorf("%s → %+v", from, r)
+			continue
+		}
+		if r.BackendID != "main" || r.ObjectToken == "" || r.AttemptNo != 2 || r.GroupID != g.ID {
+			t.Errorf("%s lost what cleanup needs: %+v", from, r)
+		}
+		switch from {
+		case store.RecordExportQueued, store.RecordExportRunning, store.RecordExportReady:
+			if !r.ClosedAt.Equal(now) {
+				t.Errorf("%s closed_at = %v", from, r.ClosedAt)
+			}
+		default:
+			if !r.ClosedAt.Equal(closed) {
+				t.Errorf("%s closed_at moved to %v", from, r.ClosedAt)
+			}
+		}
+	}
+	if r := row(t, db, ids[store.RecordExportRunning]); r.AttemptEndedAt == nil || !r.AttemptEndedAt.Equal(now) {
+		t.Errorf("running attempt_ended_at = %v", r.AttemptEndedAt)
+	}
+	if r := row(t, db, ids[store.RecordExportReady]); r.PublishedAttempt != 2 {
+		t.Errorf("ready lost published_attempt: %+v", r)
+	}
+	if after := row(t, db, keep); !reflect.DeepEqual(after, before) {
+		t.Errorf("other group's export changed:\n%+v\n%+v", before, after)
+	}
+}
+
+func row(t *testing.T, db *gorm.DB, id int64) store.RecordExport {
+	t.Helper()
+	var r store.RecordExport
+	if err := db.Take(&r, id).Error; err != nil {
+		t.Fatal(err)
+	}
+	return r
 }

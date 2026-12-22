@@ -30,7 +30,8 @@ func m8bFullGroup(t *testing.T, db *gorm.DB, chatID int64, upstreamID, tplID int
 		AdminsSyncedAt: m8bTimep(now), LLMUpstreamDelegation: true, BlueprintLimit: m8bIntp(3), LLMUpstreamLimit: m8bIntp(2),
 		DeleteServiceMessages: `["join"]`, MuteChannelAsBan: true, GrantReferences: m8bBoolp(true), GrantPublicPages: m8bBoolp(false),
 		GrantImages: m8bBoolp(true), GrantPersonalChannel: m8bBoolp(true), GrantImageStorage: m8bBoolp(false),
-		RetentionCapRecords: m8bIntp(500), RetentionCapDays: m8bIntp(-1), RetentionRecords: m8bIntp(200), RetentionDays: m8bIntp(30)}
+		RetentionCapRecords: m8bIntp(500), RetentionCapDays: m8bIntp(-1), RetentionRecords: m8bIntp(200), RetentionDays: m8bIntp(30),
+		RecordExportDelegation: true}
 	if err := db.Create(&g).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -77,6 +78,10 @@ func m8bFullGroup(t *testing.T, db *gorm.DB, chatID int64, upstreamID, tplID int
 			return err
 		}
 		if err := tx.Omit("Group", "LLMUpstream").Create(&store.LLMUpstreamGroupQuota{LLMUpstreamID: upstreamID, GroupID: g.ID, QuotaLimit: func() *int64 { n := int64(5); return &n }(), UpdatedBy: 1, UpdatedAt: now}).Error; err != nil {
+			return err
+		}
+		if err := store.InsertRecordExport(ctx, tx, &store.RecordExport{GroupID: g.ID, SubmittedAt: now, Filter: "{}", LimitMode: "all",
+			Status: store.RecordExportQueued, CountsTowardLimit: true, MatchedCount: 1}); err != nil {
 			return err
 		}
 		if err := tx.Create(&store.GroupAllowlistEntry{ChatID: chatID, Source: "manual", CreatedBy: 1, CreatedAt: now}).Error; err != nil {
@@ -130,7 +135,12 @@ func m8bSnapshot(t *testing.T, db *gorm.DB, fx m8bFixture) m8bSnap {
 		"quotas":     {&store.LLMUpstreamGroupQuota{}, "group_id = ?", gid},
 		"allowlist":  {&store.GroupAllowlistEntry{}, "chat_id = ?", fx.chatID},
 		"requests":   {&store.AdmissionRequest{}, "chat_id = ?", fx.chatID},
+		"exports":    {&store.RecordExport{}, "group_id = ? AND purge = ?", []any{gid, false}},
 	} {
+		if args, ok := c.a.([]any); ok {
+			s.counts[name] = m8bCount(t, db, c.m, c.w, args...)
+			continue
+		}
 		s.counts[name] = m8bCount(t, db, c.m, c.w, c.a)
 	}
 	if err := db.Take(&s.group, gid).Error; err != nil {
@@ -158,7 +168,7 @@ func TestPurgeGroupContent(t *testing.T) {
 	b := m8bFullGroup(t, db, -200, up.ID, tpl.ID)
 	beforeA := m8bSnapshot(t, db, a)
 	beforeB := m8bSnapshot(t, db, b)
-	for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins", "usage", "quotas", "allowlist", "requests"} {
+	for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins", "usage", "quotas", "allowlist", "requests", "exports"} {
 		if beforeA.counts[k] == 0 {
 			t.Fatalf("fixture has no %s", k)
 		}
@@ -175,7 +185,7 @@ func TestPurgeGroupContent(t *testing.T) {
 	}
 	after := m8bSnapshot(t, db, a)
 	t.Run("#6 deleted", func(t *testing.T) {
-		for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins"} {
+		for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins", "exports"} {
 			if after.counts[k] != 0 {
 				t.Errorf("%s left: %d", k, after.counts[k])
 			}
@@ -188,16 +198,21 @@ func TestPurgeGroupContent(t *testing.T) {
 	})
 	t.Run("#6 group row", func(t *testing.T) {
 		g := after.group
-		if g.DeleteServiceMessages != "[]" || g.MuteChannelAsBan || g.LLMUpstreamDelegation || g.RetentionRecords != nil || g.RetentionDays != nil ||
+		if g.DeleteServiceMessages != "[]" || g.MuteChannelAsBan || g.LLMUpstreamDelegation || g.RecordExportDelegation || g.RetentionRecords != nil || g.RetentionDays != nil ||
 			g.AdminsSyncedAt != nil || g.PurgedAt == nil || !g.PurgedAt.Equal(at) {
 			t.Fatalf("reset = %+v", g)
 		}
 		want := beforeA.group
-		want.DeleteServiceMessages, want.MuteChannelAsBan, want.LLMUpstreamDelegation = "[]", false, false
+		want.DeleteServiceMessages, want.MuteChannelAsBan, want.LLMUpstreamDelegation, want.RecordExportDelegation = "[]", false, false, false
 		want.RetentionRecords, want.RetentionDays, want.AdminsSyncedAt, want.PurgedAt = nil, nil, nil, g.PurgedAt
 		want.UpdatedAt = g.UpdatedAt
 		if !reflect.DeepEqual(g, want) {
 			t.Fatalf("untouched columns changed:\n got %+v\nwant %+v", g, want)
+		}
+	})
+	t.Run("exports revoked", func(t *testing.T) {
+		if n := m8bCount(t, db, &store.RecordExport{}, "group_id = ? AND purge = ? AND status = ?", a.gid, true, store.RecordExportCanceled); n != beforeA.counts["exports"] {
+			t.Fatalf("revoked exports = %d, want %d", n, beforeA.counts["exports"])
 		}
 	})
 	t.Run("#7 other group", func(t *testing.T) {

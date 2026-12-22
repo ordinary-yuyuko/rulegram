@@ -369,3 +369,49 @@ func TestLookupUnreadableDir(t *testing.T) {
 		t.Errorf("row: %v", err)
 	}
 }
+
+func TestLookupOversize(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	e.put(t, img("both", "png"))
+	for _, uid := range []string{"both", "marked", "gif"} {
+		if err := e.s.MarkOversize(ctx, uid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(uid string, frames, want bool) {
+		t.Helper()
+		imgs, oversize := e.s.Lookup(ctx, uid, frames, true)
+		if len(imgs) != 0 || oversize != want {
+			t.Errorf("%s: %d images, oversize %v, want %v", uid, len(imgs), oversize, want)
+		}
+	}
+	e.lookup(t, "both", false, true, "png")
+	check("marked", false, true)
+	check("gif", true, true)
+	check("absent", false, false)
+	e.clk.now = e.clk.now.Add(imagestore.OversizeTTL - time.Second)
+	check("marked", false, true)
+	e.clk.now = e.clk.now.Add(time.Second)
+	check("marked", false, false)
+}
+
+func TestMarkOversize(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	for _, uid := range []string{"", "upload:0", strings.Repeat("a", 65)} {
+		if err := e.s.MarkOversize(ctx, uid); err != nil {
+			t.Errorf("%q: %v", uid, err)
+		}
+	}
+	var rows []store.OversizeMark
+	if err := e.db.Find(&rows).Error; err != nil || len(rows) != 0 {
+		t.Fatalf("rows %+v, %v", rows, err)
+	}
+	if err := e.s.MarkOversize(ctx, "AQADa"); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Find(&rows).Error; err != nil || len(rows) != 1 || !rows[0].ExpiresAt.Equal(e.clk.now.Add(7*24*time.Hour)) {
+		t.Fatalf("rows %+v, %v", rows, err)
+	}
+}

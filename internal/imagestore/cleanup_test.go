@@ -118,3 +118,23 @@ func TestCleanupRacingPut(t *testing.T) {
 		})
 	}
 }
+
+func TestCleanupOversizeMarks(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	if err := e.s.MarkOversize(ctx, "old"); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.now = e.clk.now.Add(time.Hour)
+	if err := e.s.MarkOversize(ctx, "new"); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.now = e.clk.now.Add(imagestore.OversizeTTL - time.Minute)
+	if refs, files, err := e.s.Cleanup(ctx); err != nil || refs != 0 || files != 0 {
+		t.Fatalf("cleanup refs=%d files=%d err=%v", refs, files, err)
+	}
+	var rows []store.OversizeMark
+	if err := e.db.Find(&rows).Error; err != nil || len(rows) != 1 || rows[0].FileUniqueID != "new" {
+		t.Fatalf("marks %+v, %v", rows, err)
+	}
+}

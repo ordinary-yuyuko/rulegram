@@ -4,6 +4,9 @@ package app_test
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/gif"
 	"maps"
 	"os"
 	"path/filepath"
@@ -27,12 +30,7 @@ func ipWantFetched(t *testing.T, e *ipEnv, fileID string, want ipFetch) {
 
 func ipWantPool(t *testing.T, e *ipEnv, images, refs int64) {
 	t.Helper()
-	if got, want := e.ipRows(t), (ipCount{images: images, refs: refs}); got != want {
-		t.Fatalf("rows %+v, want %+v", got, want)
-	}
-	if n := m55Files(t, e.ImagesDir); n != int(images) {
-		t.Fatalf("files %d, want %d", n, images)
-	}
+	ipWantRows(t, e, ipCount{images: images, refs: refs})
 }
 
 func ipWantStored(t *testing.T, tr records.Trace, keys ...string) {
@@ -53,6 +51,36 @@ func ipWantStored(t *testing.T, tr records.Trace, keys ...string) {
 
 func ipGIF(fileID string) models.Message {
 	return models.Message{Document: &models.Document{FileID: fileID, FileUniqueID: fileID + "-u", MimeType: "image/gif", FileName: "a.gif"}}
+}
+
+func ipHugeGIF(t *testing.T) []byte {
+	t.Helper()
+	g := &gif.GIF{}
+	for range 1001 {
+		g.Image = append(g.Image, image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.Black}))
+		g.Delay = append(g.Delay, 0)
+	}
+	var b bytes.Buffer
+	if err := gif.EncodeAll(&b, g); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func ipHugeGIFMessage() models.Message {
+	m := ipGIF("huge")
+	m.Document.Thumbnail = &models.PhotoSize{FileID: "th", FileUniqueID: "th-u", Width: 320, Height: 240}
+	return m
+}
+
+func ipWantRows(t *testing.T, e *ipEnv, want ipCount) {
+	t.Helper()
+	if got := e.ipRows(t); got != want {
+		t.Fatalf("rows %+v, want %+v", got, want)
+	}
+	if n := m55Files(t, e.ImagesDir); n != int(want.images) {
+		t.Fatalf("files %d, want %d", n, want.images)
+	}
 }
 
 func TestImagePoolUS1(t *testing.T) {
@@ -129,6 +157,59 @@ func TestImagePoolUS1(t *testing.T) {
 			if sent2 := e.ipSent(t, second); len(sent1) != len(c.keys) || !maps.EqualFunc(sent1, sent2, bytes.Equal) {
 				t.Fatalf("%s: sent %d and %d images, or they differ", c.file, len(sent1), len(sent2))
 			}
+		}
+	})
+
+	t.Run("oversize_gif", func(t *testing.T) {
+		e := ipStart(t, -1006104, true)
+		e.ipBlueprint(t, e.a, "stored")
+		e.TG.AddFile("huge", "huge-u", ipHugeGIF(t))
+		e.TG.AddFile("th", "th-u", m55PNG(t, 320, 240))
+		var sent [2]map[string][]byte
+		for i := range sent {
+			tr := e.ipRun(t, e.a, ipHugeGIFMessage(), i+1)
+			ipWantStored(t, tr, "th-u")
+			if tr.Images[0].Kind != "thumbnail" {
+				t.Fatalf("run %d: entry %+v", i+1, tr.Images[0])
+			}
+			ipWantFetched(t, e, "huge", ipFetch{1, 1})
+			ipWantFetched(t, e, "th", ipFetch{1, 1})
+			ipWantRows(t, e, ipCount{images: 1, refs: int64(i + 1), marks: 1})
+			sent[i] = e.ipSent(t, tr)
+		}
+		if len(sent[0]) != 1 || !maps.EqualFunc(sent[0], sent[1], bytes.Equal) {
+			t.Fatalf("sent %d and %d images, or they differ", len(sent[0]), len(sent[1]))
+		}
+	})
+
+	t.Run("oversize_file", func(t *testing.T) {
+		e := ipStart(t, -1006105, true)
+		e.ipBlueprint(t, e.a, "stored")
+		m55Photo1(t, e.plEnv, "p1")
+		e.TG.SetFileMode("p1", faketg.FileTooBig)
+		for n := 1; n <= 2; n++ {
+			tr := e.ipRun(t, e.a, m55Photo("p1", 300, 200), n)
+			if len(tr.Images) != 1 || tr.Images[0].Status != "too_large" || tr.Images[0].Stored || tr.Images[0].Key != nil {
+				t.Fatalf("run %d: entries %+v", n, tr.Images)
+			}
+			ipWantFetched(t, e, "p1", ipFetch{1, 0})
+			ipWantRows(t, e, ipCount{marks: 1})
+		}
+	})
+
+	t.Run("oversize_without_storage", func(t *testing.T) {
+		e := ipStart(t, -1006109, false)
+		e.ipBlueprint(t, e.a, "metadata")
+		e.TG.AddFile("huge", "huge-u", ipHugeGIF(t))
+		e.TG.AddFile("th", "th-u", m55PNG(t, 320, 240))
+		for n := 1; n <= 2; n++ {
+			tr := e.ipRun(t, e.a, ipHugeGIFMessage(), n)
+			if len(tr.Images) != 1 || tr.Images[0].Kind != "thumbnail" || tr.Images[0].Status != "ok" || tr.Images[0].Stored {
+				t.Fatalf("run %d: entries %+v", n, tr.Images)
+			}
+			ipWantFetched(t, e, "huge", ipFetch{1, 1})
+			ipWantFetched(t, e, "th", ipFetch{n, n})
+			ipWantRows(t, e, ipCount{marks: 1})
 		}
 	})
 

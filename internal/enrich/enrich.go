@@ -17,6 +17,7 @@ type Telegram interface {
 
 type Pool interface {
 	Lookup(ctx context.Context, fileUniqueID string, frames, repair bool) ([]imaging.Image, bool)
+	MarkOversize(ctx context.Context, fileUniqueID string) error
 }
 
 const (

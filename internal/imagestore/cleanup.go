@@ -33,6 +33,10 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 		return 0, 0, err
 	}
 	refs = int(n)
+	marks, err := store.DeleteExpiredOversizeMarks(ctx, s.db, now)
+	if err != nil {
+		return refs, 0, err
+	}
 	before := now.Add(-unusedGrace)
 	for {
 		keys, err := store.UnheldImages(ctx, s.db, before, cleanupBatch)
@@ -57,7 +61,7 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 			break
 		}
 	}
-	s.log.Info("image cleanup", "refs", refs, "files", files)
+	s.log.Info("image cleanup", "refs", refs, "files", files, "marks", marks)
 	return refs, files, nil
 }
 

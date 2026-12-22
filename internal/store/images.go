@@ -79,3 +79,21 @@ func InsertImageRefs(ctx context.Context, tx *gorm.DB, refs []ImageRef) error {
 	}
 	return translate(tx.WithContext(ctx).Omit(clause.Associations).Create(&refs).Error)
 }
+
+func PutOversizeMark(ctx context.Context, db *gorm.DB, fileUniqueID string, expiresAt time.Time) error {
+	return translate(db.WithContext(ctx).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "file_unique_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"expires_at"}),
+	}).Create(&OversizeMark{FileUniqueID: fileUniqueID, ExpiresAt: expiresAt}).Error)
+}
+
+func HasOversizeMark(ctx context.Context, db *gorm.DB, fileUniqueID string, now time.Time) (bool, error) {
+	var n int64
+	err := db.WithContext(ctx).Model(&OversizeMark{}).Where("file_unique_id = ? AND expires_at > ?", fileUniqueID, now).Count(&n).Error
+	return n > 0, translate(err)
+}
+
+func DeleteExpiredOversizeMarks(ctx context.Context, db *gorm.DB, now time.Time) (int64, error) {
+	res := db.WithContext(ctx).Where("expires_at <= ?", now).Delete(&OversizeMark{})
+	return res.RowsAffected, translate(res.Error)
+}

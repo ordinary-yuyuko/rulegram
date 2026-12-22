@@ -184,11 +184,17 @@ func TestImageGIFFallback(t *testing.T) {
 	}
 }
 
+func hugePNG(t *testing.T) []byte {
+	t.Helper()
+	b := pngBytes(t, color.White)
+	binary.BigEndian.PutUint32(b[16:], 1<<16)
+	binary.BigEndian.PutUint32(b[20:], 1<<16)
+	binary.BigEndian.PutUint32(b[29:], crc32.ChecksumIEEE(b[12:29]))
+	return b
+}
+
 func TestImageStatuses(t *testing.T) {
-	huge := pngBytes(t, color.White)
-	binary.BigEndian.PutUint32(huge[16:], 1<<16)
-	binary.BigEndian.PutUint32(huge[20:], 1<<16)
-	binary.BigEndian.PutUint32(huge[29:], crc32.ChecksumIEEE(huge[12:29]))
+	huge := hugePNG(t)
 	s, _, _ := newImgSession(map[string]dlResp{
 		"tl":  {st: telegram.FileTooLarge},
 		"un":  {st: telegram.FileUnavailable},
@@ -252,13 +258,21 @@ type poolCall struct {
 }
 
 type fakePool struct {
-	images map[string][]imaging.Image
-	got    []poolCall
+	images   map[string][]imaging.Image
+	oversize map[string]bool
+	markErr  error
+	got      []poolCall
+	marked   []string
 }
 
 func (p *fakePool) Lookup(_ context.Context, uid string, frames, repair bool) ([]imaging.Image, bool) {
 	p.got = append(p.got, poolCall{uid, frames, repair})
-	return p.images[uid], false
+	return p.images[uid], p.oversize[uid]
+}
+
+func (p *fakePool) MarkOversize(_ context.Context, uid string) error {
+	p.marked = append(p.marked, uid)
+	return p.markErr
 }
 
 func newPoolSession(pool *fakePool, files map[string]dlResp) (*Session, *fakeDL) {
@@ -349,5 +363,98 @@ func TestImagePoolOrder(t *testing.T) {
 	}
 	if len(pool.got) != 2 {
 		t.Fatalf("lookups %+v", pool.got)
+	}
+}
+
+func TestImageMarksOversize(t *testing.T) {
+	thumb := &material.Pick{File: material.File{Role: material.RoleThumbnail, FileID: "id-th", FileUniqueID: "th"}, Kind: material.KindThumbnail}
+	for _, c := range []struct {
+		name   string
+		resp   dlResp
+		frames bool
+		fb     material.Fallback
+		status string
+		uid    string
+	}{
+		{"download, static", dlResp{st: telegram.FileTooLarge}, false, nil, "too_large", "x"},
+		{"download, gif", dlResp{st: telegram.FileTooLarge}, true, nil, "too_large", "x"},
+		{"download, gif with thumbnail", dlResp{st: telegram.FileTooLarge}, true, thumb, StatusImageOK, "th"},
+		{"processing, static", dlResp{b: hugePNG(t), st: telegram.FileOK}, false, nil, "too_large", "x"},
+		{"processing, gif", dlResp{b: hugeGIF(t), st: telegram.FileOK}, true, nil, "too_large", "x"},
+		{"processing, gif with thumbnail", dlResp{b: hugeGIF(t), st: telegram.FileOK}, true, thumb, StatusImageOK, "th"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pool := &fakePool{markErr: context.Canceled}
+			s, dl := newPoolSession(pool, map[string]dlResp{"x": c.resp, "th": {b: pngBytes(t, color.White), st: telegram.FileOK}})
+			r := s.Image(context.Background(), pick("x", material.KindGIFFirst, c.frames), c.fb)
+			if len(r) != 1 || r[0].Status != c.status || r[0].FileUniqueID != c.uid {
+				t.Fatalf("result = %+v", r)
+			}
+			if !slices.Equal(pool.marked, []string{"x"}) || dl.got[0] != "x" {
+				t.Fatalf("marked %v downloads %v", pool.marked, dl.got)
+			}
+		})
+	}
+}
+
+func TestImageOversizeHit(t *testing.T) {
+	thumb := &material.Pick{File: material.File{Role: material.RoleThumbnail, FileID: "id-th", FileUniqueID: "th"}, Kind: material.KindThumbnail}
+	ctx := context.Background()
+	for _, c := range []struct {
+		name      string
+		frames    bool
+		fb        material.Fallback
+		pooled    bool
+		status    string
+		uid       string
+		downloads []string
+	}{
+		{"static", false, nil, false, "too_large", "x", nil},
+		{"gif", true, nil, false, "too_large", "x", nil},
+		{"gif, thumbnail downloaded", true, thumb, false, StatusImageOK, "th", []string{"th"}},
+		{"gif, thumbnail in the pool", true, thumb, true, StatusImageOK, "th", nil},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pool := &fakePool{oversize: map[string]bool{"x": true}}
+			if c.pooled {
+				pool.images = map[string][]imaging.Image{"th": {{PNG: []byte("th")}}}
+			}
+			s, dl := newPoolSession(pool, map[string]dlResp{"th": {b: pngBytes(t, color.White), st: telegram.FileOK}})
+			before, _ := s.Downloads().Take()
+			r := s.Image(ctx, pick("x", material.KindGIFFirst, c.frames), c.fb)
+			if len(r) != 1 || r[0].Status != c.status || r[0].FileUniqueID != c.uid || r[0].Pooled != c.pooled {
+				t.Fatalf("result = %+v", r)
+			}
+			if left, _ := s.Downloads().Take(); left != before || !slices.Equal(dl.got, c.downloads) || len(pool.marked) != 0 {
+				t.Fatalf("budget %v of %v, downloads %v, marked %v", left, before, dl.got, pool.marked)
+			}
+		})
+	}
+}
+
+func TestImageOtherFailuresNotMarked(t *testing.T) {
+	for _, frames := range []bool{false, true} {
+		pool := &fakePool{}
+		s, _ := newPoolSession(pool, map[string]dlResp{
+			"un":  {st: telegram.FileUnavailable},
+			"fa":  {st: telegram.FileFailed},
+			"bad": {b: []byte("not an image"), st: telegram.FileOK},
+		})
+		check := func(uid, want string) {
+			t.Helper()
+			r := s.Image(context.Background(), pick(uid, material.KindGIFFirst, frames), nil)
+			if len(r) != 1 || r[0].Status != want {
+				t.Errorf("%s = %+v, want %s", uid, r, want)
+			}
+		}
+		check("un", "unavailable")
+		check("fa", "failed")
+		check("bad", "decode_failed")
+		left, _ := s.Downloads().Take()
+		s.Downloads().Spend(left)
+		check("late", StatusOverBudget)
+		if len(pool.marked) != 0 || len(pool.got) != 4 {
+			t.Errorf("marked %v lookups %+v", pool.marked, pool.got)
+		}
 	}
 }

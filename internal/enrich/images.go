@@ -37,19 +37,19 @@ func (x *Session) Image(ctx context.Context, p material.Pick, fb material.Fallba
 		}
 		return out
 	}
-	rs := x.poolImage(ctx, p)
+	rs, oversize := x.poolImage(ctx, p)
 	if len(rs) == 0 {
-		rs = x.fetchImage(ctx, p, fb)
+		rs = x.fetchImage(ctx, p, fb, oversize)
 	}
 	x.images[uid] = rs
 	return append([]ImageResult(nil), rs...)
 }
 
-func (x *Session) poolImage(ctx context.Context, p material.Pick) []ImageResult {
+func (x *Session) poolImage(ctx context.Context, p material.Pick) ([]ImageResult, bool) {
 	if x.o.Pool == nil {
-		return nil
+		return nil, false
 	}
-	imgs, _ := x.o.Pool.Lookup(ctx, p.File.FileUniqueID, p.Frames, true)
+	imgs, oversize := x.o.Pool.Lookup(ctx, p.File.FileUniqueID, p.Frames, true)
 	var out []ImageResult
 	for i := range imgs {
 		kind := p.Kind
@@ -63,10 +63,16 @@ func (x *Session) poolImage(ctx context.Context, p material.Pick) []ImageResult 
 		r.Key, _ = material.ImageKey(r.FileUniqueID, kind)
 		out = append(out, r)
 	}
-	return out
+	return out, oversize
 }
 
-func (x *Session) fetchImage(ctx context.Context, p material.Pick, fb material.Fallback) []ImageResult {
+func (x *Session) markOversize(ctx context.Context, f material.File) {
+	if x.o.Pool != nil {
+		_ = x.o.Pool.MarkOversize(ctx, f.FileUniqueID)
+	}
+}
+
+func (x *Session) fetchImage(ctx context.Context, p material.Pick, fb material.Fallback, oversize bool) []ImageResult {
 	res := func(pk material.Pick, kind, status string, img *imaging.Image) ImageResult {
 		r := ImageResult{Kind: kind, FileID: pk.File.FileID, FileUniqueID: pk.File.FileUniqueID, Image: img, Status: status, Source: SourceFetched}
 		if status == StatusImageOK {
@@ -74,7 +80,13 @@ func (x *Session) fetchImage(ctx context.Context, p material.Pick, fb material.F
 		}
 		return r
 	}
-	b, st := x.download(ctx, p.File)
+	var b []byte
+	st := string(telegram.FileTooLarge)
+	if !oversize {
+		if b, st = x.download(ctx, p.File); st == string(telegram.FileTooLarge) {
+			x.markOversize(ctx, p.File)
+		}
+	}
 	if p.Frames {
 		if st == string(telegram.FileTooLarge) && fb != nil {
 			return x.Image(ctx, *fb, nil)
@@ -83,6 +95,9 @@ func (x *Session) fetchImage(ctx context.Context, p material.Pick, fb material.F
 			return []ImageResult{res(p, material.KindGIFFirst, st, nil)}
 		}
 		first, last, same, ist := imaging.Frames(b)
+		if ist == imaging.StatusTooLarge {
+			x.markOversize(ctx, p.File)
+		}
 		if ist == imaging.StatusTooLarge && fb != nil {
 			return x.Image(ctx, *fb, nil)
 		}
@@ -99,6 +114,9 @@ func (x *Session) fetchImage(ctx context.Context, p material.Pick, fb material.F
 		return []ImageResult{res(p, p.Kind, st, nil)}
 	}
 	img, ist := imaging.Normalize(b)
+	if ist == imaging.StatusTooLarge {
+		x.markOversize(ctx, p.File)
+	}
 	if ist != imaging.StatusOK {
 		return []ImageResult{res(p, p.Kind, string(ist), nil)}
 	}

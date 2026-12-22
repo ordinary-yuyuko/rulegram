@@ -21,6 +21,8 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
+const OversizeTTL = 7 * 24 * time.Hour
+
 var ErrNotFound = store.ErrNotFound
 
 type Options struct {
@@ -59,28 +61,50 @@ func (s *Store) path(key string) string {
 // repair is false for dry runs: they run in the http role, whose images dir may be read-only or mounted wrong,
 // and there every lookup would look like a lost file and drop a row the workers still use.
 func (s *Store) Lookup(ctx context.Context, fileUniqueID string, frames, repair bool) (imgs []imaging.Image, oversize bool) {
+	if !material.ValidFileUniqueID(fileUniqueID) {
+		return nil, false
+	}
+	if imgs = s.images(ctx, fileUniqueID, frames, repair); imgs != nil {
+		return imgs, false
+	}
+	oversize, err := store.HasOversizeMark(ctx, s.db, fileUniqueID, s.clock().UTC())
+	if err != nil {
+		s.log.Warn("oversize mark lookup failed", "file_unique_id", fileUniqueID, "err", err)
+		return nil, false
+	}
+	return nil, oversize
+}
+
+func (s *Store) images(ctx context.Context, fileUniqueID string, frames, repair bool) []imaging.Image {
 	kind := material.KindPhoto
 	if frames {
 		kind = material.KindGIFFirst
 	}
-	key, ok := material.ImageKey(fileUniqueID, kind)
-	if !ok {
-		return nil, false
-	}
+	key, _ := material.ImageKey(fileUniqueID, kind)
 	img, paired, ok := s.load(ctx, key, repair)
 	if !ok {
-		return nil, false
+		return nil
 	}
-	imgs = []imaging.Image{img}
-	if frames && paired {
-		key, _ = material.ImageKey(fileUniqueID, material.KindGIFLast)
-		last, _, ok := s.load(ctx, key, repair)
-		if !ok {
-			return nil, false
-		}
-		imgs = append(imgs, last)
+	if !frames || !paired {
+		return []imaging.Image{img}
 	}
-	return imgs, false
+	key, _ = material.ImageKey(fileUniqueID, material.KindGIFLast)
+	last, _, ok := s.load(ctx, key, repair)
+	if !ok {
+		return nil
+	}
+	return []imaging.Image{img, last}
+}
+
+func (s *Store) MarkOversize(ctx context.Context, fileUniqueID string) error {
+	if !material.ValidFileUniqueID(fileUniqueID) {
+		return nil
+	}
+	err := store.PutOversizeMark(ctx, s.db, fileUniqueID, s.clock().UTC().Add(OversizeTTL))
+	if err != nil {
+		s.log.Warn("oversize mark not saved", "file_unique_id", fileUniqueID, "err", err)
+	}
+	return err
 }
 
 func (s *Store) load(ctx context.Context, key string, repair bool) (img imaging.Image, paired, ok bool) {

@@ -184,3 +184,38 @@ func TestFindImageRef(t *testing.T) {
 		t.Fatalf("record refs left = %d", n)
 	}
 }
+
+func TestOversizeMarks(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	first, second := poolT0.Add(time.Hour), poolT0.Add(2*time.Hour)
+	for _, m := range []struct {
+		uid string
+		at  time.Time
+	}{{"AQADk", first}, {"AQADk", second}, {"AQADK", first}} {
+		if err := store.PutOversizeMark(ctx, db, m.uid, m.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rows []store.OversizeMark
+	if err := db.Order("expires_at").Find(&rows).Error; err != nil || len(rows) != 2 || rows[1].FileUniqueID != "AQADk" || !rows[1].ExpiresAt.Equal(second) {
+		t.Fatalf("rows %+v, %v", rows, err)
+	}
+	has := func(uid string, at time.Time, want bool) {
+		t.Helper()
+		if got, err := store.HasOversizeMark(ctx, db, uid, at); err != nil || got != want {
+			t.Errorf("%s at %v: %v, %v, want %v", uid, at, got, err, want)
+		}
+	}
+	has("AQADk", second.Add(-time.Second), true)
+	has("AQADk", second, false)
+	has("AQADK", first, false)
+	has("other", poolT0, false)
+	for _, want := range []int64{1, 0} {
+		if n, err := store.DeleteExpiredOversizeMarks(ctx, db, first); err != nil || n != want {
+			t.Fatalf("deleted %d, %v, want %d", n, err, want)
+		}
+	}
+	has("AQADk", first, true)
+	has("AQADK", poolT0, false)
+}

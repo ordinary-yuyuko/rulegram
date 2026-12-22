@@ -274,6 +274,10 @@ func modelsPath(protocol string) (string, bool) {
 		return "/models", true
 	case ProtocolAnthropic:
 		return "/v1/models?limit=1000", true
+	case ProtocolOpenRouterLLM:
+		return "/models", true
+	case ProtocolOpenRouterDecisions:
+		return "/models?output_modalities=decisions", true
 	}
 	return "", false
 }
@@ -348,7 +352,7 @@ func (c *Client) Decide(ctx context.Context, t Target, req DecisionRequest) (Dec
 	if err := ValidateQuestions(req.Questions); err != nil {
 		return res, err
 	}
-	switch t.Protocol {
+	switch wireOf(t.Protocol) {
 	case ProtocolJev:
 		return c.finishDecision(res, c.attempt(ctx, t, req, ""))
 	case ProtocolOpenAI, ProtocolAnthropic:
@@ -419,9 +423,12 @@ func (c *Client) attempt(ctx context.Context, t Target, req DecisionRequest, mod
 		parse func([]byte) (decoded, string)
 	)
 	structured := mode == ModeStructured
-	switch t.Protocol {
+	switch wireOf(t.Protocol) {
 	case ProtocolJev:
 		path = jevDecidePath
+		if t.Protocol == ProtocolOpenRouterDecisions {
+			path = openrouterDecidePath
+		}
 		body, err = jevBody(req)
 		parse = func(b []byte) (decoded, string) { return jevParse(b, req.Questions) }
 	case ProtocolOpenAI:

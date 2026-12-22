@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 )
 
-const jevDecidePath = "/v1/systemone"
+const (
+	jevDecidePath        = "/v1/systemone"
+	openrouterDecidePath = "/decisions"
+)
 
 type jevQuestion struct {
 	Type         string             `json:"type"`

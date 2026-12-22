@@ -24,6 +24,9 @@ const (
 	ProtocolOpenAI    = "openai-compatible"
 	ProtocolAnthropic = "anthropic-compatible"
 
+	ProtocolOpenRouterLLM       = "openrouter-llm"
+	ProtocolOpenRouterDecisions = "openrouter-decisions"
+
 	StructuredSupported   = "supported"
 	StructuredReject400   = "reject400"
 	StructuredReject422   = "reject422"
@@ -79,6 +82,9 @@ func New(t testing.TB) *Server {
 			ProtocolJev:       {"jev-latest"},
 			ProtocolOpenAI:    {"gpt-test"},
 			ProtocolAnthropic: {"claude-test"},
+
+			ProtocolOpenRouterLLM:       {"openai/gpt-test"},
+			ProtocolOpenRouterDecisions: {"typesafe/jev-latest"},
 		},
 		noModels:   map[string]bool{},
 		answers:    map[string]string{},
@@ -93,9 +99,32 @@ func New(t testing.TB) *Server {
 	return s
 }
 
-func (s *Server) JevURL() string       { return s.URL + "/jev" }
-func (s *Server) OpenAIURL() string    { return s.URL + "/openai/v1" }
-func (s *Server) AnthropicURL() string { return s.URL + "/anthropic" }
+func (s *Server) JevURL() string        { return s.URL + "/jev" }
+func (s *Server) OpenAIURL() string     { return s.URL + "/openai/v1" }
+func (s *Server) AnthropicURL() string  { return s.URL + "/anthropic" }
+func (s *Server) OpenRouterURL() string { return s.URL + "/openrouter/api/v1" }
+
+func (s *Server) URLFor(protocol string) string {
+	switch protocol {
+	case ProtocolJev:
+		return s.JevURL()
+	case ProtocolOpenAI:
+		return s.OpenAIURL()
+	case ProtocolAnthropic:
+		return s.AnthropicURL()
+	}
+	return s.OpenRouterURL()
+}
+
+func wire(protocol string) string {
+	switch protocol {
+	case ProtocolOpenRouterLLM:
+		return ProtocolOpenAI
+	case ProtocolOpenRouterDecisions:
+		return ProtocolJev
+	}
+	return protocol
+}
 
 func (s *Server) Host() string {
 	u, _ := url.Parse(s.URL)
@@ -189,7 +218,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		s.play(w, r, *step)
 		return
 	}
-	protocol, op := route(r.URL.Path)
+	protocol, op := route(r.URL.Path, r.URL.Query().Get("output_modalities"))
 	if protocol == "" {
 		http.NotFound(w, r)
 		return
@@ -201,11 +230,14 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, unauthorized(protocol, auth))
 		return
 	}
-	if op == "models" {
+	switch op {
+	case "models":
 		s.serveModels(w, protocol)
-		return
+	case "key":
+		writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"label": "fake", "usage": 0}})
+	default:
+		s.serveDecision(w, protocol, body)
 	}
-	s.serveDecision(w, protocol, body)
 }
 
 func (s *Server) play(w http.ResponseWriter, r *http.Request, st Step) {
@@ -269,8 +301,19 @@ func wait(r *http.Request, d time.Duration) bool {
 	}
 }
 
-func route(path string) (string, string) {
+func route(path, modalities string) (string, string) {
 	switch path {
+	case "/openrouter/api/v1/models":
+		if modalities == "decisions" {
+			return ProtocolOpenRouterDecisions, "models"
+		}
+		return ProtocolOpenRouterLLM, "models"
+	case "/openrouter/api/v1/chat/completions":
+		return ProtocolOpenRouterLLM, "decide"
+	case "/openrouter/api/v1/decisions":
+		return ProtocolOpenRouterDecisions, "decide"
+	case "/openrouter/api/v1/key":
+		return ProtocolOpenRouterLLM, "key"
 	case "/jev/v1/models":
 		return ProtocolJev, "models"
 	case "/jev/v1/systemone":
@@ -295,7 +338,7 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func unauthorized(protocol, auth string) any {
 	msg := "invalid credentials: " + auth
-	switch protocol {
+	switch wire(protocol) {
 	case ProtocolOpenAI:
 		return map[string]any{"error": map[string]any{"message": msg, "type": "invalid_request_error", "code": "invalid_api_key"}}
 	case ProtocolAnthropic:
@@ -312,12 +355,17 @@ func (s *Server) serveModels(w http.ResponseWriter, protocol string) {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": map[string]any{"message": "not found"}})
 		return
 	}
-	list := make([]map[string]string, len(ids))
+	list := make([]map[string]any, len(ids))
 	for i, id := range ids {
-		if protocol == ProtocolJev {
-			list[i] = map[string]string{"name": id}
-		} else {
-			list[i] = map[string]string{"id": id}
+		switch protocol {
+		case ProtocolJev:
+			list[i] = map[string]any{"name": id}
+		case ProtocolOpenRouterLLM:
+			list[i] = map[string]any{"id": id, "architecture": map[string]any{"output_modalities": []string{"text"}}}
+		case ProtocolOpenRouterDecisions:
+			list[i] = map[string]any{"id": id, "architecture": map[string]any{"output_modalities": []string{"decisions"}}}
+		default:
+			list[i] = map[string]any{"id": id}
 		}
 	}
 	if protocol == ProtocolJev {
@@ -384,6 +432,7 @@ func badArgs(a map[string]string) map[string]string {
 }
 
 func (s *Server) serveDecision(w http.ResponseWriter, protocol string, body []byte) {
+	protocol = wire(protocol)
 	if protocol == ProtocolJev {
 		s.serveJev(w, body)
 		return
@@ -565,6 +614,7 @@ type Image struct {
 }
 
 func Images(body []byte, protocol string) []Image {
+	protocol = wire(protocol)
 	if protocol == ProtocolJev {
 		var doc struct {
 			Assets map[string]struct {

@@ -146,3 +146,29 @@ func TestImages(t *testing.T) {
 		t.Errorf("string content: %+v", got)
 	}
 }
+
+func TestOpenRouterRoutes(t *testing.T) {
+	s := New(t)
+	_, body := call(t, "GET", s.OpenRouterURL()+"/models", Key, "")
+	if body["data"].([]any)[0].(map[string]any)["id"] != "openai/gpt-test" {
+		t.Fatalf("chat models %v", body)
+	}
+	_, body = call(t, "GET", s.OpenRouterURL()+"/models?output_modalities=decisions", Key, "")
+	if body["data"].([]any)[0].(map[string]any)["id"] != "typesafe/jev-latest" {
+		t.Fatalf("decision models %v", body)
+	}
+	if status, _ := call(t, "GET", s.OpenRouterURL()+"/key", Key, ""); status != 200 {
+		t.Fatalf("key %d", status)
+	}
+	if status, _ := call(t, "GET", s.OpenRouterURL()+"/key", "wrong", ""); status != 401 {
+		t.Fatalf("bad key %d", status)
+	}
+	_, body = call(t, "POST", s.OpenRouterURL()+"/decisions", Key, `{"model":"m","questions":{"q1":{"type":"noul"}}}`)
+	if body["answers"] == nil {
+		t.Fatalf("decisions %v", body)
+	}
+	_, body = call(t, "POST", s.OpenRouterURL()+"/chat/completions", Key, `{"model":"m","response_format":{"json_schema":{"schema":`+schema+`}}}`)
+	if body["choices"] == nil {
+		t.Fatalf("chat %v", body)
+	}
+}

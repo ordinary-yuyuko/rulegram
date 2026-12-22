@@ -11,7 +11,28 @@ const (
 	ProtocolJev       = "jev"
 	ProtocolOpenAI    = "openai-compatible"
 	ProtocolAnthropic = "anthropic-compatible"
+
+	ProtocolOpenRouterLLM       = "openrouter-llm"
+	ProtocolOpenRouterDecisions = "openrouter-decisions"
 )
+
+func IsDecisionProtocol(p string) bool {
+	return p == ProtocolJev || p == ProtocolOpenRouterDecisions
+}
+
+func isOpenRouter(p string) bool {
+	return p == ProtocolOpenRouterLLM || p == ProtocolOpenRouterDecisions
+}
+
+func wireOf(p string) string {
+	switch p {
+	case ProtocolOpenRouterLLM:
+		return ProtocolOpenAI
+	case ProtocolOpenRouterDecisions:
+		return ProtocolJev
+	}
+	return p
+}
 
 const (
 	ParamsNotObject = "not_object"
@@ -26,7 +47,7 @@ const (
 )
 
 func ProtectedFields(protocol string) []string {
-	switch protocol {
+	switch wireOf(protocol) {
 	case ProtocolOpenAI:
 		return []string{"model", "messages", "response_format", "tools", "tool_choice", "parallel_tool_calls", "functions", "function_call", "stream", "stream_options"}
 	case ProtocolAnthropic:

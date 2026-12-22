@@ -425,7 +425,7 @@ textarea.rg-input {
   margin: 0;
   border: 1px solid var(--edge-strong);
   border-radius: 9px;
-  background: var(--surface-2);
+  background: var(--bg);
   cursor: pointer;
   transition: background-color 0.16s, border-color 0.16s;
 }
@@ -437,7 +437,7 @@ textarea.rg-input {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: var(--muted);
+  background: var(--soft);
   transition: transform 0.16s, background-color 0.16s;
 }
 .rg-switch:checked {

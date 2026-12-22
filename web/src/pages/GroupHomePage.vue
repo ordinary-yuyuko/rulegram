@@ -557,10 +557,10 @@ onBeforeUnmount(() => clearInterval(waitTimer))
 }
 .gs-kinds {
   clear: both;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 8px 16px;
-  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
 }
 .gs-toggle {
   display: flex;
@@ -570,9 +570,32 @@ onBeforeUnmount(() => clearInterval(waitTimer))
 }
 .gs-kinds .gs-toggle {
   align-items: center;
+  padding: 6px 11px 6px 8px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--soft);
+  font-size: 13px;
+  transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+}
+.gs-kinds .gs-toggle:hover:not(:has(input:disabled)) {
+  border-color: var(--edge-strong);
+}
+.gs-kinds .gs-toggle:has(input:checked) {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
+  background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface));
+  color: var(--ink);
 }
 .gs-toggle:has(input:disabled) {
   cursor: default;
+}
+.gs-single .rg-switch {
+  margin-top: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gs-kinds .gs-toggle {
+    transition: none;
+  }
 }
 .gs-single {
   padding: 12px 15px;

@@ -41,7 +41,10 @@ var (
 )
 
 func (s *Service) Jobs() []jobs.Job {
-	return []jobs.Job{{Name: "record-export-batch", Every: s.o.ScheduleEvery, Run: s.RunBatch}}
+	return []jobs.Job{
+		{Name: "record-export-batch", Every: s.o.ScheduleEvery, Run: s.RunBatch},
+		{Name: "record-export-clean", Every: s.o.CleanEvery, Run: s.Clean},
+	}
 }
 
 func newOwner() string {

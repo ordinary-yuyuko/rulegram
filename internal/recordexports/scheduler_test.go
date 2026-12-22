@@ -23,15 +23,19 @@ import (
 )
 
 type schedBackend struct {
-	mu      sync.Mutex
-	objects map[string][]byte
-	puts    []string
-	fail    error
-	gate    chan struct{}
-	delay   time.Duration
+	mu         sync.Mutex
+	objects    map[string][]byte
+	puts       []string
+	deletes    []string
+	fail       error
+	failDelete map[string]bool
+	gate       chan struct{}
+	delay      time.Duration
 }
 
-func newSchedBackend() *schedBackend { return &schedBackend{objects: map[string][]byte{}} }
+func newSchedBackend() *schedBackend {
+	return &schedBackend{objects: map[string][]byte{}, failDelete: map[string]bool{}}
+}
 
 func (b *schedBackend) Put(ctx context.Context, key string, f *os.File, _ int64) error {
 	b.mu.Lock()
@@ -65,7 +69,22 @@ func (b *schedBackend) Download(context.Context, string, exportstore.DownloadOpt
 	return exportstore.Download{}, errors.New("not used")
 }
 
-func (b *schedBackend) Delete(context.Context, string) error { return nil }
+func (b *schedBackend) Delete(_ context.Context, key string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.deletes = append(b.deletes, key)
+	if b.failDelete[key] {
+		return errors.New("delete failed")
+	}
+	delete(b.objects, key)
+	return nil
+}
+
+func (b *schedBackend) put(key string) {
+	b.mu.Lock()
+	b.objects[key] = []byte("x")
+	b.mu.Unlock()
+}
 
 func (b *schedBackend) object(key string) ([]byte, bool) {
 	b.mu.Lock()

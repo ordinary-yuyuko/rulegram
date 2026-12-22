@@ -14,6 +14,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
@@ -21,6 +22,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
 	"github.com/ordinary-yuyuko/rulegram/internal/runner"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
+	"github.com/ordinary-yuyuko/rulegram/internal/telegram"
 )
 
 type planStub struct {
@@ -256,6 +258,67 @@ func TestDryRunQuotaExhausted(t *testing.T) {
 	if last.NodeID != "d" || last.Error == nil || last.Error.Category != runner.CategoryQuota || last.Decision == nil ||
 		last.Decision.QuotaResetAt == nil || !last.Decision.QuotaResetAt.Equal(reset) {
 		t.Fatalf("step %+v", last)
+	}
+	h.noSideEffects(t)
+}
+
+type recordingPool struct {
+	poolStub
+	repairs []bool
+	marked  []string
+}
+
+func (p *recordingPool) Lookup(ctx context.Context, uid string, frames, repair bool) ([]imaging.Image, bool) {
+	p.repairs = append(p.repairs, repair)
+	return p.poolStub.Lookup(ctx, uid, frames, repair)
+}
+
+func (p *recordingPool) MarkOversize(_ context.Context, uid string) error {
+	p.marked = append(p.marked, uid)
+	return nil
+}
+
+type bigTG struct{ imagesTG }
+
+func (f *bigTG) DownloadFile(ctx context.Context, file material.File, limit int64) ([]byte, telegram.FileStatus, error) {
+	if file.FileUniqueID == "big" {
+		return nil, telegram.FileTooLarge, nil
+	}
+	return f.imagesTG.DownloadFile(ctx, file, limit)
+}
+
+func TestDryRunImagesReadOnly(t *testing.T) {
+	h := newDry(t)
+	h.grants.set = grants.Set{Images: true, ImageStorage: true}
+	pool := &recordingPool{poolStub: poolStub{"pooled": {PNG: []byte("pooled"), Width: 4, Height: 3}}}
+	tg := &bigTG{imagesTG{png: testPNG(t)}}
+	h.tune = func(o *runner.Options) {
+		profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}})
+		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Telegram: tg, Pool: pool})
+		o.LLMUpstreams = imagesLLM{h.invoke}
+	}
+	src := srcCfg()
+	src.Images = true
+	id := h.add(t, bp{src: src, nodes: []blueprint.GraphNode{decisionNode("d"),
+		{ID: "r", Kind: nodes.KindRecordSink, Name: "记录", Config: json.RawMessage(`{"image_storage":"stored"}`)}},
+		edges: [][2]string{{"src", "d"}, {"d", "r"}}})
+	snap := dryMsg()
+	for _, uid := range []string{"pooled", "fetched", "big"} {
+		snap.Message.Media = append(snap.Message.Media, material.Media{Type: "photo", Files: []material.File{{Role: material.RoleOriginal, FileID: "F" + uid, FileUniqueID: uid, Width: 40, Height: 30}}})
+	}
+	tr := h.dry(t, context.Background(), id, snap, enrich.Seed{})
+	status := map[string]string{}
+	for _, it := range tr.Images {
+		status[it.FileUniqueID] = it.Status
+		if it.Stored || (it.Key != nil) != (it.Status == enrich.StatusImageOK) || it.Key != nil && *it.Key != it.FileUniqueID {
+			t.Errorf("entry %+v", it)
+		}
+	}
+	if want := map[string]string{"pooled": "ok", "fetched": "ok", "big": "too_large"}; !reflect.DeepEqual(status, want) {
+		t.Errorf("statuses %v, want %v", status, want)
+	}
+	if !reflect.DeepEqual(pool.repairs, []bool{false, false, false}) || len(pool.marked) != 0 {
+		t.Errorf("repair %v marked %v", pool.repairs, pool.marked)
 	}
 	h.noSideEffects(t)
 }

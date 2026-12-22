@@ -36,6 +36,7 @@ func (r *Runner) DryRun(ctx context.Context, in DryRunInput) records.Trace {
 	task := newTaskState()
 	task.session = r.o.Enrich.Session()
 	task.session.Seed(in.Seed)
+	task.session.ReadOnly()
 	if r.o.Grants != nil {
 		if set, err := r.o.Grants.For(ctx, in.Group); err != nil {
 			log.Error("runner read grants failed", "err", err)

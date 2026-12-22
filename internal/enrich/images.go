@@ -49,7 +49,7 @@ func (x *Session) poolImage(ctx context.Context, p material.Pick) ([]ImageResult
 	if x.o.Pool == nil {
 		return nil, false
 	}
-	imgs, oversize := x.o.Pool.Lookup(ctx, p.File.FileUniqueID, p.Frames, true)
+	imgs, oversize := x.o.Pool.Lookup(ctx, p.File.FileUniqueID, p.Frames, !x.readOnly)
 	var out []ImageResult
 	for i := range imgs {
 		kind := p.Kind
@@ -67,7 +67,7 @@ func (x *Session) poolImage(ctx context.Context, p material.Pick) ([]ImageResult
 }
 
 func (x *Session) markOversize(ctx context.Context, f material.File) {
-	if x.o.Pool != nil {
+	if x.o.Pool != nil && !x.readOnly {
 		_ = x.o.Pool.MarkOversize(ctx, f.FileUniqueID)
 	}
 }

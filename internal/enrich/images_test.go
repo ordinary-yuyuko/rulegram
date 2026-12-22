@@ -458,3 +458,45 @@ func TestImageOtherFailuresNotMarked(t *testing.T) {
 		}
 	}
 }
+
+func TestImageReadOnly(t *testing.T) {
+	thumb := &material.Pick{File: material.File{Role: material.RoleThumbnail, FileID: "id-th", FileUniqueID: "th"}, Kind: material.KindThumbnail}
+	pool := &fakePool{
+		images:   map[string][]imaging.Image{"a": {{PNG: []byte("png-a")}}, "th": {{PNG: []byte("th")}}},
+		oversize: map[string]bool{"known": true},
+	}
+	s, dl := newPoolSession(pool, map[string]dlResp{
+		"dl":       {st: telegram.FileTooLarge},
+		"static":   {b: hugePNG(t), st: telegram.FileOK},
+		"gif":      {b: hugeGIF(t), st: telegram.FileOK},
+		"gifthumb": {b: hugeGIF(t), st: telegram.FileOK},
+	})
+	s.ReadOnly()
+	for _, c := range []struct {
+		uid    string
+		frames bool
+		fb     material.Fallback
+		status string
+		from   string
+		pooled bool
+	}{
+		{"a", false, nil, StatusImageOK, "a", true},
+		{"known", false, nil, "too_large", "known", false},
+		{"dl", false, nil, "too_large", "dl", false},
+		{"static", false, nil, "too_large", "static", false},
+		{"gif", true, nil, "too_large", "gif", false},
+		{"gifthumb", true, thumb, StatusImageOK, "th", true},
+	} {
+		r := s.Image(context.Background(), pick(c.uid, material.KindGIFFirst, c.frames), c.fb)
+		if len(r) != 1 || r[0].Status != c.status || r[0].FileUniqueID != c.from || r[0].Pooled != c.pooled {
+			t.Errorf("%s = %+v", c.uid, r)
+		}
+	}
+	want := []poolCall{{"a", false, false}, {"known", false, false}, {"dl", false, false}, {"static", false, false}, {"gif", true, false}, {"gifthumb", true, false}, {"th", false, false}}
+	if !slices.Equal(pool.got, want) || len(pool.marked) != 0 {
+		t.Errorf("lookups %+v, want %+v; marked %v", pool.got, want, pool.marked)
+	}
+	if want := []string{"dl", "static", "gif", "gifthumb"}; !slices.Equal(dl.got, want) {
+		t.Errorf("downloads %v, want %v", dl.got, want)
+	}
+}

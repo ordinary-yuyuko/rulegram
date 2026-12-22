@@ -71,6 +71,7 @@ type Session struct {
 	channels  map[string]ChannelResult
 	images    map[string][]ImageResult
 	uses      []Use
+	readOnly  bool
 }
 
 func (s *Service) Session() *Session {
@@ -84,6 +85,8 @@ func (s *Service) Session() *Session {
 		images:    map[string][]ImageResult{},
 	}
 }
+
+func (x *Session) ReadOnly() { x.readOnly = true }
 
 func (x *Session) Lookups() *LookupBudget { return x.lookups }
 

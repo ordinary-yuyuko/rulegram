@@ -26,11 +26,13 @@ func newClient(timeout time.Duration) *Client {
 	return New(Options{Timeout: timeout, Version: "test"})
 }
 
+var testIdentity = &Identity{Referer: "https://github.com/madousho-ai/rulegram", Title: "rulegram"}
+
 func targets(s *fakellm.Server) []Target {
 	return []Target{
-		{Protocol: ProtocolJev, BaseURL: s.JevURL(), Key: fakellm.Key},
-		{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key},
-		{Protocol: ProtocolAnthropic, BaseURL: s.AnthropicURL(), Key: fakellm.Key},
+		{Protocol: ProtocolJev, BaseURL: s.JevURL(), Key: fakellm.Key, Identity: testIdentity},
+		{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key, Identity: testIdentity},
+		{Protocol: ProtocolAnthropic, BaseURL: s.AnthropicURL(), Key: fakellm.Key, Identity: testIdentity},
 	}
 }
 

@@ -64,6 +64,13 @@ type Target struct {
 	Key      string
 	Timeout  time.Duration
 	Gate     Gate
+	// nil turns 程序身份 off: no User-Agent for any protocol. Referer and Title only go to OpenRouter.
+	Identity *Identity
+}
+
+type Identity struct {
+	Referer string
+	Title   string
 }
 
 type Gate func(ctx context.Context) (release func(), err error)
@@ -216,7 +223,16 @@ func (c *Client) send(ctx context.Context, t Target, method, path string, header
 		req.Header.Set("Authorization", "Bearer "+t.Key)
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "rulegram/"+c.version)
+	if t.Identity != nil {
+		req.Header.Set("User-Agent", "rulegram/"+c.version)
+		if isOpenRouter(t.Protocol) {
+			req.Header.Set("HTTP-Referer", t.Identity.Referer)
+			req.Header.Set("X-OpenRouter-Title", t.Identity.Title)
+		}
+	} else {
+		// An empty value, not a missing header: net/http fills a missing User-Agent with Go-http-client/1.1.
+		req.Header.Set("User-Agent", "")
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

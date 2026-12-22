@@ -110,3 +110,48 @@ func TestOpenRouterDecisionsImages(t *testing.T) {
 		t.Fatalf("assets %+v", imgs)
 	}
 }
+
+func TestIdentityHeaders(t *testing.T) {
+	custom := &Identity{Referer: "https://example.com/bot", Title: "MyBot"}
+	cases := []struct {
+		name string
+		id   *Identity
+	}{{"default", testIdentity}, {"custom", custom}, {"off", nil}}
+	for _, cs := range cases {
+		s := fakellm.New(t)
+		c := newClient(5 * time.Second)
+		for _, tg := range append(targets(s), openrouterTargets(s)...) {
+			tg.Identity = cs.id
+			if _, err := c.ListModels(context.Background(), tg); err != nil {
+				t.Fatalf("%s %s: %v", cs.name, tg.Protocol, err)
+			}
+			if _, err := c.Decide(context.Background(), tg, decision("m")); err != nil {
+				t.Fatalf("%s %s: %v", cs.name, tg.Protocol, err)
+			}
+		}
+		for _, r := range s.Requests() {
+			openrouter := strings.HasPrefix(r.Path, "/openrouter")
+			_, hasUA := r.Header["User-Agent"]
+			_, hasRef := r.Header["Http-Referer"]
+			_, hasTitle := r.Header["X-Openrouter-Title"]
+			if cs.id == nil {
+				if hasUA || hasRef || hasTitle {
+					t.Errorf("off %s headers %v", r.Path, r.Header)
+				}
+				continue
+			}
+			if r.Header.Get("User-Agent") != "rulegram/test" {
+				t.Errorf("%s %s UA %q", cs.name, r.Path, r.Header.Get("User-Agent"))
+			}
+			if !openrouter {
+				if hasRef || hasTitle {
+					t.Errorf("%s %s has openrouter headers", cs.name, r.Path)
+				}
+				continue
+			}
+			if r.Header.Get("HTTP-Referer") != cs.id.Referer || r.Header.Get("X-OpenRouter-Title") != cs.id.Title {
+				t.Errorf("%s %s identity %v", cs.name, r.Path, r.Header)
+			}
+		}
+	}
+}

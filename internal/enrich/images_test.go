@@ -89,11 +89,11 @@ func TestImageOnceInSession(t *testing.T) {
 	ctx := context.Background()
 	r := s.Image(ctx, pick("a", material.KindPhoto, false), nil)
 	if len(r) != 1 || r[0].Status != StatusImageOK || r[0].Source != SourceFetched || r[0].Image == nil ||
-		r[0].Kind != material.KindPhoto || r[0].FileID != "id-a" || r[0].FileUniqueID != "a" {
+		r[0].Kind != material.KindPhoto || r[0].FileID != "id-a" || r[0].FileUniqueID != "a" || r[0].Key != "a" {
 		t.Fatalf("first = %+v", r)
 	}
 	r = s.Image(ctx, pick("a", material.KindSenderAvatar, false), nil)
-	if len(r) != 1 || r[0].Status != StatusImageOK || r[0].Source != SourceTask || r[0].Image == nil {
+	if len(r) != 1 || r[0].Status != StatusImageOK || r[0].Source != SourceTask || r[0].Image == nil || r[0].Key != "a" {
 		t.Fatalf("second = %+v", r)
 	}
 	if len(dl.got) != 1 {
@@ -130,12 +130,23 @@ func TestImageGIFFrames(t *testing.T) {
 	ctx := context.Background()
 	r := s.Image(ctx, pick("two", material.KindGIFFirst, true), nil)
 	if len(r) != 2 || r[0].Kind != material.KindGIFFirst || r[1].Kind != material.KindGIFLast ||
-		r[0].Image == nil || r[1].Image == nil || r[0].Image.Hash == r[1].Image.Hash {
+		r[0].Image == nil || r[1].Image == nil || bytes.Equal(r[0].Image.PNG, r[1].Image.PNG) || r[0].Key != "two-first" || r[1].Key != "two-last" {
 		t.Fatalf("two = %+v", r)
 	}
 	r = s.Image(ctx, pick("one", material.KindGIFFirst, true), nil)
-	if len(r) != 1 || r[0].Kind != material.KindGIFFirst || r[0].Status != StatusImageOK {
+	if len(r) != 1 || r[0].Kind != material.KindGIFFirst || r[0].Status != StatusImageOK || r[0].Key != "one-first" {
 		t.Fatalf("one = %+v", r)
+	}
+}
+
+func TestImageInvalidFileUniqueID(t *testing.T) {
+	s, dl, _ := newImgSession(map[string]dlResp{"upload:0": {b: pngBytes(t, color.White), st: telegram.FileOK}})
+	r := s.Image(context.Background(), pick("upload:0", material.KindPhoto, false), nil)
+	if len(r) != 1 || r[0].Status != StatusImageOK || r[0].Source != SourceFetched || r[0].Image == nil || r[0].Key != "" {
+		t.Fatalf("result = %+v", r)
+	}
+	if len(dl.got) != 1 {
+		t.Fatalf("downloads = %v", dl.got)
 	}
 }
 
@@ -163,7 +174,7 @@ func TestImageGIFFallback(t *testing.T) {
 	ctx := context.Background()
 	for _, uid := range []string{"huge", "big"} {
 		r := s.Image(ctx, pick(uid, material.KindGIFFirst, true), thumb)
-		if len(r) != 1 || r[0].Kind != material.KindThumbnail || r[0].Status != StatusImageOK || r[0].FileUniqueID != "th" {
+		if len(r) != 1 || r[0].Kind != material.KindThumbnail || r[0].Status != StatusImageOK || r[0].FileUniqueID != "th" || r[0].Key != "th" {
 			t.Fatalf("%s = %+v", uid, r)
 		}
 	}
@@ -187,7 +198,7 @@ func TestImageStatuses(t *testing.T) {
 	want := map[string]string{"tl": "too_large", "un": "unavailable", "fa": "failed", "bad": "decode_failed", "dim": "too_large"}
 	for uid, st := range want {
 		r := s.Image(context.Background(), pick(uid, material.KindPhoto, false), nil)
-		if len(r) != 1 || r[0].Status != st || r[0].Image != nil || r[0].Source != SourceFetched {
+		if len(r) != 1 || r[0].Status != st || r[0].Image != nil || r[0].Source != SourceFetched || r[0].Key != "" {
 			t.Errorf("%s = %+v want %s", uid, r, st)
 		}
 	}

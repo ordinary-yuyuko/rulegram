@@ -7,11 +7,14 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"log/slog"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
+	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -191,12 +194,12 @@ func TestEnrichImagesAllowed(t *testing.T) {
 			t.Fatalf("ids %+v", tr.Images)
 		}
 		if it.Status == enrich.StatusImageOK {
-			if it.Width == nil || it.Height == nil || it.Bytes == nil || it.Hash == nil {
+			if it.Width == nil || it.Height == nil || it.Bytes == nil || it.Key == nil || *it.Key != it.FileUniqueID {
 				t.Fatalf("ok entry %+v", it)
 			}
 			continue
 		}
-		if it.FileUniqueID != "gone" || it.Width != nil || it.Height != nil || it.Bytes != nil || it.Hash != nil {
+		if it.FileUniqueID != "gone" || it.Width != nil || it.Height != nil || it.Bytes != nil || it.Key != nil {
 			t.Fatalf("missing entry %+v", it)
 		}
 	}
@@ -306,5 +309,56 @@ func TestEnrichImagesTooLargeRecorded(t *testing.T) {
 			it.Owner != records.ImageOwnerMessage || it.Media == nil || *it.Media != i || it.Width != nil {
 			t.Fatalf("entry %d %+v", i, it)
 		}
+	}
+}
+
+func TestEnrichImagesWithoutKey(t *testing.T) {
+	f := newImgFixture(t, true)
+	f.tg.files["a:b"] = testPNG(t, 40, 30, 200)
+	e, tr := f.env(f.task(), imgSrc, 5)
+	got := e.Enrich(context.Background(), photoSnap("hi", "a:b"), []string{"message"}, llmupstreams.LLMUpstreamRef{})
+	if len(got.Images) != 1 || len(tr.Images) != 1 {
+		t.Fatalf("images %+v entries %+v", got.Images, tr.Images)
+	}
+	if it := tr.Images[0]; it.Status != enrich.StatusImageOK || it.Key != nil || it.Width == nil || *it.Width != 40 || it.Height == nil || *it.Height != 30 || it.Bytes == nil {
+		t.Fatalf("entry %+v", it)
+	}
+}
+
+type pairSink map[string]bool
+
+func (p pairSink) Put(_ context.Context, key string, _ imaging.Image, paired bool) error {
+	p[key] = paired
+	return nil
+}
+
+func TestStoreImagesPaired(t *testing.T) {
+	puts := pairSink{}
+	r := New(Options{Images: puts})
+	tr := &records.Trace{ImageStorage: &records.ImageStorage{Wanted: records.ImageStorageStored, Actual: records.ImageStorageStored}}
+	ev := &env{pngs: map[string]*imaging.Image{}}
+	sent := &records.DecisionImages{}
+	for i, c := range []struct{ uid, kind, status string }{
+		{"two", material.KindGIFFirst, enrich.StatusImageOK},
+		{"two", material.KindGIFLast, enrich.StatusImageOK},
+		{"one", material.KindGIFFirst, enrich.StatusImageOK},
+		{"half", material.KindGIFFirst, enrich.StatusImageOK},
+		{"half", material.KindGIFLast, "failed"},
+		{"photo", material.KindPhoto, enrich.StatusImageOK},
+	} {
+		it := records.ImageEntry{ID: fmt.Sprintf("i%d", i+1), Kind: c.kind, FileUniqueID: c.uid, Status: c.status}
+		if c.status == enrich.StatusImageOK {
+			key, _ := material.ImageKey(c.uid, c.kind)
+			it.Key = &key
+			ev.pngs[it.ID] = &imaging.Image{PNG: []byte("x")}
+		}
+		tr.Images = append(tr.Images, it)
+		sent.Sent = append(sent.Sent, records.SentImage{Image: it.ID})
+	}
+	tr.Steps = []records.Step{{Decision: &records.DecisionStep{Images: sent}}}
+	r.storeImages(tr, ev, slog.Default())
+	want := pairSink{"two-first": true, "two-last": false, "one-first": false, "half-first": false, "photo": false}
+	if !maps.Equal(puts, want) {
+		t.Fatalf("puts %v, want %v", puts, want)
 	}
 }

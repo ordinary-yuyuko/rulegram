@@ -1334,13 +1334,19 @@ export type ImageEntry = {
     bytes: number | null;
     file_id: string;
     file_unique_id: string;
-    hash: string | null;
     height: number | null;
     id: string;
+    /**
+     * Image key; null when the image was not fetched
+     */
+    key: string | null;
     kind: 'photo' | 'sticker' | 'gif_first' | 'gif_last' | 'thumbnail' | 'sender_avatar' | 'channel_avatar' | 'channel_post';
     media?: number;
     owner: 'message' | 'sender';
     status: 'ok' | 'too_large' | 'unavailable' | 'decode_failed' | 'over_budget' | 'failed';
+    /**
+     * This group can view the image
+     */
     stored: boolean;
     width: number | null;
 };
@@ -3683,12 +3689,12 @@ export type GetGroupImageData = {
     path: {
         group_id: number;
         /**
-         * SHA-256 of the processed PNG, 64 lowercase hex characters
+         * Image key, as in the key field of an image entry
          */
-        hash: string;
+        key: string;
     };
     query?: never;
-    url: '/api/groups/{group_id}/images/{hash}';
+    url: '/api/groups/{group_id}/images/{key}';
 };
 
 export type GetGroupImageErrors = {

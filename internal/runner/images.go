@@ -165,8 +165,11 @@ func (e *env) imageEntry(u imageUse, r enrich.ImageResult) string {
 	it := records.ImageEntry{ID: "i" + strconv64(int64(len(e.tr.Images)+1)), Kind: r.Kind, Owner: u.owner, Media: u.media,
 		FileID: r.FileID, FileUniqueID: r.FileUniqueID, Status: r.Status}
 	if r.Status == enrich.StatusImageOK && r.Image != nil {
-		w, h, n, hash := r.Image.Width, r.Image.Height, int64(len(r.Image.PNG)), r.Image.Hash
-		it.Width, it.Height, it.Bytes, it.Hash = &w, &h, &n, &hash
+		w, h, n := r.Image.Width, r.Image.Height, int64(len(r.Image.PNG))
+		it.Width, it.Height, it.Bytes = &w, &h, &n
+		if r.Key != "" {
+			it.Key = &r.Key
+		}
 		if e.pngs == nil {
 			e.pngs = map[string]*imaging.Image{}
 		}

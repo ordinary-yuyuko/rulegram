@@ -3,6 +3,8 @@ package imagestore
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +17,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -33,7 +36,7 @@ type Store struct {
 	clock func() time.Time
 	log   *slog.Logger
 
-	beforeRowDelete, afterRowDelete func(hash string)
+	beforeRowDelete, afterRowDelete func(key string)
 }
 
 func New(o Options) *Store {
@@ -46,36 +49,26 @@ func New(o Options) *Store {
 	return &Store{dir: o.Dir, db: o.DB, clock: o.Clock, log: o.Log}
 }
 
-func validHash(h string) bool {
-	if len(h) != 64 {
-		return false
-	}
-	for i := 0; i < len(h); i++ {
-		c := h[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
+// Not the first characters of the key: a file_unique_id starts with its file type, so nearly all images
+// would land in a few directories.
+func (s *Store) path(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return filepath.Join(s.dir, hex.EncodeToString(sum[:1]), key+".png")
 }
 
-func (s *Store) path(hash string) string {
-	return filepath.Join(s.dir, hash[:2], hash+".png")
-}
-
-func (s *Store) Put(ctx context.Context, img imaging.Image) error {
-	if !validHash(img.Hash) {
-		return fmt.Errorf("imagestore: invalid hash %q", img.Hash)
+func (s *Store) Put(ctx context.Context, key string, img imaging.Image, paired bool) error {
+	if !material.ValidImageKey(key) {
+		return fmt.Errorf("imagestore: invalid image key %q", key)
 	}
 	// put_at moves on every Put: keeping only the first write time would let cleanup delete an image
-	// stored again days later before the caller has written the image_refs row that keeps it.
-	err := store.PutStoredImage(ctx, s.db, store.StoredImage{
-		Hash: img.Hash, Bytes: int64(len(img.PNG)), Width: img.Width, Height: img.Height,
+	// stored again days later before the caller has written the pool_image_refs row that keeps it.
+	err := store.PutPoolImage(ctx, s.db, store.PoolImage{
+		Key: key, Bytes: int64(len(img.PNG)), Width: img.Width, Height: img.Height, Paired: paired,
 	}, s.clock().UTC())
 	if err != nil {
 		return err
 	}
-	p := s.path(img.Hash)
+	p := s.path(key)
 	if _, err := os.Stat(p); err == nil {
 		return nil
 	}
@@ -100,15 +93,16 @@ func (s *Store) Put(ctx context.Context, img imaging.Image) error {
 	return werr
 }
 
-func (s *Store) Open(ctx context.Context, groupID int64, hash string) (io.ReadCloser, int64, error) {
-	if !validHash(hash) {
+func (s *Store) Open(ctx context.Context, groupID int64, key string) (io.ReadCloser, int64, error) {
+	if !material.ValidImageKey(key) {
 		return nil, 0, ErrNotFound
 	}
-	// Checked per group: serving by hash alone would let anyone who learns a hash see another group's image.
-	if err := store.FindImageRef(ctx, s.db, groupID, hash, s.clock().UTC()); err != nil {
+	// Checked per group: serving by key alone would let anyone see another group's image, and a key can be
+	// guessed: it is Telegram's file_unique_id, which every bot and client that meets the file knows.
+	if err := store.FindImageRef(ctx, s.db, groupID, key, s.clock().UTC()); err != nil {
 		return nil, 0, err
 	}
-	f, err := os.Open(s.path(hash))
+	f, err := os.Open(s.path(key))
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, 0, ErrNotFound
 	}
@@ -123,8 +117,8 @@ func (s *Store) Open(ctx context.Context, groupID int64, hash string) (io.ReadCl
 	return f, fi.Size(), nil
 }
 
-func (s *Store) Read(ctx context.Context, groupID int64, hash string) ([]byte, error) {
-	rc, _, err := s.Open(ctx, groupID, hash)
+func (s *Store) Read(ctx context.Context, groupID int64, key string) ([]byte, error) {
+	rc, _, err := s.Open(ctx, groupID, key)
 	if err != nil {
 		return nil, err
 	}

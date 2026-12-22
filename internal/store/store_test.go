@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"gorm.io/driver/postgres"
+	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
@@ -582,7 +584,7 @@ func TestActionLogTableAndGroupSettingDefaults(t *testing.T) {
 func TestMaterialsTables(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	m := db.Migrator()
-	for _, tbl := range []any{&store.ExecutionRecordLabel{}, &store.StoredImage{}, &store.ImageRef{}} {
+	for _, tbl := range []any{&store.ExecutionRecordLabel{}, &store.PoolImage{}, &store.ImageRef{}, &store.OversizeMark{}} {
 		if !m.HasTable(tbl) {
 			t.Errorf("%T table missing", tbl)
 		}
@@ -592,10 +594,11 @@ func TestMaterialsTables(t *testing.T) {
 		idx   string
 	}{
 		{&store.ExecutionRecordLabel{}, "idx_record_labels_group"},
-		{&store.StoredImage{}, "idx_stored_images_put"},
-		{&store.ImageRef{}, "idx_image_refs_group_hash"},
-		{&store.ImageRef{}, "idx_image_refs_hash"},
-		{&store.ImageRef{}, "idx_image_refs_expires"},
+		{&store.PoolImage{}, "idx_pool_images_put"},
+		{&store.ImageRef{}, "idx_pool_image_refs_group_key"},
+		{&store.ImageRef{}, "idx_pool_image_refs_key"},
+		{&store.ImageRef{}, "idx_pool_image_refs_expires"},
+		{&store.OversizeMark{}, "idx_pool_oversize_expires"},
 	} {
 		if !m.HasIndex(c.model, c.idx) {
 			t.Errorf("index %s missing", c.idx)
@@ -611,6 +614,43 @@ func TestMaterialsTables(t *testing.T) {
 	} {
 		if !m.HasColumn(c.model, c.col) {
 			t.Errorf("%T column %s missing", c.model, c.col)
+		}
+	}
+}
+
+func TestOpenDropsOldImageTables(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	for _, q := range []string{
+		"CREATE TABLE stored_images (hash varchar(64) PRIMARY KEY)",
+		"CREATE TABLE image_refs (id bigint PRIMARY KEY, hash varchar(64) NOT NULL, record_id bigint REFERENCES execution_records(id) ON DELETE CASCADE)",
+		"INSERT INTO stored_images (hash) VALUES ('aa')",
+		"INSERT INTO image_refs (id, hash) VALUES (1, 'aa')",
+	} {
+		if err := db.Exec(q).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := config.Database{Driver: db.Dialector.Name()}
+	switch d := db.Dialector.(type) {
+	case *sqlite.Dialector:
+		cfg.DSN = d.DSN
+	case *postgres.Dialector:
+		cfg.DSN = d.DSN
+	default:
+		t.Fatalf("dialector %T", d)
+	}
+	again, err := store.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if sqlDB, err := again.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+	})
+	for name, want := range map[string]bool{"image_refs": false, "stored_images": false, "pool_images": true, "pool_image_refs": true, "pool_oversize_marks": true} {
+		if got := again.Migrator().HasTable(name); got != want {
+			t.Errorf("table %s present = %v, want %v", name, got, want)
 		}
 	}
 }
@@ -699,9 +739,11 @@ func TestLabelsAndImageRefsCascade(t *testing.T) {
 	for _, row := range []any{
 		&store.ExecutionRecordLabel{RecordID: rec.ID, GroupID: f.group.ID, Label: "spam", Position: 0},
 		&store.ExecutionRecordLabel{RecordID: rec.ID, GroupID: f.group.ID, Label: "Spam", Position: 1},
-		&store.StoredImage{Hash: h, Bytes: 1, Width: 1, Height: 1, PutAt: time.Now().UTC()},
-		&store.ImageRef{GroupID: f.group.ID, Hash: h, RecordID: &rec.ID},
-		&store.ImageRef{GroupID: f.group.ID, Hash: h, ExpiresAt: &exp},
+		&store.PoolImage{Key: h, Bytes: 1, Width: 1, Height: 1, PutAt: time.Now().UTC()},
+		&store.ImageRef{GroupID: f.group.ID, Key: h, Strong: true, RecordID: &rec.ID},
+		&store.ImageRef{GroupID: f.group.ID, Key: h, RecordID: &rec.ID},
+		&store.ImageRef{GroupID: f.group.ID, Key: h, Strong: true, ExpiresAt: &exp},
+		&store.ImageRef{GroupID: f.group.ID, Key: h, ExpiresAt: &exp},
 	} {
 		if err := db.Create(row).Error; err != nil {
 			t.Fatalf("%T: %v", row, err)
@@ -720,8 +762,8 @@ func TestLabelsAndImageRefsCascade(t *testing.T) {
 	if n := count(&store.ExecutionRecordLabel{}); n != 0 {
 		t.Errorf("labels after record delete = %d", n)
 	}
-	if n := count(&store.ImageRef{}); n != 1 {
-		t.Errorf("image refs after record delete = %d, want 1", n)
+	if n := count(&store.ImageRef{}); n != 2 {
+		t.Errorf("image refs after record delete = %d, want 2", n)
 	}
 	if err := db.Transaction(func(tx *gorm.DB) error { return tx.Delete(&store.Group{}, f.group.ID).Error }); err != nil {
 		t.Fatal(err)
@@ -729,8 +771,8 @@ func TestLabelsAndImageRefsCascade(t *testing.T) {
 	if n := count(&store.ImageRef{}); n != 0 {
 		t.Errorf("image refs after group delete = %d", n)
 	}
-	if n := count(&store.StoredImage{}); n != 1 {
-		t.Errorf("stored images after group delete = %d, want 1", n)
+	if n := count(&store.PoolImage{}); n != 1 {
+		t.Errorf("pool images after group delete = %d, want 1", n)
 	}
 }
 

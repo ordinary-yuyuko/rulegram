@@ -76,24 +76,24 @@ func (s *Service) sample(ctx context.Context, grp *store.Group, b *store.Bluepri
 func (s *Service) storedImages(ctx context.Context, groupID int64, entries []records.ImageEntry) enrich.Seed {
 	seed := enrich.Seed{Images: map[string][]enrich.ImageResult{}}
 	for _, it := range entries {
-		if it.Status != enrich.StatusImageOK || !it.Stored || it.Hash == nil || it.FileUniqueID == "" || s.o.Images == nil {
+		if it.Status != enrich.StatusImageOK || !it.Stored || it.Key == nil || it.FileUniqueID == "" || s.o.Images == nil {
 			continue
 		}
 		if slices.ContainsFunc(seed.Images[it.FileUniqueID], func(r enrich.ImageResult) bool { return r.Kind == it.Kind }) {
 			continue
 		}
-		png, err := s.o.Images.Read(ctx, groupID, *it.Hash)
+		png, err := s.o.Images.Read(ctx, groupID, *it.Key)
 		if err != nil {
 			continue
 		}
-		img := imaging.Image{PNG: png, Hash: *it.Hash}
+		img := imaging.Image{PNG: png}
 		if it.Width != nil {
 			img.Width = *it.Width
 		}
 		if it.Height != nil {
 			img.Height = *it.Height
 		}
-		seed.Images[it.FileUniqueID] = append(seed.Images[it.FileUniqueID], enrich.ImageResult{Kind: it.Kind, FileID: it.FileID, FileUniqueID: it.FileUniqueID, Image: &img, Status: enrich.StatusImageOK})
+		seed.Images[it.FileUniqueID] = append(seed.Images[it.FileUniqueID], enrich.ImageResult{Kind: it.Kind, FileID: it.FileID, FileUniqueID: it.FileUniqueID, Key: *it.Key, Image: &img, Status: enrich.StatusImageOK})
 	}
 	return seed
 }

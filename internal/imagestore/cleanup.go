@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/jobs"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -34,13 +35,13 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 	refs = int(n)
 	before := now.Add(-unusedGrace)
 	for {
-		hashes, err := store.UnreferencedImages(ctx, s.db, before, cleanupBatch)
+		keys, err := store.UnheldImages(ctx, s.db, before, cleanupBatch)
 		if err != nil {
 			return refs, files, err
 		}
 		deleted := 0
-		for _, h := range hashes {
-			n, removed, err := s.cleanupOne(ctx, h, before)
+		for _, key := range keys {
+			n, removed, err := s.cleanupOne(ctx, key, before)
 			if err != nil {
 				return refs, files, err
 			}
@@ -52,7 +53,7 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 				files++
 			}
 		}
-		if len(hashes) < cleanupBatch || deleted == 0 {
+		if len(keys) < cleanupBatch || deleted == 0 {
 			break
 		}
 	}
@@ -64,48 +65,48 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 // another worker process sharing the volume) that re-inserts the row between the DELETE and the
 // remove sees the file still there, returns, and is left with a row and refs but no file. With the
 // file moved aside, a Put after the DELETE finds it missing and writes it again; if the DELETE
-// matched nothing (a Put refreshed put_at or a ref appeared), the file is moved back.
-func (s *Store) cleanupOne(ctx context.Context, h string, before time.Time) (n int64, removed bool, err error) {
-	if !validHash(h) {
-		n, err = store.DeleteUnreferencedImage(ctx, s.db, h, before)
+// matched nothing (a Put refreshed put_at or a strong ref appeared), the file is moved back.
+func (s *Store) cleanupOne(ctx context.Context, key string, before time.Time) (n int64, removed bool, err error) {
+	if !material.ValidImageKey(key) {
+		n, err = store.DeletePoolImage(ctx, s.db, key, before, true)
 		return n, false, err
 	}
-	p := s.path(h)
+	p := s.path(key)
 	tomb := ""
-	if f, cerr := os.CreateTemp(filepath.Dir(p), ".del-"+h+"-*"); cerr == nil {
+	if f, cerr := os.CreateTemp(filepath.Dir(p), ".del-"+key+"-*"); cerr == nil {
 		tomb = f.Name()
 		f.Close()
 		if rerr := os.Rename(p, tomb); rerr != nil {
 			os.Remove(tomb)
 			tomb = ""
 			if !errors.Is(rerr, fs.ErrNotExist) {
-				s.log.Warn("image file not removed", "hash", h, "err", rerr)
+				s.log.Warn("image file not removed", "key", key, "err", rerr)
 				return 0, false, nil
 			}
 		}
 	} else if !errors.Is(cerr, fs.ErrNotExist) {
-		s.log.Warn("image file not removed", "hash", h, "err", cerr)
+		s.log.Warn("image file not removed", "key", key, "err", cerr)
 		return 0, false, nil
 	}
 	if s.beforeRowDelete != nil {
-		s.beforeRowDelete(h)
+		s.beforeRowDelete(key)
 	}
-	n, err = store.DeleteUnreferencedImage(ctx, s.db, h, before)
+	n, err = store.DeletePoolImage(ctx, s.db, key, before, true)
 	if s.afterRowDelete != nil && err == nil {
-		s.afterRowDelete(h)
+		s.afterRowDelete(key)
 	}
 	if tomb == "" {
 		return n, err == nil && n > 0, err
 	}
 	if err != nil || n == 0 {
-		// Same hash means same bytes, so overwriting a file a concurrent Put just wrote is harmless.
+		// Same key means same image, so overwriting a file a concurrent Put just wrote is harmless.
 		if rerr := os.Rename(tomb, p); rerr != nil {
-			s.log.Warn("image file not restored", "hash", h, "err", rerr)
+			s.log.Warn("image file not restored", "key", key, "err", rerr)
 		}
 		return n, false, err
 	}
 	if rerr := os.Remove(tomb); rerr != nil {
-		s.log.Warn("image file not removed", "hash", h, "err", rerr)
+		s.log.Warn("image file not removed", "key", key, "err", rerr)
 		return n, false, nil
 	}
 	return n, true, nil

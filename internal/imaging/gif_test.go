@@ -112,7 +112,7 @@ func TestFramesSingle(t *testing.T) {
 	if st != StatusOK || !same {
 		t.Fatalf("status %q same %v", st, same)
 	}
-	if first.Hash != last.Hash || at(t, first, 50, 50) != green {
+	if !bytes.Equal(first.PNG, last.PNG) || at(t, first, 50, 50) != green {
 		t.Fatal("single frame mismatch")
 	}
 }

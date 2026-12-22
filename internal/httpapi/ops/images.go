@@ -13,7 +13,7 @@ import (
 
 type GroupImageInput struct {
 	GroupID int64  `path:"group_id"`
-	Hash    string `path:"hash" pattern:"^[0-9a-f]{64}$" doc:"SHA-256 of the processed PNG, 64 lowercase hex characters"`
+	Key     string `path:"key" pattern:"^[A-Za-z0-9_-]{1,70}$" doc:"Image key, as in the key field of an image entry"`
 }
 
 type GroupImageOutput struct {
@@ -27,7 +27,7 @@ const reasonImageNotFound = "image_not_found"
 
 func RegisterImages(api huma.API, imgs *imagestore.Store) {
 	huma.Register(api, Action(huma.Operation{
-		OperationID: "getGroupImage", Method: http.MethodGet, Path: "/api/groups/{group_id}/images/{hash}",
+		OperationID: "getGroupImage", Method: http.MethodGet, Path: "/api/groups/{group_id}/images/{key}",
 		Summary: "Get a stored image that one of the group's execution records or execution logs refers to",
 		Tags:    []string{"records"},
 		Errors:  []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable},
@@ -39,7 +39,7 @@ func RegisterImages(api huma.API, imgs *imagestore.Store) {
 		},
 	}, authz.ActionGroupRecordsView),
 		func(ctx context.Context, in *GroupImageInput) (*GroupImageOutput, error) {
-			b, err := imgs.Read(ctx, grantedGroupID(ctx, in.GroupID), in.Hash)
+			b, err := imgs.Read(ctx, grantedGroupID(ctx, in.GroupID), in.Key)
 			if errors.Is(err, imagestore.ErrNotFound) {
 				return nil, huma.ErrorWithHeaders(huma.Error404NotFound("image not found"), http.Header{"X-Rulegram-Reason": {reasonImageNotFound}})
 			}

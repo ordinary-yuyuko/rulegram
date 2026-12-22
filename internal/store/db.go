@@ -63,10 +63,18 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		sqlDB.SetMaxIdleConns(5)
 		sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	}
+	// Not redundant cleanup: AutoMigrate never drops tables, and a leftover image_refs would keep its cascading
+	// foreign key to execution_records.
+	for _, table := range []string{"image_refs", "stored_images"} {
+		if err := db.Migrator().DropTable(table); err != nil {
+			_ = sqlDB.Close()
+			return nil, fmt.Errorf("drop table %s: %w", table, err)
+		}
+	}
 	if err := db.AutoMigrate(&User{}, &Session{}, &Group{}, &GroupAdmin{}, &GroupAllowlistEntry{}, &AdmissionRequest{}, &InstanceSetting{},
 		&LLMUpstream{}, &LLMUpstreamPreset{}, &LLMUpstreamTemplate{}, &GroupLLMUpstream{}, &LLMUpstreamGroupQuota{}, &UsageRecord{},
 		&BlueprintFolder{}, &Blueprint{}, &BlueprintVersion{}, &ExecutionRecord{}, &ActionLog{},
-		&ExecutionRecordLabel{}, &StoredImage{}, &ImageRef{}); err != nil {
+		&ExecutionRecordLabel{}, &PoolImage{}, &ImageRef{}, &OversizeMark{}); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}

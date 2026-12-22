@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/imagestore"
-	"github.com/ordinary-yuyuko/rulegram/internal/imaging"
 	"github.com/ordinary-yuyuko/rulegram/internal/store"
 )
 
@@ -17,24 +16,26 @@ func TestCleanup(t *testing.T) {
 	g := newGroup(t, e.db, -100)
 	rid := newRecord(t, e.db, g.ID)
 
-	kept, expired, recent, gone := img('a', "a"), img('b', "b"), img('c', "c"), img('d', "d")
-	for _, im := range []imaging.Image{kept, expired, gone} {
-		if err := e.s.Put(ctx, im); err != nil {
+	kept, expired, recent, gone, weak := img("kept", "a"), img("expired", "b"), img("recent", "c"), img("gone", "d"), img("weak", "e")
+	for _, im := range []keyed{kept, expired, gone, weak} {
+		if err := e.s.Put(ctx, im.key, im.im, false); err != nil {
 			t.Fatal(err)
 		}
 	}
 	exp := e.clk.now.Add(24 * time.Hour)
 	if err := store.InsertImageRefs(ctx, e.db, []store.ImageRef{
-		{GroupID: g.ID, Hash: kept.Hash, RecordID: &rid},
-		{GroupID: g.ID, Hash: expired.Hash, ExpiresAt: &exp},
+		{GroupID: g.ID, Key: kept.key, Strong: true, RecordID: &rid},
+		{GroupID: g.ID, Key: kept.key, RecordID: &rid},
+		{GroupID: g.ID, Key: weak.key, RecordID: &rid},
+		{GroupID: g.ID, Key: expired.key, Strong: true, ExpiresAt: &exp},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filePath(e.dir, gone.Hash)); err != nil {
+	if err := os.Remove(filePath(e.dir, gone.key)); err != nil {
 		t.Fatal(err)
 	}
 	e.clk.now = exp.Add(time.Hour - time.Minute)
-	if err := e.s.Put(ctx, recent); err != nil {
+	if err := e.s.Put(ctx, recent.key, recent.im, false); err != nil {
 		t.Fatal(err)
 	}
 	e.clk.now = exp.Add(time.Hour)
@@ -43,27 +44,27 @@ func TestCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if refs != 1 || files != 2 {
-		t.Fatalf("cleanup refs=%d files=%d, want 1 and 2", refs, files)
+	if refs != 1 || files != 3 {
+		t.Fatalf("cleanup refs=%d files=%d, want 1 and 3", refs, files)
 	}
 	for _, c := range []struct {
-		im   imaging.Image
+		im   keyed
 		want bool
-	}{{kept, true}, {recent, true}, {expired, false}, {gone, false}} {
-		_, err := os.Stat(filePath(e.dir, c.im.Hash))
+	}{{kept, true}, {recent, true}, {expired, false}, {gone, false}, {weak, false}} {
+		_, err := os.Stat(filePath(e.dir, c.im.key))
 		if (err == nil) != c.want {
-			t.Errorf("%s file present = %v, want %v", c.im.Hash[:1], err == nil, c.want)
+			t.Errorf("%s file present = %v, want %v", c.im.key, err == nil, c.want)
 		}
 		var n int64
-		e.db.Model(&store.StoredImage{}).Where("hash = ?", c.im.Hash).Count(&n)
+		e.db.Model(&store.PoolImage{}).Where("image_key = ?", c.im.key).Count(&n)
 		if (n == 1) != c.want {
-			t.Errorf("%s row present = %v, want %v", c.im.Hash[:1], n == 1, c.want)
+			t.Errorf("%s row present = %v, want %v", c.im.key, n == 1, c.want)
 		}
 	}
 	var n int64
 	e.db.Model(&store.ImageRef{}).Count(&n)
-	if n != 1 {
-		t.Errorf("refs left = %d, want 1", n)
+	if n != 2 {
+		t.Errorf("refs left = %d, want 2", n)
 	}
 
 	if err := e.db.Exec("DELETE FROM execution_records WHERE id = ?", rid).Error; err != nil {
@@ -85,17 +86,17 @@ func TestCleanupRacingPut(t *testing.T) {
 		t.Run(when, func(t *testing.T) {
 			e := setup(t)
 			g := newGroup(t, e.db, -100)
-			im := img('a', "a")
-			if err := e.s.Put(ctx, im); err != nil {
+			im := img("AQADa", "a")
+			if err := e.s.Put(ctx, im.key, im.im, false); err != nil {
 				t.Fatal(err)
 			}
 			e.clk.now = e.clk.now.Add(2 * time.Hour)
 			put := func(string) {
 				exp := e.clk.now.Add(time.Hour)
-				if err := e.s.Put(ctx, im); err != nil {
+				if err := e.s.Put(ctx, im.key, im.im, false); err != nil {
 					t.Fatal(err)
 				}
-				if err := store.InsertImageRefs(ctx, e.db, []store.ImageRef{{GroupID: g.ID, Hash: im.Hash, ExpiresAt: &exp}}); err != nil {
+				if err := store.InsertImageRefs(ctx, e.db, []store.ImageRef{{GroupID: g.ID, Key: im.key, Strong: true, ExpiresAt: &exp}}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -107,8 +108,8 @@ func TestCleanupRacingPut(t *testing.T) {
 			if _, _, err := e.s.Cleanup(ctx); err != nil {
 				t.Fatal(err)
 			}
-			got, err := e.s.Read(ctx, g.ID, im.Hash)
-			if err != nil || string(got) != string(im.PNG) {
+			got, err := e.s.Read(ctx, g.ID, im.key)
+			if err != nil || string(got) != string(im.im.PNG) {
 				t.Fatalf("read after racing cleanup: %v", err)
 			}
 			if c := countFiles(t, e.dir); c != 1 {

@@ -336,23 +336,36 @@ type ExecutionRecordLabel struct {
 	Position int16           `gorm:"type:smallint;not null"`
 }
 
-type StoredImage struct {
-	Hash   string    `gorm:"size:64;primaryKey"`
+type PoolImage struct {
+	Key    string    `gorm:"column:image_key;size:70;primaryKey"`
 	Bytes  int64     `gorm:"not null"`
 	Width  int       `gorm:"not null"`
 	Height int       `gorm:"not null"`
-	PutAt  time.Time `gorm:"not null;index:idx_stored_images_put"`
+	Paired bool      `gorm:"not null"`
+	PutAt  time.Time `gorm:"not null;index:idx_pool_images_put"`
 }
+
+func (PoolImage) TableName() string { return "pool_images" }
 
 type ImageRef struct {
 	ID        int64            `gorm:"primaryKey;autoIncrement"`
-	GroupID   int64            `gorm:"not null;index:idx_image_refs_group_hash,priority:1"`
+	GroupID   int64            `gorm:"not null;index:idx_pool_image_refs_group_key,priority:1"`
 	Group     Group            `gorm:"constraint:OnDelete:CASCADE"`
-	Hash      string           `gorm:"size:64;not null;index:idx_image_refs_group_hash,priority:2;index:idx_image_refs_hash"`
+	Key       string           `gorm:"column:image_key;size:70;not null;index:idx_pool_image_refs_group_key,priority:2;index:idx_pool_image_refs_key,priority:1"`
+	Strong    bool             `gorm:"not null;index:idx_pool_image_refs_key,priority:2"`
 	RecordID  *int64           `gorm:"index"`
 	Record    *ExecutionRecord `gorm:"foreignKey:RecordID;constraint:OnDelete:CASCADE"`
-	ExpiresAt *time.Time       `gorm:"index:idx_image_refs_expires"`
+	ExpiresAt *time.Time       `gorm:"index:idx_pool_image_refs_expires"`
 }
+
+func (ImageRef) TableName() string { return "pool_image_refs" }
+
+type OversizeMark struct {
+	FileUniqueID string    `gorm:"size:64;primaryKey"`
+	ExpiresAt    time.Time `gorm:"not null;index:idx_pool_oversize_expires"`
+}
+
+func (OversizeMark) TableName() string { return "pool_oversize_marks" }
 
 const (
 	ActionSourceBlueprint    = "blueprint"

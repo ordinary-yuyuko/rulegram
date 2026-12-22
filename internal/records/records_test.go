@@ -370,8 +370,19 @@ func TestTraceEnrichmentJSON(t *testing.T) {
 	}
 }
 
-func storedEntry(id, hash string, stored bool) records.ImageEntry {
-	return records.ImageEntry{ID: id, Kind: "photo", Owner: records.ImageOwnerMessage, FileID: "F" + id, FileUniqueID: "U" + id, Hash: ptr(hash), Status: "ok", Stored: stored}
+func storedEntry(id, key string, stored bool) records.ImageEntry {
+	return records.ImageEntry{ID: id, Kind: "photo", Owner: records.ImageOwnerMessage, FileID: "F" + id, FileUniqueID: "U" + id, Key: ptr(key), Status: "ok", Stored: stored}
+}
+
+func TestDecodeTraceImageHash(t *testing.T) {
+	tr, err := records.DecodeTrace([]byte(`{"v":3,"outcome":"ended","images":[{"id":"i1","kind":"photo","owner":"message","file_id":"F","file_unique_id":"U","width":4,"height":3,"bytes":9,"hash":"` +
+		strings.Repeat("a", 64) + `","status":"ok","stored":true}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.Images) != 1 || tr.Images[0].Key != nil || !tr.Images[0].Stored || tr.Images[0].FileUniqueID != "U" {
+		t.Fatalf("images %+v", tr.Images)
+	}
 }
 
 func TestImageRefs(t *testing.T) {
@@ -391,7 +402,7 @@ func TestImageRefs(t *testing.T) {
 	t.Cleanup(func() { _ = c.Close() })
 	svc := records.New(records.Options{DB: db, KV: kv.NewStore(c), Clock: func() time.Time { return now }})
 
-	a, b := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	a, b := "AQADa", "AQADb"
 	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
 	tr.GroupID, tr.BlueprintID, tr.VersionID, tr.Version = g.ID, 5, v.ID, 3
 	tr.ImageStorage = &records.ImageStorage{Wanted: "stored", Actual: "stored"}
@@ -400,7 +411,7 @@ func TestImageRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	var refs []store.ImageRef
-	if err := db.Find(&refs).Error; err != nil || len(refs) != 1 || refs[0].Hash != a || refs[0].GroupID != g.ID || refs[0].RecordID == nil || refs[0].ExpiresAt != nil {
+	if err := db.Find(&refs).Error; err != nil || len(refs) != 1 || refs[0].Key != a || !refs[0].Strong || refs[0].GroupID != g.ID || refs[0].RecordID == nil || refs[0].ExpiresAt != nil {
 		t.Fatalf("record refs: %+v %v", refs, err)
 	}
 	_, got, err := svc.GetRecord(ctx, g.ID, *refs[0].RecordID)
@@ -408,19 +419,19 @@ func TestImageRefs(t *testing.T) {
 		t.Fatalf("trace: %+v %v", got, err)
 	}
 
-	db.Exec("DELETE FROM image_refs")
+	db.Exec("DELETE FROM pool_image_refs")
 	tr.ID, tr.Outcome = "t9-5", records.OutcomeFailed
 	tr.Images[2].Stored = true
 	if err := svc.WriteTrace(ctx, tr, records.KeptForFailed); err != nil {
 		t.Fatal(err)
 	}
 	refs = nil
-	if err := db.Order("hash").Find(&refs).Error; err != nil || len(refs) != 2 || refs[0].Hash != a || refs[1].Hash != b || refs[0].RecordID != nil ||
+	if err := db.Order("image_key").Find(&refs).Error; err != nil || len(refs) != 2 || refs[0].Key != a || refs[1].Key != b || !refs[0].Strong || !refs[1].Strong || refs[0].RecordID != nil ||
 		refs[0].ExpiresAt == nil || !refs[0].ExpiresAt.Equal(now.Add(24*time.Hour)) {
 		t.Fatalf("trace refs: %+v %v", refs, err)
 	}
 
-	db.Exec("DELETE FROM image_refs")
+	db.Exec("DELETE FROM pool_image_refs")
 	tr.Images = []records.ImageEntry{storedEntry("i1", a, false)}
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)

@@ -3267,10 +3267,6 @@ components:
           type: string
         file_unique_id:
           type: string
-        hash:
-          type:
-            - string
-            - "null"
         height:
           format: int64
           type:
@@ -3278,6 +3274,11 @@ components:
             - "null"
         id:
           type: string
+        key:
+          description: Image key; null when the image was not fetched
+          type:
+            - string
+            - "null"
         kind:
           enum:
             - photo
@@ -3307,6 +3308,7 @@ components:
             - failed
           type: string
         stored:
+          description: This group can view the image
           type: boolean
         width:
           format: int64
@@ -3322,7 +3324,7 @@ components:
         - width
         - height
         - bytes
-        - hash
+        - key
         - status
         - stored
       type: object
@@ -7524,7 +7526,7 @@ paths:
       summary: Get one version of a blueprint
       tags:
         - blueprints
-  /api/groups/{group_id}/images/{hash}:
+  /api/groups/{group_id}/images/{key}:
     get:
       operationId: getGroupImage
       parameters:
@@ -7534,13 +7536,13 @@ paths:
           schema:
             format: int64
             type: integer
-        - description: SHA-256 of the processed PNG, 64 lowercase hex characters
+        - description: Image key, as in the key field of an image entry
           in: path
-          name: hash
+          name: key
           required: true
           schema:
-            description: SHA-256 of the processed PNG, 64 lowercase hex characters
-            pattern: ^[0-9a-f]{64}$
+            description: Image key, as in the key field of an image entry
+            pattern: ^[A-Za-z0-9_-]{1,70}$
             type: string
       responses:
         "200":

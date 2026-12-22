@@ -62,8 +62,8 @@ func m8bFullGroup(t *testing.T, db *gorm.DB, chatID int64, upstreamID, tplID int
 				return err
 			}
 			exp := now.Add(time.Hour)
-			if err := store.InsertImageRefs(ctx, tx, []store.ImageRef{{GroupID: g.ID, Hash: strings.Repeat("a", 64), RecordID: &r.ID},
-				{GroupID: g.ID, Hash: strings.Repeat("a", 64), ExpiresAt: &exp}}); err != nil {
+			if err := store.InsertImageRefs(ctx, tx, []store.ImageRef{{GroupID: g.ID, Key: strings.Repeat("a", 64), Strong: true, RecordID: &r.ID},
+				{GroupID: g.ID, Key: strings.Repeat("a", 64), Strong: true, ExpiresAt: &exp}}); err != nil {
 				return err
 			}
 		}
@@ -143,7 +143,7 @@ func TestPurgeGroupContent(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
 	now := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
-	if err := store.PutStoredImage(ctx, db, store.StoredImage{Hash: strings.Repeat("a", 64), Bytes: 1, Width: 1, Height: 1}, now); err != nil {
+	if err := store.PutPoolImage(ctx, db, store.PoolImage{Key: strings.Repeat("a", 64), Bytes: 1, Width: 1, Height: 1}, now); err != nil {
 		t.Fatal(err)
 	}
 	up := store.LLMUpstream{Name: "p", Protocol: store.ProtocolJev, BaseURL: "https://x", Enabled: true}

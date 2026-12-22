@@ -130,6 +130,10 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
 	doc := api.OpenAPI()
 	allowed := map[string]bool{"has_key": true, "key_last4": true, "key_type": true}
+	imageEntry := doc.Components.Schemas.SchemaFromRef("#/components/schemas/ImageEntry")
+	if imageEntry == nil {
+		t.Fatal("ImageEntry schema not found")
+	}
 	seen := map[*huma.Schema]bool{}
 	var walk func(where string, s *huma.Schema)
 	walk = func(where string, s *huma.Schema) {
@@ -147,6 +151,9 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 		}
 		for name, p := range s.Properties {
 			l := strings.ToLower(name)
+			if s == imageEntry && name == "key" {
+				continue
+			}
 			if (strings.Contains(l, "key") || strings.Contains(l, "secret") || strings.Contains(l, "cipher")) && !allowed[name] {
 				t.Errorf("%s: response field %q", where, name)
 			}

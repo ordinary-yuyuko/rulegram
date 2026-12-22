@@ -838,9 +838,9 @@ describe('TraceView', () => {
 
   describe('images', () => {
     const IMAGES: NonNullable<Trace['images']> = [
-      { id: 'i1', kind: 'photo', owner: 'message', media: 0, file_id: 'f1', file_unique_id: 'u1', status: 'ok', width: 512, height: 384, bytes: 40211, hash: 'h1', stored: false },
-      { id: 'i2', kind: 'sender_avatar', owner: 'sender', file_id: 'f2', file_unique_id: 'u2', status: 'too_large', width: null, height: null, bytes: null, hash: null, stored: false },
-      { id: 'i3', kind: 'gif_last', owner: 'message', media: 1, file_id: 'f3', file_unique_id: 'u3', status: 'failed', width: 320, height: 240, bytes: null, hash: null, stored: false },
+      { id: 'i1', kind: 'photo', owner: 'message', media: 0, file_id: 'f1', file_unique_id: 'u1', status: 'ok', width: 512, height: 384, bytes: 40211, key: 'h1', stored: false },
+      { id: 'i2', kind: 'sender_avatar', owner: 'sender', file_id: 'f2', file_unique_id: 'u2', status: 'too_large', width: null, height: null, bytes: null, key: null, stored: false },
+      { id: 'i3', kind: 'gif_last', owner: 'message', media: 1, file_id: 'f3', file_unique_id: 'u3', status: 'failed', width: 320, height: 240, bytes: null, key: null, stored: false },
     ]
     function withImages(images: NonNullable<Step['decision']>['images'] | null, entries: Trace['images'] = IMAGES) {
       const base = trace()
@@ -854,8 +854,8 @@ describe('TraceView', () => {
     it('names the personal channel images', () => {
       const w = mountView(
         withImages({ sent: [], reason: '' }, [
-          { id: 'c1', kind: 'channel_avatar', owner: 'sender', file_id: 'f4', file_unique_id: 'u4', status: 'ok', width: 160, height: 160, bytes: 9000, hash: 'h4', stored: false },
-          { id: 'c2', kind: 'channel_post', owner: 'sender', file_id: 'f5', file_unique_id: 'u5', status: 'ok', width: 800, height: 600, bytes: 52000, hash: 'h5', stored: false },
+          { id: 'c1', kind: 'channel_avatar', owner: 'sender', file_id: 'f4', file_unique_id: 'u4', status: 'ok', width: 160, height: 160, bytes: 9000, key: 'h4', stored: false },
+          { id: 'c2', kind: 'channel_post', owner: 'sender', file_id: 'f5', file_unique_id: 'u5', status: 'ok', width: 800, height: 600, bytes: 52000, key: 'h5', stored: false },
         ]),
       )
       expect(w.get('[data-testid="image-c1"]').text()).toContain('Channel avatar')
@@ -910,7 +910,7 @@ describe('TraceView', () => {
     })
 
     it('shows a thumbnail for the stored images and says so when one is no longer available', async () => {
-      const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, hash: 'ab12' }, IMAGES[1], { ...IMAGES[0], id: 'i4', stored: true, hash: 'cd34' }]
+      const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, key: 'ab12' }, IMAGES[1], { ...IMAGES[0], id: 'i4', stored: true, key: 'cd34' }]
       const w = mountView(withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }, stored))
       const img = w.get('[data-testid="image-i1-thumb"] img')
       expect(img.attributes('src')).toBe('/api/groups/12/images/ab12')
@@ -929,7 +929,7 @@ describe('TraceView', () => {
     })
 
     it('enlarges a sent image when its thumbnail is clicked, and closes it from the backdrop', async () => {
-      const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, hash: 'ab12' }, IMAGES[1]]
+      const stored: NonNullable<Trace['images']> = [{ ...IMAGES[0], stored: true, key: 'ab12' }, IMAGES[1]]
       const w = mount(TraceView, {
         props: { trace: withImages({ sent: [{ ref: 'img_3f9a01c2', image: 'i1' }], reason: '' }, stored), graph: GRAPH, nodeKinds: KINDS, events: OPTIONS.events! },
         global: { plugins: [i18n], stubs: { BlueprintCanvas: CanvasStub, transition: false } },
@@ -975,7 +975,7 @@ describe('TraceView', () => {
       expect(w.get('[data-testid="image-i1-status"]').text()).toBe('取到')
       expect(w.get('[data-testid="image-i3-status"]').text()).toBe('下载失败')
       expect(w.get('[data-testid="decision-1-images-reason"]').text()).toBe('LLM上游不允许图片')
-      const z = mountView(trace({ image_storage: { wanted: 'stored', actual: 'metadata', downgraded: true }, images: [{ ...IMAGES[0], stored: true, hash: 'ab12' }] }))
+      const z = mountView(trace({ image_storage: { wanted: 'stored', actual: 'metadata', downgraded: true }, images: [{ ...IMAGES[0], stored: true, key: 'ab12' }] }))
       expect(z.get('[data-testid="trace-image-storage-downgraded"]').text()).toBe('已降级：没有权限')
       expect(z.get('[data-testid="image-i1-stored"]').text()).toBe('已存')
     })

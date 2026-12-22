@@ -5,8 +5,10 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -51,9 +53,9 @@ func (e *plEnv) m55StoredChain(src map[string]any, storage string) map[string]an
 	return plGraph(src, plJevDecision("d1", "金钱", e.jev, e.jevPreset, "是否包含金钱相关内容"), m55StoreRecord(storage))
 }
 
-func m55GetImage(t *testing.T, e *plEnv, c *http.Client, groupID int64, hash string) (int, http.Header, []byte) {
+func m55GetImage(t *testing.T, e *plEnv, c *http.Client, groupID int64, key string) (int, http.Header, []byte) {
 	t.Helper()
-	resp, err := c.Get(e.BaseURL + "/api/groups/" + gcIDs(groupID) + "/images/" + hash)
+	resp, err := c.Get(e.BaseURL + "/api/groups/" + gcIDs(groupID) + "/images/" + key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +90,7 @@ func m55Photo1(t *testing.T, e *plEnv, id string) {
 func m55StoredPhoto(t *testing.T, tr records.Trace) records.ImageEntry {
 	t.Helper()
 	it, ok := m55Entry(tr, "photo")
-	if !ok || it.Hash == nil || it.Status != "ok" {
+	if !ok || it.Key == nil || it.Status != "ok" {
 		t.Fatalf("images %+v", tr.Images)
 	}
 	return it
@@ -141,13 +143,14 @@ func m55US6(t *testing.T) {
 		if len(sent) != 1 {
 			t.Fatalf("sent %d", len(sent))
 		}
-		code, h, b := m55GetImage(t, e, e.owner, e.gid, *it.Hash)
+		code, h, b := m55GetImage(t, e, e.owner, e.gid, *it.Key)
 		if code != http.StatusOK || h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" ||
 			h.Get("Cache-Control") != "private, max-age=3600" || !bytes.Equal(b, sent[0].PNG) {
 			t.Fatalf("image %d %v %d bytes", code, h, len(b))
 		}
-		e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/images/ABC", nil).want(t, "getGroupImage bad hash", http.StatusUnprocessableEntity)
-		e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/images/"+strings.ToUpper(*it.Hash), nil).want(t, "getGroupImage upper hash", http.StatusUnprocessableEntity)
+		e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/images/a.b", nil).want(t, "getGroupImage bad key", http.StatusUnprocessableEntity)
+		e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/images/ABC", nil).want(t, "getGroupImage short key", http.StatusNotFound)
+		e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/images/"+strings.ToUpper(*it.Key), nil).want(t, "getGroupImage upper key", http.StatusNotFound)
 		r := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/images/"+strings.Repeat("0", 64), nil)
 		r.want(t, "getGroupImage unknown", http.StatusNotFound)
 		if r.reason != "image_not_found" {
@@ -167,7 +170,7 @@ func m55US6(t *testing.T) {
 		if it.Stored || it.Kind != "photo" || it.Width == nil || *it.Width != 300 || it.Height == nil || *it.Height != 200 {
 			t.Fatalf("entry %+v", it)
 		}
-		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *it.Hash); code != http.StatusNotFound {
+		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *it.Key); code != http.StatusNotFound {
 			t.Fatalf("image %d", code)
 		}
 		if n := m55Files(t, e.ImagesDir); n != 0 {
@@ -192,7 +195,7 @@ func m55US6(t *testing.T) {
 		if it := m55StoredPhoto(t, tr); it.Stored {
 			t.Fatalf("entry %+v", it)
 		}
-		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *old.Hash); code != http.StatusOK {
+		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *old.Key); code != http.StatusOK {
 			t.Fatalf("old image %d", code)
 		}
 		m55NoToken(t, e, seen)
@@ -206,14 +209,14 @@ func m55US6(t *testing.T) {
 		a := m55StoredPhoto(t, e.latest(t, 1).Trace)
 		e.push(m55Photo("p4", 300, 200))
 		b := m55StoredPhoto(t, e.latest(t, 2).Trace)
-		if !a.Stored || !b.Stored || *a.Hash != *b.Hash {
+		if !a.Stored || !b.Stored || *a.Key != *b.Key {
 			t.Fatalf("entries %+v %+v", a, b)
 		}
 		if n := m55Files(t, e.ImagesDir); n != 1 {
 			t.Fatalf("files %d", n)
 		}
 		var refs int64
-		e.DB.Model(&store.ImageRef{}).Where("hash = ?", *a.Hash).Count(&refs)
+		e.DB.Model(&store.ImageRef{}).Where("image_key = ?", *a.Key).Count(&refs)
 		if refs != 2 {
 			t.Fatalf("refs %d", refs)
 		}
@@ -227,10 +230,10 @@ func m55US6(t *testing.T) {
 		m55Photo1(t, e, "p5")
 		e.push(m55Photo("p5", 300, 200))
 		it := m55StoredPhoto(t, e.latest(t, 1).Trace)
-		if code, _, _ := m55GetImage(t, e, e.plain, gB, *it.Hash); code != http.StatusNotFound {
+		if code, _, _ := m55GetImage(t, e, e.plain, gB, *it.Key); code != http.StatusNotFound {
 			t.Fatalf("group B %d", code)
 		}
-		if code, _, _ := m55GetImage(t, e, e.plain, e.gid, *it.Hash); code == http.StatusOK {
+		if code, _, _ := m55GetImage(t, e, e.plain, e.gid, *it.Key); code == http.StatusOK {
 			t.Fatalf("group B owner on group A %d", code)
 		}
 		m55NoToken(t, e, seen)
@@ -255,7 +258,7 @@ func m55US6(t *testing.T) {
 		if !it.Stored {
 			t.Fatalf("entry %+v", it)
 		}
-		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *it.Hash); code != http.StatusOK {
+		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *it.Key); code != http.StatusOK {
 			t.Fatalf("trace image %d", code)
 		}
 
@@ -264,8 +267,8 @@ func m55US6(t *testing.T) {
 		e.TG.AddFile("p6k", "p6k-u", m55PNG(t, 320, 200))
 		e.push(m55Photo("p6k", 320, 200))
 		keptImg := m55StoredPhoto(t, e.latest(t, 1).Trace)
-		if *keptImg.Hash == *it.Hash || m55Files(t, e.ImagesDir) != 2 {
-			t.Fatalf("hashes %s %s files %d", *keptImg.Hash, *it.Hash, m55Files(t, e.ImagesDir))
+		if *keptImg.Key == *it.Key || m55Files(t, e.ImagesDir) != 2 {
+			t.Fatalf("keys %s %s files %d", *keptImg.Key, *it.Key, m55Files(t, e.ImagesDir))
 		}
 
 		clk.offset.Store(int64(25 * time.Hour))
@@ -275,10 +278,10 @@ func m55US6(t *testing.T) {
 		if n := m55Files(t, e.ImagesDir); n != 1 {
 			t.Fatalf("files after cleanup %d", n)
 		}
-		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *keptImg.Hash); code != http.StatusOK {
+		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *keptImg.Key); code != http.StatusOK {
 			t.Fatalf("record image %d", code)
 		}
-		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *it.Hash); code != http.StatusNotFound {
+		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *it.Key); code != http.StatusNotFound {
 			t.Fatalf("trace image after cleanup %d", code)
 		}
 		m55NoToken(t, e, seen)
@@ -304,10 +307,10 @@ func m55US6(t *testing.T) {
 		if _, files, err := e.RunImageCleanup(context.Background()); err != nil || files != 1 {
 			t.Fatalf("cleanup %d %v", files, err)
 		}
-		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *a.Hash); code != http.StatusOK {
+		if code, _, _ := m55GetImage(t, e, e.owner, e.gid, *a.Key); code != http.StatusOK {
 			t.Fatalf("kept image %d", code)
 		}
-		if _, err := os.Stat(filepath.Join(e.ImagesDir, (*b.Hash)[:2], *b.Hash+".png")); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(e.ImagesDir, fmt.Sprintf("%02x", sha256.Sum256([]byte(*b.Key))[0]), *b.Key+".png")); !os.IsNotExist(err) {
 			t.Fatalf("deleted record's file: %v", err)
 		}
 		m55NoToken(t, e, seen)

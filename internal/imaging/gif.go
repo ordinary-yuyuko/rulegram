@@ -61,7 +61,7 @@ func Frames(b []byte) (first, last Image, same bool, st Status) {
 	if last, st = encode(canvas); st != StatusOK {
 		return Image{}, Image{}, false, st
 	}
-	return first, last, first.Hash == last.Hash, StatusOK
+	return first, last, bytes.Equal(first.PNG, last.PNG), StatusOK
 }
 
 func clone(m *image.RGBA) *image.RGBA {

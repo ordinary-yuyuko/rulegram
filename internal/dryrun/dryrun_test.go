@@ -39,10 +39,15 @@ func (f *fakeRunner) DryRun(_ context.Context, in runner.DryRunInput) records.Tr
 	return records.Trace{Trigger: records.TriggerDryRun}
 }
 
-type fakeImages map[string][]byte
+type groupImage struct {
+	group int64
+	key   string
+}
 
-func (f fakeImages) Read(_ context.Context, _ int64, hash string) ([]byte, error) {
-	if b, ok := f[hash]; ok {
+type fakeImages map[groupImage][]byte
+
+func (f fakeImages) Read(_ context.Context, groupID int64, key string) ([]byte, error) {
+	if b, ok := f[groupImage{groupID, key}]; ok {
 		return b, nil
 	}
 	return nil, errors.New("gone")
@@ -246,17 +251,20 @@ func TestSampleOwnership(t *testing.T) {
 func TestStoredImagesSeeded(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	h1, h2, h3 := sha("a"), sha("b"), sha("c")
+	k1, k2, k3, first, last := "U1", "U2", "U3", "UG-first", "UG-last"
 	w := 10
 	entries := []records.ImageEntry{
-		{ID: "i1", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F1", FileUniqueID: "U1", Width: &w, Height: &w, Hash: &h1, Status: enrich.StatusImageOK, Stored: true},
-		{ID: "i2", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F2", FileUniqueID: "U2", Hash: &h2, Status: enrich.StatusImageOK, Stored: true},
-		{ID: "i3", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F3", FileUniqueID: "U3", Hash: &h1, Status: enrich.StatusImageOK, Stored: false},
-		{ID: "i4", Kind: material.KindGIFFirst, Owner: records.ImageOwnerMessage, FileID: "G", FileUniqueID: "UG", Hash: &h1, Status: enrich.StatusImageOK, Stored: true},
-		{ID: "i5", Kind: material.KindGIFLast, Owner: records.ImageOwnerMessage, FileID: "G", FileUniqueID: "UG", Hash: &h3, Status: enrich.StatusImageOK, Stored: true},
+		{ID: "i1", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F1", FileUniqueID: "U1", Width: &w, Height: &w, Key: &k1, Status: enrich.StatusImageOK, Stored: true},
+		{ID: "i2", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F2", FileUniqueID: "U2", Key: &k2, Status: enrich.StatusImageOK, Stored: true},
+		{ID: "i3", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F3", FileUniqueID: "U3", Key: &k3, Status: enrich.StatusImageOK, Stored: false},
+		{ID: "i4", Kind: material.KindGIFFirst, Owner: records.ImageOwnerMessage, FileID: "G", FileUniqueID: "UG", Key: &first, Status: enrich.StatusImageOK, Stored: true},
+		{ID: "i5", Kind: material.KindGIFLast, Owner: records.ImageOwnerMessage, FileID: "G", FileUniqueID: "UG", Key: &last, Status: enrich.StatusImageOK, Stored: true},
+		{ID: "i6", Kind: material.KindPhoto, Owner: records.ImageOwnerMessage, FileID: "F4", FileUniqueID: "U4", Status: enrich.StatusImageOK, Stored: true},
 	}
-	e.imgs[h3] = []byte("png-c")
-	e.imgs[h1] = []byte("png-a")
+	for key, body := range map[string]string{k1: "png-a", k3: "png-3", first: "png-f", last: "png-c"} {
+		e.imgs[groupImage{e.group.ID, key}] = []byte(body)
+	}
+	e.imgs[groupImage{e.other.ID, k2}] = []byte("png-b")
 	id := e.writeRecord(t, e.group, e.bp, entries)
 	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), dryrun.Sample{RecordID: &id}, nil); err != nil {
 		t.Fatal(err)
@@ -266,12 +274,16 @@ func TestStoredImagesSeeded(t *testing.T) {
 		t.Fatalf("seed %+v", seed.Images)
 	}
 	gif := seed.Images["UG"]
-	if len(gif) != 2 || gif[0].Kind != material.KindGIFFirst || string(gif[0].Image.PNG) != "png-a" || gif[1].Kind != material.KindGIFLast || string(gif[1].Image.PNG) != "png-c" {
+	if len(gif) != 2 || gif[0].Kind != material.KindGIFFirst || string(gif[0].Image.PNG) != "png-f" || gif[0].Key != first || gif[1].Key != last || gif[1].Kind != material.KindGIFLast || string(gif[1].Image.PNG) != "png-c" {
 		t.Fatalf("UG %+v", gif)
 	}
 	r := seed.Images["U1"][0]
-	if r.Image == nil || string(r.Image.PNG) != "png-a" || r.Image.Hash != h1 || r.Image.Width != 10 || r.Status != enrich.StatusImageOK {
+	if r.Image == nil || string(r.Image.PNG) != "png-a" || r.Key != k1 || r.Image.Width != 10 || r.Status != enrich.StatusImageOK {
 		t.Fatalf("U1 %+v", r)
+	}
+	otherRec := e.writeRecord(t, e.other, e.otherB, entries)
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), dryrun.Sample{RecordID: &otherRec}, nil); reason(err) != dryrun.ReasonSampleNotFound {
+		t.Fatalf("other group record: %v", err)
 	}
 }
 
@@ -299,12 +311,4 @@ func TestFormSeedAndBadUpload(t *testing.T) {
 	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), dryrun.Sample{RecordID: i64(1)}, [][]byte{{1}}); reason(err) != dryrun.ReasonSampleInvalid {
 		t.Fatalf("images with record: %v", err)
 	}
-}
-
-func sha(s string) string {
-	out := make([]byte, 64)
-	for i := range out {
-		out[i] = s[0]
-	}
-	return string(out)
 }

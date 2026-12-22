@@ -21,6 +21,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmclient"
 	"github.com/ordinary-yuyuko/rulegram/internal/llmupstreams"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
 	"github.com/ordinary-yuyuko/rulegram/internal/nodes"
 	"github.com/ordinary-yuyuko/rulegram/internal/queue"
 	"github.com/ordinary-yuyuko/rulegram/internal/records"
@@ -58,7 +59,7 @@ type Planner interface {
 }
 
 type Images interface {
-	Put(ctx context.Context, img imaging.Image) error
+	Put(ctx context.Context, key string, img imaging.Image, paired bool) error
 }
 
 type CandidatesFunc func(ctx context.Context, groupID int64, event string) ([]blueprint.Candidate, error)
@@ -549,23 +550,29 @@ func (r *Runner) storeImages(tr *records.Trace, ev *env, log *slog.Logger) {
 			}
 		}
 	}
+	hasLast := map[string]bool{}
+	for _, it := range tr.Images {
+		if it.Kind == material.KindGIFLast && it.Status == enrich.StatusImageOK {
+			hasLast[it.FileUniqueID] = true
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), r.o.PutTimeout)
 	defer cancel()
 	done := map[string]bool{}
 	for i := range tr.Images {
 		it := &tr.Images[i]
 		img := ev.pngs[it.ID]
-		if it.Status != enrich.StatusImageOK || it.Hash == nil || img == nil || !sent[it.ID] {
+		if it.Status != enrich.StatusImageOK || it.Key == nil || img == nil || !sent[it.ID] {
 			continue
 		}
-		ok, tried := done[*it.Hash]
+		ok, tried := done[*it.Key]
 		if !tried {
-			err := r.o.Images.Put(ctx, *img)
+			err := r.o.Images.Put(ctx, *it.Key, *img, it.Kind == material.KindGIFFirst && hasLast[it.FileUniqueID])
 			if err != nil {
 				log.Error("runner put image failed", "blueprint_id", tr.BlueprintID, "image", it.ID, "err", err)
 			}
 			ok = err == nil
-			done[*it.Hash] = ok
+			done[*it.Key] = ok
 		}
 		it.Stored = ok
 	}

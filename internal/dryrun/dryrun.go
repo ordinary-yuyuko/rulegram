@@ -42,7 +42,7 @@ type Records interface {
 }
 
 type Images interface {
-	Read(ctx context.Context, groupID int64, hash string) ([]byte, error)
+	Read(ctx context.Context, groupID int64, key string) ([]byte, error)
 }
 
 type Runner interface {

@@ -2,9 +2,7 @@ package imaging
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -32,10 +30,6 @@ func decodeOut(t *testing.T, im Image) image.Image {
 	}
 	if got.Bounds().Dx() != im.Width || got.Bounds().Dy() != im.Height {
 		t.Fatalf("PNG %v, Image says %dx%d", got.Bounds(), im.Width, im.Height)
-	}
-	sum := sha256.Sum256(im.PNG)
-	if im.Hash != hex.EncodeToString(sum[:]) {
-		t.Fatalf("hash %q is not the SHA-256 of the PNG", im.Hash)
 	}
 	return got
 }
@@ -185,7 +179,7 @@ func TestNormalizeStable(t *testing.T) {
 	in := encodePNG(t, src)
 	a, _ := Normalize(in)
 	b, _ := Normalize(in)
-	if !bytes.Equal(a.PNG, b.PNG) || a.Hash != b.Hash || a.Hash == "" {
+	if !bytes.Equal(a.PNG, b.PNG) || len(a.PNG) == 0 {
 		t.Fatal("same input gave different output")
 	}
 }

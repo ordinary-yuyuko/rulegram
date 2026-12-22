@@ -14,6 +14,7 @@ type ImageResult struct {
 	Kind         string
 	FileID       string
 	FileUniqueID string
+	Key          string
 	Image        *imaging.Image
 	Status       string
 	Source       string
@@ -42,7 +43,11 @@ func (x *Session) Image(ctx context.Context, p material.Pick, fb material.Fallba
 
 func (x *Session) fetchImage(ctx context.Context, p material.Pick, fb material.Fallback) []ImageResult {
 	res := func(pk material.Pick, kind, status string, img *imaging.Image) ImageResult {
-		return ImageResult{Kind: kind, FileID: pk.File.FileID, FileUniqueID: pk.File.FileUniqueID, Image: img, Status: status, Source: SourceFetched}
+		r := ImageResult{Kind: kind, FileID: pk.File.FileID, FileUniqueID: pk.File.FileUniqueID, Image: img, Status: status, Source: SourceFetched}
+		if status == StatusImageOK {
+			r.Key, _ = material.ImageKey(r.FileUniqueID, kind)
+		}
+		return r
 	}
 	b, st := x.download(ctx, p.File)
 	if p.Frames {

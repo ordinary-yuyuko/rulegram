@@ -131,9 +131,9 @@ type ImageEntry struct {
 	Width        *int    `json:"width"`
 	Height       *int    `json:"height"`
 	Bytes        *int64  `json:"bytes"`
-	Hash         *string `json:"hash"`
+	Key          *string `json:"key" doc:"Image key; null when the image was not fetched"`
 	Status       string  `json:"status" enum:"ok,too_large,unavailable,decode_failed,over_budget,failed"`
-	Stored       bool    `json:"stored"`
+	Stored       bool    `json:"stored" doc:"This group can view the image"`
 }
 
 const (
@@ -492,11 +492,11 @@ func imageRefs(t Trace) []store.ImageRef {
 	var refs []store.ImageRef
 	seen := map[string]bool{}
 	for _, it := range t.Images {
-		if !it.Stored || it.Hash == nil || seen[*it.Hash] {
+		if !it.Stored || it.Key == nil || seen[*it.Key] {
 			continue
 		}
-		seen[*it.Hash] = true
-		refs = append(refs, store.ImageRef{GroupID: t.GroupID, Hash: *it.Hash})
+		seen[*it.Key] = true
+		refs = append(refs, store.ImageRef{GroupID: t.GroupID, Key: *it.Key, Strong: true})
 	}
 	return refs
 }

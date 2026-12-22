@@ -288,11 +288,11 @@ func TestTrimRecords(t *testing.T) {
 		a := m8bRecordGroup(t, db, -100)
 		gone := a.add(t, 1, "message", base, "x", "y")
 		kept := a.add(t, 1, "message", base, "z")
-		if err := store.PutStoredImage(ctx, db, store.StoredImage{Hash: strings.Repeat("a", 64), Bytes: 1, Width: 1, Height: 1}, base); err != nil {
+		if err := store.PutPoolImage(ctx, db, store.PoolImage{Key: strings.Repeat("a", 64), Bytes: 1, Width: 1, Height: 1}, base); err != nil {
 			t.Fatal(err)
 		}
 		h := strings.Repeat("a", 64)
-		if err := store.InsertImageRefs(ctx, db, []store.ImageRef{{GroupID: a.gid, Hash: h, RecordID: &gone}, {GroupID: a.gid, Hash: h, RecordID: &kept}}); err != nil {
+		if err := store.InsertImageRefs(ctx, db, []store.ImageRef{{GroupID: a.gid, Key: h, Strong: true, RecordID: &gone}, {GroupID: a.gid, Key: h, Strong: true, RecordID: &kept}}); err != nil {
 			t.Fatal(err)
 		}
 		if n, _ := m8bDeleteOldest(t, db, store.TrimRecords, a.gid, kept, time.Time{}, 500); n != 1 {

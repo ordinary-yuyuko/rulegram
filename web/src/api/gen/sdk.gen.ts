@@ -407,7 +407,7 @@ export const getGroupImage = <ThrowOnError extends boolean = false>(options: Opt
             name: 'rg_session',
             type: 'apiKey'
         }],
-    url: '/api/groups/{group_id}/images/{hash}',
+    url: '/api/groups/{group_id}/images/{key}',
     ...options
 });
 

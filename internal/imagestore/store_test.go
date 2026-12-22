@@ -2,7 +2,9 @@ package imagestore_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -22,8 +24,13 @@ type clock struct{ now time.Time }
 
 func (c *clock) Now() time.Time { return c.now }
 
-func img(c byte, body string) imaging.Image {
-	return imaging.Image{PNG: []byte(body), Width: 4, Height: 3, Hash: strings.Repeat(string(c), 64)}
+type keyed struct {
+	key string
+	im  imaging.Image
+}
+
+func img(key, body string) keyed {
+	return keyed{key, imaging.Image{PNG: []byte(body), Width: 4, Height: 3}}
 }
 
 func newGroup(t *testing.T, db *gorm.DB, chatID int64) store.Group {
@@ -66,7 +73,10 @@ func setup(t *testing.T) env {
 	return env{db, clk, dir, imagestore.New(imagestore.Options{Dir: dir, DB: db, Clock: clk.Now})}
 }
 
-func filePath(dir, hash string) string { return filepath.Join(dir, hash[:2], hash+".png") }
+func filePath(dir, key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return filepath.Join(dir, fmt.Sprintf("%02x", sum[0]), key+".png")
+}
 
 func countFiles(t *testing.T, dir string) int {
 	t.Helper()
@@ -86,27 +96,53 @@ func countFiles(t *testing.T, dir string) int {
 func TestPutTwice(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t)
-	a := img('a', "png-a")
-	if err := e.s.Put(ctx, a); err != nil {
+	a := img("AQADa", "png-a")
+	if err := e.s.Put(ctx, a.key, a.im, false); err != nil {
 		t.Fatal(err)
 	}
 	e.clk.now = e.clk.now.Add(48 * time.Hour)
-	if err := e.s.Put(ctx, a); err != nil {
+	if err := e.s.Put(ctx, a.key, a.im, false); err != nil {
 		t.Fatal(err)
 	}
 	if n := countFiles(t, e.dir); n != 1 {
 		t.Fatalf("files = %d, want 1", n)
 	}
-	b, err := os.ReadFile(filePath(e.dir, a.Hash))
+	b, err := os.ReadFile(filePath(e.dir, a.key))
 	if err != nil || string(b) != "png-a" {
 		t.Fatalf("file %q, %v", b, err)
 	}
-	var rows []store.StoredImage
+	var rows []store.PoolImage
 	if err := e.db.Find(&rows).Error; err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || !rows[0].PutAt.Equal(e.clk.now) || rows[0].Bytes != 5 || rows[0].Width != 4 || rows[0].Height != 3 {
+	if len(rows) != 1 || rows[0].Key != a.key || rows[0].Paired || !rows[0].PutAt.Equal(e.clk.now) || rows[0].Bytes != 5 || rows[0].Width != 4 || rows[0].Height != 3 {
 		t.Fatalf("rows %+v", rows)
+	}
+	if err := os.Remove(filePath(e.dir, a.key)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.Put(ctx, a.key, a.im, true); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filePath(e.dir, a.key)); err != nil || string(b) != "png-a" {
+		t.Fatalf("file after removal %q, %v", b, err)
+	}
+	if row, err := store.GetPoolImage(ctx, e.db, a.key); err != nil || !row.Paired {
+		t.Fatalf("row %+v, %v", row, err)
+	}
+}
+
+func TestPutInvalidKey(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t)
+	for _, key := range []string{"", "upload:0", "../x", strings.Repeat("a", 71)} {
+		if err := e.s.Put(ctx, key, img("", "x").im, false); err == nil {
+			t.Errorf("Put(%q): want error", key)
+		}
+	}
+	var n int64
+	if err := e.db.Model(&store.PoolImage{}).Count(&n).Error; err != nil || n != 0 || countFiles(t, e.dir) != 0 {
+		t.Fatalf("rows %d files %d, %v", n, countFiles(t, e.dir), err)
 	}
 }
 
@@ -115,26 +151,27 @@ func TestOpen(t *testing.T) {
 	e := setup(t)
 	g := newGroup(t, e.db, -100)
 	other := newGroup(t, e.db, -200)
-	a, b, missing := img('a', "png-a"), img('b', "png-b"), img('c', "png-c")
-	for _, im := range []imaging.Image{a, b, missing} {
-		if err := e.s.Put(ctx, im); err != nil {
+	a, b, weak, missing := img("AQADa", "png-a"), img("AQADA", "png-b"), img("AQADw-first", "png-w"), img("AQADm", "png-c")
+	for _, im := range []keyed{a, b, weak, missing} {
+		if err := e.s.Put(ctx, im.key, im.im, false); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Remove(filePath(e.dir, missing.Hash)); err != nil {
+	if err := os.Remove(filePath(e.dir, missing.key)); err != nil {
 		t.Fatal(err)
 	}
 	rid := newRecord(t, e.db, g.ID)
 	exp := e.clk.now.Add(24 * time.Hour)
 	if err := store.InsertImageRefs(ctx, e.db, []store.ImageRef{
-		{GroupID: g.ID, Hash: a.Hash, RecordID: &rid},
-		{GroupID: g.ID, Hash: b.Hash, ExpiresAt: &exp},
-		{GroupID: g.ID, Hash: missing.Hash, RecordID: &rid},
+		{GroupID: g.ID, Key: a.key, Strong: true, RecordID: &rid},
+		{GroupID: g.ID, Key: b.key, Strong: true, ExpiresAt: &exp},
+		{GroupID: g.ID, Key: weak.key, RecordID: &rid},
+		{GroupID: g.ID, Key: missing.key, Strong: true, RecordID: &rid},
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	rc, n, err := e.s.Open(ctx, g.ID, a.Hash)
+	rc, n, err := e.s.Open(ctx, g.ID, a.key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,24 +180,28 @@ func TestOpen(t *testing.T) {
 	if string(body) != "png-a" || n != 5 {
 		t.Fatalf("open %q %d", body, n)
 	}
-	if got, err := e.s.Read(ctx, g.ID, b.Hash); err != nil || string(got) != "png-b" {
+	if got, err := e.s.Read(ctx, g.ID, b.key); err != nil || string(got) != "png-b" {
 		t.Fatalf("read %q, %v", got, err)
 	}
+	if got, err := e.s.Read(ctx, g.ID, weak.key); err != nil || string(got) != "png-w" {
+		t.Fatalf("read by weak ref %q, %v", got, err)
+	}
 
-	notFound := func(name string, gid int64, hash string) {
+	notFound := func(name string, gid int64, key string) {
 		t.Helper()
-		if _, _, err := e.s.Open(ctx, gid, hash); !errors.Is(err, imagestore.ErrNotFound) {
+		if _, _, err := e.s.Open(ctx, gid, key); !errors.Is(err, imagestore.ErrNotFound) {
 			t.Errorf("%s: Open err = %v", name, err)
 		}
-		if _, err := e.s.Read(ctx, gid, hash); !errors.Is(err, imagestore.ErrNotFound) {
+		if _, err := e.s.Read(ctx, gid, key); !errors.Is(err, imagestore.ErrNotFound) {
 			t.Errorf("%s: Read err = %v", name, err)
 		}
 	}
-	notFound("other group", other.ID, a.Hash)
-	notFound("file gone", g.ID, missing.Hash)
-	notFound("bad hash", g.ID, "../../etc/passwd")
+	notFound("other group", other.ID, a.key)
+	notFound("other group, weak", other.ID, weak.key)
+	notFound("file gone", g.ID, missing.key)
+	notFound("bad key", g.ID, "../../etc/passwd")
 	e.clk.now = exp
-	notFound("expired trace ref", g.ID, b.Hash)
+	notFound("expired trace ref", g.ID, b.key)
 }
 
 func TestCheckDir(t *testing.T) {

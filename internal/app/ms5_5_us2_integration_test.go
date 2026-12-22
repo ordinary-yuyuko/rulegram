@@ -246,7 +246,7 @@ func m55US2(t *testing.T) {
 		e.push(m55Photo("huge", 800, 600))
 		tr := e.latest(t, 1).Trace
 		ph, ok := m55Entry(tr, "photo")
-		if !ok || ph.Status != "too_large" || ph.Width != nil || ph.Hash != nil {
+		if !ok || ph.Status != "too_large" || ph.Width != nil || ph.Key != nil {
 			t.Fatalf("photo %+v", tr.Images)
 		}
 		if av, ok := m55Entry(tr, "sender_avatar"); !ok || av.Status != "ok" {

@@ -95,7 +95,7 @@ func (e *m8bEnv) versionID(t *testing.T, bp int64, version int) int64 {
 	return v.ID
 }
 
-var m8bHash = strings.Repeat("b", 64)
+var m8bKey = strings.Repeat("b", 64)
 
 func (e *m8bEnv) records(t *testing.T, gid, bp, vid int64, n int, at time.Time, label string) []int64 {
 	t.Helper()
@@ -115,14 +115,14 @@ func (e *m8bEnv) records(t *testing.T, gid, bp, vid int64, n int, at time.Time, 
 	if label == "" {
 		return ids
 	}
-	if err := store.PutStoredImage(ctx, e.DB, store.StoredImage{Hash: m8bHash, Bytes: 1, Width: 1, Height: 1}, time.Now()); err != nil {
+	if err := store.PutPoolImage(ctx, e.DB, store.PoolImage{Key: m8bKey, Bytes: 1, Width: 1, Height: 1}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	labels := make([]store.ExecutionRecordLabel, n)
 	refs := make([]store.ImageRef, n)
 	for i, id := range ids {
 		labels[i] = store.ExecutionRecordLabel{RecordID: id, GroupID: gid, Label: label}
-		refs[i] = store.ImageRef{GroupID: gid, Hash: m8bHash, RecordID: &ids[i]}
+		refs[i] = store.ImageRef{GroupID: gid, Key: m8bKey, Strong: true, RecordID: &ids[i]}
 	}
 	if err := e.DB.Omit(clause.Associations).CreateInBatches(labels, 500).Error; err != nil {
 		t.Fatal(err)

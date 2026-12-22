@@ -143,7 +143,7 @@ function imageSize(x: ImageEntry | undefined) {
 }
 
 const gone = ref(new Set<string>())
-const hasThumbs = computed(() => images.value.some((x) => x.stored && x.hash))
+const hasThumbs = computed(() => images.value.some((x) => x.stored && x.key))
 
 watch(
   () => props.trace.id,
@@ -153,13 +153,13 @@ watch(
 )
 
 function thumbOf(x: ImageEntry | undefined): string | null {
-  if (!x?.stored || !x.hash) return null
-  return `/api/groups/${props.trace.group_id}/images/${encodeURIComponent(x.hash)}`
+  if (!x?.stored || !x.key) return null
+  return `/api/groups/${props.trace.group_id}/images/${encodeURIComponent(x.key)}`
 }
 
-function lose(hash: string | null) {
-  if (!hash || gone.value.has(hash)) return
-  gone.value = new Set(gone.value).add(hash)
+function lose(key: string | null) {
+  if (!key || gone.value.has(key)) return
+  gone.value = new Set(gone.value).add(key)
 }
 
 const zoomed = ref<{ src: string; alt: string; kind: string; size: string; ref: string } | null>(null)
@@ -167,7 +167,7 @@ const zoomOpen = ref(false)
 
 function zoomable(x: SentImage) {
   const entry = imageById.value.get(x.image)
-  return !!thumbOf(entry) && !gone.value.has(entry!.hash!)
+  return !!thumbOf(entry) && !gone.value.has(entry!.key!)
 }
 
 function zoom(x: SentImage) {
@@ -490,7 +490,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                     :alt="t('trace.imageThumb', { kind: imageKind(imageById.get(x.image)?.kind) })"
                     loading="lazy"
                     decoding="async"
-                    @error="lose(imageById.get(x.image)!.hash)"
+                    @error="lose(imageById.get(x.image)!.key)"
                   />
                   <span class="tv-sent-text">
                     <span class="tv-sent-line">
@@ -529,9 +529,9 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
         <li v-for="x in images" :key="x.id" class="tv-image" :class="{ 'tone-warning': x.status !== 'ok' }" :data-testid="`image-${x.id}`">
           <span v-if="hasThumbs" class="tv-img-thumb-cell">
             <template v-if="thumbOf(x)">
-              <span v-if="gone.has(x.hash!)" class="tv-img-gone" role="note" :data-testid="`image-${x.id}-gone`">{{ t('trace.imageGone') }}</span>
+              <span v-if="gone.has(x.key!)" class="tv-img-gone" role="note" :data-testid="`image-${x.id}-gone`">{{ t('trace.imageGone') }}</span>
               <a v-else class="tv-img-thumb" :href="thumbOf(x)!" target="_blank" rel="noopener" :data-testid="`image-${x.id}-thumb`">
-                <img :src="thumbOf(x)!" :alt="t('trace.imageThumb', { kind: imageKind(x.kind) })" loading="lazy" decoding="async" @error="lose(x.hash)" />
+                <img :src="thumbOf(x)!" :alt="t('trace.imageThumb', { kind: imageKind(x.kind) })" loading="lazy" decoding="async" @error="lose(x.key)" />
               </a>
             </template>
           </span>

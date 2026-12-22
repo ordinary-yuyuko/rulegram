@@ -1505,14 +1505,20 @@ func (imagesLLM) AcceptsImages(context.Context, int64, llmupstreams.LLMUpstreamR
 	return true, nil
 }
 
+type putCall struct {
+	key    string
+	img    imaging.Image
+	paired bool
+}
+
 type putSink struct {
 	mu   sync.Mutex
-	put  []imaging.Image
+	put  []putCall
 	err  error
 	ctxs []time.Duration
 }
 
-func (p *putSink) Put(ctx context.Context, img imaging.Image) error {
+func (p *putSink) Put(ctx context.Context, key string, img imaging.Image, paired bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if d, ok := ctx.Deadline(); ok {
@@ -1521,7 +1527,7 @@ func (p *putSink) Put(ctx context.Context, img imaging.Image) error {
 	if p.err != nil {
 		return p.err
 	}
-	p.put = append(p.put, img)
+	p.put = append(p.put, putCall{key, img, paired})
 	return nil
 }
 
@@ -1625,8 +1631,8 @@ func TestImageStorageTiers(t *testing.T) {
 				if ok.Status != "ok" {
 					ok = tr.Images[1]
 				}
-				if puts.put[0].Hash != *ok.Hash || len(puts.put[0].PNG) == 0 || puts.ctxs[0] <= 5*time.Second || puts.ctxs[0] > 10*time.Second {
-					t.Fatalf("put %+v %v", puts.put[0].Hash, puts.ctxs)
+				if ok.Key == nil || *ok.Key != "up" || puts.put[0].key != *ok.Key || puts.put[0].paired || len(puts.put[0].img.PNG) == 0 || puts.ctxs[0] <= 5*time.Second || puts.ctxs[0] > 10*time.Second {
+					t.Fatalf("put %+v %v", puts.put[0].key, puts.ctxs)
 				}
 				if c.storage != "" && (len(h.recs.traces) != 1 || !h.recs.traces[0].Images[0].Stored && !h.recs.traces[0].Images[1].Stored) {
 					t.Fatalf("record %+v", h.recs.traces)

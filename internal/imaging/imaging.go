@@ -2,8 +2,6 @@ package imaging
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"image"
 	_ "image/gif"
 	_ "image/jpeg"
@@ -16,7 +14,6 @@ import (
 type Image struct {
 	PNG           []byte
 	Width, Height int
-	Hash          string
 }
 
 type Status string
@@ -86,6 +83,5 @@ func encode(src image.Image) (Image, Status) {
 	if err := png.Encode(&buf, out); err != nil {
 		return Image{}, StatusDecodeFailed
 	}
-	sum := sha256.Sum256(buf.Bytes())
-	return Image{PNG: buf.Bytes(), Width: w, Height: h, Hash: hex.EncodeToString(sum[:])}, StatusOK
+	return Image{PNG: buf.Bytes(), Width: w, Height: h}, StatusOK
 }

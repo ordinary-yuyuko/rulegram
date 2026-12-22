@@ -205,3 +205,104 @@ func TestMaxRecordID(t *testing.T) {
 		t.Fatalf("other group: %d %v", other, err)
 	}
 }
+
+func newRecordExport(t *testing.T, db *gorm.DB, groupID int64, status string, at time.Time) store.RecordExport {
+	t.Helper()
+	e := store.RecordExport{GroupID: groupID, SubmittedAt: at, Filter: "{}", LimitMode: "all", Status: status, CountsTowardLimit: true, MatchedCount: 3}
+	if err := store.InsertRecordExport(context.Background(), db, &e); err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+
+func TestRecordExportRows(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := newBlueprintGroup(t, db, -100)
+	other := newBlueprintGroup(t, db, -200)
+	base := time.Date(2026, 12, 22, 8, 0, 0, 0, time.UTC)
+
+	q1 := newRecordExport(t, db, g.ID, store.RecordExportQueued, base)
+	o1 := newRecordExport(t, db, other.ID, store.RecordExportQueued, base.Add(time.Minute))
+	r1 := newRecordExport(t, db, g.ID, store.RecordExportReady, base.Add(2*time.Minute))
+	q2 := newRecordExport(t, db, g.ID, store.RecordExportQueued, base.Add(3*time.Minute))
+	p := newRecordExport(t, db, g.ID, store.RecordExportQueued, base.Add(4*time.Minute))
+	if err := db.Model(&store.RecordExport{}).Where("id = ?", p.ID).Update("purge", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	nc := newRecordExport(t, db, g.ID, store.RecordExportCanceled, base.Add(5*time.Minute))
+	if err := db.Model(&store.RecordExport{}).Where("id = ?", nc.ID).Update("counts_toward_limit", false).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := store.GetRecordExport(ctx, db, g.ID, r1.ID)
+	if err != nil || got.ID != r1.ID || got.Status != store.RecordExportReady || got.MatchedCount != 3 {
+		t.Fatalf("get = %+v, %v", got, err)
+	}
+	if _, err := store.GetRecordExport(ctx, db, g.ID, o1.ID); err != store.ErrNotFound {
+		t.Fatalf("other group's export: %v", err)
+	}
+	if _, err := store.GetRecordExport(ctx, db, g.ID, 9999); err != store.ErrNotFound {
+		t.Fatalf("missing export: %v", err)
+	}
+
+	items, total, err := store.ListRecordExports(ctx, db, g.ID, 0, 2)
+	if err != nil || total != 4 || len(items) != 2 || items[0].ID != nc.ID || items[1].ID != q2.ID {
+		t.Fatalf("list page 1 = %+v, %d, %v", items, total, err)
+	}
+	items, _, err = store.ListRecordExports(ctx, db, g.ID, 2, 2)
+	if err != nil || len(items) != 2 || items[0].ID != r1.ID || items[1].ID != q1.ID {
+		t.Fatalf("list page 2 = %+v, %v", items, err)
+	}
+
+	for _, c := range []struct {
+		id   int64
+		want int64
+	}{{q1.ID, 0}, {o1.ID, 1}, {q2.ID, 2}, {p.ID, 3}} {
+		if n, err := store.CountRecordExportsAhead(ctx, db, c.id); err != nil || n != c.want {
+			t.Errorf("ahead of %d = %d, %v; want %d", c.id, n, err, c.want)
+		}
+	}
+
+	for _, c := range []struct {
+		since time.Time
+		want  int64
+	}{{base, 3}, {base.Add(time.Minute), 2}, {base.Add(3 * time.Minute), 1}, {base.Add(time.Hour), 0}} {
+		if n, err := store.CountRecordExportsSince(ctx, db, g.ID, c.since); err != nil || n != c.want {
+			t.Errorf("counted since %v = %d, %v; want %d", c.since, n, err, c.want)
+		}
+	}
+
+	at := base.Add(time.Hour)
+	if n, err := store.CancelRecordExport(ctx, db, other.ID, q1.ID, at); err != nil || n != 0 {
+		t.Fatalf("cancel through other group = %d, %v", n, err)
+	}
+	if n, err := store.CancelRecordExport(ctx, db, g.ID, r1.ID, at); err != nil || n != 0 {
+		t.Fatalf("cancel ready = %d, %v", n, err)
+	}
+	if n, err := store.CancelRecordExport(ctx, db, g.ID, q1.ID, at); err != nil || n != 1 {
+		t.Fatalf("cancel = %d, %v", n, err)
+	}
+	got, _ = store.GetRecordExport(ctx, db, g.ID, q1.ID)
+	if got.Status != store.RecordExportCanceled || got.CountsTowardLimit || got.ClosedAt == nil || !got.ClosedAt.Equal(at) || got.CleanupDueAt != nil {
+		t.Fatalf("canceled row = %+v", got)
+	}
+
+	if n, err := store.DeleteRecordExport(ctx, db, other.ID, r1.ID, at); err != nil || n != 0 {
+		t.Fatalf("delete through other group = %d, %v", n, err)
+	}
+	if n, err := store.DeleteRecordExport(ctx, db, g.ID, q2.ID, at); err != nil || n != 0 {
+		t.Fatalf("delete queued = %d, %v", n, err)
+	}
+	if n, err := store.DeleteRecordExport(ctx, db, g.ID, r1.ID, at); err != nil || n != 1 {
+		t.Fatalf("delete = %d, %v", n, err)
+	}
+	got, _ = store.GetRecordExport(ctx, db, g.ID, r1.ID)
+	if got.Status != store.RecordExportDeleted || !got.CountsTowardLimit || got.ClosedAt == nil || !got.ClosedAt.Equal(at) ||
+		got.CleanupDueAt == nil || !got.CleanupDueAt.Equal(at) {
+		t.Fatalf("deleted row = %+v", got)
+	}
+	if n, err := store.CountRecordExportsSince(ctx, db, g.ID, base); err != nil || n != 2 {
+		t.Fatalf("counted after cancel and delete = %d, %v", n, err)
+	}
+}

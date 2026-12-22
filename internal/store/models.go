@@ -79,6 +79,8 @@ type Group struct {
 	RetentionRecords    *int       `gorm:"column:retention_records"`
 	RetentionDays       *int       `gorm:"column:retention_days"`
 	PurgedAt            *time.Time `gorm:"column:purged_at"`
+
+	RecordExportDelegation bool `gorm:"not null;default:false"`
 }
 
 type GroupAdmin struct {
@@ -398,3 +400,65 @@ type ActionLog struct {
 	Permission    bool    `gorm:"not null;index:idx_action_logs_permission,priority:2"`
 	Detail        string  `gorm:"type:text;not null;default:'{}'"`
 }
+
+const (
+	RecordExportQueued   = "queued"
+	RecordExportRunning  = "running"
+	RecordExportReady    = "ready"
+	RecordExportExpired  = "expired"
+	RecordExportDeleted  = "deleted"
+	RecordExportFailed   = "failed"
+	RecordExportCanceled = "canceled"
+
+	RecordExportTooLarge   = "too_large"
+	RecordExportEmpty      = "empty"
+	RecordExportUnreadable = "unreadable"
+	RecordExportSystem     = "system"
+)
+
+type RecordExport struct {
+	ID int64 `gorm:"primaryKey;autoIncrement;index:idx_record_exports_group,priority:2;index:idx_record_exports_status,priority:2"`
+	// 不能补外键：群迁移合并会真的删掉一行群，级联会把存储后端上文件的位置一起删掉，文件就再也清不掉
+	GroupID           int64 `gorm:"not null;index:idx_record_exports_group,priority:1"`
+	SubmittedBy       *int64
+	SubmittedByName   string    `gorm:"size:256;not null;default:''"`
+	SubmittedAt       time.Time `gorm:"not null"`
+	Filter            string    `gorm:"type:text;not null"`
+	MaxRecordID       int64     `gorm:"not null"`
+	LimitMode         string    `gorm:"size:8;not null"`
+	LimitN            int       `gorm:"not null"`
+	WithImages        bool      `gorm:"not null"`
+	Redaction         *string   `gorm:"type:text"`
+	Status            string    `gorm:"size:8;not null;index:idx_record_exports_status,priority:1"`
+	FailReason        string    `gorm:"size:16;not null;default:''"`
+	CountsTowardLimit bool      `gorm:"not null"`
+	Generation        int64     `gorm:"not null;default:0"`
+	AttemptNo         int       `gorm:"not null;default:0"`
+	FailureCount      int       `gorm:"not null;default:0"`
+	StartedAt         *time.Time
+	AttemptEndedAt    *time.Time
+	ClosedAt          *time.Time
+	MatchedCount      int64  `gorm:"not null"`
+	ProgressRecords   int64  `gorm:"not null;default:0"`
+	RecordCount       int64  `gorm:"not null;default:0"`
+	SkippedRecords    int64  `gorm:"not null;default:0"`
+	ImageCount        int64  `gorm:"not null;default:0"`
+	SkippedImages     int64  `gorm:"not null;default:0"`
+	SizeBytes         int64  `gorm:"not null;default:0"`
+	BackendID         string `gorm:"size:32;not null;default:''"`
+	ObjectToken       string `gorm:"size:32;not null;default:''"`
+	PublishedAttempt  int    `gorm:"not null;default:0"`
+	ExpiresAt         *time.Time
+	CleanupDueAt      *time.Time `gorm:"index:idx_record_exports_cleanup"`
+	Purge             bool       `gorm:"not null;default:false"`
+}
+
+type RecordExportScheduler struct {
+	ID               int64  `gorm:"primaryKey;autoIncrement:false"`
+	Generation       int64  `gorm:"not null"`
+	Owner            string `gorm:"size:32;not null;default:''"`
+	LeaseUntil       *time.Time
+	LastBatchEndedAt *time.Time
+}
+
+func (RecordExportScheduler) TableName() string { return "record_export_scheduler" }

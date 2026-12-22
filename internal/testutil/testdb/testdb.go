@@ -17,15 +17,30 @@ import (
 
 func Open(t testing.TB) *gorm.DB {
 	t.Helper()
-	var cfg config.Database
+	return open(t, dbConfig(t))
+}
+
+func OpenPair(t testing.TB) (*gorm.DB, *gorm.DB) {
+	t.Helper()
+	cfg := dbConfig(t)
+	return open(t, cfg), open(t, cfg)
+}
+
+func dbConfig(t testing.TB) config.Database {
+	t.Helper()
 	switch d := os.Getenv("RULEGRAM_TEST_DB"); d {
 	case "", "sqlite":
-		cfg = config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "test.db")}
+		return config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "test.db")}
 	case "postgres":
-		cfg = config.Database{Driver: "postgres", DSN: pgSchemaDSN(t)}
+		return config.Database{Driver: "postgres", DSN: pgSchemaDSN(t)}
 	default:
 		t.Fatalf("unknown RULEGRAM_TEST_DB %q", d)
 	}
+	return config.Database{}
+}
+
+func open(t testing.TB, cfg config.Database) *gorm.DB {
+	t.Helper()
 	db, err := store.Open(cfg)
 	if err != nil {
 		t.Fatalf("open test db: %v", err)

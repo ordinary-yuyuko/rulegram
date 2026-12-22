@@ -965,3 +965,74 @@ func TestLLMUpstreamLimitColumnsBumpRev(t *testing.T) {
 		t.Fatalf("limits read back: %+v", got)
 	}
 }
+
+func TestRecordExportTables(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	if !m.HasTable(&store.RecordExport{}) || !m.HasTable("record_export_scheduler") {
+		t.Fatal("record export tables missing")
+	}
+	for _, idx := range []string{"idx_record_exports_group", "idx_record_exports_status", "idx_record_exports_cleanup"} {
+		if !m.HasIndex(&store.RecordExport{}, idx) {
+			t.Errorf("index %s missing", idx)
+		}
+	}
+	var sched []store.RecordExportScheduler
+	if err := db.Find(&sched).Error; err != nil || len(sched) != 1 || sched[0].ID != 1 || sched[0].LeaseUntil != nil {
+		t.Fatalf("scheduler rows = %+v, %v", sched, err)
+	}
+
+	if err := m.DropColumn(&store.Group{}, "record_export_delegation"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	if err := db.Exec("INSERT INTO groups (chat_id, title, type, bot_status, joined_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+		-44, "old", "supergroup", store.BotStatusPresent, now, now, now).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&store.Group{}); err != nil {
+		t.Fatal(err)
+	}
+	var g store.Group
+	if err := db.Where("chat_id = ?", -44).First(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	if g.RecordExportDelegation {
+		t.Fatal("record_export_delegation defaults to true")
+	}
+
+	e := store.RecordExport{GroupID: g.ID, SubmittedAt: now, Filter: "{}", LimitMode: "all", Status: store.RecordExportQueued, CountsTowardLimit: true}
+	if err := db.Create(&e).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Delete(&store.Group{}, g.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if err := db.Model(&store.RecordExport{}).Where("id = ?", e.ID).Count(&n).Error; err != nil || n != 1 {
+		t.Fatalf("export row after group delete: %d %v", n, err)
+	}
+}
+
+func TestOpenInsertsRecordExportSchedulerOnce(t *testing.T) {
+	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "rulegram.db")}
+	for i := range 2 {
+		db, err := store.Open(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows []store.RecordExportScheduler
+		err = db.Find(&rows).Error
+		if err == nil && len(rows) == 1 && rows[0].Generation == 0 {
+			err = db.Model(&store.RecordExportScheduler{}).Where("id = 1").Update("generation", 5).Error
+		}
+		sqlDB, _ := db.DB()
+		_ = sqlDB.Close()
+		if err != nil || len(rows) != 1 || rows[0].ID != 1 {
+			t.Fatalf("scheduler rows = %+v, %v", rows, err)
+		}
+		if i == 1 && rows[0].Generation != 5 {
+			t.Fatalf("reopen reset the scheduler row: %+v", rows[0])
+		}
+	}
+}

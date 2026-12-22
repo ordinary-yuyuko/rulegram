@@ -105,6 +105,22 @@ type ImageStorage struct {
 	Downgraded bool   `json:"downgraded"`
 }
 
+func (t Trace) KeptImages() map[string]bool {
+	kept := map[string]bool{}
+	if t.ImageStorage == nil || t.ImageStorage.Actual != ImageStorageStored {
+		return kept
+	}
+	for _, s := range t.Steps {
+		if s.Decision == nil || s.Decision.Images == nil {
+			continue
+		}
+		for _, im := range s.Decision.Images.Sent {
+			kept[im.Image] = true
+		}
+	}
+	return kept
+}
+
 type Facts struct {
 	SenderIsAdmin    *bool `json:"sender_is_admin,omitempty"`
 	SenderIsBot      *bool `json:"sender_is_bot,omitempty"`
@@ -490,13 +506,19 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 
 func imageRefs(t Trace) []store.ImageRef {
 	var refs []store.ImageRef
-	seen := map[string]bool{}
+	kept := t.KeptImages()
+	at := map[string]int{}
 	for _, it := range t.Images {
-		if !it.Stored || it.Key == nil || seen[*it.Key] {
+		if !it.Stored || it.Key == nil {
 			continue
 		}
-		seen[*it.Key] = true
-		refs = append(refs, store.ImageRef{GroupID: t.GroupID, Key: *it.Key, Strong: true})
+		i, ok := at[*it.Key]
+		if !ok {
+			i = len(refs)
+			at[*it.Key] = i
+			refs = append(refs, store.ImageRef{GroupID: t.GroupID, Key: *it.Key})
+		}
+		refs[i].Strong = refs[i].Strong || kept[it.ID]
 	}
 	return refs
 }

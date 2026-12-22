@@ -189,6 +189,7 @@ type harness struct {
 	invoke invoker
 	n      int
 	tune   func(*runner.Options)
+	pool   enrich.Pool
 }
 
 func newHarness(t *testing.T) *harness {
@@ -1564,7 +1565,7 @@ func (h *harness) runImages(t *testing.T, puts *putSink) {
 	tg := &imagesTG{png: pngb}
 	h.tune = func(o *runner.Options) {
 		profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}})
-		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Telegram: tg})
+		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Telegram: tg, Pool: h.pool})
 		o.LLMUpstreams = imagesLLM{h.invoke}
 		if puts != nil {
 			o.Images = puts
@@ -1641,6 +1642,69 @@ func TestImageStorageTiers(t *testing.T) {
 			b, _ := json.Marshal(tr)
 			if strings.Contains(string(b), base64.StdEncoding.EncodeToString(testPNG(t))[:40]) {
 				t.Fatalf("base64 in trace")
+			}
+		})
+	}
+}
+
+type poolStub map[string]imaging.Image
+
+func (p poolStub) Lookup(_ context.Context, uid string, _, _ bool) ([]imaging.Image, bool) {
+	if img, ok := p[uid]; ok {
+		return []imaging.Image{img}, false
+	}
+	return nil, false
+}
+
+func (poolStub) MarkOversize(context.Context, string) error { return nil }
+
+func TestStoreImagesBySource(t *testing.T) {
+	pool := poolStub{"up": {PNG: []byte("pooled"), Width: 4, Height: 3}}
+	down := errors.New("read-only file system")
+	for _, c := range []struct {
+		name    string
+		storage string
+		pool    poolStub
+		puts    *putSink
+		stored  bool
+		n       int
+	}{
+		{"kept, downloaded", "stored", nil, &putSink{}, true, 1},
+		{"kept, pooled", "stored", pool, &putSink{}, true, 1},
+		{"kept, pooled, put fails", "stored", pool, &putSink{err: down}, false, 0},
+		{"kept, downloaded, no image store", "stored", nil, nil, false, 0},
+		{"kept, pooled, no image store", "stored", pool, nil, false, 0},
+		{"not kept, pooled", "metadata", pool, &putSink{}, true, 0},
+		{"not kept, pooled, no image store", "metadata", pool, nil, true, 0},
+		{"not kept, downloaded", "metadata", nil, &putSink{}, false, 0},
+		{"not kept, downloaded, no image store", "metadata", nil, nil, false, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.grants.set = grants.Set{Images: true, ImageStorage: true}
+			h.pool = c.pool
+			h.imageFlow(t, c.storage, nil)
+			h.runImages(t, c.puts)
+			if len(h.recs.traces) != 1 || h.recs.traces[0].Outcome != records.OutcomeEnded {
+				t.Fatalf("traces %+v", h.recs.traces)
+			}
+			for _, it := range h.recs.traces[0].Images {
+				if want := c.stored && it.FileUniqueID == "up"; it.Stored != want {
+					t.Errorf("entry %+v, want stored %v", it, want)
+				}
+			}
+			if c.puts == nil {
+				return
+			}
+			tried := c.n
+			if c.puts.err != nil {
+				tried = 1
+			}
+			if len(c.puts.put) != c.n || len(c.puts.ctxs) != tried {
+				t.Errorf("puts %d tried %d, want %d and %d", len(c.puts.put), len(c.puts.ctxs), c.n, tried)
+			}
+			if failed := h.log.has("runner put image failed") != nil; failed != (c.puts.err != nil) {
+				t.Errorf("put failure logged = %v", failed)
 			}
 		})
 	}

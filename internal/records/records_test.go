@@ -3,6 +3,7 @@ package records_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
+	"gorm.io/gorm"
 
 	"github.com/ordinary-yuyuko/rulegram/internal/kv"
 	"github.com/ordinary-yuyuko/rulegram/internal/material"
@@ -385,8 +387,34 @@ func TestDecodeTraceImageHash(t *testing.T) {
 	}
 }
 
-func TestImageRefs(t *testing.T) {
-	ctx := context.Background()
+func sentSteps(ids ...string) []records.Step {
+	im := &records.DecisionImages{}
+	for _, id := range ids {
+		im.Sent = append(im.Sent, records.SentImage{Ref: "img_" + id, Image: id})
+	}
+	return []records.Step{{Kind: "event_source"}, {Kind: "decision", Decision: &records.DecisionStep{}}, {Kind: "decision", Decision: &records.DecisionStep{Images: im}}}
+}
+
+func TestKeptImages(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		is   *records.ImageStorage
+		want map[string]bool
+	}{
+		{"none", nil, nil},
+		{"metadata", &records.ImageStorage{Wanted: records.ImageStorageStored, Actual: records.ImageStorageMetadata, Downgraded: true}, nil},
+		{"stored", &records.ImageStorage{Wanted: records.ImageStorageStored, Actual: records.ImageStorageStored}, map[string]bool{"i1": true, "i3": true}},
+	} {
+		tr := records.Trace{ImageStorage: c.is, Images: []records.ImageEntry{storedEntry("i1", "a", false), storedEntry("i2", "b", true), storedEntry("i3", "c", false)},
+			Steps: append(sentSteps("i1"), sentSteps("i3", "i1")...)}
+		if got := tr.KeptImages(); !maps.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func refsFixture(t *testing.T) (*records.Service, *gorm.DB, store.Group, store.BlueprintVersion, time.Time) {
+	t.Helper()
 	db := testutil.OpenTestDB(t)
 	g := store.Group{ChatID: -1001234567890, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
 	if err := db.Create(&g).Error; err != nil {
@@ -401,12 +429,70 @@ func TestImageRefs(t *testing.T) {
 	c := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = c.Close() })
 	svc := records.New(records.Options{DB: db, KV: kv.NewStore(c), Clock: func() time.Time { return now }})
+	return svc, db, g, v, now
+}
+
+func TestImageRefStrength(t *testing.T) {
+	ctx := context.Background()
+	svc, db, g, v, now := refsFixture(t)
+	noKey := storedEntry("i7", "", true)
+	noKey.Key = nil
+	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
+	tr.GroupID, tr.BlueprintID, tr.VersionID, tr.Version = g.ID, 5, v.ID, 3
+	tr.Images = []records.ImageEntry{
+		storedEntry("i1", "kept", true), storedEntry("i2", "weak", true),
+		storedEntry("i3", "weakfirst", true), storedEntry("i4", "weakfirst", true),
+		storedEntry("i5", "strongfirst", true), storedEntry("i6", "strongfirst", true),
+		noKey, storedEntry("i8", "unstored", false),
+	}
+	tr.Steps = sentSteps("i1", "i4", "i5", "i7", "i8")
+	mixed := map[string]bool{"kept": true, "weak": false, "weakfirst": true, "strongfirst": true}
+	allWeak := map[string]bool{"kept": false, "weak": false, "weakfirst": false, "strongfirst": false}
+	for _, c := range []struct {
+		actual string
+		want   map[string]bool
+	}{{records.ImageStorageStored, mixed}, {records.ImageStorageMetadata, allWeak}} {
+		tr.ImageStorage = &records.ImageStorage{Wanted: c.actual, Actual: c.actual}
+		for _, path := range []string{"record", "trace"} {
+			db.Exec("DELETE FROM pool_image_refs")
+			var err error
+			if path == "record" {
+				err = svc.WriteRecord(ctx, tr)
+			} else {
+				err = svc.WriteTrace(ctx, tr, records.KeptForDebug)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			var refs []store.ImageRef
+			if err := db.Find(&refs).Error; err != nil {
+				t.Fatal(err)
+			}
+			got := map[string]bool{}
+			for _, r := range refs {
+				got[r.Key] = r.Strong
+				if path == "record" && (r.RecordID == nil || r.ExpiresAt != nil) ||
+					path == "trace" && (r.RecordID != nil || r.ExpiresAt == nil || !r.ExpiresAt.Equal(now.Add(24*time.Hour))) {
+					t.Errorf("%s: ref %+v", path, r)
+				}
+			}
+			if len(refs) != len(c.want) || !maps.Equal(got, c.want) {
+				t.Errorf("%s %s: refs %v, want %v", c.actual, path, got, c.want)
+			}
+		}
+	}
+}
+
+func TestImageRefs(t *testing.T) {
+	ctx := context.Background()
+	svc, db, g, v, now := refsFixture(t)
 
 	a, b := "AQADa", "AQADb"
 	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
 	tr.GroupID, tr.BlueprintID, tr.VersionID, tr.Version = g.ID, 5, v.ID, 3
 	tr.ImageStorage = &records.ImageStorage{Wanted: "stored", Actual: "stored"}
 	tr.Images = []records.ImageEntry{storedEntry("i1", a, true), storedEntry("i2", a, true), storedEntry("i3", b, false)}
+	tr.Steps = sentSteps("i1", "i2", "i3")
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)
 	}

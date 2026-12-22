@@ -174,6 +174,12 @@ func (e *env) imageEntry(u imageUse, r enrich.ImageResult) string {
 			e.pngs = map[string]*imaging.Image{}
 		}
 		e.pngs[it.ID] = r.Image
+		if r.Pooled {
+			if e.pooled == nil {
+				e.pooled = map[string]bool{}
+			}
+			e.pooled[it.ID] = true
+		}
 	}
 	e.tr.Images = append(e.tr.Images, it)
 	return it.ID

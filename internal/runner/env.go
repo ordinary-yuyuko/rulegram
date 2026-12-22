@@ -45,6 +45,7 @@ type env struct {
 	admins   []nodes.Admin
 	adminsOK bool
 	pngs     map[string]*imaging.Image
+	pooled   map[string]bool
 	dry      bool
 }
 

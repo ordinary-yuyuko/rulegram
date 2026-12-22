@@ -362,3 +362,41 @@ func TestStoreImagesPaired(t *testing.T) {
 		t.Fatalf("puts %v, want %v", puts, want)
 	}
 }
+
+type putCounter struct {
+	n   map[string]int
+	err error
+}
+
+func (p *putCounter) Put(_ context.Context, key string, _ imaging.Image, _ bool) error {
+	p.n[key]++
+	return p.err
+}
+
+func TestStoreImagesSameKey(t *testing.T) {
+	for _, c := range []struct {
+		err  error
+		want map[string]bool
+	}{
+		{nil, map[string]bool{"i1": true, "i2": true, "i3": true, "i4": false}},
+		{context.Canceled, map[string]bool{"i1": false, "i2": false, "i3": true, "i4": false}},
+	} {
+		puts := &putCounter{n: map[string]int{}, err: c.err}
+		tr := &records.Trace{ImageStorage: &records.ImageStorage{Wanted: records.ImageStorageStored, Actual: records.ImageStorageStored}}
+		ev := &env{pngs: map[string]*imaging.Image{}, pooled: map[string]bool{"i1": true, "i3": true}}
+		for id, key := range map[string]string{"i1": "same", "i2": "same", "i3": "unsent", "i4": "dropped"} {
+			tr.Images = append(tr.Images, records.ImageEntry{ID: id, Kind: material.KindPhoto, FileUniqueID: key, Key: &key, Status: enrich.StatusImageOK})
+			ev.pngs[id] = &imaging.Image{PNG: []byte("x")}
+		}
+		tr.Steps = []records.Step{{Decision: &records.DecisionStep{Images: &records.DecisionImages{Sent: []records.SentImage{{Image: "i1"}, {Image: "i2"}}}}}}
+		New(Options{Images: puts}).storeImages(tr, ev, slog.Default())
+		if !maps.Equal(puts.n, map[string]int{"same": 1}) {
+			t.Errorf("puts %v", puts.n)
+		}
+		for _, it := range tr.Images {
+			if it.Stored != c.want[it.ID] {
+				t.Errorf("put error %v: %s stored %v, want %v", c.err, it.ID, it.Stored, c.want[it.ID])
+			}
+		}
+	}
+}

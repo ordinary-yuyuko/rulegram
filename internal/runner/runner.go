@@ -539,17 +539,10 @@ func (r *Runner) finish(tr *records.Trace, b *store.Blueprint, debugOn bool, ev 
 }
 
 func (r *Runner) storeImages(tr *records.Trace, ev *env, log *slog.Logger) {
-	if ev == nil || r.o.Images == nil || tr.ImageStorage == nil || tr.ImageStorage.Actual != records.ImageStorageStored {
+	if ev == nil {
 		return
 	}
-	sent := map[string]bool{}
-	for _, s := range tr.Steps {
-		if s.Decision != nil && s.Decision.Images != nil {
-			for _, im := range s.Decision.Images.Sent {
-				sent[im.Image] = true
-			}
-		}
-	}
+	kept := tr.KeptImages()
 	hasLast := map[string]bool{}
 	for _, it := range tr.Images {
 		if it.Kind == material.KindGIFLast && it.Status == enrich.StatusImageOK {
@@ -562,11 +555,20 @@ func (r *Runner) storeImages(tr *records.Trace, ev *env, log *slog.Logger) {
 	for i := range tr.Images {
 		it := &tr.Images[i]
 		img := ev.pngs[it.ID]
-		if it.Status != enrich.StatusImageOK || it.Key == nil || img == nil || !sent[it.ID] {
+		if it.Status != enrich.StatusImageOK || it.Key == nil || img == nil {
+			continue
+		}
+		if !kept[it.ID] {
+			// No Put here: it would refresh put_at and so keep the image longer on behalf of a group that does not store images.
+			it.Stored = ev.pooled[it.ID]
+			continue
+		}
+		if r.o.Images == nil {
 			continue
 		}
 		ok, tried := done[*it.Key]
 		if !tried {
+			// Images taken from the pool too: without a fresh put_at, cleanup could delete one before its ref is written.
 			err := r.o.Images.Put(ctx, *it.Key, *img, it.Kind == material.KindGIFFirst && hasLast[it.FileUniqueID])
 			if err != nil {
 				log.Error("runner put image failed", "blueprint_id", tr.BlueprintID, "image", it.ID, "err", err)

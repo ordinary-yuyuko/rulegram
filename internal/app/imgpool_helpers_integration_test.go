@@ -44,16 +44,22 @@ func (e *ipEnv) ipAddGroup(t *testing.T, chat int64) ipGroup {
 	return ipGroup{chat, e.addGroup(t, chat, models.ChatTypeSupergroup, plainUserID), e.plain}
 }
 
-func (e *ipEnv) ipBlueprint(t *testing.T, g ipGroup, storage string) int64 {
-	t.Helper()
+func (e *ipEnv) ipAs(g ipGroup, f func()) {
 	gid, owner := e.gid, e.owner
 	e.gid, e.owner = g.gid, g.owner
 	defer func() { e.gid, e.owner = gid, owner }()
-	e.seq++
-	d := e.bpCreate(t, e.owner, "ip"+strconv.Itoa(e.seq))
-	e.save(t, d.ID, 1, e.m55StoredChain(m55Source("message", m55ImagesOn), storage))
-	e.setEnabled(t, d.ID, true)
-	return d.ID
+	f()
+}
+
+func (e *ipEnv) ipBlueprint(t *testing.T, g ipGroup, storage string) (id int64) {
+	t.Helper()
+	e.ipAs(g, func() {
+		e.seq++
+		id = e.bpCreate(t, e.owner, "ip"+strconv.Itoa(e.seq)).ID
+		e.save(t, id, 1, e.m55StoredChain(m55Source("message", m55ImagesOn), storage))
+		e.setEnabled(t, id, true)
+	})
+	return id
 }
 
 func (e *ipEnv) ipRun(t *testing.T, g ipGroup, m models.Message, n int) records.Trace {

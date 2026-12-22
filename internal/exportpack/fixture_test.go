@@ -1,0 +1,235 @@
+package exportpack
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ordinary-yuyuko/rulegram/internal/blueprint"
+	"github.com/ordinary-yuyuko/rulegram/internal/material"
+	"github.com/ordinary-yuyuko/rulegram/internal/records"
+	"github.com/ordinary-yuyuko/rulegram/internal/store"
+)
+
+type mark struct {
+	Path  string
+	Keys  []string
+	Value string
+	Num   bool
+}
+
+var (
+	timeType = reflect.TypeOf(time.Time{})
+	rawType  = reflect.TypeOf(json.RawMessage{})
+)
+
+func fieldKey(t reflect.Type, f reflect.StructField) (string, bool) {
+	name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+	if name == "-" || !f.IsExported() {
+		return "", false
+	}
+	if name == "" {
+		name = f.Name
+	}
+	pkg := t.PkgPath()
+	pkg = pkg[strings.LastIndex(pkg, "/")+1:]
+	return pkg + "." + t.Name() + "." + name, true
+}
+
+type filler struct {
+	n     int
+	marks []mark
+	stack map[reflect.Type]int
+}
+
+func (f *filler) next() int { f.n++; return f.n }
+
+func (f *filler) str(path string, keys []string) string {
+	s := fmt.Sprintf("mkx%05d", f.next())
+	f.marks = append(f.marks, mark{Path: path, Keys: append([]string(nil), keys...), Value: s})
+	return s
+}
+
+func (f *filler) fill(v reflect.Value, path string, keys []string) {
+	t := v.Type()
+	switch {
+	case t == timeType:
+		v.Set(reflect.ValueOf(time.Date(2026, 12, 1, 0, 0, f.next(), 0, time.UTC)))
+		return
+	case t == rawType:
+		b, _ := json.Marshal(f.str(path, keys))
+		v.SetBytes(b)
+		return
+	}
+	switch t.Kind() {
+	case reflect.Interface:
+		v.Set(reflect.ValueOf(f.str(path, keys)))
+	case reflect.String:
+		v.SetString(f.str(path, keys))
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		n := 910000000 + int64(f.next())
+		v.SetInt(n)
+		f.marks = append(f.marks, mark{Path: path, Keys: append([]string(nil), keys...), Value: strconv.FormatInt(n, 10), Num: true})
+	case reflect.Float32, reflect.Float64:
+		v.SetFloat(0.25)
+	case reflect.Bool:
+		v.SetBool(true)
+	case reflect.Pointer:
+		if t.Elem().Kind() == reflect.Struct && f.stack[t.Elem()] >= 2 {
+			return
+		}
+		p := reflect.New(t.Elem())
+		f.fill(p.Elem(), path, keys)
+		v.Set(p)
+	case reflect.Slice:
+		s := reflect.MakeSlice(t, 1, 1)
+		f.fill(s.Index(0), path+"[0]", keys)
+		v.Set(s)
+	case reflect.Map:
+		m := reflect.MakeMap(t)
+		k := f.str(path+"{}", keys)
+		e := reflect.New(t.Elem()).Elem()
+		f.fill(e, path+"{"+k+"}", keys)
+		m.SetMapIndex(reflect.ValueOf(k), e)
+		v.Set(m)
+	case reflect.Struct:
+		f.stack[t]++
+		defer func() { f.stack[t]-- }()
+		for i := range t.NumField() {
+			sf := t.Field(i)
+			key, ok := fieldKey(t, sf)
+			if !ok {
+				continue
+			}
+			name := key[strings.LastIndex(key, ".")+1:]
+			p := name
+			if path != "" {
+				p = path + "." + name
+			}
+			f.fill(v.Field(i), p, append(keys, key))
+		}
+	}
+}
+
+func (f *filler) drop(prefix string) {
+	out := f.marks[:0]
+	for _, m := range f.marks {
+		if m.Path != prefix && !strings.HasPrefix(m.Path, prefix+".") && !strings.HasPrefix(m.Path, prefix+"[") && !strings.HasPrefix(m.Path, prefix+"{") {
+			out = append(out, m)
+		}
+	}
+	f.marks = out
+}
+
+var fixtureKinds = []string{"decision", "condition", "add_labels", "record_sink", "kick", "send_message", "dm_admins", "mystery_kind"}
+
+const unknownStep = 7
+
+type fixture struct {
+	Trace  records.Trace
+	Record store.ExecutionRecord
+	Marks  []mark
+	Graph  blueprint.Graph
+}
+
+func allBlocks() []string {
+	return []string{material.BlockSender, material.BlockReply, material.BlockMessage, material.BlockMember, material.BlockJoin, material.BlockJoinRequest}
+}
+
+func newFixture(t *testing.T) fixture {
+	t.Helper()
+	f := &filler{stack: map[reflect.Type]int{}}
+	var tr records.Trace
+	f.fill(reflect.ValueOf(&tr).Elem(), "", nil)
+	f.drop("steps")
+	f.drop("event")
+	f.drop("snapshot.event")
+	tr.Event = material.EventMessage
+	tr.Snapshot.Event = material.EventMessage
+
+	tr.Steps = make([]records.Step, len(fixtureKinds))
+	for i, kind := range fixtureKinds {
+		p := fmt.Sprintf("steps[%d]", i)
+		f.fill(reflect.ValueOf(&tr.Steps[i]).Elem(), p, nil)
+		s := &tr.Steps[i]
+		f.drop(p + ".kind")
+		s.Kind = kind
+		keep := map[string]bool{}
+		switch kind {
+		case "decision":
+			keep["decision"] = true
+		case "condition":
+			keep["condition"] = true
+		case "add_labels":
+			keep["labels"] = true
+		case "record_sink":
+			keep["record"] = true
+		case "kick", "send_message", "dm_admins":
+			keep["action"] = true
+		default:
+			keep = map[string]bool{"decision": true, "condition": true, "action": true, "labels": true, "record": true}
+		}
+		if !keep["decision"] {
+			s.Decision = nil
+			f.drop(p + ".decision")
+		}
+		if !keep["condition"] {
+			s.Condition = nil
+			f.drop(p + ".condition")
+		}
+		if !keep["action"] {
+			s.Action = nil
+			f.drop(p + ".action")
+		}
+		if !keep["labels"] {
+			s.Labels = nil
+			f.drop(p + ".labels")
+		}
+		if !keep["record"] {
+			s.Record = nil
+			f.drop(p + ".record")
+		}
+		if s.Condition != nil && i != unknownStep {
+			f.drop(p + ".condition.reads[0].path")
+			s.Condition.Reads[0].Path = "src.message.text"
+		}
+		if s.Action != nil && i != unknownStep {
+			f.drop(p + ".action.reads[0].path")
+			s.Action.Reads[0].Path = "d1.q.yes"
+			f.drop(p + ".action.mentions[0].source")
+			s.Action.Mentions[0].Source = "event"
+		}
+	}
+	dec := tr.Steps[0].Decision
+	raw, err := material.Render(tr.Snapshot, allBlocks(), material.Extra{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.drop("steps[0].decision.material")
+	dec.Material = raw
+
+	cfg, _ := json.Marshal(map[string]any{"questions": []map[string]any{{"name": "q", "type": "yes_no", "instructions": "qinstr", "yes": "qyes", "no": "qno", "options": []any{}}}})
+	g := blueprint.Graph{Schema: blueprint.GraphSchemaVersion, Nodes: []blueprint.GraphNode{
+		{ID: "src_node", Kind: "event_source", Ref: "src", Config: json.RawMessage(`{"event":"message"}`)},
+		{ID: tr.Steps[0].NodeID, Kind: "decision", Ref: "d1", Config: cfg},
+	}}
+	rec := store.ExecutionRecord{ID: 1024, CreatedAt: time.Date(2026, 12, 15, 8, 30, 0, 0, time.UTC), GroupID: tr.GroupID,
+		BlueprintID: tr.BlueprintID, BlueprintName: tr.BlueprintName, VersionID: tr.VersionID, Event: tr.Event, Edited: true}
+	return fixture{Trace: tr, Record: rec, Marks: f.marks, Graph: g}
+}
+
+func fakeVersions(graphs map[int64]blueprint.Graph) versionGetter {
+	return func(_ context.Context, groupID, id int64) (*store.BlueprintVersion, error) {
+		g, ok := graphs[id]
+		if !ok {
+			return nil, store.ErrNotFound
+		}
+		b, _ := json.Marshal(g)
+		return &store.BlueprintVersion{ID: id, GroupID: groupID, Graph: string(b)}, nil
+	}
+}

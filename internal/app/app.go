@@ -29,6 +29,7 @@ import (
 	"github.com/ordinary-yuyuko/rulegram/internal/config"
 	"github.com/ordinary-yuyuko/rulegram/internal/dryrun"
 	"github.com/ordinary-yuyuko/rulegram/internal/enrich"
+	"github.com/ordinary-yuyuko/rulegram/internal/exportstore"
 	"github.com/ordinary-yuyuko/rulegram/internal/grants"
 	"github.com/ordinary-yuyuko/rulegram/internal/groups"
 	"github.com/ordinary-yuyuko/rulegram/internal/httpapi"
@@ -102,6 +103,21 @@ func startupErr(stderr io.Writer, format string, args ...any) error {
 	return &ExitError{Code: 2, Err: err}
 }
 
+func checkExportDir(dir string) error {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return fmt.Errorf("exports dir %s cannot be created: %w", dir, err)
+	}
+	f, err := os.CreateTemp(dir, ".probe-*")
+	if err != nil {
+		return fmt.Errorf("exports dir %s is not writable: %w", dir, err)
+	}
+	f.Close()
+	if err := os.Remove(f.Name()); err != nil {
+		return fmt.Errorf("exports dir %s is not writable: %w", dir, err)
+	}
+	return nil
+}
+
 func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Options) error {
 	var o Options
 	if len(opts) > 0 {
@@ -169,6 +185,27 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	case slices.Contains(cfg.App.Roles, "http"):
 		if err := imagestore.CheckDir(iopts.Dir, false); err != nil {
 			return startupErr(o.Stderr, "%v (images.dir, RULEGRAM_IMAGES_DIR)", err)
+		}
+	}
+
+	if _, err := exportstore.Open(cfg.Exports); err != nil {
+		return startupErr(o.Stderr, "%v", err)
+	}
+	if slices.Contains(cfg.App.Roles, "worker") && len(cfg.Exports.Backends) > 0 {
+		if err := checkExportDir(cfg.Exports.TempDir); err != nil {
+			return startupErr(o.Stderr, "%v (exports.temp_dir, RULEGRAM_EXPORTS_TEMP_DIR)", err)
+		}
+		ids := make([]string, 0, len(cfg.Exports.Backends))
+		for id := range cfg.Exports.Backends {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		for _, id := range ids {
+			if b := cfg.Exports.Backends[id]; b.Type == "local" {
+				if err := checkExportDir(b.Dir); err != nil {
+					return startupErr(o.Stderr, "%v (exports.backends.%s.dir, RULEGRAM_EXPORTS_BACKENDS_%s_DIR)", err, id, strings.ToUpper(strings.ReplaceAll(id, "-", "_")))
+				}
+			}
 		}
 	}
 

@@ -378,3 +378,108 @@ func TestSecretsKeyStartup(t *testing.T) {
 		}
 	})
 }
+
+func TestStartupExports(t *testing.T) {
+	writeConfig := func(t *testing.T, body string) string {
+		p := filepath.Join(t.TempDir(), "rulegram.toml")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	run := func(t *testing.T, path string, roles []string, stderr *syncBuffer) error {
+		cfg, err := config.Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return app.Run(context.Background(), cfg, roles, app.Options{Stderr: stderr, Version: "test"})
+	}
+	blocked := func(t *testing.T) string {
+		blocker := filepath.Join(t.TempDir(), "file")
+		if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return filepath.Join(blocker, "sub")
+	}
+
+	t.Run("local dir not writable", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		dir := blocked(t)
+		path := writeConfig(t, "[exports]\nbackend = \"l1\"\ntemp_dir = \""+t.TempDir()+"\"\n[exports.backends.l1]\ntype = \"local\"\ndir = \""+dir+"\"\n")
+		var stderr syncBuffer
+		err := run(t, path, []string{"worker"}, &stderr)
+		wantExit2(t, err, &stderr, dir, "(exports.backends.l1.dir, RULEGRAM_EXPORTS_BACKENDS_L1_DIR)")
+	})
+
+	t.Run("temp dir not writable", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		tmp := blocked(t)
+		path := writeConfig(t, "[exports]\ntemp_dir = \""+tmp+"\"\n[exports.backends.l1]\ntype = \"local\"\ndir = \""+t.TempDir()+"\"\n")
+		var stderr syncBuffer
+		err := run(t, path, []string{"worker"}, &stderr)
+		wantExit2(t, err, &stderr, tmp, "(exports.temp_dir, RULEGRAM_EXPORTS_TEMP_DIR)")
+	})
+
+	t.Run("backend refers to missing id", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		t.Setenv("RULEGRAM_EXPORTS_BACKEND", "ghost")
+		var stderr syncBuffer
+		err := run(t, filepath.Join(t.TempDir(), "missing.toml"), nil, &stderr)
+		wantExit2(t, err, &stderr, "exports.backend (RULEGRAM_EXPORTS_BACKEND)")
+	})
+
+	t.Run("unconfigured starts and creates nothing", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		tmp := filepath.Join(t.TempDir(), "exports-tmp")
+		t.Setenv("RULEGRAM_EXPORTS_TEMP_DIR", tmp)
+		var stderr syncBuffer
+		startAndStop(t, &stderr)
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- runFromEnv(t, ctx, []string{"worker"}, &stderr) }()
+		deadline := time.Now().Add(10 * time.Second)
+		for strings.Count(stderr.String(), "rulegram started") < 2 && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatalf("Run: %v; stderr %s", err, stderr.String())
+		}
+		if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+			t.Errorf("temp dir created: %v", err)
+		}
+	})
+
+	t.Run("configured worker creates dirs", func(t *testing.T) {
+		tg := faketg.New(t)
+		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
+		root := t.TempDir()
+		tmp, dir := filepath.Join(root, "tmp"), filepath.Join(root, "exports")
+		t.Setenv("RULEGRAM_EXPORTS_TEMP_DIR", tmp)
+		cfg, err := config.Load(writeConfig(t, "[exports]\nbackend = \"l1\"\n[exports.backends.l1]\ntype = \"local\"\ndir = \""+dir+"\"\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stderr syncBuffer
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		go func() { done <- app.Run(ctx, cfg, []string{"worker"}, app.Options{Stderr: &stderr, Version: "test"}) }()
+		deadline := time.Now().Add(10 * time.Second)
+		for !strings.Contains(stderr.String(), "rulegram started") && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+		if err := <-done; err != nil {
+			t.Fatalf("Run: %v; stderr %s", err, stderr.String())
+		}
+		for _, d := range []string{tmp, dir} {
+			if st, err := os.Stat(d); err != nil || !st.IsDir() {
+				t.Errorf("%s not created: %v", d, err)
+			}
+		}
+	})
+}

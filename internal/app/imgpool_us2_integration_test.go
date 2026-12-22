@@ -104,6 +104,39 @@ func TestImagePoolUS2(t *testing.T) {
 		m55NoToken(t, e.plEnv, e.seen)
 	})
 
+	t.Run("holder_trace_expired", func(t *testing.T) {
+		e := ipStart(t, -1006207, true)
+		b := e.ipAddGroup(t, -1006208)
+		bpA := e.ipBlueprint(t, e.a, "stored")
+		e.debug(t, bpA, true)
+		e.ipBlueprint(t, b, "metadata")
+		m55Photo1(t, e.plEnv, "p1")
+		png := e.ipSent(t, e.ipRun(t, e.a, m55Photo("p1", 300, 200), 1))["photo"]
+		e.WaitIdle(t)
+		e.waitTraces(t, bpA, 1)
+		ipWantRefs(t, e, e.a, 2, 0)
+		ipDeleteRecords(t, e, e.a)
+		ipWantRefs(t, e, e.a, 1, 0)
+		ipWantStored(t, e.ipRun(t, b, m55Photo("p1", 300, 200), 1), "p1-u")
+		e.WaitIdle(t)
+		ipWantRefs(t, e, b, 0, 1)
+
+		e.clk.offset.Store(int64(23 * time.Hour))
+		ipCleanup(t, e, 0)
+		ipWantPool(t, e, 1, 2)
+		ipWantImage(t, e, e.a, "p1-u", png)
+
+		e.clk.offset.Store(int64(25 * time.Hour))
+		ipWantImage(t, e, e.a, "p1-u", nil)
+		ipWantImage(t, e, b, "p1-u", png)
+		ipWantRefs(t, e, b, 0, 1)
+		ipCleanup(t, e, 1)
+		ipWantPool(t, e, 0, 0)
+		ipWantImage(t, e, b, "p1-u", nil)
+		rs := e.WaitRecords(t, b.gid, 1, plWait)
+		e.call(t, b.owner, http.MethodGet, "/api/groups/"+gcIDs(b.gid)+"/records/"+gcIDs(rs[0].ID), nil).want(t, "getExecutionRecord", http.StatusOK)
+	})
+
 	t.Run("not_in_pool", func(t *testing.T) {
 		e := ipStart(t, -1006203, true)
 		b := e.ipAddGroup(t, -1006204)

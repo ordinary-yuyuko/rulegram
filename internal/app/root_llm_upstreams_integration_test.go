@@ -374,6 +374,8 @@ func TestRootLLMUpstreams(t *testing.T) {
 		for _, c := range []struct{ proto, url string }{
 			{fakellm.ProtocolOpenAI, e.up.OpenAIURL()},
 			{fakellm.ProtocolAnthropic, e.up.AnthropicURL()},
+			{fakellm.ProtocolOpenRouterLLM, e.up.OpenRouterURL()},
+			{fakellm.ProtocolOpenRouterDecisions, e.up.OpenRouterURL()},
 		} {
 			ch := e.createLLMUpstream(t, "AS2 "+c.proto, c.proto, c.url, wrongKey)
 			if res := e.test(t, chTest(ch.ID)); res.Result != "invalid_key" {

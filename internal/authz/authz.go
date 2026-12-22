@@ -21,27 +21,33 @@ var (
 )
 
 const (
-	ActionGroupView                 = "group.view"
-	ActionGroupInfoRefresh          = "group.info.refresh"
-	ActionGroupLLMUpstreamsView     = "group.llm_upstreams.view"
-	ActionGroupLLMUpstreamsManage   = "group.llm_upstreams.manage"
-	ActionGroupLLMUpstreamsDelegate = "group.llm_upstreams.delegate"
-	ActionInstanceGroups            = "instance.groups.list"
-	ActionInstanceAccessMgr         = "instance.access.manage"
-	ActionInstanceLLMUpstreams      = "instance.llm_upstreams.manage"
-	ActionGroupBlueprintsView       = "group.blueprints.view"
-	ActionGroupBlueprintsManage     = "group.blueprints.manage"
-	ActionGroupRecordsView          = "group.records.view"
-	ActionGroupRecordsDelete        = "group.records.delete"
-	ActionGroupRetentionManage      = "group.retention.manage"
-	ActionGroupBlueprintsGC         = "group.blueprints.gc"
-	ActionInstanceBlueprints        = "instance.blueprints.manage"
-	ActionInstanceProfiles          = "instance.profiles.manage"
-	ActionGroupActionsView          = "group.actions.view"
-	ActionGroupSettingsManage       = "group.settings.manage"
+	ActionGroupView                  = "group.view"
+	ActionGroupInfoRefresh           = "group.info.refresh"
+	ActionGroupLLMUpstreamsView      = "group.llm_upstreams.view"
+	ActionGroupLLMUpstreamsManage    = "group.llm_upstreams.manage"
+	ActionGroupLLMUpstreamsDelegate  = "group.llm_upstreams.delegate"
+	ActionInstanceGroups             = "instance.groups.list"
+	ActionInstanceAccessMgr          = "instance.access.manage"
+	ActionInstanceLLMUpstreams       = "instance.llm_upstreams.manage"
+	ActionGroupBlueprintsView        = "group.blueprints.view"
+	ActionGroupBlueprintsManage      = "group.blueprints.manage"
+	ActionGroupRecordsView           = "group.records.view"
+	ActionGroupRecordsDelete         = "group.records.delete"
+	ActionGroupRetentionManage       = "group.retention.manage"
+	ActionGroupBlueprintsGC          = "group.blueprints.gc"
+	ActionInstanceBlueprints         = "instance.blueprints.manage"
+	ActionInstanceProfiles           = "instance.profiles.manage"
+	ActionGroupActionsView           = "group.actions.view"
+	ActionGroupSettingsManage        = "group.settings.manage"
+	ActionGroupRecordsExport         = "group.records.export"
+	ActionGroupRecordsExportDelegate = "group.records.export.delegate"
+	ActionInstanceRecordExports      = "instance.record_exports.manage"
 )
 
-const SwitchLLMUpstreamDelegation = "llm_upstream_delegation"
+const (
+	SwitchLLMUpstreamDelegation  = "llm_upstream_delegation"
+	SwitchRecordExportDelegation = "record_export_delegation"
+)
 
 // Entry is one 群操作: the 群管理类型 allowed to do it (empty means Root only), plus an optional
 // group switch that, when on, also allows 群管理员.
@@ -51,24 +57,27 @@ type Entry struct {
 }
 
 var Table = map[string]Entry{
-	ActionGroupView:                 {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupInfoRefresh:          {Types: []string{store.AdminTypeOwner}},
-	ActionGroupLLMUpstreamsView:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupLLMUpstreamsManage:   {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchLLMUpstreamDelegation},
-	ActionGroupLLMUpstreamsDelegate: {Types: []string{store.AdminTypeOwner}},
-	ActionInstanceGroups:            {},
-	ActionInstanceAccessMgr:         {},
-	ActionInstanceLLMUpstreams:      {},
-	ActionGroupBlueprintsView:       {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupBlueprintsManage:     {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupRecordsView:          {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupRecordsDelete:        {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupRetentionManage:      {Types: []string{store.AdminTypeOwner}},
-	ActionGroupBlueprintsGC:         {Types: []string{store.AdminTypeOwner}},
-	ActionInstanceBlueprints:        {},
-	ActionInstanceProfiles:          {},
-	ActionGroupActionsView:          {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
-	ActionGroupSettingsManage:       {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupView:                  {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupInfoRefresh:           {Types: []string{store.AdminTypeOwner}},
+	ActionGroupLLMUpstreamsView:      {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupLLMUpstreamsManage:    {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchLLMUpstreamDelegation},
+	ActionGroupLLMUpstreamsDelegate:  {Types: []string{store.AdminTypeOwner}},
+	ActionInstanceGroups:             {},
+	ActionInstanceAccessMgr:          {},
+	ActionInstanceLLMUpstreams:       {},
+	ActionGroupBlueprintsView:        {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupBlueprintsManage:      {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupRecordsView:           {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupRecordsDelete:         {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupRetentionManage:       {Types: []string{store.AdminTypeOwner}},
+	ActionGroupBlueprintsGC:          {Types: []string{store.AdminTypeOwner}},
+	ActionInstanceBlueprints:         {},
+	ActionInstanceProfiles:           {},
+	ActionGroupActionsView:           {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupSettingsManage:        {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupRecordsExport:         {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchRecordExportDelegation},
+	ActionGroupRecordsExportDelegate: {Types: []string{store.AdminTypeOwner}},
+	ActionInstanceRecordExports:      {},
 }
 
 var groupActions = []string{
@@ -77,6 +86,7 @@ var groupActions = []string{
 	ActionGroupBlueprintsView, ActionGroupBlueprintsManage, ActionGroupRecordsView,
 	ActionGroupRecordsDelete, ActionGroupRetentionManage, ActionGroupBlueprintsGC,
 	ActionGroupActionsView, ActionGroupSettingsManage,
+	ActionGroupRecordsExport, ActionGroupRecordsExportDelegate,
 }
 
 func switchOn(g *store.Group, name string) bool {
@@ -86,6 +96,8 @@ func switchOn(g *store.Group, name string) bool {
 	switch name {
 	case SwitchLLMUpstreamDelegation:
 		return g.LLMUpstreamDelegation
+	case SwitchRecordExportDelegation:
+		return g.RecordExportDelegation
 	}
 	return false
 }

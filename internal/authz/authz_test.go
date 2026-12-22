@@ -158,24 +158,27 @@ func idOf(g *store.Group) string { return strconv.FormatInt(g.ID, 10) }
 
 func TestTable(t *testing.T) {
 	want := map[string]authz.Entry{
-		"group.view":                    {Types: []string{"owner", "admin"}},
-		"group.info.refresh":            {Types: []string{"owner"}},
-		"group.llm_upstreams.view":      {Types: []string{"owner", "admin"}},
-		"group.llm_upstreams.manage":    {Types: []string{"owner"}, AdminSwitch: "llm_upstream_delegation"},
-		"group.llm_upstreams.delegate":  {Types: []string{"owner"}},
-		"instance.groups.list":          {},
-		"instance.access.manage":        {},
-		"instance.llm_upstreams.manage": {},
-		"group.blueprints.view":         {Types: []string{"owner", "admin"}},
-		"group.blueprints.manage":       {Types: []string{"owner", "admin"}},
-		"group.records.view":            {Types: []string{"owner", "admin"}},
-		"group.records.delete":          {Types: []string{"owner", "admin"}},
-		"group.retention.manage":        {Types: []string{"owner"}},
-		"group.blueprints.gc":           {Types: []string{"owner"}},
-		"instance.blueprints.manage":    {},
-		"instance.profiles.manage":      {},
-		"group.actions.view":            {Types: []string{"owner", "admin"}},
-		"group.settings.manage":         {Types: []string{"owner", "admin"}},
+		"group.view":                     {Types: []string{"owner", "admin"}},
+		"group.info.refresh":             {Types: []string{"owner"}},
+		"group.llm_upstreams.view":       {Types: []string{"owner", "admin"}},
+		"group.llm_upstreams.manage":     {Types: []string{"owner"}, AdminSwitch: "llm_upstream_delegation"},
+		"group.llm_upstreams.delegate":   {Types: []string{"owner"}},
+		"instance.groups.list":           {},
+		"instance.access.manage":         {},
+		"instance.llm_upstreams.manage":  {},
+		"group.blueprints.view":          {Types: []string{"owner", "admin"}},
+		"group.blueprints.manage":        {Types: []string{"owner", "admin"}},
+		"group.records.view":             {Types: []string{"owner", "admin"}},
+		"group.records.delete":           {Types: []string{"owner", "admin"}},
+		"group.retention.manage":         {Types: []string{"owner"}},
+		"group.blueprints.gc":            {Types: []string{"owner"}},
+		"instance.blueprints.manage":     {},
+		"instance.profiles.manage":       {},
+		"group.actions.view":             {Types: []string{"owner", "admin"}},
+		"group.settings.manage":          {Types: []string{"owner", "admin"}},
+		"group.records.export":           {Types: []string{"owner"}, AdminSwitch: "record_export_delegation"},
+		"group.records.export.delegate":  {Types: []string{"owner"}},
+		"instance.record_exports.manage": {},
 	}
 	if !reflect.DeepEqual(authz.Table, want) {
 		t.Fatalf("Table = %v", authz.Table)
@@ -190,7 +193,9 @@ func TestTable(t *testing.T) {
 		authz.ActionGroupRecordsDelete != "group.records.delete" || authz.ActionGroupRetentionManage != "group.retention.manage" ||
 		authz.ActionGroupBlueprintsGC != "group.blueprints.gc" ||
 		authz.ActionInstanceBlueprints != "instance.blueprints.manage" || authz.ActionInstanceProfiles != "instance.profiles.manage" ||
-		authz.ActionGroupActionsView != "group.actions.view" || authz.ActionGroupSettingsManage != "group.settings.manage" {
+		authz.ActionGroupActionsView != "group.actions.view" || authz.ActionGroupSettingsManage != "group.settings.manage" ||
+		authz.ActionGroupRecordsExport != "group.records.export" || authz.ActionGroupRecordsExportDelegate != "group.records.export.delegate" ||
+		authz.ActionInstanceRecordExports != "instance.record_exports.manage" || authz.SwitchRecordExportDelegation != "record_export_delegation" {
 		t.Fatal("action names changed")
 	}
 }
@@ -198,10 +203,13 @@ func TestTable(t *testing.T) {
 func TestAllowedActions(t *testing.T) {
 	off := &store.Group{}
 	on := &store.Group{LLMUpstreamDelegation: true}
+	exp := &store.Group{RecordExportDelegation: true}
 	all := []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate",
-		"group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.retention.manage", "group.blueprints.gc", "group.actions.view", "group.settings.manage"}
+		"group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.retention.manage", "group.blueprints.gc", "group.actions.view", "group.settings.manage",
+		"group.records.export", "group.records.export.delegate"}
 	adm := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage"}
 	admOn := []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage"}
+	admExp := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.records.export"}
 	cases := []struct {
 		c    authz.Caller
 		typ  string
@@ -212,8 +220,10 @@ func TestAllowedActions(t *testing.T) {
 		{authz.Caller{}, store.AdminTypeOwner, off, all},
 		{authz.Caller{}, store.AdminTypeAdmin, off, adm},
 		{authz.Caller{}, store.AdminTypeAdmin, on, admOn},
+		{authz.Caller{}, store.AdminTypeAdmin, exp, admExp},
 		{authz.Caller{}, store.AdminTypeAdmin, nil, adm},
 		{authz.Caller{}, "", on, []string{}},
+		{authz.Caller{}, "", exp, []string{}},
 	}
 	for _, c := range cases {
 		if got := authz.AllowedActions(c.c, c.typ, c.g); !reflect.DeepEqual(got, c.want) {

@@ -20,3 +20,14 @@ func (s *Service) SetLLMUpstreamDelegation(ctx context.Context, groupID int64, e
 		return nil
 	})
 }
+
+func (s *Service) SetRecordExportDelegation(ctx context.Context, groupID int64, enabled bool) error {
+	res := s.o.DB.WithContext(ctx).Model(&store.Group{}).Where("id = ?", groupID).UpdateColumn("record_export_delegation", enabled)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}

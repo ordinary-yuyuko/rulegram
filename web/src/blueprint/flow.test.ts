@@ -275,6 +275,29 @@ describe('renameNodeRef', () => {
     expect(out.edges!.map((e) => `${e.from.node}.${e.from.port}`)).toEqual(REFERENCED.edges!.map((e) => `${e.from.node}.${e.from.port}`))
   })
 
+  it('renames d1 inside every template field of a KV node, leaving the op and the other fields alone', () => {
+    const g: Graph = {
+      schema: 2,
+      nodes: [
+        GRAPH.nodes![0],
+        GRAPH.nodes![1],
+        {
+          id: 'w1',
+          kind: 'kv_write',
+          name: '记一下',
+          ref: 'kvdb1',
+          position: { x: 480, y: 0 },
+          config: { op: 'hash_set', key: 'd1:{{ d1.money.answer }}', field: 'f', value: '{{ d1.money.prob }} d1', max_wait: 10 },
+        },
+      ],
+      edges: [{ id: 'e1', from: { node: 'k3f9a2', port: 'result' }, to: { node: 'w1', port: 'd1' } }],
+    }
+    const { nodes, edges } = graphToFlow(g)
+    const out = flowToGraph(...(Object.values(renameNodeRef(nodes, edges, 'k3f9a2', 'jev')) as [typeof nodes, typeof edges]))
+    expect(out.nodes!.find((n) => n.id === 'w1')!.config).toEqual({ op: 'hash_set', key: 'd1:{{ jev.money.answer }}', field: 'f', value: '{{ jev.money.prob }} d1', max_wait: 10 })
+    expect(out.edges!.map((e) => `${e.id}:${e.to.node}.${e.to.port}`)).toEqual(['e1:w1.jev'])
+  })
+
   it('renames d1 referenced by a condition node and a send message node, inside the text only within {{ }}', () => {
     const g: Graph = {
       schema: 2,

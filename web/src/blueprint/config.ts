@@ -1,4 +1,4 @@
-import type { AddLabelsNode, BlueprintEvent, ConditionNode, DecisionNode, DmAdminsNode, EventSourceNode, KvWriteNode, MuteNode, RecordSinkNode, SendMessageNode } from '../api/gen/types.gen'
+import type { AddLabelsNode, BlueprintEvent, ConditionNode, DecisionNode, DmAdminsNode, EventSourceNode, KvReadNode, KvWriteNode, MuteNode, RecordSinkNode, SendMessageNode } from '../api/gen/types.gen'
 import type { NodeKind } from './flow'
 
 export type SourceConfig = NonNullable<EventSourceNode['config']>
@@ -15,7 +15,11 @@ export type MuteConfig = NonNullable<MuteNode['config']>
 export type SendMessageConfig = NonNullable<SendMessageNode['config']>
 export type Mention = SendMessageConfig['mentions'][number]
 export type DmAdminsConfig = NonNullable<DmAdminsNode['config']>
-export type KVConfig = NonNullable<KvWriteNode['config']>
+type KVWriteConfig = NonNullable<KvWriteNode['config']>
+export type KVOp = NonNullable<KvReadNode['config']>['op'] | KVWriteConfig['op']
+export type KVIf = NonNullable<KVWriteConfig['if']>
+export type KVExpiry = NonNullable<KVWriteConfig['expiry']>
+export type KVConfig = Omit<KVWriteConfig, 'op'> & { op: KVOp }
 
 export const MUTE_PRESETS = [600, 3600, 86400, 604800, 0] as const
 
@@ -76,8 +80,9 @@ export function defaultConfig(kind: NodeKind, event: EventKind, events: Blueprin
     case 'dm_admins':
       return { to: 'owner', selected: [], text: '' } satisfies DmAdminsConfig
     case 'kv_read':
+      return { op: 'get', key: '', max_wait: 10 } satisfies KVConfig
     case 'kv_write':
-      return { command: '', max_wait: 10 } satisfies KVConfig
+      return { op: 'set', key: '', value: '', if: 'always', expiry: 'clear', max_wait: 10 } satisfies KVConfig
     default:
       return {}
   }

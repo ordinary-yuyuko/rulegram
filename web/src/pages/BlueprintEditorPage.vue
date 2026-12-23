@@ -190,7 +190,8 @@ const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.n
 const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const listedWarnings = computed(() =>
   selectedWarnings.value.filter(
-    (w) => w.path !== 'config/expr' && w.path !== 'config/text' && w.path !== 'config/command' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted') &&
+    (w) => w.path !== 'config/expr' && w.path !== 'config/text' && !((selectedNode.value?.type === 'kv_read' || selectedNode.value?.type === 'kv_write') && (w.path === 'config' || w.path.startsWith('config/'))) &&
+      !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted') &&
       !(selectedNode.value?.type === 'decision' && w.code === 'images_not_allowed') &&
       !(selectedNode.value?.type === 'add_labels' && w.code === 'labels_not_kept') &&
       !(selectedNode.value?.type === 'record_sink' && w.path === 'config/image_storage' && (w.code === 'not_granted' || w.code === 'image_storage_inactive')),
@@ -1480,7 +1481,7 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                 <KVInspector
                   v-else-if="selectedNode.type === 'kv_read' || selectedNode.type === 'kv_write'"
                   :kind="selectedNode.type"
-                  :config="selectedNode.data.config as KVConfig"
+                  :config="selectedNode.data.config as Partial<KVConfig>"
                   :issues="selectedIssues"
                   :warnings="selectedWarnings"
                   :scope="scope"

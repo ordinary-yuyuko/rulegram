@@ -3,47 +3,17 @@ import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BlueprintLimits } from '../../api/gen/types.gen'
 import AppIcon from '../../components/AppIcon.vue'
-import type { KVConfig } from '../config'
+import type { KVConfig, KVExpiry, KVIf, KVOp } from '../config'
 import ExprInput from '../ExprInput.vue'
 import type { Scope } from '../expr/complete'
 import { fieldIssues, issuesUnder, type Issue } from '../issues'
+import { changeOp, joinAmount, KV_GROUPS, KV_TEXT_FIELDS, KV_OPS, opOf, opsFor, setExpiry, setIf, splitAmount, type KVTextField } from '../kvOps'
 import { useIssueText } from '../text'
 import FieldIssues from './FieldIssues.vue'
 
-type Args = 'key' | 'keyMember' | 'keyField' | 'keyFieldValue' | 'keyFieldIncrement' | 'keyIncrement' | 'keySeconds' | 'set'
-
-interface CommandRow {
-  name: string
-  args: Args
-  result: string
-}
-
-const READ: CommandRow[] = [
-  { name: 'GET', args: 'key', result: 'exists value number bool' },
-  { name: 'EXISTS', args: 'key', result: 'value' },
-  { name: 'TTL', args: 'key', result: 'value' },
-  { name: 'SISMEMBER', args: 'keyMember', result: 'value' },
-  { name: 'SCARD', args: 'key', result: 'value' },
-  { name: 'HGET', args: 'keyField', result: 'exists value number bool' },
-  { name: 'HEXISTS', args: 'keyField', result: 'value' },
-  { name: 'HLEN', args: 'key', result: 'value' },
-]
-
-const WRITE: CommandRow[] = [
-  { name: 'SET', args: 'set', result: 'ok' },
-  { name: 'DEL', args: 'key', result: 'value' },
-  { name: 'INCR', args: 'key', result: 'value' },
-  { name: 'DECR', args: 'key', result: 'value' },
-  { name: 'INCRBY', args: 'keyIncrement', result: 'value' },
-  { name: 'DECRBY', args: 'keyIncrement', result: 'value' },
-  { name: 'EXPIRE', args: 'keySeconds', result: 'value' },
-  { name: 'PERSIST', args: 'key', result: 'value' },
-  { name: 'SADD', args: 'keyMember', result: 'value' },
-  { name: 'SREM', args: 'keyMember', result: 'value' },
-  { name: 'HSET', args: 'keyFieldValue', result: 'value' },
-  { name: 'HDEL', args: 'keyField', result: 'value' },
-  { name: 'HINCRBY', args: 'keyFieldIncrement', result: 'value' },
-]
+const IFS: KVIf[] = ['always', 'absent', 'present']
+const EXPIRIES: KVExpiry[] = ['clear', 'keep', 'seconds']
+const OWN = new Set(['config/op', 'config/if', 'config/expiry', 'config/max_wait', 'config/key', 'config/member', 'config/field', 'config/value', 'config/amount', 'config/seconds', 'config/expires_in'])
 
 const props = defineProps<{
   kind: 'kv_read' | 'kv_write'
@@ -60,72 +30,213 @@ const issueText = useIssueText()
 const id = useId()
 
 const write = computed(() => props.kind === 'kv_write')
-const rows = computed(() => (write.value ? WRITE : READ))
-const command = computed(() => (typeof props.config.command === 'string' ? props.config.command : ''))
-const commandIssues = computed(() => fieldIssues(props.issues, 'config/command'))
-const commandWarnings = computed(() => fieldIssues(props.warnings, 'config/command'))
-const waitIssues = computed(() => fieldIssues(props.issues, 'config/max_wait'))
-const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i) => i.path !== 'config/command' && i.path !== 'config/max_wait'))
+const op = computed(() => opOf(props.config, write.value))
+const spec = computed(() => KV_OPS[op.value])
+const groups = computed(() => KV_GROUPS.map((g) => ({ g, ops: opsFor(write.value, g) })))
+const full = computed<KVConfig>(() => changeOp(props.config, op.value))
+const amount = computed(() => splitAmount(full.value.amount))
+
+const errs = (path: string) => fieldIssues(props.issues, path)
+const warns = (path: string) => fieldIssues(props.warnings, path)
+const text = (f: KVTextField) => {
+  const v = props.config[f]
+  return typeof v === 'string' ? v : ''
+}
+const opIssues = computed(() => errs('config/op'))
+const waitIssues = computed(() => errs('config/max_wait'))
+const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i) => !OWN.has(i.path)))
+const TEXT_PATHS = new Set(KV_TEXT_FIELDS.map((f) => `config/${f}`))
+const nodeWarnings = computed(() => issuesUnder(props.warnings, 'config').filter((w) => !TEXT_PATHS.has(w.path)))
+const shift = (list: Issue[]) => (amount.value.dec ? list.map((i) => ({ ...i, from: i.from === undefined ? undefined : Math.max(i.from - 1, 0), to: i.to === undefined ? undefined : Math.max(i.to - 1, 0) })) : list)
 const min = computed(() => props.limits?.kv_max_wait_min ?? 1)
 const max = computed(() => props.limits?.kv_max_wait_max ?? 60)
 
-function set(patch: Record<string, unknown>) {
-  emit('update', { ...props.config, ...patch })
+function emitConfig(c: KVConfig) {
+  emit('update', { ...c })
+}
+
+function pick(next: KVOp) {
+  emitConfig(changeOp(props.config, next))
+}
+
+function setText(f: KVTextField, v: string) {
+  emitConfig({ ...full.value, [f]: v })
+}
+
+function setAmount(dec: boolean, n: string) {
+  setText('amount', joinAmount({ dec, n }))
 }
 
 function setWait(v: string) {
   const n = Number(v)
   if (v.trim() === '' || !Number.isFinite(n)) return
-  set({ max_wait: Math.trunc(n) })
+  emitConfig({ ...full.value, max_wait: Math.trunc(n) })
 }
+
+const resultRows = computed(() =>
+  spec.value.result.map((f) => ({
+    field: f,
+    text:
+      f === 'full'
+        ? t('blueprintEditor.kv.resFull')
+        : op.value === 'get' || op.value === 'hash_get'
+          ? t(`blueprintEditor.kv.resRead.${f}`)
+          : t(`blueprintEditor.kv.res.${op.value}`),
+  })),
+)
 </script>
 
 <template>
   <div class="bp-fields">
     <div class="rg-field">
-      <span :id="`${id}-label`" class="label">{{ t('blueprintEditor.kv.command') }}</span>
+      <label :for="`${id}-op`" class="label">{{ t('blueprintEditor.kv.op') }}</label>
+      <select
+        :id="`${id}-op`"
+        class="rg-input"
+        :value="op"
+        :disabled="readonly"
+        :aria-invalid="opIssues.length > 0"
+        :aria-describedby="`${id}-op-hint`"
+        data-testid="kv-op"
+        @change="pick(($event.target as HTMLSelectElement).value as KVOp)"
+      >
+        <optgroup v-for="x in groups" :key="x.g" :label="t(`blueprintEditor.kv.groups.${x.g}`)">
+          <option v-for="o in x.ops" :key="o" :value="o">{{ t(`blueprintEditor.kv.ops.${o}`) }}</option>
+        </optgroup>
+      </select>
+      <span :id="`${id}-op-hint`" class="hint" data-testid="kv-op-hint">
+        {{ t(`blueprintEditor.kv.opDesc.${op}`) }}
+        <span class="bp-kv-cmd">{{ t('blueprintEditor.kv.asCommand') }} <code class="mono">{{ spec.command }}</code></span>
+      </span>
+      <FieldIssues :codes="opIssues" data-testid="kv-op-issues" />
+    </div>
+
+    <div v-for="f in spec.fields" :key="f" class="rg-field" :data-testid="`kv-field-${f}`">
+      <span :id="`${id}-${f}`" class="label">{{ t(`blueprintEditor.kv.fields.${f}`) }}</span>
+      <div v-if="f === 'amount'" class="bp-kv-amount">
+        <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.kv.direction')">
+          <button
+            v-for="d in [false, true]"
+            :key="String(d)"
+            type="button"
+            role="radio"
+            :aria-checked="amount.dec === d"
+            :aria-pressed="amount.dec === d"
+            :disabled="readonly"
+            :data-testid="`kv-${d ? 'dec' : 'inc'}`"
+            @click="setAmount(d, amount.n)"
+          >
+            {{ t(d ? 'blueprintEditor.kv.dec' : 'blueprintEditor.kv.inc') }}
+          </button>
+        </div>
+        <ExprInput
+          class="bp-kv-grow"
+          :model-value="amount.n"
+          template
+          :scope="scope"
+          :errors="shift(errs('config/amount'))"
+          :warnings="shift(warns('config/amount'))"
+          :readonly="readonly"
+          :invalid="errs('config/amount').length > 0"
+          :labelledby="`${id}-${f}`"
+          data-testid="kv-amount"
+          @update:model-value="(v: string) => setAmount(amount.dec, v)"
+        />
+      </div>
       <ExprInput
-        :model-value="command"
+        v-else
+        :model-value="text(f)"
         template
         :scope="scope"
-        :errors="commandIssues"
-        :warnings="commandWarnings"
+        :errors="errs(`config/${f}`)"
+        :warnings="warns(`config/${f}`)"
         :readonly="readonly"
-        :invalid="commandIssues.length > 0"
-        :labelledby="`${id}-label`"
-        :describedby="`${id}-hint`"
-        data-testid="kv-command"
-        @update:model-value="(v: string) => set({ command: v })"
+        :invalid="errs(`config/${f}`).length > 0"
+        :labelledby="`${id}-${f}`"
+        :describedby="f === 'key' || f === 'seconds' ? `${id}-${f}-hint` : undefined"
+        :data-testid="`kv-${f}`"
+        @update:model-value="(v: string) => setText(f, v)"
       />
-      <span :id="`${id}-hint`" class="hint" data-testid="kv-command-hint">{{ t('blueprintEditor.kv.commandHint') }}</span>
-      <FieldIssues :codes="commandIssues" :source="command" data-testid="kv-command-issues" />
-      <ul v-if="commandWarnings.length" class="bp-warnings" data-testid="kv-command-warnings">
-        <li v-for="(w, i) in commandWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+      <span v-if="f === 'key'" :id="`${id}-${f}-hint`" class="hint">{{ t('blueprintEditor.kv.keyHint') }}</span>
+      <span v-else-if="f === 'seconds'" :id="`${id}-${f}-hint`" class="hint">{{ t('blueprintEditor.kv.expireHint') }}</span>
+      <FieldIssues :codes="errs(`config/${f}`)" :source="text(f)" :data-testid="`kv-${f}-issues`" />
+      <ul v-if="warns(`config/${f}`).length" class="bp-warnings" :data-testid="`kv-${f}-warnings`">
+        <li v-for="(w, i) in warns(`config/${f}`)" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
       </ul>
     </div>
+
+    <template v-if="op === 'set'">
+      <fieldset class="rg-field bp-kv-set">
+        <legend class="label">{{ t('blueprintEditor.kv.if') }}</legend>
+        <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.kv.if')">
+          <button
+            v-for="c in IFS"
+            :key="c"
+            type="button"
+            role="radio"
+            :aria-checked="(config.if ?? 'always') === c"
+            :aria-pressed="(config.if ?? 'always') === c"
+            :disabled="readonly"
+            :data-testid="`kv-if-${c}`"
+            @click="emitConfig(setIf(full, c))"
+          >
+            {{ t(`blueprintEditor.kv.ifs.${c}`) }}
+          </button>
+        </div>
+        <FieldIssues :codes="errs('config/if')" />
+      </fieldset>
+      <fieldset class="rg-field bp-kv-set">
+        <legend class="label">{{ t('blueprintEditor.kv.expiry') }}</legend>
+        <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.kv.expiry')">
+          <button
+            v-for="x in EXPIRIES"
+            :key="x"
+            type="button"
+            role="radio"
+            :aria-checked="(config.expiry ?? 'clear') === x"
+            :aria-pressed="(config.expiry ?? 'clear') === x"
+            :disabled="readonly"
+            :data-testid="`kv-expiry-${x}`"
+            @click="emitConfig(setExpiry(full, x))"
+          >
+            {{ t(`blueprintEditor.kv.expiries.${x}`) }}
+          </button>
+        </div>
+        <span v-if="config.expiry === 'seconds'" class="bp-kv-after">
+          <ExprInput
+            class="bp-kv-grow"
+            :model-value="text('expires_in')"
+            template
+            :scope="scope"
+            :errors="errs('config/expires_in')"
+            :warnings="warns('config/expires_in')"
+            :readonly="readonly"
+            :invalid="errs('config/expires_in').length > 0"
+            :labelledby="`${id}-expires`"
+            data-testid="kv-expires_in"
+            @update:model-value="(v: string) => setText('expires_in', v)"
+          />
+          <span :id="`${id}-expires`" class="muted">{{ t('blueprintEditor.kv.expiresAfter') }}</span>
+        </span>
+        <span class="hint">{{ t('blueprintEditor.kv.expiryHint') }}</span>
+        <FieldIssues :codes="[...errs('config/expiry'), ...errs('config/expires_in')]" :source="text('expires_in')" data-testid="kv-expires_in-issues" />
+      </fieldset>
+    </template>
+
+    <div class="bp-kv-result" data-testid="kv-result">
+      <span class="bp-kv-result-head">{{ t('blueprintEditor.kv.resultTitle') }}</span>
+      <dl>
+        <template v-for="r in resultRows" :key="r.field">
+          <dt class="mono">{{ r.field }}</dt>
+          <dd>{{ r.text }}</dd>
+        </template>
+      </dl>
+    </div>
+
+    <ul v-if="nodeWarnings.length" class="bp-warnings" data-testid="kv-warnings">
+      <li v-for="(w, i) in nodeWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+    </ul>
     <p v-if="write" class="bp-kv-note" data-testid="kv-presence-note">{{ t('blueprintEditor.kv.presence') }}</p>
-    <details class="bp-kv-commands" data-testid="kv-commands">
-      <summary>{{ t(write ? 'blueprintEditor.kv.writeCommands' : 'blueprintEditor.kv.readCommands') }}</summary>
-      <div class="bp-kv-scroll">
-        <table class="bp-kv-table">
-          <thead>
-            <tr>
-              <th scope="col">{{ t('blueprintEditor.kv.colCommand') }}</th>
-              <th scope="col">{{ t('blueprintEditor.kv.colArgs') }}</th>
-              <th scope="col">{{ t('blueprintEditor.kv.colResult') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="r in rows" :key="r.name">
-              <td class="mono">{{ r.name }}</td>
-              <td>{{ t(`blueprintEditor.kv.args.${r.args}`) }}</td>
-              <td class="mono">{{ r.result }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p class="bp-kv-foot">{{ t(write ? 'blueprintEditor.kv.writeFoot' : 'blueprintEditor.kv.readFoot') }}</p>
-    </details>
     <label class="rg-field">
       <span class="label">{{ t('blueprintEditor.kv.maxWait') }}</span>
       <span class="bp-kv-wait">
@@ -152,59 +263,75 @@ function setWait(v: string) {
 </template>
 
 <style scoped>
+.bp-kv-cmd {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+.bp-kv-cmd code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  color: var(--soft);
+  font-size: 10px;
+}
+.bp-kv-amount,
+.bp-kv-after {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.bp-kv-amount .rg-seg {
+  flex: none;
+}
+.bp-kv-grow {
+  flex: 1;
+  min-width: 0;
+}
+.bp-kv-set {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bp-kv-set .rg-seg {
+  flex-wrap: wrap;
+  justify-self: start;
+}
+.bp-kv-result {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px;
+  border-left: 2px solid color-mix(in srgb, var(--kv) 45%, transparent);
+  border-radius: 0 5px 5px 0;
+  background: color-mix(in srgb, var(--kv) 6%, transparent);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.bp-kv-result-head {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 550;
+  letter-spacing: 0.03em;
+}
+.bp-kv-result dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 0;
+}
+.bp-kv-result dt {
+  color: var(--ink);
+}
+.bp-kv-result dd {
+  margin: 0;
+  color: var(--soft);
+}
 .bp-kv-note {
   padding-left: 8px;
   border-left: 2px solid color-mix(in srgb, var(--kv) 45%, transparent);
   color: var(--soft);
   font-size: 11px;
   line-height: 1.45;
-}
-.bp-kv-commands {
-  color: var(--soft);
-  font-size: 11px;
-}
-.bp-kv-commands summary {
-  color: var(--muted);
-  cursor: pointer;
-}
-.bp-kv-scroll {
-  margin-top: 6px;
-  overflow-x: auto;
-  border: 1px solid var(--edge);
-  border-radius: 5px;
-  background: var(--surface);
-}
-.bp-kv-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 11px;
-  line-height: 1.45;
-}
-.bp-kv-table th {
-  padding: 4px 9px;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.03em;
-  text-align: left;
-  white-space: nowrap;
-}
-.bp-kv-table td {
-  padding: 4px 9px;
-  border-top: 1px solid var(--edge);
-  color: var(--soft);
-  vertical-align: top;
-}
-.bp-kv-table td:first-child {
-  color: var(--ink);
-  white-space: nowrap;
-}
-.bp-kv-table td:last-child {
-  color: var(--muted);
-}
-.bp-kv-foot {
-  margin-top: 5px;
-  color: var(--muted);
 }
 .bp-kv-wait {
   display: flex;

@@ -85,10 +85,17 @@ export function renameNodeRef(nodes: CanvasNode[], edges: CanvasEdge[], id: stri
     nodes: nodes.map((n) => {
       const ref = n.id === id ? next : n.data.ref
       const spec = n.type ? REF_INPUT[n.type] : undefined
-      const expr = spec ? (n.data.config as Record<string, unknown>)[spec.field] : undefined
-      const renamed = typeof expr === 'string' ? (spec!.template ? renameTemplateRef : renameRef)(expr, old, next) : expr
-      if (ref === n.data.ref && renamed === expr) return n
-      return { ...n, data: { ...n.data, ref, config: renamed === expr ? n.data.config : { ...n.data.config, [spec!.field]: renamed } } }
+      const cfg = (n.data.config ?? {}) as Record<string, unknown>
+      const patch: Record<string, string> = {}
+      for (const f of spec?.fields ?? []) {
+        const expr = cfg[f]
+        if (typeof expr !== 'string') continue
+        const renamed = (spec!.template ? renameTemplateRef : renameRef)(expr, old, next)
+        if (renamed !== expr) patch[f] = renamed
+      }
+      const changed = Object.keys(patch).length > 0
+      if (ref === n.data.ref && !changed) return n
+      return { ...n, data: { ...n.data, ref, config: changed ? { ...n.data.config, ...patch } : n.data.config } }
     }),
     edges: edges.map((e) => {
       if (!conditions.has(e.target) || !e.targetHandle) return e

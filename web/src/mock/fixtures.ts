@@ -4,6 +4,8 @@ import type {
   BlueprintSettings,
   GrantSet,
   GroupGrants,
+  KvReadNode,
+  KvWriteNode,
   ProfileCache,
   RecordExportSettingsBody,
   RetentionSettings,
@@ -167,13 +169,21 @@ export const GRAPH: Graph = {
   ],
 }
 
-const KV_NODES = [
-  { id: 'n2', kind: 'kv_read', name: '读警告次数', ref: 'kvdb1', command: 'GET warn:{{ src.sender.id }}', max_wait: 10 },
-  { id: 'n3', kind: 'kv_write', name: '警告加一', ref: 'kvdb2', command: 'INCR warn:{{ src.sender.id }}', max_wait: 10 },
-  { id: 'n4', kind: 'kv_write', name: '记下见过', ref: 'kvdb3', command: 'SADD seen {{ src.sender.id }}', max_wait: 10 },
-  { id: 'n5', kind: 'kv_write', name: '留言', ref: 'kvdb4', command: 'SET note:{{ src.sender.id }} "{{ src.message.text }}" EX 600', max_wait: 30 },
-  { id: 'n6', kind: 'kv_write', name: '今日计数', ref: 'kvdb5', command: 'INCR daily:{{ src.sender.id }}', max_wait: 30 },
-] as const
+type KVNodeSeed = (KvReadNode | KvWriteNode) & { id: string; name: string; ref: string }
+
+const KV_NODES: KVNodeSeed[] = [
+  { id: 'n2', kind: 'kv_read', name: '读警告次数', ref: 'kvdb1', config: { op: 'get', key: 'warn:{{ src.sender.id }}', max_wait: 10 } },
+  { id: 'n3', kind: 'kv_write', name: '警告加一', ref: 'kvdb2', config: { op: 'incr', key: 'warn:{{ src.sender.id }}', amount: '1', max_wait: 10 } },
+  { id: 'n4', kind: 'kv_write', name: '记下见过', ref: 'kvdb3', config: { op: 'set_add', key: 'seen', member: '{{ src.sender.id }}', max_wait: 10 } },
+  {
+    id: 'n5',
+    kind: 'kv_write',
+    name: '留言',
+    ref: 'kvdb4',
+    config: { op: 'set', key: 'note:{{ src.sender.id }}', value: '{{ src.message.text }}', if: 'always', expiry: 'seconds', expires_in: '600', max_wait: 30 },
+  },
+  { id: 'n6', kind: 'kv_write', name: '今日计数', ref: 'kvdb5', config: { op: 'incr', key: 'daily:{{ src.sender.id }}', amount: '1', max_wait: 30 } },
+]
 
 const KV_CHAIN = ['src', ...KV_NODES.map((n) => n.id), 'r1']
 
@@ -188,14 +198,7 @@ export const KV_GRAPH: Graph = {
       position: { x: 0, y: 0 },
       config: { event: 'message', edits: false, exclude: { admins: true, bots: true, channel_forwards: true }, sender_profile: false },
     },
-    ...KV_NODES.map((n, i) => ({
-      id: n.id,
-      kind: n.kind,
-      name: n.name,
-      ref: n.ref,
-      position: { x: 260 * (i + 1), y: i % 2 === 0 ? 0 : 120 },
-      config: { command: n.command, max_wait: n.max_wait },
-    })),
+    ...KV_NODES.map((n, i) => ({ ...n, position: { x: 260 * (i + 1), y: i % 2 === 0 ? 0 : 120 } })),
     { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 260 * 6, y: 0 }, config: { image_storage: 'metadata' } },
   ],
   edges: KV_CHAIN.slice(1).map((to, i) => ({ id: `e${i + 1}`, from: { node: KV_CHAIN[i], port: 'out' }, to: { node: to, port: 'in' } })),
@@ -376,11 +379,11 @@ const BUSY = { category: 'group_kv', reason: 'group_kv_busy' } as const
 
 const KV_STEPS: Step[] = [
   SOURCE_STEP,
-  kvStep(0, { command: 'GET', args: ['warn:111'], write: false, waited_ms: 0, result: { exists: true, value: '2', number: 2, full: false } }),
-  kvStep(1, { command: 'INCR', args: ['warn:111'], write: true, waited_ms: 0, result: { value: 3, full: false } }),
-  kvStep(2, { command: 'SADD', args: ['seen', '111'], write: true, waited_ms: 0, result: { value: 0, full: true } }),
-  kvStep(3, { command: 'SET', args: ['note:111', '加我领福利 速来', 'EX', '600'], write: true, waited_ms: 1200, result: { ok: true, full: false } }),
-  kvStep(4, { command: 'INCR', args: ['daily:111'], write: true, waited_ms: 30000 }, { status: 'failed', port: null, error: BUSY }),
+  kvStep(0, { op: 'get', args: { key: 'warn:111' }, write: false, waited_ms: 0, result: { exists: true, value: '2', number: 2, full: false } }),
+  kvStep(1, { op: 'incr', args: { key: 'warn:111', amount: '1' }, write: true, waited_ms: 0, result: { value: 3, full: false } }),
+  kvStep(2, { op: 'set_add', args: { key: 'seen', member: '111' }, write: true, waited_ms: 0, result: { value: 0, full: true } }),
+  kvStep(3, { op: 'set', args: { key: 'note:111', value: '加我领福利 速来', expires_in: '600' }, write: true, waited_ms: 1200, result: { ok: true, full: false } }),
+  kvStep(4, { op: 'incr', args: { key: 'daily:111', amount: '1' }, write: true, waited_ms: 30000 }, { status: 'failed', port: null, error: BUSY }),
 ]
 
 function kvTrace(over: Partial<Trace>): Trace {
@@ -404,7 +407,7 @@ export const KV_TRACE = kvTrace({})
 
 export const KV_RECORD: ExecutionRecordDetail = {
   ...KV_RECORD_ITEM,
-  trace: kvTrace({ outcome: 'ended', recorded: 'r1', duration_ms: 1260, steps: [...KV_STEPS.slice(0, 5), kvStep(4, { command: 'INCR', args: ['daily:111'], write: true, waited_ms: 0, result: { value: 17, full: false } }), { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 4, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: false } }] }),
+  trace: kvTrace({ outcome: 'ended', recorded: 'r1', duration_ms: 1260, steps: [...KV_STEPS.slice(0, 5), kvStep(4, { op: 'incr', args: { key: 'daily:111', amount: '1' }, write: true, waited_ms: 0, result: { value: 17, full: false } }), { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 4, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: false } }] }),
   graph: KV_GRAPH,
 }
 
@@ -422,11 +425,11 @@ export const KV_DRY_RUN: Trace = kvTrace({
   duration_ms: 48,
   steps: [
     SOURCE_STEP,
-    kvStep(0, { command: 'GET', args: ['warn:111'], write: false, waited_ms: 0, result: { exists: false, value: null, number: null, full: false } }),
-    kvStep(1, { command: 'INCR', args: ['warn:111'], write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
-    kvStep(2, { command: 'SADD', args: ['seen', '111'], write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
-    kvStep(3, { command: 'SET', args: ['note:111', '加我领福利 速来', 'EX', '600'], write: true, dry_run: true, waited_ms: 0, result: { ok: true, full: false } }),
-    kvStep(4, { command: 'INCR', args: ['daily:111'], write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
+    kvStep(0, { op: 'get', args: { key: 'warn:111' }, write: false, waited_ms: 0, result: { exists: false, value: null, number: null, full: false } }),
+    kvStep(1, { op: 'incr', args: { key: 'warn:111', amount: '1' }, write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
+    kvStep(2, { op: 'set_add', args: { key: 'seen', member: '111' }, write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
+    kvStep(3, { op: 'set', args: { key: 'note:111', value: '加我领福利 速来', expires_in: '600' }, write: true, dry_run: true, waited_ms: 0, result: { ok: true, full: false } }),
+    kvStep(4, { op: 'incr', args: { key: 'daily:111', amount: '1' }, write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
     { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 1, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: true } },
   ],
 })

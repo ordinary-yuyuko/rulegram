@@ -10,7 +10,7 @@ import { CATEGORY, ICON } from './context'
 import TraceReads from './TraceReads.vue'
 import TraceAttempts from './TraceAttempts.vue'
 import type { NodeKind } from './flow'
-import { answerRows, exprParts, formatMs, kvFields, kvLine, LABELS_PER_RECORD, percent, planned, useTraceText } from './trace'
+import { answerRows, exprParts, formatMs, kvErrorField, kvFields, kvLine, kvOp, LABELS_PER_RECORD, percent, planned, useTraceText } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; selected: string | null }>()
 const emit = defineEmits<{ select: [nodeId: string, reveal: boolean] }>()
@@ -32,7 +32,7 @@ function actionText(a: ActionStep) {
   return a.effective ? t('trace.action.effective', { action: actionName(a.action), effective: actionName(a.effective) }) : actionName(a.action)
 }
 
-function templateOf(id: string, field: 'text' | 'command' = 'text'): string {
+function templateOf(id: string, field = 'text'): string {
   const cfg = props.graph?.nodes?.find((n) => n.id === id)?.config as Record<string, unknown> | undefined
   const v = cfg?.[field]
   return typeof v === 'string' ? v : ''
@@ -357,7 +357,10 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             <span v-if="s.kv.dry_run" class="badge compact tone-dry">{{ t('trace.dryRun.notDone') }}</span>
             <span v-if="s.kv.result?.full" class="badge compact tone-warning" :data-testid="`kv-${i}-full`"><AppIcon name="warn" :size="10" />{{ t('trace.kv.full') }}</span>
           </div>
-          <code class="tv-expr tv-kv-line mono" :data-testid="`kv-${i}-command`">{{ kvLine(s.kv) }}</code>
+          <div class="tv-kv-op">
+            <span v-if="kvOp(s.kv)" class="tv-kv-op-name" :data-testid="`kv-${i}-op`">{{ t(`blueprintEditor.kv.ops.${kvOp(s.kv)}`) }}</span>
+            <code class="tv-expr tv-kv-line mono" :data-testid="`kv-${i}-command`">{{ kvLine(s.kv) }}</code>
+          </div>
           <dl v-if="kvFields(s.kv.result).length" class="tv-kv tv-kv-result" :data-testid="`kv-${i}-result`">
             <div v-for="f in kvFields(s.kv.result)" :key="f.name">
               <dt class="mono">{{ f.name }}</dt>
@@ -367,7 +370,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
           <p v-if="s.kv.waited_ms > 0" class="muted tv-note" :data-testid="`kv-${i}-waited`">{{ t('trace.kv.waited', { d: formatMs(s.kv.waited_ms) }) }}</p>
           <template v-if="s.kv.error">
             <code class="tv-expr mono" :data-testid="`kv-${i}-template`"
-              ><template v-for="(part, j) in exprParts(templateOf(s.node_id, 'command'), s.kv.error)" :key="j"
+              ><template v-for="(part, j) in exprParts(templateOf(s.node_id, kvErrorField(s.kv.error)), s.kv.error)" :key="j"
                 ><mark v-if="part.mark" class="tv-expr-mark" :data-testid="`kv-${i}-mark`">{{ part.text }}</mark
                 ><template v-else>{{ part.text }}</template></template
               ></code
@@ -990,6 +993,17 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   gap: 9px 14px;
   margin: 0;
+}
+.tv-kv-op {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px;
+}
+.tv-kv-op-name {
+  color: var(--kv);
+  font-size: 12px;
+  font-weight: 600;
 }
 .tv-kv .wide {
   grid-column: 1 / -1;

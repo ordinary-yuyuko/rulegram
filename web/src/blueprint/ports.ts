@@ -3,16 +3,18 @@ import type { BlueprintEvent, BlueprintNodeKind, BlueprintPort, Condition, Condi
 export type PortSpec = BlueprintPort & { stray?: boolean; ref?: { node: string; var: string } }
 
 export interface RefInput {
-  field: string
+  fields: string[]
   template: boolean
 }
 
+const KV_FIELDS = ['key', 'member', 'field', 'value', 'amount', 'seconds', 'expires_in']
+
 export const REF_INPUT: Record<string, RefInput> = {
-  condition: { field: 'expr', template: false },
-  send_message: { field: 'text', template: true },
-  dm_admins: { field: 'text', template: true },
-  kv_read: { field: 'command', template: true },
-  kv_write: { field: 'command', template: true },
+  condition: { fields: ['expr'], template: false },
+  send_message: { fields: ['text'], template: true },
+  dm_admins: { fields: ['text'], template: true },
+  kv_read: { fields: KV_FIELDS, template: true },
+  kv_write: { fields: KV_FIELDS, template: true },
 }
 
 export function hasRefInput(kind: string | undefined): boolean {

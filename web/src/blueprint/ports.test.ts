@@ -271,8 +271,10 @@ describe('kv nodes', () => {
     expect(KIND_ORDER).toContain('kv_write')
     expect(CATEGORY.kv_read).toBe('data')
     expect(CATEGORY.kv_write).toBe('data')
-    expect(REF_INPUT.kv_read).toEqual({ field: 'command', template: true })
-    expect(REF_INPUT.kv_write).toEqual({ field: 'command', template: true })
-    expect(defaultConfig('kv_write', 'message', [])).toEqual({ command: '', max_wait: 10 })
+    const fields = ['key', 'member', 'field', 'value', 'amount', 'seconds', 'expires_in']
+    expect(REF_INPUT.kv_read).toEqual({ fields, template: true })
+    expect(REF_INPUT.kv_write).toEqual({ fields, template: true })
+    expect(defaultConfig('kv_read', 'message', [])).toEqual({ op: 'get', key: '', max_wait: 10 })
+    expect(defaultConfig('kv_write', 'message', [])).toEqual({ op: 'set', key: '', value: '', if: 'always', expiry: 'clear', max_wait: 10 })
   })
 })

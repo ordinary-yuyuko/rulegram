@@ -1155,13 +1155,13 @@ describe('BlueprintEditorPage', () => {
   })
 
   describe('with KV nodes', () => {
-    const COMMAND = 'INCR warn:{{ src.sender.name }}'
+    const KEY = 'warn:{{ src.sender.name }}'
     const WITH_KV: Graph = {
       schema: 2,
-      nodes: [...GRAPH.nodes!, { id: 'w1', kind: 'kv_write', name: 'count', ref: 'kvdb1', position: { x: 480, y: 160 }, config: { command: COMMAND, max_wait: 10 } }],
+      nodes: [...GRAPH.nodes!, { id: 'w1', kind: 'kv_write', name: 'count', ref: 'kvdb1', position: { x: 480, y: 160 }, config: { op: 'incr', key: KEY, amount: '1', max_wait: 10 } }],
       edges: [...GRAPH.edges!, { id: 'e3', from: { node: 'k1', port: 'out' }, to: { node: 'w1', port: 'in' } }],
     }
-    const SENDER = { port: 'src.sender', node: 'src', var: 'sender', type: 'participant', from: 15, to: 28 }
+    const SENDER = { port: 'src.sender', node: 'src', var: 'sender', type: 'participant', from: 10, to: 23 }
 
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -1174,7 +1174,7 @@ describe('BlueprintEditorPage', () => {
       await flushPromises()
     }
 
-    it('lists both KV nodes under Data and adds them as kvdb1 and kvdb2 with an empty command and a 10 second wait', async () => {
+    it('lists both KV nodes under Data and adds them as kvdb1 and kvdb2 with an empty key and a 10 second wait', async () => {
       api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
       const wrapper = await mountPage(['group.blueprints.manage'])
       const groups = wrapper.findAll('.bp-palette-group')
@@ -1192,17 +1192,18 @@ describe('BlueprintEditorPage', () => {
         ['kv_read', 'kvdb1', 'Read KV'],
         ['kv_write', 'kvdb2', 'Write KV'],
       ])
-      for (const n of added) expect(n.config).toEqual({ command: '', max_wait: 10 })
+      expect(added[0]!.config).toEqual({ op: 'get', key: '', max_wait: 10 })
+      expect(added[1]!.config).toEqual({ op: 'set', key: '', value: '', if: 'always', expiry: 'clear', max_wait: 10 })
     })
 
-    it('opens the KV inspector and puts the command errors and both warnings under the command, not in the summary', async () => {
+    it('opens the KV inspector and puts the key errors and warnings in the form, not in the summary', async () => {
       api.getBlueprint.mockResolvedValue(res(detail({ graph: WITH_KV, warnings: [] })))
       api.checkBlueprintGraph.mockResolvedValue(
         res({
-          errors: [{ location: 'nodes/w1/config/command', code: 'kv_arity', from: 0, to: COMMAND.length }],
+          errors: [{ location: 'nodes/w1/config/key', code: 'kv_key_invalid', from: 0, to: KEY.length }],
           warnings: [
-            { location: 'nodes/w1/config/command', code: 'group_kv_disabled' },
-            { location: 'nodes/w1/config/command', code: 'kv_key_free_text' },
+            { location: 'nodes/w1/config/op', code: 'group_kv_disabled' },
+            { location: 'nodes/w1/config/key', code: 'kv_key_free_text' },
           ],
           ref_inputs: { w1: { inputs: [SENDER] } },
           scope: {},
@@ -1212,13 +1213,10 @@ describe('BlueprintEditorPage', () => {
       await checked()
       expect(wrapper.get('[data-testid="pick-w1"]').attributes('data-inputs')).toBe('in,src.sender')
       await wrapper.get('[data-testid="pick-w1"]').trigger('click')
-      expect((wrapper.get('[data-testid="kv-command"]').element as HTMLTextAreaElement).value).toBe(COMMAND)
-      expect(wrapper.get('[data-testid="kv-command"]').attributes('aria-invalid')).toBe('true')
-      expect(wrapper.get('[data-testid="kv-command-issues"]').text()).toContain('wrong number of arguments')
-      const warnings = wrapper.get('[data-testid="kv-command-warnings"]').findAll('li')
-      expect(warnings).toHaveLength(2)
-      expect(warnings[0].text()).toContain('group KV store is not available')
-      expect(warnings[1].text()).toContain('free text')
+      expect((wrapper.get('[data-testid="kv-op"]').element as HTMLSelectElement).value).toBe('incr')
+      expect(wrapper.get('[data-testid="kv-key-issues"]').text()).toContain('Invalid key name')
+      expect(wrapper.get('[data-testid="kv-key-warnings"]').text()).toContain('free text')
+      expect(wrapper.get('[data-testid="kv-warnings"]').text()).toContain('group KV store is not available')
       expect(wrapper.find('[data-testid="inspector-warnings"]').exists()).toBe(false)
     })
   })

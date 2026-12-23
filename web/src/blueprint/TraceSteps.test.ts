@@ -355,7 +355,8 @@ describe('TraceSteps KV steps', () => {
     i18n.global.locale.value = 'en'
   })
 
-  const kvStep = (node: string, kind: 'kv_read' | 'kv_write', kv: NonNullable<Step['kv']>, over: Partial<Step> = {}): Step => ({
+  type KVStepIn = NonNullable<Step['kv']>
+  const kvStep = (node: string, kind: 'kv_read' | 'kv_write', kvIn: KVStepIn, over: Partial<Step> = {}): Step => ({
     node_id: node,
     kind,
     name: node,
@@ -363,17 +364,17 @@ describe('TraceSteps KV steps', () => {
     duration_ms: 12,
     status: 'ok',
     port: 'out',
-    kv,
+    kv: kvIn,
     ...over,
   })
 
   const STEPS: Step[] = [
-    kvStep('r1', 'kv_read', { command: 'GET', args: ['warn:42'], write: false, waited_ms: 0, result: { exists: true, value: '3', number: 3, full: false } }),
-    kvStep('w1', 'kv_write', { command: 'INCR', args: ['warn:42'], write: true, waited_ms: 0, result: { value: 4, full: false } }),
-    kvStep('w2', 'kv_write', { command: 'SADD', args: ['seen', '42'], write: true, waited_ms: 0, result: { value: 0, full: true } }),
-    kvStep('w3', 'kv_write', { command: 'SET', args: ['note:42', 'Alice said "hi"', '', 'EX', '600'], write: true, waited_ms: 1200, result: { ok: true, full: false } }),
-    kvStep('w4', 'kv_write', { command: 'INCR', args: ['warn:42'], write: true, waited_ms: 30000 }, { status: 'failed', port: null, error: { category: 'group_kv', reason: 'group_kv_busy' } }),
-    kvStep('w5', 'kv_write', { command: 'SET', args: ['cd:42', '1', 'NX'], write: true, dry_run: true, waited_ms: 0, result: { ok: true, full: false } }),
+    kvStep('r1', 'kv_read', { op: 'get', args: { key: 'warn:42' }, write: false, waited_ms: 0, result: { exists: true, value: '3', number: 3, full: false } }),
+    kvStep('w1', 'kv_write', { op: 'incr', args: { key: 'warn:42', amount: '1' }, write: true, waited_ms: 0, result: { value: 4, full: false } }),
+    kvStep('w2', 'kv_write', { op: 'set_add', args: { key: 'seen', member: '42' }, write: true, waited_ms: 0, result: { value: 0, full: true } }),
+    kvStep('w3', 'kv_write', { op: 'set', args: { key: 'note:42', value: 'Alice said "hi"', expires_in: '600' }, write: true, waited_ms: 1200, result: { ok: true, full: false } }),
+    kvStep('w4', 'kv_write', { op: 'incr', args: { key: 'warn:42', amount: '1' }, write: true, waited_ms: 30000 }, { status: 'failed', port: null, error: { category: 'group_kv', reason: 'group_kv_busy' } }),
+    kvStep('w5', 'kv_write', { op: 'set', args: { key: 'cd:42', value: '1' }, write: true, dry_run: true, waited_ms: 0, result: { ok: true, full: false } }),
   ]
 
   function kvTrace(steps: Step[]): Trace {
@@ -382,12 +383,21 @@ describe('TraceSteps KV steps', () => {
     return t
   }
 
-  it('shows the command and its arguments in one line, quoting those with whitespace', () => {
+  it('shows the op in words and the rendered fields in one line, quoting those with whitespace', () => {
     const w = mountSteps(kvTrace(STEPS))
-    expect(w.get('[data-testid="kv-1-command"]').text()).toBe('GET warn:42')
+    expect(w.get('[data-testid="kv-1-op"]').text()).toBe('Read')
+    expect(w.get('[data-testid="kv-1-command"]').text()).toBe('warn:42')
     expect(w.get('[data-testid="kv-1-command"]').classes()).toContain('mono')
-    expect(w.get('[data-testid="kv-3-command"]').text()).toBe('SADD seen 42')
-    expect(w.get('[data-testid="kv-4-command"]').text()).toBe('SET note:42 "Alice said \\"hi\\"" "" EX 600')
+    expect(w.get('[data-testid="kv-3-op"]').text()).toBe('Add')
+    expect(w.get('[data-testid="kv-3-command"]').text()).toBe('seen 42')
+    expect(w.get('[data-testid="kv-4-command"]').text()).toBe('note:42 "Alice said \\"hi\\"" 600')
+  })
+
+  it('still shows an older step that has a command and a list of arguments', () => {
+    const old = { command: 'SADD', args: ['seen', 'a b'], write: true, waited_ms: 0 } as unknown as KVStepIn
+    const w = mountSteps(kvTrace([kvStep('w2', 'kv_write', old)]))
+    expect(w.find('[data-testid="kv-1-op"]').exists()).toBe(false)
+    expect(w.get('[data-testid="kv-1-command"]').text()).toBe('SADD seen "a b"')
   })
 
   it('lists the fields of the result', () => {
@@ -420,7 +430,7 @@ describe('TraceSteps KV steps', () => {
     const err = w.get('[data-testid="step-5"] [data-testid="step-error"]').text()
     expect(err).toContain('Group KV store busy')
     expect(err).toContain('group_kv_busy')
-    expect(w.get('[data-testid="kv-5-command"]').text()).toBe('INCR warn:42')
+    expect(w.get('[data-testid="kv-5-command"]').text()).toBe('warn:42 1')
     expect(w.find('[data-testid="kv-5-result"]').exists()).toBe(false)
   })
 
@@ -436,18 +446,18 @@ describe('TraceSteps KV steps', () => {
     expect(w.find('[data-testid="kv-2-would"]').exists()).toBe(false)
   })
 
-  it('marks where the command template failed to render', () => {
-    const command = 'SET a:{{ d1.x.y }} 1'
+  it('marks where the field template failed to render', () => {
+    const value = 'v {{ d1.x.y }}'
     const t = kvTrace([
-      kvStep('w9', 'kv_write', { command: 'SET', args: [], write: true, waited_ms: 0, error: { code: 'expr_other', from: 6, to: 18, param: '', detail: 'boom' } }, {
+      kvStep('w9', 'kv_write', { op: 'set', args: {}, write: true, waited_ms: 0, error: { code: 'expr_other', from: 2, to: 14, param: '', detail: 'boom', field: 'value' } }, {
         status: 'failed',
         port: null,
         error: { category: 'expression', reason: 'expr_other' },
       }),
     ])
-    const graph = { schema: 2, nodes: [{ id: 'w9', kind: 'kv_write', config: { command, max_wait: 10 } }], edges: [] } as unknown as Graph
+    const graph = { schema: 2, nodes: [{ id: 'w9', kind: 'kv_write', config: { op: 'set', key: 'a:{{ d1.x.y }}', value, max_wait: 10 } }], edges: [] } as unknown as Graph
     const w = mount(TraceSteps, { props: { trace: t, graph, selected: null }, global: { plugins: [i18n] } })
-    expect(w.get('[data-testid="kv-1-template"]').text()).toBe(command)
+    expect(w.get('[data-testid="kv-1-template"]').text()).toBe(value)
     expect(w.get('[data-testid="kv-1-mark"]').text()).toBe('{{ d1.x.y }}')
     expect(w.get('[data-testid="kv-1-error"]').text()).toContain('boom')
     expect(w.get('[data-testid="step-1"] [data-testid="step-error"]').text()).not.toContain('·')

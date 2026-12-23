@@ -1,6 +1,8 @@
 import { useI18n } from 'vue-i18n'
-import type { Answer, ExprIssue, Graph, KvResult, KvStep, Read, Step, Trace } from '../api/gen/types.gen'
+import type { Answer, ExprIssue, Graph, KvResult, Read, Step, Trace } from '../api/gen/types.gen'
 import { useIssueText } from './text'
+import type { KVOp } from './config'
+import { isKVOp, KV_OPS, type KVTextField } from './kvOps'
 import { hasRefInput, isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
 export function formatMs(ms: number): string {
@@ -130,8 +132,30 @@ export function kvArg(a: string): string {
   return a === '' || /[\s"\\]/.test(a) ? `"${a.replace(/[\\"]/g, '\\$&')}"` : a
 }
 
-export function kvLine(kv: Pick<KvStep, 'command' | 'args'>): string {
-  return [kv.command, ...(kv.args ?? []).map(kvArg)].join(' ')
+export interface KVStepLike {
+  op?: unknown
+  command?: unknown
+  args?: unknown
+}
+
+export function kvOp(kv: KVStepLike): KVOp | null {
+  return isKVOp(kv.op) ? kv.op : null
+}
+
+export function kvLine(kv: KVStepLike): string {
+  if (Array.isArray(kv.args)) return [typeof kv.command === 'string' ? kv.command : '', ...kv.args.map((a) => kvArg(String(a)))].join(' ').trim()
+  const args = (kv.args && typeof kv.args === 'object' ? kv.args : {}) as Record<string, unknown>
+  const op = kvOp(kv)
+  const fields: KVTextField[] = op ? [...KV_OPS[op].fields, ...(op === 'set' ? (['expires_in'] as const) : [])] : []
+  return fields
+    .map((f) => args[f])
+    .filter((v): v is string => typeof v === 'string')
+    .map(kvArg)
+    .join(' ')
+}
+
+export function kvErrorField(error: ExprIssue | null | undefined): string {
+  return error?.field || 'key'
 }
 
 export interface KVField {

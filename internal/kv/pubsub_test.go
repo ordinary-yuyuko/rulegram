@@ -69,3 +69,18 @@ func TestUserBotKeys(t *testing.T) {
 		t.Fatalf("empty last = %v, %v", got, err)
 	}
 }
+
+func TestGetStringAndRetryKey(t *testing.T) {
+	ctx := context.Background()
+	s, mr := newStore(t)
+	if kv.UserBotRetryKey(7001) != "rg:ubot:retry:7001" || kv.BotLeaderKey != "rg:bots:leader" {
+		t.Fatal("keys")
+	}
+	if _, ok, err := s.GetString(ctx, kv.BotLeaderKey); ok || err != nil {
+		t.Fatalf("missing: %v %v", ok, err)
+	}
+	_ = mr.Set(kv.BotLeaderKey, "v")
+	if v, ok, err := s.GetString(ctx, kv.BotLeaderKey); !ok || err != nil || v != "v" {
+		t.Fatalf("get: %q %v %v", v, ok, err)
+	}
+}

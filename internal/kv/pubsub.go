@@ -2,6 +2,7 @@ package kv
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -79,4 +80,19 @@ func (s *Store) BotLast(ctx context.Context, botIDs []int64) (map[int64]time.Tim
 		out[botIDs[i]] = time.UnixMilli(ms).UTC()
 	}
 	return out, nil
+}
+
+func UserBotRetryKey(botID int64) string { return "rg:ubot:retry:" + strconv.FormatInt(botID, 10) }
+
+const BotLeaderKey = "rg:bots:leader"
+
+func (s *Store) GetString(ctx context.Context, key string) (string, bool, error) {
+	v, err := s.c.Get(ctx, key).Result()
+	if errors.Is(err, redis.Nil) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return v, true, nil
 }

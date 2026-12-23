@@ -1956,6 +1956,7 @@ const en: Widen<typeof zhCN> = {
     title: 'Group KV store',
     desc: 'Key–value data shared by every blueprint in this group. Read KV and write KV nodes read and write here.',
     loadFailed: 'The group KV page did not load.',
+    refresh: 'Refresh',
     usage: '{used} items used / limit {limit} items',
     usageUnlimited: '{used} items used / no limit',
     full: 'Group KV store is full: new keys, members and fields cannot be written; changing existing ones still works.',

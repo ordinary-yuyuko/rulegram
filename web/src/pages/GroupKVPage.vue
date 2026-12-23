@@ -144,6 +144,11 @@ function retry() {
   if (!status.value) void loadStatus()
 }
 
+function refresh() {
+  void loadStatus()
+  void load()
+}
+
 watch(prefixInput, (v) => {
   clearTimeout(debounce)
   debounce = setTimeout(() => {
@@ -309,6 +314,9 @@ function askClear() {
             data-testid="kv-prefix"
           />
         </label>
+        <NButton size="small" class="rg-subtle" :loading="loading" data-testid="kv-refresh" @click="refresh">
+          <AppIcon name="refresh" :size="13" />{{ t('groupKV.refresh') }}
+        </NButton>
       </div>
 
       <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="kv-action-error">
@@ -437,6 +445,11 @@ function askClear() {
   font-size: 11.5px;
 }
 .kv-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 9px 12px;
   padding: 12px 15px;
   border-bottom: 1px solid var(--edge);
 }

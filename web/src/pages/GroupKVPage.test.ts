@@ -234,6 +234,18 @@ describe('GroupKVPage', () => {
       expect(api.getGroupKv).toHaveBeenCalledWith({ path: { group_id: 12 } })
     })
 
+    it('reloads the list and usage on refresh', async () => {
+      const { wrapper } = await mountPage()
+      expect(api.listGroupKvEntries).toHaveBeenCalledTimes(1)
+      expect(api.getGroupKv).toHaveBeenCalledTimes(1)
+      api.getGroupKv.mockResolvedValue(res(status({ used: 7 })))
+      await wrapper.get('[data-testid="kv-refresh"]').trigger('click')
+      await flushPromises()
+      expect(api.listGroupKvEntries).toHaveBeenCalledTimes(2)
+      expect(api.getGroupKv).toHaveBeenCalledTimes(2)
+      expect(wrapper.get('[data-testid="kv-usage"]').text()).toContain('7')
+    })
+
     it('has a folded explanation', async () => {
       const { wrapper } = await mountPage()
       const notes = wrapper.get('[data-testid="kv-notes"]')

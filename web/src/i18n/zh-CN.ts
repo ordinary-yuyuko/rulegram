@@ -1952,6 +1952,7 @@ export default {
     title: '群KV库',
     desc: '本群所有蓝图共用的键值数据，读 KV、写 KV 节点读写的就是这里。',
     loadFailed: '群KV页没有加载成功。',
+    refresh: '刷新',
     usage: '已用 {used} 项 / 上限 {limit} 项',
     usageUnlimited: '已用 {used} 项 / 不限',
     full: '群KV库已满：新的键、成员和字段写不进去，改已有的照常可以。',

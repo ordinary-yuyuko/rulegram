@@ -20,6 +20,7 @@ const (
 )
 
 type Call struct {
+	Token     string
 	Method    string
 	Params    map[string]string
 	At        time.Time
@@ -31,12 +32,12 @@ type Server struct {
 
 	mu        sync.Mutex
 	changed   chan struct{}
-	updates   []models.Update
-	nextUpd   int64
+	def       *botState
+	bots      map[string]*botState
+	byID      map[int64]*botState
 	nextMsg   int
 	calls     []Call
 	failGetMe int
-	privacy   bool
 	groups    map[int64]*Group
 	bios      map[int64]string
 	channels  map[int64]string
@@ -46,15 +47,14 @@ type Server struct {
 	names     map[int64][2]string
 	aliases   map[string]string
 	fails     []*failRule
-	dm        map[int64]DMState
-	sent      map[int64][]SentMessage
 	files     map[string]*fakeFile
 	posts     map[int64][]models.Message
 	counts    map[int64]int
 }
 
 func New(t testing.TB) *Server {
-	s := &Server{changed: make(chan struct{}), nextUpd: 1, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, avatars: map[int64]models.ChatPhoto{}, personal: map[int64]models.Chat{}, usernames: map[int64]string{}, names: map[int64][2]string{}, aliases: map[string]string{}, dm: map[int64]DMState{}, sent: map[int64][]SentMessage{}, posts: map[int64][]models.Message{}, counts: map[int64]int{}}
+	def := newBotState(Token, BotID, BotUsername, "Rulegram")
+	s := &Server{changed: make(chan struct{}), def: def, bots: map[string]*botState{Token: def}, byID: map[int64]*botState{BotID: def}, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, avatars: map[int64]models.ChatPhoto{}, personal: map[int64]models.Chat{}, usernames: map[int64]string{}, names: map[int64][2]string{}, aliases: map[string]string{}, files: map[string]*fakeFile{}, posts: map[int64][]models.Message{}, counts: map[int64]int{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	if t != nil {
 		t.Cleanup(s.Close)
@@ -66,7 +66,7 @@ func (s *Server) URL() string { return s.Server.URL }
 
 func (s *Server) SetPrivacyMode(on bool) {
 	s.mu.Lock()
-	s.privacy = on
+	s.def.privacy = on
 	s.mu.Unlock()
 }
 
@@ -89,12 +89,7 @@ func (s *Server) withLock(fn func()) {
 
 func (s *Server) push(u models.Update) { s.withLock(func() { s.pushLocked(u) }) }
 
-func (s *Server) pushLocked(u models.Update) {
-	u.ID = s.nextUpd
-	s.nextUpd++
-	s.updates = append(s.updates, u)
-	s.notifyLocked()
-}
+func (s *Server) pushLocked(u models.Update) { s.pushToLocked(s.def, u) }
 
 func (s *Server) AllowedUpdates() []string {
 	calls := s.Calls("getUpdates")
@@ -125,7 +120,7 @@ func (s *Server) PushMessage(chatType models.ChatType, fromID int64, lang, text 
 
 func (s *Server) PushCallback(fromID int64, messageID int, data string) {
 	s.mu.Lock()
-	cbID := strconv.FormatInt(s.nextUpd, 10)
+	cbID := strconv.FormatInt(s.def.nextUpd, 10)
 	s.mu.Unlock()
 	s.push(models.Update{CallbackQuery: &models.CallbackQuery{
 		ID:   cbID,
@@ -139,11 +134,15 @@ func (s *Server) PushCallback(fromID int64, messageID int, data string) {
 }
 
 func (s *Server) Calls(method string, chatID ...int64) []Call {
+	return s.CallsFor(Token, method, chatID...)
+}
+
+func (s *Server) CallsFor(token, method string, chatID ...int64) []Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []Call
 	for _, c := range s.calls {
-		if c.Method == method && (len(chatID) == 0 || c.Params["chat_id"] == strconv.FormatInt(chatID[0], 10)) {
+		if c.Token == token && c.Method == method && (len(chatID) == 0 || c.Params["chat_id"] == strconv.FormatInt(chatID[0], 10)) {
 			out = append(out, c)
 		}
 	}
@@ -151,18 +150,22 @@ func (s *Server) Calls(method string, chatID ...int64) []Call {
 }
 
 func (s *Server) WaitFor(method string, n int, timeout time.Duration) []Call {
+	return s.WaitForToken(Token, method, n, timeout)
+}
+
+func (s *Server) WaitForToken(token, method string, n int, timeout time.Duration) []Call {
 	deadline := time.After(timeout)
 	for {
 		s.mu.Lock()
 		ch := s.changed
 		s.mu.Unlock()
-		if got := s.Calls(method); len(got) >= n {
+		if got := s.CallsFor(token, method); len(got) >= n {
 			return got
 		}
 		select {
 		case <-ch:
 		case <-deadline:
-			return s.Calls(method)
+			return s.CallsFor(token, method)
 		}
 	}
 }
@@ -178,7 +181,8 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, method, ok := strings.Cut(rest, "/")
-	if !ok || token != Token {
+	b := s.activeBot(token)
+	if !ok || b == nil {
 		writeErr(w, http.StatusUnauthorized, "Unauthorized")
 		return
 	}
@@ -195,15 +199,15 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.mu.Lock()
-	call := Call{Method: method, Params: params, At: time.Now()}
+	call := Call{Token: token, Method: method, Params: params, At: time.Now()}
 	if method == "sendMessage" {
 		s.nextMsg++
 		call.MessageID = s.nextMsg
 	}
 	s.calls = append(s.calls, call)
 	s.notifyLocked()
-	privacy := s.privacy
-	fail := method == "getMe" && s.failGetMe > 0
+	privacy := b.privacy
+	fail := b == s.def && method == "getMe" && s.failGetMe > 0
 	if fail {
 		s.failGetMe--
 	}
@@ -225,16 +229,16 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	if method == "getUserPersonalChatMessages" {
 		chatID, _ = strconv.ParseInt(params["user_id"], 10, 64)
 	}
-	if f := s.takeFailLocked(method, chatID); f != nil {
+	if f := s.takeFailLocked(token, method, chatID); f != nil {
 		s.mu.Unlock()
 		writeFail(w, f)
 		return
 	}
-	if s.handleGroupLocked(w, method, params, call.MessageID) || s.handleChannelLocked(w, method, params) || s.handleActionLocked(w, method, params) || s.handleFileLocked(w, method, params) {
+	if s.handleGroupLocked(w, b, method, params, call.MessageID) || s.handleChannelLocked(w, method, params) || s.handleActionLocked(w, b, method, params) || s.handleFileLocked(w, b, method, params) {
 		s.mu.Unlock()
 		return
 	}
-	if method == "sendMessage" && s.handlePrivateSendLocked(w, chatID, params, call.MessageID) {
+	if method == "sendMessage" && s.handlePrivateSendLocked(w, b, chatID, params, call.MessageID) {
 		s.mu.Unlock()
 		return
 	}
@@ -246,11 +250,11 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusInternalServerError, "Internal Server Error")
 			return
 		}
-		writeOK(w, models.BotFullInfo{ID: BotID, IsBot: true, FirstName: "Rulegram", Username: BotUsername, CanReadAllGroupMessages: !privacy})
+		writeOK(w, models.BotFullInfo{ID: b.id, IsBot: true, FirstName: b.first, Username: b.username, CanReadAllGroupMessages: !privacy})
 	case "deleteWebhook", "answerCallbackQuery", "setMyCommands":
 		writeOK(w, true)
 	case "getUpdates":
-		s.getUpdates(w, r, params)
+		s.getUpdates(w, r, b, params)
 	case "sendMessage":
 		id := call.MessageID
 		writeOK(w, models.Message{ID: id, Date: int(time.Now().Unix()), Chat: models.Chat{ID: chatID, Type: models.ChatTypePrivate}, Text: params["text"]})
@@ -262,28 +266,49 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) getUpdates(w http.ResponseWriter, r *http.Request, params map[string]string) {
+func (s *Server) activeBot(token string) *botState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b := s.bots[token]; b != nil && !b.revoked {
+		return b
+	}
+	return nil
+}
+
+func (s *Server) getUpdates(w http.ResponseWriter, r *http.Request, b *botState, params map[string]string) {
+	s.withLock(func() {
+		b.polls++
+		b.maxPolls = max(b.maxPolls, b.polls)
+	})
+	defer s.withLock(func() {
+		b.polls--
+		s.notifyLocked()
+	})
 	offset, _ := strconv.ParseInt(params["offset"], 10, 64)
 	timeout, _ := strconv.Atoi(params["timeout"])
 	deadline := time.After(time.Duration(timeout) * time.Second)
 	for {
 		s.mu.Lock()
 		var out []models.Update
-		kept := s.updates[:0]
-		for _, u := range s.updates {
+		kept := b.updates[:0]
+		for _, u := range b.updates {
 			if u.ID >= offset {
 				kept = append(kept, u)
 				out = append(out, u)
 			}
 		}
-		s.updates = kept
+		b.updates = kept
 		ch := s.changed
-		s.mu.Unlock()
+		var raw json.RawMessage
 		if len(out) > 0 || timeout <= 0 {
 			if out == nil {
 				out = []models.Update{}
 			}
-			writeOK(w, out)
+			raw, _ = json.Marshal(out)
+		}
+		s.mu.Unlock()
+		if raw != nil {
+			writeOK(w, raw)
 			return
 		}
 		select {

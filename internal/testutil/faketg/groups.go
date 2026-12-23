@@ -27,6 +27,7 @@ type Group struct {
 	Public     bool
 	Members    map[int64]Member
 	Bot        Member
+	Bots       map[int64]Member
 	MigratedTo int64
 	Desc       string
 	Username   string
@@ -35,6 +36,7 @@ type Group struct {
 }
 
 type failRule struct {
+	token      string
 	method     string
 	chatID     int64
 	n          int
@@ -94,6 +96,9 @@ func (g *Group) member(id int64) Member {
 	if id == BotID {
 		return g.Bot
 	}
+	if m, ok := g.Bots[id]; ok {
+		return m
+	}
 	if m, ok := g.Members[id]; ok {
 		return m
 	}
@@ -121,7 +126,7 @@ func (s *Server) groupLocked(chatID int64) *Group {
 func (s *Server) NewGroup(id int64, title string, typ models.ChatType) *Group {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	g := &Group{ID: id, Title: title, Type: typ, Members: map[int64]Member{}, Bot: botMember(models.ChatMemberTypeLeft)}
+	g := &Group{ID: id, Title: title, Type: typ, Members: map[int64]Member{}, Bots: map[int64]Member{}, Bot: botMember(models.ChatMemberTypeLeft)}
 	s.groups[id] = g
 	return g
 }
@@ -144,17 +149,15 @@ func (s *Server) Group(chatID int64) (Group, bool) {
 	for k, v := range g.Members {
 		cp.Members[k] = v
 	}
+	cp.Bots = make(map[int64]Member, len(g.Bots))
+	for k, v := range g.Bots {
+		cp.Bots[k] = v
+	}
 	return cp, true
 }
 
 func (s *Server) myChatMemberLocked(g *Group, by int64, old Member) {
-	s.pushLocked(models.Update{MyChatMember: &models.ChatMemberUpdated{
-		Chat:          g.chat(),
-		From:          *g.member(by).user(),
-		Date:          int(time.Now().Unix()),
-		OldChatMember: old.chatMember(),
-		NewChatMember: g.Bot.chatMember(),
-	}})
+	s.myChatMemberForLocked(s.def, g, by, old)
 }
 
 func (s *Server) setBotLocked(chatID, by int64, status models.ChatMemberType, notify bool) {
@@ -211,17 +214,19 @@ func (s *Server) setMember(chatID, userID int64, status models.ChatMemberType, n
 			s.myChatMemberLocked(g, g.ownerID(), old)
 			return
 		}
-		// Telegram only delivers chat_member updates to bots that administer the chat.
-		if g.Bot.Status != models.ChatMemberTypeAdministrator {
-			return
-		}
-		s.pushLocked(models.Update{ChatMember: &models.ChatMemberUpdated{
+		up := models.Update{ChatMember: &models.ChatMemberUpdated{
 			Chat:          g.chat(),
 			From:          *m.user(),
 			Date:          int(time.Now().Unix()),
 			OldChatMember: old.chatMember(),
 			NewChatMember: m.chatMember(),
-		}})
+		}}
+		s.fanoutLocked(g, toMember, up, 0)
+		// Telegram only delivers chat_member updates to bots that administer the chat.
+		if g.Bot.Status != models.ChatMemberTypeAdministrator {
+			return
+		}
+		s.pushLocked(up)
 	})
 }
 
@@ -268,14 +273,11 @@ func (s *Server) JoinMember(chatID, userID int64, opts JoinOptions) {
 		m.Status = models.ChatMemberTypeMember
 		m.IsMember = false
 		g.Members[userID] = m
-		if g.Bot.Status != models.ChatMemberTypeAdministrator {
-			return
-		}
 		by := opts.By
 		if by == 0 {
 			by = userID
 		}
-		s.pushLocked(models.Update{ChatMember: &models.ChatMemberUpdated{
+		up := models.Update{ChatMember: &models.ChatMemberUpdated{
 			Chat:                    g.chat(),
 			From:                    *g.member(by).user(),
 			Date:                    int(time.Now().Unix()),
@@ -284,7 +286,12 @@ func (s *Server) JoinMember(chatID, userID int64, opts JoinOptions) {
 			InviteLink:              opts.InviteLink,
 			ViaJoinRequest:          opts.ViaJoinRequest,
 			ViaChatFolderInviteLink: opts.ViaChatFolderInviteLink,
-		}})
+		}}
+		s.fanoutLocked(g, toMember, up, 0)
+		if g.Bot.Status != models.ChatMemberTypeAdministrator {
+			return
+		}
+		s.pushLocked(up)
 	})
 }
 
@@ -292,8 +299,9 @@ func (s *Server) groupMessageLocked(g *Group, fromID int64, fill func(*models.Me
 	s.nextMsg++
 	msg := &models.Message{ID: s.nextMsg, Date: int(time.Now().Unix()), Chat: g.chat(), From: g.member(fromID).user()}
 	fill(msg)
-	g.acts().messages[msg.ID] = false
+	g.acts().messages[msg.ID] = 0
 	s.pushLocked(models.Update{Message: msg})
+	s.fanoutLocked(g, toMessage, models.Update{Message: msg}, 0)
 }
 
 func (s *Server) rename(chatID int64, title string, notify bool) {
@@ -312,9 +320,12 @@ func (s *Server) RenameSilently(chatID int64, title string) { s.rename(chatID, t
 func (s *Server) migrate(oldID, newID int64, newFirst, notify bool) {
 	s.withLock(func() {
 		old := s.groupLocked(oldID)
-		ng := &Group{ID: newID, Title: old.Title, Type: models.ChatTypeSupergroup, Members: map[int64]Member{}, Bot: old.Bot}
+		ng := &Group{ID: newID, Title: old.Title, Type: models.ChatTypeSupergroup, Members: map[int64]Member{}, Bots: map[int64]Member{}, Bot: old.Bot}
 		for k, v := range old.Members {
 			ng.Members[k] = v
+		}
+		for k, v := range old.Bots {
+			ng.Bots[k] = v
 		}
 		old.MigratedTo = newID
 		s.groups[newID] = ng
@@ -349,19 +360,19 @@ func (s *Server) PushGroupText(chatID, fromID int64, text string) {
 
 func (s *Server) FailNext(method string, chatID int64, n int, code int, retryAfter int) {
 	s.withLock(func() {
-		s.fails = append(s.fails, &failRule{method: method, chatID: chatID, n: n, code: code, retryAfter: retryAfter})
+		s.fails = append(s.fails, &failRule{token: Token, method: method, chatID: chatID, n: n, code: code, retryAfter: retryAfter})
 	})
 }
 
 func (s *Server) FailNextWith(method string, chatID int64, n int, code int, description string) {
 	s.withLock(func() {
-		s.fails = append(s.fails, &failRule{method: method, chatID: chatID, n: n, code: code, desc: description})
+		s.fails = append(s.fails, &failRule{token: Token, method: method, chatID: chatID, n: n, code: code, desc: description})
 	})
 }
 
-func (s *Server) takeFailLocked(method string, chatID int64) *failRule {
+func (s *Server) takeFailLocked(token, method string, chatID int64) *failRule {
 	for i, f := range s.fails {
-		if f.method == method && (f.chatID == 0 || f.chatID == chatID) {
+		if f.token == token && (f.method == "" || f.method == method) && (f.chatID == 0 || f.chatID == chatID) {
 			f.n--
 			if f.n <= 0 {
 				s.fails = append(s.fails[:i], s.fails[i+1:]...)
@@ -387,11 +398,11 @@ func writeFail(w http.ResponseWriter, f *failRule) {
 	}
 }
 
-func notMember(w http.ResponseWriter, g *Group) {
+func notMember(w http.ResponseWriter, g *Group, self Member) {
 	switch {
-	case g.Bot.Status == models.ChatMemberTypeBanned && g.Type == models.ChatTypeSupergroup:
+	case self.Status == models.ChatMemberTypeBanned && g.Type == models.ChatTypeSupergroup:
 		writeErr(w, http.StatusForbidden, "Forbidden: bot was kicked from the supergroup chat")
-	case g.Bot.Status == models.ChatMemberTypeBanned:
+	case self.Status == models.ChatMemberTypeBanned:
 		writeErr(w, http.StatusForbidden, "Forbidden: bot was kicked from the group chat")
 	case g.Type == models.ChatTypeSupergroup:
 		writeErr(w, http.StatusForbidden, "Forbidden: bot is not a member of the supergroup chat")
@@ -409,11 +420,15 @@ func migrated(w http.ResponseWriter, g *Group) {
 }
 
 // handleGroupLocked answers per research R1; ok=false means chatID is not a fake group.
-func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params map[string]string, msgID int) bool {
+func (s *Server) handleGroupLocked(w http.ResponseWriter, b *botState, method string, params map[string]string, msgID int) bool {
 	chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
 	g := s.groups[chatID]
 	if g == nil {
 		if method == "getChat" {
+			if sb := s.byID[chatID]; sb != nil && sb != s.def {
+				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: sb.id, Type: models.ChatTypePrivate, FirstName: sb.first, Username: sb.username}))
+				return true
+			}
 			if chatID == BotID {
 				username := s.usernames[BotID]
 				if username == "" {
@@ -448,7 +463,8 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 		}
 		return false
 	}
-	readable := g.Bot.present() || (g.Type == models.ChatTypeSupergroup && g.Public && g.Bot.Status != models.ChatMemberTypeBanned)
+	self := g.self(b)
+	readable := self.present() || (g.Type == models.ChatTypeSupergroup && g.Public && self.Status != models.ChatMemberTypeBanned)
 	switch method {
 	case "getChatAdministrators":
 		if g.MigratedTo != 0 {
@@ -456,10 +472,13 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 			return true
 		}
 		if !readable {
-			notMember(w, g)
+			notMember(w, g, self)
 			return true
 		}
 		all := []Member{g.Bot}
+		for _, m := range g.Bots {
+			all = append(all, m)
+		}
 		for _, m := range g.Members {
 			all = append(all, m)
 		}
@@ -472,8 +491,8 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 		}
 		writeOK(w, out)
 	case "getChatMember":
-		if g.Type == models.ChatTypeSupergroup && !g.Public && !g.Bot.present() {
-			notMember(w, g)
+		if g.Type == models.ChatTypeSupergroup && !g.Public && !self.present() {
+			notMember(w, g, self)
 			return true
 		}
 		uid, _ := strconv.ParseInt(params["user_id"], 10, 64)
@@ -481,29 +500,28 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, method string, params 
 		writeOK(w, &cm)
 	case "getChat":
 		if g.MigratedTo == 0 && !readable {
-			notMember(w, g)
+			notMember(w, g, self)
 			return true
 		}
 		writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: g.ID, Type: g.Type, Title: g.Title, Username: g.Username, Description: g.Desc}))
 	case "leaveChat":
-		if !g.Bot.present() {
-			notMember(w, g)
+		if !self.present() {
+			notMember(w, g, self)
 			return true
 		}
-		old := g.Bot
-		g.Bot = botMember(models.ChatMemberTypeLeft)
-		s.myChatMemberLocked(g, BotID, old)
+		g.setSelf(b, b.member(models.ChatMemberTypeLeft))
+		s.myChatMemberForLocked(b, g, b.id, self)
 		writeOK(w, true)
 	case "sendMessage":
 		if g.MigratedTo != 0 {
 			migrated(w, g)
 			return true
 		}
-		if !g.Bot.present() {
-			notMember(w, g)
+		if !self.present() {
+			notMember(w, g, self)
 			return true
 		}
-		s.groupSendLocked(w, g, params, msgID)
+		s.groupSendLocked(w, b, g, params, msgID)
 	default:
 		return false
 	}
@@ -538,6 +556,11 @@ func (s *Server) lookupUsernameLocked(name string) (int64, bool) {
 	}
 	if _, set := s.usernames[BotID]; !set && strings.EqualFold(BotUsername, name) {
 		return BotID, true
+	}
+	for id, b := range s.byID {
+		if b != s.def && strings.EqualFold(b.username, name) {
+			return id, true
+		}
 	}
 	return 0, false
 }

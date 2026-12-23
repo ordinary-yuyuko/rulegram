@@ -66,7 +66,7 @@ func (s *Server) fillGroupMessageLocked(chatID int64, m *models.Message) {
 		if m.Chat.ID == 0 {
 			m.Chat = g.chat()
 		}
-		g.acts().messages[m.ID] = false
+		g.acts().messages[m.ID] = 0
 	} else if m.Chat.ID == 0 {
 		m.Chat = models.Chat{ID: chatID, Type: models.ChatTypeSupergroup}
 	}
@@ -75,7 +75,7 @@ func (s *Server) fillGroupMessageLocked(chatID int64, m *models.Message) {
 func (s *Server) PushGroupMessage(chatID int64, m models.Message) {
 	s.withLock(func() {
 		s.fillGroupMessageLocked(chatID, &m)
-		s.pushLocked(models.Update{Message: &m})
+		s.pushGroupLocked(chatID, toMessage, models.Update{Message: &m})
 	})
 }
 
@@ -83,15 +83,15 @@ func (s *Server) PushGroupEdit(chatID int64, m models.Message, editDate int) {
 	s.withLock(func() {
 		s.fillGroupMessageLocked(chatID, &m)
 		m.EditDate = editDate
-		s.pushLocked(models.Update{EditedMessage: &m})
+		s.pushGroupLocked(chatID, toMessage, models.Update{EditedMessage: &m})
 	})
 }
 
 func (s *Server) PushUpdateTwice(u models.Update) {
 	s.withLock(func() {
-		u.ID = s.nextUpd
-		s.nextUpd++
-		s.updates = append(s.updates, u, u)
+		u.ID = s.def.nextUpd
+		s.def.nextUpd++
+		s.def.updates = append(s.def.updates, u, u)
 		s.notifyLocked()
 	})
 }
@@ -113,7 +113,7 @@ func (s *Server) PushJoinRequest(chatID int64, user models.User, bio string, inv
 			date = int(time.Now().Unix())
 		}
 		g.acts().pending[user.ID] = true
-		s.pushLocked(models.Update{ChatJoinRequest: &models.ChatJoinRequest{
+		s.pushGroupLocked(chatID, toJoinRequest, models.Update{ChatJoinRequest: &models.ChatJoinRequest{
 			Chat:       g.chat(),
 			From:       user,
 			UserChatID: user.ID,

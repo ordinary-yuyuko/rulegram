@@ -41,7 +41,8 @@ type SentMessage struct {
 
 type groupActions struct {
 	rights       *Rights
-	messages     map[int]bool
+	botRights    map[int64]*Rights
+	messages     map[int]int64
 	bannedChats  map[int64]bool
 	restrictions map[int64]Restriction
 	pending      map[int64]bool
@@ -49,21 +50,25 @@ type groupActions struct {
 
 func (g *Group) acts() *groupActions {
 	if g.actions == nil {
-		g.actions = &groupActions{messages: map[int]bool{}, bannedChats: map[int64]bool{}, restrictions: map[int64]Restriction{}, pending: map[int64]bool{}}
+		g.actions = &groupActions{botRights: map[int64]*Rights{}, messages: map[int]int64{}, bannedChats: map[int64]bool{}, restrictions: map[int64]Restriction{}, pending: map[int64]bool{}}
 	}
 	return g.actions
 }
 
-func (g *Group) rightsNow() Rights {
-	if g.Bot.Status != models.ChatMemberTypeAdministrator && g.Bot.Status != models.ChatMemberTypeOwner {
+func (g *Group) rightsFor(b *botState) Rights {
+	set := g.acts().rights
+	if b.id != BotID {
+		set = g.acts().botRights[b.id]
+	}
+	if st := g.self(b).Status; st != models.ChatMemberTypeAdministrator && st != models.ChatMemberTypeOwner {
 		r := Rights{Send: true}
-		if a := g.acts(); a.rights != nil {
-			r.Send = a.rights.Send
+		if set != nil {
+			r.Send = set.Send
 		}
 		return r
 	}
-	if a := g.acts(); a.rights != nil {
-		return *a.rights
+	if set != nil {
+		return *set
 	}
 	return Rights{Delete: true, Restrict: true, Invite: true, Send: true}
 }
@@ -73,13 +78,13 @@ func (s *Server) SetBotRights(chatID int64, r Rights) {
 }
 
 func (s *Server) SetDMState(userID int64, st DMState) {
-	s.withLock(func() { s.dm[userID] = st })
+	s.withLock(func() { s.def.dm[userID] = st })
 }
 
 func (s *Server) Sent(chatID int64) []SentMessage {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]SentMessage(nil), s.sent[chatID]...)
+	return append([]SentMessage(nil), s.def.sent[chatID]...)
 }
 
 func (s *Server) Restriction(chatID, userID int64) (Restriction, bool) {
@@ -104,11 +109,15 @@ func (s *Server) HasMessage(chatID int64, messageID int) bool {
 
 func (s *Server) recordMessageLocked(chatID int64, id int, fromBot bool) {
 	if g := s.groups[chatID]; g != nil {
-		g.acts().messages[id] = fromBot
+		var sender int64
+		if fromBot {
+			sender = BotID
+		}
+		g.acts().messages[id] = sender
 	}
 }
 
-func (s *Server) recordSentLocked(chatID int64, id int, params map[string]string) {
+func (s *Server) recordSentLocked(b *botState, chatID int64, id int, params map[string]string) {
 	m := SentMessage{ID: id, Text: params["text"], ParseMode: params["parse_mode"]}
 	if v := params["entities"]; v != "" {
 		_ = json.Unmarshal([]byte(v), &m.Entities)
@@ -121,15 +130,15 @@ func (s *Server) recordSentLocked(chatID int64, id int, params map[string]string
 		m.LinkPreview = &models.LinkPreviewOptions{}
 		_ = json.Unmarshal([]byte(v), m.LinkPreview)
 	}
-	s.sent[chatID] = append(s.sent[chatID], m)
+	b.sent[chatID] = append(b.sent[chatID], m)
 }
 
 func badReq(w http.ResponseWriter, desc string) {
 	writeErr(w, http.StatusBadRequest, "Bad Request: "+desc)
 }
 
-func (s *Server) handlePrivateSendLocked(w http.ResponseWriter, chatID int64, params map[string]string, msgID int) bool {
-	switch s.dm[chatID] {
+func (s *Server) handlePrivateSendLocked(w http.ResponseWriter, b *botState, chatID int64, params map[string]string, msgID int) bool {
+	switch b.dm[chatID] {
 	case DMNotStarted:
 		writeErr(w, http.StatusForbidden, "Forbidden: bot can't initiate conversation with a user")
 		return true
@@ -140,22 +149,22 @@ func (s *Server) handlePrivateSendLocked(w http.ResponseWriter, chatID int64, pa
 		writeErr(w, http.StatusForbidden, "Forbidden: user is deactivated")
 		return true
 	}
-	s.recordSentLocked(chatID, msgID, params)
+	s.recordSentLocked(b, chatID, msgID, params)
 	return false
 }
 
-func (s *Server) groupSendLocked(w http.ResponseWriter, g *Group, params map[string]string, msgID int) {
-	if !g.rightsNow().Send {
+func (s *Server) groupSendLocked(w http.ResponseWriter, b *botState, g *Group, params map[string]string, msgID int) {
+	if !g.rightsFor(b).Send {
 		badReq(w, "not enough rights to send text messages to the chat")
 		return
 	}
-	g.acts().messages[msgID] = true
-	s.recordSentLocked(g.ID, msgID, params)
-	writeOK(w, models.Message{ID: msgID, Date: int(time.Now().Unix()), Chat: g.chat(), From: g.Bot.user(), Text: params["text"]})
+	g.acts().messages[msgID] = b.id
+	s.recordSentLocked(b, g.ID, msgID, params)
+	writeOK(w, models.Message{ID: msgID, Date: int(time.Now().Unix()), Chat: g.chat(), From: g.self(b).user(), Text: params["text"]})
 }
 
-func targetCheck(w http.ResponseWriter, g *Group, uid int64, method string) bool {
-	if uid == BotID {
+func targetCheck(w http.ResponseWriter, g *Group, self, uid int64, method string) bool {
+	if uid == self {
 		if method == "unbanChatMember" || method == "banChatMember" {
 			badReq(w, "can't remove chat owner")
 		} else {
@@ -174,7 +183,7 @@ func targetCheck(w http.ResponseWriter, g *Group, uid int64, method string) bool
 	return false
 }
 
-func (s *Server) handleActionLocked(w http.ResponseWriter, method string, params map[string]string) bool {
+func (s *Server) handleActionLocked(w http.ResponseWriter, b *botState, method string, params map[string]string) bool {
 	switch method {
 	case "deleteMessage", "unbanChatMember", "banChatMember", "banChatSenderChat", "restrictChatMember", "approveChatJoinRequest", "declineChatJoinRequest":
 	default:
@@ -190,18 +199,19 @@ func (s *Server) handleActionLocked(w http.ResponseWriter, method string, params
 		migrated(w, g)
 		return true
 	}
-	if !g.Bot.present() {
-		notMember(w, g)
+	if self := g.self(b); !self.present() {
+		notMember(w, g, self)
 		return true
 	}
 	basic := g.Type == models.ChatTypeGroup
-	rights := g.rightsNow()
+	rights := g.rightsFor(b)
 	a := g.acts()
 	uid, _ := strconv.ParseInt(params["user_id"], 10, 64)
 	switch method {
 	case "deleteMessage":
 		id, _ := strconv.Atoi(params["message_id"])
-		fromBot, ok := a.messages[id]
+		sender, ok := a.messages[id]
+		fromBot := sender == b.id
 		if !ok {
 			badReq(w, "message to delete not found")
 			return true
@@ -220,7 +230,7 @@ func (s *Server) handleActionLocked(w http.ResponseWriter, method string, params
 			badReq(w, "not enough rights to restrict/unrestrict chat member")
 			return true
 		}
-		if targetCheck(w, g, uid, method) {
+		if targetCheck(w, g, b.id, uid, method) {
 			return true
 		}
 		s.leaveLocked(g, uid)
@@ -229,7 +239,7 @@ func (s *Server) handleActionLocked(w http.ResponseWriter, method string, params
 			badReq(w, "not enough rights to restrict/unrestrict chat member")
 			return true
 		}
-		if targetCheck(w, g, uid, method) {
+		if targetCheck(w, g, b.id, uid, method) {
 			return true
 		}
 		if basic {
@@ -260,7 +270,7 @@ func (s *Server) handleActionLocked(w http.ResponseWriter, method string, params
 			badReq(w, "not enough rights to restrict/unrestrict chat member")
 			return true
 		}
-		if targetCheck(w, g, uid, method) {
+		if targetCheck(w, g, b.id, uid, method) {
 			return true
 		}
 		until, _ := strconv.Atoi(params["until_date"])

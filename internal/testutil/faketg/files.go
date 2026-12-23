@@ -21,6 +21,7 @@ const (
 const fileGoneDesc = "Bad Request: wrong file_id or the file is temporarily unavailable"
 
 type fakeFile struct {
+	owner     string
 	uniqueID  string
 	path      string
 	data      []byte
@@ -30,10 +31,7 @@ type fakeFile struct {
 
 func (s *Server) AddFile(fileID, uniqueID string, data []byte) {
 	s.withLock(func() {
-		if s.files == nil {
-			s.files = map[string]*fakeFile{}
-		}
-		s.files[fileID] = &fakeFile{uniqueID: uniqueID, path: "files/" + uniqueID, data: data}
+		s.files[fileID] = &fakeFile{owner: Token, uniqueID: uniqueID, path: "files/" + uniqueID, data: data}
 	})
 }
 
@@ -54,13 +52,13 @@ func (s *Server) Downloads(fileID string) int {
 	return 0
 }
 
-func (s *Server) handleFileLocked(w http.ResponseWriter, method string, params map[string]string) bool {
+func (s *Server) handleFileLocked(w http.ResponseWriter, b *botState, method string, params map[string]string) bool {
 	if method != "getFile" {
 		return false
 	}
 	f := s.files[params["file_id"]]
 	switch {
-	case f == nil || f.mode == FileGone:
+	case f == nil || f.owner != b.token || f.mode == FileGone:
 		writeErr(w, http.StatusBadRequest, fileGoneDesc)
 	case f.mode == FileTooBig:
 		writeErr(w, http.StatusBadRequest, "Bad Request: file is too big")
@@ -76,14 +74,14 @@ func (s *Server) handleFileLocked(w http.ResponseWriter, method string, params m
 
 func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, rest string) {
 	token, path, ok := strings.Cut(rest, "/")
-	if !ok || token != Token {
+	if !ok || s.activeBot(token) == nil {
 		http.Error(w, "Unauthorized", http.StatusUnauthorized)
 		return
 	}
 	s.mu.Lock()
 	var hit *fakeFile
 	for _, f := range s.files {
-		if f.path == path {
+		if f.path == path && f.owner == token {
 			hit = f
 			break
 		}

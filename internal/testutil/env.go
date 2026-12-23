@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -94,6 +95,12 @@ type AppEnv struct {
 	GroupKV       *groupkv.Service
 	ImagesDir     string
 	StartRoles    func(t *testing.T, roles ...string)
+	StartPeer     func(t *testing.T, roles ...string) *PeerApp
+}
+
+type PeerApp struct {
+	Started app.Started
+	Stop    func()
 }
 
 func StartApp(t *testing.T, opts AppOptions) *AppEnv {
@@ -239,6 +246,41 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 				t.Errorf("app.Run %v did not stop", roles)
 			}
 		})
+	}
+	env.StartPeer = func(t *testing.T, roles ...string) *PeerApp {
+		t.Helper()
+		c := *cfg
+		c.App.Roles = nil
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		started := make(chan app.Started, 1)
+		go func() { done <- app.Run(ctx, &c, roles, appOpts(nil, func(s app.Started) { started <- s })) }()
+		var once sync.Once
+		p := &PeerApp{Stop: func() {
+			once.Do(func() {
+				http.DefaultTransport.(*http.Transport).CloseIdleConnections()
+				cancel()
+				select {
+				case err := <-done:
+					if err != nil {
+						t.Errorf("app.Run peer %v: %v", roles, err)
+					}
+				case <-time.After(15 * time.Second):
+					t.Errorf("app.Run peer %v did not stop", roles)
+				}
+			})
+		}}
+		t.Cleanup(p.Stop)
+		select {
+		case p.Started = <-started:
+		case err := <-done:
+			once.Do(func() {})
+			cancel()
+			t.Fatalf("app.Run peer %v exited before starting: %v", roles, err)
+		case <-time.After(20 * time.Second):
+			t.Fatalf("app.Run peer %v did not start", roles)
+		}
+		return p
 	}
 
 	if err := waitHealthy(env.BaseURL, done); err != nil {

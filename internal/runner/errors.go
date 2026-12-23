@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/llmclient"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
 	"github.com/madousho-ai/rulegram/internal/nodes"
@@ -19,6 +20,7 @@ const (
 	CategoryExpression  = "expression"
 	CategoryAction      = "action"
 	CategoryQuota       = "quota"
+	CategoryGroupKV     = "group_kv"
 
 	ReasonTaskTimeout = "task_timeout"
 	ReasonInternal    = "internal"
@@ -39,8 +41,9 @@ type nilInputError struct {
 func (e *nilInputError) Error() string { return "runner: data input " + e.port + " is nil" }
 
 func classify(taskCtx context.Context, err error) records.StepError {
-	// Must come before the task timeout check: waiting for a concurrency slot returns only when the task is
-	// about to time out, so by here the task context has usually expired and would be read as task_timeout.
+	// Must come before the task timeout check: waiting for a concurrency slot, or for a turn at the group KV
+	// store, returns only when the task is about to time out, so by here the task context has usually expired
+	// and would be read as task_timeout.
 	var qe *llmupstreams.QuotaError
 	if errors.As(err, &qe) {
 		return records.StepError{Category: CategoryQuota, Reason: ReasonQuotaExhausted}
@@ -48,6 +51,10 @@ func classify(taskCtx context.Context, err error) records.StepError {
 	var lw *llmupstreams.LimitWaitError
 	if errors.As(err, &lw) {
 		return records.StepError{Category: CategoryTimeout, Reason: ReasonLimitWait}
+	}
+	var ge *groupkv.Error
+	if errors.As(err, &ge) && !(ge.Reason == groupkv.ReasonStorage && errors.Is(taskCtx.Err(), context.DeadlineExceeded)) {
+		return records.StepError{Category: CategoryGroupKV, Reason: ge.Reason}
 	}
 	if errors.Is(taskCtx.Err(), context.DeadlineExceeded) {
 		return records.StepError{Category: CategoryTimeout, Reason: ReasonTaskTimeout}

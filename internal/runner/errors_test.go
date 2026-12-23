@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/llmclient"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
 	"github.com/madousho-ai/rulegram/internal/records"
@@ -55,5 +56,42 @@ func TestClassifyQuota(t *testing.T) {
 	}
 	if got := classify(context.Background(), &llmupstreams.Rejection{Reason: llmupstreams.ReasonQuotaZero}); got != (records.StepError{Category: CategoryUnavailable, Reason: llmupstreams.ReasonQuotaZero}) {
 		t.Errorf("quota zero: %+v", got)
+	}
+}
+
+func TestClassifyGroupKV(t *testing.T) {
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	for name, tc := range map[string]struct {
+		ctx context.Context
+		err error
+	}{
+		"busy":               {context.Background(), &groupkv.Error{Reason: groupkv.ReasonBusy}},
+		"busy, task expired": {expired, &groupkv.Error{Reason: groupkv.ReasonBusy}},
+		"wrapped":            {expired, fmt.Errorf("node: %w", &groupkv.Error{Reason: groupkv.ReasonBusy})},
+	} {
+		if got := classify(tc.ctx, tc.err); got != (records.StepError{Category: CategoryGroupKV, Reason: groupkv.ReasonBusy}) {
+			t.Errorf("%s: classify = %+v", name, got)
+		}
+	}
+	for _, reason := range groupkv.Reasons {
+		if got := classify(context.Background(), &groupkv.Error{Reason: reason}); got != (records.StepError{Category: "group_kv", Reason: reason}) {
+			t.Errorf("%s: classify = %+v", reason, got)
+		}
+	}
+}
+
+func TestClassifyGroupKVStorageAfterDeadline(t *testing.T) {
+	expired, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+	storage := fmt.Errorf("node: %w", &groupkv.Error{Reason: groupkv.ReasonStorage})
+	if got := classify(expired, storage); got != (records.StepError{Category: CategoryTimeout, Reason: ReasonTaskTimeout}) {
+		t.Errorf("storage, task expired: %+v", got)
+	}
+	if got := classify(context.Background(), storage); got != (records.StepError{Category: CategoryGroupKV, Reason: groupkv.ReasonStorage}) {
+		t.Errorf("storage: %+v", got)
+	}
+	if got := classify(expired, &groupkv.Error{Reason: groupkv.ReasonBusy}); got != (records.StepError{Category: CategoryGroupKV, Reason: groupkv.ReasonBusy}) {
+		t.Errorf("busy, task expired: %+v", got)
 	}
 }

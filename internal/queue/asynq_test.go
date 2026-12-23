@@ -53,7 +53,7 @@ func deleteTask(groupID int64, msgID int, delay time.Duration) Task {
 func TestAsynqEnqueueAndServe(t *testing.T) {
 	rdb := newRedis(t)
 	ctx := context.Background()
-	q := NewClient(rdb, time.Minute)
+	q := NewClient(rdb, time.Minute, 0)
 	want := eventTask("t1", 42)
 	if err := q.Enqueue(ctx, want); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestDelayedDeleteSurvivesRestart(t *testing.T) {
 	ctx := context.Background()
 	first := make(chan Task, 1)
 	stop := serve(t, rdb, 1, map[string]Handler{TaskTypeDelete: func(_ context.Context, t Task) { first <- t }})
-	if err := NewClient(rdb, time.Minute).Enqueue(ctx, deleteTask(1, 9, time.Second)); err != nil {
+	if err := NewClient(rdb, time.Minute, 0).Enqueue(ctx, deleteTask(1, 9, time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	stop()
@@ -122,7 +122,7 @@ func TestDelayedDeleteSurvivesRestart(t *testing.T) {
 func TestEnqueueSameIDOnce(t *testing.T) {
 	rdb := newRedis(t)
 	ctx := context.Background()
-	q := NewClient(rdb, time.Minute)
+	q := NewClient(rdb, time.Minute, 0)
 	for i := 0; i < 2; i++ {
 		if err := q.Enqueue(ctx, deleteTask(1, 5, 0)); err != nil {
 			t.Fatalf("enqueue %d: %v", i, err)
@@ -140,7 +140,7 @@ func TestEnqueueSameIDOnce(t *testing.T) {
 func TestDefaultNotBehindDeletes(t *testing.T) {
 	rdb := newRedis(t)
 	ctx := context.Background()
-	q := NewClient(rdb, time.Minute)
+	q := NewClient(rdb, time.Minute, 0)
 	for i := 0; i < 100; i++ {
 		if err := q.Enqueue(ctx, deleteTask(1, i, 0)); err != nil {
 			t.Fatal(err)
@@ -181,5 +181,35 @@ func TestPayloadFields(t *testing.T) {
 		if _, ok := m[k]; !ok {
 			t.Fatalf("missing %s", k)
 		}
+	}
+}
+
+func TestAsynqTimeouts(t *testing.T) {
+	rdb := newRedis(t)
+	ctx := context.Background()
+	q := NewClient(rdb, 2*time.Minute, 30*time.Second)
+	if err := q.Enqueue(ctx, eventTask("e1", 1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Enqueue(ctx, deleteTask(1, 9, time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	in := asynq.NewInspectorFromRedisClient(rdb)
+	ev, err := in.GetTaskInfo(QueueDefault, "e1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ev.Timeout != 150*time.Second {
+		t.Fatalf("event timeout %v", ev.Timeout)
+	}
+	del, err := in.GetTaskInfo(QueueDelete, DeleteTaskID(1, 9))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if del.Timeout != deleteTimeout {
+		t.Fatalf("delete timeout %v", del.Timeout)
+	}
+	if got := (Options{TaskTimeout: 2 * time.Minute, SlotWait: 30 * time.Second}).ShutdownTimeout(); got != 160*time.Second {
+		t.Fatalf("shutdown timeout %v", got)
 	}
 }

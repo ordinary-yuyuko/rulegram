@@ -98,6 +98,7 @@ type Started struct {
 	Images        *imagestore.Store
 	Retention     *retention.Service
 	RecordExports *recordexports.Service
+	Runner        *runner.Runner
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -290,6 +291,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, QuotaMarks: recs, Enrich: enr, Grants: grs,
 		PublicURL: cfg.App.PublicURL, Log: log}
 	rnopts.MaxWait = cfg.Queue.MaxWait
+	rnopts.Slots = cfg.Worker.Concurrency
 	if slices.Contains(cfg.App.Roles, "worker") {
 		rnopts.Images = imgs
 	}
@@ -298,6 +300,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	if rnopts.TaskTimeout == 0 {
 		rnopts.TaskTimeout = 2 * time.Minute
+	}
+	if rnopts.SlotWait == 0 {
+		rnopts.SlotWait = 30 * time.Second
 	}
 	up := llmclient.New(llmclient.Options{Transport: o.LLMTransport, Timeout: cfg.LLM.Timeout, Version: o.Version})
 	usage := &lateNodeUsage{}
@@ -342,13 +347,10 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneRecordExports(&rxopts)
 	}
 	rxs := recordexports.New(rxopts)
-	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret, RecordExports: rxs})
-	}
 	if rnopts.LLMUpstreams == nil {
 		rnopts.LLMUpstreams = chs
 	}
-	taskQueue := queue.NewClient(rdb, rnopts.TaskTimeout)
+	taskQueue := queue.NewClient(rdb, rnopts.TaskTimeout, rnopts.SlotWait)
 	aopts := actions.Options{DB: db, KV: kv.NewStore(rdb), TG: tg, Queue: taskQueue, Groups: grp, DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
 	if o.TuneActions != nil {
 		o.TuneActions(&aopts)
@@ -359,6 +361,13 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	if rnopts.Plan == nil {
 		rnopts.Plan = acts
+	}
+	var run *runner.Runner
+	if slices.Contains(cfg.App.Roles, "worker") {
+		run = runner.New(rnopts)
+	}
+	if o.Started != nil {
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret, RecordExports: rxs, Runner: run})
 	}
 
 	errc := make(chan error, 1)
@@ -439,9 +448,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		}()
 	}
 	var workerDone chan struct{}
-	if slices.Contains(cfg.App.Roles, "worker") {
-		run := runner.New(rnopts)
-		qopts := queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, Log: log}
+	qopts := queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, SlotWait: rnopts.SlotWait, Log: log}
+	if run != nil {
 		if o.TuneQueue != nil {
 			o.TuneQueue(&qopts)
 		}
@@ -466,12 +474,14 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	case runErr = <-errc:
 		log.Error("role failed", "err", runErr)
 	}
+	shutdownAt := time.Now()
 	stop()
 	if botDone != nil {
 		<-botDone
 	}
 	if workerDone != nil {
 		<-workerDone
+		run.Drain(shutdownAt.Add(qopts.ShutdownTimeout()))
 	}
 	if srv != nil {
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

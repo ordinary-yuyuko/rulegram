@@ -88,6 +88,7 @@ type AppEnv struct {
 	Images        *imagestore.Store
 	Retention     *retention.Service
 	RecordExports *recordexports.Service
+	Runner        *runner.Runner
 	ImagesDir     string
 	StartRoles    func(t *testing.T, roles ...string)
 }
@@ -247,6 +248,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.Images = st.Images
 	env.Retention = st.Retention
 	env.RecordExports = st.RecordExports
+	env.Runner = st.Runner
 	env.ImagesDir = cfg.Images.Dir
 
 	env.NewBrowser = func() *http.Client {
@@ -358,11 +360,15 @@ func (e *AppEnv) waitQueues(t *testing.T, scheduled bool) {
 				delayed += d
 			}
 		}
-		if pending == 0 && active == 0 && delayed == 0 {
+		running := 0
+		if e.Runner != nil {
+			running = e.Runner.Active()
+		}
+		if pending == 0 && active == 0 && delayed == 0 && running == 0 {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("asynq still has %d pending, %d active and %d delayed tasks", pending, active, delayed)
+			t.Fatalf("asynq still has %d pending, %d active and %d delayed tasks; %d executions still running", pending, active, delayed, running)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

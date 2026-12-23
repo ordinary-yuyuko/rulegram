@@ -24,8 +24,9 @@ type asynqClient struct {
 	taskTimeout time.Duration
 }
 
-func NewClient(rdb *redis.Client, taskTimeout time.Duration) Queue {
-	return &asynqClient{c: asynq.NewClientFromRedisClient(rdb), taskTimeout: taskTimeout}
+// 群事件任务在 asynq 里的超时要比任务总超时多出等执行位的时间（任务总超时从拿到执行位时才算），否则任务还在等执行位就被 asynq 记成超时。
+func NewClient(rdb *redis.Client, taskTimeout, slotWait time.Duration) Queue {
+	return &asynqClient{c: asynq.NewClientFromRedisClient(rdb), taskTimeout: taskTimeout + slotWait}
 }
 
 func (q *asynqClient) Enqueue(ctx context.Context, t Task) error {
@@ -52,10 +53,16 @@ func (q *asynqClient) Enqueue(ctx context.Context, t Task) error {
 type Options struct {
 	Concurrency int
 	TaskTimeout time.Duration
+	SlotWait    time.Duration
 	// TaskCheckInterval is how long an idle worker waits before polling again; zero keeps asynq's
 	// 1s. Shutdown cannot cut that wait short, so tests that stop the app often set it low.
 	TaskCheckInterval time.Duration
 	Log               *slog.Logger
+}
+
+// 必须比 asynq 里群事件任务的超时（任务总超时 + 等执行位，见 NewClient）长：到时间还没结束的任务会被放回队列，之后再执行一次，造成重复执行和重复的执行记录。
+func (o Options) ShutdownTimeout() time.Duration {
+	return o.TaskTimeout + o.SlotWait + 10*time.Second
 }
 
 type asynqServer struct {
@@ -75,8 +82,7 @@ func NewServer(rdb *redis.Client, o Options) Server {
 		// asynq 默认每 5 秒才把到点的延时任务转成待处理，照默认值「N 秒后删除」会晚 5 秒以上。
 		DelayedTaskCheckInterval: time.Second,
 		TaskCheckInterval:        o.TaskCheckInterval,
-		// 必须比任务总超时长：到时间还没结束的任务会被放回队列，之后再执行一次，造成重复执行和重复的执行记录。
-		ShutdownTimeout: o.TaskTimeout + 10*time.Second,
+		ShutdownTimeout:          o.ShutdownTimeout(),
 		// 不能随进程信号取消，否则一关机正在执行的任务全被记成失败。
 		BaseContext: func() context.Context { return context.Background() },
 		Logger:      slogAdapter{log},

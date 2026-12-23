@@ -304,3 +304,33 @@ func TestSlotsPanicOutsideNode(t *testing.T) {
 		t.Fatal("panic not logged")
 	}
 }
+
+func TestSlotsParkReacquiresAfterWaitError(t *testing.T) {
+	r, _ := slotRunner(1)
+	boom := errors.New("boom")
+	back, finish := make(chan bool, 1), make(chan struct{})
+	if !r.start(context.Background(), func(ctx context.Context, x *execution) {
+		err := r.park(ctx, x, func(context.Context) error { return boom })
+		if !errors.Is(err, boom) {
+			t.Errorf("park err %v", err)
+		}
+		back <- x.held
+		<-finish
+	}) {
+		t.Fatal("not started")
+	}
+	if held := <-back; !held {
+		t.Error("slot not held after a failed wait")
+	}
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if err := r.slots.acquire(short, false); err == nil {
+		t.Error("another execution got the only slot")
+		r.slots.release()
+	}
+	close(finish)
+	eventually(t, "done", func() bool { return r.Active() == 0 })
+	if f, _, _ := r.slots.snapshot(); f != 1 {
+		t.Fatalf("free %d", f)
+	}
+}

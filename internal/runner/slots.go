@@ -94,12 +94,13 @@ func (r *Runner) park(ctx context.Context, x *execution, wait func(context.Conte
 	r.slots.release()
 	x.held = false
 	x.once.Do(func() { close(x.parked) })
-	if err := wait(ctx); err != nil {
-		return err
-	}
+	werr := wait(ctx)
 	if err := r.slots.acquire(ctx, true); err != nil {
+		if werr != nil {
+			return werr
+		}
 		return err
 	}
 	x.held = true
-	return nil
+	return werr
 }

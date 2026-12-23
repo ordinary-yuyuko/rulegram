@@ -156,3 +156,32 @@ func TestSettingsGroup(t *testing.T) {
 		t.Errorf("effective of a missing group: %v", err)
 	}
 }
+
+func TestSettingsCached(t *testing.T) {
+	ctx := context.Background()
+	db := testdb.Open(t)
+	now := time.Unix(1_800_000_000, 0).UTC()
+	s := New(Options{DB: db, Clock: func() time.Time { return now }})
+	gid := newGroupRow(t, db, -1001)
+	if e, err := s.Cached(ctx, gid); err != nil || e.Rate != 10 || e.Disabled {
+		t.Fatalf("first %+v %v", e, err)
+	}
+	if err := s.SetGroup(ctx, gid, GroupSettings{Rate: ip(3), Burst: ip(4), Disabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(499 * time.Millisecond)
+	if e, err := s.Cached(ctx, gid); err != nil || e.Rate != 10 || e.Disabled {
+		t.Fatalf("within 500ms %+v %v", e, err)
+	}
+	now = now.Add(time.Millisecond)
+	if e, err := s.Cached(ctx, gid); err != nil || e.Rate != 3 || e.Burst != 4 || !e.Disabled {
+		t.Fatalf("after 500ms %+v %v", e, err)
+	}
+	if e, err := s.Effective(ctx, gid); err != nil || e.Rate != 3 {
+		t.Fatalf("effective %+v %v", e, err)
+	}
+	other := newGroupRow(t, db, -1002)
+	if e, err := s.Cached(ctx, other); err != nil || e.Rate != 10 {
+		t.Fatalf("other %+v %v", e, err)
+	}
+}

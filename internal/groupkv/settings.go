@@ -3,6 +3,7 @@ package groupkv
 import (
 	"context"
 	"strconv"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -134,6 +135,31 @@ func (s *Service) SetGroup(ctx context.Context, groupID int64, g GroupSettings) 
 
 func (s *Service) Effective(ctx context.Context, groupID int64) (Effective, error) {
 	return effectiveIn(ctx, s.o.DB, groupID)
+}
+
+const cacheFor = 500 * time.Millisecond
+
+type cachedEffective struct {
+	e  Effective
+	at time.Time
+}
+
+func (s *Service) Cached(ctx context.Context, groupID int64) (Effective, error) {
+	now := s.o.Clock()
+	s.mu.Lock()
+	c, ok := s.cache[groupID]
+	s.mu.Unlock()
+	if ok && now.Sub(c.at) < cacheFor && !now.Before(c.at) {
+		return c.e, nil
+	}
+	e, err := s.Effective(ctx, groupID)
+	if err != nil {
+		return Effective{}, err
+	}
+	s.mu.Lock()
+	s.cache[groupID] = cachedEffective{e: e, at: now}
+	s.mu.Unlock()
+	return e, nil
 }
 
 func effectiveIn(ctx context.Context, db *gorm.DB, groupID int64) (Effective, error) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -16,21 +17,28 @@ type Options struct {
 	DB     *gorm.DB
 	KV     *kv.Store
 	Clock  func() time.Time
+	Sleep  func(context.Context, time.Duration) error
 	Logger *slog.Logger
 }
 
 type Service struct {
 	o Options
+
+	mu    sync.Mutex
+	cache map[int64]cachedEffective
 }
 
 func New(o Options) *Service {
 	if o.Clock == nil {
 		o.Clock = func() time.Time { return time.Now().UTC() }
 	}
+	if o.Sleep == nil {
+		o.Sleep = sleep
+	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	return &Service{o: o}
+	return &Service{o: o, cache: map[int64]cachedEffective{}}
 }
 
 type Request struct {

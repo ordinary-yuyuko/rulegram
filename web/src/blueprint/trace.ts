@@ -1,5 +1,5 @@
 import { useI18n } from 'vue-i18n'
-import type { Answer, ExprIssue, Graph, Read, Step, Trace } from '../api/gen/types.gen'
+import type { Answer, ExprIssue, Graph, KvResult, KvStep, Read, Step, Trace } from '../api/gen/types.gen'
 import { useIssueText } from './text'
 import { hasRefInput, isExec, kindPorts, type NodePorts, type PortSpec, type PortTable } from './ports'
 
@@ -120,6 +120,30 @@ export function walkedEdges(graph: Graph | null | undefined, steps: Step[]): Set
     if (e) ids.add(e.id)
   }
   return ids
+}
+
+export function planned(s: Step): boolean {
+  return s.status !== 'failed' && (s.action?.result === 'dry_run' || !!s.record?.would_record || s.stop === 'would_stop' || !!s.kv?.dry_run)
+}
+
+export function kvArg(a: string): string {
+  return a === '' || /[\s"\\]/.test(a) ? `"${a.replace(/[\\"]/g, '\\$&')}"` : a
+}
+
+export function kvLine(kv: Pick<KvStep, 'command' | 'args'>): string {
+  return [kv.command, ...(kv.args ?? []).map(kvArg)].join(' ')
+}
+
+export interface KVField {
+  name: string
+  text: string
+}
+
+const KV_FIELDS = ['value', 'exists', 'number', 'bool', 'ok'] as const
+
+export function kvFields(r: KvResult | null | undefined): KVField[] {
+  if (!r) return []
+  return KV_FIELDS.filter((f) => r[f] !== undefined).map((f) => ({ name: f, text: JSON.stringify(r[f]) }))
 }
 
 export function failedStep(trace: Trace): Step | undefined {

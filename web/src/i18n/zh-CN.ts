@@ -1666,6 +1666,12 @@ export default {
       present: '有值',
       error: '出错的地方',
     },
+    kv: {
+      read: '读命令',
+      write: '写命令',
+      full: '群KV库已满，没有写入',
+      waited: '等了 {d}',
+    },
     fact: {
       sender_is_admin: '发送者是群管理员',
       sender_is_bot: '发送者是 bot',

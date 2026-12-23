@@ -10,7 +10,7 @@ import { CATEGORY, ICON } from './context'
 import TraceReads from './TraceReads.vue'
 import TraceAttempts from './TraceAttempts.vue'
 import type { NodeKind } from './flow'
-import { answerRows, exprParts, formatMs, LABELS_PER_RECORD, percent, useTraceText } from './trace'
+import { answerRows, exprParts, formatMs, kvFields, kvLine, LABELS_PER_RECORD, percent, planned, useTraceText } from './trace'
 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; selected: string | null }>()
 const emit = defineEmits<{ select: [nodeId: string, reveal: boolean] }>()
@@ -24,10 +24,6 @@ function resultText(r: string) {
   return r === 'dry_run' ? t('trace.dryRun.notDone') : t(`actions.result.${r}`)
 }
 
-function planned(s: Step) {
-  return s.status !== 'failed' && (s.action?.result === 'dry_run' || !!s.record?.would_record || s.stop === 'would_stop')
-}
-
 function actionName(a: string) {
   return te(`actions.action.${a}`) ? t(`actions.action.${a}`) : a
 }
@@ -36,9 +32,10 @@ function actionText(a: ActionStep) {
   return a.effective ? t('trace.action.effective', { action: actionName(a.action), effective: actionName(a.effective) }) : actionName(a.action)
 }
 
-function templateOf(id: string): string {
-  const cfg = props.graph?.nodes?.find((n) => n.id === id)?.config as { text?: unknown } | undefined
-  return typeof cfg?.text === 'string' ? cfg.text : ''
+function templateOf(id: string, field: 'text' | 'command' = 'text'): string {
+  const cfg = props.graph?.nodes?.find((n) => n.id === id)?.config as Record<string, unknown> | undefined
+  const v = cfg?.[field]
+  return typeof v === 'string' ? v : ''
 }
 
 function writes(a: ActionStep) {
@@ -222,7 +219,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
           <span v-else-if="s.status !== 'failed'" class="muted">{{ t('trace.noPort') }}</span>
           <span v-if="s.error" class="tv-error" data-testid="step-error">
             <strong>{{ text.category(s.error.category) }}</strong><template v-if="s.error.category === 'quota'"><template v-if="s.decision?.quota_reset_at"> · <span :title="dateTimeSeconds(s.decision.quota_reset_at)" :data-testid="`step-${i}-quota-reset`">{{ t('trace.quotaReset', { time: dateTime(s.decision.quota_reset_at) }) }}</span></template></template
-            ><template v-else-if="!(s.error.category === 'expression' && (s.condition?.error || s.action?.error))"> · {{ text.reason(s.error) }}</template>
+            ><template v-else-if="!(s.error.category === 'expression' && (s.condition?.error || s.action?.error || s.kv?.error))"> · {{ text.reason(s.error) }}</template>
             <code class="mono">{{ s.error.reason }}</code>
           </span>
         </p>
@@ -351,6 +348,36 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             <summary>{{ t('trace.action.raw') }}</summary>
             <pre class="mono">{{ s.action.raw }}</pre>
           </details>
+        </div>
+
+        <div v-if="s.kv" class="tv-action" :class="{ 'is-dry': s.kv.dry_run }" :data-testid="`kv-${i}`">
+          <span v-if="s.kv.dry_run" class="tv-cond-label" :data-testid="`kv-${i}-would`">{{ t('trace.dryRun.wouldDo') }}</span>
+          <div class="tv-cond-head">
+            <span class="tv-cond-label">{{ t(s.kv.write ? 'trace.kv.write' : 'trace.kv.read') }}</span>
+            <span v-if="s.kv.dry_run" class="badge compact tone-dry">{{ t('trace.dryRun.notDone') }}</span>
+            <span v-if="s.kv.result?.full" class="badge compact tone-warning" :data-testid="`kv-${i}-full`"><AppIcon name="warn" :size="10" />{{ t('trace.kv.full') }}</span>
+          </div>
+          <code class="tv-expr tv-kv-line mono" :data-testid="`kv-${i}-command`">{{ kvLine(s.kv) }}</code>
+          <dl v-if="kvFields(s.kv.result).length" class="tv-kv tv-kv-result" :data-testid="`kv-${i}-result`">
+            <div v-for="f in kvFields(s.kv.result)" :key="f.name">
+              <dt class="mono">{{ f.name }}</dt>
+              <dd class="mono">{{ f.text }}</dd>
+            </div>
+          </dl>
+          <p v-if="s.kv.waited_ms > 0" class="muted tv-note" :data-testid="`kv-${i}-waited`">{{ t('trace.kv.waited', { d: formatMs(s.kv.waited_ms) }) }}</p>
+          <template v-if="s.kv.error">
+            <code class="tv-expr mono" :data-testid="`kv-${i}-template`"
+              ><template v-for="(part, j) in exprParts(templateOf(s.node_id, 'command'), s.kv.error)" :key="j"
+                ><mark v-if="part.mark" class="tv-expr-mark" :data-testid="`kv-${i}-mark`">{{ part.text }}</mark
+                ><template v-else>{{ part.text }}</template></template
+              ></code
+            >
+            <p class="tv-cond-error" role="note" :data-testid="`kv-${i}-error`">
+              <AppIcon name="warn" :size="12" />
+              <span>{{ text.exprIssue(s.kv.error) }}</span>
+              <code class="mono">{{ s.kv.error.code }}</code>
+            </p>
+          </template>
         </div>
 
         <div v-if="s.record?.would_record" class="tv-action is-dry" :data-testid="`record-${i}`">
@@ -632,6 +659,9 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 }
 .tv-step.cat-action {
   --cat: var(--coral);
+}
+.tv-step.cat-data {
+  --cat: var(--kv);
 }
 .tv-step.failed {
   --cat: var(--red);
@@ -960,6 +990,9 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 }
 .tv-kv .wide {
   grid-column: 1 / -1;
+}
+.tv-kv-result dd {
+  color: var(--ink);
 }
 .tv-answers {
   display: grid;

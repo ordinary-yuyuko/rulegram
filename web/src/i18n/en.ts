@@ -1670,6 +1670,12 @@ const en: Widen<typeof zhCN> = {
       present: 'has a value',
       error: 'Where it went wrong',
     },
+    kv: {
+      read: 'Read command',
+      write: 'Write command',
+      full: 'Group KV store full, nothing written',
+      waited: 'Waited {d}',
+    },
     fact: {
       sender_is_admin: 'Sender is a group admin',
       sender_is_bot: 'Sender is a bot',

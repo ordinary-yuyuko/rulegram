@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { i18n } from '../i18n'
-import type { ActionRecipient, ActionStep, Attempt, Step, Trace } from '../api/gen/types.gen'
+import type { ActionRecipient, ActionStep, Attempt, Graph, Step, Trace } from '../api/gen/types.gen'
 import TraceAttempts from './TraceAttempts.vue'
 import TraceSteps from './TraceSteps.vue'
 import { dateTime } from '../format'
@@ -347,5 +347,115 @@ describe('TraceSteps quota used up', () => {
     const w = mountSteps(quotaTrace(resetAt))
     expect(w.get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('额度已用完')
     expect(w.get('[data-testid="step-1-quota-reset"]').text()).toBe(`${dateTime(resetAt)} 重置`)
+  })
+})
+
+describe('TraceSteps KV steps', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+  })
+
+  const kvStep = (node: string, kind: 'kv_read' | 'kv_write', kv: NonNullable<Step['kv']>, over: Partial<Step> = {}): Step => ({
+    node_id: node,
+    kind,
+    name: node,
+    started_at: '2026-12-19T10:00:01Z',
+    duration_ms: 12,
+    status: 'ok',
+    port: 'out',
+    kv,
+    ...over,
+  })
+
+  const STEPS: Step[] = [
+    kvStep('r1', 'kv_read', { command: 'GET', args: ['warn:42'], write: false, waited_ms: 0, result: { exists: true, value: '3', number: 3, full: false } }),
+    kvStep('w1', 'kv_write', { command: 'INCR', args: ['warn:42'], write: true, waited_ms: 0, result: { value: 4, full: false } }),
+    kvStep('w2', 'kv_write', { command: 'SADD', args: ['seen', '42'], write: true, waited_ms: 0, result: { value: 0, full: true } }),
+    kvStep('w3', 'kv_write', { command: 'SET', args: ['note:42', 'Alice said "hi"', '', 'EX', '600'], write: true, waited_ms: 1200, result: { ok: true, full: false } }),
+    kvStep('w4', 'kv_write', { command: 'INCR', args: ['warn:42'], write: true, waited_ms: 30000 }, { status: 'failed', port: null, error: { category: 'group_kv', reason: 'group_kv_busy' } }),
+    kvStep('w5', 'kv_write', { command: 'SET', args: ['cd:42', '1', 'NX'], write: true, dry_run: true, waited_ms: 0, result: { ok: true, full: false } }),
+  ]
+
+  function kvTrace(steps: Step[]): Trace {
+    const t = trace(null)
+    t.steps = [t.steps![0], ...steps]
+    return t
+  }
+
+  it('shows the command and its arguments in one line, quoting those with whitespace', () => {
+    const w = mountSteps(kvTrace(STEPS))
+    expect(w.get('[data-testid="kv-1-command"]').text()).toBe('GET warn:42')
+    expect(w.get('[data-testid="kv-1-command"]').classes()).toContain('mono')
+    expect(w.get('[data-testid="kv-3-command"]').text()).toBe('SADD seen 42')
+    expect(w.get('[data-testid="kv-4-command"]').text()).toBe('SET note:42 "Alice said \\"hi\\"" "" EX 600')
+  })
+
+  it('lists the fields of the result', () => {
+    const w = mountSteps(kvTrace(STEPS))
+    const read = w.get('[data-testid="kv-1-result"]')
+    expect(read.findAll('dt').map((d) => d.text())).toEqual(['value', 'exists', 'number'])
+    expect(read.findAll('dd').map((d) => d.text())).toEqual(['"3"', 'true', '3'])
+    expect(w.get('[data-testid="kv-2-result"]').text()).toContain('4')
+    expect(w.get('[data-testid="kv-4-result"]').findAll('dt').map((d) => d.text())).toEqual(['ok'])
+    expect(w.find('[data-testid="kv-1-full"]').exists()).toBe(false)
+  })
+
+  it('marks a write that was not done because the group KV store is full', () => {
+    const w = mountSteps(kvTrace(STEPS))
+    expect(w.get('[data-testid="kv-3-full"]').text()).toBe('Group KV store full, nothing written')
+    expect(w.get('[data-testid="kv-3-full"]').classes()).toContain('tone-warning')
+  })
+
+  it('says how long it waited only when it waited', () => {
+    const w = mountSteps(kvTrace(STEPS))
+    expect(w.get('[data-testid="kv-4-waited"]').text()).toBe('Waited 1.20 s')
+    expect(w.find('[data-testid="kv-1-waited"]').exists()).toBe(false)
+    expect(w.get('[data-testid="kv-5-waited"]').text()).toBe('Waited 30.0 s')
+  })
+
+  it('says the step failed because the group KV store was busy', () => {
+    const w = mountSteps(kvTrace(STEPS))
+    const err = w.get('[data-testid="step-5"] [data-testid="step-error"]').text()
+    expect(err).toContain('Group KV store busy')
+    expect(err).toContain('group_kv_busy')
+    expect(w.get('[data-testid="kv-5-command"]').text()).toBe('INCR warn:42')
+    expect(w.find('[data-testid="kv-5-result"]').exists()).toBe(false)
+  })
+
+  it('shows a dry-run write as what it would do', () => {
+    const w = mountSteps(kvTrace(STEPS))
+    expect(w.find('[data-testid="step-6-dry"]').exists()).toBe(true)
+    const box = w.get('[data-testid="kv-6"]')
+    expect(box.classes()).toContain('is-dry')
+    expect(w.get('[data-testid="kv-6-would"]').text()).toBe('Would do')
+    expect(box.text()).toContain('Not carried out')
+    expect(w.find('[data-testid="step-2-dry"]').exists()).toBe(false)
+    expect(w.find('[data-testid="kv-2-would"]').exists()).toBe(false)
+  })
+
+  it('marks where the command template failed to render', () => {
+    const command = 'SET a:{{ d1.x.y }} 1'
+    const t = kvTrace([
+      kvStep('w9', 'kv_write', { command: 'SET', args: [], write: true, waited_ms: 0, error: { code: 'expr_other', from: 6, to: 18, param: '', detail: 'boom' } }, {
+        status: 'failed',
+        port: null,
+        error: { category: 'expression', reason: 'expr_other' },
+      }),
+    ])
+    const graph = { schema: 2, nodes: [{ id: 'w9', kind: 'kv_write', config: { command, max_wait: 10 } }], edges: [] } as unknown as Graph
+    const w = mount(TraceSteps, { props: { trace: t, graph, selected: null }, global: { plugins: [i18n] } })
+    expect(w.get('[data-testid="kv-1-template"]').text()).toBe(command)
+    expect(w.get('[data-testid="kv-1-mark"]').text()).toBe('{{ d1.x.y }}')
+    expect(w.get('[data-testid="kv-1-error"]').text()).toContain('boom')
+    expect(w.get('[data-testid="step-1"] [data-testid="step-error"]').text()).not.toContain('·')
+  })
+
+  it('shows Chinese text', () => {
+    i18n.global.locale.value = 'zh-CN'
+    const w = mountSteps(kvTrace(STEPS))
+    expect(w.get('[data-testid="kv-3-full"]').text()).toBe('群KV库已满，没有写入')
+    expect(w.get('[data-testid="kv-4-waited"]').text()).toBe('等了 1.20 s')
+    expect(w.get('[data-testid="step-5"] [data-testid="step-error"]').text()).toContain('群KV库繁忙')
+    expect(w.get('[data-testid="kv-6-would"]').text()).toBe('会做什么')
   })
 })

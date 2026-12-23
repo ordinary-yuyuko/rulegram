@@ -181,7 +181,7 @@ export const BLUEPRINT_OPTIONS: BlueprintOptions = {
   limits: {
     nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200,
     mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10,
-    labels_per_record: 10, node_description: 120,
+    labels_per_record: 10, node_description: 120, kv_max_wait_min: 1, kv_max_wait_max: 60,
   },
   grants: { references: true, public_pages: false, images: true, personal_channel: false, image_storage: true },
 }

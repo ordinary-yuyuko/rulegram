@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { OPTIONS } from './ports.fixture'
 import type { ConditionInput } from '../api/gen/types.gen'
 import { isValidConnection } from './flow'
-import { kindPorts, mergeConditions, newRef, nodePorts, portLookup, portNames, portTable, typeAccepts, type ConditionInputs, type PortEdge } from './ports'
+import { CATEGORY, KIND_ORDER } from './context'
+import { defaultConfig } from './config'
+import { kindPorts, mergeConditions, newRef, nodePorts, portLookup, portNames, portTable, REF_INPUT, typeAccepts, type ConditionInputs, type PortEdge } from './ports'
 
 describe('portTable', () => {
   const table = portTable(OPTIONS)
@@ -260,5 +262,17 @@ describe('send message and DM admins ports', () => {
     expect(isValidConnection(conn('message', '@about'), [], ports, table)).toBe(true)
     expect(isValidConnection(conn('sender', 'src.sender'), [], ports, table)).toBe(true)
     expect(isValidConnection(conn('reply_sender', 'src.sender'), [], ports, table)).toBe(false)
+  })
+})
+
+describe('kv nodes', () => {
+  it('are listed in the node order', () => {
+    expect(KIND_ORDER).toContain('kv_read')
+    expect(KIND_ORDER).toContain('kv_write')
+    expect(CATEGORY.kv_read).toBe('data')
+    expect(CATEGORY.kv_write).toBe('data')
+    expect(REF_INPUT.kv_read).toEqual({ field: 'command', template: true })
+    expect(REF_INPUT.kv_write).toEqual({ field: 'command', template: true })
+    expect(defaultConfig('kv_write', 'message', [])).toEqual({ command: '', max_wait: 10 })
   })
 })

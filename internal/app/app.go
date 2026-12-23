@@ -31,6 +31,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/exportstore"
 	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/httpapi"
 	"github.com/madousho-ai/rulegram/internal/imagestore"
@@ -85,6 +86,7 @@ type Options struct {
 	TuneQueue         func(*queue.Options)
 	TuneRetention     func(*retention.Options)
 	TuneRecordExports func(*recordexports.Options)
+	TuneGroupKV       func(*groupkv.Options)
 	TmeBaseURL        string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
@@ -99,6 +101,7 @@ type Started struct {
 	Retention     *retention.Service
 	RecordExports *recordexports.Service
 	Runner        *runner.Runner
+	GroupKV       *groupkv.Service
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -288,8 +291,13 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneEnrich(&eopts)
 	}
 	enr := enrich.New(eopts)
+	gkvopts := groupkv.Options{DB: db, KV: kv.NewStore(rdb), Logger: log}
+	if o.TuneGroupKV != nil {
+		o.TuneGroupKV(&gkvopts)
+	}
+	gkv := groupkv.New(gkvopts)
 	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, QuotaMarks: recs, Enrich: enr, Grants: grs,
-		PublicURL: cfg.App.PublicURL, Log: log}
+		PublicURL: cfg.App.PublicURL, Log: log, GroupKV: gkv}
 	rnopts.MaxWait = cfg.Queue.MaxWait
 	rnopts.Slots = cfg.Worker.Concurrency
 	if slices.Contains(cfg.App.Roles, "worker") {
@@ -367,7 +375,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		run = runner.New(rnopts)
 	}
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret, RecordExports: rxs, Runner: run})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret, RecordExports: rxs, Runner: run, GroupKV: gkv})
 	}
 
 	errc := make(chan error, 1)

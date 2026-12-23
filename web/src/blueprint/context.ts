@@ -5,7 +5,7 @@ import type { IsValidConnection } from '@xyflow/vue'
 import type { Issue } from './issues'
 import { EMPTY_PORTS, type PortSpec } from './ports'
 
-export type Category = 'trigger' | 'condition' | 'action'
+export type Category = 'trigger' | 'condition' | 'action' | 'data'
 
 export const ACTION_KINDS = [
   'delete_message',
@@ -37,6 +37,8 @@ export const CATEGORY: Record<KnownKind, Category> = {
   approve_join_request: 'action',
   decline_join_request: 'action',
   add_labels: 'action',
+  kv_read: 'data',
+  kv_write: 'data',
   record_sink: 'action',
   stop: 'action',
 }
@@ -54,11 +56,13 @@ export const ICON: Record<KnownKind, IconName> = {
   approve_join_request: 'check',
   decline_join_request: 'cross',
   add_labels: 'tag',
+  kv_read: 'stack',
+  kv_write: 'box',
   record_sink: 'record',
   stop: 'stop',
 }
 
-export const KIND_ORDER = ['event_source', 'decision', 'condition', ...ACTION_KINDS, 'add_labels', 'record_sink', 'stop'] as NodeKind[]
+export const KIND_ORDER = ['event_source', 'decision', 'condition', ...ACTION_KINDS, 'add_labels', 'kv_read', 'kv_write', 'record_sink', 'stop'] as NodeKind[]
 
 export interface CanvasHost {
   errorCount: (nodeId: string) => number

@@ -26,6 +26,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/config"
 	"github.com/madousho-ai/rulegram/internal/enrich"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/imagestore"
 	"github.com/madousho-ai/rulegram/internal/intake"
@@ -62,6 +63,7 @@ type AppOptions struct {
 	TuneImages        func(*imagestore.Options)
 	TuneRetention     func(*retention.Options)
 	TuneRecordExports func(*recordexports.Options)
+	TuneGroupKV       func(*groupkv.Options)
 	NoRecordExports   bool
 	TuneTG            func(*faketg.Server)
 	// ExtraLLMHosts are host:port pairs besides LLM that the LLM transport may dial,
@@ -89,6 +91,7 @@ type AppEnv struct {
 	Retention     *retention.Service
 	RecordExports *recordexports.Service
 	Runner        *runner.Runner
+	GroupKV       *groupkv.Service
 	ImagesDir     string
 	StartRoles    func(t *testing.T, roles ...string)
 }
@@ -189,6 +192,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			TuneActions:        opts.TuneActions,
 			TuneImages:         opts.TuneImages,
 			TuneRetention:      opts.TuneRetention,
+			TuneGroupKV:        opts.TuneGroupKV,
 			TuneRecordExports: func(o *recordexports.Options) {
 				o.ScheduleEvery, o.CleanEvery = 24*time.Hour, 24*time.Hour
 				if opts.TuneRecordExports != nil {
@@ -249,6 +253,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.Retention = st.Retention
 	env.RecordExports = st.RecordExports
 	env.Runner = st.Runner
+	env.GroupKV = st.GroupKV
 	env.ImagesDir = cfg.Images.Dir
 
 	env.NewBrowser = func() *http.Client {

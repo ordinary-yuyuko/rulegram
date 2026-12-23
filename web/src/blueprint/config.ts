@@ -1,4 +1,4 @@
-import type { AddLabelsNode, BlueprintEvent, ConditionNode, DecisionNode, DmAdminsNode, EventSourceNode, MuteNode, RecordSinkNode, SendMessageNode } from '../api/gen/types.gen'
+import type { AddLabelsNode, BlueprintEvent, ConditionNode, DecisionNode, DmAdminsNode, EventSourceNode, KvWriteNode, MuteNode, RecordSinkNode, SendMessageNode } from '../api/gen/types.gen'
 import type { NodeKind } from './flow'
 
 export type SourceConfig = NonNullable<EventSourceNode['config']>
@@ -15,6 +15,7 @@ export type MuteConfig = NonNullable<MuteNode['config']>
 export type SendMessageConfig = NonNullable<SendMessageNode['config']>
 export type Mention = SendMessageConfig['mentions'][number]
 export type DmAdminsConfig = NonNullable<DmAdminsNode['config']>
+export type KVConfig = NonNullable<KvWriteNode['config']>
 
 export const MUTE_PRESETS = [600, 3600, 86400, 604800, 0] as const
 
@@ -74,6 +75,9 @@ export function defaultConfig(kind: NodeKind, event: EventKind, events: Blueprin
       return { text: '', mention_admins: false, mentions: [], delete_after: 0 } satisfies SendMessageConfig
     case 'dm_admins':
       return { to: 'owner', selected: [], text: '' } satisfies DmAdminsConfig
+    case 'kv_read':
+    case 'kv_write':
+      return { command: '', max_wait: 10 } satisfies KVConfig
     default:
       return {}
   }

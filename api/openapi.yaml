@@ -1058,6 +1058,14 @@ components:
         instructions:
           format: int64
           type: integer
+        kv_max_wait_max:
+          description: Max seconds a KV node may wait for its group KV store
+          format: int64
+          type: integer
+        kv_max_wait_min:
+          description: Min seconds a KV node may wait for its group KV store
+          format: int64
+          type: integer
         label:
           format: int64
           type: integer
@@ -1116,6 +1124,8 @@ components:
         - mentions
         - dm_recipients
         - node_description
+        - kv_max_wait_min
+        - kv_max_wait_max
       type: object
     BlueprintNodeKind:
       additionalProperties: false
@@ -2736,6 +2746,8 @@ components:
                 dm_admins: "#/components/schemas/DmAdminsNode"
                 event_source: "#/components/schemas/EventSourceNode"
                 kick: "#/components/schemas/KickNode"
+                kv_read: "#/components/schemas/KvReadNode"
+                kv_write: "#/components/schemas/KvWriteNode"
                 mute: "#/components/schemas/MuteNode"
                 record_sink: "#/components/schemas/RecordSinkNode"
                 send_message: "#/components/schemas/SendMessageNode"
@@ -2756,6 +2768,8 @@ components:
               - $ref: "#/components/schemas/DeclineJoinRequestNode"
               - $ref: "#/components/schemas/SendMessageNode"
               - $ref: "#/components/schemas/DmAdminsNode"
+              - $ref: "#/components/schemas/KvReadNode"
+              - $ref: "#/components/schemas/KvWriteNode"
           type:
             - array
             - "null"
@@ -3456,6 +3470,49 @@ components:
         - bio
         - invite_link
       type: object
+    KVResult:
+      additionalProperties: false
+      properties:
+        bool: {}
+        exists:
+          type: boolean
+        full:
+          type: boolean
+        number: {}
+        ok:
+          type: boolean
+        value: {}
+      required:
+        - full
+      type: object
+    KVStep:
+      additionalProperties: false
+      properties:
+        args:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        command:
+          type: string
+        dry_run:
+          type: boolean
+        error:
+          $ref: "#/components/schemas/ExprIssue"
+        result:
+          $ref: "#/components/schemas/KVResult"
+        waited_ms:
+          format: int64
+          type: integer
+        write:
+          type: boolean
+      required:
+        - command
+        - args
+        - write
+        - waited_ms
+      type: object
     KickNode:
       additionalProperties: false
       properties:
@@ -3469,6 +3526,86 @@ components:
         kind:
           enum:
             - kick
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
+    KvReadNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          properties:
+            command:
+              type: string
+            max_wait:
+              format: int64
+              maximum: 60
+              minimum: 1
+              type: integer
+          required:
+            - command
+            - max_wait
+          type: object
+        description:
+          type: string
+        id:
+          type: string
+        kind:
+          enum:
+            - kv_read
+          type: string
+        name:
+          type: string
+        position:
+          additionalProperties: false
+          properties:
+            x:
+              type: number
+            "y":
+              type: number
+          type: object
+        ref:
+          type: string
+      required:
+        - kind
+      type: object
+    KvWriteNode:
+      additionalProperties: false
+      properties:
+        config:
+          additionalProperties: false
+          properties:
+            command:
+              type: string
+            max_wait:
+              format: int64
+              maximum: 60
+              minimum: 1
+              type: integer
+          required:
+            - command
+            - max_wait
+          type: object
+        description:
+          type: string
+        id:
+          type: string
+        kind:
+          enum:
+            - kv_write
           type: string
         name:
           type: string
@@ -5432,6 +5569,8 @@ components:
           $ref: "#/components/schemas/StepError"
         kind:
           type: string
+        kv:
+          $ref: "#/components/schemas/KVStep"
         labels:
           $ref: "#/components/schemas/StepLabels"
         name:
@@ -5475,6 +5614,7 @@ components:
             - expression
             - action
             - quota
+            - group_kv
           type: string
         reason:
           type: string

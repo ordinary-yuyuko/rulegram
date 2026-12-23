@@ -363,6 +363,14 @@ export type BlueprintLimits = {
     dm_recipients: number;
     expr: number;
     instructions: number;
+    /**
+     * Max seconds a KV node may wait for its group KV store
+     */
+    kv_max_wait_max: number;
+    /**
+     * Min seconds a KV node may wait for its group KV store
+     */
+    kv_max_wait_min: number;
     label: number;
     /**
      * Max labels in one add labels node
@@ -1122,7 +1130,7 @@ export type GrantSet = {
 
 export type Graph = {
     edges: Array<Edge> | null;
-    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | AddLabelsNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode | ApproveJoinRequestNode | DeclineJoinRequestNode | SendMessageNode | DmAdminsNode> | null;
+    nodes: Array<EventSourceNode | DecisionNode | ConditionNode | AddLabelsNode | RecordSinkNode | StopNode | DeleteMessageNode | KickNode | BanNode | MuteNode | ApproveJoinRequestNode | DeclineJoinRequestNode | SendMessageNode | DmAdminsNode | KvReadNode | KvWriteNode> | null;
     schema: number;
 };
 
@@ -1404,6 +1412,25 @@ export type JoinRequest = {
     invite_link: InviteLink;
 };
 
+export type KvResult = {
+    bool?: unknown;
+    exists?: boolean;
+    full: boolean;
+    number?: unknown;
+    ok?: boolean;
+    value?: unknown;
+};
+
+export type KvStep = {
+    args: Array<string> | null;
+    command: string;
+    dry_run?: boolean;
+    error?: ExprIssue;
+    result?: KvResult;
+    waited_ms: number;
+    write: boolean;
+};
+
 export type KickNode = {
     config?: {
         [key: string]: never;
@@ -1411,6 +1438,38 @@ export type KickNode = {
     description?: string;
     id?: string;
     kind: 'kick';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
+export type KvReadNode = {
+    config?: {
+        command: string;
+        max_wait: number;
+    };
+    description?: string;
+    id?: string;
+    kind: 'kv_read';
+    name?: string;
+    position?: {
+        x?: number;
+        y?: number;
+    };
+    ref?: string;
+};
+
+export type KvWriteNode = {
+    config?: {
+        command: string;
+        max_wait: number;
+    };
+    description?: string;
+    id?: string;
+    kind: 'kv_write';
     name?: string;
     position?: {
         x?: number;
@@ -2196,6 +2255,7 @@ export type Step = {
     duration_ms: number;
     error?: StepError;
     kind: string;
+    kv?: KvStep;
     labels?: StepLabels;
     name: string;
     node_id: string;
@@ -2207,7 +2267,7 @@ export type Step = {
 };
 
 export type StepError = {
-    category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action' | 'quota';
+    category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action' | 'quota' | 'group_kv';
     reason: string;
 };
 

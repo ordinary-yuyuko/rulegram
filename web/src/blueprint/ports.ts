@@ -11,6 +11,8 @@ export const REF_INPUT: Record<string, RefInput> = {
   condition: { field: 'expr', template: false },
   send_message: { field: 'text', template: true },
   dm_admins: { field: 'text', template: true },
+  kv_read: { field: 'command', template: true },
+  kv_write: { field: 'command', template: true },
 }
 
 export function hasRefInput(kind: string | undefined): boolean {

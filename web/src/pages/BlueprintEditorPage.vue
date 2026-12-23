@@ -927,13 +927,24 @@ function pollTraces() {
   void loadTraces({ silent: true })
 }
 
+function restartTracesPoll() {
+  clearInterval(tracesPoll)
+  tracesTick.value++
+  tracesPoll = setInterval(pollTraces, TRACE_POLL_MS)
+}
+
+function refreshTracesNow() {
+  if (tracesLoading.value) return
+  void loadTraces({ silent: true })
+  restartTracesPoll()
+}
+
 watch([tracesOpen, openedTrace], ([open, opened], [, wasOpened]) => {
   clearInterval(tracesPoll)
   tracesPoll = undefined
   if (!open || opened) return
   if (wasOpened) void loadTraces({ silent: true })
-  tracesTick.value++
-  tracesPoll = setInterval(pollTraces, TRACE_POLL_MS)
+  restartTracesPoll()
 })
 
 function traceNodeName(id: string | null) {
@@ -1602,10 +1613,10 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
               <NButton
                 size="small"
                 class="rg-subtle bp-traces-auto"
-                disabled
                 :title="t('blueprintEditor.tracesAuto')"
                 :aria-busy="tracesLoading || tracesRefreshing"
                 data-testid="traces-refresh"
+                @click="refreshTracesNow"
               >
                 <span :key="tracesTick" class="bp-traces-auto-fill" aria-hidden="true" />
                 <AppIcon name="refresh" :size="13" class="bp-traces-auto-icon" :class="{ spinning: tracesLoading || tracesRefreshing }" />{{ t('blueprintEditor.tracesRefresh') }}

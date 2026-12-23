@@ -824,12 +824,9 @@ textarea.rg-input.bp-short {
   font-size: 12px;
   cursor: pointer;
 }
-/* 按钮只是自动刷新的进度指示：一直禁用，但不要 Naive 禁用态的半透明，否则看不清进度 */
-.n-button.bp-traces-auto.n-button--disabled {
+.n-button.bp-traces-auto {
   isolation: isolate;
   overflow: hidden;
-  opacity: 1;
-  cursor: default;
 }
 .bp-traces-auto-fill {
   position: absolute;

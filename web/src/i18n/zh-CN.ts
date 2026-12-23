@@ -1023,7 +1023,7 @@ export default {
     tracesBack: '返回列表',
     tracesDesc: '失败的执行，以及调试模式下的每次执行，都在这里留 24 小时，最多 50 条。',
     tracesRefresh: '刷新',
-    tracesAuto: '列表开着时每 5 秒自动刷新一次',
+    tracesAuto: '列表开着时每 5 秒自动刷新一次，点击立即刷新',
     tracesEmpty: '最近 24 小时没有临时执行日志。打开调试模式后，每次执行都会留一条。',
     traceExpired: '这条临时执行日志已经过期了。',
     historyEmpty: '还没有版本',

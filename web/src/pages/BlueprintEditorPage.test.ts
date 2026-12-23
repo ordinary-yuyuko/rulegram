@@ -848,30 +848,43 @@ describe('BlueprintEditorPage', () => {
       await flushPromises()
       expect(api.listBlueprintTraces).toHaveBeenCalledTimes(2)
       const button = wrapper.get('[data-testid="traces-refresh"]')
-      expect(button.attributes('disabled')).toBeDefined()
+      expect(button.attributes('disabled')).toBeUndefined()
       const fill = button.get('.bp-traces-auto-fill').element
       vi.advanceTimersByTime(5000)
       await flushPromises()
       expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
       expect(wrapper.get('.bp-traces-auto-fill').element).not.toBe(fill)
 
+      vi.advanceTimersByTime(3000)
+      const beforeClick = wrapper.get('.bp-traces-auto-fill').element
+      await wrapper.get('[data-testid="traces-refresh"]').trigger('click')
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
+      expect(wrapper.get('.bp-traces-auto-fill').element).not.toBe(beforeClick)
+      vi.advanceTimersByTime(4000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
+      vi.advanceTimersByTime(1000)
+      await flushPromises()
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(5)
+
       await wrapper.get('[data-testid="trace-t1-5"]').trigger('click')
       await flushPromises()
       vi.advanceTimersByTime(15000)
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(3)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(5)
 
       await wrapper.get('[data-testid="traces-back"]').trigger('click')
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(4)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(6)
       vi.advanceTimersByTime(5000)
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(5)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(7)
 
       wrapper.unmount()
       vi.advanceTimersByTime(5000)
       await flushPromises()
-      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(5)
+      expect(api.listBlueprintTraces).toHaveBeenCalledTimes(7)
     } finally {
       vi.useRealTimers()
     }

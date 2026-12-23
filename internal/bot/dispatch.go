@@ -25,8 +25,8 @@ func newDispatcher() *dispatcher {
 }
 
 // Submit blocks while the key's queue is full; that back-pressure reaches the polling loop on purpose.
-// It does not give up on ctx cancellation: the queue still drains, because queued jobs see the
-// cancelled ctx and return quickly.
+// ctx is the poller's work context, which outlives the polling one, so a stopped poll still finishes
+// what it queued; jobs see it cancelled only when the drain wait runs out.
 func (d *dispatcher) Submit(ctx context.Context, key int64, fn func(context.Context)) {
 	if ctx.Err() != nil {
 		return

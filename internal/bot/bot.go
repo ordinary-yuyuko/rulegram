@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"time"
 
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -20,10 +19,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
-const (
-	pollTimeout    = time.Minute
-	callbackPrefix = "lg:"
-)
+const callbackPrefix = "lg:"
 
 type Config struct {
 	Token      string
@@ -46,6 +42,7 @@ type Deps struct {
 	Groups *groups.Service
 	Intake intake.Accepter
 	Queue  taskqueue.Queue
+	Lease  Lease
 }
 
 type handler struct {
@@ -56,7 +53,6 @@ type handler struct {
 	intake    intake.Accepter
 	publicURL string
 	log       *slog.Logger
-	queues    *dispatcher
 	queue     taskqueue.Queue
 }
 
@@ -65,33 +61,31 @@ func Start(ctx context.Context, deps Deps, cfg Config) error {
 	if log == nil {
 		log = slog.Default()
 	}
-	h := &handler{botID: cfg.BotID, svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queues: newDispatcher(), queue: deps.Queue}
-	opts := []tgbot.Option{
-		tgbot.WithServerURL(cfg.Endpoint),
-		tgbot.WithSkipGetMe(),
-		tgbot.WithAllowedUpdates(AllowedUpdates),
-		// The library hands updates over one at a time in arrival order only with synchronous
-		// handlers; handle then fans them out per chat through the dispatcher.
-		tgbot.WithNotAsyncHandlers(),
-		tgbot.WithDefaultHandler(h.handle),
-		tgbot.WithErrorsHandler(func(err error) { log.Warn("telegram polling error", "err", err) }),
+	h := &handler{botID: cfg.BotID, svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queue: deps.Queue}
+	return newManager(managerOptions{
+		Lease:  deps.Lease,
+		Wanted: mainOnly(cfg.BotID),
+		Start:  h.mainStarter(cfg, realWait),
+		Log:    log,
+	}).Run(ctx)
+}
+
+func (h *handler) mainStarter(cfg Config, wait waitFunc) func(context.Context, PollSpec) (stopper, error) {
+	return func(ctx context.Context, _ PollSpec) (stopper, error) {
+		return startPoller(ctx, pollerConfig{
+			Token: cfg.Token, Endpoint: cfg.Endpoint, Client: cfg.HTTPClient, Allowed: AllowedUpdates,
+			Log: h.log, Wait: wait, Route: h.route,
+			OnStart: func(ctx context.Context, b *tgbot.Bot) error {
+				// Webhook 和 getUpdates 互斥：只要还残留一个 Webhook（例如以前部署设置过），
+				// 长轮询就收不到任何更新。drop_pending_updates 保持 false，不丢掉停机期间的消息。
+				if _, err := b.DeleteWebhook(ctx, &tgbot.DeleteWebhookParams{DropPendingUpdates: false}); err != nil {
+					return fmt.Errorf("telegram deleteWebhook at %s: %w", cfg.Endpoint, err)
+				}
+				h.registerCommands(ctx, b)
+				return nil
+			},
+		})
 	}
-	if cfg.HTTPClient != nil {
-		opts = append(opts, tgbot.WithHTTPClient(pollTimeout, cfg.HTTPClient))
-	}
-	b, err := tgbot.New(cfg.Token, opts...)
-	if err != nil {
-		return fmt.Errorf("telegram bot for %s: %w", cfg.Endpoint, err)
-	}
-	// Webhook 和 getUpdates 互斥：只要还残留一个 Webhook（例如以前部署设置过），
-	// 长轮询就收不到任何更新。drop_pending_updates 保持 false，不丢掉停机期间的消息。
-	if _, err := b.DeleteWebhook(ctx, &tgbot.DeleteWebhookParams{DropPendingUpdates: false}); err != nil {
-		return fmt.Errorf("telegram deleteWebhook at %s: %w", cfg.Endpoint, err)
-	}
-	h.registerCommands(ctx, b)
-	b.Start(ctx)
-	h.queues.Wait()
-	return nil
 }
 
 // 命令菜单只是提示，注册失败不影响命令本身，所以只告警、不阻止启动。
@@ -116,40 +110,44 @@ func isGroup(t models.ChatType) bool {
 	return t == models.ChatTypeGroup || t == models.ChatTypeSupergroup
 }
 
-// handle must stay fast: it runs on the library's single polling worker. Keys are chat IDs for
-// groups (negative) and user IDs for private chats (positive), so they never collide.
-func (h *handler) handle(ctx context.Context, b *tgbot.Bot, u *models.Update) {
+// The handler must stay fast: it runs on the library's single polling worker. Keys are chat IDs
+// for groups (negative) and user IDs for private chats (positive), so they never collide.
+func (h *handler) route(d *dispatcher, ctx context.Context) tgbot.HandlerFunc {
+	return func(_ context.Context, b *tgbot.Bot, u *models.Update) { h.handle(ctx, d, b, u) }
+}
+
+func (h *handler) handle(ctx context.Context, d *dispatcher, b *tgbot.Bot, u *models.Update) {
 	h.trace(ctx, u)
 	switch {
 	case u.Message != nil:
 		m := u.Message
 		switch {
 		case m.Chat.Type == models.ChatTypePrivate:
-			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onMessage(ctx, b, m) })
+			d.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onMessage(ctx, b, m) })
 		case isGroup(m.Chat.Type):
-			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+			d.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
 		}
 	case u.EditedMessage != nil:
 		if m := u.EditedMessage; isGroup(m.Chat.Type) {
-			h.queues.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onGroupEdit(ctx, m) })
+			d.Submit(ctx, m.Chat.ID, func(ctx context.Context) { h.onGroupEdit(ctx, m) })
 		}
 	case u.CallbackQuery != nil:
 		q := u.CallbackQuery
-		h.queues.Submit(ctx, q.From.ID, func(ctx context.Context) { h.onCallback(ctx, b, q) })
+		d.Submit(ctx, q.From.ID, func(ctx context.Context) { h.onCallback(ctx, b, q) })
 	case u.MyChatMember != nil:
 		switch t := u.MyChatMember.Chat.Type; {
 		case isGroup(t):
-			h.queues.Submit(ctx, u.MyChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+			d.Submit(ctx, u.MyChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
 		case t == models.ChatTypeChannel:
-			h.queues.Submit(ctx, u.MyChatMember.Chat.ID, func(ctx context.Context) { h.onChannelMembership(ctx, u.MyChatMember) })
+			d.Submit(ctx, u.MyChatMember.Chat.ID, func(ctx context.Context) { h.onChannelMembership(ctx, u.MyChatMember) })
 		}
 	case u.ChatMember != nil:
 		if isGroup(u.ChatMember.Chat.Type) {
-			h.queues.Submit(ctx, u.ChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+			d.Submit(ctx, u.ChatMember.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
 		}
 	case u.ChatJoinRequest != nil:
 		if isGroup(u.ChatJoinRequest.Chat.Type) {
-			h.queues.Submit(ctx, u.ChatJoinRequest.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
+			d.Submit(ctx, u.ChatJoinRequest.Chat.ID, func(ctx context.Context) { h.onGroupUpdate(ctx, b, u) })
 		}
 	}
 }

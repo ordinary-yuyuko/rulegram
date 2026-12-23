@@ -95,7 +95,7 @@ func newEnvQueue(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Groups: gs, Intake: in, Queue: q}, bot.Config{
+		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Groups: gs, Intake: in, Queue: q, Lease: bot.NewLease(kv.NewStore(rdb), "test")}, bot.Config{
 			Token: faketg.Token, BotID: faketg.BotID, Endpoint: fake.URL(), PublicURL: publicURL,
 			Log: log,
 		})

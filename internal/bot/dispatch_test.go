@@ -88,3 +88,24 @@ func TestDispatchCancelled(t *testing.T) {
 		t.Fatal("job ran after cancellation")
 	}
 }
+
+func TestDispatchersPerBotIndependent(t *testing.T) {
+	a, b := newDispatcher(), newDispatcher()
+	ctx := context.Background()
+	release := make(chan struct{})
+	a.Submit(ctx, -1, func(context.Context) { <-release })
+	ran := false
+	b.Submit(ctx, -1, func(context.Context) { ran = true })
+	done := make(chan struct{})
+	go func() { b.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("stopping one dispatcher waited for another")
+	}
+	if !ran {
+		t.Fatal("job did not run")
+	}
+	close(release)
+	a.Wait()
+}

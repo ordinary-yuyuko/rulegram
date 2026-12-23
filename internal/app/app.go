@@ -89,6 +89,7 @@ type Options struct {
 	TuneRecordExports func(*recordexports.Options)
 	TuneGroupKV       func(*groupkv.Options)
 	TuneUserBots      func(*userbots.Options)
+	TuneBot           func(*bot.Config)
 	TmeBaseURL        string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
@@ -258,11 +259,14 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	grp := groups.New(gopts)
 	acc.SetEnforcer(grp)
-	ubopts := userbots.Options{DB: db, Groups: grp}
+	ubopts := userbots.Options{DB: db, Groups: grp, KV: kv.NewStore(rdb), TG: tg, MainBotID: me.ID, Endpoint: cfg.Telegram.APIEndpoint,
+		HTTPClient: o.TelegramHTTPClient, Key: key, BotFatherID: cfg.Telegram.BotFatherID, RootIDs: cfg.Auth.RootIDs,
+		Location: cfg.Quota.Location(), DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
 	if o.TuneUserBots != nil {
 		o.TuneUserBots(&ubopts)
 	}
 	ubs := userbots.New(ubopts)
+	grp.SetAdminsHook(ubs)
 	az := authz.New(authz.Options{
 		DB:               db,
 		Groups:           grp,
@@ -451,14 +455,19 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		go func() {
 			defer close(botDone)
 			host, _ := os.Hostname()
-			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg, Groups: grp, Intake: in, Queue: taskQueue, Lease: bot.NewLease(kv.NewStore(rdb), host)}, bot.Config{
+			bcfg := bot.Config{
 				Token:      cfg.Telegram.Token,
 				BotID:      me.ID,
 				Endpoint:   cfg.Telegram.APIEndpoint,
 				PublicURL:  cfg.App.PublicURL,
 				HTTPClient: o.TelegramHTTPClient,
 				Log:        log,
-			})
+			}
+			if o.TuneBot != nil {
+				o.TuneBot(&bcfg)
+			}
+			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg, Groups: grp, Intake: in, Queue: taskQueue, Lease: bot.NewLease(kv.NewStore(rdb), host),
+				UserBots: ubs, KV: kv.NewStore(rdb)}, bcfg)
 			if err != nil {
 				select {
 				case errc <- err:

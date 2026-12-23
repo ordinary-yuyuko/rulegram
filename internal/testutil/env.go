@@ -25,6 +25,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/app"
 	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/bot"
 	"github.com/madousho-ai/rulegram/internal/config"
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/groupkv"
@@ -52,7 +53,9 @@ type AppOptions struct {
 	// TuneGroups sets groups.Options fields such as Clock or shorter cooldowns.
 	TuneGroups func(*groups.Options)
 	// TuneUserBots sets userbots.Options fields such as Clock.
-	TuneUserBots func(*userbots.Options)
+	TuneUserBots    func(*userbots.Options)
+	UserBotSettings *userbots.Settings
+	TuneBot         func(*bot.Config)
 	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
 	SecretsKey        string
 	LLM               *fakellm.Server
@@ -193,6 +196,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			Listener:           ln,
 			TuneGroups:         opts.TuneGroups,
 			TuneUserBots:       opts.TuneUserBots,
+			TuneBot:            opts.TuneBot,
 			LLMTransport:       upTransport,
 			TuneLLMUpstreams:   opts.TuneLLMUpstreams,
 			TuneBlueprint:      opts.TuneBlueprint,
@@ -302,6 +306,11 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.Runner = st.Runner
 	env.GroupKV = st.GroupKV
 	env.UserBots = st.UserBots
+	if opts.UserBotSettings != nil {
+		if err := env.UserBots.SetSettings(context.Background(), 1, *opts.UserBotSettings); err != nil {
+			t.Fatalf("user bot settings: %v", err)
+		}
+	}
 	env.ImagesDir = cfg.Images.Dir
 
 	env.NewBrowser = func() *http.Client {

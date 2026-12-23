@@ -181,6 +181,9 @@ func TestTable(t *testing.T) {
 		"instance.record_exports.manage": {},
 		"group.kv.view":                  {Types: []string{"owner", "admin"}},
 		"group.kv.manage":                {Types: []string{"owner", "admin"}},
+		"group.service_bot.manage":       {Types: []string{"owner"}, AdminSwitch: "service_bot_delegation"},
+		"group.service_bot.delegate":     {Types: []string{"owner"}},
+		"instance.bots.manage":           {},
 	}
 	if !reflect.DeepEqual(authz.Table, want) {
 		t.Fatalf("Table = %v", authz.Table)
@@ -207,12 +210,15 @@ func TestAllowedActions(t *testing.T) {
 	off := &store.Group{}
 	on := &store.Group{LLMUpstreamDelegation: true}
 	exp := &store.Group{RecordExportDelegation: true}
+	sb := &store.Group{ServiceBotDelegation: true}
 	all := []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate",
 		"group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.retention.manage", "group.blueprints.gc", "group.actions.view", "group.settings.manage",
-		"group.records.export", "group.records.export.delegate", "group.kv.view", "group.kv.manage"}
+		"group.records.export", "group.records.export.delegate", "group.kv.view", "group.kv.manage",
+		"group.service_bot.manage", "group.service_bot.delegate"}
 	adm := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.kv.view", "group.kv.manage"}
 	admOn := []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.kv.view", "group.kv.manage"}
 	admExp := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.records.export", "group.kv.view", "group.kv.manage"}
+	admSB := append(append([]string{}, adm...), "group.service_bot.manage")
 	cases := []struct {
 		c    authz.Caller
 		typ  string
@@ -224,9 +230,11 @@ func TestAllowedActions(t *testing.T) {
 		{authz.Caller{}, store.AdminTypeAdmin, off, adm},
 		{authz.Caller{}, store.AdminTypeAdmin, on, admOn},
 		{authz.Caller{}, store.AdminTypeAdmin, exp, admExp},
+		{authz.Caller{}, store.AdminTypeAdmin, sb, admSB},
 		{authz.Caller{}, store.AdminTypeAdmin, nil, adm},
 		{authz.Caller{}, "", on, []string{}},
 		{authz.Caller{}, "", exp, []string{}},
+		{authz.Caller{}, "", sb, []string{}},
 	}
 	for _, c := range cases {
 		if got := authz.AllowedActions(c.c, c.typ, c.g); !reflect.DeepEqual(got, c.want) {

@@ -44,11 +44,15 @@ const (
 	ActionInstanceRecordExports      = "instance.record_exports.manage"
 	ActionGroupKVView                = "group.kv.view"
 	ActionGroupKVManage              = "group.kv.manage"
+	ActionGroupServiceBotManage      = "group.service_bot.manage"
+	ActionGroupServiceBotDelegate    = "group.service_bot.delegate"
+	ActionInstanceBots               = "instance.bots.manage"
 )
 
 const (
 	SwitchLLMUpstreamDelegation  = "llm_upstream_delegation"
 	SwitchRecordExportDelegation = "record_export_delegation"
+	SwitchServiceBotDelegation   = "service_bot_delegation"
 )
 
 // Entry is one 群操作: the 群管理类型 allowed to do it (empty means Root only), plus an optional
@@ -82,6 +86,9 @@ var Table = map[string]Entry{
 	ActionInstanceRecordExports:      {},
 	ActionGroupKVView:                {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
 	ActionGroupKVManage:              {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupServiceBotManage:      {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchServiceBotDelegation},
+	ActionGroupServiceBotDelegate:    {Types: []string{store.AdminTypeOwner}},
+	ActionInstanceBots:               {},
 }
 
 var groupActions = []string{
@@ -92,6 +99,7 @@ var groupActions = []string{
 	ActionGroupActionsView, ActionGroupSettingsManage,
 	ActionGroupRecordsExport, ActionGroupRecordsExportDelegate,
 	ActionGroupKVView, ActionGroupKVManage,
+	ActionGroupServiceBotManage, ActionGroupServiceBotDelegate,
 }
 
 func switchOn(g *store.Group, name string) bool {
@@ -103,6 +111,8 @@ func switchOn(g *store.Group, name string) bool {
 		return g.LLMUpstreamDelegation
 	case SwitchRecordExportDelegation:
 		return g.RecordExportDelegation
+	case SwitchServiceBotDelegation:
+		return g.ServiceBotDelegation
 	}
 	return false
 }

@@ -52,15 +52,21 @@ func TestDropTraces(t *testing.T) {
 	if _, err := s.SetNX(ctx, kv.QuotaFailKey(7), time.Hour); err != nil {
 		t.Fatal(err)
 	}
+	if err := s.SetJSON(ctx, kv.GroupKVBusyMarkKey(7), []byte("{}"), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetJSON(ctx, kv.GroupKVBusyMarkKey(8), []byte("{}"), time.Hour); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.DropTraces(ctx, 7); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{kv.TraceKey("d0-1"), kv.TraceKey("d1-1"), kv.TraceKey("d2-1"), kv.BlueprintTracesKey(7), kv.QuotaFailKey(7)} {
+	for _, k := range []string{kv.TraceKey("d0-1"), kv.TraceKey("d1-1"), kv.TraceKey("d2-1"), kv.BlueprintTracesKey(7), kv.QuotaFailKey(7), kv.GroupKVBusyMarkKey(7)} {
 		if mr.Exists(k) {
 			t.Fatalf("%s left", k)
 		}
 	}
-	if !mr.Exists(kv.TraceKey("other-1")) || !mr.Exists(kv.BlueprintTracesKey(8)) {
+	if !mr.Exists(kv.TraceKey("other-1")) || !mr.Exists(kv.BlueprintTracesKey(8)) || !mr.Exists(kv.GroupKVBusyMarkKey(8)) {
 		t.Fatal("other blueprint's traces dropped")
 	}
 	if err := s.DropTraces(ctx, 7); err != nil {

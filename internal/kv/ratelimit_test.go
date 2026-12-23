@@ -109,3 +109,30 @@ func TestDryRateKey(t *testing.T) {
 		t.Fatal("send key shares dry key")
 	}
 }
+
+func TestGroupKVRateLimit(t *testing.T) {
+	ctx := context.Background()
+	s, mr := newStore(t)
+	if kv.GroupKVWriteRateKey(5) != "rg:rl:gkv:w:5" || kv.GroupKVReadRateKey(5) != "rg:rl:gkv:r:5" {
+		t.Fatal("keys")
+	}
+	for i := 1; i <= 30; i++ {
+		if ok, _, err := s.AllowKey(ctx, kv.GroupKVWriteRateKey(5), 30, time.Minute); err != nil || !ok {
+			t.Fatalf("write %d: %v %v", i, ok, err)
+		}
+	}
+	mr.FastForward(15 * time.Second)
+	ok, retry, err := s.AllowKey(ctx, kv.GroupKVWriteRateKey(5), 30, time.Minute)
+	if err != nil || ok || retry != 45*time.Second {
+		t.Fatalf("31st write: %v %v %v", ok, retry, err)
+	}
+	for i := 1; i <= 120; i++ {
+		if ok, _, err := s.AllowKey(ctx, kv.GroupKVReadRateKey(5), 120, time.Minute); err != nil || !ok {
+			t.Fatalf("read %d: %v %v", i, ok, err)
+		}
+	}
+	ok, retry, err = s.AllowKey(ctx, kv.GroupKVReadRateKey(5), 120, time.Minute)
+	if err != nil || ok || retry != time.Minute {
+		t.Fatalf("121st read: %v %v %v", ok, retry, err)
+	}
+}

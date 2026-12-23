@@ -38,3 +38,11 @@ func (s *Store) AllowKey(ctx context.Context, key string, limit int, window time
 	}
 	return false, time.Duration(raw[1]) * time.Millisecond, nil
 }
+
+func GroupKVWriteRateKey(groupID int64) string {
+	return "rg:rl:gkv:w:" + strconv.FormatInt(groupID, 10)
+}
+
+func GroupKVReadRateKey(groupID int64) string {
+	return "rg:rl:gkv:r:" + strconv.FormatInt(groupID, 10)
+}

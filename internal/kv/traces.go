@@ -67,10 +67,10 @@ func (s *Store) DropTraces(ctx context.Context, blueprintID int64) error {
 	if err != nil {
 		return err
 	}
-	keys := make([]string, 0, len(ids)+2)
+	keys := make([]string, 0, len(ids)+3)
 	for _, id := range ids {
 		keys = append(keys, TraceKey(id))
 	}
-	keys = append(keys, set, QuotaFailKey(blueprintID))
+	keys = append(keys, set, QuotaFailKey(blueprintID), GroupKVBusyMarkKey(blueprintID))
 	return s.c.Del(ctx, keys...).Err()
 }

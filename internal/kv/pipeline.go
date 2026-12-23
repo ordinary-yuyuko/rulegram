@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -77,6 +78,53 @@ func (s *Store) GetMany(ctx context.Context, keys []string) ([][]byte, error) {
 		if str, ok := v.(string); ok {
 			out[i] = []byte(str)
 		}
+	}
+	return out, nil
+}
+
+func GroupKVBusyMarkKey(blueprintID int64) string {
+	return fmt.Sprintf("rg:bp:kvbusy:%d", blueprintID)
+}
+
+func GroupKVBusyKey(groupID int64, at time.Time) string {
+	return fmt.Sprintf("rg:gkv:busy:%d:%d", groupID, at.Unix()/3600)
+}
+
+func (s *Store) AddGroupKVBusy(ctx context.Context, groupID int64, now time.Time) error {
+	key := GroupKVBusyKey(groupID, now)
+	_, err := s.c.TxPipelined(ctx, func(p redis.Pipeliner) error {
+		p.Incr(ctx, key)
+		p.Expire(ctx, key, 25*time.Hour)
+		return nil
+	})
+	return err
+}
+
+func (s *Store) GroupKVBusyCounts(ctx context.Context, groupIDs []int64, now time.Time) (map[int64]int64, error) {
+	out := make(map[int64]int64, len(groupIDs))
+	if len(groupIDs) == 0 {
+		return out, nil
+	}
+	keys := make([]string, 0, len(groupIDs)*24)
+	for _, id := range groupIDs {
+		for h := range 24 {
+			keys = append(keys, GroupKVBusyKey(id, now.Add(-time.Duration(h)*time.Hour)))
+		}
+	}
+	vals, err := s.c.MGet(ctx, keys...).Result()
+	if err != nil {
+		return nil, err
+	}
+	for i, v := range vals {
+		str, ok := v.(string)
+		if !ok {
+			continue
+		}
+		n, err := strconv.ParseInt(str, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("busy count %q: %w", str, err)
+		}
+		out[groupIDs[i/24]] += n
 	}
 	return out, nil
 }

@@ -84,3 +84,66 @@ func TestGetMany(t *testing.T) {
 		t.Fatalf("empty: %q %v", got, err)
 	}
 }
+
+func TestGroupKVBusyKeys(t *testing.T) {
+	if got := kv.GroupKVBusyMarkKey(9); got != "rg:bp:kvbusy:9" {
+		t.Errorf("mark key %q", got)
+	}
+	if got := kv.GroupKVBusyKey(5, time.Unix(3600*500000+1799, 0)); got != "rg:gkv:busy:5:500000" {
+		t.Errorf("count key %q", got)
+	}
+}
+
+func TestGroupKVBusyCounts(t *testing.T) {
+	s, mr := newStore(t)
+	ctx := context.Background()
+	now := time.Unix(3600*500000+1200, 0)
+	for range 3 {
+		if err := s.AddGroupKVBusy(ctx, 1, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.AddGroupKVBusy(ctx, 1, now.Add(-23*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		if err := s.AddGroupKVBusy(ctx, 1, now.Add(-25*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.AddGroupKVBusy(ctx, 2, now); err != nil {
+		t.Fatal(err)
+	}
+	if ttl := mr.TTL(kv.GroupKVBusyKey(1, now)); ttl != 25*time.Hour {
+		t.Fatalf("ttl %v", ttl)
+	}
+	got, err := s.GroupKVBusyCounts(ctx, []int64{1, 2, 3}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[1] != 4 || got[2] != 1 || got[3] != 0 {
+		t.Fatalf("counts %v", got)
+	}
+	empty, err := s.GroupKVBusyCounts(ctx, nil, now)
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("empty: %v %v", empty, err)
+	}
+}
+
+func TestGroupKVBusyMark(t *testing.T) {
+	s, mr := newStore(t)
+	ctx := context.Background()
+	for _, body := range []string{`{"node_id":"a"}`, `{"node_id":"b"}`} {
+		if err := s.SetJSON(ctx, kv.GroupKVBusyMarkKey(7), []byte(body), 24*time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, ok, err := s.GetBytes(ctx, kv.GroupKVBusyMarkKey(7))
+	if err != nil || !ok || string(b) != `{"node_id":"b"}` {
+		t.Fatalf("read: %q %v %v", b, ok, err)
+	}
+	mr.FastForward(24 * time.Hour)
+	if _, ok, err := s.GetBytes(ctx, kv.GroupKVBusyMarkKey(7)); ok || err != nil {
+		t.Fatalf("after 24h: %v %v", ok, err)
+	}
+}

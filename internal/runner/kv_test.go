@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -348,4 +349,38 @@ func TestKVLeaveOnPanic(t *testing.T) {
 		_, _ = f.env().KV(context.Background(), kvReq(t, "INCR warn:42", true, 10*time.Second))
 	}()
 	f.wantIdle(t)
+}
+
+func TestKVDryRunOverlay(t *testing.T) {
+	f := newKVFix(t, func(o *Options) { o.KVWaitPerGroup, o.KVWaitTotal = 0, 0 })
+	f.limits(t, rate(1, 1))
+	ctx := context.Background()
+	e := f.env()
+	e.dry = true
+	out, err := e.KV(ctx, kvReq(t, "SET k 1", true, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !out.DryRun || out.Waited != 0 {
+		t.Fatalf("set outcome %+v", out)
+	}
+	out, err = e.KV(ctx, kvReq(t, "GET k", false, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.DryRun || out.Result.Fields["value"] != "1" {
+		t.Fatalf("get outcome %+v", out)
+	}
+	f.wantIdle(t)
+	for _, k := range f.mr.Keys() {
+		if strings.HasPrefix(k, "rg:gkv:turn:") {
+			t.Fatalf("turn key %s", k)
+		}
+	}
+	if v := f.get(t, "k"); v != nil {
+		t.Fatalf("db k = %v", v)
+	}
+	if len(f.sleeps) != 0 {
+		t.Fatalf("sleeps %v", f.sleeps)
+	}
 }

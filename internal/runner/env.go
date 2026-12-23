@@ -28,6 +28,7 @@ type taskState struct {
 	session *enrich.Session
 	grants  grants.Set
 	exec    *execution
+	overlay *groupkv.Overlay
 }
 
 func newTaskState() *taskState { return &taskState{deleted: map[int]bool{}} }
@@ -133,7 +134,7 @@ func (e *env) KV(ctx context.Context, req nodes.KVRequest) (nodes.KVOutcome, err
 		return nodes.KVOutcome{}, fmt.Errorf("runner: no group kv service")
 	}
 	if e.dry {
-		return e.kvDirect(ctx, svc, req)
+		return e.kvDry(ctx, svc, req)
 	}
 	eff, err := svc.Cached(ctx, e.group.ID)
 	if err != nil {
@@ -173,7 +174,7 @@ func (e *env) KV(ctx context.Context, req nodes.KVRequest) (nodes.KVOutcome, err
 	return nodes.KVOutcome{Result: res, Waited: waited}, nil
 }
 
-func (e *env) kvDirect(ctx context.Context, svc *groupkv.Service, req nodes.KVRequest) (nodes.KVOutcome, error) {
+func (e *env) kvDry(ctx context.Context, svc *groupkv.Service, req nodes.KVRequest) (nodes.KVOutcome, error) {
 	eff, err := svc.Effective(ctx, e.group.ID)
 	if err != nil {
 		return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonStorage}
@@ -181,11 +182,14 @@ func (e *env) kvDirect(ctx context.Context, svc *groupkv.Service, req nodes.KVRe
 	if eff.Disabled {
 		return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonDisabled}
 	}
-	res, err := svc.Exec(ctx, groupkv.Request{GroupID: e.group.ID, Cmd: req.Cmd, Args: req.Args})
+	if e.task.overlay == nil {
+		e.task.overlay = groupkv.NewOverlay()
+	}
+	res, err := svc.ExecOverlay(ctx, e.task.overlay, groupkv.Request{GroupID: e.group.ID, Cmd: req.Cmd, Args: req.Args})
 	if err != nil {
 		return nodes.KVOutcome{}, err
 	}
-	return nodes.KVOutcome{Result: res}, nil
+	return nodes.KVOutcome{Result: res, DryRun: req.Cmd.Write}, nil
 }
 
 func (e *env) RecordURL() string {

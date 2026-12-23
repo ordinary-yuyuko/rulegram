@@ -166,4 +166,12 @@ func RegisterServiceBot(api huma.API, ubs *userbots.Service, grp *groups.Service
 			}
 			return &DelegationOutput{Body: in.Body}, nil
 		})
+
+	huma.Register(api, op("setSendNodesDelegation", http.MethodPut, "/api/groups/{group_id}/send-nodes-delegation", "Allow or stop admins' changes to send nodes taking effect without the group owner", authz.ActionGroupServiceBotDelegate),
+		func(ctx context.Context, in *SetDelegationInput) (*DelegationOutput, error) {
+			if err := grp.SetSendNodesDelegation(ctx, in.GroupID, in.Body.Enabled); err != nil {
+				return nil, mapErr(err)
+			}
+			return &DelegationOutput{Body: in.Body}, nil
+		})
 }

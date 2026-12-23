@@ -5,6 +5,7 @@ package app_test
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -13,7 +14,9 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/madousho-ai/rulegram/internal/groupkv"
+	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/testutil"
 )
 
@@ -34,18 +37,140 @@ func (c *gkvClock) Add(d time.Duration) {
 	c.now = c.now.Add(d)
 }
 
+func (c *gkvClock) atLeast(at time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if at.After(c.now) {
+		c.now = at
+	}
+}
+
+type gkvSleeper struct {
+	clk  *gkvClock
+	mu   sync.Mutex
+	gate chan struct{}
+}
+
+func (s *gkvSleeper) sleep(ctx context.Context, d time.Duration) error {
+	at := s.clk.Now().Add(d)
+	s.mu.Lock()
+	g := s.gate
+	s.mu.Unlock()
+	if g != nil {
+		select {
+		case <-g:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	s.clk.atLeast(at)
+	return ctx.Err()
+}
+
+func (s *gkvSleeper) hold() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gate == nil {
+		s.gate = make(chan struct{})
+	}
+}
+
+func (s *gkvSleeper) release() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.gate != nil {
+		close(s.gate)
+		s.gate = nil
+	}
+}
+
+type gkvWriter struct {
+	id      int64
+	version int
+}
+
 type gkvEnv struct {
 	*plEnv
-	clk *gkvClock
+	clk     *gkvClock
+	sl      *gkvSleeper
+	actives map[int64][]int64
+	writers map[int64]gkvWriter
 }
 
 func gkvStart(t *testing.T, chat int64) *gkvEnv {
 	t.Helper()
+	return gkvStartWith(t, chat, nil)
+}
+
+func gkvStartWith(t *testing.T, chat int64, tune func(o *testutil.AppOptions, clk *gkvClock)) *gkvEnv {
+	t.Helper()
 	clk := &gkvClock{now: time.Now().UTC()}
+	sl := &gkvSleeper{clk: clk}
 	pe := plStart(t, chat, models.ChatTypeSupergroup, func(o *testutil.AppOptions) {
-		o.TuneGroupKV = func(g *groupkv.Options) { g.Clock = clk.Now }
+		o.TuneGroupKV = func(g *groupkv.Options) { g.Clock, g.Sleep = clk.Now, sl.sleep }
+		if tune != nil {
+			tune(o, clk)
+		}
 	})
-	return &gkvEnv{plEnv: pe, clk: clk}
+	e := &gkvEnv{plEnv: pe, clk: clk, sl: sl, actives: map[int64][]int64{}, writers: map[int64]gkvWriter{}}
+	t.Cleanup(sl.release)
+	return e
+}
+
+func (e *gkvEnv) gkvLimits(t *testing.T, gid int64, s groupkv.GroupSettings) {
+	t.Helper()
+	if err := e.GroupKV.SetGroup(context.Background(), gid, s); err != nil {
+		t.Fatal(err)
+	}
+	e.clk.Add(time.Second)
+}
+
+func gkvRate(rate, burst int) groupkv.GroupSettings {
+	return groupkv.GroupSettings{Rate: &rate, Burst: &burst}
+}
+
+func gkvItems(n int) groupkv.GroupSettings { return groupkv.GroupSettings{ItemLimit: &n} }
+
+func (e *gkvEnv) gkvTurn(t *testing.T, gid int64) (issued, served int64) {
+	t.Helper()
+	vs, err := e.Valkey.HMGet(context.Background(), kv.TurnKey(gid), "issued", "served").Result()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := func(v any) int64 {
+		s, _ := v.(string)
+		i, _ := strconv.ParseInt(s, 10, 64)
+		return i
+	}
+	return n(vs[0]), n(vs[1])
+}
+
+func (e *gkvEnv) gkvWaitIssued(t *testing.T, gid, n int64) {
+	t.Helper()
+	eventually(t, "turns issued", func() bool { got, _ := e.gkvTurn(t, gid); return got >= n })
+}
+
+func (e *gkvEnv) gkvPush(chat int64, from *models.User, n int) {
+	for range n {
+		e.TG.PushGroupMessage(chat, models.Message{Text: "hi", From: from})
+	}
+}
+
+func (e *gkvEnv) gkvDetails(t *testing.T, gid int64, owner *http.Client, rs []store.ExecutionRecord) []plDetailJSON {
+	t.Helper()
+	var out []plDetailJSON
+	e.gkvAs(gid, owner, e.chat, func() {
+		for _, r := range rs {
+			out = append(out, e.detail(t, owner, r.ID))
+		}
+	})
+	return out
+}
+
+func gkvNodeWait(id, kind, ref, command string, maxWait int) map[string]any {
+	n := gkvNode(id, kind, ref, command)
+	n["config"].(map[string]any)["max_wait"] = maxWait
+	return n
 }
 
 func gkvPos() map[string]any { return map[string]any{"x": 0, "y": 0} }
@@ -155,8 +280,40 @@ func (e *gkvEnv) gkvMust(t *testing.T, gid int64, line string, write bool) group
 }
 
 func (e *gkvEnv) gkvAs(gid int64, owner *http.Client, chat int64, f func()) {
-	g, o, c := e.gid, e.owner, e.chat
-	e.gid, e.owner, e.chat = gid, owner, chat
-	defer func() { e.gid, e.owner, e.chat = g, o, c }()
+	g, o, c, a := e.gid, e.owner, e.chat, e.active
+	e.gid, e.owner, e.chat, e.active = gid, owner, chat, e.actives[gid]
+	defer func() {
+		e.actives[gid] = e.active
+		e.gid, e.owner, e.chat, e.active = g, o, c, a
+	}()
 	f()
+}
+
+func (e *gkvEnv) gkvWrite(t *testing.T, line string) records.KVResult {
+	t.Helper()
+	g := gkvChain("kv_write", line, false)
+	b, ok := e.writers[e.gid]
+	if !ok {
+		b.id, b.version = e.only(t, g)
+		e.writers[e.gid] = b
+	} else {
+		e.save(t, b.id, b.version, g)
+		b.version++
+		e.writers[e.gid] = b
+		if !slices.Equal(e.active, []int64{b.id}) {
+			e.setEnabled(t, b.id, true)
+			for _, old := range e.active {
+				if old != b.id {
+					e.setEnabled(t, old, false)
+				}
+			}
+			e.active = []int64{b.id}
+		}
+	}
+	d := e.gkvRun(t, gkvUser(42, "Dee"), 1)[0]
+	st := gkvStep(t, d.Trace, "k")
+	if st.Status != records.StatusOK || st.KV == nil || st.KV.Result == nil {
+		t.Fatalf("%s: step %+v", line, st)
+	}
+	return *st.KV.Result
 }

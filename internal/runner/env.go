@@ -132,6 +132,48 @@ func (e *env) KV(ctx context.Context, req nodes.KVRequest) (nodes.KVOutcome, err
 	if svc == nil {
 		return nodes.KVOutcome{}, fmt.Errorf("runner: no group kv service")
 	}
+	if e.dry {
+		return e.kvDirect(ctx, svc, req)
+	}
+	eff, err := svc.Cached(ctx, e.group.ID)
+	if err != nil {
+		return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonStorage}
+	}
+	if eff.Disabled {
+		return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonDisabled}
+	}
+	var waited time.Duration
+	if eff.Rate != groupkv.Unlimited {
+		leave, ok := e.r.admit(e.group.ID)
+		if !ok {
+			return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonBusy}
+		}
+		defer leave()
+		t, err := svc.Take(ctx, e.group.ID, req.MaxWait)
+		if err != nil {
+			return nodes.KVOutcome{}, err
+		}
+		if !t.Free && t.Wait > 0 {
+			start := e.r.now()
+			err := e.r.park(ctx, e.task.exec, func(ctx context.Context) error {
+				defer leave()
+				return svc.Await(ctx, t)
+			})
+			waited = e.r.now().Sub(start)
+			if err != nil {
+				return nodes.KVOutcome{Waited: waited}, err
+			}
+		}
+		leave()
+	}
+	res, err := svc.Exec(ctx, groupkv.Request{GroupID: e.group.ID, Cmd: req.Cmd, Args: req.Args})
+	if err != nil {
+		return nodes.KVOutcome{Waited: waited}, err
+	}
+	return nodes.KVOutcome{Result: res, Waited: waited}, nil
+}
+
+func (e *env) kvDirect(ctx context.Context, svc *groupkv.Service, req nodes.KVRequest) (nodes.KVOutcome, error) {
 	eff, err := svc.Effective(ctx, e.group.ID)
 	if err != nil {
 		return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonStorage}

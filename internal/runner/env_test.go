@@ -520,24 +520,19 @@ func TestEnrichMemberBio(t *testing.T) {
 
 func TestEnvKV(t *testing.T) {
 	ctx := context.Background()
-	db := testdb.Open(t)
-	g := &store.Group{ChatID: -1001, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
-	if err := store.CreateGroup(ctx, db, g); err != nil {
-		t.Fatal(err)
-	}
-	r := New(Options{DB: db, GroupKV: groupkv.New(groupkv.Options{DB: db})})
-	e := envFor(r, g, newTaskState(), &records.Trace{ID: "t1-1", TaskID: "t1", BlueprintID: 1})
-	cmd, _ := groupkv.Parse("INCR warn:42", true)
-	req := nodes.KVRequest{Cmd: cmd, Args: [][]byte{[]byte("warn:42")}, MaxWait: 10 * time.Second}
+	f := newKVFix(t, nil)
+	e := f.env()
+	req := kvReq(t, "INCR warn:42", true, 10*time.Second)
 	for want := int64(1); want <= 2; want++ {
 		out, err := e.KV(ctx, req)
 		if err != nil || out.Result.Fields["value"] != want || out.Waited != 0 || out.DryRun {
 			t.Fatalf("INCR %d: %+v %v", want, out, err)
 		}
 	}
-	if err := db.Model(&store.Group{}).Where("id = ?", g.ID).Update("kv_disabled", true).Error; err != nil {
+	if err := f.db.Model(&store.Group{}).Where("id = ?", f.g.ID).Update("kv_disabled", true).Error; err != nil {
 		t.Fatal(err)
 	}
+	f.advance(time.Second)
 	_, err := e.KV(ctx, req)
 	var ge *groupkv.Error
 	if !errors.As(err, &ge) || ge.Reason != groupkv.ReasonDisabled {

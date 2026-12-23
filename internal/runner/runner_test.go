@@ -1963,7 +1963,8 @@ func kvWriteNode(id, command string) blueprint.GraphNode {
 
 func TestKVStepCopied(t *testing.T) {
 	h := newHarness(t)
-	svc := groupkv.New(groupkv.Options{DB: h.db, KV: h.kv})
+	now := time.Now().UTC()
+	svc := groupkv.New(groupkv.Options{DB: h.db, KV: h.kv, Clock: func() time.Time { return now }})
 	h.tune = func(o *runner.Options) { o.GroupKV = svc }
 	h.add(t, bp{nodes: []blueprint.GraphNode{kvWriteNode("k", "INCR warn:{{ src.sender.id }}"), sinkNode("r")},
 		edges: [][2]string{{"src", "k"}, {"k", "r"}},
@@ -1982,6 +1983,7 @@ func TestKVStepCopied(t *testing.T) {
 	if err := h.db.Model(&store.Group{}).Where("id = ?", h.group.ID).Update("kv_disabled", true).Error; err != nil {
 		t.Fatal(err)
 	}
+	now = now.Add(time.Second)
 	h.stage(t, "t2", nodes.MessageFacts{}, 0)
 	h.run(t, "t2")
 	if len(h.recs.logs) != 1 {
@@ -1992,5 +1994,43 @@ func TestKVStepCopied(t *testing.T) {
 	if st.Status != records.StatusFailed || st.Error == nil || *st.Error != (records.StepError{Category: runner.CategoryGroupKV, Reason: groupkv.ReasonDisabled}) ||
 		st.KV == nil || st.KV.Command != "INCR" || !reflect.DeepEqual(st.KV.Args, []string{"warn:9"}) || st.KV.Result != nil {
 		t.Fatalf("failed step %+v kv %+v", st, st.KV)
+	}
+}
+
+func TestKVBusyMarked(t *testing.T) {
+	ctx := context.Background()
+	h := newHarness(t)
+	now := time.Unix(1_800_000_000, 0).UTC()
+	svc := groupkv.New(groupkv.Options{DB: h.db, KV: h.kv, Clock: func() time.Time { return now }})
+	h.tune = func(o *runner.Options) { o.GroupKV = svc; o.Clock = func() time.Time { return now } }
+	r, b := 1, 1
+	if err := svc.SetGroup(ctx, h.group.ID, groupkv.GroupSettings{Rate: &r, Burst: &b}); err != nil {
+		t.Fatal(err)
+	}
+	for range 12 {
+		if _, err := h.kv.TakeTurn(ctx, h.group.ID, now, 1, 1, time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := h.add(t, bp{nodes: []blueprint.GraphNode{kvWriteNode("k", "INCR warn:{{ src.sender.id }}"), sinkNode("r")},
+		edges: [][2]string{{"src", "k"}, {"k", "r"}},
+		links: []blueprint.Edge{{ID: "l1", From: blueprint.PortRef{Node: "src", Port: nodes.VarSender}, To: blueprint.PortRef{Node: "k", Port: "src.sender"}}}})
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 {
+		t.Fatalf("logs %+v traces %+v", h.recs.logs, h.recs.traces)
+	}
+	steps := h.recs.logs[0].Steps
+	st := steps[len(steps)-1]
+	if st.Status != records.StatusFailed || st.Error == nil || *st.Error != (records.StepError{Category: runner.CategoryGroupKV, Reason: groupkv.ReasonBusy}) ||
+		st.KV == nil || !reflect.DeepEqual(st.KV.Args, []string{"warn:9"}) || st.KV.Result != nil {
+		t.Fatalf("failed step %+v kv %+v", st, st.KV)
+	}
+	fs, err := svc.BusyFailures(ctx, h.group.ID)
+	if err != nil || len(fs) != 1 || fs[0].BlueprintID != id || fs[0].NodeID != "k" || fs[0].NodeName != "写k" || !fs[0].At.Equal(now) {
+		t.Fatalf("busy failures %+v %v", fs, err)
+	}
+	if n, err := svc.BusyCounts(ctx, []int64{h.group.ID}); err != nil || n[h.group.ID] != 1 {
+		t.Fatalf("busy counts %v %v", n, err)
 	}
 }

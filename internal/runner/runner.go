@@ -508,6 +508,9 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 			if e.Category == CategoryQuota && !ev.dry {
 				r.markQuota(tr, &step, err, log)
 			}
+			if e.Category == CategoryGroupKV && e.Reason == groupkv.ReasonBusy && !ev.dry {
+				r.markBusy(tr, ev.group.ID, &step, log)
+			}
 			r.fail(tr, step, e)
 			return
 		}
@@ -561,6 +564,17 @@ func (r *Runner) markQuota(tr *records.Trace, step *records.Step, err error, log
 	defer cancel()
 	if err := r.o.QuotaMarks.MarkQuotaFailure(ctx, f); err != nil {
 		log.Error("runner mark quota failure failed", "blueprint_id", tr.BlueprintID, "err", err)
+	}
+}
+
+func (r *Runner) markBusy(tr *records.Trace, groupID int64, step *records.Step, log *slog.Logger) {
+	if r.o.GroupKV == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), r.o.CleanupTimeout)
+	defer cancel()
+	if err := r.o.GroupKV.MarkBusy(ctx, tr.BlueprintID, groupID, step.NodeID, step.Name, r.now()); err != nil {
+		log.Error("runner mark group kv busy failed", "blueprint_id", tr.BlueprintID, "err", err)
 	}
 }
 

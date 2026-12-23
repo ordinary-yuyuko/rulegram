@@ -350,7 +350,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
           </details>
         </div>
 
-        <div v-if="s.kv" class="tv-action" :class="{ 'is-dry': s.kv.dry_run }" :data-testid="`kv-${i}`">
+        <div v-if="s.kv" class="tv-action is-kv" :class="{ 'is-dry': s.kv.dry_run }" :data-testid="`kv-${i}`">
           <span v-if="s.kv.dry_run" class="tv-cond-label" :data-testid="`kv-${i}-would`">{{ t('trace.dryRun.wouldDo') }}</span>
           <div class="tv-cond-head">
             <span class="tv-cond-label">{{ t(s.kv.write ? 'trace.kv.write' : 'trace.kv.read') }}</span>
@@ -773,6 +773,9 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
+}
+.tv-action.is-kv {
+  border-color: color-mix(in srgb, var(--kv) 22%, var(--edge));
 }
 .tv-action.is-dry {
   border: 1px dashed color-mix(in srgb, var(--soft) 55%, var(--edge));

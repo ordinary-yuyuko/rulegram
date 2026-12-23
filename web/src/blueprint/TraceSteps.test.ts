@@ -402,6 +402,8 @@ describe('TraceSteps KV steps', () => {
 
   it('marks a write that was not done because the group KV store is full', () => {
     const w = mountSteps(kvTrace(STEPS))
+    expect(w.get('[data-testid="kv-1"]').classes()).toContain('is-kv')
+    expect(w.get('[data-testid="kv-1"]').classes()).not.toContain('is-dry')
     expect(w.get('[data-testid="kv-3-full"]').text()).toBe('Group KV store full, nothing written')
     expect(w.get('[data-testid="kv-3-full"]').classes()).toContain('tone-warning')
   })
@@ -427,6 +429,7 @@ describe('TraceSteps KV steps', () => {
     expect(w.find('[data-testid="step-6-dry"]').exists()).toBe(true)
     const box = w.get('[data-testid="kv-6"]')
     expect(box.classes()).toContain('is-dry')
+    expect(box.classes()).toContain('is-kv')
     expect(w.get('[data-testid="kv-6-would"]').text()).toBe('Would do')
     expect(box.text()).toContain('Not carried out')
     expect(w.find('[data-testid="step-2-dry"]').exists()).toBe(false)

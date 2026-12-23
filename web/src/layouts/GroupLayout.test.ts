@@ -45,6 +45,7 @@ async function mountAt(path: string) {
           { path: 'action-logs', name: 'groupActionLogs', component: page },
           { path: 'llm-upstreams', name: 'groupLLMUpstreams', component: page },
           { path: 'usage', name: 'groupUsage', component: page },
+          { path: 'kv', name: 'groupKV', component: page },
         ],
       },
     ],
@@ -123,5 +124,24 @@ describe('GroupLayout', () => {
     const link = wrapper.get('[data-testid="subnav-action-logs"]')
     expect(link.attributes('href')).toBe('/groups/12/action-logs')
     expect(link.classes()).toContain('is-current')
+  })
+
+  it('shows the group KV page only with group.kv.view', async () => {
+    api.getGroup.mockResolvedValue({ data: group(['group.kv.manage']), response: new Response(null, { status: 200 }) })
+    let wrapper = await mountAt('/groups/12')
+    expect(wrapper.find('[data-testid="subnav-kv"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    api.getGroup.mockResolvedValue({ data: group(['group.kv.view']), response: new Response(null, { status: 200 }) })
+    wrapper = await mountAt('/groups/12/kv')
+    const link = wrapper.get('[data-testid="subnav-kv"]')
+    expect(link.attributes('href')).toBe('/groups/12/kv')
+    expect(link.text()).toBe('Group KV store')
+    expect(link.classes()).toContain('is-current')
+    wrapper.unmount()
+
+    i18n.global.locale.value = 'zh-CN'
+    wrapper = await mountAt('/groups/12')
+    expect(wrapper.get('[data-testid="subnav-kv"]').text()).toBe('群KV库')
   })
 })

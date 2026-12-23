@@ -21,6 +21,7 @@ const canViewBlueprints = computed(() => (group.value?.allowed_actions ?? []).in
 const inBlueprints = computed(() => route.name === 'groupBlueprints' || route.name === 'blueprintEditor')
 const canViewRecords = computed(() => (group.value?.allowed_actions ?? []).includes('group.records.view'))
 const canViewActionLogs = computed(() => (group.value?.allowed_actions ?? []).includes('group.actions.view'))
+const canViewKV = computed(() => (group.value?.allowed_actions ?? []).includes('group.kv.view'))
 const inRecords = computed(() => route.name === 'groupRecords' || route.name === 'executionRecord' || route.name === 'groupRecordExports')
 
 let generation = 0
@@ -102,6 +103,15 @@ watch(() => route.params.groupId, () => void load(), { immediate: true })
         data-testid="subnav-action-logs"
       >
         {{ t('groupNav.actionLogs') }}
+      </RouterLink>
+      <RouterLink
+        v-if="canViewKV"
+        :to="`/groups/${route.params.groupId}/kv`"
+        class="group-subnav-link"
+        exact-active-class="is-current"
+        data-testid="subnav-kv"
+      >
+        {{ t('groupNav.kv') }}
       </RouterLink>
     </nav>
     <RouterView />

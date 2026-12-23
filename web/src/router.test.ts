@@ -101,6 +101,15 @@ describe('router guard', () => {
     expect(r.meta.requiresAuth).toBe(true)
   })
 
+  it('has the group KV page inside a group', () => {
+    const r = router.resolve('/groups/12/kv')
+    expect(r.name).toBe('groupKV')
+    expect(r.params).toEqual({ groupId: '12' })
+    expect(r.meta.nav).toBe('groups')
+    expect(r.meta.roomy).toBe(true)
+    expect(r.meta.requiresAuth).toBe(true)
+  })
+
   it('has the Root system settings page', () => {
     const r = router.resolve('/root/settings')
     expect(r.name).toBe('rootSettings')

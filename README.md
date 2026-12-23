@@ -33,7 +33,7 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 `RULEGRAM_SECRETS_KEY` 必填（或写在配置文件 `[secrets]` 的 `key` 下，配置文件里有值时以它为准、忽略环境变量），用 `openssl rand -base64 32` 生成，不论开了哪些运行角色都要设。它是加密密钥，用来加密保存在数据库里的平台密钥和群自带密钥，不支持更换，请另行备份。
 
-`deploy/compose.yaml` 给 `rulegram` 设了 `stop_grace_period: 150s`。worker 角色关闭时要等正在执行的任务做完，最长 2 分 10 秒（任务总超时 2 分钟加 10 秒）；Docker 默认 10 秒后就强杀，强杀时这些任务不会再执行，对应的消息就漏掉了。自己写编排时也要留够这个时间。
+`deploy/compose.yaml` 给 `rulegram` 设了 `stop_grace_period: 180s`。worker 角色关闭时要等正在执行的任务做完，最长 2 分 40 秒（任务总超时 2 分钟，加上等执行位最多 30 秒，再加 10 秒）；Docker 默认 10 秒后就强杀，强杀时这些任务不会再执行，对应的消息就漏掉了。自己写 Compose、systemd 或 k8s 的编排时，把停止等待调到 180 秒以上。
 
 ### 蓝图的执行
 

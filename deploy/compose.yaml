@@ -7,7 +7,7 @@ services:
     env_file: .env
     environment:
       RULEGRAM_IMAGES_DIR: /data/images
-    stop_grace_period: 150s
+    stop_grace_period: 180s
     ports:
       - "${RULEGRAM_HTTP_PORT:-8080}:8080"
     volumes:

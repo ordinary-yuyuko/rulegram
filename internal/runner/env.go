@@ -24,6 +24,8 @@ import (
 )
 
 type taskState struct {
+	botID   int64
+	epoch   int64
 	deleted map[int]bool
 	session *enrich.Session
 	grants  grants.Set
@@ -202,6 +204,7 @@ func (e *env) RecordURL() string {
 func (e *env) Act(ctx context.Context, req actions.Request) actions.Result {
 	g := e.group
 	req.Group = actions.GroupInfo{ID: g.ID, ChatID: g.ChatID, Type: g.Type, Title: g.Title, MuteChannelAsBan: g.MuteChannelAsBan}
+	req.BotID, req.Epoch = e.task.botID, e.task.epoch
 	req.Source = actions.Source{Kind: store.ActionSourceBlueprint, BlueprintID: e.tr.BlueprintID, BlueprintName: e.tr.BlueprintName,
 		Version: e.tr.Version, TaskID: e.tr.TaskID}
 	if e.node != nil {

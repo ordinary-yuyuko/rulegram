@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/material"
 	"github.com/madousho-ai/rulegram/internal/nodes"
@@ -30,12 +31,16 @@ const (
 
 const TriggerAuto = "auto"
 
+type Source struct {
+	BotID int64
+}
+
 type Accepter interface {
-	Accept(ctx context.Context, chatID int64, snap material.Snapshot) error
+	Accept(ctx context.Context, src Source, chatID int64, snap material.Snapshot) error
 }
 
 type Groups interface {
-	IsServing(ctx context.Context, g *store.Group) (bool, error)
+	ServiceState(ctx context.Context, g *store.Group) (groups.ServiceState, error)
 }
 
 type CandidatesFunc func(ctx context.Context, groupID int64, event string) ([]blueprint.Candidate, error)
@@ -88,7 +93,7 @@ func New(o Options) *Service {
 	return &Service{o: o}
 }
 
-func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapshot) error {
+func (s *Service) Accept(ctx context.Context, src Source, chatID int64, snap material.Snapshot) error {
 	// Accept runs inside the bot's per-group update queue; a slow call backs up into update polling, so it bounds itself.
 	ctx, cancel := context.WithTimeout(ctx, s.o.Timeout)
 	defer cancel()
@@ -117,11 +122,11 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 	if err != nil {
 		return err
 	}
-	serving, err := s.o.Groups.IsServing(ctx, g)
+	st, err := s.o.Groups.ServiceState(ctx, g)
 	if err != nil {
 		return err
 	}
-	if !serving {
+	if !st.Serving || st.BotID != src.BotID {
 		s.drop(chatID, g.ID, evID, ReasonNotServing)
 		return nil
 	}
@@ -144,7 +149,7 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		seen = kv.SeenJoinKey(g.ID, snap.Join.Member.ID, int64(snap.Join.Date))
 	default:
 		facts, err = s.messageFacts(ctx, g, snap.Message)
-		seen = kv.SeenMsgKey(g.ID, int64(snap.Message.ID), int64(snap.Message.EditDate))
+		seen = kv.SeenMsgKey(g.ID, st.BotID, int64(snap.Message.ID), int64(snap.Message.EditDate))
 	}
 	if err != nil {
 		return err
@@ -182,7 +187,7 @@ func (s *Service) Accept(ctx context.Context, chatID int64, snap material.Snapsh
 		s.fail(ctx, seen, g.ID, evID, ReasonStageFailed, err)
 		return nil
 	}
-	payload, err := json.Marshal(queue.EventPayload{TaskID: taskID, GroupID: g.ID, Trigger: TriggerAuto})
+	payload, err := json.Marshal(queue.EventPayload{TaskID: taskID, GroupID: g.ID, Trigger: TriggerAuto, BotID: st.BotID, Epoch: st.Epoch})
 	if err == nil {
 		err = s.o.Queue.Enqueue(ctx, queue.Task{ID: taskID, Type: queue.TaskTypeEvent, Payload: payload})
 	}

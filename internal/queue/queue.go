@@ -23,10 +23,14 @@ type EventPayload struct {
 	TaskID  string `json:"task_id"`
 	GroupID int64  `json:"group_id"`
 	Trigger string `json:"trigger"`
+	BotID   int64  `json:"bot_id"`
+	Epoch   int64  `json:"epoch"`
 }
 
 type DeletePayload struct {
 	GroupID     int64         `json:"group_id"`
+	BotID       int64         `json:"bot_id"`
+	Epoch       int64         `json:"epoch"`
 	MessageID   int           `json:"message_id"`
 	Action      string        `json:"action"`
 	ServiceKind string        `json:"service_kind,omitempty"`
@@ -42,8 +46,8 @@ type DeleteSource struct {
 	TaskID   string `json:"task_id"`
 }
 
-func DeleteTaskID(groupID int64, messageID int) string {
-	return fmt.Sprintf("del-%d-%d", groupID, messageID)
+func DeleteTaskID(groupID, botID int64, messageID int) string {
+	return fmt.Sprintf("del-%d-%d-%d", groupID, botID, messageID)
 }
 
 type Queue interface {

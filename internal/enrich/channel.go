@@ -35,7 +35,7 @@ func (x *Session) PersonalChannel(ctx context.Context, user, channel int64) Chan
 	if x.o.Profiles == nil {
 		return r
 	}
-	res := x.o.Profiles.Get(ctx, profiles.KindPersonalChannel, target)
+	res := x.o.Profiles.Get(ctx, profiles.KindPersonalChannel, x.botID, target)
 	r.Status, r.Source, r.FetchedAt = res.Status, SourceFetched, res.FetchedAt.UTC()
 	if res.FromCache {
 		r.Source = SourceCache

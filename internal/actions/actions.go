@@ -12,6 +12,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/backoff"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/queue"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -72,7 +73,7 @@ type Telegram interface {
 }
 
 type Groups interface {
-	IsServing(ctx context.Context, g *store.Group) (bool, error)
+	ServiceState(ctx context.Context, g *store.Group) (groups.ServiceState, error)
 }
 
 type Options struct {
@@ -177,6 +178,8 @@ type DM struct {
 type Request struct {
 	Action    string
 	Group     GroupInfo
+	BotID     int64
+	Epoch     int64
 	Source    Source
 	Target    *Target
 	MessageID int
@@ -221,7 +224,7 @@ func (s *Service) Do(ctx context.Context, req Request) Result {
 }
 
 func (s *Service) scheduleDelete(ctx context.Context, req Request, messageID int) {
-	p := queue.DeletePayload{GroupID: req.Group.ID, MessageID: messageID, Action: ActionDeleteSentMessage}
+	p := queue.DeletePayload{GroupID: req.Group.ID, BotID: req.BotID, Epoch: req.Epoch, MessageID: messageID, Action: ActionDeleteSentMessage}
 	if src := req.Source; src.Kind == "" || src.Kind == store.ActionSourceBlueprint {
 		p.Blueprint = &queue.DeleteSource{ID: src.BlueprintID, Name: src.BlueprintName, Version: src.Version,
 			NodeID: src.NodeID, NodeName: src.NodeName, TaskID: src.TaskID}
@@ -231,7 +234,7 @@ func (s *Service) scheduleDelete(ctx context.Context, req Request, messageID int
 		err = errors.New("no queue")
 	}
 	if err == nil {
-		err = s.o.Queue.Enqueue(ctx, queue.Task{ID: queue.DeleteTaskID(req.Group.ID, messageID), Type: queue.TaskTypeDelete,
+		err = s.o.Queue.Enqueue(ctx, queue.Task{ID: queue.DeleteTaskID(req.Group.ID, req.BotID, messageID), Type: queue.TaskTypeDelete,
 			Payload: b, Delay: time.Duration(req.Message.DeleteAfter) * time.Second})
 	}
 	if err != nil {

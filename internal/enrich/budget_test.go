@@ -27,7 +27,7 @@ func TestLookupBudgetCount(t *testing.T) {
 
 func TestLookupBudgetWindowStartsAtFirstTake(t *testing.T) {
 	c := newClock()
-	s := New(Options{Clock: c.Now}).Session()
+	s := New(Options{Clock: c.Now}).Session(7001)
 	c.advance(9 * time.Second)
 	if d, ok := s.Lookups().Take(); !ok || d != 5*time.Second {
 		t.Fatalf("first = %v %v", d, ok)
@@ -47,7 +47,7 @@ func TestLookupBudgetWindowStartsAtFirstTake(t *testing.T) {
 }
 
 func TestDownloadBudget(t *testing.T) {
-	s := New(Options{}).Session()
+	s := New(Options{}).Session(7001)
 	d := s.Downloads()
 	if left, ok := d.Take(); !ok || left != 10*time.Second {
 		t.Fatalf("first = %v %v", left, ok)

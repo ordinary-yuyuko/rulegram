@@ -82,7 +82,7 @@ func newEnv(t *testing.T) *env {
 	e.bp = e.addBP(t, e.group, material.EventMessage)
 	e.joinBP = e.addBP(t, e.group, material.EventMemberJoin)
 	e.otherB = e.addBP(t, e.other, material.EventMessage)
-	e.svc = dryrun.New(dryrun.Options{DB: db, KV: e.kv, Blueprints: e.bps, Records: e.recs, Images: e.imgs, Runner: e.run})
+	e.svc = dryrun.New(dryrun.Options{DB: db, KV: e.kv, Blueprints: e.bps, Records: e.recs, Images: e.imgs, Runner: e.run, BotID: 123456})
 	return e
 }
 
@@ -243,7 +243,7 @@ func TestSampleOwnership(t *testing.T) {
 	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, dryrun.Sample{RecordID: &own}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got := e.run.ins[0]; got.Snapshot.Message == nil || got.Blueprint.ID != e.bp.ID || got.Group.ID != e.group.ID || got.Graph == nil {
+	if got := e.run.ins[0]; got.Snapshot.Message == nil || got.Blueprint.ID != e.bp.ID || got.Group.ID != e.group.ID || got.Graph == nil || got.BotID != 123456 {
 		t.Fatalf("input %+v", got)
 	}
 }

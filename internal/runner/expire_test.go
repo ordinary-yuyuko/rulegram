@@ -9,6 +9,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/enrich"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
@@ -131,7 +132,15 @@ func TestExpiredIgnoresStopAndDebug(t *testing.T) {
 
 type notServing struct{}
 
-func (notServing) IsServing(context.Context, *store.Group) (bool, error) { return false, nil }
+func (notServing) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
+	return groups.ServiceState{Why: "main_bot_absent"}, nil
+}
+
+type otherBot struct{}
+
+func (otherBot) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
+	return groups.ServiceState{Admitted: true, BotID: runnerBot + 1, Serving: true}, nil
+}
 
 func TestExpiredSkipsGroupAndStaging(t *testing.T) {
 	t.Run("not serving", func(t *testing.T) {
@@ -144,6 +153,32 @@ func TestExpiredSkipsGroupAndStaging(t *testing.T) {
 		h.run(t, "t1")
 		if len(h.recs.logs) != 0 || h.log.has("runner task expired") != nil {
 			t.Fatalf("logs = %+v", h.recs.logs)
+		}
+	})
+	t.Run("other bot", func(t *testing.T) {
+		h := newHarness(t)
+		recordFlow(h, t, "a")
+		h.expiring(time.Second)
+		tune := h.tune
+		h.tune = func(o *runner.Options) { tune(o); o.Groups = otherBot{} }
+		h.stageAt(t, "t1", expNow.Add(-time.Minute))
+		h.run(t, "t1")
+		if len(h.recs.logs) != 0 || h.log.has("runner task expired") != nil {
+			t.Fatalf("logs = %+v", h.recs.logs)
+		}
+	})
+	t.Run("no bot", func(t *testing.T) {
+		h := newHarness(t)
+		recordFlow(h, t, "a")
+		h.expiring(time.Second)
+		h.stageAt(t, "t1", expNow.Add(-time.Minute))
+		h.noBot = true
+		h.run(t, "t1")
+		if len(h.recs.logs) != 0 || h.log.has("runner task expired") != nil {
+			t.Fatalf("logs = %+v", h.recs.logs)
+		}
+		if h.mr.Exists(kv.TaskKey("t1")) {
+			t.Fatal("staging kept")
 		}
 	})
 	t.Run("group missing", func(t *testing.T) {

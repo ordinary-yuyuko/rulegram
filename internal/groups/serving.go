@@ -14,12 +14,17 @@ import (
 	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
-// Serving is 服务中: the bot is in the group and the allowlist does not block it.
-func Serving(g *store.Group, mode string, allowlisted bool) bool {
-	return g != nil && g.BotStatus == store.BotStatusPresent && (mode != store.AccessModeAllowlist || allowlisted)
+func ModeAllows(mode string, allowlisted bool) bool {
+	return mode != store.AccessModeAllowlist || allowlisted
 }
 
-// ServingSQL is Serving as a condition on the groups table; tests keep the two in step.
+// Serving is the rules ServingSQL covers, for a group whose allowlist membership is known: the main
+// bot is in the group and the mode admits it.
+func Serving(g *store.Group, mode string, allowlisted bool) bool {
+	return g != nil && g.BotStatus == store.BotStatusPresent && ModeAllows(mode, allowlisted)
+}
+
+// ServingSQL is Serving as a condition on the groups table; tests keep it in step with ServiceState.
 func ServingSQL(mode string) clause.Expr {
 	if mode == store.AccessModeAllowlist {
 		return gorm.Expr("groups.bot_status = ? AND groups.chat_id IN (SELECT chat_id FROM group_allowlist)", store.BotStatusPresent)
@@ -39,15 +44,40 @@ func (s *Service) Mode(ctx context.Context) (string, error) {
 	return st.Value, err
 }
 
-func (s *Service) IsServing(ctx context.Context, g *store.Group) (bool, error) {
-	if g == nil || g.BotStatus != store.BotStatusPresent {
-		return false, nil
+const (
+	WhyNotAdmitted   = "not_admitted"
+	WhyMainBotAbsent = "main_bot_absent"
+)
+
+type ServiceState struct {
+	Admitted bool
+	BotID    int64
+	Epoch    int64
+	Serving  bool
+	Why      string
+}
+
+func (s *Service) ServiceState(ctx context.Context, g *store.Group) (ServiceState, error) {
+	if g == nil {
+		return ServiceState{Why: WhyMainBotAbsent}, nil
 	}
 	mode, err := s.Mode(ctx)
-	if err != nil || mode != store.AccessModeAllowlist {
-		return err == nil, err
+	if err != nil {
+		return ServiceState{}, err
 	}
-	return store.AllowlistContains(ctx, s.o.DB, g.ChatID)
+	allowlisted := false
+	if mode == store.AccessModeAllowlist {
+		if allowlisted, err = store.AllowlistContains(ctx, s.o.DB, g.ChatID); err != nil {
+			return ServiceState{}, err
+		}
+	}
+	if !ModeAllows(mode, allowlisted) {
+		return ServiceState{Why: WhyNotAdmitted}, nil
+	}
+	if g.BotStatus != store.BotStatusPresent {
+		return ServiceState{Why: WhyMainBotAbsent}, nil
+	}
+	return ServiceState{Admitted: true, BotID: s.o.BotID, Serving: true}, nil
 }
 
 // Enforce makes the bot leave a group the allowlist blocks. notice is false for retries, so a

@@ -41,13 +41,13 @@ func serve(t *testing.T, rdb *redis.Client, concurrency int, handlers map[string
 }
 
 func eventTask(id string, groupID int64) Task {
-	b, _ := json.Marshal(EventPayload{TaskID: id, GroupID: groupID, Trigger: "auto"})
+	b, _ := json.Marshal(EventPayload{TaskID: id, GroupID: groupID, Trigger: "auto", BotID: 7, Epoch: 1})
 	return Task{ID: id, Type: TaskTypeEvent, Payload: b}
 }
 
 func deleteTask(groupID int64, msgID int, delay time.Duration) Task {
-	b, _ := json.Marshal(DeletePayload{GroupID: groupID, MessageID: msgID, Action: "delete_sent_message"})
-	return Task{ID: DeleteTaskID(groupID, msgID), Type: TaskTypeDelete, Payload: b, Delay: delay}
+	b, _ := json.Marshal(DeletePayload{GroupID: groupID, BotID: 7, Epoch: 1, MessageID: msgID, Action: "delete_sent_message"})
+	return Task{ID: DeleteTaskID(groupID, 7, msgID), Type: TaskTypeDelete, Payload: b, Delay: delay}
 }
 
 func TestAsynqEnqueueAndServe(t *testing.T) {
@@ -76,7 +76,7 @@ func TestAsynqEnqueueAndServe(t *testing.T) {
 		if err := json.Unmarshal(tk.Payload, &p); err != nil {
 			t.Fatal(err)
 		}
-		if tk.ID != "t1" || tk.Type != TaskTypeEvent || p != (EventPayload{TaskID: "t1", GroupID: 42, Trigger: "auto"}) {
+		if tk.ID != "t1" || tk.Type != TaskTypeEvent || p != (EventPayload{TaskID: "t1", GroupID: 42, Trigger: "auto", BotID: 7, Epoch: 1}) {
 			t.Fatalf("got %+v %+v", tk, p)
 		}
 	case <-time.After(10 * time.Second):
@@ -97,7 +97,7 @@ func TestDelayedDeleteSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
-	if _, err := rdb.HGet(ctx, "asynq:{delete}:t:del-1-9", "msg").Result(); err != nil {
+	if _, err := rdb.HGet(ctx, "asynq:{delete}:t:del-1-7-9", "msg").Result(); err != nil {
 		t.Fatalf("delete task not in delete queue: %v", err)
 	}
 
@@ -109,7 +109,7 @@ func TestDelayedDeleteSurvivesRestart(t *testing.T) {
 		if err := json.Unmarshal(tk.Payload, &p); err != nil {
 			t.Fatal(err)
 		}
-		if tk.ID != "del-1-9" || p.GroupID != 1 || p.MessageID != 9 {
+		if tk.ID != "del-1-7-9" || p.GroupID != 1 || p.MessageID != 9 || p.BotID != 7 || p.Epoch != 1 {
 			t.Fatalf("got %+v %+v", tk, p)
 		}
 	case <-first:
@@ -166,7 +166,7 @@ func TestDefaultNotBehindDeletes(t *testing.T) {
 }
 
 func TestPayloadFields(t *testing.T) {
-	b, err := json.Marshal(EventPayload{TaskID: "x", GroupID: 1, Trigger: "auto"})
+	b, err := json.Marshal(EventPayload{TaskID: "x", GroupID: 1, Trigger: "auto", BotID: 7, Epoch: 2})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,13 +174,39 @@ func TestPayloadFields(t *testing.T) {
 	if err := json.Unmarshal(b, &m); err != nil {
 		t.Fatal(err)
 	}
-	if len(m) != 3 {
+	if len(m) != 5 {
 		t.Fatalf("payload has %d fields: %s", len(m), b)
 	}
-	for _, k := range []string{"task_id", "group_id", "trigger"} {
+	for _, k := range []string{"task_id", "group_id", "trigger", "bot_id", "epoch"} {
 		if _, ok := m[k]; !ok {
 			t.Fatalf("missing %s", k)
 		}
+	}
+
+	b, err = json.Marshal(DeletePayload{GroupID: 1, BotID: 7, Epoch: 2, MessageID: 3, Action: "delete_sent_message"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m = nil
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["bot_id"] != float64(7) || m["epoch"] != float64(2) {
+		t.Fatalf("delete payload %s", b)
+	}
+}
+
+func TestOldPayloadsDecodeWithoutBot(t *testing.T) {
+	var e EventPayload
+	if err := json.Unmarshal([]byte(`{"task_id":"x","group_id":1,"trigger":"auto"}`), &e); err != nil || e.BotID != 0 || e.Epoch != 0 || e.TaskID != "x" {
+		t.Fatalf("event %+v %v", e, err)
+	}
+	var d DeletePayload
+	if err := json.Unmarshal([]byte(`{"group_id":1,"message_id":9,"action":"delete_sent_message"}`), &d); err != nil || d.BotID != 0 || d.MessageID != 9 {
+		t.Fatalf("delete %+v %v", d, err)
+	}
+	if got := DeleteTaskID(5, 7001, 42); got != "del-5-7001-42" {
+		t.Fatalf("DeleteTaskID = %q", got)
 	}
 }
 
@@ -202,7 +228,7 @@ func TestAsynqTimeouts(t *testing.T) {
 	if ev.Timeout != 150*time.Second {
 		t.Fatalf("event timeout %v", ev.Timeout)
 	}
-	del, err := in.GetTaskInfo(QueueDelete, DeleteTaskID(1, 9))
+	del, err := in.GetTaskInfo(QueueDelete, DeleteTaskID(1, 7, 9))
 	if err != nil {
 		t.Fatal(err)
 	}

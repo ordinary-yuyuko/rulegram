@@ -96,7 +96,7 @@ func newEnvQueue(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.
 	done := make(chan error, 1)
 	go func() {
 		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Groups: gs, Intake: in, Queue: q}, bot.Config{
-			Token: faketg.Token, Endpoint: fake.URL(), PublicURL: publicURL,
+			Token: faketg.Token, BotID: faketg.BotID, Endpoint: fake.URL(), PublicURL: publicURL,
 			Log: log,
 		})
 	}()
@@ -514,11 +514,13 @@ type fakeIntake struct {
 	mu    sync.Mutex
 	snaps []material.Snapshot
 	chats []int64
+	srcs  []intake.Source
 }
 
-func (f *fakeIntake) Accept(_ context.Context, chatID int64, snap material.Snapshot) error {
+func (f *fakeIntake) Accept(_ context.Context, src intake.Source, chatID int64, snap material.Snapshot) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.srcs = append(f.srcs, src)
 	f.chats = append(f.chats, chatID)
 	f.snaps = append(f.snaps, snap)
 	return nil
@@ -545,6 +547,12 @@ func TestEditedMessagesReachIntake(t *testing.T) {
 		if len(snaps) > 0 {
 			if len(snaps) != 1 || chats[0] != chat || snaps[0].Message == nil || snaps[0].Message.ID != 9 || snaps[0].Message.EditDate != 200 || snaps[0].Message.Text != "edited" {
 				t.Fatalf("intake got %v %+v", chats, snaps)
+			}
+			in.mu.Lock()
+			src := in.srcs[0]
+			in.mu.Unlock()
+			if src.BotID != faketg.BotID {
+				t.Fatalf("intake source %+v", src)
 			}
 			break
 		}

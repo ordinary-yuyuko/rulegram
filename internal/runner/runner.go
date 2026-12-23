@@ -19,6 +19,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/grants"
 	"github.com/madousho-ai/rulegram/internal/groupkv"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -32,7 +33,7 @@ import (
 )
 
 type Groups interface {
-	IsServing(ctx context.Context, g *store.Group) (bool, error)
+	ServiceState(ctx context.Context, g *store.Group) (groups.ServiceState, error)
 }
 
 type Records interface {
@@ -247,6 +248,10 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 }
 
 func (r *Runner) process(ctx context.Context, x *execution, taskID string, p queue.EventPayload, log *slog.Logger) {
+	if p.BotID == 0 {
+		log.Debug("runner drop task without bot")
+		return
+	}
 	raw, found, err := r.o.KV.GetBytes(ctx, kv.TaskKey(taskID))
 	if err != nil {
 		log.Warn("runner read staging failed", "err", err)
@@ -270,12 +275,12 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 		log.Warn("runner read group failed", "err", err)
 		return
 	}
-	serving, err := r.o.Groups.IsServing(ctx, g)
+	state, err := r.o.Groups.ServiceState(ctx, g)
 	if err != nil {
 		log.Warn("runner read serving failed", "err", err)
 		return
 	}
-	if !serving {
+	if !state.Serving || state.BotID != p.BotID || state.Epoch != p.Epoch {
 		return
 	}
 
@@ -296,7 +301,8 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 	stopped := map[int64]bool{}
 	task := newTaskState()
 	task.exec = x
-	task.session = r.o.Enrich.Session()
+	task.botID, task.epoch = p.BotID, p.Epoch
+	task.session = r.o.Enrich.Session(p.BotID)
 	if r.o.Grants != nil {
 		if set, err := r.o.Grants.For(ctx, g); err != nil {
 			log.Error("runner read grants failed", "err", err)

@@ -114,7 +114,7 @@ func (s *Service) Detail(ctx context.Context, groupID int64) (GroupDetail, error
 	if err != nil {
 		return GroupDetail{}, err
 	}
-	serving, err := s.IsServing(ctx, g)
+	st, err := s.ServiceState(ctx, g)
 	if err != nil {
 		return GroupDetail{}, err
 	}
@@ -122,7 +122,7 @@ func (s *Service) Detail(ctx context.Context, groupID int64) (GroupDetail, error
 	if err != nil {
 		return GroupDetail{}, err
 	}
-	return GroupDetail{Group: *g, Serving: serving, Admins: admins}, nil
+	return GroupDetail{Group: *g, Serving: st.Serving, Admins: admins}, nil
 }
 
 func (s *Service) GroupByChatID(ctx context.Context, chatID int64) (*store.Group, error) {

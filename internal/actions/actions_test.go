@@ -19,6 +19,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/backoff"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/queue"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -113,9 +114,19 @@ func (f *fakeTG) DeclineJoinRequest(ctx context.Context, _, _ int64) error {
 	return f.rec(ctx, "declineChatJoinRequest")
 }
 
+const (
+	actBot   = int64(7001)
+	actEpoch = int64(2)
+)
+
 type fakeGroups struct{ serving bool }
 
-func (g fakeGroups) IsServing(context.Context, *store.Group) (bool, error) { return g.serving, nil }
+func (g fakeGroups) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
+	if !g.serving {
+		return groups.ServiceState{Why: "main_bot_absent"}, nil
+	}
+	return groups.ServiceState{Admitted: true, BotID: actBot, Epoch: actEpoch, Serving: true}, nil
+}
 
 func badRequest(desc string) error { return fmt.Errorf("%w, %s", bot.ErrorBadRequest, desc) }
 
@@ -293,28 +304,47 @@ func deleteTask(t *testing.T, p queue.DeletePayload) queue.Task {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return queue.Task{ID: queue.DeleteTaskID(p.GroupID, p.MessageID), Type: queue.TaskTypeDelete, Payload: b}
+	return queue.Task{ID: queue.DeleteTaskID(p.GroupID, p.BotID, p.MessageID), Type: queue.TaskTypeDelete, Payload: b}
 }
 
 func TestHandleDelete(t *testing.T) {
 	ctx := context.Background()
 	t.Run("not serving", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, false, nil)
-		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, MessageID: 9, Action: actions.ActionDeleteServiceMessage, ServiceKind: "join"}))
+		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, BotID: actBot, Epoch: actEpoch, MessageID: 9, Action: actions.ActionDeleteServiceMessage, ServiceKind: "join"}))
 		if len(e.tg.calls) != 0 || len(e.logs(t)) != 0 {
 			t.Fatalf("calls %v logs %d", e.tg.calls, len(e.logs(t)))
 		}
 	})
+	for name, p := range map[string]func(e *env) queue.DeletePayload{
+		"no bot": func(e *env) queue.DeletePayload {
+			return queue.DeletePayload{GroupID: e.g.ID, MessageID: 9, Action: actions.ActionDeleteServiceMessage}
+		},
+		"other bot": func(e *env) queue.DeletePayload {
+			return queue.DeletePayload{GroupID: e.g.ID, BotID: actBot + 1, Epoch: actEpoch, MessageID: 9, Action: actions.ActionDeleteServiceMessage}
+		},
+		"other epoch": func(e *env) queue.DeletePayload {
+			return queue.DeletePayload{GroupID: e.g.ID, BotID: actBot, Epoch: actEpoch + 1, MessageID: 9, Action: actions.ActionDeleteServiceMessage}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t, actions.GroupTypeSupergroup, true, nil)
+			e.svc.HandleDelete(ctx, deleteTask(t, p(e)))
+			if len(e.tg.calls) != 0 || len(e.logs(t)) != 0 {
+				t.Fatalf("calls %v logs %d", e.tg.calls, len(e.logs(t)))
+			}
+		})
+	}
 	t.Run("missing group", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, nil)
-		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID + 100, MessageID: 9, Action: actions.ActionDeleteServiceMessage}))
+		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID + 100, BotID: actBot, Epoch: actEpoch, MessageID: 9, Action: actions.ActionDeleteServiceMessage}))
 		if len(e.tg.calls) != 0 || len(e.logs(t)) != 0 {
 			t.Fatalf("calls %v", e.tg.calls)
 		}
 	})
 	t.Run("group setting", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, nil)
-		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, MessageID: 9, Action: actions.ActionDeleteServiceMessage, ServiceKind: "join"}))
+		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, BotID: actBot, Epoch: actEpoch, MessageID: 9, Action: actions.ActionDeleteServiceMessage, ServiceKind: "join"}))
 		ls := e.logs(t)
 		if len(e.tg.calls) != 1 || len(ls) != 1 {
 			t.Fatalf("calls %v logs %d", e.tg.calls, len(ls))
@@ -327,7 +357,7 @@ func TestHandleDelete(t *testing.T) {
 	})
 	t.Run("blueprint", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, nil)
-		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, MessageID: 10, Action: actions.ActionDeleteSentMessage,
+		e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, BotID: actBot, Epoch: actEpoch, MessageID: 10, Action: actions.ActionDeleteSentMessage,
 			Blueprint: &queue.DeleteSource{ID: 7, Name: "bp", Version: 3, NodeID: "n1", NodeName: "node", TaskID: "task-1"}}))
 		ls := e.logs(t)
 		if len(ls) != 1 {
@@ -341,7 +371,7 @@ func TestHandleDelete(t *testing.T) {
 }
 
 func sendReq(e *env, m actions.Message) actions.Request {
-	return actions.Request{Action: actions.ActionSendMessage, Group: e.info(), Source: bpSource, Message: &m}
+	return actions.Request{Action: actions.ActionSendMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Message: &m}
 }
 
 func setSendLimit(t *testing.T, db *gorm.DB, n int) {
@@ -397,7 +427,7 @@ func TestDoSendMessage(t *testing.T) {
 			t.Fatalf("sent %+v", m)
 		}
 		tk := e.q.tasks[0]
-		if tk.ID != fmt.Sprintf("del-%d-4410", e.g.ID) || tk.Type != queue.TaskTypeDelete || tk.Delay != 60*time.Second {
+		if tk.ID != fmt.Sprintf("del-%d-%d-4410", e.g.ID, actBot) || tk.Type != queue.TaskTypeDelete || tk.Delay != 60*time.Second {
 			t.Fatalf("task %+v", tk)
 		}
 		if strings.Contains(string(tk.Payload), "SECRET") || strings.Contains(string(tk.Payload), "张三") {
@@ -405,7 +435,7 @@ func TestDoSendMessage(t *testing.T) {
 		}
 		var p queue.DeletePayload
 		if err := json.Unmarshal(tk.Payload, &p); err != nil || p.Action != actions.ActionDeleteSentMessage || p.MessageID != 4410 ||
-			p.Blueprint == nil || p.Blueprint.TaskID != "task-1" {
+			p.BotID != actBot || p.Epoch != actEpoch || p.Blueprint == nil || p.Blueprint.TaskID != "task-1" {
 			t.Fatalf("payload %s", tk.Payload)
 		}
 		l := e.logs(t)[0]

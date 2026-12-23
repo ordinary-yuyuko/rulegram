@@ -78,7 +78,7 @@ func gifBytes(t *testing.T, colors ...color.Color) []byte {
 func newImgSession(files map[string]dlResp) (*Session, *fakeDL, *clock) {
 	c := newClock()
 	dl := &fakeDL{c: c, files: files}
-	return New(Options{Telegram: dl, Clock: c.Now}).Session(), dl, c
+	return New(Options{Telegram: dl, Clock: c.Now}).Session(7001), dl, c
 }
 
 func pick(uid, kind string, frames bool) material.Pick {
@@ -278,7 +278,7 @@ func (p *fakePool) MarkOversize(_ context.Context, uid string) error {
 func newPoolSession(pool *fakePool, files map[string]dlResp) (*Session, *fakeDL) {
 	c := newClock()
 	dl := &fakeDL{c: c, files: files}
-	return New(Options{Telegram: dl, Clock: c.Now, Pool: pool}).Session(), dl
+	return New(Options{Telegram: dl, Clock: c.Now, Pool: pool}).Session(7001), dl
 }
 
 func TestImageFromPool(t *testing.T) {

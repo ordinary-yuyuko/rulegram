@@ -11,14 +11,17 @@ import (
 func TestPipelineKeys(t *testing.T) {
 	cases := []struct{ got, want string }{
 		{kv.TaskKey("t1"), "rg:task:t1"},
-		{kv.SeenMsgKey(5, 42, 0), "rg:seen:msg:5:42:0"},
-		{kv.SeenMsgKey(5, 42, 1700000000), "rg:seen:msg:5:42:1700000000"},
+		{kv.SeenMsgKey(5, 7001, 42, 0), "rg:seen:msg:5:7001:42:0"},
+		{kv.SeenMsgKey(5, 7001, 42, 1700000000), "rg:seen:msg:5:7001:42:1700000000"},
 		{kv.SeenJoinKey(5, 777, 1700000000), "rg:seen:join:5:777:1700000000"},
 		{kv.SeenJoinRequestKey(5, 201, 1797650000), "rg:seen:jr:5:201:1797650000"},
 		{kv.TraceKey("t1-9"), "rg:trace:t1-9"},
 		{kv.BlueprintTracesKey(9), "rg:bp:traces:9"},
 		{kv.ProfileGenKey("sender"), "rg:prof:gen:sender"},
-		{kv.ProfileKey(3, "sender", "123"), "rg:prof:3:sender:123"},
+		{kv.ProfileKey(3, "sender", 7001, "123"), "rg:prof:3:sender:7001:123"},
+		{kv.ProfileKey(3, "personal_channel", 7001, "123"), "rg:prof:3:personal_channel:7001:123"},
+		{kv.ProfileKey(3, "reference", 0, "@name"), "rg:prof:3:reference:@name"},
+		{kv.ProfileKey(3, "public_page", 0, "https://t.me/x"), "rg:prof:3:public_page:https://t.me/x"},
 		{kv.QuotaFailKey(9), "rg:bp:quota:9"},
 	}
 	for _, c := range cases {
@@ -31,7 +34,7 @@ func TestPipelineKeys(t *testing.T) {
 func TestSetNX(t *testing.T) {
 	ctx := context.Background()
 	s, mr := newStore(t)
-	key := kv.SeenMsgKey(1, 2, 0)
+	key := kv.SeenMsgKey(1, 7, 2, 0)
 	if ok, err := s.SetNX(ctx, key, time.Hour); err != nil || !ok {
 		t.Fatalf("first: ok=%v err=%v", ok, err)
 	}

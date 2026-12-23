@@ -17,6 +17,7 @@ import (
 
 type DryRunInput struct {
 	Group     *store.Group
+	BotID     int64
 	Blueprint *store.Blueprint
 	Graph     *blueprint.Graph
 	Snapshot  material.Snapshot
@@ -34,7 +35,8 @@ func (r *Runner) DryRun(ctx context.Context, in DryRunInput) records.Trace {
 	tr.Version = in.Blueprint.CurrentVersion
 
 	task := newTaskState()
-	task.session = r.o.Enrich.Session()
+	task.botID = in.BotID
+	task.session = r.o.Enrich.Session(in.BotID)
 	task.session.Seed(in.Seed)
 	task.session.ReadOnly()
 	if r.o.Grants != nil {

@@ -63,6 +63,7 @@ type Use struct {
 
 type Session struct {
 	o         Options
+	botID     int64
 	lookups   *LookupBudget
 	downloads *DownloadBudget
 	seed      Seed
@@ -74,9 +75,10 @@ type Session struct {
 	readOnly  bool
 }
 
-func (s *Service) Session() *Session {
+func (s *Service) Session(botID int64) *Session {
 	return &Session{
 		o:         s.o,
+		botID:     botID,
 		lookups:   newLookupBudget(s.o.Budget, s.o.Clock),
 		downloads: &DownloadBudget{left: s.o.Budget.Images},
 		senders:   map[int64]SenderResult{},

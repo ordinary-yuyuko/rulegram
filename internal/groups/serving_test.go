@@ -61,9 +61,9 @@ func TestServingGoMatchesSQL(t *testing.T) {
 				if inSQL[r.g.ID] != want || col[r.g.ID] != want {
 					t.Fatalf("group %d (%s, allowlisted=%v): Go=%v ServingSQL=%v ServingColumn=%v", r.g.ChatID, r.g.BotStatus, r.allowlisted, want, inSQL[r.g.ID], col[r.g.ID])
 				}
-				got, err := h.svc.IsServing(ctx, r.g)
-				if err != nil || got != want {
-					t.Fatalf("IsServing(%d) = %v, %v; want %v", r.g.ChatID, got, err, want)
+				st, err := h.svc.ServiceState(ctx, r.g)
+				if err != nil || st.Serving != want {
+					t.Fatalf("ServiceState(%d) = %+v, %v; want serving %v", r.g.ChatID, st, err, want)
 				}
 				if want {
 					served++
@@ -77,4 +77,49 @@ func TestServingGoMatchesSQL(t *testing.T) {
 	if Serving(nil, store.AccessModeOpen, true) {
 		t.Fatal("nil group serving")
 	}
+}
+
+func TestModeAllows(t *testing.T) {
+	cases := []struct {
+		mode        string
+		allowlisted bool
+		want        bool
+	}{
+		{store.AccessModeOpen, false, true},
+		{store.AccessModeOpen, true, true},
+		{store.AccessModeAllowlist, false, false},
+		{store.AccessModeAllowlist, true, true},
+	}
+	for _, c := range cases {
+		if got := ModeAllows(c.mode, c.allowlisted); got != c.want {
+			t.Errorf("ModeAllows(%s, %v) = %v", c.mode, c.allowlisted, got)
+		}
+	}
+}
+
+func TestServiceStateMainBotOnly(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	present := h.seed(t, -501, store.BotStatusPresent, -1)
+	left := h.seed(t, -502, store.BotStatusLeft, -1)
+	allowed := h.seed(t, -503, store.BotStatusPresent, -1)
+	h.allow(t, -503)
+
+	check := func(g *store.Group, want ServiceState) {
+		t.Helper()
+		got, err := h.svc.ServiceState(ctx, g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("group %d: %+v, want %+v", g.ChatID, got, want)
+		}
+	}
+	serving := ServiceState{Admitted: true, BotID: testBotID, Epoch: 0, Serving: true}
+	check(present, serving)
+	check(left, ServiceState{Why: "main_bot_absent"})
+	h.setMode(t, store.AccessModeAllowlist)
+	check(present, ServiceState{Why: "not_admitted"})
+	check(left, ServiceState{Why: "not_admitted"})
+	check(allowed, serving)
 }

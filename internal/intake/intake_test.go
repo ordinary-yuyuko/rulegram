@@ -14,6 +14,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/material"
@@ -49,9 +50,16 @@ func (s *logSink) Handle(_ context.Context, r slog.Record) error {
 	return nil
 }
 
+const srcBot = int64(7001)
+
 type servingStub struct{ off bool }
 
-func (s *servingStub) IsServing(context.Context, *store.Group) (bool, error) { return !s.off, nil }
+func (s *servingStub) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
+	if s.off {
+		return groups.ServiceState{Admitted: true, Why: "main_bot_absent"}, nil
+	}
+	return groups.ServiceState{Admitted: true, BotID: srcBot, Epoch: 3, Serving: true}, nil
+}
 
 type recQueue struct {
 	err   error
@@ -139,7 +147,7 @@ func (h *harness) blueprint(t *testing.T, src nodes.EventSourceConfig) {
 
 func (h *harness) accept(t *testing.T, m *material.Message) {
 	t.Helper()
-	if err := h.svc.Accept(context.Background(), chatID, material.Snapshot{V: 1, Event: material.EventMessage, Chat: material.Chat{ID: chatID, Type: "supergroup"}, Message: m}); err != nil {
+	if err := h.svc.Accept(context.Background(), intake.Source{BotID: srcBot}, chatID, material.Snapshot{V: 1, Event: material.EventMessage, Chat: material.Chat{ID: chatID, Type: "supergroup"}, Message: m}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -161,7 +169,7 @@ func (h *harness) staged(t *testing.T) intake.Staged {
 	if err := json.Unmarshal(tk.Payload, &p); err != nil {
 		t.Fatal(err)
 	}
-	if len(tk.ID) != 32 || tk.Type != queue.TaskTypeEvent || p.TaskID != tk.ID || p.GroupID != h.group.ID || p.Trigger != "auto" {
+	if len(tk.ID) != 32 || tk.Type != queue.TaskTypeEvent || p.TaskID != tk.ID || p.GroupID != h.group.ID || p.Trigger != "auto" || p.BotID != srcBot || p.Epoch != 3 {
 		t.Fatalf("task = %+v", tk)
 	}
 	raw, err := h.mr.Get(kv.TaskKey(tk.ID))
@@ -198,7 +206,7 @@ func TestAccepts(t *testing.T) {
 	if s.Snapshot.Message == nil || s.Snapshot.Message.ID != 10 || s.Facts.Message == nil || *s.Facts.Message != (nodes.MessageFacts{}) || s.AcceptedAt.IsZero() {
 		t.Fatalf("staged = %+v", s)
 	}
-	if ttl := h.mr.TTL(kv.SeenMsgKey(h.group.ID, 10, 0)); ttl != 24*time.Hour {
+	if ttl := h.mr.TTL(kv.SeenMsgKey(h.group.ID, srcBot, 10, 0)); ttl != 24*time.Hour {
 		t.Fatalf("dedup ttl = %v", ttl)
 	}
 }
@@ -207,7 +215,7 @@ func TestDropReasons(t *testing.T) {
 	t.Run("not_serving unregistered", func(t *testing.T) {
 		h := newHarness(t)
 		h.blueprint(t, noExclude())
-		if err := h.svc.Accept(context.Background(), -999, material.Snapshot{Event: material.EventMessage, Message: msg(1, user(1, false))}); err != nil {
+		if err := h.svc.Accept(context.Background(), intake.Source{BotID: srcBot}, -999, material.Snapshot{Event: material.EventMessage, Message: msg(1, user(1, false))}); err != nil {
 			t.Fatal(err)
 		}
 		if h.lastReason() != intake.ReasonNotServing || len(h.q.tasks) != 0 {
@@ -221,6 +229,21 @@ func TestDropReasons(t *testing.T) {
 		h.accept(t, msg(1, user(1, false)))
 		if h.lastReason() != intake.ReasonNotServing || len(h.q.tasks) != 0 {
 			t.Fatalf("reason = %q", h.lastReason())
+		}
+	})
+	t.Run("not_serving other bot", func(t *testing.T) {
+		h := newHarness(t)
+		h.blueprint(t, noExclude())
+		m := msg(1, user(1, false))
+		snap := material.Snapshot{V: 1, Event: material.EventMessage, Chat: material.Chat{ID: chatID, Type: "supergroup"}, Message: m}
+		if err := h.svc.Accept(context.Background(), intake.Source{BotID: srcBot + 1}, chatID, snap); err != nil {
+			t.Fatal(err)
+		}
+		if h.lastReason() != intake.ReasonNotServing || len(h.q.tasks) != 0 {
+			t.Fatalf("reason = %q", h.lastReason())
+		}
+		if keys := h.mr.Keys(); len(keys) != 0 {
+			t.Fatalf("keys written before the bot check: %v", keys)
 		}
 	})
 	t.Run("no_blueprint", func(t *testing.T) {
@@ -256,7 +279,7 @@ func TestDropReasons(t *testing.T) {
 		if !slices.Equal(h.log.steps, []string{intake.ReasonStageFailed}) || len(h.q.tasks) != 0 {
 			t.Fatalf("steps = %v", h.log.steps)
 		}
-		if h.mr.Exists(kv.SeenMsgKey(h.group.ID, 1, 0)) {
+		if h.mr.Exists(kv.SeenMsgKey(h.group.ID, srcBot, 1, 0)) {
 			t.Fatal("dedup key kept")
 		}
 	})
@@ -268,7 +291,7 @@ func TestDropReasons(t *testing.T) {
 		if !slices.Equal(h.log.steps, []string{intake.ReasonEnqueueFailed}) {
 			t.Fatalf("steps = %v", h.log.steps)
 		}
-		if h.mr.Exists(kv.SeenMsgKey(h.group.ID, 1, 0)) {
+		if h.mr.Exists(kv.SeenMsgKey(h.group.ID, srcBot, 1, 0)) {
 			t.Fatal("dedup key kept")
 		}
 		h.q.err = nil
@@ -361,7 +384,7 @@ func TestEdits(t *testing.T) {
 	h.blueprint(t, src)
 	h.accept(t, edited)
 	h.staged(t)
-	if !h.mr.Exists(kv.SeenMsgKey(h.group.ID, 5, 99)) {
+	if !h.mr.Exists(kv.SeenMsgKey(h.group.ID, srcBot, 5, 99)) {
 		t.Fatal("dedup key missing edit date")
 	}
 }
@@ -377,7 +400,7 @@ func TestAdminFactWithoutExclusion(t *testing.T) {
 
 func (h *harness) join(t *testing.T, j material.Join) {
 	t.Helper()
-	if err := h.svc.Accept(context.Background(), chatID, material.Snapshot{V: 1, Event: material.EventMemberJoin, Chat: material.Chat{ID: chatID, Type: "supergroup"}, Join: &j}); err != nil {
+	if err := h.svc.Accept(context.Background(), intake.Source{BotID: srcBot}, chatID, material.Snapshot{V: 1, Event: material.EventMemberJoin, Chat: material.Chat{ID: chatID, Type: "supergroup"}, Join: &j}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -459,7 +482,7 @@ func (h *harness) joinRequest(t *testing.T, applicant, date int64) {
 	t.Helper()
 	snap := material.Snapshot{V: 1, Event: material.EventJoinRequest, Chat: material.Chat{ID: chatID, Type: "supergroup"},
 		JoinRequest: &material.JoinRequest{Date: int(date), Applicant: material.Person{ID: applicant, Name: "u"}}}
-	if err := h.svc.Accept(context.Background(), chatID, snap); err != nil {
+	if err := h.svc.Accept(context.Background(), intake.Source{BotID: srcBot}, chatID, snap); err != nil {
 		t.Fatal(err)
 	}
 }

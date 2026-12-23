@@ -144,14 +144,14 @@ func (s *Service) entryTTL(kind Kind, ttl time.Duration, status string) time.Dur
 	return ttl
 }
 
-func (s *Service) Get(ctx context.Context, kind Kind, target string) Result {
-	r, _ := s.GetGated(ctx, kind, target, nil)
+func (s *Service) Get(ctx context.Context, kind Kind, botID int64, target string) Result {
+	r, _ := s.GetGated(ctx, kind, botID, target, nil)
 	return r
 }
 
 // GetGated: gate is asked only on a cache miss, right before the real fetch, so cached results never
 // use up a caller's lookup budget. gate returning false skips the fetch and writes nothing to the cache.
-func (s *Service) GetGated(ctx context.Context, kind Kind, target string, gate func() (time.Duration, bool)) (Result, bool) {
+func (s *Service) GetGated(ctx context.Context, kind Kind, botID int64, target string, gate func() (time.Duration, bool)) (Result, bool) {
 	f := s.o.Fetchers[kind]
 	if f == nil {
 		return Result{Status: StatusFailed}, true
@@ -162,7 +162,7 @@ func (s *Service) GetGated(ctx context.Context, kind Kind, target string, gate f
 	}
 	key, cacheOK := "", false
 	if ttl > 0 {
-		key, cacheOK = s.cacheKey(ctx, kind, target)
+		key, cacheOK = s.cacheKey(ctx, kind, botID, target)
 	}
 	if cacheOK {
 		b, found, err := s.o.KV.GetBytes(ctx, key)
@@ -211,7 +211,7 @@ func currentVersion(kind Kind, e entry) bool {
 	return json.Unmarshal(e.Data, &v) == nil && v.V == want
 }
 
-func (s *Service) cacheKey(ctx context.Context, kind Kind, target string) (string, bool) {
+func (s *Service) cacheKey(ctx context.Context, kind Kind, botID int64, target string) (string, bool) {
 	var gen int64
 	b, found, err := s.o.KV.GetBytes(ctx, kv.ProfileGenKey(string(kind)))
 	if err != nil {
@@ -223,7 +223,7 @@ func (s *Service) cacheKey(ctx context.Context, kind Kind, target string) (strin
 			return "", false
 		}
 	}
-	return kv.ProfileKey(gen, string(kind), target), true
+	return kv.ProfileKey(gen, string(kind), botID, target), true
 }
 
 func (s *Service) Kinds(ctx context.Context) ([]KindInfo, error) {

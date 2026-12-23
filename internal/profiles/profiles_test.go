@@ -71,17 +71,17 @@ func TestReuseWithinTTL(t *testing.T) {
 	if ttl, err := e.s.TTL(ctx, KindSender); err != nil || ttl != 300*time.Second {
 		t.Fatalf("default ttl = %v %v", ttl, err)
 	}
-	r := e.s.Get(ctx, KindSender, "42")
+	r := e.s.Get(ctx, KindSender, 7001, "42")
 	if r.Status != StatusOK || r.FromCache || string(r.Data) != `{"v":2,"bio":"hi"}` {
 		t.Fatalf("first = %+v", r)
 	}
 	e.advance(299 * time.Second)
-	r = e.s.Get(ctx, KindSender, "42")
+	r = e.s.Get(ctx, KindSender, 7001, "42")
 	if !r.FromCache || string(r.Data) != `{"v":2,"bio":"hi"}` || e.f.calls != 1 {
 		t.Fatalf("second = %+v calls=%d", r, e.f.calls)
 	}
 	e.advance(2 * time.Second)
-	if r = e.s.Get(ctx, KindSender, "42"); r.FromCache || e.f.calls != 2 {
+	if r = e.s.Get(ctx, KindSender, 7001, "42"); r.FromCache || e.f.calls != 2 {
 		t.Fatalf("expired = %+v calls=%d", r, e.f.calls)
 	}
 }
@@ -90,14 +90,14 @@ func TestFailureCachedSixtySeconds(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	e.f.status = StatusNotFound
-	e.s.Get(ctx, KindSender, "42")
+	e.s.Get(ctx, KindSender, 7001, "42")
 	e.advance(59 * time.Second)
-	if r := e.s.Get(ctx, KindSender, "42"); !r.FromCache || r.Status != StatusNotFound {
+	if r := e.s.Get(ctx, KindSender, 7001, "42"); !r.FromCache || r.Status != StatusNotFound {
 		t.Fatalf("cached failure = %+v", r)
 	}
 	e.advance(2 * time.Second)
 	e.f.status = StatusOK
-	if r := e.s.Get(ctx, KindSender, "42"); r.FromCache || r.Status != StatusOK || e.f.calls != 2 {
+	if r := e.s.Get(ctx, KindSender, 7001, "42"); r.FromCache || r.Status != StatusOK || e.f.calls != 2 {
 		t.Fatalf("after 60s = %+v calls=%d", r, e.f.calls)
 	}
 }
@@ -106,8 +106,8 @@ func TestZeroTTLNoCache(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	e.setTTL(t, "0")
-	e.s.Get(ctx, KindSender, "42")
-	if r := e.s.Get(ctx, KindSender, "42"); r.FromCache || e.f.calls != 2 {
+	e.s.Get(ctx, KindSender, 7001, "42")
+	if r := e.s.Get(ctx, KindSender, 7001, "42"); r.FromCache || e.f.calls != 2 {
 		t.Fatalf("= %+v calls=%d", r, e.f.calls)
 	}
 	if keys := e.mr.Keys(); len(keys) != 0 {
@@ -118,10 +118,10 @@ func TestZeroTTLNoCache(t *testing.T) {
 func TestShortenedTTLAppliesImmediately(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.s.Get(ctx, KindSender, "42")
+	e.s.Get(ctx, KindSender, 7001, "42")
 	e.advance(20 * time.Second)
 	e.setTTL(t, "10")
-	if r := e.s.Get(ctx, KindSender, "42"); r.FromCache || e.f.calls != 2 {
+	if r := e.s.Get(ctx, KindSender, 7001, "42"); r.FromCache || e.f.calls != 2 {
 		t.Fatalf("= %+v calls=%d", r, e.f.calls)
 	}
 }
@@ -130,7 +130,7 @@ func TestValkeyDownFetchesDirectly(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	e.mr.Close()
-	r := e.s.Get(ctx, KindSender, "42")
+	r := e.s.Get(ctx, KindSender, 7001, "42")
 	if r.Status != StatusOK || r.FromCache || e.f.calls != 1 {
 		t.Fatalf("= %+v calls=%d", r, e.f.calls)
 	}
@@ -183,15 +183,15 @@ func TestClearForcesRefetch(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	for _, kinds := range [][]Kind{{KindSender}, nil} {
-		e.s.Get(ctx, KindSender, "9")
+		e.s.Get(ctx, KindSender, 7001, "9")
 		before := e.f.calls
-		if r := e.s.Get(ctx, KindSender, "9"); !r.FromCache {
+		if r := e.s.Get(ctx, KindSender, 7001, "9"); !r.FromCache {
 			t.Fatal("expected cache hit")
 		}
 		if err := e.s.Clear(ctx, kinds...); err != nil {
 			t.Fatal(err)
 		}
-		if r := e.s.Get(ctx, KindSender, "9"); r.FromCache || e.f.calls != before+1 {
+		if r := e.s.Get(ctx, KindSender, 7001, "9"); r.FromCache || e.f.calls != before+1 {
 			t.Fatalf("after clear %v: %+v calls=%d", kinds, r, e.f.calls)
 		}
 	}
@@ -207,16 +207,16 @@ func TestClearForcesRefetch(t *testing.T) {
 func TestSenderOldFormatIsMiss(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	key := kv.ProfileKey(0, string(KindSender), "42")
+	key := kv.ProfileKey(0, string(KindSender), 7001, "42")
 	b, _ := json.Marshal(entry{Status: StatusOK, FetchedAt: e.now, Data: json.RawMessage(`{"bio":"old"}`)})
 	if err := e.mr.Set(key, string(b)); err != nil {
 		t.Fatal(err)
 	}
-	r := e.s.Get(ctx, KindSender, "42")
+	r := e.s.Get(ctx, KindSender, 7001, "42")
 	if r.FromCache || e.f.calls != 1 || string(r.Data) != `{"v":2,"bio":"hi"}` {
 		t.Fatalf("old format = %+v calls=%d", r, e.f.calls)
 	}
-	if r = e.s.Get(ctx, KindSender, "42"); !r.FromCache || e.f.calls != 1 {
+	if r = e.s.Get(ctx, KindSender, 7001, "42"); !r.FromCache || e.f.calls != 1 {
 		t.Fatalf("after refetch = %+v calls=%d", r, e.f.calls)
 	}
 }
@@ -235,8 +235,8 @@ func TestKindWithoutFailureCache(t *testing.T) {
 		e := newEnv(t)
 		f := &stubFetcher{status: st}
 		e.s.o.Fetchers[fakeKind] = f
-		e.s.Get(ctx, fakeKind, "x")
-		if r := e.s.Get(ctx, fakeKind, "x"); r.FromCache || f.calls != 2 {
+		e.s.Get(ctx, fakeKind, 0, "x")
+		if r := e.s.Get(ctx, fakeKind, 0, "x"); r.FromCache || f.calls != 2 {
 			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
 		}
 		for _, k := range e.mr.Keys() {
@@ -245,8 +245,8 @@ func TestKindWithoutFailureCache(t *testing.T) {
 			}
 		}
 		f.status = StatusOK
-		e.s.Get(ctx, fakeKind, "x")
-		if r := e.s.Get(ctx, fakeKind, "x"); !r.FromCache || f.calls != 3 {
+		e.s.Get(ctx, fakeKind, 0, "x")
+		if r := e.s.Get(ctx, fakeKind, 0, "x"); !r.FromCache || f.calls != 3 {
 			t.Fatalf("%s ok: %+v calls=%d", st, r, f.calls)
 		}
 	}
@@ -256,8 +256,8 @@ func TestSenderFailureStillCached(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	e.f.status = StatusFailed
-	e.s.Get(ctx, KindSender, "42")
-	if r := e.s.Get(ctx, KindSender, "42"); !r.FromCache || r.Status != StatusFailed || e.f.calls != 1 {
+	e.s.Get(ctx, KindSender, 7001, "42")
+	if r := e.s.Get(ctx, KindSender, 7001, "42"); !r.FromCache || r.Status != StatusFailed || e.f.calls != 1 {
 		t.Fatalf("= %+v calls=%d", r, e.f.calls)
 	}
 }
@@ -290,13 +290,13 @@ func TestReferenceFailureCachedOneMinute(t *testing.T) {
 		e := newEnv(t)
 		f := &stubFetcher{status: st}
 		e.s.o.Fetchers[KindReference] = f
-		e.s.Get(ctx, KindReference, "someone")
+		e.s.Get(ctx, KindReference, 0, "someone")
 		e.advance(59 * time.Second)
-		if r := e.s.Get(ctx, KindReference, "someone"); !r.FromCache || r.Status != st || f.calls != 1 {
+		if r := e.s.Get(ctx, KindReference, 0, "someone"); !r.FromCache || r.Status != st || f.calls != 1 {
 			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
 		}
 		e.advance(2 * time.Second)
-		if r := e.s.Get(ctx, KindReference, "someone"); r.FromCache || f.calls != 2 {
+		if r := e.s.Get(ctx, KindReference, 0, "someone"); r.FromCache || f.calls != 2 {
 			t.Fatalf("%s after 60s: %+v calls=%d", st, r, f.calls)
 		}
 	}
@@ -308,14 +308,14 @@ func TestPublicPageFailureNotCached(t *testing.T) {
 		e := newEnv(t)
 		f := &stubFetcher{status: st}
 		e.s.o.Fetchers[KindPublicPage] = f
-		e.s.Get(ctx, KindPublicPage, "https://t.me/x")
-		if r := e.s.Get(ctx, KindPublicPage, "https://t.me/x"); r.FromCache || f.calls != 2 {
+		e.s.Get(ctx, KindPublicPage, 0, "https://t.me/x")
+		if r := e.s.Get(ctx, KindPublicPage, 0, "https://t.me/x"); r.FromCache || f.calls != 2 {
 			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
 		}
 		f.status = StatusOK
-		e.s.Get(ctx, KindPublicPage, "https://t.me/x")
+		e.s.Get(ctx, KindPublicPage, 0, "https://t.me/x")
 		e.advance(86399 * time.Second)
-		if r := e.s.Get(ctx, KindPublicPage, "https://t.me/x"); !r.FromCache || f.calls != 3 {
+		if r := e.s.Get(ctx, KindPublicPage, 0, "https://t.me/x"); !r.FromCache || f.calls != 3 {
 			t.Fatalf("%s ok: %+v calls=%d", st, r, f.calls)
 		}
 	}
@@ -375,25 +375,25 @@ func TestPersonalChannelCache(t *testing.T) {
 		e := newEnv(t)
 		f := &stubFetcher{status: st}
 		e.s.o.Fetchers[KindPersonalChannel] = f
-		e.s.Get(ctx, KindPersonalChannel, "7:-100500")
+		e.s.Get(ctx, KindPersonalChannel, 7001, "7:-100500")
 		e.advance(59 * time.Second)
-		if r := e.s.Get(ctx, KindPersonalChannel, "7:-100500"); !r.FromCache || f.calls != 1 {
+		if r := e.s.Get(ctx, KindPersonalChannel, 7001, "7:-100500"); !r.FromCache || f.calls != 1 {
 			t.Fatalf("%s: %+v calls=%d", st, r, f.calls)
 		}
 		e.advance(2 * time.Second)
-		if r := e.s.Get(ctx, KindPersonalChannel, "7:-100500"); r.FromCache || f.calls != 2 {
+		if r := e.s.Get(ctx, KindPersonalChannel, 7001, "7:-100500"); r.FromCache || f.calls != 2 {
 			t.Fatalf("%s after 60s: %+v calls=%d", st, r, f.calls)
 		}
 	}
 	e := newEnv(t)
 	f := &stubFetcher{status: StatusOK}
 	e.s.o.Fetchers[KindPersonalChannel] = f
-	e.s.Get(ctx, KindPersonalChannel, "7:-100500")
+	e.s.Get(ctx, KindPersonalChannel, 7001, "7:-100500")
 	e.advance(3599 * time.Second)
-	if r := e.s.Get(ctx, KindPersonalChannel, "7:-100500"); !r.FromCache || f.calls != 1 {
+	if r := e.s.Get(ctx, KindPersonalChannel, 7001, "7:-100500"); !r.FromCache || f.calls != 1 {
 		t.Fatalf("ok: %+v calls=%d", r, f.calls)
 	}
-	if r := e.s.Get(ctx, KindPersonalChannel, "7:-100600"); r.FromCache || f.calls != 2 {
+	if r := e.s.Get(ctx, KindPersonalChannel, 7001, "7:-100600"); r.FromCache || f.calls != 2 {
 		t.Fatalf("other channel: %+v calls=%d", r, f.calls)
 	}
 }
@@ -454,5 +454,17 @@ func TestPersonalChannelFetcher(t *testing.T) {
 	}
 	if _, st := (PersonalChannelFetcher{TG: full()}).Fetch(ctx, "bad"); st != StatusNotFound {
 		t.Fatalf("bad target = %s", st)
+	}
+}
+
+func TestSenderCacheSplitByBot(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.s.Get(ctx, KindSender, 7001, "42")
+	if r := e.s.Get(ctx, KindSender, 7002, "42"); r.FromCache || e.f.calls != 2 {
+		t.Fatalf("other bot reused cache: %+v calls=%d", r, e.f.calls)
+	}
+	if r := e.s.Get(ctx, KindSender, 7001, "42"); !r.FromCache {
+		t.Fatalf("same bot missed cache: %+v", r)
 	}
 }

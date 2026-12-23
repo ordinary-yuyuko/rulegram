@@ -120,8 +120,8 @@ func TestServiceMessagesEnqueueDelete(t *testing.T) {
 				if err := json.Unmarshal(tk.Payload, &p); err != nil {
 					t.Fatal(err)
 				}
-				if tk.ID != queue.DeleteTaskID(g.ID, mid) || tk.Type != queue.TaskTypeDelete || tk.Delay != 0 ||
-					p.GroupID != g.ID || p.MessageID != mid || p.Action != "delete_service_message" || p.ServiceKind != kind || p.Blueprint != nil {
+				if tk.ID != queue.DeleteTaskID(g.ID, faketg.BotID, mid) || tk.Type != queue.TaskTypeDelete || tk.Delay != 0 ||
+					p.GroupID != g.ID || p.BotID != faketg.BotID || p.Epoch != 0 || p.MessageID != mid || p.Action != "delete_service_message" || p.ServiceKind != kind || p.Blueprint != nil {
 					t.Fatalf("task %+v payload %+v", tk, p)
 				}
 				_, snaps := in.taken()

@@ -81,12 +81,15 @@ func TestTaskStateShared(t *testing.T) {
 func TestActFillsRequest(t *testing.T) {
 	fa := &fakeActions{res: okUnless(0)}
 	r := New(Options{Actions: fa})
-	e := envFor(r, testGroup(), newTaskState(), &records.Trace{ID: "t1-5", TaskID: "t1", BlueprintID: 5, BlueprintName: "bp", Version: 4})
+	task := newTaskState()
+	task.botID, task.epoch = 7001, 4
+	e := envFor(r, testGroup(), task, &records.Trace{ID: "t1-5", TaskID: "t1", BlueprintID: 5, BlueprintName: "bp", Version: 4})
 	e.node = &blueprint.GraphNode{ID: "a1", Name: "踢"}
 	e.Act(context.Background(), actions.Request{Action: actions.ActionBan, Target: &actions.Target{ID: 9, Name: "Alice"}})
 	want := actions.Request{
 		Action: actions.ActionBan, Target: &actions.Target{ID: 9, Name: "Alice"},
-		Group:  actions.GroupInfo{ID: 3, ChatID: -1001, Type: "supergroup", Title: "G", MuteChannelAsBan: true},
+		Group: actions.GroupInfo{ID: 3, ChatID: -1001, Type: "supergroup", Title: "G", MuteChannelAsBan: true},
+		BotID: 7001, Epoch: 4,
 		Source: actions.Source{Kind: store.ActionSourceBlueprint, BlueprintID: 5, BlueprintName: "bp", Version: 4, NodeID: "a1", NodeName: "踢", TaskID: "t1"},
 	}
 	if len(fa.reqs) != 1 || !reflect.DeepEqual(fa.reqs[0], want) {
@@ -353,7 +356,7 @@ func newRefFixture(t *testing.T, budget enrich.Budget) *refFixture {
 
 func (f *refFixture) task(set grants.Set) *taskState {
 	ts := newTaskState()
-	ts.session = f.r.o.Enrich.Session()
+	ts.session = f.r.o.Enrich.Session(7001)
 	ts.grants = set
 	return ts
 }

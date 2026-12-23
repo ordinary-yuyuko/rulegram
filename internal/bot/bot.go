@@ -27,6 +27,7 @@ const (
 
 type Config struct {
 	Token      string
+	BotID      int64
 	Endpoint   string
 	PublicURL  string
 	HTTPClient *http.Client
@@ -48,6 +49,7 @@ type Deps struct {
 }
 
 type handler struct {
+	botID     int64
 	svc       *auth.Service
 	tg        *telegram.Client
 	groups    *groups.Service
@@ -63,7 +65,7 @@ func Start(ctx context.Context, deps Deps, cfg Config) error {
 	if log == nil {
 		log = slog.Default()
 	}
-	h := &handler{svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queues: newDispatcher(), queue: deps.Queue}
+	h := &handler{botID: cfg.BotID, svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queues: newDispatcher(), queue: deps.Queue}
 	opts := []tgbot.Option{
 		tgbot.WithServerURL(cfg.Endpoint),
 		tgbot.WithSkipGetMe(),

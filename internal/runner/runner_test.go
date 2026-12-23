@@ -25,6 +25,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/grants"
 	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -102,9 +103,13 @@ func (s *logSink) has(msg string) *logEntry {
 	return nil
 }
 
+const runnerBot = int64(7001)
+
 type serving struct{}
 
-func (serving) IsServing(context.Context, *store.Group) (bool, error) { return true, nil }
+func (serving) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
+	return groups.ServiceState{Admitted: true, BotID: runnerBot, Serving: true}, nil
+}
 
 type recordSink struct {
 	mu     sync.Mutex
@@ -179,6 +184,7 @@ func yes(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult
 }
 
 type harness struct {
+	noBot  bool
 	db     *gorm.DB
 	mr     *miniredis.Miniredis
 	kv     *kv.Store
@@ -382,7 +388,11 @@ func (h *harness) runner() *runner.Runner {
 
 func (h *harness) handle(t *testing.T, r *runner.Runner, taskID string) {
 	t.Helper()
-	payload, err := json.Marshal(queue.EventPayload{TaskID: taskID, GroupID: h.group.ID, Trigger: "auto"})
+	bot := runnerBot
+	if h.noBot {
+		bot = 0
+	}
+	payload, err := json.Marshal(queue.EventPayload{TaskID: taskID, GroupID: h.group.ID, Trigger: "auto", BotID: bot})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -85,7 +85,7 @@ func (h *dryHarness) dry(t *testing.T, ctx context.Context, id int64, snap mater
 	if h.tune != nil {
 		h.tune(&o)
 	}
-	return runner.New(o).DryRun(ctx, runner.DryRunInput{Group: h.group, Blueprint: b, Graph: g, Snapshot: snap, Seed: seed})
+	return runner.New(o).DryRun(ctx, runner.DryRunInput{Group: h.group, BotID: runnerBot, Blueprint: b, Graph: g, Snapshot: snap, Seed: seed})
 }
 
 func dryMsg() material.Snapshot {
@@ -139,7 +139,7 @@ func TestDryRunSourceFromGraph(t *testing.T) {
 	}
 	o := runner.Options{DB: h.db, KV: h.kv, Grants: h.grants, LLMUpstreams: h.invoke, Plan: h.plan, Log: slog.New(h.log),
 		Enrich: enrich.New(enrich.Options{Profiles: profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})})}
-	tr := runner.New(o).DryRun(context.Background(), runner.DryRunInput{Group: h.group, Blueprint: b, Graph: g, Snapshot: dryMsg()})
+	tr := runner.New(o).DryRun(context.Background(), runner.DryRunInput{Group: h.group, BotID: runnerBot, Blueprint: b, Graph: g, Snapshot: dryMsg()})
 	if h.profs.calls != 0 || len(tr.Profiles) != 0 {
 		t.Fatalf("profile calls %d profiles %+v", h.profs.calls, tr.Profiles)
 	}

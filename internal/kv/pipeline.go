@@ -12,10 +12,14 @@ import (
 
 func TaskKey(taskID string) string { return "rg:task:" + taskID }
 
-func SeenMsgKey(groupID, msgID, editDate int64) string {
-	return fmt.Sprintf("rg:seen:msg:%d:%d:%d", groupID, msgID, editDate)
+// SeenMsgKey carries the bot because in basic groups each bot numbers messages on its own: after a
+// switch of service bot, the new bot's message IDs could collide with ones the old bot already saw.
+func SeenMsgKey(groupID, botID, msgID, editDate int64) string {
+	return fmt.Sprintf("rg:seen:msg:%d:%d:%d:%d", groupID, botID, msgID, editDate)
 }
 
+// The two join keys deliberately leave out the bot: they name a person and a moment, and the same
+// join must not be processed twice when the service bot changes at that moment.
 func SeenJoinKey(groupID, memberID, date int64) string {
 	return fmt.Sprintf("rg:seen:join:%d:%d:%d", groupID, memberID, date)
 }
@@ -32,8 +36,11 @@ func BlueprintTracesKey(blueprintID int64) string {
 
 func ProfileGenKey(kind string) string { return "rg:prof:gen:" + kind }
 
-func ProfileKey(gen int64, kind, target string) string {
-	return fmt.Sprintf("rg:prof:%d:%s:%s", gen, kind, target)
+func ProfileKey(gen int64, kind string, botID int64, target string) string {
+	if botID == 0 {
+		return fmt.Sprintf("rg:prof:%d:%s:%s", gen, kind, target)
+	}
+	return fmt.Sprintf("rg:prof:%d:%s:%d:%s", gen, kind, botID, target)
 }
 
 func (s *Store) SetNX(ctx context.Context, key string, ttl time.Duration) (bool, error) {

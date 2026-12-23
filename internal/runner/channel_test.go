@@ -90,7 +90,7 @@ func newChFixture(t *testing.T) *chFixture {
 
 func (f *chFixture) env(set grants.Set, src nodes.EventSourceConfig) (*env, *records.Trace) {
 	ts := newTaskState()
-	ts.session = f.r.o.Enrich.Session()
+	ts.session = f.r.o.Enrich.Session(7001)
 	ts.grants = set
 	return f.envIn(ts, src, 1)
 }
@@ -152,7 +152,7 @@ func TestPersonalChannelBioOffAndOnce(t *testing.T) {
 	ctx := context.Background()
 	f := newChFixture(t)
 	ts := newTaskState()
-	ts.session = f.r.o.Enrich.Session()
+	ts.session = f.r.o.Enrich.Session(7001)
 	ts.grants = allGrants()
 	e, tr := f.envIn(ts, chSrc, 1)
 	if c := e.PersonalChannel(ctx, nodes.ParticipantValue{ID: 9}); c == nil {

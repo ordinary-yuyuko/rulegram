@@ -56,6 +56,7 @@ type Options struct {
 	Records    Records
 	Images     Images
 	Runner     Runner
+	BotID      int64
 	Clock      func() time.Time
 }
 
@@ -111,7 +112,7 @@ func (s *Service) Run(ctx context.Context, groupID, blueprintID int64, g bluepri
 	if !ok {
 		return records.Trace{}, &Error{Reason: ReasonRateLimited, RetryAfter: retry}
 	}
-	in.Group, in.Blueprint, in.Graph = grp, b, &g
+	in.Group, in.BotID, in.Blueprint, in.Graph = grp, s.o.BotID, b, &g
 	return s.o.Runner.DryRun(ctx, in), nil
 }
 

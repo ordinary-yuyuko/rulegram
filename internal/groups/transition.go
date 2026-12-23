@@ -74,7 +74,7 @@ func Transition(cur *store.Group, mode string, allowlisted bool, req *store.Admi
 		q := *req
 		r.Request = &q
 	}
-	blocked := mode == store.AccessModeAllowlist && !allowlisted
+	blocked := !ModeAllows(mode, allowlisted)
 	registeredPresent := r.Group != nil && r.Group.BotStatus == store.BotStatusPresent
 
 	if obs.Present != nil {

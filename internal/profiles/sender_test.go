@@ -54,8 +54,8 @@ func TestSenderRoundTrip(t *testing.T) {
 	e := newEnv(t)
 	e.s.o.Fetchers[KindSender] = SenderFetcher{TG: tg}
 	ctx := context.Background()
-	e.s.Get(ctx, KindSender, "42")
-	r := e.s.Get(ctx, KindSender, "42")
+	e.s.Get(ctx, KindSender, 7001, "42")
+	r := e.s.Get(ctx, KindSender, 7001, "42")
 	if !r.FromCache {
 		t.Fatal("expected cache hit")
 	}

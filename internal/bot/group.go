@@ -9,6 +9,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/groups"
+	"github.com/madousho-ai/rulegram/internal/intake"
 	taskqueue "github.com/madousho-ai/rulegram/internal/queue"
 	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/telegram"
@@ -70,12 +71,12 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 		h.groups.Probe(ctx, chat.ID, chat.Title, string(chat.Type))
 		return
 	}
-	serving, err := h.groups.IsServing(ctx, g)
+	st, err := h.groups.ServiceState(ctx, g)
 	if err != nil {
 		h.logErr("check serving failed", chat.ID, err)
 		return
 	}
-	if !serving {
+	if !st.Admitted {
 		h.groups.Enforce(ctx, chat.ID, false)
 		return
 	}
@@ -92,13 +93,14 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 		h.logErr("observe group info failed", chat.ID, h.groups.Observe(ctx, obs))
 	}
 
-	if u.Message != nil {
-		h.deleteService(ctx, g, u.Message)
+	serving := st.Serving && st.BotID == h.botID
+	if u.Message != nil && serving {
+		h.deleteService(ctx, g, st, u.Message)
 		h.accept(ctx, chat, u.Message)
 	}
 
-	if r := u.ChatJoinRequest; r != nil && h.intake != nil {
-		h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, chat.ID, joinRequestSnapshot(chat, r)))
+	if r := u.ChatJoinRequest; r != nil && h.intake != nil && serving {
+		h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, h.source(), chat.ID, joinRequestSnapshot(chat, r)))
 	}
 
 	if cm := u.ChatMember; cm != nil {
@@ -116,20 +118,22 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 			}
 			h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
 		}
-		if h.intake != nil && telegram.MemberPresent(cm.NewChatMember) && !telegram.MemberPresent(cm.OldChatMember) {
-			h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, chat.ID, joinSnapshot(chat, cm)))
+		if h.intake != nil && serving && telegram.MemberPresent(cm.NewChatMember) && !telegram.MemberPresent(cm.OldChatMember) {
+			h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, h.source(), chat.ID, joinSnapshot(chat, cm)))
 		}
 	}
 }
 
-func (h *handler) deleteService(ctx context.Context, g *store.Group, m *models.Message) {
+func (h *handler) source() intake.Source { return intake.Source{BotID: h.botID} }
+
+func (h *handler) deleteService(ctx context.Context, g *store.Group, st groups.ServiceState, m *models.Message) {
 	kind, ok := serviceKind(m)
 	if !ok || h.queue == nil || !groups.DeletesServiceMessage(g, kind) {
 		return
 	}
-	payload, err := json.Marshal(taskqueue.DeletePayload{GroupID: g.ID, MessageID: m.ID, Action: actions.ActionDeleteServiceMessage, ServiceKind: kind})
+	payload, err := json.Marshal(taskqueue.DeletePayload{GroupID: g.ID, BotID: st.BotID, Epoch: st.Epoch, MessageID: m.ID, Action: actions.ActionDeleteServiceMessage, ServiceKind: kind})
 	if err == nil {
-		err = h.queue.Enqueue(ctx, taskqueue.Task{ID: taskqueue.DeleteTaskID(g.ID, m.ID), Type: taskqueue.TaskTypeDelete, Payload: payload})
+		err = h.queue.Enqueue(ctx, taskqueue.Task{ID: taskqueue.DeleteTaskID(g.ID, st.BotID, m.ID), Type: taskqueue.TaskTypeDelete, Payload: payload})
 	}
 	h.logErr("enqueue service message delete failed", m.Chat.ID, err)
 }
@@ -146,7 +150,7 @@ func (h *handler) accept(ctx context.Context, chat models.Chat, m *models.Messag
 	if !ok {
 		return
 	}
-	h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, chat.ID, snap))
+	h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, h.source(), chat.ID, snap))
 }
 
 func (h *handler) onChannelMembership(ctx context.Context, cm *models.ChatMemberUpdated) {

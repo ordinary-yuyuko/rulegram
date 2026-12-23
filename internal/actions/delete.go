@@ -15,6 +15,10 @@ func (s *Service) HandleDelete(ctx context.Context, t queue.Task) {
 		s.o.Log.Error("decode delete payload failed", "task_id", t.ID, "err", err)
 		return
 	}
+	if p.BotID == 0 {
+		s.o.Log.Debug("drop delete task: no bot", "task_id", t.ID, "group_id", p.GroupID)
+		return
+	}
 	g, err := store.GetGroup(ctx, s.o.DB, p.GroupID)
 	if errors.Is(err, store.ErrNotFound) {
 		s.o.Log.Debug("drop delete task: group gone", "task_id", t.ID, "group_id", p.GroupID)
@@ -24,13 +28,13 @@ func (s *Service) HandleDelete(ctx context.Context, t queue.Task) {
 		s.o.Log.Error("read group for delete task failed", "task_id", t.ID, "group_id", p.GroupID, "err", err)
 		return
 	}
-	serving, err := s.o.Groups.IsServing(ctx, g)
+	st, err := s.o.Groups.ServiceState(ctx, g)
 	if err != nil {
 		s.o.Log.Error("check group serving for delete task failed", "task_id", t.ID, "group_id", p.GroupID, "err", err)
 		return
 	}
-	if !serving {
-		s.o.Log.Debug("drop delete task: group not serving", "task_id", t.ID, "group_id", p.GroupID)
+	if !st.Serving || st.BotID != p.BotID || st.Epoch != p.Epoch {
+		s.o.Log.Debug("drop delete task: group not serving with this bot", "task_id", t.ID, "group_id", p.GroupID)
 		return
 	}
 	src := Source{Kind: store.ActionSourceGroupSetting, ServiceKind: p.ServiceKind}
@@ -41,6 +45,8 @@ func (s *Service) HandleDelete(ctx context.Context, t queue.Task) {
 	s.Do(ctx, Request{
 		Action:    p.Action,
 		Group:     GroupInfo{ID: g.ID, ChatID: g.ChatID, Type: g.Type, Title: g.Title, MuteChannelAsBan: g.MuteChannelAsBan},
+		BotID:     p.BotID,
+		Epoch:     p.Epoch,
 		Source:    src,
 		MessageID: p.MessageID,
 	})

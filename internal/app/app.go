@@ -383,7 +383,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if slices.Contains(cfg.App.Roles, "http") {
 		dopts := rnopts
 		dopts.Images = nil
-		dry := dryrun.New(dryrun.Options{DB: db, KV: kv.NewStore(rdb), Blueprints: bps, Records: recs, Images: imgs, Runner: runner.New(dopts)})
+		dry := dryrun.New(dryrun.Options{DB: db, KV: kv.NewStore(rdb), Blueprints: bps, Records: recs, Images: imgs, Runner: runner.New(dopts), BotID: me.ID})
 		srv = &http.Server{
 			Addr: cfg.App.Listen,
 			Handler: httpapi.NewRouter(httpapi.Deps{
@@ -443,6 +443,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			defer close(botDone)
 			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg, Groups: grp, Intake: in, Queue: taskQueue}, bot.Config{
 				Token:      cfg.Telegram.Token,
+				BotID:      me.ID,
 				Endpoint:   cfg.Telegram.APIEndpoint,
 				PublicURL:  cfg.App.PublicURL,
 				HTTPClient: o.TelegramHTTPClient,

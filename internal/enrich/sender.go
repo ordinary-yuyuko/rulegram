@@ -35,7 +35,7 @@ func (x *Session) Sender(ctx context.Context, id int64) SenderResult {
 	if id == 0 || x.o.Profiles == nil {
 		return SenderResult{Status: profiles.StatusFailed}
 	}
-	res := x.o.Profiles.Get(ctx, profiles.KindSender, target)
+	res := x.o.Profiles.Get(ctx, profiles.KindSender, x.botID, target)
 	r := SenderResult{Status: res.Status, Source: SourceFetched, FetchedAt: res.FetchedAt.UTC()}
 	if res.FromCache {
 		r.Source = SourceCache

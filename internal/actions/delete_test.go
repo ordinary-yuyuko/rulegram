@@ -12,7 +12,7 @@ import (
 
 func TestHandleDeleteRetry429(t *testing.T) {
 	task := func(e *env) queue.Task {
-		return deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, MessageID: 9, Action: actions.ActionDeleteServiceMessage, ServiceKind: "join"})
+		return deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, BotID: actBot, Epoch: actEpoch, MessageID: 9, Action: actions.ActionDeleteServiceMessage, ServiceKind: "join"})
 	}
 	t.Run("retried then deleted", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, nil)

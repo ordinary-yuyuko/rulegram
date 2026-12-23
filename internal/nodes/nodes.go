@@ -11,6 +11,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/llmclient"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
 	"github.com/madousho-ai/rulegram/internal/material"
@@ -35,6 +36,8 @@ const (
 	KindStop        = "stop"
 	KindCondition   = "condition"
 	KindAddLabels   = "add_labels"
+	KindKVRead      = "kv_read"
+	KindKVWrite     = "kv_write"
 )
 
 const (
@@ -61,6 +64,7 @@ const (
 	TypeDecision    = "decision"
 	TypeEvent       = "event"
 	TypeRef         = "ref"
+	TypeKV          = "kv"
 )
 
 const (
@@ -191,6 +195,19 @@ type Env interface {
 	Admins(ctx context.Context) ([]Admin, error)
 	Deleted(messageID int) bool
 	RecordURL() string
+	KV(ctx context.Context, req KVRequest) (KVOutcome, error)
+}
+
+type KVRequest struct {
+	Cmd     groupkv.Command
+	Args    [][]byte
+	MaxWait time.Duration
+}
+
+type KVOutcome struct {
+	Result groupkv.Result
+	Waited time.Duration
+	DryRun bool
 }
 
 type Enriched struct {
@@ -241,6 +258,7 @@ type StepOutput struct {
 	Action    *ActionTrace
 	Images    *ImagesOutput
 	Labels    []string
+	KV        *KVTrace
 }
 
 type ActionTrace struct {
@@ -307,6 +325,8 @@ var registry = []Kind{eventSource{}, decision{}, condition{}, addLabels{}, recor
 	actionNode{kind: KindDeclineJoinRequest, input: PortJoinRequest, typ: TypeJoinRequest},
 	sendMessage{},
 	dmAdmins{},
+	kvNode{kind: KindKVRead},
+	kvNode{kind: KindKVWrite, write: true},
 }
 
 func ValidNodeDescription(s string) string {

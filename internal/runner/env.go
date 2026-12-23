@@ -13,6 +13,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
 	"github.com/madousho-ai/rulegram/internal/material"
@@ -125,6 +126,25 @@ func (e *env) Group() nodes.GroupInfo {
 }
 
 func (e *env) Deleted(messageID int) bool { return e.task.deleted[messageID] }
+
+func (e *env) KV(ctx context.Context, req nodes.KVRequest) (nodes.KVOutcome, error) {
+	svc := e.r.o.GroupKV
+	if svc == nil {
+		return nodes.KVOutcome{}, fmt.Errorf("runner: no group kv service")
+	}
+	eff, err := svc.Effective(ctx, e.group.ID)
+	if err != nil {
+		return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonStorage}
+	}
+	if eff.Disabled {
+		return nodes.KVOutcome{}, &groupkv.Error{Reason: groupkv.ReasonDisabled}
+	}
+	res, err := svc.Exec(ctx, groupkv.Request{GroupID: e.group.ID, Cmd: req.Cmd, Args: req.Args})
+	if err != nil {
+		return nodes.KVOutcome{}, err
+	}
+	return nodes.KVOutcome{Result: res}, nil
+}
 
 func (e *env) RecordURL() string {
 	if e.tr.Recorded == nil {

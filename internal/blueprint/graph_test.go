@@ -63,6 +63,8 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 		nodes.KindDMAdmins:           `{"to":"selected","selected":[5001,5002],"text":"{{ src.sender.name }} 发了一条可疑消息"}`,
 		nodes.KindApproveJoinRequest: `{}`, nodes.KindDeclineJoinRequest: `{}`,
 		nodes.KindAddLabels:   `{"labels":["广告","链接"]}`,
+		nodes.KindKVRead:      `{"command":"GET warn:{{ src.sender.id }}","max_wait":10}`,
+		nodes.KindKVWrite:     `{"command":"SET cd:{{ src.sender.id }} 1 EX 600 NX","max_wait":60}`,
 		nodes.KindRecordSink:  `{"image_storage":"stored"}`,
 		nodes.KindEventSource: `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"references":true,"public_pages":true,"images":true,"personal_channel":true}`,
 	} {
@@ -98,6 +100,12 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 	al := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindAddLabels])
 	if l := al.Properties["config"].Properties["labels"]; l == nil || l.Type != huma.TypeArray || l.Items.Type != huma.TypeString {
 		t.Errorf("add labels config %+v", al.Properties["config"])
+	}
+	for _, kind := range []string{nodes.KindKVRead, nodes.KindKVWrite} {
+		c := r.SchemaFromRef(s.Discriminator.Mapping[kind]).Properties["config"]
+		if mw := c.Properties["max_wait"]; mw == nil || *mw.Minimum != nodes.KVMaxWaitMin || *mw.Maximum != nodes.KVMaxWaitMax || len(c.Required) != 2 {
+			t.Errorf("%s config %+v", kind, c)
+		}
 	}
 	mute := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindMute])
 	if sec := mute.Properties["config"].Properties["seconds"]; sec == nil || *sec.Maximum != nodes.MaxMuteSeconds || *sec.Minimum != 0 {

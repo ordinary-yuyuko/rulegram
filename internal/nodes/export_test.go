@@ -82,6 +82,8 @@ func TestExportConfigCoversKinds(t *testing.T) {
 		KindMute:               {"nothing", `{"seconds":60}`, same(`{"seconds":60}`)},
 		KindApproveJoinRequest: {"nothing", `{}`, same(`{}`)},
 		KindDeclineJoinRequest: {"nothing", `{}`, same(`{}`)},
+		KindKVRead:             {"nothing", `{"command":"GET warn:{{ src.sender.id }}","max_wait":10}`, same(`{"command":"GET warn:{{ src.sender.id }}","max_wait":10}`)},
+		KindKVWrite:            {"nothing", `{"command":"INCR warn:{{ src.sender.id }}","max_wait":5}`, same(`{"command":"INCR warn:{{ src.sender.id }}","max_wait":5}`)},
 	}
 	for _, k := range All() {
 		c, ok := table[k.Name()]

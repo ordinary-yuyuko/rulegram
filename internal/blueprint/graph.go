@@ -58,6 +58,8 @@ var nodeSchemaNames = map[string]string{
 
 	nodes.KindApproveJoinRequest: "ApproveJoinRequestNode",
 	nodes.KindDeclineJoinRequest: "DeclineJoinRequestNode",
+	nodes.KindKVRead:             "KvReadNode",
+	nodes.KindKVWrite:            "KvWriteNode",
 }
 
 const schemaRefPrefix = "#/components/schemas/"
@@ -80,6 +82,7 @@ func enumS(v ...string) *huma.Schema {
 	return &huma.Schema{Type: huma.TypeString, Enum: e}
 }
 
+// 新节点种类必须在这里登记：漏了会落到最后那个不收任何字段的空对象上，它的配置字段全部被拒。
 func configSchema(kind string) *huma.Schema {
 	switch kind {
 	case nodes.KindEventSource:
@@ -153,6 +156,13 @@ func configSchema(kind string) *huma.Schema {
 			"labels": {Type: huma.TypeArray, Items: strS()},
 		})
 		s.Required = []string{"labels"}
+		return s
+	case nodes.KindKVRead, nodes.KindKVWrite:
+		s := closed(map[string]*huma.Schema{
+			"command":  strS(),
+			"max_wait": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(nodes.KVMaxWaitMin), Maximum: fp(nodes.KVMaxWaitMax)},
+		})
+		s.Required = []string{"command", "max_wait"}
 		return s
 	}
 	return closed(map[string]*huma.Schema{})

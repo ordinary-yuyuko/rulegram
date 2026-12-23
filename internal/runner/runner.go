@@ -17,6 +17,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -88,6 +89,7 @@ type Options struct {
 	SlotWait       time.Duration
 	KVWaitPerGroup int
 	KVWaitTotal    int
+	GroupKV        *groupkv.Service
 	Log            *slog.Logger
 	ImageRef       func() string
 }

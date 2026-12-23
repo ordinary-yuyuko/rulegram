@@ -200,6 +200,9 @@ func ExprValue(v Value, typ string, chat material.Chat) (condexpr.Shape, any) {
 	if d, ok := v.(DecisionValue); ok {
 		return d.Shape(), d.Map()
 	}
+	if kv, ok := v.(KVValue); ok {
+		return kv.Cmd.Shape(), kv.Result.Fields
+	}
 	if t := valueType(v); t != "" {
 		typ = t
 	}

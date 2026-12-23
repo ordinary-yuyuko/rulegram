@@ -6,6 +6,8 @@ roles = ["http", "bot", "worker"]
 [telegram]
 # token 不写在这里，用环境变量 RULEGRAM_TELEGRAM_TOKEN 传入。
 api_endpoint = "https://api.telegram.org"
+# BotFather 的 Telegram ID。登记用户 bot 时只认它转发来的消息。
+botfather_id = 93372553
 
 [auth]
 root_ids = []

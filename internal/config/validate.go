@@ -41,6 +41,9 @@ func (c *Config) Validate() []error {
 			fail("app", "roles", "unknown role %q, must be a subset of http,bot,worker", r)
 		}
 	}
+	if c.Telegram.BotFatherID <= 0 {
+		fail("telegram", "botfather_id", "must be a positive Telegram user ID, got %d", c.Telegram.BotFatherID)
+	}
 	if c.Telegram.Token == "" {
 		fail("telegram", "token", "is required")
 	}

@@ -93,6 +93,7 @@ type App struct {
 type Telegram struct {
 	Token       string `toml:"token"`
 	APIEndpoint string `toml:"api_endpoint"`
+	BotFatherID int64  `toml:"botfather_id"`
 }
 
 type Auth struct {
@@ -128,7 +129,7 @@ type Groups struct {
 func Default() *Config {
 	return &Config{
 		App:      App{Listen: ":8080", Roles: []string{"http", "bot", "worker"}},
-		Telegram: Telegram{APIEndpoint: "https://api.telegram.org"},
+		Telegram: Telegram{APIEndpoint: "https://api.telegram.org", BotFatherID: 93372553},
 		Database: Database{Driver: "sqlite"},
 		Log:      Log{Level: "info"},
 		Groups: Groups{

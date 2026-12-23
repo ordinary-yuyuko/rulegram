@@ -56,6 +56,7 @@ func TestDefaults(t *testing.T) {
 		{"app.listen", cfg.App.Listen, ":8080"},
 		{"app.roles", cfg.App.Roles, []string{"http", "bot", "worker"}},
 		{"telegram.api_endpoint", cfg.Telegram.APIEndpoint, "https://api.telegram.org"},
+		{"telegram.botfather_id", cfg.Telegram.BotFatherID, int64(93372553)},
 		{"database.driver", cfg.Database.Driver, "sqlite"},
 		{"database.dsn", cfg.Database.DSN, "/data/rulegram.db"},
 		{"log.level", cfg.Log.Level, "info"},
@@ -384,6 +385,9 @@ func TestImagesDir(t *testing.T) {
 	if cfg.Images.Dir != "data/images" {
 		t.Errorf("example images.dir = %q, want data/images", cfg.Images.Dir)
 	}
+	if cfg.Telegram.BotFatherID != 93372553 {
+		t.Errorf("example telegram.botfather_id = %d, want 93372553", cfg.Telegram.BotFatherID)
+	}
 
 	noImages := strings.Replace(validTOML, "[images]\ndir = \"/srv/images\"\n", "", 1)
 	for name, body := range map[string]string{"missing": noImages, "empty": noImages + "[images]\ndir = \"\"\n"} {
@@ -450,6 +454,56 @@ func TestExampleQuota(t *testing.T) {
 	}
 	if c.LLM.MaxRetries != 2 || c.LLM.RetryBackoff != time.Second || c.Queue.MaxWait != 10*time.Minute || c.Quota.Timezone != "UTC" {
 		t.Errorf("example: llm=%+v queue=%+v quota=%+v", c.LLM, c.Queue, c.Quota)
+	}
+	if c.Telegram.BotFatherID != 93372553 {
+		t.Errorf("example telegram.botfather_id = %d", c.Telegram.BotFatherID)
+	}
+}
+
+func TestBotFatherID(t *testing.T) {
+	clearEnv(t)
+	c, err := Load(writeTOML(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Telegram.BotFatherID != 93372553 {
+		t.Errorf("default botfather_id = %d", c.Telegram.BotFatherID)
+	}
+	if errs := c.Validate(); len(errs) != 0 {
+		t.Errorf("unexpected errors %v", errs)
+	}
+
+	t.Setenv("RULEGRAM_TELEGRAM_BOTFATHER_ID", "777")
+	c, err = Load(writeTOML(t, strings.Replace(validTOML, "[telegram]\n", "[telegram]\nbotfather_id = 555\n", 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Telegram.BotFatherID != 777 {
+		t.Errorf("env botfather_id = %d, want 777", c.Telegram.BotFatherID)
+	}
+	if errs := c.Validate(); len(errs) != 0 {
+		t.Errorf("unexpected errors %v", errs)
+	}
+
+	t.Setenv("RULEGRAM_TELEGRAM_BOTFATHER_ID", "x")
+	c, err = Load(writeTOML(t, validTOML))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if errs := c.Validate(); len(errs) == 0 || !strings.Contains(errs[0].Error(), "RULEGRAM_TELEGRAM_BOTFATHER_ID") {
+		t.Errorf("bad env botfather_id: %v", errs)
+	}
+
+	for _, v := range []string{"0", "-5"} {
+		t.Setenv("RULEGRAM_TELEGRAM_BOTFATHER_ID", v)
+		c, err = Load(writeTOML(t, validTOML))
+		if err != nil {
+			t.Fatal(err)
+		}
+		errs := c.Validate()
+		if len(errs) != 1 || !strings.Contains(errs[0].Error(), "telegram.botfather_id") {
+			t.Errorf("botfather_id %s: %v", v, errs)
+		}
 	}
 }
 

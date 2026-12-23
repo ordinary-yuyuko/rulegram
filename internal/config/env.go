@@ -76,6 +76,13 @@ func (c *Config) applyEnvStruct(sv reflect.Value, section string, name func(stri
 				continue
 			}
 			f.SetInt(int64(n))
+		case int64:
+			n, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
+			if err != nil {
+				bad("integer")
+				continue
+			}
+			f.SetInt(n)
 		case []string:
 			f.Set(reflect.ValueOf(splitList(raw)))
 		case []int64:

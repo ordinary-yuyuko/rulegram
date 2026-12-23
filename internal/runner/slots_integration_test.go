@@ -5,7 +5,6 @@ package runner
 import (
 	"context"
 	"encoding/json"
-	"os"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -16,16 +15,14 @@ import (
 
 	ikv "github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/queue"
+	"github.com/madousho-ai/rulegram/internal/testutil/testvalkey"
 )
 
 func slotsValkey(t *testing.T) *redis.Client {
 	t.Helper()
-	url := os.Getenv("RULEGRAM_TEST_VALKEY_URL")
+	url := testvalkey.URL(t, 14)
 	if url == "miniredis" {
 		url = "redis://" + miniredis.RunT(t).Addr()
-	} else if url == "" {
-		// Not 15: go test runs packages in parallel and internal/app flushes 15 for every test.
-		url = "redis://127.0.0.1:6379/14"
 	}
 	rdb, err := ikv.New(url)
 	if err != nil {

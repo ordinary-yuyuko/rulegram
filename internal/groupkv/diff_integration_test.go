@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/condexpr"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/rulegram/internal/testutil/testvalkey"
 )
 
 // Steps of the differential script. "~<duration>" moves both clocks forward; every other line is a KV command.
@@ -76,13 +76,9 @@ var diffExceptions = map[string]string{
 
 func diffValkey(t *testing.T) *redis.Client {
 	t.Helper()
-	url := os.Getenv("RULEGRAM_TEST_VALKEY_URL")
+	url := testvalkey.URL(t, 13)
 	if url == "miniredis" {
 		t.Fatal("the differential test compares against a real Valkey; RULEGRAM_TEST_VALKEY_URL=miniredis is not one")
-	}
-	if url == "" {
-		// Not 15: go test runs packages in parallel and internal/app flushes 15 for every test.
-		url = "redis://127.0.0.1:6379/13"
 	}
 	rdb, err := kv.New(url)
 	if err != nil {

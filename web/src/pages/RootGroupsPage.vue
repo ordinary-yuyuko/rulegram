@@ -94,6 +94,11 @@ function servingTone(g: RootGroupItem) {
   return g.bot_status === 'present' ? 'tone-warning' : ''
 }
 
+function botName(g: RootGroupItem) {
+  const b = g.service_bot
+  return b.username ? `@${b.username}` : String(b.bot_id ?? t('common.unknown'))
+}
+
 function openLimits(g: RootGroupItem) {
   editing.value = g
   limitsOpen.value = true
@@ -235,6 +240,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               <th scope="col">{{ t('groupTerms.chatId') }}</th>
               <th scope="col">{{ t('groupTerms.botStatus') }}</th>
               <th scope="col">{{ t('groupTerms.servingStatus') }}</th>
+              <th scope="col">{{ t('rootGroups.serviceBot') }}</th>
               <th scope="col">{{ t('rootGroups.limits') }}</th>
               <th scope="col">{{ t('rootGroups.kvUsed') }}</th>
               <th scope="col" class="end" :title="t('rootGroups.kvBusyHint')">{{ t('rootGroups.kvBusy') }}</th>
@@ -266,6 +272,19 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               </td>
               <td :data-label="t('groupTerms.servingStatus')">
                 <span class="badge" :class="servingTone(g)">{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
+              </td>
+              <td :data-label="t('rootGroups.serviceBot')" :data-testid="`service-bot-${g.id}`">
+                <span v-if="g.service_bot.kind === 'instance'" class="service-bot">
+                  <span class="badge compact tone-accent">{{ t('rootGroups.serviceBotInstance') }}</span>
+                  <small v-if="!g.instance_bot_granted" class="not-granted" :data-testid="`instance-not-granted-${g.id}`">
+                    <AppIcon name="lock" :size="10" />{{ t('rootGroups.instanceNotGranted') }}
+                  </small>
+                </span>
+                <span v-else-if="g.service_bot.kind === 'user'" class="service-bot">
+                  <span class="mono bot-name">{{ botName(g) }}</span>
+                  <small>{{ t('rootGroups.serviceBotUser') }}</small>
+                </span>
+                <span v-else class="muted">{{ t('rootGroups.serviceBotNone') }}</span>
               </td>
               <td :data-label="t('rootGroups.limits')" :data-testid="`limits-${g.id}`">
                 <ul class="usage">
@@ -312,7 +331,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               </td>
             </tr>
             <tr v-if="done && items.length === 0" class="placeholder" data-testid="empty">
-              <td colspan="10">{{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}</td>
+              <td colspan="11">{{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -400,6 +419,25 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 }
 .purge.purged {
   color: var(--muted);
+}
+.service-bot {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+.service-bot small {
+  white-space: nowrap;
+}
+.bot-name {
+  color: var(--ink);
+  font-size: 12px;
+}
+.not-granted {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+  font-size: 10.5px;
 }
 .usage {
   display: grid;

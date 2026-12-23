@@ -9,6 +9,7 @@ import RootAccessPage from './RootAccessPage.vue'
 const api = vi.hoisted(() => ({
   getAccessMode: vi.fn(),
   setAccessMode: vi.fn(),
+  previewAccessMode: vi.fn(),
   listAllowlist: vi.fn(),
   addAllowlistEntry: vi.fn(),
   removeAllowlistEntry: vi.fn(),
@@ -132,11 +133,15 @@ describe('RootAccessPage', () => {
 
   it('explains what switching to allowlist mode does before switching', async () => {
     api.setAccessMode.mockResolvedValue(res({ mode: 'allowlist', added_to_allowlist: 2 }))
+    api.previewAccessMode.mockResolvedValue(res({ added_to_allowlist: 3, instance_bot_groups: 2 }))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="switch-allowlist"]').trigger('click')
+    await flushPromises()
+    expect(api.previewAccessMode).toHaveBeenCalledWith({ query: { mode: 'allowlist' } })
     const { opts, text } = dialogText(dialogWarning)
     expect(opts.title).toBe('Switch to allowlist mode')
     expect(text).toContain('Every group the bot is in now will be added to the bot group allowlist.')
+    expect(text).toContain('2 groups that never chose a group service bot will start being run by the main bot.')
     expect(text).toContain('Groups that are not registered yet')
     expect(api.setAccessMode).not.toHaveBeenCalled()
 
@@ -150,6 +155,40 @@ describe('RootAccessPage', () => {
     expect(wrapper.find('[data-testid="mode-allowlist"] [data-testid="mode-current"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="mode-updated"]').text()).toContain('Root user')
     expect(api.listAllowlist).toHaveBeenCalledTimes(2)
+  })
+
+  it('says no group starts being run by the main bot when the preview counts none', async () => {
+    api.previewAccessMode.mockResolvedValue(res({ added_to_allowlist: 0, instance_bot_groups: 0 }))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="switch-allowlist"]').trigger('click')
+    await flushPromises()
+    const { text } = dialogText(dialogWarning)
+    expect(text).toContain('No group will start being run by the main bot because of this.')
+    expect(text).not.toContain('0 groups')
+  })
+
+  it('still asks before switching when the preview fails', async () => {
+    api.previewAccessMode.mockResolvedValue(failed(503))
+    api.setAccessMode.mockResolvedValue(res({ mode: 'allowlist', added_to_allowlist: 0 }))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="switch-allowlist"]').trigger('click')
+    await flushPromises()
+    const { opts, text } = dialogText(dialogWarning)
+    expect(text).toContain('Could not count how many groups will start being run by the main bot.')
+    await opts.onPositiveClick()
+    await flushPromises()
+    expect(api.setAccessMode).toHaveBeenCalledWith({ body: { mode: 'allowlist' } })
+  })
+
+  it('does not preview when switching to open mode', async () => {
+    api.getAccessMode.mockResolvedValue(res({ mode: 'allowlist', updated_by: null, updated_at: '2026-12-18T10:00:00Z' }))
+    const wrapper = await mountPage()
+    await wrapper.get('[data-testid="switch-open"]').trigger('click')
+    await flushPromises()
+    const { opts, text } = dialogText(dialogWarning)
+    expect(opts.title).toBe('Switch to open mode')
+    expect(text).toContain('can no longer use the instance bot')
+    expect(api.previewAccessMode).not.toHaveBeenCalled()
   })
 
   it('tells Root the bot must be added again when approving', async () => {

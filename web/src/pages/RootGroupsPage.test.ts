@@ -138,8 +138,30 @@ describe('RootGroupsPage', () => {
     api.listAllGroups.mockResolvedValue(page([]))
     const { wrapper } = await mountPage()
     const cols = wrapper.findAll('thead th').length
-    expect(cols).toBe(10)
+    expect(cols).toBe(11)
     expect(wrapper.get('[data-testid="empty"] td').attributes('colspan')).toBe(String(cols))
+  })
+
+  it('shows each group service bot: instance bot, user bot, none, and an instance bot the group may not use', async () => {
+    api.listAllGroups.mockResolvedValue(
+      page([
+        group(1),
+        group(2, { service_bot: { kind: 'user', bot_id: 7001, username: 'helper_bot' } }),
+        group(3, { service_bot: { kind: 'user', bot_id: 7002, username: null } }),
+        group(4, { service_bot: { kind: null, bot_id: null, username: null }, serving: false }),
+        group(5, { instance_bot_granted: false, serving: false }),
+      ]),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain('Group service bot')
+    expect(wrapper.get('[data-testid="service-bot-1"]').text()).toBe('Instance bot')
+    expect(wrapper.find('[data-testid="instance-not-granted-1"]').exists()).toBe(false)
+    const user = wrapper.get('[data-testid="service-bot-2"]').text()
+    expect(user).toContain('@helper_bot')
+    expect(user).toContain('User bot')
+    expect(wrapper.get('[data-testid="service-bot-3"]').text()).toContain('7002')
+    expect(wrapper.get('[data-testid="service-bot-4"]').text()).toBe('Not chosen')
+    expect(wrapper.get('[data-testid="instance-not-granted-5"]').text()).toBe('This group may not use the instance bot')
   })
 
   it('links each row to its group home', async () => {

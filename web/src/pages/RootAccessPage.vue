@@ -9,12 +9,13 @@ import {
   getAccessMode,
   listAdmissionRequests,
   listAllowlist,
+  previewAccessMode,
   rejectAdmissionRequest,
   removeAllowlistEntry,
   restoreAdmissionRequest,
   setAccessMode,
 } from '../api/gen/sdk.gen'
-import type { AccessModeBody, AdmissionRequestItem, AllowlistItem, RootRef } from '../api/gen/types.gen'
+import type { AccessModeBody, AdmissionRequestItem, AllowlistItem, PreviewAccessModeOutputBody, RootRef } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
 import { dateTime } from '../format'
@@ -32,6 +33,7 @@ const mode = ref<AccessModeBody | null>(null)
 const modeError = ref<number | null>(null)
 const modeLoading = ref(false)
 const modeNotice = ref<Notice | null>(null)
+const previewing = ref(false)
 const allowlistNotice = ref<Notice | null>(null)
 const requestsNotice = ref<Notice | null>(null)
 
@@ -91,13 +93,39 @@ async function loadMode() {
   }
 }
 
-function askSwitch(target: Mode) {
+async function previewAllowlist(): Promise<PreviewAccessModeOutputBody | null> {
+  previewing.value = true
+  try {
+    return unwrap(await previewAccessMode({ query: { mode: 'allowlist' } }))
+  } catch {
+    return null
+  } finally {
+    previewing.value = false
+  }
+}
+
+function allowlistContent(preview: PreviewAccessModeOutputBody | null) {
+  const instance = !preview
+    ? h('p', { class: 'muted', 'data-testid': 'preview-failed' }, t('access.confirmAllowlistPreviewFailed'))
+    : preview.instance_bot_groups > 0
+      ? h('p', { class: 'dialog-warn', 'data-testid': 'preview-instance' }, t('access.confirmAllowlistInstance', { n: preview.instance_bot_groups }))
+      : h('p', { 'data-testid': 'preview-instance' }, t('access.confirmAllowlistInstanceNone'))
+  return () =>
+    h('div', { class: 'dialog-body' }, [
+      h('p', t('access.confirmAllowlist')),
+      instance,
+      h('p', t('access.confirmAllowlistUnregistered')),
+      h('p', t('access.confirmAllowlistLogin')),
+    ])
+}
+
+async function askSwitch(target: Mode) {
+  if (previewing.value) return
   const toAllowlist = target === 'allowlist'
+  const content = toAllowlist ? allowlistContent(await previewAllowlist()) : paragraphs(t('access.confirmOpen'))
   dialog.warning({
     title: t(toAllowlist ? 'access.toAllowlist' : 'access.toOpen'),
-    content: toAllowlist
-      ? paragraphs(t('access.confirmAllowlist'), t('access.confirmAllowlistUnregistered'), t('access.confirmAllowlistLogin'))
-      : paragraphs(t('access.confirmOpen')),
+    content,
     positiveText: t('common.confirm'),
     negativeText: t('common.cancel'),
     onPositiveClick: () => switchMode(target),
@@ -310,6 +338,8 @@ onMounted(() => {
             v-if="mode && mode.mode !== m.value"
             :type="m.value === 'allowlist' ? 'primary' : 'default'"
             :class="m.value === 'open' ? 'rg-subtle' : undefined"
+            :loading="m.value === 'allowlist' && previewing"
+            :disabled="previewing"
             :data-testid="`switch-${m.value}`"
             @click="askSwitch(m.value)"
           >

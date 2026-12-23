@@ -179,6 +179,8 @@ func TestTable(t *testing.T) {
 		"group.records.export":           {Types: []string{"owner"}, AdminSwitch: "record_export_delegation"},
 		"group.records.export.delegate":  {Types: []string{"owner"}},
 		"instance.record_exports.manage": {},
+		"group.kv.view":                  {Types: []string{"owner", "admin"}},
+		"group.kv.manage":                {Types: []string{"owner", "admin"}},
 	}
 	if !reflect.DeepEqual(authz.Table, want) {
 		t.Fatalf("Table = %v", authz.Table)
@@ -195,7 +197,8 @@ func TestTable(t *testing.T) {
 		authz.ActionInstanceBlueprints != "instance.blueprints.manage" || authz.ActionInstanceProfiles != "instance.profiles.manage" ||
 		authz.ActionGroupActionsView != "group.actions.view" || authz.ActionGroupSettingsManage != "group.settings.manage" ||
 		authz.ActionGroupRecordsExport != "group.records.export" || authz.ActionGroupRecordsExportDelegate != "group.records.export.delegate" ||
-		authz.ActionInstanceRecordExports != "instance.record_exports.manage" || authz.SwitchRecordExportDelegation != "record_export_delegation" {
+		authz.ActionInstanceRecordExports != "instance.record_exports.manage" || authz.SwitchRecordExportDelegation != "record_export_delegation" ||
+		authz.ActionGroupKVView != "group.kv.view" || authz.ActionGroupKVManage != "group.kv.manage" {
 		t.Fatal("action names changed")
 	}
 }
@@ -206,10 +209,10 @@ func TestAllowedActions(t *testing.T) {
 	exp := &store.Group{RecordExportDelegation: true}
 	all := []string{"group.view", "group.info.refresh", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.llm_upstreams.delegate",
 		"group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.retention.manage", "group.blueprints.gc", "group.actions.view", "group.settings.manage",
-		"group.records.export", "group.records.export.delegate"}
-	adm := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage"}
-	admOn := []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage"}
-	admExp := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.records.export"}
+		"group.records.export", "group.records.export.delegate", "group.kv.view", "group.kv.manage"}
+	adm := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.kv.view", "group.kv.manage"}
+	admOn := []string{"group.view", "group.llm_upstreams.view", "group.llm_upstreams.manage", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.kv.view", "group.kv.manage"}
+	admExp := []string{"group.view", "group.llm_upstreams.view", "group.blueprints.view", "group.blueprints.manage", "group.records.view", "group.records.delete", "group.actions.view", "group.settings.manage", "group.records.export", "group.kv.view", "group.kv.manage"}
 	cases := []struct {
 		c    authz.Caller
 		typ  string

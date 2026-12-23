@@ -42,6 +42,8 @@ const (
 	ActionGroupRecordsExport         = "group.records.export"
 	ActionGroupRecordsExportDelegate = "group.records.export.delegate"
 	ActionInstanceRecordExports      = "instance.record_exports.manage"
+	ActionGroupKVView                = "group.kv.view"
+	ActionGroupKVManage              = "group.kv.manage"
 )
 
 const (
@@ -78,6 +80,8 @@ var Table = map[string]Entry{
 	ActionGroupRecordsExport:         {Types: []string{store.AdminTypeOwner}, AdminSwitch: SwitchRecordExportDelegation},
 	ActionGroupRecordsExportDelegate: {Types: []string{store.AdminTypeOwner}},
 	ActionInstanceRecordExports:      {},
+	ActionGroupKVView:                {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
+	ActionGroupKVManage:              {Types: []string{store.AdminTypeOwner, store.AdminTypeAdmin}},
 }
 
 var groupActions = []string{
@@ -87,6 +91,7 @@ var groupActions = []string{
 	ActionGroupRecordsDelete, ActionGroupRetentionManage, ActionGroupBlueprintsGC,
 	ActionGroupActionsView, ActionGroupSettingsManage,
 	ActionGroupRecordsExport, ActionGroupRecordsExportDelegate,
+	ActionGroupKVView, ActionGroupKVManage,
 }
 
 func switchOn(g *store.Group, name string) bool {

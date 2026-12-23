@@ -77,7 +77,8 @@ func (s *Store) GateRelease(ctx context.Context, slot, token string) error {
 	if slot == "" {
 		return nil
 	}
-	return gateReleaseScript.Run(ctx, s.c, []string{slot}, token).Err()
+	_, err := s.ReleaseIfOwner(ctx, slot, token)
+	return err
 }
 
 func (s *Store) GatePause(ctx context.Context, id int64, d time.Duration) error {

@@ -1,13 +1,17 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
-import AppIcon from './AppIcon.vue'
 
 withDefaults(defineProps<{ to?: string }>(), { to: '/' })
 </script>
 
 <template>
   <RouterLink class="brand" :to="to" aria-label="rulegram">
-    <span class="brand-mark"><AppIcon name="logo" :size="20" /></span>
+    <span class="brand-mark">
+      <svg class="glyph" viewBox="72 72 368 368" aria-hidden="true">
+        <path class="glyph-block" d="M80 176 176 92H336L363 116 208 224H80Z M80 288H208L363 396 336 420H176L80 336Z" />
+        <path class="glyph-wedge" d="M270 256 411 157 432 176V336L411 355Z" />
+      </svg>
+    </span>
     <span>rulegram<small> /</small></span>
   </RouterLink>
 </template>
@@ -38,7 +42,16 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
   border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--edge));
   border-radius: 7px;
   background: var(--accent-soft);
-  color: var(--accent);
+}
+.glyph {
+  width: 20px;
+  height: 20px;
+}
+.glyph-block {
+  fill: var(--ink);
+}
+.glyph-wedge {
+  fill: var(--accent);
 }
 @media (max-width: 650px) {
   .brand {
@@ -50,7 +63,7 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
     height: 26px;
     border-radius: 5px;
   }
-  .brand-mark :deep(.icon) {
+  .glyph {
     width: 17px;
     height: 17px;
   }

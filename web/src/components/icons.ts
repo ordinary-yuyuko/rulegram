@@ -1,5 +1,4 @@
 export const PATHS = {
-  logo: '<path d="M4 18V6h6v6H4m6 0h5v6h5M15 12V6h5"/><circle cx="4" cy="6" r="1.5" fill="currentColor"/><circle cx="20" cy="6" r="1.5" fill="currentColor"/><circle cx="20" cy="18" r="1.5" fill="currentColor"/>',
   home: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
   devices: '<rect x="2.5" y="4" width="14" height="11" rx="1.5"/><path d="M6 19h7m-3.5-4v4"/><rect x="17" y="10" width="5" height="10" rx="1"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',

@@ -25,7 +25,7 @@ func fillDumpGroup(t *testing.T, s *Service, gid int64) {
 			t.Fatalf("%q: %v", line, err)
 		}
 	}
-	set, _ := Parse("SET k v", true)
+	set, _ := Lookup("SET")
 	if _, err := s.Exec(ctx, Request{GroupID: gid, Cmd: set, Args: [][]byte{[]byte("bin"), {0, 0xff, 'x', 0}}}); err != nil {
 		t.Fatal(err)
 	}

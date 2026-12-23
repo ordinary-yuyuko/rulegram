@@ -110,7 +110,7 @@ func TestGroupKVUS7(t *testing.T) {
 		id, _ := e.only(t, gkvChain("kv_read", "GET us7:who", false))
 		r := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/blueprints/"+gcIDs(id)+"/file", nil)
 		r.want(t, "exportBlueprint", http.StatusOK)
-		if !bytes.Contains(r.body, []byte(`"GET us7:who"`)) || !bytes.Contains(r.body, []byte(`"max_wait":10`)) {
+		if !bytes.Contains(r.body, []byte(`"key":"us7:who"`)) || !bytes.Contains(r.body, []byte(`"op":"get"`)) || !bytes.Contains(r.body, []byte(`"max_wait":10`)) {
 			t.Fatalf("file lacks command or max_wait: %s", r.body)
 		}
 		if bytes.Contains(r.body, []byte("value-of-a")) {

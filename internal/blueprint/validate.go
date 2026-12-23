@@ -82,6 +82,8 @@ type ConditionInput struct {
 	Type string `json:"type"`
 	From int    `json:"from"`
 	To   int    `json:"to"`
+	// Field names the config field From/To point into, for nodes with several template fields.
+	Field string `json:"field,omitempty"`
 }
 
 type Condition struct {
@@ -278,30 +280,31 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		for _, ref := range rc.RefInputs() {
 			if o, varName, ok := r.target(i, ref.Port); ok {
 				p, _ := findPort(ports[o], varName)
-				cond.Inputs = append(cond.Inputs, ConditionInput{Port: ref.Port, Node: g.Nodes[o].ID, Var: varName, Type: p.Type, From: ref.From, To: ref.To})
+				cond.Inputs = append(cond.Inputs, ConditionInput{Port: ref.Port, Node: g.Nodes[o].ID, Var: varName, Type: p.Type, From: ref.From, To: ref.To, Field: ref.In})
 			}
 		}
 		res.RefInputs[n.ID] = cond
-		field, text, template := rc.RefText()
-		loc := nodeLoc(n.ID) + "/config/" + field
-		var errs, ws []condexpr.Issue
-		if template {
-			errs, ws = condexpr.CheckTemplate(text, res.Scope)
-		} else {
-			var nc []string
-			errs, ws, nc = condexpr.Check(text, res.Scope)
-			nilChecked[i] = map[string]bool{}
-			for _, p := range nc {
-				nilChecked[i][p] = true
+		for _, rt := range rc.RefTexts() {
+			loc := nodeLoc(n.ID) + "/config/" + rt.Field
+			var errs, ws []condexpr.Issue
+			if rt.Template {
+				errs, ws = condexpr.CheckTemplate(rt.Text, res.Scope)
+			} else {
+				var nc []string
+				errs, ws, nc = condexpr.Check(rt.Text, res.Scope)
+				nilChecked[i] = map[string]bool{}
+				for _, p := range nc {
+					nilChecked[i][p] = true
+				}
 			}
-		}
-		for _, is := range errs {
-			from, to := is.From, is.To
-			v.errs = append(v.errs, FieldError{Field: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
-		}
-		for _, is := range ws {
-			from, to := is.From, is.To
-			warns = append(warns, Warning{Location: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
+			for _, is := range errs {
+				from, to := is.From, is.To
+				v.errs = append(v.errs, FieldError{Field: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
+			}
+			for _, is := range ws {
+				from, to := is.From, is.To
+				warns = append(warns, Warning{Location: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
+			}
 		}
 	}
 
@@ -367,7 +370,7 @@ func maybeNil(g Graph, byID map[string]int, ports [][]nodes.Port, configs []node
 			continue
 		}
 		if rc, ok := configs[ti].(nodes.RefConfig); ok {
-			if _, _, template := rc.RefText(); template {
+			if isTemplateConfig(rc) {
 				continue
 			}
 			if root := refRoot(rc, e.To.Port); root != "" && nilChecked[ti][root] {
@@ -385,14 +388,14 @@ func kvWarnings(g Graph, configs []nodes.Config, scope condexpr.Scope, disabled 
 	var warns []Warning
 	for i, n := range g.Nodes {
 		kc, ok := configs[i].(*nodes.KVConfig)
-		if !ok || len(kc.Cmd.Args) == 0 {
+		if !ok || kc.Op == "" {
 			continue
 		}
-		loc := nodeLoc(n.ID) + "/config/command"
+		loc := nodeLoc(n.ID) + "/config/key"
 		if disabled {
 			warns = append(warns, Warning{Location: loc, Code: CodeGroupKVDisabled})
 		}
-		kinds, _ := condexpr.TemplateKinds(kc.Cmd.Args[0].Text, scope)
+		kinds, _ := condexpr.TemplateKinds(kc.Key, scope)
 		for _, k := range kinds {
 			if k != condexpr.KindNumber && k != condexpr.KindBool {
 				warns = append(warns, Warning{Location: loc, Code: CodeKVKeyFreeText})
@@ -419,6 +422,15 @@ func messageEmpty(g Graph, configs []nodes.Config) []Warning {
 		warns = append(warns, Warning{Location: nodeLoc(n.ID) + "/config/text", Code: CodeMessageEmpty})
 	}
 	return warns
+}
+
+func isTemplateConfig(rc nodes.RefConfig) bool {
+	for _, rt := range rc.RefTexts() {
+		if !rt.Template {
+			return false
+		}
+	}
+	return true
 }
 
 func refRoot(rc nodes.RefConfig, port string) string {

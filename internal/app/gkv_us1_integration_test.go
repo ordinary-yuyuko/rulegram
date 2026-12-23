@@ -3,6 +3,8 @@
 package app_test
 
 import (
+	"maps"
+	"net/http"
 	"slices"
 	"sync"
 	"testing"
@@ -26,7 +28,7 @@ func TestGroupKVUS1(t *testing.T) {
 		}{{1, "no"}, {2, "no"}, {3, "yes"}} {
 			d := e.gkvRun(t, dee, 1)[0]
 			st := gkvStep(t, d.Trace, "k")
-			if st.KV == nil || st.KV.Result == nil || st.KV.Result.Value != want.value || st.KV.Command != "INCR" || !slices.Equal(st.KV.Args, []string{"warn:42"}) {
+			if st.KV == nil || st.KV.Result == nil || st.KV.Result.Value != want.value || st.KV.Op != "incr" || !maps.Equal(st.KV.Args, map[string]string{"key": "warn:42", "amount": "1"}) {
 				t.Fatalf("run %d: kv step %+v", i+1, st.KV)
 			}
 			if !slices.Equal(d.Labels, []string{want.label}) {
@@ -129,7 +131,7 @@ func TestGroupKVUS1(t *testing.T) {
 			if r := st.KV.Result; r.OK == nil || *r.OK != want || r.Full {
 				t.Fatalf("run %d: %+v", i+1, r)
 			}
-			if !slices.Equal(st.KV.Args, []string{"cd:remind:42", "1", "EX", "600", "NX"}) {
+			if !maps.Equal(st.KV.Args, map[string]string{"key": "cd:remind:42", "value": "1", "expires_in": "600"}) {
 				t.Fatalf("args %v", st.KV.Args)
 			}
 		}
@@ -138,7 +140,7 @@ func TestGroupKVUS1(t *testing.T) {
 	t.Run("8 interpolated value stays data", func(t *testing.T) {
 		e.only(t, gkvChain("kv_write", "SET note:{{ src.sender.id }} {{ src.sender.name }}", true))
 		d := e.gkvRun(t, gkvUser(42, "x EX 1"), 1)[0]
-		if st := gkvStep(t, d.Trace, "k"); !slices.Equal(st.KV.Args, []string{"note:42", "x EX 1"}) {
+		if st := gkvStep(t, d.Trace, "k"); !maps.Equal(st.KV.Args, map[string]string{"key": "note:42", "value": "x EX 1"}) {
 			t.Fatalf("args %v", st.KV.Args)
 		}
 		if v := e.gkvMust(t, e.gid, "GET note:42", false).Fields["value"]; v != "x EX 1" {
@@ -151,12 +153,20 @@ func TestGroupKVUS1(t *testing.T) {
 
 	t.Run("9 rejected commands", func(t *testing.T) {
 		d := e.bpCreate(t, e.owner, "gkv-reject")
-		for _, c := range []struct{ kind, line, code string }{
-			{"kv_write", "KEYS *", groupkv.CodeUnknownCommand},
-			{"kv_write", "FLUSHALL", groupkv.CodeUnknownCommand},
-			{"kv_read", "SET k 1", groupkv.CodeWrongNode},
+		for _, c := range []struct{ kind, op string }{
+			{"kv_write", "keys"},
+			{"kv_write", "flushall"},
+			{"kv_read", "set"},
+			{"kv_write", ""},
 		} {
-			e.bpSave(t, e.owner, d.ID, 1, gkvChain(c.kind, c.line, false)).wantGraphError(t, c.line, "nodes/k/config/command", c.code)
+			g := gkvChain(c.kind, "GET k", false)
+			cfg := g["nodes"].([]any)[1].(map[string]any)["config"].(map[string]any)
+			if c.op == "" {
+				cfg["command"] = "INCR k"
+			} else {
+				cfg["op"] = c.op
+			}
+			e.bpSave(t, e.owner, d.ID, 1, g).wantReason(t, c.op, http.StatusUnprocessableEntity, "")
 		}
 	})
 
@@ -189,7 +199,7 @@ func TestGroupKVUS1(t *testing.T) {
 			tr := e.gkvFail(t, id, dee)
 			st := gkvStep(t, tr, "k")
 			if st.Status != records.StatusFailed || st.Error == nil || *st.Error != (records.StepError{Category: "group_kv", Reason: c.reason}) ||
-				st.KV == nil || st.KV.Result != nil || len(st.KV.Args) != 1 {
+				st.KV == nil || st.KV.Result != nil || st.KV.Args["key"] != "set:42" && st.KV.Args["key"] != "num:42" {
 				t.Fatalf("%s: step %+v kv %+v", c.line, st, st.KV)
 			}
 			if tr.Outcome != records.OutcomeFailed {

@@ -15,6 +15,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/madousho-ai/rulegram/internal/condexpr"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 )
@@ -219,8 +220,9 @@ func TestDiffValkey(t *testing.T) {
 		for _, a := range req.Args[1:] {
 			vargs = append(vargs, string(a))
 		}
-		for _, o := range req.Cmd.Opts {
-			vargs = append(vargs, o)
+		raw, _ := condexpr.SplitArgs(line)
+		for _, o := range raw[1+len(req.Args):] {
+			vargs = append(vargs, o.Text)
 		}
 		theirs := normalizeValkey(rdb.Do(ctx, vargs...).Result())
 		if ours != theirs {

@@ -10,8 +10,6 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
-
 	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 )
@@ -37,41 +35,8 @@ func newClock() *clock { return &clock{now: time.Date(2026, 12, 22, 12, 0, 0, 0,
 
 func request(t testing.TB, gid int64, line string) Request {
 	t.Helper()
-	cmd, issues := Parse(line, true)
-	if len(issues) != 0 && firstCode(issues) == CodeWrongNode {
-		cmd, issues = Parse(line, false)
-	}
-	if len(issues) != 0 && literalOnly(issues) {
-		// Literal arguments the parser rejects still have to reach Exec, as an interpolated value would.
-		patched := []rune(line)
-		for i := len(issues) - 1; i >= 0; i-- {
-			patched = append(append(append([]rune{}, patched[:issues[i].From]...), '0'), patched[issues[i].To:]...)
-		}
-		cmd, issues = Parse(string(patched), table[strings.ToUpper(strings.Fields(line)[0])].write)
-		if len(issues) == 0 {
-			raw, _ := condexpr.SplitArgs(line)
-			for i := range cmd.Args {
-				cmd.Args[i].Text = raw[i+1].Text
-			}
-		}
-	}
-	if len(issues) != 0 {
-		t.Fatalf("%q: %+v", line, issues)
-	}
-	args := make([][]byte, len(cmd.Args))
-	for i, a := range cmd.Args {
-		args[i] = []byte(a.Text)
-	}
+	cmd, args := lineCmd(t, line)
 	return Request{GroupID: gid, Cmd: cmd, Args: args}
-}
-
-func literalOnly(issues []condexpr.Issue) bool {
-	for _, is := range issues {
-		if is.Code != CodeNotInteger && is.Code != CodeTooLarge && is.Code != CodeKeyInvalid {
-			return false
-		}
-	}
-	return true
 }
 
 type svcRig struct {
@@ -429,7 +394,7 @@ func TestServiceUnlimited(t *testing.T) {
 		t.Errorf("status %+v", st)
 	}
 	ctx := context.Background()
-	cmd, _ := Parse("SET k v", true)
+	cmd, _ := Lookup("SET")
 	for name, args := range map[string][][]byte{
 		"key 257":    {[]byte(strings.Repeat("k", 257)), []byte("v")},
 		"value 4097": {[]byte("k"), []byte(strings.Repeat("v", 4097))},

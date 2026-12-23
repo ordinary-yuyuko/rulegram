@@ -80,8 +80,8 @@ func TestDMAdminsPorts(t *testing.T) {
 	if got := k.Ports(c); !reflect.DeepEqual(got, want) {
 		t.Fatalf("ports %+v", got)
 	}
-	if f, text, tpl := c.RefText(); f != "text" || !tpl || text != c.Text {
-		t.Errorf("RefText %q %q %v", f, text, tpl)
+	if got := c.RefTexts(); !reflect.DeepEqual(got, []RefText{{Field: "text", Text: c.Text, Template: true}}) {
+		t.Errorf("RefTexts %+v", got)
 	}
 	var _ RefConfig = c
 }

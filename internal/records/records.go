@@ -186,13 +186,13 @@ type Step struct {
 }
 
 type KVStep struct {
-	Command  string     `json:"command"`
-	Args     []string   `json:"args"`
-	Write    bool       `json:"write"`
-	DryRun   bool       `json:"dry_run,omitempty"`
-	WaitedMS int64      `json:"waited_ms"`
-	Result   *KVResult  `json:"result,omitempty"`
-	Error    *ExprIssue `json:"error,omitempty"`
+	Op       string            `json:"op"`
+	Args     map[string]string `json:"args"`
+	Write    bool              `json:"write"`
+	DryRun   bool              `json:"dry_run,omitempty"`
+	WaitedMS int64             `json:"waited_ms"`
+	Result   *KVResult         `json:"result,omitempty"`
+	Error    *ExprIssue        `json:"error,omitempty"`
 }
 
 type KVResult struct {
@@ -280,6 +280,7 @@ type ExprIssue struct {
 	To     int    `json:"to"`
 	Param  string `json:"param"`
 	Detail string `json:"detail"`
+	Field  string `json:"field,omitempty"`
 }
 
 type StepError struct {

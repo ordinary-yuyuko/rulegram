@@ -5,6 +5,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/nodes"
 )
 
@@ -158,11 +159,25 @@ func configSchema(kind string) *huma.Schema {
 		s.Required = []string{"labels"}
 		return s
 	case nodes.KindKVRead, nodes.KindKVWrite:
-		s := closed(map[string]*huma.Schema{
-			"command":  strS(),
+		ops := groupkv.ReadOps
+		if kind == nodes.KindKVWrite {
+			ops = groupkv.WriteOps
+		}
+		props := map[string]*huma.Schema{
+			"op":       enumS(ops...),
+			"key":      strS(),
+			"member":   strS(),
+			"field":    strS(),
 			"max_wait": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(nodes.KVMaxWaitMin), Maximum: fp(nodes.KVMaxWaitMax)},
-		})
-		s.Required = []string{"command", "max_wait"}
+		}
+		if kind == nodes.KindKVWrite {
+			props["value"], props["amount"], props["seconds"] = strS(), strS(), strS()
+			props["if"] = enumS(nodes.KVIfAlways, nodes.KVIfAbsent, nodes.KVIfPresent)
+			props["expiry"] = enumS(nodes.KVExpiryClear, nodes.KVExpiryKeep, nodes.KVExpirySeconds)
+			props["expires_in"] = strS()
+		}
+		s := closed(props)
+		s.Required = []string{"op", "key", "max_wait"}
 		return s
 	}
 	return closed(map[string]*huma.Schema{})

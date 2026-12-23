@@ -2,6 +2,7 @@ package blueprint
 
 import (
 	"encoding/json"
+	"reflect"
 
 	"testing"
 
@@ -63,8 +64,8 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 		nodes.KindDMAdmins:           `{"to":"selected","selected":[5001,5002],"text":"{{ src.sender.name }} 发了一条可疑消息"}`,
 		nodes.KindApproveJoinRequest: `{}`, nodes.KindDeclineJoinRequest: `{}`,
 		nodes.KindAddLabels:   `{"labels":["广告","链接"]}`,
-		nodes.KindKVRead:      `{"command":"GET warn:{{ src.sender.id }}","max_wait":10}`,
-		nodes.KindKVWrite:     `{"command":"SET cd:{{ src.sender.id }} 1 EX 600 NX","max_wait":60}`,
+		nodes.KindKVRead:      `{"op":"hash_get","key":"warn:{{ src.sender.id }}","field":"n","max_wait":10}`,
+		nodes.KindKVWrite:     `{"op":"set","key":"cd:{{ src.sender.id }}","value":"1","if":"absent","expiry":"seconds","expires_in":"600","max_wait":60}`,
 		nodes.KindRecordSink:  `{"image_storage":"stored"}`,
 		nodes.KindEventSource: `{"event":"message","edits":false,"exclude":{"admins":true,"bots":true,"channel_forwards":true},"sender_profile":true,"references":true,"public_pages":true,"images":true,"personal_channel":true}`,
 	} {
@@ -103,9 +104,17 @@ func TestActionNodeSamplesMatchSchema(t *testing.T) {
 	}
 	for _, kind := range []string{nodes.KindKVRead, nodes.KindKVWrite} {
 		c := r.SchemaFromRef(s.Discriminator.Mapping[kind]).Properties["config"]
-		if mw := c.Properties["max_wait"]; mw == nil || *mw.Minimum != nodes.KVMaxWaitMin || *mw.Maximum != nodes.KVMaxWaitMax || len(c.Required) != 2 {
+		if mw := c.Properties["max_wait"]; mw == nil || *mw.Minimum != nodes.KVMaxWaitMin || *mw.Maximum != nodes.KVMaxWaitMax || !reflect.DeepEqual(c.Required, []string{"op", "key", "max_wait"}) {
 			t.Errorf("%s config %+v", kind, c)
 		}
+	}
+	rd := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindKVRead]).Properties["config"]
+	if len(rd.Properties["op"].Enum) != 8 || rd.Properties["if"] != nil || rd.Properties["expires_in"] != nil {
+		t.Errorf("kv_read config %+v", rd)
+	}
+	wr := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindKVWrite]).Properties["config"]
+	if len(wr.Properties["op"].Enum) != 10 || len(wr.Properties["if"].Enum) != 3 || len(wr.Properties["expiry"].Enum) != 3 {
+		t.Errorf("kv_write config %+v", wr)
 	}
 	mute := r.SchemaFromRef(s.Discriminator.Mapping[nodes.KindMute])
 	if sec := mute.Properties["config"].Properties["seconds"]; sec == nil || *sec.Maximum != nodes.MaxMuteSeconds || *sec.Minimum != 0 {

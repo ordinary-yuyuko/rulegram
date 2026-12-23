@@ -246,6 +246,7 @@ var fieldTable = map[string]string{
 	"records.ExprIssue.to":     hKeep,
 	"records.ExprIssue.param":  hKeep,
 	"records.ExprIssue.detail": hDrop,
+	"records.ExprIssue.field":  hKeep,
 
 	"records.ActionStep.action":       hKeep,
 	"records.ActionStep.result":       hKeep,
@@ -286,7 +287,7 @@ var fieldTable = map[string]string{
 	"records.StepLabels.added":   hText,
 	"records.StepLabels.dropped": hText,
 
-	"records.KVStep.command":   hKeep,
+	"records.KVStep.op":        hKeep,
 	"records.KVStep.args":      hText,
 	"records.KVStep.write":     hKeep,
 	"records.KVStep.dry_run":   hKeep,

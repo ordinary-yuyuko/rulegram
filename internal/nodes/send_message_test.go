@@ -60,8 +60,8 @@ func TestSendMessagePorts(t *testing.T) {
 	if len(ports) != 7 {
 		t.Errorf("ports %+v", ports)
 	}
-	if f, text, tpl := c.RefText(); f != "text" || !tpl || text != c.Text {
-		t.Errorf("RefText %q %q %v", f, text, tpl)
+	if got := c.RefTexts(); !reflect.DeepEqual(got, []RefText{{Field: "text", Text: c.Text, Template: true}}) {
+		t.Errorf("RefTexts %+v", got)
 	}
 	var _ RefConfig = c
 }

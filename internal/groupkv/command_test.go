@@ -10,149 +10,69 @@ import (
 	"github.com/madousho-ai/rulegram/internal/condexpr"
 )
 
-func parseOK(t *testing.T, line string, write bool) Command {
+func cmdOf(t *testing.T, name string) Command {
 	t.Helper()
-	cmd, issues := Parse(line, write)
-	if len(issues) != 0 {
-		t.Fatalf("%q: %+v", line, issues)
+	cmd, ok := Lookup(name)
+	if !ok {
+		t.Fatalf("no command %s", name)
 	}
 	return cmd
 }
 
-func firstCode(issues []condexpr.Issue) string {
-	if len(issues) == 0 {
-		return ""
-	}
-	return issues[0].Code
-}
-
-func TestParseCommands(t *testing.T) {
-	cmd := parseOK(t, `SET k "a b" EX 600 NX`, true)
-	if cmd.Name != "SET" || !cmd.Write || len(cmd.Args) != 2 || cmd.Args[1].Text != "a b" {
-		t.Errorf("set: %+v", cmd)
-	}
-	if !cmd.NX || cmd.XX || cmd.KeepTTL || cmd.TTL != 600*time.Second || !reflect.DeepEqual(cmd.Opts, []string{"EX", "600", "NX"}) {
-		t.Errorf("set options: %+v", cmd)
-	}
-
+func TestOpCommand(t *testing.T) {
 	for _, tc := range []struct {
-		line  string
-		write bool
-		name  string
+		op     string
+		write  bool
+		name   string
+		params []string
 	}{
-		{`set k 1`, true, "SET"},
-		{`Set k 1 nx ex 5`, true, "SET"},
-		{`get k`, false, "GET"},
-		{`hIncrBy h f 2`, true, "HINCRBY"},
-		{`SET k v KEEPTTL XX`, true, "SET"},
-		{`SET k v px 1500`, true, "SET"},
-		{`SET {{ src.sender.id }} {{ src.sender.name }}`, true, "SET"},
-		{`INCRBY k {{ d1.n }}`, true, "INCRBY"},
-		{`EXPIRE k {{ d1.n }}`, true, "EXPIRE"},
-		{`SET k ""`, true, "SET"},
-		{`SADD s ""`, true, "SADD"},
-		{`HSET h "" ""`, true, "HSET"},
-		{`DECRBY k -9223372036854775808`, true, "DECRBY"},
+		{"get", false, "GET", []string{"key"}},
+		{"exists", false, "EXISTS", []string{"key"}},
+		{"ttl", false, "TTL", []string{"key"}},
+		{"set_has", false, "SISMEMBER", []string{"key", "member"}},
+		{"set_size", false, "SCARD", []string{"key"}},
+		{"hash_get", false, "HGET", []string{"key", "field"}},
+		{"hash_has", false, "HEXISTS", []string{"key", "field"}},
+		{"hash_size", false, "HLEN", []string{"key"}},
+		{"set", true, "SET", []string{"key", "value"}},
+		{"delete", true, "DEL", []string{"key"}},
+		{"incr", true, "INCRBY", []string{"key", "amount"}},
+		{"expire", true, "EXPIRE", []string{"key", "seconds"}},
+		{"persist", true, "PERSIST", []string{"key"}},
+		{"set_add", true, "SADD", []string{"key", "member"}},
+		{"set_remove", true, "SREM", []string{"key", "member"}},
+		{"hash_set", true, "HSET", []string{"key", "field", "value"}},
+		{"hash_delete", true, "HDEL", []string{"key", "field"}},
+		{"hash_incr", true, "HINCRBY", []string{"key", "field", "amount"}},
 	} {
-		cmd := parseOK(t, tc.line, tc.write)
-		if cmd.Name != tc.name {
-			t.Errorf("%q: %s", tc.line, cmd.Name)
+		cmd, ok := OpCommand(tc.op, tc.write)
+		if !ok || cmd.Name != tc.name || cmd.Write != tc.write || !reflect.DeepEqual(cmd.Params(), tc.params) {
+			t.Errorf("%s: %+v %v %v", tc.op, cmd, ok, cmd.Params())
+		}
+		if _, ok := OpCommand(tc.op, !tc.write); ok {
+			t.Errorf("%s accepted on the wrong node", tc.op)
 		}
 	}
-	lower := parseOK(t, `Set k 1 nx ex 5`, true)
-	upper := parseOK(t, `SET k 1 NX EX 5`, true)
-	if lower.NX != upper.NX || lower.TTL != upper.TTL || !reflect.DeepEqual(lower.Opts, upper.Opts) {
-		t.Errorf("case: %+v %+v", lower, upper)
+	if len(ReadOps)+len(WriteOps) != 18 {
+		t.Errorf("ops: %v %v", ReadOps, WriteOps)
 	}
-	if px := parseOK(t, `SET k v PX 1500`, true); px.TTL != 1500*time.Millisecond {
-		t.Errorf("px: %+v", px)
-	}
-	if kt := parseOK(t, `SET k v KEEPTTL`, true); !kt.KeepTTL || kt.TTL != 0 {
-		t.Errorf("keepttl: %+v", kt)
-	}
-
-	for _, tc := range []struct {
-		line  string
-		write bool
-		code  string
-	}{
-		{``, true, CodeRequired},
-		{"  \n\t", false, CodeRequired},
-		{"SET k " + strings.Repeat("v", 1995), true, condexpr.CodeTplTooLong},
-		{"SET k " + strings.Repeat("{{ 1 }}", 21), true, condexpr.CodeTplTooMany},
-		{`SET k {{ x`, true, condexpr.CodeTplUnclosed},
-		{`SET k "a b`, true, CodeSyntax},
-		{`SET k "a\n"`, true, CodeSyntax},
-		{`{{ c }} k v`, true, CodeNoInterpolation},
-		{`SET k v {{ o }}`, true, CodeNoInterpolation},
-		{`SET k v EX {{ n }}`, true, CodeSyntax},
-		{`KEYS *`, false, CodeUnknownCommand},
-		{`FLUSHALL`, true, CodeUnknownCommand},
-		{`MGET a b`, false, CodeUnknownCommand},
-		{`SMEMBERS s`, false, CodeUnknownCommand},
-		{`INCRBYFLOAT k 1`, true, CodeUnknownCommand},
-		{`DEL a b`, true, CodeArity},
-		{`SADD s a b`, true, CodeArity},
-		{`GET`, false, CodeArity},
-		{`SET k`, true, CodeArity},
-		{`HSET h f`, true, CodeArity},
-		{`SET k 1`, false, CodeWrongNode},
-		{`GET k`, true, CodeWrongNode},
-		{`SET k v NX XX`, true, CodeSyntax},
-		{`SET k v EX 5 KEEPTTL`, true, CodeSyntax},
-		{`SET k v EX 5 PX 5`, true, CodeSyntax},
-		{`SET k v EX 0`, true, CodeSyntax},
-		{`SET k v EX -1`, true, CodeSyntax},
-		{`SET k v EX abc`, true, CodeSyntax},
-		{`SET k v EX`, true, CodeSyntax},
-		{`SET k v NX NX`, true, CodeSyntax},
-		{`SET k v GET`, true, CodeSyntax},
-		{`SET "a b" 1`, true, CodeKeyInvalid},
-		{`SET "" 1`, true, CodeKeyInvalid},
-		{`INCRBY k 1.5`, true, CodeNotInteger},
-		{`INCRBY k +1`, true, CodeNotInteger},
-		{`EXPIRE k abc`, true, CodeNotInteger},
-		{`HINCRBY h f 99999999999999999999`, true, CodeNotInteger},
-		{"SET " + strings.Repeat("k", 257) + " 1", true, CodeTooLarge},
-		{"SET k " + strings.Repeat("v", 1995), true, condexpr.CodeTplTooLong},
-	} {
-		_, issues := Parse(tc.line, tc.write)
-		if firstCode(issues) != tc.code {
-			t.Errorf("%q: want %s got %+v", tc.line, tc.code, issues)
+	for _, op := range []string{"", "GET", "keys", "flushall", "decr"} {
+		if _, ok := OpCommand(op, false); ok {
+			t.Errorf("%q accepted", op)
+		}
+		if _, ok := OpCommand(op, true); ok {
+			t.Errorf("%q accepted", op)
 		}
 	}
-
-	_, issues := Parse(`SET k v {{ o }}`, true)
-	if len(issues) != 1 || issues[0].From != 8 || issues[0].To != 15 {
-		t.Errorf("option position: %+v", issues)
-	}
-	_, issues = Parse(`SET k "a b`, true)
-	if len(issues) != 1 || issues[0].From != 6 || issues[0].To != 10 {
-		t.Errorf("quote position: %+v", issues)
-	}
-	_, issues = Parse(`  KEYS *`, false)
-	if len(issues) != 1 || issues[0].From != 2 || issues[0].To != 6 {
-		t.Errorf("unknown position: %+v", issues)
-	}
-	_, issues = Parse(`SET k v EX 5 KEEPTTL`, true)
-	if len(issues) != 1 || issues[0].From != 13 || issues[0].To != 20 {
-		t.Errorf("conflict position: %+v", issues)
-	}
-	_, issues = Parse(`SET "a b" 1`, true)
-	if len(issues) != 1 || issues[0].From != 4 || issues[0].To != 9 {
-		t.Errorf("key position: %+v", issues)
-	}
-	_, issues = Parse(`SET k`, true)
-	if len(issues) != 1 || issues[0].From != 0 || issues[0].To != 5 {
-		t.Errorf("arity position: %+v", issues)
-	}
-
-	big := strings.Repeat("v", MaxValueBytes+1)
-	if _, issues := Parse("SET k "+big, true); firstCode(issues) != condexpr.CodeTplTooLong {
-		t.Errorf("4097-byte literal is over the line limit first: %+v", issues)
-	}
-	if _, issues := Parse("SET k "+strings.Repeat("字", 1366), true); firstCode(issues) != CodeTooLarge {
-		t.Errorf("value over 4096 bytes: %+v", issues)
+	for _, tc := range []struct {
+		in   string
+		want time.Duration
+		ok   bool
+	}{{"600", 600 * time.Second, true}, {"0", 0, false}, {"-1", 0, false}, {"+1", 0, false}, {"1.5", 0, false}, {"9223372036854775807", 0, false}} {
+		d, ok := ParsePositive([]byte(tc.in), time.Second)
+		if d != tc.want || ok != tc.ok {
+			t.Errorf("%q: %v %v", tc.in, d, ok)
+		}
 	}
 }
 
@@ -168,12 +88,12 @@ func checkReason(err error) string {
 }
 
 func TestCheckArgs(t *testing.T) {
-	set := parseOK(t, `SET {{ a }} {{ b }}`, true)
-	incr := parseOK(t, `INCRBY {{ a }} {{ b }}`, true)
-	expire := parseOK(t, `EXPIRE {{ a }} {{ b }}`, true)
-	sadd := parseOK(t, `SADD {{ a }} {{ b }}`, true)
-	hset := parseOK(t, `HSET {{ a }} {{ b }} {{ c }}`, true)
-	hincr := parseOK(t, `HINCRBY {{ a }} {{ b }} {{ c }}`, true)
+	set := cmdOf(t, "SET")
+	incr := cmdOf(t, "INCRBY")
+	expire := cmdOf(t, "EXPIRE")
+	sadd := cmdOf(t, "SADD")
+	hset := cmdOf(t, "HSET")
+	hincr := cmdOf(t, "HINCRBY")
 	k257 := strings.Repeat("k", MaxKeyBytes+1)
 	v4097 := strings.Repeat("v", MaxValueBytes+1)
 	for _, tc := range []struct {
@@ -278,7 +198,7 @@ func TestResultFields(t *testing.T) {
 			t.Errorf("%s fields: %+v", name, got)
 		}
 	}
-	sh := parseOK(t, `GET k`, false).Shape()
+	sh := cmdOf(t, "GET").Shape()
 	if sh.Kind != condexpr.KindStruct || !reflect.DeepEqual(sh.Fields, read) {
 		t.Errorf("shape: %+v", sh)
 	}

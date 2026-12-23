@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime/debug"
 	"slices"
 	"sync"
@@ -776,7 +777,7 @@ func conditionStep(c *nodes.ConditionOutput) *records.ConditionStep {
 }
 
 func kvStep(k *nodes.KVTrace) *records.KVStep {
-	ks := &records.KVStep{Command: k.Command, Args: append([]string{}, k.Args...), Write: k.Write, DryRun: k.DryRun, WaitedMS: k.Waited.Milliseconds()}
+	ks := &records.KVStep{Op: k.Op, Args: maps.Clone(k.Args), Write: k.Write, DryRun: k.DryRun, WaitedMS: k.Waited.Milliseconds()}
 	if r := k.Result; r != nil {
 		f := r.Fields
 		out := &records.KVResult{Value: f["value"], Number: f["number"], Bool: f["bool"], Full: r.Full}
@@ -789,7 +790,7 @@ func kvStep(k *nodes.KVTrace) *records.KVStep {
 		ks.Result = out
 	}
 	if e := k.Error; e != nil {
-		ks.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail}
+		ks.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail, Field: k.ErrorField}
 	}
 	return ks
 }

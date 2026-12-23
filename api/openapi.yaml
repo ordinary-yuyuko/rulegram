@@ -1532,6 +1532,8 @@ components:
     ConditionInput:
       additionalProperties: false
       properties:
+        field:
+          type: string
         from:
           format: int64
           type: integer
@@ -2601,6 +2603,8 @@ components:
         code:
           type: string
         detail:
+          type: string
+        field:
           type: string
         from:
           format: int64
@@ -3752,17 +3756,15 @@ components:
       additionalProperties: false
       properties:
         args:
-          items:
+          additionalProperties:
             type: string
-          type:
-            - array
-            - "null"
-        command:
-          type: string
+          type: object
         dry_run:
           type: boolean
         error:
           $ref: "#/components/schemas/ExprIssue"
+        op:
+          type: string
         result:
           $ref: "#/components/schemas/KVResult"
         waited_ms:
@@ -3771,7 +3773,7 @@ components:
         write:
           type: boolean
       required:
-        - command
+        - op
         - args
         - write
         - waited_ms
@@ -3811,15 +3813,31 @@ components:
         config:
           additionalProperties: false
           properties:
-            command:
+            field:
+              type: string
+            key:
               type: string
             max_wait:
               format: int64
               maximum: 60
               minimum: 1
               type: integer
+            member:
+              type: string
+            op:
+              enum:
+                - get
+                - exists
+                - ttl
+                - set_has
+                - set_size
+                - hash_get
+                - hash_has
+                - hash_size
+              type: string
           required:
-            - command
+            - op
+            - key
             - max_wait
           type: object
         description:
@@ -3851,15 +3869,53 @@ components:
         config:
           additionalProperties: false
           properties:
-            command:
+            amount:
+              type: string
+            expires_in:
+              type: string
+            expiry:
+              enum:
+                - clear
+                - keep
+                - seconds
+              type: string
+            field:
+              type: string
+            if:
+              enum:
+                - always
+                - absent
+                - present
+              type: string
+            key:
               type: string
             max_wait:
               format: int64
               maximum: 60
               minimum: 1
               type: integer
+            member:
+              type: string
+            op:
+              enum:
+                - set
+                - delete
+                - incr
+                - expire
+                - persist
+                - set_add
+                - set_remove
+                - hash_set
+                - hash_delete
+                - hash_incr
+              type: string
+            seconds:
+              type: string
+            value:
+              type: string
           required:
-            - command
+            - op
+            - key
             - max_wait
           type: object
         description:

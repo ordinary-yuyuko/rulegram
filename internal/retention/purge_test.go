@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"github.com/madousho-ai/rulegram/internal/groupkv"
+	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
@@ -368,15 +369,11 @@ func (e *pKV) kvRows(t *testing.T, gid int64) (keys, members, stats, items int64
 }
 
 func (e *pKV) exec(ctx context.Context, gid int64, line string, write bool) error {
-	cmd, issues := groupkv.Parse(line, write)
-	if len(issues) != 0 {
-		return fmt.Errorf("%q: %+v", line, issues)
+	cmd, args, err := kvtest.Line(line)
+	if err != nil {
+		return err
 	}
-	args := make([][]byte, len(cmd.Args))
-	for i, a := range cmd.Args {
-		args[i] = []byte(a.Text)
-	}
-	_, err := e.gkv.Exec(ctx, groupkv.Request{GroupID: gid, Cmd: cmd, Args: args})
+	_, err = e.gkv.Exec(ctx, groupkv.Request{GroupID: gid, Cmd: cmd, Args: args})
 	return err
 }
 

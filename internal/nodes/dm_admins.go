@@ -34,7 +34,9 @@ type DMAdminsConfig struct {
 
 func (c *DMAdminsConfig) RefInputs() []RefInput { return c.Refs }
 
-func (c *DMAdminsConfig) RefText() (string, string, bool) { return "text", c.Text, true }
+func (c *DMAdminsConfig) RefTexts() []RefText {
+	return []RefText{{Field: "text", Text: c.Text, Template: true}}
+}
 
 type dmAdmins struct{}
 

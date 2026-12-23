@@ -537,6 +537,7 @@ export const fakeClearProfileCacheInputBody = (options?: Options): ClearProfileC
 export const fakeConditionInput = (options?: Options): ConditionInput => {
     const f = options?.faker ?? faker;
     return {
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { field: f.string.sample() },
         from: f.number.int(),
         node: f.string.sample(),
         port: f.string.sample(),
@@ -901,6 +902,7 @@ export const fakeExprIssue = (options?: Options): ExprIssue => {
     return {
         code: f.string.sample(),
         detail: f.string.sample(),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { field: f.string.sample() },
         from: f.number.int(),
         param: f.string.sample(),
         to: f.number.int()
@@ -1351,10 +1353,12 @@ export const fakeGroupKvEditResponse = (options?: Options): GroupKvEditResponse 
 export const fakeKvStep = (options?: Options): KvStep => {
     const f = options?.faker ?? faker;
     return {
-        args: f.datatype.boolean() ? f.helpers.multiple(() => f.string.sample()) : null,
-        command: f.string.sample(),
+        args: !resolveCondition(options?.includeOptional ?? true, f) ? {} as {} : {
+            additionalProp: f.string.sample()
+        },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { dry_run: f.datatype.boolean() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { error: fakeExprIssue(options) },
+        op: f.string.sample(),
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { result: fakeKvResult(options) },
         waited_ms: f.number.int(),
         write: f.datatype.boolean()
@@ -1381,8 +1385,20 @@ export const fakeKvReadNode = (options?: Options): KvReadNode => {
     const f = options?.faker ?? faker;
     return {
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { config: {
-                command: f.string.sample(),
-                max_wait: f.number.int({ min: 1, max: 60 })
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { field: f.string.sample() },
+                key: f.string.sample(),
+                max_wait: f.number.int({ min: 1, max: 60 }),
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { member: f.string.sample() },
+                op: f.helpers.arrayElement([
+                    'get',
+                    'exists',
+                    'ttl',
+                    'set_has',
+                    'set_size',
+                    'hash_get',
+                    'hash_has',
+                    'hash_size'
+                ])
             } },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { description: f.lorem.sentence() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { id: f.string.uuid() },
@@ -1400,8 +1416,36 @@ export const fakeKvWriteNode = (options?: Options): KvWriteNode => {
     const f = options?.faker ?? faker;
     return {
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { config: {
-                command: f.string.sample(),
-                max_wait: f.number.int({ min: 1, max: 60 })
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { amount: f.string.sample() },
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { expires_in: f.string.sample() },
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { expiry: f.helpers.arrayElement([
+                        'clear',
+                        'keep',
+                        'seconds'
+                    ]) },
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { field: f.string.sample() },
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { if: f.helpers.arrayElement([
+                        'always',
+                        'absent',
+                        'present'
+                    ]) },
+                key: f.string.sample(),
+                max_wait: f.number.int({ min: 1, max: 60 }),
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { member: f.string.sample() },
+                op: f.helpers.arrayElement([
+                    'set',
+                    'delete',
+                    'incr',
+                    'expire',
+                    'persist',
+                    'set_add',
+                    'set_remove',
+                    'hash_set',
+                    'hash_delete',
+                    'hash_incr'
+                ]),
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { seconds: f.string.sample() },
+                ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { value: f.string.sample() }
             } },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { description: f.lorem.sentence() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { id: f.string.uuid() },

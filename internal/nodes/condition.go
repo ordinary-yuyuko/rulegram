@@ -21,7 +21,9 @@ func (c *ConditionConfig) FromSource(r RefInput) bool {
 
 func (c *ConditionConfig) RefInputs() []RefInput { return c.Refs }
 
-func (c *ConditionConfig) RefText() (string, string, bool) { return "expr", c.Expr, false }
+func (c *ConditionConfig) RefTexts() []RefText {
+	return []RefText{{Field: "expr", Text: c.Expr, Template: false}}
+}
 
 type ConditionOutput struct {
 	Expr   string

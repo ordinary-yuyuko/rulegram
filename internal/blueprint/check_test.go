@@ -154,6 +154,34 @@ func TestCheckGraphProtocolWithoutUpstream(t *testing.T) {
 	}
 }
 
+func TestCheckGraphKVReadInScope(t *testing.T) {
+	svc, _, gid := newService(t)
+	g := blueprint.Graph{
+		Schema: 2,
+		Nodes: []blueprint.GraphNode{
+			src("message"),
+			{ID: "k", Kind: "kv_read", Ref: "warn", Name: "读", Config: raw(map[string]any{"op": "get", "key": "warn:{{ src.sender.id }}", "max_wait": 10})},
+			{ID: "c3", Kind: "condition", Ref: "c3", Name: "条件", Config: raw(map[string]any{"expr": "warn.exists and warn.number != nil and warn.number >= 3"})},
+		},
+		Edges: []blueprint.Edge{
+			link("e1", "src", "k"),
+			link("e2", "k", "c3"),
+			{ID: "e3", From: blueprint.PortRef{Node: "src", Port: "sender"}, To: blueprint.PortRef{Node: "k", Port: "src.sender"}},
+			{ID: "e4", From: blueprint.PortRef{Node: "k", Port: "result"}, To: blueprint.PortRef{Node: "c3", Port: "warn"}},
+		},
+	}
+	v, err := svc.CheckGraph(context.Background(), gid, g)
+	if err != nil || len(v.Errors) != 0 {
+		t.Fatalf("check: %+v %v", v.Errors, err)
+	}
+	sh := v.Scope["warn"]
+	for name, kind := range map[string]string{"exists": "bool", "value": "string", "number": "number", "bool": "bool", "full": "bool"} {
+		if string(sh.Fields[name].Kind) != kind {
+			t.Errorf("warn.%s = %+v, want %s", name, sh.Fields[name], kind)
+		}
+	}
+}
+
 func TestCheckGraphKV(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
@@ -161,7 +189,7 @@ func TestCheckGraphKV(t *testing.T) {
 		Schema: 2,
 		Nodes: []blueprint.GraphNode{
 			src("message"),
-			{ID: "k", Kind: "kv_write", Ref: "kvdb1", Name: "写", Config: raw(map[string]any{"command": "INCR warn:{{ src.sender.id }}", "max_wait": 10})},
+			{ID: "k", Kind: "kv_write", Ref: "kvdb1", Name: "写", Config: raw(map[string]any{"op": "incr", "key": "warn:{{ src.sender.id }}", "max_wait": 10})},
 		},
 		Edges: []blueprint.Edge{
 			link("e1", "src", "k"),
@@ -182,7 +210,7 @@ func TestCheckGraphKV(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err = svc.CheckGraph(ctx, gid, g)
-	if err != nil || len(v.Warnings) != 1 || v.Warnings[0].Code != blueprint.CodeGroupKVDisabled || v.Warnings[0].Location != "nodes/k/config/command" {
+	if err != nil || len(v.Warnings) != 1 || v.Warnings[0].Code != blueprint.CodeGroupKVDisabled || v.Warnings[0].Location != "nodes/k/config/key" {
 		t.Fatalf("disabled: %+v %v", v.Warnings, err)
 	}
 }

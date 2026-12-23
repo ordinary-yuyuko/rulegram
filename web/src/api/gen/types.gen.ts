@@ -584,6 +584,7 @@ export type Condition = {
 };
 
 export type ConditionInput = {
+    field?: string;
     from: number;
     node: string;
     port: string;
@@ -1073,6 +1074,7 @@ export type ExecutionRecordRef = {
 export type ExprIssue = {
     code: string;
     detail: string;
+    field?: string;
     from: number;
     param: string;
     to: number;
@@ -1569,10 +1571,12 @@ export type KvResult = {
 };
 
 export type KvStep = {
-    args: Array<string> | null;
-    command: string;
+    args: {
+        [key: string]: string;
+    };
     dry_run?: boolean;
     error?: ExprIssue;
+    op: string;
     result?: KvResult;
     waited_ms: number;
     write: boolean;
@@ -1595,8 +1599,11 @@ export type KickNode = {
 
 export type KvReadNode = {
     config?: {
-        command: string;
+        field?: string;
+        key: string;
         max_wait: number;
+        member?: string;
+        op: 'get' | 'exists' | 'ttl' | 'set_has' | 'set_size' | 'hash_get' | 'hash_has' | 'hash_size';
     };
     description?: string;
     id?: string;
@@ -1611,8 +1618,17 @@ export type KvReadNode = {
 
 export type KvWriteNode = {
     config?: {
-        command: string;
+        amount?: string;
+        expires_in?: string;
+        expiry?: 'clear' | 'keep' | 'seconds';
+        field?: string;
+        if?: 'always' | 'absent' | 'present';
+        key: string;
         max_wait: number;
+        member?: string;
+        op: 'set' | 'delete' | 'incr' | 'expire' | 'persist' | 'set_add' | 'set_remove' | 'hash_set' | 'hash_delete' | 'hash_incr';
+        seconds?: string;
+        value?: string;
     };
     description?: string;
     id?: string;

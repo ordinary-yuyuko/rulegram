@@ -14,6 +14,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/groupkv"
+	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/nodes"
 	"github.com/madousho-ai/rulegram/internal/records"
@@ -125,13 +126,9 @@ func (f *kvFix) wantIdle(t *testing.T) {
 
 func kvReq(t *testing.T, line string, write bool, maxWait time.Duration) nodes.KVRequest {
 	t.Helper()
-	cmd, issues := groupkv.Parse(line, write)
-	if len(issues) > 0 {
-		t.Fatalf("parse %q: %+v", line, issues)
-	}
-	args := make([][]byte, len(cmd.Args))
-	for i, a := range cmd.Args {
-		args[i] = []byte(a.Text)
+	cmd, args, err := kvtest.Line(line)
+	if err != nil {
+		t.Fatalf("parse %q: %v", line, err)
 	}
 	return nodes.KVRequest{Cmd: cmd, Args: args, MaxWait: maxWait}
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/grants"
 	"github.com/madousho-ai/rulegram/internal/groupkv"
+	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -1957,7 +1958,9 @@ func TestHandleWaitsForExecution(t *testing.T) {
 }
 
 func kvWriteNode(id, command string) blueprint.GraphNode {
-	raw, _ := json.Marshal(map[string]any{"command": command, "max_wait": 10})
+	c := kvtest.Config(command)
+	c["max_wait"] = 10
+	raw, _ := json.Marshal(c)
 	return blueprint.GraphNode{ID: id, Kind: nodes.KindKVWrite, Ref: "kvdb1", Name: "写" + id, Config: raw}
 }
 
@@ -1975,7 +1978,7 @@ func TestKVStepCopied(t *testing.T) {
 		t.Fatalf("traces %+v logs %+v", h.recs.traces, h.recs.logs)
 	}
 	st := h.recs.traces[0].Steps[1]
-	if st.KV == nil || st.KV.Command != "INCR" || !st.KV.Write || !reflect.DeepEqual(st.KV.Args, []string{"warn:9"}) || st.KV.Result == nil ||
+	if st.KV == nil || st.KV.Op != "incr" || !st.KV.Write || !reflect.DeepEqual(st.KV.Args, map[string]string{"key": "warn:9", "amount": "1"}) || st.KV.Result == nil ||
 		st.KV.Result.Value != int64(1) || st.KV.Result.Full || st.KV.DryRun || st.KV.WaitedMS != 0 {
 		t.Fatalf("kv step %+v / %+v", st.KV, st.KV.Result)
 	}
@@ -1992,7 +1995,7 @@ func TestKVStepCopied(t *testing.T) {
 	steps := h.recs.logs[0].Steps
 	st = steps[len(steps)-1]
 	if st.Status != records.StatusFailed || st.Error == nil || *st.Error != (records.StepError{Category: runner.CategoryGroupKV, Reason: groupkv.ReasonDisabled}) ||
-		st.KV == nil || st.KV.Command != "INCR" || !reflect.DeepEqual(st.KV.Args, []string{"warn:9"}) || st.KV.Result != nil {
+		st.KV == nil || st.KV.Op != "incr" || !reflect.DeepEqual(st.KV.Args, map[string]string{"key": "warn:9", "amount": "1"}) || st.KV.Result != nil {
 		t.Fatalf("failed step %+v kv %+v", st, st.KV)
 	}
 }
@@ -2023,7 +2026,7 @@ func TestKVBusyMarked(t *testing.T) {
 	steps := h.recs.logs[0].Steps
 	st := steps[len(steps)-1]
 	if st.Status != records.StatusFailed || st.Error == nil || *st.Error != (records.StepError{Category: runner.CategoryGroupKV, Reason: groupkv.ReasonBusy}) ||
-		st.KV == nil || !reflect.DeepEqual(st.KV.Args, []string{"warn:9"}) || st.KV.Result != nil {
+		st.KV == nil || !reflect.DeepEqual(st.KV.Args, map[string]string{"key": "warn:9", "amount": "1"}) || st.KV.Result != nil {
 		t.Fatalf("failed step %+v kv %+v", st, st.KV)
 	}
 	fs, err := svc.BusyFailures(ctx, h.group.ID)

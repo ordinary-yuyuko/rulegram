@@ -214,16 +214,16 @@ func kvTrace() records.Trace {
 	tr.VersionID = 5
 	exists := true
 	tr.Steps = []records.Step{
-		{NodeID: "w", Kind: "kv_write", Name: "写", Status: "ok", KV: &records.KVStep{Command: "SET", Args: []string{"note:4242", "Bob said hi", "EX", "600"}, Write: true, WaitedMS: 7,
+		{NodeID: "w", Kind: "kv_write", Name: "写", Status: "ok", KV: &records.KVStep{Op: "set", Args: map[string]string{"key": "note:4242", "value": "Bob said hi", "expires_in": "600"}, Write: true, WaitedMS: 7,
 			Result: &records.KVResult{OK: &exists, Full: false}}},
-		{NodeID: "g", Kind: "kv_read", Name: "读", Status: "ok", KV: &records.KVStep{Command: "GET", Args: []string{"note:4242"},
+		{NodeID: "g", Kind: "kv_read", Name: "读", Status: "ok", KV: &records.KVStep{Op: "get", Args: map[string]string{"key": "note:4242"},
 			Result: &records.KVResult{Exists: &exists, Value: "Bob said hi", Number: 4242.0, Bool: true}}},
-		{NodeID: "n", Kind: "kv_write", Name: "数", Status: "ok", KV: &records.KVStep{Command: "INCR", Args: []string{"warn:4242"}, Write: true, DryRun: true,
+		{NodeID: "n", Kind: "kv_write", Name: "数", Status: "ok", KV: &records.KVStep{Op: "incr", Args: map[string]string{"key": "warn:4242", "amount": "1"}, Write: true, DryRun: true,
 			Result: &records.KVResult{Value: 4242.0}}},
 		{NodeID: "c", Kind: "condition", Name: "条件", Status: "ok", Condition: &records.ConditionStep{Expr: "kvdb2.value != \"\"", Reads: []records.Read{
 			{Path: "kvdb2.value", Value: "Bob said hi"}, {Path: "kvdb2.number", Value: 4242.0}, {Path: "kvdb2.exists", Value: true}}}},
 		{NodeID: "x", Kind: "kv_write", Name: "坏", Status: "failed", Error: &records.StepError{Category: "group_kv", Reason: "kv_wrong_type"},
-			KV: &records.KVStep{Command: "SET", Args: []string{}, Write: true, Error: &records.ExprIssue{Code: "expr_other", From: 6, To: 20, Detail: "secret detail"}}},
+			KV: &records.KVStep{Op: "set", Args: map[string]string{}, Write: true, Error: &records.ExprIssue{Code: "expr_other", From: 6, To: 20, Detail: "secret detail", Field: "value"}}},
 	}
 	return tr
 }
@@ -231,7 +231,7 @@ func kvTrace() records.Trace {
 func kvGraph() blueprint.Graph {
 	return blueprint.Graph{Schema: blueprint.GraphSchemaVersion, Nodes: []blueprint.GraphNode{
 		{ID: "s", Kind: "event_source", Ref: "src", Config: json.RawMessage(`{"event":"message"}`)},
-		{ID: "g", Kind: "kv_read", Ref: "kvdb2", Config: json.RawMessage(`{"command":"GET note:{{ src.sender.id }}","max_wait":10}`)},
+		{ID: "g", Kind: "kv_read", Ref: "kvdb2", Config: json.RawMessage(`{"op":"get","key":"note:{{ src.sender.id }}","max_wait":10}`)},
 	}}
 }
 
@@ -246,10 +246,10 @@ func TestLineKV(t *testing.T) {
 		m := lineMap(t, l, kvTrace())
 		steps := m["trace"].(map[string]any)["steps"].([]any)
 		kv := func(i int) map[string]any { return steps[i].(map[string]any)["kv"].(map[string]any) }
-		args := kv(0)["args"].([]any)
+		args := kv(0)["args"].(map[string]any)
 		read := kv(1)["result"].(map[string]any)
 		cond := steps[3].(map[string]any)["condition"].(map[string]any)["reads"].([]any)
-		texts := []any{args[0], args[1], read["value"], cond[0].(map[string]any)["value"]}
+		texts := []any{args["key"], args["value"], read["value"], cond[0].(map[string]any)["value"]}
 		for i, v := range texts {
 			s, _ := v.(string)
 			leaked := strings.Contains(s, "4242") || strings.Contains(s, "Bob")
@@ -257,7 +257,7 @@ func TestLineKV(t *testing.T) {
 				t.Errorf("redact %v: text %d = %q", redact, i, s)
 			}
 		}
-		if args[2] != "EX" || args[3] != "600" || kv(0)["command"] != "SET" || kv(0)["write"] != true || kv(0)["waited_ms"] != 7.0 {
+		if args["expires_in"] != "600" || kv(0)["op"] != "set" || kv(0)["write"] != true || kv(0)["waited_ms"] != 7.0 {
 			t.Errorf("write step %v", kv(0))
 		}
 		if got := keysOf(read); !slices.Equal(got, []string{"exists", "full", "value"}) {
@@ -269,7 +269,7 @@ func TestLineKV(t *testing.T) {
 		if cond[1].(map[string]any)["value"] != 4242.0 || cond[2].(map[string]any)["value"] != true {
 			t.Errorf("condition reads %v", cond)
 		}
-		if e := kv(4)["error"].(map[string]any); e["code"] != "expr_other" || e["from"] != 6.0 || e["detail"] != nil {
+		if e := kv(4)["error"].(map[string]any); e["code"] != "expr_other" || e["from"] != 6.0 || e["detail"] != nil || e["field"] != "value" {
 			t.Errorf("kv error %v", e)
 		}
 	}

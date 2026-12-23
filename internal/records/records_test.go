@@ -592,24 +592,25 @@ func TestKVStepRoundTrip(t *testing.T) {
 	exists, ok := true, false
 	in.Steps = append(in.Steps,
 		records.Step{NodeID: "k1", Kind: "kv_write", Name: "写", Status: records.StatusOK, Port: ptr("out"),
-			KV: &records.KVStep{Command: "INCR", Args: []string{"warn:user:42"}, Write: true, WaitedMS: 120, Result: &records.KVResult{Value: int64(3)}}},
+			KV: &records.KVStep{Op: "incr", Args: map[string]string{"key": "warn:user:42"}, Write: true, WaitedMS: 120, Result: &records.KVResult{Value: int64(3)}}},
 		records.Step{NodeID: "k2", Kind: "kv_read", Name: "读", Status: records.StatusOK, Port: ptr("out"),
-			KV: &records.KVStep{Command: "GET", Args: []string{"warn:user:42"}, Result: &records.KVResult{Exists: &exists, Value: "3", Number: int64(3)}}},
+			KV: &records.KVStep{Op: "get", Args: map[string]string{"key": "warn:user:42"}, Result: &records.KVResult{Exists: &exists, Value: "3", Number: int64(3)}}},
 		records.Step{NodeID: "k3", Kind: "kv_write", Name: "设", Status: records.StatusOK, Port: ptr("out"),
-			KV: &records.KVStep{Command: "SET", Args: []string{"cd:42", "1", "EX", "600", "NX"}, Write: true, DryRun: true, Result: &records.KVResult{OK: &ok, Full: true}}},
+			KV: &records.KVStep{Op: "set", Args: map[string]string{"key": "cd:42", "value": "1", "expires_in": "600"}, Write: true, DryRun: true, Result: &records.KVResult{OK: &ok, Full: true}}},
 		records.Step{NodeID: "k4", Kind: "kv_write", Name: "坏", Status: records.StatusFailed,
 			Error: &records.StepError{Category: "group_kv", Reason: "kv_wrong_type"},
-			KV:    &records.KVStep{Command: "SET", Args: []string{}, Write: true, Error: &records.ExprIssue{Code: "expr_other", From: 6, To: 20}}},
+			KV:    &records.KVStep{Op: "set", Args: map[string]string{"key": "k"}, Write: true, Error: &records.ExprIssue{Code: "expr_other", From: 6, To: 20, Field: "value"}}},
 	)
 	b, err := json.Marshal(in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`"kv":{"command":"INCR","args":["warn:user:42"],"write":true,"waited_ms":120,"result":{"value":3,"full":false}}`,
+		`"kv":{"op":"incr","args":{"key":"warn:user:42"},"write":true,"waited_ms":120,"result":{"value":3,"full":false}}`,
 		`"result":{"exists":true,"value":"3","number":3,"full":false}`,
 		`"dry_run":true,"waited_ms":0,"result":{"ok":false,"full":true}`,
-		`"kv":{"command":"SET","args":[],"write":true,"waited_ms":0,"error":{"code":"expr_other"`,
+		`"kv":{"op":"set","args":{"key":"k"},"write":true,"waited_ms":0,"error":{"code":"expr_other"`,
+		`"detail":"","field":"value"}`,
 		`"v":3`,
 	} {
 		if !strings.Contains(string(b), want) {

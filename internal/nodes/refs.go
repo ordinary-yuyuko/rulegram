@@ -13,11 +13,18 @@ type RefInput struct {
 	Field    string
 	From, To int
 	Paths    []string
+	In       string
+}
+
+type RefText struct {
+	Field    string
+	Text     string
+	Template bool
 }
 
 type RefConfig interface {
 	RefInputs() []RefInput
-	RefText() (field string, text string, template bool)
+	RefTexts() []RefText
 }
 
 type refSource struct {

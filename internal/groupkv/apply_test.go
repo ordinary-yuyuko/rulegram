@@ -19,17 +19,7 @@ func newMemRig(t *testing.T) *memRig {
 
 func (r *memRig) exec(line string) (Result, int64, error) {
 	r.t.Helper()
-	cmd, issues := Parse(line, true)
-	if len(issues) != 0 && firstCode(issues) == CodeWrongNode {
-		cmd, issues = Parse(line, false)
-	}
-	if len(issues) != 0 {
-		r.t.Fatalf("%q: %+v", line, issues)
-	}
-	args := make([][]byte, len(cmd.Args))
-	for i, a := range cmd.Args {
-		args[i] = []byte(a.Text)
-	}
+	cmd, args := lineCmd(r.t, line)
 	if err := CheckArgs(cmd, args); err != nil {
 		r.t.Fatalf("%q: %v", line, err)
 	}
@@ -466,7 +456,7 @@ func TestFullResult(t *testing.T) {
 		{`SADD s a`, map[string]any{"value": int64(0), "full": true}},
 		{`HSET h f v`, map[string]any{"value": int64(0), "full": true}},
 	} {
-		cmd, _ := Parse(tc.line, true)
+		cmd, _ := lineCmd(t, tc.line)
 		res := fullResult(cmd)
 		if !res.Full || len(res.Fields) != len(tc.want) {
 			t.Errorf("%s: %+v", tc.line, res)

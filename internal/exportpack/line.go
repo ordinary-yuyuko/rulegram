@@ -270,13 +270,13 @@ type outStep struct {
 }
 
 type outKV struct {
-	Command  string        `json:"command"`
-	Args     []string      `json:"args"`
-	Write    bool          `json:"write"`
-	DryRun   bool          `json:"dry_run,omitempty"`
-	WaitedMS int64         `json:"waited_ms"`
-	Result   *outKVResult  `json:"result,omitempty"`
-	Error    *outExprIssue `json:"error,omitempty"`
+	Op       string            `json:"op"`
+	Args     map[string]string `json:"args"`
+	Write    bool              `json:"write"`
+	DryRun   bool              `json:"dry_run,omitempty"`
+	WaitedMS int64             `json:"waited_ms"`
+	Result   *outKVResult      `json:"result,omitempty"`
+	Error    *outExprIssue     `json:"error,omitempty"`
 }
 
 type outKVResult struct {
@@ -349,6 +349,7 @@ type outExprIssue struct {
 	From  int    `json:"from"`
 	To    int    `json:"to"`
 	Param string `json:"param"`
+	Field string `json:"field,omitempty"`
 }
 
 type outAction struct {
@@ -884,9 +885,9 @@ func (r *row) step(s records.Step) any {
 }
 
 func (r *row) kv(k *records.KVStep) *outKV {
-	out := &outKV{Command: k.Command, Args: r.texts(k.Args), Write: k.Write, DryRun: k.DryRun, WaitedMS: k.WaitedMS, Error: exprIssue(k.Error)}
-	if out.Args == nil {
-		out.Args = []string{}
+	out := &outKV{Op: k.Op, Args: make(map[string]string, len(k.Args)), Write: k.Write, DryRun: k.DryRun, WaitedMS: k.WaitedMS, Error: exprIssue(k.Error)}
+	for name, v := range k.Args {
+		out.Args[name] = r.text(v)
 	}
 	if res := k.Result; res != nil {
 		out.Result = &outKVResult{Exists: res.Exists, Value: r.textValue(res.Value), OK: res.OK, Full: res.Full}
@@ -939,7 +940,7 @@ func exprIssue(e *records.ExprIssue) *outExprIssue {
 	if e == nil {
 		return nil
 	}
-	return &outExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param}
+	return &outExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Field: e.Field}
 }
 
 func (r *row) action(a *records.ActionStep) *outAction {

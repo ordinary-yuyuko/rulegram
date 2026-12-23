@@ -13,6 +13,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/condexpr"
 	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
 	"github.com/madousho-ai/rulegram/internal/nodes"
 )
@@ -1017,7 +1018,9 @@ func TestValidateNodeDescription(t *testing.T) {
 
 func kvGraph(write, read, expr string) Graph {
 	cfg := func(cmd string) string {
-		b, _ := json.Marshal(map[string]any{"command": cmd, "max_wait": 10})
+		c := kvtest.Config(cmd)
+		c["max_wait"] = 10
+		b, _ := json.Marshal(c)
 		return string(b)
 	}
 	return Graph{
@@ -1073,7 +1076,7 @@ func TestValidateKVNodes(t *testing.T) {
 	}
 
 	v = run(kvGraph("SET seen:{{ src.sender.name }} 1", "GET warn:{{ src.sender.id }}", "kvdb2.exists"), false)
-	if len(v.Errors) != 0 || !reflect.DeepEqual(codes(v.Warnings, CodeKVKeyFreeText), []string{"nodes/w/config/command"}) {
+	if len(v.Errors) != 0 || !reflect.DeepEqual(codes(v.Warnings, CodeKVKeyFreeText), []string{"nodes/w/config/key"}) {
 		t.Errorf("free text: %+v %+v", v.Errors, v.Warnings)
 	}
 	v = run(kvGraph("SET seen:{{ src.sender.id }}:{{ src.sender.is_bot }} {{ src.sender.name }}", "GET warn:{{ src.sender.id }}", "kvdb2.exists"), false)
@@ -1082,19 +1085,31 @@ func TestValidateKVNodes(t *testing.T) {
 	}
 
 	v = run(kvGraph("INCR warn:{{ src.sender.id }}", "GET warn:{{ src.sender.id }}", "kvdb2.exists"), true)
-	if len(v.Errors) != 0 || !reflect.DeepEqual(codes(v.Warnings, CodeGroupKVDisabled), []string{"nodes/w/config/command", "nodes/g/config/command"}) {
+	if len(v.Errors) != 0 || !reflect.DeepEqual(codes(v.Warnings, CodeGroupKVDisabled), []string{"nodes/w/config/key", "nodes/g/config/key"}) {
 		t.Errorf("disabled: %+v %+v", v.Errors, v.Warnings)
 	}
 	if v := run(baseGraph(), true); len(v.Warnings) != 0 {
 		t.Errorf("no kv nodes, disabled: %+v", v.Warnings)
 	}
 
-	v = run(kvGraph("KEYS *", "SET k 1", "true"), false)
+	v = run(kvGraph("INCRBY warn:{{ src.sender.id }} {{ src.sender.nope }}", "GET warn:{{ src.sender.id }}", "kvdb2.exists"), false)
+	if len(v.Errors) != 1 || v.Errors[0].Field != "nodes/w/config/amount" || v.Errors[0].From == nil {
+		t.Errorf("amount field error: %+v", v.Errors)
+	}
+	v = run(kvGraph("HINCRBY h:{{ src.sender.id }} f {{ src.sender.id }}", "GET warn:{{ src.sender.id }}", "kvdb2.exists"), false)
+	if in := v.RefInputs["w"].Inputs; len(v.Errors) != 0 || len(in) != 1 || in[0].Field != "key" {
+		t.Errorf("deduped ref inputs %+v %+v", in, v.Errors)
+	}
+
+	g := kvGraph("INCR k", "SET k 1", "true")
+	g.Nodes[1].Config = json.RawMessage(`{"op":"keys","key":"*","max_wait":10}`)
+	g.Nodes[2].Config = json.RawMessage(`{"op":"set","key":"k","value":"1","max_wait":10}`)
+	v = run(g, false)
 	got := map[string]string{}
 	for _, e := range v.Errors {
 		got[e.Field] = e.Code
 	}
-	if got["nodes/w/config/command"] != "kv_unknown_command" || got["nodes/g/config/command"] != "kv_wrong_node" {
+	if got["nodes/w/config/op"] != nodes.CodeUnknownValue || got["nodes/g/config/op"] != nodes.CodeUnknownValue {
 		t.Errorf("structural: %+v", v.Errors)
 	}
 }

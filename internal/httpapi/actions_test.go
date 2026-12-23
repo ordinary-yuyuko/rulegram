@@ -208,6 +208,14 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 	if imageEntry == nil {
 		t.Fatal("ImageEntry schema not found")
 	}
+	kvConfigs := map[*huma.Schema]bool{}
+	for _, name := range []string{"KvReadNode", "KvWriteNode"} {
+		node := doc.Components.Schemas.SchemaFromRef("#/components/schemas/" + name)
+		if node == nil || node.Properties["config"] == nil {
+			t.Fatalf("%s config schema not found", name)
+		}
+		kvConfigs[node.Properties["config"]] = true
+	}
 	seen := map[*huma.Schema]bool{}
 	var walk func(where string, s *huma.Schema)
 	walk = func(where string, s *huma.Schema) {
@@ -225,7 +233,7 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 		}
 		for name, p := range s.Properties {
 			l := strings.ToLower(name)
-			if s == imageEntry && name == "key" {
+			if (s == imageEntry || kvConfigs[s]) && name == "key" {
 				continue
 			}
 			if (strings.Contains(l, "key") || strings.Contains(l, "secret") || strings.Contains(l, "cipher")) && !allowed[name] {

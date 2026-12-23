@@ -40,15 +40,9 @@ func (e *Error) Error() string { return "group kv: " + e.Reason }
 func fail(reason string) error { return &Error{Reason: reason} }
 
 const (
-	CodeRequired        = "required"
-	CodeSyntax          = "kv_syntax"
-	CodeUnknownCommand  = "kv_unknown_command"
-	CodeWrongNode       = "kv_wrong_node"
-	CodeArity           = "kv_arity"
-	CodeNoInterpolation = "kv_no_interpolation"
-	CodeKeyInvalid      = ReasonKeyInvalid
-	CodeNotInteger      = ReasonNotInteger
-	CodeTooLarge        = ReasonTooLarge
+	CodeKeyInvalid = ReasonKeyInvalid
+	CodeNotInteger = ReasonNotInteger
+	CodeTooLarge   = ReasonTooLarge
 )
 
 type param int
@@ -140,8 +134,6 @@ func ResultFields(name string) []Field {
 type Command struct {
 	Name    string
 	Write   bool
-	Args    []condexpr.Arg
-	Opts    []string
 	NX      bool
 	XX      bool
 	KeepTTL bool
@@ -190,131 +182,68 @@ func fullResult(c Command) Result {
 	return r
 }
 
-func issueAt(code string, a condexpr.Arg, detail string) condexpr.Issue {
-	return condexpr.Issue{Code: code, From: a.From, To: a.To, Detail: detail}
+var opCommands = map[string]string{
+	"get": "GET", "exists": "EXISTS", "ttl": "TTL", "set_has": "SISMEMBER", "set_size": "SCARD",
+	"hash_get": "HGET", "hash_has": "HEXISTS", "hash_size": "HLEN",
+	"set": "SET", "delete": "DEL", "incr": "INCRBY", "expire": "EXPIRE", "persist": "PERSIST",
+	"set_add": "SADD", "set_remove": "SREM", "hash_set": "HSET", "hash_delete": "HDEL", "hash_incr": "HINCRBY",
 }
 
-func Parse(line string, write bool) (Command, []condexpr.Issue) {
-	args, iss := condexpr.SplitArgs(line)
-	if iss != nil {
-		if iss.Code == condexpr.CodeArgSyntax {
-			iss.Code = CodeSyntax
-		}
-		return Command{}, []condexpr.Issue{*iss}
+var (
+	ReadOps  = []string{"get", "exists", "ttl", "set_has", "set_size", "hash_get", "hash_has", "hash_size"}
+	WriteOps = []string{"set", "delete", "incr", "expire", "persist", "set_add", "set_remove", "hash_set", "hash_delete", "hash_incr"}
+)
+
+func OpCommand(op string, write bool) (Command, bool) {
+	name, ok := opCommands[op]
+	if !ok || table[name].write != write {
+		return Command{}, false
 	}
-	if len(args) == 0 {
-		return Command{}, []condexpr.Issue{{Code: CodeRequired, From: 0, To: utf16Len(line)}}
-	}
-	head := args[0]
-	if len(head.Interps) > 0 {
-		return Command{}, []condexpr.Issue{issueAt(CodeNoInterpolation, head, "")}
-	}
-	name := strings.ToUpper(head.Text)
+	return Command{Name: name, Write: write}, true
+}
+
+func Lookup(name string) (Command, bool) {
 	sp, ok := table[name]
-	if !ok {
-		return Command{}, []condexpr.Issue{issueAt(CodeUnknownCommand, head, "")}
-	}
-	if sp.write != write {
-		return Command{}, []condexpr.Issue{issueAt(CodeWrongNode, head, "")}
-	}
-	cmd := Command{Name: name, Write: write}
-	rest := args[1:]
-	whole := condexpr.Issue{Code: CodeArity, From: 0, To: utf16Len(line)}
-	if len(rest) < len(sp.params) || (name != "SET" && len(rest) != len(sp.params)) {
-		return Command{}, []condexpr.Issue{whole}
-	}
-	cmd.Args = rest[:len(sp.params)]
-	if issue := parseOptions(&cmd, rest[len(sp.params):]); issue != nil {
-		return Command{}, []condexpr.Issue{*issue}
-	}
-	var issues []condexpr.Issue
-	for i, p := range sp.params {
-		a := cmd.Args[i]
-		if len(a.Interps) > 0 {
-			continue
-		}
-		if reason := checkParam(p, []byte(a.Text)); reason != "" {
-			if reason == ReasonKeyEmpty {
-				reason = CodeKeyInvalid
-			}
-			issues = append(issues, issueAt(reason, a, ""))
-		}
-	}
-	if len(issues) > 0 {
-		return Command{}, issues
-	}
-	return cmd, nil
+	return Command{Name: name, Write: sp.write}, ok
 }
 
-func utf16Len(s string) int {
-	n := 0
-	for _, r := range s {
-		n++
-		if r >= 0x10000 {
-			n++
+func (c Command) Params() []string {
+	params := c.spec().params
+	out := make([]string, len(params))
+	for i, p := range params {
+		switch p {
+		case pKey:
+			out[i] = "key"
+		case pValue:
+			out[i] = "value"
+		case pMember:
+			out[i] = "member"
+		case pField:
+			out[i] = "field"
+		case pInt:
+			out[i] = "amount"
+			if c.Name == "EXPIRE" {
+				out[i] = "seconds"
+			}
 		}
 	}
-	return n
+	return out
 }
 
-func parseOptions(cmd *Command, opts []condexpr.Arg) *condexpr.Issue {
-	ttlSet := false
-	for i := 0; i < len(opts); i++ {
-		a := opts[i]
-		if len(a.Interps) > 0 {
-			is := issueAt(CodeNoInterpolation, a, "")
-			return &is
-		}
-		word := strings.ToUpper(a.Text)
-		bad := func(detail string) *condexpr.Issue {
-			is := issueAt(CodeSyntax, a, detail)
-			return &is
-		}
-		switch word {
-		case "NX", "XX":
-			if cmd.NX || cmd.XX {
-				return bad("NX and XX at most once")
-			}
-			cmd.NX = word == "NX"
-			cmd.XX = word == "XX"
-			cmd.Opts = append(cmd.Opts, word)
-		case "KEEPTTL":
-			if ttlSet {
-				return bad("EX, PX and KEEPTTL at most once")
-			}
-			ttlSet = true
-			cmd.KeepTTL = true
-			cmd.Opts = append(cmd.Opts, word)
-		case "EX", "PX":
-			if ttlSet {
-				return bad("EX, PX and KEEPTTL at most once")
-			}
-			ttlSet = true
-			if i+1 >= len(opts) {
-				return bad(word + " needs a positive integer")
-			}
-			i++
-			v := opts[i]
-			n, ok := parseInt([]byte(v.Text))
-			if len(v.Interps) > 0 || !ok || n <= 0 {
-				is := issueAt(CodeSyntax, v, word+" needs a positive integer")
-				return &is
-			}
-			unit := time.Second
-			if word == "PX" {
-				unit = time.Millisecond
-			}
-			if n > int64(1<<62)/int64(unit) {
-				is := issueAt(CodeSyntax, v, "expire time out of range")
-				return &is
-			}
-			cmd.TTL = time.Duration(n) * unit
-			cmd.Opts = append(cmd.Opts, word, v.Text)
-		default:
-			return bad("unknown option")
-		}
+func CheckParam(c Command, i int, b []byte) string {
+	params := c.spec().params
+	if i < 0 || i >= len(params) {
+		return ""
 	}
-	return nil
+	return checkParam(params[i], b)
+}
+
+func ParsePositive(b []byte, unit time.Duration) (time.Duration, bool) {
+	n, ok := parseInt(b)
+	if !ok || n <= 0 || n > int64(1<<62)/int64(unit) {
+		return 0, false
+	}
+	return time.Duration(n) * unit, true
 }
 
 func checkParam(p param, b []byte) string {

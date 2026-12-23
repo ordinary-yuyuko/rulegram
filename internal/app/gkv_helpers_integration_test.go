@@ -18,6 +18,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/madousho-ai/rulegram/internal/groupkv"
+	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/records"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -181,7 +182,13 @@ func gkvPos() map[string]any { return map[string]any{"x": 0, "y": 0} }
 
 func gkvNode(id, kind, ref, command string) map[string]any {
 	return map[string]any{"id": id, "kind": kind, "ref": ref, "name": "KV" + id, "position": gkvPos(),
-		"config": map[string]any{"command": command, "max_wait": 10}}
+		"config": gkvConfig(command)}
+}
+
+func gkvConfig(line string) map[string]any {
+	c := kvtest.Config(line)
+	c["max_wait"] = 10
+	return c
 }
 
 func gkvCond(id, expr string) map[string]any {
@@ -263,13 +270,9 @@ func gkvStep(t *testing.T, tr records.Trace, node string) records.Step {
 
 func (e *gkvEnv) gkvExec(t *testing.T, svc *groupkv.Service, gid int64, line string, write bool) (groupkv.Result, error) {
 	t.Helper()
-	cmd, issues := groupkv.Parse(line, write)
-	if len(issues) > 0 {
-		t.Fatalf("parse %q: %+v", line, issues)
-	}
-	args := make([][]byte, len(cmd.Args))
-	for i, a := range cmd.Args {
-		args[i] = []byte(a.Text)
+	cmd, args, err := kvtest.Line(line)
+	if err != nil {
+		t.Fatalf("parse %q: %v", line, err)
 	}
 	return svc.Exec(context.Background(), groupkv.Request{GroupID: gid, Cmd: cmd, Args: args})
 }

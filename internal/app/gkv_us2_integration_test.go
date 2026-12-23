@@ -234,7 +234,7 @@ func TestGroupKVUS2(t *testing.T) {
 		if d := time.Since(start); d >= time.Second {
 			t.Fatalf("failed after %v", d)
 		}
-		if st := gkvStep(t, tr, "k"); st.KV == nil || len(st.KV.Args) != 1 || st.KV.Args[0] != "warn:42" {
+		if st := gkvStep(t, tr, "k"); st.KV == nil || st.KV.Args["key"] != "warn:42" {
 			t.Fatalf("kv %+v", st.KV)
 		}
 		e.WaitIdle(t)

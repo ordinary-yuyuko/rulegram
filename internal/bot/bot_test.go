@@ -638,3 +638,47 @@ func TestJoinRequestsReachIntake(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestUnservedGroupStillRefreshes(t *testing.T) {
+	const chat = int64(-1007009)
+	in := &fakeIntake{}
+	e := newEnvFull(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in, true)
+	e.tg.NewGroup(chat, "G", models.ChatTypeSupergroup)
+	e.tg.AddMemberSilently(chat, 40, models.ChatMemberTypeAdministrator)
+	e.tg.AddMemberSilently(chat, 41, models.ChatMemberTypeMember)
+	e.tg.AddBotSilently(chat, 40)
+	e.tg.SetBotAdminSilently(chat, true)
+	g := &store.Group{ChatID: chat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now()}
+	if err := e.db.Create(g).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	e.tg.SetMemberStatus(chat, 41, models.ChatMemberTypeAdministrator)
+	e.tg.JoinMember(chat, 60, faketg.JoinOptions{By: 40})
+	e.tg.PushGroupText(chat, 41, "hello")
+	e.tg.Rename(chat, "Renamed")
+
+	deadline := time.Now().Add(wait)
+	for {
+		var cur store.Group
+		if err := e.db.Take(&cur, g.ID).Error; err != nil {
+			t.Fatal(err)
+		}
+		if cur.Title == "Renamed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("title never refreshed")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := store.GetGroupAdmin(context.Background(), e.db, g.ID, 41); err != nil {
+		t.Fatalf("admin change not observed: %v", err)
+	}
+	if _, snaps := in.taken(); len(snaps) != 0 {
+		t.Fatalf("unserved group reached intake: %+v", snaps)
+	}
+	if calls := e.tg.Calls("leaveChat"); len(calls) != 0 {
+		t.Fatalf("left an unserved group: %+v", calls)
+	}
+}

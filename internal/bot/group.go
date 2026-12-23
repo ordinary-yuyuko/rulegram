@@ -93,6 +93,19 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 		h.logErr("observe group info failed", chat.ID, h.groups.Observe(ctx, obs))
 	}
 
+	if cm := u.ChatMember; cm != nil {
+		if user := telegram.MemberUser(cm.NewChatMember); user != nil && !user.IsBot {
+			change := &groups.MemberChange{TelegramID: user.ID, DisplayName: telegram.DisplayName(user.FirstName, user.LastName)}
+			switch cm.NewChatMember.Type {
+			case models.ChatMemberTypeOwner:
+				change.AdminType = store.AdminTypeOwner
+			case models.ChatMemberTypeAdministrator:
+				change.AdminType = store.AdminTypeAdmin
+			}
+			h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
+		}
+	}
+
 	serving := st.Serving && st.BotID == h.botID
 	if u.Message != nil && serving {
 		h.deleteService(ctx, g, st, u.Message)
@@ -107,16 +120,6 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 		user := telegram.MemberUser(cm.NewChatMember)
 		if user == nil {
 			return
-		}
-		if !user.IsBot {
-			change := &groups.MemberChange{TelegramID: user.ID, DisplayName: telegram.DisplayName(user.FirstName, user.LastName)}
-			switch cm.NewChatMember.Type {
-			case models.ChatMemberTypeOwner:
-				change.AdminType = store.AdminTypeOwner
-			case models.ChatMemberTypeAdministrator:
-				change.AdminType = store.AdminTypeAdmin
-			}
-			h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
 		}
 		if h.intake != nil && serving && telegram.MemberPresent(cm.NewChatMember) && !telegram.MemberPresent(cm.OldChatMember) {
 			h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, h.source(), chat.ID, joinSnapshot(chat, cm)))

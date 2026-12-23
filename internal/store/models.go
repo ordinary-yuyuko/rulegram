@@ -81,6 +81,11 @@ type Group struct {
 	PurgedAt            *time.Time `gorm:"column:purged_at"`
 
 	RecordExportDelegation bool `gorm:"not null;default:false"`
+
+	KVItemLimit *int `gorm:"column:kv_item_limit"`
+	KVRate      *int `gorm:"column:kv_rate"`
+	KVBurst     *int `gorm:"column:kv_burst"`
+	KVDisabled  bool `gorm:"column:kv_disabled;not null;default:false"`
 }
 
 type GroupAdmin struct {
@@ -466,3 +471,39 @@ type RecordExportScheduler struct {
 }
 
 func (RecordExportScheduler) TableName() string { return "record_export_scheduler" }
+
+type GroupKVStats struct {
+	GroupID int64 `gorm:"primaryKey;autoIncrement:false"`
+	Group   Group `gorm:"constraint:OnDelete:CASCADE"`
+	Items   int64 `gorm:"not null;default:0"`
+	Rev     int64 `gorm:"not null;default:0"`
+
+	// 键表、成员表的外键指向计数表而不是 groups：指向 groups 的话，写命令拿着计数行等群行，
+	// 离群删除拿着群行等计数行，会互等。
+	Keys    []GroupKVKey  `gorm:"foreignKey:GroupID;references:GroupID;constraint:OnDelete:CASCADE"`
+	Members []GroupKVItem `gorm:"foreignKey:GroupID;references:GroupID;constraint:OnDelete:CASCADE"`
+}
+
+func (GroupKVStats) TableName() string { return "group_kv_stats" }
+
+type GroupKVKey struct {
+	GroupID   int64  `gorm:"primaryKey;autoIncrement:false;index:idx_group_kv_keys_expiry,priority:1"`
+	Name      []byte `gorm:"primaryKey"`
+	Type      string `gorm:"size:8;not null"`
+	Value     []byte
+	Items     int64      `gorm:"not null"`
+	ExpiresAt *time.Time `gorm:"index:idx_group_kv_keys_expiry,priority:2"`
+}
+
+func (GroupKVKey) TableName() string { return "group_kv_keys" }
+
+type GroupKVItem struct {
+	GroupID int64  `gorm:"primaryKey;autoIncrement:false"`
+	Name    []byte `gorm:"primaryKey"`
+	// PostgreSQL 一条索引项最多约 2.7 KB，4 KB 的成员放不进主键，所以主键里放它的 SHA-256。
+	FieldHash []byte `gorm:"primaryKey;size:32"`
+	Field     []byte `gorm:"not null"`
+	Value     []byte
+}
+
+func (GroupKVItem) TableName() string { return "group_kv_items" }

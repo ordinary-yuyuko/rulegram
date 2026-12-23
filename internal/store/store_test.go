@@ -1045,3 +1045,16 @@ func TestOpenInsertsRecordExportSchedulerOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupKVTables(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	m := db.Migrator()
+	for name, model := range map[string]any{"group_kv_stats": &store.GroupKVStats{}, "group_kv_keys": &store.GroupKVKey{}, "group_kv_items": &store.GroupKVItem{}} {
+		if !m.HasTable(name) || !m.HasTable(model) {
+			t.Errorf("table %s missing", name)
+		}
+	}
+	if !m.HasIndex(&store.GroupKVKey{}, "idx_group_kv_keys_expiry") {
+		t.Error("idx_group_kv_keys_expiry missing")
+	}
+}

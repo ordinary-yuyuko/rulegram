@@ -252,3 +252,35 @@ func TestListPurgeCandidates(t *testing.T) {
 		t.Fatalf("candidates %v, want %v", got, []int64{due, again})
 	}
 }
+
+func TestGroupKVPurge(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	a := newGroup(t, db, -1)
+	b := newGroup(t, db, -2)
+	limit, rate, burst := 50, -1, -1
+	a.KVItemLimit, a.KVRate, a.KVBurst, a.KVDisabled = &limit, &rate, &burst, true
+	if err := store.UpdateGroup(ctx, db, a, "kv_item_limit", "kv_rate", "kv_burst", "kv_disabled"); err != nil {
+		t.Fatal(err)
+	}
+	for _, gid := range []int64{a.ID, b.ID} {
+		gkvPut(t, db, gid, "k", "string", 1, nil)
+		gkvPut(t, db, gid, "s", "set", 2, nil, "x", "y")
+	}
+	gkvTx(t, db, func(tx *gorm.DB) error { return store.PurgeGroupContent(ctx, tx, a.ID, gkvNow) })
+	for _, m := range []any{&store.GroupKVItem{}, &store.GroupKVKey{}, &store.GroupKVStats{}} {
+		if n := gkvCount(t, db, m, a.ID); n != 0 {
+			t.Errorf("%T left %d", m, n)
+		}
+	}
+	if gkvCount(t, db, &store.GroupKVKey{}, b.ID) != 2 || gkvCount(t, db, &store.GroupKVItem{}, b.ID) != 2 || gkvStats(t, db, b.ID).Items != 3 {
+		t.Error("other group touched")
+	}
+	g, err := store.GetGroup(ctx, db, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.KVItemLimit == nil || *g.KVItemLimit != 50 || g.KVRate == nil || *g.KVRate != -1 || g.KVBurst == nil || *g.KVBurst != -1 || !g.KVDisabled {
+		t.Errorf("kv columns reset: %+v", g)
+	}
+}

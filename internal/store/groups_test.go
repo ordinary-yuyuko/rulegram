@@ -216,3 +216,25 @@ func TestReKeyChat(t *testing.T) {
 		}
 	})
 }
+
+func TestGroupKVColumns(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := newGroup(t, db, -1)
+	got, err := store.GetGroup(ctx, db, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.KVItemLimit != nil || got.KVRate != nil || got.KVBurst != nil || got.KVDisabled {
+		t.Fatalf("defaults %+v", got)
+	}
+	limit, rate, burst := 10, 5, 7
+	got.KVItemLimit, got.KVRate, got.KVBurst, got.KVDisabled = &limit, &rate, &burst, true
+	if err := store.UpdateGroup(ctx, db, got, "kv_item_limit", "kv_rate", "kv_burst", "kv_disabled"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := store.GetGroup(ctx, db, g.ID)
+	if err != nil || *again.KVItemLimit != 10 || *again.KVRate != 5 || *again.KVBurst != 7 || !again.KVDisabled {
+		t.Fatalf("round trip %+v %v", again, err)
+	}
+}

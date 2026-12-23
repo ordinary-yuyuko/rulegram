@@ -28,7 +28,7 @@ func PurgeGroupContent(ctx context.Context, tx *gorm.DB, groupID int64, at time.
 	// so deleting in another order is blocked by those foreign keys.
 	for _, m := range []any{
 		&ExecutionRecord{}, &ActionLog{}, &BlueprintVersion{}, &Blueprint{}, &BlueprintFolder{},
-		&GroupLLMUpstream{}, &GroupAdmin{}, &ImageRef{},
+		&GroupLLMUpstream{}, &GroupAdmin{}, &ImageRef{}, &GroupKVItem{}, &GroupKVKey{}, &GroupKVStats{},
 	} {
 		if err := tx.Where("group_id = ?", groupID).Delete(m).Error; err != nil {
 			return translate(err)

@@ -394,7 +394,8 @@ func stayQuiet(t *testing.T, env *testutil.AppEnv, method string, chatID int64, 
 	}
 }
 
-// waitRegistered waits until the group is registered with the bot present and its admin list synced.
+// waitRegistered waits until the group is registered with the bot present and its admin list synced, and
+// makes a never-chosen group use the instance bot, granted, so it is served in either access mode.
 func waitRegistered(t *testing.T, env *testutil.AppEnv, chatID int64) *store.Group {
 	t.Helper()
 	var g *store.Group
@@ -402,7 +403,11 @@ func waitRegistered(t *testing.T, env *testutil.AppEnv, chatID int64) *store.Gro
 		g = dbGroup(t, env, chatID)
 		return g != nil && g.BotStatus == store.BotStatusPresent && g.AdminsSyncedAt != nil
 	})
-	return g
+	if err := env.DB.Table("groups").Where("id = ? AND service_bot_kind = ?", g.ID, "").
+		UpdateColumns(map[string]any{"service_bot_kind": "instance", "instance_bot_grant": true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	return dbGroup(t, env, chatID)
 }
 
 func waitBotStatus(t *testing.T, env *testutil.AppEnv, chatID int64, status string) *store.Group {

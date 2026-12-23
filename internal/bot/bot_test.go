@@ -572,7 +572,9 @@ func TestMemberJoinsReachIntake(t *testing.T) {
 	e.tg.AddMemberSilently(chat, 41, models.ChatMemberTypeMember)
 	e.tg.AddBotSilently(chat, 40)
 	e.tg.SetBotAdminSilently(chat, true)
-	if err := e.db.Create(&store.Group{ChatID: chat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now()}).Error; err != nil {
+	granted := true
+	if err := e.db.Create(&store.Group{ChatID: chat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now(),
+		ServiceBotKind: store.ServiceBotKindInstance, InstanceBotGrant: &granted}).Error; err != nil {
 		t.Fatal(err)
 	}
 
@@ -613,7 +615,9 @@ func TestJoinRequestsReachIntake(t *testing.T) {
 	e.tg.AddMemberSilently(chat, 40, models.ChatMemberTypeAdministrator)
 	e.tg.AddBotSilently(chat, 40)
 	e.tg.SetBotAdminSilently(chat, true)
-	if err := e.db.Create(&store.Group{ChatID: chat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now()}).Error; err != nil {
+	granted := true
+	if err := e.db.Create(&store.Group{ChatID: chat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now(),
+		ServiceBotKind: store.ServiceBotKindInstance, InstanceBotGrant: &granted}).Error; err != nil {
 		t.Fatal(err)
 	}
 	e.tg.PushJoinRequest(chat, models.User{ID: 201, FirstName: "张三"}, "代发", &models.ChatInviteLink{Name: "官网", Creator: models.User{ID: 40}}, 99)

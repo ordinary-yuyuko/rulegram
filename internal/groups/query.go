@@ -30,6 +30,11 @@ type GroupView struct {
 	GrantImages          *bool
 	GrantPersonalChannel *bool
 	GrantImageStorage    *bool
+
+	ServiceBotKind     string
+	ServiceBotID       *int64
+	InstanceBotGrant   *bool
+	InstanceBotGranted bool `gorm:"-"`
 }
 
 type AllFilter struct {
@@ -39,7 +44,19 @@ type AllFilter struct {
 }
 
 const groupColumns = "groups.id, groups.chat_id, groups.title, groups.type, groups.bot_status, groups.added_by_id, groups.added_by_name, groups.joined_at, groups.left_at, groups.purged_at, " +
-	"groups.grant_references, groups.grant_public_pages, groups.grant_images, groups.grant_personal_channel, groups.grant_image_storage"
+	"groups.grant_references, groups.grant_public_pages, groups.grant_images, groups.grant_personal_channel, groups.grant_image_storage, " +
+	"groups.service_bot_kind, groups.service_bot_id, groups.instance_bot_grant"
+
+func InstanceBotGranted(grant *bool, mode string) bool {
+	if grant != nil {
+		return *grant
+	}
+	return mode == store.AccessModeAllowlist
+}
+
+func fillGranted(v *GroupView, mode string) {
+	v.InstanceBotGranted = InstanceBotGranted(v.InstanceBotGrant, mode)
+}
 
 func likePattern(q string) string {
 	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
@@ -80,6 +97,9 @@ func (s *Service) ListAll(ctx context.Context, f AllFilter, beforeID int64, limi
 	if more {
 		out = out[:limit]
 	}
+	for i := range out {
+		fillGranted(&out[i], mode)
+	}
 	return out, more, nil
 }
 
@@ -100,13 +120,30 @@ func (s *Service) ListMine(ctx context.Context, telegramID int64) ([]MyGroupView
 		Where("group_admins.telegram_id = ? AND groups.bot_status = ?", telegramID, store.BotStatusPresent).
 		Order("groups.title, groups.id").
 		Scan(&out).Error
+	for i := range out {
+		fillGranted(&out[i].GroupView, mode)
+	}
 	return out, err
 }
 
 type GroupDetail struct {
-	Group   store.Group
-	Serving bool
-	Admins  []store.GroupAdmin
+	Group            store.Group
+	Serving          bool
+	NotServingReason string
+	ServiceBot       ServiceBotView
+	SendNodes        SendNodesView
+	Admins           []store.GroupAdmin
+}
+
+type ServiceBotView struct {
+	Kind       string
+	BotID      *int64
+	Implicit   bool
+	Delegation bool
+}
+
+type SendNodesView struct {
+	Delegation bool
 }
 
 func (s *Service) Detail(ctx context.Context, groupID int64) (GroupDetail, error) {
@@ -114,7 +151,7 @@ func (s *Service) Detail(ctx context.Context, groupID int64) (GroupDetail, error
 	if err != nil {
 		return GroupDetail{}, err
 	}
-	st, err := s.ServiceState(ctx, g)
+	st, implicit, err := s.serviceState(ctx, g)
 	if err != nil {
 		return GroupDetail{}, err
 	}
@@ -122,7 +159,15 @@ func (s *Service) Detail(ctx context.Context, groupID int64) (GroupDetail, error
 	if err != nil {
 		return GroupDetail{}, err
 	}
-	return GroupDetail{Group: *g, Serving: st.Serving, Admins: admins}, nil
+	sb := ServiceBotView{Delegation: g.ServiceBotDelegation, Implicit: implicit}
+	switch {
+	case implicit:
+		sb.Kind = store.ServiceBotKindInstance
+	case g.ServiceBotKind == store.ServiceBotKindInstance || g.ServiceBotKind == store.ServiceBotKindUser:
+		sb.Kind, sb.BotID = g.ServiceBotKind, g.ServiceBotID
+	}
+	return GroupDetail{Group: *g, Serving: st.Serving, NotServingReason: st.Why, ServiceBot: sb,
+		SendNodes: SendNodesView{Delegation: g.SendNodesDelegation}, Admins: admins}, nil
 }
 
 func (s *Service) GroupByChatID(ctx context.Context, chatID int64) (*store.Group, error) {

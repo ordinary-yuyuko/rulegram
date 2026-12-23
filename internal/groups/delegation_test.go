@@ -63,3 +63,55 @@ func TestSetLLMUpstreamDelegation(t *testing.T) {
 		t.Fatalf("missing group: got %v", err)
 	}
 }
+
+func TestServiceBotAndSendNodesDelegation(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	g := h.seed(t, -81, store.BotStatusPresent, 0)
+	before := *h.group(t, g.ChatID)
+
+	sets := []struct {
+		name string
+		set  func(context.Context, int64, bool) error
+		get  func(*store.Group) bool
+	}{
+		{"service_bot_delegation", h.svc.SetServiceBotDelegation, func(g *store.Group) bool { return g.ServiceBotDelegation }},
+		{"send_nodes_delegation", h.svc.SetSendNodesDelegation, func(g *store.Group) bool { return g.SendNodesDelegation }},
+	}
+	for _, c := range sets {
+		for _, v := range []bool{true, false} {
+			if err := c.set(ctx, g.ID, v); err != nil {
+				t.Fatal(err)
+			}
+			after := h.group(t, g.ChatID)
+			if c.get(after) != v {
+				t.Fatalf("%s = %v, want %v", c.name, c.get(after), v)
+			}
+			if after.ServiceBotDelegation != (c.name == "service_bot_delegation" && v) ||
+				after.SendNodesDelegation != (c.name == "send_nodes_delegation" && v) {
+				t.Fatalf("%s=%v touched the other switch: %+v", c.name, v, after)
+			}
+			if after.Title != before.Title || after.BotStatus != before.BotStatus || !after.UpdatedAt.Equal(before.UpdatedAt) ||
+				after.ServiceBotEpoch != before.ServiceBotEpoch || after.ServiceBotKind != before.ServiceBotKind {
+				t.Fatalf("%s changed other columns: before %+v after %+v", c.name, before, after)
+			}
+		}
+		if err := c.set(ctx, g.ID+1000, true); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("%s on a missing group: %v", c.name, err)
+		}
+	}
+
+	if err := h.svc.SetServiceBotDelegation(ctx, g.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.svc.SetSendNodesDelegation(ctx, g.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	d, err := h.svc.Detail(ctx, g.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.ServiceBot.Delegation || !d.SendNodes.Delegation {
+		t.Fatalf("detail switches: %+v %+v", d.ServiceBot, d.SendNodes)
+	}
+}

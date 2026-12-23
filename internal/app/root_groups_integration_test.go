@@ -17,6 +17,7 @@ func TestRootAllGroups(t *testing.T) {
 	root := browserFor(t, env.AppEnv, rootID)
 
 	now := time.Now().UTC().Truncate(time.Second)
+	granted := true
 	var rows []store.Group
 	for i := range 120 {
 		g := store.Group{
@@ -25,6 +26,9 @@ func TestRootAllGroups(t *testing.T) {
 			Type:      "supergroup",
 			BotStatus: store.BotStatusPresent,
 			JoinedAt:  now,
+
+			ServiceBotKind:   store.ServiceBotKindInstance,
+			InstanceBotGrant: &granted,
 		}
 		if i%3 == 0 {
 			g.BotStatus = store.BotStatusLeft

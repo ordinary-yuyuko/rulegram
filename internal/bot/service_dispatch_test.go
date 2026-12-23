@@ -55,7 +55,9 @@ func serviceEnv(t *testing.T, kinds []string, log *slog.Logger, q *fakeQueue) (*
 	e.tg.AddBotSilently(svcChat, 40)
 	e.tg.SetBotAdminSilently(svcChat, true)
 	raw, _ := json.Marshal(kinds)
-	g := &store.Group{ChatID: svcChat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now(), DeleteServiceMessages: string(raw)}
+	granted := true
+	g := &store.Group{ChatID: svcChat, Title: "G", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now(), DeleteServiceMessages: string(raw),
+		ServiceBotKind: store.ServiceBotKindInstance, InstanceBotGrant: &granted}
 	if err := e.db.Create(g).Error; err != nil {
 		t.Fatal(err)
 	}

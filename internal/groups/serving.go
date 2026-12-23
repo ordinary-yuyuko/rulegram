@@ -18,25 +18,23 @@ func ModeAllows(mode string, allowlisted bool) bool {
 	return mode != store.AccessModeAllowlist || allowlisted
 }
 
-// Serving is the rules ServingSQL covers, for a group whose allowlist membership is known: the main
-// bot is in the group and the mode admits it.
+// Serving is ServiceState's verdict for a group whose allowlist membership is known; ServingSQL and
+// ServingColumn are the same rules on the groups table, and tests keep the three in step.
 func Serving(g *store.Group, mode string, allowlisted bool) bool {
-	return g != nil && g.BotStatus == store.BotStatusPresent && ModeAllows(mode, allowlisted)
+	return g != nil && judge(g, mode, allowlisted, 0).Serving
 }
 
-// ServingSQL is Serving as a condition on the groups table; tests keep it in step with ServiceState.
 func ServingSQL(mode string) clause.Expr {
 	if mode == store.AccessModeAllowlist {
-		return gorm.Expr("groups.bot_status = ? AND groups.chat_id IN (SELECT chat_id FROM group_allowlist)", store.BotStatusPresent)
+		return gorm.Expr("groups.bot_status = ? AND groups.chat_id IN (SELECT chat_id FROM group_allowlist) AND groups.service_bot_kind IN (?, ?) AND (groups.instance_bot_grant IS NULL OR groups.instance_bot_grant = ?)",
+			store.BotStatusPresent, "", store.ServiceBotKindInstance, true)
 	}
-	return gorm.Expr("groups.bot_status = ?", store.BotStatusPresent)
+	return gorm.Expr("groups.bot_status = ? AND groups.service_bot_kind = ? AND groups.instance_bot_grant = ?",
+		store.BotStatusPresent, store.ServiceBotKindInstance, true)
 }
 
 func ServingColumn(mode string) clause.Expr {
-	if mode == store.AccessModeAllowlist {
-		return gorm.Expr("(groups.bot_status = ? AND groups.chat_id IN (SELECT chat_id FROM group_allowlist))", store.BotStatusPresent)
-	}
-	return gorm.Expr("(groups.bot_status = ?)", store.BotStatusPresent)
+	return gorm.Expr("(?)", ServingSQL(mode))
 }
 
 func (s *Service) Mode(ctx context.Context) (string, error) {
@@ -45,8 +43,12 @@ func (s *Service) Mode(ctx context.Context) (string, error) {
 }
 
 const (
-	WhyNotAdmitted   = "not_admitted"
-	WhyMainBotAbsent = "main_bot_absent"
+	WhyNotAdmitted        = "not_admitted"
+	WhyMainBotAbsent      = "main_bot_absent"
+	WhyNoneSelected       = "none_selected"
+	WhyUnbound            = "unbound"
+	WhyInstanceNotGranted = "instance_not_granted"
+	WhyBotMissing         = "bot_missing"
 )
 
 type ServiceState struct {
@@ -58,26 +60,68 @@ type ServiceState struct {
 }
 
 func (s *Service) ServiceState(ctx context.Context, g *store.Group) (ServiceState, error) {
+	st, _, err := s.serviceState(ctx, g)
+	return st, err
+}
+
+func (s *Service) serviceState(ctx context.Context, g *store.Group) (ServiceState, bool, error) {
 	if g == nil {
-		return ServiceState{Why: WhyMainBotAbsent}, nil
+		return ServiceState{Why: WhyMainBotAbsent}, false, nil
 	}
 	mode, err := s.Mode(ctx)
 	if err != nil {
-		return ServiceState{}, err
+		return ServiceState{}, false, err
 	}
 	allowlisted := false
 	if mode == store.AccessModeAllowlist {
 		if allowlisted, err = store.AllowlistContains(ctx, s.o.DB, g.ChatID); err != nil {
-			return ServiceState{}, err
+			return ServiceState{}, false, err
 		}
 	}
+	implicit := g.ServiceBotKind == "" && mode == store.AccessModeAllowlist && allowlisted
+	return judge(g, mode, allowlisted, s.o.BotID), implicit, nil
+}
+
+func judge(g *store.Group, mode string, allowlisted bool, mainBotID int64) ServiceState {
+	st := ServiceState{Epoch: g.ServiceBotEpoch}
 	if !ModeAllows(mode, allowlisted) {
-		return ServiceState{Why: WhyNotAdmitted}, nil
+		st.Why = WhyNotAdmitted
+		return st
 	}
 	if g.BotStatus != store.BotStatusPresent {
-		return ServiceState{Why: WhyMainBotAbsent}, nil
+		st.Why = WhyMainBotAbsent
+		return st
 	}
-	return ServiceState{Admitted: true, BotID: s.o.BotID, Serving: true}, nil
+	st.Admitted = true
+	allowlistMode := mode == store.AccessModeAllowlist
+	kind := g.ServiceBotKind
+	switch kind {
+	case "":
+		if !allowlistMode || !allowlisted {
+			st.Why = WhyNoneSelected
+			return st
+		}
+		kind = store.ServiceBotKindInstance
+	case store.ServiceBotKindNone:
+		st.Why = WhyUnbound
+		return st
+	}
+	switch kind {
+	case store.ServiceBotKindInstance:
+		st.BotID = mainBotID
+		if !(g.InstanceBotGrant != nil && *g.InstanceBotGrant || g.InstanceBotGrant == nil && allowlistMode) {
+			st.Why = WhyInstanceNotGranted
+			return st
+		}
+		st.Serving = true
+		return st
+	default:
+		if g.ServiceBotID != nil {
+			st.BotID = *g.ServiceBotID
+		}
+		st.Why = WhyBotMissing
+		return st
+	}
 }
 
 // Enforce makes the bot leave a group the allowlist blocks. notice is false for retries, so a

@@ -10,7 +10,8 @@ import (
 	"github.com/madousho-ai/rulegram/internal/store"
 )
 
-// Observe is the only writer of groups and group_admins, and the place where blocked joins
+// Observe is the only writer of groups and group_admins, except the service bot binding and the
+// group switches, which have their own column writers; it is also the place where blocked joins
 // create admission requests. Effects run after commit; their failures are only logged.
 func (s *Service) Observe(ctx context.Context, obs Observation) error {
 	var res Result
@@ -29,6 +30,12 @@ func (s *Service) Observe(ctx context.Context, obs Observation) error {
 }
 
 var errInsertRace = errors.New("group inserted concurrently")
+
+// The row lock taken before this write-back does not exist on SQLite, so a whole-row write from a
+// stale read would undo a binding change or a switch committed in between; those columns are only
+// ever written by name through their own functions.
+var writeBackOmit = []string{"service_bot_kind", "service_bot_id", "service_bot_epoch", "unbound_reason", "unbound_at",
+	"service_bot_down_since", "service_bot_delegation", "send_nodes_delegation"}
 
 func (s *Service) observeTx(ctx context.Context, obs Observation) (Result, error) {
 	var res Result
@@ -87,7 +94,7 @@ func (s *Service) apply(ctx context.Context, tx *gorm.DB, cur *store.Group, res 
 			if created.RowsAffected == 0 {
 				return errInsertRace
 			}
-		} else if err := tx.WithContext(ctx).Select("*").Updates(res.Group).Error; err != nil {
+		} else if err := tx.WithContext(ctx).Select("*").Omit(writeBackOmit...).Updates(res.Group).Error; err != nil {
 			return err
 		}
 	}

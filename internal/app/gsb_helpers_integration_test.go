@@ -50,7 +50,11 @@ func gsbJoin(t *testing.T, env *testutil.AppEnv, chatID, owner int64, admins ...
 		}
 		return true
 	})
-	return g
+	if err := env.DB.Table("groups").Where("id = ? AND service_bot_kind = ?", g.ID, "").
+		UpdateColumns(map[string]any{"service_bot_kind": "instance", "instance_bot_grant": true}).Error; err != nil {
+		t.Fatal(err)
+	}
+	return dbGroup(t, env, chatID)
 }
 
 func gsbSay(env *testutil.AppEnv, chatID, from int64, text string) {

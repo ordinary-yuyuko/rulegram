@@ -3,6 +3,10 @@ package groupkv
 import (
 	"context"
 	"time"
+
+	"gorm.io/gorm"
+
+	"github.com/madousho-ai/rulegram/internal/store"
 )
 
 type kvType string
@@ -144,4 +148,64 @@ func (m *memory) items(now time.Time) int64 {
 		}
 	}
 	return n
+}
+
+type dbView struct {
+	db      *gorm.DB
+	groupID int64
+}
+
+func (v dbView) Key(ctx context.Context, name []byte) (keyState, bool, error) {
+	k, err := store.GetGroupKVKey(ctx, v.db, v.groupID, name)
+	if err != nil || k == nil {
+		return keyState{}, false, err
+	}
+	s := keyState{Type: kvType(k.Type), Value: k.Value, Items: k.Items}
+	if k.ExpiresAt != nil {
+		s.Expires = k.ExpiresAt.UTC()
+	}
+	return s, true, nil
+}
+
+func (v dbView) Item(ctx context.Context, name, field []byte) (itemState, bool, error) {
+	it, err := store.GetGroupKVItem(ctx, v.db, v.groupID, name, field)
+	if err != nil || it == nil {
+		return itemState{}, false, err
+	}
+	return itemState{Value: it.Value}, true, nil
+}
+
+func (v dbView) commit(ctx context.Context, name []byte, changes []change) error {
+	for _, c := range changes {
+		var err error
+		switch c.Op {
+		case opDelKey:
+			err = store.DeleteGroupKVKey(ctx, v.db, v.groupID, name)
+		case opPutKey:
+			k := store.GroupKVKey{Name: name, Type: string(c.Key.Type), Items: c.Key.Items}
+			if c.Key.Type == typeString {
+				k.Value = nonNil(c.Key.Value)
+			}
+			if !c.Key.Expires.IsZero() {
+				at := c.Key.Expires
+				k.ExpiresAt = &at
+			}
+			err = store.PutGroupKVKey(ctx, v.db, v.groupID, &k)
+		case opPutItem:
+			err = store.PutGroupKVItem(ctx, v.db, v.groupID, &store.GroupKVItem{Name: name, Field: c.Field, Value: c.Value})
+		case opDelItem:
+			err = store.DeleteGroupKVItem(ctx, v.db, v.groupID, name, c.Field)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func nonNil(b []byte) []byte {
+	if b == nil {
+		return []byte{}
+	}
+	return b
 }

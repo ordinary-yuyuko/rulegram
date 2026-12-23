@@ -22,6 +22,10 @@ const api = vi.hoisted(() => ({
   setGroupRetentionCap: vi.fn(),
   deleteGroupRetentionCap: vi.fn(),
   setRecordExportDelegation: vi.fn(),
+  listGroupKvBusyFailures: vi.fn(),
+  getGroupKv: vi.fn(),
+  getGroupKvLimits: vi.fn(),
+  setGroupKvLimits: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -73,6 +77,18 @@ const RETENTION = {
   capped: { records: false, days: false },
 }
 
+const KV_STATUS = { used: 37, limit: 2000, full: false, disabled: false }
+
+const KV_LIMITS = {
+  item_limit: { value: 2000, custom: false },
+  rate: { value: 10, custom: false },
+  burst: { value: 30, custom: false },
+  disabled: false,
+  used: 37,
+}
+
+const BUSY_FAILURE = { blueprint_id: 5, blueprint_name: 'ad-check', node_id: 'kvdb1', node_name: 'Count warnings', at: new Date(now - 3 * 3600_000).toISOString() }
+
 function ok(data: unknown) {
   return { data, response: new Response(null, { status: 200 }) }
 }
@@ -86,7 +102,15 @@ async function mountPage(path = '/groups/12') {
     history: createMemoryHistory(),
     routes: [
       { path: '/groups', component: { template: '<div />' } },
-      { path: '/groups/:groupId', component: GroupLayout, children: [{ path: '', component: GroupHomePage }] },
+      {
+        path: '/groups/:groupId',
+        component: GroupLayout,
+        children: [
+          { path: '', component: GroupHomePage },
+          { path: 'kv', component: { template: '<div />' } },
+          { path: 'blueprints/:blueprintId', component: { template: '<div />' } },
+        ],
+      },
     ],
   })
   await router.push(path)
@@ -115,6 +139,10 @@ describe('GroupHomePage', () => {
     api.setGroupRetentionCap.mockReset()
     api.deleteGroupRetentionCap.mockReset()
     api.setRecordExportDelegation.mockReset()
+    api.listGroupKvBusyFailures.mockReset().mockResolvedValue(ok({ items: [] }))
+    api.getGroupKv.mockReset().mockResolvedValue(ok(KV_STATUS))
+    api.getGroupKvLimits.mockReset().mockResolvedValue(ok(KV_LIMITS))
+    api.setGroupKvLimits.mockReset()
   })
   afterEach(() => vi.useRealTimers())
 
@@ -396,6 +424,109 @@ describe('GroupHomePage', () => {
     await wrapper.get('[data-testid="retention-retry"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="retention-effective"]').exists()).toBe(true)
+  })
+
+  it('shows Root the group KV store panel last, reading and saving the limits of this group', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    api.setGroupKvLimits.mockResolvedValue(ok({ ...KV_LIMITS, item_limit: { value: -1, custom: true } }))
+    const { wrapper } = await mountPage()
+    expect(api.getGroupKvLimits).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const panel = wrapper.get('[data-testid="group-kv-limits"]')
+    const cap = wrapper.get('[data-testid="group-retention-cap"]')
+    expect(cap.element.nextElementSibling).toBe(panel.element)
+    await panel.get('[data-testid="kv-item-unlimited"]').trigger('click')
+    await panel.get('[data-testid="kv-limits-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.setGroupKvLimits).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { item_limit: -1, rate: null, burst: null, disabled: false } })
+  })
+
+  it('does not show the group KV store panel to the owner', async () => {
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ['group.view', 'group.kv.view', 'group.kv.manage'] })))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="group-kv-limits"]').exists()).toBe(false)
+    expect(api.getGroupKvLimits).not.toHaveBeenCalled()
+  })
+
+  describe('group KV store notices', () => {
+    const withActions = (...actions: string[]) => api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ['group.view', ...actions] })))
+
+    it('lists recent busy failures with the blueprint name linking to that blueprint and a link to the group KV page', async () => {
+      withActions('group.blueprints.view')
+      api.listGroupKvBusyFailures.mockResolvedValue(ok({ items: [BUSY_FAILURE, { ...BUSY_FAILURE, blueprint_id: 9, blueprint_name: 'welcome', node_name: '' }] }))
+      const { wrapper } = await mountPage()
+      expect(api.listGroupKvBusyFailures).toHaveBeenCalledWith({ path: { group_id: 12 } })
+      const notice = wrapper.get('[data-testid="kv-busy-notice"]')
+      expect(notice.classes()).toContain('rg-notice')
+      expect(notice.classes()).toContain('tone-warning')
+      expect(notice.text()).toContain('Recently failed because the group KV store was busy')
+      const items = notice.findAll('[data-testid^="kv-busy-item-"]')
+      expect(items).toHaveLength(2)
+      expect(items[0].text()).toContain('“Count warnings” in blueprint “ad-check” failed 3 hours ago because the group KV store was busy')
+      expect(items[1].text()).toContain('“kvdb1” in blueprint “welcome”')
+      const blueprint = items[0].get('[data-testid="kv-busy-blueprint"]')
+      expect(blueprint.text()).toBe('ad-check')
+      expect(blueprint.attributes('href')).toBe('/groups/12/blueprints/5')
+      expect(items[0].get('time').attributes('datetime')).toBe(BUSY_FAILURE.at)
+      expect(notice.get('[data-testid="kv-busy-link"]').attributes('href')).toBe('/groups/12/kv')
+    })
+
+    it('shows nothing when there are no busy failures, or quietly when the request fails', async () => {
+      withActions('group.blueprints.view')
+      let { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="kv-busy-notice"]').exists()).toBe(false)
+      wrapper.unmount()
+      api.listGroupKvBusyFailures.mockResolvedValue(failed(500))
+      ;({ wrapper } = await mountPage())
+      expect(wrapper.find('[data-testid="kv-busy-notice"]').exists()).toBe(false)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="group-settings"]').exists()).toBe(true)
+    })
+
+    it('says the group KV store is full with the numbers and a link to the group KV page', async () => {
+      withActions('group.kv.view')
+      api.getGroupKv.mockResolvedValue(ok({ used: 2000, limit: 2000, full: true, disabled: false }))
+      const { wrapper } = await mountPage()
+      expect(api.getGroupKv).toHaveBeenCalledWith({ path: { group_id: 12 } })
+      const notice = wrapper.get('[data-testid="kv-full-notice"]')
+      expect(notice.classes()).toContain('rg-notice')
+      expect(notice.classes()).toContain('tone-warning')
+      expect(notice.text()).toContain('Group KV store full')
+      expect(notice.text()).toContain('2000 of 2000 items')
+      expect(notice.get('[data-testid="kv-full-link"]').attributes('href')).toBe('/groups/12/kv')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(notice.text()).toContain('群KV库已满')
+    })
+
+    it('shows no full notice when there is room or the request fails', async () => {
+      withActions('group.kv.view')
+      let { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="kv-full-notice"]').exists()).toBe(false)
+      wrapper.unmount()
+      api.getGroupKv.mockResolvedValue(failed(500))
+      ;({ wrapper } = await mountPage())
+      expect(wrapper.find('[data-testid="kv-full-notice"]').exists()).toBe(false)
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+
+    it('asks for neither without group.blueprints.view or group.kv.view', async () => {
+      useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+      api.listGroupKvBusyFailures.mockResolvedValue(ok({ items: [BUSY_FAILURE] }))
+      api.getGroupKv.mockResolvedValue(ok({ used: 2000, limit: 2000, full: true, disabled: false }))
+      const { wrapper } = await mountPage()
+      expect(api.listGroupKvBusyFailures).not.toHaveBeenCalled()
+      expect(api.getGroupKv).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-testid="kv-busy-notice"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="kv-full-notice"]').exists()).toBe(false)
+    })
+
+    it('asks for each with only its own action', async () => {
+      withActions('group.kv.view')
+      await mountPage()
+      expect(api.getGroupKv).toHaveBeenCalledTimes(1)
+      expect(api.listGroupKvBusyFailures).not.toHaveBeenCalled()
+    })
   })
 
   describe('record export delegation', () => {

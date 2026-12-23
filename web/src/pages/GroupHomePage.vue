@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { useI18n, Translation } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 import { NButton, NSpin, useMessage } from 'naive-ui'
-import { getGroupGrants, getGroupRetention, refreshGroupInfo, setGroupGrants, setGroupSettings, setRecordExportDelegation } from '../api/gen/sdk.gen'
-import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupRetention as Retention, GroupSettingsInputBody } from '../api/gen/types.gen'
+import { getGroupGrants, getGroupKv, getGroupRetention, listGroupKvBusyFailures, refreshGroupInfo, setGroupGrants, setGroupSettings, setRecordExportDelegation } from '../api/gen/sdk.gen'
+import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupKvBusyFailure, GroupKvStatus, GroupRetention as Retention, GroupSettingsInputBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
 import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
@@ -13,6 +14,7 @@ import PageHead from '../components/PageHead.vue'
 import GroupLLMUpstreamQuotas from '../components/llm-upstreams/GroupLLMUpstreamQuotas.vue'
 import GroupRetention from '../components/retention/GroupRetention.vue'
 import GroupRetentionCap from '../components/retention/GroupRetentionCap.vue'
+import GroupKVLimits from '../components/kv/GroupKVLimits.vue'
 
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
 
@@ -234,6 +236,49 @@ watch(
 )
 
 onBeforeUnmount(() => clearInterval(waitTimer))
+
+const busyFailures = ref<GroupKvBusyFailure[]>([])
+const kvStatus = ref<GroupKvStatus | null>(null)
+const canViewBlueprints = computed(() => (group.value.allowed_actions ?? []).includes('group.blueprints.view'))
+const canViewKV = computed(() => (group.value.allowed_actions ?? []).includes('group.kv.view'))
+
+async function loadBusyFailures() {
+  const id = group.value.id
+  try {
+    const items = unwrap(await listGroupKvBusyFailures({ path: { group_id: id } })).items ?? []
+    if (id === group.value.id) busyFailures.value = items
+  } catch {
+    if (id === group.value.id) busyFailures.value = []
+  }
+}
+
+async function loadKVStatus() {
+  const id = group.value.id
+  try {
+    const s = unwrap(await getGroupKv({ path: { group_id: id } }))
+    if (id === group.value.id) kvStatus.value = s
+  } catch {
+    if (id === group.value.id) kvStatus.value = null
+  }
+}
+
+watch(
+  [() => group.value.id, canViewBlueprints],
+  ([, can]) => {
+    busyFailures.value = []
+    if (can) void loadBusyFailures()
+  },
+  { immediate: true },
+)
+
+watch(
+  [() => group.value.id, canViewKV],
+  ([, can]) => {
+    kvStatus.value = null
+    if (can) void loadKVStatus()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -267,6 +312,31 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   <div v-if="group.bot_status === 'left'" class="rg-notice tone-warning" role="status" data-testid="left-notice">
     <AppIcon name="warn" :size="16" />
     <span>{{ t('group.leftNotice') }}</span>
+  </div>
+
+  <div v-if="busyFailures.length" class="rg-notice tone-warning kv-notice" role="status" data-testid="kv-busy-notice">
+    <AppIcon name="warn" :size="16" />
+    <div class="kv-busy">
+      <b>{{ t('group.kvBusyTitle') }}</b>
+      <ul>
+        <li v-for="(f, i) in busyFailures" :key="`${f.blueprint_id}-${f.node_id}`" :data-testid="`kv-busy-item-${i}`">
+          <Translation keypath="blueprints.kvBusyFailure" tag="span" scope="global">
+            <template #blueprint>
+              <RouterLink :to="`/groups/${group.id}/blueprints/${f.blueprint_id}`" class="rg-link" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
+            </template>
+            <template #node>{{ f.node_name || f.node_id }}</template>
+            <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ relativeTime(f.at, locale) }}</time></template>
+          </Translation>
+        </li>
+      </ul>
+    </div>
+    <RouterLink :to="`/groups/${group.id}/kv`" class="rg-link kv-link" data-testid="kv-busy-link">{{ t('group.kvOpen') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+  </div>
+
+  <div v-if="kvStatus?.full" class="rg-notice tone-warning" role="status" data-testid="kv-full-notice">
+    <AppIcon name="warn" :size="16" />
+    <span>{{ t('group.kvFull', { used: kvStatus.used, limit: kvStatus.limit }) }}</span>
+    <RouterLink :to="`/groups/${group.id}/kv`" class="rg-link kv-link" data-testid="kv-full-link">{{ t('group.kvOpen') }}<AppIcon name="arrow" :size="13" /></RouterLink>
   </div>
 
   <section class="rg-panel">
@@ -499,9 +569,40 @@ onBeforeUnmount(() => clearInterval(waitTimer))
   </section>
   <GroupLLMUpstreamQuotas v-if="isRoot" :group-id="group.id" />
   <GroupRetentionCap v-if="isRoot && !retentionHidden" v-model:retention="retention" :group-id="group.id" :failed="retentionFailed" @retry="loadRetention" />
+  <GroupKVLimits v-if="isRoot" :group-id="group.id" />
 </template>
 
 <style scoped>
+.kv-notice {
+  align-items: flex-start;
+}
+.kv-notice > .icon {
+  margin-top: 1px;
+}
+.kv-busy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.kv-busy b {
+  font-weight: 600;
+}
+.kv-busy ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--soft);
+}
+.kv-busy time {
+  color: var(--tone);
+}
+.kv-link {
+  flex: none;
+  margin-left: auto;
+  white-space: nowrap;
+}
 .wait {
   margin-left: 6px;
   font-weight: 500;

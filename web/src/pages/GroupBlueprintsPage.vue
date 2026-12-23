@@ -12,6 +12,7 @@ import {
   getBlueprintOptions,
   listActionFailures,
   listBlueprints,
+  listGroupKvBusyFailures,
   listQuotaFailures,
   previewBlueprintGc,
   runBlueprintGc,
@@ -19,7 +20,7 @@ import {
   updateBlueprint,
   updateBlueprintFolder,
 } from '../api/gen/sdk.gen'
-import type { ActionFailureItem, QuotaFailureItem, BlueprintFile, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
+import type { ActionFailureItem, QuotaFailureItem, GroupKvBusyFailure, BlueprintFile, BlueprintFolder, BlueprintItem, BlueprintLayout, UpdateBlueprintInputBody } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { useRowLink } from '../composables/useRowLink'
@@ -666,6 +667,20 @@ async function loadQuotaFailures() {
   }
 }
 
+const busyFailures = ref<GroupKvBusyFailure[]>([])
+
+async function loadBusyFailures() {
+  if (!actions.value.includes('group.blueprints.view')) {
+    busyFailures.value = []
+    return
+  }
+  try {
+    busyFailures.value = unwrap(await listGroupKvBusyFailures({ path: { group_id: groupId.value } })).items ?? []
+  } catch {
+    busyFailures.value = []
+  }
+}
+
 const ago = (iso: string) => relativeTime(iso, locale.value, now.value)
 
 watch(
@@ -675,6 +690,7 @@ watch(
     void load()
     void loadFailures()
     void loadQuotaFailures()
+    void loadBusyFailures()
   },
   { immediate: true },
 )
@@ -737,7 +753,7 @@ watch(
   <section v-else-if="!layout" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
 
   <template v-else>
-    <div v-if="failures.length || quotaFailures.length" class="failure-notices" data-testid="failure-notices">
+    <div v-if="failures.length || quotaFailures.length || busyFailures.length" class="failure-notices" data-testid="failure-notices">
       <div
         v-for="(f, i) in failures"
         :key="`${f.source}-${f.blueprint_id}-${f.reason}`"
@@ -770,6 +786,22 @@ watch(
           <template #upstream>{{ f.llm_upstream.name }}</template>
           <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ ago(f.at) }}</time></template>
           <template #reset><time :datetime="f.reset_at" :title="dateTime(f.reset_at)">{{ ago(f.reset_at) }}</time></template>
+        </Translation>
+      </div>
+      <div
+        v-for="(f, i) in busyFailures"
+        :key="`kv-busy-${f.blueprint_id}-${f.node_id}`"
+        class="rg-notice tone-warning"
+        role="status"
+        :data-testid="`kv-busy-failure-${i}`"
+      >
+        <AppIcon name="warn" :size="16" />
+        <Translation keypath="blueprints.kvBusyFailure" tag="span" scope="global">
+          <template #blueprint>
+            <RouterLink :to="`/groups/${groupId}/blueprints/${f.blueprint_id}`" class="rg-link" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
+          </template>
+          <template #node>{{ f.node_name || f.node_id }}</template>
+          <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ ago(f.at) }}</time></template>
         </Translation>
       </div>
     </div>

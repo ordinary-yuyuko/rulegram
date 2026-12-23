@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   listBlueprints: vi.fn(),
   listActionFailures: vi.fn(),
   listQuotaFailures: vi.fn(),
+  listGroupKvBusyFailures: vi.fn(),
   createBlueprint: vi.fn(),
   updateBlueprint: vi.fn(),
   deleteBlueprint: vi.fn(),
@@ -61,7 +62,7 @@ const ModalStub = defineComponent({
   },
 })
 
-function group(actions: string[]): GroupBody {
+function group(actions: string[], view = true): GroupBody {
   return {
     id: 12,
     chat_id: -1001234567890,
@@ -74,7 +75,7 @@ function group(actions: string[]): GroupBody {
     admins_synced_at: '2026-12-18T10:00:00Z',
     admins_stale: false,
     admin_type: 'owner',
-    allowed_actions: ['group.view', 'group.blueprints.view', ...actions],
+    allowed_actions: ['group.view', ...(view ? ['group.blueprints.view'] : []), ...actions],
     admins: [],
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
     record_exports: { available: false, delegation: false },
@@ -121,7 +122,7 @@ function failed(status: number, reason?: string, errors: unknown[] = []) {
   return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers }) }
 }
 
-async function mountPage(actions: string[], { realModal = false } = {}) {
+async function mountPage(actions: string[], { realModal = false, view = true } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -135,7 +136,7 @@ async function mountPage(actions: string[], { realModal = false } = {}) {
     global: {
       plugins: [i18n, router],
       stubs: { ...(realModal ? { transition: false } : { NModal: ModalStub, Modal: ModalStub }), NDropdown: DropdownStub, Dropdown: DropdownStub },
-      provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
+      provide: { [groupKey as symbol]: { group: ref(group(actions, view)), setGroup: vi.fn(), reload: vi.fn() } },
     },
     attachTo: realModal ? document.body : undefined,
   })
@@ -695,6 +696,63 @@ describe('GroupBlueprintsPage', () => {
     const { wrapper } = await mountPage(['group.actions.view'])
     const notices = wrapper.get('[data-testid="failure-notices"]').findAll('.rg-notice').map((n) => n.attributes('data-testid'))
     expect(notices).toEqual(['failure-notice-0', 'quota-failure-0'])
+  })
+
+  const BUSY_FAILURE = { blueprint_id: 5, blueprint_name: 'ad-check', node_id: 'kvdb1', node_name: 'Count warnings', at: '2026-12-19T08:00:00Z' }
+
+  it('shows recent group KV store busy failures with the blueprint name linking to that blueprint', async () => {
+    api.listGroupKvBusyFailures.mockResolvedValue(res({ items: [BUSY_FAILURE, { ...BUSY_FAILURE, blueprint_id: 11, blueprint_name: 'spam', node_name: '' }] }))
+    const { wrapper } = await mountPage([])
+    expect(api.listGroupKvBusyFailures).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const first = wrapper.get('[data-testid="kv-busy-failure-0"]')
+    expect(first.classes()).toContain('rg-notice')
+    expect(first.classes()).toContain('tone-warning')
+    expect(first.text()).toContain('“Count warnings” in blueprint “ad-check” failed 2 hours ago because the group KV store was busy')
+    const link = first.get('[data-testid="kv-busy-blueprint"]')
+    expect(link.text()).toBe('ad-check')
+    expect(link.attributes('href')).toBe('/groups/12/blueprints/5')
+    const time = first.get('time')
+    expect(time.attributes('datetime')).toBe(BUSY_FAILURE.at)
+    expect(time.attributes('title')).toMatch(/^2026-12-19 \d\d:\d\d$/)
+    expect(wrapper.get('[data-testid="kv-busy-failure-1"]').text()).toContain('“kvdb1” in blueprint “spam”')
+  })
+
+  it('says the same in Chinese', async () => {
+    i18n.global.locale.value = 'zh-CN'
+    api.listGroupKvBusyFailures.mockResolvedValue(res({ items: [BUSY_FAILURE] }))
+    const { wrapper } = await mountPage([])
+    expect(wrapper.get('[data-testid="kv-busy-failure-0"]').text()).toContain('蓝图「ad-check」的「Count warnings」2小时前因群KV库繁忙失败')
+  })
+
+  it('shows no busy notice when there are none or the request fails, and keeps the other notices', async () => {
+    api.listGroupKvBusyFailures.mockResolvedValue(res({ items: [] }))
+    let { wrapper } = await mountPage([])
+    expect(wrapper.find('[data-testid="kv-busy-failure-0"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    api.listQuotaFailures.mockResolvedValue(res({ items: [QUOTA_FAILURE] }))
+    api.listGroupKvBusyFailures.mockResolvedValue(failed(500))
+    ;({ wrapper } = await mountPage([]))
+    expect(wrapper.find('[data-testid="kv-busy-failure-0"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="quota-failure-0"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="blueprints-load-error"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="blueprints-notice"]').exists()).toBe(false)
+  })
+
+  it('puts busy failures after the permission and quota failures', async () => {
+    api.listActionFailures.mockResolvedValue(res({ items: [PERMISSION_FAILURE] }))
+    api.listQuotaFailures.mockResolvedValue(res({ items: [QUOTA_FAILURE] }))
+    api.listGroupKvBusyFailures.mockResolvedValue(res({ items: [BUSY_FAILURE] }))
+    const { wrapper } = await mountPage(['group.actions.view'])
+    const notices = wrapper.get('[data-testid="failure-notices"]').findAll('.rg-notice').map((n) => n.attributes('data-testid'))
+    expect(notices).toEqual(['failure-notice-0', 'quota-failure-0', 'kv-busy-failure-0'])
+  })
+
+  it('does not ask for busy failures without group.blueprints.view', async () => {
+    api.listGroupKvBusyFailures.mockResolvedValue(res({ items: [BUSY_FAILURE] }))
+    const { wrapper } = await mountPage([], { view: false })
+    expect(api.listGroupKvBusyFailures).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="kv-busy-failure-0"]').exists()).toBe(false)
   })
 
   describe('import', () => {

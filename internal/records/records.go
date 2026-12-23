@@ -183,7 +183,10 @@ type Step struct {
 	KV         *KVStep        `json:"kv,omitempty"`
 	Record     *StepRecord    `json:"record,omitempty"`
 	Stop       string         `json:"stop,omitempty" enum:"would_stop"`
+	Held       string         `json:"held,omitempty" enum:"owner_enable"`
 }
+
+const HeldOwnerEnable = "owner_enable"
 
 type KVStep struct {
 	Op       string            `json:"op"`

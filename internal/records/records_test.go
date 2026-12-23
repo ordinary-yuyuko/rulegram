@@ -626,3 +626,23 @@ func TestKVStepRoundTrip(t *testing.T) {
 		t.Fatalf("round trip\n%s\n%s", b, b2)
 	}
 }
+
+func TestStepHeld(t *testing.T) {
+	old, err := records.DecodeTrace([]byte(`{"v":3,"outcome":"ended","steps":[{"node_id":"m","kind":"send_message","name":"提醒","status":"ok","port":"out"}]}`))
+	if err != nil || len(old.Steps) != 1 || old.Steps[0].Held != "" {
+		t.Fatalf("old trace %+v %v", old, err)
+	}
+	b, _ := json.Marshal(old.Steps[0])
+	if strings.Contains(string(b), "held") {
+		t.Fatalf("empty held marshalled: %s", b)
+	}
+	in := records.Trace{V: records.TraceVersion, Steps: []records.Step{{NodeID: "m", Kind: "send_message", Status: records.StatusOK, Port: ptr("out"), Held: records.HeldOwnerEnable}}}
+	b, err = json.Marshal(in)
+	if err != nil || !strings.Contains(string(b), `"held":"owner_enable"`) {
+		t.Fatalf("%s %v", b, err)
+	}
+	out, err := records.DecodeTrace(b)
+	if err != nil || out.Steps[0].Held != records.HeldOwnerEnable {
+		t.Fatalf("%+v %v", out, err)
+	}
+}

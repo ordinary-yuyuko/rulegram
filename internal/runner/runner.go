@@ -435,14 +435,20 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Grou
 		r.failNoVersion(tr)
 		return nil
 	}
+	pending, err := blueprint.DecodePending(v.PendingSendNodes)
+	if err != nil {
+		log.Error("runner bad pending send nodes", "blueprint_id", b.ID, "version", v.Version, "err", err)
+		r.failNoVersion(tr)
+		return nil
+	}
 	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, group: grp, task: task, tr: tr}
 	ev.startEnrichment()
 	ev.startImageStorage(&g)
-	r.walk(ctx, &g, src, ev, tr, log)
+	r.walk(ctx, &g, pending, src, ev, tr, log)
 	return ev
 }
 
-func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSourceConfig, ev *env, tr *records.Trace, log *slog.Logger) {
+func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, pending []string, src nodes.EventSourceConfig, ev *env, tr *records.Trace, log *slog.Logger) {
 	var node *blueprint.GraphNode
 	byID := make(map[string]*blueprint.GraphNode, len(g.Nodes))
 	for i := range g.Nodes {
@@ -477,6 +483,19 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 			log.Error("runner step limit exceeded", "blueprint_id", tr.BlueprintID, "node_id", node.ID)
 			r.fail(tr, step, internalErr())
 			return
+		}
+		if slices.Contains(pending, node.ID) {
+			ran[node.ID] = true
+			port := nodes.PortOut
+			step.Status, step.Port, step.Held = records.StatusOK, &port, records.HeldOwnerEnable
+			tr.Steps = append(tr.Steps, step)
+			to, ok := next[blueprint.PortRef{Node: node.ID, Port: port}]
+			if !ok || byID[to] == nil {
+				tr.Outcome = records.OutcomeEnded
+				return
+			}
+			node = byID[to]
+			continue
 		}
 		ev.node = node
 		res, _, err := r.run(ctx, ev, node, source, func(p nodes.Port) nodes.Value {

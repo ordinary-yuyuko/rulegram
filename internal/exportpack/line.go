@@ -267,6 +267,7 @@ type outStep struct {
 	Record     *outStepRecord `json:"record,omitempty"`
 	KV         *outKV         `json:"kv,omitempty"`
 	Stop       string         `json:"stop,omitempty"`
+	Held       string         `json:"held,omitempty"`
 }
 
 type outKV struct {
@@ -862,7 +863,7 @@ func (r *row) step(s records.Step) any {
 		return outUnknownStep{NodeID: s.NodeID, Kind: s.Kind, Name: r.text(s.Name), Status: s.Status}
 	}
 	out := outStep{NodeID: s.NodeID, Kind: s.Kind, Name: r.text(s.Name), StartedAt: s.StartedAt, DurationMS: s.DurationMS,
-		Status: s.Status, Port: s.Port, Error: stepError(s.Error), Stop: s.Stop}
+		Status: s.Status, Port: s.Port, Error: stepError(s.Error), Stop: s.Stop, Held: s.Held}
 	if d := s.Decision; d != nil {
 		out.Decision = r.decision(s.NodeID, d)
 	}

@@ -20,6 +20,7 @@ type DryRunInput struct {
 	BotID     int64
 	Blueprint *store.Blueprint
 	Graph     *blueprint.Graph
+	Pending   []string
 	Snapshot  material.Snapshot
 	Seed      enrich.Seed
 }
@@ -50,7 +51,7 @@ func (r *Runner) DryRun(ctx context.Context, in DryRunInput) records.Trace {
 	ev := &env{r: r, snap: in.Snapshot, src: src, taskID: taskID, groupID: in.Group.ID, group: in.Group, task: task, tr: &tr, dry: true}
 	ev.startEnrichment()
 	ev.startImageStorage(in.Graph)
-	r.walk(ctx, in.Graph, src, ev, &tr, log)
+	r.walk(ctx, in.Graph, in.Pending, src, ev, &tr, log)
 	tr.DurationMS = r.now().Sub(tr.StartedAt).Milliseconds()
 	return tr
 }

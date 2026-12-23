@@ -97,7 +97,7 @@ func RegisterDryRun(api huma.API, svc *dryrun.Service) {
 		func(ctx context.Context, in *DryRunInput) (*DryRunOutput, error) {
 			ctx, cancel := context.WithTimeout(ctx, dryRunTimeout)
 			defer cancel()
-			tr, err := svc.Run(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, in.Body.Graph, dryRunSample(in.Body.Sample), in.Body.Images)
+			tr, err := svc.Run(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, saverInfo(ctx), in.Body.Graph, dryRunSample(in.Body.Sample), in.Body.Images)
 			if err != nil {
 				return nil, mapErr(err)
 			}

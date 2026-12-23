@@ -274,3 +274,23 @@ func TestLineKV(t *testing.T) {
 		}
 	}
 }
+
+func TestLineStepHeld(t *testing.T) {
+	fx := newFixture(t)
+	i := slices.Index(fixtureKinds, "send_message")
+	fx.Trace.Steps[i].Held = records.HeldOwnerEnable
+	_, m := buildLine(t, fx)
+	steps := m["trace"].(map[string]any)["steps"].([]any)
+	if got := steps[i].(map[string]any)["held"]; got != records.HeldOwnerEnable {
+		t.Fatalf("held = %v", got)
+	}
+	fx.Trace.Steps[i].Held = ""
+	_, m = buildLine(t, fx)
+	steps = m["trace"].(map[string]any)["steps"].([]any)
+	if _, ok := steps[i].(map[string]any)["held"]; ok {
+		t.Fatal("empty held exported")
+	}
+	if _, ok := steps[unknownStep].(map[string]any)["held"]; ok {
+		t.Fatal("unknown step exported held")
+	}
+}

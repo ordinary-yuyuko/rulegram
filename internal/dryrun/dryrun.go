@@ -76,7 +76,7 @@ type Sample struct {
 	FormEvent string
 }
 
-func (s *Service) Run(ctx context.Context, groupID, blueprintID int64, g blueprint.Graph, sample Sample, images [][]byte) (records.Trace, error) {
+func (s *Service) Run(ctx context.Context, groupID, blueprintID int64, saver blueprint.SaverInfo, g blueprint.Graph, sample Sample, images [][]byte) (records.Trace, error) {
 	grp, err := store.GetGroup(ctx, s.o.DB, groupID)
 	if err != nil {
 		return records.Trace{}, err
@@ -112,8 +112,33 @@ func (s *Service) Run(ctx context.Context, groupID, blueprintID int64, g bluepri
 	if !ok {
 		return records.Trace{}, &Error{Reason: ReasonRateLimited, RetryAfter: retry}
 	}
-	in.Group, in.BotID, in.Blueprint, in.Graph = grp, s.o.BotID, b, &g
+	pending, err := s.pending(ctx, grp, b, g, saver)
+	if err != nil {
+		return records.Trace{}, err
+	}
+	in.Group, in.BotID, in.Blueprint, in.Graph, in.Pending = grp, s.o.BotID, b, &g, pending
 	return s.o.Runner.DryRun(ctx, in), nil
+}
+
+func (s *Service) pending(ctx context.Context, grp *store.Group, b *store.Blueprint, g blueprint.Graph, saver blueprint.SaverInfo) ([]string, error) {
+	var prev *blueprint.Graph
+	var prevPending []string
+	v, err := store.GetVersion(ctx, s.o.DB, grp.ID, b.ID, b.CurrentVersion)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+	case err != nil:
+		return nil, err
+	default:
+		pg, err := blueprint.DecodeGraph(v.Graph)
+		if err != nil {
+			return nil, err
+		}
+		if prevPending, err = blueprint.DecodePending(v.PendingSendNodes); err != nil {
+			return nil, err
+		}
+		prev = &pg
+	}
+	return blueprint.PendingAfterSave(prev, prevPending, g, saver.Saver(grp.SendNodesDelegation)), nil
 }
 
 func graphEvent(g blueprint.Graph) string {

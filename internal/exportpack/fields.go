@@ -187,6 +187,7 @@ var fieldTable = map[string]string{
 	"records.Step.record":      hStruct,
 	"records.Step.kv":          hStruct,
 	"records.Step.stop":        hKeep,
+	"records.Step.held":        hKeep,
 
 	"records.DecisionStep.llm_upstream":       hDrop,
 	"records.DecisionStep.model":              hDrop,

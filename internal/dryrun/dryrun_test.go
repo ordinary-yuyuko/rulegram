@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -104,7 +105,8 @@ func (e *env) addBP(t *testing.T, g *store.Group, event string) *store.Blueprint
 	if err := e.db.Omit("Group", "Folder").Create(b).Error; err != nil {
 		t.Fatal(err)
 	}
-	v := &store.BlueprintVersion{BlueprintID: b.ID, GroupID: g.ID, Version: 1, Graph: "{}", SavedBy: 1, SavedAt: time.Now()}
+	gj, _ := json.Marshal(graphFor(event))
+	v := &store.BlueprintVersion{BlueprintID: b.ID, GroupID: g.ID, Version: 1, Graph: string(gj), SavedBy: 1, SavedAt: time.Now()}
 	if err := e.db.Omit("Group").Create(v).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -176,15 +178,15 @@ func TestRunOrder(t *testing.T) {
 	g := graphFor(material.EventMessage)
 
 	e.bps.errs = []blueprint.FieldError{{Field: "nodes/x", Code: "cycle"}}
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), nil); reason(err) != blueprint.ReasonGraphInvalid {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), nil); reason(err) != blueprint.ReasonGraphInvalid {
 		t.Fatalf("graph: %v", err)
 	}
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), [][]byte{make([]byte, dryrun.MaxUploadBytes+1)}); reason(err) != blueprint.ReasonGraphInvalid {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), [][]byte{make([]byte, dryrun.MaxUploadBytes+1)}); reason(err) != blueprint.ReasonGraphInvalid {
 		t.Fatalf("graph with big image: %v", err)
 	}
 	e.bps.errs = nil
 	var fe *dryrun.FormError
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), [][]byte{{1}, make([]byte, dryrun.MaxUploadBytes+1)}); !errors.As(err, &fe) || len(fe.Fields) != 1 || fe.Fields[0].Field != "images[1]" || fe.Fields[0].Code != "too_large" {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), [][]byte{{1}, make([]byte, dryrun.MaxUploadBytes+1)}); !errors.As(err, &fe) || len(fe.Fields) != 1 || fe.Fields[0].Field != "images[1]" || fe.Fields[0].Code != "too_large" {
 		t.Fatalf("big image: %v", err)
 	}
 	bads := map[string]dryrun.Sample{
@@ -193,7 +195,7 @@ func TestRunOrder(t *testing.T) {
 		dryrun.ReasonSampleInvalid:       {FormEvent: material.EventMessage, Form: &dryrun.Form{Message: &dryrun.FormMessage{}}},
 	}
 	for want, s := range bads {
-		if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, s, nil); reason(err) != want {
+		if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, s, nil); reason(err) != want {
 			t.Fatalf("%s: %v", want, err)
 		}
 	}
@@ -201,17 +203,17 @@ func TestRunOrder(t *testing.T) {
 		t.Fatalf("counted %q runs %d", c, len(e.run.ins))
 	}
 	for i := 0; i < 10; i++ {
-		if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), nil); err != nil {
+		if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), nil); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
 	}
-	_, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), nil)
+	_, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), nil)
 	var de *dryrun.Error
 	if !errors.As(err, &de) || de.Reason != dryrun.ReasonRateLimited || de.RetryAfter <= 0 {
 		t.Fatalf("11th: %v", err)
 	}
 	e.mr.Close()
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, form(), nil); reason(err) != dryrun.ReasonUnavailable {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), nil); reason(err) != dryrun.ReasonUnavailable {
 		t.Fatalf("down: %v", err)
 	}
 }
@@ -221,7 +223,7 @@ func TestSampleOwnership(t *testing.T) {
 	e := newEnv(t)
 	g := graphFor(material.EventMessage)
 	otherRec := e.writeRecord(t, e.other, e.otherB, nil)
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, dryrun.Sample{RecordID: &otherRec}, nil); reason(err) != dryrun.ReasonSampleNotFound {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, dryrun.Sample{RecordID: &otherRec}, nil); reason(err) != dryrun.ReasonSampleNotFound {
 		t.Fatalf("other group record: %v", err)
 	}
 	tr := records.Trace{V: records.TraceVersion, ID: "x-1", GroupID: e.group.ID, BlueprintID: e.joinBP.ID, Outcome: records.OutcomeFailed,
@@ -230,17 +232,17 @@ func TestSampleOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := tr.ID
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, dryrun.Sample{TraceID: &id}, nil); reason(err) != dryrun.ReasonSampleNotFound {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, dryrun.Sample{TraceID: &id}, nil); reason(err) != dryrun.ReasonSampleNotFound {
 		t.Fatalf("other blueprint trace: %v", err)
 	}
-	if _, err := e.svc.Run(ctx, e.group.ID, e.joinBP.ID, graphFor(material.EventMemberJoin), dryrun.Sample{TraceID: &id}, nil); reason(err) != dryrun.ReasonSampleEventMismatch {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.joinBP.ID, ownerSaver, graphFor(material.EventMemberJoin), dryrun.Sample{TraceID: &id}, nil); reason(err) != dryrun.ReasonSampleEventMismatch {
 		t.Fatalf("join graph with message sample: %v", err)
 	}
 	own := e.writeRecord(t, e.group, e.bp, nil)
-	if _, err := e.svc.Run(ctx, e.group.ID, e.joinBP.ID, graphFor(material.EventMemberJoin), dryrun.Sample{RecordID: &own}, nil); reason(err) != dryrun.ReasonSampleNotFound {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.joinBP.ID, ownerSaver, graphFor(material.EventMemberJoin), dryrun.Sample{RecordID: &own}, nil); reason(err) != dryrun.ReasonSampleNotFound {
 		t.Fatalf("record of another blueprint: %v", err)
 	}
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, g, dryrun.Sample{RecordID: &own}, nil); err != nil {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, dryrun.Sample{RecordID: &own}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.run.ins[0]; got.Snapshot.Message == nil || got.Blueprint.ID != e.bp.ID || got.Group.ID != e.group.ID || got.Graph == nil || got.BotID != 123456 {
@@ -266,7 +268,7 @@ func TestStoredImagesSeeded(t *testing.T) {
 	}
 	e.imgs[groupImage{e.other.ID, k2}] = []byte("png-b")
 	id := e.writeRecord(t, e.group, e.bp, entries)
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), dryrun.Sample{RecordID: &id}, nil); err != nil {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, graphFor(material.EventMessage), dryrun.Sample{RecordID: &id}, nil); err != nil {
 		t.Fatal(err)
 	}
 	seed := e.run.ins[0].Seed
@@ -282,7 +284,7 @@ func TestStoredImagesSeeded(t *testing.T) {
 		t.Fatalf("U1 %+v", r)
 	}
 	otherRec := e.writeRecord(t, e.other, e.otherB, entries)
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), dryrun.Sample{RecordID: &otherRec}, nil); reason(err) != dryrun.ReasonSampleNotFound {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, graphFor(material.EventMessage), dryrun.Sample{RecordID: &otherRec}, nil); reason(err) != dryrun.ReasonSampleNotFound {
 		t.Fatalf("other group record: %v", err)
 	}
 }
@@ -290,7 +292,7 @@ func TestStoredImagesSeeded(t *testing.T) {
 func TestFormSeedAndBadUpload(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), form(), [][]byte{[]byte("not an image")}); err != nil {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, graphFor(material.EventMessage), form(), [][]byte{[]byte("not an image")}); err != nil {
 		t.Fatal(err)
 	}
 	in := e.run.ins[0]
@@ -308,7 +310,73 @@ func TestFormSeedAndBadUpload(t *testing.T) {
 	if in.Snapshot.Chat.ID != e.group.ChatID || len(in.Snapshot.Message.Media) != 1 {
 		t.Fatalf("snapshot %+v", in.Snapshot)
 	}
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, graphFor(material.EventMessage), dryrun.Sample{RecordID: i64(1)}, [][]byte{{1}}); reason(err) != dryrun.ReasonSampleInvalid {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, graphFor(material.EventMessage), dryrun.Sample{RecordID: i64(1)}, [][]byte{{1}}); reason(err) != dryrun.ReasonSampleInvalid {
 		t.Fatalf("images with record: %v", err)
+	}
+}
+
+var (
+	ownerSaver = blueprint.SaverInfo{AdminType: store.AdminTypeOwner}
+	adminSaver = blueprint.SaverInfo{AdminType: store.AdminTypeAdmin}
+)
+
+func withSend(g blueprint.Graph, ids ...string) blueprint.Graph {
+	for _, id := range ids {
+		g.Nodes = append(g.Nodes, blueprint.GraphNode{ID: id, Kind: nodes.KindSendMessage, Ref: id, Name: id,
+			Config: json.RawMessage(`{"text":"hi","mention_admins":false,"mentions":[],"delete_after":0}`)})
+	}
+	return g
+}
+
+func (e *env) setVersion(t *testing.T, g blueprint.Graph, pending string) {
+	t.Helper()
+	gj, _ := json.Marshal(g)
+	if err := e.db.Model(&store.BlueprintVersion{}).Where("blueprint_id = ? AND version = 1", e.bp.ID).
+		Updates(map[string]any{"graph": string(gj), "pending_send_nodes": pending}).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRunPendingByCaller(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	base := graphFor(material.EventMessage)
+	e.setVersion(t, withSend(base, "old", "held"), `["held"]`)
+	next := withSend(base, "old", "held", "new")
+	cases := []struct {
+		name  string
+		saver blueprint.SaverInfo
+		on    bool
+		want  []string
+	}{
+		{"owner", ownerSaver, false, []string{"held"}},
+		{"admin held", adminSaver, false, []string{"held", "new"}},
+		{"admin free", adminSaver, true, []string{"held"}},
+	}
+	for _, c := range cases {
+		if err := e.db.Model(&store.Group{}).Where("id = ?", e.group.ID).Update("send_nodes_delegation", c.on).Error; err != nil {
+			t.Fatal(err)
+		}
+		e.run.ins = nil
+		if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, c.saver, next, form(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if len(e.run.ins) != 1 || !reflect.DeepEqual(e.run.ins[0].Pending, c.want) {
+			t.Fatalf("%s: pending %v", c.name, e.run.ins)
+		}
+	}
+
+	if err := e.db.Model(&store.Group{}).Where("id = ?", e.group.ID).Update("send_nodes_delegation", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Where("blueprint_id = ?", e.bp.ID).Delete(&store.BlueprintVersion{}).Error; err != nil {
+		t.Fatal(err)
+	}
+	e.run.ins = nil
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, adminSaver, next, form(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(e.run.ins) != 1 || !reflect.DeepEqual(e.run.ins[0].Pending, []string{"held", "new", "old"}) {
+		t.Fatalf("never saved: pending %v", e.run.ins)
 	}
 }

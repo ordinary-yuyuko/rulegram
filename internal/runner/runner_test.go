@@ -11,6 +11,7 @@ import (
 	"image/png"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +21,7 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
+	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/grants"
@@ -2045,5 +2047,94 @@ func TestKVBusyMarked(t *testing.T) {
 	}
 	if n, err := svc.BusyCounts(ctx, []int64{h.group.ID}); err != nil || n[h.group.ID] != 1 {
 		t.Fatalf("busy counts %v %v", n, err)
+	}
+}
+
+type countingActions struct {
+	mu   sync.Mutex
+	reqs []actions.Request
+}
+
+func (c *countingActions) Do(_ context.Context, req actions.Request) actions.Result {
+	c.mu.Lock()
+	c.reqs = append(c.reqs, req)
+	c.mu.Unlock()
+	return actions.Result{Result: actions.ResultOK}
+}
+
+func sendMsgNode(id string) blueprint.GraphNode {
+	return blueprint.GraphNode{ID: id, Kind: nodes.KindSendMessage, Name: "提醒" + id,
+		Config: json.RawMessage(`{"text":"hi","mention_admins":false,"mentions":[],"delete_after":0}`)}
+}
+
+func heldFlow(h *harness, t *testing.T, pending string) int64 {
+	t.Helper()
+	id := h.add(t, bp{nodes: []blueprint.GraphNode{sendMsgNode("m"), labelsNode("l", "after"), sinkNode("r")},
+		edges: [][2]string{{"src", "m"}, {"m", "l"}, {"l", "r"}}})
+	if err := h.db.Model(&store.BlueprintVersion{}).Where("blueprint_id = ?", id).Update("pending_send_nodes", pending).Error; err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+func TestHeldSendNodeSkipped(t *testing.T) {
+	for _, held := range []bool{true, false} {
+		h := newHarness(t)
+		fa := &countingActions{}
+		h.tune = func(o *runner.Options) { o.Actions = fa }
+		pending := `[]`
+		if held {
+			pending = `["m"]`
+		}
+		heldFlow(h, t, pending)
+		h.stage(t, "t1", nodes.MessageFacts{}, 0)
+		h.run(t, "t1")
+		if len(h.recs.traces) != 1 {
+			t.Fatalf("held %v: traces %d", held, len(h.recs.traces))
+		}
+		tr := h.recs.traces[0]
+		if got := stepPath(tr); got != "src,m,l,r" {
+			t.Fatalf("held %v: path %s", held, got)
+		}
+		if tr.Outcome == records.OutcomeFailed {
+			t.Fatalf("held %v: outcome %s", held, tr.Outcome)
+		}
+		step := tr.Steps[1]
+		if !held {
+			if len(fa.reqs) != 1 || step.Held != "" || step.Action == nil {
+				t.Fatalf("not held: reqs %d step %+v", len(fa.reqs), step)
+			}
+			continue
+		}
+		if len(fa.reqs) != 0 {
+			t.Fatalf("actions called %d times", len(fa.reqs))
+		}
+		if step.Status != records.StatusOK || step.Port == nil || *step.Port != nodes.PortOut || step.Held != records.HeldOwnerEnable ||
+			step.Action != nil || step.Error != nil {
+			t.Fatalf("held step %+v", step)
+		}
+		if l := labelStep(tr, "l"); l == nil || !slices.Contains(l.Added, "after") {
+			t.Fatalf("labels after held step %+v", l)
+		}
+	}
+}
+
+func TestDryRunHeld(t *testing.T) {
+	h := newDry(t)
+	id := heldFlow(h.harness, t, `[]`)
+	b, g := h.graph(t, id)
+	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
+	o := runner.Options{DB: h.db, KV: h.kv, Groups: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
+		Grants: h.grants, LLMUpstreams: h.invoke, Actions: doPanics{}, Plan: h.plan, Images: h.puts, Log: slog.New(h.log)}
+	tr := runner.New(o).DryRun(context.Background(), runner.DryRunInput{Group: h.group, BotID: runnerBot, Blueprint: b, Graph: g,
+		Snapshot: dryMsg(), Pending: []string{"m"}})
+	if got := stepPath(tr); got != "src,m,l,r" {
+		t.Fatalf("path %s", got)
+	}
+	if s := tr.Steps[1]; s.Held != records.HeldOwnerEnable || s.Action != nil || s.Status != records.StatusOK {
+		t.Fatalf("held step %+v", s)
+	}
+	if len(h.plan.reqs) != 0 {
+		t.Fatalf("planned %d actions", len(h.plan.reqs))
 	}
 }

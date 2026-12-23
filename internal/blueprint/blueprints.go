@@ -58,6 +58,8 @@ type Detail struct {
 	CreatedBy Actor
 	CreatedAt time.Time
 	TurnedOff []TurnedOff
+
+	PendingSendNodes []string
 }
 
 type Patch struct {
@@ -138,7 +140,7 @@ type CreateInput struct {
 	OnFailure         string
 }
 
-func (s *Service) Create(ctx context.Context, groupID, by int64, in CreateInput) (*Detail, error) {
+func (s *Service) Create(ctx context.Context, groupID, by int64, saver SaverInfo, in CreateInput) (*Detail, error) {
 	var fe []FieldError
 	if code := ValidName(in.Name); code != "" {
 		fe = append(fe, FieldError{Field: "name", Code: code})
@@ -261,8 +263,13 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, in CreateInput)
 			return err
 		}
 		id = b.ID
+		pendingDoc, _, err := s.pendingAfterSaveTx(ctx, tx, groupID, nil, g, saver)
+		if err != nil {
+			return err
+		}
 		return store.InsertVersion(ctx, tx, &store.BlueprintVersion{
 			BlueprintID: b.ID, GroupID: groupID, Version: 1, Graph: doc, SavedBy: by, SavedAt: now,
+			PendingSendNodes: pendingDoc,
 		})
 	})
 	if err != nil {
@@ -308,6 +315,10 @@ func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
 	if warns == nil {
 		warns = []Warning{}
 	}
+	pending, err := DecodePending(v.PendingSendNodes)
+	if err != nil {
+		return nil, err
+	}
 	return &Detail{
 		Item:      item(*b),
 		FolderID:  b.FolderID,
@@ -316,6 +327,8 @@ func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
 		Warnings:  warns,
 		CreatedBy: actor(b.CreatedBy),
 		CreatedAt: b.CreatedAt,
+
+		PendingSendNodes: pending,
 	}, nil
 }
 

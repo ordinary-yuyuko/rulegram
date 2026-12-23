@@ -81,6 +81,7 @@ type EditorOptions struct {
 	TypeGroups        map[string][]string
 	Limits            Limits
 	ServiceKinds      []string
+	SendKinds         []string
 	Grants            grants.Set
 }
 
@@ -116,6 +117,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		Events:            []EventOption{},
 		TypeGroups:        typeGroups(),
 		ServiceKinds:      append([]string(nil), groups.ServiceKinds...),
+		SendKinds:         SendKinds(),
 		Limits: Limits{
 			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
 			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,

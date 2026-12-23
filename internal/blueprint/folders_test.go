@@ -42,7 +42,7 @@ func TestFolderRejections(t *testing.T) {
 		t.Fatalf("bad name: %v", err)
 	}
 
-	d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "bp", Event: "message"})
+	d, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: "bp", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,11 +72,11 @@ func TestFolderRejections(t *testing.T) {
 func TestSetLayout(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	a, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"})
+	a, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: "a", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "message"})
+	b, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: "b", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestDeleteFolderWithBlueprints(t *testing.T) {
 	var ids []int64
 	for _, name := range []string{"a", "b"} {
 		g := simple("message")
-		d, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: name, Graph: &g, FolderID: &f.ID})
+		d, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: name, Graph: &g, FolderID: &f.ID})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -176,7 +176,7 @@ func TestDeleteFolderWithBlueprints(t *testing.T) {
 			t.Fatalf("records of %d: %d %v", id, n, err)
 		}
 	}
-	if _, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"}); err != nil {
+	if _, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: "a", Event: "message"}); err != nil {
 		t.Fatalf("reuse name: %v", err)
 	}
 

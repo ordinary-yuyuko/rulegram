@@ -67,6 +67,8 @@ type BlueprintDetail struct {
 	Warnings  []BlueprintProblem   `json:"warnings"`
 	CreatedBy RootRef              `json:"created_by"`
 	CreatedAt time.Time            `json:"created_at"`
+
+	PendingSendNodes []string `json:"pending_send_nodes" doc:"IDs of the send nodes in this version that wait for the group owner to enable them"`
 }
 
 type CreatedBlueprint struct {
@@ -78,7 +80,8 @@ type CreatedBlueprintOutput struct{ Body CreatedBlueprint }
 
 type BlueprintVersion struct {
 	BlueprintVersionMeta
-	Graph blueprint.Graph `json:"graph"`
+	Graph            blueprint.Graph `json:"graph"`
+	PendingSendNodes []string        `json:"pending_send_nodes" doc:"IDs of the send nodes in this version that wait for the group owner to enable them"`
 }
 
 type BlueprintTurnedOff struct {
@@ -90,6 +93,8 @@ type SavedBlueprintVersion struct {
 	Version   BlueprintVersionMeta `json:"version"`
 	Warnings  []BlueprintProblem   `json:"warnings"`
 	TurnedOff []BlueprintTurnedOff `json:"turned_off" doc:"Switches turned off on save because the group is not granted them"`
+
+	PendingSendNodes []string `json:"pending_send_nodes" doc:"IDs of all send nodes in the new version that wait for the group owner to enable them"`
 }
 
 type BlueprintPort struct {
@@ -177,6 +182,7 @@ type BlueprintOptions struct {
 	LLMUpstreams BlueprintLLMUpstreamOptions `json:"llm_upstreams"`
 	Limits       BlueprintLimits             `json:"limits"`
 	ServiceKinds []string                    `json:"service_kinds" doc:"Service message kinds, in display order"`
+	SendKinds    []string                    `json:"send_kinds" doc:"Node kinds that send messages and so may wait for the group owner to enable them"`
 	Grants       GrantSet                    `json:"grants" doc:"What this group is granted"`
 }
 
@@ -216,6 +222,15 @@ type SaveBlueprintVersionInput struct {
 	Body        struct {
 		BaseVersion int             `json:"base_version"`
 		Graph       blueprint.Graph `json:"graph"`
+	}
+}
+
+type EnableSendNodesInput struct {
+	GroupID     int64 `path:"group_id"`
+	BlueprintID int64 `path:"blueprint_id"`
+	Body        struct {
+		BaseVersion int      `json:"base_version"`
+		NodeIDs     []string `json:"node_ids" doc:"Send nodes to enable; each must be waiting in the current version"`
 	}
 }
 
@@ -436,7 +451,20 @@ func blueprintDetailOutput(v *blueprint.Detail, err error) (*BlueprintDetailOutp
 	return &BlueprintDetailOutput{Body: BlueprintDetail{
 		BlueprintItem: blueprintItem(v.Item), FolderID: v.FolderID, Version: versionMeta(v.Version),
 		Graph: v.Graph, Warnings: warnings(v.Warnings), CreatedBy: actorRef(v.CreatedBy), CreatedAt: v.CreatedAt,
+		PendingSendNodes: pendingIDs(v.PendingSendNodes),
 	}}, nil
+}
+
+func pendingIDs(ids []string) []string {
+	if ids == nil {
+		return []string{}
+	}
+	return ids
+}
+
+func savedVersion(v *blueprint.SaveResult) SavedBlueprintVersion {
+	return SavedBlueprintVersion{Version: versionMeta(v.Version), Warnings: warnings(v.Warnings),
+		TurnedOff: turnedOff(v.TurnedOff), PendingSendNodes: pendingIDs(v.PendingSendNodes)}
 }
 
 func turnedOff(ts []blueprint.TurnedOff) []BlueprintTurnedOff {
@@ -466,6 +494,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 		},
 		TypeGroups:   v.TypeGroups,
 		ServiceKinds: v.ServiceKinds,
+		SendKinds:    v.SendKinds,
 	}
 	for i, k := range v.NodeKinds {
 		ps := make([]BlueprintPort, len(k.Ports))
@@ -516,6 +545,12 @@ type QuotaFailuresOutput struct {
 	}
 }
 
+func saverInfo(ctx context.Context) blueprint.SaverInfo {
+	c, _ := Caller(ctx)
+	g, _ := Granted(ctx)
+	return blueprint.SaverInfo{IsRoot: c.IsRoot, AdminType: g.AdminType}
+}
+
 func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Service) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusConflict, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	op := func(id, method, path, summary string, status int, action string) huma.Operation {
@@ -558,7 +593,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 
 	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *CreateBlueprintInput) (*CreatedBlueprintOutput, error) {
-			d, err := svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), blueprint.CreateInput{
+			d, err := svc.Create(ctx, grantedGroupID(ctx, in.GroupID), caller(ctx), saverInfo(ctx), blueprint.CreateInput{
 				Name: in.Body.Name, Description: in.Body.Description, Event: in.Body.Event, SourceName: in.Body.SourceName,
 				Graph: in.Body.Graph, FolderID: in.Body.FolderID, OnFailure: in.Body.OnFailure,
 			})
@@ -593,12 +628,20 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 
 	huma.Register(api, op("saveBlueprintVersion", http.MethodPost, base+"/{blueprint_id}/versions", "Save a new version of a blueprint's graph", http.StatusCreated, authz.ActionGroupBlueprintsManage),
 		func(ctx context.Context, in *SaveBlueprintVersionInput) (*SavedBlueprintVersionOutput, error) {
-			v, err := svc.Save(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, caller(ctx), in.Body.BaseVersion, in.Body.Graph)
+			v, err := svc.Save(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, caller(ctx), saverInfo(ctx), in.Body.BaseVersion, in.Body.Graph)
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &SavedBlueprintVersionOutput{Body: SavedBlueprintVersion{Version: versionMeta(v.Version), Warnings: warnings(v.Warnings),
-				TurnedOff: turnedOff(v.TurnedOff)}}, nil
+			return &SavedBlueprintVersionOutput{Body: savedVersion(v)}, nil
+		})
+
+	huma.Register(api, op("enableSendNodes", http.MethodPost, base+"/{blueprint_id}/send-nodes/enable", "Enable send nodes waiting for the group owner by saving a new version with the same graph", http.StatusCreated, authz.ActionGroupSendNodesEnable),
+		func(ctx context.Context, in *EnableSendNodesInput) (*SavedBlueprintVersionOutput, error) {
+			v, err := svc.EnableSendNodes(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, caller(ctx), in.Body.BaseVersion, in.Body.NodeIDs)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &SavedBlueprintVersionOutput{Body: savedVersion(v)}, nil
 		})
 
 	huma.Register(api, op("listBlueprintVersions", http.MethodGet, base+"/{blueprint_id}/versions", "List a blueprint's versions, newest first", 0, authz.ActionGroupBlueprintsView),
@@ -630,7 +673,7 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 			if err != nil {
 				return nil, mapErr(err)
 			}
-			return &BlueprintVersionOutput{Body: BlueprintVersion{BlueprintVersionMeta: versionMeta(v.VersionMeta), Graph: v.Graph}}, nil
+			return &BlueprintVersionOutput{Body: BlueprintVersion{BlueprintVersionMeta: versionMeta(v.VersionMeta), Graph: v.Graph, PendingSendNodes: pendingIDs(v.PendingSendNodes)}}, nil
 		})
 
 	huma.Register(api, op("getBlueprintOptions", http.MethodGet, "/api/groups/{group_id}/blueprint-options", "Options for the blueprint editor", 0, authz.ActionGroupBlueprintsView),

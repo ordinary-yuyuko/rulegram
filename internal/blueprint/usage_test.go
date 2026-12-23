@@ -11,11 +11,11 @@ import (
 func TestGroupLLMUpstreamUsers(t *testing.T) {
 	ctx := context.Background()
 	svc, db, gid := newService(t)
-	a, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "a", Event: "message"})
+	a, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: "a", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "b", Event: "message"})
+	b, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: "b", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,13 +25,13 @@ func TestGroupLLMUpstreamUsers(t *testing.T) {
 			Edges: []blueprint.Edge{link("e1", "src", "d1"), link("e2", "d1", "r1"),
 				{ID: "e3", From: blueprint.PortRef{Node: "src", Port: "message"}, To: blueprint.PortRef{Node: "d1", Port: "event"}}}}
 	}
-	if _, err := svc.Save(ctx, gid, a.ID, 7, 1, uses(5)); err != nil {
+	if _, err := svc.Save(ctx, gid, a.ID, 7, ownerSaver, 1, uses(5)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Save(ctx, gid, b.ID, 7, 1, uses(5)); err != nil {
+	if _, err := svc.Save(ctx, gid, b.ID, 7, ownerSaver, 1, uses(5)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Save(ctx, gid, b.ID, 7, 2, simple("message")); err != nil {
+	if _, err := svc.Save(ctx, gid, b.ID, 7, ownerSaver, 2, simple("message")); err != nil {
 		t.Fatal(err)
 	}
 	refs, err := svc.GroupLLMUpstreamUsers(ctx, gid, 5)
@@ -42,7 +42,7 @@ func TestGroupLLMUpstreamUsers(t *testing.T) {
 		t.Fatalf("other upstream: %+v", refs)
 	}
 
-	old, err := svc.Create(ctx, gid, 7, blueprint.CreateInput{Name: "old", Event: "message"})
+	old, err := svc.Create(ctx, gid, 7, ownerSaver, blueprint.CreateInput{Name: "old", Event: "message"})
 	if err != nil {
 		t.Fatal(err)
 	}

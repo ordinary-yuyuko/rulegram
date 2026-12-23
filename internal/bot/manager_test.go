@@ -5,6 +5,8 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -107,7 +109,56 @@ func (c *fakeClock) settle(t *testing.T) {
 	}
 }
 
+type pollCounter struct {
+	mu       sync.Mutex
+	inflight int
+}
+
+func (c *pollCounter) RoundTrip(req *http.Request) (*http.Response, error) {
+	poll := strings.HasSuffix(req.URL.Path, "/getUpdates")
+	if poll {
+		c.mu.Lock()
+		c.inflight++
+		c.mu.Unlock()
+	}
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if !poll {
+		return res, err
+	}
+	if err != nil {
+		c.done()
+		return nil, err
+	}
+	res.Body = &countedBody{ReadCloser: res.Body, c: c}
+	return res, nil
+}
+
+func (c *pollCounter) done() {
+	c.mu.Lock()
+	c.inflight--
+	c.mu.Unlock()
+}
+
+func (c *pollCounter) n() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.inflight
+}
+
+type countedBody struct {
+	io.ReadCloser
+	c    *pollCounter
+	once sync.Once
+}
+
+func (b *countedBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.once.Do(b.c.done)
+	return err
+}
+
 type mgrEnv struct {
+	polls *pollCounter
 	tg    *faketg.Server
 	lease *fakeLease
 	clk   *fakeClock
@@ -117,12 +168,12 @@ type mgrEnv struct {
 
 func startManager(t *testing.T, lease *fakeLease, tune ...func(*faketg.Server)) *mgrEnv {
 	t.Helper()
-	e := &mgrEnv{tg: faketg.New(t), lease: lease, clk: newFakeClock(), done: make(chan error, 1)}
+	e := &mgrEnv{polls: &pollCounter{}, tg: faketg.New(t), lease: lease, clk: newFakeClock(), done: make(chan error, 1)}
 	for _, f := range tune {
 		f(e.tg)
 	}
 	h := &handler{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
-	cfg := Config{Token: faketg.Token, BotID: faketg.BotID, Endpoint: e.tg.URL()}
+	cfg := Config{Token: faketg.Token, BotID: faketg.BotID, Endpoint: e.tg.URL(), HTTPClient: &http.Client{Transport: e.polls}}
 	m := newManager(managerOptions{
 		Lease:  lease,
 		Wanted: mainOnly(faketg.BotID),
@@ -238,7 +289,7 @@ func TestManagerExitStopsPollsBeforeRelease(t *testing.T) {
 	e := startManager(t, lease)
 	e.waitPolls(t, 1)
 	polls := -1
-	lease.set(func(l *fakeLease) { l.onRelease = func() { polls = e.tg.ActivePolls(faketg.Token) } })
+	lease.set(func(l *fakeLease) { l.onRelease = func() { polls = e.polls.n() } })
 	e.stop()
 	select {
 	case err := <-e.done:

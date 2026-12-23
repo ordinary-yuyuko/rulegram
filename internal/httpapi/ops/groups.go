@@ -122,6 +122,13 @@ func serviceBotUsername(kind string, bot BotStatus) *string {
 	return nil
 }
 
+func groupServiceBotUsername(kind string, userBot *string, bot BotStatus) *string {
+	if kind == store.ServiceBotKindUser {
+		return userBot
+	}
+	return serviceBotUsername(kind, bot)
+}
+
 func reasonPtr(s string) *string {
 	if s == "" {
 		return nil
@@ -169,7 +176,7 @@ func groupBody(ctx context.Context, svc *groups.Service, rx *recordexports.Servi
 		RecordExports:  GroupRecordExports{Available: rx != nil && rx.Enabled(), Delegation: g.RecordExportDelegation},
 
 		NotServingReason: reasonPtr(d.NotServingReason),
-		ServiceBot: GroupServiceBotBody{BotID: d.ServiceBot.BotID, Username: serviceBotUsername(d.ServiceBot.Kind, bot),
+		ServiceBot: GroupServiceBotBody{BotID: d.ServiceBot.BotID, Username: groupServiceBotUsername(d.ServiceBot.Kind, d.ServiceBot.Username, bot),
 			Implicit: d.ServiceBot.Implicit, Delegation: d.ServiceBot.Delegation},
 		SendNodes: GroupSendNodesBody{Delegation: d.SendNodes.Delegation},
 	}

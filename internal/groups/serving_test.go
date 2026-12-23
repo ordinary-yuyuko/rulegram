@@ -3,6 +3,7 @@ package groups
 import (
 	"context"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -17,6 +18,81 @@ func (h *harness) bind(t *testing.T, g *store.Group, kind string, botID *int64, 
 		t.Fatal(err)
 	}
 	return h.group(t, g.ChatID)
+}
+
+const (
+	ubMissing = iota
+	ubGood
+	ubBlocked
+	ubBanned
+	ubTokenInvalid
+	ubOccupied
+	ubAbsent
+	ubNotAllowed
+	ubGrantUnset
+)
+
+var ubCases = []struct {
+	fault int
+	why   string
+}{
+	{ubMissing, WhyBotMissing},
+	{ubGood, ""},
+	{ubBlocked, WhyBotDisabled},
+	{ubBanned, WhyRegistrantBanned},
+	{ubTokenInvalid, WhyTokenInvalid},
+	{ubOccupied, WhyOccupied},
+	{ubAbsent, WhyBotAbsent},
+	{ubNotAllowed, WhyNotAllowed},
+	{ubGrantUnset, WhyNotAllowed},
+}
+
+func (h *harness) userBotFor(t *testing.T, g *store.Group, fault int, botID int64) int64 {
+	t.Helper()
+	if fault == ubMissing {
+		return botID
+	}
+	ctx := context.Background()
+	now := h.clock.Now()
+	owner := botID + 100000
+	b := store.UserBot{BotID: botID, OwnerTgID: owner, Username: "ub" + itoa(botID), Name: "UB", TokenRev: 1,
+		TokenState: store.UserBotTokenOK, RegisteredAt: now}
+	switch fault {
+	case ubTokenInvalid:
+		b.TokenState = store.UserBotTokenInvalid
+		b.TokenInvalidAt = &now
+	case ubOccupied:
+		b.OccupiedSince = &now
+	}
+	if err := store.CreateUserBot(ctx, h.db, &b); err != nil {
+		t.Fatal(err)
+	}
+	switch fault {
+	case ubBlocked:
+		if _, err := store.BlockUserBot(ctx, h.db, botID, 1, now); err != nil {
+			t.Fatal(err)
+		}
+	case ubBanned:
+		if _, err := store.SetRegistrantBanned(ctx, h.db, owner, true, 1, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status := store.BotStatusPresent
+	if fault == ubAbsent {
+		status = store.BotStatusLeft
+	}
+	if err := store.UpsertUserBotChat(ctx, h.db, store.UserBotChat{BotID: botID, ChatID: g.ChatID, Status: status, Title: g.Title, Type: g.Type, SeenAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertUserBotChat(ctx, h.db, store.UserBotChat{BotID: botID, ChatID: -42, Status: store.BotStatusPresent, Title: "x", Type: "group", SeenAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if fault != ubGrantUnset {
+		if _, err := store.CreateUserBotGrantIfAbsent(ctx, h.db, store.UserBotGrant{BotID: botID, GroupID: g.ID, Allowed: fault != ubNotAllowed, ChangedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return botID
 }
 
 func TestServingGoMatchesSQL(t *testing.T) {
@@ -36,15 +112,24 @@ func TestServingGoMatchesSQL(t *testing.T) {
 			for _, kind := range kinds {
 				for _, grant := range []*bool{nil, &yes, &no} {
 					chat--
-					g := h.seed(t, chat, status, -1)
-					if allowed {
-						h.allow(t, chat)
+					if kind != store.ServiceBotKindUser {
+						g := h.seed(t, chat, status, -1)
+						if allowed {
+							h.allow(t, chat)
+						}
+						rows = append(rows, row{h.bind(t, g, kind, nil, grant), allowed})
+						continue
 					}
-					var id *int64
-					if kind == store.ServiceBotKindUser {
-						id = &userBot
+					for _, c := range ubCases {
+						chat--
+						g := h.seed(t, chat, status, -1)
+						if allowed {
+							h.allow(t, chat)
+						}
+						userBot++
+						id := h.userBotFor(t, g, c.fault, userBot)
+						rows = append(rows, row{h.bind(t, g, kind, &id, grant), allowed})
 					}
-					rows = append(rows, row{h.bind(t, g, kind, id, grant), allowed})
 				}
 			}
 		}
@@ -76,28 +161,31 @@ func TestServingGoMatchesSQL(t *testing.T) {
 				t.Fatalf("got %d rows, want %d", len(cols), len(rows))
 			}
 			h.setMode(t, mode)
-			served := 0
+			served, servedUser := 0, 0
 			for _, r := range rows {
-				want := Serving(r.g, mode, r.allowlisted)
-				if inSQL[r.g.ID] != want || col[r.g.ID] != want {
-					t.Fatalf("group %d (%s, allowlisted=%v, kind=%q, grant=%v): Go=%v ServingSQL=%v ServingColumn=%v",
-						r.g.ChatID, r.g.BotStatus, r.allowlisted, r.g.ServiceBotKind, r.g.InstanceBotGrant, want, inSQL[r.g.ID], col[r.g.ID])
-				}
 				st, err := h.svc.ServiceState(ctx, r.g)
-				if err != nil || st.Serving != want {
-					t.Fatalf("ServiceState(%d) = %+v, %v; want serving %v", r.g.ChatID, st, err, want)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := st.Serving
+				if inSQL[r.g.ID] != want || col[r.g.ID] != want {
+					t.Fatalf("group %d (%s, allowlisted=%v, kind=%q, bot=%v, grant=%v, why=%q): Go=%v ServingSQL=%v ServingColumn=%v",
+						r.g.ChatID, r.g.BotStatus, r.allowlisted, r.g.ServiceBotKind, r.g.ServiceBotID, r.g.InstanceBotGrant, st.Why, want, inSQL[r.g.ID], col[r.g.ID])
 				}
 				if want {
 					served++
+					if r.g.ServiceBotKind == store.ServiceBotKindUser {
+						servedUser++
+					}
 				}
 			}
-			if served == 0 || served == len(rows) {
-				t.Fatalf("batch does not separate the rules: %d of %d serving", served, len(rows))
+			if served == 0 || served == len(rows) || servedUser == 0 {
+				t.Fatalf("batch does not separate the rules: %d of %d serving, %d by a user bot", served, len(rows), servedUser)
 			}
 		})
 	}
-	if Serving(nil, store.AccessModeOpen, true) {
-		t.Fatal("nil group serving")
+	if st, err := h.svc.ServiceState(ctx, nil); err != nil || st.Serving {
+		t.Fatalf("nil group: %+v, %v", st, err)
 	}
 }
 
@@ -152,6 +240,63 @@ func TestServiceStateWhy(t *testing.T) {
 	denied := h.bind(t, h.seed(t, -508, store.BotStatusPresent, -1), store.ServiceBotKindInstance, nil, &no)
 	setEpoch(granted, 7)
 	setEpoch(unlisted, 3)
+
+	userGroups := map[int]*store.Group{}
+	for i, c := range ubCases {
+		g := h.seed(t, int64(-520-i), store.BotStatusPresent, -1)
+		id := h.userBotFor(t, g, c.fault, int64(7200+i))
+		userGroups[c.fault] = h.bind(t, g, store.ServiceBotKindUser, &id, &no)
+		setEpoch(userGroups[c.fault], int64(10+i))
+	}
+	for i, c := range ubCases {
+		g := userGroups[c.fault]
+		check(g, ServiceState{Admitted: true, BotID: int64(7200 + i), Epoch: int64(10 + i), Serving: c.why == "", Why: c.why})
+	}
+
+	order := h.seed(t, -540, store.BotStatusPresent, -1)
+	orderBot := int64(7300)
+	now := h.clock.Now()
+	if err := store.CreateUserBot(ctx, h.db, &store.UserBot{BotID: orderBot, OwnerTgID: 77, Username: "o", Name: "O", TokenRev: 1,
+		TokenState: store.UserBotTokenInvalid, OccupiedSince: &now, RegisteredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	order = h.bind(t, order, store.ServiceBotKindUser, &orderBot, nil)
+	steps := []struct {
+		why string
+		fix func()
+	}{
+		{WhyBotDisabled, func() { _, _ = store.UnblockUserBot(ctx, h.db, orderBot) }},
+		{WhyRegistrantBanned, func() { _, _ = store.SetRegistrantBanned(ctx, h.db, 77, false, 1, now) }},
+		{WhyTokenInvalid, func() {
+			h.db.Model(&store.UserBot{}).Where("bot_id = ?", orderBot).UpdateColumn("token_state", store.UserBotTokenOK)
+		}},
+		{WhyOccupied, func() { h.db.Model(&store.UserBot{}).Where("bot_id = ?", orderBot).UpdateColumn("occupied_since", nil) }},
+		{WhyBotAbsent, func() {
+			_ = store.UpsertUserBotChat(ctx, h.db, store.UserBotChat{BotID: orderBot, ChatID: order.ChatID, Status: store.BotStatusPresent, Title: "o", Type: "supergroup", SeenAt: now})
+		}},
+		{WhyNotAllowed, func() {
+			_ = store.SaveUserBotGrant(ctx, h.db, store.UserBotGrant{BotID: orderBot, GroupID: order.ID, Allowed: true, ChangedAt: now.Add(time.Second)})
+		}},
+		{"", nil},
+	}
+	if _, err := store.BlockUserBot(ctx, h.db, orderBot, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SetRegistrantBanned(ctx, h.db, 77, true, 1, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.UpsertUserBotChat(ctx, h.db, store.UserBotChat{BotID: orderBot, ChatID: order.ChatID, Status: store.BotStatusLeft, Title: "o", Type: "supergroup", SeenAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.CreateUserBotGrantIfAbsent(ctx, h.db, store.UserBotGrant{BotID: orderBot, GroupID: order.ID, ChangedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range steps {
+		check(order, ServiceState{Admitted: true, BotID: orderBot, Serving: step.why == "", Why: step.why})
+		if step.fix != nil {
+			step.fix()
+		}
+	}
 
 	check(unlisted, ServiceState{Admitted: true, BotID: testBotID, Epoch: 3, Serving: true})
 	check(absent, ServiceState{Why: WhyMainBotAbsent})

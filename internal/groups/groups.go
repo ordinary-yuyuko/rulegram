@@ -47,8 +47,9 @@ type Options struct {
 }
 
 type Service struct {
-	o       Options
-	flights flights
+	o          Options
+	flights    flights
+	adminsHook AdminsHook
 }
 
 func New(o Options) *Service {

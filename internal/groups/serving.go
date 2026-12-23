@@ -18,19 +18,23 @@ func ModeAllows(mode string, allowlisted bool) bool {
 	return mode != store.AccessModeAllowlist || allowlisted
 }
 
-// Serving is ServiceState's verdict for a group whose allowlist membership is known; ServingSQL and
-// ServingColumn are the same rules on the groups table, and tests keep the three in step.
-func Serving(g *store.Group, mode string, allowlisted bool) bool {
-	return g != nil && judge(g, mode, allowlisted, 0).Serving
-}
-
+// ServingSQL and ServingColumn are ServiceState's verdict as SQL on the groups table; tests keep the
+// three in step.
 func ServingSQL(mode string) clause.Expr {
+	userBot := gorm.Expr("groups.service_bot_kind = ? AND EXISTS (SELECT 1 FROM user_bots ub WHERE ub.bot_id = groups.service_bot_id"+
+		" AND NOT EXISTS (SELECT 1 FROM user_bot_blocks ubb WHERE ubb.bot_id = ub.bot_id)"+
+		" AND NOT EXISTS (SELECT 1 FROM bot_registrants br WHERE br.tg_id = ub.owner_tg_id AND br.banned = ?)"+
+		" AND ub.token_state = ? AND ub.occupied_since IS NULL"+
+		" AND EXISTS (SELECT 1 FROM user_bot_chats ubc WHERE ubc.bot_id = ub.bot_id AND ubc.chat_id = groups.chat_id AND ubc.status = ?)"+
+		" AND EXISTS (SELECT 1 FROM user_bot_grants ubg WHERE ubg.bot_id = ub.bot_id AND ubg.group_id = groups.id AND ubg.allowed = ?))",
+		store.ServiceBotKindUser, true, store.UserBotTokenOK, store.BotStatusPresent, true)
 	if mode == store.AccessModeAllowlist {
-		return gorm.Expr("groups.bot_status = ? AND groups.chat_id IN (SELECT chat_id FROM group_allowlist) AND groups.service_bot_kind IN (?, ?) AND (groups.instance_bot_grant IS NULL OR groups.instance_bot_grant = ?)",
-			store.BotStatusPresent, "", store.ServiceBotKindInstance, true)
+		return gorm.Expr("groups.bot_status = ? AND groups.chat_id IN (SELECT chat_id FROM group_allowlist) AND "+
+			"((groups.service_bot_kind IN (?, ?) AND (groups.instance_bot_grant IS NULL OR groups.instance_bot_grant = ?)) OR (?))",
+			store.BotStatusPresent, "", store.ServiceBotKindInstance, true, userBot)
 	}
-	return gorm.Expr("groups.bot_status = ? AND groups.service_bot_kind = ? AND groups.instance_bot_grant = ?",
-		store.BotStatusPresent, store.ServiceBotKindInstance, true)
+	return gorm.Expr("groups.bot_status = ? AND ((groups.service_bot_kind = ? AND groups.instance_bot_grant = ?) OR (?))",
+		store.BotStatusPresent, store.ServiceBotKindInstance, true, userBot)
 }
 
 func ServingColumn(mode string) clause.Expr {
@@ -49,6 +53,12 @@ const (
 	WhyUnbound            = "unbound"
 	WhyInstanceNotGranted = "instance_not_granted"
 	WhyBotMissing         = "bot_missing"
+	WhyBotDisabled        = "bot_disabled"
+	WhyRegistrantBanned   = "registrant_banned"
+	WhyTokenInvalid       = "token_invalid"
+	WhyOccupied           = "occupied"
+	WhyBotAbsent          = "bot_absent"
+	WhyNotAllowed         = "not_allowed"
 )
 
 type ServiceState struct {
@@ -79,7 +89,53 @@ func (s *Service) serviceState(ctx context.Context, g *store.Group) (ServiceStat
 		}
 	}
 	implicit := g.ServiceBotKind == "" && mode == store.AccessModeAllowlist && allowlisted
-	return judge(g, mode, allowlisted, s.o.BotID), implicit, nil
+	st := judge(g, mode, allowlisted, s.o.BotID)
+	if st.Admitted && g.ServiceBotKind == store.ServiceBotKindUser {
+		why, err := s.userBotWhy(ctx, g, st.BotID)
+		if err != nil {
+			return ServiceState{}, false, err
+		}
+		st.Why, st.Serving = why, why == ""
+	}
+	return st, implicit, nil
+}
+
+func (s *Service) userBotWhy(ctx context.Context, g *store.Group, botID int64) (string, error) {
+	db := s.o.DB
+	b, err := store.GetUserBot(ctx, db, botID)
+	if errors.Is(err, store.ErrNotFound) {
+		return WhyBotMissing, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if blocked, err := store.IsUserBotBlocked(ctx, db, botID); err != nil || blocked {
+		return WhyBotDisabled, err
+	}
+	if banned, err := store.IsRegistrantBanned(ctx, db, b.OwnerTgID); err != nil || banned {
+		return WhyRegistrantBanned, err
+	}
+	if b.TokenState != store.UserBotTokenOK {
+		return WhyTokenInvalid, nil
+	}
+	if b.OccupiedSince != nil {
+		return WhyOccupied, nil
+	}
+	c, err := store.GetUserBotChat(ctx, db, botID, g.ChatID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if c == nil || c.Status != store.BotStatusPresent {
+		return WhyBotAbsent, nil
+	}
+	gr, err := store.GetUserBotGrant(ctx, db, botID, g.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if gr == nil || !gr.Allowed {
+		return WhyNotAllowed, nil
+	}
+	return "", nil
 }
 
 func judge(g *store.Group, mode string, allowlisted bool, mainBotID int64) ServiceState {

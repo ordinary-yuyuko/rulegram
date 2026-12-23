@@ -141,3 +141,55 @@ func TestListsUseServiceState(t *testing.T) {
 		}
 	}
 }
+
+func TestUserBotUsernameInViews(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	g := h.seed(t, -901, store.BotStatusPresent, 0, store.GroupAdmin{TelegramID: 42, AdminType: store.AdminTypeOwner, DisplayName: "o"})
+	inst := h.seed(t, -902, store.BotStatusPresent, 0, store.GroupAdmin{TelegramID: 42, AdminType: store.AdminTypeOwner, DisplayName: "o"})
+	now := h.clock.Now()
+	if err := store.CreateUserBot(ctx, h.db, &store.UserBot{BotID: 7001, OwnerTgID: 42, Username: "my_bot", Name: "My", TokenRev: 1,
+		TokenState: store.UserBotTokenOK, RegisteredAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.Transaction(func(tx *gorm.DB) error {
+		if err := store.SetServiceBot(ctx, tx, g.ID, store.ServiceBotKindUser, 7001, now); err != nil {
+			return err
+		}
+		return store.SetServiceBot(ctx, tx, inst.ID, store.ServiceBotKindInstance, 0, now)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	d, err := h.svc.Detail(ctx, g.ID)
+	if err != nil || d.ServiceBot.Username == nil || *d.ServiceBot.Username != "my_bot" {
+		t.Fatalf("detail: %+v %v", d.ServiceBot, err)
+	}
+	if d, err := h.svc.Detail(ctx, inst.ID); err != nil || d.ServiceBot.Username != nil {
+		t.Fatalf("instance detail: %+v %v", d.ServiceBot, err)
+	}
+	all, _, err := h.svc.ListAll(ctx, AllFilter{}, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine, err := h.svc.ListMine(ctx, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 2 || len(mine) != 2 {
+		t.Fatalf("lists: %d %d", len(all), len(mine))
+	}
+	for _, v := range append(all, mine[0].GroupView, mine[1].GroupView) {
+		want := v.ID == g.ID
+		if got := v.ServiceBotUsername != nil && *v.ServiceBotUsername == "my_bot"; got != want || (!want && v.ServiceBotUsername != nil) {
+			t.Fatalf("group %d username %v", v.ID, v.ServiceBotUsername)
+		}
+	}
+
+	if err := store.DeleteUserBot(ctx, h.db, 7001); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := h.svc.Detail(ctx, g.ID); err != nil || d.ServiceBot.Username != nil || d.NotServingReason != WhyBotMissing {
+		t.Fatalf("detail after delete: %+v %v", d, err)
+	}
+}

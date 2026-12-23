@@ -43,12 +43,12 @@ type RootServiceBot struct {
 	Username *string `json:"username" nullable:"true"`
 }
 
-func rootServiceBot(kind string, botID *int64, bot BotStatus) RootServiceBot {
+func rootServiceBot(kind string, botID *int64, userBot *string, bot BotStatus) RootServiceBot {
 	if kind != store.ServiceBotKindInstance && kind != store.ServiceBotKindUser {
 		return RootServiceBot{}
 	}
 	k := kind
-	return RootServiceBot{Kind: &k, BotID: botID, Username: serviceBotUsername(kind, bot)}
+	return RootServiceBot{Kind: &k, BotID: botID, Username: groupServiceBotUsername(kind, userBot, bot)}
 }
 
 func purgedAt(botStatus string, leftAt, purgedAt *time.Time) *time.Time {
@@ -119,7 +119,7 @@ func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Servic
 				GrantsCustom: grants.Custom(&store.Group{GrantReferences: g.GrantReferences, GrantPublicPages: g.GrantPublicPages,
 					GrantImages: g.GrantImages, GrantPersonalChannel: g.GrantPersonalChannel, GrantImageStorage: g.GrantImageStorage}),
 				KV:                 rootGroupKV(kvs[g.ID]),
-				ServiceBot:         rootServiceBot(g.ServiceBotKind, g.ServiceBotID, bot),
+				ServiceBot:         rootServiceBot(g.ServiceBotKind, g.ServiceBotID, g.ServiceBotUsername, bot),
 				InstanceBotGranted: g.InstanceBotGranted,
 			})
 		}

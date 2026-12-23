@@ -15,15 +15,19 @@ import (
 // create admission requests. Effects run after commit; their failures are only logged.
 func (s *Service) Observe(ctx context.Context, obs Observation) error {
 	var res Result
+	var notices []Notice
 	var err error
 	for attempt := 0; attempt < 2; attempt++ {
-		res, err = s.observeTx(ctx, obs)
+		res, notices, err = s.observeTx(ctx, obs)
 		if !errors.Is(err, errInsertRace) {
 			break
 		}
 	}
 	if err != nil {
 		return err
+	}
+	for _, n := range notices {
+		n.Send(ctx)
 	}
 	s.runEffects(ctx, obs.ChatID, res.Effects)
 	return nil
@@ -37,8 +41,9 @@ var errInsertRace = errors.New("group inserted concurrently")
 var writeBackOmit = []string{"service_bot_kind", "service_bot_id", "service_bot_epoch", "unbound_reason", "unbound_at",
 	"service_bot_down_since", "service_bot_delegation", "send_nodes_delegation"}
 
-func (s *Service) observeTx(ctx context.Context, obs Observation) (Result, error) {
+func (s *Service) observeTx(ctx context.Context, obs Observation) (Result, []Notice, error) {
 	var res Result
+	var notices []Notice
 	now := s.now()
 	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var mode string
@@ -77,9 +82,21 @@ func (s *Service) observeTx(ctx context.Context, obs Observation) (Result, error
 			}
 		}
 		res = Transition(cur, mode, allowlisted, req, obs, now)
-		return s.apply(ctx, tx, cur, res)
+		if err := s.apply(ctx, tx, cur, res); err != nil {
+			return err
+		}
+		if res.Group == nil || !res.ReplaceAdmins || s.adminsHook == nil {
+			return nil
+		}
+		// The hook must only use tx: SQLite has a single connection, and this transaction holds it,
+		// so any other handle would wait forever.
+		notices, err = s.adminsHook.AdminsReplaced(ctx, tx, res.Group, res.Admins)
+		return err
 	})
-	return res, err
+	if err != nil {
+		notices = nil
+	}
+	return res, notices, err
 }
 
 func (s *Service) apply(ctx context.Context, tx *gorm.DB, cur *store.Group, res Result) error {

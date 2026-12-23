@@ -33,6 +33,7 @@ type GroupView struct {
 
 	ServiceBotKind     string
 	ServiceBotID       *int64
+	ServiceBotUsername *string
 	InstanceBotGrant   *bool
 	InstanceBotGranted bool `gorm:"-"`
 }
@@ -45,7 +46,9 @@ type AllFilter struct {
 
 const groupColumns = "groups.id, groups.chat_id, groups.title, groups.type, groups.bot_status, groups.added_by_id, groups.added_by_name, groups.joined_at, groups.left_at, groups.purged_at, " +
 	"groups.grant_references, groups.grant_public_pages, groups.grant_images, groups.grant_personal_channel, groups.grant_image_storage, " +
-	"groups.service_bot_kind, groups.service_bot_id, groups.instance_bot_grant"
+	"groups.service_bot_kind, groups.service_bot_id, groups.instance_bot_grant, user_bots.username AS service_bot_username"
+
+const joinServiceUserBot = "LEFT JOIN user_bots ON groups.service_bot_kind = '" + store.ServiceBotKindUser + "' AND user_bots.bot_id = groups.service_bot_id"
 
 func InstanceBotGranted(grant *bool, mode string) bool {
 	if grant != nil {
@@ -68,7 +71,7 @@ func (s *Service) ListAll(ctx context.Context, f AllFilter, beforeID int64, limi
 	if err != nil {
 		return nil, false, err
 	}
-	q := s.o.DB.WithContext(ctx).Table("groups").Select(groupColumns+", ? AS serving", ServingColumn(mode))
+	q := s.o.DB.WithContext(ctx).Table("groups").Select(groupColumns+", ? AS serving", ServingColumn(mode)).Joins(joinServiceUserBot)
 	if beforeID > 0 {
 		q = q.Where("groups.id < ?", beforeID)
 	}
@@ -117,6 +120,7 @@ func (s *Service) ListMine(ctx context.Context, telegramID int64) ([]MyGroupView
 	err = s.o.DB.WithContext(ctx).Table("groups").
 		Select(groupColumns+", group_admins.admin_type, ? AS serving", ServingColumn(mode)).
 		Joins("JOIN group_admins ON group_admins.group_id = groups.id").
+		Joins(joinServiceUserBot).
 		Where("group_admins.telegram_id = ? AND groups.bot_status = ?", telegramID, store.BotStatusPresent).
 		Order("groups.title, groups.id").
 		Scan(&out).Error
@@ -138,6 +142,7 @@ type GroupDetail struct {
 type ServiceBotView struct {
 	Kind       string
 	BotID      *int64
+	Username   *string
 	Implicit   bool
 	Delegation bool
 }
@@ -165,6 +170,15 @@ func (s *Service) Detail(ctx context.Context, groupID int64) (GroupDetail, error
 		sb.Kind = store.ServiceBotKindInstance
 	case g.ServiceBotKind == store.ServiceBotKindInstance || g.ServiceBotKind == store.ServiceBotKindUser:
 		sb.Kind, sb.BotID = g.ServiceBotKind, g.ServiceBotID
+	}
+	if sb.Kind == store.ServiceBotKindUser && sb.BotID != nil {
+		b, err := store.GetUserBot(ctx, s.o.DB, *sb.BotID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return GroupDetail{}, err
+		}
+		if b != nil {
+			sb.Username = &b.Username
+		}
 	}
 	return GroupDetail{Group: *g, Serving: st.Serving, NotServingReason: st.Why, ServiceBot: sb,
 		SendNodes: SendNodesView{Delegation: g.SendNodesDelegation}, Admins: admins}, nil

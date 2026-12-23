@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   setRecordExportSettings: vi.fn(),
   getGroupKvSettings: vi.fn(),
   setGroupKvSettings: vi.fn(),
+  getBotSettings: vi.fn(),
+  setBotSettings: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -559,6 +561,106 @@ describe('RootSettingsPage', () => {
       await w.get('[data-testid="kv-retry"]').trigger('click')
       await flushPromises()
       expect(input(w, 'kv-item-limit').value).toBe('2000')
+    })
+  })
+
+  describe('user bots', () => {
+    type W = Awaited<ReturnType<typeof mountPage>>
+    const BOTS = { register_per_minute: 2, register_per_day: 10, total_limit: 200, per_user_limit: 2, recycle_days: 30 }
+    const input = (w: W, id: string) => w.get(`[data-testid="${id}"]`).element as HTMLInputElement
+    const submit = (w: W) => w.get('[data-testid="bots-panel"] form').trigger('submit')
+
+    beforeEach(() => {
+      api.getBotSettings.mockResolvedValue(res(BOTS))
+      api.setBotSettings.mockImplementation(({ body }) => Promise.resolve(res(body)))
+    })
+
+    it('shows the five settings after the group KV panel and saves all five together', async () => {
+      const w = await mountPage()
+      const panel = w.get('[data-testid="bots-panel"]')
+      expect(w.get('[data-testid="kv-panel"]').element.nextElementSibling).toBe(panel.element)
+      expect(panel.text()).toContain('User bots')
+      expect(panel.get('a[href="/root/bots"]').text()).toContain('View all user bots')
+      expect(['bs-per-minute', 'bs-per-day', 'bs-total', 'bs-per-user', 'bs-recycle'].map((id) => input(w, id).value)).toEqual(['2', '10', '200', '2', '30'])
+      expect(input(w, 'bs-recycle-unlimited').checked).toBe(false)
+      expect(w.find('[data-testid="bs-recycle-warning"]').exists()).toBe(false)
+      expect(w.get('[data-testid="bs-save"]').attributes('disabled')).toBeDefined()
+
+      await w.get('[data-testid="bs-total"]').setValue('300')
+      expect(w.get('[data-testid="bs-save"]').attributes('disabled')).toBeUndefined()
+      await submit(w)
+      await flushPromises()
+      expect(api.setBotSettings).toHaveBeenCalledWith({ body: { ...BOTS, total_limit: 300 } })
+      expect(toast.success).toHaveBeenCalledWith('User bot settings saved')
+      expect(w.get('[data-testid="bs-save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('stops each value outside its range before sending', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="bs-per-minute"]').setValue('61')
+      await w.get('[data-testid="bs-per-day"]').setValue('0')
+      await w.get('[data-testid="bs-total"]').setValue('501')
+      await w.get('[data-testid="bs-per-user"]').setValue('101')
+      await w.get('[data-testid="bs-recycle"]').setValue('6')
+      await submit(w)
+      await flushPromises()
+      expect(api.setBotSettings).not.toHaveBeenCalled()
+      expect(w.get('[data-testid="bs-per-minute-error"]').text()).toBe('A whole number from 1 to 60')
+      expect(w.get('[data-testid="bs-per-day-error"]').text()).toContain('1000')
+      expect(w.get('[data-testid="bs-total-error"]').text()).toContain('500')
+      expect(w.get('[data-testid="bs-per-user-error"]').text()).toContain('100')
+      expect(w.get('[data-testid="bs-recycle-error"]').text()).toBe('A whole number from 7 to 365')
+      expect(input(w, 'bs-total').getAttribute('aria-invalid')).toBe('true')
+
+      await w.get('[data-testid="bs-recycle"]').setValue('')
+      await submit(w)
+      expect(w.get('[data-testid="bs-recycle-error"]').text()).toContain('Never recycle')
+    })
+
+    it('warns about never recycling and sends 0 for it', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="bs-recycle-unlimited"]').setValue(true)
+      expect(input(w, 'bs-recycle').disabled).toBe(true)
+      expect(input(w, 'bs-recycle').placeholder).toBe('Never recycle')
+      expect(w.get('[data-testid="bs-recycle-warning"]').text()).toBe(
+        'Idle bots are kept forever, and people with bots can always sign in under allowlist mode.',
+      )
+      await submit(w)
+      await flushPromises()
+      expect(api.setBotSettings).toHaveBeenCalledWith({ body: { ...BOTS, recycle_days: 0 } })
+      expect(input(w, 'bs-recycle-unlimited').checked).toBe(true)
+      expect(w.find('[data-testid="bs-recycle-warning"]').exists()).toBe(true)
+    })
+
+    it('shows the warning in Chinese when recycling is already off', async () => {
+      i18n.global.locale.value = 'zh-CN'
+      api.getBotSettings.mockResolvedValue(res({ ...BOTS, recycle_days: 0 }))
+      const w = await mountPage()
+      expect(input(w, 'bs-recycle-unlimited').checked).toBe(true)
+      expect(w.get('[data-testid="bs-recycle-warning"]').text()).toBe('闲置的 bot 会一直保留，名下有 bot 的人在白名单模式下一直能登录。')
+      await w.get('[data-testid="bs-recycle-unlimited"]').setValue(false)
+      expect(input(w, 'bs-recycle').value).toBe('')
+      expect(w.find('[data-testid="bs-recycle-warning"]').exists()).toBe(false)
+    })
+
+    it('shows a value the server refuses on its own input', async () => {
+      api.setBotSettings.mockResolvedValue(failed(422, '', [{ location: 'body.per_user_limit', message: 'out_of_range' }]))
+      const w = await mountPage()
+      await w.get('[data-testid="bs-per-user"]').setValue('5')
+      await submit(w)
+      await flushPromises()
+      expect(w.get('[data-testid="bs-per-user-error"]').text()).toContain('100')
+      expect(w.find('[data-testid="bs-error"]').exists()).toBe(false)
+    })
+
+    it('says so and offers a retry when the settings do not load', async () => {
+      api.getBotSettings.mockResolvedValue(failed(500))
+      const w = await mountPage()
+      expect(w.find('[data-testid="bs-load-failed"]').exists()).toBe(true)
+      api.getBotSettings.mockResolvedValue(res(BOTS))
+      await w.get('[data-testid="bs-retry"]').trigger('click')
+      await flushPromises()
+      expect(input(w, 'bs-per-day').value).toBe('10')
     })
   })
 

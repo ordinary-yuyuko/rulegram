@@ -6,6 +6,7 @@ import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import {
   clearProfileCache,
   getBlueprintSettings,
+  getBotSettings,
   getGrantDefaults,
   getGroupKvSettings,
   getProfileCache,
@@ -14,6 +15,7 @@ import {
   previewAllBlueprintGc,
   runAllBlueprintGc,
   setBlueprintSettings,
+  setBotSettings,
   setGrantDefaults,
   setGroupKvSettings,
   setProfileCache,
@@ -23,6 +25,7 @@ import {
 import type {
   AllBlueprintGcPreview,
   BlueprintSettings,
+  BotSettingsBody,
   GrantSet,
   GroupGcResult,
   GroupKvSettings,
@@ -36,6 +39,18 @@ import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import LimitInput from '../components/retention/LimitInput.vue'
 import { DAYS_RANGE, RECORDS_RANGE, USAGE_DAYS_RANGE, draftOf, fieldCode, inRange, valueOf, type LimitDraft } from '../components/retention/limits'
+
+const BS_FIELDS = ['register_per_minute', 'register_per_day', 'total_limit', 'per_user_limit'] as const
+type BsField = (typeof BS_FIELDS)[number]
+const BS_RANGE = {
+  register_per_minute: { min: 1, max: 60 },
+  register_per_day: { min: 1, max: 1000 },
+  total_limit: { min: 1, max: 500 },
+  per_user_limit: { min: 1, max: 100 },
+}
+const BS_KEY = { register_per_minute: 'perMinute', register_per_day: 'perDay', total_limit: 'total', per_user_limit: 'perUser' }
+const BS_TESTID = { register_per_minute: 'bs-per-minute', register_per_day: 'bs-per-day', total_limit: 'bs-total', per_user_limit: 'bs-per-user' }
+const RECYCLE_RANGE = { min: 7, max: 365 }
 
 const MAX_GROUP_LIMIT = 1000
 const MAX_SEND = 20
@@ -151,6 +166,32 @@ const reLoading = ref(false)
 const reLoadFailed = ref(false)
 const reSaving = ref(false)
 const reError = ref<string | null>(null)
+
+const bs = ref<BotSettingsBody | null>(null)
+const bsDraft = ref<Record<BsField, string>>({ register_per_minute: '', register_per_day: '', total_limit: '', per_user_limit: '' })
+const bsRecycle = ref<LimitDraft>(draftOf(null))
+const bsErrors = ref<Partial<Record<BsField | 'recycle_days', string>>>({})
+const bsLoading = ref(false)
+const bsLoadFailed = ref(false)
+const bsSaving = ref(false)
+const bsError = ref<string | null>(null)
+const bsBody = computed<BotSettingsBody>(() => {
+  const d = bsDraft.value
+  const recycle = valueOf(bsRecycle.value)
+  return {
+    register_per_minute: parseInt10(d.register_per_minute),
+    register_per_day: parseInt10(d.register_per_day),
+    total_limit: parseInt10(d.total_limit),
+    per_user_limit: parseInt10(d.per_user_limit),
+    recycle_days: recycle === null ? 0 : recycle,
+  }
+})
+const bsDirty = computed(() => {
+  const cur = bs.value
+  if (!cur) return false
+  const next = bsBody.value
+  return [...BS_FIELDS, 'recycle_days' as const].some((f) => next[f] !== cur[f])
+})
 
 const kinds = ref<ProfileCacheKind[] | null>(null)
 const ttlValues = ref<Record<string, string>>({})
@@ -425,6 +466,57 @@ async function saveKV() {
   }
 }
 
+function showBots(r: BotSettingsBody) {
+  bs.value = r
+  bsDraft.value = {
+    register_per_minute: String(r.register_per_minute),
+    register_per_day: String(r.register_per_day),
+    total_limit: String(r.total_limit),
+    per_user_limit: String(r.per_user_limit),
+  }
+  bsRecycle.value = draftOf(r.recycle_days === 0 ? null : r.recycle_days)
+}
+
+async function loadBots() {
+  bsLoading.value = true
+  try {
+    showBots(unwrap(await getBotSettings()))
+    bsLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    bsLoadFailed.value = true
+  } finally {
+    bsLoading.value = false
+  }
+}
+
+async function saveBots() {
+  if (!bs.value || bsSaving.value) return
+  bsError.value = null
+  const body = bsBody.value
+  const errors: Partial<Record<BsField | 'recycle_days', string>> = {}
+  for (const f of BS_FIELDS) if (!inRange(body[f], BS_RANGE[f])) errors[f] = t('retention.range', BS_RANGE[f])
+  const r = bsRecycle.value
+  if (!r.unlimited && r.value.trim() === '') errors.recycle_days = t('rootSettings.bots.required')
+  else if (!r.unlimited && !inRange(body.recycle_days, RECYCLE_RANGE)) errors.recycle_days = t('retention.range', RECYCLE_RANGE)
+  bsErrors.value = errors
+  if (Object.keys(errors).length) return
+  bsSaving.value = true
+  try {
+    showBots(unwrap(await setBotSettings({ body })))
+    bsErrors.value = {}
+    message.success(t('rootSettings.bots.saved'))
+  } catch (err) {
+    const refused: Partial<Record<BsField | 'recycle_days', string>> = {}
+    for (const f of BS_FIELDS) if (fieldCode(err, f)) refused[f] = t('retention.range', BS_RANGE[f])
+    if (fieldCode(err, 'recycle_days')) refused.recycle_days = t('retention.range', RECYCLE_RANGE)
+    bsErrors.value = refused
+    if (!Object.keys(refused).length) bsError.value = failed(err)
+  } finally {
+    bsSaving.value = false
+  }
+}
+
 function sizeText(bytes: number, unit: SizeUnit) {
   return String(bytes / (unit === 'gb' ? GB : MB))
 }
@@ -668,6 +760,7 @@ onMounted(() => {
   void loadRetention()
   void loadExports()
   void loadKV()
+  void loadBots()
   void loadPreview()
   void loadCache()
 })
@@ -1039,6 +1132,68 @@ onMounted(() => {
       </form>
     </section>
 
+    <section class="rg-panel" data-testid="bots-panel" :aria-busy="bsLoading || bsSaving">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="telegram" :size="16" />{{ t('rootSettings.bots.title') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.bots.desc') }}</p>
+        </div>
+        <RouterLink to="/root/bots" class="rg-link meta">{{ t('rootSettings.bots.viewAll') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+      </div>
+      <div v-if="bsLoadFailed" class="rg-panel-body">
+        <div class="rg-notice tone-red" role="alert" data-testid="bs-load-failed">
+          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+          <NButton size="small" :loading="bsLoading" data-testid="bs-retry" @click="loadBots">{{ t('common.retry') }}</NButton>
+        </div>
+      </div>
+      <div v-else-if="!bs" class="rg-more"><NSpin size="small" /></div>
+      <form v-else class="rg-panel-body rs" novalidate @submit.prevent="saveBots">
+        <div v-if="bsError" class="rg-notice tone-red" role="alert" data-testid="bs-error">
+          <AppIcon name="warn" :size="16" /><span>{{ bsError }}</span>
+        </div>
+        <div class="rs-fields">
+          <label v-for="f in BS_FIELDS" :key="f" class="rg-field">
+            <span class="label">{{ t(`rootSettings.bots.${BS_KEY[f]}`) }}</span>
+            <span class="row">
+              <input
+                v-model="bsDraft[f]"
+                class="rg-input mono num"
+                inputmode="numeric"
+                autocomplete="off"
+                :disabled="bsSaving"
+                :aria-invalid="!!bsErrors[f]"
+                :data-testid="BS_TESTID[f]"
+              />
+              <span class="muted unit">{{ t(`rootSettings.bots.${BS_KEY[f]}Unit`) }}</span>
+            </span>
+            <span v-if="bsErrors[f]" class="error" role="alert" :data-testid="`${BS_TESTID[f]}-error`">{{ bsErrors[f] }}</span>
+            <span v-else class="hint">{{ t(`rootSettings.bots.${BS_KEY[f]}Hint`) }}</span>
+          </label>
+        </div>
+        <div class="bs-recycle">
+          <LimitInput
+            v-model="bsRecycle"
+            :label="t('rootSettings.bots.recycle')"
+            :unit="t('rootSettings.bots.recycleUnit')"
+            :off-label="t('rootSettings.bots.recycleOff')"
+            :error="bsErrors.recycle_days"
+            :disabled="bsSaving"
+            testid="bs-recycle"
+          >
+            <template #hint>
+              <span class="hint">{{ t('rootSettings.bots.recycleHint') }}</span>
+            </template>
+          </LimitInput>
+          <p v-if="bsRecycle.unlimited" class="rg-fieldset-warn" role="status" data-testid="bs-recycle-warning">
+            <AppIcon name="warn" :size="12" />{{ t('rootSettings.bots.recycleOffWarn') }}
+          </p>
+        </div>
+        <div class="rs-foot re-foot">
+          <NButton attr-type="submit" type="primary" :loading="bsSaving" :disabled="bsSaving || !bsDirty" data-testid="bs-save">{{ t('rootSettings.save') }}</NButton>
+        </div>
+      </form>
+    </section>
+
     <section class="rg-panel" data-testid="gc-panel">
       <div class="rg-panel-head">
         <div>
@@ -1217,6 +1372,16 @@ onMounted(() => {
 }
 .rs-worker.kv-note .icon {
   color: var(--muted);
+}
+.bs-recycle {
+  display: grid;
+  gap: 8px;
+  max-width: 620px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--edge);
+}
+.bs-recycle .rg-fieldset-warn {
+  margin: 0;
 }
 .re-time {
   width: 112px;

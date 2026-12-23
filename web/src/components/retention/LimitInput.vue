@@ -3,7 +3,7 @@ import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LimitDraft } from './limits'
 
-defineProps<{ label: string; unit: string; testid: string; error?: string | null; disabled?: boolean }>()
+defineProps<{ label: string; unit: string; testid: string; error?: string | null; disabled?: boolean; offLabel?: string }>()
 const draft = defineModel<LimitDraft>({ required: true })
 
 const { t } = useI18n()
@@ -25,7 +25,7 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
         autocomplete="off"
         spellcheck="false"
         :value="draft.unlimited ? '' : draft.value"
-        :placeholder="draft.unlimited ? t('retention.unlimited') : undefined"
+        :placeholder="draft.unlimited ? (offLabel ?? t('retention.unlimited')) : undefined"
         :disabled="disabled || draft.unlimited"
         :aria-invalid="!!error"
         :data-testid="testid"
@@ -42,7 +42,7 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
           :data-testid="`${testid}-unlimited`"
           @change="set('unlimited', ($event.target as HTMLInputElement).checked)"
         />
-        <span>{{ t('retention.unlimited') }}</span>
+        <span>{{ offLabel ?? t('retention.unlimited') }}</span>
       </label>
       <slot name="after" />
     </span>

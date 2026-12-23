@@ -127,7 +127,6 @@ func mustExec(t *testing.T, s *Service, gid int64, line string) Result {
 	return res
 }
 
-// Runs only when PostgreSQL is configured (RULEGRAM_TEST_PG_DSN); SQLite is always available.
 func TestDumpAcrossDatabases(t *testing.T) {
 	if os.Getenv("RULEGRAM_TEST_PG_DSN") == "" {
 		t.Skip("needs both databases: set RULEGRAM_TEST_PG_DSN")

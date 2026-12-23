@@ -115,7 +115,6 @@ func SumExpiredGroupKV(ctx context.Context, db *gorm.DB, groupID int64, now time
 	return n, err
 }
 
-// prefixEnd returns the exclusive upper bound of the names starting with prefix, or nil when there is none.
 func prefixEnd(prefix []byte) []byte {
 	end := bytes.Clone(prefix)
 	for len(end) > 0 && end[len(end)-1] == 0xFF {

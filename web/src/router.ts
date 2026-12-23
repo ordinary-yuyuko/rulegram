@@ -14,7 +14,7 @@ export const router = createRouter({
         { path: 'devices', name: 'devices', component: () => import('./pages/DevicesPage.vue') },
         { path: 'groups', name: 'groups', component: () => import('./pages/MyGroupsPage.vue') },
         { path: 'my/bots', name: 'myBots', component: () => import('./pages/MyBotsPage.vue') },
-        { path: 'my/bots/:botId', name: 'myBotDetail', component: () => import('./pages/MyBotDetailPage.vue') },
+        { path: 'my/bots/:botId', name: 'myBotDetail', meta: { nav: 'myBots' }, component: () => import('./pages/MyBotDetailPage.vue') },
         {
           path: 'groups/:groupId',
           component: () => import('./layouts/GroupLayout.vue'),

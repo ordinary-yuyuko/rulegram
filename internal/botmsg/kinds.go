@@ -27,6 +27,37 @@ const (
 	KindDMAboutDeleted
 	KindDMRecordLink
 	KindDMMerged
+	KindRegRateLimited
+	KindRegNoAccount
+	KindRegBanned
+	KindRegNotEligible
+	KindRegHiddenOrigin
+	KindRegNotBotFather
+	KindRegNoToken
+	KindRegMainBot
+	KindRegTokenInvalid
+	KindRegTryLater
+	KindRegOwnedByOther
+	KindRegAlreadyRegistered
+	KindRegTotalLimit
+	KindRegPerUserLimit
+	KindRegDailyLimit
+	KindRegRegistered
+	KindRegTokenReplaced
+	KindRegTransferred
+	KindUserBotTokenInvalid
+	KindUserBotUnboundRegistrant
+	KindUserBotUnboundOwner
+	KindUserBotRecycled
+	KindUserBotDisabled
+	KindUserBotAbout
+	KindUnboundGrantOff
+	KindUnboundLostAdmin
+	KindUnboundDisabled
+	KindUnboundRegistrantBanned
+	KindUnboundDeadBinding
+	KindUnboundTransferred
+	KindUnboundDeleted
 )
 
 var AllKinds = []MessageKind{
@@ -54,4 +85,35 @@ var AllKinds = []MessageKind{
 	KindDMAboutDeleted,
 	KindDMRecordLink,
 	KindDMMerged,
+	KindRegRateLimited,
+	KindRegNoAccount,
+	KindRegBanned,
+	KindRegNotEligible,
+	KindRegHiddenOrigin,
+	KindRegNotBotFather,
+	KindRegNoToken,
+	KindRegMainBot,
+	KindRegTokenInvalid,
+	KindRegTryLater,
+	KindRegOwnedByOther,
+	KindRegAlreadyRegistered,
+	KindRegTotalLimit,
+	KindRegPerUserLimit,
+	KindRegDailyLimit,
+	KindRegRegistered,
+	KindRegTokenReplaced,
+	KindRegTransferred,
+	KindUserBotTokenInvalid,
+	KindUserBotUnboundRegistrant,
+	KindUserBotUnboundOwner,
+	KindUserBotRecycled,
+	KindUserBotDisabled,
+	KindUserBotAbout,
+	KindUnboundGrantOff,
+	KindUnboundLostAdmin,
+	KindUnboundDisabled,
+	KindUnboundRegistrantBanned,
+	KindUnboundDeadBinding,
+	KindUnboundTransferred,
+	KindUnboundDeleted,
 }

@@ -53,3 +53,52 @@ func TestDMTexts(t *testing.T) {
 		t.Errorf("record link = %q", got)
 	}
 }
+
+func TestUserBotTexts(t *testing.T) {
+	kinds := []MessageKind{
+		KindRegRateLimited, KindRegNoAccount, KindRegBanned, KindRegNotEligible, KindRegHiddenOrigin, KindRegNotBotFather,
+		KindRegNoToken, KindRegMainBot, KindRegTokenInvalid, KindRegTryLater, KindRegOwnedByOther, KindRegAlreadyRegistered,
+		KindRegTotalLimit, KindRegPerUserLimit, KindRegDailyLimit, KindRegRegistered, KindRegTokenReplaced, KindRegTransferred,
+		KindUserBotTokenInvalid, KindUserBotUnboundRegistrant, KindUserBotUnboundOwner, KindUserBotRecycled, KindUserBotDisabled,
+		KindUserBotAbout,
+		KindUnboundGrantOff, KindUnboundLostAdmin, KindUnboundDisabled, KindUnboundRegistrantBanned, KindUnboundDeadBinding,
+		KindUnboundTransferred, KindUnboundDeleted,
+	}
+	for _, k := range kinds {
+		for lang, table := range map[string]map[MessageKind]string{"zh": zh, "en": en} {
+			s := table[k]
+			if s == "" {
+				t.Errorf("%s missing kind %d", lang, k)
+			}
+			if strings.Contains(strings.ToLower(s), "{token}") || strings.Contains(s, "{text}") {
+				t.Errorf("%s kind %d echoes the token or the forwarded text: %q", lang, k, s)
+			}
+		}
+	}
+	for _, k := range []MessageKind{KindRegRegistered, KindRegTokenReplaced, KindRegTransferred} {
+		for _, lang := range []string{"zh", "en"} {
+			got := Text(lang, k, map[string]string{"username": "guard_bot"})
+			if !strings.Contains(got, "@guard_bot") || strings.Contains(got, "{") {
+				t.Errorf("%s kind %d = %q", lang, k, got)
+			}
+		}
+	}
+	if got := Text("zh", KindRegRegistered, map[string]string{"username": "g"}); !strings.Contains(got, "删掉") {
+		t.Errorf("success does not suggest deleting the forward: %q", got)
+	}
+	if got := Text("en", KindRegRegistered, map[string]string{"username": "g"}); !strings.Contains(got, "delete") {
+		t.Errorf("success does not suggest deleting the forward: %q", got)
+	}
+	if got := Text("zh", KindUserBotAbout, nil); got != "本 bot 由群管理员通过 rulegram 托管，用于群管理通知" {
+		t.Errorf("about = %q", got)
+	}
+	args := map[string]string{"username": "g", "group": "甲群", "reason": Text("zh", KindUnboundLostAdmin, nil)}
+	if got := Text("zh", KindUserBotUnboundOwner, args); !strings.Contains(got, "甲群") || !strings.Contains(got, "@g") || strings.Contains(got, "{") {
+		t.Errorf("owner notice = %q", got)
+	}
+	for _, k := range []MessageKind{KindRegTotalLimit, KindRegPerUserLimit, KindRegDailyLimit} {
+		if got := Text("en", k, map[string]string{"limit": "7"}); !strings.Contains(got, "7") {
+			t.Errorf("kind %d = %q", k, got)
+		}
+	}
+}

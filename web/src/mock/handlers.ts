@@ -4,11 +4,13 @@ import { createMswHandlers, type MswHandlerFactories } from '../api/gen/msw.gen'
 import * as fakes from '../api/gen/@faker-js/faker.gen'
 import type {
   EditGroupKvData,
+  EnableSendNodesData,
   GetMeResponses,
   PollLoginRequestResponses,
   SetGroupKvLimitsData,
   SetGroupKvSettingsData,
   SetInstanceBotGrantData,
+  SetSendNodesDelegationData,
   SetServiceBotDelegationData,
 } from '../api/gen/types.gen'
 import * as fx from './fixtures'
@@ -113,6 +115,14 @@ export function buildHandlers(): HttpHandler[] {
     pick.setGroupServiceBot({ body: fx.SERVICE_BOT }),
     pick.clearGroupServiceBot({ body: fx.SERVICE_BOT_UNBOUND }),
     pick.setServiceBotDelegation(async ({ request }) => HttpResponse.json((await request.json()) as SetServiceBotDelegationData['body'])),
+    pick.setSendNodesDelegation(async ({ request }) => HttpResponse.json((await request.json()) as SetSendNodesDelegationData['body'])),
+    pick.enableSendNodes(async ({ request }) => {
+      const { base_version } = (await request.json()) as EnableSendNodesData['body']
+      return HttpResponse.json(
+        { version: { ...fx.BLUEPRINT_VERSIONS.items![0], version: base_version + 1 }, warnings: [], turned_off: [], pending_send_nodes: [] },
+        { status: 201 },
+      )
+    }),
     pick.getInstanceBotGrant({ body: fx.INSTANCE_BOT_GRANT }),
     pick.setInstanceBotGrant(async ({ request }) => {
       const { exception } = (await request.json()) as SetInstanceBotGrantData['body']

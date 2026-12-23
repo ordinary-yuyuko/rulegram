@@ -8,6 +8,7 @@ import DecisionInspector from './DecisionInspector.vue'
 
 const OPTIONS: BlueprintOptions = {
   service_kinds: [],
+  send_kinds: ['send_message', 'dm_admins'],
   node_kinds: [],
   events: [{ event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'], vars: [] }],
   type_groups: {},

@@ -210,12 +210,14 @@ function detail(over: Partial<BlueprintDetail> = {}): BlueprintDetail {
     created_by: SAVER,
     created_at: '2026-12-19T10:00:00Z',
     updated_at: '2026-12-19T10:05:00Z',
+    pending_send_nodes: [],
     ...over,
   }
 }
 
 const OPTIONS: BlueprintOptions = {
   service_kinds: [],
+  send_kinds: ['send_message', 'dm_admins'],
   node_kinds: PORT_OPTIONS.node_kinds!.filter((k) => k.kind !== 'condition'),
   events: [
     { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'], vars: PORT_OPTIONS.events![0].vars },

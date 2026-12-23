@@ -212,6 +212,7 @@ export const KV_GRAPH: Graph = {
 
 export const BLUEPRINT_OPTIONS: BlueprintOptions = {
   service_kinds: ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer'],
+  send_kinds: ['send_message', 'dm_admins'],
   node_kinds: PORT_OPTIONS.node_kinds,
   events: [
     {
@@ -268,6 +269,7 @@ export function blueprint(id: number): BlueprintDetail {
     warnings: [],
     created_by: ALICE,
     created_at: ago(3000),
+    pending_send_nodes: [],
     updated_at: ago(60),
   }
 }

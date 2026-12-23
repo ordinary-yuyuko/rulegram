@@ -1484,6 +1484,7 @@ const en: Widen<typeof zhCN> = {
       maybeNil: 'may be nil',
     },
   },
+  sendNodes: {},
   blueprintImport: {
     gate: {
       too_large: 'The file is larger than 10 MB.',

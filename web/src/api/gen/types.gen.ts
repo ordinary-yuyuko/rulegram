@@ -263,6 +263,10 @@ export type BlueprintDetail = {
     id: number;
     name: string;
     on_failure: 'continue' | 'stop';
+    /**
+     * IDs of the send nodes in this version that wait for the group owner to enable them
+     */
+    pending_send_nodes: Array<string> | null;
     updated_at: string;
     version: BlueprintVersionMeta;
     warnings: Array<BlueprintProblem> | null;
@@ -416,6 +420,10 @@ export type BlueprintOptions = {
     llm_upstreams: BlueprintLlmUpstreamOptions;
     node_kinds: Array<BlueprintNodeKind> | null;
     /**
+     * Node kinds that send messages and so may wait for the group owner to enable them
+     */
+    send_kinds: Array<string> | null;
+    /**
      * Service message kinds, in display order
      */
     service_kinds: Array<string> | null;
@@ -536,6 +544,10 @@ export type BlueprintVar = {
 
 export type BlueprintVersion = {
     graph: Graph;
+    /**
+     * IDs of the send nodes in this version that wait for the group owner to enable them
+     */
+    pending_send_nodes: Array<string> | null;
     saved_at: string;
     saved_by: RootRef;
     version: number;
@@ -710,6 +722,10 @@ export type CreatedBlueprint = {
     id: number;
     name: string;
     on_failure: 'continue' | 'stop';
+    /**
+     * IDs of the send nodes in this version that wait for the group owner to enable them
+     */
+    pending_send_nodes: Array<string> | null;
     /**
      * Switches turned off because the group is not granted them
      */
@@ -951,6 +967,14 @@ export type Edge = {
     from: PortRef;
     id: string;
     to: PortRef;
+};
+
+export type EnableSendNodesInputBody = {
+    base_version: number;
+    /**
+     * Send nodes to enable; each must be waiting in the current version
+     */
+    node_ids: Array<string> | null;
 };
 
 export type Enrichment = {
@@ -2417,6 +2441,10 @@ export type SaveBlueprintVersionInputBody = {
 
 export type SavedBlueprintVersion = {
     /**
+     * IDs of all send nodes in the new version that wait for the group owner to enable them
+     */
+    pending_send_nodes: Array<string> | null;
+    /**
      * Switches turned off on save because the group is not granted them
      */
     turned_off: Array<BlueprintTurnedOff> | null;
@@ -2604,6 +2632,7 @@ export type Step = {
     decision?: DecisionStep;
     duration_ms: number;
     error?: StepError;
+    held?: 'owner_enable';
     kind: string;
     kv?: KvStep;
     labels?: StepLabels;
@@ -4081,6 +4110,62 @@ export type ExportBlueprintResponses = {
 };
 
 export type ExportBlueprintResponse = ExportBlueprintResponses[keyof ExportBlueprintResponses];
+
+export type EnableSendNodesData = {
+    body: EnableSendNodesInputBody;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/send-nodes/enable';
+};
+
+export type EnableSendNodesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type EnableSendNodesError = EnableSendNodesErrors[keyof EnableSendNodesErrors];
+
+export type EnableSendNodesResponses = {
+    /**
+     * Created
+     */
+    201: SavedBlueprintVersion;
+};
+
+export type EnableSendNodesResponse = EnableSendNodesResponses[keyof EnableSendNodesResponses];
 
 export type ListBlueprintTracesData = {
     body?: never;
@@ -6051,6 +6136,53 @@ export type SetGroupRetentionResponses = {
 };
 
 export type SetGroupRetentionResponse = SetGroupRetentionResponses[keyof SetGroupRetentionResponses];
+
+export type SetSendNodesDelegationData = {
+    body: DelegationBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/send-nodes-delegation';
+};
+
+export type SetSendNodesDelegationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetSendNodesDelegationError = SetSendNodesDelegationErrors[keyof SetSendNodesDelegationErrors];
+
+export type SetSendNodesDelegationResponses = {
+    /**
+     * OK
+     */
+    200: DelegationBody;
+};
+
+export type SetSendNodesDelegationResponse = SetSendNodesDelegationResponses[keyof SetSendNodesDelegationResponses];
 
 export type ClearGroupServiceBotData = {
     body?: never;

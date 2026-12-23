@@ -1480,6 +1480,7 @@ export default {
       maybeNil: '可能是空',
     },
   },
+  sendNodes: {},
   blueprintImport: {
     gate: {
       too_large: '文件超过 10 MB。',

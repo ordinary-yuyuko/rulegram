@@ -70,5 +70,6 @@ export function draftDetail(draft: Draft, graph: Graph, folderId: number): Bluep
     created_by: nobody,
     created_at: '',
     updated_at: '',
+    pending_send_nodes: [],
   }
 }

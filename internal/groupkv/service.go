@@ -138,6 +138,39 @@ func (s *Service) Exec(ctx context.Context, r Request) (Result, error) {
 	return res, nil
 }
 
+func (s *Service) ExecOverlay(ctx context.Context, o *Overlay, r Request) (Result, error) {
+	if err := CheckArgs(r.Cmd, r.Args); err != nil {
+		return Result{}, err
+	}
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	now := s.o.Clock()
+	v := overlayView{o: o, db: dbView{db: s.o.DB, groupID: r.GroupID}, groupID: r.GroupID}
+	k, it, err := load(ctx, v, r.Cmd, r.Args)
+	if err != nil {
+		return Result{}, storageErr(err)
+	}
+	res, net, changes, err := apply(r.Cmd, r.Args, k, it, now)
+	if err != nil || !r.Cmd.Write {
+		return res, err
+	}
+	if net > 0 {
+		st, err := s.Status(ctx, r.GroupID)
+		if err != nil {
+			return Result{}, storageErr(err)
+		}
+		if st.Limit != Unlimited && st.Used+o.net(r.GroupID, now)+net > int64(st.Limit) {
+			return fullResult(r.Cmd), nil
+		}
+	}
+	var base *keyState
+	if o.entry(r.GroupID, r.Args[0]) == nil {
+		base = k
+	}
+	o.record(r.GroupID, r.Args[0], base, changes)
+	return res, nil
+}
+
 func (s *Service) wouldOverflow(ctx context.Context, tx *gorm.DB, groupID, items, net int64, now time.Time) (bool, error) {
 	limit, err := itemLimitIn(ctx, tx, groupID)
 	if err != nil {

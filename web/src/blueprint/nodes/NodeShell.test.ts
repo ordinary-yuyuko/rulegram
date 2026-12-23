@@ -21,11 +21,11 @@ const CONTEXT: CanvasContext = {
   walk: () => null,
 }
 
-function mountShell(props: Record<string, unknown>) {
+function mountShell(props: Record<string, unknown>, context: Partial<CanvasContext> = {}) {
   return mount(NodeShell, {
     props: { id: 'k1', kind: 'decision', name: '金钱', refName: 'd1', ...props },
     slots: { default: () => '2 questions' },
-    global: { plugins: [i18n], provide: { [canvasKey as symbol]: CONTEXT }, stubs: { Handle: HandleStub } },
+    global: { plugins: [i18n], provide: { [canvasKey as symbol]: { ...CONTEXT, ...context } }, stubs: { Handle: HandleStub } },
   })
 }
 
@@ -50,5 +50,23 @@ describe('NodeShell', () => {
   it('renders no description line when there is none', () => {
     expect(mountShell({}).find('[data-testid="node-description-k1"]').exists()).toBe(false)
     expect(mountShell({ description: '' }).find('.bp-node-desc').exists()).toBe(false)
+  })
+
+  it('marks a send node awaiting the owner inside the header, without adding a row', async () => {
+    const plain = mountShell({ kind: 'send_message', name: 'Warn', refName: undefined })
+    const held = mountShell({ kind: 'send_message', name: 'Warn', refName: undefined }, { pendingSend: (id) => id === 'k1' })
+    expect(plain.find('[data-testid="node-pending-k1"]').exists()).toBe(false)
+    const mark = held.get('.bp-node-head [data-testid="node-pending-k1"]')
+    expect(mark.text()).toContain('Awaiting owner')
+    expect(mark.attributes('title')).toBe('Awaiting the owner: sends nothing when it runs')
+    const rows = (w: typeof plain) => [...w.element.children].map((c) => c.className)
+    expect(rows(held)).toEqual(rows(plain))
+    i18n.global.locale.value = 'zh-CN'
+    await held.vm.$nextTick()
+    expect(mark.text()).toContain('待群主启用')
+  })
+
+  it('does not mark a node the host does not name', () => {
+    expect(mountShell({}, { pendingSend: () => false }).find('[data-testid="node-pending-k1"]').exists()).toBe(false)
   })
 })

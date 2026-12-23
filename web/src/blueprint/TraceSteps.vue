@@ -210,7 +210,8 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             <code class="mono">{{ s.kind }}</code>
           </button>
           <span class="tv-step-time mono">{{ formatMs(s.duration_ms) }}</span>
-          <span v-if="planned(s)" class="badge compact tone-dry" :data-testid="`step-${i}-dry`">{{ t('trace.dryRun.badge') }}</span>
+          <span v-if="s.held" class="badge compact tone-warning" :data-testid="`step-${i}-held`"><AppIcon name="clock" :size="10" />{{ t('sendNodes.held') }}</span>
+          <span v-else-if="planned(s)" class="badge compact tone-dry" :data-testid="`step-${i}-dry`">{{ t('trace.dryRun.badge') }}</span>
           <span v-else class="badge compact" :class="s.status === 'failed' ? 'tone-red' : 'tone-good'">{{ s.status === 'failed' ? t('trace.stepFailed') : t('trace.stepOk') }}</span>
         </div>
         <div class="tv-bar" aria-hidden="true"><i :style="{ width: `${Math.max(1.5, (s.duration_ms / total) * 100)}%` }" /></div>

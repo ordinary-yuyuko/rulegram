@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { defineComponent, h, ref, type PropType } from 'vue'
+import { defineComponent, h, inject, ref, type PropType } from 'vue'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { BlueprintDetail, BlueprintOptions, GroupBody, Graph } from '../api/gen/types.gen'
 import type { CanvasNode } from '../blueprint/flow'
 import type { PortLookup } from '../blueprint/ports'
+import { canvasHostKey } from '../blueprint/context'
 import BlueprintEditorPage from './BlueprintEditorPage.vue'
 import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
 import { abandonImport, activeImport, recordCreated, startImport, takeOutcome } from '../blueprint/import/session'
@@ -26,6 +27,7 @@ const api = vi.hoisted(() => ({
   exportBlueprint: vi.fn(),
   listBlueprints: vi.fn(),
   createBlueprint: vi.fn(),
+  enableSendNodes: vi.fn(),
 }))
 const download = vi.hoisted(() => ({ saveJson: vi.fn() }))
 vi.mock('../blueprint/download', async (orig) => ({ ...(await orig<typeof import('../blueprint/download')>()), saveJson: download.saveJson }))
@@ -53,6 +55,7 @@ const CanvasStub = defineComponent({
   emits: ['select'],
   setup(props, { emit, expose }) {
     expose(canvasApi)
+    const host = inject(canvasHostKey, null)
     return () =>
       h(
         'div',
@@ -70,6 +73,7 @@ const CanvasStub = defineComponent({
               {
                 'data-testid': `pick-${n.id}`,
                 'data-inputs': (props.ports(n.id)?.inputs ?? []).map((p) => `${p.name}${p.stray ? '!' : ''}`).join(','),
+                'data-pending': host?.pendingSend?.(n.id) ? 'yes' : undefined,
                 onClick: () => emit('select', { node: n.id, edge: null }),
               },
               n.data.name,
@@ -1778,6 +1782,25 @@ describe('BlueprintEditorPage', () => {
       expect(activeImport(12)).not.toBeNull()
     })
 
+    it('keeps the marks of a created blueprint and says how many send nodes wait for the owner', async () => {
+      const SEND_KIND = { kind: 'send_message', ref_prefix: 'm', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] }
+      api.getBlueprintOptions.mockResolvedValue(res({ ...OPTIONS, node_kinds: [...OPTIONS.node_kinds!, SEND_KIND] }))
+      api.createBlueprint.mockResolvedValueOnce(res({ ...detail({ id: 21, name: 'ad-check (2)', enabled: false }), turned_off: [], pending_send_nodes: ['m1', 'm2'] }, 201))
+      api.createBlueprint.mockResolvedValueOnce(createdAs(22, 'links'))
+      const { wrapper } = await mountImport()
+      expect(wrapper.find('[data-testid="send-nodes-hint"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="palette-send_message"]').trigger('click')
+      expect(wrapper.get('[data-testid="send-nodes-hint"]').text()).toBe('Send nodes you add or change only send once the owner enables them')
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(toast.warning).toHaveBeenCalledWith('Created “ad-check (2)”; send nodes awaiting the owner: 2')
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 2 / 3: links')
+      expect(wrapper.find('[data-testid="send-nodes-hint"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="import-create"]').trigger('click')
+      await flushPromises()
+      expect(toast.warning).toHaveBeenCalledTimes(1)
+    })
+
     it('gives up the import after confirming and keeps what was created', async () => {
       recordCreated('ad-check (2)')
       const { wrapper, router } = await mountImport()
@@ -1793,4 +1816,140 @@ describe('BlueprintEditorPage', () => {
       expect(takeOutcome(12)).toBeNull()
     })
   })
+
+  describe('send nodes awaiting the owner', () => {
+    const SEND_KIND = { kind: 'send_message', ref_prefix: 'm', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] }
+    const SEND_OPTIONS = { ...OPTIONS, node_kinds: [...OPTIONS.node_kinds!, SEND_KIND] } as BlueprintOptions
+    const send = (id: string, text: string) =>
+      ({ id, kind: 'send_message', name: `say ${id}`, ref: id, position: { x: 720, y: 0 }, config: { text, delete_after: 0, mention_admins: false, mentions: [] } }) as NonNullable<Graph['nodes']>[number]
+    const SEND_GRAPH: Graph = { ...GRAPH, nodes: [...GRAPH.nodes!, send('m1', 'hi'), send('m2', 'bye')] }
+    const OWNER = ['group.blueprints.manage', 'group.send_nodes.manage', 'group.send_nodes.enable']
+    const ADMIN = ['group.blueprints.manage']
+    const saved = (version: number, pending: string[]) => res({ version: { version, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [], turned_off: [], pending_send_nodes: pending }, 201)
+    const pendingOn = (w: Awaited<ReturnType<typeof mountPage>>) => w.findAll('[data-testid^="pick-"]').filter((b) => b.attributes('data-pending') === 'yes').map((b) => b.attributes('data-testid'))
+
+    beforeEach(() => {
+      api.getBlueprintOptions.mockResolvedValue(res(SEND_OPTIONS))
+      api.getBlueprint.mockResolvedValue(res(detail({ graph: SEND_GRAPH, warnings: [], pending_send_nodes: ['m1', 'm2'] })))
+    })
+
+    it('marks the nodes from the blueprint detail apart from the notices', async () => {
+      const wrapper = await mountPage(OWNER)
+      expect(pendingOn(wrapper)).toEqual(['pick-m1', 'pick-m2'])
+      expect(wrapper.find('[data-testid="open-issues"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      expect(wrapper.find('[data-testid="pending-note"]').exists()).toBe(false)
+    })
+
+    it('lets the owner enable one node or all of them and takes the marks from the response', async () => {
+      api.enableSendNodes.mockResolvedValueOnce(saved(4, ['m2'])).mockResolvedValueOnce(saved(5, []))
+      const wrapper = await mountPage(OWNER)
+      await wrapper.get('[data-testid="pick-m1"]').trigger('click')
+      expect(wrapper.get('[data-testid="pending-note"]').text()).toContain('when a run reaches it, it sends nothing')
+      expect(wrapper.get('[data-testid="enable-all"]').text()).toBe('Enable all (2)')
+      await wrapper.get('[data-testid="enable-node"]').trigger('click')
+      await flushPromises()
+      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(api.enableSendNodes).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { base_version: 3, node_ids: ['m1'] } })
+      expect(toast.success).toHaveBeenCalledWith('Send nodes enabled: 1')
+      expect(pendingOn(wrapper)).toEqual(['pick-m2'])
+      expect(wrapper.find('[data-testid="pending-note"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('v4')
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+
+      await wrapper.get('[data-testid="pick-m2"]').trigger('click')
+      expect(wrapper.find('[data-testid="enable-all"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="enable-node"]').trigger('click')
+      await flushPromises()
+      expect(api.enableSendNodes).toHaveBeenLastCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { base_version: 4, node_ids: ['m2'] } })
+      expect(pendingOn(wrapper)).toEqual([])
+    })
+
+    it('enables all waiting nodes at once', async () => {
+      api.enableSendNodes.mockResolvedValue(saved(4, []))
+      const wrapper = await mountPage(OWNER)
+      await wrapper.get('[data-testid="pick-m2"]').trigger('click')
+      await wrapper.get('[data-testid="enable-all"]').trigger('click')
+      await flushPromises()
+      expect(api.enableSendNodes).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { base_version: 3, node_ids: ['m1', 'm2'] } })
+      expect(pendingOn(wrapper)).toEqual([])
+    })
+
+    it('asks to save unsaved changes first and enables on top of the saved version', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(saved(4, ['m1', 'm2']))
+      api.enableSendNodes.mockResolvedValue(saved(5, ['m2']))
+      const wrapper = await mountPage(OWNER)
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="pick-m1"]').trigger('click')
+      await wrapper.get('[data-testid="enable-node"]').trigger('click')
+      expect(api.enableSendNodes).not.toHaveBeenCalled()
+      expect(dialog.warning).toHaveBeenCalledTimes(1)
+      const opts = dialog.warning.mock.calls[0][0]
+      expect(opts.title).toBe('Save your changes first')
+      expect(opts.positiveText).toBe('Save and enable')
+      await opts.onPositiveClick()
+      await flushPromises()
+      expect(api.saveBlueprintVersion.mock.calls[0][0].body.base_version).toBe(3)
+      expect(api.enableSendNodes).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, body: { base_version: 4, node_ids: ['m1'] } })
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('v5')
+      expect(pendingOn(wrapper)).toEqual(['pick-m2'])
+    })
+
+    it('says who can enable without group.send_nodes.enable and offers no button', async () => {
+      const wrapper = await mountPage(ADMIN)
+      await wrapper.get('[data-testid="pick-m1"]').trigger('click')
+      expect(wrapper.get('[data-testid="pending-note"]').text()).toContain('Only the owner can enable it.')
+      expect(wrapper.find('[data-testid="enable-node"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="enable-all"]').exists()).toBe(false)
+    })
+
+    it('shows the marks of the version opened from the history, without enable buttons', async () => {
+      api.getBlueprintVersion.mockResolvedValue(res({ version: 2, saved_by: SAVER, saved_at: '2026-12-19T10:01:00Z', graph: SEND_GRAPH, pending_send_nodes: ['m2'] }))
+      const wrapper = await mountPage(OWNER)
+      await wrapper.get('[data-testid="open-history"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="view-2"]').trigger('click')
+      await flushPromises()
+      expect(pendingOn(wrapper)).toEqual(['pick-m2'])
+      await wrapper.get('[data-testid="pick-m2"]').trigger('click')
+      expect(wrapper.find('[data-testid="pending-note"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="enable-node"]').exists()).toBe(false)
+    })
+
+    it('tells a group admin without group.send_nodes.manage that a changed send node waits, and how many wait after saving', async () => {
+      api.getBlueprint.mockResolvedValue(res(detail({ graph: SEND_GRAPH, warnings: [], pending_send_nodes: [] })))
+      api.saveBlueprintVersion.mockResolvedValue(saved(4, ['m1', 'x']))
+      const wrapper = await mountPage(ADMIN)
+      expect(wrapper.find('[data-testid="send-nodes-hint"]').exists()).toBe(false)
+      await rename(wrapper, 'm1', 'renamed')
+      expect(wrapper.find('[data-testid="send-nodes-hint"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="palette-send_message"]').trigger('click')
+      expect(wrapper.get('[data-testid="send-nodes-hint"]').text()).toBe('Send nodes you add or change only send once the owner enables them')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(toast.warning).toHaveBeenCalledWith('Saved as version 4; send nodes awaiting the owner: 2')
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-testid="send-nodes-hint"]').exists()).toBe(false)
+      expect(pendingOn(wrapper)).toEqual(['pick-m1'])
+    })
+
+    it('does not show the hint to someone whose send node changes take effect', async () => {
+      const wrapper = await mountPage(OWNER)
+      await wrapper.get('[data-testid="palette-send_message"]').trigger('click')
+      expect(wrapper.find('[data-testid="send-nodes-hint"]').exists()).toBe(false)
+    })
+
+    it('says in Chinese how many wait after saving', async () => {
+      i18n.global.locale.value = 'zh-CN'
+      api.saveBlueprintVersion.mockResolvedValue(saved(4, ['m1']))
+      const wrapper = await mountPage(ADMIN)
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(toast.warning).toHaveBeenCalledWith('已保存为第 4 版，1 个发送类节点待群主启用')
+      await wrapper.get('[data-testid="pick-m1"]').trigger('click')
+      expect(wrapper.get('[data-testid="pending-note"]').text()).toContain('只有群主能启用')
+    })
+  })
 })
+

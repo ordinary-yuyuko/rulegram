@@ -30,6 +30,7 @@ const api = vi.hoisted(() => ({
   setGroupServiceBot: vi.fn(),
   clearGroupServiceBot: vi.fn(),
   setServiceBotDelegation: vi.fn(),
+  setSendNodesDelegation: vi.fn(),
   getInstanceBotGrant: vi.fn(),
   setInstanceBotGrant: vi.fn(),
 }))
@@ -170,6 +171,7 @@ describe('GroupHomePage', () => {
     api.setGroupServiceBot.mockReset()
     api.clearGroupServiceBot.mockReset()
     api.setServiceBotDelegation.mockReset()
+    api.setSendNodesDelegation.mockReset()
     api.getInstanceBotGrant.mockReset().mockResolvedValue(ok(INSTANCE_GRANT))
     api.setInstanceBotGrant.mockReset()
     api.getGroup.mockReset().mockResolvedValue(ok(group()))
@@ -787,6 +789,46 @@ describe('GroupHomePage', () => {
       const admin = await mountPage()
       expect(admin.wrapper.find('[data-testid="service-bot-delegation"]').exists()).toBe(false)
       expect(admin.wrapper.get('[data-testid="service-bot-delegation-state"]').text()).toContain('Only the owner can change the group service bot')
+    })
+
+    it('lets only the owner and Root change who configures send nodes', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.setSendNodesDelegation.mockResolvedValue(ok({ enabled: true }))
+      const { wrapper } = await mountPage()
+      const row = wrapper.get('[data-testid="send-nodes-delegation-row"]')
+      expect(row.text()).toContain('Let group admins configure send nodes')
+      const box = () => wrapper.get('[data-testid="send-nodes-delegation"]').element as HTMLInputElement
+      expect(box().checked).toBe(false)
+      await wrapper.get('[data-testid="send-nodes-delegation"]').setValue(true)
+      await flushPromises()
+      expect(api.setSendNodesDelegation).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { enabled: true } })
+      expect(api.setServiceBotDelegation).not.toHaveBeenCalled()
+      expect(box().checked).toBe(true)
+      expect((wrapper.get('[data-testid="service-bot-delegation"]').element as HTMLInputElement).checked).toBe(false)
+      expect(messageSuccess).toHaveBeenCalledWith('Send nodes changed by group admins now take effect right away')
+
+      api.setSendNodesDelegation.mockResolvedValue(failed(500))
+      await wrapper.get('[data-testid="send-nodes-delegation"]').setValue(false)
+      await flushPromises()
+      expect(box().checked).toBe(true)
+      expect(wrapper.find('[data-testid="send-nodes-delegation-failed"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="service-bot-delegation-failed"]').exists()).toBe(false)
+    })
+
+    it('shows a group admin the send node switch read-only', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ADMIN })))
+      const off = await mountPage()
+      expect(off.wrapper.find('[data-testid="send-nodes-delegation"]').exists()).toBe(false)
+      expect(off.wrapper.get('[data-testid="send-nodes-delegation-state"]').text()).toContain('Send nodes that group admins add or change wait for the owner to enable them')
+      expect(off.wrapper.get('[data-testid="send-nodes-delegation-state"]').text()).toContain('Only the owner can change this switch')
+
+      api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: [...ADMIN, 'group.send_nodes.manage'], send_nodes: { delegation: true } })))
+      const on = await mountPage()
+      expect(on.wrapper.get('[data-testid="send-nodes-delegation-state"]').text()).toContain('The owner lets group admins configure send nodes')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(on.wrapper.get('[data-testid="send-nodes-delegation-row"]').text()).toContain('允许群管理员配置发送类节点')
+      expect(on.wrapper.get('[data-testid="send-nodes-delegation-state"]').text()).toContain('群主允许群管理员配置发送类节点')
     })
 
     it('says so when an allowlisted group that never chose one uses the instance bot', async () => {

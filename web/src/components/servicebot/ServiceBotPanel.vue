@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
-import { clearGroupServiceBot, getGroupServiceBot, setGroupServiceBot, setServiceBotDelegation } from '../../api/gen/sdk.gen'
+import { clearGroupServiceBot, getGroupServiceBot, setGroupServiceBot, setSendNodesDelegation, setServiceBotDelegation } from '../../api/gen/sdk.gen'
 import type { ServiceBotBody, ServiceBotCandidate, ServiceBotCurrent } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
 import { useGroup } from '../../composables/useGroup'
@@ -148,24 +148,46 @@ function confirmUnbind() {
   })
 }
 
-const delegationDraft = ref<boolean | null>(null)
-const delegation = computed(() => delegationDraft.value ?? !!group.value.service_bot?.delegation)
-const savingDelegation = ref(false)
-const delegationFailed = ref(false)
+type SwitchKey = 'serviceBot' | 'sendNodes'
 
-async function toggleDelegation(enabled: boolean) {
-  delegationDraft.value = enabled
-  delegationFailed.value = false
-  savingDelegation.value = true
-  try {
-    const body = unwrap(await setServiceBotDelegation({ path: { group_id: group.value.id }, body: { enabled } }))
+const SWITCHES: { key: SwitchKey; testid: string; text: string }[] = [
+  { key: 'serviceBot', testid: 'service-bot-delegation', text: 'delegation' },
+  { key: 'sendNodes', testid: 'send-nodes-delegation', text: 'sendNodesDelegation' },
+]
+
+const switchDraft = ref<Partial<Record<SwitchKey, boolean>>>({})
+const switchSaving = ref<Partial<Record<SwitchKey, boolean>>>({})
+const switchFailed = ref<Partial<Record<SwitchKey, boolean>>>({})
+
+function switchValue(key: SwitchKey) {
+  const saved = key === 'serviceBot' ? group.value.service_bot?.delegation : group.value.send_nodes?.delegation
+  return switchDraft.value[key] ?? !!saved
+}
+
+async function writeSwitch(key: SwitchKey, enabled: boolean) {
+  const path = { group_id: group.value.id }
+  if (key === 'serviceBot') {
+    const body = unwrap(await setServiceBotDelegation({ path, body: { enabled } }))
     setGroup({ ...group.value, service_bot: { ...group.value.service_bot, delegation: body.enabled } })
-    message.success(t(body.enabled ? 'serviceBot.delegationOn' : 'serviceBot.delegationOff'))
+    return body.enabled
+  }
+  const body = unwrap(await setSendNodesDelegation({ path, body: { enabled } }))
+  setGroup({ ...group.value, send_nodes: { ...group.value.send_nodes, delegation: body.enabled } })
+  return body.enabled
+}
+
+async function toggleSwitch(key: SwitchKey, text: string, enabled: boolean) {
+  switchDraft.value = { ...switchDraft.value, [key]: enabled }
+  switchFailed.value = { ...switchFailed.value, [key]: false }
+  switchSaving.value = { ...switchSaving.value, [key]: true }
+  try {
+    const on = await writeSwitch(key, enabled)
+    message.success(t(`serviceBot.${text}${on ? 'On' : 'Off'}`))
   } catch {
-    delegationFailed.value = true
+    switchFailed.value = { ...switchFailed.value, [key]: true }
   } finally {
-    delegationDraft.value = null
-    savingDelegation.value = false
+    switchDraft.value = { ...switchDraft.value, [key]: undefined }
+    switchSaving.value = { ...switchSaving.value, [key]: false }
   }
 }
 
@@ -277,8 +299,8 @@ defineExpose({ load })
     </template>
     <div v-else class="rg-more"><NSpin size="small" /></div>
 
-    <div class="sb-delegation" data-testid="service-bot-delegation-row">
-      <div v-if="delegationFailed" class="rg-notice tone-red" role="alert" data-testid="service-bot-delegation-failed">
+    <div v-for="sw in SWITCHES" :key="sw.key" class="sb-delegation" :data-testid="`${sw.testid}-row`">
+      <div v-if="switchFailed[sw.key]" class="rg-notice tone-red" role="alert" :data-testid="`${sw.testid}-failed`">
         <AppIcon name="warn" :size="16" /><span>{{ t('serviceBot.delegationFailed') }}</span>
       </div>
       <label v-if="canDelegate" class="rg-toggle sb-single">
@@ -286,22 +308,22 @@ defineExpose({ load })
           type="checkbox"
           role="switch"
           class="rg-switch"
-          :checked="delegation"
-          :disabled="savingDelegation"
-          data-testid="service-bot-delegation"
-          @change="toggleDelegation(($event.target as HTMLInputElement).checked)"
+          :checked="switchValue(sw.key)"
+          :disabled="!!switchSaving[sw.key]"
+          :data-testid="sw.testid"
+          @change="toggleSwitch(sw.key, sw.text, ($event.target as HTMLInputElement).checked)"
         />
         <span>
-          <b>{{ t('serviceBot.delegation') }}</b>
-          <small>{{ t('serviceBot.delegationDesc') }}</small>
+          <b>{{ t(`serviceBot.${sw.text}`) }}</b>
+          <small>{{ t(`serviceBot.${sw.text}Desc`) }}</small>
         </span>
       </label>
       <div v-else class="sb-single sb-readonly">
-        <b>{{ t('serviceBot.delegation') }}</b>
-        <small>{{ t('serviceBot.delegationDesc') }}</small>
-        <p class="sb-state" data-testid="service-bot-delegation-state">
-          <AppIcon :name="delegation ? 'check' : 'lock'" :size="13" />
-          <span>{{ t(delegation ? 'serviceBot.delegationStateOn' : 'serviceBot.delegationStateOff') }}</span>
+        <b>{{ t(`serviceBot.${sw.text}`) }}</b>
+        <small>{{ t(`serviceBot.${sw.text}Desc`) }}</small>
+        <p class="sb-state" :data-testid="`${sw.testid}-state`">
+          <AppIcon :name="switchValue(sw.key) ? 'check' : 'lock'" :size="13" />
+          <span>{{ t(`serviceBot.${sw.text}${switchValue(sw.key) ? 'StateOn' : 'StateOff'}`) }}</span>
           <span class="sb-who">· {{ t('serviceBot.delegationReadonly') }}</span>
         </p>
       </div>

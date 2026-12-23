@@ -472,3 +472,37 @@ describe('TraceSteps KV steps', () => {
     expect(w.get('[data-testid="kv-6-would"]').text()).toBe('会做什么')
   })
 })
+
+describe('TraceSteps held send nodes', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+  })
+
+  const held: Step = { node_id: 'm1', kind: 'send_message', name: 'Warn', started_at: '', duration_ms: 0, status: 'ok', port: 'out', held: 'owner_enable' }
+  const sent: Step = {
+    node_id: 'm2',
+    kind: 'send_message',
+    name: 'Warn again',
+    started_at: '',
+    duration_ms: 3,
+    status: 'ok',
+    port: 'out',
+    action: { action: 'send_message', result: 'ok', message_id: 99, text: 'hi' } as ActionStep,
+  }
+  const withSteps = (steps: Step[]): Trace => ({ ...trace(null), steps })
+
+  it('says a held step was not sent instead of calling it a success', () => {
+    const w = mountSteps(withSteps([trace(null).steps![0], held, sent]))
+    const badge = w.get('[data-testid="step-1-held"]')
+    expect(badge.text()).toBe('Awaiting owner, not sent')
+    expect(w.get('[data-testid="step-1"]').find('.tone-good').exists()).toBe(false)
+    expect(w.find('[data-testid="step-2-held"]').exists()).toBe(false)
+    expect(w.get('[data-testid="step-2"]').find('.badge.tone-good').text()).toBe('OK')
+  })
+
+  it('shows Chinese text', () => {
+    i18n.global.locale.value = 'zh-CN'
+    const w = mountSteps(withSteps([held]))
+    expect(w.get('[data-testid="step-0-held"]').text()).toBe('待群主启用，未发送')
+  })
+})

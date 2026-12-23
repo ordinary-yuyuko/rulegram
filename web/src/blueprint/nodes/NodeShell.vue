@@ -21,6 +21,7 @@ const hasPorts = computed(() => ports.value.inputs.length + ports.value.outputs.
 const errors = computed(() => canvas.errorCount(props.id))
 const warnings = computed(() => canvas.warningCount(props.id))
 const category = computed(() => CATEGORY[props.kind])
+const pending = computed(() => !!canvas.pendingSend?.(props.id))
 const walk = computed(() => canvas.walk(props.id))
 const walkClass = computed(() => {
   const w = walk.value
@@ -97,6 +98,11 @@ function connectable(p: CanvasPort, input: boolean) {
       <AppIcon :name="ICON[kind]" :size="14" />
       <span class="bp-node-name" :title="name">{{ name || t(`blueprintTerms.kind.${kind}`) }}</span>
       <code v-if="refName" class="bp-node-ref mono" :title="refName">{{ refName }}</code>
+      <span v-if="pending" class="bp-node-pending" :title="t('sendNodes.badgeTitle')" :data-testid="`node-pending-${id}`">
+        <AppIcon name="clock" :size="10" />
+        <span class="bp-node-pending-text" aria-hidden="true">{{ t('sendNodes.badge') }}</span>
+        <span class="sr-only">{{ t('sendNodes.badgeTitle') }}</span>
+      </span>
       <span v-if="errors" class="bp-node-error" :title="t('blueprintEditor.issueErrors', { n: errors })" :data-testid="`node-errors-${id}`">
         <svg class="bp-node-error-dot" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" /><path d="M4.75 4.75 9.25 9.25M9.25 4.75 4.75 9.25" /></svg>
         <span v-if="errors > 1" class="bp-node-error-count mono" aria-hidden="true">{{ errors }}</span>
@@ -203,6 +209,7 @@ function connectable(p: CanvasPort, input: boolean) {
   background: color-mix(in srgb, var(--cat) 15%, var(--surface));
   color: var(--cat);
   contain: inline-size;
+  container-type: inline-size;
 }
 .bp-node-name {
   flex: 1;
@@ -234,6 +241,30 @@ function connectable(p: CanvasPort, input: boolean) {
   background: color-mix(in srgb, var(--tone) 12%, var(--surface));
   color: var(--tone);
   font: 600 10px / 1.5 var(--mono);
+}
+.bp-node-pending {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+  padding: 0 5px;
+  border: 1px dashed color-mix(in srgb, var(--warning) 60%, var(--edge));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+  color: var(--warning);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+@container (max-width: 210px) {
+  .bp-node-pending-text {
+    display: none;
+  }
+  .bp-node-pending {
+    padding: 0 3px;
+  }
 }
 .bp-node-error {
   display: inline-flex;

@@ -57,7 +57,7 @@ import { useGraphCheck } from '../blueprint/check'
 import { countIssues, issuesUnder, locate, NO_ISSUES, UNCONNECTED, type GraphIssues, type Issue } from '../blueprint/issues'
 import { useIssueText } from '../blueprint/text'
 import { useUnsavedGuard } from '../blueprint/unsaved'
-import { checkDraft, createFromDraft, draftDetail, loadDraftContext, loadSaved, saveVersion, type Draft, type EditorSource } from '../blueprint/source'
+import { changedSendNodes, checkDraft, createFromDraft, draftDetail, enableNodes, loadDraftContext, loadSaved, saveVersion, type Draft, type EditorSource } from '../blueprint/source'
 import { freeName } from '../blueprint/import/names'
 import { abandonImport, activeImport, finishImport, recordCreated, recordSkipped, type ImportSession } from '../blueprint/import/session'
 import ActionInspector from '../blueprint/inspector/ActionInspector.vue'
@@ -72,10 +72,12 @@ import StopInspector from '../blueprint/inspector/StopInspector.vue'
 import '../blueprint/editor.css'
 
 type Notice = { tone: 'tone-red' | 'tone-warning' | 'tone-good'; text: string; action?: 'reload' | 'openVersion' }
-type Viewing = { version: number; graph: Graph; nodes: CanvasNode[]; edges: CanvasEdge[] }
+type Viewing = { version: number; graph: Graph; pending: string[]; nodes: CanvasNode[]; edges: CanvasEdge[] }
 type CanvasApi = InstanceType<typeof BlueprintCanvas>
 
 const MANAGE = 'group.blueprints.manage'
+const SEND_MANAGE = 'group.send_nodes.manage'
+const SEND_ENABLE = 'group.send_nodes.enable'
 const CATEGORIES: Category[] = ['trigger', 'condition', 'action', 'data']
 
 const { t } = useI18n()
@@ -96,6 +98,8 @@ const edges = ref<CanvasEdge[]>([])
 const baseline = ref('')
 const issues = shallowRef<GraphIssues>(NO_ISSUES)
 const warnings = ref<BlueprintProblem[]>([])
+const pending = ref<string[]>([])
+const enabling = ref(false)
 const selection = ref<{ node: string | null; edge: string | null }>({ node: null, edge: null })
 const notice = ref<Notice | null>(null)
 const saving = ref(false)
@@ -148,6 +152,8 @@ const importTotal = computed(() => session.value?.file.blueprints?.length ?? 0)
 const blueprintId = computed(() => Number(route.params.blueprintId))
 const canManage = computed(() => (group.value.allowed_actions ?? []).includes(MANAGE))
 const readonly = computed(() => !canManage.value || !!viewing.value)
+const canSendManage = computed(() => (group.value.allowed_actions ?? []).includes(SEND_MANAGE))
+const canEnable = computed(() => !importing.value && (group.value.allowed_actions ?? []).includes(SEND_ENABLE))
 const graphString = computed(() => JSON.stringify(flowToGraph(nodes.value, edges.value)))
 const dirty = computed(() => (importing.value ? !!session.value && !leaving.value : !!detail.value && graphString.value !== baseline.value))
 const table = computed(() => portTable(options.value))
@@ -184,6 +190,14 @@ const debugLeft = computed(() => {
 })
 
 const selectedNode = computed(() => shownNodes.value.find((n) => n.id === selection.value.node) ?? null)
+const shownPending = computed(() => new Set(viewing.value ? viewing.value.pending : pending.value))
+const selectedPending = computed(() => !!selectedNode.value && shownPending.value.has(selectedNode.value.id))
+const sendHint = computed(() => {
+  if (!canManage.value || canSendManage.value || viewing.value || !options.value) return false
+  if (!importing.value && !dirty.value) return false
+  const prev = importing.value || !baseline.value ? null : (JSON.parse(baseline.value) as Graph)
+  return changedSendNodes(prev, JSON.parse(graphString.value) as Graph, options.value.send_kinds).length > 0
+})
 const selectedEdge = computed(() => (viewing.value?.edges ?? edges.value).find((e) => e.id === selection.value.edge) ?? null)
 const selectedPorts = computed(() => portNames((selectedNode.value && ports.value(selectedNode.value.id)) || EMPTY_PORTS))
 const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.nodes.get(selectedNode.value.id) ?? [] : []))
@@ -241,6 +255,7 @@ const canvasHost = {
   nodeWarnings: (id: string) => warningMap.value.nodes.get(id) ?? [],
   portIssues: (id: string, port: string) => (activeIssues.value.nodes.get(id) ?? []).filter((i: Issue) => i.path === `ports/${port}`),
   upstreamName: (r: { kind?: string; id?: number } | undefined) => (r?.kind ? upstreamNames.value.get(`${r.kind}:${r.id}`) ?? null : null),
+  pendingSend: (id: string) => shownPending.value.has(id),
 }
 
 provide(canvasHostKey, canvasHost)
@@ -306,6 +321,7 @@ async function load() {
     detail.value = loaded.detail
     options.value = loaded.options
     warnings.value = detail.value.warnings ?? []
+    pending.value = detail.value.pending_send_nodes ?? []
     issues.value = NO_ISSUES
     conditionInputs.value = new Map()
     check.reset()
@@ -360,6 +376,7 @@ async function openItem() {
   nameError.value = null
   notice.value = null
   warnings.value = []
+  pending.value = []
   issues.value = NO_ISSUES
   conditionInputs.value = new Map()
   opening.value = true
@@ -396,7 +413,9 @@ async function createAndNext() {
   nameError.value = null
   notice.value = null
   try {
-    await createFromDraft(groupId.value, s.folder.id, d, flowToGraph(nodes.value, edges.value))
+    const created = await createFromDraft(groupId.value, s.folder.id, d, flowToGraph(nodes.value, edges.value))
+    const held = created.pending_send_nodes?.length ?? 0
+    if (held) message.warning(t('sendNodes.createdPending', { name: created.name, k: held }))
     next(recordCreated(d.name))
   } catch (err) {
     const reason = err instanceof HttpError ? err.reason : null
@@ -628,6 +647,7 @@ function applySaved(saved: Awaited<ReturnType<typeof postVersion>>, graph: Graph
   const d = detail.value!
   detail.value = { ...d, current_version: saved.version.version, version: saved.version, graph }
   warnings.value = saved.warnings ?? []
+  pending.value = saved.pending_send_nodes ?? []
   issues.value = NO_ISSUES
   failedRestore.value = null
   if (historyOpen.value) void versions.reset()
@@ -664,8 +684,8 @@ function showGraphErrors(errors: FieldError[], text: string) {
   }
 }
 
-async function save() {
-  if (!detail.value || readonly.value || saving.value) return
+async function save(): Promise<boolean> {
+  if (!detail.value || readonly.value || saving.value) return false
   let graph = flowToGraph(nodes.value, edges.value)
   notice.value = null
   saving.value = true
@@ -678,21 +698,57 @@ async function save() {
     }
     applySaved(saved, graph)
     baseline.value = JSON.stringify(graph)
-    message.success(t('blueprintEditor.savedAs', { n: saved.version.version }))
+    if (pending.value.length) message.warning(t('sendNodes.savedPending', { n: saved.version.version, k: pending.value.length }))
+    else message.success(t('blueprintEditor.savedAs', { n: saved.version.version }))
     const notes = [
       ...(off.length ? [turnedOffText(off)] : []),
       ...(warnings.value.length ? [t('blueprintEditor.warningsFound', { n: warnings.value.length })] : []),
     ]
     if (notes.length) notice.value = { tone: 'tone-warning', text: notes.join(' ') }
+    return true
   } catch (err) {
     if (err instanceof HttpError && err.reason === 'graph_invalid') {
       showGraphErrors(err.errors, t('blueprintEditor.errorsFound', { n: err.errors.length }))
     } else {
       notice.value = errorNotice(err, t('blueprintEditor.saveFailed'))
     }
+    return false
   } finally {
     saving.value = false
   }
+}
+
+async function enable(ids: string[]) {
+  const d = detail.value
+  const list = ids.filter((id) => pending.value.includes(id))
+  if (!d || !list.length || enabling.value || !canEnable.value) return
+  notice.value = null
+  enabling.value = true
+  try {
+    const saved = await enableNodes(groupId.value, d, list)
+    applySaved(saved, d.graph)
+    message.success(t('sendNodes.enabled', { n: list.length }))
+  } catch (err) {
+    notice.value = errorNotice(err, t('sendNodes.enableFailed'))
+  } finally {
+    enabling.value = false
+  }
+}
+
+function askEnable(ids: string[]) {
+  if (!dirty.value) {
+    void enable(ids)
+    return
+  }
+  dialog.warning({
+    title: t('sendNodes.saveFirstTitle'),
+    content: t('sendNodes.saveFirstBody'),
+    positiveText: t('sendNodes.saveAndEnable'),
+    negativeText: t('common.cancel'),
+    onPositiveClick: async () => {
+      if (await save()) await enable(ids)
+    },
+  })
 }
 
 async function download() {
@@ -957,10 +1013,10 @@ function openHistory() {
   void versions.reset()
 }
 
-async function fetchVersion(version: number): Promise<Graph | null> {
+async function fetchVersion(version: number): Promise<{ graph: Graph; pending: string[] } | null> {
   try {
     const v = unwrap(await getBlueprintVersion({ path: { group_id: groupId.value, blueprint_id: blueprintId.value, version } }))
-    return v.graph
+    return { graph: v.graph, pending: v.pending_send_nodes ?? [] }
   } catch (err) {
     notice.value = errorNotice(err, t('common.loadFailed'))
     return null
@@ -973,10 +1029,10 @@ async function view(version: number) {
     historyOpen.value = false
     return
   }
-  const graph = await fetchVersion(version)
-  if (!graph) return
-  const flow = graphToFlow(graph)
-  viewing.value = { version, graph, nodes: flow.nodes, edges: flow.edges }
+  const fetched = await fetchVersion(version)
+  if (!fetched) return
+  const flow = graphToFlow(fetched.graph)
+  viewing.value = { version, graph: fetched.graph, pending: fetched.pending, nodes: flow.nodes, edges: flow.edges }
   selection.value = { node: null, edge: null }
   historyOpen.value = false
 }
@@ -1003,7 +1059,7 @@ function askRestore(version: number) {
 }
 
 async function restore(version: number) {
-  const graph = viewing.value?.version === version ? viewing.value.graph : await fetchVersion(version)
+  const graph = viewing.value?.version === version ? viewing.value.graph : (await fetchVersion(version))?.graph
   if (!graph || !detail.value) return
   notice.value = null
   saving.value = true
@@ -1122,6 +1178,7 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
             <NButton size="small" class="rg-subtle rg-danger" :disabled="creating" data-testid="import-abandon" @click="askAbandon">
               {{ t('blueprintImport.abandon') }}
             </NButton>
+            <span v-if="sendHint" class="bp-send-hint" role="note" data-testid="send-nodes-hint"><AppIcon name="clock" :size="13" />{{ t('sendNodes.saveHint') }}</span>
             <NButton size="small" class="rg-subtle" :disabled="creating" data-testid="import-skip" @click="skipItem">
               {{ t('blueprintImport.skip') }}
             </NButton>
@@ -1206,6 +1263,7 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                 dryRunning ? t('blueprintEditor.dryRun.running') : t('blueprintEditor.dryRun.open')
               }}
             </NButton>
+            <span v-if="sendHint" class="bp-send-hint" role="note" data-testid="send-nodes-hint"><AppIcon name="clock" :size="13" />{{ t('sendNodes.saveHint') }}</span>
             <NButton
               v-if="canManage"
               size="small"
@@ -1350,6 +1408,20 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
               </span>
             </template>
             <div v-if="selectedNode" :key="selectedNode.id" class="bp-inspector-body" :data-testid="`inspector-${selectedNode.id}`">
+              <section v-if="selectedPending" class="bp-section bp-pending" role="status" data-testid="pending-note">
+                <p class="bp-pending-text">
+                  <AppIcon name="clock" :size="14" />
+                  <span>{{ t('sendNodes.note') }} <span class="bp-pending-who">{{ canEnable ? t('sendNodes.noteOwner') : t('sendNodes.noteAdmin') }}</span></span>
+                </p>
+                <span v-if="canEnable && !viewing" class="bp-pending-actions">
+                  <NButton size="small" type="primary" :loading="enabling" :disabled="saving" data-testid="enable-node" @click="askEnable([selectedNode.id])">
+                    {{ t('sendNodes.enable') }}
+                  </NButton>
+                  <NButton v-if="pending.length > 1" size="small" class="rg-subtle" :disabled="enabling || saving" data-testid="enable-all" @click="askEnable(pending)">
+                    {{ t('sendNodes.enableAll', { n: pending.length }) }}
+                  </NButton>
+                </span>
+              </section>
               <section class="bp-section">
                 <p class="bp-kind" :class="`cat-${CATEGORY[selectedNode.type!]}`">
                   <AppIcon :name="ICON[selectedNode.type!]" :size="13" />
@@ -1883,5 +1955,44 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
 .bp-import-name {
   max-width: 360px;
   margin-top: 10px;
+}
+.bp-send-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 320px;
+  color: var(--warning);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.bp-send-hint .icon {
+  flex: none;
+}
+.bp-pending {
+  gap: 10px;
+  background: color-mix(in srgb, var(--warning) 8%, var(--surface));
+  box-shadow: inset 3px 0 var(--warning);
+}
+.bp-pending-text {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.bp-pending-text .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+.bp-pending-who {
+  color: var(--soft);
+}
+.bp-pending-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-left: 22px;
 }
 </style>

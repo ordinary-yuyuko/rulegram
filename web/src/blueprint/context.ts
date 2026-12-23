@@ -70,6 +70,7 @@ export interface CanvasHost {
   nodeWarnings: (nodeId: string) => Issue[]
   portIssues: (nodeId: string, port: string) => Issue[]
   upstreamName: (ref: { kind?: string; id?: number } | undefined) => string | null
+  pendingSend?: (nodeId: string) => boolean
 }
 
 export interface PortLink {

@@ -710,6 +710,7 @@ describe('GroupBlueprintsPage', () => {
     expect(first.text()).toContain('“Count warnings” in blueprint “ad-check” failed 2 hours ago because the group KV store was busy')
     const link = first.get('[data-testid="kv-busy-blueprint"]')
     expect(link.text()).toBe('ad-check')
+    expect(link.classes()).toEqual(expect.arrayContaining(['rg-link', 'rg-link-inline']))
     expect(link.attributes('href')).toBe('/groups/12/blueprints/5')
     const time = first.get('time')
     expect(time.attributes('datetime')).toBe(BUSY_FAILURE.at)

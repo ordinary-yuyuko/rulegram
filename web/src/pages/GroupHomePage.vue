@@ -322,7 +322,7 @@ watch(
         <li v-for="(f, i) in busyFailures" :key="`${f.blueprint_id}-${f.node_id}`" :data-testid="`kv-busy-item-${i}`">
           <Translation keypath="blueprints.kvBusyFailure" tag="span" scope="global">
             <template #blueprint>
-              <RouterLink :to="`/groups/${group.id}/blueprints/${f.blueprint_id}`" class="rg-link" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
+              <RouterLink :to="`/groups/${group.id}/blueprints/${f.blueprint_id}`" class="rg-link rg-link-inline" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
             </template>
             <template #node>{{ f.node_name || f.node_id }}</template>
             <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ relativeTime(f.at, locale) }}</time></template>

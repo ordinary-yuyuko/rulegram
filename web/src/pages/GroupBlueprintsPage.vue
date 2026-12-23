@@ -798,7 +798,7 @@ watch(
         <AppIcon name="warn" :size="16" />
         <Translation keypath="blueprints.kvBusyFailure" tag="span" scope="global">
           <template #blueprint>
-            <RouterLink :to="`/groups/${groupId}/blueprints/${f.blueprint_id}`" class="rg-link" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
+            <RouterLink :to="`/groups/${groupId}/blueprints/${f.blueprint_id}`" class="rg-link rg-link-inline" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
           </template>
           <template #node>{{ f.node_name || f.node_id }}</template>
           <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ ago(f.at) }}</time></template>

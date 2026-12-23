@@ -466,6 +466,7 @@ describe('GroupHomePage', () => {
       expect(items[1].text()).toContain('“kvdb1” in blueprint “welcome”')
       const blueprint = items[0].get('[data-testid="kv-busy-blueprint"]')
       expect(blueprint.text()).toBe('ad-check')
+      expect(blueprint.classes()).toEqual(expect.arrayContaining(['rg-link', 'rg-link-inline']))
       expect(blueprint.attributes('href')).toBe('/groups/12/blueprints/5')
       expect(items[0].get('time').attributes('datetime')).toBe(BUSY_FAILURE.at)
       expect(notice.get('[data-testid="kv-busy-link"]').attributes('href')).toBe('/groups/12/kv')

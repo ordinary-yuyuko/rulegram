@@ -285,12 +285,51 @@ func TestTraceLogsEveryUpdate(t *testing.T) {
 			e := newEnvLog(t, nil, logx.New(level, &out))
 			e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
 			e.tg.WaitFor("sendMessage", 1, wait)
-			traced := strings.Contains(out.String(), `"level":"TRACE","msg":"telegram update received"`) &&
-				strings.Contains(out.String(), `"text":"/start"`)
+			traced := strings.Contains(out.String(), `"level":"TRACE","msg":"telegram update received"`)
 			if traced != (level == "trace") {
 				t.Fatalf("level %s, log:\n%s", level, out.String())
 			}
+			if strings.Contains(out.String(), "/start") {
+				t.Fatalf("private text in trace log:\n%s", out.String())
+			}
 		})
+	}
+}
+
+func TestTracePrivateOnlyMetadata(t *testing.T) {
+	var out syncBuf
+	e := newEnvLog(t, nil, logx.New("trace", &out))
+	tok := "7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_"
+	e.tg.PushBotFatherForward(42, faketg.BotFatherTokenText(tok))
+	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
+	e.tg.WaitFor("sendMessage", 1, wait)
+	log := out.String()
+	for _, bad := range []string{tok, "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_", "HTTP API", "/start", "entities", "BotFather"} {
+		if strings.Contains(log, bad) {
+			t.Fatalf("trace log contains %q:\n%s", bad, log)
+		}
+	}
+	for _, want := range []string{`"forwarded":true`, `"forwarded":false`, `"from":42`, `"text_len":6`, `"text_len":` + strconv.Itoa(len(faketg.BotFatherTokenText(tok)))} {
+		if !strings.Contains(log, want) {
+			t.Errorf("trace log lacks %s:\n%s", want, log)
+		}
+	}
+}
+
+func TestTraceGroupRedacted(t *testing.T) {
+	var out syncBuf
+	e := newEnvLog(t, nil, logx.New("trace", &out))
+	tok := "7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_"
+	e.tg.NewGroup(-100777, "G", models.ChatTypeSupergroup)
+	e.tg.PushGroupText(-100777, 42, "leaked "+tok+" here")
+	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
+	e.tg.WaitFor("sendMessage", 1, wait)
+	log := out.String()
+	if strings.Contains(log, "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_") {
+		t.Fatalf("token in trace log:\n%s", log)
+	}
+	if !strings.Contains(log, `"text":"leaked *** here"`) || !strings.Contains(log, `"id":-100777`) {
+		t.Errorf("group update not logged in full:\n%s", log)
 	}
 }
 

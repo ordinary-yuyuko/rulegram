@@ -156,9 +156,32 @@ func (h *handler) trace(ctx context.Context, u *models.Update) {
 	if !h.log.Enabled(ctx, logx.LevelTrace) {
 		return
 	}
+	if m := privateMessage(u); m != nil {
+		var from int64
+		if m.From != nil {
+			from = m.From.ID
+		}
+		h.log.Log(ctx, logx.LevelTrace, "telegram update received", "update_id", u.ID, "from", from,
+			"forwarded", m.ForwardOrigin != nil, "text_len", len(m.Text)+len(m.Caption))
+		return
+	}
+	if q := u.CallbackQuery; q != nil {
+		h.log.Log(ctx, logx.LevelTrace, "telegram update received", "update_id", u.ID, "from", q.From.ID,
+			"forwarded", false, "text_len", len(q.Data))
+		return
+	}
 	raw, err := json.Marshal(u)
 	if err != nil {
 		raw = []byte(err.Error())
 	}
-	h.log.Log(ctx, logx.LevelTrace, "telegram update received", "update_id", u.ID, "update", json.RawMessage(raw))
+	h.log.Log(ctx, logx.LevelTrace, "telegram update received", "update_id", u.ID, "update", json.RawMessage(telegram.Redact(string(raw))))
+}
+
+func privateMessage(u *models.Update) *models.Message {
+	for _, m := range []*models.Message{u.Message, u.EditedMessage} {
+		if m != nil && m.Chat.Type == models.ChatTypePrivate {
+			return m
+		}
+	}
+	return nil
 }

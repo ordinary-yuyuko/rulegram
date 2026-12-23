@@ -21,7 +21,7 @@ url = "redis://127.0.0.1:6379/0"
 trusted_proxies = []
 
 [log]
-# trace 会把收到的每条 Telegram 更新原样写进日志，含消息内容和登录链接，只用于排查。
+# trace 会把收到的每条 Telegram 更新写进日志，只用于排查：群里的更新记整条（含消息内容，形如 bot token 的串换成 ***），私聊只记更新 ID、发的人、是不是转发和正文长度。
 level = "info"
 
 [groups]

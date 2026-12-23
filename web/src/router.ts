@@ -13,6 +13,8 @@ export const router = createRouter({
         { path: '', name: 'home', component: () => import('./pages/HomePage.vue') },
         { path: 'devices', name: 'devices', component: () => import('./pages/DevicesPage.vue') },
         { path: 'groups', name: 'groups', component: () => import('./pages/MyGroupsPage.vue') },
+        { path: 'my/bots', name: 'myBots', component: () => import('./pages/MyBotsPage.vue') },
+        { path: 'my/bots/:botId', name: 'myBotDetail', component: () => import('./pages/MyBotDetailPage.vue') },
         {
           path: 'groups/:groupId',
           component: () => import('./layouts/GroupLayout.vue'),
@@ -49,6 +51,7 @@ export const router = createRouter({
         },
         { path: 'root/groups', name: 'rootGroups', component: () => import('./pages/RootGroupsPage.vue') },
         { path: 'root/access', name: 'rootAccess', component: () => import('./pages/RootAccessPage.vue') },
+        { path: 'root/bots', name: 'rootBots', component: () => import('./pages/RootBotsPage.vue') },
         { path: 'root/llm-upstreams', name: 'rootLLMUpstreams', component: () => import('./pages/RootLLMUpstreamsPage.vue') },
         { path: 'root/usage', name: 'rootUsage', component: () => import('./pages/RootUsagePage.vue') },
         { path: 'root/settings', name: 'rootSettings', component: () => import('./pages/RootSettingsPage.vue') },

@@ -21,9 +21,11 @@ export default {
     home: '首页',
     devices: '用户设备',
     groups: '我的群',
+    myBots: '我的 bot',
     root: 'Root',
     rootGroups: '全部群',
     rootAccess: '准入设置',
+    rootBots: '用户 bot',
     rootLLMUpstreams: 'LLM上游',
     rootSettings: '系统设置',
     rootUsage: '用量',
@@ -2563,4 +2565,6 @@ export default {
     emptyHint: '在执行记录页点「导出」提交一个。',
     loadFailed: '导出列表没有加载成功。',
   },
+  myBots: {},
+  rootBots: {},
 } as const

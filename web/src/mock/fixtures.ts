@@ -54,6 +54,14 @@ import type {
   Trace,
   UsageBody,
   UsageRow,
+  BotLeaderOutputBody,
+  BotRegistrantBody,
+  BotSettingsBody,
+  ListUserBotsOutputBody,
+  MyBotDetail,
+  MyBotImpactOutputBody,
+  MyBotItem,
+  MyBotsBody,
 } from '../api/gen/types.gen'
 import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
 
@@ -818,3 +826,45 @@ export const SERVICE_BOT_UNBOUND: ServiceBotBody = {
 export const INSTANCE_BOT_GRANT: InstanceBotGrantBody = { exception: true, default: false, effective: true }
 
 export const ACCESS_MODE_PREVIEW: PreviewAccessModeOutputBody = { added_to_allowlist: 3, instance_bot_groups: 2 }
+
+export const MY_BOT_ID = 7001
+
+const MY_BOT_ITEMS: MyBotItem[] = [
+  { bot_id: MY_BOT_ID, username: 'guard_bot', name: 'Guard', state: 'ok', reads_all_messages: false, registered_at: ago(8000), groups_in_use: 1, idle_since: null },
+  { bot_id: 7002, username: 'helper_bot', name: 'Helper', state: 'occupied', reads_all_messages: true, registered_at: ago(3000), groups_in_use: 0, idle_since: ago(3000) },
+]
+
+export const MY_BOTS: MyBotsBody = { items: MY_BOT_ITEMS, used: 2, limit: -1, can_register: true, cannot_register: null, add_link: 'https://t.me/rulegram_bot' }
+
+export function myBot(id: number): MyBotDetail {
+  const item = MY_BOT_ITEMS.find((b) => b.bot_id === id) ?? { ...MY_BOT_ITEMS[0], bot_id: id }
+  return {
+    ...item,
+    chats: [
+      { chat_id: -100123, title: MY_GROUPS[0].title, group_id: GROUP_ID, status: 'present', is_admin: true, my_admin_type: 'owner', in_use: true, allowed: true, auto_off_reason: null, unavailable: null },
+      { chat_id: -100456, title: 'Elsewhere', group_id: null, status: 'present', is_admin: false, my_admin_type: null, in_use: false, allowed: false, auto_off_reason: null, unavailable: 'main_bot_absent' },
+    ],
+  }
+}
+
+export const MY_BOT_IMPACT: MyBotImpactOutputBody = { groups: [{ group_id: GROUP_ID, title: MY_GROUPS[0].title }] }
+
+export const USER_BOTS: ListUserBotsOutputBody = {
+  items: MY_BOT_ITEMS.map((b, i) => ({
+    ...b,
+    owner: ROOT,
+    disabled: false,
+    last_update_at: i === 0 ? ago(2) : null,
+    groups: i === 0 ? [{ group_id: GROUP_ID, title: MY_GROUPS[0].title }] : [],
+  })),
+  total: 2,
+  limit_total: 200,
+}
+
+export const BOT_LEADER: BotLeaderOutputBody = { held: true, id: 'a1b2c3', host: 'rulegram-1', since: ago(600) }
+
+export function botRegistrant(tgId: number): BotRegistrantBody {
+  return { telegram_id: tgId, display_name: 'Root', banned: false, bot_limit: null, bots: MY_BOT_ITEMS, registered_today: 1 }
+}
+
+export const BOT_SETTINGS: BotSettingsBody = { register_per_minute: 2, register_per_day: 10, total_limit: 200, per_user_limit: 2, recycle_days: 30 }

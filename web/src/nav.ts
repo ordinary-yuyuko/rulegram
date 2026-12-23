@@ -18,6 +18,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { name: 'home', path: '/', icon: 'home' },
       { name: 'groups', path: '/groups', icon: 'groups' },
+      { name: 'myBots', path: '/my/bots', icon: 'telegram' },
     ],
   },
   { label: 'nav.access', items: [{ name: 'devices', path: '/devices', icon: 'devices' }] },
@@ -27,6 +28,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { name: 'rootGroups', path: '/root/groups', icon: 'globe' },
       { name: 'rootAccess', path: '/root/access', icon: 'gate' },
+      { name: 'rootBots', path: '/root/bots', icon: 'stack' },
       { name: 'rootLLMUpstreams', path: '/root/llm-upstreams', icon: 'plug' },
       { name: 'rootUsage', path: '/root/usage', icon: 'usage' },
       { name: 'rootSettings', path: '/root/settings', icon: 'settings' },

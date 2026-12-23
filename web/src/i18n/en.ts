@@ -25,9 +25,11 @@ const en: Widen<typeof zhCN> = {
     home: 'Home',
     devices: 'Devices',
     groups: 'My groups',
+    myBots: 'My bots',
     root: 'Root',
     rootGroups: 'All groups',
     rootAccess: 'Admission settings',
+    rootBots: 'User bots',
     rootLLMUpstreams: 'LLM upstreams',
     rootSettings: 'System settings',
     rootUsage: 'Usage',
@@ -2567,6 +2569,8 @@ const en: Widen<typeof zhCN> = {
     emptyHint: 'Submit one with "Export" on the execution records page.',
     loadFailed: 'The export list did not load.',
   },
+  myBots: {},
+  rootBots: {},
 }
 
 export default en

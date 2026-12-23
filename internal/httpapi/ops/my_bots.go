@@ -26,7 +26,7 @@ type MyBotsBody struct {
 	Used           int         `json:"used"`
 	Limit          int         `json:"limit" doc:"-1 is no limit"`
 	CanRegister    bool        `json:"can_register"`
-	CannotRegister *string     `json:"cannot_register" nullable:"true" enum:"bots_only,banned,at_limit"`
+	CannotRegister *string     `json:"cannot_register" nullable:"true" doc:"bots_only, banned or at_limit; null when can_register"`
 	AddLink        string      `json:"add_link"`
 }
 
@@ -36,11 +36,11 @@ type MyBotChat struct {
 	GroupID       *int64  `json:"group_id" nullable:"true"`
 	Status        string  `json:"status" enum:"present,left"`
 	IsAdmin       bool    `json:"is_admin"`
-	MyAdminType   *string `json:"my_admin_type" nullable:"true" enum:"owner,admin"`
+	MyAdminType   *string `json:"my_admin_type" nullable:"true" doc:"owner or admin; null when neither"`
 	InUse         bool    `json:"in_use"`
 	Allowed       bool    `json:"allowed"`
 	AutoOffReason *string `json:"auto_off_reason" nullable:"true"`
-	Unavailable   *string `json:"unavailable" nullable:"true" enum:"main_bot_absent,admins_unknown"`
+	Unavailable   *string `json:"unavailable" nullable:"true" doc:"main_bot_absent or admins_unknown"`
 }
 
 type MyBotDetail struct {

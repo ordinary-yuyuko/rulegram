@@ -559,6 +559,53 @@ export type BlueprintVersionMeta = {
     version: number;
 };
 
+export type BotLeaderOutputBody = {
+    held: boolean;
+    host: string | null;
+    id: string | null;
+    since: string | null;
+};
+
+export type BotOwnerBody = {
+    display_name: string | null;
+    telegram_id: number;
+};
+
+export type BotRegistrantBody = {
+    banned: boolean;
+    /**
+     * null uses the instance default
+     */
+    bot_limit: number | null;
+    bots: Array<MyBotItem> | null;
+    display_name: string | null;
+    registered_today: number;
+    telegram_id: number;
+};
+
+export type BotSettingsBody = {
+    /**
+     * 1 to 100
+     */
+    per_user_limit: number;
+    /**
+     * 7 to 365, or 0 to never recycle
+     */
+    recycle_days: number;
+    /**
+     * 1 to 1000
+     */
+    register_per_day: number;
+    /**
+     * 1 to 60
+     */
+    register_per_minute: number;
+    /**
+     * 1 to 500
+     */
+    total_limit: number;
+};
+
 export type BotStatus = {
     can_read_all_group_messages: boolean;
     username: string;
@@ -1844,6 +1891,12 @@ export type ListTemplatesOutputBody = {
     items: Array<LlmUpstreamTemplate> | null;
 };
 
+export type ListUserBotsOutputBody = {
+    items: Array<RootUserBotItem> | null;
+    limit_total: number;
+    total: number;
+};
+
 export type LoginRequestBody = {
     deep_link: string;
     digits: number;
@@ -1908,6 +1961,72 @@ export type MuteNode = {
         y?: number;
     };
     ref?: string;
+};
+
+export type MyBotChat = {
+    allowed: boolean;
+    auto_off_reason: string | null;
+    chat_id: number;
+    group_id: number | null;
+    in_use: boolean;
+    is_admin: boolean;
+    /**
+     * owner or admin; null when neither
+     */
+    my_admin_type: string | null;
+    status: 'present' | 'left';
+    title: string;
+    /**
+     * main_bot_absent or admins_unknown
+     */
+    unavailable: string | null;
+};
+
+export type MyBotDetail = {
+    bot_id: number;
+    chats: Array<MyBotChat> | null;
+    groups_in_use: number;
+    idle_since: string | null;
+    name: string;
+    reads_all_messages: boolean;
+    registered_at: string;
+    state: 'ok' | 'token_invalid' | 'occupied' | 'disabled';
+    username: string;
+};
+
+export type MyBotGroup = {
+    group_id: number;
+    title: string;
+};
+
+export type MyBotImpactOutputBody = {
+    groups: Array<MyBotGroup> | null;
+};
+
+export type MyBotItem = {
+    bot_id: number;
+    groups_in_use: number;
+    idle_since: string | null;
+    name: string;
+    reads_all_messages: boolean;
+    registered_at: string;
+    state: 'ok' | 'token_invalid' | 'occupied' | 'disabled';
+    username: string;
+};
+
+export type MyBotsBody = {
+    add_link: string;
+    can_register: boolean;
+    /**
+     * bots_only, banned or at_limit; null when can_register
+     */
+    cannot_register: string | null;
+    items: Array<MyBotItem> | null;
+    /**
+     * -1 is no limit
+     */
+    limit: number;
+    used: number;
 };
 
 export type MyGroupItem = {
@@ -2434,6 +2553,20 @@ export type RootServiceBot = {
     username: string | null;
 };
 
+export type RootUserBotItem = {
+    bot_id: number;
+    disabled: boolean;
+    groups: Array<MyBotGroup> | null;
+    idle_since: string | null;
+    last_update_at: string | null;
+    name: string;
+    owner: BotOwnerBody;
+    reads_all_messages: boolean;
+    registered_at: string;
+    state: 'ok' | 'token_invalid' | 'occupied' | 'disabled';
+    username: string;
+};
+
 export type SaveBlueprintVersionInputBody = {
     base_version: number;
     graph: Graph;
@@ -2572,6 +2705,14 @@ export type SetBlueprintLayoutInputBody = {
     folders: Array<LayoutFolderInput> | null;
 };
 
+export type SetBotRegistrantInputBody = {
+    banned: boolean;
+    /**
+     * null uses the instance default
+     */
+    bot_limit: number | null;
+};
+
 export type SetGroupLimitsInputBody = {
     /**
      * null falls back to the default
@@ -2595,6 +2736,11 @@ export type SetLlmUpstreamSettingsInputBody = {
     program_identity?: ProgramIdentityInput;
 };
 
+export type SetMyBotGrantInputBody = {
+    allowed: boolean;
+    group_id: number;
+};
+
 export type SetProfileCacheInputBody = {
     kinds: Array<ProfileCacheTtl> | null;
 };
@@ -2605,6 +2751,10 @@ export type SetServiceBotInputBody = {
      */
     bot_id: number | null;
     kind: 'instance' | 'user';
+};
+
+export type SetUserBotDisabledInputBody = {
+    disabled: boolean;
 };
 
 export type Shape = {
@@ -2724,6 +2874,10 @@ export type Trace = {
     version_id: number;
 };
 
+export type UnbindMyBotInputBody = {
+    group_id: number;
+};
+
 export type UpdateBlueprintFolderInputBody = {
     enabled?: boolean;
     name?: string;
@@ -2840,6 +2994,10 @@ export type UsageRow = {
     quota_unit: 'calls' | 'tokens';
     requests: number;
     source: 'blueprint' | 'dry_run';
+};
+
+export type UserBotDisabledOutputBody = {
+    disabled: boolean;
 };
 
 export type LlmUpstreamSettingsBodyWritable = {
@@ -6530,6 +6688,317 @@ export type GetMeResponses = {
 
 export type GetMeResponse = GetMeResponses[keyof GetMeResponses];
 
+export type ListMyBotsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/my/bots';
+};
+
+export type ListMyBotsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListMyBotsError = ListMyBotsErrors[keyof ListMyBotsErrors];
+
+export type ListMyBotsResponses = {
+    /**
+     * OK
+     */
+    200: MyBotsBody;
+};
+
+export type ListMyBotsResponse = ListMyBotsResponses[keyof ListMyBotsResponses];
+
+export type DeleteMyBotData = {
+    body?: never;
+    path: {
+        bot_id: number;
+    };
+    query?: never;
+    url: '/api/my/bots/{bot_id}';
+};
+
+export type DeleteMyBotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type DeleteMyBotError = DeleteMyBotErrors[keyof DeleteMyBotErrors];
+
+export type DeleteMyBotResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type DeleteMyBotResponse = DeleteMyBotResponses[keyof DeleteMyBotResponses];
+
+export type GetMyBotData = {
+    body?: never;
+    path: {
+        bot_id: number;
+    };
+    query?: never;
+    url: '/api/my/bots/{bot_id}';
+};
+
+export type GetMyBotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetMyBotError = GetMyBotErrors[keyof GetMyBotErrors];
+
+export type GetMyBotResponses = {
+    /**
+     * OK
+     */
+    200: MyBotDetail;
+};
+
+export type GetMyBotResponse = GetMyBotResponses[keyof GetMyBotResponses];
+
+export type SetMyBotGrantData = {
+    body: SetMyBotGrantInputBody;
+    path: {
+        bot_id: number;
+    };
+    query?: never;
+    url: '/api/my/bots/{bot_id}/grant';
+};
+
+export type SetMyBotGrantErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetMyBotGrantError = SetMyBotGrantErrors[keyof SetMyBotGrantErrors];
+
+export type SetMyBotGrantResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type SetMyBotGrantResponse = SetMyBotGrantResponses[keyof SetMyBotGrantResponses];
+
+export type GetMyBotImpactData = {
+    body?: never;
+    path: {
+        bot_id: number;
+    };
+    query?: never;
+    url: '/api/my/bots/{bot_id}/impact';
+};
+
+export type GetMyBotImpactErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetMyBotImpactError = GetMyBotImpactErrors[keyof GetMyBotImpactErrors];
+
+export type GetMyBotImpactResponses = {
+    /**
+     * OK
+     */
+    200: MyBotImpactOutputBody;
+};
+
+export type GetMyBotImpactResponse = GetMyBotImpactResponses[keyof GetMyBotImpactResponses];
+
+export type RetryMyBotData = {
+    body?: never;
+    path: {
+        bot_id: number;
+    };
+    query?: never;
+    url: '/api/my/bots/{bot_id}/retry';
+};
+
+export type RetryMyBotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type RetryMyBotError = RetryMyBotErrors[keyof RetryMyBotErrors];
+
+export type RetryMyBotResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type RetryMyBotResponse = RetryMyBotResponses[keyof RetryMyBotResponses];
+
+export type UnbindMyBotData = {
+    body: UnbindMyBotInputBody;
+    path: {
+        bot_id: number;
+    };
+    query?: never;
+    url: '/api/my/bots/{bot_id}/unbind';
+};
+
+export type UnbindMyBotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type UnbindMyBotError = UnbindMyBotErrors[keyof UnbindMyBotErrors];
+
+export type UnbindMyBotResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type UnbindMyBotResponse = UnbindMyBotResponses[keyof UnbindMyBotResponses];
+
 export type GetAccessModeData = {
     body?: never;
     path?: never;
@@ -7231,6 +7700,194 @@ export type SetBlueprintSettingsResponses = {
 
 export type SetBlueprintSettingsResponse = SetBlueprintSettingsResponses[keyof SetBlueprintSettingsResponses];
 
+export type GetBotRegistrantData = {
+    body?: never;
+    path: {
+        tg_id: number;
+    };
+    query?: never;
+    url: '/api/root/bot-registrants/{tg_id}';
+};
+
+export type GetBotRegistrantErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBotRegistrantError = GetBotRegistrantErrors[keyof GetBotRegistrantErrors];
+
+export type GetBotRegistrantResponses = {
+    /**
+     * OK
+     */
+    200: BotRegistrantBody;
+};
+
+export type GetBotRegistrantResponse = GetBotRegistrantResponses[keyof GetBotRegistrantResponses];
+
+export type SetBotRegistrantData = {
+    body: SetBotRegistrantInputBody;
+    path: {
+        tg_id: number;
+    };
+    query?: never;
+    url: '/api/root/bot-registrants/{tg_id}';
+};
+
+export type SetBotRegistrantErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetBotRegistrantError = SetBotRegistrantErrors[keyof SetBotRegistrantErrors];
+
+export type SetBotRegistrantResponses = {
+    /**
+     * OK
+     */
+    200: BotRegistrantBody;
+};
+
+export type SetBotRegistrantResponse = SetBotRegistrantResponses[keyof SetBotRegistrantResponses];
+
+export type GetBotSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/bot-settings';
+};
+
+export type GetBotSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBotSettingsError = GetBotSettingsErrors[keyof GetBotSettingsErrors];
+
+export type GetBotSettingsResponses = {
+    /**
+     * OK
+     */
+    200: BotSettingsBody;
+};
+
+export type GetBotSettingsResponse = GetBotSettingsResponses[keyof GetBotSettingsResponses];
+
+export type SetBotSettingsData = {
+    body: BotSettingsBody;
+    path?: never;
+    query?: never;
+    url: '/api/root/bot-settings';
+};
+
+export type SetBotSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetBotSettingsError = SetBotSettingsErrors[keyof SetBotSettingsErrors];
+
+export type SetBotSettingsResponses = {
+    /**
+     * OK
+     */
+    200: BotSettingsBody;
+};
+
+export type SetBotSettingsResponse = SetBotSettingsResponses[keyof SetBotSettingsResponses];
+
 export type GetBotStatusData = {
     body?: never;
     path?: never;
@@ -7275,6 +7932,151 @@ export type GetBotStatusResponses = {
 };
 
 export type GetBotStatusResponse = GetBotStatusResponses[keyof GetBotStatusResponses];
+
+export type ListUserBotsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * 1-based page number
+         */
+        page?: number;
+        limit?: number;
+        q?: string;
+        state?: 'ok' | 'token_invalid' | 'occupied' | 'disabled' | '';
+    };
+    url: '/api/root/bots';
+};
+
+export type ListUserBotsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListUserBotsError = ListUserBotsErrors[keyof ListUserBotsErrors];
+
+export type ListUserBotsResponses = {
+    /**
+     * OK
+     */
+    200: ListUserBotsOutputBody;
+};
+
+export type ListUserBotsResponse = ListUserBotsResponses[keyof ListUserBotsResponses];
+
+export type GetBotLeaderData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/bots/leader';
+};
+
+export type GetBotLeaderErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetBotLeaderError = GetBotLeaderErrors[keyof GetBotLeaderErrors];
+
+export type GetBotLeaderResponses = {
+    /**
+     * OK
+     */
+    200: BotLeaderOutputBody;
+};
+
+export type GetBotLeaderResponse = GetBotLeaderResponses[keyof GetBotLeaderResponses];
+
+export type SetUserBotDisabledData = {
+    body: SetUserBotDisabledInputBody;
+    path: {
+        bot_id: number;
+    };
+    query?: never;
+    url: '/api/root/bots/{bot_id}/disabled';
+};
+
+export type SetUserBotDisabledErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetUserBotDisabledError = SetUserBotDisabledErrors[keyof SetUserBotDisabledErrors];
+
+export type SetUserBotDisabledResponses = {
+    /**
+     * OK
+     */
+    200: UserBotDisabledOutputBody;
+};
+
+export type SetUserBotDisabledResponse = SetUserBotDisabledResponses[keyof SetUserBotDisabledResponses];
 
 export type GetGrantDefaultsData = {
     body?: never;

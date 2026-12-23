@@ -51,6 +51,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/telegram"
 	"github.com/madousho-ai/rulegram/internal/tmepage"
+	"github.com/madousho-ai/rulegram/internal/userbots"
 	"github.com/madousho-ai/rulegram/internal/worker"
 )
 
@@ -87,6 +88,7 @@ type Options struct {
 	TuneRetention     func(*retention.Options)
 	TuneRecordExports func(*recordexports.Options)
 	TuneGroupKV       func(*groupkv.Options)
+	TuneUserBots      func(*userbots.Options)
 	TmeBaseURL        string
 	// Started receives the services so tests can call them directly.
 	Started func(Started)
@@ -102,6 +104,7 @@ type Started struct {
 	RecordExports *recordexports.Service
 	Runner        *runner.Runner
 	GroupKV       *groupkv.Service
+	UserBots      *userbots.Service
 }
 
 func startupErr(stderr io.Writer, format string, args ...any) error {
@@ -255,6 +258,11 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	grp := groups.New(gopts)
 	acc.SetEnforcer(grp)
+	ubopts := userbots.Options{DB: db, Groups: grp}
+	if o.TuneUserBots != nil {
+		o.TuneUserBots(&ubopts)
+	}
+	ubs := userbots.New(ubopts)
 	az := authz.New(authz.Options{
 		DB:               db,
 		Groups:           grp,
@@ -375,7 +383,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		run = runner.New(rnopts)
 	}
 	if o.Started != nil {
-		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret, RecordExports: rxs, Runner: run, GroupKV: gkv})
+		o.Started(Started{Groups: grp, LLMUpstreams: chs, Blueprints: bps, Records: recs, Images: imgs, Retention: ret, RecordExports: rxs, Runner: run, GroupKV: gkv, UserBots: ubs})
 	}
 
 	errc := make(chan error, 1)
@@ -409,6 +417,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				DryRun:       dry,
 				Retention:    ret,
 				GroupKV:      gkv,
+				UserBots:     ubs,
 				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 
 				RecordExports:       rxs,

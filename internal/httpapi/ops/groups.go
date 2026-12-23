@@ -96,6 +96,37 @@ type GroupBody struct {
 	Admins         []GroupAdminItem   `json:"admins"`
 	Settings       GroupSettingsBody  `json:"settings"`
 	RecordExports  GroupRecordExports `json:"record_exports"`
+
+	NotServingReason *string             `json:"not_serving_reason" nullable:"true" enum:"not_admitted,main_bot_absent,none_selected,unbound,instance_not_granted,bot_missing,bot_disabled,registrant_banned,token_invalid,occupied,bot_absent,not_allowed" doc:"null while serving"`
+	ServiceBot       GroupServiceBotBody `json:"service_bot"`
+	SendNodes        GroupSendNodesBody  `json:"send_nodes"`
+}
+
+type GroupServiceBotBody struct {
+	Kind       *string `json:"kind" nullable:"true" enum:"instance,user" doc:"null when none is chosen or it was unbound"`
+	BotID      *int64  `json:"bot_id" nullable:"true"`
+	Username   *string `json:"username" nullable:"true"`
+	Implicit   bool    `json:"implicit" doc:"An allowlisted group that never chose one uses the instance bot"`
+	Delegation bool    `json:"delegation" doc:"Admins may change the group service bot"`
+}
+
+type GroupSendNodesBody struct {
+	Delegation bool `json:"delegation" doc:"Admins may configure send nodes"`
+}
+
+func serviceBotUsername(kind string, bot BotStatus) *string {
+	if kind == store.ServiceBotKindInstance && bot.Username != "" {
+		u := bot.Username
+		return &u
+	}
+	return nil
+}
+
+func reasonPtr(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 type GroupRecordExports struct {
@@ -121,7 +152,7 @@ type RefreshOutput struct {
 	Body RefreshBody
 }
 
-func groupBody(ctx context.Context, svc *groups.Service, rx *recordexports.Service, groupID int64, grant authz.Grant) (GroupBody, error) {
+func groupBody(ctx context.Context, svc *groups.Service, rx *recordexports.Service, bot BotStatus, groupID int64, grant authz.Grant) (GroupBody, error) {
 	d, err := svc.Detail(ctx, groupID)
 	if err != nil {
 		return GroupBody{}, err
@@ -136,7 +167,13 @@ func groupBody(ctx context.Context, svc *groups.Service, rx *recordexports.Servi
 		Admins:         make([]GroupAdminItem, 0, len(d.Admins)),
 		Settings:       groupSettingsBody(groups.SettingsOf(&g)),
 		RecordExports:  GroupRecordExports{Available: rx != nil && rx.Enabled(), Delegation: g.RecordExportDelegation},
+
+		NotServingReason: reasonPtr(d.NotServingReason),
+		ServiceBot: GroupServiceBotBody{BotID: d.ServiceBot.BotID, Username: serviceBotUsername(d.ServiceBot.Kind, bot),
+			Implicit: d.ServiceBot.Implicit, Delegation: d.ServiceBot.Delegation},
+		SendNodes: GroupSendNodesBody{Delegation: d.SendNodes.Delegation},
 	}
+	b.ServiceBot.Kind = reasonPtr(d.ServiceBot.Kind)
 	if grant.AdminType != "" {
 		t := grant.AdminType
 		b.AdminType = &t
@@ -147,7 +184,7 @@ func groupBody(ctx context.Context, svc *groups.Service, rx *recordexports.Servi
 	return b, nil
 }
 
-func RegisterGroups(api huma.API, svc *groups.Service, rx *recordexports.Service) {
+func RegisterGroups(api huma.API, svc *groups.Service, rx *recordexports.Service, bot BotStatus) {
 	huma.Register(api, huma.Operation{
 		OperationID: "listMyGroups",
 		Method:      http.MethodGet,
@@ -179,7 +216,7 @@ func RegisterGroups(api huma.API, svc *groups.Service, rx *recordexports.Service
 		Errors:      []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusServiceUnavailable},
 	}, authz.ActionGroupView), func(ctx context.Context, in *GroupPathInput) (*GroupOutput, error) {
 		grant, _ := Granted(ctx)
-		b, err := groupBody(ctx, svc, rx, in.GroupID, grant)
+		b, err := groupBody(ctx, svc, rx, bot, in.GroupID, grant)
 		if err != nil {
 			return nil, mapErr(err)
 		}
@@ -235,7 +272,7 @@ func RegisterGroups(api huma.API, svc *groups.Service, rx *recordexports.Service
 		if res.Result == groups.RefreshDone {
 			grant.Stale = false
 		}
-		b, err := groupBody(ctx, svc, rx, in.GroupID, grant)
+		b, err := groupBody(ctx, svc, rx, bot, in.GroupID, grant)
 		if err != nil {
 			return nil, mapErr(err)
 		}

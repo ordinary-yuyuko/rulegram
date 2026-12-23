@@ -43,6 +43,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
 	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
 	"github.com/madousho-ai/rulegram/internal/testutil/faketme"
+	"github.com/madousho-ai/rulegram/internal/userbots"
 )
 
 type AppOptions struct {
@@ -50,6 +51,8 @@ type AppOptions struct {
 	Configure    func(*config.Config)
 	// TuneGroups sets groups.Options fields such as Clock or shorter cooldowns.
 	TuneGroups func(*groups.Options)
+	// TuneUserBots sets userbots.Options fields such as Clock.
+	TuneUserBots func(*userbots.Options)
 	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
 	SecretsKey        string
 	LLM               *fakellm.Server
@@ -93,6 +96,7 @@ type AppEnv struct {
 	RecordExports *recordexports.Service
 	Runner        *runner.Runner
 	GroupKV       *groupkv.Service
+	UserBots      *userbots.Service
 	ImagesDir     string
 	StartRoles    func(t *testing.T, roles ...string)
 	StartPeer     func(t *testing.T, roles ...string) *PeerApp
@@ -188,6 +192,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			DB:                 db,
 			Listener:           ln,
 			TuneGroups:         opts.TuneGroups,
+			TuneUserBots:       opts.TuneUserBots,
 			LLMTransport:       upTransport,
 			TuneLLMUpstreams:   opts.TuneLLMUpstreams,
 			TuneBlueprint:      opts.TuneBlueprint,
@@ -296,6 +301,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	env.RecordExports = st.RecordExports
 	env.Runner = st.Runner
 	env.GroupKV = st.GroupKV
+	env.UserBots = st.UserBots
 	env.ImagesDir = cfg.Images.Dir
 
 	env.NewBrowser = func() *http.Client {

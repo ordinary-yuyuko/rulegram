@@ -32,6 +32,23 @@ type RootGroupItem struct {
 	PurgeAt      *time.Time  `json:"purge_at,omitempty" required:"false" doc:"When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet"`
 	PurgedAt     *time.Time  `json:"purged_at,omitempty" required:"false" doc:"When the group's data was deleted; absent unless the bot left and it was purged after leaving"`
 	KV           RootGroupKV `json:"kv"`
+
+	ServiceBot         RootServiceBot `json:"service_bot"`
+	InstanceBotGranted bool           `json:"instance_bot_granted" doc:"Whether the group may use the instance bot, after Root's exception"`
+}
+
+type RootServiceBot struct {
+	Kind     *string `json:"kind" nullable:"true" enum:"instance,user" doc:"null when none is chosen or it was unbound"`
+	BotID    *int64  `json:"bot_id" nullable:"true"`
+	Username *string `json:"username" nullable:"true"`
+}
+
+func rootServiceBot(kind string, botID *int64, bot BotStatus) RootServiceBot {
+	if kind != store.ServiceBotKindInstance && kind != store.ServiceBotKindUser {
+		return RootServiceBot{}
+	}
+	k := kind
+	return RootServiceBot{Kind: &k, BotID: botID, Username: serviceBotUsername(kind, bot)}
 }
 
 func purgedAt(botStatus string, leftAt, purgedAt *time.Time) *time.Time {
@@ -56,7 +73,7 @@ type idKey struct {
 	ID int64 `json:"id"`
 }
 
-func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Service, ret *retention.Service, gkv *groupkv.Service) {
+func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Service, ret *retention.Service, gkv *groupkv.Service, bot BotStatus) {
 	huma.Register(api, Action(huma.Operation{
 		OperationID: "listAllGroups",
 		Method:      http.MethodGet,
@@ -101,7 +118,9 @@ func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Servic
 				PurgedAt:        purgedAt(g.BotStatus, g.LeftAt, g.PurgedAt),
 				GrantsCustom: grants.Custom(&store.Group{GrantReferences: g.GrantReferences, GrantPublicPages: g.GrantPublicPages,
 					GrantImages: g.GrantImages, GrantPersonalChannel: g.GrantPersonalChannel, GrantImageStorage: g.GrantImageStorage}),
-				KV: rootGroupKV(kvs[g.ID]),
+				KV:                 rootGroupKV(kvs[g.ID]),
+				ServiceBot:         rootServiceBot(g.ServiceBotKind, g.ServiceBotID, bot),
+				InstanceBotGranted: g.InstanceBotGranted,
 			})
 		}
 		if more {
@@ -131,6 +150,17 @@ type AccessModeOutput struct {
 type SetAccessModeInput struct {
 	Body struct {
 		Mode string `json:"mode" enum:"open,allowlist"`
+	}
+}
+
+type PreviewAccessModeInput struct {
+	Mode string `query:"mode" required:"true" enum:"open,allowlist"`
+}
+
+type PreviewAccessModeOutput struct {
+	Body struct {
+		AddedToAllowlist  int64 `json:"added_to_allowlist" doc:"Groups the bot is in that the switch would add to the allowlist"`
+		InstanceBotGroups int64 `json:"instance_bot_groups" doc:"Groups that never chose a service bot and would start being served by the instance bot"`
 	}
 }
 
@@ -237,6 +267,17 @@ func RegisterRootAccess(api huma.API, svc *access.Service) {
 			}
 			out := &SetAccessModeOutput{}
 			out.Body.Mode, out.Body.AddedToAllowlist = in.Body.Mode, n
+			return out, nil
+		})
+
+	huma.Register(api, op("previewAccessMode", http.MethodGet, "/api/root/access-mode/preview", "Preview what switching the access mode would change", 0),
+		func(ctx context.Context, in *PreviewAccessModeInput) (*PreviewAccessModeOutput, error) {
+			p, err := svc.PreviewMode(ctx, in.Mode)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			out := &PreviewAccessModeOutput{}
+			out.Body.AddedToAllowlist, out.Body.InstanceBotGroups = p.AddedToAllowlist, p.InstanceBotGroups
 			return out, nil
 		})
 

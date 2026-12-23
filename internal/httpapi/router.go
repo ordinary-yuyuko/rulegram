@@ -38,6 +38,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/records"
 	"github.com/madousho-ai/rulegram/internal/retention"
 	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/userbots"
 	"github.com/madousho-ai/rulegram/web"
 )
 
@@ -73,6 +74,7 @@ type Deps struct {
 	Retention    *retention.Service
 	GroupKV      *groupkv.Service
 	BotStatus    ops.BotStatus
+	UserBots     *userbots.Service
 
 	RecordExports       *recordexports.Service
 	RecordExportBackend *ops.RecordExportBackend
@@ -126,9 +128,11 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterAuth(api, deps.Auth, deps.Secure)
 	ops.RegisterMe(api, deps.Auth, deps.Secure)
 	ops.RegisterSessions(api, deps.Auth, deps.Secure)
-	ops.RegisterGroups(api, deps.Groups, deps.RecordExports)
-	ops.RegisterRootGroups(api, deps.Groups, deps.Blueprints, deps.Retention, deps.GroupKV)
+	ops.RegisterGroups(api, deps.Groups, deps.RecordExports, deps.BotStatus)
+	ops.RegisterRootGroups(api, deps.Groups, deps.Blueprints, deps.Retention, deps.GroupKV, deps.BotStatus)
 	ops.RegisterRootAccess(api, deps.Access)
+	ops.RegisterServiceBot(api, deps.UserBots, deps.Groups, deps.BotStatus)
+	ops.RegisterRootBots(api, deps.UserBots)
 	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
 	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
 	ops.RegisterUsage(api, deps.LLMUpstreams, deps.Retention)

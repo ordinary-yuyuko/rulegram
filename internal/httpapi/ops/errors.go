@@ -21,6 +21,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/records"
 	"github.com/madousho-ai/rulegram/internal/retention"
 	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/userbots"
 )
 
 const CookieAuth = "cookieAuth"
@@ -41,6 +42,8 @@ func mapErr(err error) error {
 	var gki *groupkv.InputError
 	var gkr *groupkv.RateLimited
 	var gks *groupkv.SettingsError
+	var ubc *userbots.ConflictError
+	var ubi *userbots.InputError
 	switch {
 	case err == nil:
 		return nil
@@ -101,6 +104,10 @@ func mapErr(err error) error {
 		return groupKVInvalid("body", gks.Fields)
 	case errors.As(err, &gke):
 		return groupKVReason(gke.Reason)
+	case errors.As(err, &ubc):
+		return huma.ErrorWithHeaders(huma.Error409Conflict("service bot not selectable"), http.Header{"X-Rulegram-Reason": {ubc.Reason}})
+	case errors.As(err, &ubi):
+		return invalidInput("body."+ubi.Field, ubi.Code)
 	default:
 		// 业务层只会把 Valkey 或数据库故障往上抛，契约统一按 503 处理。
 		return huma.Error503ServiceUnavailable("service unavailable")

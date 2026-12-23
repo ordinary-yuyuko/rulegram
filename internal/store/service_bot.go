@@ -30,13 +30,47 @@ func SetServiceBot(ctx context.Context, tx *gorm.DB, groupID int64, kind string,
 	if res.RowsAffected == 0 {
 		return ErrNotFound
 	}
-	return tx.Model(&Group{}).Where("id = ?", groupID).UpdateColumns(map[string]any{
+	prev, err := currentServiceBot(tx, groupID)
+	if err != nil {
+		return err
+	}
+	err = tx.Model(&Group{}).Where("id = ?", groupID).UpdateColumns(map[string]any{
 		"service_bot_kind":       kind,
 		"service_bot_id":         id,
 		"unbound_reason":         nil,
 		"unbound_at":             nil,
 		"service_bot_down_since": nil,
 	}).Error
+	if err != nil {
+		return err
+	}
+	if kind == ServiceBotKindUser {
+		if err := tx.Model(&UserBot{}).Where("bot_id = ?", botID).UpdateColumn("idle_since", nil).Error; err != nil {
+			return err
+		}
+	}
+	if prev.Kind == ServiceBotKindUser && (kind != ServiceBotKindUser || prev.BotID != botID) {
+		return markIdleIfUnused(tx, prev.BotID, at)
+	}
+	return nil
+}
+
+func currentServiceBot(tx *gorm.DB, groupID int64) (ServiceBotRef, error) {
+	var g Group
+	if err := tx.Select("service_bot_kind", "service_bot_id").Take(&g, groupID).Error; err != nil {
+		return ServiceBotRef{}, err
+	}
+	ref := ServiceBotRef{Kind: g.ServiceBotKind}
+	if g.ServiceBotID != nil {
+		ref.BotID = *g.ServiceBotID
+	}
+	return ref, nil
+}
+
+func markIdleIfUnused(tx *gorm.DB, botID int64, at time.Time) error {
+	inUse := tx.Model(&Group{}).Select("1").Where("service_bot_kind = ? AND service_bot_id = ?", ServiceBotKindUser, botID)
+	return tx.Model(&UserBot{}).Where("bot_id = ? AND idle_since IS NULL AND NOT EXISTS (?)", botID, inUse).
+		UpdateColumn("idle_since", at).Error
 }
 
 func ClearServiceBot(ctx context.Context, tx *gorm.DB, groupID int64, reason string, at time.Time) (was ServiceBotRef, changed bool, err error) {
@@ -50,13 +84,9 @@ func ClearServiceBot(ctx context.Context, tx *gorm.DB, groupID int64, reason str
 	if res.RowsAffected == 0 {
 		return ServiceBotRef{}, false, nil
 	}
-	var g Group
-	if err := tx.Select("service_bot_kind", "service_bot_id").Take(&g, groupID).Error; err != nil {
+	was, err = currentServiceBot(tx, groupID)
+	if err != nil {
 		return ServiceBotRef{}, false, err
-	}
-	was = ServiceBotRef{Kind: g.ServiceBotKind}
-	if g.ServiceBotID != nil {
-		was.BotID = *g.ServiceBotID
 	}
 	err = tx.Model(&Group{}).Where("id = ?", groupID).UpdateColumns(map[string]any{
 		"service_bot_kind":       ServiceBotKindNone,
@@ -67,6 +97,11 @@ func ClearServiceBot(ctx context.Context, tx *gorm.DB, groupID int64, reason str
 	}).Error
 	if err != nil {
 		return ServiceBotRef{}, false, err
+	}
+	if was.Kind == ServiceBotKindUser {
+		if err := markIdleIfUnused(tx, was.BotID, at); err != nil {
+			return ServiceBotRef{}, false, err
+		}
 	}
 	return was, true, nil
 }

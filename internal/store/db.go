@@ -75,7 +75,8 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		&LLMUpstream{}, &LLMUpstreamPreset{}, &LLMUpstreamTemplate{}, &GroupLLMUpstream{}, &LLMUpstreamGroupQuota{}, &UsageRecord{},
 		&BlueprintFolder{}, &Blueprint{}, &BlueprintVersion{}, &ExecutionRecord{}, &ActionLog{},
 		&ExecutionRecordLabel{}, &PoolImage{}, &ImageRef{}, &OversizeMark{}, &RecordExport{}, &RecordExportScheduler{},
-		&GroupKVStats{}, &GroupKVKey{}, &GroupKVItem{}); err != nil {
+		&GroupKVStats{}, &GroupKVKey{}, &GroupKVItem{},
+		&UserBotSeq{}, &UserBot{}, &UserBotChat{}, &UserBotGrant{}, &UserBotBlock{}, &BotRegistrant{}); err != nil {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
@@ -121,6 +122,9 @@ func seed(db *gorm.DB) error {
 		// 进群和切换实例准入模式的事务都靠锁住这一行互斥，所以它必须一开始就在
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&RecordExportScheduler{ID: 1}).Error; err != nil {
 			return fmt.Errorf("seed record export scheduler: %w", err)
+		}
+		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&UserBotSeq{ID: 1}).Error; err != nil {
+			return fmt.Errorf("seed user bot seq: %w", err)
 		}
 		res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&InstanceSetting{Key: SettingAccessMode, Value: AccessModeOpen, UpdatedAt: now})
 		if res.Error != nil {

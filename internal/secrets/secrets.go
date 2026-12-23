@@ -85,6 +85,8 @@ func LLMUpstreamOwner(id int64) string { return "llm_upstream:" + strconv.Format
 
 func GroupLLMUpstreamOwner(id int64) string { return "group_llm_upstream:" + strconv.FormatInt(id, 10) }
 
+func UserBotOwner(botID int64) string { return "user_bot:" + strconv.FormatInt(botID, 10) }
+
 func Last4(key string) *string {
 	r := []rune(key)
 	if len(r) < 12 {

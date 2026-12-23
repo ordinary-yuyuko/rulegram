@@ -12,6 +12,7 @@ type User struct {
 	LastLoginAt  time.Time `gorm:"not null"`
 	CreatedAt    time.Time `gorm:"not null"`
 	UpdatedAt    time.Time `gorm:"not null"`
+	BotLimit     *int      `gorm:"column:bot_limit"`
 }
 
 type Session struct {
@@ -107,6 +108,74 @@ const (
 type ServiceBotRef struct {
 	Kind  string
 	BotID int64
+}
+
+const (
+	UserBotTokenOK      = "ok"
+	UserBotTokenInvalid = "invalid"
+)
+
+type UserBotSeq struct {
+	ID       int64 `gorm:"primaryKey;autoIncrement:false"`
+	TokenRev int64 `gorm:"not null;default:0"`
+}
+
+func (UserBotSeq) TableName() string { return "user_bot_seq" }
+
+type UserBot struct {
+	BotID            int64      `gorm:"primaryKey;autoIncrement:false"`
+	OwnerTgID        int64      `gorm:"column:owner_tg_id;not null;index"`
+	Username         string     `gorm:"size:64;not null"`
+	Name             string     `gorm:"size:256;not null"`
+	TokenCiphertext  []byte     `gorm:"column:token_ciphertext" json:"-"`
+	TokenRev         int64      `gorm:"not null"`
+	TokenState       string     `gorm:"size:8;not null"`
+	TokenInvalidAt   *time.Time `gorm:"column:token_invalid_at"`
+	OccupiedSince    *time.Time `gorm:"column:occupied_since"`
+	ReadsAllMessages bool       `gorm:"not null"`
+	RegisteredAt     time.Time  `gorm:"not null"`
+	IdleSince        *time.Time `gorm:"column:idle_since"`
+
+	Chats  []UserBotChat  `gorm:"foreignKey:BotID;references:BotID;constraint:OnDelete:CASCADE" json:"-"`
+	Grants []UserBotGrant `gorm:"foreignKey:BotID;references:BotID;constraint:OnDelete:CASCADE" json:"-"`
+}
+
+type UserBotChat struct {
+	BotID   int64      `gorm:"primaryKey;autoIncrement:false"`
+	ChatID  int64      `gorm:"primaryKey;autoIncrement:false;index"`
+	Status  string     `gorm:"size:8;not null"`
+	IsAdmin bool       `gorm:"not null"`
+	Title   string     `gorm:"size:255;not null"`
+	Type    string     `gorm:"size:16;not null"`
+	SeenAt  time.Time  `gorm:"not null"`
+	LeftAt  *time.Time `gorm:"column:left_at"`
+}
+
+type UserBotGrant struct {
+	BotID         int64      `gorm:"primaryKey;autoIncrement:false"`
+	GroupID       int64      `gorm:"primaryKey;autoIncrement:false;index"`
+	Group         Group      `gorm:"constraint:OnDelete:CASCADE" json:"-"`
+	Allowed       bool       `gorm:"not null"`
+	OwnerWasAdmin bool       `gorm:"not null"`
+	AutoOffReason *string    `gorm:"size:32"`
+	AutoOffAt     *time.Time `gorm:"column:auto_off_at"`
+	ChangedBy     *int64     `gorm:"column:changed_by"`
+	ChangedAt     time.Time  `gorm:"not null"`
+}
+
+type UserBotBlock struct {
+	BotID     int64     `gorm:"primaryKey;autoIncrement:false"`
+	BlockedBy int64     `gorm:"not null"`
+	BlockedAt time.Time `gorm:"not null"`
+}
+
+type BotRegistrant struct {
+	TgID     int64      `gorm:"column:tg_id;primaryKey;autoIncrement:false"`
+	Banned   bool       `gorm:"not null;default:false"`
+	BannedBy *int64     `gorm:"column:banned_by"`
+	BannedAt *time.Time `gorm:"column:banned_at"`
+	RegDay   string     `gorm:"size:10;not null;default:''"`
+	RegCount int        `gorm:"not null;default:0"`
 }
 
 type GroupAdmin struct {

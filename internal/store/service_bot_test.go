@@ -217,3 +217,87 @@ func TestPendingSendNodesDefault(t *testing.T) {
 		t.Fatalf("pending_send_nodes = %q", got.PendingSendNodes)
 	}
 }
+
+func TestServiceBotIdleSince(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g1 := seedServiceBotGroup(t, db, -7300, store.BotStatusPresent)
+	g2 := seedServiceBotGroup(t, db, -7301, store.BotStatusPresent)
+	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	old := at.Add(-48 * time.Hour)
+	for _, id := range []int64{7001, 7002} {
+		b := store.UserBot{BotID: id, OwnerTgID: 42, Username: "b", Name: "B", TokenRev: id, TokenState: store.UserBotTokenOK, RegisteredAt: old, IdleSince: &old}
+		if err := store.CreateUserBot(ctx, db, &b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle := func(id int64) *time.Time {
+		t.Helper()
+		b, err := store.GetUserBot(ctx, db, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b.IdleSince
+	}
+	set := func(g *store.Group, kind string, botID int64, when time.Time) {
+		t.Helper()
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			return store.SetServiceBot(ctx, tx, g.ID, kind, botID, when)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clear := func(g *store.Group, when time.Time) {
+		t.Helper()
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			_, _, err := store.ClearServiceBot(ctx, tx, g.ID, "manual", when)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	set(g1, store.ServiceBotKindUser, 7001, at)
+	if idle(7001) != nil {
+		t.Fatal("selecting the bot left idle_since set")
+	}
+	set(g2, store.ServiceBotKindUser, 7001, at)
+
+	t1 := at.Add(time.Hour)
+	clear(g1, t1)
+	if idle(7001) != nil {
+		t.Fatal("idle_since written while another group still uses the bot")
+	}
+	t2 := at.Add(2 * time.Hour)
+	clear(g2, t2)
+	if got := idle(7001); got == nil || !got.Equal(t2) {
+		t.Fatalf("last unbind idle_since = %v, want %v", got, t2)
+	}
+
+	set(g1, store.ServiceBotKindUser, 7001, at)
+	t3 := at.Add(3 * time.Hour)
+	set(g1, store.ServiceBotKindUser, 7002, t3)
+	if got := idle(7001); got == nil || !got.Equal(t3) {
+		t.Fatalf("replaced by another user bot: idle_since = %v, want %v", got, t3)
+	}
+	if idle(7002) != nil {
+		t.Fatal("new user bot still idle")
+	}
+
+	t4 := at.Add(4 * time.Hour)
+	set(g1, store.ServiceBotKindInstance, 0, t4)
+	if got := idle(7002); got == nil || !got.Equal(t4) {
+		t.Fatalf("replaced by the instance bot: idle_since = %v, want %v", got, t4)
+	}
+
+	set(g1, store.ServiceBotKindUser, 7001, at)
+	set(g2, store.ServiceBotKindUser, 7001, at)
+	set(g1, store.ServiceBotKindUser, 7001, t4)
+	if idle(7001) != nil {
+		t.Fatal("reselecting the same bot set idle_since")
+	}
+	set(g1, store.ServiceBotKindInstance, 0, t4)
+	if idle(7001) != nil {
+		t.Fatal("idle_since written while another group still uses the bot after a swap")
+	}
+}

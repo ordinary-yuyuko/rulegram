@@ -59,6 +59,14 @@ func TestOwners(t *testing.T) {
 	if LLMUpstreamOwner(5) != "llm_upstream:5" || GroupLLMUpstreamOwner(9) != "group_llm_upstream:9" || CheckOwner != "check" {
 		t.Error("unexpected owner strings")
 	}
+	if UserBotOwner(7001) != "user_bot:7001" {
+		t.Errorf("user bot owner = %q", UserBotOwner(7001))
+	}
+	k := testKey(t)
+	ct := k.Seal(UserBotOwner(7001), []byte("7001:token"))
+	if _, err := k.Open(UserBotOwner(7002), ct); !errors.Is(err, ErrCorrupt) {
+		t.Errorf("open with another bot's owner: %v", err)
+	}
 }
 
 func TestParseKey(t *testing.T) {

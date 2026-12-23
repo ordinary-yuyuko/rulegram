@@ -586,3 +586,42 @@ func TestTraceAttemptsJSON(t *testing.T) {
 		t.Fatalf("round trip\n%s\n%s", b, b2)
 	}
 }
+
+func TestKVStepRoundTrip(t *testing.T) {
+	in := msgTrace(material.Chat{ID: -1001, Type: "supergroup"}, "hello")
+	exists, ok := true, false
+	in.Steps = append(in.Steps,
+		records.Step{NodeID: "k1", Kind: "kv_write", Name: "写", Status: records.StatusOK, Port: ptr("out"),
+			KV: &records.KVStep{Command: "INCR", Args: []string{"warn:user:42"}, Write: true, WaitedMS: 120, Result: &records.KVResult{Value: int64(3)}}},
+		records.Step{NodeID: "k2", Kind: "kv_read", Name: "读", Status: records.StatusOK, Port: ptr("out"),
+			KV: &records.KVStep{Command: "GET", Args: []string{"warn:user:42"}, Result: &records.KVResult{Exists: &exists, Value: "3", Number: int64(3)}}},
+		records.Step{NodeID: "k3", Kind: "kv_write", Name: "设", Status: records.StatusOK, Port: ptr("out"),
+			KV: &records.KVStep{Command: "SET", Args: []string{"cd:42", "1", "EX", "600", "NX"}, Write: true, DryRun: true, Result: &records.KVResult{OK: &ok, Full: true}}},
+		records.Step{NodeID: "k4", Kind: "kv_write", Name: "坏", Status: records.StatusFailed,
+			Error: &records.StepError{Category: "group_kv", Reason: "kv_wrong_type"},
+			KV:    &records.KVStep{Command: "SET", Args: []string{}, Write: true, Error: &records.ExprIssue{Code: "expr_other", From: 6, To: 20}}},
+	)
+	b, err := json.Marshal(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		`"kv":{"command":"INCR","args":["warn:user:42"],"write":true,"waited_ms":120,"result":{"value":3,"full":false}}`,
+		`"result":{"exists":true,"value":"3","number":3,"full":false}`,
+		`"dry_run":true,"waited_ms":0,"result":{"ok":false,"full":true}`,
+		`"kv":{"command":"SET","args":[],"write":true,"waited_ms":0,"error":{"code":"expr_other"`,
+		`"v":3`,
+	} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("missing %s in %s", want, b)
+		}
+	}
+	out, err := records.DecodeTrace(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b2, _ := json.Marshal(out)
+	if string(b) != string(b2) {
+		t.Fatalf("round trip\n%s\n%s", b, b2)
+	}
+}

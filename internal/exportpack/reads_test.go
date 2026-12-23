@@ -15,6 +15,8 @@ func readsGraph() *blueprint.Graph {
 		{ID: "n2", Kind: nodes.KindDecision, Ref: "d1", Config: json.RawMessage(`{}`)},
 		{ID: "n3", Kind: nodes.KindCondition, Ref: "c1", Config: json.RawMessage(`{}`)},
 		{ID: "n4", Kind: nodes.KindEventSource, Ref: "bad", Config: json.RawMessage(`"nope"`)},
+		{ID: "n5", Kind: nodes.KindKVRead, Ref: "kvdb1", Config: json.RawMessage(`{}`)},
+		{ID: "n6", Kind: nodes.KindKVWrite, Ref: "kvdb2", Config: json.RawMessage(`{}`)},
 	}}
 }
 
@@ -57,6 +59,9 @@ func TestClassifyRead(t *testing.T) {
 		"d1.q.yes":                          classDecision,
 		"d1.q":                              classDecision,
 		"d1":                                classDecision,
+		"kvdb1.value":                       classKV,
+		"kvdb1.number":                      classKV,
+		"kvdb2.value":                       classKV,
 		"src.message.nope":                  "",
 		"src.message.text.extra":            "",
 		"src.message":                       "",

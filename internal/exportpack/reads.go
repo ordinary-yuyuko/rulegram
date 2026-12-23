@@ -22,6 +22,7 @@ const (
 	classMessageLink    = "message_link"
 	classInviteLinkName = "invite_link_name"
 	classDecision       = "decision"
+	classKV             = "kv"
 )
 
 var readFieldClass = map[string]map[string]string{
@@ -74,6 +75,8 @@ func classifyRead(g *blueprint.Graph, path string) (string, bool) {
 	switch node.Kind {
 	case nodes.KindDecision:
 		return classDecision, true
+	case nodes.KindKVRead, nodes.KindKVWrite:
+		return classKV, true
 	case nodes.KindEventSource:
 	default:
 		return "", false
@@ -183,7 +186,7 @@ func (r *row) textValue(v any) any {
 func (r *row) readValue(class, v string, val any) (any, bool) {
 	s, isStr := val.(string)
 	switch class {
-	case classText, classDecision:
+	case classText, classDecision, classKV:
 		return r.textValue(val), true
 	case classProfiles:
 		if r.on(optProfiles) {

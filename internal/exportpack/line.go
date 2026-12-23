@@ -265,7 +265,25 @@ type outStep struct {
 	Action     *outAction     `json:"action,omitempty"`
 	Labels     *outStepLabels `json:"labels,omitempty"`
 	Record     *outStepRecord `json:"record,omitempty"`
+	KV         *outKV         `json:"kv,omitempty"`
 	Stop       string         `json:"stop,omitempty"`
+}
+
+type outKV struct {
+	Command  string        `json:"command"`
+	Args     []string      `json:"args"`
+	Write    bool          `json:"write"`
+	DryRun   bool          `json:"dry_run,omitempty"`
+	WaitedMS int64         `json:"waited_ms"`
+	Result   *outKVResult  `json:"result,omitempty"`
+	Error    *outExprIssue `json:"error,omitempty"`
+}
+
+type outKVResult struct {
+	Exists *bool `json:"exists,omitempty"`
+	Value  any   `json:"value,omitempty"`
+	OK     *bool `json:"ok,omitempty"`
+	Full   bool  `json:"full"`
 }
 
 type outDecision struct {
@@ -858,6 +876,20 @@ func (r *row) step(s records.Step) any {
 	}
 	if rc := s.Record; rc != nil {
 		out.Record = &outStepRecord{WouldRecord: rc.WouldRecord, Labels: r.texts(rc.Labels), ImageStorage: rc.ImageStorage, Downgraded: rc.Downgraded}
+	}
+	if k := s.KV; k != nil {
+		out.KV = r.kv(k)
+	}
+	return out
+}
+
+func (r *row) kv(k *records.KVStep) *outKV {
+	out := &outKV{Command: k.Command, Args: r.texts(k.Args), Write: k.Write, DryRun: k.DryRun, WaitedMS: k.WaitedMS, Error: exprIssue(k.Error)}
+	if out.Args == nil {
+		out.Args = []string{}
+	}
+	if res := k.Result; res != nil {
+		out.Result = &outKVResult{Exists: res.Exists, Value: r.textValue(res.Value), OK: res.OK, Full: res.Full}
 	}
 	return out
 }

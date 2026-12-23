@@ -185,6 +185,7 @@ var fieldTable = map[string]string{
 	"records.Step.action":      hStruct,
 	"records.Step.labels":      hStruct,
 	"records.Step.record":      hStruct,
+	"records.Step.kv":          hStruct,
 	"records.Step.stop":        hKeep,
 
 	"records.DecisionStep.llm_upstream":       hDrop,
@@ -284,6 +285,21 @@ var fieldTable = map[string]string{
 
 	"records.StepLabels.added":   hText,
 	"records.StepLabels.dropped": hText,
+
+	"records.KVStep.command":   hKeep,
+	"records.KVStep.args":      hText,
+	"records.KVStep.write":     hKeep,
+	"records.KVStep.dry_run":   hKeep,
+	"records.KVStep.waited_ms": hKeep,
+	"records.KVStep.result":    hStruct,
+	"records.KVStep.error":     hStruct,
+
+	"records.KVResult.exists": hKeep,
+	"records.KVResult.value":  hClassified,
+	"records.KVResult.number": hDrop,
+	"records.KVResult.bool":   hDrop,
+	"records.KVResult.ok":     hKeep,
+	"records.KVResult.full":   hKeep,
 
 	"records.StepRecord.would_record":  hKeep,
 	"records.StepRecord.labels":        hText,

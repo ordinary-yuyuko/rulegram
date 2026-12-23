@@ -23,6 +23,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -1952,5 +1953,44 @@ func TestHandleWaitsForExecution(t *testing.T) {
 	}
 	if h.mr.Exists(kv.TaskKey("t1")) {
 		t.Fatal("staging not deleted")
+	}
+}
+
+func kvWriteNode(id, command string) blueprint.GraphNode {
+	raw, _ := json.Marshal(map[string]any{"command": command, "max_wait": 10})
+	return blueprint.GraphNode{ID: id, Kind: nodes.KindKVWrite, Ref: "kvdb1", Name: "写" + id, Config: raw}
+}
+
+func TestKVStepCopied(t *testing.T) {
+	h := newHarness(t)
+	svc := groupkv.New(groupkv.Options{DB: h.db, KV: h.kv})
+	h.tune = func(o *runner.Options) { o.GroupKV = svc }
+	h.add(t, bp{nodes: []blueprint.GraphNode{kvWriteNode("k", "INCR warn:{{ src.sender.id }}"), sinkNode("r")},
+		edges: [][2]string{{"src", "k"}, {"k", "r"}},
+		links: []blueprint.Edge{{ID: "l1", From: blueprint.PortRef{Node: "src", Port: nodes.VarSender}, To: blueprint.PortRef{Node: "k", Port: "src.sender"}}}})
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.traces) != 1 {
+		t.Fatalf("traces %+v logs %+v", h.recs.traces, h.recs.logs)
+	}
+	st := h.recs.traces[0].Steps[1]
+	if st.KV == nil || st.KV.Command != "INCR" || !st.KV.Write || !reflect.DeepEqual(st.KV.Args, []string{"warn:9"}) || st.KV.Result == nil ||
+		st.KV.Result.Value != int64(1) || st.KV.Result.Full || st.KV.DryRun || st.KV.WaitedMS != 0 {
+		t.Fatalf("kv step %+v / %+v", st.KV, st.KV.Result)
+	}
+
+	if err := h.db.Model(&store.Group{}).Where("id = ?", h.group.ID).Update("kv_disabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	h.stage(t, "t2", nodes.MessageFacts{}, 0)
+	h.run(t, "t2")
+	if len(h.recs.logs) != 1 {
+		t.Fatalf("logs %+v", h.recs.logs)
+	}
+	steps := h.recs.logs[0].Steps
+	st = steps[len(steps)-1]
+	if st.Status != records.StatusFailed || st.Error == nil || *st.Error != (records.StepError{Category: runner.CategoryGroupKV, Reason: groupkv.ReasonDisabled}) ||
+		st.KV == nil || st.KV.Command != "INCR" || !reflect.DeepEqual(st.KV.Args, []string{"warn:9"}) || st.KV.Result != nil {
+		t.Fatalf("failed step %+v kv %+v", st, st.KV)
 	}
 }

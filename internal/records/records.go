@@ -180,8 +180,28 @@ type Step struct {
 	Condition  *ConditionStep `json:"condition,omitempty"`
 	Action     *ActionStep    `json:"action,omitempty"`
 	Labels     *StepLabels    `json:"labels,omitempty"`
+	KV         *KVStep        `json:"kv,omitempty"`
 	Record     *StepRecord    `json:"record,omitempty"`
 	Stop       string         `json:"stop,omitempty" enum:"would_stop"`
+}
+
+type KVStep struct {
+	Command  string     `json:"command"`
+	Args     []string   `json:"args"`
+	Write    bool       `json:"write"`
+	DryRun   bool       `json:"dry_run,omitempty"`
+	WaitedMS int64      `json:"waited_ms"`
+	Result   *KVResult  `json:"result,omitempty"`
+	Error    *ExprIssue `json:"error,omitempty"`
+}
+
+type KVResult struct {
+	Exists *bool `json:"exists,omitempty"`
+	Value  any   `json:"value,omitempty"`
+	Number any   `json:"number,omitempty"`
+	Bool   any   `json:"bool,omitempty"`
+	OK     *bool `json:"ok,omitempty"`
+	Full   bool  `json:"full"`
 }
 
 type StepRecord struct {
@@ -263,7 +283,7 @@ type ExprIssue struct {
 }
 
 type StepError struct {
-	Category string `json:"category" enum:"unavailable,upstream,timeout,internal,nil_input,expression,action,quota"`
+	Category string `json:"category" enum:"unavailable,upstream,timeout,internal,nil_input,expression,action,quota,group_kv"`
 	Reason   string `json:"reason"`
 }
 

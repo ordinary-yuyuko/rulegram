@@ -128,9 +128,9 @@ func (f *filler) drop(prefix string) {
 	f.marks = out
 }
 
-var fixtureKinds = []string{"decision", "condition", "add_labels", "record_sink", "kick", "send_message", "dm_admins", "mystery_kind"}
+var fixtureKinds = []string{"decision", "condition", "add_labels", "record_sink", "kick", "send_message", "dm_admins", "kv_read", "kv_write", "mystery_kind"}
 
-const unknownStep = 7
+const unknownStep = 9
 
 const contactsKey = "contacts"
 
@@ -189,8 +189,14 @@ func newFixture(t *testing.T) fixture {
 			keep["record"] = true
 		case "kick", "send_message", "dm_admins":
 			keep["action"] = true
+		case "kv_read", "kv_write":
+			keep["kv"] = true
 		default:
-			keep = map[string]bool{"decision": true, "condition": true, "action": true, "labels": true, "record": true}
+			keep = map[string]bool{"decision": true, "condition": true, "action": true, "labels": true, "record": true, "kv": true}
+		}
+		if !keep["kv"] {
+			s.KV = nil
+			f.drop(p + ".kv")
 		}
 		if !keep["decision"] {
 			s.Decision = nil

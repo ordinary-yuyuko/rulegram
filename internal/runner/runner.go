@@ -497,6 +497,9 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, src nodes.EventSo
 		if res.Step.Labels != nil {
 			step.Labels = mergeLabels(tr, res.Step.Labels)
 		}
+		if k := res.Step.KV; k != nil {
+			step.KV = kvStep(k)
+		}
 		if err != nil {
 			e := classify(ctx, err)
 			if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
@@ -756,6 +759,25 @@ func conditionStep(c *nodes.ConditionOutput) *records.ConditionStep {
 		cs.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail}
 	}
 	return cs
+}
+
+func kvStep(k *nodes.KVTrace) *records.KVStep {
+	ks := &records.KVStep{Command: k.Command, Args: append([]string{}, k.Args...), Write: k.Write, DryRun: k.DryRun, WaitedMS: k.Waited.Milliseconds()}
+	if r := k.Result; r != nil {
+		f := r.Fields
+		out := &records.KVResult{Value: f["value"], Number: f["number"], Bool: f["bool"], Full: r.Full}
+		if v, ok := f["exists"].(bool); ok {
+			out.Exists = &v
+		}
+		if v, ok := f["ok"].(bool); ok {
+			out.OK = &v
+		}
+		ks.Result = out
+	}
+	if e := k.Error; e != nil {
+		ks.Error = &records.ExprIssue{Code: e.Code, From: e.From, To: e.To, Param: e.Param, Detail: e.Detail}
+	}
+	return ks
 }
 
 func answer(a llmclient.Answer) records.Answer {

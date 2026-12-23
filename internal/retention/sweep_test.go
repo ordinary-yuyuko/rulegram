@@ -1,8 +1,11 @@
 package retention_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/retention"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -389,4 +393,71 @@ func TestSweepPurgeRunsWhenUsageFails(t *testing.T) {
 	if bps != 0 {
 		t.Fatal("③ did not run")
 	}
+}
+
+func (e *m8bSweep) kvKeys(t *testing.T, g m8bG, expires ...*time.Time) {
+	t.Helper()
+	if err := e.db.Create(&store.GroupKVStats{GroupID: g.id, Items: int64(len(expires)), Rev: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for i, at := range expires {
+		k := store.GroupKVKey{GroupID: g.id, Name: []byte{'k', byte('a' + i)}, Type: "string", Value: []byte("v"), Items: 1, ExpiresAt: at}
+		if err := e.db.Omit(clause.Associations).Create(&k).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestSweepGroupKV(t *testing.T) {
+	ctx := context.Background()
+	past, future := m8bNow.Add(-time.Second), m8bNow.Add(time.Hour)
+	t.Run("fourth pass", func(t *testing.T) {
+		e := m8bNewSweep(t)
+		g := e.group(t, -100)
+		e.kvKeys(t, g, &past, &future, nil)
+		e.o.GroupKV = groupkv.New(groupkv.Options{DB: e.db, Clock: func() time.Time { return m8bNow }})
+		if err := e.svc().Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n := e.count(t, &store.GroupKVKey{}, g.id); n != 2 {
+			t.Fatalf("keys %d", n)
+		}
+	})
+	t.Run("failure only logged", func(t *testing.T) {
+		e := m8bNewSweep(t)
+		g := e.group(t, -100)
+		e.records(t, g, 20, recent)
+		e.kvKeys(t, g, &past)
+		broken := testdb.Open(t)
+		if sqlDB, err := broken.DB(); err == nil {
+			_ = sqlDB.Close()
+		}
+		var buf bytes.Buffer
+		e.o.Log = slog.New(slog.NewTextHandler(&buf, nil))
+		e.o.GroupKV = groupkv.New(groupkv.Options{DB: broken, Clock: func() time.Time { return m8bNow }})
+		s := e.svc()
+		if err := s.SetException(ctx, g.id, retention.Limits{5, unl}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Sweep(ctx); err == nil {
+			t.Fatal("want error")
+		}
+		if n := e.count(t, &store.ExecutionRecord{}, g.id); n != 5 {
+			t.Fatalf("records %d", n)
+		}
+		if !strings.Contains(buf.String(), "retention sweep failed") || !strings.Contains(buf.String(), "group kv") {
+			t.Fatalf("log = %s", buf.String())
+		}
+	})
+	t.Run("nil service skipped", func(t *testing.T) {
+		e := m8bNewSweep(t)
+		g := e.group(t, -100)
+		e.kvKeys(t, g, &past)
+		if err := e.svc().Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n := e.count(t, &store.GroupKVKey{}, g.id); n != 1 {
+			t.Fatalf("keys %d", n)
+		}
+	})
 }

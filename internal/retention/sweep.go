@@ -46,6 +46,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		{"records", s.sweepRecords},
 		{"usage", s.sweepUsage},
 		{"left groups", s.sweepLeft},
+		{"group kv", s.sweepGroupKV},
 	} {
 		if err := step.run(ctx); err != nil {
 			s.o.Log.Warn("retention sweep failed", "step", step.name, "err", err)
@@ -162,4 +163,11 @@ func (s *Service) sweepUsage(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (s *Service) sweepGroupKV(ctx context.Context) error {
+	if s.o.GroupKV == nil {
+		return nil
+	}
+	return s.o.GroupKV.SweepExpired(ctx)
 }

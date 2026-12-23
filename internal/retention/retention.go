@@ -8,6 +8,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/kv"
 )
 
@@ -19,6 +20,7 @@ type Options struct {
 	AfterLeft time.Duration
 	GC        func(ctx context.Context, groupID int64) error
 	DayBefore func(now time.Time, days int) time.Time
+	GroupKV   *groupkv.Service
 }
 
 const Unlimited = -1

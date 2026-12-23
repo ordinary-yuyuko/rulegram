@@ -159,6 +159,10 @@ function usageTone(l: GroupLimit | undefined) {
   return l.count >= l.limit ? 'tone-warning' : ''
 }
 
+function kvTone(g: RootGroupItem) {
+  return g.kv.limit !== -1 && g.kv.used >= g.kv.limit ? 'tone-warning' : ''
+}
+
 onMounted(() => void list.reset())
 onBeforeUnmount(() => clearTimeout(searchTimer))
 </script>
@@ -232,6 +236,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               <th scope="col">{{ t('groupTerms.botStatus') }}</th>
               <th scope="col">{{ t('groupTerms.servingStatus') }}</th>
               <th scope="col">{{ t('rootGroups.limits') }}</th>
+              <th scope="col">{{ t('rootGroups.kvUsed') }}</th>
+              <th scope="col" class="end" :title="t('rootGroups.kvBusyHint')">{{ t('rootGroups.kvBusy') }}</th>
               <th scope="col">{{ t('groupTerms.addedBy') }}</th>
               <th scope="col">{{ t('groupTerms.joinedAt') }}</th>
               <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
@@ -280,6 +286,17 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                   </li>
                 </ul>
               </td>
+              <td :data-label="t('rootGroups.kvUsed')" :data-testid="`kv-used-${g.id}`">
+                <span class="kv-used">
+                  <span class="mono usage-n" :class="kvTone(g)">{{ g.kv.used }} / {{ g.kv.limit === -1 ? t('retention.unlimited') : g.kv.limit }}</span>
+                  <span v-if="g.kv.disabled" class="badge compact tone-warning" :title="t('rootGroups.kvDisabledHint')" :data-testid="`kv-disabled-${g.id}`">{{
+                    t('rootGroups.kvDisabled')
+                  }}</span>
+                </span>
+              </td>
+              <td class="mono end kv-busy" :class="{ muted: g.kv.busy_24h === 0 }" :data-label="t('rootGroups.kvBusy')" :data-testid="`kv-busy-${g.id}`">{{
+                g.kv.busy_24h
+              }}</td>
               <td :data-label="t('groupTerms.addedBy')">
                 <template v-if="g.added_by">
                   {{ g.added_by.display_name || g.added_by.telegram_id }}
@@ -295,7 +312,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               </td>
             </tr>
             <tr v-if="done && items.length === 0" class="placeholder" data-testid="empty">
-              <td colspan="8">{{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}</td>
+              <td colspan="10">{{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -419,6 +436,22 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 .usage-n.tone-red {
   color: var(--tone);
   font-weight: 650;
+}
+.kv-used {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.kv-busy {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.kv-busy.muted {
+  color: var(--muted);
+  font-weight: 400;
 }
 .limits-dialog {
   width: min(440px, calc(100vw - 30px));

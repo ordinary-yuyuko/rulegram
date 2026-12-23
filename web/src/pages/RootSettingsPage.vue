@@ -7,6 +7,7 @@ import {
   clearProfileCache,
   getBlueprintSettings,
   getGrantDefaults,
+  getGroupKvSettings,
   getProfileCache,
   getRecordExportSettings,
   getRetentionSettings,
@@ -14,6 +15,7 @@ import {
   runAllBlueprintGc,
   setBlueprintSettings,
   setGrantDefaults,
+  setGroupKvSettings,
   setProfileCache,
   setRecordExportSettings,
   setRetentionSettings,
@@ -23,6 +25,7 @@ import type {
   BlueprintSettings,
   GrantSet,
   GroupGcResult,
+  GroupKvSettings,
   ProfileCacheKind,
   RecordExportSettingsBody,
   RecordExportSettingsInputBody,
@@ -45,6 +48,14 @@ const RS_RANGE = { records: RECORDS_RANGE, days: DAYS_RANGE, usage_days: USAGE_D
 const RS_TESTID = { records: 'rs-records', days: 'rs-days', usage_days: 'rs-usage-days' }
 const RS_LABEL = { records: 'rootSettings.rsRecords', days: 'rootSettings.rsDays', usage_days: 'rootSettings.rsUsageDays' }
 const RS_UNIT = { records: 'retention.recordsUnit', days: 'retention.daysUnit', usage_days: 'retention.daysUnit' }
+
+const KV_FIELDS = ['item_limit', 'rate', 'burst'] as const
+type KvField = (typeof KV_FIELDS)[number]
+const KV_RANGE = { item_limit: { min: 1, max: 10_000_000 }, rate: { min: 1, max: 1000 }, burst: { min: 1, max: 10_000 } }
+const KV_TESTID = { item_limit: 'kv-item-limit', rate: 'kv-rate', burst: 'kv-burst' }
+const KV_LABEL = { item_limit: 'rootSettings.kvItemLimit', rate: 'rootSettings.kvRate', burst: 'rootSettings.kvBurst' }
+const KV_UNIT = { item_limit: 'group.kvLimits.itemsUnit', rate: 'group.kvLimits.rateUnit', burst: 'group.kvLimits.burstUnit' }
+const KV_QUEUE = 600
 
 const MB = 1048576
 const GB = 1073741824
@@ -332,6 +343,88 @@ async function saveRetention(body: RetentionSettings) {
   }
 }
 
+const kv = ref<GroupKvSettings | null>(null)
+const kvDraft = ref<Record<KvField, LimitDraft>>({ item_limit: draftOf(null), rate: draftOf(null), burst: draftOf(null) })
+const kvErrors = ref<Partial<Record<KvField, string>>>({})
+const kvLoading = ref(false)
+const kvLoadFailed = ref(false)
+const kvSaving = ref(false)
+const kvError = ref<string | null>(null)
+
+function kvValue(d: LimitDraft) {
+  return valueOf(d) ?? -1
+}
+
+const kvBody = computed<GroupKvSettings>(() => ({
+  item_limit: kvValue(kvDraft.value.item_limit),
+  rate: kvValue(kvDraft.value.rate),
+  burst: kvValue(kvDraft.value.burst),
+}))
+const kvDirty = computed(() => !!kv.value && KV_FIELDS.some((f) => kvBody.value[f] !== kv.value![f]))
+const kvQueueNote = computed(() => {
+  const r = kvBody.value.rate
+  if (!inRange(r, KV_RANGE.rate)) return t('group.kvLimits.queueAny', { n: KV_QUEUE })
+  return t('group.kvLimits.queue', { n: KV_QUEUE, rate: r, seconds: Math.round((KV_QUEUE / r) * 10) / 10 })
+})
+
+function showKV(s: GroupKvSettings) {
+  kv.value = s
+  const of = (n: number) => draftOf(n === -1 ? null : n)
+  kvDraft.value = { item_limit: of(s.item_limit), rate: of(s.rate), burst: of(s.burst) }
+}
+
+function setKV(f: KvField, d: LimitDraft) {
+  const next = { ...kvDraft.value, [f]: d }
+  if (f !== 'item_limit' && d.unlimited !== kvDraft.value[f].unlimited) {
+    const other = f === 'rate' ? 'burst' : 'rate'
+    next[other] = { ...next[other], unlimited: d.unlimited }
+  }
+  kvDraft.value = next
+}
+
+async function loadKV() {
+  kvLoading.value = true
+  try {
+    showKV(unwrap(await getGroupKvSettings()))
+    kvLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    kvLoadFailed.value = true
+  } finally {
+    kvLoading.value = false
+  }
+}
+
+async function saveKV() {
+  if (!kv.value || kvSaving.value) return
+  kvError.value = null
+  const errors: Partial<Record<KvField, string>> = {}
+  for (const f of KV_FIELDS) {
+    const d = kvDraft.value[f]
+    if (d.unlimited) continue
+    if (d.value.trim() === '') errors[f] = t('retention.required')
+    else if (!inRange(valueOf(d), KV_RANGE[f])) errors[f] = t('retention.range', KV_RANGE[f])
+  }
+  kvErrors.value = errors
+  if (Object.keys(errors).length) return
+  kvSaving.value = true
+  try {
+    showKV(unwrap(await setGroupKvSettings({ body: kvBody.value })))
+    kvErrors.value = {}
+    message.success(t('rootSettings.kvSaved'))
+  } catch (err) {
+    const refused: Partial<Record<KvField, string>> = {}
+    for (const f of KV_FIELDS) {
+      const code = fieldCode(err, f)
+      if (code) refused[f] = code === 'rate_burst_mismatch' ? t('group.kvLimits.mismatch') : t('retention.range', KV_RANGE[f])
+    }
+    kvErrors.value = refused
+    if (!Object.keys(refused).length) kvError.value = failed(err)
+  } finally {
+    kvSaving.value = false
+  }
+}
+
 function sizeText(bytes: number, unit: SizeUnit) {
   return String(bytes / (unit === 'gb' ? GB : MB))
 }
@@ -574,6 +667,7 @@ onMounted(() => {
   void loadGrants()
   void loadRetention()
   void loadExports()
+  void loadKV()
   void loadPreview()
   void loadCache()
 })
@@ -898,6 +992,53 @@ onMounted(() => {
       </form>
     </section>
 
+    <section class="rg-panel" data-testid="kv-panel" :aria-busy="kvLoading || kvSaving">
+      <div class="rg-panel-head">
+        <div>
+          <h2 class="rg-panel-title"><AppIcon name="stack" :size="16" />{{ t('rootSettings.kvTitle') }}</h2>
+          <p class="rg-panel-desc">{{ t('rootSettings.kvDesc') }}</p>
+        </div>
+        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.rsPerGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+      </div>
+      <div v-if="kvLoadFailed" class="rg-panel-body">
+        <div class="rg-notice tone-red" role="alert" data-testid="kv-load-failed">
+          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+          <NButton size="small" :loading="kvLoading" data-testid="kv-retry" @click="loadKV">{{ t('common.retry') }}</NButton>
+        </div>
+      </div>
+      <div v-else-if="!kv" class="rg-more"><NSpin size="small" /></div>
+      <form v-else class="rg-panel-body rs" @submit.prevent="saveKV">
+        <div v-if="kvError" class="rg-notice tone-red" role="alert" data-testid="kv-error">
+          <AppIcon name="warn" :size="16" /><span>{{ kvError }}</span>
+        </div>
+        <div class="rs-fields">
+          <LimitInput
+            v-for="f in KV_FIELDS"
+            :key="f"
+            :model-value="kvDraft[f]"
+            :class="{ 'rs-usage': f === 'rate' }"
+            :label="t(KV_LABEL[f])"
+            :unit="t(KV_UNIT[f])"
+            :error="kvErrors[f]"
+            :disabled="kvSaving"
+            :testid="KV_TESTID[f]"
+            @update:model-value="(d: LimitDraft) => setKV(f, d)"
+          >
+            <template #hint>
+              <span class="hint">{{ f === 'item_limit' ? t('rootSettings.kvItemHint') : t('rootSettings.kvRateHint') }}</span>
+            </template>
+          </LimitInput>
+        </div>
+        <p v-if="kvDraft.rate.unlimited" class="rg-fieldset-warn" role="status" data-testid="kv-unlimited-warning">
+          <AppIcon name="warn" :size="12" />{{ t('group.kvLimits.risk') }}
+        </p>
+        <div class="rs-foot">
+          <p class="rs-worker kv-note" data-testid="kv-queue-note"><AppIcon name="clock" :size="12" />{{ kvQueueNote }}</p>
+          <NButton attr-type="submit" type="primary" :loading="kvSaving" :disabled="kvSaving || !kvDirty" data-testid="kv-save">{{ t('rootSettings.save') }}</NButton>
+        </div>
+      </form>
+    </section>
+
     <section class="rg-panel" data-testid="gc-panel">
       <div class="rg-panel-head">
         <div>
@@ -1073,6 +1214,9 @@ onMounted(() => {
   flex: none;
   margin-top: 2px;
   color: var(--warning);
+}
+.rs-worker.kv-note .icon {
+  color: var(--muted);
 }
 .re-time {
   width: 112px;

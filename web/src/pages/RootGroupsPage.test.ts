@@ -93,6 +93,53 @@ describe('RootGroupsPage', () => {
     expect(left).toContain('Unknown')
   })
 
+  it('shows the group KV store items used against the limit, unlimited, full and turned off', async () => {
+    api.listAllGroups.mockResolvedValue(
+      page([
+        group(4, { kv: { used: 37, limit: 2000, busy_24h: 12, disabled: false } }),
+        group(3, { kv: { used: 37, limit: -1, busy_24h: 0, disabled: false } }),
+        group(2, { kv: { used: 2000, limit: 2000, busy_24h: 0, disabled: false } }),
+        group(1, { kv: { used: 5, limit: 2000, busy_24h: 0, disabled: true } }),
+      ]),
+    )
+    const { wrapper } = await mountPage()
+    const heads = wrapper.findAll('thead th').map((th) => th.text())
+    expect(heads).toContain('Group KV store used')
+    expect(heads).toContain('Busy in 24 hours')
+    expect(heads.indexOf('Group KV store used')).toBe(heads.indexOf('Limits') + 1)
+    expect(heads.indexOf('Busy in 24 hours')).toBe(heads.indexOf('Limits') + 2)
+    expect(wrapper.get('[data-testid="kv-used-4"]').text()).toBe('37 / 2000')
+    expect(wrapper.get('[data-testid="kv-used-3"]').text()).toBe('37 / Unlimited')
+    expect(wrapper.get('[data-testid="kv-used-2"] .usage-n').classes()).toContain('tone-warning')
+    expect(wrapper.get('[data-testid="kv-used-4"] .usage-n').classes()).not.toContain('tone-warning')
+    expect(wrapper.find('[data-testid="kv-disabled-4"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="kv-disabled-1"]').text()).toBe('Not available')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="kv-disabled-1"]').text()).toBe('未开放')
+    expect(wrapper.get('[data-testid="kv-used-3"]').text()).toBe('37 / 不限')
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain('群KV库已用')
+  })
+
+  it('shows how many times each group KV store was busy in 24 hours, with 0 faded', async () => {
+    api.listAllGroups.mockResolvedValue(page([group(2, { kv: { used: 0, limit: 2000, busy_24h: 12, disabled: false } }), group(1)]))
+    const { wrapper } = await mountPage()
+    const busy = wrapper.get('[data-testid="kv-busy-2"]')
+    expect(busy.text()).toBe('12')
+    expect(busy.classes()).not.toContain('muted')
+    const none = wrapper.get('[data-testid="kv-busy-1"]')
+    expect(none.text()).toBe('0')
+    expect(none.classes()).toContain('muted')
+  })
+
+  it('spans the empty row over every column', async () => {
+    api.listAllGroups.mockResolvedValue(page([]))
+    const { wrapper } = await mountPage()
+    const cols = wrapper.findAll('thead th').length
+    expect(cols).toBe(10)
+    expect(wrapper.get('[data-testid="empty"] td').attributes('colspan')).toBe(String(cols))
+  })
+
   it('links each row to its group home', async () => {
     const { wrapper } = await mountPage()
     expect(wrapper.get('[data-testid="open-2"]').attributes('href')).toBe('/groups/2')

@@ -19,6 +19,8 @@ const api = vi.hoisted(() => ({
   setRetentionSettings: vi.fn(),
   getRecordExportSettings: vi.fn(),
   setRecordExportSettings: vi.fn(),
+  getGroupKvSettings: vi.fn(),
+  setGroupKvSettings: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
@@ -448,6 +450,115 @@ describe('RootSettingsPage', () => {
       await flushPromises()
       expect(dialog.warning).not.toHaveBeenCalled()
       expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 5000, days: 90, usage_days: null } })
+    })
+  })
+
+  describe('group KV store', () => {
+    const input = (w: Awaited<ReturnType<typeof mountPage>>, id: string) => w.get(`[data-testid="${id}"]`).element as HTMLInputElement
+    const submit = (w: Awaited<ReturnType<typeof mountPage>>) => w.get('[data-testid="kv-panel"] form').trigger('submit')
+
+    beforeEach(() => {
+      api.getGroupKvSettings.mockResolvedValue(res({ item_limit: 2000, rate: 10, burst: 30 }))
+      api.setGroupKvSettings.mockImplementation(({ body }) => Promise.resolve(res(body)))
+    })
+
+    it('loads the three defaults after the record export panel and saves them together', async () => {
+      const w = await mountPage()
+      expect(api.getGroupKvSettings).toHaveBeenCalledTimes(1)
+      const panel = w.get('[data-testid="kv-panel"]')
+      expect(w.get('[data-testid="re-panel"]').element.nextElementSibling).toBe(panel.element)
+      expect(panel.text()).toContain('Group KV store')
+      expect(input(w, 'kv-item-limit').value).toBe('2000')
+      expect(input(w, 'kv-rate').value).toBe('10')
+      expect(input(w, 'kv-burst').value).toBe('30')
+      expect(w.get('[data-testid="kv-save"]').attributes('disabled')).toBeDefined()
+      await w.get('[data-testid="kv-item-limit"]').setValue('5000')
+      await submit(w)
+      await flushPromises()
+      expect(api.setGroupKvSettings).toHaveBeenCalledWith({ body: { item_limit: 5000, rate: 10, burst: 30 } })
+      expect(toast.success).toHaveBeenCalledWith('Group KV store defaults saved')
+    })
+
+    it('gives each of the three an unlimited switch and turns per second and burst unlimited together', async () => {
+      const w = await mountPage()
+      for (const id of ['kv-item-limit', 'kv-rate', 'kv-burst']) expect(w.find(`[data-testid="${id}-unlimited"]`).exists()).toBe(true)
+      await w.get('[data-testid="kv-item-limit-unlimited"]').setValue(true)
+      expect(input(w, 'kv-rate-unlimited').checked).toBe(false)
+      await w.get('[data-testid="kv-rate-unlimited"]').setValue(true)
+      expect(input(w, 'kv-burst-unlimited').checked).toBe(true)
+      expect(input(w, 'kv-burst').disabled).toBe(true)
+      await w.get('[data-testid="kv-burst-unlimited"]').setValue(false)
+      expect(input(w, 'kv-rate-unlimited').checked).toBe(false)
+      expect(input(w, 'kv-rate').value).toBe('10')
+      await w.get('[data-testid="kv-burst-unlimited"]').setValue(true)
+      expect(input(w, 'kv-rate-unlimited').checked).toBe(true)
+      await submit(w)
+      await flushPromises()
+      expect(api.setGroupKvSettings).toHaveBeenCalledWith({ body: { item_limit: -1, rate: -1, burst: -1 } })
+    })
+
+    it('shows -1 as unlimited', async () => {
+      api.getGroupKvSettings.mockResolvedValue(res({ item_limit: -1, rate: -1, burst: -1 }))
+      const w = await mountPage()
+      for (const id of ['kv-item-limit', 'kv-rate', 'kv-burst']) {
+        expect(input(w, `${id}-unlimited`).checked).toBe(true)
+        expect(input(w, id).disabled).toBe(true)
+      }
+    })
+
+    it('warns when the rate is unlimited that such groups are not queued', async () => {
+      const w = await mountPage()
+      expect(w.find('[data-testid="kv-unlimited-warning"]').exists()).toBe(false)
+      await w.get('[data-testid="kv-rate-unlimited"]').setValue(true)
+      const warn = w.get('[data-testid="kv-unlimited-warning"]')
+      expect(warn.classes()).toContain('rg-fieldset-warn')
+      expect(warn.text()).toContain('not queued')
+      expect(warn.text()).toContain('one group cannot overwhelm the whole machine')
+    })
+
+    it('says how long the queue can get at 600 waiting for the rate in the box', async () => {
+      const w = await mountPage()
+      const note = () => w.get('[data-testid="kv-queue-note"]').text()
+      expect(note()).toContain('600')
+      expect(note()).toContain('60 seconds')
+      expect(note()).toContain('maximum wait')
+      await w.get('[data-testid="kv-rate"]').setValue('20')
+      expect(note()).toContain('30 seconds')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(note()).toContain('最多排 600 个')
+      expect(note()).toContain('30 秒')
+    })
+
+    it('stops values out of range before sending', async () => {
+      const w = await mountPage()
+      await w.get('[data-testid="kv-rate"]').setValue('2000')
+      await w.get('[data-testid="kv-burst"]').setValue('')
+      await submit(w)
+      await flushPromises()
+      expect(api.setGroupKvSettings).not.toHaveBeenCalled()
+      expect(w.get('[data-testid="kv-rate-error"]').text()).toContain('1000')
+      expect(w.find('[data-testid="kv-burst-error"]').exists()).toBe(true)
+    })
+
+    it('shows a refused value from the server on its own input', async () => {
+      api.setGroupKvSettings.mockResolvedValue(failed(422, '', [{ location: 'body.item_limit', message: 'out_of_range' }]))
+      const w = await mountPage()
+      await w.get('[data-testid="kv-item-limit"]').setValue('5000')
+      await submit(w)
+      await flushPromises()
+      expect(w.get('[data-testid="kv-item-limit-error"]').text()).toContain('10000000')
+      expect(w.find('[data-testid="kv-error"]').exists()).toBe(false)
+    })
+
+    it('says so and offers a retry when the defaults do not load', async () => {
+      api.getGroupKvSettings.mockResolvedValue(failed(500))
+      const w = await mountPage()
+      expect(w.find('[data-testid="kv-load-failed"]').exists()).toBe(true)
+      api.getGroupKvSettings.mockResolvedValue(res({ item_limit: 2000, rate: 10, burst: 30 }))
+      await w.get('[data-testid="kv-retry"]').trigger('click')
+      await flushPromises()
+      expect(input(w, 'kv-item-limit').value).toBe('2000')
     })
   })
 

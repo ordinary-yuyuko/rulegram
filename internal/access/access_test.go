@@ -320,3 +320,49 @@ func TestSetModeExcludesJoins(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+func TestPreviewModeMatchesSwitch(t *testing.T) {
+	ctx := context.Background()
+	s, db, _ := newAccess(t)
+	no := false
+	seedGroup(t, db, -11, store.BotStatusPresent)
+	listed := seedGroup(t, db, -12, store.BotStatusPresent)
+	denied := seedGroup(t, db, -13, store.BotStatusPresent)
+	chosen := seedGroup(t, db, -14, store.BotStatusPresent)
+	seedGroup(t, db, -15, store.BotStatusLeft)
+	if err := store.CreateAllowlistEntry(ctx, db, &store.GroupAllowlistEntry{ChatID: listed.ChatID, Source: store.AllowlistSourceManual, CreatedBy: rootID, CreatedAt: tNow}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SetInstanceBotGrant(ctx, db, denied.ID, &no); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		return store.SetServiceBot(ctx, tx, chosen.ID, store.ServiceBotKindInstance, 0, tNow)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.PreviewMode(ctx, "nope"); !errors.Is(err, access.ErrInvalid) {
+		t.Fatalf("unknown mode: %v", err)
+	}
+	if p, err := s.PreviewMode(ctx, store.AccessModeOpen); err != nil || p != (access.ModePreview{}) {
+		t.Fatalf("preview open from open: %+v %v", p, err)
+	}
+	p, err := s.PreviewMode(ctx, store.AccessModeAllowlist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.InstanceBotGroups != 2 || p.AddedToAllowlist != 3 {
+		t.Fatalf("preview = %+v, want 2 instance bot groups, 3 added", p)
+	}
+	added, err := s.SetMode(ctx, store.AccessModeAllowlist, rootID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if int64(added) != p.AddedToAllowlist {
+		t.Fatalf("switch added %d, preview said %d", added, p.AddedToAllowlist)
+	}
+	if p, err := s.PreviewMode(ctx, store.AccessModeAllowlist); err != nil || p != (access.ModePreview{}) {
+		t.Fatalf("preview after the switch: %+v %v", p, err)
+	}
+}

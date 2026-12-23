@@ -260,3 +260,30 @@ func (s *Service) DisplayName(ctx context.Context, telegramID int64) *string {
 	}
 	return &u.DisplayName
 }
+
+type ModePreview struct {
+	AddedToAllowlist  int64
+	InstanceBotGroups int64
+}
+
+func (s *Service) PreviewMode(ctx context.Context, mode string) (ModePreview, error) {
+	if mode != store.AccessModeOpen && mode != store.AccessModeAllowlist {
+		return ModePreview{}, ErrInvalid
+	}
+	cur, err := store.GetAccessMode(ctx, s.o.DB)
+	if err != nil {
+		return ModePreview{}, err
+	}
+	if mode != store.AccessModeAllowlist || cur.Value == mode {
+		return ModePreview{}, nil
+	}
+	var p ModePreview
+	err = s.o.DB.WithContext(ctx).Model(&store.Group{}).
+		Where("bot_status = ? AND chat_id NOT IN (SELECT chat_id FROM group_allowlist)", store.BotStatusPresent).
+		Count(&p.AddedToAllowlist).Error
+	if err != nil {
+		return ModePreview{}, err
+	}
+	p.InstanceBotGroups, err = store.CountImplicitInstanceBotGroups(ctx, s.o.DB)
+	return p, err
+}

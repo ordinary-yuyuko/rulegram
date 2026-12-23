@@ -2,7 +2,15 @@ import { Faker, base, en } from '@faker-js/faker'
 import { HttpResponse, type HttpHandler } from 'msw'
 import { createMswHandlers, type MswHandlerFactories } from '../api/gen/msw.gen'
 import * as fakes from '../api/gen/@faker-js/faker.gen'
-import type { EditGroupKvData, GetMeResponses, PollLoginRequestResponses, SetGroupKvLimitsData, SetGroupKvSettingsData } from '../api/gen/types.gen'
+import type {
+  EditGroupKvData,
+  GetMeResponses,
+  PollLoginRequestResponses,
+  SetGroupKvLimitsData,
+  SetGroupKvSettingsData,
+  SetInstanceBotGrantData,
+  SetServiceBotDelegationData,
+} from '../api/gen/types.gen'
 import * as fx from './fixtures'
 
 const SEED = 20261222
@@ -101,6 +109,16 @@ export function buildHandlers(): HttpHandler[] {
     pick.getBlueprintSettings({ body: fx.BLUEPRINT_SETTINGS }),
     pick.getGrantDefaults({ body: fx.GRANT_DEFAULTS }),
     pick.getGroupGrants({ body: fx.GROUP_GRANTS }),
+    pick.getGroupServiceBot({ body: fx.SERVICE_BOT }),
+    pick.setGroupServiceBot({ body: fx.SERVICE_BOT }),
+    pick.clearGroupServiceBot({ body: fx.SERVICE_BOT_UNBOUND }),
+    pick.setServiceBotDelegation(async ({ request }) => HttpResponse.json((await request.json()) as SetServiceBotDelegationData['body'])),
+    pick.getInstanceBotGrant({ body: fx.INSTANCE_BOT_GRANT }),
+    pick.setInstanceBotGrant(async ({ request }) => {
+      const { exception } = (await request.json()) as SetInstanceBotGrantData['body']
+      return HttpResponse.json({ exception, default: false, effective: exception ?? false })
+    }),
+    pick.previewAccessMode({ body: fx.ACCESS_MODE_PREVIEW }),
     pick.getRetentionSettings({ body: fx.RETENTION_SETTINGS }),
     pick.getRecordExportSettings({ body: fx.RECORD_EXPORT_SETTINGS }),
     pick.getProfileCache({ body: fx.PROFILE_CACHE }),

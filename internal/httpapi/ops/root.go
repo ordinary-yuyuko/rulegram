@@ -38,7 +38,7 @@ type RootGroupItem struct {
 }
 
 type RootServiceBot struct {
-	Kind     *string `json:"kind" nullable:"true" enum:"instance,user" doc:"null when none is chosen or it was unbound"`
+	Kind     *string `json:"kind" nullable:"true" doc:"null when none is chosen or it was unbound; one of instance, user"`
 	BotID    *int64  `json:"bot_id" nullable:"true"`
 	Username *string `json:"username" nullable:"true"`
 }

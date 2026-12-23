@@ -666,6 +666,7 @@ const en: Widen<typeof zhCN> = {
       loadFailed: 'The group KV store settings of this group did not load.',
     },
   },
+  serviceBot: {},
   access: {
     title: 'Admission settings',
     desc: 'Control which groups can use the bot and who can log in. Only Root can see this page.',

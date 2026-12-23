@@ -1,5 +1,8 @@
 import type {
   AccessModeBody,
+  InstanceBotGrantBody,
+  PreviewAccessModeOutputBody,
+  ServiceBotBody,
   ActionLogItem,
   BlueprintSettings,
   GrantSet,
@@ -133,6 +136,9 @@ export function group(id: number): GroupBody {
     ],
     settings: { delete_service_messages: ['join', 'pin'], mute_channel_as_ban: false },
     record_exports: { available: true, delegation: true },
+    not_serving_reason: null,
+    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    send_nodes: { delegation: false },
   }
 }
 
@@ -725,6 +731,8 @@ export const ALL_GROUPS: PageRootGroupItem = {
     group_llm_upstreams: { count: 1, limit: 3, custom: g.id === 13 },
     grants_custom: false,
     kv: { ...KV_ROOT_ROWS[g.id] },
+    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot' },
+    instance_bot_granted: true,
   })),
   next_cursor: null,
 }
@@ -774,3 +782,37 @@ export const RECORD_EXPORT_SETTINGS: RecordExportSettingsBody = {
 }
 
 export const PROFILE_CACHE: ProfileCache = { kinds: [{ kind: 'sender', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 }] }
+
+export const SERVICE_BOT: ServiceBotBody = {
+  current: {
+    kind: 'instance',
+    bot_id: null,
+    username: 'rulegram_bot',
+    name: null,
+    status: 'present',
+    is_admin: null,
+    reads_all_messages: true,
+    dm_link: 'https://t.me/rulegram_bot',
+  },
+  implicit: false,
+  serving: true,
+  not_serving_reason: null,
+  unbound_reason: null,
+  unbound_at: null,
+  main_bot: { status: 'present' },
+  candidates: [{ kind: 'instance', bot_id: null, username: 'rulegram_bot', name: null, selectable: true, why: null }],
+}
+
+export const SERVICE_BOT_UNBOUND: ServiceBotBody = {
+  implicit: false,
+  main_bot: SERVICE_BOT.main_bot,
+  candidates: SERVICE_BOT.candidates,
+  serving: false,
+  not_serving_reason: 'unbound',
+  unbound_reason: 'manual',
+  unbound_at: ago(30),
+}
+
+export const INSTANCE_BOT_GRANT: InstanceBotGrantBody = { exception: true, default: false, effective: true }
+
+export const ACCESS_MODE_PREVIEW: PreviewAccessModeOutputBody = { added_to_allowlist: 3, instance_bot_groups: 2 }

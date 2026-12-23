@@ -23,8 +23,8 @@ type ServiceBotCurrent struct {
 	BotID            *int64           `json:"bot_id" nullable:"true"`
 	Username         *string          `json:"username" nullable:"true"`
 	Name             *string          `json:"name" nullable:"true"`
-	Owner            *ServiceBotOwner `json:"owner" required:"false" doc:"null for the instance bot, or when not known"`
-	Status           *string          `json:"status" nullable:"true" enum:"present,left"`
+	Owner            *ServiceBotOwner `json:"owner,omitempty" required:"false" doc:"absent for the instance bot, or when not known"`
+	Status           *string          `json:"status" nullable:"true" doc:"one of present, left"`
 	IsAdmin          *bool            `json:"is_admin" nullable:"true" doc:"null when not known"`
 	ReadsAllMessages *bool            `json:"reads_all_messages" nullable:"true" doc:"null when not known"`
 	DMLink           *string          `json:"dm_link" nullable:"true"`
@@ -36,7 +36,7 @@ type ServiceBotCandidate struct {
 	Username   *string `json:"username" nullable:"true"`
 	Name       *string `json:"name" nullable:"true"`
 	Selectable bool    `json:"selectable"`
-	Why        *string `json:"why" nullable:"true" enum:"instance_not_granted,bot_missing,bot_disabled,registrant_banned,token_invalid,occupied,bot_absent,not_allowed"`
+	Why        *string `json:"why" nullable:"true" doc:"one of instance_not_granted, bot_missing, bot_disabled, registrant_banned, token_invalid, occupied, bot_absent, not_allowed"`
 }
 
 type ServiceBotMainBot struct {
@@ -44,11 +44,11 @@ type ServiceBotMainBot struct {
 }
 
 type ServiceBotBody struct {
-	Current          *ServiceBotCurrent    `json:"current" required:"false" doc:"null when none is chosen or it was unbound"`
+	Current          *ServiceBotCurrent    `json:"current,omitempty" required:"false" doc:"absent when none is chosen or it was unbound"`
 	Implicit         bool                  `json:"implicit" doc:"An allowlisted group that never chose one uses the instance bot"`
 	Serving          bool                  `json:"serving"`
-	NotServingReason *string               `json:"not_serving_reason" nullable:"true" enum:"not_admitted,main_bot_absent,none_selected,unbound,instance_not_granted,bot_missing,bot_disabled,registrant_banned,token_invalid,occupied,bot_absent,not_allowed"`
-	UnboundReason    *string               `json:"unbound_reason" nullable:"true" enum:"manual,registrant,grant_off,lost_admin,disabled,registrant_banned,dead_binding,transferred,deleted,group_purged,group_merged"`
+	NotServingReason *string               `json:"not_serving_reason" nullable:"true" doc:"one of not_admitted, main_bot_absent, none_selected, unbound, instance_not_granted, bot_missing, bot_disabled, registrant_banned, token_invalid, occupied, bot_absent, not_allowed"`
+	UnboundReason    *string               `json:"unbound_reason" nullable:"true" doc:"one of manual, registrant, grant_off, lost_admin, disabled, registrant_banned, dead_binding, transferred, deleted, group_purged, group_merged"`
 	UnboundAt        *time.Time            `json:"unbound_at" nullable:"true"`
 	MainBot          ServiceBotMainBot     `json:"main_bot"`
 	Candidates       []ServiceBotCandidate `json:"candidates"`

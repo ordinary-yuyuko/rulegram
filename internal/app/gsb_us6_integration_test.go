@@ -151,6 +151,7 @@ func TestGSBUS6OpenModeInstanceBotNeedsGrant(t *testing.T) {
 	}
 	r := gsbSelectInstance(t, e, e.owner, e.gid)
 	r.want(t, "setGroupServiceBot", http.StatusOK)
+	sb = gsbServiceBotJSON{}
 	mustJSON(t, r.body, &sb)
 	if sb.Current == nil || sb.Current.Kind != "instance" || sb.Implicit || !sb.Serving || sb.NotServingReason != nil {
 		t.Fatalf("after select: %+v", sb)
@@ -213,6 +214,7 @@ func TestGSBUS6AllowlistNeverChosenUsesInstanceBot(t *testing.T) {
 	gsbSelectInstance(t, e, e.owner, e.gid).want(t, "setGroupServiceBot", http.StatusOK)
 	r := gsbClear(t, e, e.owner, e.gid)
 	r.want(t, "clearGroupServiceBot", http.StatusOK)
+	sb = gsbServiceBotJSON{}
 	mustJSON(t, r.body, &sb)
 	if sb.Current != nil || sb.Implicit || sb.Serving || gsbStr(sb.NotServingReason) != "unbound" || gsbStr(sb.UnboundReason) != "manual" {
 		t.Fatalf("after unbind: %+v", sb)

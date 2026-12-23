@@ -2,7 +2,7 @@
 
 import { http, type HttpHandler, HttpResponse, type HttpResponseResolver, type RequestHandlerOptions as RequestHandlerOptions2 } from 'msw';
 
-import type { AddAllowlistEntryData, AddAllowlistEntryResponses, ApproveAdmissionRequestResponses, CancelRecordExportResponses, CheckBlueprintGraphData, CheckBlueprintGraphResponses, ClearGroupKvData, ClearGroupKvResponses, ClearProfileCacheData, ClearProfileCacheResponses, ClientOptions, CreateBlueprintData, CreateBlueprintFolderData, CreateBlueprintFolderResponses, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateResponses, CreateLoginRequestResponses, CreateRecordExportData, CreateRecordExportResponses, DeleteAllSessionsResponses, DeleteBlueprintFolderResponses, DeleteBlueprintResponses, DeleteExecutionRecordsData, DeleteExecutionRecordsResponses, DeleteGroupLlmUpstreamResponses, DeleteGroupRetentionCapResponses, DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateResponses, DeleteRecordExportResponses, DeleteSessionResponses, DownloadRecordExportResponses, EditGroupKvData, EditGroupKvResponses, ExportBlueprintFolderResponses, ExportBlueprintResponses, FindExecutionRecordByTraceResponses, GetAccessModeResponses, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsResponses, GetBlueprintTraceResponses, GetBlueprintVersionResponses, GetBotStatusResponses, GetExecutionRecordResponses, GetGrantDefaultsResponses, GetGroupGrantsResponses, GetGroupImageResponses, GetGroupKvEntryResponses, GetGroupKvLimitsResponses, GetGroupKvResponses, GetGroupKvSettingsResponses, GetGroupResponses, GetGroupRetentionResponses, GetGroupUsageResponses, GetLlmUpstreamResponses, GetLlmUpstreamSettingsResponses, GetMeResponses, GetProfileCacheResponses, GetRecordExportSettingsResponses, GetRetentionSettingsResponses, GetRootUsageResponses, ListActionFailuresResponses, ListActionLogsResponses, ListAdmissionRequestsResponses, ListAllGroupsResponses, ListAllowlistResponses, ListBlueprintsResponses, ListBlueprintTracesResponses, ListBlueprintVersionsResponses, ListExecutionRecordsResponses, ListGroupKvBusyFailuresResponses, ListGroupKvEntriesResponses, ListGroupKvMembersResponses, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsResponses, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesResponses, ListMyGroupsResponses, ListQuotaFailuresResponses, ListRecordExportsResponses, ListSessionsResponses, LogoutResponses, PollLoginRequestResponses, PreviewAllBlueprintGcResponses, PreviewBlueprintGcResponses, PreviewRecordExportData, PreviewRecordExportResponses, RefreshGroupInfoResponses, RejectAdmissionRequestResponses, RemoveAllowlistEntryResponses, RestoreAdmissionRequestResponses, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunResponses, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsResponses, SetGroupKvLimitsData, SetGroupKvLimitsResponses, SetGroupKvSettingsData, SetGroupKvSettingsResponses, SetGroupLimitsData, SetGroupLimitsResponses, SetGroupRetentionCapData, SetGroupRetentionCapResponses, SetGroupRetentionData, SetGroupRetentionResponses, SetGroupSettingsData, SetGroupSettingsResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsResponses, SetProfileCacheData, SetProfileCacheResponses, SetRecordExportDelegationData, SetRecordExportDelegationResponses, SetRecordExportSettingsData, SetRecordExportSettingsResponses, SetRetentionSettingsData, SetRetentionSettingsResponses, TestGroupLlmUpstreamResponses, TestLlmUpstreamResponses, TestLlmUpstreamTemplateResponses, UpdateBlueprintData, UpdateBlueprintFolderData, UpdateBlueprintFolderResponses, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryResponses, ApproveAdmissionRequestResponses, CancelRecordExportResponses, CheckBlueprintGraphData, CheckBlueprintGraphResponses, ClearGroupKvData, ClearGroupKvResponses, ClearGroupServiceBotResponses, ClearProfileCacheData, ClearProfileCacheResponses, ClientOptions, CreateBlueprintData, CreateBlueprintFolderData, CreateBlueprintFolderResponses, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateResponses, CreateLoginRequestResponses, CreateRecordExportData, CreateRecordExportResponses, DeleteAllSessionsResponses, DeleteBlueprintFolderResponses, DeleteBlueprintResponses, DeleteExecutionRecordsData, DeleteExecutionRecordsResponses, DeleteGroupLlmUpstreamResponses, DeleteGroupRetentionCapResponses, DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateResponses, DeleteRecordExportResponses, DeleteSessionResponses, DownloadRecordExportResponses, EditGroupKvData, EditGroupKvResponses, ExportBlueprintFolderResponses, ExportBlueprintResponses, FindExecutionRecordByTraceResponses, GetAccessModeResponses, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsResponses, GetBlueprintTraceResponses, GetBlueprintVersionResponses, GetBotStatusResponses, GetExecutionRecordResponses, GetGrantDefaultsResponses, GetGroupGrantsResponses, GetGroupImageResponses, GetGroupKvEntryResponses, GetGroupKvLimitsResponses, GetGroupKvResponses, GetGroupKvSettingsResponses, GetGroupResponses, GetGroupRetentionResponses, GetGroupServiceBotResponses, GetGroupUsageResponses, GetInstanceBotGrantResponses, GetLlmUpstreamResponses, GetLlmUpstreamSettingsResponses, GetMeResponses, GetProfileCacheResponses, GetRecordExportSettingsResponses, GetRetentionSettingsResponses, GetRootUsageResponses, ListActionFailuresResponses, ListActionLogsResponses, ListAdmissionRequestsResponses, ListAllGroupsResponses, ListAllowlistResponses, ListBlueprintsResponses, ListBlueprintTracesResponses, ListBlueprintVersionsResponses, ListExecutionRecordsResponses, ListGroupKvBusyFailuresResponses, ListGroupKvEntriesResponses, ListGroupKvMembersResponses, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsResponses, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesResponses, ListMyGroupsResponses, ListQuotaFailuresResponses, ListRecordExportsResponses, ListSessionsResponses, LogoutResponses, PollLoginRequestResponses, PreviewAccessModeResponses, PreviewAllBlueprintGcResponses, PreviewBlueprintGcResponses, PreviewRecordExportData, PreviewRecordExportResponses, RefreshGroupInfoResponses, RejectAdmissionRequestResponses, RemoveAllowlistEntryResponses, RestoreAdmissionRequestResponses, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunResponses, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsResponses, SetGroupKvLimitsData, SetGroupKvLimitsResponses, SetGroupKvSettingsData, SetGroupKvSettingsResponses, SetGroupLimitsData, SetGroupLimitsResponses, SetGroupRetentionCapData, SetGroupRetentionCapResponses, SetGroupRetentionData, SetGroupRetentionResponses, SetGroupServiceBotData, SetGroupServiceBotResponses, SetGroupSettingsData, SetGroupSettingsResponses, SetInstanceBotGrantData, SetInstanceBotGrantResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsResponses, SetProfileCacheData, SetProfileCacheResponses, SetRecordExportDelegationData, SetRecordExportDelegationResponses, SetRecordExportSettingsData, SetRecordExportSettingsResponses, SetRetentionSettingsData, SetRetentionSettingsResponses, SetServiceBotDelegationData, SetServiceBotDelegationResponses, TestGroupLlmUpstreamResponses, TestLlmUpstreamResponses, TestLlmUpstreamTemplateResponses, UpdateBlueprintData, UpdateBlueprintFolderData, UpdateBlueprintFolderResponses, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateResponses } from './types.gen';
 
 export type RequestHandlerOptions = RequestHandlerOptions2 & {
     baseUrl?: ClientOptions['baseUrl'];
@@ -1808,6 +1808,130 @@ export function handleSetGroupRetention(response?: HandleSetGroupRetentionRespon
     }, options);
 }
 
+export type HandleClearGroupServiceBotResponse = {
+    body: ClearGroupServiceBotResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `DELETE /api/groups/{group_id}/service-bot` operation.
+ */
+export function handleClearGroupServiceBot(response?: HandleClearGroupServiceBotResponse | HttpResponseResolver<{
+    group_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.delete<{
+        group_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/groups/:group_id/service-bot`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleGetGroupServiceBotResponse = {
+    body: GetGroupServiceBotResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/groups/{group_id}/service-bot` operation.
+ */
+export function handleGetGroupServiceBot(response?: HandleGetGroupServiceBotResponse | HttpResponseResolver<{
+    group_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        group_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/groups/:group_id/service-bot`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleSetGroupServiceBotResponse = {
+    body: SetGroupServiceBotResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/groups/{group_id}/service-bot` operation.
+ */
+export function handleSetGroupServiceBot(response?: HandleSetGroupServiceBotResponse | HttpResponseResolver<{
+    group_id: string;
+}, SetGroupServiceBotData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<{
+        group_id: string;
+    }, SetGroupServiceBotData['body']>(`${options?.baseUrl ?? '*'}/api/groups/:group_id/service-bot`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleSetServiceBotDelegationResponse = {
+    body: SetServiceBotDelegationResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/groups/{group_id}/service-bot-delegation` operation.
+ */
+export function handleSetServiceBotDelegation(response?: HandleSetServiceBotDelegationResponse | HttpResponseResolver<{
+    group_id: string;
+}, SetServiceBotDelegationData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<{
+        group_id: string;
+    }, SetServiceBotDelegationData['body']>(`${options?.baseUrl ?? '*'}/api/groups/:group_id/service-bot-delegation`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
 export type HandleSetGroupSettingsResponse = {
     body: SetGroupSettingsResponses[200];
     status?: 200;
@@ -1934,6 +2058,33 @@ export type HandleSetAccessModeResponse = {
  */
 export function handleSetAccessMode(response?: HandleSetAccessModeResponse | HttpResponseResolver<never, SetAccessModeData['body']>, options?: RequestHandlerOptions): HttpHandler {
     return http.put<never, SetAccessModeData['body']>(`${options?.baseUrl ?? '*'}/api/root/access-mode`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandlePreviewAccessModeResponse = {
+    body: PreviewAccessModeResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/root/access-mode/preview` operation.
+ */
+export function handlePreviewAccessMode(response?: HandlePreviewAccessModeResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/root/access-mode/preview`, info => {
         if (typeof response === 'function') {
             return response(info);
         }
@@ -2471,6 +2622,68 @@ export function handleSetGroupGrants(response?: HandleSetGroupGrantsResponse | H
     return http.put<{
         group_id: string;
     }, SetGroupGrantsData['body']>(`${options?.baseUrl ?? '*'}/api/root/groups/:group_id/grants`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleGetInstanceBotGrantResponse = {
+    body: GetInstanceBotGrantResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/root/groups/{group_id}/instance-bot-grant` operation.
+ */
+export function handleGetInstanceBotGrant(response?: HandleGetInstanceBotGrantResponse | HttpResponseResolver<{
+    group_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        group_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/root/groups/:group_id/instance-bot-grant`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleSetInstanceBotGrantResponse = {
+    body: SetInstanceBotGrantResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/root/groups/{group_id}/instance-bot-grant` operation.
+ */
+export function handleSetInstanceBotGrant(response?: HandleSetInstanceBotGrantResponse | HttpResponseResolver<{
+    group_id: string;
+}, SetInstanceBotGrantData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<{
+        group_id: string;
+    }, SetInstanceBotGrantData['body']>(`${options?.baseUrl ?? '*'}/api/root/groups/:group_id/instance-bot-grant`, info => {
         if (typeof response === 'function') {
             return response(info);
         }
@@ -3809,6 +4022,22 @@ export type MswHandlerFactories = {
      */
     setGroupRetention: typeof handleSetGroupRetention;
     /**
+     * Handler for the `DELETE /api/groups/{group_id}/service-bot` operation.
+     */
+    clearGroupServiceBot: typeof handleClearGroupServiceBot;
+    /**
+     * Handler for the `GET /api/groups/{group_id}/service-bot` operation.
+     */
+    getGroupServiceBot: typeof handleGetGroupServiceBot;
+    /**
+     * Handler for the `PUT /api/groups/{group_id}/service-bot` operation.
+     */
+    setGroupServiceBot: typeof handleSetGroupServiceBot;
+    /**
+     * Handler for the `PUT /api/groups/{group_id}/service-bot-delegation` operation.
+     */
+    setServiceBotDelegation: typeof handleSetServiceBotDelegation;
+    /**
      * Handler for the `PUT /api/groups/{group_id}/settings` operation.
      */
     setGroupSettings: typeof handleSetGroupSettings;
@@ -3828,6 +4057,10 @@ export type MswHandlerFactories = {
      * Handler for the `PUT /api/root/access-mode` operation.
      */
     setAccessMode: typeof handleSetAccessMode;
+    /**
+     * Handler for the `GET /api/root/access-mode/preview` operation.
+     */
+    previewAccessMode: typeof handlePreviewAccessMode;
     /**
      * Handler for the `GET /api/root/admission-requests` operation.
      */
@@ -3904,6 +4137,14 @@ export type MswHandlerFactories = {
      * Handler for the `PUT /api/root/groups/{group_id}/grants` operation.
      */
     setGroupGrants: typeof handleSetGroupGrants;
+    /**
+     * Handler for the `GET /api/root/groups/{group_id}/instance-bot-grant` operation.
+     */
+    getInstanceBotGrant: typeof handleGetInstanceBotGrant;
+    /**
+     * Handler for the `PUT /api/root/groups/{group_id}/instance-bot-grant` operation.
+     */
+    setInstanceBotGrant: typeof handleSetInstanceBotGrant;
     /**
      * Handler for the `GET /api/root/groups/{group_id}/kv` operation.
      */
@@ -4126,11 +4367,16 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         refreshGroupInfo: wrap(handleRefreshGroupInfo),
         getGroupRetention: wrap(handleGetGroupRetention),
         setGroupRetention: wrap(handleSetGroupRetention),
+        clearGroupServiceBot: wrap(handleClearGroupServiceBot),
+        getGroupServiceBot: wrap(handleGetGroupServiceBot),
+        setGroupServiceBot: wrap(handleSetGroupServiceBot),
+        setServiceBotDelegation: wrap(handleSetServiceBotDelegation),
         setGroupSettings: wrap(handleSetGroupSettings),
         getGroupUsage: wrap(handleGetGroupUsage),
         getMe: wrap(handleGetMe),
         getAccessMode: wrap(handleGetAccessMode),
         setAccessMode: wrap(handleSetAccessMode),
+        previewAccessMode: wrap(handlePreviewAccessMode),
         listAdmissionRequests: wrap(handleListAdmissionRequests),
         approveAdmissionRequest: wrap(handleApproveAdmissionRequest),
         rejectAdmissionRequest: wrap(handleRejectAdmissionRequest),
@@ -4150,6 +4396,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         listAllGroups: wrap(handleListAllGroups),
         getGroupGrants: wrap(handleGetGroupGrants),
         setGroupGrants: wrap(handleSetGroupGrants),
+        getInstanceBotGrant: wrap(handleGetInstanceBotGrant),
+        setInstanceBotGrant: wrap(handleSetInstanceBotGrant),
         getGroupKvLimits: wrap(handleGetGroupKvLimits),
         setGroupKvLimits: wrap(handleSetGroupKvLimits),
         setGroupLimits: wrap(handleSetGroupLimits),
@@ -4220,6 +4468,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.restoreAdmissionRequest, overrides.restoreAdmissionRequest),
             invoke(pick.getGroupGrants, overrides.getGroupGrants),
             invoke(pick.setGroupGrants, overrides.setGroupGrants),
+            invoke(pick.getInstanceBotGrant, overrides.getInstanceBotGrant),
+            invoke(pick.setInstanceBotGrant, overrides.setInstanceBotGrant),
             invoke(pick.getGroupKvLimits, overrides.getGroupKvLimits),
             invoke(pick.setGroupKvLimits, overrides.setGroupKvLimits),
             invoke(pick.setGroupLimits, overrides.setGroupLimits),
@@ -4248,6 +4498,7 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.updateGroupLlmUpstream, overrides.updateGroupLlmUpstream),
             invoke(pick.deleteRecordExport, overrides.deleteRecordExport),
             invoke(pick.getExecutionRecord, overrides.getExecutionRecord),
+            invoke(pick.previewAccessMode, overrides.previewAccessMode),
             invoke(pick.clearProfileCache, overrides.clearProfileCache),
             invoke(pick.removeAllowlistEntry, overrides.removeAllowlistEntry),
             invoke(pick.deleteLlmUpstreamTemplate, overrides.deleteLlmUpstreamTemplate),
@@ -4278,6 +4529,10 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.refreshGroupInfo, overrides.refreshGroupInfo),
             invoke(pick.getGroupRetention, overrides.getGroupRetention),
             invoke(pick.setGroupRetention, overrides.setGroupRetention),
+            invoke(pick.clearGroupServiceBot, overrides.clearGroupServiceBot),
+            invoke(pick.getGroupServiceBot, overrides.getGroupServiceBot),
+            invoke(pick.setGroupServiceBot, overrides.setGroupServiceBot),
+            invoke(pick.setServiceBotDelegation, overrides.setServiceBotDelegation),
             invoke(pick.setGroupSettings, overrides.setGroupSettings),
             invoke(pick.getGroupUsage, overrides.getGroupUsage),
             invoke(pick.createLoginRequest, overrides.createLoginRequest),

@@ -662,6 +662,7 @@ export default {
       loadFailed: '这个群的群KV库设置没有加载成功。',
     },
   },
+  serviceBot: {},
   access: {
     title: '准入设置',
     desc: '控制哪些群能使用 bot、谁能登录。只有 Root 能看到这个页面。',

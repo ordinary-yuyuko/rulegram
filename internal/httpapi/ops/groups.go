@@ -97,13 +97,13 @@ type GroupBody struct {
 	Settings       GroupSettingsBody  `json:"settings"`
 	RecordExports  GroupRecordExports `json:"record_exports"`
 
-	NotServingReason *string             `json:"not_serving_reason" nullable:"true" enum:"not_admitted,main_bot_absent,none_selected,unbound,instance_not_granted,bot_missing,bot_disabled,registrant_banned,token_invalid,occupied,bot_absent,not_allowed" doc:"null while serving"`
+	NotServingReason *string             `json:"not_serving_reason" nullable:"true" doc:"null while serving; one of not_admitted, main_bot_absent, none_selected, unbound, instance_not_granted, bot_missing, bot_disabled, registrant_banned, token_invalid, occupied, bot_absent, not_allowed"`
 	ServiceBot       GroupServiceBotBody `json:"service_bot"`
 	SendNodes        GroupSendNodesBody  `json:"send_nodes"`
 }
 
 type GroupServiceBotBody struct {
-	Kind       *string `json:"kind" nullable:"true" enum:"instance,user" doc:"null when none is chosen or it was unbound"`
+	Kind       *string `json:"kind" nullable:"true" doc:"null when none is chosen or it was unbound; one of instance, user"`
 	BotID      *int64  `json:"bot_id" nullable:"true"`
 	Username   *string `json:"username" nullable:"true"`
 	Implicit   bool    `json:"implicit" doc:"An allowlisted group that never chose one uses the instance bot"`

@@ -794,6 +794,10 @@ export type DeclineJoinRequestNode = {
     ref?: string;
 };
 
+export type DelegationBody = {
+    enabled: boolean;
+};
+
 export type DeleteExecutionRecordsFilter = {
     /**
      * Only records of this blueprint
@@ -1162,7 +1166,13 @@ export type GroupBody = {
     id: number;
     joined_at: string;
     left_at: string | null;
+    /**
+     * null while serving; one of not_admitted, main_bot_absent, none_selected, unbound, instance_not_granted, bot_missing, bot_disabled, registrant_banned, token_invalid, occupied, bot_absent, not_allowed
+     */
+    not_serving_reason: string | null;
     record_exports: GroupRecordExports;
+    send_nodes: GroupSendNodesBody;
+    service_bot: GroupServiceBotBody;
     serving: boolean;
     settings: GroupSettingsBody;
     title: string;
@@ -1479,6 +1489,30 @@ export type GroupRetention = {
     own: RetentionOwn;
 };
 
+export type GroupSendNodesBody = {
+    /**
+     * Admins may configure send nodes
+     */
+    delegation: boolean;
+};
+
+export type GroupServiceBotBody = {
+    bot_id: number | null;
+    /**
+     * Admins may change the group service bot
+     */
+    delegation: boolean;
+    /**
+     * An allowlisted group that never chose one uses the instance bot
+     */
+    implicit: boolean;
+    /**
+     * null when none is chosen or it was unbound; one of instance, user
+     */
+    kind: string | null;
+    username: string | null;
+};
+
 export type GroupSettingsBody = {
     /**
      * Service message kinds the bot deletes
@@ -1538,6 +1572,18 @@ export type ImageStorage = {
     actual: 'metadata' | 'stored';
     downgraded: boolean;
     wanted: 'metadata' | 'stored';
+};
+
+export type InstanceBotGrantBody = {
+    /**
+     * What the access mode allows: yes in allowlist mode, no in open mode
+     */
+    default: boolean;
+    effective: boolean;
+    /**
+     * null follows the access mode
+     */
+    exception: boolean | null;
 };
 
 export type InviteLink = {
@@ -1977,6 +2023,17 @@ export type PortRef = {
     port: string;
 };
 
+export type PreviewAccessModeOutputBody = {
+    /**
+     * Groups the bot is in that the switch would add to the allowlist
+     */
+    added_to_allowlist: number;
+    /**
+     * Groups that never chose a service bot and would start being served by the instance bot
+     */
+    instance_bot_groups: number;
+};
+
 export type ProfileCache = {
     kinds: Array<ProfileCacheKind> | null;
 };
@@ -2302,6 +2359,10 @@ export type RootGroupItem = {
     grants_custom: boolean;
     group_llm_upstreams: GroupLimit;
     id: number;
+    /**
+     * Whether the group may use the instance bot, after Root's exception
+     */
+    instance_bot_granted: boolean;
     joined_at: string;
     kv: RootGroupKv;
     left_at: string | null;
@@ -2313,6 +2374,7 @@ export type RootGroupItem = {
      * When the group's data was deleted; absent unless the bot left and it was purged after leaving
      */
     purged_at?: string;
+    service_bot: RootServiceBot;
     serving: boolean;
     title: string;
     type: 'group' | 'supergroup';
@@ -2337,6 +2399,15 @@ export type RootGroupKv = {
 export type RootRef = {
     display_name: string | null;
     telegram_id: number;
+};
+
+export type RootServiceBot = {
+    bot_id: number | null;
+    /**
+     * null when none is chosen or it was unbound; one of instance, user
+     */
+    kind: string | null;
+    username: string | null;
 };
 
 export type SaveBlueprintVersionInputBody = {
@@ -2379,6 +2450,74 @@ export type SentImage = {
     ref: string;
 };
 
+export type ServiceBotBody = {
+    candidates: Array<ServiceBotCandidate> | null;
+    /**
+     * absent when none is chosen or it was unbound
+     */
+    current?: ServiceBotCurrent;
+    /**
+     * An allowlisted group that never chose one uses the instance bot
+     */
+    implicit: boolean;
+    main_bot: ServiceBotMainBot;
+    /**
+     * one of not_admitted, main_bot_absent, none_selected, unbound, instance_not_granted, bot_missing, bot_disabled, registrant_banned, token_invalid, occupied, bot_absent, not_allowed
+     */
+    not_serving_reason: string | null;
+    serving: boolean;
+    unbound_at: string | null;
+    /**
+     * one of manual, registrant, grant_off, lost_admin, disabled, registrant_banned, dead_binding, transferred, deleted, group_purged, group_merged
+     */
+    unbound_reason: string | null;
+};
+
+export type ServiceBotCandidate = {
+    bot_id: number | null;
+    kind: 'instance' | 'user';
+    name: string | null;
+    selectable: boolean;
+    username: string | null;
+    /**
+     * one of instance_not_granted, bot_missing, bot_disabled, registrant_banned, token_invalid, occupied, bot_absent, not_allowed
+     */
+    why: string | null;
+};
+
+export type ServiceBotCurrent = {
+    bot_id: number | null;
+    dm_link: string | null;
+    /**
+     * null when not known
+     */
+    is_admin: boolean | null;
+    kind: 'instance' | 'user';
+    name: string | null;
+    /**
+     * absent for the instance bot, or when not known
+     */
+    owner?: ServiceBotOwner;
+    /**
+     * null when not known
+     */
+    reads_all_messages: boolean | null;
+    /**
+     * one of present, left
+     */
+    status: string | null;
+    username: string | null;
+};
+
+export type ServiceBotMainBot = {
+    status: 'present' | 'left';
+};
+
+export type ServiceBotOwner = {
+    display_name: string | null;
+    telegram_id: number;
+};
+
 export type SessionItem = {
     browser: string;
     created_at: string;
@@ -2416,6 +2555,13 @@ export type SetGroupLimitsInputBody = {
     llm_upstream_limit: number | null;
 };
 
+export type SetInstanceBotGrantInputBody = {
+    /**
+     * null follows the access mode
+     */
+    exception: boolean | null;
+};
+
 export type SetLlmUpstreamSettingsInputBody = {
     group_llm_upstream_limit?: number;
     program_identity?: ProgramIdentityInput;
@@ -2423,6 +2569,14 @@ export type SetLlmUpstreamSettingsInputBody = {
 
 export type SetProfileCacheInputBody = {
     kinds: Array<ProfileCacheTtl> | null;
+};
+
+export type SetServiceBotInputBody = {
+    /**
+     * null for the instance bot
+     */
+    bot_id: number | null;
+    kind: 'instance' | 'user';
 };
 
 export type Shape = {
@@ -5898,6 +6052,204 @@ export type SetGroupRetentionResponses = {
 
 export type SetGroupRetentionResponse = SetGroupRetentionResponses[keyof SetGroupRetentionResponses];
 
+export type ClearGroupServiceBotData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/service-bot';
+};
+
+export type ClearGroupServiceBotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ClearGroupServiceBotError = ClearGroupServiceBotErrors[keyof ClearGroupServiceBotErrors];
+
+export type ClearGroupServiceBotResponses = {
+    /**
+     * OK
+     */
+    200: ServiceBotBody;
+};
+
+export type ClearGroupServiceBotResponse = ClearGroupServiceBotResponses[keyof ClearGroupServiceBotResponses];
+
+export type GetGroupServiceBotData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/service-bot';
+};
+
+export type GetGroupServiceBotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupServiceBotError = GetGroupServiceBotErrors[keyof GetGroupServiceBotErrors];
+
+export type GetGroupServiceBotResponses = {
+    /**
+     * OK
+     */
+    200: ServiceBotBody;
+};
+
+export type GetGroupServiceBotResponse = GetGroupServiceBotResponses[keyof GetGroupServiceBotResponses];
+
+export type SetGroupServiceBotData = {
+    body: SetServiceBotInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/service-bot';
+};
+
+export type SetGroupServiceBotErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupServiceBotError = SetGroupServiceBotErrors[keyof SetGroupServiceBotErrors];
+
+export type SetGroupServiceBotResponses = {
+    /**
+     * OK
+     */
+    200: ServiceBotBody;
+};
+
+export type SetGroupServiceBotResponse = SetGroupServiceBotResponses[keyof SetGroupServiceBotResponses];
+
+export type SetServiceBotDelegationData = {
+    body: DelegationBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/service-bot-delegation';
+};
+
+export type SetServiceBotDelegationErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetServiceBotDelegationError = SetServiceBotDelegationErrors[keyof SetServiceBotDelegationErrors];
+
+export type SetServiceBotDelegationResponses = {
+    /**
+     * OK
+     */
+    200: DelegationBody;
+};
+
+export type SetServiceBotDelegationResponse = SetServiceBotDelegationResponses[keyof SetServiceBotDelegationResponses];
+
 export type SetGroupSettingsData = {
     body: GroupSettingsInputBody;
     path: {
@@ -6139,6 +6491,57 @@ export type SetAccessModeResponses = {
 };
 
 export type SetAccessModeResponse = SetAccessModeResponses[keyof SetAccessModeResponses];
+
+export type PreviewAccessModeData = {
+    body?: never;
+    path?: never;
+    query: {
+        mode: 'open' | 'allowlist';
+    };
+    url: '/api/root/access-mode/preview';
+};
+
+export type PreviewAccessModeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type PreviewAccessModeError = PreviewAccessModeErrors[keyof PreviewAccessModeErrors];
+
+export type PreviewAccessModeResponses = {
+    /**
+     * OK
+     */
+    200: PreviewAccessModeOutputBody;
+};
+
+export type PreviewAccessModeResponse = PreviewAccessModeResponses[keyof PreviewAccessModeResponses];
 
 export type ListAdmissionRequestsData = {
     body?: never;
@@ -7071,6 +7474,100 @@ export type SetGroupGrantsResponses = {
 };
 
 export type SetGroupGrantsResponse = SetGroupGrantsResponses[keyof SetGroupGrantsResponses];
+
+export type GetInstanceBotGrantData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/instance-bot-grant';
+};
+
+export type GetInstanceBotGrantErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetInstanceBotGrantError = GetInstanceBotGrantErrors[keyof GetInstanceBotGrantErrors];
+
+export type GetInstanceBotGrantResponses = {
+    /**
+     * OK
+     */
+    200: InstanceBotGrantBody;
+};
+
+export type GetInstanceBotGrantResponse = GetInstanceBotGrantResponses[keyof GetInstanceBotGrantResponses];
+
+export type SetInstanceBotGrantData = {
+    body: SetInstanceBotGrantInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/instance-bot-grant';
+};
+
+export type SetInstanceBotGrantErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetInstanceBotGrantError = SetInstanceBotGrantErrors[keyof SetInstanceBotGrantErrors];
+
+export type SetInstanceBotGrantResponses = {
+    /**
+     * OK
+     */
+    200: InstanceBotGrantBody;
+};
+
+export type SetInstanceBotGrantResponse = SetInstanceBotGrantResponses[keyof SetInstanceBotGrantResponses];
 
 export type GetGroupKvLimitsData = {
     body?: never;

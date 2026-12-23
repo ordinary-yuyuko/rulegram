@@ -183,3 +183,27 @@ func TestDownloadFileCanceled(t *testing.T) {
 		t.Fatalf("status %q err %v", status, err)
 	}
 }
+
+func TestDownloadFileUnauthorized(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		want int
+	}{{http.StatusUnauthorized, 1}, {http.StatusBadRequest, 0}, {http.StatusInternalServerError, 0}} {
+		fs := &fileServer{getFile: fileErr(tc.code, "x")}
+		srv := httptest.NewServer(fs)
+		t.Cleanup(srv.Close)
+		c, err := New(fileToken, srv.URL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hits := 0
+		c.OnUnauthorized(func() { hits++ })
+		_, _, err = c.DownloadFile(context.Background(), material.File{FileID: "f1", FileUniqueID: "u1"}, 100)
+		if err == nil || hits != tc.want {
+			t.Errorf("getFile %d: err=%v hits=%d", tc.code, err, hits)
+		}
+		if strings.Contains(err.Error(), fileToken) {
+			t.Errorf("getFile %d: error carries the token", tc.code)
+		}
+	}
+}

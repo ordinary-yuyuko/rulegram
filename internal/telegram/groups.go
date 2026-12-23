@@ -27,7 +27,7 @@ type ChatInfo struct {
 func (c *Client) GetChatAdministrators(ctx context.Context, chatID int64) ([]ChatMember, error) {
 	ms, err := c.Bot.GetChatAdministrators(ctx, &bot.GetChatAdministratorsParams{ChatID: chatID})
 	if err != nil {
-		return nil, err
+		return nil, c.seen(err)
 	}
 	out := make([]ChatMember, 0, len(ms))
 	for _, m := range ms {
@@ -45,15 +45,33 @@ func (c *Client) GetChatAdministrators(ctx context.Context, chatID int64) ([]Cha
 func (c *Client) GetMyMembership(ctx context.Context, chatID, botID int64) (bool, error) {
 	m, err := c.Bot.GetChatMember(ctx, &bot.GetChatMemberParams{ChatID: chatID, UserID: botID})
 	if err != nil {
-		return false, err
+		return false, c.seen(err)
 	}
 	return MemberPresent(*m), nil
+}
+
+type MemberState struct {
+	Present bool
+	IsAdmin bool
+	Status  string
+}
+
+func (c *Client) GetChatMember(ctx context.Context, chatID, userID int64) (MemberState, error) {
+	m, err := c.Bot.GetChatMember(ctx, &bot.GetChatMemberParams{ChatID: chatID, UserID: userID})
+	if err != nil {
+		return MemberState{}, c.seen(err)
+	}
+	return MemberState{
+		Present: MemberPresent(*m),
+		IsAdmin: m.Type == models.ChatMemberTypeOwner || m.Type == models.ChatMemberTypeAdministrator,
+		Status:  string(m.Type),
+	}, nil
 }
 
 func (c *Client) GetChat(ctx context.Context, chatID int64) (ChatInfo, error) {
 	ch, err := c.Bot.GetChat(ctx, &bot.GetChatParams{ChatID: chatID})
 	if err != nil {
-		return ChatInfo{}, err
+		return ChatInfo{}, c.seen(err)
 	}
 	return ChatInfo{ID: ch.ID, Type: string(ch.Type), Title: ch.Title}, nil
 }
@@ -86,7 +104,7 @@ const (
 
 func (c *Client) GetUserProfile(ctx context.Context, id int64) (Profile, string, error) {
 	ch, err := c.Bot.GetChat(ctx, &bot.GetChatParams{ChatID: id})
-	if err != nil {
+	if err = c.seen(err); err != nil {
 		if errors.Is(err, bot.ErrorBadRequest) && strings.Contains(strings.ToLower(err.Error()), "chat not found") {
 			return Profile{}, ProfileNotFound, err
 		}
@@ -107,12 +125,12 @@ func (c *Client) GetUserProfile(ctx context.Context, id int64) (Profile, string,
 
 func (c *Client) LeaveChat(ctx context.Context, chatID int64) error {
 	_, err := c.Bot.LeaveChat(ctx, &bot.LeaveChatParams{ChatID: chatID})
-	return err
+	return c.seen(err)
 }
 
 func (c *Client) SendGroupMessage(ctx context.Context, chatID int64, text string) error {
 	_, err := c.Bot.SendMessage(ctx, &bot.SendMessageParams{ChatID: chatID, Text: text})
-	return err
+	return c.seen(err)
 }
 
 // MemberPresent: a restricted member is still in the chat unless is_member is false, so restricted

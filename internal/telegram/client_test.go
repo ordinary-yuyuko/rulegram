@@ -138,3 +138,83 @@ func TestGetChatAdministratorsUsername(t *testing.T) {
 		t.Errorf("usernames = %v", got)
 	}
 }
+
+func TestUnauthorizedCallback(t *testing.T) {
+	fake := faketg.New(t)
+	c := newTestClient(t, fake)
+	var hits int
+	c.OnUnauthorized(func() { hits++ })
+	ctx := context.Background()
+
+	fake.NewGroup(-100, "G", models.ChatTypeSupergroup)
+	fake.AddBot(-100, 1)
+	if err := c.SendGroupMessage(ctx, -100, "hi"); err != nil || hits != 0 {
+		t.Fatalf("ok call: err=%v hits=%d", err, hits)
+	}
+	fake.FailToken(faketg.Token, "sendMessage", 1, 401)
+	if err := c.SendGroupMessage(ctx, -100, "hi"); err == nil || hits != 1 {
+		t.Fatalf("401: err=%v hits=%d", err, hits)
+	}
+	fake.FailToken(faketg.Token, "getChat", 1, 400)
+	if _, err := c.GetChat(ctx, -100); err == nil || hits != 1 {
+		t.Fatalf("400 counted as 401: err=%v hits=%d", err, hits)
+	}
+
+	fake.RevokeBot(faketg.Token)
+	calls := []func() error{
+		func() error { return c.DeleteMessage(ctx, -100, 1) },
+		func() error { return c.RemoveMember(ctx, -100, 2) },
+		func() error { return c.BanMember(ctx, -100, 2) },
+		func() error { return c.BanSenderChat(ctx, -100, -200) },
+		func() error { return c.MuteMember(ctx, -100, 2, time.Time{}) },
+		func() error { _, err := c.SendText(ctx, -100, OutMessage{Text: "x"}); return err },
+		func() error { return c.ApproveJoinRequest(ctx, -100, 2) },
+		func() error { return c.DeclineJoinRequest(ctx, -100, 2) },
+		func() error { _, err := c.GetMeWithRetry(ctx); return err },
+		func() error { return c.EditLoginMessage(ctx, 42, 1, "en", botmsg.KindCancelledByRestart) },
+		func() error { _, err := c.GetChatAdministrators(ctx, -100); return err },
+		func() error { _, err := c.GetMyMembership(ctx, -100, 1); return err },
+		func() error { _, err := c.GetChatMember(ctx, -100, 2); return err },
+		func() error { _, err := c.GetChat(ctx, -100); return err },
+		func() error { _, _, err := c.GetUserProfile(ctx, 2); return err },
+		func() error { return c.LeaveChat(ctx, -100) },
+		func() error { return c.SendGroupMessage(ctx, -100, "x") },
+		func() error { _, _, err := c.LookupUsername(ctx, "someone"); return err },
+		func() error { _, _, err := c.PersonalChannelPost(ctx, 2); return err },
+		func() error { _, _, err := c.MemberCount(ctx, -100); return err },
+		func() error { _, _, err := c.ChannelInfo(ctx, -100); return err },
+	}
+	for i, call := range calls {
+		before := hits
+		if err := call(); err == nil || hits != before+1 {
+			t.Errorf("method %d after revoke: err=%v hits %d→%d", i, err, before, hits)
+		}
+	}
+
+	plain := newTestClient(t, fake)
+	if err := plain.SendGroupMessage(ctx, -100, "x"); err == nil {
+		t.Fatal("revoked token accepted")
+	}
+}
+
+func TestGetChatMember(t *testing.T) {
+	fake := faketg.New(t)
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+	fake.NewGroup(-100, "G", models.ChatTypeSupergroup)
+	fake.AddBot(-100, 1)
+	fake.AddMemberSilently(-100, 2, models.ChatMemberTypeMember)
+	fake.AddMemberSilently(-100, 3, models.ChatMemberTypeAdministrator)
+	fake.AddMemberSilently(-100, 4, models.ChatMemberTypeLeft)
+
+	for id, want := range map[int64]MemberState{
+		2: {Present: true, Status: "member"},
+		3: {Present: true, IsAdmin: true, Status: "administrator"},
+		4: {Status: "left"},
+	} {
+		got, err := c.GetChatMember(ctx, -100, id)
+		if err != nil || got != want {
+			t.Errorf("member %d = %+v, %v; want %+v", id, got, err, want)
+		}
+	}
+}

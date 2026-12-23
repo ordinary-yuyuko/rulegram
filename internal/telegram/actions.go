@@ -22,24 +22,24 @@ type OutMessage struct {
 
 func (c *Client) DeleteMessage(ctx context.Context, chatID int64, messageID int) error {
 	_, err := c.Bot.DeleteMessage(ctx, &bot.DeleteMessageParams{ChatID: chatID, MessageID: messageID})
-	return err
+	return c.seen(err)
 }
 
 // RemoveMember uses unbanChatMember without only_if_banned: with that flag set, a member who is
 // still in the chat would not be removed.
 func (c *Client) RemoveMember(ctx context.Context, chatID, userID int64) error {
 	_, err := c.Bot.UnbanChatMember(ctx, &bot.UnbanChatMemberParams{ChatID: chatID, UserID: userID})
-	return err
+	return c.seen(err)
 }
 
 func (c *Client) BanMember(ctx context.Context, chatID, userID int64) error {
 	_, err := c.Bot.BanChatMember(ctx, &bot.BanChatMemberParams{ChatID: chatID, UserID: userID})
-	return err
+	return c.seen(err)
 }
 
 func (c *Client) BanSenderChat(ctx context.Context, chatID, senderChatID int64) error {
 	_, err := c.Bot.BanChatSenderChat(ctx, &bot.BanChatSenderChatParams{ChatID: chatID, SenderChatID: senderChatID})
-	return err
+	return c.seen(err)
 }
 
 func (c *Client) MuteMember(ctx context.Context, chatID, userID int64, until time.Time) error {
@@ -53,7 +53,7 @@ func (c *Client) MuteMember(ctx context.Context, chatID, userID int64, until tim
 		Permissions: &models.ChatPermissions{},
 		UntilDate:   untilDate,
 	})
-	return err
+	return c.seen(err)
 }
 
 func (c *Client) SendText(ctx context.Context, chatID int64, m OutMessage) (int, error) {
@@ -76,17 +76,17 @@ func (c *Client) SendText(ctx context.Context, chatID int64, m OutMessage) (int,
 	}
 	msg, err := c.Bot.SendMessage(ctx, p)
 	if err != nil {
-		return 0, err
+		return 0, c.seen(err)
 	}
 	return msg.ID, nil
 }
 
 func (c *Client) ApproveJoinRequest(ctx context.Context, chatID, userID int64) error {
 	_, err := c.Bot.ApproveChatJoinRequest(ctx, &bot.ApproveChatJoinRequestParams{ChatID: chatID, UserID: userID})
-	return err
+	return c.seen(err)
 }
 
 func (c *Client) DeclineJoinRequest(ctx context.Context, chatID, userID int64) error {
 	_, err := c.Bot.DeclineChatJoinRequest(ctx, &bot.DeclineChatJoinRequestParams{ChatID: chatID, UserID: userID})
-	return err
+	return c.seen(err)
 }

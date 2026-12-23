@@ -16,9 +16,19 @@ import (
 const pollTimeout = time.Minute
 
 type Client struct {
-	Bot      *bot.Bot
-	endpoint string
-	retry    []time.Duration
+	Bot            *bot.Bot
+	endpoint       string
+	retry          []time.Duration
+	onUnauthorized func()
+}
+
+func (c *Client) OnUnauthorized(f func()) { c.onUnauthorized = f }
+
+func (c *Client) seen(err error) error {
+	if err != nil && c.onUnauthorized != nil && errors.Is(err, bot.ErrorUnauthorized) {
+		c.onUnauthorized()
+	}
+	return err
 }
 
 func New(token, endpoint string, httpClient *http.Client) (*Client, error) {
@@ -46,7 +56,7 @@ func (c *Client) GetMeWithRetry(ctx context.Context) (Me, error) {
 		if err == nil {
 			return Me{ID: me.ID, Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages}, nil
 		}
-		if errors.Is(err, bot.ErrorUnauthorized) {
+		if errors.Is(c.seen(err), bot.ErrorUnauthorized) {
 			return Me{}, fmt.Errorf("telegram getMe at %s: token rejected: %w", c.endpoint, err)
 		}
 		lastErr = err
@@ -70,5 +80,5 @@ func (c *Client) EditLoginMessage(ctx context.Context, chatID, messageID int64, 
 		// An empty inline keyboard is what removes the buttons; omitting reply_markup is not guaranteed to.
 		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
 	})
-	return err
+	return c.seen(err)
 }

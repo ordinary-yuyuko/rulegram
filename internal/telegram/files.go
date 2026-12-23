@@ -37,7 +37,7 @@ func (c *Client) DownloadFile(ctx context.Context, f material.File, limit int64)
 		return nil, FileTooLarge, fmt.Errorf("file %s: snapshot size %d over limit %d", f.FileUniqueID, f.Bytes, limit)
 	}
 	info, err := c.Bot.GetFile(ctx, &bot.GetFileParams{FileID: f.FileID})
-	if err != nil {
+	if err = c.seen(err); err != nil {
 		switch {
 		case errors.Is(err, bot.ErrorBadRequest) && strings.Contains(err.Error(), "file is too big"):
 			return nil, FileTooLarge, fmt.Errorf("file %s: getFile: file is too big", f.FileUniqueID)

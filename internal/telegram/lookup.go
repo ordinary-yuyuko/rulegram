@@ -26,7 +26,7 @@ type Reference struct {
 
 func (c *Client) LookupUsername(ctx context.Context, name string) (Reference, string, error) {
 	ch, err := c.Bot.GetChat(ctx, &bot.GetChatParams{ChatID: "@" + name})
-	if err != nil {
+	if err = c.seen(err); err != nil {
 		if errors.Is(err, bot.ErrorBadRequest) && strings.Contains(strings.ToLower(err.Error()), "chat not found") {
 			return Reference{}, ProfileNotFound, err
 		}
@@ -90,7 +90,7 @@ func lookupStatus(err error) string {
 func (c *Client) PersonalChannelPost(ctx context.Context, user int64) (ChannelPost, string, error) {
 	// Limit has no omitempty in go-telegram/bot, so leaving it 0 would send limit=0.
 	ms, err := c.Bot.GetUserPersonalChatMessages(ctx, &bot.GetUserPersonalChatMessagesParams{UserID: user, Limit: 1})
-	if err != nil {
+	if err = c.seen(err); err != nil {
 		return ChannelPost{}, lookupStatus(err), err
 	}
 	if len(ms) == 0 {
@@ -106,7 +106,7 @@ func (c *Client) PersonalChannelPost(ctx context.Context, user int64) (ChannelPo
 
 func (c *Client) MemberCount(ctx context.Context, chat int64) (int, string, error) {
 	n, err := c.Bot.GetChatMemberCount(ctx, &bot.GetChatMemberCountParams{ChatID: chat})
-	if err != nil {
+	if err = c.seen(err); err != nil {
 		return 0, lookupStatus(err), err
 	}
 	return n, ProfileOK, nil
@@ -114,7 +114,7 @@ func (c *Client) MemberCount(ctx context.Context, chat int64) (int, string, erro
 
 func (c *Client) ChannelInfo(ctx context.Context, chat int64) (ChannelDetails, string, error) {
 	ch, err := c.Bot.GetChat(ctx, &bot.GetChatParams{ChatID: chat})
-	if err != nil {
+	if err = c.seen(err); err != nil {
 		return ChannelDetails{}, lookupStatus(err), err
 	}
 	if ch.ID != chat {

@@ -10,8 +10,18 @@ import type {
   BlueprintDetail,
   BlueprintLayout,
   BlueprintOptions,
+  BlueprintTraceList,
   BlueprintVersionMeta,
   BotStatus,
+  GroupKvBusyFailure,
+  GroupKvEntry,
+  GroupKvEntryDetail,
+  GroupKvLimits,
+  GroupKvLimitsRequest,
+  GroupKvMember,
+  GroupKvSettings,
+  GroupKvStatus,
+  Step,
   ExecutionRecordDetail,
   ExecutionRecordItem,
   Graph,
@@ -46,6 +56,9 @@ export const GROUP_ID = 12
 export const BLUEPRINT_ID = 5
 export const RECORD_ID = 1001
 export const TRACE_ID = 'task1-5'
+export const KV_BLUEPRINT_ID = 10
+export const KV_RECORD_ID = 1002
+export const KV_TRACE_ID = 'task7-10'
 
 const NOW = new Date('2026-12-22T10:00:00Z')
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -92,6 +105,8 @@ export const ALL_ACTIONS = [
   'group.records.export.delegate',
   'group.retention.manage',
   'group.actions.view',
+  'group.kv.view',
+  'group.kv.manage',
 ]
 
 export function group(id: number): GroupBody {
@@ -152,6 +167,40 @@ export const GRAPH: Graph = {
   ],
 }
 
+const KV_NODES = [
+  { id: 'n2', kind: 'kv_read', name: '读警告次数', ref: 'kvdb1', command: 'GET warn:{{ src.sender.id }}', max_wait: 10 },
+  { id: 'n3', kind: 'kv_write', name: '警告加一', ref: 'kvdb2', command: 'INCR warn:{{ src.sender.id }}', max_wait: 10 },
+  { id: 'n4', kind: 'kv_write', name: '记下见过', ref: 'kvdb3', command: 'SADD seen {{ src.sender.id }}', max_wait: 10 },
+  { id: 'n5', kind: 'kv_write', name: '留言', ref: 'kvdb4', command: 'SET note:{{ src.sender.id }} "{{ src.message.text }}" EX 600', max_wait: 30 },
+  { id: 'n6', kind: 'kv_write', name: '今日计数', ref: 'kvdb5', command: 'INCR daily:{{ src.sender.id }}', max_wait: 30 },
+] as const
+
+const KV_CHAIN = ['src', ...KV_NODES.map((n) => n.id), 'r1']
+
+export const KV_GRAPH: Graph = {
+  schema: 2,
+  nodes: [
+    {
+      id: 'src',
+      kind: 'event_source',
+      name: '消息源',
+      ref: 'src',
+      position: { x: 0, y: 0 },
+      config: { event: 'message', edits: false, exclude: { admins: true, bots: true, channel_forwards: true }, sender_profile: false },
+    },
+    ...KV_NODES.map((n, i) => ({
+      id: n.id,
+      kind: n.kind,
+      name: n.name,
+      ref: n.ref,
+      position: { x: 260 * (i + 1), y: i % 2 === 0 ? 0 : 120 },
+      config: { command: n.command, max_wait: n.max_wait },
+    })),
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 260 * 6, y: 0 }, config: { image_storage: 'metadata' } },
+  ],
+  edges: KV_CHAIN.slice(1).map((to, i) => ({ id: `e${i + 1}`, from: { node: KV_CHAIN[i], port: 'out' }, to: { node: to, port: 'in' } })),
+}
+
 export const BLUEPRINT_OPTIONS: BlueprintOptions = {
   service_kinds: ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer'],
   node_kinds: PORT_OPTIONS.node_kinds,
@@ -206,7 +255,7 @@ export function blueprint(id: number): BlueprintDetail {
     folder_id: 7,
     current_version: 3,
     version: VERSION,
-    graph: GRAPH,
+    graph: id === KV_BLUEPRINT_ID ? KV_GRAPH : GRAPH,
     warnings: [],
     created_by: ALICE,
     created_at: ago(3000),
@@ -215,7 +264,7 @@ export function blueprint(id: number): BlueprintDetail {
 }
 
 export const BLUEPRINTS: BlueprintLayout = {
-  blueprint_count: 3,
+  blueprint_count: 4,
   blueprint_limit: 10,
   blueprint_limit_custom: false,
   folder_count: 2,
@@ -229,6 +278,7 @@ export const BLUEPRINTS: BlueprintLayout = {
       blueprints: [
         { id: BLUEPRINT_ID, name: 'ad-check', description: '删除广告', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 3, updated_at: ago(60) },
         { id: 6, name: 'welcome', description: '新成员欢迎', event: 'member_join', enabled: true, debug_until: null, on_failure: 'stop', current_version: 1, updated_at: ago(900) },
+        { id: KV_BLUEPRINT_ID, name: 'warn-count', description: '记警告次数', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 3, updated_at: ago(30) },
       ],
     },
     {
@@ -263,7 +313,16 @@ function recordItem(id: number, i: number): ExecutionRecordItem {
   }
 }
 
-export const RECORDS: ExecutionRecordItem[] = Array.from({ length: 12 }, (_, i) => recordItem(RECORD_ID - i, i))
+const KV_RECORD_ITEM: ExecutionRecordItem = {
+  ...recordItem(KV_RECORD_ID, 0),
+  created_at: ago(2),
+  blueprint_id: KV_BLUEPRINT_ID,
+  blueprint_name: 'warn-count',
+  labels: [],
+  summary: { excerpt: '加我领福利', subject: { name: 'Alice', username: 'alice' }, answers: [], link: 'https://t.me/c/1234567890/52' },
+}
+
+export const RECORDS: ExecutionRecordItem[] = [KV_RECORD_ITEM, ...Array.from({ length: 12 }, (_, i) => recordItem(RECORD_ID - i, i))]
 
 const TRACE: Trace = {
   v: 3,
@@ -294,6 +353,185 @@ export const RECORD: ExecutionRecordDetail = {
   ...recordItem(RECORD_ID, 1),
   trace: TRACE,
   graph: GRAPH,
+}
+
+function kvStep(i: number, kv: NonNullable<Step['kv']>, over: Partial<Step> = {}): Step {
+  const node = KV_NODES[i]
+  return {
+    node_id: node.id,
+    kind: node.kind,
+    name: node.name,
+    started_at: ago(2),
+    duration_ms: 6 + kv.waited_ms,
+    status: 'ok',
+    port: 'out',
+    kv,
+    ...over,
+  }
+}
+
+const SOURCE_STEP: Step = { node_id: 'src', kind: 'event_source', name: '消息源', started_at: ago(2), duration_ms: 0, status: 'ok', port: 'out' }
+
+const BUSY = { category: 'group_kv', reason: 'group_kv_busy' } as const
+
+const KV_STEPS: Step[] = [
+  SOURCE_STEP,
+  kvStep(0, { command: 'GET', args: ['warn:111'], write: false, waited_ms: 0, result: { exists: true, value: '2', number: 2, full: false } }),
+  kvStep(1, { command: 'INCR', args: ['warn:111'], write: true, waited_ms: 0, result: { value: 3, full: false } }),
+  kvStep(2, { command: 'SADD', args: ['seen', '111'], write: true, waited_ms: 0, result: { value: 0, full: true } }),
+  kvStep(3, { command: 'SET', args: ['note:111', '加我领福利 速来', 'EX', '600'], write: true, waited_ms: 1200, result: { ok: true, full: false } }),
+  kvStep(4, { command: 'INCR', args: ['daily:111'], write: true, waited_ms: 30000 }, { status: 'failed', port: null, error: BUSY }),
+]
+
+function kvTrace(over: Partial<Trace>): Trace {
+  return {
+    ...TRACE,
+    id: KV_TRACE_ID,
+    task_id: 'task7',
+    blueprint_id: KV_BLUEPRINT_ID,
+    blueprint_name: 'warn-count',
+    outcome: 'failed',
+    recorded: null,
+    labels: [],
+    started_at: ago(2),
+    duration_ms: 31_260,
+    steps: KV_STEPS,
+    ...over,
+  }
+}
+
+export const KV_TRACE = kvTrace({})
+
+export const KV_RECORD: ExecutionRecordDetail = {
+  ...KV_RECORD_ITEM,
+  trace: kvTrace({ outcome: 'ended', recorded: 'r1', duration_ms: 1260, steps: [...KV_STEPS.slice(0, 5), kvStep(4, { command: 'INCR', args: ['daily:111'], write: true, waited_ms: 0, result: { value: 17, full: false } }), { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 4, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: false } }] }),
+  graph: KV_GRAPH,
+}
+
+export const KV_TRACES: BlueprintTraceList = {
+  items: [{ id: KV_TRACE_ID, event: 'message', edited: false, started_at: ago(2), outcome: 'failed', kept_for: 'failed', failed_node: 'n6', recorded: false, error: BUSY, queued_ms: 40 }],
+  total: 1,
+}
+
+export const KV_DRY_RUN: Trace = kvTrace({
+  id: 'dry1-10',
+  task_id: 'dry1',
+  trigger: 'dry_run',
+  outcome: 'ended',
+  recorded: 'r1',
+  duration_ms: 48,
+  steps: [
+    SOURCE_STEP,
+    kvStep(0, { command: 'GET', args: ['warn:111'], write: false, waited_ms: 0, result: { exists: false, value: null, number: null, full: false } }),
+    kvStep(1, { command: 'INCR', args: ['warn:111'], write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
+    kvStep(2, { command: 'SADD', args: ['seen', '111'], write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
+    kvStep(3, { command: 'SET', args: ['note:111', '加我领福利 速来', 'EX', '600'], write: true, dry_run: true, waited_ms: 0, result: { ok: true, full: false } }),
+    kvStep(4, { command: 'INCR', args: ['daily:111'], write: true, dry_run: true, waited_ms: 0, result: { value: 1, full: false } }),
+    { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 1, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: true } },
+  ],
+})
+
+const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
+
+const KV_STATUS: Record<number, GroupKvStatus> = {
+  12: { used: 2000, limit: 2000, full: true, disabled: false },
+  13: { used: 37, limit: -1, full: false, disabled: false },
+  14: { used: 412, limit: 2000, full: false, disabled: true },
+}
+
+export function kvStatus(groupId: number): GroupKvStatus {
+  return KV_STATUS[groupId] ?? { used: 0, limit: 2000, full: false, disabled: false }
+}
+
+export function kvBusyFailures(groupId: number): GroupKvBusyFailure[] {
+  if (groupId !== GROUP_ID) return []
+  return [
+    { blueprint_id: KV_BLUEPRINT_ID, blueprint_name: 'warn-count', node_id: 'n6', node_name: '今日计数', at: inMinutes(-2) },
+    { blueprint_id: KV_BLUEPRINT_ID, blueprint_name: 'warn-count', node_id: 'n5', node_name: '留言', at: inMinutes(-95) },
+  ]
+}
+
+
+const KV_MEMBERS: Record<string, GroupKvMember[]> = {
+  'list:trusted': ['42', '111', '222', '9001'].map((member) => ({ member, value: null })),
+  seen: Array.from({ length: 45 }, (_, i) => ({ member: String(100 + i * 7), value: null })),
+  'profile:111': [
+    { member: 'first_seen', value: '2026-11-02' },
+    { member: 'nick', value: 'Alice' },
+    { member: 'note', value: '老成员，别误伤' },
+  ],
+}
+
+const KV_STRINGS: Record<string, string> = {
+  'cd:111': '1',
+  'daily:111': '17',
+  'note:111': '加我领福利 速来',
+  'warn:111': '3',
+  'warn:222': '1',
+  'warn:42': '5',
+  motd: '欢迎来到 Example group，发广告直接移出。',
+  'a/b?c#d%e': 'odd',
+  '计数:今天': '128',
+}
+
+const KV_EXPIRY: Record<string, string> = {
+  'cd:111': inMinutes(4),
+  'daily:111': inMinutes(14 * 60),
+  'note:111': inMinutes(8),
+}
+
+const KV_ENTRIES: GroupKvEntry[] = [
+  ...Object.keys(KV_STRINGS).map((name): GroupKvEntry => ({ name, type: 'string', items: 1, expires_at: KV_EXPIRY[name] ?? null })),
+  { name: 'list:trusted', type: 'set', items: KV_MEMBERS['list:trusted'].length, expires_at: null },
+  { name: 'seen', type: 'set', items: KV_MEMBERS.seen.length, expires_at: null },
+  { name: 'profile:111', type: 'hash', items: KV_MEMBERS['profile:111'].length, expires_at: inMinutes(30 * 24 * 60) },
+]
+KV_ENTRIES.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+
+function pageOf<T>(all: T[], page: number, limit: number) {
+  const p = Number.isSafeInteger(page) && page > 0 ? page : 1
+  const l = Number.isSafeInteger(limit) && limit > 0 ? Math.min(limit, 100) : 50
+  return { items: all.slice((p - 1) * l, p * l), total: all.length }
+}
+
+export function kvEntries(prefix: string, page: number, limit: number) {
+  return pageOf(
+    KV_ENTRIES.filter((e) => e.name.startsWith(prefix)),
+    page,
+    limit,
+  )
+}
+
+export function kvEntry(name: string): GroupKvEntryDetail | null {
+  const e = KV_ENTRIES.find((x) => x.name === name)
+  if (!e) return null
+  return e.type === 'string' ? { ...e, value: KV_STRINGS[name] } : { ...e }
+}
+
+export function kvMembers(name: string, page: number, limit: number) {
+  const e = KV_ENTRIES.find((x) => x.name === name)
+  if (!e) return null
+  if (e.type === 'string') return 'wrong_type' as const
+  return pageOf(KV_MEMBERS[name] ?? [], page, limit)
+}
+
+export const KV_SETTINGS: GroupKvSettings = { item_limit: 2000, rate: 10, burst: 30 }
+
+const KV_CUSTOM: Record<number, GroupKvLimitsRequest> = {
+  13: { item_limit: -1, rate: 20, burst: 60, disabled: false },
+  14: { item_limit: null, rate: null, burst: null, disabled: true },
+}
+
+export function kvLimits(groupId: number, req?: GroupKvLimitsRequest): GroupKvLimits {
+  const r = req ?? KV_CUSTOM[groupId] ?? { item_limit: null, rate: null, burst: null, disabled: false }
+  const pick = (v: number | null, d: number) => ({ value: v ?? d, custom: v !== null })
+  return {
+    item_limit: pick(r.item_limit, KV_SETTINGS.item_limit),
+    rate: pick(r.rate, KV_SETTINGS.rate),
+    burst: pick(r.burst, KV_SETTINGS.burst),
+    disabled: r.disabled,
+    used: kvStatus(groupId).used,
+  }
 }
 
 export const ACTION_LOGS: ActionLogItem[] = Array.from({ length: 8 }, (_, i) => ({
@@ -463,6 +701,12 @@ export const RECORD_EXPORTS: RecordExportListBody = {
   max_bytes: 2147483648,
 }
 
+const KV_ROOT_ROWS: Record<number, RootGroupItem['kv']> = {
+  12: { used: 2000, limit: 2000, busy_24h: 12, disabled: false },
+  13: { used: 37, limit: -1, busy_24h: 0, disabled: false },
+  14: { used: 412, limit: 2000, busy_24h: 0, disabled: true },
+}
+
 export const ALL_GROUPS: PageRootGroupItem = {
   items: MY_GROUPS.map((g): RootGroupItem => ({
     id: g.id,
@@ -477,7 +721,7 @@ export const ALL_GROUPS: PageRootGroupItem = {
     blueprints: { count: 3, limit: 10, custom: false },
     group_llm_upstreams: { count: 1, limit: 3, custom: g.id === 13 },
     grants_custom: false,
-    kv: { used: 0, limit: 2000, busy_24h: 0, disabled: false },
+    kv: { ...KV_ROOT_ROWS[g.id] },
   })),
   next_cursor: null,
 }

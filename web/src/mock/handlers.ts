@@ -2,7 +2,7 @@ import { Faker, base, en } from '@faker-js/faker'
 import { HttpResponse, type HttpHandler } from 'msw'
 import { createMswHandlers, type MswHandlerFactories } from '../api/gen/msw.gen'
 import * as fakes from '../api/gen/@faker-js/faker.gen'
-import type { GetMeResponses, PollLoginRequestResponses } from '../api/gen/types.gen'
+import type { EditGroupKvData, GetMeResponses, PollLoginRequestResponses, SetGroupKvLimitsData, SetGroupKvSettingsData } from '../api/gen/types.gen'
 import * as fx from './fixtures'
 
 const SEED = 20261222
@@ -33,6 +33,10 @@ function fakeHandler(key: keyof MswHandlerFactories, factory: MswHandlerFactorie
 }
 
 const anonymous = () => sessionStorage.getItem(ANON_KEY) === '1'
+
+function problem(status: number, title: string, reason?: string) {
+  return HttpResponse.json({ title, status }, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : undefined })
+}
 
 export function buildHandlers(): HttpHandler[] {
   const { pick } = createMswHandlers({ baseUrl: '' })
@@ -66,10 +70,18 @@ export function buildHandlers(): HttpHandler[] {
     pick.getBlueprint(({ params }) => HttpResponse.json(fx.blueprint(id(params, 'blueprint_id')))),
     pick.getBlueprintOptions({ body: fx.BLUEPRINT_OPTIONS }),
     pick.listBlueprintVersions({ body: fx.BLUEPRINT_VERSIONS }),
-    pick.listBlueprintTraces({ body: { items: [], total: 0 } }),
+    pick.listBlueprintTraces(({ params }) =>
+      HttpResponse.json(id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? fx.KV_TRACES : { items: [], total: 0 }),
+    ),
+    pick.getBlueprintTrace(({ params }) =>
+      HttpResponse.json(params.trace_id === fx.KV_TRACE_ID ? { trace: fx.KV_TRACE, graph: fx.KV_GRAPH } : { trace: fx.RECORD.trace, graph: fx.GRAPH }),
+    ),
+    pick.runBlueprintDryRun(({ params }) =>
+      HttpResponse.json({ trace: id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? fx.KV_DRY_RUN : { ...fx.RECORD.trace, trigger: 'dry_run' as const } }),
+    ),
     pick.checkBlueprintGraph({ body: { errors: [], warnings: [], ref_inputs: {}, scope: {} } }),
     pick.listExecutionRecords({ body: { items: fx.RECORDS, total: fx.RECORDS.length } }),
-    pick.getExecutionRecord({ body: fx.RECORD }),
+    pick.getExecutionRecord(({ params }) => HttpResponse.json(id(params, 'record_id') === fx.KV_RECORD_ID ? fx.KV_RECORD : fx.RECORD)),
     pick.findExecutionRecordByTrace({ body: { record_id: fx.RECORD_ID } }),
     pick.listActionLogs({ body: { items: fx.ACTION_LOGS, total: fx.ACTION_LOGS.length } }),
     pick.listActionFailures({ body: { items: [] } }),
@@ -92,6 +104,42 @@ export function buildHandlers(): HttpHandler[] {
     pick.getRetentionSettings({ body: fx.RETENTION_SETTINGS }),
     pick.getRecordExportSettings({ body: fx.RECORD_EXPORT_SETTINGS }),
     pick.getProfileCache({ body: fx.PROFILE_CACHE }),
+    pick.getGroupKv(({ params }) => HttpResponse.json(fx.kvStatus(id(params, 'group_id')))),
+    pick.listGroupKvEntries(({ request }) => {
+      const q = new URL(request.url).searchParams
+      return HttpResponse.json(fx.kvEntries(q.get('prefix') ?? '', Number(q.get('page') ?? 1), Number(q.get('limit') ?? 50)))
+    }),
+    pick.getGroupKvEntry(({ request }) => {
+      const e = fx.kvEntry(new URL(request.url).searchParams.get('name') ?? '')
+      return e ? HttpResponse.json(e) : problem(404, 'Not Found')
+    }),
+    pick.listGroupKvMembers(({ request }) => {
+      const q = new URL(request.url).searchParams
+      const r = fx.kvMembers(q.get('name') ?? '', Number(q.get('page') ?? 1), Number(q.get('limit') ?? 50))
+      if (r === null) return problem(404, 'Not Found')
+      if (r === 'wrong_type') return problem(409, 'Conflict', 'kv_wrong_type')
+      return HttpResponse.json(r)
+    }),
+    pick.editGroupKv(async ({ params, request }) => {
+      const body = (await request.json()) as EditGroupKvData['body']
+      const status = fx.kvStatus(id(params, 'group_id'))
+      const exists = fx.kvEntry(body.name) !== null
+      if (body.op === 'set_string' && body.if_absent && exists) return problem(409, 'Conflict', 'group_kv_exists')
+      if (status.full && !exists && ['set_string', 'add_member', 'set_field'].includes(body.op)) return problem(409, 'Conflict', 'group_kv_full')
+      const result = body.op === 'set_string' ? { ok: true, full: false } : { value: body.op === 'delete' && !exists ? 0 : 1, full: false }
+      return HttpResponse.json({ result, status })
+    }),
+    pick.clearGroupKv(({ params }) => {
+      const status = fx.kvStatus(id(params, 'group_id'))
+      return HttpResponse.json({ deleted_items: status.used, status: { ...status, used: 0, full: false } })
+    }),
+    pick.listGroupKvBusyFailures(({ params }) => HttpResponse.json({ items: fx.kvBusyFailures(id(params, 'group_id')) })),
+    pick.getGroupKvSettings({ body: fx.KV_SETTINGS }),
+    pick.setGroupKvSettings(async ({ request }) => HttpResponse.json((await request.json()) as SetGroupKvSettingsData['body'])),
+    pick.getGroupKvLimits(({ params }) => HttpResponse.json(fx.kvLimits(id(params, 'group_id')))),
+    pick.setGroupKvLimits(async ({ params, request }) =>
+      HttpResponse.json(fx.kvLimits(id(params, 'group_id'), (await request.json()) as SetGroupKvLimitsData['body'])),
+    ),
   ]
 
   const fallbacks = (Object.keys(pick) as (keyof MswHandlerFactories)[]).map((key) => fakeHandler(key, pick[key]))

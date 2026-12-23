@@ -2,6 +2,7 @@ package userbots
 
 import (
 	"context"
+	"errors"
 
 	"gorm.io/gorm"
 
@@ -58,8 +59,29 @@ func (s *Service) Select(ctx context.Context, groupID int64, actor Actor, choice
 }
 
 func (s *Service) Unbind(ctx context.Context, groupID int64, reason string, by int64) error {
-	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		_, _, err := store.ClearServiceBot(ctx, tx, groupID, reason, s.now())
+	var notices []groups.Notice
+	err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		was, changed, err := store.ClearServiceBot(ctx, tx, groupID, reason, s.now())
+		if err != nil || !changed || was.Kind != store.ServiceBotKindUser {
+			return err
+		}
+		b, err := store.GetUserBot(ctx, tx, was.BotID)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		var g store.Group
+		if err := tx.Take(&g, groupID).Error; err != nil {
+			return err
+		}
+		notices, err = s.unboundNotices(ctx, tx, &g, b, reason, 0)
 		return err
 	})
+	if err != nil {
+		return err
+	}
+	sendAll(ctx, notices)
+	return nil
 }

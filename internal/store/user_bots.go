@@ -79,6 +79,14 @@ func UpsertUserBotChat(ctx context.Context, tx *gorm.DB, c UserBotChat) error {
 	}).Create(&c).Error)
 }
 
+func TouchUserBotChat(ctx context.Context, tx *gorm.DB, c UserBotChat) error {
+	c.Status, c.LeftAt = BotStatusPresent, nil
+	return translate(tx.WithContext(ctx).Omit(clause.Associations).Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "bot_id"}, {Name: "chat_id"}},
+		DoUpdates: clause.AssignmentColumns([]string{"status", "title", "type", "seen_at", "left_at"}),
+	}).Create(&c).Error)
+}
+
 func GetUserBotChat(ctx context.Context, db *gorm.DB, botID, chatID int64) (*UserBotChat, error) {
 	var c UserBotChat
 	if err := db.WithContext(ctx).Take(&c, "bot_id = ? AND chat_id = ?", botID, chatID).Error; err != nil {

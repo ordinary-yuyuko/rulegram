@@ -301,3 +301,65 @@ func TestServiceBotIdleSince(t *testing.T) {
 		t.Fatal("idle_since written while another group still uses the bot after a swap")
 	}
 }
+
+func TestUnbindUserBotEverywhere(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	at := time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
+	b := store.UserBot{BotID: 7001, OwnerTgID: 42, Username: "b", Name: "B", TokenRev: 1, TokenState: store.UserBotTokenOK, RegisteredAt: at}
+	if err := store.CreateUserBot(ctx, db, &b); err != nil {
+		t.Fatal(err)
+	}
+	g1 := seedServiceBotGroup(t, db, -7400, store.BotStatusPresent)
+	g2 := seedServiceBotGroup(t, db, -7401, store.BotStatusPresent)
+	g3 := seedServiceBotGroup(t, db, -7402, store.BotStatusPresent)
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		for _, g := range []*store.Group{g1, g2} {
+			if err := store.SetServiceBot(ctx, tx, g.ID, store.ServiceBotKindUser, 7001, at); err != nil {
+				return err
+			}
+		}
+		return store.SetServiceBot(ctx, tx, g3.ID, store.ServiceBotKindUser, 7002, at)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	var got []store.Group
+	later := at.Add(time.Hour)
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		var err error
+		got, err = store.UnbindUserBotEverywhere(ctx, tx, 7001, "deleted", later)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Title == "" {
+		t.Fatalf("returned %+v", got)
+	}
+	for _, g := range []*store.Group{g1, g2} {
+		r := reloadGroup(t, db, g.ID)
+		if r.ServiceBotKind != store.ServiceBotKindNone || r.ServiceBotEpoch != 2 || *r.UnboundReason != "deleted" {
+			t.Fatalf("group %d: %+v", g.ID, r)
+		}
+	}
+	if r := reloadGroup(t, db, g3.ID); r.ServiceBotKind != store.ServiceBotKindUser {
+		t.Fatalf("other bot's group touched: %+v", r)
+	}
+	if bb, _ := store.GetUserBot(ctx, db, 7001); bb.IdleSince == nil || !bb.IdleSince.Equal(later) {
+		t.Fatalf("idle_since = %v", bb.IdleSince)
+	}
+
+	if err := db.Transaction(func(tx *gorm.DB) error {
+		changed, err := store.ClearUserServiceBot(ctx, tx, g3.ID, 7001, "grant_off", later)
+		if err != nil || changed {
+			t.Errorf("clear for another bot: %v %v", changed, err)
+		}
+		changed, err = store.ClearUserServiceBot(ctx, tx, g3.ID, 7002, "grant_off", later)
+		if err != nil || !changed {
+			t.Errorf("clear own: %v %v", changed, err)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

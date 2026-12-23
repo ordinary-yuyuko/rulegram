@@ -4,31 +4,13 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
 	"github.com/madousho-ai/rulegram/internal/userbots"
 )
-
-const mainBot = 999
-
-var tNow = time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
-
-type env struct {
-	svc *userbots.Service
-	db  *gorm.DB
-}
-
-func newEnv(t *testing.T) *env {
-	t.Helper()
-	db := testdb.Open(t)
-	g := groups.New(groups.Options{DB: db, BotID: mainBot, Clock: func() time.Time { return tNow }})
-	return &env{svc: userbots.New(userbots.Options{DB: db, Groups: g, Clock: func() time.Time { return tNow }}), db: db}
-}
 
 func (e *env) seed(t *testing.T, chatID int64) *store.Group {
 	t.Helper()

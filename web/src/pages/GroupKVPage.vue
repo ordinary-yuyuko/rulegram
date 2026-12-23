@@ -499,6 +499,19 @@ function askClear() {
   .kv-notes {
     padding-inline: 9px;
   }
+  .kv-group-row {
+    display: block;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .kv-group-row th {
+    display: block;
+    padding: 11px 9px 5px;
+    border-top: 0;
+  }
+  .kv-section + .kv-section .kv-group-row th {
+    border-top: 1px solid var(--edge);
+  }
   .kv-open {
     max-width: 100%;
     white-space: normal;

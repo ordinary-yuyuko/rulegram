@@ -14,6 +14,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/auth"
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/dryrun"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
 	"github.com/madousho-ai/rulegram/internal/profiles"
@@ -36,6 +37,10 @@ func mapErr(err error) error {
 	var fe *dryrun.FormError
 	var re *retention.OpError
 	var rce *records.OpError
+	var gke *groupkv.Error
+	var gki *groupkv.InputError
+	var gkr *groupkv.RateLimited
+	var gks *groupkv.SettingsError
 	switch {
 	case err == nil:
 		return nil
@@ -88,6 +93,14 @@ func mapErr(err error) error {
 		return invalidInput("body.delete_service_messages", "unknown_value")
 	case errors.As(err, &pe):
 		return invalidInput("body.kinds", pe.Code)
+	case errors.As(err, &gkr):
+		return tooMany("too many group KV requests", gkr.RetryAfter, http.Header{"X-Rulegram-Reason": {groupkv.ReasonRateLimited}})
+	case errors.As(err, &gki):
+		return groupKVInvalid("body", gki.Fields)
+	case errors.As(err, &gks):
+		return groupKVInvalid("body", gks.Fields)
+	case errors.As(err, &gke):
+		return groupKVReason(gke.Reason)
 	default:
 		// 业务层只会把 Valkey 或数据库故障往上抛，契约统一按 503 处理。
 		return huma.Error503ServiceUnavailable("service unavailable")
@@ -176,4 +189,36 @@ func invalidInput(loc, code string) error {
 		huma.NewError(http.StatusUnprocessableEntity, "invalid input", &huma.ErrorDetail{Location: loc, Message: code}),
 		http.Header{"X-Rulegram-Reason": {"invalid_input"}},
 	)
+}
+
+func groupKVErr(err error, in string) error {
+	var gki *groupkv.InputError
+	if errors.As(err, &gki) {
+		return groupKVInvalid(in, gki.Fields)
+	}
+	return mapErr(err)
+}
+
+func groupKVInvalid(in string, fields []groupkv.FieldError) error {
+	details := make([]error, len(fields))
+	for i, f := range fields {
+		details[i] = &huma.ErrorDetail{Location: in + "." + f.Field, Message: f.Code}
+	}
+	return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "invalid input", details...),
+		http.Header{"X-Rulegram-Reason": {"invalid_input"}})
+}
+
+func groupKVReason(reason string) error {
+	h := http.Header{"X-Rulegram-Reason": {reason}}
+	switch reason {
+	case groupkv.ReasonFull:
+		return huma.ErrorWithHeaders(huma.Error409Conflict("group KV store is full"), h)
+	case groupkv.ReasonExists:
+		return huma.ErrorWithHeaders(huma.Error409Conflict("key already exists"), h)
+	case groupkv.ReasonWrongType:
+		return huma.ErrorWithHeaders(huma.Error409Conflict("wrong type"), h)
+	case groupkv.ReasonUnavailable:
+		return huma.ErrorWithHeaders(huma.Error503ServiceUnavailable("group KV store unavailable"), h)
+	}
+	return huma.Error503ServiceUnavailable("service unavailable")
 }

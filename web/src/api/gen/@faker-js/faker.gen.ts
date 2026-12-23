@@ -2,7 +2,7 @@
 
 import { faker, type Faker } from '@faker-js/faker';
 
-import type { AccessModeBody, ActionFailureItem, ActionFailuresOutputBody, ActionLogItem, ActionLogTarget, ActionMention, ActionRecipient, ActionStep, ActionTarget, AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, AddAllowlistInputBody, AddedBy, AddLabelsNode, AdmissionRequestItem, AllBlueprintGcPreview, AllBlueprintGcRun, AllowlistGroupRef, AllowlistItem, Answer, AnswerSummary, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, ApproveJoinRequestNode, Attempt, BanNode, BlueprintCheck, BlueprintDetail, BlueprintEvent, BlueprintFile, BlueprintFileFolder, BlueprintFileItem, BlueprintFolder, BlueprintGcPreview, BlueprintGcRun, BlueprintGroupLlmUpstream, BlueprintItem, BlueprintLayout, BlueprintLimits, BlueprintLlmUpstreamOptions, BlueprintNodeKind, BlueprintOptions, BlueprintPlatformLlmUpstream, BlueprintPort, BlueprintPresetOption, BlueprintProblem, BlueprintSettings, BlueprintTrace, BlueprintTraceList, BlueprintTraceSummary, BlueprintTurnedOff, BlueprintVar, BlueprintVersion, BlueprintVersionMeta, BotStatus, Button, CancelRecordExportData, CancelRecordExportErrors, Chat, CheckBlueprintGraphData, CheckBlueprintGraphErrors, CheckBlueprintGraphInputBody, CheckBlueprintGraphResponses, ClearProfileCacheData, ClearProfileCacheErrors, ClearProfileCacheInputBody, Condition, ConditionInput, ConditionNode, ConditionStep, CreateBlueprintData, CreateBlueprintErrors, CreateBlueprintFolderData, CreateBlueprintFolderErrors, CreateBlueprintFolderInputBody, CreateBlueprintFolderResponses, CreateBlueprintInputBody, CreateBlueprintResponses, CreatedBlueprint, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamErrors, CreateGroupLlmUpstreamInputBody, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamErrors, CreateLlmUpstreamInputBody, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetErrors, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateErrors, CreateLlmUpstreamTemplateResponses, CreateLoginRequestErrors, CreateLoginRequestResponses, CreatePresetInputBody, CreateRecordExportBody, CreateRecordExportData, CreateRecordExportErrors, CreateRecordExportResponses, CreateTemplateInputBody, DecisionImages, DecisionNode, DecisionStep, DeclineJoinRequestNode, DeleteAllSessionsErrors, DeleteBlueprintData, DeleteBlueprintErrors, DeleteBlueprintFolderData, DeleteBlueprintFolderErrors, DeletedExecutionRecords, DeleteExecutionRecordsData, DeleteExecutionRecordsErrors, DeleteExecutionRecordsFilter, DeleteExecutionRecordsInputBody, DeleteExecutionRecordsResponses, DeleteGroupLlmUpstreamData, DeleteGroupLlmUpstreamErrors, DeleteGroupRetentionCapData, DeleteGroupRetentionCapErrors, DeleteGroupRetentionCapResponses, DeleteLlmUpstreamData, DeleteLlmUpstreamErrors, DeleteLlmUpstreamGroupQuotaData, DeleteLlmUpstreamGroupQuotaErrors, DeleteLlmUpstreamKeyData, DeleteLlmUpstreamKeyErrors, DeleteLlmUpstreamPresetData, DeleteLlmUpstreamPresetErrors, DeleteLlmUpstreamTemplateData, DeleteLlmUpstreamTemplateErrors, DeleteMessageNode, DeleteRecordExportData, DeleteRecordExportErrors, DeleteSessionData, DeleteSessionErrors, DmAdminsNode, DownloadRecordExportData, DownloadRecordExportErrors, DownloadRecordExportResponses, DryRunButton, DryRunForm, DryRunInputBody, DryRunMessage, DryRunOutputBody, DryRunPerson, DryRunReply, DryRunReplyPerson, DryRunSample, Edge, Enrichment, Entity, ErrorDetail, ErrorModel, EventSourceNode, ExecutionRecordDetail, ExecutionRecordItem, ExecutionRecordRef, ExportBlueprintData, ExportBlueprintErrors, ExportBlueprintFolderData, ExportBlueprintFolderErrors, ExportBlueprintFolderResponses, ExportBlueprintResponses, ExprIssue, Facts, FailedSummary, File, FindExecutionRecordByTraceData, FindExecutionRecordByTraceErrors, FindExecutionRecordByTraceResponses, GetAccessModeErrors, GetAccessModeResponses, GetBlueprintData, GetBlueprintErrors, GetBlueprintOptionsData, GetBlueprintOptionsErrors, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsErrors, GetBlueprintSettingsResponses, GetBlueprintTraceData, GetBlueprintTraceErrors, GetBlueprintTraceResponses, GetBlueprintVersionData, GetBlueprintVersionErrors, GetBlueprintVersionResponses, GetBotStatusErrors, GetBotStatusResponses, GetExecutionRecordData, GetExecutionRecordErrors, GetExecutionRecordResponses, GetGrantDefaultsErrors, GetGrantDefaultsResponses, GetGroupData, GetGroupErrors, GetGroupGrantsData, GetGroupGrantsErrors, GetGroupGrantsResponses, GetGroupImageData, GetGroupImageErrors, GetGroupImageResponses, GetGroupResponses, GetGroupRetentionData, GetGroupRetentionErrors, GetGroupRetentionResponses, GetGroupUsageData, GetGroupUsageErrors, GetGroupUsageResponses, GetLlmUpstreamData, GetLlmUpstreamErrors, GetLlmUpstreamResponses, GetLlmUpstreamSettingsErrors, GetLlmUpstreamSettingsResponses, GetMeErrors, GetMeResponses, GetProfileCacheErrors, GetProfileCacheResponses, GetRecordExportSettingsErrors, GetRecordExportSettingsResponses, GetRetentionSettingsErrors, GetRetentionSettingsResponses, GetRootUsageData, GetRootUsageErrors, GetRootUsageResponses, GrantExceptions, GrantSet, Graph, GroupAdminItem, GroupBody, GroupGcResult, GroupGrants, GroupLimit, GroupLimitsBody, GroupLlmUpstream, GroupLlmUpstreamQuota, GroupLlmUpstreamQuotasOutputBody, GroupLlmUpstreamsBody, GroupPlatformLlmUpstream, GroupPreset, GroupQuota, GroupQuotaMeter, GroupRecordExports, GroupRetention, GroupSettingsBody, GroupSettingsInputBody, GroupTemplate, GroupTemplateRef, ImageEntry, ImageStorage, InviteLink, Join, JoinRequest, KickNode, KvReadNode, KvResult, KvStep, KvWriteNode, LayoutFolderInput, ListActionFailuresData, ListActionFailuresErrors, ListActionFailuresResponses, ListActionLogsData, ListActionLogsErrors, ListActionLogsResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListBlueprintsData, ListBlueprintsErrors, ListBlueprintsResponses, ListBlueprintTracesData, ListBlueprintTracesErrors, ListBlueprintTracesResponses, ListBlueprintVersionsData, ListBlueprintVersionsErrors, ListBlueprintVersionsResponses, ListExecutionRecordsData, ListExecutionRecordsErrors, ListExecutionRecordsResponses, ListGroupLlmUpstreamQuotasData, ListGroupLlmUpstreamQuotasErrors, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsData, ListGroupLlmUpstreamsErrors, ListGroupLlmUpstreamsResponses, ListGroupQuotasOutputBody, ListLlmUpstreamGroupQuotasData, ListLlmUpstreamGroupQuotasErrors, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsErrors, ListLlmUpstreamsOutputBody, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesErrors, ListLlmUpstreamTemplatesResponses, ListMyGroupsErrors, ListMyGroupsResponses, ListQuotaFailuresData, ListQuotaFailuresErrors, ListQuotaFailuresResponses, ListRecordExportsData, ListRecordExportsErrors, ListRecordExportsResponses, ListSessionsErrors, ListSessionsResponses, ListTemplatesOutputBody, LlmUpstreamDelegationBody, LlmUpstreamEffective, LlmUpstreamGroupQuota, LlmUpstreamLimits, LlmUpstreamPreset, LlmUpstreamQuota, LlmUpstreamRef, LlmUpstreamRetry, LlmUpstreamSettingsBody, LlmUpstreamSettingsBodyWritable, LlmUpstreamTemplate, LlmUpstreamTestResult, LoginRequestBody, LogoutErrors, MeBody, Media, Message, Missing, MuteNode, MyGroupItem, MyGroupsOutputBody, NumberedPageActionLogItem, NumberedPageExecutionRecordItem, Origin, PageAdmissionRequestItem, PageAllowlistItem, PageBlueprintVersionMeta, PageRootGroupItem, Person, PlatformLlmUpstream, PlatformLlmUpstreamDetail, PollBody, PollLoginRequestErrors, PollLoginRequestResponses, PortRef, PreviewAllBlueprintGcErrors, PreviewAllBlueprintGcResponses, PreviewBlueprintGcData, PreviewBlueprintGcErrors, PreviewBlueprintGcResponses, PreviewRecordExportData, PreviewRecordExportErrors, PreviewRecordExportResponses, ProfileCache, ProfileCacheKind, ProfileCacheTtl, ProfileUse, ProgramIdentityBody, ProgramIdentityBodyWritable, ProgramIdentityInput, QuotaFailureItem, QuotaFailureLlmUpstream, QuotaFailuresOutputBody, Read, RecordExportBackend, RecordExportBody, RecordExportDelegationBody, RecordExportLimit, RecordExportListBody, RecordExportPreviewBody, RecordExportQueryBody, RecordExportQuota, RecordExportSettingsBody, RecordExportSettingsBodyWritable, RecordExportSettingsInputBody, RecordExportSubmitter, RecordExportWindow, RecordSinkNode, RefreshBody, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RetentionCapped, RetentionOwn, RetentionPair, RetentionSettings, RootGroupItem, RootRef, RunAllBlueprintGcErrors, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunErrors, RunBlueprintDryRunResponses, RunBlueprintGcData, RunBlueprintGcErrors, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionErrors, SaveBlueprintVersionInputBody, SaveBlueprintVersionResponses, SavedBlueprintVersion, SendMessageNode, SentImage, SessionItem, SessionsOutputBody, SetAccessModeData, SetAccessModeErrors, SetAccessModeInputBody, SetAccessModeOutputBody, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutErrors, SetBlueprintLayoutInputBody, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsErrors, SetBlueprintSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsErrors, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsErrors, SetGroupGrantsResponses, SetGroupLimitsData, SetGroupLimitsErrors, SetGroupLimitsInputBody, SetGroupLimitsResponses, SetGroupRetentionCapData, SetGroupRetentionCapErrors, SetGroupRetentionCapResponses, SetGroupRetentionData, SetGroupRetentionErrors, SetGroupRetentionResponses, SetGroupSettingsData, SetGroupSettingsErrors, SetGroupSettingsResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationErrors, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaErrors, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsErrors, SetLlmUpstreamSettingsInputBody, SetLlmUpstreamSettingsResponses, SetProfileCacheData, SetProfileCacheErrors, SetProfileCacheInputBody, SetProfileCacheResponses, SetRecordExportDelegationData, SetRecordExportDelegationErrors, SetRecordExportDelegationResponses, SetRecordExportSettingsData, SetRecordExportSettingsErrors, SetRecordExportSettingsResponses, SetRetentionSettingsData, SetRetentionSettingsErrors, SetRetentionSettingsResponses, Shape, Snapshot, Step, StepError, StepLabels, StepRecord, StopNode, Subject, Summary, TestGroupLlmUpstreamData, TestGroupLlmUpstreamErrors, TestGroupLlmUpstreamResponses, TestLlmUpstreamData, TestLlmUpstreamErrors, TestLlmUpstreamResponses, TestLlmUpstreamTemplateData, TestLlmUpstreamTemplateErrors, TestLlmUpstreamTemplateResponses, Trace, UpdateBlueprintData, UpdateBlueprintErrors, UpdateBlueprintFolderData, UpdateBlueprintFolderErrors, UpdateBlueprintFolderInputBody, UpdateBlueprintFolderResponses, UpdateBlueprintInputBody, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamErrors, UpdateGroupLlmUpstreamInputBody, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamErrors, UpdateLlmUpstreamInputBody, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetErrors, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateErrors, UpdateLlmUpstreamTemplateResponses, UpdatePresetInputBody, UpdateTemplateInputBody, UsageBody, UsageGroup, UsageLlmUpstream, UsageLlmUpstreamRef, UsageRow } from '../types.gen';
+import type { AccessModeBody, ActionFailureItem, ActionFailuresOutputBody, ActionLogItem, ActionLogTarget, ActionMention, ActionRecipient, ActionStep, ActionTarget, AddAllowlistEntryData, AddAllowlistEntryErrors, AddAllowlistEntryResponses, AddAllowlistInputBody, AddedBy, AddLabelsNode, AdmissionRequestItem, AllBlueprintGcPreview, AllBlueprintGcRun, AllowlistGroupRef, AllowlistItem, Answer, AnswerSummary, ApproveAdmissionRequestData, ApproveAdmissionRequestErrors, ApproveAdmissionRequestResponses, ApproveJoinRequestNode, Attempt, BanNode, BlueprintCheck, BlueprintDetail, BlueprintEvent, BlueprintFile, BlueprintFileFolder, BlueprintFileItem, BlueprintFolder, BlueprintGcPreview, BlueprintGcRun, BlueprintGroupLlmUpstream, BlueprintItem, BlueprintLayout, BlueprintLimits, BlueprintLlmUpstreamOptions, BlueprintNodeKind, BlueprintOptions, BlueprintPlatformLlmUpstream, BlueprintPort, BlueprintPresetOption, BlueprintProblem, BlueprintSettings, BlueprintTrace, BlueprintTraceList, BlueprintTraceSummary, BlueprintTurnedOff, BlueprintVar, BlueprintVersion, BlueprintVersionMeta, BotStatus, Button, CancelRecordExportData, CancelRecordExportErrors, Chat, CheckBlueprintGraphData, CheckBlueprintGraphErrors, CheckBlueprintGraphInputBody, CheckBlueprintGraphResponses, ClearGroupKvData, ClearGroupKvErrors, ClearGroupKvInputBody, ClearGroupKvResponses, ClearProfileCacheData, ClearProfileCacheErrors, ClearProfileCacheInputBody, Condition, ConditionInput, ConditionNode, ConditionStep, CreateBlueprintData, CreateBlueprintErrors, CreateBlueprintFolderData, CreateBlueprintFolderErrors, CreateBlueprintFolderInputBody, CreateBlueprintFolderResponses, CreateBlueprintInputBody, CreateBlueprintResponses, CreatedBlueprint, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamErrors, CreateGroupLlmUpstreamInputBody, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamErrors, CreateLlmUpstreamInputBody, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetErrors, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateErrors, CreateLlmUpstreamTemplateResponses, CreateLoginRequestErrors, CreateLoginRequestResponses, CreatePresetInputBody, CreateRecordExportBody, CreateRecordExportData, CreateRecordExportErrors, CreateRecordExportResponses, CreateTemplateInputBody, DecisionImages, DecisionNode, DecisionStep, DeclineJoinRequestNode, DeleteAllSessionsErrors, DeleteBlueprintData, DeleteBlueprintErrors, DeleteBlueprintFolderData, DeleteBlueprintFolderErrors, DeletedExecutionRecords, DeleteExecutionRecordsData, DeleteExecutionRecordsErrors, DeleteExecutionRecordsFilter, DeleteExecutionRecordsInputBody, DeleteExecutionRecordsResponses, DeleteGroupLlmUpstreamData, DeleteGroupLlmUpstreamErrors, DeleteGroupRetentionCapData, DeleteGroupRetentionCapErrors, DeleteGroupRetentionCapResponses, DeleteLlmUpstreamData, DeleteLlmUpstreamErrors, DeleteLlmUpstreamGroupQuotaData, DeleteLlmUpstreamGroupQuotaErrors, DeleteLlmUpstreamKeyData, DeleteLlmUpstreamKeyErrors, DeleteLlmUpstreamPresetData, DeleteLlmUpstreamPresetErrors, DeleteLlmUpstreamTemplateData, DeleteLlmUpstreamTemplateErrors, DeleteMessageNode, DeleteRecordExportData, DeleteRecordExportErrors, DeleteSessionData, DeleteSessionErrors, DmAdminsNode, DownloadRecordExportData, DownloadRecordExportErrors, DownloadRecordExportResponses, DryRunButton, DryRunForm, DryRunInputBody, DryRunMessage, DryRunOutputBody, DryRunPerson, DryRunReply, DryRunReplyPerson, DryRunSample, Edge, EditGroupKvData, EditGroupKvErrors, EditGroupKvResponses, Enrichment, Entity, ErrorDetail, ErrorModel, EventSourceNode, ExecutionRecordDetail, ExecutionRecordItem, ExecutionRecordRef, ExportBlueprintData, ExportBlueprintErrors, ExportBlueprintFolderData, ExportBlueprintFolderErrors, ExportBlueprintFolderResponses, ExportBlueprintResponses, ExprIssue, Facts, FailedSummary, File, FindExecutionRecordByTraceData, FindExecutionRecordByTraceErrors, FindExecutionRecordByTraceResponses, GetAccessModeErrors, GetAccessModeResponses, GetBlueprintData, GetBlueprintErrors, GetBlueprintOptionsData, GetBlueprintOptionsErrors, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsErrors, GetBlueprintSettingsResponses, GetBlueprintTraceData, GetBlueprintTraceErrors, GetBlueprintTraceResponses, GetBlueprintVersionData, GetBlueprintVersionErrors, GetBlueprintVersionResponses, GetBotStatusErrors, GetBotStatusResponses, GetExecutionRecordData, GetExecutionRecordErrors, GetExecutionRecordResponses, GetGrantDefaultsErrors, GetGrantDefaultsResponses, GetGroupData, GetGroupErrors, GetGroupGrantsData, GetGroupGrantsErrors, GetGroupGrantsResponses, GetGroupImageData, GetGroupImageErrors, GetGroupImageResponses, GetGroupKvData, GetGroupKvEntryData, GetGroupKvEntryErrors, GetGroupKvEntryResponses, GetGroupKvErrors, GetGroupKvLimitsData, GetGroupKvLimitsErrors, GetGroupKvLimitsResponses, GetGroupKvResponses, GetGroupKvSettingsErrors, GetGroupKvSettingsResponses, GetGroupResponses, GetGroupRetentionData, GetGroupRetentionErrors, GetGroupRetentionResponses, GetGroupUsageData, GetGroupUsageErrors, GetGroupUsageResponses, GetLlmUpstreamData, GetLlmUpstreamErrors, GetLlmUpstreamResponses, GetLlmUpstreamSettingsErrors, GetLlmUpstreamSettingsResponses, GetMeErrors, GetMeResponses, GetProfileCacheErrors, GetProfileCacheResponses, GetRecordExportSettingsErrors, GetRecordExportSettingsResponses, GetRetentionSettingsErrors, GetRetentionSettingsResponses, GetRootUsageData, GetRootUsageErrors, GetRootUsageResponses, GrantExceptions, GrantSet, Graph, GroupAdminItem, GroupBody, GroupGcResult, GroupGrants, GroupKvBusyFailure, GroupKvBusyFailuresOutputBody, GroupKvClearResponse, GroupKvEditBody, GroupKvEditResponse, GroupKvEntry, GroupKvEntryDetail, GroupKvLimits, GroupKvLimitsRequest, GroupKvLimitValue, GroupKvMember, GroupKvSettings, GroupKvStatus, GroupLimit, GroupLimitsBody, GroupLlmUpstream, GroupLlmUpstreamQuota, GroupLlmUpstreamQuotasOutputBody, GroupLlmUpstreamsBody, GroupPlatformLlmUpstream, GroupPreset, GroupQuota, GroupQuotaMeter, GroupRecordExports, GroupRetention, GroupSettingsBody, GroupSettingsInputBody, GroupTemplate, GroupTemplateRef, ImageEntry, ImageStorage, InviteLink, Join, JoinRequest, KickNode, KvReadNode, KvResult, KvStep, KvWriteNode, LayoutFolderInput, ListActionFailuresData, ListActionFailuresErrors, ListActionFailuresResponses, ListActionLogsData, ListActionLogsErrors, ListActionLogsResponses, ListAdmissionRequestsData, ListAdmissionRequestsErrors, ListAdmissionRequestsResponses, ListAllGroupsData, ListAllGroupsErrors, ListAllGroupsResponses, ListAllowlistData, ListAllowlistErrors, ListAllowlistResponses, ListBlueprintsData, ListBlueprintsErrors, ListBlueprintsResponses, ListBlueprintTracesData, ListBlueprintTracesErrors, ListBlueprintTracesResponses, ListBlueprintVersionsData, ListBlueprintVersionsErrors, ListBlueprintVersionsResponses, ListExecutionRecordsData, ListExecutionRecordsErrors, ListExecutionRecordsResponses, ListGroupKvBusyFailuresData, ListGroupKvBusyFailuresErrors, ListGroupKvBusyFailuresResponses, ListGroupKvEntriesData, ListGroupKvEntriesErrors, ListGroupKvEntriesResponses, ListGroupKvMembersData, ListGroupKvMembersErrors, ListGroupKvMembersResponses, ListGroupLlmUpstreamQuotasData, ListGroupLlmUpstreamQuotasErrors, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsData, ListGroupLlmUpstreamsErrors, ListGroupLlmUpstreamsResponses, ListGroupQuotasOutputBody, ListLlmUpstreamGroupQuotasData, ListLlmUpstreamGroupQuotasErrors, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsErrors, ListLlmUpstreamsOutputBody, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesErrors, ListLlmUpstreamTemplatesResponses, ListMyGroupsErrors, ListMyGroupsResponses, ListQuotaFailuresData, ListQuotaFailuresErrors, ListQuotaFailuresResponses, ListRecordExportsData, ListRecordExportsErrors, ListRecordExportsResponses, ListSessionsErrors, ListSessionsResponses, ListTemplatesOutputBody, LlmUpstreamDelegationBody, LlmUpstreamEffective, LlmUpstreamGroupQuota, LlmUpstreamLimits, LlmUpstreamPreset, LlmUpstreamQuota, LlmUpstreamRef, LlmUpstreamRetry, LlmUpstreamSettingsBody, LlmUpstreamSettingsBodyWritable, LlmUpstreamTemplate, LlmUpstreamTestResult, LoginRequestBody, LogoutErrors, MeBody, Media, Message, Missing, MuteNode, MyGroupItem, MyGroupsOutputBody, NumberedPageActionLogItem, NumberedPageExecutionRecordItem, NumberedPageGroupKvEntry, NumberedPageGroupKvMember, Origin, PageAdmissionRequestItem, PageAllowlistItem, PageBlueprintVersionMeta, PageRootGroupItem, Person, PlatformLlmUpstream, PlatformLlmUpstreamDetail, PollBody, PollLoginRequestErrors, PollLoginRequestResponses, PortRef, PreviewAllBlueprintGcErrors, PreviewAllBlueprintGcResponses, PreviewBlueprintGcData, PreviewBlueprintGcErrors, PreviewBlueprintGcResponses, PreviewRecordExportData, PreviewRecordExportErrors, PreviewRecordExportResponses, ProfileCache, ProfileCacheKind, ProfileCacheTtl, ProfileUse, ProgramIdentityBody, ProgramIdentityBodyWritable, ProgramIdentityInput, QuotaFailureItem, QuotaFailureLlmUpstream, QuotaFailuresOutputBody, Read, RecordExportBackend, RecordExportBody, RecordExportDelegationBody, RecordExportLimit, RecordExportListBody, RecordExportPreviewBody, RecordExportQueryBody, RecordExportQuota, RecordExportSettingsBody, RecordExportSettingsBodyWritable, RecordExportSettingsInputBody, RecordExportSubmitter, RecordExportWindow, RecordSinkNode, RefreshBody, RefreshGroupInfoData, RefreshGroupInfoErrors, RefreshGroupInfoResponses, RejectAdmissionRequestData, RejectAdmissionRequestErrors, RemoveAllowlistEntryData, RemoveAllowlistEntryErrors, RestoreAdmissionRequestData, RestoreAdmissionRequestErrors, RetentionCapped, RetentionOwn, RetentionPair, RetentionSettings, RootGroupItem, RootGroupKv, RootRef, RunAllBlueprintGcErrors, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunErrors, RunBlueprintDryRunResponses, RunBlueprintGcData, RunBlueprintGcErrors, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionErrors, SaveBlueprintVersionInputBody, SaveBlueprintVersionResponses, SavedBlueprintVersion, SendMessageNode, SentImage, SessionItem, SessionsOutputBody, SetAccessModeData, SetAccessModeErrors, SetAccessModeInputBody, SetAccessModeOutputBody, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutErrors, SetBlueprintLayoutInputBody, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsErrors, SetBlueprintSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsErrors, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsErrors, SetGroupGrantsResponses, SetGroupKvLimitsData, SetGroupKvLimitsErrors, SetGroupKvLimitsResponses, SetGroupKvSettingsData, SetGroupKvSettingsErrors, SetGroupKvSettingsResponses, SetGroupLimitsData, SetGroupLimitsErrors, SetGroupLimitsInputBody, SetGroupLimitsResponses, SetGroupRetentionCapData, SetGroupRetentionCapErrors, SetGroupRetentionCapResponses, SetGroupRetentionData, SetGroupRetentionErrors, SetGroupRetentionResponses, SetGroupSettingsData, SetGroupSettingsErrors, SetGroupSettingsResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationErrors, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaErrors, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsErrors, SetLlmUpstreamSettingsInputBody, SetLlmUpstreamSettingsResponses, SetProfileCacheData, SetProfileCacheErrors, SetProfileCacheInputBody, SetProfileCacheResponses, SetRecordExportDelegationData, SetRecordExportDelegationErrors, SetRecordExportDelegationResponses, SetRecordExportSettingsData, SetRecordExportSettingsErrors, SetRecordExportSettingsResponses, SetRetentionSettingsData, SetRetentionSettingsErrors, SetRetentionSettingsResponses, Shape, Snapshot, Step, StepError, StepLabels, StepRecord, StopNode, Subject, Summary, TestGroupLlmUpstreamData, TestGroupLlmUpstreamErrors, TestGroupLlmUpstreamResponses, TestLlmUpstreamData, TestLlmUpstreamErrors, TestLlmUpstreamResponses, TestLlmUpstreamTemplateData, TestLlmUpstreamTemplateErrors, TestLlmUpstreamTemplateResponses, Trace, UpdateBlueprintData, UpdateBlueprintErrors, UpdateBlueprintFolderData, UpdateBlueprintFolderErrors, UpdateBlueprintFolderInputBody, UpdateBlueprintFolderResponses, UpdateBlueprintInputBody, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamErrors, UpdateGroupLlmUpstreamInputBody, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamErrors, UpdateLlmUpstreamInputBody, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetErrors, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateErrors, UpdateLlmUpstreamTemplateResponses, UpdatePresetInputBody, UpdateTemplateInputBody, UsageBody, UsageGroup, UsageLlmUpstream, UsageLlmUpstreamRef, UsageRow } from '../types.gen';
 
 export type Options = {
     faker?: Faker;
@@ -525,6 +525,8 @@ export const fakeChat = (options?: Options): Chat => {
     };
 };
 
+export const fakeClearGroupKvInputBody = (): ClearGroupKvInputBody => ({});
+
 export const fakeClearProfileCacheInputBody = (options?: Options): ClearProfileCacheInputBody => {
     const f = options?.faker ?? faker;
     return {
@@ -1011,6 +1013,131 @@ export const fakeGroupGrants = (options?: Options): GroupGrants => {
     };
 };
 
+export const fakeGroupKvBusyFailure = (options?: Options): GroupKvBusyFailure => {
+    const f = options?.faker ?? faker;
+    return {
+        at: f.date.recent().toISOString(),
+        blueprint_id: f.number.int(),
+        blueprint_name: f.string.sample(),
+        node_id: f.string.sample(),
+        node_name: f.string.sample()
+    };
+};
+
+export const fakeGroupKvBusyFailuresOutputBody = (options?: Options): GroupKvBusyFailuresOutputBody => {
+    const f = options?.faker ?? faker;
+    return {
+        items: f.datatype.boolean() ? f.helpers.multiple(() => fakeGroupKvBusyFailure(options)) : null
+    };
+};
+
+export const fakeGroupKvEditBody = (options?: Options): GroupKvEditBody => {
+    const f = options?.faker ?? faker;
+    return {
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { expires_in: f.number.int() },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { field: f.string.sample() },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { if_absent: f.datatype.boolean() },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { keep_expiry: f.datatype.boolean() },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { member: f.string.sample() },
+        name: f.string.sample(),
+        op: f.string.sample(),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { value: f.string.sample() }
+    };
+};
+
+export const fakeGroupKvEntry = (options?: Options): GroupKvEntry => {
+    const f = options?.faker ?? faker;
+    return {
+        expires_at: f.datatype.boolean() ? f.date.recent().toISOString() : null,
+        items: f.number.int(),
+        name: f.string.sample(),
+        type: f.helpers.arrayElement([
+            'string',
+            'set',
+            'hash'
+        ])
+    };
+};
+
+export const fakeGroupKvEntryDetail = (options?: Options): GroupKvEntryDetail => {
+    const f = options?.faker ?? faker;
+    return {
+        expires_at: f.datatype.boolean() ? f.date.recent().toISOString() : null,
+        items: f.number.int(),
+        name: f.string.sample(),
+        type: f.helpers.arrayElement([
+            'string',
+            'set',
+            'hash'
+        ]),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { value: f.string.sample() }
+    };
+};
+
+export const fakeGroupKvLimitValue = (options?: Options): GroupKvLimitValue => {
+    const f = options?.faker ?? faker;
+    return {
+        custom: f.datatype.boolean(),
+        value: f.number.int()
+    };
+};
+
+export const fakeGroupKvLimits = (options?: Options): GroupKvLimits => {
+    const f = options?.faker ?? faker;
+    return {
+        burst: fakeGroupKvLimitValue(options),
+        disabled: f.datatype.boolean(),
+        item_limit: fakeGroupKvLimitValue(options),
+        rate: fakeGroupKvLimitValue(options),
+        used: f.number.int()
+    };
+};
+
+export const fakeGroupKvLimitsRequest = (options?: Options): GroupKvLimitsRequest => {
+    const f = options?.faker ?? faker;
+    return {
+        burst: f.datatype.boolean() ? f.number.int() : null,
+        disabled: f.datatype.boolean(),
+        item_limit: f.datatype.boolean() ? f.number.int() : null,
+        rate: f.datatype.boolean() ? f.number.int() : null
+    };
+};
+
+export const fakeGroupKvMember = (options?: Options): GroupKvMember => {
+    const f = options?.faker ?? faker;
+    return {
+        member: f.string.sample(),
+        value: f.datatype.boolean() ? f.string.sample() : null
+    };
+};
+
+export const fakeGroupKvSettings = (options?: Options): GroupKvSettings => {
+    const f = options?.faker ?? faker;
+    return {
+        burst: f.number.int(),
+        item_limit: f.number.int(),
+        rate: f.number.int()
+    };
+};
+
+export const fakeGroupKvStatus = (options?: Options): GroupKvStatus => {
+    const f = options?.faker ?? faker;
+    return {
+        disabled: f.datatype.boolean(),
+        full: f.datatype.boolean(),
+        limit: f.number.int(),
+        used: f.number.int()
+    };
+};
+
+export const fakeGroupKvClearResponse = (options?: Options): GroupKvClearResponse => {
+    const f = options?.faker ?? faker;
+    return {
+        deleted_items: f.number.int(),
+        status: fakeGroupKvStatus(options)
+    };
+};
+
 export const fakeGroupLimit = (options?: Options): GroupLimit => {
     const f = options?.faker ?? faker;
     return {
@@ -1215,6 +1342,11 @@ export const fakeKvResult = (options?: Options): KvResult => {
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { value: undefined }
     };
 };
+
+export const fakeGroupKvEditResponse = (options?: Options): GroupKvEditResponse => ({
+    result: fakeKvResult(options),
+    status: fakeGroupKvStatus(options)
+});
 
 export const fakeKvStep = (options?: Options): KvStep => {
     const f = options?.faker ?? faker;
@@ -1505,6 +1637,22 @@ export const fakeNumberedPageActionLogItem = (options?: Options): NumberedPageAc
     const f = options?.faker ?? faker;
     return {
         items: f.datatype.boolean() ? f.helpers.multiple(() => fakeActionLogItem(options)) : null,
+        total: f.number.int()
+    };
+};
+
+export const fakeNumberedPageGroupKvEntry = (options?: Options): NumberedPageGroupKvEntry => {
+    const f = options?.faker ?? faker;
+    return {
+        items: f.datatype.boolean() ? f.helpers.multiple(() => fakeGroupKvEntry(options)) : null,
+        total: f.number.int()
+    };
+};
+
+export const fakeNumberedPageGroupKvMember = (options?: Options): NumberedPageGroupKvMember => {
+    const f = options?.faker ?? faker;
+    return {
+        items: f.datatype.boolean() ? f.helpers.multiple(() => fakeGroupKvMember(options)) : null,
         total: f.number.int()
     };
 };
@@ -2031,6 +2179,16 @@ export const fakeRetentionSettings = (options?: Options): RetentionSettings => {
     };
 };
 
+export const fakeRootGroupKv = (options?: Options): RootGroupKv => {
+    const f = options?.faker ?? faker;
+    return {
+        busy_24h: f.number.int(),
+        disabled: f.datatype.boolean(),
+        limit: f.number.int(),
+        used: f.number.int()
+    };
+};
+
 export const fakeRootGroupItem = (options?: Options): RootGroupItem => {
     const f = options?.faker ?? faker;
     return {
@@ -2042,6 +2200,7 @@ export const fakeRootGroupItem = (options?: Options): RootGroupItem => {
         group_llm_upstreams: fakeGroupLimit(options),
         id: f.number.int(),
         joined_at: f.date.recent().toISOString(),
+        kv: fakeRootGroupKv(options),
         left_at: f.datatype.boolean() ? f.date.recent().toISOString() : null,
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { purge_at: f.date.recent().toISOString() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { purged_at: f.date.recent().toISOString() },
@@ -3750,6 +3909,216 @@ export const fakeGetGroupImageResponse500 = (options?: Options): GetGroupImageEr
 
 export const fakeGetGroupImageResponse503 = (options?: Options): GetGroupImageErrors[503] => fakeErrorModel(options);
 
+export const fakeGetGroupKvRequest = (options?: Options): Omit<GetGroupKvData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            group_id: f.number.int()
+        }
+    };
+};
+
+export const fakeGetGroupKvResponse200 = (options?: Options): GetGroupKvResponses[200] => fakeGroupKvStatus(options);
+
+export const fakeGetGroupKvResponse400 = (options?: Options): GetGroupKvErrors[400] => fakeErrorModel(options);
+
+export const fakeGetGroupKvResponse401 = (options?: Options): GetGroupKvErrors[401] => fakeErrorModel(options);
+
+export const fakeGetGroupKvResponse403 = (options?: Options): GetGroupKvErrors[403] => fakeErrorModel(options);
+
+export const fakeGetGroupKvResponse404 = (options?: Options): GetGroupKvErrors[404] => fakeErrorModel(options);
+
+export const fakeGetGroupKvResponse422 = (options?: Options): GetGroupKvErrors[422] => fakeErrorModel(options);
+
+export const fakeGetGroupKvResponse500 = (options?: Options): GetGroupKvErrors[500] => fakeErrorModel(options);
+
+export const fakeGetGroupKvResponse503 = (options?: Options): GetGroupKvErrors[503] => fakeErrorModel(options);
+
+export const fakeListGroupKvBusyFailuresRequest = (options?: Options): Omit<ListGroupKvBusyFailuresData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            group_id: f.number.int()
+        }
+    };
+};
+
+export const fakeListGroupKvBusyFailuresResponse200 = (options?: Options): ListGroupKvBusyFailuresResponses[200] => fakeGroupKvBusyFailuresOutputBody(options);
+
+export const fakeListGroupKvBusyFailuresResponse400 = (options?: Options): ListGroupKvBusyFailuresErrors[400] => fakeErrorModel(options);
+
+export const fakeListGroupKvBusyFailuresResponse401 = (options?: Options): ListGroupKvBusyFailuresErrors[401] => fakeErrorModel(options);
+
+export const fakeListGroupKvBusyFailuresResponse403 = (options?: Options): ListGroupKvBusyFailuresErrors[403] => fakeErrorModel(options);
+
+export const fakeListGroupKvBusyFailuresResponse404 = (options?: Options): ListGroupKvBusyFailuresErrors[404] => fakeErrorModel(options);
+
+export const fakeListGroupKvBusyFailuresResponse422 = (options?: Options): ListGroupKvBusyFailuresErrors[422] => fakeErrorModel(options);
+
+export const fakeListGroupKvBusyFailuresResponse500 = (options?: Options): ListGroupKvBusyFailuresErrors[500] => fakeErrorModel(options);
+
+export const fakeListGroupKvBusyFailuresResponse503 = (options?: Options): ListGroupKvBusyFailuresErrors[503] => fakeErrorModel(options);
+
+export const fakeClearGroupKvRequest = (options?: Options): Omit<ClearGroupKvData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        body: fakeClearGroupKvInputBody(),
+        path: {
+            group_id: f.number.int()
+        }
+    };
+};
+
+export const fakeClearGroupKvResponse200 = (options?: Options): ClearGroupKvResponses[200] => fakeGroupKvClearResponse(options);
+
+export const fakeClearGroupKvResponse400 = (options?: Options): ClearGroupKvErrors[400] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse401 = (options?: Options): ClearGroupKvErrors[401] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse403 = (options?: Options): ClearGroupKvErrors[403] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse404 = (options?: Options): ClearGroupKvErrors[404] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse409 = (options?: Options): ClearGroupKvErrors[409] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse422 = (options?: Options): ClearGroupKvErrors[422] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse429 = (options?: Options): ClearGroupKvErrors[429] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse500 = (options?: Options): ClearGroupKvErrors[500] => fakeErrorModel(options);
+
+export const fakeClearGroupKvResponse503 = (options?: Options): ClearGroupKvErrors[503] => fakeErrorModel(options);
+
+export const fakeEditGroupKvRequest = (options?: Options): Omit<EditGroupKvData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        body: fakeGroupKvEditBody(options),
+        path: {
+            group_id: f.number.int()
+        }
+    };
+};
+
+export const fakeEditGroupKvResponse200 = (options?: Options): EditGroupKvResponses[200] => fakeGroupKvEditResponse(options);
+
+export const fakeEditGroupKvResponse400 = (options?: Options): EditGroupKvErrors[400] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse401 = (options?: Options): EditGroupKvErrors[401] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse403 = (options?: Options): EditGroupKvErrors[403] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse404 = (options?: Options): EditGroupKvErrors[404] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse409 = (options?: Options): EditGroupKvErrors[409] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse422 = (options?: Options): EditGroupKvErrors[422] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse429 = (options?: Options): EditGroupKvErrors[429] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse500 = (options?: Options): EditGroupKvErrors[500] => fakeErrorModel(options);
+
+export const fakeEditGroupKvResponse503 = (options?: Options): EditGroupKvErrors[503] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesRequest = (options?: Options): Omit<ListGroupKvEntriesData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            group_id: f.number.int()
+        },
+        query: {
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { prefix: f.string.sample() },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { page: resolveCondition(options?.useDefault ?? false, f) ? 1 : f.number.int({ min: 1, max: 1000000 }) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { limit: resolveCondition(options?.useDefault ?? false, f) ? 50 : f.number.int({ min: 1, max: 100 }) }
+        }
+    };
+};
+
+export const fakeListGroupKvEntriesResponse200 = (options?: Options): ListGroupKvEntriesResponses[200] => fakeNumberedPageGroupKvEntry(options);
+
+export const fakeListGroupKvEntriesResponse400 = (options?: Options): ListGroupKvEntriesErrors[400] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse401 = (options?: Options): ListGroupKvEntriesErrors[401] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse403 = (options?: Options): ListGroupKvEntriesErrors[403] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse404 = (options?: Options): ListGroupKvEntriesErrors[404] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse409 = (options?: Options): ListGroupKvEntriesErrors[409] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse422 = (options?: Options): ListGroupKvEntriesErrors[422] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse429 = (options?: Options): ListGroupKvEntriesErrors[429] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse500 = (options?: Options): ListGroupKvEntriesErrors[500] => fakeErrorModel(options);
+
+export const fakeListGroupKvEntriesResponse503 = (options?: Options): ListGroupKvEntriesErrors[503] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryRequest = (options?: Options): Omit<GetGroupKvEntryData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            group_id: f.number.int()
+        },
+        query: {
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { name: f.string.sample() }
+        }
+    };
+};
+
+export const fakeGetGroupKvEntryResponse200 = (options?: Options): GetGroupKvEntryResponses[200] => fakeGroupKvEntryDetail(options);
+
+export const fakeGetGroupKvEntryResponse400 = (options?: Options): GetGroupKvEntryErrors[400] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse401 = (options?: Options): GetGroupKvEntryErrors[401] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse403 = (options?: Options): GetGroupKvEntryErrors[403] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse404 = (options?: Options): GetGroupKvEntryErrors[404] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse409 = (options?: Options): GetGroupKvEntryErrors[409] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse422 = (options?: Options): GetGroupKvEntryErrors[422] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse429 = (options?: Options): GetGroupKvEntryErrors[429] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse500 = (options?: Options): GetGroupKvEntryErrors[500] => fakeErrorModel(options);
+
+export const fakeGetGroupKvEntryResponse503 = (options?: Options): GetGroupKvEntryErrors[503] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersRequest = (options?: Options): Omit<ListGroupKvMembersData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            group_id: f.number.int()
+        },
+        query: {
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { name: f.string.sample() },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { page: resolveCondition(options?.useDefault ?? false, f) ? 1 : f.number.int({ min: 1, max: 1000000 }) },
+            ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { limit: resolveCondition(options?.useDefault ?? false, f) ? 50 : f.number.int({ min: 1, max: 100 }) }
+        }
+    };
+};
+
+export const fakeListGroupKvMembersResponse200 = (options?: Options): ListGroupKvMembersResponses[200] => fakeNumberedPageGroupKvMember(options);
+
+export const fakeListGroupKvMembersResponse400 = (options?: Options): ListGroupKvMembersErrors[400] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse401 = (options?: Options): ListGroupKvMembersErrors[401] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse403 = (options?: Options): ListGroupKvMembersErrors[403] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse404 = (options?: Options): ListGroupKvMembersErrors[404] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse409 = (options?: Options): ListGroupKvMembersErrors[409] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse422 = (options?: Options): ListGroupKvMembersErrors[422] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse429 = (options?: Options): ListGroupKvMembersErrors[429] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse500 = (options?: Options): ListGroupKvMembersErrors[500] => fakeErrorModel(options);
+
+export const fakeListGroupKvMembersResponse503 = (options?: Options): ListGroupKvMembersErrors[503] => fakeErrorModel(options);
+
 export const fakeSetLlmUpstreamDelegationRequest = (options?: Options): Omit<SetLlmUpstreamDelegationData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
@@ -4711,6 +5080,38 @@ export const fakeSetGrantDefaultsResponse500 = (options?: Options): SetGrantDefa
 
 export const fakeSetGrantDefaultsResponse503 = (options?: Options): SetGrantDefaultsErrors[503] => fakeErrorModel(options);
 
+export const fakeGetGroupKvSettingsResponse200 = (options?: Options): GetGroupKvSettingsResponses[200] => fakeGroupKvSettings(options);
+
+export const fakeGetGroupKvSettingsResponse400 = (options?: Options): GetGroupKvSettingsErrors[400] => fakeErrorModel(options);
+
+export const fakeGetGroupKvSettingsResponse401 = (options?: Options): GetGroupKvSettingsErrors[401] => fakeErrorModel(options);
+
+export const fakeGetGroupKvSettingsResponse404 = (options?: Options): GetGroupKvSettingsErrors[404] => fakeErrorModel(options);
+
+export const fakeGetGroupKvSettingsResponse422 = (options?: Options): GetGroupKvSettingsErrors[422] => fakeErrorModel(options);
+
+export const fakeGetGroupKvSettingsResponse500 = (options?: Options): GetGroupKvSettingsErrors[500] => fakeErrorModel(options);
+
+export const fakeGetGroupKvSettingsResponse503 = (options?: Options): GetGroupKvSettingsErrors[503] => fakeErrorModel(options);
+
+export const fakeSetGroupKvSettingsRequest = (options?: Options): Omit<SetGroupKvSettingsData, 'url'> => ({
+    body: fakeGroupKvSettings(options)
+});
+
+export const fakeSetGroupKvSettingsResponse200 = (options?: Options): SetGroupKvSettingsResponses[200] => fakeGroupKvSettings(options);
+
+export const fakeSetGroupKvSettingsResponse400 = (options?: Options): SetGroupKvSettingsErrors[400] => fakeErrorModel(options);
+
+export const fakeSetGroupKvSettingsResponse401 = (options?: Options): SetGroupKvSettingsErrors[401] => fakeErrorModel(options);
+
+export const fakeSetGroupKvSettingsResponse404 = (options?: Options): SetGroupKvSettingsErrors[404] => fakeErrorModel(options);
+
+export const fakeSetGroupKvSettingsResponse422 = (options?: Options): SetGroupKvSettingsErrors[422] => fakeErrorModel(options);
+
+export const fakeSetGroupKvSettingsResponse500 = (options?: Options): SetGroupKvSettingsErrors[500] => fakeErrorModel(options);
+
+export const fakeSetGroupKvSettingsResponse503 = (options?: Options): SetGroupKvSettingsErrors[503] => fakeErrorModel(options);
+
 export const fakeListAllGroupsRequest = (options?: Options): Omit<ListAllGroupsData, 'url'> => {
     const f = options?.faker ?? faker;
     return {
@@ -4784,6 +5185,53 @@ export const fakeSetGroupGrantsResponse422 = (options?: Options): SetGroupGrants
 export const fakeSetGroupGrantsResponse500 = (options?: Options): SetGroupGrantsErrors[500] => fakeErrorModel(options);
 
 export const fakeSetGroupGrantsResponse503 = (options?: Options): SetGroupGrantsErrors[503] => fakeErrorModel(options);
+
+export const fakeGetGroupKvLimitsRequest = (options?: Options): Omit<GetGroupKvLimitsData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        path: {
+            group_id: f.number.int()
+        }
+    };
+};
+
+export const fakeGetGroupKvLimitsResponse200 = (options?: Options): GetGroupKvLimitsResponses[200] => fakeGroupKvLimits(options);
+
+export const fakeGetGroupKvLimitsResponse400 = (options?: Options): GetGroupKvLimitsErrors[400] => fakeErrorModel(options);
+
+export const fakeGetGroupKvLimitsResponse401 = (options?: Options): GetGroupKvLimitsErrors[401] => fakeErrorModel(options);
+
+export const fakeGetGroupKvLimitsResponse404 = (options?: Options): GetGroupKvLimitsErrors[404] => fakeErrorModel(options);
+
+export const fakeGetGroupKvLimitsResponse422 = (options?: Options): GetGroupKvLimitsErrors[422] => fakeErrorModel(options);
+
+export const fakeGetGroupKvLimitsResponse500 = (options?: Options): GetGroupKvLimitsErrors[500] => fakeErrorModel(options);
+
+export const fakeGetGroupKvLimitsResponse503 = (options?: Options): GetGroupKvLimitsErrors[503] => fakeErrorModel(options);
+
+export const fakeSetGroupKvLimitsRequest = (options?: Options): Omit<SetGroupKvLimitsData, 'url'> => {
+    const f = options?.faker ?? faker;
+    return {
+        body: fakeGroupKvLimitsRequest(options),
+        path: {
+            group_id: f.number.int()
+        }
+    };
+};
+
+export const fakeSetGroupKvLimitsResponse200 = (options?: Options): SetGroupKvLimitsResponses[200] => fakeGroupKvLimits(options);
+
+export const fakeSetGroupKvLimitsResponse400 = (options?: Options): SetGroupKvLimitsErrors[400] => fakeErrorModel(options);
+
+export const fakeSetGroupKvLimitsResponse401 = (options?: Options): SetGroupKvLimitsErrors[401] => fakeErrorModel(options);
+
+export const fakeSetGroupKvLimitsResponse404 = (options?: Options): SetGroupKvLimitsErrors[404] => fakeErrorModel(options);
+
+export const fakeSetGroupKvLimitsResponse422 = (options?: Options): SetGroupKvLimitsErrors[422] => fakeErrorModel(options);
+
+export const fakeSetGroupKvLimitsResponse500 = (options?: Options): SetGroupKvLimitsErrors[500] => fakeErrorModel(options);
+
+export const fakeSetGroupKvLimitsResponse503 = (options?: Options): SetGroupKvLimitsErrors[503] => fakeErrorModel(options);
 
 export const fakeSetGroupLimitsRequest = (options?: Options): Omit<SetGroupLimitsData, 'url'> => {
     const f = options?.faker ?? faker;

@@ -7,10 +7,12 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
 	"github.com/madousho-ai/rulegram/internal/profiles"
@@ -222,5 +224,49 @@ func TestMapErrRetentionAndRecordsOpError(t *testing.T) {
 		if !reflect.DeepEqual(locs, c.locs) || !reflect.DeepEqual(msgs, c.msgs) {
 			t.Fatalf("%s: errors %+v", c.name, m.Errors)
 		}
+	}
+}
+
+func TestMapErrGroupKV(t *testing.T) {
+	cases := []struct {
+		in     error
+		status int
+		reason string
+		loc    string
+	}{
+		{&groupkv.Error{Reason: groupkv.ReasonFull}, 409, "group_kv_full", ""},
+		{&groupkv.Error{Reason: groupkv.ReasonExists}, 409, "group_kv_exists", ""},
+		{&groupkv.Error{Reason: groupkv.ReasonWrongType}, 409, "kv_wrong_type", ""},
+		{&groupkv.Error{Reason: groupkv.ReasonUnavailable}, 503, "group_kv_unavailable", ""},
+		{&groupkv.Error{Reason: groupkv.ReasonStorage}, 503, "", ""},
+		{&groupkv.RateLimited{RetryAfter: 1500 * time.Millisecond}, 429, "group_kv_rate_limited", ""},
+		{&groupkv.InputError{Fields: []groupkv.FieldError{{Field: "value", Code: "too_large"}}}, 422, "invalid_input", "body.value"},
+		{&groupkv.SettingsError{Fields: []groupkv.FieldError{{Field: "rate", Code: "rate_burst_mismatch"}}}, 422, "invalid_input", "body.rate"},
+	}
+	for _, c := range cases {
+		err := mapErr(fmt.Errorf("w: %w", c.in))
+		var m *huma.ErrorModel
+		if !errors.As(err, &m) || m.Status != c.status {
+			t.Fatalf("%v: %v", c.in, err)
+		}
+		var hw huma.HeadersError
+		got := ""
+		if errors.As(err, &hw) {
+			got = hw.GetHeaders().Get("X-Rulegram-Reason")
+			if c.status == 429 && hw.GetHeaders().Get("Retry-After") != "2" {
+				t.Fatalf("%v: Retry-After %q", c.in, hw.GetHeaders().Get("Retry-After"))
+			}
+		}
+		if got != c.reason {
+			t.Fatalf("%v: reason %q", c.in, got)
+		}
+		if c.loc != "" && (len(m.Errors) != 1 || m.Errors[0].Location != c.loc) {
+			t.Fatalf("%v: %+v", c.in, m.Errors)
+		}
+	}
+	err := groupKVErr(&groupkv.InputError{Fields: []groupkv.FieldError{{Field: "name", Code: "required"}}}, "query")
+	var m *huma.ErrorModel
+	if !errors.As(err, &m) || len(m.Errors) != 1 || m.Errors[0].Location != "query.name" {
+		t.Fatalf("query location %v", err)
 	}
 }

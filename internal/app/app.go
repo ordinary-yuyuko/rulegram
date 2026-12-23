@@ -408,6 +408,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Images:       imgs,
 				DryRun:       dry,
 				Retention:    ret,
+				GroupKV:      gkv,
 				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 
 				RecordExports:       rxs,

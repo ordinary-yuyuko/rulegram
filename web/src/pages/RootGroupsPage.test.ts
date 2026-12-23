@@ -35,6 +35,7 @@ function group(id: number, extra: Record<string, unknown> = {}) {
     blueprints: { count: 4, limit: 10, custom: false },
     group_llm_upstreams: { count: 3, limit: 3, custom: true },
     grants_custom: false,
+    kv: { used: 0, limit: 2000, busy_24h: 0, disabled: false },
     ...extra,
   }
 }

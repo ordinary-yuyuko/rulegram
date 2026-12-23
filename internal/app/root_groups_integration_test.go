@@ -70,6 +70,11 @@ func TestRootAllGroups(t *testing.T) {
 			}
 			q.Set("cursor", *p.NextCursor)
 		}
+		for _, it := range listAllGroups(t, env.AppEnv, root, nil) {
+			if it.KV == nil || it.KV.Used != 0 || it.KV.Limit != 2000 || it.KV.Busy24h != 0 || it.KV.Disabled {
+				t.Fatalf("kv of %d = %+v", it.ID, it.KV)
+			}
+		}
 		if len(seen) != 120 || fmt.Sprint(sizes) != "[50 50 20]" {
 			t.Fatalf("pages %v, %d distinct groups", sizes, len(seen))
 		}

@@ -110,7 +110,7 @@ func TestGroupKVUS1(t *testing.T) {
 	})
 
 	t.Run("6 deleted key reads as missing", func(t *testing.T) {
-		e.gkvMust(t, e.gid, "DEL warn:42", true)
+		e.gkvMustEdit(t, e.owner, e.gid, map[string]any{"op": "delete", "name": "warn:42"})
 		e.only(t, gkvChain("kv_read", "GET warn:{{ src.sender.id }}", true))
 		d := e.gkvRun(t, dee, 1)[0]
 		if r := gkvStep(t, d.Trace, "k").KV.Result; r.Exists == nil || *r.Exists || r.Value != "" {

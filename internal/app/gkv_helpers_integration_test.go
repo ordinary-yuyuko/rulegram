@@ -3,8 +3,12 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"sync"
@@ -316,4 +320,147 @@ func (e *gkvEnv) gkvWrite(t *testing.T, line string) records.KVResult {
 		t.Fatalf("%s: step %+v", line, st)
 	}
 	return *st.KV.Result
+}
+
+type gkvResp struct {
+	gcResp
+	retryAfter string
+}
+
+func (e *gkvEnv) gkvHTTP(t *testing.T, c *http.Client, method, path string, body any) gkvResp {
+	t.Helper()
+	var rd io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, e.BaseURL+path, rd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	out, _ := io.ReadAll(resp.Body)
+	return gkvResp{gcResp: gcResp{code: resp.StatusCode, body: out, reason: resp.Header.Get("X-Rulegram-Reason")}, retryAfter: resp.Header.Get("Retry-After")}
+}
+
+func gkvAPI(gid int64, rest string, q url.Values) string {
+	p := "/api/groups/" + strconv.FormatInt(gid, 10) + rest
+	if len(q) > 0 {
+		p += "?" + q.Encode()
+	}
+	return p
+}
+
+type gkvStatusJSON struct {
+	Used     int64 `json:"used"`
+	Limit    int   `json:"limit"`
+	Full     bool  `json:"full"`
+	Disabled bool  `json:"disabled"`
+}
+
+type gkvEntryJSON struct {
+	Name      string     `json:"name"`
+	Type      string     `json:"type"`
+	Items     int64      `json:"items"`
+	ExpiresAt *time.Time `json:"expires_at"`
+	Value     *string    `json:"value"`
+}
+
+type gkvMemberJSON struct {
+	Member string  `json:"member"`
+	Value  *string `json:"value"`
+}
+
+type gkvPageJSON[T any] struct {
+	Items []T   `json:"items"`
+	Total int64 `json:"total"`
+}
+
+type gkvEditJSON struct {
+	Result records.KVResult `json:"result"`
+	Status gkvStatusJSON    `json:"status"`
+}
+
+func (e *gkvEnv) gkvResetRate(t *testing.T, gid int64) {
+	t.Helper()
+	if err := e.Valkey.Del(context.Background(), kv.GroupKVWriteRateKey(gid), kv.GroupKVReadRateKey(gid)).Err(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *gkvEnv) gkvStatus(t *testing.T, c *http.Client, gid int64) gkvStatusJSON {
+	t.Helper()
+	r := e.gkvHTTP(t, c, http.MethodGet, gkvAPI(gid, "/kv", nil), nil)
+	r.want(t, "getGroupKV", http.StatusOK)
+	var st gkvStatusJSON
+	mustJSON(t, r.body, &st)
+	return st
+}
+
+func (e *gkvEnv) gkvEntries(t *testing.T, c *http.Client, gid int64, q url.Values) gkvPageJSON[gkvEntryJSON] {
+	t.Helper()
+	r := e.gkvHTTP(t, c, http.MethodGet, gkvAPI(gid, "/kv/entries", q), nil)
+	r.want(t, "listGroupKVEntries", http.StatusOK)
+	var p gkvPageJSON[gkvEntryJSON]
+	mustJSON(t, r.body, &p)
+	return p
+}
+
+func (e *gkvEnv) gkvEntry(t *testing.T, c *http.Client, gid int64, name string) (gkvResp, gkvEntryJSON) {
+	t.Helper()
+	r := e.gkvHTTP(t, c, http.MethodGet, gkvAPI(gid, "/kv/entry", url.Values{"name": {name}}), nil)
+	var en gkvEntryJSON
+	if r.code == http.StatusOK {
+		mustJSON(t, r.body, &en)
+	}
+	return r, en
+}
+
+func (e *gkvEnv) gkvMembers(t *testing.T, c *http.Client, gid int64, q url.Values) (gkvResp, gkvPageJSON[gkvMemberJSON]) {
+	t.Helper()
+	r := e.gkvHTTP(t, c, http.MethodGet, gkvAPI(gid, "/kv/members", q), nil)
+	var p gkvPageJSON[gkvMemberJSON]
+	if r.code == http.StatusOK {
+		mustJSON(t, r.body, &p)
+	}
+	return r, p
+}
+
+func (e *gkvEnv) gkvEdit(t *testing.T, c *http.Client, gid int64, body map[string]any) (gkvResp, gkvEditJSON) {
+	t.Helper()
+	r := e.gkvHTTP(t, c, http.MethodPost, gkvAPI(gid, "/kv/edit", nil), body)
+	var out gkvEditJSON
+	if r.code == http.StatusOK {
+		mustJSON(t, r.body, &out)
+	}
+	return r, out
+}
+
+func (e *gkvEnv) gkvMustEdit(t *testing.T, c *http.Client, gid int64, body map[string]any) gkvEditJSON {
+	t.Helper()
+	r, out := e.gkvEdit(t, c, gid, body)
+	r.want(t, "editGroupKV", http.StatusOK)
+	return out
+}
+
+func (e *gkvEnv) gkvClear(t *testing.T, c *http.Client, gid int64) (gkvResp, int64) {
+	t.Helper()
+	r := e.gkvHTTP(t, c, http.MethodPost, gkvAPI(gid, "/kv/clear", nil), map[string]any{})
+	var out struct {
+		DeletedItems int64 `json:"deleted_items"`
+	}
+	if r.code == http.StatusOK {
+		mustJSON(t, r.body, &out)
+	}
+	return r, out.DeletedItems
 }

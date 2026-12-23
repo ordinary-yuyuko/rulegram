@@ -568,6 +568,10 @@ export type CheckBlueprintGraphInputBody = {
     graph: Graph;
 };
 
+export type ClearGroupKvInputBody = {
+    [key: string]: never;
+};
+
 export type ClearProfileCacheInputBody = {
     /**
      * null clears every kind
@@ -1177,6 +1181,149 @@ export type GroupGrants = {
     exceptions: GrantExceptions;
 };
 
+export type GroupKvBusyFailure = {
+    at: string;
+    blueprint_id: number;
+    blueprint_name: string;
+    node_id: string;
+    node_name: string;
+};
+
+export type GroupKvBusyFailuresOutputBody = {
+    items: Array<GroupKvBusyFailure> | null;
+};
+
+export type GroupKvClearResponse = {
+    deleted_items: number;
+    status: GroupKvStatus;
+};
+
+export type GroupKvEditBody = {
+    /**
+     * Seconds, a positive integer
+     */
+    expires_in?: number;
+    field?: string;
+    /**
+     * set_string only: fail with 409 when the key exists
+     */
+    if_absent?: boolean;
+    /**
+     * set_string only: keep the current expiry
+     */
+    keep_expiry?: boolean;
+    member?: string;
+    name: string;
+    /**
+     * set_string, add_member, remove_member, set_field, remove_field, set_expiry, clear_expiry or delete
+     */
+    op: string;
+    value?: string;
+};
+
+export type GroupKvEditResponse = {
+    result: KvResult;
+    status: GroupKvStatus;
+};
+
+export type GroupKvEntry = {
+    /**
+     * null when the key does not expire
+     */
+    expires_at: string | null;
+    items: number;
+    name: string;
+    type: 'string' | 'set' | 'hash';
+};
+
+export type GroupKvEntryDetail = {
+    /**
+     * null when the key does not expire
+     */
+    expires_at: string | null;
+    items: number;
+    name: string;
+    type: 'string' | 'set' | 'hash';
+    /**
+     * The value of a string key; absent for sets and hashes
+     */
+    value?: string;
+};
+
+export type GroupKvLimitValue = {
+    /**
+     * Set for this group, not the instance default
+     */
+    custom: boolean;
+    /**
+     * -1 is unlimited
+     */
+    value: number;
+};
+
+export type GroupKvLimits = {
+    burst: GroupKvLimitValue;
+    disabled: boolean;
+    item_limit: GroupKvLimitValue;
+    rate: GroupKvLimitValue;
+    /**
+     * Items in use, not counting expired keys
+     */
+    used: number;
+};
+
+export type GroupKvLimitsRequest = {
+    /**
+     * null uses the instance default, together with rate; -1 is unlimited
+     */
+    burst: number | null;
+    disabled: boolean;
+    /**
+     * null uses the instance default; -1 is unlimited
+     */
+    item_limit: number | null;
+    /**
+     * null uses the instance default, together with burst; -1 is unlimited
+     */
+    rate: number | null;
+};
+
+export type GroupKvMember = {
+    member: string;
+    /**
+     * The field value of a hash; null for a set
+     */
+    value: string | null;
+};
+
+export type GroupKvSettings = {
+    /**
+     * Default burst per group, 1 to 10000; -1 is unlimited, together with rate
+     */
+    burst: number;
+    /**
+     * Default item limit per group, 1 to 10000000; -1 is unlimited
+     */
+    item_limit: number;
+    /**
+     * Default KV commands per second per group, 1 to 1000; -1 is unlimited, together with burst
+     */
+    rate: number;
+};
+
+export type GroupKvStatus = {
+    disabled: boolean;
+    full: boolean;
+    /**
+     * Item limit; -1 is unlimited
+     */
+    limit: number;
+    /**
+     * Items in use, not counting expired keys
+     */
+    used: number;
+};
+
 export type GroupLlmUpstream = {
     allow_images: boolean;
     created_at: string;
@@ -1706,6 +1853,22 @@ export type NumberedPageExecutionRecordItem = {
     total: number;
 };
 
+export type NumberedPageGroupKvEntry = {
+    items: Array<GroupKvEntry> | null;
+    /**
+     * Number of items matching the filters across all pages
+     */
+    total: number;
+};
+
+export type NumberedPageGroupKvMember = {
+    items: Array<GroupKvMember> | null;
+    /**
+     * Number of items matching the filters across all pages
+     */
+    total: number;
+};
+
 export type Origin = {
     name: string;
     type: string;
@@ -2124,6 +2287,7 @@ export type RootGroupItem = {
     group_llm_upstreams: GroupLimit;
     id: number;
     joined_at: string;
+    kv: RootGroupKv;
     left_at: string | null;
     /**
      * When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet
@@ -2136,6 +2300,22 @@ export type RootGroupItem = {
     serving: boolean;
     title: string;
     type: 'group' | 'supergroup';
+};
+
+export type RootGroupKv = {
+    /**
+     * KV nodes failed because the group KV store was busy in the last 24 hours; 0 when unknown
+     */
+    busy_24h: number;
+    disabled: boolean;
+    /**
+     * -1 is unlimited
+     */
+    limit: number;
+    /**
+     * Items in use, not counting expired keys
+     */
+    used: number;
 };
 
 export type RootRef = {
@@ -4084,6 +4264,428 @@ export type GetGroupImageResponses = {
 };
 
 export type GetGroupImageResponse = GetGroupImageResponses[keyof GetGroupImageResponses];
+
+export type GetGroupKvData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/kv';
+};
+
+export type GetGroupKvErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupKvError = GetGroupKvErrors[keyof GetGroupKvErrors];
+
+export type GetGroupKvResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvStatus;
+};
+
+export type GetGroupKvResponse = GetGroupKvResponses[keyof GetGroupKvResponses];
+
+export type ListGroupKvBusyFailuresData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/kv-busy-failures';
+};
+
+export type ListGroupKvBusyFailuresErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListGroupKvBusyFailuresError = ListGroupKvBusyFailuresErrors[keyof ListGroupKvBusyFailuresErrors];
+
+export type ListGroupKvBusyFailuresResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvBusyFailuresOutputBody;
+};
+
+export type ListGroupKvBusyFailuresResponse = ListGroupKvBusyFailuresResponses[keyof ListGroupKvBusyFailuresResponses];
+
+export type ClearGroupKvData = {
+    body: ClearGroupKvInputBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/kv/clear';
+};
+
+export type ClearGroupKvErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ClearGroupKvError = ClearGroupKvErrors[keyof ClearGroupKvErrors];
+
+export type ClearGroupKvResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvClearResponse;
+};
+
+export type ClearGroupKvResponse = ClearGroupKvResponses[keyof ClearGroupKvResponses];
+
+export type EditGroupKvData = {
+    body: GroupKvEditBody;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/kv/edit';
+};
+
+export type EditGroupKvErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type EditGroupKvError = EditGroupKvErrors[keyof EditGroupKvErrors];
+
+export type EditGroupKvResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvEditResponse;
+};
+
+export type EditGroupKvResponse = EditGroupKvResponses[keyof EditGroupKvResponses];
+
+export type ListGroupKvEntriesData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: {
+        /**
+         * Only keys starting with this; empty is all
+         */
+        prefix?: string;
+        /**
+         * 1-based page number
+         */
+        page?: number;
+        limit?: number;
+    };
+    url: '/api/groups/{group_id}/kv/entries';
+};
+
+export type ListGroupKvEntriesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListGroupKvEntriesError = ListGroupKvEntriesErrors[keyof ListGroupKvEntriesErrors];
+
+export type ListGroupKvEntriesResponses = {
+    /**
+     * OK
+     */
+    200: NumberedPageGroupKvEntry;
+};
+
+export type ListGroupKvEntriesResponse = ListGroupKvEntriesResponses[keyof ListGroupKvEntriesResponses];
+
+export type GetGroupKvEntryData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: {
+        name?: string;
+    };
+    url: '/api/groups/{group_id}/kv/entry';
+};
+
+export type GetGroupKvEntryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupKvEntryError = GetGroupKvEntryErrors[keyof GetGroupKvEntryErrors];
+
+export type GetGroupKvEntryResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvEntryDetail;
+};
+
+export type GetGroupKvEntryResponse = GetGroupKvEntryResponses[keyof GetGroupKvEntryResponses];
+
+export type ListGroupKvMembersData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: {
+        name?: string;
+        /**
+         * 1-based page number
+         */
+        page?: number;
+        limit?: number;
+    };
+    url: '/api/groups/{group_id}/kv/members';
+};
+
+export type ListGroupKvMembersErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Too Many Requests
+     */
+    429: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListGroupKvMembersError = ListGroupKvMembersErrors[keyof ListGroupKvMembersErrors];
+
+export type ListGroupKvMembersResponses = {
+    /**
+     * OK
+     */
+    200: NumberedPageGroupKvMember;
+};
+
+export type ListGroupKvMembersResponse = ListGroupKvMembersResponses[keyof ListGroupKvMembersResponses];
 
 export type SetLlmUpstreamDelegationData = {
     body: LlmUpstreamDelegationBody;
@@ -6213,6 +6815,96 @@ export type SetGrantDefaultsResponses = {
 
 export type SetGrantDefaultsResponse = SetGrantDefaultsResponses[keyof SetGrantDefaultsResponses];
 
+export type GetGroupKvSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/group-kv-settings';
+};
+
+export type GetGroupKvSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupKvSettingsError = GetGroupKvSettingsErrors[keyof GetGroupKvSettingsErrors];
+
+export type GetGroupKvSettingsResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvSettings;
+};
+
+export type GetGroupKvSettingsResponse = GetGroupKvSettingsResponses[keyof GetGroupKvSettingsResponses];
+
+export type SetGroupKvSettingsData = {
+    body: GroupKvSettings;
+    path?: never;
+    query?: never;
+    url: '/api/root/group-kv-settings';
+};
+
+export type SetGroupKvSettingsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupKvSettingsError = SetGroupKvSettingsErrors[keyof SetGroupKvSettingsErrors];
+
+export type SetGroupKvSettingsResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvSettings;
+};
+
+export type SetGroupKvSettingsResponse = SetGroupKvSettingsResponses[keyof SetGroupKvSettingsResponses];
+
 export type ListAllGroupsData = {
     body?: never;
     path?: never;
@@ -6363,6 +7055,100 @@ export type SetGroupGrantsResponses = {
 };
 
 export type SetGroupGrantsResponse = SetGroupGrantsResponses[keyof SetGroupGrantsResponses];
+
+export type GetGroupKvLimitsData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/kv';
+};
+
+export type GetGroupKvLimitsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupKvLimitsError = GetGroupKvLimitsErrors[keyof GetGroupKvLimitsErrors];
+
+export type GetGroupKvLimitsResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvLimits;
+};
+
+export type GetGroupKvLimitsResponse = GetGroupKvLimitsResponses[keyof GetGroupKvLimitsResponses];
+
+export type SetGroupKvLimitsData = {
+    body: GroupKvLimitsRequest;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/kv';
+};
+
+export type SetGroupKvLimitsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupKvLimitsError = SetGroupKvLimitsErrors[keyof SetGroupKvLimitsErrors];
+
+export type SetGroupKvLimitsResponses = {
+    /**
+     * OK
+     */
+    200: GroupKvLimits;
+};
+
+export type SetGroupKvLimitsResponse = SetGroupKvLimitsResponses[keyof SetGroupKvLimitsResponses];
 
 export type SetGroupLimitsData = {
     body: SetGroupLimitsInputBody;

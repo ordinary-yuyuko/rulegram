@@ -11,6 +11,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/authz"
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/retention"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -27,9 +28,10 @@ type RootGroupItem struct {
 	JoinedAt  time.Time  `json:"joined_at"`
 	LeftAt    *time.Time `json:"left_at" nullable:"true"`
 	GroupLimitsBody
-	GrantsCustom bool       `json:"grants_custom" doc:"The group has its own grant exceptions"`
-	PurgeAt      *time.Time `json:"purge_at,omitempty" required:"false" doc:"When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet"`
-	PurgedAt     *time.Time `json:"purged_at,omitempty" required:"false" doc:"When the group's data was deleted; absent unless the bot left and it was purged after leaving"`
+	GrantsCustom bool        `json:"grants_custom" doc:"The group has its own grant exceptions"`
+	PurgeAt      *time.Time  `json:"purge_at,omitempty" required:"false" doc:"When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet"`
+	PurgedAt     *time.Time  `json:"purged_at,omitempty" required:"false" doc:"When the group's data was deleted; absent unless the bot left and it was purged after leaving"`
+	KV           RootGroupKV `json:"kv"`
 }
 
 func purgedAt(botStatus string, leftAt, purgedAt *time.Time) *time.Time {
@@ -54,7 +56,7 @@ type idKey struct {
 	ID int64 `json:"id"`
 }
 
-func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Service, ret *retention.Service) {
+func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Service, ret *retention.Service, gkv *groupkv.Service) {
 	huma.Register(api, Action(huma.Operation{
 		OperationID: "listAllGroups",
 		Method:      http.MethodGet,
@@ -84,6 +86,10 @@ func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Servic
 		if err != nil {
 			return nil, mapErr(err)
 		}
+		kvs, err := gkv.Overviews(ctx, ids)
+		if err != nil {
+			return nil, mapErr(err)
+		}
 		out := &ListAllGroupsOutput{}
 		out.Body.Items = make([]RootGroupItem, 0, len(list))
 		for _, g := range list {
@@ -95,6 +101,7 @@ func RegisterRootGroups(api huma.API, svc *groups.Service, bps *blueprint.Servic
 				PurgedAt:        purgedAt(g.BotStatus, g.LeftAt, g.PurgedAt),
 				GrantsCustom: grants.Custom(&store.Group{GrantReferences: g.GrantReferences, GrantPublicPages: g.GrantPublicPages,
 					GrantImages: g.GrantImages, GrantPersonalChannel: g.GrantPersonalChannel, GrantImageStorage: g.GrantImageStorage}),
+				KV: rootGroupKV(kvs[g.ID]),
 			})
 		}
 		if more {
@@ -336,4 +343,8 @@ func requestItem(r store.AdmissionRequest) AdmissionRequestItem {
 		ChatID: r.ChatID, Title: r.Title, AddedBy: addedBy(r.AddedByID, r.AddedByName),
 		FirstSeenAt: r.FirstSeenAt, LastSeenAt: r.LastSeenAt, Count: r.Count, Status: r.Status,
 	}
+}
+
+func rootGroupKV(o groupkv.Overview) RootGroupKV {
+	return RootGroupKV{Used: o.Used, Limit: o.Limit, Busy24h: o.Busy24h, Disabled: o.Disabled}
 }

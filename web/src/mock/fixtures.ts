@@ -477,6 +477,7 @@ export const ALL_GROUPS: PageRootGroupItem = {
     blueprints: { count: 3, limit: 10, custom: false },
     group_llm_upstreams: { count: 1, limit: 3, custom: g.id === 13 },
     grants_custom: false,
+    kv: { used: 0, limit: 2000, busy_24h: 0, disabled: false },
   })),
   next_cursor: null,
 }

@@ -74,6 +74,44 @@ func TestRecordExportOperationsDeclareAction(t *testing.T) {
 	}
 }
 
+func TestGroupKVOperationsDeclareAction(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
+	want := map[string]string{
+		"getGroupKV":              authz.ActionGroupKVView,
+		"listGroupKVEntries":      authz.ActionGroupKVView,
+		"getGroupKVEntry":         authz.ActionGroupKVView,
+		"listGroupKVMembers":      authz.ActionGroupKVView,
+		"editGroupKV":             authz.ActionGroupKVManage,
+		"clearGroupKV":            authz.ActionGroupKVManage,
+		"listGroupKVBusyFailures": authz.ActionGroupBlueprintsView,
+		"getGroupKVSettings":      authz.ActionInstanceBlueprints,
+		"setGroupKVSettings":      authz.ActionInstanceBlueprints,
+		"getGroupKVLimits":        authz.ActionInstanceBlueprints,
+		"setGroupKVLimits":        authz.ActionInstanceBlueprints,
+	}
+	got := map[string]string{}
+	for _, item := range api.OpenAPI().Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
+			if op == nil {
+				continue
+			}
+			if _, ok := want[op.OperationID]; ok {
+				got[op.OperationID], _ = op.Metadata[ops.MetaAction].(string)
+			}
+		}
+	}
+	for id, a := range want {
+		if g, ok := got[id]; !ok || g != a {
+			t.Errorf("%s declares %q, want %q", id, g, a)
+		}
+	}
+	if authz.ActionGroupKVView != "group.kv.view" || authz.ActionGroupKVManage != "group.kv.manage" ||
+		authz.ActionGroupBlueprintsView != "group.blueprints.view" || authz.ActionInstanceBlueprints != "instance.blueprints.manage" {
+		t.Fatal("group KV action names changed")
+	}
+}
+
 type fakeAuthz struct {
 	err    error
 	called *[]string
@@ -212,5 +250,10 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 	}
 	if n == 0 || !seen[doc.Components.Schemas.SchemaFromRef("#/components/schemas/PlatformLLMUpstreamDetail")] {
 		t.Fatalf("walked %d responses, PlatformLLMUpstreamDetail not reached", n)
+	}
+	for _, name := range []string{"GroupKVEntry", "GroupKVMember", "GroupKVEditResponse", "GroupKVLimits"} {
+		if s := doc.Components.Schemas.SchemaFromRef("#/components/schemas/" + name); s == nil || !seen[s] {
+			t.Errorf("%s not reached", name)
+		}
 	}
 }

@@ -201,6 +201,12 @@ type rootGroupJSON struct {
 	AddedBy   *addedByJSON `json:"added_by"`
 	JoinedAt  time.Time    `json:"joined_at"`
 	LeftAt    *time.Time   `json:"left_at"`
+	KV        *struct {
+		Used     int64 `json:"used"`
+		Limit    int   `json:"limit"`
+		Busy24h  int64 `json:"busy_24h"`
+		Disabled bool  `json:"disabled"`
+	} `json:"kv"`
 }
 
 type rootGroupPage struct {

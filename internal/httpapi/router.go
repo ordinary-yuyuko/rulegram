@@ -26,6 +26,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/clientinfo"
 	"github.com/madousho-ai/rulegram/internal/dryrun"
 	"github.com/madousho-ai/rulegram/internal/grants"
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/httpapi/middleware"
 	"github.com/madousho-ai/rulegram/internal/httpapi/ops"
@@ -70,6 +71,7 @@ type Deps struct {
 	Images       *imagestore.Store
 	DryRun       *dryrun.Service
 	Retention    *retention.Service
+	GroupKV      *groupkv.Service
 	BotStatus    ops.BotStatus
 
 	RecordExports       *recordexports.Service
@@ -125,7 +127,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterMe(api, deps.Auth, deps.Secure)
 	ops.RegisterSessions(api, deps.Auth, deps.Secure)
 	ops.RegisterGroups(api, deps.Groups, deps.RecordExports)
-	ops.RegisterRootGroups(api, deps.Groups, deps.Blueprints, deps.Retention)
+	ops.RegisterRootGroups(api, deps.Groups, deps.Blueprints, deps.Retention, deps.GroupKV)
 	ops.RegisterRootAccess(api, deps.Access)
 	ops.RegisterRootLLMUpstreams(api, deps.LLMUpstreams)
 	ops.RegisterGroupLLMUpstreams(api, deps.LLMUpstreams, deps.Groups)
@@ -141,6 +143,8 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterActions(api, deps.Actions)
 	ops.RegisterRecordExports(api, deps.RecordExports, deps.Groups)
 	ops.RegisterRootRecordExports(api, deps.RecordExports, deps.RecordExportBackend)
+	ops.RegisterGroupKV(api, deps.GroupKV)
+	ops.RegisterRootGroupKV(api, deps.GroupKV)
 }
 
 func NewRouter(deps Deps) http.Handler {

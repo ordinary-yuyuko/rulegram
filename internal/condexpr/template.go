@@ -287,3 +287,193 @@ func formatFloat(f float64) string {
 	}
 	return strconv.FormatFloat(short, 'f', -1, 64)
 }
+
+const CodeArgSyntax = "arg_syntax"
+
+type Interp struct {
+	At   int
+	From int
+	To   int
+}
+
+type Arg struct {
+	Text    string
+	From    int
+	To      int
+	Interps []Interp
+}
+
+func (a Arg) LinePos(p int) int {
+	for _, in := range a.Interps {
+		if p >= in.At && p <= in.At+in.To-in.From {
+			return in.From + p - in.At
+		}
+	}
+	return a.From
+}
+
+func isArgSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r'
+}
+
+// SplitArgs 必须先切参数再插值，插值后的文字不再切：反过来的话，发送者把名字改成 `x EX 1`
+// 就能改掉命令的意思。
+func SplitArgs(line string) ([]Arg, *Issue) {
+	rs := []rune(line)
+	u16 := make([]int, len(rs)+1)
+	for i, r := range rs {
+		u16[i+1] = u16[i] + 1
+		if r >= 0x10000 {
+			u16[i+1]++
+		}
+	}
+	n := len(rs)
+	if n > MaxTemplateLen {
+		return nil, &Issue{Code: CodeTplTooLong, From: 0, To: u16[n]}
+	}
+	bad := func(from, to int, detail string) *Issue {
+		return &Issue{Code: CodeArgSyntax, From: u16[from], To: u16[to], Detail: detail}
+	}
+	args := []Arg{}
+	segs := 0
+	i := 0
+	for {
+		for i < n && isArgSpace(rs[i]) {
+			i++
+		}
+		if i >= n {
+			return args, nil
+		}
+		a := Arg{From: u16[i]}
+		var b []rune
+		textLen := 0
+		put := func(r ...rune) {
+			for _, x := range r {
+				b = append(b, x)
+				textLen++
+				if x >= 0x10000 {
+					textLen++
+				}
+			}
+		}
+		interp := func() *Issue {
+			end := -1
+			for j := i + 2; j+1 < n; j++ {
+				if rs[j] == '}' && rs[j+1] == '}' {
+					end = j
+					break
+				}
+			}
+			if end < 0 {
+				return &Issue{Code: CodeTplUnclosed, From: u16[i], To: u16[n]}
+			}
+			segs++
+			if segs > MaxTemplateSegments {
+				return &Issue{Code: CodeTplTooMany, From: u16[i], To: u16[end+2]}
+			}
+			a.Interps = append(a.Interps, Interp{At: textLen, From: u16[i], To: u16[end+2]})
+			put(rs[i : end+2]...)
+			i = end + 2
+			return nil
+		}
+		isOpen := func() bool { return i+1 < n && rs[i] == '{' && rs[i+1] == '{' }
+		if rs[i] == '"' {
+			start := i
+			i++
+			for {
+				if i >= n {
+					return nil, bad(start, n, "unclosed quote")
+				}
+				if isOpen() {
+					if iss := interp(); iss != nil {
+						return nil, iss
+					}
+					continue
+				}
+				switch rs[i] {
+				case '\\':
+					if i+1 < n && (rs[i+1] == '"' || rs[i+1] == '\\') {
+						put(rs[i+1])
+						i += 2
+						continue
+					}
+					return nil, bad(i, min(i+2, n), "unknown escape")
+				case '"':
+					i++
+				default:
+					put(rs[i])
+					i++
+					continue
+				}
+				break
+			}
+			if i < n && !isArgSpace(rs[i]) {
+				return nil, bad(i, i+1, "text after closing quote")
+			}
+		} else {
+			for i < n && !isArgSpace(rs[i]) {
+				if isOpen() {
+					if iss := interp(); iss != nil {
+						return nil, iss
+					}
+					continue
+				}
+				if rs[i] == '"' {
+					return nil, bad(i, i+1, "quote inside argument")
+				}
+				put(rs[i])
+				i++
+			}
+		}
+		a.Text = string(b)
+		a.To = u16[i]
+		args = append(args, a)
+	}
+}
+
+func TemplateKinds(tpl string, scope Scope) ([]Kind, []Issue) {
+	parts, iss := splitTemplate(tpl)
+	if iss != nil {
+		return nil, []Issue{tplIssue(tpl, 0, *iss)}
+	}
+	var kinds []Kind
+	var errs []Issue
+	for _, p := range parts {
+		if !p.expr {
+			continue
+		}
+		_, program, w, iss := checkSegment(p.src, scope)
+		if iss != nil {
+			if iss.Code == CodeTplNeedField {
+				errs = append(errs, tplIssue(tpl, p.off, *iss))
+			} else {
+				for _, e := range w.errs {
+					errs = append(errs, tplIssue(tpl, p.off, e))
+				}
+			}
+			kinds = append(kinds, KindAny)
+			continue
+		}
+		kinds = append(kinds, kindOf(program.Node().Type()))
+	}
+	return kinds, errs
+}
+
+func kindOf(t reflect.Type) Kind {
+	if t == nil {
+		return KindAny
+	}
+	switch t.Kind() {
+	case reflect.String:
+		return KindString
+	case reflect.Bool:
+		return KindBool
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
+		reflect.Float32, reflect.Float64:
+		return KindNumber
+	case reflect.Slice, reflect.Array:
+		return KindList
+	}
+	return KindAny
+}

@@ -1,6 +1,7 @@
 package condexpr
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -175,5 +176,96 @@ func TestRender(t *testing.T) {
 		if iss == nil || iss.Code != tc.code {
 			t.Errorf("%s: %+v", tc.tpl, iss)
 		}
+	}
+}
+
+func argTexts(args []Arg) []string {
+	out := make([]string, len(args))
+	for i, a := range args {
+		out[i] = a.Text
+	}
+	return out
+}
+
+func TestSplitArgs(t *testing.T) {
+	for _, tc := range []struct {
+		line string
+		want []string
+	}{
+		{`SET k "a b" EX 600 NX`, []string{"SET", "k", "a b", "EX", "600", "NX"}},
+		{`SET k {{ a == "x y" }}`, []string{"SET", "k", `{{ a == "x y" }}`}},
+		{`SET k "a \"b\" \\"`, []string{"SET", "k", `a "b" \`}},
+		{`SET note:{{ src.sender.id }} "{{ src.sender.name }} said \"hi\"" EX 600`, []string{"SET", "note:{{ src.sender.id }}", `{{ src.sender.name }} said "hi"`, "EX", "600"}},
+		{"SET\tk\n\n v  ", []string{"SET", "k", "v"}},
+		{`SET a\b it's`, []string{"SET", `a\b`, "it's"}},
+		{`SET k ""`, []string{"SET", "k", ""}},
+		{`SET k "{{ "\" }}"`, []string{"SET", "k", `{{ "\" }}`}},
+		{`SET k "x y"`, []string{"SET", "k", "x y"}},
+		{"   ", []string{}},
+	} {
+		args, iss := SplitArgs(tc.line)
+		if iss != nil {
+			t.Errorf("%q: %+v", tc.line, iss)
+			continue
+		}
+		if got := argTexts(args); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%q: got %q want %q", tc.line, got, tc.want)
+		}
+	}
+
+	args, iss := SplitArgs(`😀 "a {{ x }}" b{{ y }}{{ z }}`)
+	if iss != nil || len(args) != 3 {
+		t.Fatalf("positions: %+v %+v", args, iss)
+	}
+	if args[0].From != 0 || args[0].To != 2 || args[1].From != 3 || args[1].To != 14 || args[2].From != 15 || args[2].To != 30 {
+		t.Errorf("arg positions: %+v", args)
+	}
+	if !reflect.DeepEqual(args[1].Interps, []Interp{{At: 2, From: 6, To: 13}}) {
+		t.Errorf("quoted interp: %+v", args[1].Interps)
+	}
+	if !reflect.DeepEqual(args[2].Interps, []Interp{{At: 1, From: 16, To: 23}, {At: 8, From: 23, To: 30}}) {
+		t.Errorf("bare interps: %+v", args[2].Interps)
+	}
+	if args[1].LinePos(5) != 9 || args[2].LinePos(10) != 25 {
+		t.Errorf("line pos: %d %d", args[1].LinePos(5), args[2].LinePos(10))
+	}
+
+	for _, tc := range []struct {
+		line     string
+		code     string
+		from, to int
+	}{
+		{`SET k "a b`, CodeArgSyntax, 6, 10},
+		{`SET k "a\n"`, CodeArgSyntax, 8, 10},
+		{`SET k "a"b`, CodeArgSyntax, 9, 10},
+		{`SET k a"b"`, CodeArgSyntax, 7, 8},
+		{`SET k {{ x`, CodeTplUnclosed, 6, 10},
+		{`SET k "{{ x"`, CodeTplUnclosed, 7, 12},
+		{"SET k " + strings.Repeat("字", 1995), CodeTplTooLong, 0, 2001},
+		{"SET k " + strings.Repeat("{{ 1 }}", 21), CodeTplTooMany, 146, 153},
+	} {
+		_, iss := SplitArgs(tc.line)
+		if iss == nil || iss.Code != tc.code || iss.From != tc.from || iss.To != tc.to {
+			t.Errorf("%q: %+v", tc.line, iss)
+		}
+	}
+	if _, iss := SplitArgs("SET k " + strings.Repeat("字", 1994)); iss != nil {
+		t.Errorf("2000: %+v", iss)
+	}
+	if _, iss := SplitArgs("SET k " + strings.Repeat("{{ 1 }}", 20)); iss != nil {
+		t.Errorf("20 interps: %+v", iss)
+	}
+}
+
+func TestTemplateKinds(t *testing.T) {
+	kinds, errs := TemplateKinds(`a{{ src.sender.id }}:{{ src.sender.is_bot }}:{{ src.sender.name }}`, tplScope())
+	if len(errs) != 0 || !reflect.DeepEqual(kinds, []Kind{KindNumber, KindBool, KindString}) {
+		t.Errorf("kinds: %v %+v", kinds, errs)
+	}
+	if kinds, errs := TemplateKinds(`plain`, tplScope()); len(errs) != 0 || len(kinds) != 0 {
+		t.Errorf("plain: %v %+v", kinds, errs)
+	}
+	if _, errs := TemplateKinds(`{{ src.sender.nmae }}`, tplScope()); len(errs) != 1 || errs[0].Code != CodeUnknownField {
+		t.Errorf("errs: %+v", errs)
 	}
 }

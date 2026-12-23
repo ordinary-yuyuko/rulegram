@@ -38,6 +38,49 @@ func TestGroupAndRootOperationsDeclareAction(t *testing.T) {
 	}
 }
 
+func TestMyBotOperationsCarryBotsScope(t *testing.T) {
+	db := testutil.OpenTestDB(t)
+	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
+	unmarked := map[string]bool{}
+	mine := map[string]bool{}
+	for p, item := range api.OpenAPI().Paths {
+		for _, op := range []*huma.Operation{item.Get, item.Post, item.Put, item.Patch, item.Delete} {
+			if op == nil || len(op.Security) == 0 {
+				continue
+			}
+			action, _ := op.Metadata[ops.MetaAction].(string)
+			scope, _ := op.Metadata[ops.MetaScope].(string)
+			if strings.HasPrefix(p, "/api/my/") {
+				mine[op.OperationID] = true
+				if scope != ops.ScopeBots || action != "" {
+					t.Errorf("%s (%s): scope %q action %q", p, op.OperationID, scope, action)
+				}
+			}
+			if action == "" && scope == "" {
+				unmarked[op.OperationID] = true
+			}
+		}
+	}
+	for _, id := range []string{"listMyBots", "getMyBot", "getMyBotImpact", "deleteMyBot", "setMyBotGrant", "unbindMyBot", "retryMyBot"} {
+		if !mine[id] {
+			t.Errorf("%s not under /api/my/", id)
+		}
+	}
+	want := []string{"getMe", "logout", "listSessions", "deleteSession", "deleteAllSessions", "listMyGroups"}
+	for _, id := range want {
+		if !unmarked[id] {
+			t.Errorf("%s missing from the unmarked operations", id)
+		}
+		delete(unmarked, id)
+	}
+	for id := range unmarked {
+		t.Errorf("%s has neither a 群操作 nor a scope", id)
+	}
+	if ops.MetaScope != "rg.scope" || ops.ScopeBots != "bots" {
+		t.Fatal("scope names changed")
+	}
+}
+
 func TestRecordExportOperationsDeclareAction(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
@@ -204,6 +247,7 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 	_, api := httpapi.Build(httpapi.Deps{DB: db, Auth: auth.NewService(auth.Options{DB: db}), PublicURL: testPublicURL, Static: fstest.MapFS{}})
 	doc := api.OpenAPI()
 	allowed := map[string]bool{"has_key": true, "key_last4": true, "key_type": true}
+	banned := map[string]bool{"token": true, "bot_token": true}
 	imageEntry := doc.Components.Schemas.SchemaFromRef("#/components/schemas/ImageEntry")
 	if imageEntry == nil {
 		t.Fatal("ImageEntry schema not found")
@@ -236,7 +280,7 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 			if (s == imageEntry || kvConfigs[s]) && name == "key" {
 				continue
 			}
-			if (strings.Contains(l, "key") || strings.Contains(l, "secret") || strings.Contains(l, "cipher")) && !allowed[name] {
+			if (strings.Contains(l, "key") || strings.Contains(l, "secret") || strings.Contains(l, "cipher") || banned[l]) && !allowed[name] {
 				t.Errorf("%s: response field %q", where, name)
 			}
 			walk(where, p)
@@ -259,7 +303,7 @@ func TestResponseSchemasExposeNoSecrets(t *testing.T) {
 	if n == 0 || !seen[doc.Components.Schemas.SchemaFromRef("#/components/schemas/PlatformLLMUpstreamDetail")] {
 		t.Fatalf("walked %d responses, PlatformLLMUpstreamDetail not reached", n)
 	}
-	for _, name := range []string{"GroupKVEntry", "GroupKVMember", "GroupKVEditResponse", "GroupKVLimits"} {
+	for _, name := range []string{"GroupKVEntry", "GroupKVMember", "GroupKVEditResponse", "GroupKVLimits", "MyBotsBody", "MyBotDetail", "RootUserBotItem"} {
 		if s := doc.Components.Schemas.SchemaFromRef("#/components/schemas/" + name); s == nil || !seen[s] {
 			t.Errorf("%s not reached", name)
 		}

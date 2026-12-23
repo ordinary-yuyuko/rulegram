@@ -20,6 +20,20 @@ func Action(op huma.Operation, action string) huma.Operation {
 	return op
 }
 
+const (
+	MetaScope = "rg.scope"
+	ScopeBots = "bots"
+)
+
+func BotsScope(op huma.Operation) huma.Operation {
+	op.Security = secured
+	if op.Metadata == nil {
+		op.Metadata = map[string]any{}
+	}
+	op.Metadata[MetaScope] = ScopeBots
+	return op
+}
+
 type callerKey struct{}
 type grantKey struct{}
 

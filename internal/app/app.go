@@ -336,7 +336,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	bps := blueprint.New(bopts)
 	usage.u = bps
 	quotaLoc := cfg.Quota.Location()
-	retopts := retention.Options{DB: db, KV: kv.NewStore(rdb), Log: log, AfterLeft: cfg.Groups.RetentionAfterLeft,
+	retopts := retention.Options{DB: db, KV: kv.NewStore(rdb), Log: log, AfterLeft: cfg.Groups.RetentionAfterLeft, GroupKV: gkv,
 		GC: func(ctx context.Context, groupID int64) error {
 			_, err := bps.RunGC(ctx, groupID)
 			return err

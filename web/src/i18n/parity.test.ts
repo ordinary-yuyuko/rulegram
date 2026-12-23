@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import zhCN from './zh-CN'
 import en from './en'
+import { i18n } from './index'
 
 function flatten(obj: object, prefix = ''): Record<string, unknown> {
   const out: Record<string, unknown> = {}
@@ -25,5 +26,19 @@ describe('i18n parity', () => {
       expect(typeof v, key).toBe('string')
       expect((v as string).trim(), key).not.toBe('')
     }
+  })
+
+  it('has no text that vue-i18n reads as HTML', () => {
+    const html = /<\/?[\w\s="/.':;#-/]+>/
+    for (const [key, v] of [...Object.entries(zh), ...Object.entries(e)]) {
+      expect(html.test(v as string), key).toBe(false)
+    }
+  })
+
+  it('still shows the angle brackets written as literals', () => {
+    expect(i18n.global.t('groupKV.notes.keyNames', {}, { locale: 'zh-CN' })).toContain('<用途>:<对象>:<ID>')
+    expect(i18n.global.t('groupKV.notes.keyNames', {}, { locale: 'en' })).toContain('<purpose>:<object>:<ID>')
+    expect(i18n.global.t('blueprintEditor.action.note.plain', {}, { locale: 'zh-CN' })).toContain('*、_、<b> 原样显示')
+    expect(i18n.global.t('blueprintEditor.action.note.plain', {}, { locale: 'en' })).toContain('*, _ and <b> show')
   })
 })

@@ -1146,7 +1146,7 @@ const en: Widen<typeof zhCN> = {
       summarySelected: '{n} selected',
       notes: 'Notes',
       note: {
-        plain: 'Sent as plain text: *, _ and <b> show as they are.',
+        plain: "Sent as plain text: *, _ and {'<'}b{'>'} show as they are.",
         links: "URLs and {'@'}usernames you insert still become clickable in Telegram; this cannot be turned off.",
         interp: "Interpolate with {'{{'} expression {'}}'}; anything that reads nil is left blank. For a fallback, write {'{{'} src.reply_sender != nil ? src.reply_sender.name : \"someone\" {'}}'}; ?? does not help.",
         braces: "To output {'{{'}, write {'{{'} \"{'{{'}\" {'}}'}; add a space when an expression ends with {'}}'}.",
@@ -1876,7 +1876,7 @@ const en: Widen<typeof zhCN> = {
     disabled: 'Group KV store not available: KV nodes in blueprints will fail. You can still view and change it here.',
     notes: {
       title: 'Naming and using keys',
-      keyNames: 'Name keys like <purpose>:<object>:<ID>, for example warn:user:42 or seen:msg:1001; keys with the same purpose sit together in the list.',
+      keyNames: "Name keys like {'<'}purpose{'>'}:{'<'}object{'>'}:{'<'}ID{'>'}, for example warn:user:42 or seen:msg:1001; keys with the same purpose sit together in the list.",
       shared: 'Every blueprint in this group shares these keys. Other groups cannot see them.',
       atomic: '"Read, then write" takes two nodes, and another execution can run in between. To do something only once, use a single command such as SET NX or INCR.',
     },

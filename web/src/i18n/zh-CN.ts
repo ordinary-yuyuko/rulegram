@@ -1792,7 +1792,7 @@ export default {
       kv_key_empty: '键为空',
       kv_key_invalid: '键名不合法',
       kv_too_large: '超出大小上限',
-      kv_storage: '存储出错',
+      kv_storage: '群KV库出错',
     },
   },
   actions: {

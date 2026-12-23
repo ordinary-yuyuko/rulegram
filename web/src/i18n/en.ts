@@ -1796,7 +1796,7 @@ const en: Widen<typeof zhCN> = {
       kv_key_empty: 'Empty key',
       kv_key_invalid: 'Invalid key name',
       kv_too_large: 'Over the size limit',
-      kv_storage: 'Storage error',
+      kv_storage: 'Group KV store error',
     },
   },
   actions: {

@@ -86,6 +86,27 @@ type Group struct {
 	KVRate      *int `gorm:"column:kv_rate"`
 	KVBurst     *int `gorm:"column:kv_burst"`
 	KVDisabled  bool `gorm:"column:kv_disabled;not null;default:false"`
+
+	ServiceBotKind       string     `gorm:"size:8;not null;default:''"`
+	ServiceBotID         *int64     `gorm:"column:service_bot_id"`
+	ServiceBotEpoch      int64      `gorm:"not null;default:0"`
+	UnboundReason        *string    `gorm:"size:32"`
+	UnboundAt            *time.Time `gorm:"column:unbound_at"`
+	ServiceBotDownSince  *time.Time `gorm:"column:service_bot_down_since"`
+	InstanceBotGrant     *bool      `gorm:"column:instance_bot_grant"`
+	ServiceBotDelegation bool       `gorm:"not null;default:false"`
+	SendNodesDelegation  bool       `gorm:"not null;default:false"`
+}
+
+const (
+	ServiceBotKindInstance = "instance"
+	ServiceBotKindUser     = "user"
+	ServiceBotKindNone     = "none"
+)
+
+type ServiceBotRef struct {
+	Kind  string
+	BotID int64
 }
 
 type GroupAdmin struct {
@@ -315,6 +336,8 @@ type BlueprintVersion struct {
 	SavedBy     int64      `gorm:"not null"`
 	SavedAt     time.Time  `gorm:"not null"`
 	ReplacedAt  *time.Time `gorm:"index:idx_blueprint_versions_gc,priority:2"`
+
+	PendingSendNodes string `gorm:"type:text;not null;default:'[]'"`
 }
 
 type ExecutionRecord struct {

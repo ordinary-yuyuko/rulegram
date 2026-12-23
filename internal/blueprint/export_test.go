@@ -194,7 +194,7 @@ func TestExportBlueprint(t *testing.T) {
 		}
 	}
 
-	v, err := blueprint.ValidateGraph(ctx, it.Graph, e.gid, nil, grants.Set{})
+	v, err := blueprint.ValidateGraph(ctx, it.Graph, e.gid, nil, grants.Set{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

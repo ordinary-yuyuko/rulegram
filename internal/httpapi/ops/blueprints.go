@@ -166,6 +166,8 @@ type BlueprintLimits struct {
 	Mentions        int `json:"mentions"`
 	DMRecipients    int `json:"dm_recipients"`
 	NodeDescription int `json:"node_description" doc:"Max runes in a node description"`
+	KVMaxWaitMin    int `json:"kv_max_wait_min" doc:"Min seconds a KV node may wait for its group KV store"`
+	KVMaxWaitMax    int `json:"kv_max_wait_max" doc:"Max seconds a KV node may wait for its group KV store"`
 }
 
 type BlueprintOptions struct {
@@ -460,6 +462,7 @@ func blueprintOptions(v *blueprint.EditorOptions) BlueprintOptions {
 			Ref: v.Limits.Ref, Expr: v.Limits.Expr, MuteSeconds: v.Limits.MuteSeconds,
 			Template: v.Limits.Template, DeleteAfter: v.Limits.DeleteAfter, Mentions: v.Limits.Mentions, DMRecipients: v.Limits.DMRecipients,
 			NodeDescription: v.Limits.NodeDescription,
+			KVMaxWaitMin:    v.Limits.KVMaxWaitMin, KVMaxWaitMax: v.Limits.KVMaxWaitMax,
 		},
 		TypeGroups:   v.TypeGroups,
 		ServiceKinds: v.ServiceKinds,

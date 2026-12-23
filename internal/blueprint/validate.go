@@ -47,6 +47,8 @@ const (
 	CodeNotGranted           = "not_granted"
 	CodePublicPagesInactive  = "public_pages_inactive"
 	CodeImageStorageInactive = "image_storage_inactive"
+	CodeGroupKVDisabled      = "group_kv_disabled"
+	CodeKVKeyFreeText        = "kv_key_free_text"
 	maxPosition              = 1e6
 	reservedOption           = "uncertain"
 )
@@ -94,10 +96,10 @@ type Validation struct {
 	Graph     *Graph
 }
 
-func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set) (Validation, error) {
+func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set, kvDisabled bool) (Validation, error) {
 	v := &validator{partial: map[string]bool{}}
 	res := Validation{RefInputs: map[string]Condition{}, Scope: condexpr.Scope{}}
-	warns, err := v.run(ctx, g, groupID, chk, gs, &res)
+	warns, err := v.run(ctx, g, groupID, chk, gs, kvDisabled, &res)
 	if err != nil {
 		return Validation{}, err
 	}
@@ -108,7 +110,7 @@ func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checke
 	return res, nil
 }
 
-func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set, res *Validation) ([]Warning, error) {
+func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set, kvDisabled bool, res *Validation) ([]Warning, error) {
 	if g.Schema != GraphSchemaVersion {
 		v.add("graph", CodeSchemaUnsupported)
 		return nil, nil
@@ -307,6 +309,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 	warns = append(warns, notGranted(g, configs, gs)...)
 	warns = append(warns, publicPagesInactive(g, configs)...)
 	warns = append(warns, imageStorageInactive(g, configs)...)
+	warns = append(warns, kvWarnings(g, configs, res.Scope, kvDisabled)...)
 	if sinks == 0 {
 		for _, n := range g.Nodes {
 			if n.Kind == nodes.KindAddLabels {
@@ -373,6 +376,28 @@ func maybeNil(g Graph, byID map[string]int, ports [][]nodes.Port, configs []node
 		}
 		if reachableWithout(adj, src, ti, fi) {
 			warns = append(warns, Warning{Location: "edges/" + e.ID, Code: CodeMaybeNil})
+		}
+	}
+	return warns
+}
+
+func kvWarnings(g Graph, configs []nodes.Config, scope condexpr.Scope, disabled bool) []Warning {
+	var warns []Warning
+	for i, n := range g.Nodes {
+		kc, ok := configs[i].(*nodes.KVConfig)
+		if !ok || len(kc.Cmd.Args) == 0 {
+			continue
+		}
+		loc := nodeLoc(n.ID) + "/config/command"
+		if disabled {
+			warns = append(warns, Warning{Location: loc, Code: CodeGroupKVDisabled})
+		}
+		kinds, _ := condexpr.TemplateKinds(kc.Cmd.Args[0].Text, scope)
+		for _, k := range kinds {
+			if k != condexpr.KindNumber && k != condexpr.KindBool {
+				warns = append(warns, Warning{Location: loc, Code: CodeKVKeyFreeText})
+				break
+			}
 		}
 	}
 	return warns

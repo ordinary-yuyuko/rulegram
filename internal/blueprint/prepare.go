@@ -22,7 +22,7 @@ type prepared struct {
 }
 
 func (s *Service) prepare(ctx context.Context, groupID int64, g Graph) (prepared, error) {
-	gs, err := s.grantsFor(ctx, groupID)
+	gs, kvOff, err := s.groupState(ctx, groupID)
 	if err != nil {
 		return prepared{}, err
 	}
@@ -44,7 +44,7 @@ func (s *Service) prepare(ctx context.Context, groupID int64, g Graph) (prepared
 		}
 	}
 	g.Nodes = nodesOut
-	val, err := ValidateGraph(ctx, g, groupID, s.checker(), gs)
+	val, err := ValidateGraph(ctx, g, groupID, s.checker(), gs, kvOff)
 	if err != nil {
 		return prepared{}, err
 	}

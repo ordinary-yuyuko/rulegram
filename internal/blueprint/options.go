@@ -69,6 +69,8 @@ type Limits struct {
 	Mentions        int
 	DMRecipients    int
 	NodeDescription int
+	KVMaxWaitMin    int
+	KVMaxWaitMax    int
 }
 
 type EditorOptions struct {
@@ -122,6 +124,7 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 			MuteSeconds: nodes.MaxMuteSeconds,
 			Template:    condexpr.MaxTemplateLen, DeleteAfter: nodes.MaxDeleteAfter, Mentions: nodes.MaxMentions,
 			DMRecipients: nodes.MaxDMRecipients, NodeDescription: nodes.MaxNodeDescription,
+			KVMaxWaitMin: nodes.KVMaxWaitMin, KVMaxWaitMax: nodes.KVMaxWaitMax,
 		},
 	}
 	for _, ev := range nodes.EventOrder {

@@ -67,15 +67,21 @@ func New(o Options) *Service {
 func (s *Service) now() time.Time { return s.o.Clock().UTC() }
 
 func (s *Service) grantsFor(ctx context.Context, groupID int64) (grants.Set, error) {
+	gs, _, err := s.groupState(ctx, groupID)
+	return gs, err
+}
+
+func (s *Service) groupState(ctx context.Context, groupID int64) (grants.Set, bool, error) {
 	grp, err := store.GetGroup(ctx, s.o.DB, groupID)
 	if err != nil {
-		return grants.Set{}, err
+		return grants.Set{}, false, err
 	}
 	gs := s.o.Grants
 	if gs == nil {
 		gs = grants.New(s.o.DB)
 	}
-	return gs.For(ctx, grp)
+	set, err := gs.For(ctx, grp)
+	return set, grp.KVDisabled, err
 }
 
 func (s *Service) checker() nodes.Checker {

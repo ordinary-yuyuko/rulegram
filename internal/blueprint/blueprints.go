@@ -292,11 +292,11 @@ func (s *Service) Get(ctx context.Context, groupID, id int64) (*Detail, error) {
 	if err != nil {
 		return nil, err
 	}
-	gs, err := s.grantsFor(ctx, groupID)
+	gs, kvOff, err := s.groupState(ctx, groupID)
 	if err != nil {
 		return nil, err
 	}
-	val, err := ValidateGraph(ctx, g, groupID, s.checker(), gs)
+	val, err := ValidateGraph(ctx, g, groupID, s.checker(), gs, kvOff)
 	if err != nil {
 		return nil, err
 	}

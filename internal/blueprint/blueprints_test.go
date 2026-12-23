@@ -92,6 +92,23 @@ func TestOptionsPortsAndVars(t *testing.T) {
 	if !reflect.DeepEqual(o.TypeGroups, map[string][]string{"event": {"message", "member_join", "join_request"}}) || o.Limits.Ref != 32 || o.Limits.Expr != 1000 || o.Limits.DMRecipients != 50 || o.Limits.LabelsPerNode != 10 || o.Limits.LabelsPerRecord != 10 {
 		t.Fatalf("groups/limits: %+v %+v", o.TypeGroups, o.Limits)
 	}
+	if o.Limits.KVMaxWaitMin != 1 || o.Limits.KVMaxWaitMax != 60 {
+		t.Errorf("kv limits %+v", o.Limits)
+	}
+	for _, kind := range []string{"kv_read", "kv_write"} {
+		found := false
+		for _, k := range o.NodeKinds {
+			if k.Kind == kind {
+				found = true
+				if k.RefPrefix != "kvdb" || !reflect.DeepEqual(k.Ports, []blueprint.PortOption{{Name: "in", Kind: "exec_in", Required: true}, {Name: "out", Kind: "exec_out"}, {Name: "result", Kind: "var", Type: "kv"}}) {
+					t.Errorf("%s: %+v", kind, k)
+				}
+			}
+		}
+		if !found {
+			t.Errorf("%s missing from node_kinds", kind)
+		}
+	}
 	if want := []string{"join", "leave", "pin", "chat_info", "video_chat", "auto_delete_timer"}; !reflect.DeepEqual(o.ServiceKinds, want) {
 		t.Fatalf("service_kinds: %v", o.ServiceKinds)
 	}

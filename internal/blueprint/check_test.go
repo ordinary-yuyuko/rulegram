@@ -46,7 +46,7 @@ func TestCheckGraph(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		saved, err := blueprint.ValidateGraph(ctx, g, gid, nil, grants.Set{})
+		saved, err := blueprint.ValidateGraph(ctx, g, gid, nil, grants.Set{}, false)
 		if err != nil || !reflect.DeepEqual(checked.Errors, saved.Errors) || !reflect.DeepEqual(checked.Warnings, saved.Warnings) {
 			t.Errorf("%s: check %+v %+v save %+v %+v", expr, checked.Errors, checked.Warnings, saved.Errors, saved.Warnings)
 		}
@@ -125,7 +125,7 @@ func TestCheckGraphUpgrade(t *testing.T) {
 	if err != nil || v.Graph == nil || len(v.Errors) == 0 {
 		t.Fatalf("schema 1 broken: %+v %v", v, err)
 	}
-	want, _ := blueprint.ValidateGraph(ctx, *v.Graph, gid, nil, grants.Set{})
+	want, _ := blueprint.ValidateGraph(ctx, *v.Graph, gid, nil, grants.Set{}, false)
 	if !reflect.DeepEqual(v.Errors, want.Errors) {
 		t.Errorf("errors %+v, upgraded graph gives %+v", v.Errors, want.Errors)
 	}
@@ -151,5 +151,38 @@ func TestCheckGraphProtocolWithoutUpstream(t *testing.T) {
 	}
 	if want := []blueprint.FieldError{{Field: "nodes/d1/config/llm_upstream", Code: "required"}}; !reflect.DeepEqual(v.Errors, want) {
 		t.Errorf("errors %+v", v.Errors)
+	}
+}
+
+func TestCheckGraphKV(t *testing.T) {
+	ctx := context.Background()
+	svc, db, gid := newService(t)
+	g := blueprint.Graph{
+		Schema: 2,
+		Nodes: []blueprint.GraphNode{
+			src("message"),
+			{ID: "k", Kind: "kv_write", Ref: "kvdb1", Name: "写", Config: raw(map[string]any{"command": "INCR warn:{{ src.sender.id }}", "max_wait": 10})},
+		},
+		Edges: []blueprint.Edge{
+			link("e1", "src", "k"),
+			{ID: "e2", From: blueprint.PortRef{Node: "src", Port: "sender"}, To: blueprint.PortRef{Node: "k", Port: "src.sender"}},
+		},
+	}
+	v, err := svc.CheckGraph(ctx, gid, g)
+	if err != nil || len(v.Errors) != 0 || len(v.Warnings) != 0 {
+		t.Fatalf("check: %+v %v", v, err)
+	}
+	if in := v.RefInputs["k"].Inputs; len(in) != 1 || in[0].Port != "src.sender" || in[0].Var != "sender" || in[0].Type != "participant" {
+		t.Errorf("ref inputs %+v", v.RefInputs)
+	}
+	if sh := v.Scope["kvdb1"]; sh.Fields["value"].Kind != "number" || sh.Fields["full"].Kind != "bool" {
+		t.Errorf("scope %+v", v.Scope)
+	}
+	if err := db.Model(&store.Group{}).Where("id = ?", gid).Update("kv_disabled", true).Error; err != nil {
+		t.Fatal(err)
+	}
+	v, err = svc.CheckGraph(ctx, gid, g)
+	if err != nil || len(v.Warnings) != 1 || v.Warnings[0].Code != blueprint.CodeGroupKVDisabled || v.Warnings[0].Location != "nodes/k/config/command" {
+		t.Fatalf("disabled: %+v %v", v.Warnings, err)
 	}
 }

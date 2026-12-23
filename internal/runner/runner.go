@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"runtime/debug"
 	"slices"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -83,12 +84,25 @@ type Options struct {
 	CleanupTimeout time.Duration
 	PutTimeout     time.Duration
 	MaxWait        time.Duration
+	Slots          int
+	SlotWait       time.Duration
+	KVWaitPerGroup int
+	KVWaitTotal    int
 	Log            *slog.Logger
 	ImageRef       func() string
 }
 
 type Runner struct {
-	o Options
+	o     Options
+	slots *slots
+	root  context.Context
+	stop  context.CancelFunc
+	wg    sync.WaitGroup
+
+	mu         sync.Mutex
+	active     int
+	waitGroups map[int64]int
+	waitTotal  int
 }
 
 func New(o Options) *Runner {
@@ -107,6 +121,18 @@ func New(o Options) *Runner {
 	if o.PutTimeout == 0 {
 		o.PutTimeout = 10 * time.Second
 	}
+	if o.Slots <= 0 {
+		o.Slots = 1
+	}
+	if o.SlotWait == 0 {
+		o.SlotWait = 30 * time.Second
+	}
+	if o.KVWaitPerGroup == 0 {
+		o.KVWaitPerGroup = 600
+	}
+	if o.KVWaitTotal == 0 {
+		o.KVWaitTotal = 1000
+	}
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
@@ -119,12 +145,84 @@ func New(o Options) *Runner {
 			return blueprint.Candidates(ctx, db, groupID, event)
 		}
 	}
-	return &Runner{o: o}
+	root, stop := context.WithCancel(context.Background())
+	return &Runner{o: o, slots: newSlots(o.Slots), root: root, stop: stop, waitGroups: map[int64]int{}}
+}
+
+func (r *Runner) Active() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.active
+}
+
+func (r *Runner) start(ctx context.Context, body func(context.Context, *execution)) bool {
+	wctx, cancel := context.WithTimeout(ctx, r.o.SlotWait)
+	err := r.slots.acquire(wctx, false)
+	cancel()
+	if err != nil {
+		return false
+	}
+	x := &execution{held: true, parked: make(chan struct{}), done: make(chan struct{})}
+	r.mu.Lock()
+	r.active++
+	r.mu.Unlock()
+	r.wg.Add(1)
+	go r.exec(x, body)
+	select {
+	case <-x.done:
+	case <-x.parked:
+	}
+	return true
+}
+
+func (r *Runner) exec(x *execution, body func(context.Context, *execution)) {
+	// Not derived from asynq's ctx: Handle returns as soon as the execution first parks, and asynq cancels that ctx right after.
+	ctx, cancel := context.WithTimeout(r.root, r.o.TaskTimeout)
+	defer func() {
+		cancel()
+		if p := recover(); p != nil {
+			r.o.Log.Error("runner execution panicked", "panic", fmt.Sprint(p), "stack", string(debug.Stack()))
+		}
+		if x.held {
+			r.slots.release()
+		}
+		r.mu.Lock()
+		r.active--
+		r.mu.Unlock()
+		r.wg.Done()
+		close(x.done)
+	}()
+	body(ctx, x)
+}
+
+// Drain waits for every execution to end. Those still running at the deadline can only be dropped, not put back: asynq recorded their tasks
+// as done when Handle returned and will not hand them out again.
+func (r *Runner) Drain(deadline time.Time) bool {
+	if r.Active() == 0 {
+		return true
+	}
+	done := make(chan struct{})
+	go func() { r.wg.Wait(); close(done) }()
+	t := time.NewTimer(time.Until(deadline))
+	defer t.Stop()
+	select {
+	case <-done:
+		return true
+	case <-t.C:
+	}
+	n := r.Active()
+	r.stop()
+	c := time.NewTimer(r.o.CleanupTimeout)
+	defer c.Stop()
+	select {
+	case <-done:
+	case <-c.C:
+	}
+	r.o.Log.Warn("runner dropped executions at shutdown", "count", n, "still_running", r.Active())
+	return false
 }
 
 func (r *Runner) Handle(ctx context.Context, t queue.Task) {
-	ctx, cancel := context.WithTimeout(ctx, r.o.TaskTimeout)
-	defer cancel()
 	var p queue.EventPayload
 	if err := json.Unmarshal(t.Payload, &p); err != nil {
 		r.o.Log.Warn("runner bad payload", "task_id", t.ID, "err", err)
@@ -135,8 +233,17 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 		taskID = t.ID
 	}
 	log := r.o.Log.With("task_id", taskID, "group_id", p.GroupID)
+	if r.start(ctx, func(ctx context.Context, x *execution) {
+		defer r.cleanup(taskID, log)
+		r.process(ctx, x, taskID, p, log)
+	}) {
+		return
+	}
 	defer r.cleanup(taskID, log)
+	r.process(ctx, nil, taskID, p, log)
+}
 
+func (r *Runner) process(ctx context.Context, x *execution, taskID string, p queue.EventPayload, log *slog.Logger) {
 	raw, found, err := r.o.KV.GetBytes(ctx, kv.TaskKey(taskID))
 	if err != nil {
 		log.Warn("runner read staging failed", "err", err)
@@ -179,12 +286,13 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 	if trigger == "" {
 		trigger = records.TriggerAuto
 	}
-	if queued := r.o.Clock().Sub(st.AcceptedAt); r.o.MaxWait > 0 && queued > r.o.MaxWait {
+	if queued := r.o.Clock().Sub(st.AcceptedAt); x == nil || (r.o.MaxWait > 0 && queued > r.o.MaxWait) {
 		r.expire(ctx, taskID, trigger, g.ID, cands, &st, edited, queued, log)
 		return
 	}
 	stopped := map[int64]bool{}
 	task := newTaskState()
+	task.exec = x
 	task.session = r.o.Enrich.Session()
 	if r.o.Grants != nil {
 		if set, err := r.o.Grants.For(ctx, g); err != nil {

@@ -26,6 +26,7 @@ type taskState struct {
 	deleted map[int]bool
 	session *enrich.Session
 	grants  grants.Set
+	exec    *execution
 }
 
 func newTaskState() *taskState { return &taskState{deleted: map[int]bool{}} }

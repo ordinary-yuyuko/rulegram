@@ -365,13 +365,21 @@ func (h *harness) stage(t *testing.T, taskID string, facts nodes.MessageFacts, e
 
 func (h *harness) run(t *testing.T, taskID string) {
 	t.Helper()
+	h.handle(t, h.runner(), taskID)
+}
+
+func (h *harness) runner() *runner.Runner {
 	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
 	o := runner.Options{DB: h.db, KV: h.kv, Groups: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
 		Grants: h.grants, LLMUpstreams: h.invoke, Log: slog.New(h.log)}
 	if h.tune != nil {
 		h.tune(&o)
 	}
-	r := runner.New(o)
+	return runner.New(o)
+}
+
+func (h *harness) handle(t *testing.T, r *runner.Runner, taskID string) {
+	t.Helper()
 	payload, err := json.Marshal(queue.EventPayload{TaskID: taskID, GroupID: h.group.ID, Trigger: "auto"})
 	if err != nil {
 		t.Fatal(err)
@@ -1912,5 +1920,37 @@ func TestDecisionOtherErrorNoMark(t *testing.T) {
 	h.run(t, "t1")
 	if len(qm.marks) != 0 {
 		t.Fatalf("marks = %+v", qm.marks)
+	}
+}
+
+func TestHandleWaitsForExecution(t *testing.T) {
+	h := newHarness(t)
+	id := recordFlow(h, t, "x")
+	entered, release := make(chan struct{}), make(chan struct{})
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		close(entered)
+		<-release
+		return yes(ctx, req)
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	r := h.runner()
+	returned := make(chan struct{})
+	go func() { h.handle(t, r, "t1"); close(returned) }()
+	<-entered
+	select {
+	case <-returned:
+		t.Fatal("Handle returned before the execution ended")
+	default:
+	}
+	if r.Active() != 1 {
+		t.Fatalf("active %d", r.Active())
+	}
+	close(release)
+	<-returned
+	if r.Active() != 0 || len(h.recs.traces) != 1 || h.recs.traces[0].BlueprintID != id {
+		t.Fatalf("active %d traces %+v", r.Active(), h.recs.traces)
+	}
+	if h.mr.Exists(kv.TaskKey("t1")) {
+		t.Fatal("staging not deleted")
 	}
 }

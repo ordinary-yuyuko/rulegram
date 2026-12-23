@@ -3,6 +3,7 @@ package runner_test
 import (
 	"context"
 	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -174,5 +175,74 @@ func TestDryRunNoQueuedMS(t *testing.T) {
 	tr := h.dry(t, context.Background(), id, dryMsg(), enrich.Seed{})
 	if tr.QueuedMS != nil || tr.Outcome != records.OutcomeEnded {
 		t.Fatalf("trace = %+v", tr)
+	}
+}
+
+func blockFirst(h *harness) (entered, release chan struct{}, deadlines chan time.Time) {
+	entered, release, deadlines = make(chan struct{}), make(chan struct{}), make(chan time.Time, 4)
+	var once sync.Once
+	inner := h.invoke
+	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
+		first := false
+		once.Do(func() { first = true })
+		if first {
+			close(entered)
+			<-release
+		} else if d, ok := ctx.Deadline(); ok {
+			deadlines <- d
+		}
+		return inner(ctx, req)
+	}
+	return entered, release, deadlines
+}
+
+func TestTaskTimeoutStartsAtSlot(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "a")
+	entered, release, deadlines := blockFirst(h)
+	h.tune = func(o *runner.Options) { o.Slots, o.SlotWait, o.TaskTimeout = 1, time.Hour, time.Minute }
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.stage(t, "t2", nodes.MessageFacts{}, 0)
+	r := h.runner()
+	first := make(chan struct{})
+	go func() { h.handle(t, r, "t1"); close(first) }()
+	<-entered
+	second := make(chan struct{})
+	go func() { h.handle(t, r, "t2"); close(second) }()
+	released := time.Now()
+	close(release)
+	<-first
+	<-second
+	d := <-deadlines
+	if d.Before(released.Add(time.Minute)) {
+		t.Fatalf("deadline %v is before release %v + task timeout", d, released)
+	}
+}
+
+func TestSlotWaitExpires(t *testing.T) {
+	h := newHarness(t)
+	id := recordFlow(h, t, "a")
+	entered, release, _ := blockFirst(h)
+	h.tune = func(o *runner.Options) { o.Slots, o.SlotWait = 1, time.Millisecond }
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.stage(t, "t2", nodes.MessageFacts{}, 0)
+	r := h.runner()
+	first := make(chan struct{})
+	go func() { h.handle(t, r, "t1"); close(first) }()
+	<-entered
+	h.handle(t, r, "t2")
+	h.recs.mu.Lock()
+	logs := append([]records.Trace(nil), h.recs.logs...)
+	h.recs.mu.Unlock()
+	if len(logs) != 1 || logs[0].TaskID != "t2" || logs[0].BlueprintID != id || logs[0].Outcome != records.OutcomeExpired || logs[0].KeptFor != records.KeptForExpired {
+		t.Fatalf("logs %+v", logs)
+	}
+	if h.mr.Exists(kv.TaskKey("t2")) {
+		t.Fatal("staging of the expired task not deleted")
+	}
+	close(release)
+	<-first
+	if len(h.recs.traces) != 1 || h.recs.traces[0].TaskID != "t1" {
+		t.Fatalf("traces %+v", h.recs.traces)
 	}
 }

@@ -26,13 +26,21 @@ const api = vi.hoisted(() => ({
   getGroupKv: vi.fn(),
   getGroupKvLimits: vi.fn(),
   setGroupKvLimits: vi.fn(),
+  getGroupServiceBot: vi.fn(),
+  setGroupServiceBot: vi.fn(),
+  clearGroupServiceBot: vi.fn(),
+  setServiceBotDelegation: vi.fn(),
+  getInstanceBotGrant: vi.fn(),
+  setInstanceBotGrant: vi.fn(),
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const messageSuccess = vi.hoisted(() => vi.fn())
+const dialog = vi.hoisted(() => ({ warning: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({
   ...(await orig<typeof import('naive-ui')>()),
   useMessage: () => ({ success: messageSuccess }),
+  useDialog: () => dialog,
 }))
 
 const now = Date.now()
@@ -92,12 +100,38 @@ const KV_LIMITS = {
 
 const BUSY_FAILURE = { blueprint_id: 5, blueprint_name: 'ad-check', node_id: 'kvdb1', node_name: 'Count warnings', at: new Date(now - 3 * 3600_000).toISOString() }
 
+const SERVICE_BOT = {
+  current: {
+    kind: 'instance',
+    bot_id: null,
+    username: 'rulegram_bot',
+    name: null,
+    status: 'present',
+    is_admin: true,
+    reads_all_messages: true,
+    dm_link: 'https://t.me/rulegram_bot',
+  },
+  implicit: false,
+  serving: true,
+  not_serving_reason: null,
+  unbound_reason: null,
+  unbound_at: null,
+  main_bot: { status: 'present' },
+  candidates: [
+    { kind: 'instance', bot_id: null, username: 'rulegram_bot', name: null, selectable: true, why: null },
+    { kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', selectable: true, why: null },
+    { kind: 'user', bot_id: 7002, username: 'other_bot', name: 'Other', selectable: false, why: 'not_allowed' },
+  ],
+}
+
+const INSTANCE_GRANT = { exception: null, default: false, effective: false }
+
 function ok(data: unknown) {
   return { data, response: new Response(null, { status: 200 }) }
 }
 
-function failed(status: number) {
-  return { data: undefined, error: {}, response: new Response(null, { status }) }
+function failed(status: number, reason?: string) {
+  return { data: undefined, error: {}, response: new Response(null, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : {} }) }
 }
 
 async function mountPage(path = '/groups/12') {
@@ -131,6 +165,13 @@ describe('GroupHomePage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     messageSuccess.mockReset()
+    dialog.warning.mockReset()
+    api.getGroupServiceBot.mockReset().mockResolvedValue(ok(SERVICE_BOT))
+    api.setGroupServiceBot.mockReset()
+    api.clearGroupServiceBot.mockReset()
+    api.setServiceBotDelegation.mockReset()
+    api.getInstanceBotGrant.mockReset().mockResolvedValue(ok(INSTANCE_GRANT))
+    api.setInstanceBotGrant.mockReset()
     api.getGroup.mockReset().mockResolvedValue(ok(group()))
     api.refreshGroupInfo.mockReset()
     api.listGroupLlmUpstreamQuotas.mockReset().mockResolvedValue(ok({ items: [] }))
@@ -591,6 +632,220 @@ describe('GroupHomePage', () => {
       expect(box(wrapper).checked).toBe(false)
       expect(wrapper.get('[data-testid="record-export-delegation-failed"]').text()).toContain('This setting was not saved and has been restored')
       expect(messageSuccess).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('group service bot', () => {
+    const OWNER = ['group.view', 'group.service_bot.manage', 'group.service_bot.delegate']
+    const ADMIN = ['group.view']
+    const select = (w: Awaited<ReturnType<typeof mountPage>>['wrapper']) => w.get('[data-testid="service-bot-select"]').element as HTMLSelectElement
+    const option = (w: Awaited<ReturnType<typeof mountPage>>['wrapper'], key: string) => w.get(`[data-testid="service-bot-option-${key}"]`).element as HTMLOptionElement
+
+    it('sits below the basic info and shows whether the main bot and the group service bot are in the group', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      const { wrapper } = await mountPage()
+      expect(api.getGroupServiceBot).toHaveBeenCalledWith({ path: { group_id: 12 } })
+      const panel = wrapper.get('[data-testid="service-bot"]')
+      expect(panel.element.previousElementSibling?.querySelector('[data-testid="chat-id"]')).not.toBeNull()
+      expect(panel.text()).toContain('Group service bot')
+      expect(panel.get('[data-testid="service-bot-main"]').text()).toContain('@rulegram_bot')
+      expect(panel.get('[data-testid="service-bot-main-status"]').text()).toBe('In group')
+      expect(panel.get('[data-testid="service-bot-current"]').text()).toContain('Instance bot')
+      expect(panel.get('[data-testid="service-bot-current-status"]').text()).toBe('In group')
+      expect(select(wrapper).value).toBe('instance')
+    })
+
+    it('greys out the candidates that cannot be chosen and says why', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.getGroupServiceBot.mockResolvedValue(
+        ok({
+          ...SERVICE_BOT,
+          candidates: [{ ...SERVICE_BOT.candidates[0], selectable: false, why: 'instance_not_granted' }, SERVICE_BOT.candidates[1], SERVICE_BOT.candidates[2]],
+        }),
+      )
+      const { wrapper } = await mountPage()
+      expect(select(wrapper).disabled).toBe(false)
+      expect(option(wrapper, 'instance').disabled).toBe(true)
+      expect(option(wrapper, 'instance').text).toContain('Needs Root permission')
+      expect(option(wrapper, 'user:7002').disabled).toBe(true)
+      expect(option(wrapper, 'user:7002').text).toContain('@other_bot')
+      expect(option(wrapper, 'user:7002').text).toContain('Not allowed by the registrant')
+      expect(option(wrapper, 'user:7001').disabled).toBe(false)
+      expect(option(wrapper, 'user:7001').text).not.toContain('—')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(option(wrapper, 'instance').text).toContain('需 Root 授权')
+      expect(option(wrapper, 'user:7002').text).toContain('登记人未允许')
+    })
+
+    it('chooses a candidate and updates the status at the top', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.setGroupServiceBot.mockResolvedValue(
+        ok({
+          ...SERVICE_BOT,
+          current: { ...SERVICE_BOT.current, kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', owner: { telegram_id: 42, display_name: 'Carol' }, status: 'present' },
+          serving: false,
+          not_serving_reason: 'token_invalid',
+        }),
+      )
+      const { wrapper } = await mountPage()
+      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await flushPromises()
+      expect(api.setGroupServiceBot).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { kind: 'user', bot_id: 7001 } })
+      expect(select(wrapper).value).toBe('user:7001')
+      expect(wrapper.get('[data-testid="service-bot-current"]').text()).toContain('@my_guard_bot')
+      expect(wrapper.get('[data-testid="service-bot-registrant"]').text()).toBe('Registered by Carol')
+      expect(wrapper.get('[data-testid="serving"]').text()).toBe('Not serving · Token no longer valid, register again')
+      expect(wrapper.get('[data-testid="service-bot-not-serving"]').text()).toContain('Ask the registrant to register it again')
+      expect(messageSuccess).toHaveBeenCalledWith('Group service bot changed to @my_guard_bot')
+    })
+
+    it('keeps the old choice and gives the reason when the server refuses', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.setGroupServiceBot.mockResolvedValue(failed(409, 'bot_absent'))
+      const { wrapper } = await mountPage()
+      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await flushPromises()
+      expect(select(wrapper).value).toBe('instance')
+      expect(wrapper.get('[data-testid="service-bot-error"]').text()).toBe('The group service bot was not changed: Bot not in group.')
+      api.setGroupServiceBot.mockResolvedValue(failed(503, 'bot_check_failed'))
+      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="service-bot-error"]').text()).toContain('Could not check whether this bot is in the group')
+    })
+
+    it('unbinds after confirming', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.clearGroupServiceBot.mockResolvedValue(
+        ok({ ...SERVICE_BOT, current: undefined, serving: false, not_serving_reason: 'unbound', unbound_reason: 'manual', unbound_at: new Date(now - 120_000).toISOString() }),
+      )
+      const { wrapper } = await mountPage()
+      await wrapper.get('[data-testid="service-bot-unbind"]').trigger('click')
+      expect(api.clearGroupServiceBot).not.toHaveBeenCalled()
+      await dialog.warning.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(api.clearGroupServiceBot).toHaveBeenCalledWith({ path: { group_id: 12 } })
+      expect(wrapper.get('[data-testid="service-bot-current"]').text()).toContain('None chosen')
+      expect(select(wrapper).value).toBe('')
+      expect(wrapper.get('[data-testid="service-bot-unbound"]').text()).toContain('Unbound because: unbound on the group page')
+      expect(wrapper.get('[data-testid="service-bot-unbound"]').text()).toContain('2 minutes ago')
+      expect(wrapper.get('[data-testid="serving"]').text()).toBe('Not serving · Group service bot unbound')
+      expect(wrapper.find('[data-testid="service-bot-unbind"]').exists()).toBe(false)
+    })
+
+    it('shows the reason beside “not serving” at the top', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ serving: false, not_serving_reason: 'none_selected', service_bot: { kind: null, bot_id: null, username: null, implicit: false, delegation: false } })))
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: undefined, serving: false, not_serving_reason: 'none_selected' }))
+      const { wrapper } = await mountPage()
+      expect(wrapper.get('[data-testid="serving"]').text()).toBe('Not serving · No group service bot chosen')
+      expect(wrapper.get('[data-testid="service-bot-not-serving"]').text()).toContain('Choose a group service bot below')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="serving"]').text()).toBe('未服务 · 没选群服务 bot')
+    })
+
+    it('is read-only without group.service_bot.manage', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ADMIN })))
+      const { wrapper } = await mountPage()
+      expect(select(wrapper).disabled).toBe(true)
+      expect(wrapper.find('[data-testid="service-bot-unbind"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="service-bot-readonly"]').text()).toContain('Only the owner can choose, change or unbind the group service bot')
+    })
+
+    it('lets a group admin choose once the owner allows it, but not change the switch', async () => {
+      api.getGroup.mockResolvedValue(
+        ok(group({ admin_type: 'admin', allowed_actions: ['group.view', 'group.service_bot.manage'], service_bot: { ...group().service_bot, delegation: true } })),
+      )
+      const { wrapper } = await mountPage()
+      expect(select(wrapper).disabled).toBe(false)
+      expect(wrapper.find('[data-testid="service-bot-readonly"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="service-bot-delegation"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="service-bot-delegation-state"]').text()).toContain('The owner lets group admins change the group service bot')
+      expect(wrapper.get('[data-testid="service-bot-delegation-state"]').text()).toContain('Only the owner can change this switch')
+    })
+
+    it('lets only the owner and Root turn on the delegation switch', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.setServiceBotDelegation.mockResolvedValue(ok({ enabled: true }))
+      const { wrapper } = await mountPage()
+      const box = () => wrapper.get('[data-testid="service-bot-delegation"]').element as HTMLInputElement
+      expect(box().checked).toBe(false)
+      expect(box().disabled).toBe(false)
+      await wrapper.get('[data-testid="service-bot-delegation"]').setValue(true)
+      await flushPromises()
+      expect(api.setServiceBotDelegation).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { enabled: true } })
+      expect(box().checked).toBe(true)
+      expect(messageSuccess).toHaveBeenCalledWith('Group admins can now change the group service bot')
+
+      api.setServiceBotDelegation.mockResolvedValue(failed(500))
+      await wrapper.get('[data-testid="service-bot-delegation"]').setValue(false)
+      await flushPromises()
+      expect(box().checked).toBe(true)
+      expect(wrapper.find('[data-testid="service-bot-delegation-failed"]').exists()).toBe(true)
+
+      api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ADMIN })))
+      const admin = await mountPage()
+      expect(admin.wrapper.find('[data-testid="service-bot-delegation"]').exists()).toBe(false)
+      expect(admin.wrapper.get('[data-testid="service-bot-delegation-state"]').text()).toContain('Only the owner can change the group service bot')
+    })
+
+    it('says so when an allowlisted group that never chose one uses the instance bot', async () => {
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: undefined, implicit: true }))
+      const { wrapper } = await mountPage()
+      expect(wrapper.get('[data-testid="service-bot-implicit"]').text()).toContain('the instance bot runs its blueprints')
+      expect(wrapper.get('[data-testid="service-bot-current"]').text()).toContain('Instance bot')
+      expect(select(wrapper).value).toBe('')
+    })
+
+    it('says so and retries when it does not load', async () => {
+      api.getGroupServiceBot.mockResolvedValue(failed(500))
+      const { wrapper } = await mountPage()
+      expect(wrapper.get('[data-testid="service-bot-load-failed"]').text()).toContain('The group service bot did not load')
+      expect(wrapper.find('[data-testid="group-settings"]').exists()).toBe(true)
+      api.getGroupServiceBot.mockResolvedValue(ok(SERVICE_BOT))
+      await wrapper.get('[data-testid="service-bot-retry"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="service-bot-select"]').exists()).toBe(true)
+    })
+  })
+
+  describe('instance bot grant', () => {
+    it('shows Root the three choices with the default and the value in effect, inside the Root permissions panel', async () => {
+      useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+      const { wrapper } = await mountPage()
+      expect(api.getInstanceBotGrant).toHaveBeenCalledWith({ path: { group_id: 12 } })
+      const block = wrapper.get('[data-testid="group-grants"] [data-testid="instance-bot-grant"]')
+      expect(block.text()).toContain('Instance bot')
+      expect(block.get('[aria-checked="true"]').attributes('data-testid')).toBe('instance-bot-grant-default')
+      expect(block.get('[data-testid="instance-bot-grant-default-value"]').text()).toBe('(Not allowed)')
+      expect(block.get('[data-testid="instance-bot-grant-effective"]').text()).toBe('Not allowed')
+    })
+
+    it('saves the exception and reloads the group service bot', async () => {
+      useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+      api.setInstanceBotGrant.mockResolvedValue(ok({ exception: true, default: false, effective: true }))
+      const { wrapper } = await mountPage()
+      expect(api.getGroupServiceBot).toHaveBeenCalledTimes(1)
+      await wrapper.get('[data-testid="instance-bot-grant-allow"]').trigger('click')
+      await flushPromises()
+      expect(api.setInstanceBotGrant).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { exception: true } })
+      expect(wrapper.get('[data-testid="instance-bot-grant-allow"]').attributes('aria-checked')).toBe('true')
+      expect(wrapper.get('[data-testid="instance-bot-grant-effective"]').text()).toBe('Allowed')
+      expect(api.getGroupServiceBot).toHaveBeenCalledTimes(2)
+
+      api.setInstanceBotGrant.mockResolvedValue(failed(500))
+      await wrapper.get('[data-testid="instance-bot-grant-default"]').trigger('click')
+      await flushPromises()
+      expect(api.setInstanceBotGrant).toHaveBeenLastCalledWith({ path: { group_id: 12 }, body: { exception: null } })
+      expect(wrapper.get('[data-testid="instance-bot-grant-allow"]').attributes('aria-checked')).toBe('true')
+      expect(wrapper.find('[data-testid="instance-bot-grant-save-failed"]').exists()).toBe(true)
+    })
+
+    it('is not shown to the owner', async () => {
+      useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="instance-bot-grant"]').exists()).toBe(false)
+      expect(api.getInstanceBotGrant).not.toHaveBeenCalled()
     })
   })
 })

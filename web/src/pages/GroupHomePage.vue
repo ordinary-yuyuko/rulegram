@@ -15,6 +15,8 @@ import GroupLLMUpstreamQuotas from '../components/llm-upstreams/GroupLLMUpstream
 import GroupRetention from '../components/retention/GroupRetention.vue'
 import GroupRetentionCap from '../components/retention/GroupRetentionCap.vue'
 import GroupKVLimits from '../components/kv/GroupKVLimits.vue'
+import ServiceBotPanel from '../components/servicebot/ServiceBotPanel.vue'
+import InstanceBotGrant from '../components/servicebot/InstanceBotGrant.vue'
 
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
 
@@ -31,10 +33,11 @@ const GRANT_CHOICES: { value: GrantChoice; label: string }[] = [
   { value: 'deny', label: 'group.grantDeny' },
 ]
 
-const { t, locale } = useI18n()
+const { t, te, locale } = useI18n()
 const message = useMessage()
 const auth = useAuthStore()
 const { group, setGroup, reload } = useGroup()
+const serviceBotPanel = ref<InstanceType<typeof ServiceBotPanel> | null>(null)
 
 const refreshing = ref(false)
 const wait = ref(0)
@@ -52,6 +55,10 @@ const yourType = computed(() => {
   const type = group.value.admin_type as GroupAdminItem['admin_type'] | null
   if (type) return t(`groupTerms.${type}`)
   return auth.me?.is_root ? t('group.rootViewer') : t('common.unknown')
+})
+const notServingReason = computed(() => {
+  const r = group.value.serving ? null : group.value.not_serving_reason
+  return r && te(`serviceBot.reason.${r}`) ? t(`serviceBot.reason.${r}`) : null
 })
 const staleMinutes = computed(() =>
   group.value.admins_stale && group.value.admins_synced_at ? minutesSince(group.value.admins_synced_at) : null,
@@ -344,6 +351,7 @@ watch(
       <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('group.info') }}</h2>
       <span class="badge" :class="group.serving ? 'tone-good' : group.bot_status === 'present' ? 'tone-warning' : ''" data-testid="serving">
         <i class="dot" />{{ group.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}
+        <template v-if="notServingReason">· {{ notServingReason }}</template>
       </span>
     </div>
     <dl class="rg-dl">
@@ -383,6 +391,8 @@ watch(
       </div>
     </dl>
   </section>
+
+  <ServiceBotPanel ref="serviceBotPanel" />
 
   <section class="rg-panel">
     <div class="rg-panel-head">
@@ -566,6 +576,7 @@ watch(
       </ul>
     </template>
     <div v-else class="rg-more"><NSpin size="small" /></div>
+    <InstanceBotGrant :group-id="group.id" @changed="serviceBotPanel?.load()" />
   </section>
   <GroupLLMUpstreamQuotas v-if="isRoot" :group-id="group.id" />
   <GroupRetentionCap v-if="isRoot && !retentionHidden" v-model:retention="retention" :group-id="group.id" :failed="retentionFailed" @retry="loadRetention" />

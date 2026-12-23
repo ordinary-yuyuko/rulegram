@@ -261,3 +261,28 @@ func (s *Server) pushGroupLocked(chatID int64, kind audience, u models.Update) {
 		s.fanoutLocked(g, kind, u, 0)
 	}
 }
+
+func (s *Server) ClearFailsFor(token string) {
+	s.withLock(func() {
+		kept := s.fails[:0]
+		for _, f := range s.fails {
+			if f.token != token {
+				kept = append(kept, f)
+			}
+		}
+		s.fails = kept
+	})
+}
+
+func (s *Server) PushPrivateTo(token string, fromID int64, lang, text string) {
+	s.withLock(func() {
+		s.nextMsg++
+		s.pushToLocked(s.botLocked(token), models.Update{Message: &models.Message{
+			ID:   s.nextMsg,
+			Date: int(time.Now().Unix()),
+			Chat: models.Chat{ID: fromID, Type: models.ChatTypePrivate},
+			From: &models.User{ID: fromID, FirstName: "u" + strconv.FormatInt(fromID, 10), LanguageCode: lang},
+			Text: text,
+		}})
+	})
+}

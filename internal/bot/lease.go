@@ -11,8 +11,7 @@ import (
 )
 
 const (
-	LeaderKey = "rg:bots:leader"
-	leaseTTL  = 45 * time.Second
+	leaseTTL = 45 * time.Second
 )
 
 type Lease interface {
@@ -38,14 +37,14 @@ func NewLease(store *kv.Store, host string) Lease {
 }
 
 func (l *kvLease) Acquire(ctx context.Context) (bool, error) {
-	return l.kv.SetNXValue(ctx, LeaderKey, l.value, leaseTTL)
+	return l.kv.SetNXValue(ctx, kv.BotLeaderKey, l.value, leaseTTL)
 }
 
 func (l *kvLease) Extend(ctx context.Context) (bool, error) {
-	return l.kv.ExtendIfOwner(ctx, LeaderKey, l.value, leaseTTL)
+	return l.kv.ExtendIfOwner(ctx, kv.BotLeaderKey, l.value, leaseTTL)
 }
 
 func (l *kvLease) Release(ctx context.Context) error {
-	_, err := l.kv.ReleaseIfOwner(ctx, LeaderKey, l.value)
+	_, err := l.kv.ReleaseIfOwner(ctx, kv.BotLeaderKey, l.value)
 	return err
 }

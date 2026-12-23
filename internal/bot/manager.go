@@ -3,6 +3,7 @@ package bot
 import (
 	"context"
 	"log/slog"
+	"sync/atomic"
 	"time"
 )
 
@@ -11,23 +12,32 @@ const (
 	reconcileEvery = 5 * time.Second
 	extendEvery    = 15 * time.Second
 	selfStop       = 35 * time.Second
+	occupiedRetry  = 5 * time.Minute
+	manualRetry    = time.Minute
 )
 
 type PollSpec struct {
-	BotID int64
-	Rev   int64
-	Main  bool
+	BotID         int64
+	Rev           int64
+	Main          bool
+	Token         string
+	OccupiedSince *time.Time
+	RetryNow      bool
 }
 
 type stopper interface{ Stop() }
 
+type finisher interface{ Done() <-chan struct{} }
+
 type managerOptions struct {
-	Lease  Lease
-	Wanted func(ctx context.Context) ([]PollSpec, error)
-	Start  func(ctx context.Context, spec PollSpec) (stopper, error)
-	Now    func() time.Time
-	After  func(time.Duration) <-chan time.Time
-	Log    *slog.Logger
+	Lease         Lease
+	Wanted        func(ctx context.Context) ([]PollSpec, error)
+	Start         func(ctx context.Context, spec PollSpec) (stopper, error)
+	Now           func() time.Time
+	After         func(time.Duration) <-chan time.Time
+	Log           *slog.Logger
+	Changed       <-chan struct{}
+	OccupiedRetry time.Duration
 }
 
 type running struct {
@@ -38,6 +48,8 @@ type running struct {
 type manager struct {
 	o       managerOptions
 	running map[int64]running
+	lastTry map[int64]time.Time
+	holding atomic.Bool
 }
 
 func newManager(o managerOptions) *manager {
@@ -50,8 +62,13 @@ func newManager(o managerOptions) *manager {
 	if o.Log == nil {
 		o.Log = slog.Default()
 	}
-	return &manager{o: o, running: map[int64]running{}}
+	if o.OccupiedRetry == 0 {
+		o.OccupiedRetry = occupiedRetry
+	}
+	return &manager{o: o, running: map[int64]running{}, lastTry: map[int64]time.Time{}}
 }
+
+func (m *manager) Holding() bool { return m.holding.Load() }
 
 func mainOnly(botID int64) func(context.Context) ([]PollSpec, error) {
 	return func(context.Context) ([]PollSpec, error) {
@@ -63,6 +80,7 @@ func (m *manager) Run(ctx context.Context) error {
 	holding := false
 	var lastOK, lastExtend time.Time
 	defer func() {
+		m.holding.Store(false)
 		m.stopAll()
 		if holding {
 			if err := m.o.Lease.Release(context.WithoutCancel(ctx)); err != nil {
@@ -103,6 +121,7 @@ func (m *manager) Run(ctx context.Context) error {
 			holding = false
 			m.stopAll()
 		}
+		m.holding.Store(holding)
 		if holding {
 			wait = reconcileEvery
 			if err := m.reconcile(ctx); err != nil {
@@ -113,6 +132,7 @@ func (m *manager) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-m.o.After(wait):
+		case <-m.o.Changed:
 		}
 	}
 }
@@ -127,14 +147,31 @@ func (m *manager) reconcile(ctx context.Context) error {
 	for _, s := range specs {
 		want[s.BotID] = s
 	}
+	now := m.o.Now()
 	for id, r := range m.running {
-		if s, ok := want[id]; !ok || s.Rev != r.spec.Rev {
+		finished := false
+		if f, ok := r.p.(finisher); ok {
+			select {
+			case <-f.Done():
+				finished = true
+			default:
+			}
+		}
+		if s, ok := want[id]; finished || !ok || s.Rev != r.spec.Rev {
 			r.p.Stop()
 			delete(m.running, id)
 		}
 	}
+	for id := range m.lastTry {
+		if s, ok := want[id]; !ok || s.OccupiedSince == nil {
+			delete(m.lastTry, id)
+		}
+	}
 	for id, s := range want {
 		if _, ok := m.running[id]; ok || ctx.Err() != nil {
+			continue
+		}
+		if s.OccupiedSince != nil && !m.retryDue(id, s, now) {
 			continue
 		}
 		p, err := m.o.Start(ctx, s)
@@ -145,9 +182,24 @@ func (m *manager) reconcile(ctx context.Context) error {
 			m.o.Log.Warn("start bot polling failed", "bot_id", id, "err", err)
 			continue
 		}
+		if s.OccupiedSince != nil {
+			m.lastTry[id] = now
+		}
 		m.running[id] = running{spec: s, p: p}
 	}
 	return nil
+}
+
+func (m *manager) retryDue(id int64, s PollSpec, now time.Time) bool {
+	last, tried := m.lastTry[id]
+	if s.RetryNow && (!tried || now.Sub(last) >= manualRetry) {
+		return true
+	}
+	since := *s.OccupiedSince
+	if tried && last.After(since) {
+		since = last
+	}
+	return now.Sub(since) >= m.o.OccupiedRetry
 }
 
 func (m *manager) stopAll() {

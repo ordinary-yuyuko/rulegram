@@ -10,6 +10,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/auth"
 	"github.com/madousho-ai/rulegram/internal/botmsg"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
 func parseCommand(text string) (cmd, arg string) {
@@ -38,11 +39,19 @@ func (h *handler) onMessage(ctx context.Context, b *tgbot.Bot, m *models.Message
 	if m.Chat.Type != models.ChatTypePrivate {
 		return
 	}
+	if m.ForwardOrigin != nil {
+		h.onForward(ctx, b, m)
+		return
+	}
 	switch cmd {
 	case "/start":
 		h.onStart(ctx, b, m, arg)
 	case "/logout":
 		h.onLogout(ctx, b, m)
+	default:
+		if h.userBots != nil && telegram.HasToken(m.Text) {
+			h.send(ctx, b, m.Chat.ID, botmsg.Text(m.From.LanguageCode, botmsg.KindRegNotBotFather, nil), nil)
+		}
 	}
 }
 

@@ -39,6 +39,8 @@ type pollerConfig struct {
 	Wait     waitFunc
 	Route    func(d *dispatcher, work context.Context) tgbot.HandlerFunc
 	OnStart  func(ctx context.Context, b *tgbot.Bot) error
+	OnError  func(err error, cancel context.CancelFunc)
+	Watch    func(ctx context.Context, cancel context.CancelFunc)
 }
 
 type poller struct {
@@ -62,6 +64,7 @@ func startPoller(parent context.Context, cfg pollerConfig) (*poller, error) {
 	work, workCancel := context.WithCancel(context.WithoutCancel(parent))
 	d := newDispatcher()
 	log := cfg.Log
+	ctx, cancel := context.WithCancel(parent)
 	b, err := tgbot.New(cfg.Token,
 		tgbot.WithServerURL(cfg.Endpoint),
 		tgbot.WithSkipGetMe(),
@@ -72,14 +75,19 @@ func startPoller(parent context.Context, cfg pollerConfig) (*poller, error) {
 		tgbot.WithDefaultHandler(cfg.Route(d, work)),
 		// The library puts the raw text of an update it cannot decode into the error, and a
 		// forwarded BotFather message carries a token.
-		tgbot.WithErrorsHandler(func(err error) { log.Warn("telegram polling error", "err", telegram.Redact(err.Error())) }),
+		tgbot.WithErrorsHandler(func(err error) {
+			log.Warn("telegram polling error", "err", telegram.Redact(err.Error()))
+			if cfg.OnError != nil {
+				cfg.OnError(err, cancel)
+			}
+		}),
 		tgbot.WithHTTPClient(pollTimeout, client),
 	)
 	if err != nil {
+		cancel()
 		workCancel()
 		return nil, fmt.Errorf("telegram bot for %s: %w", cfg.Endpoint, err)
 	}
-	ctx, cancel := context.WithCancel(parent)
 	if cfg.OnStart != nil {
 		if err := cfg.OnStart(ctx, b); err != nil {
 			cancel()
@@ -92,8 +100,13 @@ func startPoller(parent context.Context, cfg pollerConfig) (*poller, error) {
 		defer close(p.done)
 		b.Start(ctx)
 	}()
+	if cfg.Watch != nil {
+		go cfg.Watch(ctx, cancel)
+	}
 	return p, nil
 }
+
+func (p *poller) Done() <-chan struct{} { return p.done }
 
 func (p *poller) Stop() {
 	p.cancel()

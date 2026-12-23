@@ -29,3 +29,9 @@ func TestRedact(t *testing.T) {
 		t.Errorf("Redact(%q) = %q", plain, got)
 	}
 }
+
+func TestHasToken(t *testing.T) {
+	if !HasToken("x 7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_ y") || HasToken("123456:fake-token") {
+		t.Fatal("HasToken")
+	}
+}

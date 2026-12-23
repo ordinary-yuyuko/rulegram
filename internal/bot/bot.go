@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"time"
 
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -14,6 +15,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/botmsg"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/intake"
+	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/logx"
 	taskqueue "github.com/madousho-ai/rulegram/internal/queue"
 	"github.com/madousho-ai/rulegram/internal/telegram"
@@ -22,12 +24,15 @@ import (
 const callbackPrefix = "lg:"
 
 type Config struct {
-	Token      string
-	BotID      int64
-	Endpoint   string
-	PublicURL  string
-	HTTPClient *http.Client
-	Log        *slog.Logger
+	Token         string
+	BotID         int64
+	Endpoint      string
+	PublicURL     string
+	HTTPClient    *http.Client
+	Log           *slog.Logger
+	OccupiedAfter time.Duration
+	ConflictQuiet time.Duration
+	OccupiedRetry time.Duration
 }
 
 // AllowedUpdates is sent with every getUpdates. Telegram only delivers chat_member when it is
@@ -37,12 +42,14 @@ type Config struct {
 var AllowedUpdates = []string{"message", "edited_message", "callback_query", "my_chat_member", "chat_member", "chat_join_request"}
 
 type Deps struct {
-	Auth   *auth.Service
-	TG     *telegram.Client
-	Groups *groups.Service
-	Intake intake.Accepter
-	Queue  taskqueue.Queue
-	Lease  Lease
+	Auth     *auth.Service
+	TG       *telegram.Client
+	Groups   *groups.Service
+	Intake   intake.Accepter
+	Queue    taskqueue.Queue
+	Lease    Lease
+	UserBots UserBots
+	KV       *kv.Store
 }
 
 type handler struct {
@@ -54,6 +61,8 @@ type handler struct {
 	publicURL string
 	log       *slog.Logger
 	queue     taskqueue.Queue
+	userBots  UserBots
+	kv        botKV
 }
 
 func Start(ctx context.Context, deps Deps, cfg Config) error {
@@ -61,13 +70,49 @@ func Start(ctx context.Context, deps Deps, cfg Config) error {
 	if log == nil {
 		log = slog.Default()
 	}
-	h := &handler{botID: cfg.BotID, svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queue: deps.Queue}
-	return newManager(managerOptions{
-		Lease:  deps.Lease,
-		Wanted: mainOnly(cfg.BotID),
-		Start:  h.mainStarter(cfg, realWait),
-		Log:    log,
-	}).Run(ctx)
+	h := &handler{botID: cfg.BotID, svc: deps.Auth, tg: deps.TG, groups: deps.Groups, intake: deps.Intake, publicURL: cfg.PublicURL, log: log, queue: deps.Queue, userBots: deps.UserBots}
+	o := managerOptions{Lease: deps.Lease, Wanted: mainOnly(cfg.BotID), Start: h.mainStarter(cfg, realWait), Log: log, OccupiedRetry: cfg.OccupiedRetry}
+	if deps.KV != nil {
+		h.kv = deps.KV
+	}
+	var m *manager
+	if deps.UserBots != nil && deps.KV != nil {
+		changed := make(chan struct{}, 1)
+		o.Changed = changed
+		if sub, err := deps.KV.Subscribe(ctx, kv.BotsChangedChannel); err != nil {
+			log.Warn("subscribe to bot changes failed", "err", err)
+		} else {
+			defer sub.Close()
+			go func() {
+				for range sub.C {
+					select {
+					case changed <- struct{}{}:
+					default:
+					}
+				}
+			}()
+		}
+		mainStart, userStart := o.Start, h.userStarter(cfg, func() bool { return m.Holding() }, time.Now)
+		o.Start = func(ctx context.Context, s PollSpec) (stopper, error) {
+			if s.Main {
+				return mainStart(ctx, s)
+			}
+			return userStart(ctx, s)
+		}
+		o.Wanted = func(ctx context.Context) ([]PollSpec, error) {
+			out := []PollSpec{{BotID: cfg.BotID, Main: true}}
+			ws, err := deps.UserBots.Wanted(ctx)
+			if err != nil {
+				return nil, err
+			}
+			for _, w := range ws {
+				out = append(out, PollSpec{BotID: w.BotID, Rev: w.Rev, Token: w.Token, OccupiedSince: w.OccupiedSince, RetryNow: w.RetryNow})
+			}
+			return out, nil
+		}
+	}
+	m = newManager(o)
+	return m.Run(ctx)
 }
 
 func (h *handler) mainStarter(cfg Config, wait waitFunc) func(context.Context, PollSpec) (stopper, error) {

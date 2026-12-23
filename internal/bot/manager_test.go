@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -329,5 +330,157 @@ func TestManagerDeleteWebhookFailureEndsRun(t *testing.T) {
 	defer lease.mu.Unlock()
 	if last := lease.events[len(lease.events)-1]; last != "release" {
 		t.Fatalf("events %v", lease.events)
+	}
+}
+
+type fakePoll struct {
+	spec PollSpec
+	done chan struct{}
+	once sync.Once
+	stop atomic.Bool
+}
+
+func (p *fakePoll) Stop()                 { p.once.Do(func() { close(p.done) }); p.stop.Store(true) }
+func (p *fakePoll) Done() <-chan struct{} { return p.done }
+func (p *fakePoll) finish()               { p.once.Do(func() { close(p.done) }) }
+
+type fakeFleet struct {
+	mu     sync.Mutex
+	want   []PollSpec
+	starts []*fakePoll
+}
+
+func (f *fakeFleet) set(w ...PollSpec) {
+	f.mu.Lock()
+	f.want = w
+	f.mu.Unlock()
+}
+
+func (f *fakeFleet) wanted(context.Context) ([]PollSpec, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]PollSpec(nil), f.want...), nil
+}
+
+func (f *fakeFleet) start(_ context.Context, s PollSpec) (stopper, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	p := &fakePoll{spec: s, done: make(chan struct{})}
+	f.starts = append(f.starts, p)
+	return p, nil
+}
+
+func (f *fakeFleet) started(id int64) []*fakePoll {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []*fakePoll
+	for _, p := range f.starts {
+		if p.spec.BotID == id {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+type fleetEnv struct {
+	f       *fakeFleet
+	clk     *fakeClock
+	changed chan struct{}
+	m       *manager
+}
+
+func startFleet(t *testing.T, want ...PollSpec) *fleetEnv {
+	t.Helper()
+	e := &fleetEnv{f: &fakeFleet{}, clk: newFakeClock(), changed: make(chan struct{}, 1)}
+	e.f.set(want...)
+	e.m = newManager(managerOptions{Lease: &fakeLease{acquire: true, extendOK: true}, Wanted: e.f.wanted, Start: e.f.start,
+		Now: e.clk.Now, After: e.clk.After, Changed: e.changed})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- e.m.Run(ctx) }()
+	t.Cleanup(func() { cancel(); <-done })
+	e.clk.settle(t)
+	return e
+}
+
+func TestManagerUserBotRevRestartAndRemoval(t *testing.T) {
+	e := startFleet(t, PollSpec{BotID: 1, Main: true}, PollSpec{BotID: 7001, Rev: 1})
+	if !e.m.Holding() || len(e.f.started(7001)) != 1 {
+		t.Fatalf("initial starts %d", len(e.f.started(7001)))
+	}
+	e.f.set(PollSpec{BotID: 1, Main: true}, PollSpec{BotID: 7001, Rev: 2})
+	e.clk.step(t)
+	e.clk.settle(t)
+	ps := e.f.started(7001)
+	if len(ps) != 2 || !ps[0].stop.Load() || ps[1].spec.Rev != 2 {
+		t.Fatalf("rev restart: %d", len(ps))
+	}
+	e.f.set(PollSpec{BotID: 1, Main: true})
+	e.changed <- struct{}{}
+	select {
+	case <-ps[1].done:
+	case <-time.After(testWait):
+		t.Fatal("removed bot still polling")
+	}
+	if len(e.f.started(1)) != 1 {
+		t.Fatal("main bot restarted")
+	}
+}
+
+func TestManagerRestartsFinishedPoller(t *testing.T) {
+	e := startFleet(t, PollSpec{BotID: 7001, Rev: 1})
+	e.f.started(7001)[0].finish()
+	e.clk.step(t)
+	e.clk.settle(t)
+	if n := len(e.f.started(7001)); n != 2 {
+		t.Fatalf("starts %d", n)
+	}
+}
+
+func TestManagerOccupiedRetry(t *testing.T) {
+	clk := newFakeClock()
+	since := clk.Now()
+	e := &fleetEnv{f: &fakeFleet{}, clk: clk, changed: make(chan struct{}, 1)}
+	e.f.set(PollSpec{BotID: 7001, Rev: 1, OccupiedSince: &since})
+	e.m = newManager(managerOptions{Lease: &fakeLease{acquire: true, extendOK: true}, Wanted: e.f.wanted, Start: e.f.start,
+		Now: clk.Now, After: clk.After, Changed: e.changed})
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- e.m.Run(ctx) }()
+	defer func() { cancel(); <-done }()
+	clk.settle(t)
+	var elapsed time.Duration
+	for elapsed < occupiedRetry-reconcileEvery {
+		elapsed += clk.step(t)
+	}
+	clk.settle(t)
+	if n := len(e.f.started(7001)); n != 0 {
+		t.Fatalf("retried early at %v", elapsed)
+	}
+	clk.step(t)
+	clk.settle(t)
+	ps := e.f.started(7001)
+	if len(ps) != 1 {
+		t.Fatalf("not retried after 5 min: %d", len(ps))
+	}
+	ps[0].finish()
+	clk.step(t)
+	clk.settle(t)
+	if n := len(e.f.started(7001)); n != 1 {
+		t.Fatalf("retried again right away: %d", n)
+	}
+
+	e.f.set(PollSpec{BotID: 7001, Rev: 1, OccupiedSince: &since, RetryNow: true})
+	for elapsed = 0; elapsed < manualRetry-2*reconcileEvery; {
+		elapsed += clk.step(t)
+	}
+	clk.settle(t)
+	if n := len(e.f.started(7001)); n != 1 {
+		t.Fatalf("manual retry inside a minute: %d", n)
+	}
+	clk.step(t)
+	clk.settle(t)
+	if n := len(e.f.started(7001)); n != 2 {
+		t.Fatalf("manual retry: %d", n)
 	}
 }

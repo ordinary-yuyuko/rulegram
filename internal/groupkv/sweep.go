@@ -59,9 +59,6 @@ func (s *Service) sweepGroup(ctx context.Context, groupID int64) error {
 }
 
 func PurgeBatch(ctx context.Context, tx *gorm.DB, groupID int64) (bool, error) {
-	if _, err := store.TouchGroupKV(ctx, tx, groupID); err != nil {
-		return false, err
-	}
 	n, more, err := store.DeleteGroupKVBatch(ctx, tx, groupID, false, time.Time{}, purgeBatch)
 	if err != nil {
 		return false, err

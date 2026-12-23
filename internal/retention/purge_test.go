@@ -3,6 +3,7 @@ package retention
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
@@ -299,6 +301,205 @@ func TestSweepPurge(t *testing.T) {
 		e.db.Model(&store.Group{}).Where("id = ?", g.id).Update("bot_status", store.BotStatusPresent)
 		if err := e.s.Sweep(ctx); err != nil {
 			t.Fatal(err)
+		}
+		e.wantIntact(t, g)
+	})
+}
+
+type pKV struct {
+	*pEnv
+	db2 *gorm.DB
+	gkv *groupkv.Service
+}
+
+func pKVSetup(t *testing.T) *pKV {
+	t.Helper()
+	db, db2 := testdb.OpenPair(t)
+	if db.Dialector.Name() == "sqlite" {
+		db2 = db
+	}
+	e := &pEnv{db: db, mr: miniredis.RunT(t), log: &bytes.Buffer{}, now: pNow}
+	rc := redis.NewClient(&redis.Options{Addr: e.mr.Addr()})
+	t.Cleanup(func() { _ = rc.Close() })
+	e.kv = kv.NewStore(rc)
+	clock := func() time.Time { return e.now }
+	e.s = New(Options{DB: db, KV: e.kv, Log: slog.New(slog.NewTextHandler(e.log, nil)), AfterLeft: time.Hour, Clock: clock,
+		GroupKV:   groupkv.New(groupkv.Options{DB: db, Clock: clock}),
+		DayBefore: func(now time.Time, days int) time.Time { return now.AddDate(0, 0, -days) }})
+	if err := e.s.SetInstance(context.Background(), Limits{Unlimited, Unlimited}, Unlimited, 1); err != nil {
+		t.Fatal(err)
+	}
+	return &pKV{pEnv: e, db2: db2, gkv: groupkv.New(groupkv.Options{DB: db2, Clock: clock})}
+}
+
+func (e *pKV) fill(t *testing.T, gid int64) {
+	t.Helper()
+	keys := make([]store.GroupKVKey, 0, 1750)
+	var members []store.GroupKVItem
+	for i := range 1000 {
+		keys = append(keys, store.GroupKVKey{GroupID: gid, Name: fmt.Appendf(nil, "s%04d", i), Type: "string", Value: []byte("v"), Items: 1})
+	}
+	for i := range 750 {
+		name := fmt.Appendf(nil, "t%04d", i)
+		keys = append(keys, store.GroupKVKey{GroupID: gid, Name: name, Type: "set", Items: 4})
+		for j := range 4 {
+			f := fmt.Appendf(nil, "m%d", j)
+			members = append(members, store.GroupKVItem{GroupID: gid, Name: name, Field: f, FieldHash: store.GroupKVFieldHash(f)})
+		}
+	}
+	if err := e.db.Create(&store.GroupKVStats{GroupID: gid, Items: 4000, Rev: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Omit(clause.Associations).CreateInBatches(keys, 500).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.Omit(clause.Associations).CreateInBatches(members, 500).Error; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (e *pKV) kvRows(t *testing.T, gid int64) (keys, members, stats, items int64) {
+	t.Helper()
+	keys, members, stats = e.n(t, &store.GroupKVKey{}, gid), e.n(t, &store.GroupKVItem{}, gid), e.n(t, &store.GroupKVStats{}, gid)
+	if err := e.db.Model(&store.GroupKVStats{}).Select("COALESCE(SUM(items), 0)").Where("group_id = ?", gid).Scan(&items).Error; err != nil {
+		t.Fatal(err)
+	}
+	return
+}
+
+func (e *pKV) exec(ctx context.Context, gid int64, line string, write bool) error {
+	cmd, issues := groupkv.Parse(line, write)
+	if len(issues) != 0 {
+		return fmt.Errorf("%q: %+v", line, issues)
+	}
+	args := make([][]byte, len(cmd.Args))
+	for i, a := range cmd.Args {
+		args[i] = []byte(a.Text)
+	}
+	_, err := e.gkv.Exec(ctx, groupkv.Request{GroupID: gid, Cmd: cmd, Args: args})
+	return err
+}
+
+func pIntp(v int) *int { return &v }
+
+func TestPurgeGroupKV(t *testing.T) {
+	ctx := context.Background()
+	t.Run("#45 4000 items", func(t *testing.T) {
+		e := pKVSetup(t)
+		g := e.group(t, -1, 2*time.Hour, 3)
+		if err := store.SetGroupKVSettings(ctx, e.db, g.id, pIntp(5000), pIntp(7), pIntp(9), false); err != nil {
+			t.Fatal(err)
+		}
+		e.fill(t, g.id)
+		other := e.group(t, -2, 0, 0)
+		e.db.Model(&store.Group{}).Where("id = ?", other.id).Updates(map[string]any{"bot_status": store.BotStatusPresent, "left_at": nil})
+
+		tctx, cancel := context.WithTimeout(ctx, time.Minute)
+		defer cancel()
+		stop := make(chan struct{})
+		otherDone := make(chan error, 1)
+		go func() {
+			for {
+				select {
+				case <-stop:
+					otherDone <- nil
+					return
+				default:
+				}
+				if err := e.exec(tctx, other.id, "INCR n", true); err != nil {
+					otherDone <- err
+					return
+				}
+				if err := e.exec(tctx, other.id, "GET n", false); err != nil {
+					otherDone <- err
+					return
+				}
+			}
+		}()
+		writeDone := make(chan error, 1)
+		go func() { writeDone <- e.exec(tctx, g.id, "SET late 1", true) }()
+		sweepErr := e.s.Sweep(tctx)
+		close(stop)
+		if err := <-writeDone; err != nil {
+			t.Fatalf("write on purged group: %v", err)
+		}
+		if err := <-otherDone; err != nil {
+			t.Fatalf("other group: %v", err)
+		}
+		if sweepErr != nil {
+			t.Fatal(sweepErr, e.log.String())
+		}
+		e.wantPurged(t, g)
+		keys, members, stats, items := e.kvRows(t, g.id)
+		if members != 0 || !(keys == 0 && stats == 0 || keys == 1 && stats == 1 && items == 1) {
+			t.Fatalf("left keys %d members %d stats %d items %d", keys, members, stats, items)
+		}
+		got, err := store.GetGroup(ctx, e.db, g.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.KVItemLimit == nil || *got.KVItemLimit != 5000 || got.KVRate == nil || *got.KVRate != 7 || got.KVBurst == nil || *got.KVBurst != 9 || got.KVDisabled {
+			t.Fatalf("group kv settings changed: %+v", got)
+		}
+		if k, _, _, _ := e.kvRows(t, other.id); k != 1 {
+			t.Fatalf("other group keys %d", k)
+		}
+	})
+	t.Run("#45 rows gone", func(t *testing.T) {
+		e := pKVSetup(t)
+		g := e.group(t, -1, 2*time.Hour, 3)
+		e.fill(t, g.id)
+		if err := e.s.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		e.wantPurged(t, g)
+		if k, m, s, _ := e.kvRows(t, g.id); k != 0 || m != 0 || s != 0 {
+			t.Fatalf("keys %d members %d stats %d", k, m, s)
+		}
+	})
+	t.Run("shares the batch cap", func(t *testing.T) {
+		old := purgeMaxBatches
+		purgeMaxBatches = 4
+		t.Cleanup(func() { purgeMaxBatches = old })
+		e := pKVSetup(t)
+		g := e.group(t, -1, 2*time.Hour, 0)
+		e.fill(t, g.id)
+		if err := e.s.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if k, m, s, items := e.kvRows(t, g.id); k != 750 || m != 3000 || s != 1 || items != 3000 {
+			t.Fatalf("after first round keys %d members %d stats %d items %d", k, m, s, items)
+		}
+		e.wantIntact(t, g)
+		for range 2 {
+			if err := e.s.Sweep(ctx); err != nil {
+				t.Fatal(err)
+			}
+		}
+		e.wantPurged(t, g)
+		if k, m, s, _ := e.kvRows(t, g.id); k != 0 || m != 0 || s != 0 {
+			t.Fatalf("keys %d members %d stats %d", k, m, s)
+		}
+	})
+	t.Run("bot returns between batches", func(t *testing.T) {
+		e := pKVSetup(t)
+		g := e.group(t, -1, 2*time.Hour, 0)
+		e.fill(t, g.id)
+		flipped := false
+		if err := e.db.Callback().Delete().After("gorm:delete").Register("test:return", func(d *gorm.DB) {
+			if flipped || d.Error != nil || d.Statement.Table != "group_kv_keys" {
+				return
+			}
+			flipped = true
+			d.Session(&gorm.Session{NewDB: true}).Exec("UPDATE groups SET bot_status = ?, left_at = NULL WHERE id = ?", store.BotStatusPresent, g.id)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.s.Sweep(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if k, _, s, items := e.kvRows(t, g.id); k != 1250 || s != 1 || items != 4000-500 {
+			t.Fatalf("keys %d stats %d items %d", k, s, items)
 		}
 		e.wantIntact(t, g)
 	})

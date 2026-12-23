@@ -479,7 +479,7 @@ type GroupKVStats struct {
 	Rev     int64 `gorm:"not null;default:0"`
 
 	// 键表、成员表的外键指向计数表而不是 groups：指向 groups 的话，写命令拿着计数行等群行，
-	// 离群删除拿着群行等计数行，会互等。
+	// 离群删除拿着群行等计数行，会互等。计数行自己指向 groups 的外键躲不开，所以离群删除要先锁计数行再锁群行。
 	Keys    []GroupKVKey  `gorm:"foreignKey:GroupID;references:GroupID;constraint:OnDelete:CASCADE"`
 	Members []GroupKVItem `gorm:"foreignKey:GroupID;references:GroupID;constraint:OnDelete:CASCADE"`
 }

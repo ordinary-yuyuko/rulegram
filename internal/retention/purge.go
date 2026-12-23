@@ -9,6 +9,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/store"
 )
 
@@ -65,6 +66,15 @@ func (s *Service) lockDue(ctx context.Context, tx *gorm.DB, groupID int64) (*sto
 	return g, nil
 }
 
+// 必须先锁计数行再 lockDue：写命令先改计数行，同一事务里再改它自己刚产生的版本时，外键检查会去拿
+// groups 行的 KEY SHARE；这里要是先拿 groups 行的 FOR UPDATE 再等计数行，两边顺序相反会死锁。
+func (s *Service) lockDueKV(ctx context.Context, tx *gorm.DB, groupID int64) (*store.Group, error) {
+	if _, err := store.TouchGroupKV(ctx, tx, groupID); err != nil {
+		return nil, err
+	}
+	return s.lockDue(ctx, tx, groupID)
+}
+
 func (s *Service) sweepLeft(ctx context.Context) error {
 	if s.o.AfterLeft == 0 {
 		return nil
@@ -115,6 +125,25 @@ func (s *Service) purgeGroupSteps(ctx context.Context, groupID int64) error {
 			}
 		}
 	}
+	if s.o.GroupKV != nil {
+		for more := true; more; {
+			if batches >= purgeMaxBatches {
+				return nil
+			}
+			batches++
+			err := s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+				if _, err := s.lockDueKV(ctx, tx, groupID); err != nil {
+					return err
+				}
+				var err error
+				more, err = groupkv.PurgeBatch(ctx, tx, groupID)
+				return err
+			})
+			if err != nil {
+				return err
+			}
+		}
+	}
 	ids, err := store.ListGroupBlueprintIDs(ctx, s.o.DB, groupID)
 	if err != nil {
 		return err
@@ -130,7 +159,7 @@ func (s *Service) purgeGroupSteps(ctx context.Context, groupID int64) error {
 	var g *store.Group
 	err = s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		var err error
-		if g, err = s.lockDue(ctx, tx, groupID); err != nil {
+		if g, err = s.lockDueKV(ctx, tx, groupID); err != nil {
 			return err
 		}
 		return store.PurgeGroupContent(ctx, tx, groupID, s.o.Clock())

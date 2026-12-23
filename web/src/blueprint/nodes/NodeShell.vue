@@ -174,6 +174,9 @@ function connectable(p: CanvasPort, input: boolean) {
 .cat-action {
   --cat: var(--coral);
 }
+.cat-data {
+  --cat: var(--kv);
+}
 .bp-node:hover {
   border-color: var(--cat);
 }

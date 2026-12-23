@@ -445,6 +445,9 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 .bp-canvas :deep(.bp-type-decision) {
   --type: var(--coral);
 }
+.bp-canvas :deep(.bp-type-kv) {
+  --type: var(--kv);
+}
 .bp-canvas :deep(.bp-edge.exec .vue-flow__edge-path) {
   stroke: var(--ink);
 }

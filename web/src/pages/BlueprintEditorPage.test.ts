@@ -778,7 +778,7 @@ describe('BlueprintEditorPage', () => {
     const view = wrapper.get('[data-testid="trace-view"]')
     expect(view.attributes('data-trace')).toBe('t2-5')
     expect(view.attributes('data-graph')).toBe('yes')
-    expect(view.attributes('data-kinds')).toBe('5')
+    expect(view.attributes('data-kinds')).toBe(String(OPTIONS.node_kinds!.length))
 
     await wrapper.get('[data-testid="traces-back"]').trigger('click')
     expect(wrapper.find('[data-testid="trace-view"]').exists()).toBe(false)
@@ -1151,6 +1151,75 @@ describe('BlueprintEditorPage', () => {
       await mountPage([])
       await checked()
       expect(api.checkBlueprintGraph).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('with KV nodes', () => {
+    const COMMAND = 'INCR warn:{{ src.sender.name }}'
+    const WITH_KV: Graph = {
+      schema: 2,
+      nodes: [...GRAPH.nodes!, { id: 'w1', kind: 'kv_write', name: 'count', ref: 'kvdb1', position: { x: 480, y: 160 }, config: { command: COMMAND, max_wait: 10 } }],
+      edges: [...GRAPH.edges!, { id: 'e3', from: { node: 'k1', port: 'out' }, to: { node: 'w1', port: 'in' } }],
+    }
+    const SENDER = { port: 'src.sender', node: 'src', var: 'sender', type: 'participant', from: 15, to: 28 }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], ref_inputs: {}, scope: {} }))
+    })
+    afterEach(() => vi.useRealTimers())
+
+    async function checked() {
+      await vi.advanceTimersByTimeAsync(300)
+      await flushPromises()
+    }
+
+    it('lists both KV nodes under Data and adds them as kvdb1 and kvdb2 with an empty command and a 10 second wait', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }, 201))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      const groups = wrapper.findAll('.bp-palette-group')
+      expect(groups.map((g) => g.get('h3').text())).toContain('Data')
+      const data = groups.find((g) => g.get('h3').text() === 'Data')!
+      expect(data.findAll('[data-testid^="palette-"]').map((b) => b.attributes('data-testid'))).toEqual(['palette-kv_read', 'palette-kv_write'])
+      expect(data.get('[data-testid="palette-kv_read"]').classes()).toContain('cat-data')
+      await wrapper.get('[data-testid="palette-kv_read"]').trigger('click')
+      await wrapper.get('[data-testid="palette-kv_write"]').trigger('click')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      const graph = api.saveBlueprintVersion.mock.calls[0][0].body.graph as Graph
+      const added = graph.nodes!.filter((n) => n.kind === 'kv_read' || n.kind === 'kv_write')
+      expect(added.map((n) => [n.kind, n.ref, n.name])).toEqual([
+        ['kv_read', 'kvdb1', 'Read KV'],
+        ['kv_write', 'kvdb2', 'Write KV'],
+      ])
+      for (const n of added) expect(n.config).toEqual({ command: '', max_wait: 10 })
+    })
+
+    it('opens the KV inspector and puts the command errors and both warnings under the command, not in the summary', async () => {
+      api.getBlueprint.mockResolvedValue(res(detail({ graph: WITH_KV, warnings: [] })))
+      api.checkBlueprintGraph.mockResolvedValue(
+        res({
+          errors: [{ location: 'nodes/w1/config/command', code: 'kv_arity', from: 0, to: COMMAND.length }],
+          warnings: [
+            { location: 'nodes/w1/config/command', code: 'group_kv_disabled' },
+            { location: 'nodes/w1/config/command', code: 'kv_key_free_text' },
+          ],
+          ref_inputs: { w1: { inputs: [SENDER] } },
+          scope: {},
+        }),
+      )
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await checked()
+      expect(wrapper.get('[data-testid="pick-w1"]').attributes('data-inputs')).toBe('in,src.sender')
+      await wrapper.get('[data-testid="pick-w1"]').trigger('click')
+      expect((wrapper.get('[data-testid="kv-command"]').element as HTMLTextAreaElement).value).toBe(COMMAND)
+      expect(wrapper.get('[data-testid="kv-command"]').attributes('aria-invalid')).toBe('true')
+      expect(wrapper.get('[data-testid="kv-command-issues"]').text()).toContain('wrong number of arguments')
+      const warnings = wrapper.get('[data-testid="kv-command-warnings"]').findAll('li')
+      expect(warnings).toHaveLength(2)
+      expect(warnings[0].text()).toContain('group KV store is not available')
+      expect(warnings[1].text()).toContain('free text')
+      expect(wrapper.find('[data-testid="inspector-warnings"]').exists()).toBe(false)
     })
   })
 

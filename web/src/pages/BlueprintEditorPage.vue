@@ -39,7 +39,7 @@ import DryRunDialog from '../blueprint/DryRunDialog.vue'
 import DryRunDrawer from '../blueprint/DryRunDrawer.vue'
 import { saveJson } from '../blueprint/download'
 import { formatMs, OUTCOME_TONE, RECORDED_TONE, useTraceText, walkedEdges } from '../blueprint/trace'
-import { defaultConfig, type AddLabelsConfig, type ConditionConfig, type DecisionConfig, type EventKind, type RecordConfig, type SourceConfig } from '../blueprint/config'
+import { defaultConfig, type AddLabelsConfig, type ConditionConfig, type DecisionConfig, type EventKind, type KVConfig, type RecordConfig, type SourceConfig } from '../blueprint/config'
 import { canvasHostKey, CATEGORY, ICON, isActionKind, KIND_ORDER, type Category, type NodeWalk } from '../blueprint/context'
 import {
   DROP_TYPE,
@@ -64,6 +64,7 @@ import ActionInspector from '../blueprint/inspector/ActionInspector.vue'
 import ConditionInspector from '../blueprint/inspector/ConditionInspector.vue'
 import DecisionInspector from '../blueprint/inspector/DecisionInspector.vue'
 import EventSourceInspector from '../blueprint/inspector/EventSourceInspector.vue'
+import KVInspector from '../blueprint/inspector/KVInspector.vue'
 import FieldIssues from '../blueprint/inspector/FieldIssues.vue'
 import AddLabelsInspector from '../blueprint/inspector/AddLabelsInspector.vue'
 import RecordSinkInspector from '../blueprint/inspector/RecordSinkInspector.vue'
@@ -75,7 +76,7 @@ type Viewing = { version: number; graph: Graph; nodes: CanvasNode[]; edges: Canv
 type CanvasApi = InstanceType<typeof BlueprintCanvas>
 
 const MANAGE = 'group.blueprints.manage'
-const CATEGORIES: Category[] = ['trigger', 'condition', 'action']
+const CATEGORIES: Category[] = ['trigger', 'condition', 'action', 'data']
 
 const { t } = useI18n()
 const route = useRoute()
@@ -189,7 +190,7 @@ const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.n
 const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const listedWarnings = computed(() =>
   selectedWarnings.value.filter(
-    (w) => w.path !== 'config/expr' && w.path !== 'config/text' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted') &&
+    (w) => w.path !== 'config/expr' && w.path !== 'config/text' && w.path !== 'config/command' && !(selectedNode.value?.type === 'event_source' && w.code === 'not_granted') &&
       !(selectedNode.value?.type === 'decision' && w.code === 'images_not_allowed') &&
       !(selectedNode.value?.type === 'add_labels' && w.code === 'labels_not_kept') &&
       !(selectedNode.value?.type === 'record_sink' && w.path === 'config/image_storage' && (w.code === 'not_granted' || w.code === 'image_storage_inactive')),
@@ -1474,6 +1475,17 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                   :max-seconds="options.limits.mute_seconds"
                   :limits="options.limits"
                   :admins="group.admins ?? []"
+                  @update="(c) => updateNode(selectedNode!.id, { config: c })"
+                />
+                <KVInspector
+                  v-else-if="selectedNode.type === 'kv_read' || selectedNode.type === 'kv_write'"
+                  :kind="selectedNode.type"
+                  :config="selectedNode.data.config as KVConfig"
+                  :issues="selectedIssues"
+                  :warnings="selectedWarnings"
+                  :scope="scope"
+                  :readonly="readonly"
+                  :limits="options.limits"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
                 <StopInspector v-else :issues="selectedIssues" />

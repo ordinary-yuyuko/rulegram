@@ -23,6 +23,24 @@ export const OPTIONS: Pick<BlueprintOptions, 'node_kinds' | 'events' | 'type_gro
       ],
     },
     { kind: 'add_labels', ref_prefix: 'l', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
+    {
+      kind: 'kv_read',
+      ref_prefix: 'kvdb',
+      ports: [
+        { name: 'in', kind: 'exec_in', required: true },
+        { name: 'out', kind: 'exec_out' },
+        { name: 'result', kind: 'var', type: 'kv' },
+      ],
+    },
+    {
+      kind: 'kv_write',
+      ref_prefix: 'kvdb',
+      ports: [
+        { name: 'in', kind: 'exec_in', required: true },
+        { name: 'out', kind: 'exec_out' },
+        { name: 'result', kind: 'var', type: 'kv' },
+      ],
+    },
     { kind: 'record_sink', ref_prefix: 'r', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
     { kind: 'stop', ref_prefix: 's', ports: [{ name: 'in', kind: 'exec_in', required: true }, { name: 'out', kind: 'exec_out' }] },
   ],

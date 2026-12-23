@@ -235,6 +235,9 @@
 .bp-palette-item.cat-action {
   --cat: var(--coral);
 }
+.bp-palette-item.cat-data {
+  --cat: var(--kv);
+}
 .bp-palette-item:hover:not(:disabled) {
   border-color: var(--cat);
   background: color-mix(in srgb, var(--cat) 14%, var(--surface));
@@ -286,6 +289,9 @@
 }
 .bp-kind.cat-action {
   --cat: var(--coral);
+}
+.bp-kind.cat-data {
+  --cat: var(--kv);
 }
 .bp-node-title {
   font-size: 14px;

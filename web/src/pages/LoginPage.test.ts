@@ -210,6 +210,60 @@ describe('LoginPage', () => {
     expect(wrapper.find('[data-testid="lost-eligibility"]').exists()).toBe(false)
   })
 
+  it('keeps the code on screen and keeps polling through a failed poll', async () => {
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    api.pollLoginRequest.mockResolvedValueOnce(failed(502))
+    await advance(4000)
+    expect(wrapper.get('[data-testid="digits"]').text()).toBe('47')
+    expect(wrapper.find('[data-testid="unstable"]').exists()).toBe(false)
+    api.pollLoginRequest.mockRejectedValueOnce(new TypeError('offline'))
+    await advance(4000)
+    expect(wrapper.get('[data-testid="unstable"]').text()).toContain('Connection unstable, retrying')
+    expect(wrapper.find('[data-testid="digits"]').exists()).toBe(true)
+    await advance(4000)
+    expect(api.pollLoginRequest).toHaveBeenCalledTimes(3)
+    expect(wrapper.find('[data-testid="unstable"]').exists()).toBe(false)
+  })
+
+  it('keeps the ticking countdown out of the announced status', async () => {
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    expect(wrapper.find('[role="status"] [data-testid="countdown"]').exists()).toBe(false)
+    expect(wrapper.get('.login-state').classes()).toContain('rg-notice')
+  })
+
+  it('retries only loading the account when login was confirmed but that failed', async () => {
+    api.pollLoginRequest.mockResolvedValue(polled('confirmed'))
+    api.getMe.mockResolvedValueOnce(failed(503))
+    const { wrapper, router } = await mountPage('/login?next=/devices')
+    await clickStart(wrapper)
+    await advance(4000)
+    expect(wrapper.get('[data-testid="confirmed-load-failed"]').text()).toContain('Login confirmed')
+    expect(wrapper.find('[data-testid="start"]').exists()).toBe(false)
+    api.createLoginRequest.mockClear()
+    await wrapper.get('[data-testid="reload-account"]').trigger('click')
+    await flushPromises()
+    expect(api.createLoginRequest).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.fullPath).toBe('/devices')
+  })
+
+  it('says the session ended when sent back to log in', async () => {
+    useAuthStore().setLogoutReason('expired')
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="session-expired"]').text()).toContain('Your session has ended')
+  })
+
+  it('says when copying failed', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true })
+    document.execCommand = vi.fn().mockReturnValue(false)
+    const { wrapper } = await mountPage()
+    await clickStart(wrapper)
+    await wrapper.get('[data-testid="copy-command"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="copy-command"]').text()).toBe('Copy failed')
+  })
+
   it('shows unavailable on 503', async () => {
     api.createLoginRequest.mockResolvedValueOnce(failed(503))
     const { wrapper } = await mountPage()

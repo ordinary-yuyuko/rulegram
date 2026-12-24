@@ -68,7 +68,7 @@ describe('MyGroupsPage', () => {
     expect(row.classes()).toContain('is-left')
     expect(row.find('a').exists()).toBe(false)
     expect(row.get('[data-testid="bot-left"]').text()).toContain('Main bot not in group')
-    expect(row.text()).toContain('Add the main bot back to restore')
+    expect(row.text()).not.toContain('Add the main bot back to restore')
     expect(row.text()).not.toContain('Not serving')
     await row.trigger('click')
     await flushPromises()
@@ -77,7 +77,11 @@ describe('MyGroupsPage', () => {
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
     expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('置灰的群是主 bot 已离开的群')
-    expect(row.text()).toContain('把主 bot 拉回群里就能恢复')
+  })
+
+  it('marks each group with a group avatar', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="group-12"] .rg-avatar').classes()).toContain('is-group')
   })
 
   it('opens the group home by internal ID', async () => {
@@ -100,6 +104,7 @@ describe('MyGroupsPage', () => {
     expect(wrapper.get('[data-testid="load-error"]').text()).toContain('Service unavailable')
     expect(wrapper.find('[data-testid="empty"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="left-hint"]').exists()).toBe(false)
+    expect(wrapper.find('table').exists()).toBe(false)
     await wrapper.get('[data-testid="load-error"] button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="group-12"]').exists()).toBe(true)

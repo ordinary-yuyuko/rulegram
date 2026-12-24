@@ -2,12 +2,13 @@
 import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { NButton, NSpin } from 'naive-ui'
+import { NButton } from 'naive-ui'
 import { listMyGroups } from '../api/gen/sdk.gen'
 import type { MyGroupItem } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import LoadingLine from '../components/LoadingLine.vue'
 import { useRowLink } from '../composables/useRowLink'
 
 const { t } = useI18n()
@@ -17,12 +18,14 @@ const groups = ref<MyGroupItem[]>([])
 const loading = ref(false)
 const loaded = ref(false)
 const error = ref<number | null>(null)
+const hasData = ref(false)
 
 async function load() {
   loading.value = true
   try {
     groups.value = unwrap(await listMyGroups()).items ?? []
     error.value = null
+    hasData.value = true
   } catch (err) {
     error.value = statusOf(err)
   } finally {
@@ -39,13 +42,19 @@ onMounted(load)
     {{ t('myGroups.desc') }}
   </PageHead>
 
-  <div v-if="error !== null" class="rg-notice tone-red" role="alert" data-testid="load-error">
+  <div v-if="error !== null && hasData" class="rg-notice tone-red" role="alert" data-testid="load-error">
     <AppIcon name="warn" :size="16" />
     <span>{{ error === 503 ? t('common.unavailable') : t('myGroups.loadFailed') }}</span>
     <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
   </div>
 
-  <section v-if="loaded && error === null && groups.length === 0" class="rg-state" data-testid="empty">
+  <section v-if="error !== null && !hasData" class="rg-state tone-red" role="alert" data-testid="load-error">
+    <AppIcon name="warn" :size="22" />
+    <h2>{{ error === 503 ? t('common.unavailable') : t('myGroups.loadFailed') }}</h2>
+    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+  </section>
+
+  <section v-else-if="loaded && error === null && groups.length === 0" class="rg-state" data-testid="empty">
     <AppIcon name="groups" :size="22" />
     <h2>{{ t('myGroups.empty') }}</h2>
     <p>{{ t('myGroups.emptyHint') }}</p>
@@ -54,7 +63,7 @@ onMounted(load)
   <section v-else class="rg-panel" :aria-busy="loading">
     <div class="rg-panel-head">
       <h2 class="rg-panel-title"><AppIcon name="groups" :size="16" />{{ t('myGroups.title') }}</h2>
-      <span class="mono muted count">{{ loaded && error === null ? t('myGroups.count', { n: groups.length }) : '--' }}</span>
+      <span class="mono muted count">{{ hasData ? t('myGroups.count', { n: groups.length }) : '--' }}</span>
     </div>
     <div class="rg-table-wrap">
       <table class="rg-table">
@@ -72,14 +81,14 @@ onMounted(load)
             @click="g.bot_status !== 'left' && openRow($event, `/groups/${g.id}`)">
             <td class="lead">
               <span v-if="g.bot_status === 'left'" class="group-link">
-                <span class="group-mark" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
+                <span class="rg-avatar is-group" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
                 <span>
                   <span class="title">{{ g.title || t('groupTerms.untitled') }}</span>
                   <small>{{ t(`groupTerms.${g.type}`) }}</small>
                 </span>
               </span>
               <RouterLink v-else :to="`/groups/${g.id}`" class="group-link">
-                <span class="group-mark" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
+                <span class="rg-avatar is-group" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
                 <span>
                   <span class="title">{{ g.title || t('groupTerms.untitled') }}</span>
                   <small>{{ t(`groupTerms.${g.type}`) }}</small>
@@ -93,18 +102,17 @@ onMounted(load)
             <td :data-label="t('groupTerms.servingStatus')">
               <template v-if="g.bot_status === 'left'">
                 <span class="badge" data-testid="bot-left"><i class="dot" />{{ t('myGroups.botLeft') }}</span>
-                <small class="left-action">{{ t('myGroups.botLeftAction') }}</small>
               </template>
               <span v-else class="badge" :class="g.serving ? 'tone-good' : 'tone-warning'"><i class="dot" />{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
             </td>
           </tr>
           <tr v-if="loading && !loaded" class="placeholder">
-            <td colspan="4"><NSpin size="small" /></td>
+            <td colspan="4"><LoadingLine /></td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p v-if="loaded && error === null && groups.some((g) => g.bot_status === 'left')" class="left-hint" data-testid="left-hint"><AppIcon name="lines" :size="12" />{{ t('myGroups.leftHint') }}</p>
+    <p v-if="hasData && groups.some((g) => g.bot_status === 'left')" class="left-hint" data-testid="left-hint"><AppIcon name="lines" :size="12" />{{ t('myGroups.leftHint') }}</p>
   </section>
 </template>
 
@@ -115,15 +123,9 @@ onMounted(load)
 .is-left {
   color: var(--muted);
 }
-.is-left .group-mark {
+.is-left .rg-avatar {
   filter: grayscale(1);
   opacity: 0.6;
-}
-.left-action {
-  display: block;
-  margin-top: 4px;
-  color: var(--muted);
-  font-size: 11px;
 }
 .left-hint {
   display: flex;
@@ -144,17 +146,9 @@ onMounted(load)
 .group-link:hover .title {
   color: var(--accent);
 }
-.group-mark {
-  display: grid;
-  place-items: center;
-  flex: none;
+.group-link > .rg-avatar {
   width: 32px;
   height: 32px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--edge));
-  background: color-mix(in srgb, var(--accent-soft) 70%, var(--surface));
-  color: var(--accent);
-  font-weight: 650;
   font-size: 13px;
 }
 </style>

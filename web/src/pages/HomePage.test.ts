@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import HomePage from './HomePage.vue'
@@ -12,11 +13,13 @@ function botStatus(canRead: boolean) {
   return { data: { username: 'rulegram_bot', can_read_all_group_messages: canRead }, response: new Response(null, { status: 200 }) }
 }
 
-async function mountAs(isRoot: boolean) {
+async function mountAs(isRoot: boolean, scope: 'full' | 'bots' = 'full') {
   const auth = useAuthStore()
-  auth.me = { telegram_id: 1, display_name: 'alice', is_root: isRoot, scope: 'full' }
+  auth.me = { telegram_id: 1, display_name: 'alice', is_root: isRoot, scope }
   auth.loaded = true
-  const w = mount(HomePage, { global: { plugins: [i18n] } })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:p(.*)*', component: { template: '<div />' } }] })
+  await router.push('/')
+  const w = mount(HomePage, { global: { plugins: [i18n, router] } })
   await flushPromises()
   return w
 }
@@ -33,7 +36,6 @@ describe('HomePage', () => {
     const w = await mountAs(true)
     expect(w.get('[data-testid="welcome"]').text()).toContain('alice')
     expect(w.find('[data-testid="is-root"]').exists()).toBe(true)
-    expect(w.text()).toContain('这里暂时还没有内容')
   })
 
   it('shows a neutral empty state without Root text for non-Root users', async () => {
@@ -41,8 +43,25 @@ describe('HomePage', () => {
     expect(w.get('[data-testid="welcome"]').text()).toContain('alice')
     expect(w.find('[data-testid="is-root"]').exists()).toBe(false)
     expect(w.text()).not.toContain('Root')
-    expect(w.text()).toContain('这里暂时还没有内容')
     expect(w.text()).not.toContain('没有权限')
+  })
+
+  it('offers entries to the workspace pages', async () => {
+    const w = await mountAs(false)
+    expect(w.findAll('[data-testid="home-entries"] a').map((a) => a.attributes('href'))).toEqual(['/groups', '/my/bots', '/devices'])
+    expect(w.get('[data-testid="home-entries"]').text()).toContain('我的群')
+  })
+
+  it('offers only the pages a bots-only user can open', async () => {
+    const w = await mountAs(false, 'bots')
+    expect(w.findAll('[data-testid="home-entries"] a').map((a) => a.attributes('href'))).toEqual(['/my/bots', '/devices'])
+  })
+
+  it('puts the privacy warning below the page title', async () => {
+    api.getBotStatus.mockResolvedValue(botStatus(false))
+    const w = await mountAs(true)
+    const html = w.html()
+    expect(html.indexOf('data-testid="privacy-mode"')).toBeGreaterThan(html.indexOf('<h1'))
   })
 
   it('warns Root when the bot has privacy mode on', async () => {

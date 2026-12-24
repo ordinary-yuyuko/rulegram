@@ -6,6 +6,7 @@ import { NButton, NQrCode } from 'naive-ui'
 import { createLoginRequest, pollLoginRequest } from '../api/gen/sdk.gen'
 import type { LoginRequestBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
+import { copyText } from '../composables/copyText'
 import { safeNext } from '../router'
 import AppIcon from '../components/AppIcon.vue'
 import BrandMark from '../components/BrandMark.vue'
@@ -14,28 +15,33 @@ import LoginSteps from '../components/LoginSteps.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 
-type Phase = 'idle' | 'waiting' | 'confirmed' | 'cancelled' | 'expired' | 'not_eligible' | 'unavailable'
+type Phase = 'idle' | 'waiting' | 'confirmed' | 'confirmedLoadFailed' | 'cancelled' | 'expired' | 'not_eligible' | 'unavailable'
 
 const POLL_MS = 4000
+const UNSTABLE_AFTER = 2
 
 const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
-const lostEligibility = ref(auth.takeLogoutReason() === 'not_eligible')
+const logoutReason = auth.takeLogoutReason()
+const lostEligibility = ref(logoutReason === 'not_eligible')
+const sessionExpired = ref(logoutReason === 'expired')
 
 const phase = ref<Phase>('idle')
 const request = ref<LoginRequestBody | null>(null)
 const secondsLeft = ref(0)
 const retryAfter = ref(0)
 const starting = ref(false)
+const pollFailures = ref(0)
+const loadingAccount = ref(false)
 
 let pollTimer: ReturnType<typeof setInterval> | undefined
 let countdownTimer: ReturnType<typeof setInterval> | undefined
 let retryTimer: ReturnType<typeof setInterval> | undefined
 
 const instance = location.host
-const step = computed(() => (phase.value === 'confirmed' ? 2 : phase.value === 'waiting' ? 1 : 0))
+const step = computed(() => (phase.value === 'confirmed' || phase.value === 'confirmedLoadFailed' ? 2 : phase.value === 'waiting' ? 1 : 0))
 
 const manual = computed(() => {
   if (!request.value) return null
@@ -49,19 +55,20 @@ const manual = computed(() => {
   }
 })
 
-const copied = ref<'bot' | 'command' | null>(null)
+const copied = ref<{ what: 'bot' | 'command'; ok: boolean } | null>(null)
 let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
 async function copy(what: 'bot' | 'command') {
   if (!manual.value) return
-  try {
-    await navigator.clipboard.writeText(manual.value[what])
-  } catch {
-    return
-  }
-  copied.value = what
+  const ok = await copyText(manual.value[what])
+  copied.value = { what, ok }
   clearTimeout(copiedTimer)
   copiedTimer = setTimeout(() => (copied.value = null), 2000)
+}
+
+function copyIcon(what: 'bot' | 'command') {
+  if (copied.value?.what !== what) return 'copy'
+  return copied.value.ok ? 'check' : 'warn'
 }
 
 const countdown = computed(() => {
@@ -97,6 +104,8 @@ function startRetryCountdown(seconds: number) {
 async function start() {
   stopWaiting()
   lostEligibility.value = false
+  sessionExpired.value = false
+  pollFailures.value = 0
   starting.value = true
   try {
     const { data, response } = await createLoginRequest()
@@ -127,32 +136,50 @@ async function poll() {
   if (phase.value !== 'waiting') return
   let status: string | undefined
   try {
-    const { data } = await pollLoginRequest()
+    const { data, response } = await pollLoginRequest()
     if (!data) {
-      stopWaiting()
-      phase.value = 'unavailable'
+      if (isPermanent(response?.status ?? 0)) {
+        stopWaiting()
+        phase.value = 'unavailable'
+      } else {
+        pollFailures.value++
+      }
       return
     }
     status = data.status
   } catch {
-    stopWaiting()
-    phase.value = 'unavailable'
+    pollFailures.value++
     return
   }
+  pollFailures.value = 0
   if (phase.value !== 'waiting') return
   if (status === 'confirmed') {
     stopWaiting()
     phase.value = 'confirmed'
-    await auth.fetchMe()
-    if (!auth.me) {
-      phase.value = 'unavailable'
-      return
-    }
-    await router.replace(safeNext(route.query.next))
+    await loadAccount()
   } else if (status === 'cancelled' || status === 'expired' || status === 'not_eligible') {
     stopWaiting()
     phase.value = status
   }
+}
+
+function isPermanent(status: number) {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429
+}
+
+async function loadAccount() {
+  loadingAccount.value = true
+  try {
+    await auth.fetchMe()
+  } finally {
+    loadingAccount.value = false
+  }
+  if (!auth.me) {
+    phase.value = 'confirmedLoadFailed'
+    return
+  }
+  phase.value = 'confirmed'
+  await router.replace(safeNext(route.query.next))
 }
 
 function onVisibilityChange() {
@@ -188,9 +215,12 @@ onBeforeUnmount(() => {
           </div>
           <div class="auth-body">
             <template v-if="phase === 'waiting' && request">
-              <div class="login-state tone-warning" role="status">
-                <i class="dot" />{{ t('login.waiting') }}
-                <span class="mono" data-testid="countdown" :title="t('login.expiresIn', { time: countdown })">{{ countdown }}</span>
+              <div class="rg-notice login-state tone-warning">
+                <span class="login-state-text" role="status"><i class="dot" />{{ t('login.waiting') }}</span>
+                <span class="mono countdown" data-testid="countdown" :title="t('login.expiresIn', { time: countdown })">{{ countdown }}</span>
+              </div>
+              <div v-if="pollFailures >= UNSTABLE_AFTER" class="rg-notice login-state tone-warning" role="status" data-testid="unstable">
+                <AppIcon name="warn" :size="15" />{{ t('login.unstable') }}
               </div>
               <div class="factors">
                 <div>
@@ -220,14 +250,15 @@ onBeforeUnmount(() => {
                 <I18nT keypath="login.manual" tag="p">
                   <template #bot>
                     <button type="button" class="bot-name mono" data-testid="bot-name" :title="t('login.copyBot')" @click="copy('bot')">
-                      {{ manual.bot }}<AppIcon :name="copied === 'bot' ? 'check' : 'copy'" :size="12" />
+                      {{ manual.bot }}<AppIcon :name="copyIcon('bot')" :size="12" />
                     </button>
                   </template>
                 </I18nT>
+                <p v-if="copied?.what === 'bot' && !copied.ok" class="copy-failed" role="status">{{ t('login.copyFailed') }}</p>
                 <div class="command">
                   <code class="mono" data-testid="start-command">{{ manual.command }}</code>
                   <NButton quaternary size="small" data-testid="copy-command" @click="copy('command')">
-                    <AppIcon :name="copied === 'command' ? 'check' : 'copy'" :size="14" />{{ copied === 'command' ? t('login.copied') : t('login.copy') }}
+                    <AppIcon :name="copyIcon('command')" :size="14" />{{ copied?.what === 'command' ? (copied.ok ? t('login.copied') : t('login.copyFailed')) : t('login.copy') }}
                   </NButton>
                 </div>
               </div>
@@ -236,6 +267,13 @@ onBeforeUnmount(() => {
               <div v-if="phase === 'confirmed'" class="feedback tone-good" role="status">
                 <AppIcon name="check" :size="25" />
                 <div><h3>{{ t('login.confirmed') }}</h3></div>
+              </div>
+              <div v-else-if="phase === 'confirmedLoadFailed'" class="feedback tone-warning" role="alert" data-testid="confirmed-load-failed">
+                <AppIcon name="warn" :size="24" />
+                <div>
+                  <h3>{{ t('login.confirmedLoadFailed') }}</h3>
+                  <NButton size="small" class="reload-account" :loading="loadingAccount" data-testid="reload-account" @click="loadAccount">{{ t('common.retry') }}</NButton>
+                </div>
               </div>
               <div v-else-if="phase === 'cancelled'" class="feedback tone-warning" role="status" data-testid="cancelled">
                 <AppIcon name="warn" :size="24" />
@@ -259,6 +297,10 @@ onBeforeUnmount(() => {
                   <p>{{ t('login.lostEligibilityHint') }}</p>
                 </div>
               </div>
+              <div v-else-if="sessionExpired" class="feedback tone-warning" role="alert" data-testid="session-expired">
+                <AppIcon name="clock" :size="24" />
+                <div><h3>{{ t('login.sessionExpired') }}</h3></div>
+              </div>
               <div v-else-if="phase === 'unavailable'" class="feedback tone-red" role="alert" data-testid="unavailable">
                 <AppIcon name="warn" :size="24" />
                 <div><h3>{{ t('login.unavailable') }}</h3></div>
@@ -270,11 +312,11 @@ onBeforeUnmount(() => {
                   <p>{{ t('login.loginBrowserHint') }}</p>
                 </div>
               </div>
-              <div v-if="retryAfter > 0" class="login-state tone-warning" role="status" data-testid="rate-limited">
+              <div v-if="retryAfter > 0" class="rg-notice login-state tone-warning" role="status" data-testid="rate-limited">
                 <AppIcon name="clock" :size="15" />{{ t('login.tooManyRequests', { seconds: retryAfter }) }}
               </div>
               <NButton
-                v-if="phase !== 'confirmed'"
+                v-if="phase !== 'confirmed' && phase !== 'confirmedLoadFailed'"
                 type="primary"
                 size="large"
                 block
@@ -382,20 +424,23 @@ onBeforeUnmount(() => {
   justify-content: center;
 }
 .login-state {
-  display: flex;
+  margin: 0;
+}
+.login-state-text {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 7px 9px;
-  min-height: 36px;
-  background: color-mix(in srgb, var(--tone) 9%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--tone) 26%, var(--edge));
-  color: var(--tone);
-  border-radius: 5px;
-  font-size: 12px;
 }
-.login-state > .mono {
+.countdown {
   margin-left: auto;
   letter-spacing: 0.04em;
+}
+.copy-failed {
+  color: var(--red);
+  font-size: 11px;
+}
+.reload-account {
+  margin-top: 8px;
 }
 .factors {
   display: grid;

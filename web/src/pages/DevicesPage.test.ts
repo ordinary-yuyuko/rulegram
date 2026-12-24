@@ -15,10 +15,11 @@ vi.mock('../api/gen/sdk.gen', () => api)
 
 const dialogError = vi.hoisted(() => vi.fn())
 const messageSuccess = vi.hoisted(() => vi.fn())
+const messageInfo = vi.hoisted(() => vi.fn())
 vi.mock('naive-ui', async (orig) => ({
   ...(await orig<typeof import('naive-ui')>()),
   useDialog: () => ({ error: dialogError }),
-  useMessage: () => ({ success: messageSuccess }),
+  useMessage: () => ({ success: messageSuccess, info: messageInfo }),
 }))
 
 const now = Date.now()
@@ -59,7 +60,11 @@ describe('DevicesPage', () => {
     api.deleteAllSessions.mockReset().mockResolvedValue(ok(undefined, 204))
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query }))
     messageSuccess.mockReset()
-    dialogError.mockReset().mockImplementation((o: { onPositiveClick: () => unknown }) => o.onPositiveClick())
+    messageInfo.mockReset()
+    dialogError.mockReset().mockImplementation((o: { onPositiveClick: () => unknown }) => {
+      queueMicrotask(() => void o.onPositiveClick())
+      return {}
+    })
   })
 
   it('renders the list with the current marker', async () => {
@@ -89,17 +94,17 @@ describe('DevicesPage', () => {
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="logout-old"]').trigger('click')
     expect(dialogError).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Log out this device', positiveText: 'Confirm', negativeText: 'Cancel' }),
+      expect.objectContaining({ title: 'Log out this device', positiveText: 'Log out', negativeText: 'Cancel' }),
     )
     expect(api.deleteSession).not.toHaveBeenCalled()
   })
 
   it('selects the current device and shows its session ID', async () => {
     const { wrapper } = await mountPage()
-    expect(wrapper.get('[data-testid="session-cur"]').classes()).toContain('selected')
+    expect(wrapper.get('[data-testid="session-cur"]').classes()).toContain('is-selected')
     expect(wrapper.get('[data-testid="detail"]').text()).toContain('cur')
     await wrapper.get('[data-testid="session-old"] button.device-select').trigger('click')
-    expect(wrapper.get('[data-testid="session-old"]').classes()).toContain('selected')
+    expect(wrapper.get('[data-testid="session-old"]').classes()).toContain('is-selected')
     expect(wrapper.get('[data-testid="detail"]').text()).toContain('198.51.100.2')
   })
 
@@ -138,12 +143,51 @@ describe('DevicesPage', () => {
     expect(wrapper.find('[data-testid="action-error"]').exists()).toBe(true)
   })
 
-  it('refreshes the list on 404', async () => {
-    api.deleteSession.mockResolvedValue(ok(undefined, 404))
+  it('says the device was already logged out on 404 and refreshes', async () => {
+    api.deleteSession.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 404 }) })
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="logout-old"]').trigger('click')
     await flushPromises()
     expect(api.listSessions).toHaveBeenCalledTimes(2)
+    expect(messageInfo).toHaveBeenCalledWith('This device was already logged out')
+    expect(wrapper.find('[data-testid="action-error"]').exists()).toBe(false)
+  })
+
+  it('reports a failed logout of one device', async () => {
+    api.deleteSession.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="logout-old"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="action-error"]').exists()).toBe(true)
+  })
+
+  it('replaces the table with a retryable error when the first load fails', async () => {
+    api.listSessions.mockResolvedValueOnce({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('table').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="load-error"]').text()).toContain('The device list did not load.')
+    expect(wrapper.get('[data-testid="logout-all"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('names the outage on 503', async () => {
+    api.listSessions.mockResolvedValueOnce({ data: undefined, error: {}, response: new Response(null, { status: 503 }) })
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="load-error"]').text()).toContain('Service unavailable')
+  })
+
+  it('keeps the list and shows a notice when a reload fails', async () => {
+    const { wrapper } = await mountPage()
+    api.listSessions.mockResolvedValueOnce({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    api.deleteSession.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    await wrapper.get('[data-testid="logout-old"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="session-old"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="load-error"]').exists()).toBe(true)
+  })
+
+  it('uses a small danger button for logging out one device', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="logout-old"]').classes()).toContain('rg-danger')
   })
 
   it('goes to login after logging out the current device', async () => {

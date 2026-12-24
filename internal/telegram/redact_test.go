@@ -6,7 +6,10 @@ import (
 	"testing"
 )
 
-const redactToken = "7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_"
+var (
+	redactSecret = strings.Repeat("A", 35)
+	redactToken  = "7123456789:" + redactSecret
+)
 
 func TestRedact(t *testing.T) {
 	newBot := "Done! Congratulations on your new bot. You will find it at t.me/my_bot.\n\nUse this token to access the HTTP API:\n" + redactToken + "\nKeep your token secure and store it safely."
@@ -14,7 +17,7 @@ func TestRedact(t *testing.T) {
 	escaped, _ := json.Marshal(map[string]string{"text": newBot})
 	for name, in := range map[string]string{"newbot": newBot, "token": tokenOnly, "json": string(escaped)} {
 		out := Redact(in)
-		if strings.Contains(out, redactToken) || strings.Contains(out, "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_") {
+		if strings.Contains(out, redactToken) || strings.Contains(out, redactSecret) {
 			t.Errorf("%s: token left in %q", name, out)
 		}
 		if strings.Count(out, "***") != 1 {
@@ -31,7 +34,7 @@ func TestRedact(t *testing.T) {
 }
 
 func TestHasToken(t *testing.T) {
-	if !HasToken("x 7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_ y") || HasToken("123456:fake-token") {
+	if !HasToken("x "+redactToken+" y") || HasToken("123456:fake-token") {
 		t.Fatal("HasToken")
 	}
 }

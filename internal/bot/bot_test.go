@@ -299,12 +299,13 @@ func TestTraceLogsEveryUpdate(t *testing.T) {
 func TestTracePrivateOnlyMetadata(t *testing.T) {
 	var out syncBuf
 	e := newEnvLog(t, nil, logx.New("trace", &out))
-	tok := "7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_"
+	secret := strings.Repeat("A", 35)
+	tok := "7123456789:" + secret
 	e.tg.PushBotFatherForward(42, faketg.BotFatherTokenText(tok))
 	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
 	e.tg.WaitFor("sendMessage", 1, wait)
 	log := out.String()
-	for _, bad := range []string{tok, "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_", "HTTP API", "/start", "entities", "BotFather"} {
+	for _, bad := range []string{tok, secret, "HTTP API", "/start", "entities", "BotFather"} {
 		if strings.Contains(log, bad) {
 			t.Fatalf("trace log contains %q:\n%s", bad, log)
 		}
@@ -319,13 +320,14 @@ func TestTracePrivateOnlyMetadata(t *testing.T) {
 func TestTraceGroupRedacted(t *testing.T) {
 	var out syncBuf
 	e := newEnvLog(t, nil, logx.New("trace", &out))
-	tok := "7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_"
+	secret := strings.Repeat("A", 35)
+	tok := "7123456789:" + secret
 	e.tg.NewGroup(-100777, "G", models.ChatTypeSupergroup)
 	e.tg.PushGroupText(-100777, 42, "leaked "+tok+" here")
 	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
 	e.tg.WaitFor("sendMessage", 1, wait)
 	log := out.String()
-	if strings.Contains(log, "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_") {
+	if strings.Contains(log, secret) {
 		t.Fatalf("token in trace log:\n%s", log)
 	}
 	if !strings.Contains(log, `"text":"leaked *** here"`) || !strings.Contains(log, `"id":-100777`) {

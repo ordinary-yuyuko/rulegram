@@ -134,7 +134,8 @@ func TestPollerLongPollAndUpdates(t *testing.T) {
 func TestPollerErrorsRedacted(t *testing.T) {
 	tg := faketg.New(t)
 	var out syncBuffer
-	tok := "7123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_"
+	secret := strings.Repeat("A", 35)
+	tok := "7123456789:" + secret
 	tg.FailNextWith("getUpdates", 0, 1, 400, "Bad Request: "+tok)
 	p, err := startPoller(context.Background(), pollerConfig{
 		Token: faketg.Token, Endpoint: tg.URL(), Allowed: AllowedUpdates,
@@ -146,7 +147,7 @@ func TestPollerErrorsRedacted(t *testing.T) {
 	tg.WaitFor("getUpdates", 2, 10*time.Second)
 	p.Stop()
 	log := out.String()
-	if !strings.Contains(log, "telegram polling error") || strings.Contains(log, "AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw_") {
+	if !strings.Contains(log, "telegram polling error") || strings.Contains(log, secret) {
 		t.Fatalf("log:\n%s", log)
 	}
 }

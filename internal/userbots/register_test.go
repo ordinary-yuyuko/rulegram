@@ -17,7 +17,7 @@ import (
 )
 
 func TestFindToken(t *testing.T) {
-	tok := "7001:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw"
+	tok := "7001:" + strings.Repeat("A", 34)
 	revoked := "Your token was replaced with a new one. You can use this token to access HTTP API:\n" + tok +
 		"\n\nFor a description of the Bot API, see this page: https://core.telegram.org/bots/api"
 	for name, text := range map[string]string{"new bot": newBotText(tok), "new token": revoked} {
@@ -29,7 +29,7 @@ func TestFindToken(t *testing.T) {
 	for name, text := range map[string]string{
 		"none":       "Use this token to access the HTTP API: (none)",
 		"short":      "7001:abc",
-		"two":        newBotText(tok) + "\n" + "7002:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw",
+		"two":        newBotText(tok) + "\n" + "7002:" + strings.Repeat("A", 34),
 		"same twice": tok + " " + tok,
 	} {
 		if got, ok := userbots.FindToken(text); ok {

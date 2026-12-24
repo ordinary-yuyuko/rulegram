@@ -278,4 +278,95 @@ describe('DryRunDialog', () => {
     await w.get('[data-testid="dry-run-close"]').trigger('click')
     expect(w.emitted('update:show')).toEqual([[false]])
   })
+
+  it('can cancel a dry run that is running', async () => {
+    const w = mountDialog('message', { running: true })
+    await flushPromises()
+    await w.get('[data-testid="dry-run-cancel"]').trigger('click')
+    expect(w.emitted('cancel')).toEqual([[]])
+    const idle = mountDialog('message')
+    await flushPromises()
+    expect(idle.find('[data-testid="dry-run-cancel"]').exists()).toBe(false)
+  })
+
+  it('remembers the picked sample of the same blueprint when opened again', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')
+    await w.get('[data-testid="dry-run-trace-t-msg"]').trigger('click')
+    await w.setProps({ show: false })
+    await w.setProps({ show: true })
+    await flushPromises()
+    expect(w.get('[data-testid="dry-run-trace-t-msg"]').attributes('aria-checked')).toBe('true')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')).toEqual([[{ trace_id: 't-msg' }, []]])
+    const other = mountDialog('message')
+    await other.setProps({ blueprintId: 6 })
+    await flushPromises()
+    expect(other.get('[data-testid="dry-run-submit"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('says a double-click runs the sample right away', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    expect(w.get('[data-testid="dry-run-dblclick-hint"]').text()).toContain('Double-click')
+  })
+
+  it('keeps the list when loading more fails and offers a retry', async () => {
+    api.listExecutionRecords.mockResolvedValueOnce(res({ items: [record(77)], total: 2 }))
+    const w = mountDialog('message')
+    await flushPromises()
+    api.listExecutionRecords.mockRejectedValueOnce(new Error('down'))
+    await w.get('[data-testid="dry-run-records-more"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="dry-run-record-77"]').exists()).toBe(true)
+    await w.get('[data-testid="dry-run-records-retry"]').trigger('click')
+    await flushPromises()
+    expect(w.find('[data-testid="dry-run-record-78"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dry-run-records-retry"]').exists()).toBe(false)
+  })
+
+  it('keeps the list when refreshing fails', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    api.listExecutionRecords.mockRejectedValueOnce(new Error('down'))
+    ;(w.vm as unknown as { refresh: () => void }).refresh()
+    await flushPromises()
+    expect(w.find('[data-testid="dry-run-record-77"]').exists()).toBe(true)
+    expect(w.find('[data-testid="dry-run-records-retry"]').exists()).toBe(true)
+  })
+
+  it('moves focus to the first field that needs fixing and marks the name as required', async () => {
+    const w = mount(DryRunDialog, {
+      props: { show: true, groupId: 12, blueprintId: 5, event: 'message', running: false, error: null, fieldErrors: [] },
+      global: { plugins: [i18n], stubs: { NModal: Show, Modal: Show } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    const name = w.get('[data-testid="form-sender-name"]')
+    expect(name.attributes('aria-required')).toBe('true')
+    expect(w.text()).toContain('Name (required)')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(name.element)
+    expect(name.attributes('aria-describedby')).toBe(w.get('[data-testid="form-sender-name-error"]').attributes('id'))
+  })
+
+  it('switches the join method with the arrow keys', async () => {
+    const w = mountDialog('member_join')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    await w.get('[data-testid="form-method-self"]').trigger('keydown', { key: 'ArrowRight' })
+    expect(w.get('[data-testid="form-method-invite_link"]').attributes('aria-checked')).toBe('true')
+  })
+
+  it('lays the switches out with the shared toggle style', async () => {
+    const w = mountDialog('message')
+    await flushPromises()
+    await w.get('[data-testid="dry-run-tab-form"]').trigger('click')
+    expect(w.find('.dr-check').exists()).toBe(false)
+    expect(w.get('[data-testid="form-forwarded"]').element.closest('label')!.classList).toContain('rg-toggle')
+    expect(w.findAll('fieldset.rg-fieldset').length).toBeGreaterThan(0)
+  })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NModal, NSpin } from 'naive-ui'
 import { listBlueprintTraces, listExecutionRecords } from '../api/gen/sdk.gen'
@@ -7,6 +7,7 @@ import type { BlueprintTraceSummary, DryRunForm, DryRunSample, ExecutionRecordIt
 import { unwrap, type FieldError } from '../api/result'
 import { dateTimeSeconds } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import SegControl from '../components/SegControl.vue'
 import type { EventKind } from './config'
 import { formatMs, OUTCOME_TONE, useTraceText } from './trace'
 
@@ -33,26 +34,29 @@ const props = defineProps<{
   fieldErrors: FieldError[]
 }>()
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ run: [sample: DryRunSample, images: string[]] }>()
+const emit = defineEmits<{ run: [sample: DryRunSample, images: string[]]; cancel: [] }>()
 
 const { t } = useI18n()
 const traceText = useTraceText()
 
 const tab = ref<Tab>('records')
 const picked = ref<{ tab: Tab; id: string } | null>(null)
+const remembered = new Map<string, { tab: Tab; id: string }>()
+const memoKey = () => `${props.blueprintId}:${props.event}`
+const formEl = ref<HTMLFormElement | null>(null)
 
 const records = ref<ExecutionRecordItem[] | null>(null)
 const recordsTotal = ref(0)
 const recordsPage = ref(1)
 const recordsLoading = ref(false)
-const recordsError = ref(false)
+const recordsError = ref<'refresh' | 'more' | null>(null)
 let recordsGen = 0
 
 const traces = ref<BlueprintTraceSummary[] | null>(null)
 const tracesTotal = ref(0)
 const tracesPage = ref(1)
 const tracesLoading = ref(false)
-const tracesError = ref(false)
+const tracesError = ref<'refresh' | 'more' | null>(null)
 let tracesGen = 0
 
 const person = (): Person => ({ name: '', username: '', is_bot: false, is_premium: false, bio: '' })
@@ -81,6 +85,7 @@ const canMoreRecords = computed(() => !!records.value && records.value.length < 
 const canMoreTraces = computed(() => !!traces.value && traces.value.length < tracesTotal.value)
 const canSubmit = computed(() => !props.running && (tab.value === 'form' || picked.value?.tab === tab.value))
 const mb = MAX_IMAGE_BYTES / (1 << 20)
+const methodOptions = computed(() => METHODS.map((m) => ({ value: m, label: t(`blueprintEditor.dryRun.form.methods.${m}`), testid: `form-method-${m}` })))
 
 const serverErrors = computed(() => {
   const m: Record<string, string> = {}
@@ -115,9 +120,9 @@ async function loadRecords(more = false) {
     records.value = more ? [...(records.value ?? []), ...(r.items ?? [])] : (r.items ?? [])
     recordsTotal.value = r.total
     recordsPage.value = page
-    recordsError.value = false
+    recordsError.value = null
   } catch {
-    if (gen === recordsGen) recordsError.value = true
+    if (gen === recordsGen) recordsError.value = more ? 'more' : 'refresh'
   } finally {
     if (gen === recordsGen) recordsLoading.value = false
   }
@@ -135,16 +140,18 @@ async function loadTraces(more = false) {
     traces.value = more ? [...(traces.value ?? []), ...(r.items ?? [])] : (r.items ?? [])
     tracesTotal.value = r.total
     tracesPage.value = page
-    tracesError.value = false
+    tracesError.value = null
   } catch {
-    if (gen === tracesGen) tracesError.value = true
+    if (gen === tracesGen) tracesError.value = more ? 'more' : 'refresh'
   } finally {
     if (gen === tracesGen) tracesLoading.value = false
   }
 }
 
 function refresh() {
-  picked.value = null
+  const memo = remembered.get(memoKey()) ?? null
+  picked.value = memo
+  if (memo) tab.value = memo.tab
   void loadRecords()
   void loadTraces()
 }
@@ -167,12 +174,20 @@ watch(
 watch(
   () => props.fieldErrors,
   (list) => {
-    if (list.length) tab.value = 'form'
+    if (!list.length) return
+    tab.value = 'form'
+    void focusFirstError()
   },
 )
 
+async function focusFirstError() {
+  await nextTick()
+  formEl.value?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+}
+
 function pick(kind: Tab, id: string | number) {
   picked.value = { tab: kind, id: String(id) }
+  remembered.set(memoKey(), picked.value)
 }
 
 function isPicked(kind: Tab, id: string | number) {
@@ -296,7 +311,10 @@ function submit() {
   if (!canSubmit.value) return
   if (tab.value === 'form') {
     const f = buildForm()
-    if (!f) return
+    if (!f) {
+      void focusFirstError()
+      return
+    }
     emit('run', { form: f }, props.event === 'message' ? uploads.value.map((u) => u.base64) : [])
     return
   }
@@ -325,7 +343,7 @@ watch(
           <h2 id="dr-title">{{ t('blueprintEditor.dryRun.title') }} <span class="badge compact">{{ eventName }}</span></h2>
           <p class="dr-desc">{{ t('blueprintEditor.dryRun.desc') }}</p>
         </div>
-        <button type="button" class="dr-close" :aria-label="t('blueprintEditor.dryRun.close')" data-testid="dry-run-close" @click="show = false">
+        <button type="button" class="dr-close" :aria-label="t('common.close')" data-testid="dry-run-close" @click="show = false">
           <AppIcon name="cross" :size="14" />
         </button>
       </header>
@@ -362,15 +380,20 @@ watch(
       <div id="dr-panel" class="dr-panel" role="tabpanel">
         <template v-if="tab === 'records'">
           <p class="dr-filter muted">{{ t('blueprintEditor.dryRun.eventOnly', { event: eventName }) }}</p>
-          <div v-if="recordsError" class="rg-notice tone-red" role="alert">
+          <div v-if="recordsError && !records" class="rg-notice tone-red" role="alert">
             <AppIcon name="warn" :size="16" /><span>{{ t('blueprintEditor.dryRun.error.loadFailed') }}</span>
             <NButton size="small" @click="loadRecords()">{{ t('common.retry') }}</NButton>
           </div>
-          <div v-else-if="!records" class="dr-loading"><NSpin size="small" />{{ t('common.loading') }}</div>
-          <p v-else-if="!records.length" class="dr-empty" data-testid="dry-run-records-empty">
+          <div v-if="recordsError === 'refresh' && records" class="rg-notice tone-red dr-inline-error" role="alert">
+            <AppIcon name="warn" :size="16" /><span>{{ t('blueprintEditor.dryRun.error.loadFailed') }}</span>
+            <NButton size="small" data-testid="dry-run-records-retry" @click="loadRecords()">{{ t('common.retry') }}</NButton>
+          </div>
+          <div v-if="!records && !recordsError" class="dr-loading"><NSpin size="small" />{{ t('common.loading') }}</div>
+          <p v-else-if="records && !records.length" class="dr-empty" data-testid="dry-run-records-empty">
             <AppIcon name="record" :size="18" /><span>{{ t('blueprintEditor.dryRun.recordsEmpty', { event: eventName }) }}</span>
           </p>
-          <ul v-else class="dr-list" role="radiogroup" :aria-label="t('blueprintEditor.dryRun.tabRecords')" data-testid="dry-run-records">
+          <p v-if="records?.length" class="dr-filter muted" data-testid="dry-run-dblclick-hint">{{ t('blueprintEditor.dryRun.dblclickHint') }}</p>
+          <ul v-if="records?.length" class="dr-list" role="radiogroup" :aria-label="t('blueprintEditor.dryRun.tabRecords')" data-testid="dry-run-records">
             <li v-for="r in records" :key="r.id">
               <button
                 type="button"
@@ -396,22 +419,31 @@ watch(
               </button>
             </li>
           </ul>
-          <NButton v-if="canMoreRecords" size="small" class="rg-subtle dr-more" :loading="recordsLoading" data-testid="dry-run-records-more" @click="loadRecords(true)">
+          <div v-if="recordsError === 'more'" class="rg-notice tone-red dr-inline-error" role="alert">
+            <AppIcon name="warn" :size="16" /><span>{{ t('blueprintEditor.dryRun.error.loadFailed') }}</span>
+            <NButton size="small" data-testid="dry-run-records-retry" @click="loadRecords(true)">{{ t('common.retry') }}</NButton>
+          </div>
+          <NButton v-else-if="canMoreRecords" size="small" class="rg-subtle dr-more" :loading="recordsLoading" data-testid="dry-run-records-more" @click="loadRecords(true)">
             {{ t('blueprintEditor.dryRun.more') }}
           </NButton>
         </template>
 
         <template v-else-if="tab === 'traces'">
           <p class="dr-filter muted">{{ t('blueprintEditor.dryRun.eventOnly', { event: eventName }) }}</p>
-          <div v-if="tracesError" class="rg-notice tone-red" role="alert">
+          <div v-if="tracesError && !traces" class="rg-notice tone-red" role="alert">
             <AppIcon name="warn" :size="16" /><span>{{ t('blueprintEditor.dryRun.error.loadFailed') }}</span>
             <NButton size="small" @click="loadTraces()">{{ t('common.retry') }}</NButton>
           </div>
-          <div v-else-if="!traces" class="dr-loading"><NSpin size="small" />{{ t('common.loading') }}</div>
-          <p v-else-if="!shownTraces.length && !canMoreTraces" class="dr-empty" data-testid="dry-run-traces-empty">
+          <div v-if="tracesError === 'refresh' && traces" class="rg-notice tone-red dr-inline-error" role="alert">
+            <AppIcon name="warn" :size="16" /><span>{{ t('blueprintEditor.dryRun.error.loadFailed') }}</span>
+            <NButton size="small" data-testid="dry-run-traces-retry" @click="loadTraces()">{{ t('common.retry') }}</NButton>
+          </div>
+          <div v-if="!traces && !tracesError" class="dr-loading"><NSpin size="small" />{{ t('common.loading') }}</div>
+          <p v-else-if="traces && !shownTraces.length && !canMoreTraces" class="dr-empty" data-testid="dry-run-traces-empty">
             <AppIcon name="lines" :size="18" /><span>{{ t('blueprintEditor.dryRun.tracesEmpty', { event: eventName }) }}</span>
           </p>
-          <ul v-else class="dr-list" role="radiogroup" :aria-label="t('blueprintEditor.dryRun.tabTraces')" data-testid="dry-run-traces">
+          <p v-if="shownTraces.length" class="dr-filter muted" data-testid="dry-run-dblclick-hint">{{ t('blueprintEditor.dryRun.dblclickHint') }}</p>
+          <ul v-if="traces && (shownTraces.length || canMoreTraces)" class="dr-list" role="radiogroup" :aria-label="t('blueprintEditor.dryRun.tabTraces')" data-testid="dry-run-traces">
             <li v-for="s in shownTraces" :key="s.id">
               <button
                 type="button"
@@ -437,22 +469,26 @@ watch(
               </button>
             </li>
           </ul>
-          <NButton v-if="canMoreTraces" size="small" class="rg-subtle dr-more" :loading="tracesLoading" data-testid="dry-run-traces-more" @click="loadTraces(true)">
+          <div v-if="tracesError === 'more'" class="rg-notice tone-red dr-inline-error" role="alert">
+            <AppIcon name="warn" :size="16" /><span>{{ t('blueprintEditor.dryRun.error.loadFailed') }}</span>
+            <NButton size="small" data-testid="dry-run-traces-retry" @click="loadTraces(true)">{{ t('common.retry') }}</NButton>
+          </div>
+          <NButton v-else-if="canMoreTraces" size="small" class="rg-subtle dr-more" :loading="tracesLoading" data-testid="dry-run-traces-more" @click="loadTraces(true)">
             {{ t('blueprintEditor.dryRun.more') }}
           </NButton>
         </template>
 
-        <form v-else class="dr-form" data-testid="dry-run-form" novalidate @submit.prevent="submit">
+        <form v-else ref="formEl" class="dr-form" data-testid="dry-run-form" novalidate @submit.prevent="submit">
           <p class="dr-filter muted"><AppIcon name="user" :size="12" />{{ t('blueprintEditor.dryRun.form.idZero') }}</p>
 
           <template v-if="event === 'message'">
-            <fieldset class="dr-group">
+            <fieldset class="rg-fieldset">
               <legend>{{ t('blueprintEditor.dryRun.form.message') }}</legend>
               <label class="rg-field wide">
                 <span class="label">{{ t('blueprintEditor.dryRun.form.text') }}</span>
-                <textarea v-model="form.text" class="rg-input dr-text" :maxlength="MAX_TEXT" rows="4" :aria-invalid="!!errorOf('message.text')" data-testid="form-text" />
-                <span v-if="errorOf('message.text')" class="error" role="alert">{{ errorOf('message.text') }}</span>
-                <span v-else class="hint">{{ t('blueprintEditor.dryRun.form.textHint', { n: MAX_TEXT }) }}</span>
+                <textarea v-model="form.text" class="rg-input dr-text" :maxlength="MAX_TEXT" rows="4" :aria-invalid="!!errorOf('message.text')" aria-describedby="dr-text-note" data-testid="form-text" />
+                <span v-if="errorOf('message.text')" id="dr-text-note" class="error" role="alert">{{ errorOf('message.text') }}</span>
+                <span v-else id="dr-text-note" class="hint">{{ t('blueprintEditor.dryRun.form.textHint', { n: MAX_TEXT }) }}</span>
               </label>
               <div class="rg-field wide">
                 <span class="label">{{ t('blueprintEditor.dryRun.form.buttons') }} <span class="mono muted">{{ form.buttons.length }}/{{ MAX_BUTTONS }}</span></span>
@@ -468,13 +504,13 @@ watch(
                   <AppIcon name="plus" :size="12" />{{ t('blueprintEditor.dryRun.form.addButton') }}
                 </NButton>
               </div>
-              <label class="dr-check">
+              <label class="rg-toggle">
                 <input v-model="form.forwarded" type="checkbox" class="rg-switch" role="switch" data-testid="form-forwarded" />
                 <span>{{ t('blueprintEditor.dryRun.form.forwarded') }}</span>
               </label>
             </fieldset>
 
-            <fieldset class="dr-group">
+            <fieldset class="rg-fieldset">
               <legend>{{ t('blueprintEditor.dryRun.form.images') }} <span class="mono muted">{{ uploads.length }}/{{ MAX_IMAGES }}</span></legend>
               <p class="hint dr-hint">{{ t('blueprintEditor.dryRun.form.imagesHint', { n: MAX_IMAGES, mb }) }}</p>
               <ul v-if="uploads.length" class="dr-uploads" data-testid="form-uploads">
@@ -496,13 +532,20 @@ watch(
               <span v-if="errorOf('images')" class="error" role="alert" data-testid="form-images-error">{{ errorOf('images') }}</span>
             </fieldset>
 
-            <fieldset class="dr-group">
+            <fieldset class="rg-fieldset">
               <legend>{{ t('blueprintEditor.dryRun.form.sender') }}</legend>
               <div class="dr-person">
                 <label class="rg-field">
-                  <span class="label">{{ t('blueprintEditor.dryRun.form.name') }}</span>
-                  <input v-model="form.sender.name" class="rg-input" :aria-invalid="!!errorOf('sender.name')" data-testid="form-sender-name" />
-                  <span v-if="errorOf('sender.name')" class="error" role="alert" data-testid="form-sender-name-error">{{ errorOf('sender.name') }}</span>
+                  <span class="label">{{ t('blueprintEditor.dryRun.form.nameRequired') }}</span>
+                  <input
+                    v-model="form.sender.name"
+                    class="rg-input"
+                    aria-required="true"
+                    :aria-invalid="!!errorOf('sender.name')"
+                    :aria-describedby="errorOf('sender.name') ? 'dr-err-sender-name' : undefined"
+                    data-testid="form-sender-name"
+                  />
+                  <span v-if="errorOf('sender.name')" id="dr-err-sender-name" class="error" role="alert" data-testid="form-sender-name-error">{{ errorOf('sender.name') }}</span>
                 </label>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.dryRun.form.username') }}</span>
@@ -512,14 +555,14 @@ watch(
                   <span class="label">{{ t('blueprintEditor.dryRun.form.bio') }}</span>
                   <input v-model="form.sender.bio" class="rg-input" data-testid="form-sender-bio" />
                 </label>
-                <label class="dr-check"><input v-model="form.sender.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
-                <label class="dr-check"><input v-model="form.sender.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.sender.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.sender.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
               </div>
             </fieldset>
 
-            <fieldset class="dr-group">
-              <legend>
-                <label class="dr-check">
+            <fieldset class="rg-fieldset">
+              <legend class="dr-legend-toggle">
+                <label class="rg-toggle">
                   <input v-model="form.replyOn" type="checkbox" class="rg-switch" role="switch" data-testid="form-reply" />
                   <span>{{ t('blueprintEditor.dryRun.form.reply') }}</span>
                 </label>
@@ -531,27 +574,40 @@ watch(
                 </label>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.dryRun.form.replySender') }} · {{ t('blueprintEditor.dryRun.form.name') }}</span>
-                  <input v-model="form.replySender.name" class="rg-input" :aria-invalid="!!errorOf('reply.sender.name')" data-testid="form-reply-name" />
-                  <span v-if="errorOf('reply.sender.name')" class="error" role="alert">{{ errorOf('reply.sender.name') }}</span>
+                  <input
+                    v-model="form.replySender.name"
+                    class="rg-input"
+                    :aria-invalid="!!errorOf('reply.sender.name')"
+                    :aria-describedby="errorOf('reply.sender.name') ? 'dr-err-reply-name' : undefined"
+                    data-testid="form-reply-name"
+                  />
+                  <span v-if="errorOf('reply.sender.name')" id="dr-err-reply-name" class="error" role="alert">{{ errorOf('reply.sender.name') }}</span>
                 </label>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.dryRun.form.username') }}</span>
                   <input v-model="form.replySender.username" class="rg-input mono" spellcheck="false" autocapitalize="off" />
                 </label>
-                <label class="dr-check"><input v-model="form.replySender.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
-                <label class="dr-check"><input v-model="form.replySender.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.replySender.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.replySender.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
               </div>
             </fieldset>
           </template>
 
           <template v-else-if="event === 'member_join'">
-            <fieldset class="dr-group">
+            <fieldset class="rg-fieldset">
               <legend>{{ t('blueprintEditor.dryRun.form.member') }}</legend>
               <div class="dr-person">
                 <label class="rg-field">
-                  <span class="label">{{ t('blueprintEditor.dryRun.form.name') }}</span>
-                  <input v-model="form.member.name" class="rg-input" :aria-invalid="!!errorOf('member.name')" data-testid="form-member-name" />
-                  <span v-if="errorOf('member.name')" class="error" role="alert" data-testid="form-member-name-error">{{ errorOf('member.name') }}</span>
+                  <span class="label">{{ t('blueprintEditor.dryRun.form.nameRequired') }}</span>
+                  <input
+                    v-model="form.member.name"
+                    class="rg-input"
+                    aria-required="true"
+                    :aria-invalid="!!errorOf('member.name')"
+                    :aria-describedby="errorOf('member.name') ? 'dr-err-member-name' : undefined"
+                    data-testid="form-member-name"
+                  />
+                  <span v-if="errorOf('member.name')" id="dr-err-member-name" class="error" role="alert" data-testid="form-member-name-error">{{ errorOf('member.name') }}</span>
                 </label>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.dryRun.form.username') }}</span>
@@ -561,26 +617,13 @@ watch(
                   <span class="label">{{ t('blueprintEditor.dryRun.form.bio') }}</span>
                   <input v-model="form.member.bio" class="rg-input" data-testid="form-member-bio" />
                 </label>
-                <label class="dr-check"><input v-model="form.member.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
-                <label class="dr-check"><input v-model="form.member.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.member.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.member.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
               </div>
             </fieldset>
-            <fieldset class="dr-group">
+            <fieldset class="rg-fieldset">
               <legend>{{ t('blueprintEditor.dryRun.form.method') }}</legend>
-              <div class="rg-seg dr-methods" role="radiogroup" :aria-label="t('blueprintEditor.dryRun.form.method')">
-                <button
-                  v-for="m in METHODS"
-                  :key="m"
-                  type="button"
-                  role="radio"
-                  :aria-checked="form.method === m"
-                  :aria-pressed="form.method === m"
-                  :data-testid="`form-method-${m}`"
-                  @click="form.method = m"
-                >
-                  {{ t(`blueprintEditor.dryRun.form.methods.${m}`) }}
-                </button>
-              </div>
+              <SegControl v-model="form.method" class="dr-methods" :options="methodOptions" :aria-label="t('blueprintEditor.dryRun.form.method')" />
               <span v-if="errorOf('method')" class="error" role="alert">{{ errorOf('method') }}</span>
               <label v-if="form.method === 'invite_link' || form.method === 'join_request'" class="rg-field">
                 <span class="label">{{ t('blueprintEditor.dryRun.form.inviteLink') }}</span>
@@ -590,13 +633,20 @@ watch(
           </template>
 
           <template v-else>
-            <fieldset class="dr-group">
+            <fieldset class="rg-fieldset">
               <legend>{{ t('blueprintEditor.dryRun.form.applicant') }}</legend>
               <div class="dr-person">
                 <label class="rg-field">
-                  <span class="label">{{ t('blueprintEditor.dryRun.form.name') }}</span>
-                  <input v-model="form.applicant.name" class="rg-input" :aria-invalid="!!errorOf('applicant.name')" data-testid="form-applicant-name" />
-                  <span v-if="errorOf('applicant.name')" class="error" role="alert" data-testid="form-applicant-name-error">{{ errorOf('applicant.name') }}</span>
+                  <span class="label">{{ t('blueprintEditor.dryRun.form.nameRequired') }}</span>
+                  <input
+                    v-model="form.applicant.name"
+                    class="rg-input"
+                    aria-required="true"
+                    :aria-invalid="!!errorOf('applicant.name')"
+                    :aria-describedby="errorOf('applicant.name') ? 'dr-err-applicant-name' : undefined"
+                    data-testid="form-applicant-name"
+                  />
+                  <span v-if="errorOf('applicant.name')" id="dr-err-applicant-name" class="error" role="alert" data-testid="form-applicant-name-error">{{ errorOf('applicant.name') }}</span>
                 </label>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.dryRun.form.username') }}</span>
@@ -610,8 +660,8 @@ watch(
                   <span class="label">{{ t('blueprintEditor.dryRun.form.inviteLink') }}</span>
                   <input v-model="form.inviteLink" class="rg-input" data-testid="form-invite-link" />
                 </label>
-                <label class="dr-check"><input v-model="form.applicant.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
-                <label class="dr-check"><input v-model="form.applicant.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.applicant.is_bot" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isBot') }}</span></label>
+                <label class="rg-toggle"><input v-model="form.applicant.is_premium" type="checkbox" class="rg-switch" role="switch" /><span>{{ t('blueprintEditor.dryRun.form.isPremium') }}</span></label>
               </div>
             </fieldset>
           </template>
@@ -622,6 +672,7 @@ watch(
         <p v-if="running" class="dr-wait" role="status" data-testid="dry-run-waiting"><NSpin size="small" /><span>{{ t('blueprintEditor.dryRun.waiting') }}</span></p>
         <p v-else-if="tab !== 'form' && !picked" class="dr-wait muted">{{ t('blueprintEditor.dryRun.pickFirst') }}</p>
         <span class="dr-actions">
+          <NButton v-if="running" class="rg-subtle" data-testid="dry-run-cancel" @click="emit('cancel')">{{ t('blueprintEditor.dryRun.cancel') }}</NButton>
           <NButton class="rg-subtle" @click="show = false">{{ t('blueprintEditor.dryRun.close') }}</NButton>
           <NButton type="primary" :loading="running" :disabled="!canSubmit" data-testid="dry-run-submit" @click="submit">
             {{ running ? t('blueprintEditor.dryRun.running') : tab === 'form' ? t('blueprintEditor.dryRun.submitForm') : t('blueprintEditor.dryRun.submit') }}
@@ -873,27 +924,20 @@ watch(
   display: grid;
   gap: 14px;
 }
-.dr-group {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding: 11px 13px 13px;
-  border: 1px solid var(--edge);
-  border-radius: var(--radius);
-  background: var(--surface);
+.dr-form .rg-fieldset > legend .mono {
+  font-weight: 400;
+  letter-spacing: 0;
 }
-.dr-group legend {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 5px;
+.dr-form .rg-fieldset > legend.dr-legend-toggle {
   color: var(--ink);
   font-size: 12px;
-  font-weight: 650;
+  letter-spacing: 0;
 }
-.dr-group legend .mono {
-  font-size: 10px;
-  font-weight: 400;
+.dr-inline-error {
+  margin: 0 0 8px;
+}
+.dr-list + .dr-inline-error {
+  margin: 9px 0 0;
 }
 .dr-person {
   display: grid;
@@ -920,13 +964,10 @@ watch(
 .dr-add {
   justify-self: start;
 }
-.dr-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
+.dr-form .rg-toggle {
+  align-self: center;
   color: var(--ink);
   font-size: 12px;
-  cursor: pointer;
 }
 .dr-hint {
   margin: -4px 0 0;
@@ -1023,7 +1064,7 @@ watch(
   align-items: center;
   gap: 5px;
 }
-.dr-group > .error {
+.dr-form .rg-fieldset > .error {
   color: var(--red);
   font-size: 11px;
 }

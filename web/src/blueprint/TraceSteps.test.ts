@@ -82,6 +82,15 @@ describe('TraceSteps attempts', () => {
     i18n.global.locale.value = 'en'
   })
 
+  it('marks only expandable step titles with aria-expanded', async () => {
+    const w = mountSteps(trace(null))
+    const titles = w.findAll('.tv-step-title')
+    expect(titles[0].attributes('aria-expanded')).toBeUndefined()
+    expect(titles[1].attributes('aria-expanded')).toBe('true')
+    await titles[0].trigger('click')
+    expect(w.emitted('select')?.at(-1)).toEqual(['src', true])
+  })
+
   it('lists every attempt of a decision step in a small table', () => {
     const w = mountSteps(trace(THREE))
     const box = w.get('[data-testid="attempts-1"]')

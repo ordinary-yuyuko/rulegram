@@ -204,7 +204,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
       >
         <div class="tv-step-head">
           <span class="tv-step-no mono" aria-hidden="true">{{ i + 1 }}</span>
-          <button type="button" class="tv-step-title" :aria-expanded="open.has(s.node_id)" @click="toggle(s.node_id)" @focus="emit('select', s.node_id, true)" @mouseenter="emit('select', s.node_id, false)">
+          <button type="button" class="tv-step-title" :aria-expanded="s.decision ? open.has(s.node_id) : undefined" @click="s.decision ? toggle(s.node_id) : emit('select', s.node_id, true)" @focus="emit('select', s.node_id, true)" @mouseenter="emit('select', s.node_id, false)">
             <AppIcon :name="ICON[s.kind as NodeKind] ?? 'blueprint'" :size="13" />
             <span class="tv-step-name">{{ s.name || text.kind(s.kind) }}</span>
             <code class="mono">{{ s.kind }}</code>

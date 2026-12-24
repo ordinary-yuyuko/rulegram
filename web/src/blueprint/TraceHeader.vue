@@ -7,7 +7,8 @@ import AppIcon from '../components/AppIcon.vue'
 import TraceProfiles from './TraceProfiles.vue'
 import { failedStep, formatMs, KEPT_TONE, OUTCOME_TONE, RECORDED_TONE, useTraceText } from './trace'
 
-const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; profiles?: boolean }>()
+const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; profiles?: boolean; jumpFailed?: boolean }>()
+const emit = defineEmits<{ showFailed: [nodeId: string] }>()
 
 const { t } = useI18n()
 const text = useTraceText()
@@ -47,6 +48,9 @@ const recordNode = computed(() => {
         <span v-if="trace.outcome === 'expired'" class="tv-verdict-sub" data-testid="trace-expired">{{ t('trace.expiredBody', { time: formatMs(trace.queued_ms ?? 0) }) }}</span>
         <span v-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.stepFailure(failed) }}</span>
         <span v-if="recorded" class="tv-verdict-sub" data-testid="trace-recorded">{{ t('trace.recordedAt', { node: recordNode }) }}</span>
+        <button v-if="jumpFailed && failed" type="button" class="tv-verdict-jump" data-testid="trace-show-failed" @click="emit('showFailed', failed.node_id)">
+          {{ t('trace.showFailed') }}<AppIcon name="chevron" :size="11" />
+        </button>
       </div>
     </div>
     <div v-if="labels.length || recorded" class="tv-labels" data-testid="trace-labels">
@@ -184,6 +188,27 @@ const recordNode = computed(() => {
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+.tv-verdict-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.tv-verdict-jump:hover {
+  text-decoration: underline;
+}
+.tv-verdict-jump:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
 .tv-meta {
   display: flex;
   flex-wrap: wrap;
@@ -259,7 +284,8 @@ const recordNode = computed(() => {
 }
 .tv-records-h {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 600;
   letter-spacing: 0.04em;
 }
 .tv-enrich {

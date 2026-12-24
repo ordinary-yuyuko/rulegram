@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { BlueprintEvent, BlueprintNodeKind, Graph, Person, Step, Trace } from '../api/gen/types.gen'
 import AppIcon from '../components/AppIcon.vue'
+import { dateTimeSeconds } from '../format'
 import BlueprintCanvas from './BlueprintCanvas.vue'
 import { canvasHostKey } from './context'
 import TraceHeader from './TraceHeader.vue'
@@ -96,6 +97,12 @@ function onStepSelect(id: string, reveal: boolean) {
   if (reveal) canvas.value?.reveal(id)
 }
 
+function onShowFailed(id: string) {
+  focused.value = id
+  stepList.value?.show(id)
+  canvas.value?.reveal(id)
+}
+
 function onCanvasSelect(sel: { node: string | null }) {
   if (!sel.node || !stepIndex.value.has(sel.node)) return
   focused.value = sel.node
@@ -110,6 +117,8 @@ function person(p: Person | null | undefined) {
 const snapshot = computed(() => props.trace.snapshot)
 const message = computed(() => snapshot.value?.message ?? null)
 const join = computed(() => snapshot.value?.join ?? null)
+const request = computed(() => snapshot.value?.join_request ?? null)
+const requestedAt = computed(() => (request.value?.date ? dateTimeSeconds(new Date(request.value.date * 1000).toISOString()) : null))
 const sender = computed(() => {
   const m = message.value
   if (!m) return null
@@ -140,7 +149,7 @@ const facts = computed(() => {
 
 <template>
   <div class="tv" :data-testid="`trace-${trace.id}`">
-    <TraceHeader :trace="trace" :graph="graph" />
+    <TraceHeader :trace="trace" :graph="graph" jump-failed @show-failed="onShowFailed" />
 
     <div class="tv-main">
       <div class="tv-left">
@@ -197,6 +206,24 @@ const facts = computed(() => {
                 <dd>{{ joinWay }}</dd>
               </div>
             </template>
+            <template v-else-if="request">
+              <div data-testid="snapshot-applicant">
+                <dt>{{ t('trace.applicant') }}</dt>
+                <dd>{{ person(request.applicant) ?? t('common.unknown') }}</dd>
+              </div>
+              <div v-if="requestedAt" data-testid="snapshot-request-date">
+                <dt>{{ t('trace.requestedAt') }}</dt>
+                <dd class="mono">{{ requestedAt }}</dd>
+              </div>
+              <div v-if="request.invite_link" data-testid="snapshot-request-link">
+                <dt>{{ t('trace.requestLink') }}</dt>
+                <dd>{{ request.invite_link.name || t('trace.join.unnamed') }}</dd>
+              </div>
+              <div v-if="request.bio" class="wide" data-testid="snapshot-request-bio">
+                <dt>{{ t('trace.requestBio') }}</dt>
+                <dd class="tv-quote">{{ request.bio }}</dd>
+              </div>
+            </template>
           </dl>
           <details class="tv-fold" data-testid="snapshot-raw">
             <summary>{{ t('trace.snapshotRaw') }}</summary>
@@ -229,6 +256,7 @@ const facts = computed(() => {
   display: grid;
   gap: 14px;
   min-width: 0;
+  container: tv / inline-size;
 }
 .tv-kv dt {
   margin-bottom: 3px;
@@ -361,15 +389,16 @@ const facts = computed(() => {
 .tv-facts li {
   display: inline-flex;
   align-items: center;
-  padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--edge));
-  border-radius: 12px;
-  background: var(--accent-soft);
+  padding: 2px 6px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--edge));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
   color: var(--accent);
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 550;
+  line-height: 1.35;
 }
-@media (max-width: 1100px) {
+@container tv (max-width: 860px) {
   .tv-main {
     grid-template-columns: minmax(0, 1fr);
   }

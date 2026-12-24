@@ -18,7 +18,8 @@ const CanvasStub = defineComponent({
     readonly: Boolean,
     ports: { type: Function, required: true },
   },
-  setup(props) {
+  setup(props, { expose }) {
+    expose({ reveal: () => {}, fit: () => {} })
     return () =>
       h(
         'div',
@@ -1073,6 +1074,45 @@ describe('TraceView', () => {
     expect(w.text()).toContain('成员入群')
     expect(w.text()).toContain('Bob')
     expect(w.text()).toContain('被 Carol @carol 拉进来')
+  })
+
+  it('shows who asked to join, with bio, link and time', () => {
+    i18n.global.locale.value = 'zh-CN'
+    const w = mountView(
+      trace({
+        event: 'join_request',
+        snapshot: {
+          v: 1,
+          event: 'join_request',
+          chat: { id: -100123, type: 'supergroup' },
+          join_request: {
+            applicant: { id: 444, name: 'Dave', username: 'dave', is_bot: false, is_premium: false },
+            bio: '卖币的',
+            date: 1766138400,
+            invite_link: { creator: { id: 1, name: 'Owner', username: null, is_bot: false, is_premium: false }, name: '春季活动' },
+          },
+        },
+      }),
+    )
+    expect(w.get('[data-testid="snapshot-applicant"]').text()).toContain('Dave @dave')
+    expect(w.get('[data-testid="snapshot-request-bio"]').text()).toContain('卖币的')
+    expect(w.get('[data-testid="snapshot-request-link"]').text()).toContain('春季活动')
+    expect(w.get('[data-testid="snapshot-request-date"]').text()).toMatch(/\d{2}:\d{2}:\d{2}/)
+  })
+
+  it('jumps to the failed step from the verdict', async () => {
+    const failing = trace({
+      outcome: 'failed',
+      steps: [
+        { node_id: 'src', kind: 'event_source', name: '消息源', started_at: '2026-12-19T10:00:00.120Z', duration_ms: 1, status: 'ok', port: 'out' },
+        { node_id: 'k1', kind: 'decision', name: '金钱', started_at: '2026-12-19T10:00:00.121Z', duration_ms: 1, status: 'failed', port: null, error: { category: 'timeout', reason: 'deadline' } },
+      ] as Step[],
+    })
+    Element.prototype.scrollIntoView = () => {}
+    const w = mountView(failing)
+    await w.get('[data-testid="trace-show-failed"]').trigger('click')
+    expect(w.get('[data-testid="step-1"]').classes()).toContain('focused')
+    expect(mountView(trace()).find('[data-testid="trace-show-failed"]').exists()).toBe(false)
   })
 
   describe('a dry run', () => {

@@ -183,6 +183,58 @@ describe('BlueprintCanvas', () => {
     expect(node.get('[data-testid="action-summary-m1"]').text()).toContain('· 60 秒后删除')
   })
 
+  describe('right-drag box selection', () => {
+    const at = (type: string, x: number, y: number, target: EventTarget = window) =>
+      target.dispatchEvent(new MouseEvent(type, { button: 2, clientX: x, clientY: y, bubbles: true, cancelable: true }))
+
+    async function boxSelect(readonly: boolean, from: [number, number], to: [number, number]) {
+      const m = mountCanvas(readonly)
+      await flushPromises()
+      const flow = m.wrapper.findComponent(VueFlow).vm as unknown as { setViewport: (v: { x: number; y: number; zoom: number }) => Promise<boolean> }
+      await flow.setViewport({ x: 0, y: 0, zoom: 1 })
+      const pane = m.wrapper.get('.vue-flow__pane').element
+      at('pointerdown', ...from, pane)
+      at('pointermove', ...to)
+      await nextTick()
+      const drawn = m.wrapper.find('[data-testid="marquee"]').exists()
+      at('pointerup', ...to)
+      await flushPromises()
+      return { ...m, drawn, pane }
+    }
+
+    const picked = (nodes: CanvasNode[]) => nodes.filter((n) => n.selected).map((n) => n.id)
+    const selections = (w: ReturnType<typeof mountCanvas>['wrapper']) =>
+      w.findComponent(BlueprintCanvas).emitted('select') as [{ node: string | null; edge: string | null }][] | undefined
+
+    it('selects every node the box touches, and closes the single-node selection', async () => {
+      const { wrapper, nodes, drawn } = await boxSelect(false, [-20, -20], [300, 40])
+      expect(drawn).toBe(true)
+      expect(picked(nodes.value)).toEqual(['src', 'k1'])
+      expect(selections(wrapper)?.at(-1)).toEqual([{ node: null, edge: null }])
+      expect(wrapper.find('[data-testid="marquee"]').exists()).toBe(false)
+    })
+
+    it('selects a lone node as the inspected node', async () => {
+      const { wrapper, nodes } = await boxSelect(false, [470, -20], [500, 40])
+      expect(picked(nodes.value)).toEqual(['k2'])
+      expect(selections(wrapper)?.at(-1)).toEqual([{ node: 'k2', edge: null }])
+    })
+
+    it('treats a right click without movement as no selection, and swallows the pane menu', async () => {
+      const { nodes, drawn, pane } = await boxSelect(false, [-20, -20], [-18, -19])
+      expect(drawn).toBe(false)
+      expect(picked(nodes.value)).toEqual([])
+      expect(at('contextmenu', 0, 0, pane)).toBe(false)
+    })
+
+    it('does nothing on a read-only canvas', async () => {
+      const { nodes, drawn, pane } = await boxSelect(true, [-20, -20], [300, 40])
+      expect(drawn).toBe(false)
+      expect(picked(nodes.value)).toEqual([])
+      expect(at('contextmenu', 0, 0, pane)).toBe(true)
+    })
+  })
+
   it('draws the edge leaving No dashed, and Yes solid', async () => {
     const { edges } = mountCanvas(false, CONDITION, INPUTS)
     await flushPromises()

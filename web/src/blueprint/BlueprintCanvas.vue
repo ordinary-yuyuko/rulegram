@@ -240,8 +240,78 @@ function onInit(vf: VueFlowInstance) {
 }
 
 function onSelection(e: { nodes: CanvasNode[]; edges: CanvasEdge[] }) {
-  emit('select', { node: e.nodes[0]?.id ?? null, edge: e.nodes.length ? null : (e.edges[0]?.id ?? null) })
+  emit('select', { node: e.nodes.length === 1 ? e.nodes[0].id : null, edge: e.nodes.length ? null : (e.edges[0]?.id ?? null) })
 }
+
+type Marquee = { x0: number; y0: number; x1: number; y1: number; active: boolean }
+
+const MARQUEE_THRESHOLD = 4
+const marquee = ref<Marquee | null>(null)
+
+const marqueeStyle = computed(() => {
+  const m = marquee.value
+  if (!m?.active) return null
+  return {
+    left: `${Math.min(m.x0, m.x1)}px`,
+    top: `${Math.min(m.y0, m.y1)}px`,
+    width: `${Math.abs(m.x1 - m.x0)}px`,
+    height: `${Math.abs(m.y1 - m.y0)}px`,
+  }
+})
+
+function onPanePointerDown(e: PointerEvent) {
+  if (props.readonly || e.button !== 2 || !instance.value) return
+  const target = e.target as Element | null
+  if (!target?.closest('.vue-flow__pane') || target.closest('.vue-flow__node')) return
+  const p = pointOf(e)
+  marquee.value = { x0: p.x, y0: p.y, x1: p.x, y1: p.y, active: false }
+  window.addEventListener('pointermove', onMarqueeMove)
+  window.addEventListener('pointerup', onMarqueeEnd)
+  window.addEventListener('pointercancel', stopMarquee)
+}
+
+function onMarqueeMove(e: PointerEvent) {
+  const m = marquee.value
+  if (!m) return
+  const p = pointOf(e)
+  const active = m.active || Math.hypot(p.x - m.x0, p.y - m.y0) > MARQUEE_THRESHOLD
+  marquee.value = { ...m, x1: p.x, y1: p.y, active }
+}
+
+function onMarqueeEnd() {
+  const m = marquee.value
+  stopMarquee()
+  const vf = instance.value
+  const r = root.value?.getBoundingClientRect()
+  if (!m?.active || !vf || !r) return
+  const a = vf.screenToFlowPosition({ x: r.left + Math.min(m.x0, m.x1), y: r.top + Math.min(m.y0, m.y1) })
+  const b = vf.screenToFlowPosition({ x: r.left + Math.max(m.x0, m.x1), y: r.top + Math.max(m.y0, m.y1) })
+  const picked = new Set(
+    nodes.value
+      .filter((n) => {
+        const s = sizeOf(n.id)
+        return n.position.x < b.x && n.position.x + s.width > a.x && n.position.y < b.y && n.position.y + s.height > a.y
+      })
+      .map((n) => n.id),
+  )
+  nodes.value = nodes.value.map((n) => (!!n.selected === picked.has(n.id) ? n : { ...n, selected: picked.has(n.id) }))
+  if (edges.value.some((x) => x.selected)) edges.value = edges.value.map((x) => (x.selected ? { ...x, selected: false } : x))
+  emit('select', { node: picked.size === 1 ? [...picked][0] : null, edge: null })
+}
+
+function stopMarquee() {
+  marquee.value = null
+  window.removeEventListener('pointermove', onMarqueeMove)
+  window.removeEventListener('pointerup', onMarqueeEnd)
+  window.removeEventListener('pointercancel', stopMarquee)
+}
+
+function onContextMenu(e: MouseEvent) {
+  const target = e.target as Element | null
+  if (!props.readonly && target?.closest('.vue-flow__pane') && !target.closest('.vue-flow__node')) e.preventDefault()
+}
+
+onBeforeUnmount(stopMarquee)
 
 function onDragOver(e: DragEvent) {
   if (props.readonly || !e.dataTransfer?.types.includes(DROP_TYPE)) return
@@ -314,7 +384,12 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 </script>
 
 <template>
-  <div ref="root" class="bp-canvas" :aria-label="t('blueprintEditor.canvas')" role="region" @dragover="onDragOver" @drop="onDrop">
+  <div ref="root" class="bp-canvas" :aria-label="t('blueprintEditor.canvas')" role="region"
+    @dragover="onDragOver"
+    @drop="onDrop"
+    @pointerdown="onPanePointerDown"
+    @contextmenu="onContextMenu"
+  >
     <VueFlow
       v-model:nodes="nodes"
       v-model:edges="edges"
@@ -343,6 +418,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       <Background variant="dots" :gap="17" :size="dotSize" :offset="[2, 2]" color="var(--grid)" />
       <ConnectionWatch @change="onConnection" />
     </VueFlow>
+    <div v-if="marqueeStyle" class="bp-marquee" :style="marqueeStyle" data-testid="marquee" />
     <div
       v-if="hint"
       class="bp-connect-hint"
@@ -514,6 +590,13 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 .bp-canvas :deep(.bp-edge.selected .vue-flow__edge-path) {
   stroke-width: 3;
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--ink) 40%, transparent));
+}
+.bp-marquee {
+  position: absolute;
+  z-index: 5;
+  border: var(--xy-selection-border);
+  background: var(--xy-selection-background-color);
+  pointer-events: none;
 }
 .bp-connect-hint {
   position: absolute;

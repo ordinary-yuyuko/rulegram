@@ -19,9 +19,10 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
+const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({
   ...(await orig<typeof import('naive-ui')>()),
-  useDialog: () => ({ warning: vi.fn(), error: vi.fn() }),
+  useDialog: () => dialog,
   useMessage: () => ({ success: vi.fn() }),
 }))
 
@@ -91,7 +92,7 @@ function failed(status: number, reason?: string, errors: unknown[] = []) {
   return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers }) }
 }
 
-async function mountPage(actions: string[]) {
+async function mountPage(actions: string[], { attach = false } = {}) {
   const reload = vi.fn().mockResolvedValue(undefined)
   const router = createRouter({
     history: createMemoryHistory(),
@@ -101,14 +102,16 @@ async function mountPage(actions: string[]) {
     ],
   })
   await router.push('/groups/12/llm-upstreams')
+  const current = ref(group(actions))
   const wrapper = mount(GroupLLMUpstreamsPage, {
     global: {
       plugins: [i18n, router],
-      provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload } },
+      provide: { [groupKey as symbol]: { group: current, setGroup: vi.fn(), reload } },
     },
+    attachTo: attach ? document.body : undefined,
   })
   await flushPromises()
-  return { wrapper, reload }
+  return { wrapper, reload, current }
 }
 
 enableAutoUnmount(afterEach)
@@ -117,7 +120,9 @@ describe('GroupLLMUpstreamsPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
-    for (const fn of Object.values(api)) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error]) fn.mockReset()
+    dialog.warning.mockReturnValue({})
+    dialog.error.mockReturnValue({})
     api.listGroupLlmUpstreams.mockResolvedValue(res(body()))
   })
 
@@ -272,6 +277,67 @@ describe('GroupLLMUpstreamsPage', () => {
     expect(wrapper.find('[data-testid="own-notice"]').exists()).toBe(true)
   })
 
+  it('puts the delegation switch back when it fails, and the notice can be closed', async () => {
+    api.setLlmUpstreamDelegation.mockResolvedValue(failed(500))
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage', 'group.llm_upstreams.delegate'])
+    await wrapper.get('[data-testid="delegation-toggle"]').setValue(true)
+    await flushPromises()
+    expect((wrapper.get('[data-testid="delegation-toggle"]').element as HTMLInputElement).checked).toBe(false)
+    await wrapper.get('[data-testid="own-notice-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="own-notice"]').exists()).toBe(false)
+  })
+
+  it('says who can change delegation when the switch is not offered', async () => {
+    const { wrapper } = await mountPage([])
+    const state = wrapper.get('[data-testid="delegation-state"]')
+    expect(state.text()).toContain('Only the owner can change this')
+    expect(wrapper.get('[data-testid="delegation"]').text()).toContain('Let group admins manage group LLM upstreams')
+  })
+
+  it('deletes after a danger confirmation that says it cannot be undone', async () => {
+    api.deleteGroupLlmUpstream.mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) })
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="own-delete-7"]').trigger('click')
+    const opts = dialog.error.mock.calls[0][0]
+    expect(mount({ render: opts.content }, { global: { plugins: [i18n] } }).find('.dialog-warn').exists()).toBe(true)
+    expect(api.deleteGroupLlmUpstream).not.toHaveBeenCalled()
+    await opts.onPositiveClick()
+    await flushPromises()
+    expect(api.deleteGroupLlmUpstream).toHaveBeenCalledWith({ path: { group_id: 12, group_llm_upstream_id: 7 } })
+  })
+
+  it('tests two group LLM upstreams at once', async () => {
+    api.listGroupLlmUpstreams.mockResolvedValue(res(body({ group_llm_upstreams: [OWN, { ...OWN, id: 9, name: 'Second' }] })))
+    api.testGroupLlmUpstream.mockReturnValue(new Promise(() => {}))
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+    await wrapper.get('[data-testid="own-test-7"]').trigger('click')
+    await wrapper.get('[data-testid="own-test-9"]').trigger('click')
+    expect(wrapper.get('[data-testid="own-test-7"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="own-test-9"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('asks before switching away from a half-typed key, and focuses the field it opens', async () => {
+    const { wrapper } = await mountPage(['group.llm_upstreams.manage'], { attach: true })
+    await wrapper.get('[data-testid="own-rekey-7"]').trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(wrapper.get('[data-testid="edit-input"]').element)
+    await wrapper.get('[data-testid="edit-input"]').setValue('sk-new')
+    await wrapper.get('[data-testid="own-rename-8"]').trigger('click')
+    expect(dialog.warning).toHaveBeenCalledTimes(1)
+    expect(wrapper.find('[data-testid="own-edit-7"]').exists()).toBe(true)
+    await dialog.warning.mock.calls[0][0].onPositiveClick()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="own-edit-7"]').exists()).toBe(false)
+    expect((wrapper.get('[data-testid="edit-input"]').element as HTMLInputElement).value).toBe('Short key')
+  })
+
+  it('loads again for another group', async () => {
+    const { current } = await mountPage([])
+    current.value = { ...current.value, id: 13 }
+    await flushPromises()
+    expect(api.listGroupLlmUpstreams).toHaveBeenLastCalledWith({ path: { group_id: 13 } })
+  })
+
   it('disables creating when the group is already at the limit', async () => {
     api.listGroupLlmUpstreams.mockResolvedValue(res(body({ group_llm_upstream_count: 10 })))
     const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
@@ -394,6 +460,7 @@ describe('GroupLLMUpstreamsPage', () => {
       const row = wrapper.get('[data-testid="platform-quota-3-calls"]')
       expect(row.text()).toBe('Calls76% left120 / 500')
       expect(row.get('.meter i').attributes('style')).toContain('width: 76%')
+      expect(wrapper.get('[data-testid="platform-quota-3"]').attributes('style')).toContain('--pq-cols: 1')
       const reset = wrapper.get('[data-testid="platform-quota-reset-3"]')
       expect(reset.text()).toBe('2d 0h')
       expect(reset.attributes('title')).toMatch(/^2026-12-2[34] \d\d:\d\d$/)
@@ -448,6 +515,7 @@ describe('GroupLLMUpstreamsPage', () => {
       expect(wrapper.find('[data-testid="platform-quota-3-output_tokens"]').exists()).toBe(false)
       const cache = wrapper.get('[data-testid="platform-quota-3-cache_tokens"]')
       expect(cache.text()).toBe('Cache0% left0 / 0')
+      expect(wrapper.get('[data-testid="platform-quota-3"]').attributes('style')).toContain('--pq-cols: 2')
       expect(cache.classes()).toContain('full')
       expect(wrapper.findAll('[data-testid="platform-quota-3"] .meter')).toHaveLength(2)
       expect(wrapper.findAll('[data-testid="platform-quota-3"] .pq-row').map((r) => r.attributes('data-testid'))).toEqual([

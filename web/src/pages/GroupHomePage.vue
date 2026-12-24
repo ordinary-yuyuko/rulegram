@@ -11,6 +11,7 @@ import { useGroup } from '../composables/useGroup'
 import { dateTime, minutesSince, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import SegControl from '../components/SegControl.vue'
 import GroupLLMUpstreamQuotas from '../components/llm-upstreams/GroupLLMUpstreamQuotas.vue'
 import GroupRetention from '../components/retention/GroupRetention.vue'
 import GroupRetentionCap from '../components/retention/GroupRetentionCap.vue'
@@ -119,6 +120,7 @@ async function saveSettings(next: GroupSettingsInputBody) {
   try {
     const body = unwrap(await setGroupSettings({ path: { group_id: group.value.id }, body: next }))
     setGroup({ ...group.value, settings: body })
+    message.success(t('groupSettings.saved'))
   } catch {
     settingsFailed.value = true
   } finally {
@@ -198,12 +200,22 @@ async function chooseGrant(item: GrantItem, choice: GrantChoice) {
   grantsSaving.value = true
   try {
     grants.value = unwrap(await setGroupGrants({ path: { group_id: group.value.id }, body: next }))
+    message.success(t('groupSettings.saved'))
   } catch {
     grantsSaveFailed.value = true
   } finally {
     grantsDraft.value = null
     grantsSaving.value = false
   }
+}
+
+function grantOptions(item: GrantItem) {
+  return GRANT_CHOICES.map((c) => ({
+    value: c.value,
+    label: t(c.label),
+    note: c.value === 'default' && grants.value ? t('group.grantFollowIs', { value: allowedText(grants.value.defaults[item]) }) : undefined,
+    testid: `grant-${item}-${c.value}`,
+  }))
 }
 
 watch(
@@ -280,6 +292,35 @@ watch(
   { immediate: true },
 )
 
+function onKVLimitsSaved() {
+  if (canViewKV.value) void loadKVStatus()
+}
+
+const toc = computed(() =>
+  [
+    { id: 'group-info', label: t('group.info') },
+    { id: 'group-service-bot', label: t('serviceBot.title') },
+    { id: 'group-admins', label: t('group.admins') },
+    { id: 'group-settings', label: t('groupSettings.title') },
+    { id: 'group-retention', label: t('retention.title'), hidden: retentionHidden.value },
+    { id: 'group-grants', label: t('group.grantsTitle') },
+    { id: 'group-llm-quotas', label: t('llmUpstreams.groupQuotas.title') },
+    { id: 'group-retention-cap', label: t('retention.capTitle'), hidden: retentionHidden.value },
+    { id: 'group-kv-limits', label: t('group.kvLimits.title') },
+  ].filter((s) => !s.hidden),
+)
+
+function jump(id: string) {
+  const el = document.getElementById(id)
+  if (!el) return
+  el.scrollIntoView({ block: 'start' })
+  const head = el.querySelector<HTMLElement>('.rg-panel-title')
+  if (head) {
+    head.tabIndex = -1
+    head.focus({ preventScroll: true })
+  }
+}
+
 watch(
   [() => group.value.id, canViewKV],
   ([, can]) => {
@@ -309,13 +350,13 @@ watch(
     </template>
   </PageHead>
 
-  <div v-if="notice" class="rg-notice" :class="notice === 'cooldown' ? 'tone-warning' : 'tone-red'" role="alert" data-testid="refresh-notice">
+  <div v-if="notice" class="rg-notice" :class="notice === 'cooldown' ? 'tone-warning' : 'tone-red'" data-testid="refresh-notice">
     <AppIcon :name="notice === 'cooldown' ? 'clock' : 'warn'" :size="16" />
-    <span v-if="notice === 'cooldown'">{{ t('group.cooldown', { n: wait }) }}</span>
-    <span v-else-if="notice === 'failed'">{{ t('group.failed', { n: wait }) }}</span>
-    <span v-else-if="notice === 'forbidden'">{{ t('group.forbidden') }}</span>
-    <span v-else-if="notice === 'unavailable'">{{ t('group.refreshUnavailable') }}</span>
-    <span v-else>{{ t('common.actionFailed') }}</span>
+    <template v-if="notice === 'cooldown' || notice === 'failed'">
+      <span class="sr-only" role="alert">{{ t(notice === 'cooldown' ? 'group.cooldownSr' : 'group.failedSr') }}</span>
+      <span aria-hidden="true">{{ t(notice === 'cooldown' ? 'group.cooldown' : 'group.failed', { n: wait }) }}</span>
+    </template>
+    <span v-else role="alert">{{ notice === 'forbidden' ? t('group.forbidden') : notice === 'unavailable' ? t('group.refreshUnavailable') : t('common.actionFailed') }}</span>
   </div>
 
   <div v-if="group.bot_status === 'left'" class="rg-notice tone-warning" role="status" data-testid="left-notice">
@@ -348,7 +389,11 @@ watch(
     <RouterLink :to="`/groups/${group.id}/kv`" class="rg-link kv-link" data-testid="kv-full-link">{{ t('group.kvOpen') }}<AppIcon name="arrow" :size="13" /></RouterLink>
   </div>
 
-  <section class="rg-panel">
+  <nav v-if="isRoot" class="home-toc" :aria-label="t('group.toc')" data-testid="home-toc">
+    <a v-for="s in toc" :key="s.id" :href="`#${s.id}`" class="rg-link" @click.prevent="jump(s.id)">{{ s.label }}</a>
+  </nav>
+
+  <section id="group-info" class="rg-panel">
     <div class="rg-panel-head">
       <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('group.info') }}</h2>
       <span class="badge" :class="group.serving ? 'tone-good' : group.bot_status === 'present' ? 'tone-warning' : ''" data-testid="serving">
@@ -391,9 +436,9 @@ watch(
     <MainBotStrip :status="group.bot_status" :view="serviceBotView" />
   </section>
 
-  <ServiceBotPanel ref="serviceBotPanel" @view="serviceBotView = $event" />
+  <ServiceBotPanel id="group-service-bot" ref="serviceBotPanel" @view="serviceBotView = $event" />
 
-  <section class="rg-panel">
+  <section id="group-admins" class="rg-panel">
     <div class="rg-panel-head">
       <div>
         <h2 class="rg-panel-title"><AppIcon name="groups" :size="16" />{{ t('group.admins') }}</h2>
@@ -439,7 +484,7 @@ watch(
     </div>
   </section>
 
-  <section class="rg-panel" data-testid="group-settings">
+  <section id="group-settings" class="rg-panel" data-testid="group-settings">
     <div class="rg-panel-head">
       <div>
         <h2 class="rg-panel-title"><AppIcon name="settings" :size="16" />{{ t('groupSettings.title') }}</h2>
@@ -519,13 +564,14 @@ watch(
   </section>
   <GroupRetention
     v-if="!retentionHidden"
+    id="group-retention"
     v-model:retention="retention"
     :group-id="group.id"
     :failed="retentionFailed"
     :can-manage="canManageRetention"
     @retry="loadRetention"
   />
-  <section v-if="isRoot" class="rg-panel" data-testid="group-grants" :aria-busy="grantsLoading || grantsSaving">
+  <section v-if="isRoot" id="group-grants" class="rg-panel" data-testid="group-grants" :aria-busy="grantsLoading || grantsSaving">
     <div class="rg-panel-head">
       <div>
         <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('group.grantsTitle') }}</h2>
@@ -547,24 +593,13 @@ watch(
             <b :id="`gg-${item}`">{{ t(`blueprintTerms.grant.${item}`) }}</b>
             <small>{{ t(`rootSettings.grantDesc.${item}`) }}</small>
           </div>
-          <div class="rg-seg gg-seg" role="radiogroup" :aria-labelledby="`gg-${item}`">
-            <button
-              v-for="c in GRANT_CHOICES"
-              :key="c.value"
-              type="button"
-              role="radio"
-              :aria-checked="choiceOf(exceptions[item]) === c.value"
-              :aria-pressed="choiceOf(exceptions[item]) === c.value"
-              :disabled="grantsSaving"
-              :data-testid="`grant-${item}-${c.value}`"
-              @click="chooseGrant(item, c.value)"
-            >
-              {{ t(c.label) }}
-              <small v-if="c.value === 'default'" class="gg-default" :data-testid="`grant-${item}-default-value`">{{
-                t('group.grantFollowIs', { value: allowedText(grants.defaults[item]) })
-              }}</small>
-            </button>
-          </div>
+          <SegControl
+            :model-value="choiceOf(exceptions[item])"
+            :options="grantOptions(item)"
+            :aria-labelledby="`gg-${item}`"
+            :disabled="grantsSaving"
+            @update:model-value="(c: GrantChoice) => chooseGrant(item, c)"
+          />
           <span class="gg-effective">
             <span class="gg-effective-h">{{ t('group.grantEffective') }}</span>
             <span class="badge compact" :class="grants.effective[item] ? 'tone-good' : ''" :data-testid="`grant-${item}-effective`">{{
@@ -577,9 +612,9 @@ watch(
     <div v-else class="rg-more"><NSpin size="small" /></div>
     <InstanceBotGrant :group-id="group.id" @changed="serviceBotPanel?.load()" />
   </section>
-  <GroupLLMUpstreamQuotas v-if="isRoot" :group-id="group.id" />
-  <GroupRetentionCap v-if="isRoot && !retentionHidden" v-model:retention="retention" :group-id="group.id" :failed="retentionFailed" @retry="loadRetention" />
-  <GroupKVLimits v-if="isRoot" :group-id="group.id" />
+  <GroupLLMUpstreamQuotas v-if="isRoot" id="group-llm-quotas" :group-id="group.id" />
+  <GroupRetentionCap v-if="isRoot && !retentionHidden" id="group-retention-cap" v-model:retention="retention" :group-id="group.id" :failed="retentionFailed" @retry="loadRetention" />
+  <GroupKVLimits v-if="isRoot" id="group-kv-limits" :group-id="group.id" @saved="onKVLimitsSaved" />
 </template>
 
 <style scoped>
@@ -700,14 +735,12 @@ watch(
 .gs-export {
   border-top: 1px solid var(--edge);
 }
-.gs-readonly b {
-  display: block;
-  color: var(--ink);
-}
-.gs-readonly small {
-  display: block;
-  margin-top: 2px;
-  color: var(--muted);
+.home-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 12px;
+  font-size: 12px;
 }
 .gs-state {
   display: flex;
@@ -756,16 +789,6 @@ watch(
   margin-top: 2px;
   color: var(--muted);
 }
-.gg-seg button {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-}
-.gg-default {
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 500;
-}
 .gg-effective {
   display: inline-flex;
   align-items: center;
@@ -778,6 +801,11 @@ watch(
   letter-spacing: 0.03em;
 }
 @media (max-width: 650px) {
+  .gs-group,
+  .gs-single,
+  .gg-row {
+    padding-inline: 9px;
+  }
   .gg-row {
     grid-template-columns: 1fr;
   }

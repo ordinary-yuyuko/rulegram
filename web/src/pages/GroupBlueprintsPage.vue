@@ -2,7 +2,7 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Translation, useI18n } from 'vue-i18n'
 import { RouterLink, useRouter } from 'vue-router'
-import { NButton, NDropdown, NModal, NSpin, useDialog, useMessage, type DropdownOption } from 'naive-ui'
+import { NButton, NDropdown, NSpin, useMessage, type DropdownOption } from 'naive-ui'
 import {
   createBlueprint,
   createBlueprintFolder,
@@ -27,6 +27,11 @@ import { useRowLink } from '../composables/useRowLink'
 import { dateTime, dayTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import DialogShell from '../components/DialogShell.vue'
+import SegControl from '../components/SegControl.vue'
+import { useConfirm } from '../composables/useConfirm'
+import { applySwitch } from '../composables/switchRevert'
+import { EVENTS } from '../blueprint/config'
 import { saveJson } from '../blueprint/download'
 import { gate, parseBlueprintFile, tooLarge, type GateError } from '../blueprint/import/file'
 import { freeName } from '../blueprint/import/names'
@@ -40,13 +45,12 @@ type Over = { kind: 'blueprint'; folder: number; before: number } | { kind: 'fol
 
 const MANAGE = 'group.blueprints.manage'
 const GC = 'group.blueprints.gc'
-const EVENTS: EventKind[] = ['message', 'member_join']
 const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_is_default', 'folder_empty', 'layout_changed']
 
 const { t, te, locale } = useI18n()
 const router = useRouter()
 const openRow = useRowLink()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 const { group } = useGroup()
 
@@ -63,12 +67,11 @@ const newName = ref('')
 const newEvent = ref<EventKind>('message')
 const createError = ref<{ summary: string; name?: string; event?: string } | null>(null)
 const submitting = ref(false)
-const nameInput = ref<HTMLInputElement | null>(null)
 
 const folderCreating = ref(false)
 const folderName = ref('')
 const folderError = ref<{ summary: string; name?: string } | null>(null)
-const folderInput = ref<HTMLInputElement | null>(null)
+const noticeBox = ref<HTMLElement | null>(null)
 
 const renaming = ref<number | null>(null)
 const renameValue = ref('')
@@ -95,6 +98,11 @@ const atLimit = computed(() => !!layout.value && count.value >= limit.value)
 const overLimit = computed(() => !!layout.value && count.value > limit.value)
 const folderAtLimit = computed(() => !!layout.value && layout.value.folder_count >= layout.value.folder_limit)
 const canMove = computed(() => canManage.value && busy.value !== 'layout')
+const eventOptions = computed(() => EVENTS.map((e) => ({ value: e, label: t(`blueprintTerms.event.${e}`), testid: `create-event-${e}` })))
+
+watch(notice, (n) => {
+  if (n) void nextTick(() => noticeBox.value?.scrollIntoView?.({ block: 'nearest' }))
+})
 
 async function load() {
   loading.value = true
@@ -143,7 +151,6 @@ function openCreate() {
   newEvent.value = 'message'
   createError.value = null
   creating.value = true
-  void nextTick(() => nameInput.value?.focus())
 }
 
 async function submitCreate() {
@@ -161,6 +168,7 @@ async function submitCreate() {
     await router.push(`/groups/${groupId.value}/blueprints/${d.id}`)
   } catch (err) {
     const e: { summary: string; name?: string; event?: string } = { summary: failure(err) }
+    if (err instanceof HttpError && err.reason === 'name_taken') e.name = t('blueprints.reason.name_taken')
     for (const f of err instanceof HttpError ? err.errors : []) {
       const field = f.location.replace(/^body\./, '')
       if (field === 'name' || field === 'event') e[field] = fieldText(f.message)
@@ -176,7 +184,6 @@ function openFolderCreate() {
   folderName.value = ''
   folderError.value = null
   folderCreating.value = true
-  void nextTick(() => folderInput.value?.focus())
 }
 
 async function submitFolder() {
@@ -188,7 +195,7 @@ async function submitFolder() {
     message.success(t('blueprints.folderCreated', { name: f.name }))
     await load()
   } catch (err) {
-    folderError.value = { summary: failure(err, 'folder'), name: nameField(err) }
+    folderError.value = { summary: failure(err, 'folder'), name: nameField(err) ?? (err instanceof HttpError && err.reason === 'name_taken' ? failure(err, 'folder') : undefined) }
     if (err instanceof HttpError && err.reason === 'limit_reached') void load()
   } finally {
     submitting.value = false
@@ -221,18 +228,20 @@ async function submitRename(f: BlueprintFolder) {
   }
 }
 
-async function toggleFolder(f: BlueprintFolder, enabled: boolean) {
-  notice.value = null
-  busy.value = `folder:${f.id}`
-  try {
-    const next = unwrap(await updateBlueprintFolder({ path: { group_id: groupId.value, folder_id: f.id }, body: { enabled } }))
-    f.enabled = next.enabled
-  } catch (err) {
-    notice.value = { tone: 'tone-red', text: failure(err, 'folder') }
-    void load()
-  } finally {
-    busy.value = null
-  }
+function toggleFolder(e: Event, f: BlueprintFolder) {
+  return applySwitch(e, () => folders.value.find((x) => x.id === f.id)?.enabled ?? f.enabled, async (enabled) => {
+    notice.value = null
+    busy.value = `folder:${f.id}`
+    try {
+      const next = unwrap(await updateBlueprintFolder({ path: { group_id: groupId.value, folder_id: f.id }, body: { enabled } }))
+      f.enabled = next.enabled
+    } catch (err) {
+      notice.value = { tone: 'tone-red', text: failure(err, 'folder') }
+      void load()
+    } finally {
+      busy.value = null
+    }
+  })
 }
 
 async function askDeleteFolder(f: BlueprintFolder) {
@@ -254,7 +263,8 @@ async function askDeleteFolder(f: BlueprintFolder) {
     return
   }
   const names = (current.blueprints ?? []).map((b) => b.name)
-  dialog.error({
+  await ask({
+    tone: 'danger',
     title: t('blueprints.folderDeleteTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
@@ -269,16 +279,22 @@ async function askDeleteFolder(f: BlueprintFolder) {
           : null,
       ]),
     positiveText: t('blueprints.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void removeFolder(f)
-    },
+    action: () => removeFolder(f),
   })
+}
+
+async function ask(o: Parameters<typeof confirm>[0]) {
+  try {
+    await confirm({ ...o, tone: 'danger' })
+  } catch (err) {
+    notice.value = { tone: 'tone-red', text: failure(err) }
+  }
 }
 
 async function removeFolder(f: BlueprintFolder) {
   notice.value = null
-  const res = await deleteBlueprintFolder({ path: { group_id: groupId.value, folder_id: f.id } })
+  busy.value = `folder:${f.id}`
+  const res = await deleteBlueprintFolder({ path: { group_id: groupId.value, folder_id: f.id } }).finally(() => (busy.value = null))
   if (res.response?.status === 204) message.success(t('blueprints.folderDeleted'))
   else {
     try {
@@ -321,25 +337,33 @@ async function patch(b: BlueprintItem, body: UpdateBlueprintInputBody) {
   }
 }
 
+function toggleBlueprint(e: Event, b: BlueprintItem) {
+  const saved = () => {
+    const at = folderOf(folders.value, b.id)
+    return at ? !!folders.value[at.folder].blueprints![at.index].enabled : b.enabled
+  }
+  return applySwitch(e, saved, (enabled) => patch(b, { enabled }))
+}
+
 function askDelete(b: BlueprintItem) {
-  dialog.error({
+  return ask({
+    tone: 'danger',
     title: t('blueprints.deleteTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
         h('p', t('blueprints.deleteConfirm')),
         h('div', { class: 'dialog-target' }, `${b.name} · ${t(`blueprintTerms.event.${b.event}`)} · v${b.current_version}`),
+        h('p', { class: 'dialog-warn' }, t('blueprints.deleteIrreversible')),
       ]),
     positiveText: t('blueprints.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void remove(b)
-    },
+    action: () => remove(b),
   })
 }
 
 async function remove(b: BlueprintItem) {
   notice.value = null
-  const { response } = await deleteBlueprint({ path: { group_id: groupId.value, blueprint_id: b.id } })
+  busy.value = `delete:${b.id}`
+  const { response } = await deleteBlueprint({ path: { group_id: groupId.value, blueprint_id: b.id } }).finally(() => (busy.value = null))
   if (response?.status === 204) message.success(t('blueprints.deleted'))
   else notice.value = { tone: response?.status === 404 ? 'tone-warning' : 'tone-red', text: failure(new HttpError(response?.status ?? 0)) }
   void load()
@@ -504,14 +528,13 @@ async function startGc() {
       message.info(t('blueprints.gcNothing'))
       return
     }
-    dialog.warning({
+    busy.value = null
+    await ask({
+      tone: 'danger',
       title: t('blueprints.gcTitle'),
       content: () => h('div', { class: 'dialog-body' }, [h('p', t('blueprints.gcConfirm', { n: versions })), h('p', { class: 'dialog-warn' }, t('blueprints.gcIrreversible'))]),
       positiveText: t('blueprints.gcRun', { n: versions }),
-      negativeText: t('common.cancel'),
-      onPositiveClick: () => {
-        void runGc()
-      },
+      action: runGc,
     })
   } catch (err) {
     notice.value = { tone: 'tone-red', text: failure(err) }
@@ -711,21 +734,7 @@ watch(
         <template v-if="canManage">
           <input ref="importInput" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="import-file" @change="onImportFile" />
           <NButton class="rg-subtle" :loading="importing" :disabled="importing" data-testid="import" @click="chooseImportFile">
-            <svg
-              v-if="!importing"
-              viewBox="0 0 24 24"
-              width="14"
-              height="14"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.65"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              style="display: inline-block; flex: none; vertical-align: middle"
-              aria-hidden="true"
-            >
-              <path d="M12 15V4m-5 5 5-5 5 5M5 20h14" /></svg
-            >{{ t('blueprints.import') }}
+            <AppIcon v-if="!importing" name="upload" :size="14" />{{ t('blueprints.import') }}
           </NButton>
         </template>
         <NButton v-if="canManage" class="rg-subtle" :disabled="folderAtLimit" :title="folderAtLimit ? t('blueprints.folderReason.limit_reached', { limit: layout.folder_limit }) : undefined" data-testid="create-folder" @click="openFolderCreate">
@@ -817,11 +826,12 @@ watch(
     <div v-if="outcome" class="rg-notice" :class="outcome.aborted || !outcome.created ? 'tone-warning' : 'tone-accent'" role="status" data-testid="import-outcome">
       <AppIcon :name="outcome.aborted || !outcome.created ? 'warn' : 'check'" :size="16" /><span>{{ outcomeText(outcome) }}</span>
     </div>
-    <div v-if="notice" class="rg-notice" :class="notice.tone" role="alert" data-testid="blueprints-notice">
+    <div v-if="notice" ref="noticeBox" class="rg-notice" :class="notice.tone" role="alert" data-testid="blueprints-notice">
       <AppIcon name="warn" :size="16" /><span>{{ notice.text }}</span>
+      <NButton size="tiny" quaternary class="notice-close" :aria-label="t('common.close')" data-testid="blueprints-notice-close" @click="notice = null"><AppIcon name="cross" :size="12" /></NButton>
     </div>
     <p class="sr-only" aria-live="polite" data-testid="announce">{{ announce }}</p>
-    <p v-if="canManage && folders.length" class="drag-hint muted">
+    <p v-if="canManage && (total > 0 || folders.length > 1)" class="drag-hint muted">
       <AppIcon name="grip" :size="13" />{{ t('blueprints.dragHint') }}
     </p>
 
@@ -829,6 +839,9 @@ watch(
       <AppIcon name="blueprint" :size="22" />
       <h2>{{ t('blueprints.empty') }}</h2>
       <p>{{ t('blueprints.emptyHint') }}</p>
+      <NButton v-if="canManage" type="primary" :disabled="atLimit" data-testid="empty-create" @click="openCreate">
+        <AppIcon name="plus" :size="14" />{{ t('blueprints.create') }}
+      </NButton>
     </section>
 
     <section
@@ -886,7 +899,7 @@ watch(
               :disabled="!canManage || busy === `folder:${f.id}`"
               :aria-label="t('blueprints.folderToggle', { name: f.name })"
               :data-testid="`folder-toggle-${f.id}`"
-              @change="toggleFolder(f, ($event.target as HTMLInputElement).checked)"
+              @change="toggleFolder($event, f)"
             />
           </label>
           <NDropdown trigger="click" :options="folderMenu(f, fi)" @select="(k: string) => onFolderMenu(f, fi, k)">
@@ -915,7 +928,7 @@ watch(
             <tr
               v-for="(b, i) in f.blueprints ?? []"
               :key="b.id"
-              :class="['rg-row-link', { off: !b.enabled, dragging: drag?.kind === 'blueprint' && drag.id === b.id }, rowDrop(f, i)]"
+              :class="['rg-row-link', { off: !b.enabled, busy: busy === `delete:${b.id}`, dragging: drag?.kind === 'blueprint' && drag.id === b.id }, rowDrop(f, i)]"
               :draggable="canMove"
               :data-testid="`blueprint-${b.id}`"
               @click="openRow($event, `/groups/${groupId}/blueprints/${b.id}`)"
@@ -943,10 +956,10 @@ watch(
                   role="switch"
                   class="rg-switch"
                   :checked="b.enabled"
-                  :disabled="!canManage || busy === `enabled:${b.id}`"
+                  :disabled="!canManage || busy === `enabled:${b.id}` || busy === `delete:${b.id}`"
                   :aria-label="t('blueprints.toggle', { name: b.name })"
                   :data-testid="`toggle-${b.id}`"
-                  @change="patch(b, { enabled: ($event.target as HTMLInputElement).checked })"
+                  @change="toggleBlueprint($event, b)"
                 />
               </td>
               <td :data-label="t('blueprints.debug')">
@@ -960,12 +973,12 @@ watch(
               <td class="mono" :data-label="t('blueprints.updated')">{{ dateTime(b.updated_at) }}</td>
               <td class="end">
                 <span class="rg-actions">
-                  <NDropdown v-if="canManage" trigger="click" :options="blueprintMenu(f, i)" :disabled="!canMove" @select="(k: string) => onBlueprintMenu(f, b, i, k)">
+                  <NDropdown v-if="canManage" trigger="click" :options="blueprintMenu(f, i)" :disabled="!canMove || busy === `delete:${b.id}`" @select="(k: string) => onBlueprintMenu(f, b, i, k)">
                     <NButton size="small" quaternary class="menu-btn" :aria-label="t('blueprints.blueprintMenu', { name: b.name })" :data-testid="`menu-${b.id}`">
                       <AppIcon name="more" :size="15" />
                     </NButton>
                   </NDropdown>
-                  <NButton v-if="canManage" size="small" class="rg-danger" :data-testid="`delete-${b.id}`" @click="askDelete(b)">
+                  <NButton v-if="canManage" size="small" class="rg-danger" :disabled="busy === `delete:${b.id}`" :data-testid="`delete-${b.id}`" @click="askDelete(b)">
                     {{ t('blueprints.delete') }}
                   </NButton>
                 </span>
@@ -980,103 +993,90 @@ watch(
     </section>
   </template>
 
-  <!-- NModal 的焦点陷阱只把默认插槽里第一个 div 当作弹窗内容；根节点换成 form 等其他元素，里面的输入框一获得焦点就会被抢走 -->
-  <NModal v-model:show="creating" :auto-focus="false" :mask-closable="!submitting">
-    <div class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-title">
-      <form data-testid="create-form" @submit.prevent="submitCreate">
-        <h2 id="create-title">{{ t('blueprints.createTitle') }}</h2>
-        <p class="create-desc">{{ t('blueprints.createDesc') }}</p>
-        <div v-if="createError" class="rg-notice tone-red" role="alert" data-testid="create-error">
-          <AppIcon name="warn" :size="16" /><span>{{ createError.summary }}</span>
-        </div>
-        <label class="rg-field">
-          <span class="label">{{ t('blueprints.name') }}</span>
-          <input
-            ref="nameInput"
-            v-model="newName"
-            class="rg-input"
-            maxlength="32"
-            autocomplete="off"
-            :aria-invalid="!!createError?.name"
-            data-testid="create-name"
-          />
-          <span v-if="createError?.name" class="error">{{ createError.name }}</span>
-          <span v-else class="hint">{{ t('blueprints.nameHint') }}</span>
-        </label>
-        <fieldset class="rg-field events">
-          <legend class="label">{{ t('blueprints.event') }}</legend>
-          <div class="rg-seg" role="radiogroup">
-            <button
-              v-for="e in EVENTS"
-              :key="e"
-              type="button"
-              role="radio"
-              :aria-checked="newEvent === e"
-              :aria-pressed="newEvent === e"
-              :data-testid="`create-event-${e}`"
-              @click="newEvent = e"
-            >
-              {{ t(`blueprintTerms.event.${e}`) }}
-            </button>
-          </div>
-          <span v-if="createError?.event" class="error">{{ createError.event }}</span>
-          <span v-else class="hint">{{ t('blueprints.eventHint') }}</span>
-        </fieldset>
-        <div class="rg-form-actions">
-          <NButton class="rg-subtle" :disabled="submitting" @click="creating = false">{{ t('common.cancel') }}</NButton>
-          <NButton attr-type="submit" type="primary" :loading="submitting" :disabled="submitting || !newName" data-testid="create-submit">
-            {{ t('blueprints.create') }}
-          </NButton>
-        </div>
-      </form>
-    </div>
-  </NModal>
+  <DialogShell v-model:show="creating" :title="t('blueprints.createTitle')" :busy="submitting" :dirty="!!newName" testid="create-dialog">
+    <template #desc>{{ t('blueprints.createDesc') }}</template>
+    <form id="create-form" class="dialog-form" data-testid="create-form" @submit.prevent="submitCreate">
+      <div v-if="createError && createError.summary !== createError.name" class="rg-notice tone-red" role="alert" data-testid="create-error">
+        <AppIcon name="warn" :size="16" /><span>{{ createError.summary }}</span>
+      </div>
+      <label class="rg-field">
+        <span class="label">{{ t('blueprints.name') }}</span>
+        <input
+          v-model="newName"
+          class="rg-input"
+          maxlength="32"
+          autocomplete="off"
+          data-autofocus
+          :aria-invalid="!!createError?.name"
+          :aria-describedby="createError?.name ? 'create-name-error' : undefined"
+          data-testid="create-name"
+        />
+        <span v-if="createError?.name" id="create-name-error" class="error" role="alert" data-testid="create-name-error">{{ createError.name }}</span>
+        <span v-else class="hint">{{ t('blueprints.nameHint') }}</span>
+      </label>
+      <fieldset class="rg-field events">
+        <legend class="label">{{ t('blueprints.event') }}</legend>
+        <SegControl v-model="newEvent" :options="eventOptions" :aria-label="t('blueprints.event')" />
+        <span v-if="createError?.event" class="error">{{ createError.event }}</span>
+        <span v-else class="hint">{{ t('blueprints.eventHint') }}</span>
+      </fieldset>
+    </form>
+    <template #footer>
+      <NButton class="rg-subtle" :disabled="submitting" @click="creating = false">{{ t('common.cancel') }}</NButton>
+      <NButton attr-type="submit" form="create-form" type="primary" :loading="submitting" :disabled="submitting || !newName" data-testid="create-submit">
+        {{ t('blueprints.create') }}
+      </NButton>
+    </template>
+  </DialogShell>
 
-  <NModal :show="!!pendingFile" :auto-focus="false" @update:show="(v: boolean) => !v && (pendingFile = null)">
-    <div class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="import-folder-title">
-      <form data-testid="import-folder-form" @submit.prevent="confirmImportFolder">
-        <h2 id="import-folder-title">{{ t('blueprintImport.pickFolder') }}</h2>
-        <p class="create-desc">{{ t('blueprintImport.pickFolderDesc', { name: pendingFile?.blueprints?.[0]?.name ?? '' }) }}</p>
-        <fieldset class="import-folders">
-          <legend class="sr-only">{{ t('blueprintImport.pickFolder') }}</legend>
-          <label v-for="f in folders" :key="f.id" class="import-folder" :class="{ on: importFolder === f.id }">
-            <input v-model="importFolder" type="radio" name="import-folder" :value="f.id" :data-testid="`import-folder-${f.id}`" />
-            <span class="import-folder-name">{{ f.name }}</span>
-            <span v-if="f.is_default" class="badge compact tone-accent">{{ t('blueprints.folderDefault') }}</span>
-            <span class="muted mono meta">{{ t('blueprints.count', { n: f.blueprints?.length ?? 0 }) }}</span>
-          </label>
-        </fieldset>
-        <div class="rg-form-actions">
-          <NButton class="rg-subtle" @click="pendingFile = null">{{ t('common.cancel') }}</NButton>
-          <NButton attr-type="submit" type="primary" :disabled="importFolder === null" data-testid="import-folder-submit">{{ t('blueprintImport.start') }}</NButton>
-        </div>
-      </form>
-    </div>
-  </NModal>
-
-  <NModal v-model:show="folderCreating" :auto-focus="false" :mask-closable="!submitting">
-    <div class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="folder-title">
-      <form data-testid="folder-form" @submit.prevent="submitFolder">
-        <h2 id="folder-title">{{ t('blueprints.folderCreate') }}</h2>
-        <p class="create-desc">{{ t('blueprints.folderCreateDesc', { n: layout?.folder_count ?? 0, limit: layout?.folder_limit ?? 0 }) }}</p>
-        <div v-if="folderError" class="rg-notice tone-red" role="alert" data-testid="folder-error">
-          <AppIcon name="warn" :size="16" /><span>{{ folderError.summary }}</span>
-        </div>
-        <label class="rg-field">
-          <span class="label">{{ t('blueprints.folderName') }}</span>
-          <input ref="folderInput" v-model="folderName" class="rg-input" maxlength="32" autocomplete="off" :aria-invalid="!!folderError?.name" data-testid="folder-name" />
-          <span v-if="folderError?.name" class="error">{{ folderError.name }}</span>
-          <span v-else class="hint">{{ t('blueprints.folderNameHint') }}</span>
+  <DialogShell :show="!!pendingFile" :title="t('blueprintImport.pickFolder')" testid="import-folder-dialog" @update:show="(v: boolean) => !v && (pendingFile = null)">
+    <template #desc>{{ t('blueprintImport.pickFolderDesc', { name: pendingFile?.blueprints?.[0]?.name ?? '' }) }}</template>
+    <form id="import-folder-form" class="dialog-form" data-testid="import-folder-form" @submit.prevent="confirmImportFolder">
+      <fieldset class="import-folders">
+        <legend class="sr-only">{{ t('blueprintImport.pickFolder') }}</legend>
+        <label v-for="f in folders" :key="f.id" class="import-folder" :class="{ on: importFolder === f.id }">
+          <input v-model="importFolder" type="radio" name="import-folder" :value="f.id" :data-autofocus="importFolder === f.id || undefined" :data-testid="`import-folder-${f.id}`" />
+          <span class="import-folder-name">{{ f.name }}</span>
+          <span v-if="f.is_default" class="badge compact tone-accent">{{ t('blueprints.folderDefault') }}</span>
+          <span class="muted mono meta">{{ t('blueprints.count', { n: f.blueprints?.length ?? 0 }) }}</span>
         </label>
-        <div class="rg-form-actions">
-          <NButton class="rg-subtle" :disabled="submitting" @click="folderCreating = false">{{ t('common.cancel') }}</NButton>
-          <NButton attr-type="submit" type="primary" :loading="submitting" :disabled="submitting || !folderName" data-testid="folder-submit">
-            {{ t('blueprints.folderCreate') }}
-          </NButton>
-        </div>
-      </form>
-    </div>
-  </NModal>
+      </fieldset>
+    </form>
+    <template #footer>
+      <NButton class="rg-subtle" @click="pendingFile = null">{{ t('common.cancel') }}</NButton>
+      <NButton attr-type="submit" form="import-folder-form" type="primary" :disabled="importFolder === null" data-testid="import-folder-submit">{{ t('blueprintImport.start') }}</NButton>
+    </template>
+  </DialogShell>
+
+  <DialogShell v-model:show="folderCreating" :title="t('blueprints.folderCreate')" :busy="submitting" :dirty="!!folderName" testid="folder-dialog">
+    <template #desc>{{ t('blueprints.folderCreateDesc', { n: layout?.folder_count ?? 0, limit: layout?.folder_limit ?? 0 }) }}</template>
+    <form id="folder-form" class="dialog-form" data-testid="folder-form" @submit.prevent="submitFolder">
+      <div v-if="folderError && folderError.summary !== folderError.name" class="rg-notice tone-red" role="alert" data-testid="folder-error">
+        <AppIcon name="warn" :size="16" /><span>{{ folderError.summary }}</span>
+      </div>
+      <label class="rg-field">
+        <span class="label">{{ t('blueprints.folderName') }}</span>
+        <input
+          v-model="folderName"
+          class="rg-input"
+          maxlength="32"
+          autocomplete="off"
+          data-autofocus
+          :aria-invalid="!!folderError?.name"
+          :aria-describedby="folderError?.name ? 'folder-name-error' : undefined"
+          data-testid="folder-name"
+        />
+        <span v-if="folderError?.name" id="folder-name-error" class="error" role="alert" data-testid="folder-name-error">{{ folderError.name }}</span>
+        <span v-else class="hint">{{ t('blueprints.folderNameHint') }}</span>
+      </label>
+    </form>
+    <template #footer>
+      <NButton class="rg-subtle" :disabled="submitting" @click="folderCreating = false">{{ t('common.cancel') }}</NButton>
+      <NButton attr-type="submit" form="folder-form" type="primary" :loading="submitting" :disabled="submitting || !folderName" data-testid="folder-submit">
+        {{ t('blueprints.folderCreate') }}
+      </NButton>
+    </template>
+  </DialogShell>
 </template>
 
 <style scoped>
@@ -1131,7 +1131,7 @@ watch(
   display: grid;
   gap: 4px;
   max-height: 260px;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   overflow-y: auto;
   border: 0;
@@ -1242,8 +1242,12 @@ watch(
   width: 34px;
   padding-right: 0 !important;
 }
-.rg-table tr[draggable='true'] {
-  cursor: grab;
+.rg-table tr.busy td {
+  opacity: 0.55;
+}
+.notice-close {
+  flex: none;
+  margin-left: auto;
 }
 .rg-table tr.dragging td {
   opacity: 0.45;
@@ -1284,27 +1288,11 @@ watch(
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.create-dialog {
-  width: min(430px, calc(100vw - 30px));
-  padding: 17px 19px 19px;
-  border: 1px solid var(--edge-strong);
-  border-radius: 11px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-}
-.create-dialog > form {
+.dialog-form {
   display: grid;
   gap: 15px;
 }
-.create-dialog h2 {
-  font-size: 18px;
-}
-.create-desc {
-  margin-top: -8px;
-  color: var(--soft);
-  font-size: 12px;
-}
-.create-dialog .rg-notice {
+.dialog-form .rg-notice {
   margin: 0;
 }
 .events {
@@ -1312,7 +1300,7 @@ watch(
   padding: 0;
   border: 0;
 }
-.events .rg-seg {
+.events :deep(.rg-seg) {
   justify-self: start;
 }
 @media (max-width: 650px) {

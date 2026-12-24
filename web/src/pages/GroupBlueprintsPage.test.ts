@@ -155,6 +155,8 @@ describe('GroupBlueprintsPage', () => {
     i18n.global.locale.value = 'en'
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.info, download.saveJson]) fn.mockReset()
+    dialog.warning.mockReturnValue({})
+    dialog.error.mockReturnValue({})
     api.listBlueprints.mockResolvedValue(res(layout()))
   })
   afterEach(() => {
@@ -201,6 +203,41 @@ describe('GroupBlueprintsPage', () => {
     const { wrapper } = await mountPage(['group.blueprints.manage'])
     expect(wrapper.find('[data-testid="blueprints-empty"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="create"]').exists()).toBe(true)
+    expect(wrapper.find('.drag-hint').exists()).toBe(false)
+    await wrapper.get('[data-testid="empty-create"]').trigger('click')
+    expect(wrapper.find('[data-testid="create-form"]').exists()).toBe(true)
+  })
+
+  it('offers every event kind the editor knows when creating', async () => {
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    expect(wrapper.find('[data-testid="create-event-join_request"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="create-event-message"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.get('[data-testid="create-event-message"]').attributes('aria-pressed')).toBeUndefined()
+  })
+
+  it('shows a taken name under the name field', async () => {
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="create"]').trigger('click')
+    await wrapper.get('[data-testid="create-name"]').setValue('ad-check')
+    api.createBlueprint.mockResolvedValueOnce(failed(409, 'name_taken'))
+    await wrapper.get('[data-testid="create-form"]').trigger('submit')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="create-name"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('[data-testid="create-name-error"]').text()).toContain('already has a blueprint with that name')
+  })
+
+  it('puts a failed switch back and lets the notice be dismissed', async () => {
+    api.updateBlueprint.mockResolvedValue(failed(500))
+    const { wrapper } = await mountPage(['group.blueprints.manage'])
+    const toggle = wrapper.get('[data-testid="toggle-5"]')
+    ;(toggle.element as HTMLInputElement).checked = false
+    await toggle.trigger('change')
+    await flushPromises()
+    expect((wrapper.get('[data-testid="toggle-5"]').element as HTMLInputElement).checked).toBe(true)
+    expect(wrapper.find('[data-testid="blueprints-notice"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="blueprints-notice-close"]').trigger('click')
+    expect(wrapper.find('[data-testid="blueprints-notice"]').exists()).toBe(false)
   })
 
   it('offers no changes without group.blueprints.manage', async () => {
@@ -251,7 +288,7 @@ describe('GroupBlueprintsPage', () => {
     api.createBlueprint.mockResolvedValueOnce(failed(409, 'name_taken'))
     await wrapper.get('[data-testid="create-form"]').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('[data-testid="create-error"]').text()).toContain('already has a blueprint with that name')
+    expect(wrapper.get('[data-testid="create-name-error"]').text()).toContain('already has a blueprint with that name')
 
     api.createBlueprint.mockResolvedValueOnce(failed(409, 'limit_reached'))
     await wrapper.get('[data-testid="create-form"]').trigger('submit')
@@ -277,7 +314,13 @@ describe('GroupBlueprintsPage', () => {
     await wrapper.get('[data-testid="delete-5"]').trigger('click')
     expect(dialog.error).toHaveBeenCalledTimes(1)
     expect(api.deleteBlueprint).not.toHaveBeenCalled()
-    dialog.error.mock.calls[0][0].onPositiveClick()
+    const opts = dialog.error.mock.calls[0][0]
+    expect(mount({ render: opts.content }, { global: { plugins: [i18n] } }).find('.dialog-warn').text()).toBe('Deleting cannot be undone.')
+    const done = opts.onPositiveClick()
+    await wrapper.vm.$nextTick()
+    expect(wrapper.get('[data-testid="blueprint-5"]').classes()).toContain('busy')
+    expect(wrapper.get('[data-testid="delete-5"]').attributes('disabled')).toBeDefined()
+    await done
     await flushPromises()
     expect(api.deleteBlueprint).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 } })
     expect(api.listBlueprints).toHaveBeenCalledTimes(2)
@@ -324,14 +367,15 @@ describe('GroupBlueprintsPage', () => {
     await flushPromises()
     expect(api.previewBlueprintGc).toHaveBeenCalledWith({ path: { group_id: 12 } })
     expect(api.runBlueprintGc).not.toHaveBeenCalled()
-    const opts = dialog.warning.mock.calls[0][0]
+    expect(dialog.warning).not.toHaveBeenCalled()
+    const opts = dialog.error.mock.calls[0][0]
     const body = mount({ render: opts.content }, { global: { plugins: [i18n] } }).text()
     expect(body).toContain('2 old versions will be deleted')
     expect(body).toContain('Deleted versions cannot be restored')
     opts.onPositiveClick()
     await flushPromises()
     expect(api.runBlueprintGc).toHaveBeenCalledWith({ path: { group_id: 12 } })
-    expect(toast.success).toHaveBeenCalledWith('Deleted 1 old versions')
+    expect(toast.success).toHaveBeenCalledWith('Deleted 1 old version')
   })
 
   it('says so when there is nothing to clean up', async () => {
@@ -340,6 +384,7 @@ describe('GroupBlueprintsPage', () => {
     await wrapper.get('[data-testid="gc"]').trigger('click')
     await flushPromises()
     expect(dialog.warning).not.toHaveBeenCalled()
+    expect(dialog.error).not.toHaveBeenCalled()
     expect(toast.info).toHaveBeenCalledWith('There are no old versions to clean up.')
   })
 
@@ -413,12 +458,13 @@ describe('GroupBlueprintsPage', () => {
   it('creates a blueprint folder and explains a duplicate name', async () => {
     const { wrapper } = await mountPage(['group.blueprints.manage'])
     await wrapper.get('[data-testid="create-folder"]').trigger('click')
-    expect(wrapper.get('[data-testid="folder-form"]').text()).toContain('2 / 20')
+    expect(wrapper.get('[data-testid="folder-dialog"]').text()).toContain('2 / 20')
     await wrapper.get('[data-testid="folder-name"]').setValue('广告')
     api.createBlueprintFolder.mockResolvedValueOnce(failed(409, 'name_taken'))
     await wrapper.get('[data-testid="folder-form"]').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('[data-testid="folder-error"]').text()).toContain('already has a blueprint folder with that name')
+    expect(wrapper.get('[data-testid="folder-name-error"]').text()).toContain('already has a blueprint folder with that name')
+    expect(wrapper.get('[data-testid="folder-name"]').attributes('aria-invalid')).toBe('true')
 
     api.createBlueprintFolder.mockResolvedValueOnce(res({ id: 9, name: '广告', enabled: true, is_default: false, blueprints: [] }, 201))
     await wrapper.get('[data-testid="folder-form"]').trigger('submit')

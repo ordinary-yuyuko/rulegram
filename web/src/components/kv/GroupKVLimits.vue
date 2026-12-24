@@ -6,6 +6,8 @@ import { getGroupKvLimits, setGroupKvLimits } from '../../api/gen/sdk.gen'
 import type { GroupKvLimits, GroupKvLimitsRequest, GroupKvLimitValue } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
 import AppIcon from '../AppIcon.vue'
+import SegControl from '../SegControl.vue'
+import { useUnsavedGuard } from '../../composables/useUnsavedGuard'
 import { fieldCode } from '../retention/limits'
 
 type Choice = 'default' | 'custom' | 'unlimited'
@@ -21,6 +23,7 @@ const RANGE: Record<Field, { min: number; max: number }> = {
 const QUEUE = 600
 
 const props = defineProps<{ groupId: number }>()
+const emit = defineEmits<{ saved: [] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -74,6 +77,7 @@ const dirty = computed(() => {
   if (!limits.value || !draft.value) return false
   return JSON.stringify(bodyOf(draft.value)) !== JSON.stringify(bodyOf(draftOf(limits.value)))
 })
+useUnsavedGuard(dirty)
 const custom = computed(() => !!limits.value && (limits.value.item_limit.custom || limits.value.rate.custom))
 
 function followText(f: 'item' | 'rate') {
@@ -139,6 +143,15 @@ function choose(f: 'item' | 'rate', c: Choice) {
   errors.value = {}
 }
 
+function options(f: 'item' | 'rate') {
+  return CHOICES.map((c) => ({
+    value: c,
+    label: c === 'unlimited' ? t('retention.unlimited') : t(`group.kvLimits.${c}`),
+    note: c === 'default' ? (followText(f) ?? undefined) : undefined,
+    testid: `kv-${f}-${c}`,
+  }))
+}
+
 function check(body: GroupKvLimitsRequest) {
   const next: Partial<Record<Field, string>> = {}
   for (const f of ['item_limit', 'rate', 'burst'] as Field[]) {
@@ -162,6 +175,7 @@ async function save() {
   try {
     show(unwrap(await setGroupKvLimits({ path: { group_id: props.groupId }, body })))
     message.success(t('group.kvLimits.saved'))
+    emit('saved')
   } catch (err) {
     const refused: Partial<Record<Field, string>> = {}
     for (const f of ['item_limit', 'rate', 'burst'] as Field[]) {
@@ -200,22 +214,13 @@ async function save() {
           <small data-testid="kv-used">{{ t('group.kvLimits.used', { n: limits.used }) }}</small>
         </div>
         <div class="kl-ctl">
-          <div class="rg-seg kl-seg" role="radiogroup" aria-labelledby="kl-item">
-            <button
-              v-for="c in CHOICES"
-              :key="c"
-              type="button"
-              role="radio"
-              :aria-checked="draft.item === c"
-              :aria-pressed="draft.item === c"
-              :disabled="saving"
-              :data-testid="`kv-item-${c}`"
-              @click="choose('item', c)"
-            >
-              {{ c === 'unlimited' ? t('retention.unlimited') : t(`group.kvLimits.${c}`) }}
-              <small v-if="c === 'default' && followText('item')" class="kl-default">{{ followText('item') }}</small>
-            </button>
-          </div>
+          <SegControl
+            :model-value="draft.item"
+            :options="options('item')"
+            aria-labelledby="kl-item"
+            :disabled="saving"
+            @update:model-value="(c: Choice) => choose('item', c)"
+          />
           <label v-if="draft.item === 'custom'" class="rg-field kl-field">
             <span class="label">{{ t('group.kvLimits.itemLimit') }}</span>
             <span class="kl-num">
@@ -240,22 +245,13 @@ async function save() {
           <small>{{ t('group.kvLimits.limitDesc') }}</small>
         </div>
         <div class="kl-ctl">
-          <div class="rg-seg kl-seg" role="radiogroup" aria-labelledby="kl-rate">
-            <button
-              v-for="c in CHOICES"
-              :key="c"
-              type="button"
-              role="radio"
-              :aria-checked="draft.rate === c"
-              :aria-pressed="draft.rate === c"
-              :disabled="saving"
-              :data-testid="`kv-rate-${c}`"
-              @click="choose('rate', c)"
-            >
-              {{ c === 'unlimited' ? t('retention.unlimited') : t(`group.kvLimits.${c}`) }}
-              <small v-if="c === 'default' && followText('rate')" class="kl-default">{{ followText('rate') }}</small>
-            </button>
-          </div>
+          <SegControl
+            :model-value="draft.rate"
+            :options="options('rate')"
+            aria-labelledby="kl-rate"
+            :disabled="saving"
+            @update:model-value="(c: Choice) => choose('rate', c)"
+          />
           <span v-if="draft.rate === 'custom'" class="kl-pair">
             <label class="rg-field kl-field">
               <span class="label">{{ t('group.kvLimits.rateLabel') }}</span>
@@ -340,16 +336,6 @@ async function save() {
   display: grid;
   justify-items: end;
   gap: 9px;
-}
-.kl-seg button {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-}
-.kl-default {
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 500;
 }
 .kl-pair {
   display: flex;

@@ -8,7 +8,8 @@ const api = vi.hoisted(() => ({ getGroupKvLimits: vi.fn(), setGroupKvLimits: vi.
 vi.mock('../../api/gen/sdk.gen', () => api)
 
 const toast = vi.hoisted(() => ({ success: vi.fn() }))
-vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast }))
+const dialog = vi.hoisted(() => ({ warning: vi.fn(() => ({})) }))
+vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast, useDialog: () => dialog }))
 
 function limits(extra: Partial<GroupKvLimits> = {}): GroupKvLimits {
   return {
@@ -35,7 +36,7 @@ async function mountBlock() {
   return w
 }
 
-const pressed = (w: VueWrapper, id: string) => w.get(`[data-testid="${id}"]`).attributes('aria-pressed')
+const pressed = (w: VueWrapper, id: string) => w.get(`[data-testid="${id}"]`).attributes('aria-checked')
 const input = (w: VueWrapper, id: string) => w.get(`[data-testid="${id}"]`).element as HTMLInputElement
 const submit = async (w: VueWrapper) => {
   await w.get('[data-testid="kv-limits-form"]').trigger('submit')
@@ -73,6 +74,25 @@ describe('GroupKVLimits', () => {
     expect(w.get('h2').text()).toContain('群KV库')
     expect(w.get('[data-testid="kv-item-default"]').text()).toContain('跟随默认值')
     expect(w.get('[data-testid="kv-item-unlimited"]').text()).toContain('不限')
+  })
+
+  it('uses radio semantics with arrow keys, and only the chosen option is in the tab order', async () => {
+    const w = await mountBlock()
+    const def = w.get('[data-testid="kv-item-default"]')
+    expect(def.attributes('aria-pressed')).toBeUndefined()
+    expect(def.attributes('tabindex')).toBe('0')
+    expect(w.get('[data-testid="kv-item-custom"]').attributes('tabindex')).toBe('-1')
+    await def.trigger('keydown', { key: 'ArrowRight' })
+    expect(pressed(w, 'kv-item-custom')).toBe('true')
+    await w.get('[data-testid="kv-item-custom"]').trigger('keydown', { key: 'End' })
+    expect(pressed(w, 'kv-item-unlimited')).toBe('true')
+  })
+
+  it('tells the page once the limits are saved', async () => {
+    const w = await mountBlock()
+    await w.get('[data-testid="kv-item-unlimited"]').trigger('click')
+    await submit(w)
+    expect(w.emitted('saved')).toHaveLength(1)
   })
 
   it('sets the item limit and the rate with its burst for this group', async () => {

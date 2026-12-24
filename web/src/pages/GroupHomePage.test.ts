@@ -37,7 +37,7 @@ const api = vi.hoisted(() => ({
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const messageSuccess = vi.hoisted(() => vi.fn())
-const dialog = vi.hoisted(() => ({ warning: vi.fn() }))
+const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({
   ...(await orig<typeof import('naive-ui')>()),
   useMessage: () => ({ success: messageSuccess }),
@@ -166,7 +166,8 @@ describe('GroupHomePage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     messageSuccess.mockReset()
-    dialog.warning.mockReset()
+    dialog.warning.mockReset().mockImplementation(() => ({}))
+    dialog.error.mockReset().mockImplementation(() => ({}))
     api.getGroupServiceBot.mockReset().mockResolvedValue(ok(SERVICE_BOT))
     api.setGroupServiceBot.mockReset()
     api.clearGroupServiceBot.mockReset()
@@ -240,6 +241,10 @@ describe('GroupHomePage', () => {
     expect(messageSuccess).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(2000)
     expect(wrapper.get('[data-testid="refresh-notice"]').text()).toContain('Wait 40s more')
+    const notice = wrapper.get('[data-testid="refresh-notice"]')
+    expect(notice.attributes('role')).toBeUndefined()
+    expect(notice.get('[role="alert"]').text()).toBe('Each group can be refreshed once a minute.')
+    expect(notice.get('span[aria-hidden="true"]').text()).toContain('Wait 40s more')
   })
 
   it('says the refresh failed', async () => {
@@ -319,6 +324,49 @@ describe('GroupHomePage', () => {
     expect((wrapper.get('[data-testid="service-join"]').element as HTMLInputElement).checked).toBe(true)
   })
 
+  it('confirms each instant save the same way and says changes save right away', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
+    api.setGroupSettings.mockImplementation(({ body }) => Promise.resolve(ok(body)))
+    api.setGroupGrants.mockResolvedValue(ok(GRANTS))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="group-settings"]').text()).toContain('Each change is saved right away')
+    await wrapper.get('[data-testid="service-join"]').setValue(true)
+    await flushPromises()
+    expect(messageSuccess).toHaveBeenLastCalledWith('Saved')
+    messageSuccess.mockReset()
+    await wrapper.get('[data-testid="grant-images-deny"]').trigger('click')
+    await flushPromises()
+    expect(messageSuccess).toHaveBeenLastCalledWith('Saved')
+  })
+
+  it('moves between permission choices with the arrow keys', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
+    api.setGroupGrants.mockResolvedValue(ok({ ...GRANTS, exceptions: { ...GRANTS.exceptions, images: true } }))
+    const { wrapper } = await mountPage()
+    const def = wrapper.get('[data-testid="grant-images-default"]')
+    expect(def.attributes('aria-pressed')).toBeUndefined()
+    expect(def.attributes('tabindex')).toBe('0')
+    expect(wrapper.get('[data-testid="grant-images-allow"]').attributes('tabindex')).toBe('-1')
+    await def.trigger('keydown', { key: 'ArrowRight' })
+    await flushPromises()
+    expect(api.setGroupGrants).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { ...GRANTS.exceptions, images: true } })
+  })
+
+  it('gives Root a table of contents for the panels', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
+    const { wrapper } = await mountPage()
+    const links = wrapper.get('[data-testid="home-toc"]').findAll('a').map((a) => a.attributes('href'))
+    expect(links).toContain('#group-grants')
+    expect(links).toContain('#group-kv-limits')
+    for (const href of links) expect(wrapper.find(href!).exists()).toBe(true)
+  })
+
+  it('does not give the owner a table of contents', async () => {
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false, scope: 'full' }
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="home-toc"]').exists()).toBe(false)
+  })
+
   it('restores the switch and says so when saving fails', async () => {
     api.setGroupSettings.mockResolvedValue(failed(500))
     const { wrapper } = await mountPage()
@@ -347,8 +395,8 @@ describe('GroupHomePage', () => {
     expect(checked('references')).toBe('grant-references-allow')
     expect(checked('images')).toBe('grant-images-default')
     expect(checked('personal_channel')).toBe('grant-personal_channel-deny')
-    expect(block.get('[data-testid="grant-images-default-value"]').text()).toBe('(Allowed)')
-    expect(block.get('[data-testid="grant-public_pages-default-value"]').text()).toBe('(Not allowed)')
+    expect(block.get('[data-testid="grant-images-default"] .rg-seg-note').text()).toBe('(Allowed)')
+    expect(block.get('[data-testid="grant-public_pages-default"] .rg-seg-note').text()).toBe('(Not allowed)')
     expect(block.get('[data-testid="grant-images-effective"]').text()).toBe('Allowed')
     expect(block.get('[data-testid="grant-public_pages-effective"]').text()).toBe('Not allowed')
   })
@@ -484,6 +532,21 @@ describe('GroupHomePage', () => {
     await panel.get('[data-testid="kv-limits-form"]').trigger('submit')
     await flushPromises()
     expect(api.setGroupKvLimits).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { item_limit: -1, rate: null, burst: null, disabled: false } })
+  })
+
+  it('reads the group KV store status again after Root saves the limits', async () => {
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
+    api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ['group.view', 'group.kv.view'] })))
+    api.getGroupKv.mockResolvedValueOnce(ok({ ...KV_STATUS, used: 2000, full: true }))
+    api.setGroupKvLimits.mockResolvedValue(ok({ ...KV_LIMITS, item_limit: { value: -1, custom: true } }))
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="kv-full-notice"]').exists()).toBe(true)
+    const panel = wrapper.get('[data-testid="group-kv-limits"]')
+    await panel.get('[data-testid="kv-item-unlimited"]').trigger('click')
+    await panel.get('[data-testid="kv-limits-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.getGroupKv).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="kv-full-notice"]').exists()).toBe(false)
   })
 
   it('does not show the group KV store panel to the owner', async () => {
@@ -841,6 +904,7 @@ describe('GroupHomePage', () => {
       const { wrapper } = await mountPage()
       await wrapper.get('[data-testid="service-bot-unbind"]').trigger('click')
       expect(api.clearGroupServiceBot).not.toHaveBeenCalled()
+      expect(dialog.warning.mock.calls[0][0].positiveText).toBe('Unbind')
       await dialog.warning.mock.calls[0][0].onPositiveClick()
       await flushPromises()
       expect(api.clearGroupServiceBot).toHaveBeenCalledWith({ path: { group_id: 12 } })
@@ -1055,7 +1119,7 @@ describe('GroupHomePage', () => {
       const block = wrapper.get('[data-testid="group-grants"] [data-testid="instance-bot-grant"]')
       expect(block.text()).toContain('Instance bot')
       expect(block.get('[aria-checked="true"]').attributes('data-testid')).toBe('instance-bot-grant-default')
-      expect(block.get('[data-testid="instance-bot-grant-default-value"]').text()).toBe('(Not allowed)')
+      expect(block.get('[data-testid="instance-bot-grant-default"] .rg-seg-note').text()).toBe('(Not allowed)')
       expect(block.get('[data-testid="instance-bot-grant-effective"]').text()).toBe('Not allowed')
     })
 

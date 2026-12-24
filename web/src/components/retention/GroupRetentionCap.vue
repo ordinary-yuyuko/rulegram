@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useMessage } from 'naive-ui'
 import { deleteGroupRetentionCap, setGroupRetentionCap } from '../../api/gen/sdk.gen'
@@ -7,6 +7,8 @@ import type { GroupRetention } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
 import AppIcon from '../AppIcon.vue'
 import LimitInput from './LimitInput.vue'
+import { useConfirm } from '../../composables/useConfirm'
+import { useUnsavedGuard } from '../../composables/useUnsavedGuard'
 import { DAYS_RANGE, RECORDS_RANGE, draftOf, fieldCode, inRange, pairText, valueOf, type LimitDraft } from './limits'
 
 type Field = 'records' | 'days'
@@ -19,6 +21,7 @@ const emit = defineEmits<{ 'update:retention': [value: GroupRetention]; retry: [
 
 const { t } = useI18n()
 const message = useMessage()
+const { confirm } = useConfirm()
 
 const editing = ref(false)
 const draft = ref<Record<Field, LimitDraft>>({ records: draftOf(null), days: draftOf(null) })
@@ -33,6 +36,19 @@ watch(
     failure.value = false
   },
 )
+
+const dirty = computed(() => {
+  const r = props.retention
+  if (!editing.value || !r) return false
+  return FIELDS.some((f) => {
+    const d = draft.value[f]
+    return d.unlimited !== (r.cap[f] === null) || (!d.unlimited && d.value.trim() !== String(r.cap[f]))
+  })
+})
+useUnsavedGuard(dirty)
+
+const tighter = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b))
+const shorter = (next: number | null, now: number | null) => next !== null && (now === null || next < now)
 
 function open() {
   const r = props.retention
@@ -63,9 +79,26 @@ async function save() {
   errors.value = next
   if (Object.keys(next).length) return
   failure.value = false
+  const body = { records: valueOf(draft.value.records), days: valueOf(draft.value.days) }
+  const r = props.retention
+  const after = r ? { records: tighter(r.own.records, body.records), days: tighter(r.own.days, body.days) } : body
+  if (!r || !FIELDS.some((f) => shorter(after[f], r.effective[f]))) return send(body)
+  try {
+    await confirm({
+      tone: 'warning',
+      title: t('retention.shrinkTitle'),
+      content: () => h('div', { class: 'dialog-body' }, [h('p', t('retention.shrinkBody', { pair: pairText(t, after) })), h('p', { class: 'dialog-warn' }, t('retention.shrinkIrreversible'))]),
+      positiveText: t('retention.shrinkConfirm'),
+      action: () => send(body),
+    })
+  } catch {
+    failure.value = true
+  }
+}
+
+async function send(body: { records: number | null; days: number | null }) {
   busy.value = 'save'
   try {
-    const body = { records: valueOf(draft.value.records), days: valueOf(draft.value.days) }
     emit('update:retention', unwrap(await setGroupRetentionCap({ path: { group_id: props.groupId }, body })))
     editing.value = false
     message.success(t('retention.capSaved'))
@@ -142,7 +175,7 @@ async function revoke() {
         </div>
         <div class="rg-form-actions">
           <NButton class="rg-subtle" size="small" :disabled="busy !== null" @click="editing = false">{{ t('common.cancel') }}</NButton>
-          <NButton attr-type="submit" type="primary" size="small" :loading="busy === 'save'" data-testid="cap-save">{{ t('retention.save') }}</NButton>
+          <NButton attr-type="submit" type="primary" size="small" :loading="busy === 'save'" :disabled="busy !== null || !dirty" data-testid="cap-save">{{ t('retention.save') }}</NButton>
         </div>
       </form>
     </template>

@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, h, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { NButton, NPopover, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NPopover, NSpin, useMessage } from 'naive-ui'
 import { deleteGroupLlmUpstream, listGroupLlmUpstreams, setLlmUpstreamDelegation, testGroupLlmUpstream, updateGroupLlmUpstream } from '../api/gen/sdk.gen'
 import type { LlmUpstreamTestResult, GroupLlmUpstream, GroupLlmUpstreamsBody, GroupPlatformLlmUpstream, GroupQuota, UpdateGroupLlmUpstreamInputBody } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
 import { describeError, parseRetry, protocolKey, retryChanged, retryDraft, retryErrors, type ErrorText, type RetryErrors } from '../llmUpstreams'
 import { useGroup } from '../composables/useGroup'
+import { useConfirm } from '../composables/useConfirm'
+import { applySwitch } from '../composables/switchRevert'
+import { useUnsavedGuard } from '../composables/useUnsavedGuard'
 import { dateTime, tokenCountToString } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
@@ -22,7 +25,7 @@ const MANAGE = 'group.llm_upstreams.manage'
 const DELEGATE = 'group.llm_upstreams.delegate'
 
 const { t, locale } = useI18n()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 const { group, reload } = useGroup()
 
@@ -37,7 +40,7 @@ const editError = ref<ErrorText | null>(null)
 const editRetry = ref(retryDraft())
 const editRetryError = ref<RetryErrors | null>(null)
 const saving = ref(false)
-const testing = ref<number | null>(null)
+const testing = ref(new Set<number>())
 const results = ref<Record<number, LlmUpstreamTestResult | string>>({})
 const delegating = ref(false)
 const imaging = ref<number | null>(null)
@@ -120,12 +123,28 @@ function onCreated(ch: GroupLlmUpstream) {
   void load()
 }
 
-function startEdit(ch: GroupLlmUpstream, mode: Editing['mode']) {
+const editDirty = computed(() => {
+  const e = editing.value
+  if (!e) return false
+  const ch = own.value.find((x) => x.id === e.id)
+  if (e.mode === 'retry') return !!ch && retryChanged(editRetry.value, ch.retry)
+  if (e.mode === 'rename') return !!ch && editValue.value !== ch.name
+  return editValue.value !== ''
+})
+const { confirmLeave } = useUnsavedGuard(editDirty)
+
+async function startEdit(ch: GroupLlmUpstream, mode: Editing['mode']) {
+  if (editing.value?.id === ch.id && editing.value.mode === mode) return
+  if (editDirty.value && !(await confirmLeave())) return
   editing.value = { id: ch.id, mode }
   editValue.value = mode === 'rename' ? ch.name : ''
   editRetry.value = retryDraft(ch.retry)
   editError.value = null
   editRetryError.value = null
+  await nextTick()
+  const field = document.querySelector<HTMLElement>(`[data-testid="own-edit-${ch.id}"] input`)
+  field?.focus()
+  field?.scrollIntoView?.({ block: 'nearest' })
 }
 
 function hasRetryWarning(ch: GroupLlmUpstream) {
@@ -178,29 +197,34 @@ async function saveEdit(ch: GroupLlmUpstream) {
 }
 
 async function runTest(ch: GroupLlmUpstream) {
-  testing.value = ch.id
+  testing.value.add(ch.id)
   try {
     results.value[ch.id] = unwrap(await testGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id } }))
   } catch (err) {
     results.value[ch.id] = describeError(t, err).summary
     if (err instanceof HttpError && (err.reason === 'template_disabled' || err.status === 404)) void load()
   } finally {
-    testing.value = null
+    testing.value.delete(ch.id)
   }
 }
 
-function askDelete(ch: GroupLlmUpstream) {
-  dialog.error({
-    title: t('groupLLMUpstreams.deleteTitle'),
-    content: () =>
-      h('div', { class: 'dialog-body' }, [
-        h('p', t('groupLLMUpstreams.deleteConfirm')),
-        h('div', { class: 'dialog-target' }, `${ch.name} · ${ch.template.name}`),
-      ]),
-    positiveText: t('llmUpstreams.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => remove(ch),
-  })
+async function askDelete(ch: GroupLlmUpstream) {
+  try {
+    await confirm({
+      tone: 'danger',
+      title: t('groupLLMUpstreams.deleteTitle'),
+      content: () =>
+        h('div', { class: 'dialog-body' }, [
+          h('p', t('groupLLMUpstreams.deleteConfirm')),
+          h('div', { class: 'dialog-target' }, `${ch.name} · ${ch.template.name}`),
+          h('p', { class: 'dialog-warn' }, t('groupLLMUpstreams.deleteIrreversible')),
+        ]),
+      positiveText: t('llmUpstreams.delete'),
+      action: () => remove(ch),
+    })
+  } catch (err) {
+    notice.value = { tone: 'tone-red', text: describeError(t, err).summary }
+  }
 }
 
 async function remove(ch: GroupLlmUpstream) {
@@ -219,8 +243,11 @@ async function remove(ch: GroupLlmUpstream) {
   void load()
 }
 
-async function toggleImages(ch: GroupLlmUpstream, input: HTMLInputElement) {
-  const allow = input.checked
+function toggleImages(e: Event, ch: GroupLlmUpstream) {
+  return applySwitch(e, () => own.value.find((x) => x.id === ch.id)?.allow_images ?? ch.allow_images, (allow) => saveImages(ch, allow))
+}
+
+async function saveImages(ch: GroupLlmUpstream, allow: boolean) {
   notice.value = null
   imaging.value = ch.id
   try {
@@ -228,12 +255,15 @@ async function toggleImages(ch: GroupLlmUpstream, input: HTMLInputElement) {
     message.success(t(allow ? 'groupLLMUpstreams.allowImagesOn' : 'groupLLMUpstreams.allowImagesOff', { name: ch.name }))
     await load()
   } catch (err) {
-    input.checked = ch.allow_images
     notice.value = { tone: 'tone-red', text: describeError(t, err).summary }
     if (statusOf(err) === 404) void load()
   } finally {
     imaging.value = null
   }
+}
+
+function onDelegation(e: Event) {
+  return applySwitch(e, () => !!data.value?.delegation, toggleDelegation)
 }
 
 async function toggleDelegation(enabled: boolean) {
@@ -251,7 +281,18 @@ async function toggleDelegation(enabled: boolean) {
   await load()
 }
 
-onMounted(load)
+watch(
+  groupId,
+  () => {
+    editing.value = null
+    creating.value = false
+    notice.value = null
+    results.value = {}
+    data.value = null
+    void load()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -326,8 +367,8 @@ onMounted(load)
                 </span>
                 <span v-else class="muted">{{ t('llmUpstreams.presetsEmpty') }}</span>
               </td>
-              <td :data-label="t('groupLLMUpstreams.quotaTitle')">
-                <div v-if="quotaOf(c)" class="pq" :data-testid="`platform-quota-${c.id}`">
+              <td class="quota-cell" :data-label="t('groupLLMUpstreams.quotaTitle')">
+                <div v-if="quotaOf(c)" class="pq" :style="{ '--pq-cols': quotaRows(quotaOf(c)!).length }" :data-testid="`platform-quota-${c.id}`">
                   <div v-for="r in quotaRows(quotaOf(c)!)" :key="r.key" class="pq-row" :class="{ full: r.full }" :data-testid="`platform-quota-${c.id}-${r.key}`">
                     <span class="pq-head">
                       <span class="pq-kind">{{ r.label }}</span>
@@ -407,17 +448,22 @@ onMounted(load)
             :checked="data.delegation"
             :disabled="delegating"
             data-testid="delegation-toggle"
-            @change="toggleDelegation(($event.target as HTMLInputElement).checked)"
+            @change="onDelegation"
           />
           <span>
             <b>{{ t('groupLLMUpstreams.delegation') }}</b>
             <small>{{ t('groupLLMUpstreams.delegationDesc') }}</small>
           </span>
         </label>
-        <p v-else class="muted" data-testid="delegation-state">
-          <AppIcon :name="data.delegation ? 'check' : 'lock'" :size="13" />
-          {{ t(data.delegation ? 'groupLLMUpstreams.delegationStateOn' : 'groupLLMUpstreams.delegationStateOff') }}
-        </p>
+        <div v-else class="delegation-readonly">
+          <b>{{ t('groupLLMUpstreams.delegation') }}</b>
+          <small>{{ t('groupLLMUpstreams.delegationDesc') }}</small>
+          <p class="delegation-state" data-testid="delegation-state">
+            <AppIcon :name="data.delegation ? 'check' : 'lock'" :size="13" />
+            <span>{{ t(data.delegation ? 'groupLLMUpstreams.delegationStateOn' : 'groupLLMUpstreams.delegationStateOff') }}</span>
+            <span class="muted">· {{ t('groupLLMUpstreams.delegationReadonly') }}</span>
+          </p>
+        </div>
       </div>
 
       <div v-if="atLimit && canManage" class="rg-notice tone-warning" data-testid="limit-hint">
@@ -429,6 +475,7 @@ onMounted(load)
           {{ notice.text }}
           <template v-for="line in notice.lines ?? []" :key="line"><br /><span class="mono">{{ line }}</span></template>
         </span>
+        <NButton size="tiny" quaternary class="notice-close" :aria-label="t('common.close')" data-testid="own-notice-close" @click="notice = null"><AppIcon name="cross" :size="12" /></NButton>
       </div>
 
       <p v-if="canManage && own.length" class="images-hint" data-testid="own-images-hint">
@@ -499,7 +546,7 @@ onMounted(load)
                     :aria-label="t('groupLLMUpstreams.allowImagesToggle', { name: ch.name })"
                     :title="t('groupLLMUpstreams.allowImagesHint')"
                     :data-testid="`own-images-toggle-${ch.id}`"
-                    @change="toggleImages(ch, $event.target as HTMLInputElement)"
+                    @change="toggleImages($event, ch)"
                   />
                 </td>
                 <td v-if="canManage" class="end">
@@ -507,8 +554,8 @@ onMounted(load)
                     <NButton
                       size="small"
                       class="rg-subtle"
-                      :disabled="ch.unusable_reason === 'template_disabled' || testing === ch.id"
-                      :loading="testing === ch.id"
+                      :disabled="ch.unusable_reason === 'template_disabled' || testing.has(ch.id)"
+                      :loading="testing.has(ch.id)"
                       :title="ch.unusable_reason === 'template_disabled' ? t('llmUpstreams.reason.template_disabled') : undefined"
                       :data-testid="`own-test-${ch.id}`"
                       @click="runTest(ch)"
@@ -688,7 +735,7 @@ onMounted(load)
 }
 .pq {
   display: grid;
-  grid-template-columns: repeat(3, 116px);
+  grid-template-columns: repeat(var(--pq-cols, 1), 116px);
   gap: 6px 14px;
 }
 .pq small {
@@ -746,10 +793,26 @@ onMounted(load)
   background: var(--surface-2);
   font-size: 12px;
 }
-.delegation p {
+.delegation-readonly b {
+  display: block;
+  color: var(--ink);
+}
+.delegation-readonly small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+.delegation-state {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  margin: 8px 0 0;
+  color: var(--soft);
+}
+.notice-close {
+  flex: none;
+  margin-left: auto;
 }
 .toggle {
   display: inline-flex;
@@ -796,7 +859,10 @@ onMounted(load)
 }
 @media (max-width: 650px) {
   .pq {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--pq-cols, 1), minmax(0, 1fr));
+  }
+  .rg-table td.quota-cell {
+    grid-column: 1 / -1;
   }
   .rg-table .detail-row td {
     grid-column: 1 / -1;

@@ -8,7 +8,14 @@ const api = vi.hoisted(() => ({ setGroupRetention: vi.fn() }))
 vi.mock('../../api/gen/sdk.gen', () => api)
 
 const toast = vi.hoisted(() => ({ success: vi.fn() }))
-vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast }))
+type DialogOpts = { content: () => unknown; onPositiveClick: () => unknown; onNegativeClick: () => unknown }
+const dialog = vi.hoisted(() => ({ warning: vi.fn() }))
+vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast, useDialog: () => dialog }))
+const answer = (yes: boolean) =>
+  dialog.warning.mockImplementation((o: DialogOpts) => {
+    void Promise.resolve().then(() => (yes ? o.onPositiveClick() : o.onNegativeClick()))
+    return {}
+  })
 
 type Pair = { records: number | null; days: number | null }
 
@@ -48,6 +55,8 @@ describe('GroupRetention', () => {
   beforeEach(() => {
     i18n.global.locale.value = 'en'
     api.setGroupRetention.mockReset()
+    dialog.warning.mockReset()
+    answer(true)
     toast.success.mockReset()
   })
 
@@ -73,6 +82,29 @@ describe('GroupRetention', () => {
     expect(api.setGroupRetention).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { records: 200, days: null } })
     expect(w.emitted('update:retention')?.[0]).toEqual([saved])
     expect(toast.success).toHaveBeenCalled()
+  })
+
+  it('asks before shortening what is kept, and saves nothing when told not to', async () => {
+    answer(false)
+    const w = mountBlock(retention({ records: 10000, days: 90 }))
+    await w.get('[data-testid="retention-records"]').setValue('200')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(dialog.warning).toHaveBeenCalledTimes(1)
+    const body = mount({ render: dialog.warning.mock.calls[0][0].content }, { global: { plugins: [i18n] } }).text()
+    expect(body).toContain('200 records, 90 days')
+    expect(body).toContain('cannot be restored')
+    expect(api.setGroupRetention).not.toHaveBeenCalled()
+  })
+
+  it('does not ask when what is kept only grows', async () => {
+    api.setGroupRetention.mockResolvedValue(res(retention({ records: 10000, days: 90 }, { records: 300, days: null })))
+    const w = mountBlock(retention({ records: 10000, days: 90 }, { records: 200, days: null }))
+    await w.get('[data-testid="retention-records"]').setValue('300')
+    await w.get('form').trigger('submit')
+    await flushPromises()
+    expect(dialog.warning).not.toHaveBeenCalled()
+    expect(api.setGroupRetention).toHaveBeenCalled()
   })
 
   it('clears a value it had by sending null', async () => {

@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useMessage } from 'naive-ui'
 import { setGroupRetention } from '../../api/gen/sdk.gen'
 import type { GroupRetention } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
 import AppIcon from '../AppIcon.vue'
-import { DAYS_RANGE, RECORDS_RANGE, fieldCode, fromInput, limitText, summaryText, toInput } from './limits'
+import { useConfirm } from '../../composables/useConfirm'
+import { useUnsavedGuard } from '../../composables/useUnsavedGuard'
+import { DAYS_RANGE, RECORDS_RANGE, fieldCode, fromInput, limitText, pairText, summaryText, toInput } from './limits'
 
 type Field = 'records' | 'days'
 
@@ -18,6 +20,7 @@ const emit = defineEmits<{ 'update:retention': [value: GroupRetention]; retry: [
 
 const { t } = useI18n()
 const message = useMessage()
+const { confirm } = useConfirm()
 
 const draft = ref<Record<Field, string>>({ records: '', days: '' })
 const errors = ref<Partial<Record<Field, string>>>({})
@@ -38,6 +41,10 @@ const dirty = computed(() => {
   const r = props.retention
   return !!r && FIELDS.some((f) => draft.value[f].trim() !== toInput(r.own[f]))
 })
+useUnsavedGuard(dirty)
+
+const tighter = (a: number | null, b: number | null) => (a === null ? b : b === null ? a : Math.min(a, b))
+const shorter = (next: number | null, now: number | null) => next !== null && (now === null || next < now)
 
 function rangeText(f: Field) {
   return t('retention.range', RANGE[f])
@@ -67,9 +74,26 @@ async function save() {
   }
   errors.value = next
   if (Object.keys(next).length) return
+  const body = { records: fromInput(draft.value.records), days: fromInput(draft.value.days) }
+  const r = props.retention
+  const after = { records: tighter(body.records, r.cap.records), days: tighter(body.days, r.cap.days) }
+  if (!FIELDS.some((f) => shorter(after[f], r.effective[f]))) return send(body)
+  try {
+    await confirm({
+      tone: 'warning',
+      title: t('retention.shrinkTitle'),
+      content: () => h('div', { class: 'dialog-body' }, [h('p', t('retention.shrinkBody', { pair: pairText(t, after) })), h('p', { class: 'dialog-warn' }, t('retention.shrinkIrreversible'))]),
+      positiveText: t('retention.shrinkConfirm'),
+      action: () => send(body),
+    })
+  } catch {
+    saveFailed.value = true
+  }
+}
+
+async function send(body: { records: number | null; days: number | null }) {
   saving.value = true
   try {
-    const body = { records: fromInput(draft.value.records), days: fromInput(draft.value.days) }
     const r = unwrap(await setGroupRetention({ path: { group_id: props.groupId }, body }))
     emit('update:retention', r)
     message.success(t('retention.saved'))

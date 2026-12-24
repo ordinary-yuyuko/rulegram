@@ -8,7 +8,14 @@ const api = vi.hoisted(() => ({ setGroupRetentionCap: vi.fn(), deleteGroupRetent
 vi.mock('../../api/gen/sdk.gen', () => api)
 
 const toast = vi.hoisted(() => ({ success: vi.fn() }))
-vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast }))
+type DialogOpts = { content: () => unknown; onPositiveClick: () => unknown; onNegativeClick: () => unknown }
+const dialog = vi.hoisted(() => ({ warning: vi.fn() }))
+vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast, useDialog: () => dialog }))
+const answer = (yes: boolean) =>
+  dialog.warning.mockImplementation((o: DialogOpts) => {
+    void Promise.resolve().then(() => (yes ? o.onPositiveClick() : o.onNegativeClick()))
+    return {}
+  })
 
 type Pair = { records: number | null; days: number | null }
 
@@ -30,6 +37,8 @@ describe('GroupRetentionCap', () => {
   beforeEach(() => {
     i18n.global.locale.value = 'en'
     api.setGroupRetentionCap.mockReset()
+    dialog.warning.mockReset()
+    answer(true)
     api.deleteGroupRetentionCap.mockReset()
     toast.success.mockReset()
   })
@@ -59,6 +68,22 @@ describe('GroupRetentionCap', () => {
     expect(api.setGroupRetentionCap).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { records: 500, days: null } })
     expect(w.emitted('update:retention')?.[0]).toEqual([saved])
     expect(w.find('[data-testid="cap-form"]').exists()).toBe(false)
+  })
+
+  it('asks before shortening, including from unlimited to a number', async () => {
+    answer(false)
+    const w = mountBlock(retention({ records: 10000, days: null }, false))
+    await w.get('[data-testid="cap-set"]').trigger('click')
+    expect(w.get('[data-testid="cap-save"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="cap-days-unlimited"]').setValue(false)
+    await w.get('[data-testid="cap-days"]').setValue('30')
+    expect(w.get('[data-testid="cap-save"]').attributes('disabled')).toBeUndefined()
+    await w.get('[data-testid="cap-form"]').trigger('submit')
+    await flushPromises()
+    expect(dialog.warning).toHaveBeenCalledTimes(1)
+    expect(mount({ render: dialog.warning.mock.calls[0][0].content }, { global: { plugins: [i18n] } }).text()).toContain('30 days')
+    expect(api.setGroupRetentionCap).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="cap-form"]').exists()).toBe(true)
   })
 
   it('does not send an empty number without the unlimited switch', async () => {

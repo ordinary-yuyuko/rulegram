@@ -252,7 +252,7 @@ describe('GroupHomePage', () => {
 
   it('names Root when Root is not on the group admin list', async () => {
     const auth = useAuthStore()
-    auth.me = { telegram_id: 999, display_name: 'root', is_root: true }
+    auth.me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
     api.getGroup.mockResolvedValue(ok(group({ admin_type: null, bot_status: 'left', serving: false })))
     const { wrapper } = await mountPage()
     expect(wrapper.get('[data-testid="your-type"]').text()).toBe('Root (not on the group admin list)')
@@ -337,7 +337,7 @@ describe('GroupHomePage', () => {
   })
 
   it('shows Root the permissions of this group, with the default beside “follow the default” and the result at the end', async () => {
-    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
     const { wrapper } = await mountPage()
     expect(api.getGroupGrants).toHaveBeenCalledWith({ path: { group_id: 12 } })
     const block = wrapper.get('[data-testid="group-grants"]')
@@ -354,7 +354,7 @@ describe('GroupHomePage', () => {
   })
 
   it('saves all five on every choice and shows the new result', async () => {
-    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
     api.setGroupGrants.mockResolvedValue(
       ok({
         exceptions: { ...GRANTS.exceptions, images: false },
@@ -384,7 +384,7 @@ describe('GroupHomePage', () => {
   })
 
   it('keeps the old choice and says so when saving a permission fails', async () => {
-    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
     api.setGroupGrants.mockResolvedValue(failed(500))
     const { wrapper } = await mountPage()
     await wrapper.get('[data-testid="grant-images-allow"]').trigger('click')
@@ -394,7 +394,7 @@ describe('GroupHomePage', () => {
   })
 
   it('does not show the permissions to the owner or a group admin', async () => {
-    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false, scope: 'full' }
     const { wrapper } = await mountPage()
     expect(wrapper.find('[data-testid="group-grants"]').exists()).toBe(false)
     api.getGroup.mockResolvedValue(ok(group({ admin_type: 'admin', allowed_actions: ['group.view'] })))
@@ -406,7 +406,7 @@ describe('GroupHomePage', () => {
   })
 
   it('shows Root the platform LLM upstream quotas of this group below the grants', async () => {
-    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
     api.listGroupLlmUpstreamQuotas.mockResolvedValue(
       ok({
         items: [
@@ -427,7 +427,7 @@ describe('GroupHomePage', () => {
   })
 
   it('shows the retention block after the group settings and no exception block to a non-Root user', async () => {
-    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false, scope: 'full' }
     const { wrapper } = await mountPage()
     expect(api.getGroupRetention).toHaveBeenCalledTimes(1)
     expect(api.getGroupRetention).toHaveBeenCalledWith({ path: { group_id: 12 } })
@@ -440,7 +440,7 @@ describe('GroupHomePage', () => {
   })
 
   it('lets the owner save with group.retention.manage', async () => {
-    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false, scope: 'full' }
     api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ['group.view', 'group.retention.manage'] })))
     const { wrapper } = await mountPage()
     expect(wrapper.find('[data-testid="retention-save"]').exists()).toBe(true)
@@ -448,7 +448,7 @@ describe('GroupHomePage', () => {
   })
 
   it('shows Root the exception block beside the other Root blocks and updates the owner block after revoking', async () => {
-    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
     api.deleteGroupRetentionCap.mockResolvedValue(ok({ ...RETENTION, cap: { records: 10000, days: 90 }, cap_custom: false, effective: { records: 10000, days: 90 } }))
     const { wrapper } = await mountPage()
     expect(api.getGroupRetention).toHaveBeenCalledTimes(1)
@@ -473,7 +473,7 @@ describe('GroupHomePage', () => {
   })
 
   it('shows Root the group KV store panel last, reading and saving the limits of this group', async () => {
-    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+    useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
     api.setGroupKvLimits.mockResolvedValue(ok({ ...KV_LIMITS, item_limit: { value: -1, custom: true } }))
     const { wrapper } = await mountPage()
     expect(api.getGroupKvLimits).toHaveBeenCalledWith({ path: { group_id: 12 } })
@@ -487,7 +487,7 @@ describe('GroupHomePage', () => {
   })
 
   it('does not show the group KV store panel to the owner', async () => {
-    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+    useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false, scope: 'full' }
     api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ['group.view', 'group.kv.view', 'group.kv.manage'] })))
     const { wrapper } = await mountPage()
     expect(wrapper.find('[data-testid="group-kv-limits"]').exists()).toBe(false)
@@ -558,7 +558,7 @@ describe('GroupHomePage', () => {
     })
 
     it('asks for neither without group.blueprints.view or group.kv.view', async () => {
-      useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+      useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false, scope: 'full' }
       api.listGroupKvBusyFailures.mockResolvedValue(ok({ items: [BUSY_FAILURE] }))
       api.getGroupKv.mockResolvedValue(ok({ used: 2000, limit: 2000, full: true, disabled: false }))
       const { wrapper } = await mountPage()
@@ -932,7 +932,7 @@ describe('GroupHomePage', () => {
 
   describe('instance bot grant', () => {
     it('shows Root the three choices with the default and the value in effect, inside the Root permissions panel', async () => {
-      useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+      useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
       const { wrapper } = await mountPage()
       expect(api.getInstanceBotGrant).toHaveBeenCalledWith({ path: { group_id: 12 } })
       const block = wrapper.get('[data-testid="group-grants"] [data-testid="instance-bot-grant"]')
@@ -943,7 +943,7 @@ describe('GroupHomePage', () => {
     })
 
     it('saves the exception and reloads the group service bot', async () => {
-      useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true }
+      useAuthStore().me = { telegram_id: 999, display_name: 'root', is_root: true, scope: 'full' }
       api.setInstanceBotGrant.mockResolvedValue(ok({ exception: true, default: false, effective: true }))
       const { wrapper } = await mountPage()
       expect(api.getGroupServiceBot).toHaveBeenCalledTimes(1)
@@ -963,7 +963,7 @@ describe('GroupHomePage', () => {
     })
 
     it('is not shown to the owner', async () => {
-      useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false }
+      useAuthStore().me = { telegram_id: 111, display_name: 'Alice', is_root: false, scope: 'full' }
       const { wrapper } = await mountPage()
       expect(wrapper.find('[data-testid="instance-bot-grant"]').exists()).toBe(false)
       expect(api.getInstanceBotGrant).not.toHaveBeenCalled()

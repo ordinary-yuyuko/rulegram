@@ -81,7 +81,7 @@ const day = (offset: number) => new Date(NOW.getTime() - offset * 86_400_000).to
 const ROOT: RootRef = { telegram_id: 999, display_name: 'Root' }
 const ALICE = { telegram_id: 111, display_name: 'Alice' } satisfies RootRef
 
-export const ME: MeBody = { telegram_id: 999, display_name: 'Root', username: 'root', is_root: true }
+export const ME: MeBody = { telegram_id: 999, display_name: 'Root', username: 'root', is_root: true, scope: 'full' }
 
 export const LOGIN_REQUEST: LoginRequestBody = {
   deep_link: 'https://t.me/rulegram_bot?start=login-mock',

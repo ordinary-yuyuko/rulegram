@@ -5,7 +5,7 @@ import { useAuthStore } from './auth'
 const getMe = vi.hoisted(() => vi.fn())
 vi.mock('../api/gen/sdk.gen', () => ({ getMe }))
 
-const ME = { telegram_id: 1, display_name: 'alice', is_root: false }
+const ME = { telegram_id: 1, display_name: 'alice', is_root: false, scope: 'full' as const }
 
 function reply(status: number, data?: unknown) {
   return { data, error: data ? undefined : {}, response: new Response(null, { status }) }

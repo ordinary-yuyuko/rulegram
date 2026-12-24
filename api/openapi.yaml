@@ -4614,6 +4614,11 @@ components:
           type: string
         is_root:
           type: boolean
+        scope:
+          enum:
+            - full
+            - bots
+          type: string
         telegram_id:
           format: int64
           type: integer
@@ -4623,6 +4628,7 @@ components:
         - telegram_id
         - display_name
         - is_root
+        - scope
       type: object
     Media:
       additionalProperties: false

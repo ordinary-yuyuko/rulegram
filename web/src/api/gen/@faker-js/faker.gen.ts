@@ -1704,6 +1704,7 @@ export const fakeMeBody = (options?: Options): MeBody => {
     return {
         display_name: f.string.sample(),
         is_root: f.datatype.boolean(),
+        scope: f.helpers.arrayElement(['full', 'bots']),
         telegram_id: f.number.int(),
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { username: f.internet.username() }
     };

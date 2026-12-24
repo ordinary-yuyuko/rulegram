@@ -14,7 +14,7 @@ function botStatus(canRead: boolean) {
 
 async function mountAs(isRoot: boolean) {
   const auth = useAuthStore()
-  auth.me = { telegram_id: 1, display_name: 'alice', is_root: isRoot }
+  auth.me = { telegram_id: 1, display_name: 'alice', is_root: isRoot, scope: 'full' }
   auth.loaded = true
   const w = mount(HomePage, { global: { plugins: [i18n] } })
   await flushPromises()

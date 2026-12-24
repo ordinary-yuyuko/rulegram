@@ -47,7 +47,7 @@ describe('AdminLayout', () => {
     localStorage.setItem('rg.locale', 'zh-CN')
     setActivePinia(createPinia())
     const auth = useAuthStore()
-    auth.me = { telegram_id: 1, display_name: 'alice', is_root: true }
+    auth.me = { telegram_id: 1, display_name: 'alice', is_root: true, scope: 'full' }
     auth.loaded = true
   })
 
@@ -119,7 +119,7 @@ describe('AdminLayout', () => {
     expect(wrapper.find('a[href="/root/groups"]').exists()).toBe(true)
     expect(wrapper.find('a[href="/root/access"]').exists()).toBe(true)
     wrapper.unmount()
-    useAuthStore().me = { telegram_id: 2, display_name: 'bob', is_root: false }
+    useAuthStore().me = { telegram_id: 2, display_name: 'bob', is_root: false, scope: 'full' }
     const { wrapper: plain } = await mountLayout()
     expect(plain.find('a[href="/root/groups"]').exists()).toBe(false)
     expect(plain.find('a[href="/root/access"]').exists()).toBe(false)

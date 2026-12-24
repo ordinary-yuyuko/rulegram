@@ -1936,6 +1936,7 @@ export type LoginRequestBody = {
 export type MeBody = {
     display_name: string;
     is_root: boolean;
+    scope: 'full' | 'bots';
     telegram_id: number;
     username?: string;
 };

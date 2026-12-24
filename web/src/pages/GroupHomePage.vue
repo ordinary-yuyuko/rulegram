@@ -4,7 +4,7 @@ import { useI18n, Translation } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { NButton, NSpin, useMessage } from 'naive-ui'
 import { getGroupGrants, getGroupKv, getGroupRetention, listGroupKvBusyFailures, refreshGroupInfo, setGroupGrants, setGroupSettings, setRecordExportDelegation } from '../api/gen/sdk.gen'
-import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupKvBusyFailure, GroupKvStatus, GroupRetention as Retention, GroupSettingsInputBody } from '../api/gen/types.gen'
+import type { GrantExceptions, GrantSet, GroupAdminItem, GroupGrants, GroupKvBusyFailure, GroupKvStatus, GroupRetention as Retention, GroupSettingsInputBody, ServiceBotBody } from '../api/gen/types.gen'
 import { useAuthStore } from '../stores/auth'
 import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
@@ -17,6 +17,7 @@ import GroupRetentionCap from '../components/retention/GroupRetentionCap.vue'
 import GroupKVLimits from '../components/kv/GroupKVLimits.vue'
 import ServiceBotPanel from '../components/servicebot/ServiceBotPanel.vue'
 import InstanceBotGrant from '../components/servicebot/InstanceBotGrant.vue'
+import MainBotStrip from '../components/servicebot/MainBotStrip.vue'
 
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
 
@@ -38,6 +39,7 @@ const message = useMessage()
 const auth = useAuthStore()
 const { group, setGroup, reload } = useGroup()
 const serviceBotPanel = ref<InstanceType<typeof ServiceBotPanel> | null>(null)
+const serviceBotView = ref<ServiceBotBody | null>(null)
 
 const refreshing = ref(false)
 const wait = ref(0)
@@ -364,10 +366,6 @@ watch(
         <dd>{{ t(`groupTerms.${group.type}`) }}</dd>
       </div>
       <div>
-        <dt>{{ t('groupTerms.botStatus') }}</dt>
-        <dd>{{ t(`groupTerms.${group.bot_status}`) }}</dd>
-      </div>
-      <div>
         <dt>{{ t('group.yourType') }}</dt>
         <dd data-testid="your-type">{{ yourType }}</dd>
       </div>
@@ -390,9 +388,10 @@ watch(
         <dd class="mono">{{ dateTime(group.left_at) }}</dd>
       </div>
     </dl>
+    <MainBotStrip :status="group.bot_status" :view="serviceBotView" />
   </section>
 
-  <ServiceBotPanel ref="serviceBotPanel" />
+  <ServiceBotPanel ref="serviceBotPanel" @view="serviceBotView = $event" />
 
   <section class="rg-panel">
     <div class="rg-panel-head">

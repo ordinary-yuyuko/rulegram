@@ -675,6 +675,7 @@ export default {
     desc: '替本群执行蓝图的 bot。主 bot 负责登记群、刷新群信息和网页登录，不一定是执行蓝图的那个。',
     mainBot: '主 bot',
     mainBotNote: '登记群、刷新群信息、网页登录',
+    mainBotServing: '同时是本群的群服务 bot',
     kindInstance: '主 bot',
     kindUser: '用户 bot',
     isAdmin: '群管理员',

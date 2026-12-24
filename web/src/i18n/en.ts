@@ -679,6 +679,7 @@ const en: Widen<typeof zhCN> = {
     desc: 'The bot that runs blueprints for this group. The main bot registers groups, refreshes group info and handles web login; it is not always the one running blueprints.',
     mainBot: 'Main bot',
     mainBotNote: 'Registers groups, refreshes group info, handles web login',
+    mainBotServing: 'Also the group service bot here',
     kindInstance: 'Main bot',
     kindUser: 'User bot',
     isAdmin: 'Group admin',

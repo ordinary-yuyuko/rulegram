@@ -17,6 +17,7 @@ const message = useMessage()
 const dialog = useDialog()
 const pickerLabel = useId()
 const { group, setGroup } = useGroup()
+const emit = defineEmits<{ view: [body: ServiceBotBody | null] }>()
 
 const view = ref<ServiceBotBody | null>(null)
 const loading = ref(false)
@@ -44,19 +45,10 @@ function reasonText(why: string | null | undefined) {
   return t('common.unknown')
 }
 
-function presenceText(status: string | null | undefined) {
-  return status === 'present' ? t('serviceBot.present') : status === 'left' ? t('serviceBot.left') : t('serviceBot.statusUnknown')
-}
-
-function presenceTone(status: string | null | undefined) {
-  return status === 'present' ? 'tone-good' : status === 'left' ? 'tone-warning' : ''
-}
-
 const candidates = computed(() => view.value?.candidates ?? [])
 const current = computed<ServiceBotCurrent | undefined>(() => view.value?.current)
 const currentKey = computed(() => (current.value ? keyOf(current.value) : ''))
 const choice = computed(() => choiceDraft.value ?? currentKey.value)
-const mainBotUsername = computed(() => candidates.value.find((c) => c.kind === 'instance')?.username ?? null)
 const reason = computed(() => (view.value && !view.value.serving ? view.value.not_serving_reason : null))
 const inGroup = computed(() => !!current.value && current.value.status !== 'left')
 const notAdmin = computed(() => inGroup.value && current.value?.is_admin === false)
@@ -207,6 +199,8 @@ watch(
   { immediate: true },
 )
 
+watch(view, (v) => emit('view', v))
+
 defineExpose({ load })
 </script>
 
@@ -238,14 +232,6 @@ defineExpose({ load })
       </div>
       <div v-else-if="view.implicit" class="rg-notice" role="status" data-testid="service-bot-implicit">
         <AppIcon name="shield" :size="16" /><span>{{ t('serviceBot.implicit') }}</span>
-      </div>
-
-      <div class="sb-main" data-testid="service-bot-main">
-        <span class="sb-role">{{ t('serviceBot.mainBot') }}</span>
-        <b v-if="mainBotUsername" class="mono">@{{ mainBotUsername }}</b>
-        <b v-else>{{ t('serviceBot.mainBot') }}</b>
-        <span class="sb-main-note">{{ t('serviceBot.mainBotNote') }}</span>
-        <span class="badge" :class="presenceTone(view.main_bot.status)" data-testid="service-bot-main-status"><i class="dot" />{{ presenceText(view.main_bot.status) }}</span>
       </div>
 
       <div class="sb-choose">
@@ -352,35 +338,6 @@ defineExpose({ load })
 }
 .sb-unbound time {
   color: var(--tone);
-}
-.sb-main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 10px;
-  padding: 10px 15px;
-  border-bottom: 1px solid var(--edge);
-  font-size: 12.5px;
-}
-.sb-main b {
-  color: var(--ink);
-  font-weight: 600;
-}
-.sb-main b.mono {
-  font-size: 12px;
-}
-.sb-role {
-  color: var(--muted);
-  font-size: 11px;
-}
-.sb-main > .badge {
-  margin-left: auto;
-}
-.sb-main-note {
-  flex: 1;
-  min-width: 0;
-  color: var(--muted);
-  font-size: 11px;
 }
 .sb-choose {
   display: grid;
@@ -496,11 +453,5 @@ defineExpose({ load })
 }
 .sb-who {
   color: var(--muted);
-}
-@media (max-width: 650px) {
-  .sb-main-note {
-    flex-basis: 100%;
-    order: 1;
-  }
 }
 </style>

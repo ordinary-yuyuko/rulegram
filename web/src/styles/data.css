@@ -79,6 +79,99 @@
   color: var(--avatar);
   border: 1px solid color-mix(in srgb, var(--avatar) 25%, var(--edge));
 }
+.rg-avatar.is-instance {
+  --avatar: var(--accent);
+}
+.rg-avatar.is-empty {
+  --avatar: var(--muted);
+  border-style: dashed;
+  background: transparent;
+}
+
+.rg-bot-box {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 9px 12px 9px 10px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.rg-bot-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 0;
+}
+.rg-bot-row > .rg-avatar {
+  width: 32px;
+  height: 32px;
+  font-size: 12px;
+}
+.rg-bot-who {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.rg-bot-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 8px;
+  min-width: 0;
+  font-size: 13px;
+}
+.rg-bot-line b {
+  color: var(--ink);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rg-bot-line b.muted {
+  color: var(--muted);
+  font-weight: 550;
+}
+.rg-bot-handle {
+  color: var(--soft);
+  font-size: 11px;
+}
+.rg-bot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.rg-bot-note {
+  color: var(--muted);
+  font-size: 11px;
+}
+.rg-bot-id {
+  flex: none;
+  min-width: 72px;
+  color: var(--soft);
+  font-size: 11.5px;
+  text-align: right;
+}
+.rg-bot-id-sm {
+  display: none;
+  color: var(--muted);
+  font-size: 10.5px;
+}
+@media (max-width: 650px) {
+  .rg-bot-row > .rg-bot-id {
+    display: none;
+  }
+  .rg-bot-id-sm {
+    display: inline;
+  }
+}
 
 .rg-search {
   display: flex;

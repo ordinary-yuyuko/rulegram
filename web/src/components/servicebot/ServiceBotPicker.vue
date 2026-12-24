@@ -162,7 +162,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
     <button
       ref="trigger"
       type="button"
-      class="sbp-trigger"
+      class="sbp-trigger rg-bot-box"
       role="combobox"
       aria-haspopup="listbox"
       :aria-expanded="open"
@@ -175,16 +175,16 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
       @click="open ? close(false) : show()"
       @keydown="onTriggerKey"
     >
-      <span class="sbp-row" data-testid="service-bot-current">
+      <span class="rg-bot-row" data-testid="service-bot-current">
         <template v-if="selected">
           <span class="rg-avatar" :class="selected.kind === 'instance' ? 'is-instance' : ''" aria-hidden="true">{{ initialOf(selected) }}</span>
-          <span class="sbp-who">
-            <span class="sbp-line">
+          <span class="rg-bot-who">
+            <span class="rg-bot-line">
               <b>{{ labelOf(selected) }}</b>
-              <span v-if="handleOf(selected)" class="mono sbp-handle">{{ handleOf(selected) }}</span>
-              <span v-if="selected.bot_id !== null" class="mono sbp-id-sm">{{ selected.bot_id }}</span>
+              <span v-if="handleOf(selected)" class="mono rg-bot-handle">{{ handleOf(selected) }}</span>
+              <span v-if="selected.bot_id !== null" class="mono rg-bot-id-sm">{{ selected.bot_id }}</span>
             </span>
-            <span class="sbp-meta">
+            <span class="rg-bot-meta">
               <span class="badge compact" :class="selected.kind === 'instance' ? 'tone-accent' : ''">{{
                 t(selected.kind === 'instance' ? 'serviceBot.kindInstance' : 'serviceBot.kindUser')
               }}</span>
@@ -192,25 +192,25 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
               <span v-if="shownCurrent?.is_admin === true" class="badge compact tone-good">{{ t('serviceBot.isAdmin') }}</span>
               <span v-else-if="shownCurrent?.is_admin === false" class="badge compact tone-warning">{{ t('serviceBot.notAdmin') }}</span>
               <span v-if="shownCurrent?.reads_all_messages === false" class="badge compact tone-warning">{{ t('serviceBot.privacyOn') }}</span>
-              <span v-if="shownCurrent?.owner" class="sbp-owner" data-testid="service-bot-registrant">{{
+              <span v-if="shownCurrent?.owner" class="rg-bot-note" data-testid="service-bot-registrant">{{
                 t('serviceBot.registrant', { name: shownCurrent.owner.display_name || shownCurrent.owner.telegram_id })
               }}</span>
             </span>
           </span>
-          <span v-if="selected.bot_id !== null" class="mono sbp-id">{{ selected.bot_id }}</span>
+          <span v-if="selected.bot_id !== null" class="mono rg-bot-id">{{ selected.bot_id }}</span>
         </template>
         <template v-else-if="implicit">
           <span class="rg-avatar is-instance" aria-hidden="true">{{ initialOf({ kind: 'instance', bot_id: null, username: instanceUsername, name: null }) }}</span>
-          <span class="sbp-who">
-            <span class="sbp-line"><b>{{ t('serviceBot.instanceBot') }}</b><span class="badge compact">{{ t('serviceBot.implicitTag') }}</span></span>
-            <span class="sbp-meta"><span class="sbp-owner">{{ t('serviceBot.implicitOption') }}</span></span>
+          <span class="rg-bot-who">
+            <span class="rg-bot-line"><b>{{ t('serviceBot.instanceBot') }}</b><span class="badge compact">{{ t('serviceBot.implicitTag') }}</span></span>
+            <span class="rg-bot-meta"><span class="rg-bot-note">{{ t('serviceBot.implicitOption') }}</span></span>
           </span>
         </template>
         <template v-else>
-          <span class="rg-avatar sbp-empty" aria-hidden="true"><AppIcon name="plus" :size="13" /></span>
-          <span class="sbp-who">
-            <span class="sbp-line"><b class="muted">{{ t('serviceBot.placeholder') }}</b></span>
-            <span class="sbp-meta"><span class="sbp-owner">{{ disabled ? t('serviceBot.pickReadonly') : t('serviceBot.pickHint') }}</span></span>
+          <span class="rg-avatar is-empty" aria-hidden="true"><AppIcon name="plus" :size="13" /></span>
+          <span class="rg-bot-who">
+            <span class="rg-bot-line"><b class="muted">{{ t('serviceBot.placeholder') }}</b></span>
+            <span class="rg-bot-meta"><span class="rg-bot-note">{{ disabled ? t('serviceBot.pickReadonly') : t('serviceBot.pickHint') }}</span></span>
           </span>
         </template>
       </span>
@@ -244,15 +244,15 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
           @click="pick(i)"
         >
           <span class="rg-avatar" :class="c.kind === 'instance' ? 'is-instance' : ''" aria-hidden="true">{{ initialOf(c) }}</span>
-          <span class="sbp-who">
-            <span class="sbp-line">
+          <span class="rg-bot-who">
+            <span class="rg-bot-line">
               <b>{{ labelOf(c) }}</b>
-              <span v-if="handleOf(c)" class="mono sbp-handle">{{ handleOf(c) }}</span>
-              <span v-if="c.bot_id !== null" class="mono sbp-id-sm">{{ c.bot_id }}</span>
+              <span v-if="handleOf(c)" class="mono rg-bot-handle">{{ handleOf(c) }}</span>
+              <span v-if="c.bot_id !== null" class="mono rg-bot-id-sm">{{ c.bot_id }}</span>
             </span>
             <span v-if="!c.selectable" class="sbp-why"><AppIcon name="lock" :size="11" />{{ reasonText(c.why) }}</span>
           </span>
-          <span class="mono sbp-id">{{ c.bot_id ?? '' }}</span>
+          <span class="mono rg-bot-id">{{ c.bot_id ?? '' }}</span>
           <span class="badge compact" :class="c.kind === 'instance' ? 'tone-accent' : ''">{{
             t(c.kind === 'instance' ? 'serviceBot.kindInstance' : 'serviceBot.kindUser')
           }}</span>
@@ -271,18 +271,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   min-width: 0;
 }
 .sbp-trigger {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 52px;
-  padding: 9px 12px 9px 10px;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
   cursor: pointer;
   transition:
     border-color 0.16s,
@@ -299,76 +287,6 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 .sbp-trigger:disabled {
   cursor: default;
   background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
-}
-.sbp-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  min-width: 0;
-}
-.rg-avatar {
-  width: 32px;
-  height: 32px;
-  font-size: 12px;
-}
-.rg-avatar.is-instance {
-  --avatar: var(--accent);
-}
-.sbp-empty {
-  --avatar: var(--muted);
-  border-style: dashed;
-  background: transparent;
-}
-.sbp-who {
-  display: grid;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-.sbp-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 3px 8px;
-  min-width: 0;
-  font-size: 13px;
-}
-.sbp-line b {
-  color: var(--ink);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.sbp-line b.muted {
-  color: var(--muted);
-  font-weight: 550;
-}
-.sbp-handle {
-  color: var(--soft);
-  font-size: 11px;
-}
-.sbp-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-}
-.sbp-owner {
-  color: var(--muted);
-  font-size: 11px;
-}
-.sbp-id {
-  flex: none;
-  min-width: 72px;
-  color: var(--soft);
-  font-size: 11.5px;
-  text-align: right;
-}
-.sbp-id-sm {
-  display: none;
-  color: var(--muted);
-  font-size: 10.5px;
 }
 .sbp-caret {
   flex: none;
@@ -426,7 +344,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
 .sbp-list:focus-visible .sbp-option.active {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--edge));
 }
-.sbp-option[aria-selected='true'] .sbp-line b {
+.sbp-option[aria-selected='true'] .rg-bot-line b {
   color: var(--accent);
 }
 .sbp-option.off {
@@ -436,12 +354,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   background: var(--surface-2);
 }
 .sbp-option.off .rg-avatar,
-.sbp-option.off .sbp-line,
-.sbp-option.off .sbp-id,
+.sbp-option.off .rg-bot-line,
+.sbp-option.off .rg-bot-id,
 .sbp-option.off .badge {
   opacity: 0.55;
 }
-.sbp-option .sbp-id {
+.sbp-option .rg-bot-id {
   min-width: 0;
 }
 .sbp-why {
@@ -480,17 +398,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
   }
 }
 @media (max-width: 650px) {
-  .sbp-trigger > .sbp-row > .sbp-id {
-    display: none;
-  }
   .sbp-option {
     grid-template-columns: auto minmax(0, 1fr) auto 14px;
   }
-  .sbp-option .sbp-id {
+  .sbp-option .rg-bot-id {
     display: none;
-  }
-  .sbp-id-sm {
-    display: inline;
   }
 }
 </style>

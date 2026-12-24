@@ -661,11 +661,42 @@ describe('GroupHomePage', () => {
       const panel = wrapper.get('[data-testid="service-bot"]')
       expect(panel.element.previousElementSibling?.querySelector('[data-testid="chat-id"]')).not.toBeNull()
       expect(panel.text()).toContain('Group service bot')
-      expect(panel.get('[data-testid="service-bot-main"]').text()).toContain('@rulegram_bot')
-      expect(panel.get('[data-testid="service-bot-main-status"]').text()).toBe('In group')
+      expect(panel.find('[data-testid="service-bot-main"]').exists()).toBe(false)
       expect(panel.get('[data-testid="service-bot-current"]').text()).toContain('Instance bot')
       expect(panel.get('[data-testid="service-bot-current-status"]').text()).toBe('In group')
       expect(select(wrapper).value).toBe('instance')
+    })
+
+    it('shows the main bot as a strip at the bottom of the basic info instead of a field', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      const { wrapper } = await mountPage()
+      const info = wrapper.get('[data-testid="chat-id"]').element.closest('section')!
+      const strip = wrapper.get('[data-testid="main-bot"]')
+      expect(info.lastElementChild).toBe(strip.element)
+      expect(info.querySelector('dl')!.textContent).not.toContain('Main bot')
+      expect(strip.get('[data-testid="main-bot-username"]').text()).toBe('@rulegram_bot')
+      expect(strip.get('[data-testid="main-bot-status"]').text()).toBe('In group')
+      expect(strip.get('[data-testid="main-bot-serving"]').text()).toBe('Also the group service bot here')
+      expect(strip.text()).toContain('Group admin')
+      expect(strip.text()).toContain('Registers groups, refreshes group info, handles web login')
+      expect(strip.find('button').exists()).toBe(false)
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(strip.text()).toContain('登记群、刷新群信息、网页登录')
+      expect(strip.text()).not.toContain('serviceBot.')
+    })
+
+    it('shows only what is known about the main bot when a user bot serves the group', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER, bot_status: 'left' })))
+      api.getGroupServiceBot.mockResolvedValue(
+        ok({ ...SERVICE_BOT, main_bot: { status: 'left' }, current: { kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', status: 'present', is_admin: false, reads_all_messages: false, dm_link: null } }),
+      )
+      const { wrapper } = await mountPage()
+      const strip = wrapper.get('[data-testid="main-bot"]')
+      expect(strip.get('[data-testid="main-bot-status"]').text()).toBe('Not in group')
+      expect(strip.find('[data-testid="main-bot-serving"]').exists()).toBe(false)
+      expect(strip.text()).not.toContain('admin')
+      expect(strip.text()).not.toContain('Privacy mode')
     })
 
     it('greys out the candidates that cannot be chosen and says why', async () => {

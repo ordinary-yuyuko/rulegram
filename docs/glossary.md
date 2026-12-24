@@ -41,8 +41,8 @@
 | 群 | `Group` / `groups` | bot 进过的 Telegram 群或超级群，用群内部ID 标识。频道不算群 | 聊天、chat、单说「会话」 |
 | 群内部ID | `groups.id` | 本系统给群分配的编号，群迁移时不变。群内页面和接口的地址用它 | 群号、群编号 |
 | 群 ID | `chat_id` | Telegram 的群 ID。普通群升级为超级群时会变，所以算可刷新的群信息，不用来标识群 | 群号 |
-| 在群状态 | `bot_status`：`present` / `left` | bot 现在是否在这个群里。界面上显示「bot 在群内 / bot 不在群内」 | 在线、激活 |
-| 服务中 | `serving`（推导，不入库） | 群服务状态之一：bot 在群内、且没有被 Bot加群白名单拦下，不看 bot 是不是群管理员。只有服务中的群的消息会被处理，否则为「未服务」 | 启用（留给蓝图）、激活、可处理 |
+| 在群状态 | 主 bot：`groups.bot_status`；用户 bot：`user_bot_chats.status`；值 `present` / `left` | 某个 bot 现在是否在这个群里，每个 bot 各一份。界面上显示「在群内 / 不在群内」，前面写是哪个 bot | 在线、激活 |
+| 服务中 | `serving`（推导，不入库）；未服务时带 `not_serving_reason` | 群服务状态之一，四条都满足：准入允许（没有被 Bot加群白名单拦下）、主 bot 在群内、选了群服务 bot（白名单群没选过时算本实例 bot）、群服务 bot 可用（在群内，用户 bot 还要 token 有效、没被停用、没被占用、登记人允许本群使用）。不看 bot 是不是群管理员。只有服务中的群的消息会被处理，否则为「未服务」 | 启用（留给蓝图）、激活、可处理 |
 | 拉入者 | `added_by` | 把 bot 拉进群的 Telegram 账号 | 邀请人 |
 | 群迁移 | `migrate_to_chat_id` | 普通群升级为超级群、群 ID 改变的那一次事件。原有数据和 Bot加群白名单条目随之迁到新 ID | 单说「群升级」来指我们这边的处理 |
 | 群提示语言 | `groups.prompt_locale`；默认值来自配置 `groups.default_locale` | bot 在群里发提示用的语言。每个群一个，群主在群首页修改；没设置时用配置里的默认语言。还没实现：里程碑 5 用不到，移出（2026-12-20），以后需要时再做 | 群语言、单说「语言」 |
@@ -86,7 +86,7 @@
 | 群自带密钥 | 密钥类型 `group` | 群自带LLM上游上的那把密钥 | |
 | BYOK | 界面用词 | 网页上标在群自带LLM上游上 | |
 | 群自带LLM上游数量上限 | 默认值：实例设置 `llm_upstreams.group_limit`；单个群：`groups.llm_upstream_limit` | 每个群最多能建多少个群自带LLM上游。Root 设默认值，也可以给单个群单独设；超出上限时已有的照常可用，只是不能新建 | |
-| 加密密钥 | `secrets.key`（`RULEGRAM_SECRETS_KEY`） | 配置里用来加密平台密钥和群自带密钥的那一把，不支持更换；丢了只能 `rulegram secrets reset` | |
+| 加密密钥 | `secrets.key`（`RULEGRAM_SECRETS_KEY`） | 配置里用来加密平台密钥、群自带密钥和用户 bot 的 token 的那一把，不支持更换；丢了只能 `rulegram secrets reset`，它同时清空所有用户 bot 的 token | |
 | 允许图片 | `allow_images`（平台LLM上游、群自带LLM上游上各一个） | LLM上游上的开关，默认关，配这个 LLM上游的人定。关着时决策节点不向它发图片；开着而上游实际不收图片时，决策节点失败（里程碑 5.5） | 视觉开关、多模态 |
 | 模型预设 | `LLMUpstreamPreset` / `llm_upstream_presets`；接口里是 `preset_id` | 属于一个平台LLM上游的「显示名 + 模型 ID + 额外请求参数」 | |
 | 额外请求参数 | `extra_params` | 原样并进发给LLM上游的请求体的一个 JSON 对象 | |
@@ -199,6 +199,21 @@
 | 读 KV / 写 KV | `kv_read` / `kv_write` | 执行一条 KV 命令的两种节点，蓝图引用名前缀 `kvdb`。泛指两者时说「KV 节点」 | 存储节点 |
 | KV 结果 | 蓝图类型 `kv` | KV 节点的蓝图变量「结果」的蓝图类型，有哪些字段由命令决定 | |
 | 群KV页 | `/groups/:groupId/kv` | 群里查看和管理群KV库的页面 | |
+
+## 群服务 bot
+
+| 术语 | 代码名 | 定义 | 别说 |
+|---|---|---|---|
+| 主 bot | 配置里 `telegram.token` 那个 bot | 实例自己的 bot。负责网页登录、bot 登记、登记群、刷新群信息；被选为本实例 bot 时也执行蓝图 | 系统 bot、单说「bot」来指它 |
+| 用户 bot | `UserBot` / `user_bots` | 用户登记到实例里、自己在 BotFather 建的 bot | 自定义 bot、子 bot |
+| 登记人 | `owner_tg_id` | 转发 BotFather 消息登记这个 bot 的人 | 所有者、owner |
+| 群服务 bot | `service_bot_kind`、`service_bot_id` | 群选定的、替它执行蓝图的 bot：一个用户 bot，或本实例 bot | 执行 bot、绑定的 bot |
+| 本实例 bot | `service_bot_kind = instance` | 主 bot 在群服务 bot 下拉框里的名字 | 官方 bot、默认 bot |
+| 我的 bot | `/my/bots` | 用户管理自己登记的 bot 的页面 | |
+| 使用权开关 | `UserBotGrant` / `user_bot_grants`；界面文字「允许本群使用」 | 用户 bot 对某个群的「允许本群使用」，由登记人开关 | 授权、共享 |
+| 发送类节点 | `send_message`、`dm_admins` | 发送消息和私聊管理员两种节点的合称 | 消息节点 |
+| 待群主启用 | `pending_send_nodes`、步骤的 `held` | 群管理员加的或改过的发送类节点，群主点「启用」前执行到它不发消息，接着往下走 | 待审核、草稿 |
+| 被占用 | `occupied_since` | 用户 bot 的一种状态：别处在收这个 bot 的更新，或它设了 Webhook。被占用时它不服务 | 冲突、被抢 |
 
 ## 运行与部署
 

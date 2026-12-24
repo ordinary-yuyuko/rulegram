@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { logout as logoutApi } from '../api/gen/sdk.gen'
-import { crumbTailKey } from '../composables/crumb'
+import { NButton } from 'naive-ui'
+import { crumbTailKey, shellGroup } from '../composables/crumb'
+import { staleBundle } from '../router'
 import { useAuthStore } from '../stores/auth'
 import { navItems, visibleNavGroups } from '../nav'
 import { frontendOutdated } from '../buildinfo'
@@ -15,7 +17,7 @@ import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
 import UnavailableState from '../components/UnavailableState.vue'
 
-type Health = { ok: true } | { ok: false; failed: string[] }
+type Health = { ok: true } | { ok: false; failed: string[]; unreachable?: boolean }
 
 const HEALTH_MS = 60_000
 
@@ -32,10 +34,25 @@ const health = ref<Health | null>(null)
 const outdated = ref(false)
 
 const groups = computed(() => visibleNavGroups(auth.me?.is_root ?? false, auth.scope))
-const currentName = computed(() => (route.meta.nav as string | undefined) ?? route.name)
+const groupSource = ref<'groups' | 'rootGroups'>('groups')
+const currentName = computed(() => (route.params.groupId ? groupSource.value : ((route.meta.nav as string | undefined) ?? route.name)))
 const current = computed(() => navItems.find((i) => i.name === currentName.value))
 const crumbTail = ref<string | null>(null)
 provide(crumbTailKey, crumbTail)
+const crumbGroup = computed(() => {
+  const g = shellGroup.value
+  return g && route.params.groupId === String(g.id) ? g : null
+})
+const groupPageTitle = computed(() => {
+  const key = route.meta.title
+  return route.name !== 'groupHome' && typeof key === 'string' ? t(key) : null
+})
+const healthSeen = ref(false)
+const loggingOut = ref(false)
+const logoutFailed = ref(false)
+const mainEl = ref<HTMLElement | null>(null)
+const fadeStart = ref(false)
+const fadeEnd = ref(false)
 const initial = computed(() => Array.from(auth.me?.display_name ?? '?')[0]?.toUpperCase() ?? '?')
 
 let healthTimer: ReturnType<typeof setInterval> | undefined
@@ -54,15 +71,41 @@ function revealCurrentNav() {
   }
 }
 
-watch(currentName, revealCurrentNav, { flush: 'post' })
+function updateNavFade() {
+  const nav = sideNav.value
+  if (!nav) return
+  fadeStart.value = nav.scrollLeft > 1
+  fadeEnd.value = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 1
+}
+
+watch(currentName, () => {
+  revealCurrentNav()
+  updateNavFade()
+}, { flush: 'post' })
+
+function focusMain() {
+  mainEl.value?.focus({ preventScroll: true })
+}
+
+const removeAfterEach = router.afterEach((to, from, failure) => {
+  if (failure) return
+  if (to.params.groupId && !from.params.groupId) groupSource.value = from.name === 'rootGroups' ? 'rootGroups' : 'groups'
+  if (!from.matched.length || to.path === from.path) return
+  void nextTick(() => {
+    const h1 = mainEl.value?.querySelector<HTMLElement>('h1')
+    if (h1) h1.focus({ preventScroll: true })
+    else focusMain()
+  })
+})
 
 async function checkHealth() {
   try {
     const res = await fetch('/healthz', { cache: 'no-store' })
     const body = (await res.json()) as { status?: string; failed?: string[] }
     health.value = res.ok && body.status === 'ok' ? { ok: true } : { ok: false, failed: body.failed ?? [] }
+    healthSeen.value = true
   } catch {
-    health.value = null
+    health.value = healthSeen.value ? { ok: false, failed: [], unreachable: true } : null
   }
   if (!outdated.value) outdated.value = await frontendOutdated().catch(() => false)
 }
@@ -90,12 +133,23 @@ async function retryAuth() {
 }
 
 async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  logoutFailed.value = false
   try {
-    await logoutApi()
+    const res = await logoutApi()
+    if (!res.response?.ok && res.response?.status !== 401) {
+      logoutFailed.value = true
+      return
+    }
+  } catch {
+    logoutFailed.value = true
+    return
   } finally {
-    auth.clear()
-    await router.replace('/login')
+    loggingOut.value = false
   }
+  auth.clear()
+  await router.replace('/login')
 }
 
 onMounted(() => {
@@ -103,15 +157,20 @@ onMounted(() => {
   void checkHealth()
   healthTimer = setInterval(checkHealth, HEALTH_MS)
   revealCurrentNav()
+  updateNavFade()
+  window.addEventListener('resize', updateNavFade)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('resize', updateNavFade)
   clearInterval(healthTimer)
+  removeAfterEach()
 })
 </script>
 
 <template>
   <div class="shell" :class="{ fill: route.meta.fill }">
+    <a href="#main" class="skip-link" data-testid="skip-link" @click.prevent="focusMain">{{ t('shell.skipToMain') }}</a>
     <aside class="sidebar">
       <div class="side-brand"><BrandMark /></div>
       <div class="instance">
@@ -121,7 +180,7 @@ onBeforeUnmount(() => {
           <small>{{ t('shell.instance') }}</small>
         </span>
       </div>
-      <nav ref="sideNav" :aria-label="t('nav.label')">
+      <nav ref="sideNav" :class="{ 'fade-start': fadeStart, 'fade-end': fadeEnd }" :aria-label="t('nav.label')" @scroll.passive="updateNavFade">
         <div v-for="g in groups" :key="g.label" class="nav-group">
           <p>{{ t(g.label) }}</p>
           <RouterLink
@@ -143,7 +202,7 @@ onBeforeUnmount(() => {
           <strong data-testid="display-name">{{ auth.me?.display_name }}</strong>
           <span v-if="auth.me?.is_root" class="badge compact tone-warning" data-testid="root-tag">{{ t('topbar.root') }}</span>
         </span>
-        <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" data-testid="logout" @click="logout">
+        <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" :disabled="loggingOut" data-testid="logout" @click="logout">
           <AppIcon name="logout" />
         </button>
       </div>
@@ -153,7 +212,17 @@ onBeforeUnmount(() => {
       <nav class="crumb" :aria-label="t('topbar.breadcrumb')">
         <span class="mono crumb-instance">{{ instance }}</span>
         <AppIcon class="crumb-sep" name="chevron" :size="12" />
-        <template v-if="crumbTail && current">
+        <template v-if="crumbGroup && current">
+          <RouterLink :to="current.path" class="crumb-link">{{ t(`nav.${current.name}`) }}</RouterLink>
+          <AppIcon class="crumb-sep-tail" name="chevron" :size="12" />
+          <template v-if="groupPageTitle">
+            <RouterLink :to="`/groups/${crumbGroup.id}`" class="crumb-link crumb-group" :title="crumbGroup.title">{{ crumbGroup.title }}</RouterLink>
+            <AppIcon class="crumb-sep-tail" name="chevron" :size="12" />
+            <b class="crumb-tail" :title="crumbTail ?? groupPageTitle" data-testid="crumb-tail">{{ crumbTail ?? groupPageTitle }}</b>
+          </template>
+          <b v-else class="crumb-tail" :title="crumbGroup.title" data-testid="crumb-tail">{{ crumbGroup.title }}</b>
+        </template>
+        <template v-else-if="crumbTail && current">
           <RouterLink :to="current.path" class="crumb-link">{{ t(`nav.${current.name}`) }}</RouterLink>
           <AppIcon class="crumb-sep-tail" name="chevron" :size="12" />
           <b class="crumb-tail" :title="crumbTail" data-testid="crumb-tail">{{ crumbTail }}</b>
@@ -161,7 +230,7 @@ onBeforeUnmount(() => {
         <b v-else>{{ current ? t(`nav.${current.name}`) : '' }}</b>
       </nav>
       <div class="top-actions">
-        <button type="button" class="command-button" :aria-label="t('command.label')" @click="paletteOpen = true">
+        <button type="button" class="command-button" :aria-label="t('command.open')" :aria-keyshortcuts="keyHint === '⌘ K' ? 'Meta+K' : 'Control+K'" @click="paletteOpen = true">
           <AppIcon name="search" :size="15" />
           <span>{{ t('command.open') }}</span>
           <kbd>{{ keyHint }}</kbd>
@@ -173,14 +242,23 @@ onBeforeUnmount(() => {
         <div class="mobile-identity">
           <span class="avatar" :title="auth.me?.display_name" :aria-label="auth.me?.display_name">{{ initial }}</span>
           <span v-if="auth.me?.is_root" class="badge compact tone-warning">{{ t('topbar.root') }}</span>
-          <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" @click="logout">
+          <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" :disabled="loggingOut" @click="logout">
             <AppIcon name="logout" :size="15" />
           </button>
         </div>
       </div>
     </header>
 
-    <main class="main" :class="{ wide: route.meta.wide, roomy: route.meta.roomy, fill: route.meta.fill }">
+    <main id="main" ref="mainEl" tabindex="-1" class="main" :class="{ wide: route.meta.wide, roomy: route.meta.roomy, fill: route.meta.fill }">
+      <div v-if="staleBundle || outdated" class="rg-notice tone-warning" role="status" data-testid="stale-bundle">
+        <AppIcon name="refresh" :size="16" />
+        <span>{{ t('shell.staleBundle') }}</span>
+        <NButton size="small" @click="reload">{{ t('shell.reload') }}</NButton>
+      </div>
+      <div v-if="logoutFailed" class="rg-notice tone-red" role="alert" data-testid="logout-error">
+        <AppIcon name="warn" :size="16" />
+        <span>{{ t('shell.logoutFailed') }}</span>
+      </div>
       <UnavailableState v-if="auth.status === 'unavailable'" :desc="t('shell.authUnavailable')" :loading="retrying" @retry="retryAuth" />
       <RouterView v-else />
     </main>
@@ -190,6 +268,7 @@ onBeforeUnmount(() => {
         <span v-if="health" class="health" :class="health.ok ? 'tone-good' : 'tone-red'" role="status" data-testid="health">
           <i class="dot" />
           <template v-if="health.ok">{{ t('shell.statusOk') }}</template>
+          <template v-else-if="health.unreachable">{{ t('shell.unreachable') }}</template>
           <template v-else-if="health.failed.length">{{ t('shell.statusFailed', { list: health.failed.join(', ') }) }}</template>
           <template v-else>{{ t('shell.statusUnavailable') }}</template>
         </span>
@@ -371,7 +450,30 @@ onBeforeUnmount(() => {
 }
 .profile .icon-button {
   margin-left: auto;
-  width: 26px;
+}
+.icon-button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  padding: 6px 11px;
+  border: 1px solid var(--edge-strong);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  transform: translateY(-200%);
+}
+.skip-link:focus {
+  transform: none;
+}
+.main:focus {
+  outline: none;
 }
 .topbar {
   display: flex;
@@ -422,6 +524,11 @@ onBeforeUnmount(() => {
 }
 .crumb-sep-tail {
   flex: none;
+}
+.crumb-group {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 .command-button {
   height: 29px;
@@ -554,6 +661,15 @@ onBeforeUnmount(() => {
     overflow-x: auto;
     overflow-y: hidden;
     scrollbar-width: none;
+    --fade-start: 0px;
+    --fade-end: 0px;
+    mask-image: linear-gradient(to right, transparent, var(--ink) var(--fade-start), var(--ink) calc(100% - var(--fade-end)), transparent);
+  }
+  .sidebar nav.fade-start {
+    --fade-start: 24px;
+  }
+  .sidebar nav.fade-end {
+    --fade-end: 24px;
   }
   .nav-group {
     display: flex;
@@ -589,10 +705,7 @@ onBeforeUnmount(() => {
     height: 22px;
     font-size: 11px;
   }
-  .mobile-identity .icon-button {
-    width: 20px;
-    height: 25px;
-  }
+
   .command-button {
     min-width: 0;
   }

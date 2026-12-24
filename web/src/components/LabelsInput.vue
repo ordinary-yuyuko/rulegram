@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, h, ref } from 'vue'
+import { computed, h, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NDynamicTags } from 'naive-ui'
 import AppIcon from './AppIcon.vue'
@@ -11,6 +11,8 @@ const props = withDefaults(
     maxLength: number
     disabled?: boolean
     trim?: boolean
+    normalize?: (raw: string) => string
+    isDuplicate?: (value: string, existing: string[]) => boolean
     invalid?: boolean
     label?: string
     describedby?: string
@@ -18,7 +20,7 @@ const props = withDefaults(
   }>(),
   { testid: 'labels' },
 )
-const emit = defineEmits<{ update: [value: string[]] }>()
+const emit = defineEmits<{ update: [value: string[]]; problem: [message: string | null] }>()
 const { t } = useI18n()
 
 const draft = ref('')
@@ -30,7 +32,12 @@ const CONTROL = /\p{Cc}/u
 const EDGE_SPACE = /^\s|\s$/u
 
 function cleaned(raw: string) {
-  return props.trim ? raw.trim() : raw
+  const v = props.trim ? raw.trim() : raw
+  return props.normalize ? props.normalize(v) : v
+}
+
+function taken(v: string) {
+  return props.isDuplicate ? props.isDuplicate(v, props.value) : props.value.includes(v)
 }
 
 const problem = computed(() => {
@@ -40,9 +47,11 @@ const problem = computed(() => {
   if (CONTROL.test(v)) return t('common.labels.control')
   if (EDGE_SPACE.test(v)) return t('common.labels.edgeSpace')
   if ([...v].length > props.maxLength) return t('common.labels.tooLong', { n: props.maxLength })
-  if (props.value.includes(v)) return t('common.labels.duplicate', { label: v })
+  if (taken(v)) return t('common.labels.duplicate', { label: v })
   return null
 })
+
+watch(problem, (p) => emit('problem', p))
 
 function focusOnce(el: unknown) {
   if (!(el instanceof HTMLInputElement) || focused.has(el)) return
@@ -115,7 +124,7 @@ function renderTag(tag: string, index: number) {
           spellcheck="false"
           :data-testid="`${testid}-input`"
           @keydown.enter.prevent="confirm($event, submit)"
-          @keydown.esc.prevent="cancel(deactivate)"
+          @keydown.esc.stop.prevent="cancel(deactivate)"
           @blur="leave(submit, deactivate)"
         />
       </template>

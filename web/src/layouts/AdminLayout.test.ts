@@ -3,7 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { defineComponent, h } from 'vue'
-import { useCrumbTail } from '../composables/crumb'
+import { shellGroup, useCrumbTail } from '../composables/crumb'
+import { staleBundle } from '../router'
 import { i18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import AdminLayout from './AdminLayout.vue'
@@ -12,6 +13,7 @@ const api = vi.hoisted(() => ({ getMe: vi.fn(), logout: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const Page = { template: '<div data-testid="page" />' }
+const TitledPage = { template: '<div><h1 tabindex="-1">Title</h1></div>' }
 const NamedPage = defineComponent({
   setup() {
     useCrumbTail(() => '深夜食堂')
@@ -32,6 +34,8 @@ async function mountLayout(path = '/devices') {
           { path: 'groups', name: 'groups', component: Page },
           { path: 'groups/:groupId', name: 'groupHome', component: Page, meta: { nav: 'groups' } },
           { path: 'groups/:groupId/named', name: 'groupNamed', component: NamedPage, meta: { nav: 'groups' } },
+          { path: 'groups/:groupId/kv', name: 'groupKV', component: Page, meta: { nav: 'groups', title: 'groupNav.kv' } },
+          { path: 'titled', name: 'titled', component: TitledPage },
           { path: 'my/bots', name: 'myBots', component: Page },
           { path: 'root/groups', name: 'rootGroups', component: Page },
         ],
@@ -64,6 +68,100 @@ describe('AdminLayout', () => {
   afterEach(() => {
     localStorage.clear()
     vi.unstubAllGlobals()
+    shellGroup.value = null
+    staleBundle.value = false
+  })
+
+  it('stays on the page and says so when logging out fails, and blocks a second click meanwhile', async () => {
+    healthz(200, { status: 'ok' })
+    let finish!: (v: unknown) => void
+    api.logout.mockReturnValueOnce(new Promise((r) => (finish = r)))
+    const { wrapper, router } = await mountLayout()
+    const button = wrapper.get('[data-testid="logout"]')
+    await button.trigger('click')
+    expect(button.attributes('disabled')).toBeDefined()
+    finish({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/devices')
+    expect(wrapper.get('[data-testid="logout-error"]').text()).toContain('登出没有完成')
+    expect(button.attributes('disabled')).toBeUndefined()
+  })
+
+  it('goes to the login page after logging out', async () => {
+    healthz(200, { status: 'ok' })
+    api.logout.mockResolvedValueOnce({ data: undefined, response: new Response(null, { status: 204 }) })
+    const { wrapper, router } = await mountLayout()
+    await wrapper.get('[data-testid="logout"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/login')
+  })
+
+  it('says the service cannot be reached once it had answered before', async () => {
+    vi.useFakeTimers()
+    try {
+      healthz(200, { status: 'ok' })
+      const { wrapper } = await mountLayout()
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
+      await vi.advanceTimersByTimeAsync(60_000)
+      await flushPromises()
+      expect(wrapper.get('[data-testid="health"]').text()).toContain('连不上服务')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('offers a skip link that moves focus to the main content', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper } = await mountLayout()
+    await wrapper.get('[data-testid="skip-link"]').trigger('click')
+    expect(document.activeElement?.id).toBe('main')
+  })
+
+  it('names the command button with its visible text', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper } = await mountLayout()
+    const button = wrapper.get('.command-button')
+    expect(button.attributes('aria-label')).toContain(button.get('span').text().replace('…', ''))
+  })
+
+  it('asks to reload when page code could not be loaded', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper } = await mountLayout()
+    expect(wrapper.find('[data-testid="stale-bundle"]').exists()).toBe(false)
+    staleBundle.value = true
+    await flushPromises()
+    expect(wrapper.get('[data-testid="stale-bundle"]').text()).toContain('服务已更新')
+    expect(wrapper.find('[data-testid="stale-bundle"] button').exists()).toBe(true)
+  })
+
+  it('moves focus to the new page title after navigating', async () => {
+    healthz(200, { status: 'ok' })
+    const { router } = await mountLayout()
+    await router.push('/titled')
+    await flushPromises()
+    expect(document.activeElement?.tagName).toBe('H1')
+  })
+
+  it('shows the group and the page inside it in the breadcrumb', async () => {
+    healthz(200, { status: 'ok' })
+    shellGroup.value = { id: 12, title: '深夜食堂', actions: [] }
+    const { wrapper } = await mountLayout('/groups/12/kv')
+    const links = wrapper.findAll('.crumb a')
+    expect(links.map((a) => [a.text(), a.attributes('href')])).toEqual([
+      ['我的群', '/groups'],
+      ['深夜食堂', '/groups/12'],
+    ])
+    expect(wrapper.get('[data-testid="crumb-tail"]').text()).toBe('群KV库')
+  })
+
+  it('leads back to All groups when the group was opened from there', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper, router } = await mountLayout('/root/groups')
+    shellGroup.value = { id: 12, title: '深夜食堂', actions: [] }
+    await router.push('/groups/12/kv')
+    await flushPromises()
+    expect(wrapper.get('.crumb a').attributes('href')).toBe('/root/groups')
+    expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('全部群')
   })
 
   it('marks the current page in the sidebar and breadcrumb', async () => {

@@ -1,15 +1,16 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, provide, ref, watch, watchEffect, type Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute } from 'vue-router'
-import { NButton, NSpin } from 'naive-ui'
+import { NButton } from 'naive-ui'
 import { getGroup } from '../api/gen/sdk.gen'
 import type { GroupBody } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { groupKey } from '../composables/useGroup'
-import { useCrumbTail } from '../composables/crumb'
+import { shellGroup } from '../composables/crumb'
 import AppIcon from '../components/AppIcon.vue'
 import UnavailableState from '../components/UnavailableState.vue'
+import LoadingLine from '../components/LoadingLine.vue'
 
 const { t } = useI18n()
 const route = useRoute()
@@ -17,23 +18,31 @@ const route = useRoute()
 const group = ref<GroupBody | null>(null)
 const loading = ref(false)
 const errorStatus = ref<number | null>(null)
+const refreshFailed = ref(false)
 
 const canViewBlueprints = computed(() => (group.value?.allowed_actions ?? []).includes('group.blueprints.view'))
-const inBlueprints = computed(() => route.name === 'groupBlueprints' || route.name === 'blueprintEditor')
+const inBlueprints = computed(() => route.name === 'groupBlueprints' || route.name === 'blueprintEditor' || route.name === 'blueprintImport')
 const canViewRecords = computed(() => (group.value?.allowed_actions ?? []).includes('group.records.view'))
 const canViewActionLogs = computed(() => (group.value?.allowed_actions ?? []).includes('group.actions.view'))
 const canViewKV = computed(() => (group.value?.allowed_actions ?? []).includes('group.kv.view'))
-const inRecords = computed(() => route.name === 'groupRecords' || route.name === 'executionRecord' || route.name === 'groupRecordExports')
+const inRecords = computed(
+  () => route.name === 'groupRecords' || route.name === 'executionRecord' || route.name === 'recordByTrace' || route.name === 'groupRecordExports',
+)
 
 let generation = 0
 
 async function load() {
   const gen = ++generation
   const id = Number(route.params.groupId)
+  refreshFailed.value = false
   if (!Number.isSafeInteger(id) || id <= 0) {
     group.value = null
     errorStatus.value = 404
     return
+  }
+  if (group.value?.id !== id) {
+    group.value = null
+    errorStatus.value = null
   }
   loading.value = true
   try {
@@ -43,8 +52,13 @@ async function load() {
     errorStatus.value = null
   } catch (err) {
     if (gen !== generation) return
+    const status = statusOf(err)
+    if (group.value && status !== 404 && status !== 403) {
+      refreshFailed.value = true
+      return
+    }
     group.value = null
-    errorStatus.value = statusOf(err)
+    errorStatus.value = status
   } finally {
     if (gen === generation) loading.value = false
   }
@@ -58,7 +72,13 @@ provide(groupKey, {
 
 watch(() => route.params.groupId, () => void load(), { immediate: true })
 
-useCrumbTail(() => (group.value ? group.value.title || t('groupTerms.untitled') : null))
+watchEffect(() => {
+  const g = group.value
+  shellGroup.value = g ? { id: g.id, title: g.title || t('groupTerms.untitled'), actions: g.allowed_actions ?? [] } : null
+})
+onBeforeUnmount(() => {
+  if (shellGroup.value?.id === group.value?.id) shellGroup.value = null
+})
 </script>
 
 <template>
@@ -117,7 +137,12 @@ useCrumbTail(() => (group.value ? group.value.title || t('groupTerms.untitled') 
         {{ t('groupNav.kv') }}
       </RouterLink>
     </nav>
-    <RouterView />
+    <div v-if="refreshFailed" class="rg-notice tone-red" role="alert" data-testid="refresh-error">
+      <AppIcon name="warn" :size="16" />
+      <span>{{ t('group.refreshFailed') }}</span>
+      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    </div>
+    <RouterView :key="String(route.params.groupId)" />
   </template>
 
   <section v-else-if="errorStatus === 404 || errorStatus === 403" class="rg-state" data-testid="not-found">
@@ -136,11 +161,12 @@ useCrumbTail(() => (group.value ? group.value.title || t('groupTerms.untitled') 
   </section>
 
   <section v-else class="rg-state" :aria-busy="true" data-testid="loading">
-    <NSpin size="small" />
+    <LoadingLine />
   </section>
 </template>
 
 <style scoped>
+
 .group-subnav {
   display: flex;
   flex-wrap: wrap;

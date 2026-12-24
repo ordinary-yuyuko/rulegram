@@ -134,11 +134,6 @@ function go(n: number) {
   opacity: 0.48;
   cursor: default;
 }
-.rg-pager-step:focus-visible,
-.rg-pager-num:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .rg-pager-gap {
   min-width: 18px;
   color: var(--muted);

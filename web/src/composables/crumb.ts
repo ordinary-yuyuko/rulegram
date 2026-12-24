@@ -1,4 +1,4 @@
-import { inject, onBeforeUnmount, watchEffect, type InjectionKey, type Ref } from 'vue'
+import { inject, onBeforeUnmount, ref, watchEffect, type InjectionKey, type Ref } from 'vue'
 
 export const crumbTailKey: InjectionKey<Ref<string | null>> = Symbol('crumbTail')
 
@@ -12,3 +12,11 @@ export function useCrumbTail(text: () => string | null) {
     if (tail.value === mine) tail.value = null
   })
 }
+
+export interface ShellGroup {
+  id: number
+  title: string
+  actions: string[]
+}
+
+export const shellGroup = ref<ShellGroup | null>(null)

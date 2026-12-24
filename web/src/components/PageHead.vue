@@ -4,9 +4,9 @@ defineProps<{ index: string; section: string; title: string }>()
 
 <template>
   <div class="page-head">
-    <div>
+    <div class="head-text">
       <p class="eyebrow"><span>{{ index }}</span> / {{ section }}</p>
-      <h1>{{ title }}</h1>
+      <h1 tabindex="-1">{{ title }}</h1>
       <p v-if="$slots.default" class="desc"><slot /></p>
     </div>
     <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
@@ -20,6 +20,15 @@ defineProps<{ index: string; section: string; title: string }>()
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 23px;
+}
+.head-text {
+  min-width: 0;
+}
+h1 {
+  overflow-wrap: anywhere;
+}
+h1:focus {
+  outline: none;
 }
 .eyebrow {
   display: flex;

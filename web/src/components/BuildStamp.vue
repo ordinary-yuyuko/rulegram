@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { NPopover } from 'naive-ui'
 import { build, buildLabel, PROJECT_URL } from '../buildinfo'
 import { dateTimeSeconds } from '../format'
+import { copyText } from '../composables/copyText'
 import AppIcon from './AppIcon.vue'
 
 const { t } = useI18n()
 
 const label = buildLabel(build)
-const copied = ref(false)
+const copied = ref<'ok' | 'failed' | null>(null)
+let copiedTimer: ReturnType<typeof setTimeout> | undefined
 
 const rows = computed(() => [
   { key: 'version', label: t('build.version'), value: label },
@@ -25,9 +27,9 @@ async function copy() {
     `commit time: ${build.commitTime || '-'}`,
     `dirty: ${build.dirty}`,
   ].join('\n')
-  await navigator.clipboard.writeText(text)
-  copied.value = true
-  setTimeout(() => (copied.value = false), 1500)
+  copied.value = (await copyText(text)) ? 'ok' : 'failed'
+  clearTimeout(copiedTimer)
+  copiedTimer = setTimeout(() => (copied.value = null), 1500)
 }
 </script>
 
@@ -47,8 +49,9 @@ async function copy() {
             <dd class="mono" :data-testid="`build-${r.key}`">{{ r.value }}</dd>
           </template>
         </dl>
-        <button type="button" class="copy" data-testid="build-copy" @click="copy">
-          <AppIcon :name="copied ? 'check' : 'copy'" :size="13" />{{ copied ? t('build.copied') : t('build.copy') }}
+        <button type="button" class="copy" :class="{ 'tone-red': copied === 'failed' }" data-testid="build-copy" @click="copy">
+          <AppIcon :name="copied === 'ok' ? 'check' : copied === 'failed' ? 'warn' : 'copy'" :size="13" />
+          <span>{{ copied === 'ok' ? t('build.copied') : copied === 'failed' ? t('build.copyFailed') : t('build.copy') }}</span>
         </button>
       </div>
     </NPopover>
@@ -110,6 +113,9 @@ dd {
 }
 .copy {
   color: var(--muted);
+}
+.copy.tone-red {
+  color: var(--tone);
 }
 .copy:hover {
   color: var(--ink);

@@ -134,7 +134,7 @@ function toggleAll() {
       <ul v-else :class="{ pickable }">
         <li v-for="m in shownModels" :key="m">
           <label v-if="pickable" class="model">
-            <input v-model="picked" type="checkbox" :value="m" :data-testid="`pick-${m}`" />
+            <input v-model="picked" class="rg-check" type="checkbox" :value="m" :data-testid="`pick-${m}`" />
             <span class="mono">{{ m }}</span>
           </label>
           <span v-else class="model mono">{{ m }}</span>
@@ -311,10 +311,6 @@ label.model:has(input:checked) {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--edge));
   background: var(--accent-soft);
   color: var(--accent);
-}
-label.model input {
-  margin: 0;
-  accent-color: var(--accent);
 }
 @keyframes enter {
   from {

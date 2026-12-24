@@ -180,6 +180,155 @@ describe('router guard', () => {
     expect(router.currentRoute.value.path).toBe('/my/bots')
   })
 
+  it('shows the not-found page inside the shell for an unknown address', async () => {
+    mockMe(true)
+    await router.push('/no/such/page')
+    expect(router.currentRoute.value.name).toBe('notFound')
+    expect(router.currentRoute.value.path).toBe('/no/such/page')
+    expect(router.currentRoute.value.matched).toHaveLength(2)
+  })
+
+  it('shows the not-found page inside the group layout for an unknown address under a group', () => {
+    const r = router.resolve('/groups/12/nope')
+    expect(r.name).toBe('groupNotFound')
+    expect(r.matched).toHaveLength(3)
+  })
+
+  it('shows the not-found page to a bots-only user instead of redirecting', async () => {
+    getMe.mockResolvedValue({ data: { ...ME, is_root: false, scope: 'bots' }, response: new Response(null, { status: 200 }) })
+    await router.push('/no/such/page')
+    expect(router.currentRoute.value.name).toBe('notFound')
+  })
+
+  it('still sends an anonymous visitor of an unknown address to login', async () => {
+    mockMe(false)
+    await router.push('/no/such/page')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(router.currentRoute.value.query.next).toBe('/no/such/page')
+  })
+
+  it('names the document after the page', async () => {
+    const { i18n } = await import('./i18n')
+    i18n.global.locale.value = 'en'
+    mockMe(true)
+    await router.push('/devices')
+    expect(document.title).toBe(`${i18n.global.t('nav.devices')} · rulegram`)
+    await router.push('/groups/12/kv')
+    expect(document.title).toBe(`${i18n.global.t('groupNav.kv')} · rulegram`)
+    await router.push('/no/such/page')
+    expect(document.title).toBe(`${i18n.global.t('common.pageNotFound')} · rulegram`)
+    mockMe(false)
+    await router.push('/login')
+    expect(document.title).toBe(`${i18n.global.t('login.tabTitle')} · rulegram`)
+  })
+
+  it('adds the group name to the title of a page inside that group', async () => {
+    const { i18n } = await import('./i18n')
+    const { shellGroup } = await import('./composables/crumb')
+    const { pageTitle } = await import('./router')
+    i18n.global.locale.value = 'en'
+    mockMe(true)
+    await router.push('/groups/12/kv')
+    shellGroup.value = { id: 12, title: 'Night Diner', actions: [] }
+    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · Night Diner · rulegram`)
+    shellGroup.value = { id: 13, title: 'Other', actions: [] }
+    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · rulegram`)
+    shellGroup.value = null
+  })
+
+  it('shows the progress bar only for a navigation slower than 150ms', async () => {
+    vi.useFakeTimers()
+    try {
+      const { navProgress } = await import('./router')
+      let release!: () => void
+      getMe.mockImplementation(() => new Promise((r) => (release = () => r({ data: ME, response: new Response(null, { status: 200 }) }))))
+      const done = router.push('/devices')
+      await vi.advanceTimersByTimeAsync(149)
+      expect(navProgress.value).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(navProgress.value).toBe(true)
+      release()
+      await done
+      expect(navProgress.value).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('remembers that the session ended when a signed-in user is sent to login', async () => {
+    const { useAuthStore } = await import('./stores/auth')
+    const { handleUnauthorized } = await import('./router')
+    mockMe(true)
+    await router.push('/devices')
+    mockMe(false)
+    await handleUnauthorized()
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(useAuthStore().takeLogoutReason()).toBe('expired')
+  })
+
+  it('keeps a more specific logout reason', async () => {
+    const { useAuthStore } = await import('./stores/auth')
+    const { handleUnauthorized } = await import('./router')
+    mockMe(true)
+    await router.push('/devices')
+    useAuthStore().setLogoutReason('not_eligible')
+    await handleUnauthorized()
+    expect(useAuthStore().takeLogoutReason()).toBe('not_eligible')
+  })
+
+  it('remembers that the session ended when /api/me turns 401 on a later navigation', async () => {
+    const { useAuthStore } = await import('./stores/auth')
+    mockMe(true)
+    await router.push('/devices')
+    mockMe(false)
+    await router.push('/groups')
+    expect(router.currentRoute.value.path).toBe('/login')
+    expect(useAuthStore().takeLogoutReason()).toBe('expired')
+  })
+
+  it('records no reason for a visitor who was never signed in', async () => {
+    const { useAuthStore } = await import('./stores/auth')
+    mockMe(false)
+    await router.push('/devices')
+    expect(useAuthStore().takeLogoutReason()).toBeNull()
+  })
+
+  it('gives every named route a page title key that exists in both locales', async () => {
+    const zh = (await import('./i18n/zh-CN')).default
+    const en = (await import('./i18n/en')).default
+    const lookup = (m: object, k: string) => k.split('.').reduce<unknown>((at, p) => (at as Record<string, unknown> | undefined)?.[p], m)
+    for (const r of router.getRoutes().filter((r) => r.name)) {
+      const key = r.meta.title
+      expect(typeof key, String(r.name)).toBe('string')
+      expect(typeof lookup(zh, key as string), key as string).toBe('string')
+      expect(typeof lookup(en, key as string), key as string).toBe('string')
+    }
+  })
+
+  it('restores the saved scroll position and otherwise goes to the top', async () => {
+    const scroll = router.options.scrollBehavior!
+    const to = router.resolve('/devices') as unknown as Parameters<typeof scroll>[0]
+    const from = router.resolve('/') as unknown as Parameters<typeof scroll>[1]
+    expect(await scroll(to, from, { left: 0, top: 120 })).toEqual({ left: 0, top: 120 })
+    expect(await scroll(to, from, null)).toEqual({ top: 0 })
+  })
+
+  it('flags a stale bundle when page code fails to load', async () => {
+    const { staleBundle } = await import('./router')
+    mockMe(true)
+    router.addRoute({ path: '/broken', component: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/x.js')) })
+    await router.push('/broken').catch(() => {})
+    expect(staleBundle.value).toBe(true)
+  })
+
+  it('does not flag a stale bundle for other navigation errors', async () => {
+    const { staleBundle } = await import('./router')
+    mockMe(true)
+    router.addRoute({ path: '/throws', component: () => Promise.reject(new Error('boom')) })
+    await router.push('/throws').catch(() => {})
+    expect(staleBundle.value).toBe(false)
+  })
+
   it('records the reason from a 401 on /api/me and lands on the login page', async () => {
     // beforeEach 重置了模块，要拿和 router 同一份 client 实例，只能在这里动态导入
     const { client } = await import('./api/gen/client.gen')

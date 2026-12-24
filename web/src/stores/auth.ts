@@ -11,6 +11,9 @@ export const useAuthStore = defineStore('auth', {
     loaded: false,
     logoutReason: null as string | null,
   }),
+  getters: {
+    scope: (s): MeBody['scope'] => s.me?.scope ?? 'full',
+  },
   actions: {
     // 只有 401 才算未登录。503 是服务端暂时无法判断登录权限、会话还在；这时清掉 me 并跳去登录页会让用户以为被登出
     async fetchMe(): Promise<AuthStatus> {

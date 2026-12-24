@@ -54,6 +54,17 @@ describe('auth store fetchMe', () => {
     expect(await useAuthStore().fetchMe()).toBe('unavailable')
   })
 
+  it('exposes the login scope of the user', async () => {
+    const auth = useAuthStore()
+    expect(auth.scope).toBe('full')
+    getMe.mockResolvedValue(reply(200, { ...ME, scope: 'bots' }))
+    await auth.fetchMe()
+    expect(auth.scope).toBe('bots')
+    getMe.mockResolvedValue(reply(200, ME))
+    await auth.fetchMe()
+    expect(auth.scope).toBe('full')
+  })
+
   it('recovers after a retry', async () => {
     getMe.mockResolvedValueOnce(reply(503)).mockResolvedValueOnce(reply(200, ME))
     const auth = useAuthStore()

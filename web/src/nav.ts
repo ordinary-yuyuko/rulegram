@@ -1,4 +1,5 @@
 import type { IconName } from './components/icons'
+import type { MeBody } from './api/gen/types.gen'
 
 export interface NavItem {
   name: string
@@ -38,6 +39,19 @@ export const navGroups: NavGroup[] = [
 
 export const navItems: NavItem[] = navGroups.flatMap((g) => g.items)
 
-export function visibleNavGroups(isRoot: boolean): NavGroup[] {
-  return navGroups.filter((g) => isRoot || !g.rootOnly)
+export type Scope = MeBody['scope']
+
+const BOTS_SCOPE_NAV: ReadonlySet<string> = new Set(['myBots', 'devices'])
+
+export const BOTS_SCOPE_HOME = '/my/bots'
+
+export function allowedInScope(navName: unknown, scope: Scope): boolean {
+  return scope !== 'bots' || (typeof navName === 'string' && BOTS_SCOPE_NAV.has(navName))
+}
+
+export function visibleNavGroups(isRoot: boolean, scope: Scope): NavGroup[] {
+  return navGroups
+    .filter((g) => isRoot || !g.rootOnly)
+    .map((g) => ({ ...g, items: g.items.filter((i) => allowedInScope(i.name, scope)) }))
+    .filter((g) => g.items.length > 0)
 }

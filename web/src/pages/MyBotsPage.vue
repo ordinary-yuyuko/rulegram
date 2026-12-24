@@ -10,9 +10,11 @@ import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import { useRowLink } from '../composables/useRowLink'
 import { dateTime, relativeTime } from '../format'
+import { useAuthStore } from '../stores/auth'
 
 const { t, locale } = useI18n()
 const openRow = useRowLink()
+const auth = useAuthStore()
 
 const body = ref<MyBotsBody | null>(null)
 const loading = ref(false)
@@ -31,10 +33,18 @@ const meter = computed(() => {
 
 const REASONS = ['bots_only', 'banned', 'at_limit'] as const
 
+const reason = computed(() => {
+  const b = body.value
+  if (!b) return null
+  if (!b.can_register) return b.cannot_register
+  return auth.scope === 'bots' ? 'bots_only' : null
+})
+const canRegister = computed(() => ready.value && reason.value === null && body.value!.can_register)
+
 const cannotRegister = computed(() => {
   const b = body.value
-  if (!b || b.can_register) return null
-  const r = b.cannot_register
+  if (!b || canRegister.value || !ready.value) return null
+  const r = reason.value
   const key = (REASONS as readonly string[]).includes(r ?? '') ? r : 'unknown'
   return t(`myBots.cannotRegister.${key}`, { n: b.limit })
 })
@@ -76,11 +86,11 @@ onMounted(load)
   </div>
 
   <div class="top">
-    <section class="rg-panel add" :class="{ locked: ready && !body!.can_register }" data-testid="add-panel">
+    <section class="rg-panel add" :class="{ locked: ready && !canRegister }" data-testid="add-panel">
       <div class="rg-panel-head">
         <h2 class="rg-panel-title"><AppIcon name="plus" :size="16" />{{ t('myBots.add.title') }}</h2>
         <NButton
-          v-if="ready && body!.can_register"
+          v-if="canRegister"
           tag="a"
           type="primary"
           :href="body!.add_link"
@@ -114,7 +124,7 @@ onMounted(load)
         <span class="mono cap" data-testid="limit">{{ ready ? (unlimited ? '∞' : pad(body!.limit)) : '--' }}</span>
       </div>
       <p class="caption">{{ t('myBots.used') }} · {{ ready ? (unlimited ? t('myBots.unlimited') : t('myBots.limit', { n: body!.limit })) : '' }}</p>
-      <div v-if="ready && !unlimited" class="meter" :class="{ full: !body!.can_register && body!.cannot_register === 'at_limit' }" role="presentation">
+      <div v-if="ready && !unlimited" class="meter" :class="{ full: reason === 'at_limit' }" role="presentation">
         <i :style="{ width: `${meter}%` }" />
       </div>
       <p class="in-use"><i class="dot" /><b class="mono">{{ ready ? pad(inUseTotal) : '--' }}</b>{{ t('myBots.inUseTotal') }}</p>

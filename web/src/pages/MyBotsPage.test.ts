@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { createPinia, setActivePinia } from 'pinia'
+import { useAuthStore } from '../stores/auth'
 import { i18n } from '../i18n'
 import type { MyBotItem, MyBotsBody } from '../api/gen/types.gen'
 import MyBotsPage from './MyBotsPage.vue'
@@ -44,6 +46,7 @@ enableAutoUnmount(afterEach)
 describe('MyBotsPage', () => {
   beforeEach(() => {
     i18n.global.locale.value = 'en'
+    setActivePinia(createPinia())
     api.listMyBots.mockReset().mockResolvedValue(ok(body()))
   })
 
@@ -104,6 +107,15 @@ describe('MyBotsPage', () => {
     const { wrapper } = await mountPage()
     expect(wrapper.get('[data-testid="add-bot"]').attributes('disabled')).toBeDefined()
     expect(wrapper.get('[data-testid="cannot-register"]').text()).toContain(text)
+  })
+
+  it('says a bots-only user cannot add a new bot even when the list allows it', async () => {
+    useAuthStore().me = { telegram_id: 3, display_name: 'carol', is_root: false, scope: 'bots' }
+    const { wrapper } = await mountPage()
+    const add = wrapper.get('[data-testid="add-bot"]')
+    expect(add.attributes('disabled')).toBeDefined()
+    expect(add.attributes('href')).toBeUndefined()
+    expect(wrapper.get('[data-testid="cannot-register"]').text()).toContain('Replacing the token of an existing bot still works.')
   })
 
   it('shows the empty state with the add steps still visible', async () => {

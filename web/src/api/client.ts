@@ -9,9 +9,13 @@ function skipsUnauthorizedRedirect(path: string): boolean {
   return path === '/api/me' || path.startsWith('/api/auth/login-requests')
 }
 
-export function setupApiClient(onUnauthorized: () => void) {
+export function setupApiClient(onUnauthorized: () => void, onBotsOnly: () => void = () => {}) {
   client.setConfig({ baseUrl: '', credentials: 'same-origin' })
   client.interceptors.response.use((response, request) => {
+    if (response.status === 403) {
+      if (response.headers.get(REASON_HEADER) === 'bots_only') onBotsOnly()
+      return response
+    }
     if (response.status !== 401) return response
     // 服务端只在删会话的那一次 401 带原因，之后的 401 不再带；所以 /api/me 的 401 也要在这里记下
     const reason = response.headers.get(REASON_HEADER)

@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from './stores/auth'
+import { BOTS_SCOPE_HOME, allowedInScope } from './nav'
 
 export const router = createRouter({
   history: createWebHistory(),
@@ -66,14 +67,25 @@ export function safeNext(next: unknown): string {
 }
 
 router.beforeEach(async (to) => {
-  const status = await useAuthStore().fetchMe()
+  const auth = useAuthStore()
+  const status = await auth.fetchMe()
   if (to.matched.some((r) => r.meta.requiresAuth) && status === 'anonymous') {
     return { path: '/login', query: { next: to.fullPath } }
   }
   if (to.name === 'login' && status === 'authenticated') {
     return safeNext(to.query.next)
   }
+  if (to.matched.some((r) => r.meta.requiresAuth) && !allowedInScope(to.meta.nav ?? to.name, auth.scope)) {
+    return BOTS_SCOPE_HOME
+  }
 })
+
+let botsOnlyCheck: Promise<unknown> | null = null
+
+export function handleBotsOnly() {
+  botsOnlyCheck ??= router.replace({ path: router.currentRoute.value.fullPath, force: true }).finally(() => (botsOnlyCheck = null))
+  return botsOnlyCheck
+}
 
 export function handleUnauthorized() {
   useAuthStore().clear()

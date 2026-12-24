@@ -23,6 +23,7 @@ async function mountLayout(path = '/devices') {
           { path: 'devices', name: 'devices', component: Page },
           { path: 'groups', name: 'groups', component: Page },
           { path: 'groups/:groupId', name: 'groupHome', component: Page, meta: { nav: 'groups' } },
+          { path: 'my/bots', name: 'myBots', component: Page },
           { path: 'root/groups', name: 'rootGroups', component: Page },
         ],
       },
@@ -124,6 +125,18 @@ describe('AdminLayout', () => {
     expect(plain.find('a[href="/root/groups"]').exists()).toBe(false)
     expect(plain.find('a[href="/root/access"]').exists()).toBe(false)
     expect(plain.find('a[href="/groups"]').exists()).toBe(true)
+  })
+
+  it('keeps only My bots and devices in the navigation and the command palette for a bots-only user', async () => {
+    healthz(200, { status: 'ok' })
+    useAuthStore().me = { telegram_id: 3, display_name: 'carol', is_root: false, scope: 'bots' }
+    const { wrapper } = await mountLayout('/my/bots')
+    expect(wrapper.findAll('.nav-link').map((a) => a.attributes('href'))).toEqual(['/my/bots', '/devices'])
+    expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('我的 bot')
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
+    await flushPromises()
+    const rows = Array.from(document.querySelectorAll('[data-testid="command-palette"] [role="option"] .path')).map((r) => r.textContent)
+    expect(rows).toEqual(['/my/bots', '/devices'])
   })
 
   it('marks My groups while inside a group', async () => {

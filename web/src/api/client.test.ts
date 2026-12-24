@@ -16,12 +16,14 @@ function respond(status: number, reason?: string, body: unknown = {}) {
 
 describe('api client response interceptor', () => {
   let onUnauthorized: ReturnType<typeof vi.fn<() => void>>
+  let onBotsOnly: ReturnType<typeof vi.fn<() => void>>
 
   beforeEach(() => {
     setActivePinia(createPinia())
     client.interceptors.response.clear()
     onUnauthorized = vi.fn<() => void>()
-    setupApiClient(onUnauthorized)
+    onBotsOnly = vi.fn<() => void>()
+    setupApiClient(onUnauthorized, onBotsOnly)
   })
 
   it('does not record a logout reason for a 409 with a reason', async () => {
@@ -62,6 +64,22 @@ describe('api client response interceptor', () => {
     respond(401, 'not_eligible')
     await client.get({ url: '/api/me' })
     expect(useAuthStore().takeLogoutReason()).toBe('not_eligible')
+    expect(onUnauthorized).not.toHaveBeenCalled()
+  })
+
+  it('rechecks the login scope on a 403 bots_only without logging out', async () => {
+    respond(403, 'bots_only')
+    const result = await client.get({ url: '/api/my/groups' })
+    expect(onBotsOnly).toHaveBeenCalledOnce()
+    expect(onUnauthorized).not.toHaveBeenCalled()
+    expect(useAuthStore().takeLogoutReason()).toBeNull()
+    expect(() => unwrap(result)).toThrow(HttpError)
+  })
+
+  it('leaves other 403s to the page', async () => {
+    respond(403, 'forbidden')
+    await client.get({ url: '/api/groups/12' })
+    expect(onBotsOnly).not.toHaveBeenCalled()
     expect(onUnauthorized).not.toHaveBeenCalled()
   })
 })

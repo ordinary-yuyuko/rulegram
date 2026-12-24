@@ -27,7 +27,7 @@ const keyHint = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
 const paletteOpen = ref(false)
 const health = ref<Health | null>(null)
 
-const groups = computed(() => visibleNavGroups(auth.me?.is_root ?? false))
+const groups = computed(() => visibleNavGroups(auth.me?.is_root ?? false, auth.scope))
 const currentName = computed(() => (route.meta.nav as string | undefined) ?? route.name)
 const current = computed(() => navItems.find((i) => i.name === currentName.value))
 const initial = computed(() => Array.from(auth.me?.display_name ?? '?')[0]?.toUpperCase() ?? '?')

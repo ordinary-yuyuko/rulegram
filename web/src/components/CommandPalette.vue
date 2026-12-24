@@ -18,7 +18,7 @@ const input = ref<HTMLInputElement | null>(null)
 
 const rows = computed(() => {
   const q = query.value.trim().toLowerCase()
-  return visibleNavGroups(auth.me?.is_root ?? false)
+  return visibleNavGroups(auth.me?.is_root ?? false, auth.scope)
     .flatMap((g) => g.items)
     .filter((item) => `${t(`nav.${item.name}`)} ${item.path} ${item.name}`.toLowerCase().includes(q))
 })

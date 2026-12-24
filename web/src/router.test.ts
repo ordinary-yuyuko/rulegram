@@ -132,7 +132,52 @@ describe('router guard', () => {
     const root = navGroups.find((g) => g.label === 'nav.root')!
     expect(root.items.map((i) => i.name)).toContain('rootUsage')
     expect(root.items.find((i) => i.name === 'rootUsage')!.path).toBe('/root/usage')
-    expect(visibleNavGroups(false).flatMap((g) => g.items).some((i) => i.name === 'rootUsage')).toBe(false)
+    expect(visibleNavGroups(false, 'full').flatMap((g) => g.items).some((i) => i.name === 'rootUsage')).toBe(false)
+  })
+
+  it('sends a bots-only user from any other page to My bots', async () => {
+    getMe.mockResolvedValue({ data: { ...ME, is_root: false, scope: 'bots' }, response: new Response(null, { status: 200 }) })
+    for (const path of ['/', '/groups', '/groups/12/blueprints', '/root/groups']) {
+      await router.push(path)
+      expect(router.currentRoute.value.path).toBe('/my/bots')
+    }
+    await router.push('/my/bots/7001')
+    expect(router.currentRoute.value.path).toBe('/my/bots/7001')
+    await router.push('/devices')
+    expect(router.currentRoute.value.path).toBe('/devices')
+  })
+
+  it('sends a bots-only user who just logged in to My bots', async () => {
+    getMe.mockResolvedValue({ data: { ...ME, is_root: false, scope: 'bots' }, response: new Response(null, { status: 200 }) })
+    await router.push('/login?next=/groups')
+    expect(router.currentRoute.value.path).toBe('/my/bots')
+  })
+
+  it('rechecks the user and leaves the page on a 403 bots_only', async () => {
+    const { client } = await import('./api/gen/client.gen')
+    const { setupApiClient } = await import('./api/client')
+    const { handleBotsOnly } = await import('./router')
+    let checked: Promise<unknown> | undefined
+    setupApiClient(
+      () => {},
+      () => (checked = handleBotsOnly()),
+    )
+    mockMe(true)
+    await router.push('/groups')
+    expect(router.currentRoute.value.path).toBe('/groups')
+    getMe.mockClear()
+    getMe.mockResolvedValue({ data: { ...ME, is_root: false, scope: 'bots' }, response: new Response(null, { status: 200 }) })
+    client.setConfig({
+      baseUrl: 'http://localhost',
+      fetch: () =>
+        Promise.resolve(new Response('{}', { status: 403, headers: { 'X-Rulegram-Reason': 'bots_only', 'Content-Type': 'application/json' } })),
+    })
+    await client.get({ url: '/api/my/groups' })
+    await checked
+    expect(getMe).toHaveBeenCalled()
+    const { useAuthStore } = await import('./stores/auth')
+    expect(useAuthStore().scope).toBe('bots')
+    expect(router.currentRoute.value.path).toBe('/my/bots')
   })
 
   it('records the reason from a 401 on /api/me and lands on the login page', async () => {

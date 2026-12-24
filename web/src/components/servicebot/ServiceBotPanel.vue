@@ -62,6 +62,15 @@ const currentKey = computed(() => (current.value ? keyOf(current.value) : ''))
 const choice = computed(() => choiceDraft.value ?? currentKey.value)
 const mainBotUsername = computed(() => candidates.value.find((c) => c.kind === 'instance')?.username ?? null)
 const reason = computed(() => (view.value && !view.value.serving ? view.value.not_serving_reason : null))
+const inGroup = computed(() => !!current.value && current.value.status !== 'left')
+const notAdmin = computed(() => inGroup.value && current.value?.is_admin === false)
+const privacyOn = computed(() => notAdmin.value && current.value?.reads_all_messages === false)
+const dmLink = computed(() => (inGroup.value ? current.value?.dm_link || null : null))
+const currentHandle = computed(() => {
+  const c = current.value
+  if (!c) return ''
+  return c.username ? `@${c.username}` : nameOf(c)
+})
 const unboundReason = computed(() => {
   const r = view.value?.unbound_reason
   if (!r) return null
@@ -119,6 +128,7 @@ async function choose(key: string) {
     message.success(t('serviceBot.saved', { name: nameOf(c) }))
   } catch (err) {
     actionError.value = errorText(err, 'serviceBot.saveFailed')
+    if (err instanceof HttpError && err.status === 409) void load()
   } finally {
     choiceDraft.value = null
     saving.value = false
@@ -267,6 +277,30 @@ defineExpose({ load })
         </div>
       </div>
 
+      <div v-if="notAdmin || dmLink" class="sb-checks">
+        <div v-if="notAdmin" class="sb-check tone-warning" role="status" data-testid="service-bot-not-admin">
+          <AppIcon name="shield" :size="14" />
+          <p>
+            <b>{{ t('serviceBot.notAdminTitle', { bot: currentHandle }) }}</b>
+            <span>{{ t('serviceBot.notAdminHint') }}</span>
+          </p>
+        </div>
+        <div v-if="privacyOn" class="sb-check tone-warning" role="status" data-testid="service-bot-privacy">
+          <AppIcon name="eye" :size="14" />
+          <p>
+            <b>{{ t('serviceBot.privacyTitle', { bot: currentHandle }) }}</b>
+            <span>{{ t('serviceBot.privacyHint') }}</span>
+          </p>
+        </div>
+        <div v-if="dmLink" class="sb-check sb-dm" data-testid="service-bot-dm">
+          <AppIcon name="telegram" :size="14" />
+          <p>
+            <a class="rg-link" :href="dmLink" target="_blank" rel="noopener noreferrer" data-testid="service-bot-dm-link">{{ t('serviceBot.dmLink', { bot: currentHandle }) }}<AppIcon name="arrow" :size="12" /></a>
+            <span>{{ t('serviceBot.dmHint') }}</span>
+          </p>
+        </div>
+      </div>
+
       <div class="sb-choose">
         <label class="rg-field sb-field">
           <span class="label">{{ t('serviceBot.choose') }}</span>
@@ -400,6 +434,51 @@ defineExpose({ load })
 }
 .muted {
   color: var(--muted);
+}
+.sb-checks {
+  display: grid;
+  gap: 8px;
+  padding: 12px 15px 0;
+}
+.sb-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--edge));
+  border-left-width: 3px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--tone) 8%, var(--surface));
+}
+.sb-check > .icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--tone);
+}
+.sb-check p {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.sb-check b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sb-check span {
+  color: var(--soft);
+}
+.sb-dm {
+  --tone: var(--accent);
+  border-style: dashed;
+  border-left-style: solid;
+  background: var(--surface-2);
+}
+.sb-dm a {
+  justify-self: start;
+  font-size: 12.5px;
 }
 .sb-choose {
   display: flex;

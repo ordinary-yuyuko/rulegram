@@ -49,8 +49,11 @@ describe('HomePage', () => {
     api.getBotStatus.mockResolvedValue(botStatus(false))
     const w = await mountAs(true)
     const notice = w.get('[data-testid="privacy-mode"]').text()
-    expect(notice).toContain('@rulegram_bot')
-    expect(notice).toContain('BotFather')
+    expect(notice).toContain('主 bot @rulegram_bot')
+    expect(notice).toContain('用本实例 bot 的群')
+    expect(notice).toContain('去 BotFather 关掉隐私模式后重新拉进群')
+    expect(notice).toContain('我的 bot')
+    expect(notice).not.toContain('把 bot 设为群管理员')
   })
 
   it('shows no privacy warning when the bot can read group messages', async () => {

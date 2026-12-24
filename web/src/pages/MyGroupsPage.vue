@@ -91,11 +91,22 @@ onMounted(load)
         </tbody>
       </table>
     </div>
+    <p v-if="loaded && error === null" class="left-hint" data-testid="left-hint"><AppIcon name="lines" :size="12" />{{ t('myGroups.leftHint') }}</p>
   </section>
 </template>
 
 <style scoped>
 .count {
+  font-size: 11px;
+}
+.left-hint {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 15px;
+  border-top: 1px solid var(--edge);
+  color: var(--muted);
   font-size: 11px;
 }
 .group-link {

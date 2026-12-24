@@ -54,6 +54,16 @@ describe('MyGroupsPage', () => {
     expect(admin).toContain('Basic group')
   })
 
+  it('says the list follows the main bot, not whether a group is served, and where groups the main bot left went', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).toContain('Groups the main bot is in')
+    expect(wrapper.text()).toContain('They need not be served')
+    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('Groups the main bot has left are not listed')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('主 bot 离开的群不在这里')
+  })
+
   it('opens the group home by internal ID', async () => {
     const { wrapper, router } = await mountPage()
     await wrapper.get('[data-testid="group-12"] a').trigger('click')
@@ -64,7 +74,8 @@ describe('MyGroupsPage', () => {
   it('suggests adding the bot when there are no groups', async () => {
     api.listMyGroups.mockResolvedValue(ok({ items: [] }))
     const { wrapper } = await mountPage()
-    expect(wrapper.get('[data-testid="empty"]').text()).toContain('Add the bot to a group you manage')
+    expect(wrapper.get('[data-testid="empty"]').text()).toContain('Add the main bot to a group you manage')
+    expect(wrapper.find('[data-testid="left-hint"]').exists()).toBe(false)
   })
 
   it('shows service unavailable on 503 with retry', async () => {
@@ -72,6 +83,7 @@ describe('MyGroupsPage', () => {
     const { wrapper } = await mountPage()
     expect(wrapper.get('[data-testid="load-error"]').text()).toContain('Service unavailable')
     expect(wrapper.find('[data-testid="empty"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="left-hint"]').exists()).toBe(false)
     await wrapper.get('[data-testid="load-error"] button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="group-12"]').exists()).toBe(true)

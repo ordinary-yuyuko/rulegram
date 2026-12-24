@@ -831,6 +831,85 @@ describe('GroupHomePage', () => {
       expect(on.wrapper.get('[data-testid="send-nodes-delegation-state"]').text()).toContain('群主允许群管理员配置发送类节点')
     })
 
+    const USER_CURRENT = { kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', owner: { telegram_id: 42, display_name: 'Carol' }, status: 'present', dm_link: 'https://t.me/my_guard_bot' }
+
+    it('warns that action nodes will fail when the group service bot is not a group admin', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: { ...USER_CURRENT, is_admin: false, reads_all_messages: true } }))
+      const { wrapper } = await mountPage()
+      expect(wrapper.get('[data-testid="service-bot-not-admin"]').text()).toContain('@my_guard_bot is not a group admin')
+      expect(wrapper.get('[data-testid="service-bot-not-admin"]').text()).toContain('Action nodes will fail for lack of permission')
+      expect(wrapper.find('[data-testid="service-bot-privacy"]').exists()).toBe(false)
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="service-bot-not-admin"]').text()).toContain('处理节点会因为没有权限失败')
+    })
+
+    it('asks to make it a group admin or turn privacy mode off when it is not an admin and privacy mode is on', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ADMIN })))
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: { ...USER_CURRENT, is_admin: false, reads_all_messages: false } }))
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="service-bot-not-admin"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="service-bot-privacy"]').text()).toContain('turn privacy mode off in BotFather and add it to the group again')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="service-bot-privacy"]').text()).toContain('设为群管理员，或去 BotFather 关掉隐私模式后重新拉进群')
+    })
+
+    it('does not warn about privacy mode for a group admin, nor when admin status is unknown', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: { ...USER_CURRENT, is_admin: true, reads_all_messages: false } }))
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="service-bot-not-admin"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="service-bot-privacy"]').exists()).toBe(false)
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: { ...SERVICE_BOT.current, is_admin: null, reads_all_messages: null, dm_link: null } }))
+      const again = await mountPage()
+      expect(again.wrapper.find('[data-testid="service-bot-not-admin"]').exists()).toBe(false)
+      expect(again.wrapper.find('[data-testid="service-bot-privacy"]').exists()).toBe(false)
+      expect(again.wrapper.find('[data-testid="service-bot-dm"]').exists()).toBe(false)
+    })
+
+    it('does not warn about a group service bot that has left, whose reason is already at the top', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.getGroupServiceBot.mockResolvedValue(
+        ok({ ...SERVICE_BOT, serving: false, not_serving_reason: 'bot_absent', current: { ...USER_CURRENT, status: 'left', is_admin: false, reads_all_messages: false } }),
+      )
+      const { wrapper } = await mountPage()
+      expect(wrapper.get('[data-testid="service-bot-not-serving"]').text()).toContain('Bot not in group')
+      expect(wrapper.find('[data-testid="service-bot-not-admin"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="service-bot-dm"]').exists()).toBe(false)
+    })
+
+    it('links to a private chat with the group service bot and says admins must message it first', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ADMIN })))
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: { ...USER_CURRENT, is_admin: true, reads_all_messages: true } }))
+      const { wrapper } = await mountPage()
+      const link = wrapper.get('[data-testid="service-bot-dm-link"]')
+      expect(link.attributes('href')).toBe('https://t.me/my_guard_bot')
+      expect(link.attributes('target')).toBe('_blank')
+      expect(link.text()).toContain('@my_guard_bot')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="service-bot-dm"]').text()).toContain('群管理员要先给它发一条消息才收得到通知')
+    })
+
+    it('reloads the candidates after the server refuses a choice', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      const { wrapper } = await mountPage()
+      expect(api.getGroupServiceBot).toHaveBeenCalledTimes(1)
+      api.getGroupServiceBot.mockResolvedValue(
+        ok({ ...SERVICE_BOT, candidates: [SERVICE_BOT.candidates[0], { ...SERVICE_BOT.candidates[1], selectable: false, why: 'bot_absent' }, SERVICE_BOT.candidates[2]] }),
+      )
+      api.setGroupServiceBot.mockResolvedValue(failed(409, 'bot_absent'))
+      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await flushPromises()
+      expect(api.getGroupServiceBot).toHaveBeenCalledTimes(2)
+      expect(select(wrapper).value).toBe('instance')
+      expect(option(wrapper, 'user:7001').disabled).toBe(true)
+      expect(option(wrapper, 'user:7001').text).toContain('Bot not in group')
+      expect(wrapper.get('[data-testid="service-bot-error"]').text()).toBe('The group service bot was not changed: Bot not in group.')
+    })
+
     it('says so when an allowlisted group that never chose one uses the instance bot', async () => {
       api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: undefined, implicit: true }))
       const { wrapper } = await mountPage()

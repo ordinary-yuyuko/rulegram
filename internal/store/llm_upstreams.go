@@ -12,18 +12,22 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-func CountStoredSecrets(ctx context.Context, db *gorm.DB) (platformKeys, groupLLMUpstreams int64, err error) {
+func CountStoredSecrets(ctx context.Context, db *gorm.DB) (platformKeys, groupLLMUpstreams, userBotTokens int64, err error) {
 	db = db.WithContext(ctx)
 	if err = db.Model(&LLMUpstream{}).Where("key_ciphertext IS NOT NULL").Count(&platformKeys).Error; err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
 	if err = db.Model(&GroupLLMUpstream{}).Count(&groupLLMUpstreams).Error; err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return platformKeys, groupLLMUpstreams, nil
+	if err = db.Model(&UserBot{}).Where("token_ciphertext IS NOT NULL").Count(&userBotTokens).Error; err != nil {
+		return 0, 0, 0, err
+	}
+	return platformKeys, groupLLMUpstreams, userBotTokens, nil
 }
 
-func ResetSecrets(ctx context.Context, db *gorm.DB) (cleared, deleted int64, err error) {
+func ResetSecrets(ctx context.Context, db *gorm.DB) (cleared, deleted, userBotTokens int64, err error) {
+	now := time.Now().UTC()
 	err = db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		res := tx.Model(&LLMUpstream{}).Where("key_ciphertext IS NOT NULL").
 			Updates(map[string]any{"key_ciphertext": nil, "key_last4": nil, "rev": gorm.Expr("rev + 1")})
@@ -36,12 +40,23 @@ func ResetSecrets(ctx context.Context, db *gorm.DB) (cleared, deleted int64, err
 			return res.Error
 		}
 		deleted = res.RowsAffected
+		if err := tx.Model(&UserBot{}).Where("token_ciphertext IS NOT NULL").Count(&userBotTokens).Error; err != nil {
+			return err
+		}
+		err := tx.Model(&UserBot{}).Where("1 = 1").UpdateColumns(map[string]any{
+			"token_ciphertext": nil,
+			"token_state":      UserBotTokenInvalid,
+			"token_invalid_at": gorm.Expr("COALESCE(token_invalid_at, ?)", now),
+		}).Error
+		if err != nil {
+			return err
+		}
 		return DeleteSetting(ctx, tx, SettingSecretsCheck)
 	})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return cleared, deleted, nil
+	return cleared, deleted, userBotTokens, nil
 }
 
 type LLMUpstreamRow struct {

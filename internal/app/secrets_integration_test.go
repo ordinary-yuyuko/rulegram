@@ -183,7 +183,7 @@ func TestSecretsReset(t *testing.T) {
 	if err := app.ResetSecrets(ctx, cfg, false, app.Options{DB: db, Stdout: &out, Stderr: &errOut}); err != nil {
 		t.Fatalf("dry run: %v; stderr %s", err, errOut.String())
 	}
-	wantOut := "would clear 3 platform LLM upstream keys and delete 5 group LLM upstreams with their keys\nnothing changed; run again with --yes to proceed\n"
+	wantOut := "would clear 3 platform LLM upstream keys, delete 5 group LLM upstreams with their keys, and clear 0 user bot tokens\nnothing changed; run again with --yes to proceed\n"
 	if out.String() != wantOut {
 		t.Errorf("dry run stdout = %q", out.String())
 	}

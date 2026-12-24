@@ -246,7 +246,7 @@ func contains(s []string, v string) bool {
 	return false
 }
 
-const secretsMismatchErr = `startup error: secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys`
+const secretsMismatchErr = `startup error: secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys and user bot tokens`
 
 func startAndStop(t *testing.T, stderr *syncBuffer) {
 	t.Helper()

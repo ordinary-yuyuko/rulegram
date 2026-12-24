@@ -26,7 +26,7 @@ commands:
   serve        start the service
   openapi      export the OpenAPI document
   healthcheck  probe /healthz for Compose health checks
-  secrets reset  clear all stored LLM upstream keys (when secrets.key is lost)
+  secrets reset  clear all stored LLM upstream keys and user bot tokens (when secrets.key is lost)
   version      print the version
 `
 
@@ -122,6 +122,7 @@ func secretsCmd(args []string) int {
 	fs.Usage = func() {
 		fmt.Fprint(fs.Output(), secretsUsage+`
 Clears every stored LLM upstream key: platform LLM upstream keys are emptied, group LLM upstreams are deleted,
+user bot tokens are cleared (their registrants must forward a new token from BotFather),
 and the secrets check value is removed. Use it when secrets.key is lost.
 Stop all rulegram processes before running it: a process still running with the old
 key would save keys that make the next startup fail.

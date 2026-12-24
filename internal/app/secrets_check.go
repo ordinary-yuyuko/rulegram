@@ -14,7 +14,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/store"
 )
 
-var errSecretsMismatch = errors.New(`secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys`)
+var errSecretsMismatch = errors.New(`secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys and user bot tokens`)
 
 func checkSecrets(ctx context.Context, db *gorm.DB, key secrets.Key) error {
 	s, err := store.GetSetting(ctx, db, store.SettingSecretsCheck)
@@ -22,11 +22,11 @@ func checkSecrets(ctx context.Context, db *gorm.DB, key secrets.Key) error {
 		return err
 	}
 	if s == nil {
-		platform, group, err := store.CountStoredSecrets(ctx, db)
+		platform, group, bots, err := store.CountStoredSecrets(ctx, db)
 		if err != nil {
 			return err
 		}
-		if platform+group > 0 {
+		if platform+group+bots > 0 {
 			return errSecretsMismatch
 		}
 		value := base64.StdEncoding.EncodeToString(key.Seal(secrets.CheckOwner, secrets.CheckPlaintext))
@@ -77,18 +77,18 @@ func ResetSecrets(ctx context.Context, cfg *config.Config, yes bool, o Options) 
 		}
 	}
 	if !yes {
-		platform, group, err := store.CountStoredSecrets(ctx, db)
+		platform, group, bots, err := store.CountStoredSecrets(ctx, db)
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(o.Stdout, "would clear %d platform LLM upstream keys and delete %d group LLM upstreams with their keys\n", platform, group)
+		fmt.Fprintf(o.Stdout, "would clear %d platform LLM upstream keys, delete %d group LLM upstreams with their keys, and clear %d user bot tokens\n", platform, group, bots)
 		fmt.Fprintln(o.Stdout, "nothing changed; run again with --yes to proceed")
 		return nil
 	}
-	cleared, deleted, err := store.ResetSecrets(ctx, db)
+	cleared, deleted, bots, err := store.ResetSecrets(ctx, db)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(o.Stdout, "cleared %d platform LLM upstream keys and deleted %d group LLM upstreams with their keys\n", cleared, deleted)
+	fmt.Fprintf(o.Stdout, "cleared %d platform LLM upstream keys, deleted %d group LLM upstreams with their keys, and cleared %d user bot tokens\n", cleared, deleted, bots)
 	return nil
 }

@@ -614,7 +614,7 @@ export default {
     neverSynced: '尚未同步',
     stale: '名单同步于 {n} 分钟前。向 Telegram 刷新没有成功，暂时按这份名单判断。',
     noAdmins: '群管理名单是空的',
-    leftNotice: 'bot 不在群内。下面是 bot 离群前保留的群管理名单，只有 Root 能看到这个群。',
+    leftNotice: '主 bot 不在群内。下面是主 bot 离群前保留的群管理名单，只有 Root 能看到这个群。',
     kvBusyTitle: '最近因群KV库繁忙失败',
     kvFull: '群KV库已满：已用 {used} 项 / 上限 {limit} 项，新的项写不进去。',
     kvOpen: '打开群KV库',

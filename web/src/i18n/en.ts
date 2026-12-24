@@ -618,7 +618,7 @@ const en: Widen<typeof zhCN> = {
     neverSynced: 'Not synced yet',
     stale: 'The group admin list was synced {n} min ago. Refreshing from Telegram failed, so this list is used for now.',
     noAdmins: 'The group admin list is empty',
-    leftNotice: 'The bot is not in this group. Below is the group admin list kept from before the bot left; only Root can see this group.',
+    leftNotice: 'The main bot is not in this group. Below is the group admin list kept from before the main bot left; only Root can see this group.',
     kvBusyTitle: 'Recently failed because the group KV store was busy',
     kvFull: 'Group KV store full: {used} of {limit} items used, so new items cannot be written.',
     kvOpen: 'Open group KV store',

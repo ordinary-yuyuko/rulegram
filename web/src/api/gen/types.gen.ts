@@ -2062,8 +2062,13 @@ export type MyBotsBody = {
 
 export type MyGroupItem = {
     admin_type: 'owner' | 'admin';
+    /**
+     * left: listed from the admin list kept when the main bot left; the group itself stays closed until the main bot is back
+     */
+    bot_status: 'present' | 'left';
     chat_id: number;
     id: number;
+    left_at: string | null;
     serving: boolean;
     title: string;
     type: 'group' | 'supergroup';

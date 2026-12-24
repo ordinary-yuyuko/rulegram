@@ -31,12 +31,14 @@ func addedBy(id *int64, name *string) *AddedBy {
 }
 
 type MyGroupItem struct {
-	ID        int64  `json:"id"`
-	ChatID    int64  `json:"chat_id"`
-	Title     string `json:"title"`
-	Type      string `json:"type" enum:"group,supergroup"`
-	AdminType string `json:"admin_type" enum:"owner,admin"`
-	Serving   bool   `json:"serving"`
+	ID        int64      `json:"id"`
+	ChatID    int64      `json:"chat_id"`
+	Title     string     `json:"title"`
+	Type      string     `json:"type" enum:"group,supergroup"`
+	AdminType string     `json:"admin_type" enum:"owner,admin"`
+	Serving   bool       `json:"serving"`
+	BotStatus string     `json:"bot_status" enum:"present,left" doc:"left: listed from the admin list kept when the main bot left; the group itself stays closed until the main bot is back"`
+	LeftAt    *time.Time `json:"left_at" nullable:"true"`
 }
 
 type MyGroupsOutput struct {
@@ -209,7 +211,8 @@ func RegisterGroups(api huma.API, svc *groups.Service, rx *recordexports.Service
 		out := &MyGroupsOutput{}
 		out.Body.Items = make([]MyGroupItem, 0, len(list))
 		for _, g := range list {
-			out.Body.Items = append(out.Body.Items, MyGroupItem{ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, AdminType: g.AdminType, Serving: g.Serving})
+			out.Body.Items = append(out.Body.Items, MyGroupItem{ID: g.ID, ChatID: g.ChatID, Title: g.Title, Type: g.Type, AdminType: g.AdminType, Serving: g.Serving,
+				BotStatus: g.BotStatus, LeftAt: g.LeftAt})
 		}
 		return out, nil
 	})

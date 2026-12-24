@@ -67,9 +67,18 @@ onMounted(load)
           </tr>
         </thead>
         <tbody>
-          <tr v-for="g in groups" :key="g.id" class="rg-row-link" :data-testid="`group-${g.id}`" @click="openRow($event, `/groups/${g.id}`)">
+          <tr v-for="g in groups" :key="g.id" :data-testid="`group-${g.id}`"
+            :class="g.bot_status === 'left' ? 'is-left' : 'rg-row-link'"
+            @click="g.bot_status !== 'left' && openRow($event, `/groups/${g.id}`)">
             <td class="lead">
-              <RouterLink :to="`/groups/${g.id}`" class="group-link">
+              <span v-if="g.bot_status === 'left'" class="group-link">
+                <span class="group-mark" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
+                <span>
+                  <span class="title">{{ g.title || t('groupTerms.untitled') }}</span>
+                  <small>{{ t(`groupTerms.${g.type}`) }}</small>
+                </span>
+              </span>
+              <RouterLink v-else :to="`/groups/${g.id}`" class="group-link">
                 <span class="group-mark" aria-hidden="true">{{ Array.from(g.title || '#')[0] }}</span>
                 <span>
                   <span class="title">{{ g.title || t('groupTerms.untitled') }}</span>
@@ -79,10 +88,14 @@ onMounted(load)
             </td>
             <td class="mono" :data-label="t('groupTerms.chatId')">{{ g.chat_id }}</td>
             <td :data-label="t('groupTerms.adminType')">
-              <span class="badge" :class="g.admin_type === 'owner' ? 'tone-accent' : ''" data-testid="admin-type">{{ t(`groupTerms.${g.admin_type}`) }}</span>
+              <span class="badge" :class="g.admin_type === 'owner' && g.bot_status !== 'left' ? 'tone-accent' : ''" data-testid="admin-type">{{ t(`groupTerms.${g.admin_type}`) }}</span>
             </td>
             <td :data-label="t('groupTerms.servingStatus')">
-              <span class="badge" :class="g.serving ? 'tone-good' : 'tone-warning'"><i class="dot" />{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
+              <template v-if="g.bot_status === 'left'">
+                <span class="badge" data-testid="bot-left"><i class="dot" />{{ t('myGroups.botLeft') }}</span>
+                <small class="left-action">{{ t('myGroups.botLeftAction') }}</small>
+              </template>
+              <span v-else class="badge" :class="g.serving ? 'tone-good' : 'tone-warning'"><i class="dot" />{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
             </td>
           </tr>
           <tr v-if="loading && !loaded" class="placeholder">
@@ -91,12 +104,25 @@ onMounted(load)
         </tbody>
       </table>
     </div>
-    <p v-if="loaded && error === null" class="left-hint" data-testid="left-hint"><AppIcon name="lines" :size="12" />{{ t('myGroups.leftHint') }}</p>
+    <p v-if="loaded && error === null && groups.some((g) => g.bot_status === 'left')" class="left-hint" data-testid="left-hint"><AppIcon name="lines" :size="12" />{{ t('myGroups.leftHint') }}</p>
   </section>
 </template>
 
 <style scoped>
 .count {
+  font-size: 11px;
+}
+.is-left {
+  color: var(--muted);
+}
+.is-left .group-mark {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.left-action {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
   font-size: 11px;
 }
 .left-hint {

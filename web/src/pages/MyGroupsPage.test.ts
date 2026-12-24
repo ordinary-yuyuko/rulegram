@@ -9,9 +9,10 @@ const api = vi.hoisted(() => ({ listMyGroups: vi.fn(), getMe: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const GROUPS = [
-  { id: 12, chat_id: -1001234567890, title: 'Example group', type: 'supergroup', admin_type: 'owner', serving: true },
-  { id: 13, chat_id: -555, title: 'Blocked group', type: 'group', admin_type: 'admin', serving: false },
+  { id: 12, chat_id: -1001234567890, title: 'Example group', type: 'supergroup', admin_type: 'owner', serving: true, bot_status: 'present', left_at: null },
+  { id: 13, chat_id: -555, title: 'Blocked group', type: 'group', admin_type: 'admin', serving: false, bot_status: 'present', left_at: null },
 ]
+const LEFT = { id: 14, chat_id: -777, title: 'Kicked group', type: 'supergroup', admin_type: 'owner', serving: false, bot_status: 'left', left_at: '2026-12-22T18:13:00Z' }
 
 function ok(data: unknown) {
   return { data, response: new Response(null, { status: 200 }) }
@@ -54,14 +55,29 @@ describe('MyGroupsPage', () => {
     expect(admin).toContain('Basic group')
   })
 
-  it('says the list follows the main bot, not whether a group is served, and where groups the main bot left went', async () => {
+  it('says the list does not depend on being served', async () => {
     const { wrapper } = await mountPage()
-    expect(wrapper.text()).toContain('Groups the main bot is in')
     expect(wrapper.text()).toContain('They need not be served')
-    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('Groups the main bot has left are not listed')
+    expect(wrapper.find('[data-testid="left-hint"]').exists()).toBe(false)
+  })
+
+  it('greys out a group the main bot left, does not open it, and says how to restore it', async () => {
+    api.listMyGroups.mockResolvedValue(ok({ items: [...GROUPS, LEFT] }))
+    const { wrapper, router } = await mountPage()
+    const row = wrapper.get('[data-testid="group-14"]')
+    expect(row.classes()).toContain('is-left')
+    expect(row.find('a').exists()).toBe(false)
+    expect(row.get('[data-testid="bot-left"]').text()).toContain('Main bot not in group')
+    expect(row.text()).toContain('Add the main bot back to restore')
+    expect(row.text()).not.toContain('Not serving')
+    await row.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/groups')
+    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('Greyed-out groups are ones the main bot has left')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('主 bot 离开的群不在这里')
+    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('置灰的群是主 bot 已离开的群')
+    expect(row.text()).toContain('把主 bot 拉回群里就能恢复')
   })
 
   it('opens the group home by internal ID', async () => {

@@ -279,6 +279,7 @@ type myGroupJSON struct {
 	Type      string `json:"type"`
 	AdminType string `json:"admin_type"`
 	Serving   bool   `json:"serving"`
+	BotStatus string `json:"bot_status"`
 }
 
 func getGroup(t *testing.T, env *testutil.AppEnv, c *http.Client, id int64) (int, groupJSON, []byte) {

@@ -1851,8 +1851,10 @@ export const fakeMyGroupItem = (options?: Options): MyGroupItem => {
     const f = options?.faker ?? faker;
     return {
         admin_type: f.helpers.arrayElement(['owner', 'admin']),
+        bot_status: f.helpers.arrayElement(['present', 'left']),
         chat_id: f.number.int(),
         id: f.number.int(),
+        left_at: f.datatype.boolean() ? f.date.recent().toISOString() : null,
         serving: f.datatype.boolean(),
         title: f.lorem.words(),
         type: f.helpers.arrayElement(['group', 'supergroup'])

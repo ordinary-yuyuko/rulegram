@@ -353,13 +353,13 @@ func TestGroupAccess(t *testing.T) {
 		wantStatus(t, "refreshGroupInfo as 普通用户", code, body, http.StatusNotFound)
 	})
 
-	t.Run("bot 被踢出后原群主 404、我的群里没有；Root 仍能进", func(t *testing.T) {
+	t.Run("bot 被踢出后原群主 404、我的群里置灰；Root 仍能进", func(t *testing.T) {
 		f := newAdminFixture(t, chat, models.ChatTypeSupergroup, true, nil)
 		f.env.TG.KickBot(chat, groupOwnerID)
 		waitBotStatus(t, f.env.AppEnv, chat, store.BotStatusLeft)
 		f.wantGet(t, "原群主", f.owner, http.StatusNotFound)
-		if findMyGroup(myGroups(t, f.env.AppEnv, f.owner), f.id) != nil {
-			t.Fatal("left group still in 我的群")
+		if mg := findMyGroup(myGroups(t, f.env.AppEnv, f.owner), f.id); mg == nil || mg.BotStatus != store.BotStatusLeft || mg.Serving {
+			t.Fatalf("left group in 我的群 = %+v", mg)
 		}
 		if g := f.wantGet(t, "Root", f.root, http.StatusOK); g.BotStatus != store.BotStatusLeft || g.Serving {
 			t.Fatalf("Root's group = %+v", g)

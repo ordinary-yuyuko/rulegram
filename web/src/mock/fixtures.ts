@@ -98,9 +98,10 @@ export const SESSIONS: SessionItem[] = [
 ]
 
 export const MY_GROUPS: MyGroupItem[] = [
-  { id: GROUP_ID, chat_id: -1001234567890, title: 'Example group', type: 'supergroup', admin_type: 'owner', serving: true },
-  { id: 13, chat_id: -1009876543210, title: 'Other group', type: 'supergroup', admin_type: 'admin', serving: true },
-  { id: 14, chat_id: -555, title: 'Blocked group', type: 'group', admin_type: 'admin', serving: false },
+  { id: GROUP_ID, chat_id: -1001234567890, title: 'Example group', type: 'supergroup', admin_type: 'owner', serving: true, bot_status: 'present', left_at: null },
+  { id: 13, chat_id: -1009876543210, title: 'Other group', type: 'supergroup', admin_type: 'admin', serving: true, bot_status: 'present', left_at: null },
+  { id: 14, chat_id: -555, title: 'Blocked group', type: 'group', admin_type: 'admin', serving: false, bot_status: 'present', left_at: null },
+  { id: 15, chat_id: -1005789628539, title: 'Kicked group', type: 'supergroup', admin_type: 'owner', serving: false, bot_status: 'left', left_at: '2026-12-22T18:13:00Z' },
 ]
 
 export const ALL_ACTIONS = [
@@ -734,6 +735,7 @@ const KV_ROOT_ROWS: Record<number, RootGroupItem['kv']> = {
   12: { used: 2000, limit: 2000, busy_24h: 12, disabled: false },
   13: { used: 37, limit: -1, busy_24h: 0, disabled: false },
   14: { used: 412, limit: 2000, busy_24h: 0, disabled: true },
+  15: { used: 0, limit: 2000, busy_24h: 0, disabled: false },
 }
 
 export const ALL_GROUPS: PageRootGroupItem = {
@@ -742,11 +744,11 @@ export const ALL_GROUPS: PageRootGroupItem = {
     chat_id: g.chat_id,
     title: g.title,
     type: g.type,
-    bot_status: 'present',
+    bot_status: g.bot_status,
     serving: g.serving,
     added_by: ALICE,
     joined_at: ago(6000),
-    left_at: null,
+    left_at: g.left_at,
     blueprints: { count: 3, limit: 10, custom: false },
     group_llm_upstreams: { count: 1, limit: 3, custom: g.id === 13 },
     grants_custom: false,

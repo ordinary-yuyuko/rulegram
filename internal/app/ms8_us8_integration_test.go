@@ -124,16 +124,17 @@ func TestMS8US8(t *testing.T) {
 	e.kick(t, full.chat, full.gid, 2*time.Hour)
 	e.kick(t, -1008802, back, 30*time.Minute)
 
-	t.Run("AS8 bot 不在群内时群管理员看不到", func(t *testing.T) {
+	t.Run("AS8 bot 不在群内时群管理员进不去，我的群里只置灰", func(t *testing.T) {
 		var mine struct {
 			Items []struct {
-				ID int64 `json:"id"`
+				ID        int64  `json:"id"`
+				BotStatus string `json:"bot_status"`
 			} `json:"items"`
 		}
 		mustJSON(t, e.call(t, e.admin, http.MethodGet, "/api/groups", nil).body, &mine)
 		for _, g := range mine.Items {
-			if g.ID == full.gid {
-				t.Fatal("left group in listMyGroups")
+			if g.ID == full.gid && g.BotStatus != store.BotStatusLeft {
+				t.Fatalf("left group listed as %q", g.BotStatus)
 			}
 		}
 		e.call(t, e.admin, http.MethodGet, "/api/groups/"+gcIDs(full.gid), nil).want(t, "getGroup while left", http.StatusNotFound)

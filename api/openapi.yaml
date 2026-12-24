@@ -4991,12 +4991,23 @@ components:
             - owner
             - admin
           type: string
+        bot_status:
+          description: "left: listed from the admin list kept when the main bot left; the group itself stays closed until the main bot is back"
+          enum:
+            - present
+            - left
+          type: string
         chat_id:
           format: int64
           type: integer
         id:
           format: int64
           type: integer
+        left_at:
+          format: date-time
+          type:
+            - string
+            - "null"
         serving:
           type: boolean
         title:
@@ -5013,6 +5024,8 @@ components:
         - type
         - admin_type
         - serving
+        - bot_status
+        - left_at
       type: object
     MyGroupsOutputBody:
       additionalProperties: false

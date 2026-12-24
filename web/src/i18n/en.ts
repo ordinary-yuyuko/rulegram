@@ -174,11 +174,13 @@ const en: Widen<typeof zhCN> = {
   },
   myGroups: {
     title: 'My groups',
-    desc: 'Groups the main bot is in where you are the owner or an admin. They need not be served; choose the group service bot on the group home page.',
+    desc: 'Groups where you are the owner or an admin. They need not be served; choose the group service bot on the group home page.',
     count: '{n} groups',
     empty: 'You are not the owner or an admin of any group yet',
     emptyHint: 'Add the main bot to a group you manage and it will show up here. The main bot does not need to be an admin.',
-    leftHint: 'Groups the main bot has left are not listed; add it back and the group returns. If the group service bot leaves, the group stays here but is not served.',
+    leftHint: 'Greyed-out groups are ones the main bot has left. They are listed from the admin list kept when it left and cannot be opened for now. Add the main bot back to restore them.',
+    botLeft: 'Main bot not in group',
+    botLeftAction: 'Add the main bot back to restore',
     loadFailed: 'My groups did not load.',
   },
   rootGroups: {

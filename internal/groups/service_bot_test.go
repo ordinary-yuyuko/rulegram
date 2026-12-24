@@ -142,6 +142,30 @@ func TestListsUseServiceState(t *testing.T) {
 	}
 }
 
+func TestListMineKeepsLeftGroupsLast(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	adm := store.GroupAdmin{TelegramID: 42, AdminType: store.AdminTypeOwner, DisplayName: "o"}
+	left := h.seed(t, -951, store.BotStatusLeft, 0, adm)
+	at := h.clock.Now()
+	if err := h.db.Model(left).Updates(map[string]any{"title": "A", "left_at": at}).Error; err != nil {
+		t.Fatal(err)
+	}
+	here := h.seed(t, -952, store.BotStatusPresent, 0, adm)
+	h.seed(t, -953, store.BotStatusLeft, 0, store.GroupAdmin{TelegramID: 43, AdminType: store.AdminTypeOwner, DisplayName: "x"})
+
+	mine, err := h.svc.ListMine(ctx, 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(mine) != 2 || mine[0].ID != here.ID || mine[1].ID != left.ID {
+		t.Fatalf("mine = %+v", mine)
+	}
+	if v := mine[1]; v.BotStatus != store.BotStatusLeft || v.Serving || v.LeftAt == nil || v.AdminType != store.AdminTypeOwner {
+		t.Fatalf("left row = %+v", v)
+	}
+}
+
 func TestUserBotUsernameInViews(t *testing.T) {
 	h := newHarness(t)
 	ctx := context.Background()

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 
+	"gorm.io/gorm/clause"
+
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/store"
 )
@@ -121,8 +123,8 @@ func (s *Service) ListMine(ctx context.Context, telegramID int64) ([]MyGroupView
 		Select(groupColumns+", group_admins.admin_type, ? AS serving", ServingColumn(mode)).
 		Joins("JOIN group_admins ON group_admins.group_id = groups.id").
 		Joins(joinServiceUserBot).
-		Where("group_admins.telegram_id = ? AND groups.bot_status = ?", telegramID, store.BotStatusPresent).
-		Order("groups.title, groups.id").
+		Where("group_admins.telegram_id = ?", telegramID).
+		Order(clause.OrderBy{Expression: clause.Expr{SQL: "CASE WHEN groups.bot_status = ? THEN 0 ELSE 1 END, groups.title, groups.id", Vars: []any{store.BotStatusPresent}, WithoutParentheses: true}}).
 		Scan(&out).Error
 	for i := range out {
 		fillGranted(&out[i].GroupView, mode)

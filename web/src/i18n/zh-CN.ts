@@ -170,11 +170,13 @@ export default {
   },
   myGroups: {
     title: '我的群',
-    desc: '主 bot 在群内、且你是群主或群管理员的群。不必是服务中，群服务 bot 在群首页选。',
+    desc: '你是群主或群管理员的群。不必是服务中，群服务 bot 在群首页选。',
     count: '{n} 个群',
     empty: '你还不是任何群的群主或群管理员',
     emptyHint: '把主 bot 拉进你管理的群，这个群就会出现在这里。主 bot 不必是群管理员。',
-    leftHint: '主 bot 离开的群不在这里，把它拉回群里就会回来。群服务 bot 离群不影响这个列表，但群会变成未服务。',
+    leftHint: '置灰的群是主 bot 已离开的群，按主 bot 离群前的群管理名单列出，暂时进不去。把主 bot 拉回群里就能恢复。',
+    botLeft: '主 bot 不在群内',
+    botLeftAction: '把主 bot 拉回群里就能恢复',
     loadFailed: '「我的群」没有加载成功。',
   },
   rootGroups: {

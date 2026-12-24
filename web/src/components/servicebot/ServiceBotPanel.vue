@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
 import { clearGroupServiceBot, getGroupServiceBot, setGroupServiceBot, setSendNodesDelegation, setServiceBotDelegation } from '../../api/gen/sdk.gen'
@@ -8,12 +8,14 @@ import { HttpError, unwrap } from '../../api/result'
 import { useGroup } from '../../composables/useGroup'
 import { dateTime, relativeTime } from '../../format'
 import AppIcon from '../AppIcon.vue'
+import ServiceBotPicker from './ServiceBotPicker.vue'
 
 type Bot = Pick<ServiceBotCandidate, 'kind' | 'bot_id' | 'username' | 'name'>
 
 const { t, te, locale } = useI18n()
 const message = useMessage()
 const dialog = useDialog()
+const pickerLabel = useId()
 const { group, setGroup } = useGroup()
 
 const view = ref<ServiceBotBody | null>(null)
@@ -35,12 +37,6 @@ function nameOf(b: Bot) {
   if (b.kind === 'instance') return t('serviceBot.instanceBot')
   if (b.username) return `@${b.username}`
   return b.name || String(b.bot_id)
-}
-
-function optionText(c: ServiceBotCandidate) {
-  const base = c.kind === 'instance' && c.username ? `${nameOf(c)} · @${c.username}` : c.kind === 'user' && c.name && c.username ? `${nameOf(c)} · ${c.name}` : nameOf(c)
-  if (c.selectable) return base
-  return t('serviceBot.optionUnavailable', { name: base, why: reasonText(c.why) })
 }
 
 function reasonText(why: string | null | undefined) {
@@ -244,37 +240,31 @@ defineExpose({ load })
         <AppIcon name="shield" :size="16" /><span>{{ t('serviceBot.implicit') }}</span>
       </div>
 
-      <div class="sb-bots">
-        <div class="sb-bot" data-testid="service-bot-main">
-          <span class="sb-role">{{ t('serviceBot.mainBot') }}</span>
-          <span class="sb-name">
-            <b v-if="mainBotUsername" class="mono">@{{ mainBotUsername }}</b>
-            <b v-else>{{ t('serviceBot.mainBot') }}</b>
-          </span>
-          <span class="badge" :class="presenceTone(view.main_bot.status)" data-testid="service-bot-main-status"><i class="dot" />{{ presenceText(view.main_bot.status) }}</span>
+      <div class="sb-main" data-testid="service-bot-main">
+        <span class="sb-role">{{ t('serviceBot.mainBot') }}</span>
+        <b v-if="mainBotUsername" class="mono">@{{ mainBotUsername }}</b>
+        <b v-else>{{ t('serviceBot.mainBot') }}</b>
+        <span class="sb-main-note">{{ t('serviceBot.mainBotNote') }}</span>
+        <span class="badge" :class="presenceTone(view.main_bot.status)" data-testid="service-bot-main-status"><i class="dot" />{{ presenceText(view.main_bot.status) }}</span>
+      </div>
+
+      <div class="sb-choose">
+        <div class="sb-choose-head">
+          <span :id="pickerLabel" class="label">{{ t('serviceBot.choose') }}</span>
+          <button v-if="canManage && current" type="button" class="sb-unbind" :disabled="saving" data-testid="service-bot-unbind" @click="confirmUnbind">
+            <AppIcon name="cross" :size="12" />{{ t('serviceBot.unbind') }}
+          </button>
         </div>
-        <div class="sb-bot" data-testid="service-bot-current">
-          <span class="sb-role">{{ t('serviceBot.serviceBot') }}</span>
-          <span v-if="current" class="sb-name">
-            <b>{{ nameOf(current) }}</b>
-            <span v-if="current.kind === 'instance' && current.username" class="mono muted">@{{ current.username }}</span>
-            <span v-else-if="current.kind === 'user' && current.name" class="muted">{{ current.name }}</span>
-            <small v-if="current.owner" class="muted" data-testid="service-bot-registrant">{{
-              t('serviceBot.registrant', { name: current.owner.display_name || current.owner.telegram_id })
-            }}</small>
-          </span>
-          <span v-else-if="view.implicit" class="sb-name">
-            <b>{{ t('serviceBot.instanceBot') }}</b>
-            <span class="badge compact">{{ t('serviceBot.implicitTag') }}</span>
-          </span>
-          <span v-else class="sb-name muted">{{ t('serviceBot.noneSelected') }}</span>
-          <span
-            v-if="current"
-            class="badge"
-            :class="presenceTone(current.status)"
-            data-testid="service-bot-current-status"
-          ><i class="dot" />{{ presenceText(current.status) }}</span>
-        </div>
+        <ServiceBotPicker
+          :candidates="candidates"
+          :current="current"
+          :value="choice"
+          :implicit="view.implicit"
+          :disabled="!canManage || saving"
+          :busy="saving"
+          :label-id="pickerLabel"
+          @choose="choose"
+        />
       </div>
 
       <div v-if="notAdmin || dmLink" class="sb-checks">
@@ -301,29 +291,6 @@ defineExpose({ load })
         </div>
       </div>
 
-      <div class="sb-choose">
-        <label class="rg-field sb-field">
-          <span class="label">{{ t('serviceBot.choose') }}</span>
-          <select
-            class="rg-input"
-            :value="choice"
-            :disabled="!canManage || saving"
-            data-testid="service-bot-select"
-            @change="choose(($event.target as HTMLSelectElement).value)"
-          >
-            <option v-if="!current" value="" disabled>{{ view.implicit ? t('serviceBot.implicitOption') : t('serviceBot.placeholder') }}</option>
-            <option
-              v-for="c in candidates"
-              :key="keyOf(c)"
-              :value="keyOf(c)"
-              :disabled="!c.selectable"
-              :data-testid="`service-bot-option-${keyOf(c)}`"
-            >{{ optionText(c) }}</option>
-          </select>
-        </label>
-        <NButton v-if="canManage && current" :disabled="saving" data-testid="service-bot-unbind" @click="confirmUnbind">{{ t('serviceBot.unbind') }}</NButton>
-        <NSpin v-if="saving" size="small" />
-      </div>
       <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="service-bot-error">
         <AppIcon name="warn" :size="16" /><span>{{ actionError }}</span>
       </div>
@@ -386,59 +353,81 @@ defineExpose({ load })
 .sb-unbound time {
   color: var(--tone);
 }
-.sb-bots {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-bottom: 1px solid var(--edge);
-}
-.sb-bot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'role status'
-    'name status';
-  align-items: center;
-  gap: 4px 12px;
-  padding: 12px 15px;
-}
-.sb-bot + .sb-bot {
-  border-left: 1px solid var(--edge);
-}
-.sb-role {
-  grid-area: role;
-  color: var(--muted);
-  font-size: 11px;
-}
-.sb-name {
-  grid-area: name;
+.sb-main {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-  min-width: 0;
-  font-size: 13px;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 10px 15px;
+  border-bottom: 1px solid var(--edge);
+  font-size: 12.5px;
 }
-.sb-name b {
+.sb-main b {
   color: var(--ink);
   font-weight: 600;
 }
-.sb-name small {
-  flex-basis: 100%;
-  font-size: 11px;
+.sb-main b.mono {
+  font-size: 12px;
 }
-.sb-name span.mono {
-  font-size: 11px;
-}
-.sb-bot > .badge {
-  grid-area: status;
-}
-.muted {
+.sb-role {
   color: var(--muted);
+  font-size: 11px;
+}
+.sb-main > .badge {
+  margin-left: auto;
+}
+.sb-main-note {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.sb-choose {
+  display: grid;
+  gap: 7px;
+  padding: 13px 15px;
+}
+.sb-choose-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 20px;
+}
+.sb-choose-head .label {
+  color: var(--muted);
+  font-size: 11px;
+}
+.sb-unbind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--soft);
+  font: 550 11.5px var(--sans);
+  cursor: pointer;
+}
+.sb-unbind:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 10%, var(--surface));
+  color: var(--red);
+}
+.sb-unbind:focus-visible {
+  outline: 1px solid var(--accent);
+}
+.sb-unbind:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 .sb-checks {
   display: grid;
   gap: 8px;
-  padding: 12px 15px 0;
+  padding: 0 15px 13px;
+}
+.sb-choose ~ .rg-notice {
+  margin-bottom: 12px;
 }
 .sb-check {
   display: flex;
@@ -480,23 +469,6 @@ defineExpose({ load })
   justify-self: start;
   font-size: 12.5px;
 }
-.sb-choose {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-  padding: 12px 15px;
-}
-.sb-field {
-  flex: 0 1 380px;
-  min-width: 0;
-}
-.sb-field select {
-  width: 100%;
-}
-.sb-choose > .n-spin-body {
-  align-self: center;
-}
 .sb-delegation {
   border-top: 1px solid var(--edge);
 }
@@ -526,12 +498,9 @@ defineExpose({ load })
   color: var(--muted);
 }
 @media (max-width: 650px) {
-  .sb-bots {
-    grid-template-columns: 1fr;
-  }
-  .sb-bot + .sb-bot {
-    border-left: 0;
-    border-top: 1px solid var(--edge);
+  .sb-main-note {
+    flex-basis: 100%;
+    order: 1;
   }
 }
 </style>

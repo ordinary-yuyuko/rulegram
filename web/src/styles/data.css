@@ -66,6 +66,20 @@
   margin: 11px 15px 0;
 }
 
+.rg-avatar {
+  --avatar: var(--violet);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 5px;
+  font: 650 11px var(--mono);
+  background: color-mix(in srgb, var(--avatar) 15%, var(--surface));
+  color: var(--avatar);
+  border: 1px solid color-mix(in srgb, var(--avatar) 25%, var(--edge));
+}
+
 .rg-search {
   display: flex;
   align-items: center;

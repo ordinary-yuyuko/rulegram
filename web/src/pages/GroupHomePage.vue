@@ -423,7 +423,7 @@ watch(
           <tr v-for="a in admins" :key="a.telegram_id" :data-testid="`admin-${a.telegram_id}`">
             <td class="lead">
               <span class="person">
-                <span class="avatar" aria-hidden="true">{{ Array.from(a.display_name || '?')[0]?.toUpperCase() }}</span>
+                <span class="rg-avatar" aria-hidden="true">{{ Array.from(a.display_name || '?')[0]?.toUpperCase() }}</span>
                 <span class="title">{{ a.display_name || a.telegram_id }}</span>
               </span>
             </td>
@@ -632,18 +632,6 @@ watch(
   align-items: center;
   gap: 9px;
   min-width: 0;
-}
-.avatar {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 5px;
-  font: 650 11px var(--mono);
-  background: color-mix(in srgb, var(--violet) 15%, var(--surface));
-  color: var(--violet);
-  border: 1px solid color-mix(in srgb, var(--violet) 25%, var(--edge));
 }
 .gs-group {
   margin: 0;

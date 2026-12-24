@@ -121,6 +121,10 @@ export const ALL_ACTIONS = [
   'group.actions.view',
   'group.kv.view',
   'group.kv.manage',
+  'group.service_bot.manage',
+  'group.service_bot.delegate',
+  'group.send_nodes.manage',
+  'group.send_nodes.enable',
 ]
 
 export function group(id: number): GroupBody {
@@ -816,7 +820,12 @@ export const SERVICE_BOT: ServiceBotBody = {
   unbound_reason: null,
   unbound_at: null,
   main_bot: { status: 'present' },
-  candidates: [{ kind: 'instance', bot_id: null, username: 'rulegram_bot', name: null, selectable: true, why: null }],
+  candidates: [
+    { kind: 'instance', bot_id: null, username: 'rulegram_bot', name: null, selectable: true, why: null },
+    { kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', selectable: true, why: null },
+    { kind: 'user', bot_id: 7002, username: 'night_watch_bot', name: '夜巡', selectable: false, why: 'not_allowed' },
+    { kind: 'user', bot_id: 7003, username: 'old_helper_bot', name: null, selectable: false, why: 'token_invalid' },
+  ],
 }
 
 export const SERVICE_BOT_UNBOUND: ServiceBotBody = {

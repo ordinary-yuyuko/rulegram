@@ -640,8 +640,19 @@ describe('GroupHomePage', () => {
   describe('group service bot', () => {
     const OWNER = ['group.view', 'group.service_bot.manage', 'group.service_bot.delegate']
     const ADMIN = ['group.view']
-    const select = (w: Awaited<ReturnType<typeof mountPage>>['wrapper']) => w.get('[data-testid="service-bot-select"]').element as HTMLSelectElement
-    const option = (w: Awaited<ReturnType<typeof mountPage>>['wrapper'], key: string) => w.get(`[data-testid="service-bot-option-${key}"]`).element as HTMLOptionElement
+    type Wrapper = Awaited<ReturnType<typeof mountPage>>['wrapper']
+    const select = (w: Wrapper) => {
+      const el = w.get('[data-testid="service-bot-select"]').element as HTMLButtonElement
+      return { value: el.dataset.value, disabled: el.disabled }
+    }
+    const option = (w: Wrapper, key: string) => {
+      const el = w.get(`[data-testid="service-bot-option-${key}"]`).element
+      return { disabled: el.getAttribute('aria-disabled') === 'true', text: el.textContent ?? '' }
+    }
+    const pick = async (w: Wrapper, key: string) => {
+      await w.get('[data-testid="service-bot-select"]').trigger('click')
+      await w.get(`[data-testid="service-bot-option-${key}"]`).trigger('click')
+    }
 
     it('sits below the basic info and shows whether the main bot and the group service bot are in the group', async () => {
       api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
@@ -680,6 +691,81 @@ describe('GroupHomePage', () => {
       expect(option(wrapper, 'user:7002').text).toContain('登记人未允许')
     })
 
+    it('spans the panel as a listbox whose rows show the bot like the group admin list', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: { ...SERVICE_BOT.current, is_admin: false, reads_all_messages: false } }))
+      const { wrapper } = await mountPage()
+      const trigger = wrapper.get('[data-testid="service-bot-select"]')
+      expect(trigger.attributes('role')).toBe('combobox')
+      expect(trigger.attributes('aria-expanded')).toBe('false')
+      const current = wrapper.get('[data-testid="service-bot-current"]').text()
+      expect(current).toContain('@rulegram_bot')
+      expect(current).toContain('Not a group admin')
+      expect(current).toContain('Privacy mode on')
+      await trigger.trigger('click')
+      expect(trigger.attributes('aria-expanded')).toBe('true')
+      expect(wrapper.get('[role="listbox"]').attributes('aria-labelledby')).toBe(trigger.attributes('aria-labelledby'))
+      const row = wrapper.get('[data-testid="service-bot-option-user:7001"]')
+      expect(row.attributes('role')).toBe('option')
+      expect(row.text()).toContain('Guard')
+      expect(row.text()).toContain('@my_guard_bot')
+      expect(row.text()).toContain('7001')
+      expect(row.text()).toContain('User bot')
+      expect(wrapper.get('[data-testid="service-bot-option-instance"]').attributes('aria-selected')).toBe('true')
+      expect(wrapper.text()).toContain('Only user bots in this group are listed')
+    })
+
+    it('shows the registrant and the bot ID of a chosen user bot', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.getGroupServiceBot.mockResolvedValue(
+        ok({ ...SERVICE_BOT, current: { kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', owner: { telegram_id: 42, display_name: 'Carol' }, status: 'present', is_admin: true, reads_all_messages: true, dm_link: null } }),
+      )
+      const { wrapper } = await mountPage()
+      const current = wrapper.get('[data-testid="service-bot-current"]').text()
+      expect(current).toContain('Guard')
+      expect(current).toContain('7001')
+      expect(current).toContain('Group admin')
+      expect(current).not.toContain('Privacy mode on')
+      expect(wrapper.get('[data-testid="service-bot-registrant"]').text()).toBe('Registered by Carol')
+      expect(wrapper.get('[data-testid="service-bot-current-status"]').text()).toBe('In group')
+    })
+
+    it('moves with the arrow keys, does not pick a greyed-out bot, and closes on Escape', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
+      api.setGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: { ...SERVICE_BOT.current, kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard' } }))
+      const { wrapper } = await mountPage()
+      const trigger = wrapper.get('[data-testid="service-bot-select"]')
+      await trigger.trigger('keydown', { key: 'ArrowDown' })
+      const list = wrapper.get('[role="listbox"]')
+      const activeKey = () => wrapper.get(`#${list.attributes('aria-activedescendant')}`).attributes('data-testid')
+      expect(activeKey()).toBe('service-bot-option-instance')
+      await list.trigger('keydown', { key: 'End' })
+      expect(activeKey()).toBe('service-bot-option-user:7002')
+      await list.trigger('keydown', { key: 'Enter' })
+      expect(api.setGroupServiceBot).not.toHaveBeenCalled()
+      expect(trigger.attributes('aria-expanded')).toBe('true')
+      await list.trigger('keydown', { key: 'Escape' })
+      expect(trigger.attributes('aria-expanded')).toBe('false')
+      await trigger.trigger('keydown', { key: 'Enter' })
+      await list.trigger('keydown', { key: 'ArrowDown' })
+      expect(activeKey()).toBe('service-bot-option-user:7001')
+      await list.trigger('keydown', { key: 'Enter' })
+      await flushPromises()
+      expect(api.setGroupServiceBot).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { kind: 'user', bot_id: 7001 } })
+      expect(select(wrapper).value).toBe('user:7001')
+    })
+
+    it('says plainly that none is chosen, and only opens for those who can change it', async () => {
+      api.getGroup.mockResolvedValue(ok(group({ allowed_actions: ADMIN })))
+      api.getGroupServiceBot.mockResolvedValue(ok({ ...SERVICE_BOT, current: undefined, serving: false, not_serving_reason: 'none_selected' }))
+      const { wrapper } = await mountPage()
+      expect(select(wrapper).value).toBe('')
+      expect(wrapper.get('[data-testid="service-bot-current"]').text()).toContain('No group service bot chosen')
+      expect(wrapper.get('[data-testid="service-bot-current"]').text()).toContain('Nobody has chosen a group service bot yet')
+      await wrapper.get('[data-testid="service-bot-select"]').trigger('click')
+      expect(wrapper.get('[data-testid="service-bot-select"]').attributes('aria-expanded')).toBe('false')
+    })
+
     it('chooses a candidate and updates the status at the top', async () => {
       api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
       api.setGroupServiceBot.mockResolvedValue(
@@ -691,7 +777,7 @@ describe('GroupHomePage', () => {
         }),
       )
       const { wrapper } = await mountPage()
-      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await pick(wrapper, 'user:7001')
       await flushPromises()
       expect(api.setGroupServiceBot).toHaveBeenCalledWith({ path: { group_id: 12 }, body: { kind: 'user', bot_id: 7001 } })
       expect(select(wrapper).value).toBe('user:7001')
@@ -706,12 +792,12 @@ describe('GroupHomePage', () => {
       api.getGroup.mockResolvedValue(ok(group({ allowed_actions: OWNER })))
       api.setGroupServiceBot.mockResolvedValue(failed(409, 'bot_absent'))
       const { wrapper } = await mountPage()
-      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await pick(wrapper, 'user:7001')
       await flushPromises()
       expect(select(wrapper).value).toBe('instance')
       expect(wrapper.get('[data-testid="service-bot-error"]').text()).toBe('The group service bot was not changed: Bot not in group.')
       api.setGroupServiceBot.mockResolvedValue(failed(503, 'bot_check_failed'))
-      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await pick(wrapper, 'user:7001')
       await flushPromises()
       expect(wrapper.get('[data-testid="service-bot-error"]').text()).toContain('Could not check whether this bot is in the group')
     })
@@ -727,7 +813,7 @@ describe('GroupHomePage', () => {
       await dialog.warning.mock.calls[0][0].onPositiveClick()
       await flushPromises()
       expect(api.clearGroupServiceBot).toHaveBeenCalledWith({ path: { group_id: 12 } })
-      expect(wrapper.get('[data-testid="service-bot-current"]').text()).toContain('None chosen')
+      expect(wrapper.get('[data-testid="service-bot-current"]').text()).toContain('No group service bot chosen')
       expect(select(wrapper).value).toBe('')
       expect(wrapper.get('[data-testid="service-bot-unbound"]').text()).toContain('Unbound because: unbound on the group page')
       expect(wrapper.get('[data-testid="service-bot-unbound"]').text()).toContain('2 minutes ago')
@@ -901,7 +987,7 @@ describe('GroupHomePage', () => {
         ok({ ...SERVICE_BOT, candidates: [SERVICE_BOT.candidates[0], { ...SERVICE_BOT.candidates[1], selectable: false, why: 'bot_absent' }, SERVICE_BOT.candidates[2]] }),
       )
       api.setGroupServiceBot.mockResolvedValue(failed(409, 'bot_absent'))
-      await wrapper.get('[data-testid="service-bot-select"]').setValue('user:7001')
+      await pick(wrapper, 'user:7001')
       await flushPromises()
       expect(api.getGroupServiceBot).toHaveBeenCalledTimes(2)
       expect(select(wrapper).value).toBe('instance')

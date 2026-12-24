@@ -13,6 +13,7 @@ import type {
   SetBotSettingsData,
   SetInstanceBotGrantData,
   SetUserBotDisabledData,
+  SetGroupServiceBotData,
   SetSendNodesDelegationData,
   SetServiceBotDelegationData,
 } from '../api/gen/types.gen'
@@ -115,7 +116,15 @@ export function buildHandlers(): HttpHandler[] {
     pick.getGrantDefaults({ body: fx.GRANT_DEFAULTS }),
     pick.getGroupGrants({ body: fx.GROUP_GRANTS }),
     pick.getGroupServiceBot({ body: fx.SERVICE_BOT }),
-    pick.setGroupServiceBot({ body: fx.SERVICE_BOT }),
+    pick.setGroupServiceBot(async ({ request }) => {
+      const { kind, bot_id } = (await request.json()) as SetGroupServiceBotData['body']
+      const c = fx.SERVICE_BOT.candidates?.find((x) => x.kind === kind && x.bot_id === bot_id)
+      if (!c || kind === 'instance') return HttpResponse.json(fx.SERVICE_BOT)
+      return HttpResponse.json({
+        ...fx.SERVICE_BOT,
+        current: { ...c, owner: { telegram_id: 42, display_name: '路人甲' }, status: 'present', is_admin: false, reads_all_messages: false, dm_link: `https://t.me/${c.username}` },
+      })
+    }),
     pick.clearGroupServiceBot({ body: fx.SERVICE_BOT_UNBOUND }),
     pick.setServiceBotDelegation(async ({ request }) => HttpResponse.json((await request.json()) as SetServiceBotDelegationData['body'])),
     pick.setSendNodesDelegation(async ({ request }) => HttpResponse.json((await request.json()) as SetSendNodesDelegationData['body'])),

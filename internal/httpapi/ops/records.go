@@ -12,6 +12,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/records"
 	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/userbots"
 )
 
 type ExecutionRecordItem struct {
@@ -25,6 +26,7 @@ type ExecutionRecordItem struct {
 	Edited        bool      `json:"edited"`
 	Labels        []string  `json:"labels" doc:"In the order they were added"`
 	Summary       Summary   `json:"summary"`
+	Bot           *ExecBot  `json:"bot" doc:"The bot that ran it"`
 }
 
 type Summary struct {
@@ -126,7 +128,7 @@ func recordItem(id int64, createdAt time.Time, blueprintID int64, blueprintName 
 	return it, nil
 }
 
-func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service) {
+func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service, ubs *userbots.Service, bot BotStatus) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	op := func(id, path, summary string) huma.Operation {
 		return Action(huma.Operation{
@@ -143,11 +145,20 @@ func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service)
 				return nil, mapErr(err)
 			}
 			page := NumberedPage[ExecutionRecordItem]{Items: []ExecutionRecordItem{}, Total: total}
-			for _, r := range rs {
+			refs := make([]execRef, len(rs))
+			for i, r := range rs {
+				refs[i] = execRef{r.BotID, r.BotOwnerTgID}
+			}
+			bots, err := execBots(ctx, ubs, bot, refs)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			for i, r := range rs {
 				it, err := recordItem(r.ID, r.CreatedAt, r.BlueprintID, r.BlueprintName, r.Version, r.Event, r.Trigger, r.Edited, r.Labels, r.Summary)
 				if err != nil {
 					return nil, mapErr(err)
 				}
+				it.Bot = bots[i]
 				page.Items = append(page.Items, it)
 			}
 			return &ExecutionRecordsOutput{Body: page}, nil
@@ -168,6 +179,11 @@ func RegisterRecords(api huma.API, svc *records.Service, bps *blueprint.Service)
 			if err != nil {
 				return nil, mapErr(err)
 			}
+			bots, err := execBots(ctx, ubs, bot, []execRef{{r.BotID, r.BotOwnerTgID}})
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			it.Bot = bots[0]
 			return &ExecutionRecordOutput{Body: ExecutionRecordDetail{ExecutionRecordItem: it, Trace: *tr, Graph: g}}, nil
 		})
 

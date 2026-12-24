@@ -133,6 +133,8 @@ type LogItem struct {
 	Permission    bool
 	Raw           *string
 	RecordID      *int64
+	BotID         *int64
+	BotOwnerTgID  *int64
 }
 
 type LogFilter = store.ActionLogFilter
@@ -149,7 +151,7 @@ func intPtr(v int) *int {
 func toItem(l store.ActionLog) LogItem {
 	it := LogItem{ID: l.ID, CreatedAt: l.CreatedAt, Source: l.Source, BlueprintID: l.BlueprintID, BlueprintName: l.BlueprintName,
 		Version: l.Version, NodeID: l.NodeID, NodeName: l.NodeName, Action: l.Action, MessageID: l.TgMessageID,
-		Result: l.Result, Reason: l.Reason, Permission: l.Permission}
+		Result: l.Result, Reason: l.Reason, Permission: l.Permission, BotID: l.BotID, BotOwnerTgID: l.BotOwnerTgID}
 	if l.TargetTgID != nil {
 		it.Target = &LogTarget{ID: *l.TargetTgID}
 		if l.TargetName != nil {

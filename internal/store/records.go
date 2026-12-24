@@ -28,6 +28,8 @@ type RecordListItem struct {
 	Edited        bool
 	Labels        []string `gorm:"-"`
 	Summary       string
+	BotID         *int64
+	BotOwnerTgID  *int64
 }
 
 func InsertRecord(ctx context.Context, tx *gorm.DB, r *ExecutionRecord) error {
@@ -84,7 +86,7 @@ func filterRecords(db *gorm.DB, groupID int64, f RecordFilter) *gorm.DB {
 
 func ListRecords(ctx context.Context, db *gorm.DB, groupID int64, f RecordFilter, offset, limit int) ([]RecordListItem, error) {
 	q := filterRecords(db.WithContext(ctx).Table("execution_records AS r").
-		Select(`r.id, r.created_at, r.blueprint_id, r.blueprint_name, r.version_id, v.version, r.event, r."trigger", r.edited, r.summary`).
+		Select(`r.id, r.created_at, r.blueprint_id, r.blueprint_name, r.version_id, v.version, r.event, r."trigger", r.edited, r.summary, r.bot_id, r.bot_owner_tg_id`).
 		Joins("JOIN blueprint_versions AS v ON v.id = r.version_id"), groupID, f)
 	var items []RecordListItem
 	err := q.Order("r.id DESC").Offset(offset).Limit(limit).Scan(&items).Error

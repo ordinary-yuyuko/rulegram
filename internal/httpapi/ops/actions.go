@@ -9,6 +9,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/authz"
+	"github.com/madousho-ai/rulegram/internal/userbots"
 )
 
 type ActionLogTarget struct {
@@ -38,6 +39,7 @@ type ActionLogItem struct {
 	Permission    bool             `json:"permission"`
 	Raw           *string          `json:"raw" nullable:"true"`
 	RecordID      *int64           `json:"record_id" nullable:"true"`
+	Bot           *ExecBot         `json:"bot" doc:"The bot that acted"`
 }
 
 type ListActionLogsInput struct {
@@ -79,7 +81,7 @@ func actionLogItem(it actions.LogItem) ActionLogItem {
 	return out
 }
 
-func RegisterActions(api huma.API, svc *actions.Service) {
+func RegisterActions(api huma.API, svc *actions.Service, ubs *userbots.Service, bot BotStatus) {
 	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
 	op := func(id, path, summary string) huma.Operation {
 		return Action(huma.Operation{
@@ -95,8 +97,18 @@ func RegisterActions(api huma.API, svc *actions.Service) {
 				return nil, mapErr(err)
 			}
 			page := NumberedPage[ActionLogItem]{Items: make([]ActionLogItem, 0, len(rows)), Total: total}
-			for _, r := range rows {
-				page.Items = append(page.Items, actionLogItem(r))
+			refs := make([]execRef, len(rows))
+			for i, r := range rows {
+				refs[i] = execRef{r.BotID, r.BotOwnerTgID}
+			}
+			bots, err := execBots(ctx, ubs, bot, refs)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			for i, r := range rows {
+				it := actionLogItem(r)
+				it.Bot = bots[i]
+				page.Items = append(page.Items, it)
 			}
 			return &ActionLogsOutput{Body: page}, nil
 		})

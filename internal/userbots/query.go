@@ -183,3 +183,33 @@ func (s *Service) userCandidates(ctx context.Context, g *store.Group) ([]Candida
 	}
 	return out, nil
 }
+
+func (s *Service) Usernames(ctx context.Context, botIDs []int64) (map[int64]string, error) {
+	out := map[int64]string{}
+	if len(botIDs) == 0 {
+		return out, nil
+	}
+	var bots []store.UserBot
+	if err := s.o.DB.WithContext(ctx).Select("bot_id", "username").Where("bot_id IN ?", botIDs).Find(&bots).Error; err != nil {
+		return nil, err
+	}
+	for _, b := range bots {
+		out[b.BotID] = b.Username
+	}
+	return out, nil
+}
+
+func (s *Service) Owners(ctx context.Context, tgIDs []int64) (map[int64]*Owner, error) {
+	out := map[int64]*Owner{}
+	for _, id := range tgIDs {
+		if _, ok := out[id]; ok {
+			continue
+		}
+		o, err := s.owner(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = o
+	}
+	return out, nil
+}

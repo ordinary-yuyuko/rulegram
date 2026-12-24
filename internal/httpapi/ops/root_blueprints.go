@@ -12,6 +12,7 @@ import (
 )
 
 type BotStatus struct {
+	ID                      int64  `json:"-"`
 	Username                string `json:"username"`
 	CanReadAllGroupMessages bool   `json:"can_read_all_group_messages"`
 }

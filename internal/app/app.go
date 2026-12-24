@@ -422,7 +422,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Retention:    ret,
 				GroupKV:      gkv,
 				UserBots:     ubs,
-				BotStatus:    httpapi.BotStatus{Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
+				BotStatus:    httpapi.BotStatus{ID: me.ID, Username: me.Username, CanReadAllGroupMessages: me.CanReadAllGroupMessages},
 
 				RecordExports:       rxs,
 				RecordExportBackend: exportBackend(cfg.Exports),

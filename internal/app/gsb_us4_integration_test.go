@@ -129,3 +129,26 @@ func TestGSBUS4OthersBotsAndDelete(t *testing.T) {
 	}
 	e.call(t, regc, http.MethodGet, "/api/my/bots/"+strconv.FormatInt(7701, 10), nil).want(t, "getMyBot after delete", http.StatusNotFound)
 }
+
+func TestGSBUS4SelectThroughAPI(t *testing.T) {
+	const chat, x = int64(-1003901), int64(7901)
+	e, ub := gsbPipeline(t, chat, nil)
+	tok := ub.register(t, groupAdminID, x)
+	gsbJoinBot(t, e, ub, tok, x, chat, e.gid, groupOwnerID)
+	if gr := ub.grant(t, x, e.gid); !gr.Allowed {
+		t.Fatal("registrant is a group admin but the grant is off")
+	}
+	gsbSelectUser(t, e, e.admin, e.gid, x).want(t, "admin selects without delegation", http.StatusForbidden)
+	if row := ub.group(t, e.gid); row.ServiceBotKind == store.ServiceBotKindUser {
+		t.Fatalf("admin bound the bot: %+v", row)
+	}
+	gsbSelectUser(t, e, e.owner, e.gid, x).want(t, "owner selects", http.StatusOK)
+	ub.waitServing(t, e.owner, e.gid, true, "")
+
+	ub.setGrant(t, e.admin, x, e.gid, false).want(t, "registrant turns the grant off", http.StatusNoContent)
+	if row := ub.group(t, e.gid); row.ServiceBotKind != store.ServiceBotKindNone || gsbStr(row.UnboundReason) != "grant_off" {
+		t.Fatalf("grant off kept the binding: %+v", row)
+	}
+	ub.waitServing(t, e.owner, e.gid, false, "unbound")
+	gsbSelectUser(t, e, e.owner, e.gid, x).wantReason(t, "select after grant off", http.StatusConflict, "not_allowed")
+}

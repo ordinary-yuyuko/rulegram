@@ -323,3 +323,26 @@ func TestGSBUS6MainBotStaysWhenNotServing(t *testing.T) {
 		t.Fatalf("records while not serving: %d", len(rs))
 	}
 }
+
+func TestGSBUS6AllowlistUnboundUserBotNoFallback(t *testing.T) {
+	const chat, x = int64(-1003902), int64(7911)
+	e, ub := gsbPipeline(t, chat, nil)
+	gsbUnchosen(t, e, e.gid)
+	rootAPI{env: e.AppEnv, c: e.root}.setMode(t, store.AccessModeAllowlist)
+	if sb := gsbServiceBot(t, e, e.owner, e.gid); !sb.Implicit || !sb.Serving {
+		t.Fatalf("allowlisted, never chosen: %+v", sb)
+	}
+	gsbServe(t, e, ub, groupOwnerID, x)
+	e.only(t, plGraph(plSource(false, false, false), plRecord("")))
+
+	ub.setGrant(t, e.owner, x, e.gid, false).want(t, "grant off", http.StatusNoContent)
+	sb := gsbServiceBot(t, e, e.owner, e.gid)
+	if sb.Current != nil || sb.Implicit || sb.Serving || gsbStr(sb.NotServingReason) != "unbound" {
+		t.Fatalf("after unbind: %+v", sb)
+	}
+	e.push(models.Message{ID: 39001, Text: "x"})
+	e.WaitIdle(t)
+	if rs := gsbRecords(t, e.AppEnv, chat); len(rs) != 0 {
+		t.Fatalf("instance bot took over: %d records", len(rs))
+	}
+}

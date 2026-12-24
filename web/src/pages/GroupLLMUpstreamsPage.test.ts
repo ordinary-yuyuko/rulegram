@@ -348,6 +348,27 @@ describe('GroupLLMUpstreamsPage', () => {
     await flushPromises()
     expect(wrapper.get('[data-testid="platform-reason-3"]').text()).toBe('不可用：额度为 0')
   })
+  it('shows the first two presets and lists all of them behind +N', async () => {
+    const base = body()
+    const presets = ['A', 'B', 'C', 'D'].map((n, i) => ({ id: 20 + i, display_name: n, model_id: n === 'C' ? 'C' : `m-${n}` }))
+    api.listGroupLlmUpstreams.mockResolvedValue(res({ ...base, platform_llm_upstreams: [{ ...base.platform_llm_upstreams[0], presets }] }))
+    const { wrapper } = await mountPage([])
+    expect(wrapper.findAll('[data-testid="platform-presets-3"] .preset:not(.preset-more)').map((p) => p.text())).toEqual(['A', 'B'])
+    const more = wrapper.get('[data-testid="platform-presets-more-3"]')
+    expect(more.text()).toBe('+2')
+    await more.trigger('click')
+    await flushPromises()
+    const items = Array.from(document.querySelectorAll('[data-testid="platform-presets-list-3"] li')).map((li) => li.textContent?.trim())
+    expect(items).toEqual(['Am-A', 'Bm-B', 'C', 'Dm-D'])
+    wrapper.unmount()
+  })
+
+  it('has no +N when there are at most two presets', async () => {
+    const { wrapper } = await mountPage([])
+    expect(wrapper.get('[data-testid="platform-presets-3"]').text()).toBe('DeepSeek low')
+    expect(wrapper.find('[data-testid="platform-presets-more-3"]').exists()).toBe(false)
+  })
+
   describe('quota of platform LLM upstreams', () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['Date'] })
@@ -367,28 +388,47 @@ describe('GroupLLMUpstreamsPage', () => {
       expect(wrapper.find('[data-testid="platform-quota-reset-3"]').exists()).toBe(false)
     })
 
-    it('shows used, limit, unit, period and when it resets', async () => {
+    it('shows what is left of the calls and a countdown to the reset', async () => {
       withQuota({ unit: 'calls', period: 'week', limit: 500, used: 120, no_token_requests: 0, reset_at: '2026-12-23T10:00:00Z' })
       const { wrapper } = await mountPage([])
-      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('120 / 500 calls per week')
-      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('76% left')
+      const row = wrapper.get('[data-testid="platform-quota-3-calls"]')
+      expect(row.text()).toBe('Calls76% left120 / 500')
+      expect(row.get('.meter i').attributes('style')).toContain('width: 76%')
       const reset = wrapper.get('[data-testid="platform-quota-reset-3"]')
-      expect(reset.text()).toBe('resets in 2 days')
+      expect(reset.text()).toBe('2d 0h')
       expect(reset.attributes('title')).toMatch(/^2026-12-2[34] \d\d:\d\d$/)
       expect(wrapper.find('[data-testid="platform-quota-notoken-3"]').exists()).toBe(false)
       i18n.global.locale.value = 'zh-CN'
       await flushPromises()
-      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('120 / 500 次 · 每周')
+      expect(wrapper.get('[data-testid="platform-quota-3-calls"]').text()).toBe('次数剩余 76%120 / 500')
+      expect(wrapper.get('[data-testid="platform-quota-reset-3"]').text()).toBe('2天 0小时')
+    })
+
+    it('counts down in the two largest units, and says soon once it is due', async () => {
+      const cases: [string, string][] = [
+        ['2026-12-21T13:05:30Z', '3h 5m'],
+        ['2026-12-21T10:42:00Z', '42m'],
+        ['2026-12-21T10:00:30Z', 'any moment'],
+        ['2026-12-21T09:00:00Z', 'any moment'],
+      ]
+      for (const [reset_at, text] of cases) {
+        withQuota({ unit: 'calls', period: 'week', limit: 500, used: 1, no_token_requests: 0, reset_at })
+        const { wrapper } = await mountPage([])
+        expect(wrapper.get('[data-testid="platform-quota-reset-3"]').text()).toBe(text)
+        wrapper.unmount()
+      }
     })
 
     it('shows 0 / 0 for a default quota of 0 and keeps it available', async () => {
       withQuota({ unit: 'calls', period: 'month', limit: 0, used: 0, no_token_requests: 0, reset_at: '2027-01-01T00:00:00Z' })
       const { wrapper } = await mountPage([])
-      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('0 / 0 calls per month')
+      const row = wrapper.get('[data-testid="platform-quota-3-calls"]')
+      expect(row.text()).toBe('Calls0% left0 / 0')
+      expect(row.classes()).toContain('full')
       expect(wrapper.get('[data-testid="platform-3"]').text()).toContain('Available')
     })
 
-    it('notes requests without token counts only when the unit is tokens', async () => {
+    it('draws a bar for each limited token kind, left to right, and none for unlimited ones', async () => {
       withQuota({
         unit: 'tokens',
         period: 'week',
@@ -401,36 +441,28 @@ describe('GroupLLMUpstreamsPage', () => {
         reset_at: '2026-12-23T10:00:00Z',
       })
       let { wrapper } = await mountPage([])
-      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('Input 2,500 / 100,000 · Output 40 / Unlimited · Cache 0 / 0 tokens per week')
-      expect(wrapper.get('[data-testid="platform-quota-3"]').classes()).toContain('full')
-      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('0% left')
+      const input = wrapper.get('[data-testid="platform-quota-3-input_tokens"]')
+      expect(input.text()).toBe('Input97% left2.5k / 100k')
+      expect(input.get('.pq-used').attributes('title')).toBe('2,500 / 100,000')
+      expect(input.classes()).not.toContain('full')
+      expect(wrapper.find('[data-testid="platform-quota-3-output_tokens"]').exists()).toBe(false)
+      const cache = wrapper.get('[data-testid="platform-quota-3-cache_tokens"]')
+      expect(cache.text()).toBe('Cache0% left0 / 0')
+      expect(cache.classes()).toContain('full')
+      expect(wrapper.findAll('[data-testid="platform-quota-3"] .meter')).toHaveLength(2)
+      expect(wrapper.findAll('[data-testid="platform-quota-3"] .pq-row').map((r) => r.attributes('data-testid'))).toEqual([
+        'platform-quota-3-input_tokens',
+        'platform-quota-3-cache_tokens',
+      ])
       expect(wrapper.get('[data-testid="platform-quota-notoken-3"]').text()).toBe('3 requests had no token counts')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="platform-quota-3-input_tokens"]').text()).toBe('输入剩余 97%2.5k / 100k')
       wrapper.unmount()
 
       withQuota({ unit: 'calls', period: 'week', limit: 500, used: 12, no_token_requests: 3, reset_at: '2026-12-23T10:00:00Z' })
       ;({ wrapper } = await mountPage([]))
       expect(wrapper.find('[data-testid="platform-quota-notoken-3"]').exists()).toBe(false)
-    })
-
-    it('is full only when a limited token kind is used up', async () => {
-      withQuota({
-        unit: 'tokens',
-        period: 'month',
-        limit: null,
-        used: 1,
-        input_tokens: { limit: 100, used: 50 },
-        output_tokens: { limit: -1, used: 999 },
-        cache_tokens: { limit: -1, used: 999 },
-        no_token_requests: 0,
-        reset_at: '2027-01-01T00:00:00Z',
-      })
-      const { wrapper } = await mountPage([])
-      expect(wrapper.get('[data-testid="platform-quota-3"]').classes()).not.toContain('full')
-      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('50% left')
-      i18n.global.locale.value = 'zh-CN'
-      await flushPromises()
-      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('剩余 50%')
-      expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('输入 50 / 100 · 输出 999 / 不限 · 缓存 999 / 不限 token · 每月')
     })
 
     it('links to the usage page of this group', async () => {

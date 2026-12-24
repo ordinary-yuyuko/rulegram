@@ -1,14 +1,14 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NPopover, NSpin, useDialog, useMessage } from 'naive-ui'
 import { deleteGroupLlmUpstream, listGroupLlmUpstreams, setLlmUpstreamDelegation, testGroupLlmUpstream, updateGroupLlmUpstream } from '../api/gen/sdk.gen'
 import type { LlmUpstreamTestResult, GroupLlmUpstream, GroupLlmUpstreamsBody, GroupPlatformLlmUpstream, GroupQuota, UpdateGroupLlmUpstreamInputBody } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
 import { describeError, parseRetry, protocolKey, retryChanged, retryDraft, retryErrors, type ErrorText, type RetryErrors } from '../llmUpstreams'
 import { useGroup } from '../composables/useGroup'
-import { dateTime, relativeTime } from '../format'
+import { dateTime, tokenCountToString } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 import TestResult from '../components/TestResult.vue'
@@ -69,46 +69,45 @@ function quotaOf(c: GroupPlatformLlmUpstream): GroupQuota | null {
   return c.quota ?? null
 }
 
+const now = ref(Date.now())
+const clock = setInterval(() => (now.value = Date.now()), 30_000)
+onBeforeUnmount(() => clearInterval(clock))
+
+function countdown(iso: string) {
+  const min = Math.floor((Date.parse(iso) - now.value) / 60_000)
+  if (min < 1) return t('groupLLMUpstreams.countdown.soon')
+  const d = Math.floor(min / 1440)
+  const h = Math.floor((min % 1440) / 60)
+  const m = min % 60
+  if (d > 0) return t('groupLLMUpstreams.countdown.dh', { d, h })
+  if (h > 0) return t('groupLLMUpstreams.countdown.hm', { h, m })
+  return t('groupLLMUpstreams.countdown.m', { m })
+}
+
+const PRESETS_SHOWN = 2
+
 const TOKEN_KINDS = ['input_tokens', 'output_tokens', 'cache_tokens'] as const
 
-function meters(q: GroupQuota) {
-  return TOKEN_KINDS.flatMap((k) => (q[k] ? [{ kind: k, ...q[k]! }] : []))
-}
-
-function quotaText(q: GroupQuota) {
+function quotaRows(q: GroupQuota) {
   const n = number.value
-  if (q.unit === 'tokens') {
-    const kinds = meters(q)
-      .map((m) =>
-        t('groupLLMUpstreams.quotaKind', {
-          kind: t(`llmUpstreams.quota.kinds.${m.kind}`),
-          used: n.format(m.used),
-          limit: m.limit === -1 ? t('llmUpstreams.quota.unlimited') : n.format(m.limit),
-        }),
-      )
-      .join(' · ')
-    return t('groupLLMUpstreams.quotaTokensUsed', { kinds, period: t(`llmUpstreams.quota.per.${q.period}`) })
-  }
-  return t('groupLLMUpstreams.quotaUsed', {
-    used: n.format(q.used),
-    limit: n.format(q.limit ?? 0),
-    unit: t(`groupLLMUpstreams.quotaUnit.${q.unit}`),
-    period: t(`llmUpstreams.quota.per.${q.period}`),
+  const rows =
+    q.unit === 'tokens'
+      ? TOKEN_KINDS.flatMap((k) => {
+          const m = q[k]
+          return m && m.limit !== -1 ? [{ key: k, label: t(`llmUpstreams.quota.kinds.${k}`), used: m.used, limit: m.limit }] : []
+        })
+      : [{ key: 'calls', label: t('groupLLMUpstreams.quotaCalls'), used: q.used, limit: q.limit ?? 0 }]
+  const short = (v: number) => (q.unit === 'tokens' ? tokenCountToString(v, locale.value) : n.format(v))
+  return rows.map((r) => {
+    const fill = r.limit > 0 ? Math.min(100, (r.used / r.limit) * 100) : 100
+    return {
+      ...r,
+      left: Math.floor(100 - fill),
+      full: r.used >= r.limit,
+      amount: `${short(r.used)} / ${short(r.limit)}`,
+      exact: `${n.format(r.used)} / ${n.format(r.limit)}`,
+    }
   })
-}
-
-function fill(used: number, limit: number) {
-  return limit > 0 ? Math.min(100, (used / limit) * 100) : 100
-}
-
-function quotaLeft(q: GroupQuota) {
-  const used = q.unit === 'tokens' ? Math.max(0, ...meters(q).filter((m) => m.limit !== -1).map((m) => fill(m.used, m.limit))) : fill(q.used, q.limit ?? 0)
-  return Math.floor(100 - used)
-}
-
-function quotaFull(q: GroupQuota) {
-  if (q.unit === 'tokens') return meters(q).some((m) => m.limit !== -1 && m.used >= m.limit)
-  return q.used >= (q.limit ?? 0)
 }
 
 function mask(last4: string | null) {
@@ -288,13 +287,14 @@ onMounted(load)
         </div>
       </div>
       <div class="rg-table-wrap">
-        <table class="rg-table">
+        <table class="rg-table platform-table">
           <thead>
             <tr>
               <th scope="col">{{ t('llmUpstreams.name') }}</th>
               <th scope="col">{{ t('llmUpstreams.protocol') }}</th>
               <th scope="col">{{ t('llmUpstreams.presetsTitle') }}</th>
               <th scope="col">{{ t('groupLLMUpstreams.quotaTitle') }}</th>
+              <th scope="col">{{ t('groupLLMUpstreams.quotaResetTitle') }}</th>
               <th scope="col">{{ t('groupLLMUpstreams.status') }}</th>
             </tr>
           </thead>
@@ -308,23 +308,34 @@ onMounted(load)
               </td>
               <td :data-label="t('llmUpstreams.protocol')"><span class="badge proto">{{ t(`protocols.${protocolKey(c.protocol)}`) }}</span></td>
               <td :data-label="t('llmUpstreams.presetsTitle')">
-                <span v-if="c.presets?.length" class="presets">
-                  <span v-for="m in c.presets" :key="m.id" class="preset" :title="m.model_id">
-                    {{ m.display_name }}<small class="mono">{{ m.model_id }}</small>
-                  </span>
+                <span v-if="c.presets?.length" class="presets" :data-testid="`platform-presets-${c.id}`">
+                  <span v-for="m in c.presets.slice(0, PRESETS_SHOWN)" :key="m.id" class="preset" :title="m.model_id">{{ m.display_name }}</span>
+                  <NPopover v-if="c.presets.length > PRESETS_SHOWN" trigger="click" placement="bottom-start" :show-arrow="false">
+                    <template #trigger>
+                      <button type="button" class="preset preset-more" :aria-label="t('groupLLMUpstreams.presetsAll', { n: c.presets.length })" :data-testid="`platform-presets-more-${c.id}`">
+                        +{{ c.presets.length - PRESETS_SHOWN }}
+                      </button>
+                    </template>
+                    <ul class="preset-list" :data-testid="`platform-presets-list-${c.id}`">
+                      <li v-for="m in c.presets" :key="m.id">
+                        <span>{{ m.display_name }}</span>
+                        <small v-if="m.model_id !== m.display_name" class="mono">{{ m.model_id }}</small>
+                      </li>
+                    </ul>
+                  </NPopover>
                 </span>
                 <span v-else class="muted">{{ t('llmUpstreams.presetsEmpty') }}</span>
               </td>
               <td :data-label="t('groupLLMUpstreams.quotaTitle')">
-                <div v-if="quotaOf(c)" class="pq" :class="{ full: quotaFull(quotaOf(c)!) }" :data-testid="`platform-quota-${c.id}`">
-                  <span class="pq-head">
-                    <b class="pq-left" :data-testid="`platform-quota-left-${c.id}`">{{ t('groupLLMUpstreams.quotaLeft', { pct: quotaLeft(quotaOf(c)!) }) }}</b>
-                    <time class="pq-reset" :datetime="quotaOf(c)!.reset_at" :title="dateTime(quotaOf(c)!.reset_at)" :data-testid="`platform-quota-reset-${c.id}`">
-                      {{ t('groupLLMUpstreams.quotaReset', { time: relativeTime(quotaOf(c)!.reset_at, locale) }) }}
-                    </time>
-                  </span>
-                  <span class="meter" aria-hidden="true"><i :style="{ width: `${quotaLeft(quotaOf(c)!)}%` }" /></span>
-                  <span class="pq-used">{{ quotaText(quotaOf(c)!) }}</span>
+                <div v-if="quotaOf(c)" class="pq" :data-testid="`platform-quota-${c.id}`">
+                  <div v-for="r in quotaRows(quotaOf(c)!)" :key="r.key" class="pq-row" :class="{ full: r.full }" :data-testid="`platform-quota-${c.id}-${r.key}`">
+                    <span class="pq-head">
+                      <span class="pq-kind">{{ r.label }}</span>
+                      <b class="pq-left">{{ t('groupLLMUpstreams.quotaLeft', { pct: r.left }) }}</b>
+                    </span>
+                    <span class="meter" aria-hidden="true"><i :style="{ width: `${r.left}%` }" /></span>
+                    <span class="pq-used" :title="r.exact">{{ r.amount }}</span>
+                  </div>
                   <small v-if="quotaOf(c)!.unit === 'tokens' && quotaOf(c)!.no_token_requests > 0" :data-testid="`platform-quota-notoken-${c.id}`">
                     {{ t('usage.noTokens', { n: quotaOf(c)!.no_token_requests }) }}
                   </small>
@@ -332,6 +343,17 @@ onMounted(load)
                 <span v-else class="muted" :data-testid="`platform-quota-${c.id}`">{{
                   c.unusable_reason === 'quota_zero' ? t('llmUpstreams.quota.zero') : t('llmUpstreams.quota.unlimited')
                 }}</span>
+              </td>
+              <td :data-label="t('groupLLMUpstreams.quotaResetTitle')">
+                <time
+                  v-if="quotaOf(c)"
+                  class="pq-reset"
+                  :datetime="quotaOf(c)!.reset_at"
+                  :title="dateTime(quotaOf(c)!.reset_at)"
+                  :data-testid="`platform-quota-reset-${c.id}`"
+                  >{{ countdown(quotaOf(c)!.reset_at) }}</time
+                >
+                <span v-else class="muted">—</span>
               </td>
               <td :data-label="t('groupLLMUpstreams.status')">
                 <span v-if="c.usable" class="badge tone-good"><i class="dot" />{{ t('groupLLMUpstreams.usable') }}</span>
@@ -341,7 +363,7 @@ onMounted(load)
               </td>
             </tr>
             <tr v-if="platform.length === 0" class="placeholder">
-              <td colspan="5">{{ t('groupLLMUpstreams.platformEmpty') }}</td>
+              <td colspan="6">{{ t('groupLLMUpstreams.platformEmpty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -569,13 +591,16 @@ onMounted(load)
 }
 .presets {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
+  min-width: 0;
 }
 .preset {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
+  display: inline-block;
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 1px 6px;
   border: 1px solid var(--edge);
   border-radius: 4px;
@@ -583,10 +608,31 @@ onMounted(load)
   color: var(--soft);
   font-size: 11px;
 }
-.rg-table td .preset small {
-  display: inline;
+.preset-more {
+  flex: none;
+  font: 600 11px var(--mono);
+  cursor: pointer;
+}
+.preset-more:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.preset-list {
+  display: grid;
+  gap: 6px;
+  max-height: 320px;
   margin: 0;
-  font-size: 10px;
+  padding: 2px 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 12px;
+}
+.preset-list li {
+  display: grid;
+}
+.preset-list small {
+  color: var(--muted);
+  font-size: 11px;
 }
 .images-mark {
   margin-left: 6px;
@@ -642,15 +688,27 @@ onMounted(load)
 }
 .pq {
   display: grid;
+  grid-template-columns: repeat(3, 116px);
+  gap: 6px 14px;
+}
+.pq small {
+  grid-column: 1 / -1;
+}
+.pq-row {
+  display: grid;
   gap: 4px;
-  min-width: 150px;
-  max-width: 220px;
+  align-content: start;
 }
 .pq-head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+}
+.pq-kind {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 600;
 }
 .pq-left {
   color: var(--ink);
@@ -661,19 +719,22 @@ onMounted(load)
   color: var(--muted);
   font: 11px var(--mono);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .pq-reset {
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--ink);
+  font: 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: help;
 }
 .rg-table td .pq small {
   margin: 0;
 }
-.pq.full .pq-left {
+.pq-row.full .pq-left {
   color: var(--warning);
 }
-.pq.full .meter i {
+.pq-row.full .meter i {
   background: var(--warning);
 }
 .quota.full .meter i {
@@ -734,6 +795,9 @@ onMounted(load)
   }
 }
 @media (max-width: 650px) {
+  .pq {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .rg-table .detail-row td {
     grid-column: 1 / -1;
   }

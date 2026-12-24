@@ -10,6 +10,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"github.com/madousho-ai/rulegram/internal/authz"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/secrets"
@@ -19,6 +20,10 @@ import (
 type MainBot interface {
 	SendGroupMessage(ctx context.Context, chatID int64, text string) error
 	GetChatMember(ctx context.Context, chatID, userID int64) (telegram.MemberState, error)
+}
+
+type LoginEligibility interface {
+	Eligible(ctx context.Context, telegramID int64, atLogin bool) (authz.Eligibility, error)
 }
 
 type Options struct {
@@ -38,6 +43,7 @@ type Options struct {
 	Location      *time.Location
 	DefaultLocale string
 	Log           *slog.Logger
+	Eligibility   LoginEligibility
 	Wait          func(ctx context.Context, d time.Duration) error
 	Background    func(func())
 }

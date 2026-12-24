@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"gorm.io/gorm"
@@ -140,7 +141,7 @@ func TestGetMeAndLogout(t *testing.T) {
 	e := newOpsEnv(t)
 	ctx := context.Background()
 	name := "alice"
-	u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 42, Username: &name, DisplayName: "Alice"})
+	u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 42, Username: &name, DisplayName: "Alice"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,11 +179,11 @@ func TestGetMeAndLogout(t *testing.T) {
 func TestSessionOps(t *testing.T) {
 	e := newOpsEnv(t)
 	ctx := context.Background()
-	u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 42, DisplayName: "Alice"})
+	u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 42, DisplayName: "Alice"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 43, DisplayName: "Bob"})
+	other, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: 43, DisplayName: "Bob"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

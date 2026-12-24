@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -207,7 +208,7 @@ func TestActionHook(t *testing.T) {
 				t.Fatalf("anonymous: %d, authorize calls %v", resp.StatusCode, called)
 			}
 
-			u, _ := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 2, DisplayName: "U"})
+			u, _ := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 2, DisplayName: "U"}, time.Now())
 			token, _, err := svc.IssueSession(ctx, db, u.ID, clientinfo.Info{})
 			if err != nil {
 				t.Fatal(err)

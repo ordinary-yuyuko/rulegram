@@ -75,6 +75,9 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Current, bool
 	if err := store.TouchSession(ctx, s.db, sess.ID, now, now.Add(SessionTTL)); err != nil {
 		return Current{}, false, err
 	}
+	if err := store.TouchUserLastUsed(ctx, s.db, sess.UserID, now); err != nil {
+		return Current{}, false, err
+	}
 	return cur, true, nil
 }
 

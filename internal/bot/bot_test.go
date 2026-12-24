@@ -417,7 +417,7 @@ func TestLogoutRevokesAllSessions(t *testing.T) {
 	ctx := context.Background()
 	info := clientinfo.Info{IP: netip.MustParseAddr("203.0.113.7"), UserAgent: "ua", Browser: "Chrome · Windows"}
 	for _, tgID := range []int64{42, 42, 43} {
-		u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: tgID, DisplayName: "u"})
+		u, err := store.UpsertUserByTelegramID(ctx, e.db, store.Profile{TelegramID: tgID, DisplayName: "u"}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

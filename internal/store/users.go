@@ -15,9 +15,9 @@ type Profile struct {
 	LanguageCode *string
 }
 
-func UpsertUserByTelegramID(ctx context.Context, db *gorm.DB, p Profile) (User, error) {
+func UpsertUserByTelegramID(ctx context.Context, db *gorm.DB, p Profile, at time.Time) (User, error) {
 	// PostgreSQL 只存到微秒；不截断的话返回给调用方的时间和库里读回的不相等
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := at.UTC().Truncate(time.Microsecond)
 	var u User
 	err := db.WithContext(ctx).Where("telegram_id = ?", p.TelegramID).Take(&u).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -28,6 +28,7 @@ func UpsertUserByTelegramID(ctx context.Context, db *gorm.DB, p Profile) (User, 
 			LanguageCode: p.LanguageCode,
 			FirstLoginAt: now,
 			LastLoginAt:  now,
+			LastUsedAt:   &now,
 		}
 		if err := db.WithContext(ctx).Create(&u).Error; err != nil {
 			return User{}, err
@@ -41,13 +42,18 @@ func UpsertUserByTelegramID(ctx context.Context, db *gorm.DB, p Profile) (User, 
 	u.DisplayName = p.DisplayName
 	u.LanguageCode = p.LanguageCode
 	u.LastLoginAt = now
+	u.LastUsedAt = &now
 	err = db.WithContext(ctx).Model(&u).
-		Select("Username", "DisplayName", "LanguageCode", "LastLoginAt").
+		Select("Username", "DisplayName", "LanguageCode", "LastLoginAt", "LastUsedAt").
 		Updates(&u).Error
 	if err != nil {
 		return User{}, err
 	}
 	return u, nil
+}
+
+func TouchUserLastUsed(ctx context.Context, db *gorm.DB, userID int64, at time.Time) error {
+	return db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).UpdateColumn("last_used_at", at.UTC()).Error
 }
 
 func GetUserDisplayNames(ctx context.Context, db *gorm.DB, ids []int64) (map[int64]string, error) {

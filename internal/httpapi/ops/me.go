@@ -15,6 +15,7 @@ type MeBody struct {
 	Username    *string `json:"username,omitempty" required:"false"`
 	DisplayName string  `json:"display_name"`
 	IsRoot      bool    `json:"is_root"`
+	Scope       string  `json:"scope" enum:"full,bots"`
 }
 
 type MeOutput struct {
@@ -45,6 +46,7 @@ func RegisterMe(api huma.API, svc *auth.Service, secure bool) {
 			Username:    u.Username,
 			DisplayName: u.DisplayName,
 			IsRoot:      svc.IsRoot(u.TelegramID),
+			Scope:       Scope(ctx),
 		}}, nil
 	})
 

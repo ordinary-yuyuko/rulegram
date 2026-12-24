@@ -274,7 +274,7 @@ func TestProgramIdentitySetting(t *testing.T) {
 func TestGetUserDisplayNames(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
-	if _, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 11, DisplayName: "Alice"}); err != nil {
+	if _, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 11, DisplayName: "Alice"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := store.GetUserDisplayNames(ctx, db, []int64{11, 12})

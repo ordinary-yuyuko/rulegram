@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/alicebob/miniredis/v2"
 	"github.com/danielgtaylor/huma/v2"
@@ -276,7 +277,7 @@ func TestValidationNeverEchoesKey(t *testing.T) {
 	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	u, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 42, DisplayName: "Root"})
+	u, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 42, DisplayName: "Root"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

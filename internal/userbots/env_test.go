@@ -128,7 +128,7 @@ func newEnv(t *testing.T) *env {
 
 func (e *env) user(t *testing.T, tgID int64) {
 	t.Helper()
-	if _, err := store.UpsertUserByTelegramID(context.Background(), e.db, store.Profile{TelegramID: tgID, DisplayName: "u"}); err != nil {
+	if _, err := store.UpsertUserByTelegramID(context.Background(), e.db, store.Profile{TelegramID: tgID, DisplayName: "u"}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -24,6 +24,7 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/app"
+	"github.com/madousho-ai/rulegram/internal/auth"
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/bot"
 	"github.com/madousho-ai/rulegram/internal/config"
@@ -54,6 +55,7 @@ type AppOptions struct {
 	TuneGroups func(*groups.Options)
 	// TuneUserBots sets userbots.Options fields such as Clock.
 	TuneUserBots    func(*userbots.Options)
+	TuneAuth        func(*auth.Options)
 	UserBotSettings *userbots.Settings
 	TuneBot         func(*bot.Config)
 	// SecretsKey is the base64 secrets.key; empty means a fresh random key per app.
@@ -196,6 +198,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 			Listener:           ln,
 			TuneGroups:         opts.TuneGroups,
 			TuneUserBots:       opts.TuneUserBots,
+			TuneAuth:           opts.TuneAuth,
 			TuneBot:            opts.TuneBot,
 			LLMTransport:       upTransport,
 			TuneLLMUpstreams:   opts.TuneLLMUpstreams,

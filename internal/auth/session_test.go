@@ -33,7 +33,7 @@ func (r *fakeRandom) Intn(n int) int { return 0 }
 func newTestService(t *testing.T) (*auth.Service, *gorm.DB, *fakeClock, store.User) {
 	t.Helper()
 	db := testutil.OpenTestDB(t)
-	u, err := store.UpsertUserByTelegramID(context.Background(), db, store.Profile{TelegramID: 7, DisplayName: "Seven"})
+	u, err := store.UpsertUserByTelegramID(context.Background(), db, store.Profile{TelegramID: 7, DisplayName: "Seven"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestLogout(t *testing.T) {
 func TestMySessions(t *testing.T) {
 	ctx := context.Background()
 	svc, db, clk, u := newTestService(t)
-	other, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 8, DisplayName: "Eight"})
+	other, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 8, DisplayName: "Eight"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

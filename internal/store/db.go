@@ -84,6 +84,10 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		_ = sqlDB.Close()
 		return nil, err
 	}
+	if err := migrateUserLastUsed(db); err != nil {
+		_ = sqlDB.Close()
+		return nil, err
+	}
 	if err := seed(db); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
@@ -103,6 +107,13 @@ func migrateTokenQuotas(db *gorm.DB) error {
 		if err != nil {
 			return fmt.Errorf("migrate token quotas of %s: %w", t.table, err)
 		}
+	}
+	return nil
+}
+
+func migrateUserLastUsed(db *gorm.DB) error {
+	if err := db.Exec("UPDATE users SET last_used_at = last_login_at WHERE last_used_at IS NULL").Error; err != nil {
+		return fmt.Errorf("backfill users.last_used_at: %w", err)
 	}
 	return nil
 }

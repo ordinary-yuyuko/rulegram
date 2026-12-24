@@ -380,3 +380,17 @@ func TestChooseEligibility(t *testing.T) {
 		t.Fatalf("err: %v", err)
 	}
 }
+
+func TestChooseBotsOnlyLogsIn(t *testing.T) {
+	ctx := context.Background()
+	el := &fakeEligibility{result: auth.EligibleBotsOnly}
+	e := newLoginEnvWith(t, el)
+	view, cookie, token := e.create(t, "")
+	open, _ := e.svc.OpenLink(ctx, token, alice, 1000)
+	if r, err := e.svc.Choose(ctx, open.RequestID, alice, choice(view.Digits)); err != nil || !r.Confirmed || r.Message != botmsg.KindSuccess {
+		t.Fatalf("bots only: %+v %v", r, err)
+	}
+	if st, tok, _ := e.svc.Poll(ctx, cookie); st != auth.StatusConfirmed || tok == "" {
+		t.Fatalf("bots only poll: %v", st)
+	}
+}

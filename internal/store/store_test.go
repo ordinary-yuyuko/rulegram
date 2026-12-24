@@ -27,7 +27,7 @@ func TestUpsertUser(t *testing.T) {
 
 	u1, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{
 		TelegramID: 42, Username: ptr("alice"), DisplayName: "Alice A", LanguageCode: ptr("en"),
-	})
+	}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestUpsertUser(t *testing.T) {
 	}
 
 	time.Sleep(5 * time.Millisecond)
-	u2, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 42, DisplayName: "Alice"})
+	u2, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 42, DisplayName: "Alice"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,11 +74,11 @@ func TestSessions(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	now := time.Now().UTC()
 
-	alice, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 1, DisplayName: "Alice"})
+	alice, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 1, DisplayName: "Alice"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	bob, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 2, DisplayName: "Bob"})
+	bob, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 2, DisplayName: "Bob"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

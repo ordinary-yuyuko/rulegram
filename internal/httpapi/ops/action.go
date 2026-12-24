@@ -36,6 +36,20 @@ func BotsScope(op huma.Operation) huma.Operation {
 
 type callerKey struct{}
 type grantKey struct{}
+type scopeKey struct{}
+
+func WithScope(ctx huma.Context, scope string) huma.Context {
+	return huma.WithValue(ctx, scopeKey{}, scope)
+}
+
+const ScopeFull = "full"
+
+func Scope(ctx context.Context) string {
+	if s, ok := ctx.Value(scopeKey{}).(string); ok {
+		return s
+	}
+	return ScopeFull
+}
 
 func WithCaller(ctx huma.Context, c authz.Caller) huma.Context {
 	return huma.WithValue(ctx, callerKey{}, c)

@@ -12,6 +12,7 @@ import (
 	"github.com/go-telegram/bot"
 	"gorm.io/gorm"
 
+	"github.com/madousho-ai/rulegram/internal/authz"
 	"github.com/madousho-ai/rulegram/internal/botmsg"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -148,6 +149,17 @@ func (s *Service) Register(ctx context.Context, f Forward) Reply {
 	} else if banned {
 		return reply(ReplyBanned, nil)
 	}
+	tier := authz.Yes
+	if !root && s.o.Eligibility != nil {
+		el, err := s.o.Eligibility.Eligible(ctx, f.FromID, false)
+		switch {
+		case err != nil || el == authz.Unknown:
+			return reply(ReplyTryLater, nil)
+		case el == authz.No:
+			return reply(ReplyNotEligible, nil)
+		}
+		tier = el
+	}
 
 	switch {
 	case f.OriginKind == OriginHidden:
@@ -166,6 +178,15 @@ func (s *Service) Register(ctx context.Context, f Forward) Reply {
 	}
 	if botID == s.o.MainBotID {
 		return reply(ReplyMainBot, nil)
+	}
+	if tier == authz.BotsOnly {
+		b, err := store.GetUserBot(ctx, s.o.DB, botID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			return reply(ReplyTryLater, nil)
+		}
+		if b == nil || b.OwnerTgID != f.FromID {
+			return reply(ReplyNotEligible, nil)
+		}
 	}
 
 	me, code := s.getMe(ctx, token)

@@ -3,9 +3,11 @@ package userbots_test
 import (
 	"context"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/madousho-ai/rulegram/internal/authz"
 	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
 	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
@@ -211,5 +213,54 @@ func TestRegisterRaceTotalLimit(t *testing.T) {
 	}
 	if codes[userbots.ReplyRegistered] != 1 || codes[userbots.ReplyTotalLimit] != 1 {
 		t.Fatalf("replies %+v", replies)
+	}
+}
+
+type tierEligibility struct{ el authz.Eligibility }
+
+func (f *tierEligibility) Eligible(context.Context, int64, bool) (authz.Eligibility, error) {
+	return f.el, nil
+}
+
+func TestRegisterLoginTier(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.user(t, 42)
+	e.user(t, rootID)
+	tier := &tierEligibility{el: authz.Yes}
+	e.opts.Eligibility = tier
+	e.svc = userbots.New(e.opts)
+	e.registerBot(t, 42, 7001)
+
+	tier.el = authz.BotsOnly
+	tok := botToken(7002)
+	e.tg.RegisterBot(faketg.BotSpec{Token: tok, ID: 7002, Username: "b7002_bot"})
+	e.mr.FastForward(61e9)
+	if r := e.svc.Register(ctx, e.fatherForward(42, newBotText(tok))); r.Code != userbots.ReplyNotEligible {
+		t.Fatalf("bots only, new bot: %+v", r)
+	}
+	if _, err := store.GetUserBot(ctx, e.db, 7002); err == nil {
+		t.Fatal("bots only registered a new bot")
+	}
+	fresh := itoa(7001) + ":AA" + strings.Repeat("y", 31)
+	e.tg.RegisterBot(faketg.BotSpec{Token: fresh, ID: 7001, Username: "b7001_bot"})
+	e.mr.FastForward(61e9)
+	if r := e.svc.Register(ctx, e.fatherForward(42, newBotText(fresh))); r.Code != userbots.ReplyTokenReplaced {
+		t.Fatalf("bots only, own bot new token: %+v", r)
+	}
+
+	tier.el = authz.No
+	again := itoa(7001) + ":AA" + strings.Repeat("z", 31)
+	e.tg.RegisterBot(faketg.BotSpec{Token: again, ID: 7001, Username: "b7001_bot"})
+	e.mr.FastForward(61e9)
+	if r := e.svc.Register(ctx, e.fatherForward(42, newBotText(again))); r.Code != userbots.ReplyNotEligible {
+		t.Fatalf("not eligible: %+v", r)
+	}
+
+	tier.el = authz.BotsOnly
+	e.tg.RegisterBot(faketg.BotSpec{Token: tok, ID: 7002, Username: "b7002_bot"})
+	e.mr.FastForward(61e9)
+	if r := e.svc.Register(ctx, e.fatherForward(rootID, newBotText(tok))); r.Code != userbots.ReplyRegistered {
+		t.Fatalf("root is not judged: %+v", r)
 	}
 }

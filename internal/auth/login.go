@@ -271,7 +271,7 @@ func (s *Service) Decide(ctx context.Context, id string, tg TelegramUser, choice
 	if verdict == EligibleUnknown {
 		return ChooseResult{Send: botmsg.KindEligibilityUnknown}, nil
 	}
-	return s.choose(ctx, id, tg, choice, verdict == EligibleYes)
+	return s.choose(ctx, id, tg, choice, verdict == EligibleYes || verdict == EligibleBotsOnly)
 }
 
 func (s *Service) Choose(ctx context.Context, id string, tg TelegramUser, choice string) (ChooseResult, error) {
@@ -330,7 +330,7 @@ func (s *Service) Poll(ctx context.Context, cookieValue string) (string, string,
 		if snap.Lang != "" {
 			p.LanguageCode = &snap.Lang
 		}
-		u, err := store.UpsertUserByTelegramID(ctx, tx, p)
+		u, err := store.UpsertUserByTelegramID(ctx, tx, p, s.clock.Now())
 		if err != nil {
 			return err
 		}

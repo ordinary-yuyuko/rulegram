@@ -143,3 +143,41 @@ func TestEligibleUnknown(t *testing.T) {
 		t.Fatalf("unrelated user at login with an unavailable list: %v", got)
 	}
 }
+
+func (e *env) userBot(t *testing.T, botID, owner int64) {
+	t.Helper()
+	b := store.UserBot{BotID: botID, OwnerTgID: owner, Username: "b", Name: "b", TokenRev: botID, TokenState: store.UserBotTokenOK, RegisteredAt: time.Now().UTC()}
+	if err := store.CreateUserBot(context.Background(), e.db, &b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestEligibleBotsOnly(t *testing.T) {
+	e := newEnv(t)
+	e.userBot(t, 900, user)
+	e.userBot(t, 901, rootID)
+	if got := eligible(t, e, user, true); got != authz.Yes {
+		t.Fatalf("open mode with a bot: %v", got)
+	}
+	e.setMode(t, store.AccessModeAllowlist)
+	for _, atLogin := range []bool{false, true} {
+		if got := eligible(t, e, user, atLogin); got != authz.BotsOnly {
+			t.Fatalf("atLogin=%v: %v", atLogin, got)
+		}
+	}
+	if got := eligible(t, e, rootID, false); got != authz.Yes {
+		t.Fatalf("root never judged: %v", got)
+	}
+	if got := eligible(t, e, user+1, true); got != authz.No {
+		t.Fatalf("no group, no bot: %v", got)
+	}
+
+	e.seed(t, -1, store.BotStatusPresent, time.Minute, adminOf(user))
+	if got := eligible(t, e, user, false); got != authz.BotsOnly {
+		t.Fatalf("admin of a group outside the allowlist: %v", got)
+	}
+	e.allow(t, -1)
+	if got := eligible(t, e, user, false); got != authz.Yes {
+		t.Fatalf("admin of an allowlisted group: %v", got)
+	}
+}

@@ -89,6 +89,7 @@ type Options struct {
 	TuneRecordExports func(*recordexports.Options)
 	TuneGroupKV       func(*groupkv.Options)
 	TuneUserBots      func(*userbots.Options)
+	TuneAuth          func(*auth.Options)
 	TuneBot           func(*bot.Config)
 	TmeBaseURL        string
 	// Started receives the services so tests can call them directly.
@@ -259,29 +260,34 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	grp := groups.New(gopts)
 	acc.SetEnforcer(grp)
-	ubopts := userbots.Options{DB: db, Groups: grp, KV: kv.NewStore(rdb), TG: tg, Main: tg, MainBotID: me.ID, Endpoint: cfg.Telegram.APIEndpoint,
-		HTTPClient: o.TelegramHTTPClient, Key: key, BotFatherID: cfg.Telegram.BotFatherID, RootIDs: cfg.Auth.RootIDs,
-		Location: cfg.Quota.Location(), DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
-	if o.TuneUserBots != nil {
-		o.TuneUserBots(&ubopts)
-	}
-	ubs := userbots.New(ubopts)
-	grp.SetAdminsHook(ubs)
 	az := authz.New(authz.Options{
 		DB:               db,
 		Groups:           grp,
 		RootIDs:          cfg.Auth.RootIDs,
 		LoginConcurrency: cfg.Groups.AdminSweepConcurrency,
 	})
-	svc := auth.NewService(auth.Options{
+	ubopts := userbots.Options{DB: db, Groups: grp, KV: kv.NewStore(rdb), TG: tg, Main: tg, MainBotID: me.ID, Endpoint: cfg.Telegram.APIEndpoint,
+		HTTPClient: o.TelegramHTTPClient, Key: key, BotFatherID: cfg.Telegram.BotFatherID, RootIDs: cfg.Auth.RootIDs,
+		Location: cfg.Quota.Location(), DefaultLocale: cfg.Groups.DefaultLocale, Eligibility: az, Log: log}
+	if o.TuneUserBots != nil {
+		o.TuneUserBots(&ubopts)
+	}
+	ubs := userbots.New(ubopts)
+	grp.SetAdminsHook(ubs)
+	authOpts := auth.Options{
 		DB:          db,
 		Redis:       rdb,
+		Clock:       auth.SystemClock{},
 		Notifier:    tg,
 		Eligibility: loginEligibility{az},
 		RootIDs:     cfg.Auth.RootIDs,
 		PublicURL:   cfg.App.PublicURL,
 		BotUsername: me.Username,
-	})
+	}
+	if o.TuneAuth != nil {
+		o.TuneAuth(&authOpts)
+	}
+	svc := auth.NewService(authOpts)
 	ropts := records.Options{DB: db, KV: kv.NewStore(rdb), Log: log}
 	if o.TuneRecords != nil {
 		o.TuneRecords(&ropts)
@@ -492,7 +498,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				Name:  "group-sync-sweep",
 				Every: cfg.Groups.AdminSweepInterval,
 				Run:   func(ctx context.Context) error { return grp.SweepOnce(ctx, cfg.Groups.AdminSweepConcurrency) },
-			}, imgs.Job(), ret.Job()}, rxs.Jobs()...)...)
+			}, imgs.Job(), ret.Job(), ubs.Job()}, rxs.Jobs()...)...)
 		}()
 	}
 	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username)
@@ -548,6 +554,8 @@ func (l loginEligibility) Eligible(ctx context.Context, telegramID int64, atLogi
 		return auth.EligibleYes, err
 	case authz.No:
 		return auth.EligibleNo, err
+	case authz.BotsOnly:
+		return auth.EligibleBotsOnly, err
 	default:
 		return auth.EligibleUnknown, err
 	}

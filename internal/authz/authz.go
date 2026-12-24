@@ -275,11 +275,27 @@ const (
 	No Eligibility = iota
 	Yes
 	Unknown
+	BotsOnly
 )
 
 // Eligible is 登录权限. atLogin adds a bounded refresh of every stale allowlisted group, so a new
 // admin whose promotion was never seen can still log in.
 func (s *Service) Eligible(ctx context.Context, telegramID int64, atLogin bool) (Eligibility, error) {
+	el, err := s.eligible(ctx, telegramID, atLogin)
+	if err != nil || el != No {
+		return el, err
+	}
+	n, err := store.CountUserBotsByOwner(ctx, s.o.DB, telegramID)
+	if err != nil {
+		return Unknown, err
+	}
+	if n > 0 {
+		return BotsOnly, nil
+	}
+	return No, nil
+}
+
+func (s *Service) eligible(ctx context.Context, telegramID int64, atLogin bool) (Eligibility, error) {
 	mode, err := s.o.Groups.Mode(ctx)
 	if err != nil {
 		return Unknown, err

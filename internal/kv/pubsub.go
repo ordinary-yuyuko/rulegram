@@ -11,6 +11,8 @@ import (
 
 const BotsChangedChannel = "rg:bots:changed"
 
+func BotsRecycleKey(day string) string { return "rg:bots:recycle:" + day }
+
 func BotRegRateKey(tgID int64) string { return "rg:rl:botreg:" + strconv.FormatInt(tgID, 10) }
 
 func UserBotDMKey(botID, tgID int64) string {

@@ -3,6 +3,7 @@ package auth_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/madousho-ai/rulegram/internal/auth"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -13,7 +14,7 @@ func TestRootIsDecidedByConfigNotSession(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
 	const a = int64(42)
-	u, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: a, DisplayName: "A"})
+	u, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: a, DisplayName: "A"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

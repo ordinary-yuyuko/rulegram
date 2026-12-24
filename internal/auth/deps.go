@@ -33,6 +33,7 @@ const (
 	EligibleNo EligibilityResult = iota
 	EligibleYes
 	EligibleUnknown
+	EligibleBotsOnly
 )
 
 type Eligibility interface {

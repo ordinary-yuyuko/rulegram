@@ -197,8 +197,19 @@ func Build(deps Deps) (http.Handler, huma.API) {
 			return
 		}
 		caller := authz.Caller{TelegramID: cur.User.TelegramID, IsRoot: deps.Auth != nil && deps.Auth.IsRoot(cur.User.TelegramID)}
-		if deps.Eligibility != nil && !caller.IsRoot && !checkEligible(api, ctx, deps, caller.TelegramID) {
-			return
+		if deps.Eligibility != nil && !caller.IsRoot {
+			el, ok := checkEligible(api, ctx, deps, caller.TelegramID)
+			if !ok {
+				return
+			}
+			if el == authz.BotsOnly {
+				if !botsOnlyAllowed(op) {
+					ctx.SetHeader("X-Rulegram-Reason", "bots_only")
+					_ = huma.WriteErr(api, ctx, http.StatusForbidden, "only my bots are available")
+					return
+				}
+				ctx = ops.WithScope(ctx, ops.ScopeBots)
+			}
 		}
 		ctx = ops.WithCaller(ctx, caller)
 		action, _ := op.Metadata[ops.MetaAction].(string)
@@ -220,7 +231,7 @@ func Build(deps Deps) (http.Handler, huma.API) {
 	return r, api
 }
 
-func checkEligible(api huma.API, ctx huma.Context, deps Deps, telegramID int64) bool {
+func checkEligible(api huma.API, ctx huma.Context, deps Deps, telegramID int64) (authz.Eligibility, bool) {
 	el, err := deps.Eligibility.Eligible(ctx.Context(), telegramID, false)
 	switch {
 	case err != nil || el == authz.Unknown:
@@ -228,20 +239,31 @@ func checkEligible(api huma.API, ctx huma.Context, deps Deps, telegramID int64) 
 			deps.Log.Warn("check login eligibility failed", "err", err)
 		}
 		_ = huma.WriteErr(api, ctx, http.StatusServiceUnavailable, "service unavailable")
-		return false
+		return el, false
 	case el == authz.No:
 		if err := deps.Auth.Logout(ctx.Context()); err != nil {
 			deps.Log.Error("revoke ineligible session failed", "err", err)
 			_ = huma.WriteErr(api, ctx, http.StatusServiceUnavailable, "service unavailable")
-			return false
+			return el, false
 		}
 		c := middleware.ClearSessionCookie(deps.Secure)
 		ctx.AppendHeader("Set-Cookie", c.String())
 		ctx.SetHeader("X-Rulegram-Reason", "not_eligible")
 		_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "login eligibility lost")
-		return false
+		return el, false
 	}
-	return true
+	return el, true
+}
+
+var botsOnlyOperations = map[string]bool{
+	"getMe": true, "logout": true, "listSessions": true, "deleteSession": true, "deleteAllSessions": true,
+}
+
+func botsOnlyAllowed(op *huma.Operation) bool {
+	if scope, _ := op.Metadata[ops.MetaScope].(string); scope == ops.ScopeBots {
+		return true
+	}
+	return botsOnlyOperations[op.OperationID]
 }
 
 func writeAuthzErr(api huma.API, ctx huma.Context, log *slog.Logger, err error) {

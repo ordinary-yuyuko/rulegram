@@ -14,7 +14,7 @@ import (
 )
 
 func banReq(e *env) actions.Request {
-	return actions.Request{Action: actions.ActionBan, Group: e.info(), Source: bpSource, Target: &actions.Target{ID: 201, Name: "u"}}
+	return actions.Request{Action: actions.ActionBan, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Target: &actions.Target{ID: 201, Name: "u"}}
 }
 
 func logAttempts(t *testing.T, l store.ActionLog) (int, bool) {

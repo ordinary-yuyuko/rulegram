@@ -42,7 +42,7 @@ func TestHandleDeleteRetry429(t *testing.T) {
 	t.Run("gone counts as ok", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, nil)
 		e.tg.rateN, e.tg.err = 1, badRequest("Bad Request: message to delete not found")
-		res := e.svc.Do(context.Background(), actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), Source: bpSource, MessageID: 5})
+		res := e.svc.Do(context.Background(), actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, MessageID: 5})
 		if res.Result != actions.ResultOK || len(res.Attempts) != 2 || res.Attempts[1].Outcome != "ok" {
 			t.Fatalf("result %+v", res)
 		}

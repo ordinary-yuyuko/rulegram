@@ -36,9 +36,15 @@ type Attempt struct {
 func (s *Service) callRetrying(ctx context.Context, ch choice, req Request, out *Composed) (int, []Attempt, error) {
 	var attempts []Attempt
 	for n := 1; ; n++ {
+		// Checked on every round: a 429 can wait a long time, the group's service bot may change
+		// meanwhile, and the action must then be dropped rather than sent through another bot.
+		tg, _, rerr := s.o.Bots.Resolve(ctx, req.Group.ID, Ref{BotID: req.BotID, Epoch: req.Epoch})
+		if rerr != nil {
+			return 0, attempts, errNotCurrent
+		}
 		at, start := s.o.Clock(), time.Now()
 		cctx, cancel := context.WithTimeout(ctx, s.o.CallTimeout)
-		sent, err := s.call(cctx, ch.Call, req, out)
+		sent, err := s.call(cctx, tg, ch.Call, req, out)
 		cancel()
 		a := Attempt{StartedAt: at, Duration: time.Since(start), Outcome: OutcomeOK}
 		if err != nil {

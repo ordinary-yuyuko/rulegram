@@ -12,7 +12,6 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/backoff"
-	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/queue"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -45,6 +44,7 @@ const (
 	ReasonEmptyContent      = "empty_content"
 	ReasonNoRecipient       = "no_recipient"
 	ReasonRateLimited       = "rate_limited"
+	ReasonServiceBotChanged = "service_bot_changed"
 )
 
 const (
@@ -72,16 +72,19 @@ type Telegram interface {
 	DeclineJoinRequest(ctx context.Context, chatID, userID int64) error
 }
 
-type Groups interface {
-	ServiceState(ctx context.Context, g *store.Group) (groups.ServiceState, error)
+type Ref struct{ BotID, Epoch int64 }
+
+type Resolver interface {
+	Resolve(ctx context.Context, groupID int64, ref Ref) (Telegram, int64, error)
 }
+
+var errNotCurrent = errors.New("actions: service bot changed")
 
 type Options struct {
 	DB            *gorm.DB
 	KV            *kv.Store
-	TG            Telegram
+	Bots          Resolver
 	Queue         queue.Queue
-	Groups        Groups
 	DefaultLocale string
 	Clock         func() time.Time
 	CallTimeout   time.Duration
@@ -180,6 +183,7 @@ type Request struct {
 	Group     GroupInfo
 	BotID     int64
 	Epoch     int64
+	OwnerTgID int64
 	Source    Source
 	Target    *Target
 	MessageID int
@@ -216,6 +220,9 @@ func (s *Service) Do(ctx context.Context, req Request) Result {
 		return s.doDM(ctx, req)
 	}
 	res := s.do(ctx, req)
+	if res.Reason == ReasonServiceBotChanged {
+		return res
+	}
 	s.writeLog(ctx, req, res, nil)
 	if req.Action == ActionSendMessage && res.Result == ResultOK && req.Message != nil && req.Message.DeleteAfter > 0 {
 		s.scheduleDelete(ctx, req, res.SentMessageID)
@@ -267,6 +274,9 @@ func (s *Service) do(ctx context.Context, req Request) Result {
 		return Result{Result: ResultFailed, Reason: ch.Reason}
 	}
 	sent, attempts, err := s.callRetrying(ctx, ch, req, out)
+	if errors.Is(err, errNotCurrent) {
+		return Result{Result: ResultFailed, Reason: ReasonServiceBotChanged, Attempts: attempts}
+	}
 	if err == nil {
 		res := Result{Result: ResultOK, Effective: ch.Effective, SentMessageID: sent, Attempts: attempts}
 		if out != nil {
@@ -290,7 +300,7 @@ func classify(ch choice, err error) Result {
 	return Result{Result: ResultFailed, Reason: reason, Raw: raw, Effective: ch.Effective}
 }
 
-func (s *Service) call(ctx context.Context, c telegram.Call, req Request, out *Composed) (int, error) {
+func (s *Service) call(ctx context.Context, tg Telegram, c telegram.Call, req Request, out *Composed) (int, error) {
 	chat := req.Group.ChatID
 	var target int64
 	if req.Target != nil {
@@ -298,23 +308,23 @@ func (s *Service) call(ctx context.Context, c telegram.Call, req Request, out *C
 	}
 	switch c {
 	case telegram.CallDelete:
-		return 0, s.o.TG.DeleteMessage(ctx, chat, req.MessageID)
+		return 0, tg.DeleteMessage(ctx, chat, req.MessageID)
 	case telegram.CallRemove:
-		return 0, s.o.TG.RemoveMember(ctx, chat, target)
+		return 0, tg.RemoveMember(ctx, chat, target)
 	case telegram.CallBan:
-		return 0, s.o.TG.BanMember(ctx, chat, target)
+		return 0, tg.BanMember(ctx, chat, target)
 	case telegram.CallBanSenderChat:
-		return 0, s.o.TG.BanSenderChat(ctx, chat, target)
+		return 0, tg.BanSenderChat(ctx, chat, target)
 	case telegram.CallMute:
-		return 0, s.o.TG.MuteMember(ctx, chat, target, muteUntil(s.o.Clock(), req.Seconds))
+		return 0, tg.MuteMember(ctx, chat, target, muteUntil(s.o.Clock(), req.Seconds))
 	case telegram.CallApprove:
-		return 0, s.o.TG.ApproveJoinRequest(ctx, chat, target)
+		return 0, tg.ApproveJoinRequest(ctx, chat, target)
 	case telegram.CallDecline:
-		return 0, s.o.TG.DeclineJoinRequest(ctx, chat, target)
+		return 0, tg.DeclineJoinRequest(ctx, chat, target)
 	case telegram.CallSendGroup:
-		return s.o.TG.SendText(ctx, chat, telegram.OutMessage{Text: out.Text, Entities: out.Entities, ReplyTo: req.Message.ReplyTo})
+		return tg.SendText(ctx, chat, telegram.OutMessage{Text: out.Text, Entities: out.Entities, ReplyTo: req.Message.ReplyTo})
 	case telegram.CallSendPrivate:
-		return s.o.TG.SendText(ctx, target, telegram.OutMessage{Text: out.Text})
+		return tg.SendText(ctx, target, telegram.OutMessage{Text: out.Text})
 	}
 	return 0, fmt.Errorf("actions: no call for %v", c)
 }
@@ -330,14 +340,23 @@ func (s *Service) doDM(ctx context.Context, req Request) Result {
 		return res
 	}
 	res := Result{Result: ResultFailed}
+	changed := false
 	for _, r := range dm.Recipients {
 		rr, truncated := s.dmOne(ctx, req, dm, r)
 		res.Truncated = res.Truncated || truncated
-		s.writeLog(ctx, req, Result{}, &rr)
 		res.Recipients = append(res.Recipients, rr)
+		if rr.Reason == ReasonServiceBotChanged {
+			changed = true
+			continue
+		}
+		s.writeLog(ctx, req, Result{}, &rr)
 		if rr.Result != ResultFailed {
 			res.Result = ResultOK
 		}
+	}
+	if changed {
+		res.Result, res.Reason, res.Raw = ResultFailed, ReasonServiceBotChanged, ""
+		return res
 	}
 	if res.Result == ResultFailed {
 		res.Reason, res.Raw = res.Recipients[0].Reason, res.Recipients[0].Raw
@@ -366,6 +385,10 @@ func (s *Service) dmOne(ctx context.Context, req Request, dm DM, r Recipient) (R
 	one.Target = &Target{ID: r.TgID, Name: r.Name}
 	_, attempts, err := s.callRetrying(ctx, ch, one, &out)
 	rr.Attempts = attempts
+	if errors.Is(err, errNotCurrent) {
+		rr.Result, rr.Reason = ResultFailed, ReasonServiceBotChanged
+		return rr, false
+	}
 	if err != nil {
 		c := classify(ch, err)
 		rr.Result, rr.Reason, rr.Raw = c.Result, c.Reason, c.Raw

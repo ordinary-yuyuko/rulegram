@@ -26,14 +26,14 @@ func TestList(t *testing.T) {
 		t.Fatal(err)
 	}
 	user := &actions.Target{ID: 201, Name: "张三"}
-	e.svc.Do(ctx, actions.Request{Action: actions.ActionMute, Group: e.info(), Source: bpSource, Target: user, Seconds: 0})
+	e.svc.Do(ctx, actions.Request{Action: actions.ActionMute, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Target: user, Seconds: 0})
 	other := bpSource
 	other.BlueprintID = 8
-	e.svc.Do(ctx, actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), Source: other, MessageID: 55})
+	e.svc.Do(ctx, actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: other, MessageID: 55})
 	noTask := bpSource
 	noTask.TaskID = "task-2"
-	e.svc.Do(ctx, actions.Request{Action: actions.ActionKick, Group: e.info(), Source: noTask, Target: user})
-	e.svc.Do(ctx, actions.Request{Action: actions.ActionDeleteServiceMessage, Group: e.info(),
+	e.svc.Do(ctx, actions.Request{Action: actions.ActionKick, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: noTask, Target: user})
+	e.svc.Do(ctx, actions.Request{Action: actions.ActionDeleteServiceMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch,
 		Source: actions.Source{Kind: store.ActionSourceGroupSetting, ServiceKind: "join"}, MessageID: 9})
 
 	if err := e.db.Where("id = ?", 7).Delete(&store.Blueprint{}).Error; err != nil {
@@ -87,7 +87,7 @@ func TestPermissionFailures(t *testing.T) {
 	clock := now
 	e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) { o.Clock = func() time.Time { return clock } })
 	e.tg.err = badRequest("Bad Request: message can't be deleted")
-	req := actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), Source: bpSource, MessageID: 1}
+	req := actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, MessageID: 1}
 	clock = now.Add(-25 * time.Hour)
 	e.svc.Do(ctx, req)
 	clock = now.Add(-2 * time.Hour)

@@ -40,6 +40,14 @@ func buildLog(req Request, res Result, rc *RecipientResult, at time.Time) store.
 		l.NodeName = strPtr(req.Source.NodeName)
 		l.TaskID = strPtr(req.Source.TaskID)
 	}
+	if req.BotID != 0 {
+		id := req.BotID
+		l.BotID = &id
+	}
+	if req.OwnerTgID != 0 {
+		o := req.OwnerTgID
+		l.BotOwnerTgID = &o
+	}
 	l.Action = req.Action
 	switch req.Action {
 	case ActionKick, ActionBan, ActionMute, ActionApproveJoinRequest, ActionDeclineJoinRequest:

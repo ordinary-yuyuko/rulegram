@@ -75,12 +75,12 @@ func TestPlanSendMatchesDo(t *testing.T) {
 	m := &actions.Message{Mentions: []actions.Mention{{TgID: 1, Name: "甲"}, {Username: "@bob"}, {TgID: 1, Name: "甲"}},
 		Text: strings.Repeat("长", actions.MaxMessageLen), ReplyTo: 3}
 	do := setup(t, actions.GroupTypeSupergroup, true, nil)
-	dres := do.svc.Do(ctx, actions.Request{Action: actions.ActionSendMessage, Group: do.info(), Source: bpSource, Message: m})
+	dres := do.svc.Do(ctx, actions.Request{Action: actions.ActionSendMessage, Group: do.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Message: m})
 	if dres.Result != actions.ResultOK || len(do.tg.sent) != 1 {
 		t.Fatalf("do %+v", dres)
 	}
 	pl := setup(t, actions.GroupTypeSupergroup, true, nil)
-	pres := pl.svc.Plan(ctx, actions.Request{Action: actions.ActionSendMessage, Group: pl.info(), Source: bpSource, Message: m})
+	pres := pl.svc.Plan(ctx, actions.Request{Action: actions.ActionSendMessage, Group: pl.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Message: m})
 	sent := do.tg.sent[0]
 	if pres.Result != actions.ResultDryRun || pres.Text != sent.Text || !reflect.DeepEqual(pres.Entities, sent.Entities) ||
 		pres.Truncated != dres.Truncated || !pres.Truncated {
@@ -93,21 +93,21 @@ func TestPlanDoesNotCountRate(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, actions.GroupTypeSupergroup, true, nil)
 	for i := 0; i < actions.DefaultSendPerMinute+3; i++ {
-		res := e.svc.Plan(ctx, actions.Request{Action: actions.ActionSendMessage, Group: e.info(), Source: bpSource, Message: &actions.Message{Text: "x"}})
+		res := e.svc.Plan(ctx, actions.Request{Action: actions.ActionSendMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Message: &actions.Message{Text: "x"}})
 		if res.Result != actions.ResultDryRun {
 			t.Fatalf("plan %d %+v", i, res)
 		}
-		res = e.svc.Plan(ctx, actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), Source: bpSource,
+		res = e.svc.Plan(ctx, actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource,
 			DM: &actions.DM{Recipients: []actions.Recipient{{TgID: 1}}, Text: "x"}})
 		if res.Recipients[0].Result != actions.ResultDryRun || res.Recipients[0].Merged != 0 {
 			t.Fatalf("plan dm %d %+v", i, res)
 		}
 	}
-	res := e.svc.Do(ctx, actions.Request{Action: actions.ActionSendMessage, Group: e.info(), Source: bpSource, Message: &actions.Message{Text: "x"}})
+	res := e.svc.Do(ctx, actions.Request{Action: actions.ActionSendMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Message: &actions.Message{Text: "x"}})
 	if res.Result != actions.ResultOK {
 		t.Fatalf("do after plans %+v", res)
 	}
-	dres := e.svc.Do(ctx, actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), Source: bpSource,
+	dres := e.svc.Do(ctx, actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource,
 		DM: &actions.DM{Recipients: []actions.Recipient{{TgID: 1}}, Text: "x"}})
 	if dres.Recipients[0].Result != actions.ResultOK || dres.Recipients[0].Merged != 0 {
 		t.Fatalf("do dm after plans %+v", dres)
@@ -116,7 +116,7 @@ func TestPlanDoesNotCountRate(t *testing.T) {
 
 func TestPlanDM(t *testing.T) {
 	e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) { o.DefaultLocale = "zh-CN" })
-	res := e.svc.Plan(context.Background(), actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), Source: bpSource,
+	res := e.svc.Plan(context.Background(), actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource,
 		DM: &actions.DM{Recipients: []actions.Recipient{{TgID: 1, Name: "a"}, {TgID: 2, Name: "b", Language: "en"}},
 			Text: "看看", AboutDeleted: true, RecordURL: "https://rg.example/records/77"}})
 	if res.Result != actions.ResultDryRun || len(res.Recipients) != 2 {

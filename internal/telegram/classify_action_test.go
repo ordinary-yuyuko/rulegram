@@ -120,3 +120,12 @@ func TestRetryAfter(t *testing.T) {
 		})
 	}
 }
+
+func TestClassifyActionUnauthorized(t *testing.T) {
+	err := fmt.Errorf("%w, %s", bot.ErrorUnauthorized, "Unauthorized")
+	for _, call := range []Call{CallDelete, CallBan, CallSendGroup, CallSendPrivate} {
+		if got, raw := ClassifyAction(call, err); got != "token_invalid" || raw != "" {
+			t.Errorf("call %v: got %q %q, want token_invalid", call, got, raw)
+		}
+	}
+}

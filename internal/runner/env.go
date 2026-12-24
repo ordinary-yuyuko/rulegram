@@ -206,7 +206,7 @@ func (e *env) RecordURL() string {
 func (e *env) Act(ctx context.Context, req actions.Request) actions.Result {
 	g := e.group
 	req.Group = actions.GroupInfo{ID: g.ID, ChatID: g.ChatID, Type: g.Type, Title: g.Title, MuteChannelAsBan: g.MuteChannelAsBan}
-	req.BotID, req.Epoch = e.task.botID, e.task.epoch
+	req.BotID, req.Epoch, req.OwnerTgID = e.task.botID, e.task.epoch, e.task.ownerTgID
 	req.Source = actions.Source{Kind: store.ActionSourceBlueprint, BlueprintID: e.tr.BlueprintID, BlueprintName: e.tr.BlueprintName,
 		Version: e.tr.Version, TaskID: e.tr.TaskID}
 	if e.node != nil {

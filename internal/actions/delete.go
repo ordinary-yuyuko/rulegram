@@ -28,12 +28,8 @@ func (s *Service) HandleDelete(ctx context.Context, t queue.Task) {
 		s.o.Log.Error("read group for delete task failed", "task_id", t.ID, "group_id", p.GroupID, "err", err)
 		return
 	}
-	st, err := s.o.Groups.ServiceState(ctx, g)
+	_, owner, err := s.o.Bots.Resolve(ctx, g.ID, Ref{BotID: p.BotID, Epoch: p.Epoch})
 	if err != nil {
-		s.o.Log.Error("check group serving for delete task failed", "task_id", t.ID, "group_id", p.GroupID, "err", err)
-		return
-	}
-	if !st.Serving || st.BotID != p.BotID || st.Epoch != p.Epoch {
 		s.o.Log.Debug("drop delete task: group not serving with this bot", "task_id", t.ID, "group_id", p.GroupID)
 		return
 	}
@@ -47,6 +43,7 @@ func (s *Service) HandleDelete(ctx context.Context, t queue.Task) {
 		Group:     GroupInfo{ID: g.ID, ChatID: g.ChatID, Type: g.Type, Title: g.Title, MuteChannelAsBan: g.MuteChannelAsBan},
 		BotID:     p.BotID,
 		Epoch:     p.Epoch,
+		OwnerTgID: owner,
 		Source:    src,
 		MessageID: p.MessageID,
 	})

@@ -371,7 +371,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		rnopts.LLMUpstreams = chs
 	}
 	taskQueue := queue.NewClient(rdb, rnopts.TaskTimeout, rnopts.SlotWait)
-	aopts := actions.Options{DB: db, KV: kv.NewStore(rdb), TG: tg, Queue: taskQueue, Groups: grp, DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
+	aopts := actions.Options{DB: db, KV: kv.NewStore(rdb), Bots: actionBots{ubs}, Queue: taskQueue, DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
 	if o.TuneActions != nil {
 		o.TuneActions(&aopts)
 	}

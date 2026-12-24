@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"reflect"
@@ -19,7 +20,6 @@ import (
 
 	"github.com/madousho-ai/rulegram/internal/actions"
 	"github.com/madousho-ai/rulegram/internal/backoff"
-	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/queue"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -119,24 +119,44 @@ const (
 	actEpoch = int64(2)
 )
 
-type fakeGroups struct{ serving bool }
+const actOwner = int64(42)
 
-func (g fakeGroups) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
-	if !g.serving {
-		return groups.ServiceState{Why: "main_bot_absent"}, nil
+var errNotCurrent = errors.New("service bot changed")
+
+type fakeBots struct {
+	mu      sync.Mutex
+	tg      *fakeTG
+	serving bool
+	failAt  int
+	refs    []actions.Ref
+}
+
+func (b *fakeBots) Resolve(_ context.Context, groupID int64, ref actions.Ref) (actions.Telegram, int64, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.refs = append(b.refs, ref)
+	if !b.serving || ref.BotID != actBot || ref.Epoch != actEpoch || b.failAt > 0 && len(b.refs) >= b.failAt {
+		return nil, 0, errNotCurrent
 	}
-	return groups.ServiceState{Admitted: true, BotID: actBot, Epoch: actEpoch, Serving: true}, nil
+	return b.tg, actOwner, nil
+}
+
+func (b *fakeBots) resolves() int {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.refs)
 }
 
 func badRequest(desc string) error { return fmt.Errorf("%w, %s", bot.ErrorBadRequest, desc) }
 
 type env struct {
-	db  *gorm.DB
-	tg  *fakeTG
-	svc *actions.Service
-	g   store.Group
-	log *bytes.Buffer
-	q   *fakeQueue
+	db   *gorm.DB
+	tg   *fakeTG
+	bots *fakeBots
+	svc  *actions.Service
+	g    store.Group
+	log  *bytes.Buffer
+	q    *fakeQueue
 
 	mu     sync.Mutex
 	sleeps []time.Duration
@@ -160,10 +180,11 @@ func setup(t *testing.T, groupType string, serving bool, tune func(*actions.Opti
 		t.Fatal(err)
 	}
 	e := &env{db: db, tg: &fakeTG{}, g: g, log: &bytes.Buffer{}, q: &fakeQueue{}}
+	e.bots = &fakeBots{tg: e.tg, serving: serving}
 	mr := miniredis.RunT(t)
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
-	o := actions.Options{DB: db, KV: kv.NewStore(rc), Queue: e.q, TG: e.tg, Groups: fakeGroups{serving}, Log: slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), Sleep: e.sleep}
+	o := actions.Options{DB: db, KV: kv.NewStore(rc), Queue: e.q, Bots: e.bots, Log: slog.New(slog.NewTextHandler(e.log, &slog.HandlerOptions{Level: slog.LevelDebug})), Sleep: e.sleep}
 	if tune != nil {
 		tune(&o)
 	}
@@ -225,6 +246,7 @@ func TestDo(t *testing.T) {
 			e := setup(t, c.group, true, func(o *actions.Options) { o.CallTimeout = 50 * time.Millisecond })
 			e.tg.err, e.tg.block = c.err, c.block
 			req := c.req
+			req.BotID, req.Epoch = actBot, actEpoch
 			req.Group = e.info()
 			req.Group.MuteChannelAsBan = c.asBan
 			req.Source = bpSource
@@ -280,7 +302,7 @@ func TestDo(t *testing.T) {
 func TestDoMuteUntil(t *testing.T) {
 	now := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)
 	e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) { o.Clock = func() time.Time { return now } })
-	e.svc.Do(context.Background(), actions.Request{Action: actions.ActionMute, Group: e.info(), Source: bpSource, Target: &actions.Target{ID: 1}, Seconds: 30})
+	e.svc.Do(context.Background(), actions.Request{Action: actions.ActionMute, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Target: &actions.Target{ID: 1}, Seconds: 30})
 	if !e.tg.until.Equal(now.Add(30 * time.Second)) {
 		t.Fatalf("until %v", e.tg.until)
 	}
@@ -290,7 +312,7 @@ func TestDoLogWriteFailure(t *testing.T) {
 	e := setup(t, actions.GroupTypeSupergroup, true, nil)
 	sqlDB, _ := e.db.DB()
 	_ = sqlDB.Close()
-	res := e.svc.Do(context.Background(), actions.Request{Action: actions.ActionBan, Group: e.info(), Source: bpSource, Target: &actions.Target{ID: 1}})
+	res := e.svc.Do(context.Background(), actions.Request{Action: actions.ActionBan, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Target: &actions.Target{ID: 1}})
 	if res.Result != actions.ResultOK || res.Reason != "" {
 		t.Fatalf("result %+v", res)
 	}
@@ -472,7 +494,7 @@ func TestDoSendMessage(t *testing.T) {
 func forbidden(desc string) error { return fmt.Errorf("%w, %s", bot.ErrorForbidden, desc) }
 
 func dmReq(e *env, dm actions.DM) actions.Request {
-	return actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), Source: bpSource, DM: &dm}
+	return actions.Request{Action: actions.ActionDMAdmins, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, DM: &dm}
 }
 
 func TestDoDM(t *testing.T) {
@@ -541,4 +563,95 @@ func TestDoDM(t *testing.T) {
 			t.Fatalf("logs %+v", ls)
 		}
 	})
+}
+
+func TestDoResolveFails(t *testing.T) {
+	ctx := context.Background()
+	for name, req := range map[string]func(e *env) actions.Request{
+		"ban":  func(e *env) actions.Request { return banReq(e) },
+		"send": func(e *env) actions.Request { return sendReq(e, actions.Message{Text: "hi", DeleteAfter: 60}) },
+		"delete": func(e *env) actions.Request {
+			return actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, MessageID: 5}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := setup(t, actions.GroupTypeSupergroup, true, nil)
+			e.bots.failAt = 1
+			res := e.svc.Do(ctx, req(e))
+			if res.Result != actions.ResultFailed || res.Reason != "service_bot_changed" {
+				t.Fatalf("result %+v", res)
+			}
+			if len(e.tg.calls) != 0 || len(e.logs(t)) != 0 || len(e.q.tasks) != 0 {
+				t.Fatalf("calls %v logs %d tasks %d", e.tg.calls, len(e.logs(t)), len(e.q.tasks))
+			}
+			if e.bots.resolves() != 1 || e.bots.refs[0] != (actions.Ref{BotID: actBot, Epoch: actEpoch}) {
+				t.Fatalf("resolves %+v", e.bots.refs)
+			}
+		})
+	}
+}
+
+func TestRetry429ResolvesEachRound(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, actions.GroupTypeSupergroup, true, nil)
+	e.tg.rateN, e.tg.rateAfter = 1, 3
+	e.bots.failAt = 2
+	res := e.svc.Do(ctx, banReq(e))
+	if res.Result != actions.ResultFailed || res.Reason != "service_bot_changed" {
+		t.Fatalf("result %+v", res)
+	}
+	if len(e.tg.calls) != 1 || !reflect.DeepEqual(e.sleeps, []time.Duration{3 * time.Second}) || e.bots.resolves() != 2 {
+		t.Fatalf("calls %v sleeps %v resolves %d", e.tg.calls, e.sleeps, e.bots.resolves())
+	}
+	if ls := e.logs(t); len(ls) != 0 {
+		t.Fatalf("logs %+v", ls)
+	}
+
+	e = setup(t, actions.GroupTypeSupergroup, true, nil)
+	e.tg.rateN, e.tg.rateAfter = 1, 3
+	if res := e.svc.Do(ctx, banReq(e)); res.Result != actions.ResultOK || e.bots.resolves() != 2 {
+		t.Fatalf("result %+v resolves %d", res, e.bots.resolves())
+	}
+}
+
+func TestDoDMResolvesPerRecipient(t *testing.T) {
+	ctx := context.Background()
+	three := []actions.Recipient{{TgID: 1, Name: "A"}, {TgID: 2, Name: "B"}, {TgID: 3, Name: "C"}}
+	e := setup(t, actions.GroupTypeSupergroup, true, nil)
+	e.bots.failAt = 3
+	res := e.svc.Do(ctx, dmReq(e, actions.DM{Recipients: three, Text: "x"}))
+	if !reflect.DeepEqual(e.tg.chats, []int64{1, 2}) || e.bots.resolves() != 3 {
+		t.Fatalf("chats %v resolves %d", e.tg.chats, e.bots.resolves())
+	}
+	if len(res.Recipients) != 3 || res.Recipients[2].Result != actions.ResultFailed || res.Recipients[2].Reason != "service_bot_changed" ||
+		res.Recipients[0].Result != actions.ResultOK {
+		t.Fatalf("result %+v", res)
+	}
+	if ls := e.logs(t); len(ls) != 2 || *ls[0].TargetTgID != 1 || *ls[1].TargetTgID != 2 {
+		t.Fatalf("logs %+v", ls)
+	}
+}
+
+func TestLogCarriesBot(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, actions.GroupTypeSupergroup, true, nil)
+	req := banReq(e)
+	req.OwnerTgID = actOwner
+	e.svc.Do(ctx, req)
+	main := banReq(e)
+	main.OwnerTgID = 0
+	e.svc.Do(ctx, main)
+	ls := e.logs(t)
+	if len(ls) != 2 || ls[0].BotID == nil || *ls[0].BotID != actBot || ls[0].BotOwnerTgID == nil || *ls[0].BotOwnerTgID != actOwner {
+		t.Fatalf("user bot log %+v", ls)
+	}
+	if ls[1].BotID == nil || *ls[1].BotID != actBot || ls[1].BotOwnerTgID != nil {
+		t.Fatalf("owner-less log %+v", ls[1])
+	}
+
+	e = setup(t, actions.GroupTypeSupergroup, true, nil)
+	e.svc.HandleDelete(ctx, deleteTask(t, queue.DeletePayload{GroupID: e.g.ID, BotID: actBot, Epoch: actEpoch, MessageID: 9, Action: actions.ActionDeleteServiceMessage, ServiceKind: "join"}))
+	if ls := e.logs(t); len(ls) != 1 || ls[0].BotID == nil || *ls[0].BotID != actBot || ls[0].BotOwnerTgID == nil || *ls[0].BotOwnerTgID != actOwner {
+		t.Fatalf("delete log %+v", ls)
+	}
 }

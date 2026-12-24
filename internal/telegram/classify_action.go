@@ -38,6 +38,7 @@ const (
 	ReasonTelegramRateLimited = "telegram_rate_limited"
 	ReasonTelegramUnavailable = "telegram_unavailable"
 	ReasonOther               = "other"
+	ReasonTokenInvalid        = "token_invalid"
 )
 
 const reasonRight = "\x00right"
@@ -108,6 +109,9 @@ func ClassifyAction(call Call, err error) (reason string, raw string) {
 	var mig *bot.MigrateError
 	if errors.As(err, &mig) {
 		return ReasonOther, err.Error()
+	}
+	if errors.Is(err, bot.ErrorUnauthorized) {
+		return ReasonTokenInvalid, ""
 	}
 	if !errors.Is(err, bot.ErrorBadRequest) && !errors.Is(err, bot.ErrorForbidden) &&
 		!errors.Is(err, bot.ErrorUnauthorized) && !errors.Is(err, bot.ErrorNotFound) && !errors.Is(err, bot.ErrorConflict) {

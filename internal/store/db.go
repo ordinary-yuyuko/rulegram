@@ -63,14 +63,6 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		sqlDB.SetMaxIdleConns(5)
 		sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	}
-	// Not redundant cleanup: AutoMigrate never drops tables, and a leftover image_refs would keep its cascading
-	// foreign key to execution_records.
-	for _, table := range []string{"image_refs", "stored_images"} {
-		if err := db.Migrator().DropTable(table); err != nil {
-			_ = sqlDB.Close()
-			return nil, fmt.Errorf("drop table %s: %w", table, err)
-		}
-	}
 	if err := db.AutoMigrate(&User{}, &Session{}, &Group{}, &GroupAdmin{}, &GroupAllowlistEntry{}, &AdmissionRequest{}, &InstanceSetting{},
 		&LLMUpstream{}, &LLMUpstreamPreset{}, &LLMUpstreamTemplate{}, &GroupLLMUpstream{}, &LLMUpstreamGroupQuota{}, &UsageRecord{},
 		&BlueprintFolder{}, &Blueprint{}, &BlueprintVersion{}, &ExecutionRecord{}, &ActionLog{},
@@ -80,42 +72,11 @@ func Open(cfg config.Database) (*gorm.DB, error) {
 		_ = sqlDB.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)
 	}
-	if err := migrateTokenQuotas(db); err != nil {
-		_ = sqlDB.Close()
-		return nil, err
-	}
-	if err := migrateUserLastUsed(db); err != nil {
-		_ = sqlDB.Close()
-		return nil, err
-	}
 	if err := seed(db); err != nil {
 		_ = sqlDB.Close()
 		return nil, err
 	}
 	return db, nil
-}
-
-// Token quotas used to be one total in quota_limit. Such rows get that total as both the input and output limit,
-// with cache unlimited; group exceptions with limit 0 mean quota_zero and are left alone.
-func migrateTokenQuotas(db *gorm.DB) error {
-	for _, t := range []struct{ table, cond string }{
-		{"llm_upstreams", "quota_limit IS NOT NULL"},
-		{"llm_upstream_group_quotas", "quota_limit > 0"},
-	} {
-		err := db.Exec("UPDATE " + t.table + " SET quota_input_tokens = quota_limit, quota_output_tokens = quota_limit, quota_cache_tokens = -1, quota_limit = NULL " +
-			"WHERE quota_unit = 'tokens' AND quota_input_tokens IS NULL AND " + t.cond).Error
-		if err != nil {
-			return fmt.Errorf("migrate token quotas of %s: %w", t.table, err)
-		}
-	}
-	return nil
-}
-
-func migrateUserLastUsed(db *gorm.DB) error {
-	if err := db.Exec("UPDATE users SET last_used_at = last_login_at WHERE last_used_at IS NULL").Error; err != nil {
-		return fmt.Errorf("backfill users.last_used_at: %w", err)
-	}
-	return nil
 }
 
 var DefaultTemplates = []LLMUpstreamTemplate{

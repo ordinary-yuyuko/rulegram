@@ -42,32 +42,3 @@ func TestUpsertUserWritesTimes(t *testing.T) {
 		t.Fatalf("touch: %+v", got)
 	}
 }
-
-func TestMigrateUserLastUsed(t *testing.T) {
-	ctx := context.Background()
-	db := testutil.OpenTestDB(t)
-	t0 := time.Date(2026, 12, 1, 8, 0, 0, 0, time.UTC)
-	a, _ := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 5, DisplayName: "a"}, t0)
-	b, _ := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 6, DisplayName: "b"}, t0)
-	if err := db.Model(&store.User{}).Where("id = ?", a.ID).UpdateColumn("last_used_at", nil).Error; err != nil {
-		t.Fatal(err)
-	}
-	later := t0.Add(time.Hour)
-	if err := db.Model(&store.User{}).Where("id = ?", b.ID).UpdateColumn("last_used_at", later).Error; err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err := store.MigrateUserLastUsed(db); err != nil {
-			t.Fatal(err)
-		}
-	}
-	for id, want := range map[int64]time.Time{a.ID: t0, b.ID: later} {
-		var u store.User
-		if err := db.Take(&u, id).Error; err != nil {
-			t.Fatal(err)
-		}
-		if u.LastUsedAt == nil || !u.LastUsedAt.Equal(want) {
-			t.Fatalf("user %d last_used_at %v, want %v", id, u.LastUsedAt, want)
-		}
-	}
-}

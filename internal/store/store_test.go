@@ -10,8 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"gorm.io/driver/postgres"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/config"
@@ -201,57 +199,6 @@ func TestOpenSQLiteCreatesDir(t *testing.T) {
 	_ = sqlDB.Close()
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal(err)
-	}
-}
-
-func TestOpenMigratesTokenQuotas(t *testing.T) {
-	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "rulegram.db")}
-	db, err := store.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	now := time.Now().UTC()
-	g := store.Group{ChatID: -1, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: now}
-	tok, calls := "tokens", "calls"
-	mk := func(name, unit string, limit int64) store.LLMUpstream {
-		u := store.LLMUpstream{Name: name, Protocol: store.ProtocolOpenAI, BaseURL: "https://u", QuotaUnit: &unit, QuotaPeriod: ptr("week"), QuotaLimit: &limit, CreatedBy: 1, UpdatedBy: 1}
-		return u
-	}
-	ut, uc := mk("t", tok, 500), mk("c", calls, 3)
-	for _, v := range []any{&g, &ut, &uc} {
-		if err := db.Create(v).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	ex := store.LLMUpstreamGroupQuota{LLMUpstreamID: ut.ID, GroupID: g.ID, QuotaUnit: &tok, QuotaPeriod: ptr("month"), QuotaLimit: i64(9), UpdatedBy: 1, UpdatedAt: now}
-	if err := db.Create(&ex).Error; err != nil {
-		t.Fatal(err)
-	}
-	sqlDB, _ := db.DB()
-	_ = sqlDB.Close()
-
-	db, err = store.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := db.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-	var gotT, gotC store.LLMUpstream
-	db.Take(&gotT, ut.ID)
-	db.Take(&gotC, uc.ID)
-	if gotT.QuotaLimit != nil || *gotT.QuotaInputTokens != 500 || *gotT.QuotaOutputTokens != 500 || *gotT.QuotaCacheTokens != -1 {
-		t.Fatalf("tokens row = %+v", gotT)
-	}
-	if *gotC.QuotaLimit != 3 || gotC.QuotaInputTokens != nil {
-		t.Fatalf("calls row = %+v", gotC)
-	}
-	var gotEx store.LLMUpstreamGroupQuota
-	db.Take(&gotEx, "llm_upstream_id = ?", ut.ID)
-	if gotEx.QuotaLimit != nil || *gotEx.QuotaInputTokens != 9 || *gotEx.QuotaOutputTokens != 9 || *gotEx.QuotaCacheTokens != -1 {
-		t.Fatalf("exception = %+v", gotEx)
 	}
 }
 
@@ -623,43 +570,6 @@ func TestMaterialsTables(t *testing.T) {
 	} {
 		if !m.HasColumn(c.model, c.col) {
 			t.Errorf("%T column %s missing", c.model, c.col)
-		}
-	}
-}
-
-func TestOpenDropsOldImageTables(t *testing.T) {
-	db := testutil.OpenTestDB(t)
-	for _, q := range []string{
-		"CREATE TABLE stored_images (hash varchar(64) PRIMARY KEY)",
-		"CREATE TABLE image_refs (id bigint PRIMARY KEY, hash varchar(64) NOT NULL, record_id bigint REFERENCES execution_records(id) ON DELETE CASCADE)",
-		"INSERT INTO stored_images (hash) VALUES ('aa')",
-		"INSERT INTO image_refs (id, hash) VALUES (1, 'aa')",
-	} {
-		if err := db.Exec(q).Error; err != nil {
-			t.Fatal(err)
-		}
-	}
-	cfg := config.Database{Driver: db.Dialector.Name()}
-	switch d := db.Dialector.(type) {
-	case *sqlite.Dialector:
-		cfg.DSN = d.DSN
-	case *postgres.Dialector:
-		cfg.DSN = d.DSN
-	default:
-		t.Fatalf("dialector %T", d)
-	}
-	again, err := store.Open(cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if sqlDB, err := again.DB(); err == nil {
-			_ = sqlDB.Close()
-		}
-	})
-	for name, want := range map[string]bool{"image_refs": false, "stored_images": false, "pool_images": true, "pool_image_refs": true, "pool_oversize_marks": true} {
-		if got := again.Migrator().HasTable(name); got != want {
-			t.Errorf("table %s present = %v, want %v", name, got, want)
 		}
 	}
 }

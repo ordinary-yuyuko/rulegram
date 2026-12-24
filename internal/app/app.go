@@ -354,6 +354,10 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	bps := blueprint.New(bopts)
 	usage.u = bps
 	quotaLoc := cfg.Quota.Location()
+	if d := cfg.Groups.RetentionAfterLeft; d > 0 && d < 48*time.Hour {
+		log.Warn("groups.retention_after_left is under 48h: a group whose main bot was removed by mistake may lose its data before an admin adds the bot back",
+			"retention_after_left", d.String())
+	}
 	retopts := retention.Options{DB: db, KV: kv.NewStore(rdb), Log: log, AfterLeft: cfg.Groups.RetentionAfterLeft, GroupKV: gkv,
 		GC: func(ctx context.Context, groupID int64) error {
 			_, err := bps.RunGC(ctx, groupID)

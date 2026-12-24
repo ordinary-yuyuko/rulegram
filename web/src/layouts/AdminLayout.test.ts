@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { defineComponent, h } from 'vue'
+import { useCrumbTail } from '../composables/crumb'
 import { i18n } from '../i18n'
 import { useAuthStore } from '../stores/auth'
 import AdminLayout from './AdminLayout.vue'
@@ -10,6 +12,12 @@ const api = vi.hoisted(() => ({ getMe: vi.fn(), logout: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const Page = { template: '<div data-testid="page" />' }
+const NamedPage = defineComponent({
+  setup() {
+    useCrumbTail(() => '深夜食堂')
+    return () => h('div')
+  },
+})
 
 async function mountLayout(path = '/devices') {
   const router = createRouter({
@@ -23,6 +31,7 @@ async function mountLayout(path = '/devices') {
           { path: 'devices', name: 'devices', component: Page },
           { path: 'groups', name: 'groups', component: Page },
           { path: 'groups/:groupId', name: 'groupHome', component: Page, meta: { nav: 'groups' } },
+          { path: 'groups/:groupId/named', name: 'groupNamed', component: NamedPage, meta: { nav: 'groups' } },
           { path: 'my/bots', name: 'myBots', component: Page },
           { path: 'root/groups', name: 'rootGroups', component: Page },
         ],
@@ -144,6 +153,18 @@ describe('AdminLayout', () => {
     const { wrapper } = await mountLayout('/groups/12')
     expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('我的群')
     expect(wrapper.get('.crumb b').text()).toBe('我的群')
+  })
+
+  it('puts the name a page sets after the section in the breadcrumb, and drops it on leaving', async () => {
+    healthz(200, { status: 'ok' })
+    const { wrapper, router } = await mountLayout('/groups/12/named')
+    expect(wrapper.get('.crumb a').attributes('href')).toBe('/groups')
+    expect(wrapper.get('.crumb a').text()).toBe('我的群')
+    expect(wrapper.get('[data-testid="crumb-tail"]').text()).toBe('深夜食堂')
+    await router.push('/devices')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="crumb-tail"]').exists()).toBe(false)
+    expect(wrapper.get('.crumb b').text()).toBe('用户设备')
   })
 
   it('shows service unavailable with retry instead of the page when login status is unknown', async () => {

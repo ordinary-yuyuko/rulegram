@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { logout as logoutApi } from '../api/gen/sdk.gen'
+import { crumbTailKey } from '../composables/crumb'
 import { useAuthStore } from '../stores/auth'
 import { navItems, visibleNavGroups } from '../nav'
 import AppIcon from '../components/AppIcon.vue'
@@ -30,6 +31,8 @@ const health = ref<Health | null>(null)
 const groups = computed(() => visibleNavGroups(auth.me?.is_root ?? false, auth.scope))
 const currentName = computed(() => (route.meta.nav as string | undefined) ?? route.name)
 const current = computed(() => navItems.find((i) => i.name === currentName.value))
+const crumbTail = ref<string | null>(null)
+provide(crumbTailKey, crumbTail)
 const initial = computed(() => Array.from(auth.me?.display_name ?? '?')[0]?.toUpperCase() ?? '?')
 
 let healthTimer: ReturnType<typeof setInterval> | undefined
@@ -142,7 +145,12 @@ onBeforeUnmount(() => {
       <nav class="crumb" :aria-label="t('topbar.breadcrumb')">
         <span class="mono crumb-instance">{{ instance }}</span>
         <AppIcon class="crumb-sep" name="chevron" :size="12" />
-        <b>{{ current ? t(`nav.${current.name}`) : '' }}</b>
+        <template v-if="crumbTail && current">
+          <RouterLink :to="current.path" class="crumb-link">{{ t(`nav.${current.name}`) }}</RouterLink>
+          <AppIcon class="crumb-sep-tail" name="chevron" :size="12" />
+          <b class="crumb-tail" :title="crumbTail" data-testid="crumb-tail">{{ crumbTail }}</b>
+        </template>
+        <b v-else>{{ current ? t(`nav.${current.name}`) : '' }}</b>
       </nav>
       <div class="top-actions">
         <button type="button" class="command-button" :aria-label="t('command.label')" @click="paletteOpen = true">
@@ -384,6 +392,22 @@ onBeforeUnmount(() => {
 .crumb-instance {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.crumb-link {
+  color: var(--soft);
+  font-size: 13px;
+  text-decoration: none;
+}
+.crumb-link:hover {
+  color: var(--ink);
+}
+.crumb-tail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.crumb-sep-tail {
+  flex: none;
 }
 .command-button {
   height: 29px;

@@ -7,6 +7,7 @@ import { getGroup } from '../api/gen/sdk.gen'
 import type { GroupBody } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
 import { groupKey } from '../composables/useGroup'
+import { useCrumbTail } from '../composables/crumb'
 import AppIcon from '../components/AppIcon.vue'
 import UnavailableState from '../components/UnavailableState.vue'
 
@@ -56,6 +57,8 @@ provide(groupKey, {
 })
 
 watch(() => route.params.groupId, () => void load(), { immediate: true })
+
+useCrumbTail(() => (group.value ? group.value.title || t('groupTerms.untitled') : null))
 </script>
 
 <template>

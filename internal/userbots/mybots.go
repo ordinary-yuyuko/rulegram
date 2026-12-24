@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/madousho-ai/rulegram/internal/authz"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,8 +25,9 @@ const (
 	UnavailableMainBotAbsent = "main_bot_absent"
 	UnavailableAdminsUnknown = "admins_unknown"
 
-	CannotRegisterBanned  = "banned"
-	CannotRegisterAtLimit = "at_limit"
+	CannotRegisterBanned   = "banned"
+	CannotRegisterAtLimit  = "at_limit"
+	CannotRegisterBotsOnly = "bots_only"
 )
 
 type BotItem struct {
@@ -152,9 +154,19 @@ func (s *Service) MyBots(ctx context.Context, tgID int64) (MyBots, error) {
 	if err != nil {
 		return MyBots{}, err
 	}
+	botsOnly := false
+	if !banned && s.o.Eligibility != nil {
+		el, err := s.o.Eligibility.Eligible(ctx, tgID, false)
+		if err != nil {
+			return MyBots{}, err
+		}
+		botsOnly = el == authz.BotsOnly
+	}
 	switch {
 	case banned:
 		out.CanRegister, out.CannotRegister = false, CannotRegisterBanned
+	case botsOnly:
+		out.CanRegister, out.CannotRegister = false, CannotRegisterBotsOnly
 	case out.Used >= out.Limit:
 		out.CanRegister, out.CannotRegister = false, CannotRegisterAtLimit
 	}

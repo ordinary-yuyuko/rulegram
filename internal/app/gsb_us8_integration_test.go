@@ -126,7 +126,16 @@ func TestGSBUS8LoginTiers(t *testing.T) {
 	if s := e.scope(t, bots); s != "bots" {
 		t.Fatalf("bot owner scope %q", s)
 	}
-	e.call(t, bots, http.MethodGet, "/api/my/bots", nil).want(t, "listMyBots", http.StatusOK)
+	mine := e.call(t, bots, http.MethodGet, "/api/my/bots", nil)
+	mine.want(t, "listMyBots", http.StatusOK)
+	var list struct {
+		CanRegister    bool    `json:"can_register"`
+		CannotRegister *string `json:"cannot_register"`
+	}
+	mustJSON(t, mine.body, &list)
+	if list.CanRegister || list.CannotRegister == nil || *list.CannotRegister != "bots_only" {
+		t.Fatalf("bots only listMyBots: %s", mine.body)
+	}
 	e.call(t, bots, http.MethodGet, "/api/sessions", nil).want(t, "listSessions", http.StatusOK)
 	e.call(t, bots, http.MethodGet, "/api/groups", nil).wantReason(t, "listMyGroups", http.StatusForbidden, "bots_only")
 

@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 
+	"gorm.io/gorm"
+
 	"github.com/madousho-ai/rulegram/internal/authz"
 	"github.com/madousho-ai/rulegram/internal/store"
 	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
@@ -263,4 +265,35 @@ func TestRegisterLoginTier(t *testing.T) {
 	if r := e.svc.Register(ctx, e.fatherForward(rootID, newBotText(tok))); r.Code != userbots.ReplyRegistered {
 		t.Fatalf("root is not judged: %+v", r)
 	}
+}
+
+func TestMyBotsLoginTier(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.user(t, 42)
+	e.user(t, rootID)
+	tier := &tierEligibility{el: authz.Yes}
+	e.opts.Eligibility = tier
+	e.svc = userbots.New(e.opts)
+	e.registerBot(t, 42, 7001)
+	e.registerBot(t, 42, 7002)
+
+	check := func(what string, tg int64, can bool, why string) {
+		t.Helper()
+		l, err := e.svc.MyBots(ctx, tg)
+		if err != nil || l.CanRegister != can || l.CannotRegister != why {
+			t.Fatalf("%s: can %v why %q err %v", what, l.CanRegister, l.CannotRegister, err)
+		}
+	}
+	check("full tier at the limit", 42, false, userbots.CannotRegisterAtLimit)
+	tier.el = authz.BotsOnly
+	check("bots only at the limit", 42, false, userbots.CannotRegisterBotsOnly)
+	check("root is not judged", rootID, true, "")
+	if err := e.db.Transaction(func(tx *gorm.DB) error {
+		_, err := store.SetRegistrantBanned(ctx, tx, 42, true, rootID, tNow)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	check("banned wins", 42, false, userbots.CannotRegisterBanned)
 }

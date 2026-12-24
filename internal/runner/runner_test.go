@@ -27,7 +27,6 @@ import (
 	"github.com/madousho-ai/rulegram/internal/grants"
 	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
-	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -109,8 +108,13 @@ const runnerBot = int64(7001)
 
 type serving struct{}
 
-func (serving) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
-	return groups.ServiceState{Admitted: true, BotID: runnerBot, Serving: true}, nil
+const runnerOwner = int64(4242)
+
+func (serving) Resolve(_ context.Context, _, botID, epoch int64) (int64, error) {
+	if botID != runnerBot || epoch != 0 {
+		return 0, errors.New("not current")
+	}
+	return runnerOwner, nil
 }
 
 type recordSink struct {
@@ -380,7 +384,7 @@ func (h *harness) run(t *testing.T, taskID string) {
 
 func (h *harness) runner() *runner.Runner {
 	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
-	o := runner.Options{DB: h.db, KV: h.kv, Groups: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
+	o := runner.Options{DB: h.db, KV: h.kv, Bots: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
 		Grants: h.grants, LLMUpstreams: h.invoke, Log: slog.New(h.log)}
 	if h.tune != nil {
 		h.tune(&o)
@@ -2124,7 +2128,7 @@ func TestDryRunHeld(t *testing.T) {
 	id := heldFlow(h.harness, t, `[]`)
 	b, g := h.graph(t, id)
 	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
-	o := runner.Options{DB: h.db, KV: h.kv, Groups: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
+	o := runner.Options{DB: h.db, KV: h.kv, Bots: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
 		Grants: h.grants, LLMUpstreams: h.invoke, Actions: doPanics{}, Plan: h.plan, Images: h.puts, Log: slog.New(h.log)}
 	tr := runner.New(o).DryRun(context.Background(), runner.DryRunInput{Group: h.group, BotID: runnerBot, Blueprint: b, Graph: g,
 		Snapshot: dryMsg(), Pending: []string{"m"}})
@@ -2136,5 +2140,58 @@ func TestDryRunHeld(t *testing.T) {
 	}
 	if len(h.plan.reqs) != 0 {
 		t.Fatalf("planned %d actions", len(h.plan.reqs))
+	}
+}
+
+type changedActions struct{ n int }
+
+func (a *changedActions) Do(context.Context, actions.Request) actions.Result {
+	a.n++
+	return actions.Result{Result: actions.ResultFailed, Reason: "service_bot_changed"}
+}
+
+func TestTraceCarriesBot(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "a")
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.traces) != 1 {
+		t.Fatalf("traces %d", len(h.recs.traces))
+	}
+	b := h.recs.traces[0].Bot
+	if b == nil || b.ID != runnerBot || b.OwnerTgID == nil || *b.OwnerTgID != runnerOwner {
+		t.Fatalf("bot %+v", b)
+	}
+}
+
+func TestExpiredTraceCarriesBot(t *testing.T) {
+	h := newHarness(t)
+	recordFlow(h, t, "a")
+	h.expiring(time.Second)
+	h.stageAt(t, "t1", expNow.Add(-time.Minute))
+	h.run(t, "t1")
+	if len(h.recs.logs) != 1 || h.recs.logs[0].Bot == nil || h.recs.logs[0].Bot.ID != runnerBot {
+		t.Fatalf("logs %+v", h.recs.logs)
+	}
+}
+
+func TestServiceBotChangedStopsTask(t *testing.T) {
+	h := newHarness(t)
+	fa := &changedActions{}
+	h.tune = func(o *runner.Options) { o.Actions = fa }
+	first := h.add(t, bp{nodes: []blueprint.GraphNode{sendMsgNode("m"), sinkNode("r")}, edges: [][2]string{{"src", "m"}, {"m", "r"}}})
+	recordFlow(h, t, "later")
+	if err := h.db.Model(&store.Blueprint{}).Where("id = ?", first).Update("on_failure", store.OnFailureContinue).Error; err != nil {
+		t.Fatal(err)
+	}
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if fa.n != 1 || len(h.recs.traces) != 0 || len(h.recs.logs) != 1 {
+		t.Fatalf("actions %d traces %d logs %d", fa.n, len(h.recs.traces), len(h.recs.logs))
+	}
+	tr := h.recs.logs[0]
+	s := tr.Steps[len(tr.Steps)-1]
+	if tr.BlueprintID != first || tr.Outcome != records.OutcomeFailed || s.Error == nil || s.Error.Category != runner.CategoryServiceBotChanged {
+		t.Fatalf("trace %+v step %+v", tr, s)
 	}
 }

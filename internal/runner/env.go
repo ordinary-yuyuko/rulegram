@@ -24,13 +24,15 @@ import (
 )
 
 type taskState struct {
-	botID   int64
-	epoch   int64
-	deleted map[int]bool
-	session *enrich.Session
-	grants  grants.Set
-	exec    *execution
-	overlay *groupkv.Overlay
+	botID      int64
+	epoch      int64
+	ownerTgID  int64
+	botChanged bool
+	deleted    map[int]bool
+	session    *enrich.Session
+	grants     grants.Set
+	exec       *execution
+	overlay    *groupkv.Overlay
 }
 
 func newTaskState() *taskState { return &taskState{deleted: map[int]bool{}} }

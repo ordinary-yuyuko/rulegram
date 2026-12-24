@@ -189,6 +189,10 @@ var fieldTable = map[string]string{
 	"records.Step.stop":        hKeep,
 	"records.Step.held":        hKeep,
 
+	"records.Trace.bot":            hStruct,
+	"records.TraceBot.id":          hKeep,
+	"records.TraceBot.owner_tg_id": hUserIDs,
+
 	"records.DecisionStep.llm_upstream":       hDrop,
 	"records.DecisionStep.model":              hDrop,
 	"records.DecisionStep.key_type":           hDrop,

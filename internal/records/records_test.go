@@ -646,3 +646,27 @@ func TestStepHeld(t *testing.T) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
+
+func TestTraceBotOptional(t *testing.T) {
+	old, err := records.DecodeTrace([]byte(`{"v":3,"outcome":"ended","recorded":null,"steps":[{"node_id":"m1","kind":"send_message","status":"ok"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(old)
+	if strings.Contains(string(b), `"bot"`) || strings.Contains(string(b), `"held"`) {
+		t.Fatalf("old trace gained fields: %s", b)
+	}
+	for _, c := range []struct{ in, want string }{
+		{`{"v":3,"bot":{"id":7001,"owner_tg_id":42}}`, `"bot":{"id":7001,"owner_tg_id":42}`},
+		{`{"v":3,"bot":{"id":123456}}`, `"bot":{"id":123456}`},
+	} {
+		tr, err := records.DecodeTrace([]byte(c.in))
+		if err != nil || tr.V != 3 {
+			t.Fatalf("%s: %+v %v", c.in, tr, err)
+		}
+		b, _ := json.Marshal(tr)
+		if !strings.Contains(string(b), c.want) {
+			t.Fatalf("%s re-encoded as %s", c.in, b)
+		}
+	}
+}

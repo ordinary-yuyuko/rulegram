@@ -3,13 +3,13 @@ package runner_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/enrich"
-	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
@@ -132,14 +132,14 @@ func TestExpiredIgnoresStopAndDebug(t *testing.T) {
 
 type notServing struct{}
 
-func (notServing) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
-	return groups.ServiceState{Why: "main_bot_absent"}, nil
+func (notServing) Resolve(context.Context, int64, int64, int64) (int64, error) {
+	return 0, errors.New("not serving")
 }
 
 type otherBot struct{}
 
-func (otherBot) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
-	return groups.ServiceState{Admitted: true, BotID: runnerBot + 1, Serving: true}, nil
+func (otherBot) Resolve(context.Context, int64, int64, int64) (int64, error) {
+	return 0, errors.New("bot changed")
 }
 
 func TestExpiredSkipsGroupAndStaging(t *testing.T) {
@@ -148,7 +148,7 @@ func TestExpiredSkipsGroupAndStaging(t *testing.T) {
 		recordFlow(h, t, "a")
 		h.expiring(time.Second)
 		tune := h.tune
-		h.tune = func(o *runner.Options) { tune(o); o.Groups = notServing{} }
+		h.tune = func(o *runner.Options) { tune(o); o.Bots = notServing{} }
 		h.stageAt(t, "t1", expNow.Add(-time.Minute))
 		h.run(t, "t1")
 		if len(h.recs.logs) != 0 || h.log.has("runner task expired") != nil {
@@ -160,7 +160,7 @@ func TestExpiredSkipsGroupAndStaging(t *testing.T) {
 		recordFlow(h, t, "a")
 		h.expiring(time.Second)
 		tune := h.tune
-		h.tune = func(o *runner.Options) { tune(o); o.Groups = otherBot{} }
+		h.tune = func(o *runner.Options) { tune(o); o.Bots = otherBot{} }
 		h.stageAt(t, "t1", expNow.Add(-time.Minute))
 		h.run(t, "t1")
 		if len(h.recs.logs) != 0 || h.log.has("runner task expired") != nil {

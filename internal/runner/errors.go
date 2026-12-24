@@ -22,6 +22,8 @@ const (
 	CategoryQuota       = "quota"
 	CategoryGroupKV     = "group_kv"
 
+	CategoryServiceBotChanged = "service_bot_changed"
+
 	ReasonTaskTimeout = "task_timeout"
 	ReasonInternal    = "internal"
 	ReasonRecordWrite = "record_write"
@@ -68,6 +70,9 @@ func classify(taskCtx context.Context, err error) records.StepError {
 		return records.StepError{Category: CategoryExpression, Reason: ee.Issue.Code}
 	}
 	var ae *nodes.ActionError
+	if errors.As(err, &ae) && ae.Reason == CategoryServiceBotChanged {
+		return records.StepError{Category: CategoryServiceBotChanged, Reason: ae.Reason}
+	}
 	if errors.As(err, &ae) {
 		return records.StepError{Category: CategoryAction, Reason: ae.Reason}
 	}

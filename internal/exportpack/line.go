@@ -87,6 +87,12 @@ type outTrace struct {
 	Images        []outImageEntry  `json:"images,omitempty"`
 	Steps         []any            `json:"steps"`
 	QueuedMS      *int64           `json:"queued_ms,omitempty"`
+	Bot           *outTraceBot     `json:"bot,omitempty"`
+}
+
+type outTraceBot struct {
+	ID        int64  `json:"id"`
+	OwnerTgID *int64 `json:"owner_tg_id,omitempty"`
 }
 
 type outEnrichment struct {
@@ -707,6 +713,12 @@ func (r *row) trace(t records.Trace) outTrace {
 			MemberIsBot: t.Facts.MemberIsBot, AddedByAdmin: t.Facts.AddedByAdmin},
 		QueuedMS: t.QueuedMS,
 		Steps:    []any{},
+	}
+	if b := t.Bot; b != nil {
+		out.Bot = &outTraceBot{ID: b.ID}
+		if !r.on(optUserIDs) {
+			out.Bot.OwnerTgID = b.OwnerTgID
+		}
 	}
 	if e := t.Enrichment; e != nil {
 		out.Enrichment = &outEnrichment{References: e.References, PublicPages: e.PublicPages, Images: e.Images, PersonalChannel: e.PersonalChannel}

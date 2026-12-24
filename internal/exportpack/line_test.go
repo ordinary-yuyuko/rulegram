@@ -294,3 +294,54 @@ func TestLineStepHeld(t *testing.T) {
 		t.Fatal("unknown step exported held")
 	}
 }
+
+func withTraceBot(t *testing.T, tr records.Trace, bot map[string]any) records.Trace {
+	t.Helper()
+	b, err := json.Marshal(tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	m["bot"] = bot
+	if b, err = json.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	var out records.Trace
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestLineTraceBot(t *testing.T) {
+	fx := newFixture(t)
+	fx.Trace = withTraceBot(t, fx.Trace, map[string]any{"id": 7001, "owner_tg_id": 424242})
+	_, m := buildLine(t, fx)
+	bot, ok := m["trace"].(map[string]any)["bot"].(map[string]any)
+	if !ok || bot["id"] != 7001.0 || bot["owner_tg_id"] != 424242.0 {
+		t.Fatalf("trace.bot = %v", m["trace"].(map[string]any)["bot"])
+	}
+
+	doc := buildRedacted(t, fx, []string{optUserIDs})
+	var red map[string]any
+	if err := json.Unmarshal([]byte(doc), &red); err != nil {
+		t.Fatal(err)
+	}
+	bot, ok = red["trace"].(map[string]any)["bot"].(map[string]any)
+	if !ok || bot["id"] != 7001.0 {
+		t.Fatalf("redacted trace.bot = %v", red["trace"].(map[string]any)["bot"])
+	}
+	if _, has := bot["owner_tg_id"]; has || strings.Contains(doc, "424242") {
+		t.Fatalf("owner_tg_id exported with user IDs removed: %v", bot)
+	}
+
+	fx = newFixture(t)
+	fx.Trace.Bot = nil
+	_, m = buildLine(t, fx)
+	if _, has := m["trace"].(map[string]any)["bot"]; has {
+		t.Fatal("trace without bot exported one")
+	}
+}

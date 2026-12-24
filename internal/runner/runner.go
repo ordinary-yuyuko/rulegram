@@ -19,7 +19,6 @@ import (
 	"github.com/madousho-ai/rulegram/internal/enrich"
 	"github.com/madousho-ai/rulegram/internal/grants"
 	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
@@ -32,8 +31,8 @@ import (
 	"github.com/madousho-ai/rulegram/internal/store"
 )
 
-type Groups interface {
-	ServiceState(ctx context.Context, g *store.Group) (groups.ServiceState, error)
+type Bots interface {
+	Resolve(ctx context.Context, groupID, botID, epoch int64) (ownerTgID int64, err error)
 }
 
 type Records interface {
@@ -71,7 +70,7 @@ type CandidatesFunc func(ctx context.Context, groupID int64, event string) ([]bl
 type Options struct {
 	DB             *gorm.DB
 	KV             *kv.Store
-	Groups         Groups
+	Bots           Bots
 	Blueprints     CandidatesFunc
 	Records        Records
 	QuotaMarks     QuotaMarks
@@ -275,13 +274,14 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 		log.Warn("runner read group failed", "err", err)
 		return
 	}
-	state, err := r.o.Groups.ServiceState(ctx, g)
+	owner, err := r.o.Bots.Resolve(ctx, g.ID, p.BotID, p.Epoch)
 	if err != nil {
-		log.Warn("runner read serving failed", "err", err)
+		log.Debug("runner drop task", "reason", err)
 		return
 	}
-	if !state.Serving || state.BotID != p.BotID || state.Epoch != p.Epoch {
-		return
+	bot := &records.TraceBot{ID: p.BotID}
+	if owner != 0 {
+		bot.OwnerTgID = &owner
 	}
 
 	cands, err := r.o.Blueprints(ctx, g.ID, st.Snapshot.Event)
@@ -295,13 +295,13 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 		trigger = records.TriggerAuto
 	}
 	if queued := r.o.Clock().Sub(st.AcceptedAt); x == nil || (r.o.MaxWait > 0 && queued > r.o.MaxWait) {
-		r.expire(ctx, taskID, trigger, g.ID, cands, &st, edited, queued, log)
+		r.expire(ctx, taskID, trigger, g.ID, bot, cands, &st, edited, queued, log)
 		return
 	}
 	stopped := map[int64]bool{}
 	task := newTaskState()
 	task.exec = x
-	task.botID, task.epoch = p.BotID, p.Epoch
+	task.botID, task.epoch, task.ownerTgID = p.BotID, p.Epoch, owner
 	task.session = r.o.Enrich.Session(p.BotID)
 	if r.o.Grants != nil {
 		if set, err := r.o.Grants.For(ctx, g); err != nil {
@@ -328,6 +328,7 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 			b = &store.Blueprint{ID: c.BlueprintID, GroupID: g.ID}
 		}
 		tr := r.newTrace(taskID, trigger, g.ID, b, &st, edited)
+		tr.Bot = bot
 		debugOn := b.DebugUntil != nil && b.DebugUntil.After(r.o.Clock())
 		var ev *env
 		if err != nil {
@@ -340,10 +341,13 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 		if err == nil && tr.StoppedFolder {
 			stopped[b.FolderID] = true
 		}
+		if task.botChanged {
+			break
+		}
 	}
 }
 
-func (r *Runner) expire(ctx context.Context, taskID, trigger string, groupID int64, cands []blueprint.Candidate, st *intake.Staged, edited bool, queued time.Duration, log *slog.Logger) {
+func (r *Runner) expire(ctx context.Context, taskID, trigger string, groupID int64, bot *records.TraceBot, cands []blueprint.Candidate, st *intake.Staged, edited bool, queued time.Duration, log *slog.Logger) {
 	n := 0
 	for _, c := range cands {
 		if blueprint.Excluded(c.SourceConfig, st.Facts, edited) {
@@ -355,6 +359,7 @@ func (r *Runner) expire(ctx context.Context, taskID, trigger string, groupID int
 		}
 		// Whether an earlier blueprint in the folder would have stopped it is only known by executing that one, so every blueprint that would have run gets its own entry.
 		tr := r.newTrace(taskID, trigger, groupID, b, st, edited)
+		tr.Bot = bot
 		tr.Outcome = records.OutcomeExpired
 		tr.Version = b.CurrentVersion
 		n++
@@ -536,6 +541,9 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, pending []string,
 			}
 			if e.Category == CategoryGroupKV && e.Reason == groupkv.ReasonBusy && !ev.dry {
 				r.markBusy(tr, ev.group.ID, &step, log)
+			}
+			if e.Category == CategoryServiceBotChanged {
+				ev.task.botChanged = true
 			}
 			r.fail(tr, step, e)
 			return

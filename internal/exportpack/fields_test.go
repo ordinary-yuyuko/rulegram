@@ -62,7 +62,7 @@ func TestFieldTableCoversTrace(t *testing.T) {
 		slices.Sort(extra)
 		t.Fatalf("fieldTable has fields records.Trace no longer has: %v", extra)
 	}
-	for _, k := range []string{"material.Snapshot.chat", "material.Message.reply", "material.File.file_unique_id", "records.Step.held"} {
+	for _, k := range []string{"material.Snapshot.chat", "material.Message.reply", "material.File.file_unique_id", "records.Step.held", "records.Trace.bot", "records.TraceBot.id", "records.TraceBot.owner_tg_id"} {
 		if !walked[k] {
 			t.Fatalf("walk did not reach %s", k)
 		}

@@ -259,7 +259,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	grp := groups.New(gopts)
 	acc.SetEnforcer(grp)
-	ubopts := userbots.Options{DB: db, Groups: grp, KV: kv.NewStore(rdb), TG: tg, MainBotID: me.ID, Endpoint: cfg.Telegram.APIEndpoint,
+	ubopts := userbots.Options{DB: db, Groups: grp, KV: kv.NewStore(rdb), TG: tg, Main: tg, MainBotID: me.ID, Endpoint: cfg.Telegram.APIEndpoint,
 		HTTPClient: o.TelegramHTTPClient, Key: key, BotFatherID: cfg.Telegram.BotFatherID, RootIDs: cfg.Auth.RootIDs,
 		Location: cfg.Quota.Location(), DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
 	if o.TuneUserBots != nil {
@@ -308,7 +308,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		o.TuneGroupKV(&gkvopts)
 	}
 	gkv := groupkv.New(gkvopts)
-	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Groups: grp, Records: recs, QuotaMarks: recs, Enrich: enr, Grants: grs,
+	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Bots: runnerBots{ubs}, Records: recs, QuotaMarks: recs, Enrich: enr, Grants: grs,
 		PublicURL: cfg.App.PublicURL, Log: log, GroupKV: gkv}
 	rnopts.MaxWait = cfg.Queue.MaxWait
 	rnopts.Slots = cfg.Worker.Concurrency

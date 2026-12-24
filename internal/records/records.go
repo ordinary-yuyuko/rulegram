@@ -79,6 +79,14 @@ type Trace struct {
 	Steps         []Step            `json:"steps"`
 	KeptFor       string            `json:"kept_for,omitempty"`
 	QueuedMS      *int64            `json:"queued_ms,omitempty"`
+	// Optional and TraceVersion stays at 3: DecodeTrace accepts only the current version, so bumping it
+	// would make every stored record unreadable.
+	Bot *TraceBot `json:"bot,omitempty"`
+}
+
+type TraceBot struct {
+	ID        int64  `json:"id"`
+	OwnerTgID *int64 `json:"owner_tg_id,omitempty"`
 }
 
 const (
@@ -497,6 +505,10 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 	}
 	if r.Trigger == "" {
 		r.Trigger = TriggerAuto
+	}
+	if t.Bot != nil {
+		id := t.Bot.ID
+		r.BotID, r.BotOwnerTgID = &id, t.Bot.OwnerTgID
 	}
 	snap := t.Snapshot
 	if snap.Message != nil {

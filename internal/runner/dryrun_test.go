@@ -80,7 +80,7 @@ func (h *dryHarness) dry(t *testing.T, ctx context.Context, id int64, snap mater
 		h.sources = append(h.sources, req.Source)
 		return inv(ctx, req)
 	})
-	o := runner.Options{DB: h.db, KV: h.kv, Groups: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
+	o := runner.Options{DB: h.db, KV: h.kv, Bots: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
 		Grants: h.grants, LLMUpstreams: llm, Actions: doPanics{}, Plan: h.plan, Images: h.puts, Log: slog.New(h.log)}
 	if h.tune != nil {
 		h.tune(&o)

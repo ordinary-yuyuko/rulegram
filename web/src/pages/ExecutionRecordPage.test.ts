@@ -138,6 +138,30 @@ describe('ExecutionRecordPage', () => {
     expect(w.findAll('[data-testid^="record-label-"]').map((l) => l.text())).toEqual(['疑似广告', '链接'])
   })
 
+  it('says the instance bot ran it', async () => {
+    const w = await mountPage()
+    expect(w.get('[data-testid="record-bot-instance"]').text()).toBe('Instance bot')
+    expect(w.find('[data-testid="record-bot-name"]').exists()).toBe(false)
+  })
+
+  it('names a user bot and its registrant', async () => {
+    api.getExecutionRecord.mockResolvedValue(res({ ...detail(null), bot: { id: 7001, username: 'alice_guard_bot', is_instance: false, owner: { telegram_id: 111, display_name: 'Alice' } } }))
+    const w = await mountPage()
+    expect(w.text()).toContain('Run by bot')
+    expect(w.get('[data-testid="record-bot-name"]').text()).toBe('@alice_guard_bot')
+    expect(w.get('[data-testid="record-bot-owner"]').text()).toBe('Registered by Alice')
+    expect(w.find('[data-testid="record-bot-instance"]').exists()).toBe(false)
+  })
+
+  it('shows the bot ID of a deleted user bot', async () => {
+    i18n.global.locale.value = 'zh-CN'
+    api.getExecutionRecord.mockResolvedValue(res({ ...detail(null), bot: { id: 7001, username: null, is_instance: false, owner: { telegram_id: 111, display_name: 'Alice' } } }))
+    const w = await mountPage()
+    expect(w.text()).toContain('执行的 bot')
+    expect(w.get('[data-testid="record-bot-name"]').text()).toBe('bot ID 7001')
+    expect(w.get('[data-testid="record-bot-owner"]').text()).toBe('登记人 Alice')
+  })
+
   it('shows no labels when the record has none', async () => {
     api.getExecutionRecord.mockResolvedValue(res({ ...detail(null), labels: null }))
     const w = await mountPage()

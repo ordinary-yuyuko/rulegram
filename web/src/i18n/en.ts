@@ -88,8 +88,8 @@ const en: Widen<typeof zhCN> = {
     welcome: 'Welcome, {name}',
     isRoot: 'You are the Root of this instance',
     empty: 'Nothing here yet',
-    privacyTitle: '{bot} has privacy mode on and cannot see ordinary group messages.',
-    privacyHint: 'Turn privacy mode off in BotFather, or make the bot a group admin.',
+    privacyTitle: 'The main bot {bot} has privacy mode on and cannot see ordinary messages in groups that use the instance bot.',
+    privacyHint: 'Make it a group admin in those groups, or turn privacy mode off in BotFather and add it to the groups again. Check privacy mode for user bots in My bots.',
   },
   devices: {
     title: 'Devices',
@@ -174,10 +174,11 @@ const en: Widen<typeof zhCN> = {
   },
   myGroups: {
     title: 'My groups',
-    desc: 'Groups the bot is in where you are the owner or an admin.',
+    desc: 'Groups the main bot is in where you are the owner or an admin. They need not be served; choose the group service bot on the group home page.',
     count: '{n} groups',
     empty: 'You are not the owner or an admin of any group yet',
-    emptyHint: 'Add the bot to a group you manage and it will show up here. The bot does not need to be an admin.',
+    emptyHint: 'Add the main bot to a group you manage and it will show up here. The main bot does not need to be an admin.',
+    leftHint: 'Groups the main bot has left are not listed; add it back and the group returns. If the group service bot leaves, the group stays here but is not served.',
     loadFailed: 'My groups did not load.',
   },
   rootGroups: {
@@ -704,6 +705,12 @@ const en: Widen<typeof zhCN> = {
     loadFailed: 'The group service bot did not load.',
     notServing: 'This group is not served: {reason}',
     unboundLine: 'Unbound because: {reason}',
+    notAdminTitle: '{bot} is not a group admin',
+    notAdminHint: 'Action nodes will fail for lack of permission, and it does not get member joins or join requests.',
+    privacyTitle: '{bot} has privacy mode on and cannot see ordinary group messages',
+    privacyHint: 'Make it a group admin, or turn privacy mode off in BotFather and add it to the group again.',
+    dmLink: 'Open a private chat with {bot}',
+    dmHint: 'Needed when a blueprint messages admins privately: each group admin must send it a message first to get notifications.',
     reason: {
       not_admitted: 'Not on the bot group allowlist',
       main_bot_absent: 'Main bot not in group',
@@ -1986,6 +1993,7 @@ const en: Widen<typeof zhCN> = {
       action: 'Action failed',
       quota: 'Quota used up',
       group_kv: 'Group KV store',
+      service_bot_changed: 'Group service bot changed',
     },
     reason: {
       llm_upstream_disabled: 'The LLM upstream is disabled',
@@ -2025,6 +2033,8 @@ const en: Widen<typeof zhCN> = {
       telegram_unavailable: 'Telegram is temporarily unavailable',
       empty_content: 'Nothing to send',
       no_recipient: 'No recipients',
+      service_bot_changed: 'The group service bot changed or became unavailable, so this step was not done',
+      token_invalid: 'The token is no longer valid; register the bot again',
       other: 'Other error',
       group_kv_busy: 'Group KV store busy',
       group_kv_disabled: 'Group KV store not available',
@@ -2299,7 +2309,12 @@ const en: Widen<typeof zhCN> = {
     filterTag: '{name}: {value}',
     blueprintN: 'Blueprint #{id}',
   },
-  execBot: {},
+  execBot: {
+    title: 'Run by bot',
+    instance: 'Instance bot',
+    botId: 'Bot ID {id}',
+    registrant: 'Registered by {name}',
+  },
   graphError: {
     schema_unsupported: 'Unsupported graph format version; only version 2 is accepted',
     too_many_nodes: 'Too many nodes, at most 50',

@@ -9,6 +9,7 @@ import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import ExecBotLabel from '../components/ExecBotLabel.vue'
 import ListPager from '../components/ListPager.vue'
 import PageHead from '../components/PageHead.vue'
 
@@ -219,6 +220,7 @@ function toggleRaw(id: number) {
               <th scope="col">{{ t('actionLogs.time') }}</th>
               <th scope="col">{{ t('actionLogs.source') }}</th>
               <th scope="col">{{ t('actionLogs.action') }}</th>
+              <th scope="col">{{ t('execBot.title') }}</th>
               <th scope="col">{{ t('actionLogs.target') }}</th>
               <th scope="col">{{ t('actionLogs.result') }}</th>
               <th scope="col">{{ t('actionLogs.reason') }}</th>
@@ -243,6 +245,9 @@ function toggleRaw(id: number) {
                   <small v-if="r.effective && r.effective !== r.action" class="muted">
                     · {{ t('actionLogs.effective', { action: pick('actions.action', r.effective) }) }}
                   </small>
+                </td>
+                <td :data-label="t('execBot.title')">
+                  <ExecBotLabel :bot="r.bot" :testid="`bot-${r.id}`" />
                 </td>
                 <td :data-label="t('actionLogs.target')">
                   <template v-if="r.target">
@@ -275,13 +280,13 @@ function toggleRaw(id: number) {
                 </td>
               </tr>
               <tr v-if="r.raw && expanded.has(r.id)" class="log-raw-row">
-                <td colspan="6">
+                <td colspan="7">
                   <pre class="mono log-raw" :data-testid="`raw-${r.id}`">{{ r.raw }}</pre>
                 </td>
               </tr>
             </template>
             <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="logs-empty">
-              <td colspan="6">{{ filtered ? t('actionLogs.noMatch') : t('actionLogs.empty') }}</td>
+              <td colspan="7">{{ filtered ? t('actionLogs.noMatch') : t('actionLogs.empty') }}</td>
             </tr>
           </tbody>
         </table>

@@ -165,18 +165,19 @@ describe('GroupRecordsPage', () => {
     expect(rows).toEqual(['record-1002', 'record-1001'])
 
     const headers = wrapper.findAll('thead th').map((th) => th.text())
-    expect(headers).toEqual(['Time', 'Blueprint', 'Sender', 'Message', 'Label'])
+    expect(headers).toEqual(['Time', 'Blueprint', 'Run by bot', 'Sender', 'Message', 'Label'])
 
     const first = wrapper.get('[data-testid="record-1002"]')
     const cells = first.findAll('td')
-    expect(cells).toHaveLength(5)
+    expect(cells).toHaveLength(6)
     expect(cells[0].text()).toContain('Message')
     expect(cells[0].text()).not.toContain('ad-check')
     expect(cells[1].attributes('data-testid')).toBe('blueprint-1002')
     expect(cells[1].text()).toContain('ad-check')
     expect(cells[1].text()).toContain('v3')
-    expect(cells[2].attributes('data-testid')).toBe('subject-1002')
-    expect(cells[3].find('[data-testid="excerpt-1002"]').exists()).toBe(true)
+    expect(cells[2].find('[data-testid="bot-1002-instance"]').text()).toBe('Instance bot')
+    expect(cells[3].attributes('data-testid')).toBe('subject-1002')
+    expect(cells[4].find('[data-testid="excerpt-1002"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="excerpt-1002"]').text()).toBe('看看 这个')
     expect(wrapper.get('[data-testid="subject-1002"]').text()).toContain('Alice')
     expect(wrapper.get('[data-testid="subject-1002"]').text()).toContain('@alice')
@@ -189,6 +190,24 @@ describe('GroupRecordsPage', () => {
     expect(second.text()).toContain('Member join')
     expect(second.text()).toContain('edited')
     expect(second.text()).toContain('None')
+  })
+
+  it('names the user bot that ran a record and its registrant, or its bot ID once deleted', async () => {
+    api.listExecutionRecords.mockResolvedValue(
+      page([
+        item(1002, { bot: { id: 7001, username: 'alice_guard_bot', is_instance: false, owner: { telegram_id: 111, display_name: 'Alice' } } }),
+        item(1001, { bot: { id: 7002, username: null, is_instance: false, owner: { telegram_id: 222, display_name: 'Bob' } } }),
+      ]),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="bot-1002-name"]').text()).toBe('@alice_guard_bot')
+    expect(wrapper.get('[data-testid="bot-1002-owner"]').text()).toBe('Registered by Alice')
+    expect(wrapper.find('[data-testid="bot-1002-instance"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="bot-1001-name"]').text()).toBe('Bot ID 7002')
+    expect(wrapper.get('[data-testid="bot-1001-owner"]').text()).toBe('Registered by Bob')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="bot-1002-owner"]').text()).toBe('登记人 Alice')
   })
 
   it('opens a record by clicking anywhere on its row, but not on its checkbox', async () => {
@@ -411,7 +430,7 @@ describe('GroupRecordsPage', () => {
       api.deleteExecutionRecords.mockResolvedValue(deleted(2))
       const { wrapper } = await mountPage([DELETE])
       expect(wrapper.find('[data-testid="delete-selected"]').exists()).toBe(false)
-      expect(wrapper.findAll('thead th')).toHaveLength(6)
+      expect(wrapper.findAll('thead th')).toHaveLength(7)
       await wrapper.get('[data-testid="select-1002"]').setValue(true)
       await wrapper.get('[data-testid="select-1001"]').setValue(true)
       expect(wrapper.get('[data-testid="delete-selected"]').text()).toContain('(2)')

@@ -9,6 +9,7 @@ import { statusOf, unwrap } from '../api/result'
 import { useGroup } from '../composables/useGroup'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import ExecBotLabel from '../components/ExecBotLabel.vue'
 import PageHead from '../components/PageHead.vue'
 import TraceView from '../blueprint/TraceView.vue'
 
@@ -76,6 +77,9 @@ watch(
   <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('records.detailTitle', { id: route.params.recordId })">
     <template v-if="record">
       {{ dateTime(record.created_at) }}
+      <span class="rec-head-bot"
+        ><span class="rec-head-bot-label">{{ t('execBot.title') }}</span><ExecBotLabel :bot="record.bot" inline testid="record-bot"
+      /></span>
       <span v-if="record.labels?.length" class="rec-head-labels" data-testid="record-labels"
         ><span v-for="(l, i) in record.labels" :key="i" class="badge compact tone-accent" :data-testid="`record-label-${i}`">{{ l }}</span></span
       >
@@ -124,6 +128,18 @@ watch(
 </template>
 
 <style scoped>
+.rec-head-bot {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-left: 10px;
+  padding-left: 10px;
+  border-left: 1px solid var(--edge);
+}
+.rec-head-bot-label {
+  color: var(--muted);
+  font-size: 11px;
+}
 .rec-head-labels {
   display: inline-flex;
   flex-wrap: wrap;

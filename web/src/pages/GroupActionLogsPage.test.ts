@@ -147,6 +147,32 @@ describe('GroupActionLogsPage', () => {
     expect(wrapper.get('[data-testid="reason-2"]').text()).toBe('brand_new_code')
   })
 
+  it('says which bot did each action', async () => {
+    api.listActionLogs.mockResolvedValue(
+      page([
+        item(1),
+        item(2, { bot: { id: 7001, username: 'alice_guard_bot', is_instance: false, owner: { telegram_id: 111, display_name: 'Alice' } } }),
+        item(3, { bot: { id: 7002, username: null, is_instance: false, owner: { telegram_id: 222, display_name: 'Bob' } } }),
+      ]),
+    )
+    const { wrapper } = await mountPage()
+    expect(wrapper.findAll('thead th').map((th) => th.text())).toContain('Run by bot')
+    expect(wrapper.get('[data-testid="bot-1-instance"]').text()).toBe('Instance bot')
+    expect(wrapper.get('[data-testid="bot-2-name"]').text()).toBe('@alice_guard_bot')
+    expect(wrapper.get('[data-testid="bot-2-owner"]').text()).toBe('Registered by Alice')
+    expect(wrapper.get('[data-testid="bot-3-name"]').text()).toBe('Bot ID 7002')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('[data-testid="bot-1-instance"]').text()).toBe('本实例 bot')
+    expect(wrapper.get('[data-testid="bot-2-owner"]').text()).toBe('登记人 Alice')
+  })
+
+  it('names the reasons that come from the group service bot', async () => {
+    api.listActionLogs.mockResolvedValue(page([item(1, { result: 'failed', reason: 'token_invalid' })]))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="reason-1"]').text()).toBe('The token is no longer valid; register the bot again')
+  })
+
   it('names the source of group-setting rows', async () => {
     api.listActionLogs.mockResolvedValue(page([item(1, { source: 'group_setting', action: 'delete_service_message', blueprint_id: null, blueprint_name: null, version: null, node_name: null, service_kind: 'join' })]))
     const { wrapper } = await mountPage()

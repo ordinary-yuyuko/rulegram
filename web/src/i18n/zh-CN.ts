@@ -84,8 +84,8 @@ export default {
     welcome: '欢迎，{name}',
     isRoot: '你是本实例的 Root',
     empty: '这里暂时还没有内容',
-    privacyTitle: '{bot} 开着隐私模式，收不到群里的普通消息。',
-    privacyHint: '去 BotFather 关掉隐私模式，或把 bot 设为群管理员。',
+    privacyTitle: '主 bot {bot} 开着隐私模式，在用本实例 bot 的群里收不到普通消息。',
+    privacyHint: '在这些群里把它设为群管理员，或去 BotFather 关掉隐私模式后重新拉进群。用户 bot 的隐私模式在「我的 bot」里看。',
   },
   devices: {
     title: '用户设备',
@@ -170,10 +170,11 @@ export default {
   },
   myGroups: {
     title: '我的群',
-    desc: 'bot 在群内、且你是群主或群管理员的群。',
+    desc: '主 bot 在群内、且你是群主或群管理员的群。不必是服务中，群服务 bot 在群首页选。',
     count: '{n} 个群',
     empty: '你还不是任何群的群主或群管理员',
-    emptyHint: '把 bot 拉进你管理的群，这个群就会出现在这里。bot 不必是群管理员。',
+    emptyHint: '把主 bot 拉进你管理的群，这个群就会出现在这里。主 bot 不必是群管理员。',
+    leftHint: '主 bot 离开的群不在这里，把它拉回群里就会回来。群服务 bot 离群不影响这个列表，但群会变成未服务。',
     loadFailed: '「我的群」没有加载成功。',
   },
   rootGroups: {
@@ -700,6 +701,12 @@ export default {
     loadFailed: '群服务 bot 的信息没有加载成功。',
     notServing: '本群未服务：{reason}',
     unboundLine: '解绑原因：{reason}',
+    notAdminTitle: '{bot} 不是群管理员',
+    notAdminHint: '处理节点会因为没有权限失败，它也收不到成员入群和入群申请。',
+    privacyTitle: '{bot} 开着隐私模式，收不到群里的普通消息',
+    privacyHint: '设为群管理员，或去 BotFather 关掉隐私模式后重新拉进群。',
+    dmLink: '打开 {bot} 的私聊',
+    dmHint: '蓝图里有私聊管理员时用得到：群管理员要先给它发一条消息才收得到通知。',
     reason: {
       not_admitted: '不在 Bot加群白名单里',
       main_bot_absent: '主 bot 不在群里',
@@ -1982,6 +1989,7 @@ export default {
       action: '动作失败',
       quota: '额度已用完',
       group_kv: '群KV库',
+      service_bot_changed: '群服务 bot 已更换',
     },
     reason: {
       llm_upstream_disabled: 'LLM上游已停用',
@@ -2021,6 +2029,8 @@ export default {
       telegram_unavailable: 'Telegram 暂时不可用',
       empty_content: '要发的内容是空的',
       no_recipient: '没有收件人',
+      service_bot_changed: '群服务 bot 换了或用不了了，这一步没有做',
+      token_invalid: 'token 失效，请重新登记',
       other: '其他错误',
       group_kv_busy: '群KV库繁忙',
       group_kv_disabled: '群KV库未开放',
@@ -2295,7 +2305,12 @@ export default {
     filterTag: '{name}：{value}',
     blueprintN: '蓝图 #{id}',
   },
-  execBot: {},
+  execBot: {
+    title: '执行的 bot',
+    instance: '本实例 bot',
+    botId: 'bot ID {id}',
+    registrant: '登记人 {name}',
+  },
   graphError: {
     schema_unsupported: '图的格式版本不受支持，只接受第 2 版',
     too_many_nodes: '节点太多了，最多 50 个',

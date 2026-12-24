@@ -506,3 +506,37 @@ describe('TraceSteps held send nodes', () => {
     expect(w.get('[data-testid="step-0-held"]').text()).toBe('待群主启用，未发送')
   })
 })
+
+describe('TraceSteps group service bot failures', () => {
+  beforeEach(() => {
+    i18n.global.locale.value = 'en'
+  })
+
+  function changedTrace(): Trace {
+    const t = actionTrace(action({ action: 'delete_message', result: 'failed', reason: 'service_bot_changed' }))
+    t.outcome = 'failed'
+    t.steps![1] = { ...t.steps![1], status: 'failed', port: null, error: { category: 'service_bot_changed' as NonNullable<Step['error']>['category'], reason: 'service_bot_changed' } }
+    return t
+  }
+
+  it('says the step failed because the group service bot changed', () => {
+    const w = mountSteps(changedTrace())
+    const err = w.get('[data-testid="step-1"] [data-testid="step-error"]').text()
+    expect(err).toContain(`Group service bot changed · ${i18n.global.t('failure.reason.service_bot_changed')}`)
+    expect(err).toContain('service_bot_changed')
+    expect(w.get('[data-testid="action-1-reason"]').text()).toContain(i18n.global.t('failure.reason.service_bot_changed'))
+  })
+
+  it('names an action that failed because the token is no longer valid', () => {
+    const w = mountSteps(actionTrace(action({ result: 'failed', reason: 'token_invalid' })))
+    const reason = w.get('[data-testid="action-1-reason"]').text()
+    expect(reason).toContain('The token is no longer valid; register the bot again')
+    expect(reason).toContain('token_invalid')
+  })
+
+  it('shows Chinese text', () => {
+    i18n.global.locale.value = 'zh-CN'
+    expect(mountSteps(changedTrace()).get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('群服务 bot 已更换')
+    expect(mountSteps(actionTrace(action({ result: 'failed', reason: 'token_invalid' }))).get('[data-testid="action-1-reason"]').text()).toContain('token 失效，请重新登记')
+  })
+})

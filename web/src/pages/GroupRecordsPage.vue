@@ -10,6 +10,7 @@ import { useGroup } from '../composables/useGroup'
 import { useRowLink } from '../composables/useRowLink'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
+import ExecBotLabel from '../components/ExecBotLabel.vue'
 import LabelsInput from '../components/LabelsInput.vue'
 import ListPager from '../components/ListPager.vue'
 import RecordExportDialog from '../components/RecordExportDialog.vue'
@@ -486,6 +487,7 @@ function detailLink(r: ExecutionRecordItem) {
               </th>
               <th scope="col">{{ t('records.time') }}</th>
               <th scope="col">{{ t('records.blueprint') }}</th>
+              <th scope="col">{{ t('execBot.title') }}</th>
               <th scope="col">{{ t('records.subject') }}</th>
               <th scope="col">{{ t('records.excerpt') }}</th>
               <th scope="col">{{ t('records.label') }}</th>
@@ -533,6 +535,9 @@ function detailLink(r: ExecutionRecordItem) {
                 <span class="rec-blueprint-name" :title="r.blueprint_name">{{ r.blueprint_name }}</span>
                 <small class="mono">v{{ r.version }}</small>
               </td>
+              <td class="rec-bot" :data-label="t('execBot.title')">
+                <ExecBotLabel :bot="r.bot" :testid="`bot-${r.id}`" />
+              </td>
               <td class="rec-subject" :data-label="t('records.subject')" :data-testid="`subject-${r.id}`">
                 <span class="rec-subject-name" :title="r.summary.subject?.name || undefined">{{ r.summary.subject?.name || t('common.unknown') }}</span>
                 <small v-if="r.summary.subject?.username" class="mono">@{{ r.summary.subject.username }}</small>
@@ -548,7 +553,7 @@ function detailLink(r: ExecutionRecordItem) {
               </td>
             </tr>
             <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="records-empty">
-              <td :colspan="canDelete ? 6 : 5">
+              <td :colspan="canDelete ? 7 : 6">
                 <template v-if="filtered">{{ t('records.noMatch') }}</template>
                 <template v-else>
                   <strong class="rec-empty-title">{{ t('records.empty') }}</strong>

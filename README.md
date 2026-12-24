@@ -31,7 +31,7 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 默认使用 SQLite，数据存放在 `data` 卷的 `/data/rulegram.db`。改用 PostgreSQL：在 `.env` 中设置 `POSTGRES_PASSWORD`、`RULEGRAM_DATABASE_DRIVER=postgres` 和 `RULEGRAM_DATABASE_DSN`，然后加上 `--profile pg` 启动。
 
-`RULEGRAM_SECRETS_KEY` 必填（或写在配置文件 `[secrets]` 的 `key` 下，配置文件里有值时以它为准、忽略环境变量），用 `openssl rand -base64 32` 生成，不论开了哪些运行角色都要设。它是加密密钥，用来加密保存在数据库里的平台密钥和群自带密钥，不支持更换，请另行备份。
+`RULEGRAM_SECRETS_KEY` 必填（或写在配置文件 `[secrets]` 的 `key` 下，配置文件里有值时以它为准、忽略环境变量），用 `openssl rand -base64 32` 生成，不论开了哪些运行角色都要设。它是加密密钥，用来加密保存在数据库里的平台密钥、群自带密钥和用户 bot 的 token，不支持更换，请另行备份。
 
 `deploy/compose.yaml` 给 `rulegram` 设了 `stop_grace_period: 180s`。worker 角色关闭时要等正在执行的任务做完，最长 2 分 40 秒（任务总超时 2 分钟，加上等执行位最多 30 秒，再加 10 秒）；Docker 默认 10 秒后就强杀，强杀时这些任务不会再执行，对应的消息就漏掉了。自己写 Compose、systemd 或 k8s 的编排时，把停止等待调到 180 秒以上。
 
@@ -47,6 +47,14 @@ docker compose -f deploy/compose.yaml ps   # rulegram 应显示 healthy
 
 - **隐私模式**：bot 在 BotFather 里开着隐私模式时，只收得到命令和回复它的消息，蓝图基本不会执行。到 BotFather 用 `/setprivacy` 关掉，或者把 bot 设为群管理员。开着时启动日志有一条警告，Root 登录后首页顶部也有提示。
 - **成员入群**：Telegram 只把成员状态的变化发给群管理员，所以 bot 要是群管理员，成员入群的蓝图才会执行。
+
+### 群服务 bot
+
+每个群选一个群服务 bot 替它执行蓝图：用户自己在 BotFather 建、登记到「我的 bot」里的用户 bot，或者本实例 bot（就是主 bot）。主 bot 仍负责网页登录、bot 登记、登记群和刷新群信息。登记 bot 是把 BotFather 发来的 token 消息转发给主 bot；只认 BotFather 转发来的消息，BotFather 的 Telegram 用户 ID 由 `telegram.botfather_id`（环境变量 `RULEGRAM_TELEGRAM_BOTFATHER_ID`）设，默认 `93372553`，一般不用改。
+
+用户 bot 必须专门给 rulegram 用：别处也在收它的更新或它设了 Webhook 时，它会被标成被占用、停止服务。
+
+多个进程都开了 `bot` 角色时，同一时间只有一个进程收更新（主 bot 和所有用户 bot），由 Valkey 上的租约决定；它停掉后别的进程在几十秒内接手。Root 在「用户 bot」页顶上看得到现在是哪个进程在收。
 
 ### 图片目录
 
@@ -123,7 +131,7 @@ dir = "/data/exports"
 rulegram secrets reset [--config <path>] [--yes]
 ```
 
-读配置的方式和 `serve` 相同，但只用到 `[database]`。不带 `--yes` 时只打印会清掉多少，什么都不改；带 `--yes` 时清空所有平台密钥、删除所有群自带LLM上游和它们的密钥，之后可以换一把新的加密密钥启动，再到网页上重填密钥。平台LLM上游、LLM上游模板、模型预设和用量记录都保留。
+读配置的方式和 `serve` 相同，但只用到 `[database]`。不带 `--yes` 时只打印会清掉多少，什么都不改；带 `--yes` 时清空所有平台密钥、删除所有群自带LLM上游和它们的密钥、清空所有用户 bot 的 token（这些 bot 变成 token 失效，用它们的群停下来），之后可以换一把新的加密密钥启动，再到网页上重填密钥，用户 bot 由登记人重新转发 BotFather 的 token 消息登记。平台LLM上游、LLM上游模板、模型预设、用量记录和用户 bot 本身（登记人、使用权开关）都保留。
 
 **运行前先停掉所有 rulegram 进程。** 还在运行的进程拿着旧的加密密钥，它之后保存的密钥别的进程解不开，重启时也过不了启动检查。
 

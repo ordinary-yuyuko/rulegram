@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NModal, useMessage } from 'naive-ui'
+import { NButton, useMessage } from 'naive-ui'
 import { editGroupKv } from '../../api/gen/sdk.gen'
 import type { GroupKvEditBody, GroupKvStatus } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
 import AppIcon from '../AppIcon.vue'
+import DialogShell from '../DialogShell.vue'
 import { kvEditError, secondsOf, type KVEditError } from './kvErrors'
 
 type KVType = 'string' | 'set' | 'hash'
@@ -31,10 +32,10 @@ const field = ref('')
 const expires = ref('')
 const sending = ref(false)
 const failure = ref<KVEditError | null>(null)
-const nameInput = ref<HTMLInputElement | null>(null)
 
 const errors = computed(() => failure.value?.fields ?? {})
 const canSubmit = computed(() => name.value !== '' && !sending.value)
+const dirty = computed(() => [name.value, value.value, member.value, field.value, expires.value].some((v) => v !== ''))
 
 watch(
   () => props.open,
@@ -47,7 +48,6 @@ watch(
     field.value = ''
     expires.value = ''
     failure.value = null
-    void nextTick(() => nameInput.value?.focus())
   },
   { immediate: true },
 )
@@ -81,7 +81,7 @@ async function submit() {
   sending.value = true
   try {
     const r = unwrap(await editGroupKv({ path: { group_id: props.groupId }, body: b }))
-    message.success(t('groupKV.created'))
+    message.success(type.value === 'string' ? t('groupKV.created') : t('groupKV.createdMaybeExisting'))
     emit('created', r.status)
     emit('close')
   } catch (err) {
@@ -98,19 +98,9 @@ function pick(next: KVType) {
 </script>
 
 <template>
-  <NModal v-model:show="show" :auto-focus="false">
-    <div class="kvn" role="dialog" aria-modal="true" aria-labelledby="kvn-title" data-testid="kv-new">
-      <header class="kvn-head">
-        <div class="kvn-head-text">
-          <h2 id="kvn-title">{{ t('groupKV.form.title') }}</h2>
-          <p class="kvn-desc">{{ t('groupKV.form.desc') }}</p>
-        </div>
-        <button type="button" class="kvn-close" :aria-label="t('common.cancel')" @click="show = false">
-          <AppIcon name="cross" :size="14" />
-        </button>
-      </header>
+  <DialogShell v-model:show="show" :title="t('groupKV.form.title')" :busy="sending" :dirty="dirty" testid="kv-new">
+    <template #desc>{{ t('groupKV.form.desc') }}</template>
 
-      <div class="kvn-body">
         <div class="rg-field">
           <span id="kvn-type" class="label">{{ t('groupKV.form.type') }}</span>
           <div class="rg-seg" role="group" aria-labelledby="kvn-type">
@@ -130,8 +120,8 @@ function pick(next: KVType) {
         <label class="rg-field">
           <span class="label">{{ t('groupKV.form.name') }}</span>
           <input
-            ref="nameInput"
             v-model="name"
+            data-autofocus
             class="rg-input mono"
             autocomplete="off"
             spellcheck="false"
@@ -205,81 +195,18 @@ function pick(next: KVType) {
         <div v-if="failure?.summary" class="rg-notice tone-red" role="alert" data-testid="kv-new-error">
           <AppIcon name="warn" :size="16" /><span>{{ failure.summary }}</span>
         </div>
-      </div>
 
-      <footer class="kvn-foot">
-        <NButton size="small" class="rg-subtle" @click="show = false">{{ t('common.cancel') }}</NButton>
-        <NButton size="small" type="primary" :loading="sending" :disabled="!canSubmit" data-testid="kv-new-submit" @click="submit">
-          {{ t('groupKV.form.submit') }}
-        </NButton>
-      </footer>
-    </div>
-  </NModal>
+    <template #footer>
+      <NButton size="small" class="rg-subtle" :disabled="sending" @click="show = false">{{ t('common.cancel') }}</NButton>
+      <NButton size="small" type="primary" :loading="sending" :disabled="!canSubmit" data-testid="kv-new-submit" @click="submit">
+        {{ t('groupKV.form.submit') }}
+      </NButton>
+    </template>
+  </DialogShell>
 </template>
 
 <style scoped>
-.kvn {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(480px, calc(100vw - 30px));
-  max-height: min(820px, calc(100svh - 40px));
-  border: 1px solid var(--edge-strong);
-  border-radius: 11px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-}
-.kvn-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 17px 19px 0;
-}
-.kvn-head-text {
-  flex: 1;
-  min-width: 0;
-}
-.kvn-head h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.kvn-desc {
-  margin: 3px 0 0;
-  color: var(--soft);
-  font-size: 12px;
-}
-.kvn-close {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background-color 0.16s;
-}
-.kvn-close:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.kvn-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.kvn-body {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  min-height: 0;
-  padding: 14px 19px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.kvn-body > .rg-notice {
+.rg-notice {
   margin: 0;
 }
 .kvn-seconds {
@@ -291,12 +218,5 @@ function pick(next: KVType) {
 .kvn-seconds .rg-input {
   width: 120px;
   text-align: right;
-}
-.kvn-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 12px 19px 15px;
-  border-top: 1px solid var(--edge);
 }
 </style>

@@ -109,6 +109,7 @@ async function mountPage(g: GroupBody = group(), path = '/groups/12/record-expor
     routes: [
       { path: '/groups/:groupId/record-exports', name: 'groupRecordExports', component: GroupRecordExportsPage },
       { path: '/groups/:groupId/records', name: 'groupRecords', component: { render: () => h('div', 'records') } },
+      { path: '/groups/:groupId', component: { render: () => h('div', 'home') } },
     ],
   })
   await router.push(path)
@@ -142,6 +143,8 @@ describe('GroupRecordExportsPage', () => {
     vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility)
     for (const fn of Object.values(api)) fn.mockReset()
     for (const fn of [dialog.error, dialog.warning, toast.success, toast.info, toast.error]) fn.mockReset()
+    dialog.error.mockReturnValue({})
+    dialog.warning.mockReturnValue({})
     api.listRecordExports.mockResolvedValue(res(list([exp(5)])))
     api.listBlueprints.mockResolvedValue(res({ folders: [{ id: 1, name: 'Default', enabled: true, is_default: true, blueprints: [{ id: 7, name: 'ad-check' }] }] }))
   })
@@ -192,7 +195,43 @@ describe('GroupRecordExportsPage', () => {
     expect(actions(2).find('button').exists()).toBe(false)
     const back = actions(2).get('[data-testid="resubmit-2"]')
     expect(back.text()).toBe('Submit again from execution records')
-    expect(back.attributes('href')).toBe('/groups/12/records')
+    expect(back.attributes('href')).toBe('/groups/12/records?export=1')
+  })
+
+  it('sends a failed export back to the records page with its filters and the dialog to open', async () => {
+    api.listRecordExports.mockResolvedValue(res(list([exp(2, { status: 'failed', fail_reason: 'system', filter: { event: 'message', labels: ['spam'], blueprint_id: 7 } })])))
+    const { wrapper } = await mountPage()
+    expect(wrapper.get('[data-testid="resubmit-2"]').attributes('href')).toBe('/groups/12/records?blueprint=7&event=message&label=spam&export=1')
+  })
+
+  it('takes the records filters it came with back to the records page', async () => {
+    const { wrapper } = await mountPage(group(), '/groups/12/record-exports?event=message&page=2')
+    expect(wrapper.get('[data-testid="exports-back"]').attributes('href')).toBe('/groups/12/records?event=message')
+  })
+
+  it('refreshes on demand', async () => {
+    const { wrapper } = await mountPage()
+    api.listRecordExports.mockClear()
+    await wrapper.get('[data-testid="exports-refresh"]').trigger('click')
+    await flushPromises()
+    expect(api.listRecordExports).toHaveBeenCalledTimes(1)
+  })
+
+  it('follows the page in the address', async () => {
+    const { router } = await mountPage()
+    await router.push('/groups/12/record-exports?page=3')
+    await flushPromises()
+    expect(api.listRecordExports).toHaveBeenLastCalledWith({ path: { group_id: 12 }, query: { page: 3, limit: 20 } })
+  })
+
+  it('lets the action error be dismissed', async () => {
+    api.deleteRecordExport.mockResolvedValue(fail(500))
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="delete-5"]').trigger('click')
+    await dialog.error.mock.calls[0][0].onPositiveClick()
+    await flushPromises()
+    await wrapper.get('[data-testid="exports-action-error"] button').trigger('click')
+    expect(wrapper.find('[data-testid="exports-action-error"]').exists()).toBe(false)
   })
 
   it('writes the other failure reasons as text', async () => {
@@ -227,7 +266,7 @@ describe('GroupRecordExportsPage', () => {
     expect(wrapper.get('[data-testid="submitter-1"]').text()).toBe('Alice')
     expect(wrapper.findAll('[data-testid="filter-2"] .badge').map((b) => b.text())).toEqual([
       'Blueprint: ad-check',
-      'Event: Message',
+      'Event type: Message',
       'Label: spam',
       'Label: ad',
     ])
@@ -345,7 +384,9 @@ describe('GroupRecordExportsPage', () => {
   it('is "not found" when the list answers 403 or 404', async () => {
     api.listRecordExports.mockResolvedValue(fail(404))
     const { wrapper } = await mountPage()
-    expect(wrapper.find('[data-testid="exports-not-found"]').exists()).toBe(true)
+    const state = wrapper.get('[data-testid="exports-not-found"]')
+    expect(state.text()).toContain(i18n.global.t('records.noAccessDesc'))
+    expect(state.get('a').attributes('href')).toBe('/groups/12')
   })
 
   it('shows a load error with retry', async () => {
@@ -410,7 +451,7 @@ describe('GroupRecordExportsPage', () => {
       [fail(503, 'backend_unavailable'), 'The storage backend holding this export is unavailable. Try again later.'],
       [fail(500), 'The archive was not deleted.'],
     ] as const) {
-      dialog.error.mockReset()
+      dialog.error.mockReset().mockReturnValue({})
       api.deleteRecordExport.mockResolvedValueOnce(r)
       const { wrapper } = await mountPage()
       await wrapper.get('[data-testid="delete-5"]').trigger('click')

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { defineComponent, h } from 'vue'
 import { i18n } from '../i18n'
 import RootUsagePage from './RootUsagePage.vue'
 
@@ -28,10 +30,12 @@ const BODY = {
   retained_from: '2026-09-19',
 }
 
-async function mountPage() {
-  const wrapper = mount(RootUsagePage, { global: { plugins: [i18n] } })
+async function mountPage(path = '/root/usage') {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/root/usage', name: 'rootUsage', component: defineComponent({ render: () => h('div') }) }] })
+  await router.push(path)
+  const wrapper = mount(RootUsagePage, { global: { plugins: [i18n, router] } })
   await flushPromises()
-  return wrapper
+  return Object.assign(wrapper, { router })
 }
 
 enableAutoUnmount(afterEach)
@@ -83,5 +87,19 @@ describe('RootUsagePage', () => {
     })
     const options = w.findAll('[data-testid="usage-filter-group"] option').map((o) => o.text())
     expect(options).toEqual(['All groups', 'Example group', 'Other group'])
+    expect(w.router.currentRoute.value.query).toEqual({ group: '12', llm_upstream: 'group:7' })
+  })
+
+  it('starts from the filters in the address', async () => {
+    await mountPage('/root/usage?group=13&llm_upstream=platform:4&from=2026-12-10')
+    expect(api.getRootUsage).toHaveBeenLastCalledWith({
+      query: { from: '2026-12-10', to: '2026-12-21', group_id: 13, llm_upstream_kind: 'platform', llm_upstream_id: 4 },
+    })
+  })
+
+  it('shows a whole-page not-found state on 404', async () => {
+    api.getRootUsage.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 404 }) })
+    const w = await mountPage()
+    expect(w.get('[data-testid="usage-not-found"]').text()).toContain(i18n.global.t('usage.rootOnly'))
   })
 })

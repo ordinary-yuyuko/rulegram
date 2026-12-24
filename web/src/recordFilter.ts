@@ -20,6 +20,30 @@ export function toIso(local: string): string | undefined {
   return Number.isNaN(ms) ? undefined : new Date(ms).toISOString()
 }
 
+export function toLocal(iso: string): string {
+  const ms = Date.parse(iso)
+  if (Number.isNaN(ms)) return ''
+  const d = new Date(ms)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+export function badRange(f: Pick<Filters, 'since' | 'until'>): boolean {
+  const since = toIso(f.since)
+  const until = toIso(f.until)
+  return since !== undefined && until !== undefined && since > until
+}
+
+export function queryOfFilter(f: DeleteExecutionRecordsFilter): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {}
+  if (f.blueprint_id !== undefined) out.blueprint = String(f.blueprint_id)
+  if (f.event) out.event = f.event
+  if (f.labels?.length) out.label = [...f.labels]
+  if (f.since) out.since = toLocal(f.since)
+  if (f.until) out.until = toLocal(f.until)
+  return out
+}
+
 export function filterOf(f: Filters): DeleteExecutionRecordsFilter {
   const out: DeleteExecutionRecordsFilter = {}
   if (f.blueprint) out.blueprint_id = Number(f.blueprint)

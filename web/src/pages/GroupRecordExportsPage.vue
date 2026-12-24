@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { RouterLink, useRoute } from 'vue-router'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { cancelRecordExport, deleteRecordExport, listBlueprints, listRecordExports } from '../api/gen/sdk.gen'
 import type { RecordExportBody, RecordExportQuota, RecordExportWindow } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
+import { useConfirm } from '../composables/useConfirm'
 import { useGroup } from '../composables/useGroup'
+import { queryInt, useQueryState } from '../composables/useQueryState'
 import { dateTime } from '../format'
-import { filterTags } from '../recordFilter'
+import { filterTags, queryOfFilter } from '../recordFilter'
 import AppIcon from '../components/AppIcon.vue'
 import ListPager from '../components/ListPager.vue'
 import PageHead from '../components/PageHead.vue'
@@ -20,24 +22,24 @@ const GB = 1024 ** 3
 
 const { t } = useI18n()
 const route = useRoute()
-const router = useRouter()
 const { group } = useGroup()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 
 const groupId = computed(() => group.value.id)
 const actions = computed(() => group.value.allowed_actions ?? [])
 const allowed = computed(() => actions.value.includes('group.records.export') && group.value.record_exports?.available === true)
 const canViewBlueprints = computed(() => actions.value.includes('group.blueprints.view'))
-const recordsLink = computed(() => ({ name: 'groupRecords', params: { groupId: String(groupId.value) } }))
+const recordsLink = computed(() => {
+  const { page: _page, ...query } = route.query
+  return { name: 'groupRecords', params: { groupId: String(groupId.value) }, query }
+})
 
-function pageOf(q: LocationQuery): number {
-  const v = q.page
-  const n = Number(typeof v === 'string' ? v : '')
-  return Number.isSafeInteger(n) && n > 1 ? n : 1
+function resubmitLink(e: RecordExportBody) {
+  return { name: 'groupRecords', params: { groupId: String(groupId.value) }, query: { ...queryOfFilter(e.filter ?? {}), export: '1' } }
 }
 
-const pageNo = ref(pageOf(route.query))
+const { values: q, set } = useQueryState({ page: queryInt(1, 1) })
 const items = shallowRef<RecordExportBody[]>([])
 const total = ref(0)
 const quota = shallowRef<RecordExportQuota | null>(null)
@@ -61,14 +63,14 @@ let timer: ReturnType<typeof setInterval> | undefined
 async function load() {
   if (!alive || !allowed.value) return
   const gen = ++generation
-  const page = pageNo.value
+  const page = q.page
   loading.value = true
   try {
     const r = unwrap(await listRecordExports({ path: { group_id: groupId.value }, query: { page, limit: PAGE_SIZE } }))
     if (gen !== generation || !alive) return
     const last = Math.max(1, Math.ceil(r.total / PAGE_SIZE))
     if (!r.items?.length && page > last) {
-      pageNo.value = last
+      set({ page: last })
       return
     }
     items.value = r.items ?? []
@@ -120,10 +122,10 @@ function onVisibilityChange() {
 
 watch(unfinished, (on) => (on ? startTimer() : stopTimer()))
 
-watch(pageNo, (page) => {
-  void router.replace({ query: page > 1 ? { page: String(page) } : {} })
-  void load()
-})
+watch(
+  () => q.page,
+  () => void load(),
+)
 
 watch(
   groupId,
@@ -143,7 +145,7 @@ onBeforeUnmount(() => {
 })
 
 async function turnPage(n: number) {
-  pageNo.value = n
+  set({ page: n })
   await nextTick()
   panel.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
 }
@@ -220,6 +222,14 @@ function target(e: RecordExportBody) {
   return h('div', { class: 'dialog-target mono' }, `#${e.id} · ${dateTime(e.submitted_at)}`)
 }
 
+async function runConfirmed(open: () => Promise<boolean>) {
+  try {
+    await open()
+  } catch {
+    return
+  }
+}
+
 async function cancel(e: RecordExportBody) {
   actionError.value = null
   busyId.value = e.id
@@ -235,12 +245,13 @@ async function cancel(e: RecordExportBody) {
 }
 
 function askCancel(e: RecordExportBody) {
-  dialog.warning({
+  return confirm({
+    tone: 'warning',
     title: t('recordExportList.cancelTitle'),
     content: () => h('div', { class: 'dialog-body' }, [h('p', t('recordExportList.cancelConfirm')), target(e)]),
     positiveText: t('recordExportList.cancelRun'),
     negativeText: t('recordExportList.cancelKeep'),
-    onPositiveClick: () => cancel(e),
+    action: () => cancel(e),
   })
 }
 
@@ -259,7 +270,8 @@ async function remove(e: RecordExportBody) {
 }
 
 function askDelete(e: RecordExportBody) {
-  dialog.error({
+  return confirm({
+    tone: 'danger',
     title: t('recordExportList.deleteTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
@@ -268,8 +280,7 @@ function askDelete(e: RecordExportBody) {
         target(e),
       ]),
     positiveText: t('recordExportList.deleteRun'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => remove(e),
+    action: () => remove(e),
   })
 }
 </script>
@@ -278,16 +289,15 @@ function askDelete(e: RecordExportBody) {
   <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('recordExportList.title')">
     {{ t('recordExportList.desc') }}
     <template v-if="!notFound" #actions>
-      <RouterLink :to="recordsLink" class="rg-link exp-back" data-testid="exports-back">
-{{ t('recordExportList.backToRecords') }}
-      </RouterLink>
+      <RouterLink :to="recordsLink" class="rg-link exp-back" data-testid="exports-back"><AppIcon name="arrow" :size="13" class="flip" />{{ t('recordExportList.backToRecords') }}</RouterLink>
     </template>
   </PageHead>
 
   <section v-if="notFound" class="rg-state" data-testid="exports-not-found">
     <AppIcon name="search" :size="22" />
     <h2>{{ t('common.notFound') }}</h2>
-    <p>{{ t('group.notFoundDesc') }}</p>
+    <p>{{ t('records.noAccessDesc') }}</p>
+    <RouterLink :to="`/groups/${groupId}`" class="rg-link">{{ t('records.backToGroupHome') }}<AppIcon name="arrow" :size="13" /></RouterLink>
   </section>
 
   <template v-else>
@@ -298,7 +308,7 @@ function askDelete(e: RecordExportBody) {
     </div>
 
     <section ref="panel" class="rg-panel" :aria-busy="loading">
-      <div v-if="quota || windowInfo" class="exp-meta">
+      <div class="exp-meta">
         <p v-if="quota" class="exp-quota" :class="quotaTone" data-testid="exports-quota">
           <span class="badge">{{ t(`recordExportTerms.period.${quota.period}`) }}</span>
           <span class="exp-quota-text">{{ quotaText }}</span>
@@ -310,10 +320,14 @@ function askDelete(e: RecordExportBody) {
           <span v-if="windowInfo.open" class="exp-open"><i class="dot" />{{ t('recordExportList.windowOpen') }}</span>
           <span v-else-if="windowInfo.next_open_at">{{ t('recordExportList.nextOpen', { time: dateTime(windowInfo.next_open_at) }) }}</span>
         </p>
+        <NButton size="small" class="rg-subtle exp-refresh" :loading="loading" data-testid="exports-refresh" @click="load">
+          <AppIcon name="refresh" :size="13" />{{ t('records.refresh') }}
+        </NButton>
       </div>
 
       <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="exports-action-error">
         <AppIcon name="warn" :size="16" /><span>{{ actionError }}</span>
+        <NButton size="tiny" quaternary :aria-label="t('common.close')" @click="actionError = null"><AppIcon name="cross" :size="12" /></NButton>
       </div>
 
       <div class="rg-table-wrap exp-wrap">
@@ -401,7 +415,7 @@ function askDelete(e: RecordExportBody) {
                     :loading="busyId === e.id"
                     :disabled="busyId !== null"
                     :data-testid="`cancel-${e.id}`"
-                    @click="askCancel(e)"
+                    @click="runConfirmed(() => askCancel(e))"
                   >
                     {{ t('recordExportList.cancel') }}
                   </NButton>
@@ -415,12 +429,12 @@ function askDelete(e: RecordExportBody) {
                       :loading="busyId === e.id"
                       :disabled="busyId !== null"
                       :data-testid="`delete-${e.id}`"
-                      @click="askDelete(e)"
+                      @click="runConfirmed(() => askDelete(e))"
                     >
                       <AppIcon name="trash" :size="13" />{{ t('recordExportList.delete') }}
                     </NButton>
                   </template>
-                  <RouterLink v-else-if="e.status === 'failed'" :to="recordsLink" class="rg-link exp-resubmit" :data-testid="`resubmit-${e.id}`">{{
+                  <RouterLink v-else-if="e.status === 'failed'" :to="resubmitLink(e)" class="rg-link exp-resubmit" :data-testid="`resubmit-${e.id}`">{{
                     t('recordExportList.resubmit')
                   }}</RouterLink>
                 </span>
@@ -436,7 +450,7 @@ function askDelete(e: RecordExportBody) {
         </table>
       </div>
       <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-      <ListPager v-else-if="loaded" :page="pageNo" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
+      <ListPager v-else-if="loaded" :page="q.page" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
     </section>
   </template>
 </template>
@@ -445,6 +459,9 @@ function askDelete(e: RecordExportBody) {
 .exp-back {
   font-size: 12px;
 }
+.flip {
+  transform: scaleX(-1);
+}
 .exp-meta {
   display: flex;
   flex-wrap: wrap;
@@ -452,6 +469,9 @@ function askDelete(e: RecordExportBody) {
   gap: 9px 20px;
   padding: 12px 15px;
   border-bottom: 1px solid var(--edge);
+}
+.exp-refresh {
+  margin-left: auto;
 }
 .exp-quota {
   display: flex;

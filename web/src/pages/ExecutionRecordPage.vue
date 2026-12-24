@@ -26,7 +26,12 @@ const loading = ref(false)
 const groupId = computed(() => group.value.id)
 const recordId = computed(() => Number(route.params.recordId))
 const canViewBlueprints = computed(() => (group.value.allowed_actions ?? []).includes('group.blueprints.view'))
-const backLink = computed(() => ({ path: `/groups/${groupId.value}/records`, query: route.query }))
+const fromActions = computed(() => route.query.from === 'actions')
+const backLink = computed(() => {
+  const { from: _from, ...query } = route.query
+  return { path: `/groups/${groupId.value}/${fromActions.value ? 'action-logs' : 'records'}`, query }
+})
+const backText = computed(() => (fromActions.value ? t('records.backToActionLogs') : t('records.back')))
 
 let generation = 0
 
@@ -86,7 +91,7 @@ watch(
     </template>
     <template #actions>
       <span class="rec-actions">
-        <RouterLink :to="backLink" class="rg-link" data-testid="back"><AppIcon name="arrow" :size="13" class="flip" />{{ t('records.back') }}</RouterLink>
+        <RouterLink :to="backLink" class="rg-link" data-testid="back"><AppIcon name="arrow" :size="13" class="flip" />{{ backText }}</RouterLink>
         <RouterLink
           v-if="record && canViewBlueprints"
           :to="`/groups/${groupId}/blueprints/${record.blueprint_id}`"
@@ -95,16 +100,17 @@ watch(
         >
           <AppIcon name="blueprint" :size="13" />{{ record.blueprint_name }}
         </RouterLink>
-        <a
+        <NButton
           v-if="record?.summary.link"
+          tag="a"
+          type="primary"
           :href="record.summary.link"
           target="_blank"
           rel="noopener noreferrer"
-          class="rec-tg"
           data-testid="open-in-telegram"
         >
-          <AppIcon name="telegram" :size="14" />{{ t('records.openInTelegram') }}
-        </a>
+          <template #icon><AppIcon name="telegram" :size="14" /></template>{{ t('records.openInTelegram') }}
+        </NButton>
       </span>
     </template>
   </PageHead>
@@ -113,7 +119,7 @@ watch(
     <AppIcon name="search" :size="22" />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('records.notFoundDesc') }}</p>
-    <RouterLink :to="backLink" class="rg-link">{{ t('records.back') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink :to="backLink" class="rg-link"><AppIcon name="arrow" :size="13" class="flip" />{{ backText }}</RouterLink>
   </section>
 
   <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="record-load-error">
@@ -156,28 +162,6 @@ watch(
 }
 .flip {
   transform: scaleX(-1);
-}
-.rec-tg {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-  padding: 0 12px;
-  border: 1px solid var(--accent);
-  border-radius: 6px;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: filter 0.16s;
-}
-.rec-tg:hover {
-  filter: brightness(1.08);
-}
-.rec-tg:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 @media (max-width: 650px) {
   .rec-actions {

@@ -8,7 +8,7 @@ import { groupKey } from '../composables/useGroup'
 import type { ActionLogItem, GroupBody } from '../api/gen/types.gen'
 import GroupActionLogsPage from './GroupActionLogsPage.vue'
 
-const api = vi.hoisted(() => ({ listActionLogs: vi.fn() }))
+const api = vi.hoisted(() => ({ listActionLogs: vi.fn(), getGroupRetention: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
 function group(): GroupBody {
@@ -70,6 +70,7 @@ async function mountPage(path = '/groups/12/action-logs') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/groups/:groupId', component: { render: () => h('div', 'home') } },
       { path: '/groups/:groupId/action-logs', component: GroupActionLogsPage },
       { path: '/groups/:groupId/records/:recordId', component: { render: () => h('div', 'detail') } },
     ],
@@ -92,6 +93,51 @@ describe('GroupActionLogsPage', () => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
     api.listActionLogs.mockReset().mockResolvedValue(page([item(1)]))
+    api.getGroupRetention.mockReset().mockResolvedValue({
+      data: { effective: { records: 10000, days: 30 } },
+      response: new Response(null, { status: 200 }),
+    })
+  })
+
+  it('shows the retention that actually applies instead of a fixed number', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.text()).not.toContain('90 days')
+    expect(wrapper.get('[data-testid="logs-retention"]').text()).toContain('30')
+  })
+
+  it('opens the record with where it came from so the record page can link back', async () => {
+    api.listActionLogs.mockResolvedValue(page([item(1, { record_id: 900 })]))
+    const { wrapper, router } = await mountPage('/groups/12/action-logs?result=failed')
+    expect(wrapper.get('[data-testid="open-1"]').attributes('href')).toBe('/groups/12/records/900?result=failed&from=actions')
+    await wrapper.get('[data-testid="log-1"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ result: 'failed', from: 'actions' })
+  })
+
+  it('follows the address bar when it changes on the same page', async () => {
+    const { router } = await mountPage('/groups/12/action-logs?result=failed')
+    await router.push('/groups/12/action-logs')
+    await flushPromises()
+    expect(api.listActionLogs).toHaveBeenLastCalledWith({ path: { group_id: 12 }, query: { page: 1, limit: 50, action: undefined, result: undefined } })
+  })
+
+  it('drops the old rows when the new filter fails to load', async () => {
+    const { wrapper } = await mountPage()
+    expect(wrapper.find('[data-testid="log-1"]').exists()).toBe(true)
+    api.listActionLogs.mockRejectedValue(new Error('boom'))
+    await wrapper.get('[data-testid="filter-result"]').setValue('failed')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="log-1"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="logs-load-error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="logs-empty"]').exists()).toBe(false)
+  })
+
+  it('says the page is not open to you and links back to the group home', async () => {
+    api.listActionLogs.mockResolvedValue({ error: {}, response: new Response(null, { status: 403 }) })
+    const { wrapper } = await mountPage()
+    const state = wrapper.get('[data-testid="logs-not-found"]')
+    expect(state.text()).toContain(i18n.global.t('records.noAccessDesc'))
+    expect(state.get('a').attributes('href')).toBe('/groups/12')
   })
 
   it('reads filters and page from the address bar', async () => {

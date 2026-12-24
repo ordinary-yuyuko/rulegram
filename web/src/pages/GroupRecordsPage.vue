@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter, type LocationQuery } from 'vue-router'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { deleteExecutionRecords, getGroupRetention, listBlueprints, listExecutionRecords } from '../api/gen/sdk.gen'
 import type { BlueprintItem, DeleteExecutionRecordsFilter, ExecutionRecordItem, FailedSummary, RetentionPair } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
+import { useConfirm } from '../composables/useConfirm'
 import { useGroup } from '../composables/useGroup'
+import { queryInt, queryList, queryString, useQueryState, type QueryField } from '../composables/useQueryState'
 import { useRowLink } from '../composables/useRowLink'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
@@ -18,7 +20,7 @@ import PageHead from '../components/PageHead.vue'
 import { summaryText } from '../components/retention/limits'
 import { EVENTS, type EventKind } from '../blueprint/config'
 import { useTraceText } from '../blueprint/trace'
-import { emptyFilters, filterOf, LABEL_LENGTH, MAX_LABELS, type Filters } from '../recordFilter'
+import { badRange, filterOf, filterTags, LABEL_LENGTH, MAX_LABELS, type Filters } from '../recordFilter'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string; id: 'delete-error' | 'delete-result' }
 type Bulk = { total: number; deleted: number; stopping: boolean }
@@ -31,7 +33,7 @@ const router = useRouter()
 const openRow = useRowLink()
 const { group } = useGroup()
 const text = useTraceText()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 
 function failedAt(f: FailedSummary) {
@@ -44,39 +46,43 @@ const canDelete = computed(() => (group.value.allowed_actions ?? []).includes('g
 const exportsAvailable = computed(() => group.value.record_exports?.available === true)
 const canExport = computed(() => exportsAvailable.value && (group.value.allowed_actions ?? []).includes('group.records.export'))
 const exportOpen = ref(false)
-const exportListLink = computed(() => ({ name: 'groupRecordExports', params: { groupId: String(groupId.value) } }))
+const exportListLink = computed(() => ({ name: 'groupRecordExports', params: { groupId: String(groupId.value) }, query: listQuery.value }))
 
 function exported() {
   void router.push(exportListLink.value)
 }
 
-function str(v: LocationQuery[string]): string {
-  return typeof v === 'string' ? v : ''
+const labelsField: QueryField<string[]> = {
+  ...queryList(),
+  parse: (raw) => [...new Set(queryList().parse(raw))].slice(0, MAX_LABELS),
+}
+const eventField: QueryField<'' | EventKind> = {
+  default: '',
+  parse: (raw) => {
+    const v = queryString().parse(raw)
+    return (EVENTS as string[]).includes(v) ? (v as EventKind) : ''
+  },
+  format: (v) => v,
+}
+const blueprintField: QueryField<string> = {
+  ...queryString(),
+  parse: (raw) => {
+    const v = queryString().parse(raw)
+    return /^\d+$/.test(v) ? v : ''
+  },
 }
 
-function labelsOf(v: LocationQuery[string]): string[] {
-  const all = (Array.isArray(v) ? v : [v]).filter((x): x is string => typeof x === 'string' && x !== '')
-  return [...new Set(all)].slice(0, MAX_LABELS)
-}
-
-function fromQuery(q: LocationQuery): Filters {
-  const event = str(q.event)
-  return {
-    blueprint: /^\d+$/.test(str(q.blueprint)) ? str(q.blueprint) : '',
-    event: (EVENTS as string[]).includes(event) ? (event as EventKind) : '',
-    labels: labelsOf(q.label),
-    since: str(q.since),
-    until: str(q.until),
-  }
-}
-
-function pageOf(q: LocationQuery): number {
-  const n = Number(str(q.page))
-  return Number.isSafeInteger(n) && n > 1 ? n : 1
-}
-
-const filters = ref<Filters>(fromQuery(route.query))
-const pageNo = ref(pageOf(route.query))
+const { values: q, set } = useQueryState({
+  blueprint: blueprintField,
+  event: eventField,
+  label: labelsField,
+  since: queryString(),
+  until: queryString(),
+  page: queryInt(1, 1),
+})
+const filters = computed<Filters>(() => ({ blueprint: q.blueprint, event: q.event, labels: q.label, since: q.since, until: q.until }))
+const rangeBad = computed(() => badRange(filters.value))
+const labelProblem = ref<string | null>(null)
 const blueprints = ref<BlueprintItem[]>([])
 
 const items = shallowRef<ExecutionRecordItem[]>([])
@@ -100,15 +106,24 @@ let generation = 0
 async function load() {
   const gen = ++generation
   const f = filters.value
-  const page = pageNo.value
-  loading.value = true
+  const page = q.page
+  if (labelProblem.value !== null) return
   selected.value = []
+  if (rangeBad.value) {
+    loading.value = false
+    items.value = []
+    total.value = 0
+    loaded.value = false
+    error.value = null
+    return
+  }
+  loading.value = true
   try {
     const r = unwrap(await listExecutionRecords({ path: { group_id: groupId.value }, query: queryOf(f, page, PAGE_SIZE) }))
     if (gen !== generation) return
     const last = Math.max(1, Math.ceil(r.total / PAGE_SIZE))
     if (!r.items?.length && page > last) {
-      pageNo.value = last
+      set({ page: last })
       return
     }
     items.value = r.items ?? []
@@ -116,41 +131,52 @@ async function load() {
     error.value = null
     loaded.value = true
   } catch (err) {
-    if (gen === generation) error.value = err
+    if (gen !== generation) return
+    error.value = err
+    items.value = []
+    total.value = 0
+    loaded.value = false
   } finally {
     if (gen === generation) loading.value = false
   }
 }
 
+function onLabelProblem(p: string | null) {
+  const was = labelProblem.value
+  labelProblem.value = p
+  if (was !== null && p === null) void load()
+}
+
 function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
   if (filters.value[key] === value) return
-  filters.value = { ...filters.value, [key]: value }
-  pageNo.value = 1
+  set({ [key === 'labels' ? 'label' : key]: value, page: 1 })
 }
 
 function clearFilters() {
-  filters.value = emptyFilters()
-  pageNo.value = 1
+  set({ blueprint: '', event: '', label: [], since: '', until: '', page: 1 })
 }
 
 async function turnPage(n: number) {
-  pageNo.value = n
+  set({ page: n })
   await nextTick()
   panel.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
 }
 
+const listQuery = computed(() => {
+  const { page: _page, from: _from, export: _export, ...rest } = route.query
+  return rest
+})
+
 watch(
-  [filters, pageNo],
-  ([f, page]) => {
-    const { labels, ...rest } = f
-    const query: Record<string, string | string[]> = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== ''))
-    if (labels.length) query.label = labels
-    if (page > 1) query.page = String(page)
-    void router.replace({ query })
-    void load().then(() => wrap.value?.scrollTo?.({ top: 0 }))
-  },
-  { deep: true },
+  () => JSON.stringify([filters.value, q.page]),
+  () => void load().then(() => wrap.value?.scrollTo?.({ top: 0 })),
 )
+
+if (route.query.export !== undefined) {
+  const { export: _export, ...rest } = route.query
+  exportOpen.value = canExport.value
+  void router.replace({ query: rest })
+}
 
 async function loadBlueprints() {
   if (!canViewBlueprints.value) return
@@ -184,22 +210,25 @@ function pickAll(on: boolean) {
   selected.value = on ? items.value.map((r) => r.id) : []
 }
 
-function confirmBody(lines: string[]) {
+function confirmBody(lines: string[], tags: string[] = []) {
   const all = exportsAvailable.value ? [...lines, t('records.deleteExported')] : lines
-  return () => h('div', { class: 'dialog-body' }, [...all.map((l) => h('p', l)), h('p', { class: 'dialog-warn' }, t('records.deleteIrreversible'))])
+  const list = tags.length ? [h('ul', tags.map((x) => h('li', x)))] : []
+  return () => h('div', { class: 'dialog-body' }, [...list, ...all.map((l) => h('p', l)), h('p', { class: 'dialog-warn' }, t('records.deleteIrreversible'))])
 }
 
-function askDeleteSelected() {
+function blueprintName(id: number) {
+  return blueprints.value.find((b) => b.id === id)?.name
+}
+
+async function askDeleteSelected() {
   const ids = [...selected.value]
   if (!ids.length || busy.value) return
-  dialog.error({
+  await confirm({
+    tone: 'danger',
     title: t('records.deleteTitle'),
     content: confirmBody([t('records.deleteSelectedConfirm', { n: ids.length })]),
     positiveText: t('records.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void deleteSelected(ids)
-    },
+    action: () => deleteSelected(ids),
   })
 }
 
@@ -240,16 +269,17 @@ async function askDeleteFiltered() {
     message.info(t('records.nothingToDelete'))
     return
   }
-  dialog.error({
+  const filter = filterOf(f)
+  await confirm({
+    tone: 'danger',
     title: t('records.deleteTitle'),
-    content: confirmBody([
-      hasFilter ? t('records.deleteFilteredConfirm', { n: total }) : t('records.deleteAllConfirm', { n: total }),
-      t('records.deleteInRounds'),
-    ]),
+    content: confirmBody(
+      [hasFilter ? t('records.deleteFilteredConfirm', { n: total }) : t('records.deleteAllConfirm', { n: total }), t('records.deleteInRounds')],
+      hasFilter ? filterTags(t, filter, blueprintName) : [],
+    ),
     positiveText: t('records.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void deleteFiltered(id, filterOf(f), maxId, total)
+    action: async () => {
+      void deleteFiltered(id, filter, maxId, total)
     },
   })
 }
@@ -331,7 +361,8 @@ function detailLink(r: ExecutionRecordItem) {
   <section v-if="errorStatus === 404 || errorStatus === 403" class="rg-state" data-testid="records-not-found">
     <AppIcon name="search" :size="22" />
     <h2>{{ t('common.notFound') }}</h2>
-    <p>{{ t('group.notFoundDesc') }}</p>
+    <p>{{ t('records.noAccessDesc') }}</p>
+    <RouterLink :to="`/groups/${groupId}`" class="rg-link">{{ t('records.backToGroupHome') }}<AppIcon name="arrow" :size="13" /></RouterLink>
   </section>
 
   <template v-else>
@@ -387,6 +418,7 @@ function detailLink(r: ExecutionRecordItem) {
             describedby="rec-labels"
             testid="filter-label"
             @update="(v) => setFilter('labels', v)"
+            @problem="onLabelProblem"
           />
         </div>
         <span class="rec-break" aria-hidden="true" />
@@ -396,6 +428,8 @@ function detailLink(r: ExecutionRecordItem) {
             type="datetime-local"
             class="rg-input mono"
             :value="filters.since"
+            :aria-invalid="rangeBad || undefined"
+            :aria-describedby="rangeBad ? 'rec-range-error' : undefined"
             data-testid="filter-since"
             @change="setFilter('since', ($event.target as HTMLInputElement).value)"
           />
@@ -406,10 +440,15 @@ function detailLink(r: ExecutionRecordItem) {
             type="datetime-local"
             class="rg-input mono"
             :value="filters.until"
+            :aria-invalid="rangeBad || undefined"
+            :aria-describedby="rangeBad ? 'rec-range-error' : undefined"
             data-testid="filter-until"
             @change="setFilter('until', ($event.target as HTMLInputElement).value)"
           />
         </label>
+        <p v-if="rangeBad" id="rec-range-error" class="rec-range-error" role="alert" data-testid="filter-range-error">
+          <AppIcon name="warn" :size="12" />{{ t('records.badRange') }}
+        </p>
         <span class="rec-actions">
           <template v-if="canExport">
             <NButton size="small" class="rg-subtle" data-testid="records-export" @click="exportOpen = true">
@@ -460,7 +499,7 @@ function detailLink(r: ExecutionRecordItem) {
               <AppIcon name="trash" :size="13" />{{ t('records.deleteSelected', { n: selected.length }) }}
             </NButton>
             <NButton size="small" class="rg-danger rec-delete-all" :loading="counting" :disabled="busy" data-testid="delete-filtered" @click="askDeleteFiltered">
-              {{ t('records.deleteFiltered') }}
+              {{ filtered ? t('records.deleteFiltered') : t('records.deleteAll') }}
             </NButton>
           </span>
         </template>
@@ -566,7 +605,7 @@ function detailLink(r: ExecutionRecordItem) {
         </table>
       </div>
       <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-      <ListPager v-else-if="loaded" :page="pageNo" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
+      <ListPager v-else-if="loaded" :page="q.page" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
     </section>
   </template>
 
@@ -689,6 +728,14 @@ function detailLink(r: ExecutionRecordItem) {
   flex-basis: 100%;
   height: 0;
   margin-top: -11px;
+}
+.rec-range-error {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--red);
+  font-size: 11px;
 }
 .rec-labels-cell {
   max-width: 220px;

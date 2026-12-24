@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter, type LocationQuery } from 'vue-router'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { RouterLink } from 'vue-router'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { clearGroupKv, editGroupKv, getGroupKv, listGroupKvEntries } from '../api/gen/sdk.gen'
 import type { GroupKvEntry, GroupKvStatus } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
+import { useConfirm } from '../composables/useConfirm'
 import { useGroup } from '../composables/useGroup'
+import { queryInt, queryString, useQueryState } from '../composables/useQueryState'
 import { dateTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import ListPager from '../components/ListPager.vue'
@@ -19,10 +21,8 @@ const PAGE_SIZE = 50
 const DEBOUNCE_MS = 300
 
 const { t, locale } = useI18n()
-const route = useRoute()
-const router = useRouter()
 const { group } = useGroup()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 
 const groupId = computed(() => group.value.id)
@@ -30,19 +30,9 @@ const actions = computed(() => group.value.allowed_actions ?? [])
 const canView = computed(() => actions.value.includes('group.kv.view'))
 const canManage = computed(() => canView.value && actions.value.includes('group.kv.manage'))
 
-function pageOf(q: LocationQuery): number {
-  const v = q.page
-  const n = Number(typeof v === 'string' ? v : '')
-  return Number.isSafeInteger(n) && n > 1 ? n : 1
-}
-
-function prefixOf(q: LocationQuery): string {
-  return typeof q.prefix === 'string' ? q.prefix : ''
-}
-
-const pageNo = ref(pageOf(route.query))
-const prefix = ref(prefixOf(route.query))
-const prefixInput = ref(prefix.value)
+const { values: q, set } = useQueryState({ prefix: queryString(), page: queryInt(1, 1) })
+const prefix = computed(() => q.prefix)
+const prefixInput = ref(q.prefix)
 const items = shallowRef<GroupKvEntry[]>([])
 const total = ref(0)
 const status = shallowRef<GroupKvStatus | null>(null)
@@ -51,6 +41,7 @@ const loaded = ref(false)
 const error = shallowRef<unknown>(null)
 const statusError = shallowRef<unknown>(null)
 const actionError = ref<string | null>(null)
+const entryError = ref<string | null>(null)
 const busy = ref(false)
 const selected = ref<string | null>(null)
 const creating = ref(false)
@@ -110,16 +101,14 @@ async function loadStatus() {
 async function load() {
   if (!alive || !canView.value) return
   const gen = ++generation
-  const page = pageNo.value
+  const page = q.page
   loading.value = true
   try {
     const r = unwrap(await listGroupKvEntries({ path: { group_id: groupId.value }, query: { prefix: prefix.value, page, limit: PAGE_SIZE } }))
     if (gen !== generation || !alive) return
     const last = Math.max(1, Math.ceil(r.total / PAGE_SIZE))
     if (!r.items?.length && page > last) {
-      pageNo.value = last
-      syncQuery()
-      void load()
+      set({ page: last })
       return
     }
     items.value = r.items ?? []
@@ -127,17 +116,14 @@ async function load() {
     error.value = null
     loaded.value = true
   } catch (err) {
-    if (gen === generation && alive) error.value = err
+    if (gen !== generation || !alive) return
+    error.value = err
+    items.value = []
+    total.value = 0
+    loaded.value = false
   } finally {
     if (gen === generation && alive) loading.value = false
   }
-}
-
-function syncQuery() {
-  const query: Record<string, string> = {}
-  if (prefix.value) query.prefix = prefix.value
-  if (pageNo.value > 1) query.page = String(pageNo.value)
-  void router.replace({ query })
 }
 
 function retry() {
@@ -153,13 +139,22 @@ function refresh() {
 watch(prefixInput, (v) => {
   clearTimeout(debounce)
   debounce = setTimeout(() => {
-    if (v === prefix.value) return
-    prefix.value = v
-    pageNo.value = 1
-    syncQuery()
-    void load().then(() => wrap.value?.scrollTo?.({ top: 0 }))
+    if (v === q.prefix) return
+    set({ prefix: v, page: 1 })
   }, DEBOUNCE_MS)
 })
+
+watch(
+  () => q.prefix,
+  (v) => {
+    if (prefixInput.value !== v) prefixInput.value = v
+  },
+)
+
+watch(
+  () => [q.prefix, q.page],
+  () => void load().then(() => wrap.value?.scrollTo?.({ top: 0 })),
+)
 
 watch(
   groupId,
@@ -177,11 +172,8 @@ onBeforeUnmount(() => {
 })
 
 async function turnPage(n: number) {
-  pageNo.value = n
-  syncQuery()
-  await load()
+  set({ page: n })
   await nextTick()
-  wrap.value?.scrollTo?.({ top: 0 })
   panel.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
 }
 
@@ -195,7 +187,9 @@ async function refreshAfterChange(next: GroupKvStatus | undefined) {
 }
 
 async function remove(name: string) {
+  const inDialog = selected.value === name
   actionError.value = null
+  entryError.value = null
   busy.value = true
   try {
     const r = unwrap(await editGroupKv({ path: { group_id: groupId.value }, body: { op: 'delete', name } }))
@@ -203,14 +197,22 @@ async function remove(name: string) {
     if (selected.value === name) selected.value = null
     await refreshAfterChange(r.status)
   } catch (err) {
-    actionError.value = kvFailure(t, err, t('groupKV.deleteFailed'))
+    const text = kvFailure(t, err, t('groupKV.deleteFailed'))
+    if (inDialog && selected.value === name) entryError.value = text
+    else actionError.value = text
   } finally {
     busy.value = false
   }
 }
 
+function closeEntry() {
+  selected.value = null
+  entryError.value = null
+}
+
 function askDelete(name: string) {
-  dialog.error({
+  return confirm({
+    tone: 'danger',
     title: t('groupKV.deleteTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
@@ -219,8 +221,7 @@ function askDelete(name: string) {
         h('div', { class: 'dialog-target mono' }, name),
       ]),
     positiveText: t('groupKV.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => remove(name),
+    action: () => remove(name),
   })
 }
 
@@ -240,7 +241,8 @@ async function clearAll() {
 }
 
 function askClear() {
-  dialog.error({
+  return confirm({
+    tone: 'danger',
     title: t('groupKV.clearTitle'),
     content: () =>
       h('div', { class: 'dialog-body' }, [
@@ -248,8 +250,7 @@ function askClear() {
         h('p', { class: 'dialog-warn' }, t('groupKV.deleteIrreversible')),
       ]),
     positiveText: t('groupKV.clear'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => clearAll(),
+    action: () => clearAll(),
   })
 }
 </script>
@@ -267,7 +268,8 @@ function askClear() {
   <section v-if="notFound" class="rg-state" data-testid="kv-not-found">
     <AppIcon name="search" :size="22" />
     <h2>{{ t('common.notFound') }}</h2>
-    <p>{{ t('group.notFoundDesc') }}</p>
+    <p>{{ t('records.noAccessDesc') }}</p>
+    <RouterLink :to="`/groups/${groupId}`" class="rg-link">{{ t('records.backToGroupHome') }}<AppIcon name="arrow" :size="13" /></RouterLink>
   </section>
 
   <template v-else>
@@ -287,14 +289,14 @@ function askClear() {
       <div class="kv-top">
         <p v-if="status" class="kv-usage" :class="{ 'tone-warning': status.full }" data-testid="kv-usage">{{ usageText }}</p>
         <span v-if="canManage" class="rg-actions kv-top-actions">
-          <NButton size="small" class="rg-danger" :disabled="busy || !status" data-testid="kv-clear" @click="askClear">
+          <NButton size="small" class="rg-danger" :disabled="busy || !status" data-testid="kv-clear" @click="askClear().catch(() => undefined)">
             <AppIcon name="trash" :size="13" />{{ t('groupKV.clear') }}
           </NButton>
         </span>
       </div>
 
       <details class="kv-notes" data-testid="kv-notes">
-        <summary><AppIcon name="key" :size="12" />{{ t('groupKV.notes.title') }}</summary>
+        <summary><AppIcon name="chevron" :size="11" class="kv-notes-chevron" /><AppIcon name="key" :size="12" />{{ t('groupKV.notes.title') }}</summary>
         <ul>
           <li>{{ t('groupKV.notes.keyNames') }}</li>
           <li>{{ t('groupKV.notes.shared') }}</li>
@@ -323,6 +325,7 @@ function askClear() {
 
       <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="kv-action-error">
         <AppIcon name="warn" :size="16" /><span>{{ actionError }}</span>
+        <NButton size="tiny" quaternary :aria-label="t('common.close')" @click="actionError = null"><AppIcon name="cross" :size="12" /></NButton>
       </div>
 
       <div ref="wrap" class="rg-table-wrap kv-wrap">
@@ -368,7 +371,7 @@ function askClear() {
               </td>
               <td v-if="canManage" class="end">
                 <span class="rg-actions">
-                  <NButton size="small" class="rg-danger" :disabled="busy" :data-testid="`kv-delete-${e.name}`" @click="askDelete(e.name)">
+                  <NButton size="small" class="rg-danger" :disabled="busy" :data-testid="`kv-delete-${e.name}`" @click="askDelete(e.name).catch(() => undefined)">
                     <AppIcon name="trash" :size="13" />{{ t('groupKV.delete') }}
                   </NButton>
                 </span>
@@ -391,10 +394,19 @@ function askClear() {
         </table>
       </div>
       <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-      <ListPager v-else-if="loaded" :page="pageNo" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
+      <ListPager v-else-if="loaded" :page="q.page" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
     </section>
 
-    <KVEntryDialog :group-id="groupId" :name="selected" :can-manage="canManage" @close="selected = null" @delete="askDelete" @changed="refreshAfterChange" />
+    <KVEntryDialog
+      :group-id="groupId"
+      :name="selected"
+      :can-manage="canManage"
+      :delete-error="entryError"
+      :deleting="busy"
+      @close="closeEntry"
+      @delete="(name) => askDelete(name).catch(() => undefined)"
+      @changed="refreshAfterChange"
+    />
     <KVCreateDialog v-if="canManage" :open="creating" :group-id="groupId" @close="creating = false" @created="refreshAfterChange" />
   </template>
 </template>
@@ -438,6 +450,23 @@ function askClear() {
 .kv-notes summary:hover {
   color: var(--soft);
 }
+.kv-notes summary::-webkit-details-marker {
+  display: none;
+}
+.kv-notes summary {
+  list-style: none;
+}
+.kv-notes-chevron {
+  transition: transform 0.15s;
+}
+.kv-notes[open] .kv-notes-chevron {
+  transform: rotate(90deg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .kv-notes-chevron {
+    transition: none;
+  }
+}
 .kv-notes ul {
   display: grid;
   gap: 3px;
@@ -457,9 +486,6 @@ function askClear() {
 }
 .kv-search {
   width: min(100%, 390px);
-}
-.kv-wrap {
-  overflow-x: auto;
 }
 .kv-group-row th {
   padding-top: 11px;

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { defineComponent, h } from 'vue'
 import { i18n } from '../../i18n'
 import type { UsageBody, UsageRow } from '../../api/gen/types.gen'
 import { HttpError } from '../../api/result'
@@ -37,10 +39,12 @@ function body(rows: UsageRow[], over: Partial<UsageBody> = {}): UsageBody {
   }
 }
 
-async function mountTable(load: (range: { from: string; to: string }) => Promise<UsageBody>, showGroup = true) {
-  const wrapper = mount(UsageTable, { props: { load, showGroup }, global: { plugins: [i18n] } })
+async function mountTable(load: (range: { from: string; to: string }) => Promise<UsageBody>, showGroup = true, path = '/usage') {
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/usage', name: 'usage', component: defineComponent({ render: () => h('div') }) }] })
+  await router.push(path)
+  const wrapper = mount(UsageTable, { props: { load, showGroup }, global: { plugins: [i18n, router] } })
   await flushPromises()
-  return wrapper
+  return Object.assign(wrapper, { router })
 }
 
 enableAutoUnmount(afterEach)
@@ -146,6 +150,32 @@ describe('UsageTable', () => {
     expect(load).toHaveBeenCalledTimes(2)
     expect(w.find('[data-testid="usage-error"]').exists()).toBe(false)
     expect(w.find('[data-testid="usage-row-0"]').exists()).toBe(true)
+  })
+
+  it('reads the dates from the address and writes changes back', async () => {
+    const load = vi.fn().mockResolvedValue(body([row()]))
+    const w = await mountTable(load, true, '/usage?from=2026-12-01&to=2026-12-10')
+    expect(load).toHaveBeenLastCalledWith({ from: '2026-12-01', to: '2026-12-10' })
+    await w.get('[data-testid="usage-to"]').setValue('2026-12-12')
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ from: '2026-12-01', to: '2026-12-12' })
+    await w.router.push('/usage')
+    await flushPromises()
+    expect(load).toHaveBeenLastCalledWith({ from: '2026-12-15', to: '2026-12-21' })
+  })
+
+  it('asks for both dates when one is cleared', async () => {
+    const w = await mountTable(vi.fn().mockResolvedValue(body([row()])))
+    await w.get('[data-testid="usage-from"]').setValue('')
+    await flushPromises()
+    expect(w.get('[data-testid="usage-range-error"]').text()).toBe(i18n.global.t('usage.pickRange'))
+  })
+
+  it('replaces itself with a not-found state on 404', async () => {
+    const w = await mountTable(vi.fn().mockRejectedValue(new HttpError(404)))
+    expect(w.find('[data-testid="usage-not-found"]').exists()).toBe(true)
+    expect(w.find('[data-testid="usage"]').exists()).toBe(false)
+    expect(w.find('[data-testid="usage-retry"]').exists()).toBe(false)
   })
 
   it('has no group column when showGroup is off', async () => {

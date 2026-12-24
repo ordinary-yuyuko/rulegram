@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { ref } from 'vue'
+import { defineComponent, h, ref } from 'vue'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { GroupBody } from '../api/gen/types.gen'
@@ -52,8 +53,17 @@ const BODY = {
 }
 
 async function mountPage() {
+  const blank = defineComponent({ render: () => h('div') })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/groups/:groupId/usage', name: 'groupUsage', component: blank },
+      { path: '/groups/:groupId', component: blank },
+    ],
+  })
+  await router.push('/groups/12/usage')
   const wrapper = mount(GroupUsagePage, {
-    global: { plugins: [i18n], provide: { [groupKey as symbol]: { group: ref(group()), setGroup: vi.fn(), reload: vi.fn() } } },
+    global: { plugins: [i18n, router], provide: { [groupKey as symbol]: { group: ref(group()), setGroup: vi.fn(), reload: vi.fn() } } },
   })
   await flushPromises()
   return wrapper
@@ -98,5 +108,13 @@ describe('GroupUsagePage', () => {
     await flushPromises()
     expect(api.getGroupUsage).not.toHaveBeenCalled()
     expect(w.find('[data-testid="usage-range-error"]').exists()).toBe(true)
+  })
+
+  it('says the page is not open to you on 404, with a way back to the group home', async () => {
+    api.getGroupUsage.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 404 }) })
+    const w = await mountPage()
+    const state = w.get('[data-testid="usage-not-found"]')
+    expect(state.text()).toContain(i18n.global.t('records.noAccessDesc'))
+    expect(state.get('a').attributes('href')).toBe('/groups/12')
   })
 })

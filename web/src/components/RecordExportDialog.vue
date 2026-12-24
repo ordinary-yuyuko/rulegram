@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NModal, NSpin, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { createRecordExport, listRecordExports, previewRecordExport } from '../api/gen/sdk.gen'
 import type { BlueprintItem, RecordExportBody, RecordExportLimit, RecordExportPreviewBody, RecordExportQuota } from '../api/gen/types.gen'
 import { HttpError, unwrap } from '../api/result'
 import { EVENTS } from '../blueprint/config'
 import { dateTime } from '../format'
-import { emptyFilters, filterOf, LABEL_LENGTH, MAX_LABELS, type Filters } from '../recordFilter'
+import { badRange, emptyFilters, filterOf, LABEL_LENGTH, MAX_LABELS, type Filters } from '../recordFilter'
 import AppIcon from './AppIcon.vue'
+import DialogShell from './DialogShell.vue'
 import LabelsInput from './LabelsInput.vue'
 
 type Mode = RecordExportLimit['mode']
@@ -42,6 +43,7 @@ const loadFailed = ref(false)
 const preview = ref<Preview>({ state: 'idle' })
 const submitting = ref(false)
 const submitError = ref<unknown>(null)
+const initial = ref('')
 
 let previewGen = 0
 let loadGen = 0
@@ -51,6 +53,10 @@ const nValue = computed(() => (/^\d+$/.test(nText.value.trim()) ? Number(nText.v
 const nInvalid = computed(() => mode.value !== 'all' && !(Number.isSafeInteger(nValue.value) && nValue.value >= 1))
 const limit = computed<RecordExportLimit>(() => (mode.value === 'all' ? { mode: 'all' } : { mode: mode.value, n: nValue.value }))
 const redaction = computed(() => (redact.value ? REDACTIONS.filter((r) => picked.value.includes(r)) : null))
+const rangeBad = computed(() => badRange(filters.value))
+const labelProblem = ref<string | null>(null)
+const snapshot = () => JSON.stringify([filters.value, mode.value, nText.value, withImages.value, redact.value, [...picked.value].sort()])
+const dirty = computed(() => initial.value !== '' && snapshot() !== initial.value)
 const onlyGroup = computed(() => redact.value && picked.value.length === 1 && picked.value[0] === 'group')
 
 const quotaBlocked = computed(() => !!quota.value && quota.value.limit !== -1 && quota.value.used >= quota.value.limit)
@@ -74,7 +80,7 @@ const previewText = computed(() => {
 const previewEmpty = computed(() => preview.value.state === 'done' && preview.value.body.matched === 0)
 
 const canSubmit = computed(
-  () => !submitting.value && !nInvalid.value && !quotaBlocked.value && preview.value.state !== 'loading' && preview.value.state !== 'idle' && !previewEmpty.value,
+  () => !submitting.value && !nInvalid.value && !rangeBad.value && labelProblem.value === null && !quotaBlocked.value && preview.value.state !== 'loading' && preview.value.state !== 'idle' && !previewEmpty.value,
 )
 
 function size(bytes: number) {
@@ -94,7 +100,7 @@ function togglePick(r: string, on: boolean) {
 async function runPreview() {
   clearTimeout(timer)
   const gen = ++previewGen
-  if (nInvalid.value) {
+  if (nInvalid.value || rangeBad.value || labelProblem.value !== null) {
     preview.value = { state: 'idle' }
     return
   }
@@ -110,8 +116,9 @@ async function runPreview() {
 function schedulePreview() {
   clearTimeout(timer)
   previewGen++
-  preview.value = nInvalid.value ? { state: 'idle' } : { state: 'loading' }
-  if (nInvalid.value) return
+  const blocked = nInvalid.value || rangeBad.value || labelProblem.value !== null
+  preview.value = blocked ? { state: 'idle' } : { state: 'loading' }
+  if (blocked) return
   timer = setTimeout(() => void runPreview(), DEBOUNCE_MS)
 }
 
@@ -139,6 +146,8 @@ function reset() {
   maxBytes.value = null
   submitError.value = null
   submitting.value = false
+  labelProblem.value = null
+  initial.value = snapshot()
 }
 
 watch(
@@ -157,7 +166,7 @@ watch(
   { immediate: true },
 )
 
-watch([filters, mode, nText], () => {
+watch([filters, mode, nText, labelProblem], () => {
   if (show.value) schedulePreview()
 })
 
@@ -204,19 +213,18 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <NModal v-model:show="show" :auto-focus="false">
-    <div class="rx" role="dialog" aria-modal="true" aria-labelledby="rx-title" data-testid="export-dialog">
-      <header class="rx-head">
-        <div class="rx-head-text">
-          <h2 id="rx-title">{{ t('recordExportDialog.title') }}</h2>
-          <p class="rx-desc">{{ t('recordExportDialog.desc') }}</p>
-        </div>
-        <button type="button" class="rx-close" :aria-label="t('common.cancel')" data-testid="export-close" @click="show = false">
-          <AppIcon name="cross" :size="14" />
-        </button>
-      </header>
+  <DialogShell
+    v-model:show="show"
+    :title="t('recordExportDialog.title')"
+    width="min(640px, calc(100vw - 30px))"
+    :busy="submitting"
+    :dirty="dirty"
+    testid="export-dialog"
+    close-testid="export-close"
+  >
+    <template #desc>{{ t('recordExportDialog.desc') }}</template>
 
-      <form class="rx-body" @submit.prevent="submit">
+      <form class="rx-form" @submit.prevent="submit">
         <div v-if="loadFailed" class="rg-notice tone-red" role="alert" data-testid="export-load-error">
           <AppIcon name="warn" :size="16" /><span>{{ t('recordExportDialog.loadFailed') }}</span>
           <NButton size="small" @click="loadQuota">{{ t('common.retry') }}</NButton>
@@ -266,6 +274,7 @@ onBeforeUnmount(() => {
                 describedby="rx-labels"
                 testid="export-filter-label"
                 @update="(v) => setFilter('labels', v)"
+                @problem="(p) => (labelProblem = p)"
               />
             </div>
             <div class="rx-times">
@@ -275,6 +284,8 @@ onBeforeUnmount(() => {
                   type="datetime-local"
                   class="rg-input mono"
                   :value="filters.since"
+                  :aria-invalid="rangeBad || undefined"
+                  :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
                   data-testid="export-filter-since"
                   @change="setFilter('since', ($event.target as HTMLInputElement).value)"
                 />
@@ -285,12 +296,15 @@ onBeforeUnmount(() => {
                   type="datetime-local"
                   class="rg-input mono"
                   :value="filters.until"
+                  :aria-invalid="rangeBad || undefined"
+                  :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
                   data-testid="export-filter-until"
                   @change="setFilter('until', ($event.target as HTMLInputElement).value)"
                 />
               </label>
             </div>
           </div>
+          <p v-if="rangeBad" id="rx-range-error" class="rx-error" role="alert" data-testid="export-range-error">{{ t('records.badRange') }}</p>
         </fieldset>
 
         <fieldset class="rg-fieldset">
@@ -374,7 +388,7 @@ onBeforeUnmount(() => {
         </div>
       </form>
 
-      <footer class="rx-foot">
+    <template #footer>
         <div class="rx-status">
           <p v-if="previewText" class="rx-preview" :class="{ empty: previewEmpty }" role="status" data-testid="export-preview">
             <NSpin v-if="preview.state === 'loading'" :size="12" />{{ previewText }}
@@ -382,79 +396,23 @@ onBeforeUnmount(() => {
           <p v-if="quotaText" class="rx-quota" :class="{ blocked: quotaBlocked || quota?.limit === 0 }" data-testid="export-quota">{{ quotaText }}</p>
         </div>
         <span class="rx-actions">
-          <NButton class="rg-subtle" @click="show = false">{{ t('common.cancel') }}</NButton>
+          <NButton class="rg-subtle" :disabled="submitting" @click="show = false">{{ t('common.cancel') }}</NButton>
           <NButton type="primary" :loading="submitting" :disabled="!canSubmit" data-testid="export-submit" @click="submit">
             {{ t('recordExportDialog.submit') }}
           </NButton>
         </span>
-      </footer>
-    </div>
-  </NModal>
+    </template>
+  </DialogShell>
 </template>
 
 <style scoped>
-.rx {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(640px, calc(100vw - 30px));
-  max-height: min(820px, calc(100svh - 40px));
-  border: 1px solid var(--edge-strong);
-  border-radius: 11px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-}
-.rx-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 17px 19px 0;
-}
-.rx-head-text {
-  flex: 1;
-  min-width: 0;
-}
-.rx-head h2 {
-  margin: 0;
-  font-size: 18px;
-}
-.rx-desc {
-  margin: 3px 0 0;
-  color: var(--soft);
-  font-size: 12px;
-}
-.rx-close {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background-color 0.16s;
-}
-.rx-close:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.rx-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.rx-body {
+.rx-form {
   display: grid;
   align-content: start;
   gap: 12px;
-  min-height: 0;
-  padding: 14px 19px 14px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  min-width: 0;
 }
-.rx-body > .rg-notice {
+.rx-form > .rg-notice {
   margin: 0;
 }
 .rx-filters {
@@ -565,14 +523,6 @@ onBeforeUnmount(() => {
 .rx-strong {
   color: var(--ink);
 }
-.rx-foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  padding: 12px 19px 15px;
-  border-top: 1px solid var(--edge);
-}
 .rx-status {
   display: grid;
   flex: 1 1 220px;
@@ -605,15 +555,6 @@ onBeforeUnmount(() => {
   margin-left: auto;
 }
 @media (max-width: 650px) {
-  .rx-head {
-    padding: 15px 13px 0;
-  }
-  .rx-body {
-    padding: 12px 13px;
-  }
-  .rx-foot {
-    padding: 12px 13px 14px;
-  }
   .rx-redactions {
     margin-left: 0;
   }
@@ -625,11 +566,6 @@ onBeforeUnmount(() => {
   .rx-times .rg-field,
   .rx-filters > .rg-field {
     flex: 1 1 100%;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rx-close {
-    transition: none;
   }
 }
 </style>

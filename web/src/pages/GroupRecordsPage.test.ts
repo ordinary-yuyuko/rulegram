@@ -90,6 +90,7 @@ async function mountPage(actions: string[] = [], path = '/groups/12/records', av
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/groups/:groupId', component: { render: () => h('div', 'home') } },
       { path: '/groups/:groupId/records', component: GroupRecordsPage },
       { path: '/groups/:groupId/records/:recordId', component: { render: () => h('div', 'detail') } },
       { path: '/groups/:groupId/record-exports', name: 'groupRecordExports', component: { render: () => h('div', 'exports') } },
@@ -152,6 +153,7 @@ describe('GroupRecordsPage', () => {
     api.deleteExecutionRecords.mockReset()
     api.getGroupRetention.mockResolvedValue(retention(10000, 90))
     for (const fn of [dialog.error, toast.success, toast.info, toast.error]) fn.mockReset()
+    dialog.error.mockReturnValue({})
     api.listExecutionRecords.mockResolvedValue(page([item(1002), item(1001, { event: 'member_join', labels: null, edited: true, summary: { excerpt: 'Bob', subject: { name: 'Bob', username: null }, answers: null, link: null } })]))
     api.listBlueprints.mockResolvedValue(
       res({ folders: [{ id: 7, name: '默认', enabled: true, is_default: true, blueprints: [{ id: 5, name: 'ad-check' }, { id: 9, name: 'welcome' }] }] }),
@@ -338,6 +340,61 @@ describe('GroupRecordsPage', () => {
     expect(router.currentRoute.value.query).toEqual({})
   })
 
+  it('follows the address when it changes on the same page', async () => {
+    const { wrapper, router } = await mountPage([], '/groups/12/records?event=message')
+    await router.push('/groups/12/records?event=member_join&page=2')
+    await flushPromises()
+    expect(lastQuery()).toEqual({ page: 2, limit: 50, event: 'member_join' })
+    expect(wrapper.get('[data-testid="filter-event-member_join"]').attributes('aria-pressed')).toBe('true')
+  })
+
+  it('drops the old rows when the new filters fail to load', async () => {
+    const { wrapper } = await mountPage()
+    api.listExecutionRecords.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    await wrapper.get('[data-testid="filter-event-member_join"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="record-1002"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="records-load-error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="records-empty"]').exists()).toBe(false)
+  })
+
+  it('marks a from time later than the to time and does not ask for it', async () => {
+    const { wrapper } = await mountPage()
+    const calls = api.listExecutionRecords.mock.calls.length
+    await wrapper.get('[data-testid="filter-since"]').setValue('2026-12-19T10:00')
+    await wrapper.get('[data-testid="filter-until"]').setValue('2026-12-19T09:00')
+    await flushPromises()
+    expect(api.listExecutionRecords).toHaveBeenCalledTimes(calls + 1)
+    expect(wrapper.get('[data-testid="filter-until"]').attributes('aria-invalid')).toBe('true')
+    expect(wrapper.get('[data-testid="filter-range-error"]').text()).toBe(i18n.global.t('records.badRange'))
+  })
+
+  it('carries the filters to the export list', async () => {
+    const { wrapper } = await mountPage([EXPORT], '/groups/12/records?event=message', true)
+    expect(wrapper.get('[data-testid="records-export-list"]').attributes('href')).toBe('/groups/12/record-exports?event=message')
+  })
+
+  it('opens the export dialog with the filters a failed export asked to resubmit', async () => {
+    const { wrapper, router } = await mountPage([EXPORT], '/groups/12/records?event=message&export=1', true)
+    expect(wrapper.getComponent(DialogStub).props('show')).toBe(true)
+    expect(wrapper.getComponent(DialogStub).props('filters')).toMatchObject({ event: 'message' })
+    expect(router.currentRoute.value.query).toEqual({ event: 'message' })
+  })
+
+  it('does not apply the filters while the label draft is not valid', async () => {
+    const { wrapper } = await mountPage()
+    await wrapper.get('[data-testid="filter-label-add"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="filter-label-input"]').setValue('x'.repeat(40))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="filter-label-problem"]').exists()).toBe(true)
+    const calls = api.listExecutionRecords.mock.calls.length
+    await wrapper.get('[data-testid="filter-event-member_join"]').trigger('click')
+    await wrapper.get('[data-testid="records-refresh"]').trigger('click')
+    await flushPromises()
+    expect(api.listExecutionRecords).toHaveBeenCalledTimes(calls)
+  })
+
   it('reads the filters from the address', async () => {
     const { wrapper } = await mountPage([], '/groups/12/records?event=message&label=spam&label=ad&label=spam&blueprint=x')
     expect(lastQuery()).toEqual({ page: 1, limit: 50, event: 'message', label: ['spam', 'ad'] })
@@ -381,7 +438,9 @@ describe('GroupRecordsPage', () => {
   it('shows not found when the user cannot see the records', async () => {
     api.listExecutionRecords.mockResolvedValue({ data: undefined, error: { status: 404 }, response: new Response(null, { status: 404 }) })
     const { wrapper } = await mountPage()
-    expect(wrapper.find('[data-testid="records-not-found"]').exists()).toBe(true)
+    const state = wrapper.get('[data-testid="records-not-found"]')
+    expect(state.text()).toContain(i18n.global.t('records.noAccessDesc'))
+    expect(state.get('a').attributes('href')).toBe('/groups/12')
   })
 
   describe('retention', () => {
@@ -502,6 +561,9 @@ describe('GroupRecordsPage', () => {
       const opts = dialog.error.mock.calls[0][0]
       expect(content(opts)).toContain('1200 execution records')
       expect(content(opts)).not.toContain('No filters')
+      const tag = (name: string, value: string) => i18n.global.t('records.filterTag', { name: i18n.global.t(name), value })
+      expect(content(opts)).toContain(tag('records.filterEvent', i18n.global.t('blueprintTerms.event.message')))
+      expect(content(opts)).toContain(tag('records.filterLabel', 'spam'))
       expect(api.deleteExecutionRecords).not.toHaveBeenCalled()
 
       const calls = api.listExecutionRecords.mock.calls.length
@@ -519,6 +581,7 @@ describe('GroupRecordsPage', () => {
 
     it('says so when no filters are set', async () => {
       const { wrapper } = await mountPage([DELETE])
+      expect(wrapper.get('[data-testid="delete-filtered"]').text()).toBe(i18n.global.t('records.deleteAll'))
       api.listExecutionRecords.mockResolvedValueOnce(page([item(1500)], 1500))
       await wrapper.get('[data-testid="delete-filtered"]').trigger('click')
       await flushPromises()
@@ -639,7 +702,7 @@ describe('GroupRecordsPage', () => {
 
     it('adds the exported sentence to both delete confirmations only when exports are available', async () => {
       for (const available of [true, false]) {
-        dialog.error.mockReset()
+        dialog.error.mockReset().mockReturnValue({})
         const { wrapper } = await mountPage([DELETE], '/groups/12/records', available)
         await wrapper.get('[data-testid="select-1002"]').setValue(true)
         await wrapper.get('[data-testid="delete-selected"]').trigger('click')

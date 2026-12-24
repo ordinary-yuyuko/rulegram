@@ -39,7 +39,7 @@ watch(traceId, load)
     <AppIcon name="search" :size="22" />
     <h2>{{ t('recordByTrace.notFound') }}</h2>
     <p>{{ t('recordByTrace.notFoundDesc') }}</p>
-    <RouterLink :to="listLink" class="rg-link" data-testid="trace-record-back">{{ t('recordByTrace.back') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink :to="listLink" class="rg-link" data-testid="trace-record-back"><AppIcon name="arrow" :size="13" class="flip" />{{ t('recordByTrace.back') }}</RouterLink>
   </section>
 
   <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="trace-record-error">
@@ -53,3 +53,9 @@ watch(traceId, load)
     <p>{{ t('recordByTrace.loading') }}</p>
   </section>
 </template>
+
+<style scoped>
+.flip {
+  transform: scaleX(-1);
+}
+</style>

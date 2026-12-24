@@ -80,7 +80,10 @@ function fail(status: number, reason = '', headers: Record<string, string> = {},
 async function mountPage(g: GroupBody = group(), path = '/groups/12/kv') {
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/groups/:groupId/kv', name: 'groupKV', component: GroupKVPage }],
+    routes: [
+      { path: '/groups/:groupId/kv', name: 'groupKV', component: GroupKVPage },
+      { path: '/groups/:groupId', component: { render: () => h('div', 'home') } },
+    ],
   })
   await router.push(path)
   const wrapper = mount(GroupKVPage, {
@@ -122,6 +125,8 @@ describe('GroupKVPage', () => {
     i18n.global.locale.value = 'en'
     for (const fn of Object.values(api)) fn.mockReset()
     for (const fn of [dialog.error, dialog.warning, toast.success, toast.info, toast.error, toast.warning]) fn.mockReset()
+    dialog.error.mockReturnValue({})
+    dialog.warning.mockReturnValue({})
     api.getGroupKv.mockResolvedValue(res(status()))
     api.listGroupKvEntries.mockResolvedValue(res(page(FOUR)))
     api.listGroupKvMembers.mockResolvedValue(res(page<GroupKvMember>([])))
@@ -146,7 +151,9 @@ describe('GroupKVPage', () => {
         api.getGroupKv.mockResolvedValueOnce(fail(code))
         api.listGroupKvEntries.mockResolvedValueOnce(fail(code))
         const { wrapper } = await mountPage()
-        expect(wrapper.find('[data-testid="kv-not-found"]').exists()).toBe(true)
+        const state = wrapper.get('[data-testid="kv-not-found"]')
+        expect(state.text()).toContain(i18n.global.t('records.noAccessDesc'))
+        expect(state.get('a').attributes('href')).toBe('/groups/12')
         wrapper.unmount()
       }
     })
@@ -261,6 +268,29 @@ describe('GroupKVPage', () => {
       api.listGroupKvEntries.mockResolvedValue(res(page([])))
       const { wrapper } = await mountPage()
       expect(wrapper.get('[data-testid="kv-empty"]').text()).toContain('No keys yet')
+    })
+
+    it('drops the old rows when a new prefix fails to load', async () => {
+      const { wrapper, router } = await mountPage()
+      api.listGroupKvEntries.mockResolvedValue(fail(500))
+      await router.push('/groups/12/kv?prefix=warn%3A')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="kv-row-plain"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="kv-load-error"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="kv-empty"]').exists()).toBe(false)
+    })
+
+    it('follows the prefix in the address', async () => {
+      const { wrapper, router } = await mountPage()
+      await router.push('/groups/12/kv?prefix=seen%3A')
+      await flushPromises()
+      expect(api.listGroupKvEntries).toHaveBeenLastCalledWith({ path: { group_id: 12 }, query: { prefix: 'seen:', page: 1, limit: 50 } })
+      expect((wrapper.get('[data-testid="kv-prefix"]').element as HTMLInputElement).value).toBe('seen:')
+    })
+
+    it('shows the folding mark on the explanation', async () => {
+      const { wrapper } = await mountPage()
+      expect(wrapper.find('[data-testid="kv-notes"] summary .kv-notes-chevron').exists()).toBe(true)
     })
 
     it('shows a load error with retry', async () => {
@@ -415,6 +445,20 @@ describe('GroupKVPage', () => {
       await dialog.error.mock.calls[0][0].onPositiveClick()
       await flushPromises()
       expect(wrapper.get('[data-testid="kv-action-error"]').text()).toContain('Too many requests. Try again in 12 seconds.')
+      await wrapper.get('[data-testid="kv-action-error"] button').trigger('click')
+      expect(wrapper.find('[data-testid="kv-action-error"]').exists()).toBe(false)
+    })
+
+    it('says inside the opened key why deleting it failed', async () => {
+      api.getGroupKvEntry.mockResolvedValue(res({ ...entry('plain'), value: 'x' }))
+      api.editGroupKv.mockResolvedValue(fail(500))
+      const { wrapper } = await mountPage()
+      await open(wrapper, 'plain')
+      await wrapper.get('[data-testid="kv-entry-delete"]').trigger('click')
+      await dialog.error.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(wrapper.get('[data-testid="kv-entry"] [data-testid="kv-entry-delete-error"]').text()).toContain('The key was not deleted.')
+      expect(wrapper.find('[data-testid="kv-action-error"]').exists()).toBe(false)
     })
   })
 
@@ -468,10 +512,34 @@ describe('GroupKVPage', () => {
       expect(lastEdit().body).toEqual({ op: 'set_string', name: 'plain2', value: '', if_absent: true })
     })
 
+    it('keeps an unsaved value when another change reloads the key', async () => {
+      api.listGroupKvEntries.mockResolvedValue(res(page([entry('note')])))
+      api.getGroupKvEntry.mockResolvedValue(res({ ...entry('note'), value: 'hi' }))
+      const { wrapper } = await mountPage()
+      await open(wrapper, 'note')
+      await wrapper.get('[data-testid="kv-edit-value"]').setValue('draft')
+      await wrapper.get('[data-testid="kv-expiry-input"]').setValue('30')
+      await wrapper.get('[data-testid="kv-expiry-set"]').trigger('click')
+      await flushPromises()
+      expect(lastEdit().body).toEqual({ op: 'set_expiry', name: 'note', expires_in: 30 })
+      expect((wrapper.get('[data-testid="kv-edit-value"]').element as HTMLTextAreaElement).value).toBe('draft')
+    })
+
+    it('asks before throwing away a half-filled new key', async () => {
+      const { wrapper } = await mountPage()
+      await wrapper.get('[data-testid="kv-create"]').trigger('click')
+      await wrapper.get('[data-testid="kv-new-name"]').setValue('x')
+      await wrapper.get('[data-testid="kv-new"] .rg-dialog-close').trigger('click')
+      await flushPromises()
+      expect(dialog.warning).toHaveBeenCalledTimes(1)
+      expect(wrapper.find('[data-testid="kv-new"]').exists()).toBe(true)
+    })
+
     it('creates a set with its first member and a hash with its first field', async () => {
       const { wrapper } = await mountPage()
       await create(wrapper, 'set', { name: 'list:trusted', member: '42' })
       expect(lastEdit().body).toEqual({ op: 'add_member', name: 'list:trusted', member: '42' })
+      expect(toast.success).toHaveBeenLastCalledWith(i18n.global.t('groupKV.createdMaybeExisting'))
       await create(wrapper, 'hash', { name: 'cfg', field: 'lang', value: 'zh' })
       expect(lastEdit().body).toEqual({ op: 'set_field', name: 'cfg', field: 'lang', value: 'zh' })
     })
@@ -520,6 +588,11 @@ describe('GroupKVPage', () => {
       await flushPromises()
       expect(lastEdit().body).toEqual({ op: 'add_member', name: 'list:trusted', member: '7' })
       api.listGroupKvMembers.mockClear()
+      const calls = api.editGroupKv.mock.calls.length
+      await wrapper.get('[data-testid="kv-member-remove-0"]').trigger('click')
+      await flushPromises()
+      expect(api.editGroupKv).toHaveBeenCalledTimes(calls)
+      expect(wrapper.get('[data-testid="kv-member-remove-0"]').text()).toBe(i18n.global.t('groupKV.form.removeSure'))
       await wrapper.get('[data-testid="kv-member-remove-0"]').trigger('click')
       await flushPromises()
       expect(lastEdit().body).toEqual({ op: 'remove_member', name: 'list:trusted', member: '42' })
@@ -534,11 +607,15 @@ describe('GroupKVPage', () => {
       await open(wrapper, 'cfg')
       await wrapper.get('[data-testid="kv-field-edit-0"]').trigger('click')
       expect((wrapper.get('[data-testid="kv-field-input"]').element as HTMLInputElement).value).toBe('lang')
+      expect((wrapper.get('[data-testid="kv-field-input"]').element as HTMLInputElement).readOnly).toBe(true)
+      expect(wrapper.get('[data-testid="kv-member"] td').attributes('data-label')).toBe(i18n.global.t('groupKV.entry.field'))
       expect((wrapper.get('[data-testid="kv-field-value"]').element as HTMLInputElement).value).toBe('zh')
       await wrapper.get('[data-testid="kv-field-value"]').setValue('en')
       await wrapper.get('[data-testid="kv-field-save"]').trigger('click')
       await flushPromises()
       expect(lastEdit().body).toEqual({ op: 'set_field', name: 'cfg', field: 'lang', value: 'en' })
+      expect((wrapper.get('[data-testid="kv-field-input"]').element as HTMLInputElement).readOnly).toBe(false)
+      await wrapper.get('[data-testid="kv-field-remove-0"]').trigger('click')
       await wrapper.get('[data-testid="kv-field-remove-0"]').trigger('click')
       await flushPromises()
       expect(lastEdit().body).toEqual({ op: 'remove_field', name: 'cfg', field: 'lang' })

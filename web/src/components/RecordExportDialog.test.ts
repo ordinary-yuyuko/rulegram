@@ -11,7 +11,8 @@ const api = vi.hoisted(() => ({ previewRecordExport: vi.fn(), createRecordExport
 vi.mock('../api/gen/sdk.gen', () => api)
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), info: vi.fn(), error: vi.fn() }))
-vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast }))
+const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
+vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useMessage: () => toast, useDialog: () => dialog }))
 
 const Show = defineComponent({
   props: { show: Boolean },
@@ -112,6 +113,7 @@ describe('RecordExportDialog', () => {
     api.createRecordExport.mockReset()
     api.listRecordExports.mockReset()
     toast.success.mockReset()
+    dialog.warning.mockReset().mockReturnValue({})
     api.previewRecordExport.mockResolvedValue(res({ matched: 5230, will_export: 5230 }))
     api.listRecordExports.mockResolvedValue(res(list()))
     api.createRecordExport.mockResolvedValue(res(created(), 201))
@@ -328,6 +330,45 @@ describe('RecordExportDialog', () => {
     await w.get('[data-testid="export-submit"]').trigger('click')
     await flushPromises()
     expect(lastBody().limit).toEqual({ mode: 'oldest', n: 20 })
+  })
+
+  it('names its close button "Close" and asks before dropping changes', async () => {
+    const w = await opened()
+    const close = w.get('[data-testid="export-close"]')
+    expect(close.attributes('aria-label')).toBe(i18n.global.t('common.close'))
+    await close.trigger('click')
+    expect(dialog.warning).not.toHaveBeenCalled()
+    expect(w.emitted('update:show')?.[0]).toEqual([false])
+    w.unmount()
+    const d = await opened()
+    await d.get('[data-testid="export-images"]').setValue(true)
+    await d.get('[data-testid="export-close"]').trigger('click')
+    expect(dialog.warning).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks a from time later than the to time and does not preview or submit', async () => {
+    const w = await opened()
+    api.previewRecordExport.mockClear()
+    await w.get('[data-testid="export-filter-since"]').setValue('2026-12-19T10:00')
+    await w.get('[data-testid="export-filter-until"]').setValue('2026-12-19T09:00')
+    await settle()
+    expect(api.previewRecordExport).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="export-filter-until"]').attributes('aria-invalid')).toBe('true')
+    expect(w.get('[data-testid="export-range-error"]').text()).toBe(i18n.global.t('records.badRange'))
+    expect(submitButton(w).disabled).toBe(true)
+  })
+
+  it('does not preview or submit while the label draft is not valid', async () => {
+    const w = await opened()
+    api.previewRecordExport.mockClear()
+    await w.get('[data-testid="export-filter-label-add"]').trigger('click')
+    await flushPromises()
+    await w.get('[data-testid="export-filter-label-input"]').setValue('x'.repeat(40))
+    await w.get('[data-testid="export-filter-event-message"]').trigger('click')
+    await settle()
+    expect(w.find('[data-testid="export-filter-label-problem"]').exists()).toBe(true)
+    expect(api.previewRecordExport).not.toHaveBeenCalled()
+    expect(submitButton(w).disabled).toBe(true)
   })
 
   it('emits the created export and closes after submitting', async () => {

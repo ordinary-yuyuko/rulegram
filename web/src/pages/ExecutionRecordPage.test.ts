@@ -91,6 +91,7 @@ async function mountPage(actions: string[] = [], path = '/groups/12/records/1001
     routes: [
       { path: '/groups/:groupId/records/:recordId', component: ExecutionRecordPage },
       { path: '/groups/:groupId/records', component: { render: () => h('div') } },
+      { path: '/groups/:groupId/action-logs', component: { render: () => h('div') } },
       { path: '/groups/:groupId/blueprints/:blueprintId', component: { render: () => h('div') } },
     ],
   })
@@ -166,6 +167,13 @@ describe('ExecutionRecordPage', () => {
     api.getExecutionRecord.mockResolvedValue(res({ ...detail(null), labels: null }))
     const w = await mountPage()
     expect(w.find('[data-testid="record-labels"]').exists()).toBe(false)
+  })
+
+  it('goes back to the action logs it was opened from, with their filters', async () => {
+    const w = await mountPage([], '/groups/12/records/1001?result=failed&page=2&from=actions')
+    const back = w.get('[data-testid="back"]')
+    expect(back.attributes('href')).toBe('/groups/12/action-logs?result=failed&page=2')
+    expect(back.text()).toBe(i18n.global.t('records.backToActionLogs'))
   })
 
   it('links to the message in Telegram for a supergroup', async () => {

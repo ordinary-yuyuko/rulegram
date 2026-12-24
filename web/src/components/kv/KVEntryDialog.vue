@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NModal, NSpin, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { editGroupKv, getGroupKvEntry, listGroupKvMembers } from '../../api/gen/sdk.gen'
 import type { GroupKvEditBody, GroupKvEntryDetail, GroupKvMember, GroupKvStatus } from '../../api/gen/types.gen'
 import { statusOf, unwrap } from '../../api/result'
 import { dateTime, relativeTime } from '../../format'
 import AppIcon from '../AppIcon.vue'
+import DialogShell from '../DialogShell.vue'
 import ListPager from '../ListPager.vue'
 import { kvEditError, kvFailure, secondsOf, type KVEditError } from './kvErrors'
 
@@ -16,7 +17,10 @@ type Scope = 'value' | 'member' | 'field' | 'expiry'
 type ExpiryMode = 'keep' | 'none' | 'in'
 const EXPIRY_MODES: ExpiryMode[] = ['keep', 'none', 'in']
 
-const props = defineProps<{ groupId: number; name: string | null; canManage: boolean }>()
+const props = withDefaults(defineProps<{ groupId: number; name: string | null; canManage: boolean; deleteError?: string | null; deleting?: boolean }>(), {
+  deleteError: null,
+  deleting: false,
+})
 const emit = defineEmits<{ close: []; delete: [name: string]; changed: [status: GroupKvStatus] }>()
 const { t, locale } = useI18n()
 const message = useMessage()
@@ -45,19 +49,38 @@ const fieldDraft = ref('')
 const fieldValueDraft = ref('')
 const expirySeconds = ref('')
 const sending = ref<Scope | null>(null)
+const baseValue = ref('')
+const editingField = ref<string | null>(null)
+const armed = ref<number | null>(null)
+const fieldValueInput = ref<HTMLInputElement | null>(null)
 const failures = ref<Partial<Record<Scope, KVEditError>>>({})
 
 const isHash = computed(() => entry.value?.type === 'hash')
 const hasMembers = computed(() => entry.value?.type === 'set' || entry.value?.type === 'hash')
 const manage = computed(() => props.canManage && entry.value !== null)
+const dirty = computed(
+  () =>
+    manage.value &&
+    ((entry.value?.type === 'string' && (valueDraft.value !== baseValue.value || expiryMode.value !== 'keep')) ||
+      memberDraft.value !== '' ||
+      fieldDraft.value !== '' ||
+      fieldValueDraft.value !== '' ||
+      expirySeconds.value !== ''),
+)
 
 let generation = 0
 
 function resetDrafts(e: GroupKvEntryDetail | null) {
   valueDraft.value = e?.value ?? ''
+  baseValue.value = valueDraft.value
   expiryMode.value = 'keep'
   valueSeconds.value = ''
   expirySeconds.value = ''
+}
+
+function syncValue(e: GroupKvEntryDetail) {
+  if (valueDraft.value === baseValue.value) valueDraft.value = e.value ?? ''
+  baseValue.value = e.value ?? ''
 }
 
 async function load(soft = false) {
@@ -71,6 +94,8 @@ async function load(soft = false) {
     memberDraft.value = ''
     fieldDraft.value = ''
     fieldValueDraft.value = ''
+    editingField.value = null
+    armed.value = null
     failures.value = {}
   }
   error.value = null
@@ -80,7 +105,8 @@ async function load(soft = false) {
     const e = unwrap(await getGroupKvEntry({ path: { group_id: props.groupId }, query: { name } }))
     if (gen !== generation) return
     entry.value = e
-    resetDrafts(e)
+    if (soft) syncValue(e)
+    else resetDrafts(e)
     if (e.type !== 'string') await loadMembers()
   } catch (err) {
     if (gen !== generation) return
@@ -139,10 +165,17 @@ async function send(scope: Scope, body: Omit<GroupKvEditBody, 'name'>): Promise<
   if (name === undefined || sending.value !== null) return false
   failures.value = { ...failures.value, [scope]: undefined }
   sending.value = scope
+  armed.value = null
   try {
     const r = unwrap(await editGroupKv({ path: { group_id: props.groupId }, body: { ...body, name } as GroupKvEditBody }))
     message.success(t('groupKV.saved'))
     emit('changed', r.status)
+    if (scope === 'value') {
+      baseValue.value = valueDraft.value
+      expiryMode.value = 'keep'
+      valueSeconds.value = ''
+    }
+    if (scope === 'expiry') expirySeconds.value = ''
     await load(true)
     return true
   } catch (err) {
@@ -168,23 +201,38 @@ async function addMember() {
   if (await send('member', { op: 'add_member', member: memberDraft.value })) memberDraft.value = ''
 }
 
-function removeMember(m: GroupKvMember) {
+function confirmRemove(i: number): boolean {
+  if (armed.value === i) return true
+  armed.value = i
+  return false
+}
+
+function removeMember(m: GroupKvMember, i: number) {
+  if (!confirmRemove(i)) return
   void send('member', { op: 'remove_member', member: m.member })
 }
 
 async function saveField() {
-  if (await send('field', { op: 'set_field', field: fieldDraft.value, value: fieldValueDraft.value })) {
-    fieldDraft.value = ''
-    fieldValueDraft.value = ''
-  }
+  if (await send('field', { op: 'set_field', field: fieldDraft.value, value: fieldValueDraft.value })) cancelEdit()
 }
 
-function editField(m: GroupKvMember) {
+async function editField(m: GroupKvMember) {
+  editingField.value = m.member
   fieldDraft.value = m.member
   fieldValueDraft.value = m.value ?? ''
+  await nextTick()
+  fieldValueInput.value?.scrollIntoView?.({ block: 'nearest' })
+  fieldValueInput.value?.focus()
 }
 
-function removeField(m: GroupKvMember) {
+function cancelEdit() {
+  editingField.value = null
+  fieldDraft.value = ''
+  fieldValueDraft.value = ''
+}
+
+function removeField(m: GroupKvMember, i: number) {
+  if (!confirmRemove(i)) return
   void send('field', { op: 'remove_field', field: m.member })
 }
 
@@ -216,27 +264,27 @@ watch(
 </script>
 
 <template>
-  <NModal v-model:show="show" :auto-focus="false">
-    <div class="kvd" role="dialog" aria-modal="true" aria-labelledby="kvd-title" data-testid="kv-entry">
-      <header class="kvd-head">
-        <div class="kvd-head-text">
-          <p class="kvd-eyebrow">{{ t('groupKV.name') }}</p>
-          <h2 id="kvd-title" class="mono" data-testid="kv-entry-name">{{ name }}</h2>
-          <p v-if="entry" class="kvd-meta">
-            <span class="badge compact">{{ t(`groupKV.types.${entry.type}`) }}</span>
-            <span class="mono">{{ t('groupKV.items') }} {{ entry.items }}</span>
-            <span class="kvd-sep" aria-hidden="true">·</span>
-            <span :title="entry.expires_at ? dateTime(entry.expires_at) : undefined" data-testid="kv-entry-expiry">
-              <AppIcon name="clock" :size="12" />{{ expiryText(entry.expires_at) }}
-            </span>
-          </p>
-        </div>
-        <button type="button" class="kvd-close" :aria-label="t('groupKV.entry.close')" data-testid="kv-entry-close" @click="show = false">
-          <AppIcon name="cross" :size="14" />
-        </button>
-      </header>
+  <DialogShell
+    v-model:show="show"
+    width="min(640px, calc(100vw - 30px))"
+    :busy="sending !== null || deleting"
+    :dirty="dirty"
+    testid="kv-entry"
+    close-testid="kv-entry-close"
+  >
+    <template #head="{ titleId }">
+      <p class="kvd-eyebrow">{{ t('groupKV.name') }}</p>
+      <h2 :id="titleId" class="mono kvd-name" tabindex="-1" data-autofocus data-testid="kv-entry-name">{{ name }}</h2>
+      <p v-if="entry" class="kvd-meta">
+        <span class="badge compact">{{ t(`groupKV.types.${entry.type}`) }}</span>
+        <span class="mono">{{ t('groupKV.items') }} {{ entry.items }}</span>
+        <span class="kvd-sep" aria-hidden="true">·</span>
+        <span :title="entry.expires_at ? dateTime(entry.expires_at) : undefined" data-testid="kv-entry-expiry">
+          <AppIcon name="clock" :size="12" />{{ expiryText(entry.expires_at) }}
+        </span>
+      </p>
+    </template>
 
-      <div class="kvd-body">
         <div v-if="loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
         <div v-else-if="error" class="rg-notice tone-red" role="alert" data-testid="kv-entry-error">
           <AppIcon name="warn" :size="16" /><span>{{ error }}</span>
@@ -317,7 +365,7 @@ watch(
                 </thead>
                 <tbody>
                   <tr v-for="(m, i) in members" :key="`${membersPage}-${i}`" data-testid="kv-member">
-                    <td class="mono kvd-cell">{{ m.member }}</td>
+                    <td class="mono kvd-cell" :data-label="isHash ? t('groupKV.entry.field') : t('groupKV.entry.member')">{{ m.member }}</td>
                     <td v-if="isHash" class="mono kvd-cell" :data-label="t('groupKV.entry.fieldValue')">{{ m.value }}</td>
                     <td v-if="manage" class="end">
                       <span class="rg-actions">
@@ -336,11 +384,18 @@ watch(
                           size="tiny"
                           class="rg-danger"
                           :disabled="sending !== null"
-                          :aria-label="isHash ? t('groupKV.form.removeField', { field: m.member }) : t('groupKV.form.removeMember', { member: m.member })"
+                          :aria-label="
+                            armed === i
+                              ? t('groupKV.form.removeSure')
+                              : isHash
+                                ? t('groupKV.form.removeField', { field: m.member })
+                                : t('groupKV.form.removeMember', { member: m.member })
+                          "
                           :data-testid="isHash ? `kv-field-remove-${i}` : `kv-member-remove-${i}`"
-                          @click="isHash ? removeField(m) : removeMember(m)"
+                          @click="isHash ? removeField(m, i) : removeMember(m, i)"
+                          @blur="armed === i && (armed = null)"
                         >
-                          {{ t('groupKV.form.remove') }}
+                          {{ armed === i ? t('groupKV.form.removeSure') : t('groupKV.form.remove') }}
                         </NButton>
                       </span>
                     </td>
@@ -380,6 +435,7 @@ watch(
                 <input
                   v-model="fieldDraft"
                   class="rg-input mono kvd-field-name"
+                  :readonly="editingField !== null"
                   autocomplete="off"
                   spellcheck="false"
                   :aria-label="t('groupKV.form.field')"
@@ -388,6 +444,7 @@ watch(
                   data-testid="kv-field-input"
                 />
                 <input
+                  ref="fieldValueInput"
                   v-model="fieldValueDraft"
                   class="rg-input mono kvd-grow"
                   autocomplete="off"
@@ -400,6 +457,9 @@ watch(
                 />
                 <NButton size="small" :loading="sending === 'field'" :disabled="sending !== null" data-testid="kv-field-save" @click="saveField">
                   {{ t('groupKV.form.setField') }}
+                </NButton>
+                <NButton v-if="editingField !== null" size="small" class="rg-subtle" :disabled="sending !== null" data-testid="kv-field-cancel" @click="cancelEdit">
+                  {{ t('common.cancel') }}
                 </NButton>
               </div>
               <span v-if="fieldError('field', 'field')" class="kvd-error" data-testid="kv-field-input-error">{{ fieldError('field', 'field') }}</span>
@@ -443,39 +503,32 @@ watch(
             </span>
           </section>
         </template>
-      </div>
 
-      <footer v-if="manage && entry" class="kvd-foot">
-        <NButton size="small" class="rg-danger" data-testid="kv-entry-delete" @click="emit('delete', entry.name)">
-          <AppIcon name="trash" :size="13" />{{ t('groupKV.delete') }}
-        </NButton>
-      </footer>
-    </div>
-  </NModal>
+    <template v-if="manage && entry" #footer>
+      <span v-if="deleteError" class="kvd-error kvd-foot-error" role="alert" data-testid="kv-entry-delete-error">{{ deleteError }}</span>
+      <NButton size="small" class="rg-danger" :loading="deleting" :disabled="sending !== null" data-testid="kv-entry-delete" @click="emit('delete', entry.name)">
+        <AppIcon name="trash" :size="13" />{{ t('groupKV.delete') }}
+      </NButton>
+    </template>
+  </DialogShell>
 </template>
 
 <style scoped>
-.kvd {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  width: min(640px, calc(100vw - 30px));
-  max-height: min(820px, calc(100svh - 40px));
-  border: 1px solid var(--edge-strong);
-  border-radius: 11px;
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  overflow: hidden;
+.rg-notice {
+  margin: 0;
 }
-.kvd-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 17px 19px 12px;
-  border-bottom: 1px solid var(--edge);
+.kvd-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
-.kvd-head-text {
-  flex: 1;
-  min-width: 0;
+.kvd-name:focus {
+  outline: none;
+}
+.kvd-foot-error {
+  margin-right: auto;
+  align-self: center;
 }
 .kvd-eyebrow {
   margin: 0 0 3px;
@@ -483,12 +536,6 @@ watch(
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.04em;
-}
-.kvd-head h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 650;
-  overflow-wrap: anywhere;
 }
 .kvd-meta {
   display: flex;
@@ -507,40 +554,6 @@ watch(
 }
 .kvd-sep {
   color: var(--edge-strong);
-}
-.kvd-close {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-  transition: background-color 0.16s;
-}
-.kvd-close:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-.kvd-close:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-.kvd-body {
-  display: grid;
-  align-content: start;
-  gap: 14px;
-  min-height: 0;
-  padding: 14px 19px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.kvd-body > .rg-notice {
-  margin: 0;
 }
 .kvd-section {
   display: grid;
@@ -622,14 +635,6 @@ watch(
 }
 .kvd-expiry {
   padding-top: 12px;
-  border-top: 1px solid var(--edge);
-}
-.kvd-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-  padding: 12px 19px 15px;
   border-top: 1px solid var(--edge);
 }
 </style>

@@ -6,6 +6,7 @@ export type UsageRange = { from: string; to: string }
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, NSpin } from 'naive-ui'
+import { queryString, useQueryState, type QueryField } from '../../composables/useQueryState'
 import type { UsageBody, UsageRow } from '../../api/gen/types.gen'
 import { statusOf } from '../../api/result'
 import { tokenCountToString } from '../../format'
@@ -22,8 +23,38 @@ const { t, locale } = useI18n()
 const pad = (n: number) => String(n).padStart(2, '0')
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const today = new Date()
-const from = ref(isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6)))
-const to = ref(isoDay(today))
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+function dayField(def: string): QueryField<string> {
+  return {
+    ...queryString(def),
+    parse: (raw) => {
+      const v = queryString(def).parse(raw)
+      return DAY.test(v) ? v : def
+    },
+  }
+}
+
+const { values: q, set } = useQueryState({
+  from: dayField(isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6))),
+  to: dayField(isoDay(today)),
+})
+const from = ref(q.from)
+const to = ref(q.to)
+watch(
+  () => q.from,
+  (v) => (from.value = v),
+)
+watch(
+  () => q.to,
+  (v) => (to.value = v),
+)
+watch([from, to], ([a, b]) => {
+  const patch: { from?: string; to?: string } = {}
+  if (DAY.test(a) && a !== q.from) patch.from = a
+  if (DAY.test(b) && b !== q.to) patch.to = b
+  if (Object.keys(patch).length) set(patch)
+})
 
 const data = ref<UsageBody | null>(null)
 const timezone = ref('')
@@ -40,7 +71,8 @@ function utcDay(s: string): number | null {
 const rangeError = computed(() => {
   const a = utcDay(from.value)
   const b = utcDay(to.value)
-  if (a === null || b === null || b < a) return t('usage.badRange')
+  if (a === null || b === null) return t('usage.pickRange')
+  if (b < a) return t('usage.badRange')
   if ((b - a) / DAY_MS + 1 > MAX_DAYS) return t('usage.tooLong', { n: MAX_DAYS })
   return null
 })
@@ -75,6 +107,8 @@ const retained = computed(() => {
 
 watch([from, to, () => props.load], () => void fetch(), { immediate: true })
 
+const notFound = computed(() => errorStatus.value === 404 || errorStatus.value === 403)
+
 const groupNames = computed(() => new Map((data.value?.groups ?? []).map((g) => [g.id, g.title])))
 const upstreamNames = computed(() => new Map((data.value?.llm_upstreams ?? []).map((u) => [`${u.kind}:${u.id}`, u.name])))
 const rows = computed(() => [...(data.value?.rows ?? [])].sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0)))
@@ -97,7 +131,14 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
 </script>
 
 <template>
-  <section class="rg-panel usage" :aria-busy="loading" data-testid="usage">
+  <section v-if="notFound" class="rg-state" data-testid="usage-not-found">
+    <AppIcon name="search" :size="22" />
+    <h2>{{ t('common.notFound') }}</h2>
+    <slot name="not-found">
+      <p>{{ t('common.notFoundDesc') }}</p>
+    </slot>
+  </section>
+  <section v-else class="rg-panel usage" :aria-busy="loading" data-testid="usage">
     <div class="usage-filters" role="search">
       <label class="rg-field">
         <span class="label">{{ t('usage.from') }}</span>

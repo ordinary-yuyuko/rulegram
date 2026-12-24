@@ -4,13 +4,21 @@ import { useI18n } from 'vue-i18n'
 import { getRootUsage } from '../api/gen/sdk.gen'
 import type { GetRootUsageData, UsageBody, UsageGroup, UsageLlmUpstream } from '../api/gen/types.gen'
 import { unwrap } from '../api/result'
+import { queryString, useQueryState } from '../composables/useQueryState'
 import PageHead from '../components/PageHead.vue'
 import UsageTable, { type UsageRange } from '../components/usage/UsageTable.vue'
 
 const { t } = useI18n()
 
-const groupFilter = ref('')
-const upstreamFilter = ref('')
+const { values: q, set } = useQueryState({ group: queryString(), llm_upstream: queryString() })
+const groupFilter = computed({
+  get: () => (/^\d+$/.test(q.group) ? q.group : ''),
+  set: (v: string) => set({ group: v }),
+})
+const upstreamFilter = computed({
+  get: () => (/^(platform|group):\d+$/.test(q.llm_upstream) ? q.llm_upstream : ''),
+  set: (v: string) => set({ llm_upstream: v }),
+})
 const knownGroups = ref(new Map<number, UsageGroup>())
 const knownUpstreams = ref(new Map<string, UsageLlmUpstream>())
 
@@ -48,6 +56,9 @@ function remember(body: UsageBody) {
     {{ t('usage.rootDesc') }}
   </PageHead>
   <UsageTable :load="load" show-group @loaded="remember">
+    <template #not-found>
+      <p>{{ t('usage.rootOnly') }}</p>
+    </template>
     <template #filters>
       <label class="rg-field">
         <span class="label">{{ t('usage.filterGroup') }}</span>

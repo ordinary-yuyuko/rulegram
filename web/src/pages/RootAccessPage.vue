@@ -2,7 +2,7 @@
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import {
   addAllowlistEntry,
   approveAdmissionRequest,
@@ -17,16 +17,17 @@ import {
 } from '../api/gen/sdk.gen'
 import type { AccessModeBody, AdmissionRequestItem, AllowlistItem, PreviewAccessModeOutputBody, RootRef } from '../api/gen/types.gen'
 import { statusOf, unwrap } from '../api/result'
+import { useConfirm } from '../composables/useConfirm'
 import { useCursorList } from '../composables/useCursorList'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
 
 type Mode = AccessModeBody['mode']
-type Notice = { tone: 'tone-red' | 'tone-warning' | 'tone-good'; text: string }
+type Notice = { tone: 'tone-red' | 'tone-warning'; text: string }
 
 const { t } = useI18n()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 
 const mode = ref<AccessModeBody | null>(null)
@@ -38,6 +39,7 @@ const allowlistNotice = ref<Notice | null>(null)
 const requestsNotice = ref<Notice | null>(null)
 
 const chatIdInput = ref('')
+const chatIdError = ref(false)
 const adding = ref(false)
 const busyKey = ref<string | null>(null)
 
@@ -56,6 +58,7 @@ function setSentinel(name: 'pending' | 'rejected', el: unknown) {
   lists[name].sentinel.value = el instanceof HTMLElement ? el : null
 }
 const listError = (l: typeof allowlist | typeof pending) => (l.error.value ? statusOf(l.error.value) : null)
+const listErrorText = (l: typeof allowlist | typeof pending) => t(listError(l) === 503 ? 'common.unavailable' : 'common.loadFailed')
 
 const notFound = computed(
   () => modeError.value === 404 || [allowlist, pending, rejected].some((l) => listError(l as typeof pending) === 404),
@@ -123,12 +126,12 @@ async function askSwitch(target: Mode) {
   if (previewing.value) return
   const toAllowlist = target === 'allowlist'
   const content = toAllowlist ? allowlistContent(await previewAllowlist()) : paragraphs(t('access.confirmOpen'))
-  dialog.warning({
+  await confirm({
+    tone: 'warning',
     title: t(toAllowlist ? 'access.toAllowlist' : 'access.toOpen'),
     content,
-    positiveText: t('common.confirm'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => switchMode(target),
+    positiveText: t('access.switchConfirm'),
+    action: () => switchMode(target),
   })
 }
 
@@ -140,12 +143,9 @@ async function switchMode(target: Mode) {
       modeNotice.value = { tone: 'tone-red', text: t('access.switchFailed') }
       return
     }
-    modeNotice.value = {
-      tone: 'tone-good',
-      text: data.mode === 'allowlist' ? t('access.switchedAllowlist', { n: data.added_to_allowlist }) : t('access.switchedOpen'),
-    }
+    message.success(data.mode === 'allowlist' ? t('access.switchedAllowlist', { n: data.added_to_allowlist }) : t('access.switchedOpen'))
     await loadMode()
-    if (data.added_to_allowlist > 0) void allowlist.reset()
+    if (data.added_to_allowlist > 0) void allowlist.reload()
   } catch {
     modeNotice.value = { tone: 'tone-red', text: t('access.switchFailed') }
   }
@@ -156,7 +156,7 @@ async function addEntry() {
   const raw = chatIdInput.value.trim()
   const chatId = Number(raw)
   if (!/^-?\d+$/.test(raw) || !Number.isSafeInteger(chatId) || chatId === 0) {
-    allowlistNotice.value = { tone: 'tone-red', text: t('access.invalidChatId') }
+    chatIdError.value = true
     return
   }
   adding.value = true
@@ -165,9 +165,9 @@ async function addEntry() {
     if (response?.status === 201) {
       chatIdInput.value = ''
       message.success(t('access.added'))
-      void allowlist.reset()
-      void pending.reset()
-      void rejected.reset()
+      void allowlist.reload()
+      pending.removeWhere((r) => r.chat_id === chatId)
+      rejected.removeWhere((r) => r.chat_id === chatId)
     } else if (response?.status === 409) {
       allowlistNotice.value = { tone: 'tone-warning', text: t('access.duplicate') }
     } else {
@@ -181,15 +181,15 @@ async function addEntry() {
 }
 
 function askRemove(entry: AllowlistItem) {
-  dialog.error({
+  void confirm({
+    tone: 'danger',
     title: t('access.removeTitle'),
     content: () => [
       h('p', t(mode.value?.mode === 'allowlist' ? 'access.confirmRemoveAllowlist' : 'access.confirmRemoveOpen')),
       h('div', { class: 'dialog-target mono' }, `${entry.title ?? t('groupTerms.untitled')} · ${entry.chat_id}`),
     ],
-    positiveText: t('common.confirm'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => remove(entry),
+    positiveText: t('access.remove'),
+    action: () => remove(entry),
   })
 }
 
@@ -197,25 +197,26 @@ async function remove(entry: AllowlistItem) {
   allowlistNotice.value = null
   try {
     const { response } = await removeAllowlistEntry({ path: { chat_id: entry.chat_id } })
-    if (response?.status === 204) message.success(t('access.removed'))
-    else if (response?.status === 404) allowlistNotice.value = { tone: 'tone-warning', text: t('access.entryGone') }
-    else allowlistNotice.value = { tone: 'tone-red', text: t('common.actionFailed') }
+    if (response?.status === 204 || response?.status === 404) {
+      allowlist.removeWhere((e) => e.chat_id === entry.chat_id)
+      if (response.status === 204) message.success(t('access.removed'))
+      else allowlistNotice.value = { tone: 'tone-warning', text: t('access.entryGone') }
+    } else allowlistNotice.value = { tone: 'tone-red', text: t('common.actionFailed') }
   } catch {
     allowlistNotice.value = { tone: 'tone-red', text: t('common.actionFailed') }
   }
-  void allowlist.reset()
 }
 
 function askApprove(req: AdmissionRequestItem) {
-  dialog.warning({
+  void confirm({
+    tone: 'warning',
     title: t('access.approveTitle'),
     content: () => [
       h('p', t('access.confirmApprove')),
       h('div', { class: 'dialog-target mono' }, `${req.title || t('groupTerms.untitled')} · ${req.chat_id}`),
     ],
     positiveText: t('access.approve'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => approve(req),
+    action: () => approve(req),
   })
 }
 
@@ -224,14 +225,17 @@ async function runRequestAction(
   kind: 'approve' | 'reject' | 'restore',
   call: () => Promise<{ response?: Response }>,
   success: string,
-  refresh: (keyof typeof lists)[],
+  from: 'pending' | 'rejected',
+  reload: (keyof typeof lists)[],
 ) {
+  let refresh = reload
   requestsNotice.value = null
   busyKey.value = `${kind}:${req.chat_id}`
   try {
     const { response } = await call()
     if (response?.ok) {
       message.success(success)
+      lists[from].removeWhere((r) => r.chat_id === req.chat_id)
     } else if (response?.status === 409) {
       requestsNotice.value = { tone: 'tone-warning', text: t('access.approveConflict') }
       refresh = ['pending', 'rejected']
@@ -248,7 +252,7 @@ async function runRequestAction(
   } finally {
     busyKey.value = null
   }
-  for (const name of refresh) void lists[name].reset()
+  for (const name of refresh) void lists[name].reload()
 }
 
 function approve(req: AdmissionRequestItem) {
@@ -257,7 +261,8 @@ function approve(req: AdmissionRequestItem) {
     'approve',
     () => approveAdmissionRequest({ path: { chat_id: req.chat_id } }),
     t('access.approved'),
-    ['pending', 'allowlist'],
+    'pending',
+    ['allowlist'],
   )
 }
 
@@ -267,7 +272,8 @@ function reject(req: AdmissionRequestItem) {
     'reject',
     () => rejectAdmissionRequest({ path: { chat_id: req.chat_id } }),
     t('access.rejected'),
-    ['pending', 'rejected'],
+    'pending',
+    ['rejected'],
   )
 }
 
@@ -277,7 +283,8 @@ function restore(req: AdmissionRequestItem) {
     'restore',
     () => restoreAdmissionRequest({ path: { chat_id: req.chat_id } }),
     t('access.restored'),
-    ['pending', 'rejected'],
+    'rejected',
+    ['pending'],
   )
 }
 
@@ -309,8 +316,8 @@ onMounted(() => {
           <template v-else>{{ t('access.neverUpdated') }}</template>
         </span>
       </div>
-      <div v-if="modeNotice" class="rg-notice" :class="modeNotice.tone" role="status" data-testid="mode-notice">
-        <AppIcon :name="modeNotice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" />
+      <div v-if="modeNotice" class="rg-notice" :class="modeNotice.tone" role="alert" data-testid="mode-notice">
+        <AppIcon name="warn" :size="16" />
         <span>{{ modeNotice.text }}</span>
       </div>
       <div v-if="modeError !== null" class="rg-notice tone-red" role="alert" data-testid="mode-error">
@@ -355,7 +362,8 @@ onMounted(() => {
           <h2 class="rg-panel-title"><AppIcon name="gate" :size="16" />{{ t('access.allowlistTitle') }}</h2>
           <p class="rg-panel-desc">{{ t('access.allowlistPanelDesc') }}</p>
         </div>
-        <form class="add" @submit.prevent="addEntry">
+        <form class="add" novalidate @submit.prevent="addEntry">
+          <div class="rg-field add-field">
           <label class="rg-search">
             <AppIcon name="plus" :size="15" />
             <input
@@ -365,9 +373,14 @@ onMounted(() => {
               autocomplete="off"
               :aria-label="t('access.chatIdInput')"
               :placeholder="t('access.chatIdPlaceholder')"
+              :aria-invalid="chatIdError || undefined"
+              :aria-describedby="chatIdError ? 'chat-id-error' : undefined"
               data-testid="chat-id-input"
+              @input="chatIdError = false"
             />
           </label>
+          <p v-if="chatIdError" id="chat-id-error" class="error" role="alert" data-testid="chat-id-error">{{ t('access.invalidChatId') }}</p>
+          </div>
           <NButton attr-type="submit" type="primary" :loading="adding" :disabled="adding || !chatIdInput.trim()" data-testid="add">
             {{ t('access.add') }}
           </NButton>
@@ -379,7 +392,7 @@ onMounted(() => {
       </div>
       <div v-if="listError(allowlist) !== null" class="rg-notice tone-red" role="alert" data-testid="allowlist-error">
         <AppIcon name="warn" :size="16" />
-        <span>{{ t('common.loadFailed') }}</span>
+        <span>{{ listErrorText(allowlist) }}</span>
         <NButton size="small" @click="allowlist.retry()">{{ t('common.retry') }}</NButton>
       </div>
       <div class="rg-table-wrap">
@@ -457,7 +470,7 @@ onMounted(() => {
       </div>
       <div v-if="listError(lists[section]) !== null" class="rg-notice tone-red" role="alert" :data-testid="`${section}-error`">
         <AppIcon name="warn" :size="16" />
-        <span>{{ t('common.loadFailed') }}</span>
+        <span>{{ listErrorText(lists[section]) }}</span>
         <NButton size="small" @click="lists[section].retry()">{{ t('common.retry') }}</NButton>
       </div>
       <div class="rg-table-wrap">
@@ -595,6 +608,12 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   min-width: min(100%, 360px);
+}
+.add {
+  align-items: flex-start;
+}
+.add-field {
+  flex: 1;
 }
 .add .rg-search input {
   font-size: 12px;

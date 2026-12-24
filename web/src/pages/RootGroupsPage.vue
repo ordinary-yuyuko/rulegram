@@ -8,9 +8,11 @@ import { listAllGroups, setGroupLimits } from '../api/gen/sdk.gen'
 import type { GroupLimit, RootGroupItem } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
 import { useCursorList } from '../composables/useCursorList'
+import { queryString, useQueryState, type QueryField } from '../composables/useQueryState'
 import { dateTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import SegControl from '../components/SegControl.vue'
 
 type BotFilter = 'all' | 'present' | 'left'
 type ServingFilter = 'all' | 'true' | 'false'
@@ -35,10 +37,20 @@ const limitErrors = ref<Partial<Record<LimitKey, string>>>({})
 const limitSummary = ref<string | null>(null)
 const savingLimits = ref(false)
 
-const query = ref('')
-const applied = ref('')
-const botStatus = ref<BotFilter>('all')
-const serving = ref<ServingFilter>('all')
+function queryEnum<T extends string>(allowed: readonly T[], def: T): QueryField<T> {
+  const base = queryString(def)
+  return { default: def, parse: (raw) => { const v = base.parse(raw); return (allowed as readonly string[]).includes(v) ? (v as T) : def }, format: (v) => v }
+}
+
+const { values: filters, set: setFilters } = useQueryState({
+  q: queryString(),
+  bot: queryEnum<BotFilter>(['all', 'present', 'left'], 'all'),
+  serving: queryEnum<ServingFilter>(['all', 'true', 'false'], 'all'),
+})
+const query = ref(filters.q)
+const applied = computed(() => filters.q)
+const botStatus = computed(() => filters.bot)
+const serving = computed(() => filters.serving)
 
 const list = useCursorList<RootGroupItem>(async (cursor) =>
   unwrap(
@@ -74,12 +86,22 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined
 function applySearch() {
   clearTimeout(searchTimer)
   const q = query.value.trim()
-  if (q !== applied.value) applied.value = q
+  if (q !== applied.value) setFilters({ q })
 }
 
-watch(query, () => {
+function clearFilters() {
   clearTimeout(searchTimer)
+  query.value = ''
+  setFilters({ q: '', bot: 'all', serving: 'all' })
+}
+
+watch(query, (v) => {
+  clearTimeout(searchTimer)
+  if (v.trim() === applied.value) return
   searchTimer = setTimeout(applySearch, SEARCH_DELAY_MS)
+})
+watch(applied, (q) => {
+  if (query.value.trim() !== q) query.value = q
 })
 watch([applied, botStatus, serving], () => void list.reset())
 
@@ -134,11 +156,7 @@ async function saveLimits() {
   savingLimits.value = true
   try {
     const next = unwrap(await setGroupLimits({ path: { group_id: g.id }, body: body as { blueprint_limit: number | null; llm_upstream_limit: number | null } }))
-    const row = items.value.find((x) => x.id === g.id)
-    if (row) {
-      row.blueprints = next.blueprints
-      row.group_llm_upstreams = next.group_llm_upstreams
-    }
+    list.patch((x) => x.id === g.id, (x) => ({ ...x, blueprints: next.blueprints, group_llm_upstreams: next.group_llm_upstreams }))
     limitsOpen.value = false
     message.success(t('rootGroups.limitsSaved', { title: g.title || t('groupTerms.untitled') }))
   } catch (err) {
@@ -212,7 +230,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               type="button"
               :aria-pressed="botStatus === o.value"
               :data-testid="`bot-${o.value}`"
-              @click="botStatus = o.value"
+              @click="setFilters({ bot: o.value })"
             >
               {{ t(o.label) }}
             </button>
@@ -225,11 +243,16 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               type="button"
               :aria-pressed="serving === o.value"
               :data-testid="`serving-${o.value}`"
-              @click="serving = o.value"
+              @click="setFilters({ serving: o.value })"
             >
               {{ t(o.label) }}
             </button>
           </div>
+          <NButton v-if="filtered" size="small" class="rg-subtle" data-testid="clear-filters" @click="clearFilters">{{ t('rootGroups.clearFilters') }}</NButton>
+          <NButton size="small" class="rg-subtle" :disabled="loading" data-testid="refresh" @click="list.reload()">
+            <template #icon><AppIcon name="refresh" :size="14" /></template>
+            {{ t('rootGroups.refresh') }}
+          </NButton>
         </div>
       </div>
       <div class="rg-table-wrap">
@@ -237,15 +260,12 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
           <thead>
             <tr>
               <th scope="col">{{ t('groupTerms.title') }}</th>
-              <th scope="col">{{ t('groupTerms.chatId') }}</th>
-              <th scope="col">{{ t('groupTerms.botStatus') }}</th>
-              <th scope="col">{{ t('groupTerms.servingStatus') }}</th>
+              <th scope="col">{{ t('rootGroups.status') }}</th>
               <th scope="col">{{ t('rootGroups.serviceBot') }}</th>
               <th scope="col">{{ t('rootGroups.limits') }}</th>
               <th scope="col">{{ t('rootGroups.kvUsed') }}</th>
               <th scope="col" class="end" :title="t('rootGroups.kvBusyHint')">{{ t('rootGroups.kvBusy') }}</th>
               <th scope="col">{{ t('groupTerms.addedBy') }}</th>
-              <th scope="col">{{ t('groupTerms.joinedAt') }}</th>
               <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
             </tr>
           </thead>
@@ -253,13 +273,13 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
             <tr v-for="g in items" :key="g.id" class="rg-row-link" :data-testid="`group-${g.id}`" @click="openRow($event, `/groups/${g.id}`)">
               <td class="lead">
                 <RouterLink :to="`/groups/${g.id}`" class="title row-title" :data-testid="`open-${g.id}`">{{ g.title || t('groupTerms.untitled') }}</RouterLink>
-                <small>{{ t(`groupTerms.${g.type}`) }}</small>
+                <small>{{ t(`groupTerms.${g.type}`) }} · <span class="mono">{{ g.chat_id }}</span></small>
               </td>
-              <td class="mono" :data-label="t('groupTerms.chatId')">{{ g.chat_id }}</td>
-              <td :data-label="t('groupTerms.botStatus')">
-                <span class="badge" :class="g.bot_status === 'present' ? 'tone-good' : ''">
-                  <i class="dot" />{{ t(`groupTerms.${g.bot_status}`) }}
-                </span>
+              <td :data-label="t('rootGroups.status')">
+                <span class="statuses">
+                  <span class="badge" :class="g.bot_status === 'present' ? 'tone-good' : ''">
+                    <i class="dot" />{{ t(`groupTerms.${g.bot_status}`) }}
+                  </span>
                 <small v-if="purgeOf(g)" class="purge" :class="purgeOf(g)!.kind" :title="dateTime(purgeOf(g)!.at)" :data-testid="`purge-${g.id}`">
                   <AppIcon :name="purgeOf(g)!.kind === 'purged' ? 'trash' : 'clock'" :size="10" /><span>{{
                     purgeOf(g)!.kind === 'purged'
@@ -269,9 +289,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                         : t('rootGroups.purgeAt', { time: dateTime(purgeOf(g)!.at) })
                   }}</span>
                 </small>
-              </td>
-              <td :data-label="t('groupTerms.servingStatus')">
-                <span class="badge" :class="servingTone(g)">{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
+                  <span class="badge" :class="servingTone(g)">{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
+                </span>
               </td>
               <td :data-label="t('rootGroups.serviceBot')" :data-testid="`service-bot-${g.id}`">
                 <span v-if="g.service_bot.kind === 'instance'" class="service-bot">
@@ -322,8 +341,8 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                   <small class="mono">{{ g.added_by.telegram_id }}</small>
                 </template>
                 <span v-else class="muted">{{ t('common.unknown') }}</span>
+                <small class="mono joined" :title="t('groupTerms.joinedAt')">{{ dateTime(g.joined_at) }}</small>
               </td>
-              <td class="mono" :data-label="t('groupTerms.joinedAt')">{{ dateTime(g.joined_at) }}</td>
               <td class="end">
                 <span class="rg-actions">
                   <NButton size="small" class="rg-subtle" :data-testid="`edit-limits-${g.id}`" @click="openLimits(g)">{{ t('rootGroups.editLimits') }}</NButton>
@@ -331,7 +350,10 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               </td>
             </tr>
             <tr v-if="done && items.length === 0" class="placeholder" data-testid="empty">
-              <td colspan="11">{{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}</td>
+              <td colspan="8">
+                {{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}
+                <NButton v-if="filtered" size="small" class="rg-subtle empty-clear" data-testid="empty-clear-filters" @click="clearFilters">{{ t('rootGroups.clearFilters') }}</NButton>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -353,19 +375,21 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
         <div v-if="limitSummary" class="rg-notice tone-red" role="alert" data-testid="limits-error">
           <AppIcon name="warn" :size="16" /><span>{{ limitSummary }}</span>
         </div>
-        <fieldset v-for="f in LIMIT_FIELDS" :key="f.key" class="limit-field">
+        <fieldset v-for="f in LIMIT_FIELDS" :key="f.key" class="rg-fieldset rg-field limit-field">
           <legend>
             {{ t(f.label) }}
             <span class="muted mono">{{ t('rootGroups.inUse', { n: editing[f.item]?.count ?? 0 }) }}</span>
           </legend>
-          <div class="rg-seg" role="radiogroup" :aria-label="t(f.label)">
-            <button type="button" role="radio" :aria-checked="!drafts[f.key].custom" :aria-pressed="!drafts[f.key].custom" :data-testid="`default-${f.key}`" @click="setCustom(f.key, false)">
-              {{ t('rootGroups.followDefault') }}
-            </button>
-            <button type="button" role="radio" :aria-checked="drafts[f.key].custom" :aria-pressed="drafts[f.key].custom" :data-testid="`custom-${f.key}`" @click="setCustom(f.key, true)">
-              {{ t('rootGroups.setCustom') }}
-            </button>
-          </div>
+          <SegControl
+            :model-value="drafts[f.key].custom ? 'custom' : 'default'"
+            :options="[
+              { value: 'default', label: t('rootGroups.followDefault'), testid: `default-${f.key}` },
+              { value: 'custom', label: t('rootGroups.setCustom'), testid: `custom-${f.key}` },
+            ]"
+            :aria-label="t(f.label)"
+            size="small"
+            @update:model-value="(v: string) => setCustom(f.key, v === 'custom')"
+          />
           <span v-if="drafts[f.key].custom" class="limit-row">
             <input
               v-model="drafts[f.key].value"
@@ -378,9 +402,9 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
             />
           </span>
           <span v-if="limitErrors[f.key]" class="error" :data-testid="`limit-error-${f.key}`">{{ limitErrors[f.key] }}</span>
-          <span v-else-if="drafts[f.key].custom && Number(drafts[f.key].value) < (editing[f.item]?.count ?? 0)" class="hint tone-warning">
-            {{ t('rootGroups.belowCount', { n: editing[f.item]?.count ?? 0 }) }}
-          </span>
+          <p v-else-if="drafts[f.key].custom && Number(drafts[f.key].value) < (editing[f.item]?.count ?? 0)" class="rg-fieldset-warn">
+            <AppIcon name="warn" :size="12" />{{ t('rootGroups.belowCount', { n: editing[f.item]?.count ?? 0 }) }}
+          </p>
           <span v-else-if="!drafts[f.key].custom" class="hint">{{ t('rootGroups.followDefaultHint') }}</span>
         </fieldset>
         <div class="rg-form-actions">
@@ -398,6 +422,17 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
 }
 .row-title:hover {
   color: var(--accent);
+}
+.statuses {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.joined {
+  display: block;
+}
+.empty-clear {
+  margin-left: 8px;
 }
 .purge {
   display: flex;
@@ -515,21 +550,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   margin: 0;
 }
 .limit-field {
-  display: grid;
   justify-items: start;
-  gap: 7px;
-  margin: 0;
-  padding: 11px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 7px;
-}
-.limit-field legend {
-  display: flex;
-  gap: 8px;
-  padding: 0 4px;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
 }
 .limit-field legend .muted {
   font-weight: 400;
@@ -544,18 +565,5 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   width: 100px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-.limit-field .hint,
-.limit-field .error {
-  font-size: 11px;
-}
-.limit-field .hint {
-  color: var(--muted);
-}
-.limit-field .hint.tone-warning {
-  color: var(--tone);
-}
-.limit-field .error {
-  color: var(--red);
 }
 </style>

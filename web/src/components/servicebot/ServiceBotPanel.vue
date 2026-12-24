@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { clearGroupServiceBot, getGroupServiceBot, setGroupServiceBot, setSendNodesDelegation, setServiceBotDelegation } from '../../api/gen/sdk.gen'
 import type { ServiceBotBody, ServiceBotCandidate, ServiceBotCurrent } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
+import { useConfirm } from '../../composables/useConfirm'
 import { useGroup } from '../../composables/useGroup'
 import { dateTime, relativeTime } from '../../format'
 import AppIcon from '../AppIcon.vue'
@@ -14,7 +15,7 @@ type Bot = Pick<ServiceBotCandidate, 'kind' | 'bot_id' | 'username' | 'name'>
 
 const { t, te, locale } = useI18n()
 const message = useMessage()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const pickerLabel = useId()
 const { group, setGroup } = useGroup()
 const emit = defineEmits<{ view: [body: ServiceBotBody | null] }>()
@@ -137,12 +138,12 @@ async function unbind() {
 }
 
 function confirmUnbind() {
-  dialog.warning({
+  void confirm({
+    tone: 'warning',
     title: t('serviceBot.unbindTitle'),
     content: t('serviceBot.unbindConfirm'),
     positiveText: t('serviceBot.unbind'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => unbind(),
+    action: () => unbind(),
   })
 }
 
@@ -237,9 +238,10 @@ defineExpose({ load })
       <div class="sb-choose">
         <div class="sb-choose-head">
           <span :id="pickerLabel" class="label">{{ t('serviceBot.choose') }}</span>
-          <button v-if="canManage && current" type="button" class="sb-unbind" :disabled="saving" data-testid="service-bot-unbind" @click="confirmUnbind">
-            <AppIcon name="cross" :size="12" />{{ t('serviceBot.unbind') }}
-          </button>
+          <NButton v-if="canManage && current" size="small" class="rg-subtle" :disabled="saving" data-testid="service-bot-unbind" @click="confirmUnbind">
+            <template #icon><AppIcon name="cross" :size="12" /></template>
+            {{ t('serviceBot.unbind') }}
+          </NButton>
         </div>
         <ServiceBotPicker
           :candidates="candidates"
@@ -354,29 +356,6 @@ defineExpose({ load })
 .sb-choose-head .label {
   color: var(--muted);
   font-size: 11px;
-}
-.sb-unbind {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 6px;
-  border: 0;
-  border-radius: 4px;
-  background: none;
-  color: var(--soft);
-  font: 550 11.5px var(--sans);
-  cursor: pointer;
-}
-.sb-unbind:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--red) 10%, var(--surface));
-  color: var(--red);
-}
-.sb-unbind:focus-visible {
-  outline: 1px solid var(--accent);
-}
-.sb-unbind:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 .sb-checks {
   display: grid;

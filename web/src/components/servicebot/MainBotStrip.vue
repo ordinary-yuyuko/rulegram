@@ -55,6 +55,10 @@ const initial = computed(() => Array.from(username.value || 'R')[0]?.toUpperCase
   font-size: 11px;
 }
 .mbs-box {
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background: none;
   cursor: default;
 }
 </style>

@@ -95,6 +95,44 @@ describe('useCursorList', () => {
     expect(list.items.value).toEqual([1])
   })
 
+  it('removes and patches rows in place without fetching', async () => {
+    const fetch = pages({ items: [1, 2, 3], next_cursor: null })
+    const list = await setup(fetch)
+    await list.reset()
+    list.removeWhere((n) => n === 2)
+    expect(list.items.value).toEqual([1, 3])
+    list.patch((n) => n === 3, (n) => n * 10)
+    expect(list.items.value).toEqual([1, 30])
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('reload keeps the old rows until the first page arrives', async () => {
+    let resolveNext: (p: CursorPage<number>) => void = () => {}
+    const fetch = vi.fn<(cursor: string | undefined) => Promise<CursorPage<number>>>()
+    fetch.mockResolvedValueOnce({ items: [1], next_cursor: 'c1' })
+    fetch.mockReturnValueOnce(new Promise((r) => (resolveNext = r)))
+    const list = await setup(fetch)
+    await list.reset()
+    const pending = list.reload()
+    expect(list.items.value).toEqual([1])
+    resolveNext({ items: [7, 8], next_cursor: null })
+    await pending
+    expect(fetch).toHaveBeenLastCalledWith(undefined)
+    expect(list.items.value).toEqual([7, 8])
+    expect(list.done.value).toBe(true)
+  })
+
+  it('reload keeps the old rows when it fails', async () => {
+    const fetch = vi.fn<(cursor: string | undefined) => Promise<CursorPage<number>>>()
+    fetch.mockResolvedValueOnce({ items: [1], next_cursor: null })
+    fetch.mockRejectedValueOnce(new Error('boom'))
+    const list = await setup(fetch)
+    await list.reset()
+    await list.reload()
+    expect(list.items.value).toEqual([1])
+    expect(list.error.value).toBeInstanceOf(Error)
+  })
+
   it('disconnects the observer when the scope stops', async () => {
     const list = await setup(pages())
     expect(list.sentinel.value).not.toBeNull()

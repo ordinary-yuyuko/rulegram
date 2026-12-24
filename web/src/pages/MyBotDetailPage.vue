@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { deleteMyBot, getMyBot, getMyBotImpact, retryMyBot, setMyBotGrant, unbindMyBot } from '../api/gen/sdk.gen'
 import type { MyBotChat, MyBotDetail, MyBotGroup } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import { useConfirm } from '../composables/useConfirm'
 import { dateTime, relativeTime } from '../format'
 
 const { t, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 
 const bot = ref<MyBotDetail | null>(null)
@@ -54,6 +55,7 @@ async function load() {
     error.value = null
   } catch (err) {
     error.value = statusOf(err)
+    if (error.value === 404) bot.value = null
   } finally {
     loading.value = false
     loaded.value = true
@@ -102,14 +104,12 @@ function toggle(c: MyBotChat, e: Event) {
   const allowed = input.checked
   input.checked = c.allowed
   if (!allowed && c.in_use) {
-    dialog.warning({
+    void confirm({
+      tone: 'warning',
       title: t('myBots.turnOffTitle'),
       content: () => h('div', [h('p', t('myBots.turnOffConfirm')), h('div', { class: 'dialog-target' }, `${chatTitle(c)} · ${c.chat_id}`)]),
       positiveText: t('myBots.turnOff'),
-      negativeText: t('common.cancel'),
-      onPositiveClick: () => {
-        void writeGrant(c, false)
-      },
+      action: () => writeGrant(c, false),
     })
     return
   }
@@ -119,12 +119,12 @@ function toggle(c: MyBotChat, e: Event) {
 function askUnbind(c: MyBotChat) {
   if (c.group_id === null) return
   const groupId = c.group_id
-  dialog.warning({
+  void confirm({
+    tone: 'warning',
     title: t('myBots.unbindTitle'),
     content: () => h('div', [h('p', t('myBots.unbindConfirm')), h('div', { class: 'dialog-target' }, `${chatTitle(c)} · ${c.chat_id}`)]),
     positiveText: t('myBots.unbind'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: async () => {
+    action: async () => {
       notice.value = null
       busy.value = `unbind:${c.chat_id}`
       try {
@@ -191,12 +191,12 @@ async function askDelete() {
   } finally {
     busy.value = null
   }
-  dialog.error({
+  void confirm({
+    tone: 'danger',
     title: t('myBots.deleteTitle'),
     content: impactContent(groups),
     positiveText: t('myBots.deleteRun'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: async () => {
+    action: async () => {
       busy.value = 'delete'
       try {
         expectOk(await deleteMyBot({ path: { bot_id: b.bot_id } }))
@@ -212,7 +212,15 @@ async function askDelete() {
   })
 }
 
-onMounted(load)
+function onVisible() {
+  if (document.visibilityState === 'visible' && !loading.value) void load()
+}
+
+onMounted(() => {
+  void load()
+  document.addEventListener('visibilitychange', onVisible)
+})
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 watch(botId, () => {
   bot.value = null
   loaded.value = false
@@ -299,7 +307,13 @@ watch(botId, () => {
     <section class="rg-panel chats" :aria-busy="loading">
       <div class="rg-panel-head">
         <h2 class="rg-panel-title"><AppIcon name="groups" :size="16" />{{ t('myBots.chats') }}</h2>
-        <span class="mono muted count">{{ t('myBots.chatsN', { n: chats.length }) }}</span>
+        <div class="rg-panel-tools">
+          <span class="mono muted count">{{ t('myBots.chatsN', { n: chats.length }) }}</span>
+          <NButton size="small" class="rg-subtle" :loading="loading" :disabled="loading" data-testid="refresh" @click="load">
+            <template #icon><AppIcon name="refresh" :size="13" /></template>
+            {{ t('myBots.refresh') }}
+          </NButton>
+        </div>
       </div>
       <div class="rg-table-wrap">
         <table class="rg-table">

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import { NButton, NSpin } from 'naive-ui'
@@ -59,6 +59,7 @@ const STATE_TONE: Record<MyBotItem['state'], string> = {
 const pad = (n: number) => String(n).padStart(2, '0')
 
 async function load() {
+  if (loading.value) return
   loading.value = true
   try {
     body.value = unwrap(await listMyBots())
@@ -71,7 +72,15 @@ async function load() {
   }
 }
 
-onMounted(load)
+function onVisible() {
+  if (document.visibilityState === 'visible') void load()
+}
+
+onMounted(() => {
+  void load()
+  document.addEventListener('visibilitychange', onVisible)
+})
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
 </script>
 
 <template>
@@ -102,17 +111,13 @@ onMounted(load)
           <template #icon><AppIcon name="telegram" :size="15" /></template>
           {{ t('myBots.add.open') }}
         </NButton>
-        <NButton v-else type="primary" disabled data-testid="add-bot">
-          <template #icon><AppIcon name="telegram" :size="15" /></template>
-          {{ t('myBots.add.open') }}
-        </NButton>
       </div>
       <ol class="steps">
         <li><span class="mono">01</span>{{ t('myBots.add.step1') }}</li>
         <li data-testid="add-hint-forward"><span class="mono">02</span>{{ t('myBots.add.step2') }}</li>
         <li data-testid="add-hint-delete"><span class="mono">03</span>{{ t('myBots.add.step3') }}</li>
       </ol>
-      <p v-if="cannotRegister" class="locked-reason" role="note" data-testid="cannot-register">
+      <p v-if="cannotRegister" class="rg-fieldset-warn locked-reason" role="note" data-testid="cannot-register">
         <AppIcon name="lock" :size="12" />{{ cannotRegister }}
       </p>
     </section>
@@ -137,10 +142,16 @@ onMounted(load)
     <p>{{ t('myBots.emptyHint') }}</p>
   </section>
 
-  <section v-else class="rg-panel list" :aria-busy="loading">
+  <section v-else-if="body || error === null" class="rg-panel list" :aria-busy="loading">
     <div class="rg-panel-head">
       <h2 class="rg-panel-title"><AppIcon name="stack" :size="16" />{{ t('myBots.title') }}</h2>
-      <span class="mono muted count">{{ ready ? t('myBots.count', { n: bots.length }) : '--' }}</span>
+      <div class="rg-panel-tools">
+        <span class="mono muted count">{{ body ? t('myBots.count', { n: bots.length }) : '--' }}</span>
+        <NButton size="small" class="rg-subtle" :loading="loading && loaded" :disabled="loading" data-testid="refresh" @click="load">
+          <template #icon><AppIcon name="refresh" :size="13" /></template>
+          {{ t('myBots.refresh') }}
+        </NButton>
+      </div>
     </div>
     <div class="rg-table-wrap">
       <table class="rg-table">
@@ -165,7 +176,7 @@ onMounted(load)
               </RouterLink>
             </td>
             <td :data-label="t('myBots.state')">
-              <span class="badge" :class="STATE_TONE[b.state]" :data-testid="`state-${b.bot_id}`"><i class="dot" />{{ t(`myBots.states.${b.state}`) }}</span>
+              <span class="badge" :class="STATE_TONE[b.state]" :data-testid="`state-${b.bot_id}`"><AppIcon v-if="b.state === 'disabled'" name="stop" :size="10" /><i v-else class="dot" />{{ t(`myBots.states.${b.state}`) }}</span>
             </td>
             <td class="mono" :data-label="t('myBots.groupsInUse')" :data-testid="`in-use-${b.bot_id}`">{{ b.groups_in_use }}</td>
             <td :data-label="t('myBots.idle')" :data-testid="`idle-${b.bot_id}`">
@@ -232,22 +243,7 @@ onMounted(load)
   color: var(--muted);
 }
 .locked-reason {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
   margin: 0 15px 15px;
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--edge));
-  border-left-width: 3px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
-  color: var(--warning);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.locked-reason > .icon {
-  flex: none;
-  margin-top: 2px;
 }
 .quota {
   display: flex;

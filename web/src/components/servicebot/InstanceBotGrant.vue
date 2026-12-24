@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NSpin } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { getInstanceBotGrant, setInstanceBotGrant } from '../../api/gen/sdk.gen'
 import type { InstanceBotGrantBody } from '../../api/gen/types.gen'
 import { unwrap } from '../../api/result'
 import AppIcon from '../AppIcon.vue'
+import SegControl from '../SegControl.vue'
 
 type Choice = 'default' | 'allow' | 'deny'
 
@@ -19,6 +20,15 @@ const props = defineProps<{ groupId: number }>()
 const emit = defineEmits<{ changed: [grant: InstanceBotGrantBody] }>()
 
 const { t } = useI18n()
+const message = useMessage()
+const options = computed(() =>
+  CHOICES.map((c) => ({
+    value: c.value,
+    label: t(c.label),
+    testid: `instance-bot-grant-${c.value}`,
+    note: c.value === 'default' && grant.value ? t('serviceBot.grant.followIs', { value: allowedText(grant.value.default) }) : undefined,
+  })),
+)
 
 const grant = ref<InstanceBotGrantBody | null>(null)
 const draft = ref<boolean | null | undefined>(undefined)
@@ -61,6 +71,7 @@ async function choose(c: Choice) {
   try {
     grant.value = unwrap(await setInstanceBotGrant({ path: { group_id: props.groupId }, body: { exception: next } }))
     emit('changed', grant.value)
+    message.success(t('serviceBot.grant.saved'))
   } catch {
     saveFailed.value = true
   } finally {
@@ -94,24 +105,14 @@ watch(
           <b id="ibg-title">{{ t('serviceBot.grant.title') }}</b>
           <small>{{ t('serviceBot.grant.desc') }}</small>
         </div>
-        <div class="rg-seg ibg-seg" role="radiogroup" aria-labelledby="ibg-title">
-          <button
-            v-for="c in CHOICES"
-            :key="c.value"
-            type="button"
-            role="radio"
-            :aria-checked="choiceOf(exception) === c.value"
-            :aria-pressed="choiceOf(exception) === c.value"
-            :disabled="saving"
-            :data-testid="`instance-bot-grant-${c.value}`"
-            @click="choose(c.value)"
-          >
-            {{ t(c.label) }}
-            <small v-if="c.value === 'default'" class="ibg-default" data-testid="instance-bot-grant-default-value">{{
-              t('serviceBot.grant.followIs', { value: allowedText(grant.default) })
-            }}</small>
-          </button>
-        </div>
+        <SegControl
+          :model-value="choiceOf(exception)"
+          :options="options"
+          :aria-label="t('serviceBot.grant.title')"
+          :disabled="saving"
+          size="small"
+          @update:model-value="choose"
+        />
         <span class="ibg-effective">
           <span class="ibg-effective-h">{{ t('serviceBot.grant.effective') }}</span>
           <span class="badge compact" :class="grant.effective ? 'tone-good' : ''" data-testid="instance-bot-grant-effective">{{ allowedText(grant.effective) }}</span>
@@ -141,16 +142,6 @@ watch(
   display: block;
   margin-top: 2px;
   color: var(--muted);
-}
-.ibg-seg button {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-}
-.ibg-default {
-  color: var(--muted);
-  font-size: 10.5px;
-  font-weight: 500;
 }
 .ibg-effective {
   display: inline-flex;

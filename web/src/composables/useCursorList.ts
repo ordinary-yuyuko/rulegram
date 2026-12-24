@@ -49,6 +49,33 @@ export function useCursorList<T>(fetchPage: FetchPage<T>) {
     return loadMore()
   }
 
+  async function reload() {
+    const gen = ++generation
+    loading.value = true
+    error.value = null
+    try {
+      const page = await fetchPage(undefined)
+      if (gen !== generation) return
+      items.value = page.items ?? []
+      cursor = page.next_cursor ?? undefined
+      done.value = !page.next_cursor
+    } catch (err) {
+      if (gen !== generation) return
+      error.value = err
+    } finally {
+      if (gen === generation) loading.value = false
+    }
+    if (gen === generation && visible) void loadMore()
+  }
+
+  function removeWhere(match: (item: T) => boolean) {
+    items.value = items.value.filter((item) => !match(item))
+  }
+
+  function patch(match: (item: T) => boolean, update: (item: T) => T) {
+    items.value = items.value.map((item) => (match(item) ? update(item) : item))
+  }
+
   function retry() {
     error.value = null
     return loadMore()
@@ -71,5 +98,5 @@ export function useCursorList<T>(fetchPage: FetchPage<T>) {
     observer?.disconnect()
   })
 
-  return { items, loading, done, error, sentinel, reset, retry, loadMore }
+  return { items, loading, done, error, sentinel, reset, reload, retry, loadMore, removeWhere, patch }
 }

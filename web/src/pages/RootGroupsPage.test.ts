@@ -50,7 +50,7 @@ function failed(status: number) {
   return { data: undefined, error: {}, response: new Response(null, { status }) }
 }
 
-async function mountPage({ realModal = false } = {}) {
+async function mountPage({ realModal = false, path = '/root/groups' } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -58,7 +58,7 @@ async function mountPage({ realModal = false } = {}) {
       { path: '/groups/:groupId', component: { template: '<div />' } },
     ],
   })
-  await router.push('/root/groups')
+  await router.push(path)
   await router.isReady()
   const wrapper = mount(RootGroupsPage, {
     global: { plugins: [router, i18n], stubs: realModal ? { transition: false } : { NModal: ModalStub, Modal: ModalStub } },
@@ -138,7 +138,7 @@ describe('RootGroupsPage', () => {
     api.listAllGroups.mockResolvedValue(page([]))
     const { wrapper } = await mountPage()
     const cols = wrapper.findAll('thead th').length
-    expect(cols).toBe(11)
+    expect(cols).toBe(8)
     expect(wrapper.get('[data-testid="empty"] td').attributes('colspan')).toBe(String(cols))
   })
 
@@ -191,6 +191,62 @@ describe('RootGroupsPage', () => {
     expect(api.listAllGroups).toHaveBeenLastCalledWith({ query: { cursor: undefined, q: undefined, bot_status: 'left', serving: 'false' } })
   })
 
+  it('keeps the chat ID, both statuses and who added the group in fewer columns', async () => {
+    const { wrapper } = await mountPage()
+    const heads = wrapper.findAll('thead th').map((th) => th.text())
+    expect(heads).not.toContain('Group ID')
+    expect(heads).not.toContain('Joined')
+    expect(heads).toContain('Status')
+    const row = wrapper.get('[data-testid="group-2"]')
+    expect(row.get('td.lead').text()).toContain('-1000000000002')
+    expect(row.text()).toContain(dateTime('2026-12-18T10:00:00Z'))
+  })
+
+  it('reads the filters from the address and writes changes back', async () => {
+    const { wrapper, router } = await mountPage({ path: '/root/groups?q=abc&bot=left&serving=false' })
+    expect(api.listAllGroups).toHaveBeenLastCalledWith({ query: { cursor: undefined, q: 'abc', bot_status: 'left', serving: 'false' } })
+    expect((wrapper.get('[data-testid="search"]').element as HTMLInputElement).value).toBe('abc')
+    expect(wrapper.get('[data-testid="bot-left"]').attributes('aria-pressed')).toBe('true')
+    await wrapper.get('[data-testid="bot-all"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ q: 'abc', serving: 'false' })
+    expect(api.listAllGroups).toHaveBeenLastCalledWith({ query: { cursor: undefined, q: 'abc', bot_status: undefined, serving: 'false' } })
+  })
+
+  it('ignores unknown filter values in the address', async () => {
+    await mountPage({ path: '/root/groups?bot=nope&serving=maybe' })
+    expect(api.listAllGroups).toHaveBeenLastCalledWith({ query: { cursor: undefined, q: undefined, bot_status: undefined, serving: undefined } })
+  })
+
+  it('clears every filter from the toolbar and from the empty row', async () => {
+    api.listAllGroups.mockResolvedValue(page([]))
+    const { wrapper, router } = await mountPage({ path: '/root/groups?q=abc&bot=left' })
+    expect(wrapper.get('[data-testid="empty"]').text()).toContain('No matching groups')
+    await wrapper.get('[data-testid="empty-clear-filters"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+    expect((wrapper.get('[data-testid="search"]').element as HTMLInputElement).value).toBe('')
+    expect(api.listAllGroups).toHaveBeenLastCalledWith({ query: { cursor: undefined, q: undefined, bot_status: undefined, serving: undefined } })
+    expect(wrapper.find('[data-testid="clear-filters"]').exists()).toBe(false)
+    await router.replace('/root/groups?serving=true')
+    await flushPromises()
+    await wrapper.get('[data-testid="clear-filters"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({})
+  })
+
+  it('refreshes while keeping the rows on screen', async () => {
+    const { wrapper } = await mountPage()
+    let resolve: (v: unknown) => void = () => {}
+    api.listAllGroups.mockReturnValueOnce(new Promise((r) => (resolve = r)))
+    await wrapper.get('[data-testid="refresh"]').trigger('click')
+    expect(wrapper.find('[data-testid="group-2"]').exists()).toBe(true)
+    resolve(page([group(9)]))
+    await flushPromises()
+    expect(wrapper.find('[data-testid="group-2"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="group-9"]').exists()).toBe(true)
+  })
+
   it('searches on Enter', async () => {
     const { wrapper } = await mountPage()
     api.listAllGroups.mockResolvedValue(page([]))
@@ -199,7 +255,7 @@ describe('RootGroupsPage', () => {
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(api.listAllGroups).toHaveBeenLastCalledWith({ query: { cursor: undefined, q: '-1000000000002', bot_status: undefined, serving: undefined } })
-    expect(wrapper.get('[data-testid="empty"]').text()).toBe('No matching groups')
+    expect(wrapper.get('[data-testid="empty"]').text()).toContain('No matching groups')
   })
 
   it('loads the next page when scrolled to the bottom', async () => {

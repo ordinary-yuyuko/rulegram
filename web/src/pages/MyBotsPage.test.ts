@@ -91,10 +91,8 @@ describe('MyBotsPage', () => {
   it('disables adding at the limit and says why', async () => {
     api.listMyBots.mockResolvedValue(ok(body({ used: 3, can_register: false, cannot_register: 'at_limit' })))
     const { wrapper } = await mountPage()
-    const add = wrapper.get('[data-testid="add-bot"]')
-    expect(add.element.tagName).toBe('BUTTON')
-    expect(add.attributes('disabled')).toBeDefined()
-    expect(add.attributes('href')).toBeUndefined()
+    expect(wrapper.find('[data-testid="add-bot"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="cannot-register"]').classes()).toContain('rg-fieldset-warn')
     expect(wrapper.get('[data-testid="cannot-register"]').text()).toBe('You have registered the maximum of 3. Delete one you no longer use to add another.')
   })
 
@@ -105,16 +103,14 @@ describe('MyBotsPage', () => {
   ])('explains why registering is off (%s)', async (reason, text) => {
     api.listMyBots.mockResolvedValue(ok(body({ can_register: false, cannot_register: reason })))
     const { wrapper } = await mountPage()
-    expect(wrapper.get('[data-testid="add-bot"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('[data-testid="add-bot"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="cannot-register"]').text()).toContain(text)
   })
 
   it('says a bots-only user cannot add a new bot even when the list allows it', async () => {
     useAuthStore().me = { telegram_id: 3, display_name: 'carol', is_root: false, scope: 'bots' }
     const { wrapper } = await mountPage()
-    const add = wrapper.get('[data-testid="add-bot"]')
-    expect(add.attributes('disabled')).toBeDefined()
-    expect(add.attributes('href')).toBeUndefined()
+    expect(wrapper.find('[data-testid="add-bot"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="cannot-register"]').text()).toContain('Replacing the token of an existing bot still works.')
   })
 
@@ -132,6 +128,53 @@ describe('MyBotsPage', () => {
     expect(wrapper.get('[data-testid="load-error"]').text()).toContain('My bots did not load.')
     expect(wrapper.find('[data-testid="empty"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="used"]').text()).toBe('--')
+    expect(wrapper.find('table').exists()).toBe(false)
+  })
+
+  it('keeps the list on screen when a reload fails', async () => {
+    const { wrapper } = await mountPage()
+    api.listMyBots.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    await wrapper.get('[data-testid="refresh"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="load-error"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="bot-7001"]').exists()).toBe(true)
+  })
+
+  it('reloads with the refresh button and when the page becomes visible again', async () => {
+    const { wrapper } = await mountPage()
+    expect(api.listMyBots).toHaveBeenCalledTimes(1)
+    api.listMyBots.mockResolvedValue(ok(body({ items: [...BOTS, { ...BOTS[0], bot_id: 7003, username: 'new_bot' }], used: 3 })))
+    await wrapper.get('[data-testid="refresh"]').trigger('click')
+    await flushPromises()
+    expect(api.listMyBots).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('[data-testid="bot-7003"]').exists()).toBe(true)
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    visibility.mockReturnValue('hidden')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(api.listMyBots).toHaveBeenCalledTimes(2)
+    visibility.mockReturnValue('visible')
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(api.listMyBots).toHaveBeenCalledTimes(3)
+    visibility.mockRestore()
+  })
+
+  it('stops listening for visibility after leaving the page', async () => {
+    const { wrapper } = await mountPage()
+    wrapper.unmount()
+    document.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+    expect(api.listMyBots).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks a disabled bot in red with the stop icon', async () => {
+    api.listMyBots.mockResolvedValue(ok(body({ items: [{ ...BOTS[0], state: 'disabled' }] })))
+    const { wrapper } = await mountPage()
+    const badge = wrapper.get('[data-testid="state-7001"]')
+    expect(badge.classes()).toContain('tone-red')
+    expect(badge.find('svg, .icon').exists()).toBe(true)
   })
 
   it('uses the Chinese wording', async () => {

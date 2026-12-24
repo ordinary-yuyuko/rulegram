@@ -2,36 +2,46 @@
 import { computed, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { NButton, NDrawer, NDrawerContent, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NDrawer, NDrawerContent, NSpin, useMessage } from 'naive-ui'
 import { getBotLeader, getBotRegistrant, getBotSettings, listUserBots, setBotRegistrant, setUserBotDisabled } from '../api/gen/sdk.gen'
 import type { BotLeaderOutputBody, BotOwnerBody, BotRegistrantBody, RootUserBotItem } from '../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../api/result'
+import { useConfirm } from '../composables/useConfirm'
+import { queryInt, queryString, useQueryState } from '../composables/useQueryState'
 import { dateTime, relativeTime } from '../format'
 import AppIcon from '../components/AppIcon.vue'
 import ListPager from '../components/ListPager.vue'
 import PageHead from '../components/PageHead.vue'
+import SegControl from '../components/SegControl.vue'
 
 type State = RootUserBotItem['state']
 type StateFilter = '' | State
 
 const STATES: State[] = ['ok', 'token_invalid', 'occupied', 'disabled']
-const STATE_TONE: Record<State, string> = { ok: 'tone-good', token_invalid: 'tone-red', occupied: 'tone-warning', disabled: '' }
+const STATE_TONE: Record<State, string> = { ok: 'tone-good', token_invalid: 'tone-red', occupied: 'tone-warning', disabled: 'tone-red' }
 const PAGE_SIZE = 50
 const SEARCH_DELAY_MS = 300
 const SHOWN_GROUPS = 2
 const LIMIT_RANGE = { min: 0, max: 100 }
 
 const { t, locale } = useI18n()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 
 const leader = shallowRef<BotLeaderOutputBody | null>(null)
 const leaderFailed = ref(false)
 
-const query = ref('')
-const applied = ref('')
-const state = ref<StateFilter>('')
-const pageNo = ref(1)
+const { values: filters, set: setFilters } = useQueryState({
+  q: queryString(),
+  state: { ...queryString(), parse: (raw) => { const v = queryString().parse(raw); return (STATES as string[]).includes(v) ? v : '' } },
+  page: queryInt(1),
+})
+const query = ref(filters.q)
+const applied = computed(() => filters.q)
+const state = computed(() => filters.state as StateFilter)
+const pageNo = computed(() => filters.page)
+const actionError = ref<string | null>(null)
+const expanded = ref(new Set<number>())
 const items = shallowRef<RootUserBotItem[]>([])
 const total = ref(0)
 const limitTotal = ref(0)
@@ -92,7 +102,7 @@ async function load() {
     if (gen !== generation) return
     const last = Math.max(1, Math.ceil(r.total / PAGE_SIZE))
     if (!r.items?.length && page > last) {
-      pageNo.value = last
+      setFilters({ page: last })
       return
     }
     items.value = r.items ?? []
@@ -115,39 +125,45 @@ function refresh() {
 function applySearch() {
   clearTimeout(searchTimer)
   const q = query.value.trim()
-  if (q !== applied.value) applied.value = q
+  if (q !== applied.value) setFilters({ q, page: 1 })
 }
 
 function setState(s: StateFilter) {
-  state.value = s
+  if (s !== state.value) setFilters({ state: s, page: 1 })
 }
 
 function clearFilters() {
   clearTimeout(searchTimer)
   query.value = ''
-  applied.value = ''
-  state.value = ''
+  setFilters({ q: '', state: '', page: 1 })
+}
+
+function toggleGroups(id: number) {
+  const next = new Set(expanded.value)
+  if (!next.delete(id)) next.add(id)
+  expanded.value = next
 }
 
 async function turnPage(n: number) {
-  pageNo.value = n
+  setFilters({ page: n })
   await nextTick()
   panel.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
 }
 
-watch(query, () => {
+watch(query, (v) => {
   clearTimeout(searchTimer)
+  if (v.trim() === applied.value) return
   searchTimer = setTimeout(applySearch, SEARCH_DELAY_MS)
 })
-watch([applied, state], () => {
-  if (pageNo.value !== 1) pageNo.value = 1
-  else void load()
+watch(applied, (q) => {
+  if (query.value.trim() !== q) query.value = q
 })
-watch(pageNo, () => void load())
+watch([applied, state, pageNo], () => void load())
 
 function askDisable(b: RootUserBotItem) {
   const groups = b.groups ?? []
-  dialog.warning({
+  void confirm({
+    tone: 'warning',
     title: t('rootBots.disableTitle', { name: botName(b) }),
     content: () =>
       h('div', { class: 'dialog-body' }, [
@@ -157,21 +173,19 @@ function askDisable(b: RootUserBotItem) {
           : h('p', { class: 'muted' }, t('rootBots.disableNoGroups')),
       ]),
     positiveText: t('rootBots.disable'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void toggle(b, true)
-    },
+    action: () => toggle(b, true),
   })
 }
 
 async function toggle(b: RootUserBotItem, disabled: boolean) {
   busy.value = b.bot_id
+  actionError.value = null
   try {
     unwrap(await setUserBotDisabled({ path: { bot_id: b.bot_id }, body: { disabled } }))
     message.success(t(disabled ? 'rootBots.disabled' : 'rootBots.enabled', { name: botName(b) }))
     await load()
   } catch (err) {
-    message.error(statusOf(err) === 503 ? t('common.unavailable') : t('rootBots.toggleFailed'))
+    actionError.value = statusOf(err) === 503 ? t('common.unavailable') : t('rootBots.toggleFailed')
   } finally {
     busy.value = null
   }
@@ -246,15 +260,38 @@ function askSaveRegistrant() {
   }
   const body = { banned: draftBanned.value, bot_limit: limit }
   if (!body.banned || r.banned) return void saveRegistrant(body)
-  dialog.warning({
+  void confirm({
+    tone: 'warning',
     title: t('rootBots.drawer.banTitle'),
     content: t('rootBots.drawer.banConfirm', { name: ownerName(r), n: r.bots?.length ?? 0 }),
     positiveText: t('rootBots.drawer.banRun'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void saveRegistrant(body)
-    },
+    action: () => saveRegistrant(body),
   })
+}
+
+let askingClose = false
+
+async function setDrawer(open: boolean) {
+  if (open || !regDirty.value) {
+    drawerOpen.value = open
+    return
+  }
+  if (askingClose || regSaving.value) return
+  askingClose = true
+  try {
+    await confirm({
+      tone: 'warning',
+      title: t('common.discardTitle'),
+      content: t('common.discardBody'),
+      positiveText: t('common.discard'),
+      negativeText: t('common.keepEditing'),
+      action: async () => {
+        drawerOpen.value = false
+      },
+    })
+  } finally {
+    askingClose = false
+  }
 }
 
 async function saveRegistrant(body: { banned: boolean; bot_limit: number | null }) {
@@ -314,6 +351,11 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
         <AppIcon name="warn" :size="12" /><span class="leader-note" data-testid="leader-none">{{ t('rootBots.leader.none') }}</span>
       </template>
       <NSpin v-else size="small" />
+    </div>
+
+    <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="action-error">
+      <AppIcon name="warn" :size="16" />
+      <span>{{ actionError }}</span>
     </div>
 
     <div v-if="errorStatus !== null" class="rg-notice tone-red" role="alert" data-testid="load-error">
@@ -381,11 +423,19 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               </td>
               <td :data-label="t('rootBots.col.groups')" :data-testid="`groups-${b.bot_id}`">
                 <ul v-if="b.groups?.length" class="groups">
-                  <li v-for="g in b.groups.slice(0, SHOWN_GROUPS)" :key="g.group_id">
+                  <li v-for="g in expanded.has(b.bot_id) ? b.groups : b.groups.slice(0, SHOWN_GROUPS)" :key="g.group_id">
                     <RouterLink :to="`/groups/${g.group_id}`" class="group-link">{{ g.title || t('groupTerms.untitled') }}</RouterLink>
                   </li>
-                  <li v-if="b.groups.length > SHOWN_GROUPS" class="muted more" :title="b.groups.slice(SHOWN_GROUPS).map((g) => g.title).join('、')">
-                    {{ t('rootBots.moreGroups', { n: b.groups.length - SHOWN_GROUPS }) }}
+                  <li v-if="b.groups.length > SHOWN_GROUPS">
+                    <button
+                      type="button"
+                      class="more"
+                      :aria-expanded="expanded.has(b.bot_id)"
+                      :data-testid="`more-groups-${b.bot_id}`"
+                      @click="toggleGroups(b.bot_id)"
+                    >
+                      {{ expanded.has(b.bot_id) ? t('rootBots.fewerGroups') : t('rootBots.moreGroups', { n: b.groups.length - SHOWN_GROUPS }) }}
+                    </button>
                   </li>
                 </ul>
                 <template v-else>
@@ -395,7 +445,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               </td>
               <td :data-label="t('rootBots.col.state')">
                 <span class="badge compact state" :class="STATE_TONE[b.state]" :data-testid="`state-badge-${b.bot_id}`">
-                  <AppIcon v-if="b.state === 'disabled'" name="lock" :size="10" />{{ t(`rootBots.state.${b.state}`) }}
+                  <AppIcon v-if="b.state === 'disabled'" name="stop" :size="10" />{{ t(`rootBots.state.${b.state}`) }}
                 </span>
                 <small v-if="b.state === 'disabled' && !b.disabled" class="banned" :data-testid="`banned-${b.bot_id}`">{{ t('rootBots.registrantBanned') }}</small>
                 <small class="muted">{{ b.reads_all_messages ? t('rootBots.readsAll') : t('rootBots.privacyOn') }}</small>
@@ -442,7 +492,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
     </section>
   </template>
 
-  <NDrawer v-model:show="drawerOpen" :width="440" placement="right" class="reg-drawer" :auto-focus="false">
+  <NDrawer :show="drawerOpen" width="min(440px, 100vw)" placement="right" class="reg-drawer" :auto-focus="false" @update:show="setDrawer">
     <NDrawerContent closable :title="t('rootBots.drawer.title')" :body-content-style="{ padding: '16px 19px 20px' }">
       <div class="reg" data-testid="registrant-drawer">
         <div v-if="owner" class="reg-who">
@@ -482,16 +532,23 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                 <small>{{ t('rootBots.drawer.banDesc') }}</small>
               </span>
             </label>
-            <fieldset class="reg-limit">
+            <fieldset class="rg-fieldset rg-field reg-limit">
               <legend>{{ t('rootBots.drawer.limit') }}</legend>
-              <div class="rg-seg" role="radiogroup" :aria-label="t('rootBots.drawer.limit')">
-                <button type="button" role="radio" :aria-checked="!draftCustom" :aria-pressed="!draftCustom" :disabled="regSaving" data-testid="reg-limit-default" @click="setCustom(false)">
-                  {{ defaultLimit === null ? t('rootBots.drawer.followDefault') : t('rootBots.drawer.followDefaultIs', { n: defaultLimit }) }}
-                </button>
-                <button type="button" role="radio" :aria-checked="draftCustom" :aria-pressed="draftCustom" :disabled="regSaving" data-testid="reg-limit-custom" @click="setCustom(true)">
-                  {{ t('rootBots.drawer.custom') }}
-                </button>
-              </div>
+              <SegControl
+                :model-value="draftCustom ? 'custom' : 'default'"
+                :options="[
+                  {
+                    value: 'default',
+                    label: defaultLimit === null ? t('rootBots.drawer.followDefault') : t('rootBots.drawer.followDefaultIs', { n: defaultLimit }),
+                    testid: 'reg-limit-default',
+                  },
+                  { value: 'custom', label: t('rootBots.drawer.custom'), testid: 'reg-limit-custom' },
+                ]"
+                :aria-label="t('rootBots.drawer.limit')"
+                :disabled="regSaving"
+                size="small"
+                @update:model-value="(v: string) => setCustom(v === 'custom')"
+              />
               <span v-if="draftCustom" class="reg-limit-row">
                 <input
                   v-model="draftLimit"
@@ -661,7 +718,24 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   color: var(--accent);
 }
 .groups .more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
   font-size: 11px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 3px;
+}
+.groups .more:hover {
+  color: var(--accent);
+}
+.groups .more:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 3px;
 }
 .state {
   display: inline-flex;
@@ -744,19 +818,7 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   gap: 14px;
 }
 .reg-limit {
-  display: grid;
   justify-items: start;
-  gap: 7px;
-  margin: 0;
-  padding: 11px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 7px;
-}
-.reg-limit legend {
-  padding: 0 4px;
-  color: var(--ink);
-  font-size: 12px;
-  font-weight: 600;
 }
 .reg-limit-row {
   display: flex;
@@ -768,14 +830,6 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
   width: 100px;
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-.reg-limit .hint {
-  color: var(--muted);
-  font-size: 11px;
-}
-.reg-limit .error {
-  color: var(--red);
-  font-size: 11px;
 }
 .reg-bots h3 {
   margin: 0 0 8px;

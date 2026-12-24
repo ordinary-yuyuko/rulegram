@@ -15,15 +15,22 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
-const dialog = vi.hoisted(() => ({ warning: vi.fn() }))
+const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => {
   const naive = await orig<typeof import('naive-ui')>()
   const { defineComponent, h } = await import('vue')
   const NDrawer = defineComponent({
-    props: { show: Boolean },
-    setup(props, { slots }) {
-      return () => (props.show ? h('div', { 'data-testid': 'drawer' }, slots.default?.()) : null)
+    props: { show: Boolean, width: [String, Number] },
+    emits: ['update:show'],
+    setup(props, { slots, emit }) {
+      return () =>
+        props.show
+          ? h('div', { 'data-testid': 'drawer', 'data-width': String(props.width) }, [
+              h('button', { type: 'button', 'data-testid': 'drawer-close', onClick: () => emit('update:show', false) }),
+              slots.default?.(),
+            ])
+          : null
     },
   })
   const NDrawerContent = defineComponent({
@@ -86,7 +93,7 @@ const REGISTRANT = {
 
 type W = Awaited<ReturnType<typeof mountPage>>
 
-async function mountPage() {
+async function mountPage(path = '/root/bots') {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
@@ -94,10 +101,10 @@ async function mountPage() {
       { path: '/:p(.*)*', component: { template: '<div />' } },
     ],
   })
-  await router.push('/root/bots')
+  await router.push(path)
   const wrapper = mount(RootBotsPage, { global: { plugins: [router, i18n] } })
   await flushPromises()
-  return wrapper
+  return Object.assign(wrapper, { router })
 }
 
 function content(opts: { content: unknown }) {
@@ -122,7 +129,9 @@ describe('RootBotsPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
-    for (const fn of [...Object.values(api), dialog.warning, toast.success, toast.error]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.error]) fn.mockReset()
+    dialog.warning.mockImplementation(() => ({}))
+    dialog.error.mockImplementation(() => ({}))
     api.listUserBots.mockResolvedValue(list([bot(7001), bot(7002, { state: 'disabled', disabled: true, groups: [], last_update_at: null, idle_since: '2026-12-20T10:00:00Z' })]))
     api.getBotLeader.mockResolvedValue(res(LEADER))
     api.setUserBotDisabled.mockImplementation(({ body }) => Promise.resolve(res(body)))
@@ -153,6 +162,12 @@ describe('RootBotsPage', () => {
       ['Beta', '/groups/13'],
     ])
     expect(groups.text()).toContain('1 more groups')
+    expect(groups.text()).not.toContain('Gamma')
+    const more = w.get('[data-testid="more-groups-7001"]')
+    expect(more.attributes('aria-expanded')).toBe('false')
+    await more.trigger('click')
+    expect(more.attributes('aria-expanded')).toBe('true')
+    expect(groups.findAll('a').map((a) => a.text())).toEqual(['Alpha', 'Beta', 'Gamma'])
     expect(w.get('[data-testid="state-badge-7001"]').text()).toBe('OK')
     expect(w.get('[data-testid="state-badge-7001"]').classes()).toContain('tone-good')
     expect(w.get('[data-testid="last-7001"]').text()).toBe('2 minutes ago')
@@ -193,13 +208,32 @@ describe('RootBotsPage', () => {
     await flushPromises()
     expect(lastQuery()).toEqual({ page: 1, limit: 50, q: undefined, state: 'token_invalid' })
     expect(w.get('[data-testid="state-token_invalid"]').attributes('aria-pressed')).toBe('true')
-    expect(w.get('[data-testid="empty"]').text()).toBe('No user bots match the filters')
+    expect(w.get('[data-testid="empty"]').text()).toBe('No user bots match these filters')
     expect(w.find('[data-testid="used"]').exists()).toBe(false)
 
     await w.get('[data-testid="clear-filters"]').trigger('click')
     await flushPromises()
     expect(lastQuery()).toEqual({ page: 1, limit: 50, q: undefined, state: undefined })
     expect(w.get('[data-testid="empty"]').text()).toBe('Nobody has registered a user bot yet')
+  })
+
+  it('reads the search, state and page from the address and writes changes back', async () => {
+    api.listUserBots.mockResolvedValue(list([bot(7001)], 120))
+    const w = await mountPage('/root/bots?q=abc&state=occupied&page=2')
+    expect(lastQuery()).toEqual({ page: 2, limit: 50, q: 'abc', state: 'occupied' })
+    expect((w.get('[data-testid="search"]').element as HTMLInputElement).value).toBe('abc')
+    await w.get('[data-testid="state-ok"]').trigger('click')
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ q: 'abc', state: 'ok' })
+    expect(lastQuery()).toEqual({ page: 1, limit: 50, q: 'abc', state: 'ok' })
+    await w.get('[aria-label="Page 3"]').trigger('click')
+    await flushPromises()
+    expect(w.router.currentRoute.value.query).toEqual({ q: 'abc', state: 'ok', page: '3' })
+  })
+
+  it('ignores an unknown state in the address', async () => {
+    await mountPage('/root/bots?state=nope')
+    expect(lastQuery()).toEqual({ page: 1, limit: 50, q: undefined, state: undefined })
   })
 
   it('searches by the typed text', async () => {
@@ -228,8 +262,9 @@ describe('RootBotsPage', () => {
     expect(text).toContain('Groups that will be unbound:')
     for (const g of ['Alpha', 'Beta', 'Gamma']) expect(text).toContain(g)
 
+    expect(opts.positiveText).toBe('Disable')
     const before = api.listUserBots.mock.calls.length
-    opts.onPositiveClick()
+    await opts.onPositiveClick()
     await flushPromises()
     expect(api.setUserBotDisabled).toHaveBeenCalledWith({ path: { bot_id: 7001 }, body: { disabled: true } })
     expect(toast.success).toHaveBeenCalledWith('@b7001_bot disabled')
@@ -249,9 +284,10 @@ describe('RootBotsPage', () => {
     api.setUserBotDisabled.mockResolvedValue(failed(500))
     const w = await mountPage()
     await w.get('[data-testid="disable-7001"]').trigger('click')
-    dialog.warning.mock.calls[0][0].onPositiveClick()
+    await dialog.warning.mock.calls[0][0].onPositiveClick()
     await flushPromises()
-    expect(toast.error).toHaveBeenCalledWith('Not changed. The bot keeps its previous state.')
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="action-error"]').text()).toContain('Not changed. The bot keeps its previous state.')
     expect(w.find('[data-testid="disable-7001"]').exists()).toBe(true)
   })
 
@@ -264,12 +300,34 @@ describe('RootBotsPage', () => {
     expect(d.get('[data-testid="registrant-name"]').text()).toBe('Alice')
     expect(d.get('[data-testid="registered-today"]').text()).toBe('3 times')
     expect((d.get('[data-testid="reg-banned"]').element as HTMLInputElement).checked).toBe(false)
-    expect(d.get('[data-testid="reg-limit-default"]').text()).toBe('Instance default (2)')
+    expect(d.get('[data-testid="reg-limit-default"]').text()).toBe('Follow the default (2)')
     expect(d.get('[data-testid="reg-limit-default"]').attributes('aria-checked')).toBe('true')
     expect(d.find('[data-testid="reg-limit"]').exists()).toBe(false)
     const bots = d.get('[data-testid="registrant-bots"]').findAll('li')
     expect(bots.map((li) => li.text())).toEqual(['@b7001_botOKUsed by 3 groups', '@b7002_botOccupiedNo group uses it'])
     expect(d.get('[data-testid="reg-save"]').attributes('disabled')).toBeDefined()
+    expect(w.get('[data-testid="drawer"]').attributes('data-width')).toBe('min(440px, 100vw)')
+  })
+
+  it('closes the drawer at once when nothing changed', async () => {
+    const w = await mountPage()
+    await openDrawer(w)
+    await w.get('[data-testid="drawer-close"]').trigger('click')
+    expect(dialog.warning).not.toHaveBeenCalled()
+    expect(w.find('[data-testid="drawer"]').exists()).toBe(false)
+  })
+
+  it('asks before closing the drawer with unsaved changes', async () => {
+    const w = await mountPage()
+    const d = await openDrawer(w)
+    await d.get('[data-testid="reg-banned"]').setValue(true)
+    await w.get('[data-testid="drawer-close"]').trigger('click')
+    expect(w.find('[data-testid="drawer"]').exists()).toBe(true)
+    const opts = dialog.warning.mock.calls[0][0]
+    expect(opts.positiveText).toBe('Discard changes')
+    await opts.onPositiveClick()
+    await flushPromises()
+    expect(w.find('[data-testid="drawer"]').exists()).toBe(false)
   })
 
   it('sets a custom limit for the registrant and refuses one outside 0–100 before sending', async () => {
@@ -312,7 +370,7 @@ describe('RootBotsPage', () => {
     expect(opts.title).toBe('Ban registrant')
     expect(content(opts)).toBe('This disables the 2 bots registered by Alice, and every group using them is unbound at once.')
     const before = api.listUserBots.mock.calls.length
-    opts.onPositiveClick()
+    await opts.onPositiveClick()
     await flushPromises()
     expect(api.setBotRegistrant).toHaveBeenCalledWith({ path: { tg_id: 111 }, body: { banned: true, bot_limit: null } })
     expect(api.listUserBots.mock.calls.length).toBe(before + 1)

@@ -27,6 +27,7 @@ import type {
   GroupKvSettings,
   GroupKvStatus,
   Step,
+  ExecBot,
   ExecutionRecordDetail,
   ExecutionRecordItem,
   Graph,
@@ -312,12 +313,16 @@ export const BLUEPRINTS: BlueprintLayout = {
   ],
 }
 
+export const INSTANCE_EXEC_BOT: ExecBot = { id: 1000000001, username: 'rulegram_bot', is_instance: true }
+export const USER_EXEC_BOT: ExecBot = { id: 7001, username: 'alice_guard_bot', is_instance: false, owner: { telegram_id: 111, display_name: 'Alice' } }
+
 function recordItem(id: number, i: number): ExecutionRecordItem {
   return {
     id,
     created_at: ago(i * 37),
     blueprint_id: BLUEPRINT_ID,
     blueprint_name: 'ad-check',
+    bot: i % 4 === 3 ? INSTANCE_EXEC_BOT : USER_EXEC_BOT,
     version: 3,
     event: 'message',
     trigger: 'auto',
@@ -558,6 +563,7 @@ export const ACTION_LOGS: ActionLogItem[] = Array.from({ length: 8 }, (_, i) => 
   action: (['delete_message', 'mute', 'kick', 'ban'] as const)[i % 4],
   blueprint_id: BLUEPRINT_ID,
   blueprint_name: 'ad-check',
+  bot: i % 4 === 3 ? INSTANCE_EXEC_BOT : USER_EXEC_BOT,
   created_at: ago(i * 45),
   delete_after: null,
   effective: null,

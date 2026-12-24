@@ -37,6 +37,7 @@ function group(): GroupBody {
 function item(id: number, over: Partial<ActionLogItem> = {}): ActionLogItem {
   return {
     id,
+    bot: { id: 1000000001, username: 'rulegram_bot', is_instance: true },
     action: 'delete_message',
     blueprint_id: 5,
     blueprint_name: 'ad-check',

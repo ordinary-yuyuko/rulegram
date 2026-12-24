@@ -30,6 +30,10 @@ export type ActionLogItem = {
     action: 'delete_message' | 'kick' | 'ban' | 'mute' | 'send_message' | 'dm_admins' | 'approve_join_request' | 'decline_join_request' | 'delete_service_message' | 'delete_sent_message';
     blueprint_id: number | null;
     blueprint_name: string | null;
+    /**
+     * The bot that acted
+     */
+    bot: ExecBot;
     created_at: string;
     delete_after: number | null;
     effective: string | null;
@@ -1108,9 +1112,31 @@ export type EventSourceNode = {
     ref?: string;
 };
 
+export type ExecBot = {
+    id: number;
+    is_instance: boolean;
+    /**
+     * The registrant when it ran; absent for the instance bot
+     */
+    owner?: ExecBotOwner;
+    /**
+     * null when the bot has been deleted
+     */
+    username: string | null;
+};
+
+export type ExecBotOwner = {
+    display_name: string | null;
+    telegram_id: number;
+};
+
 export type ExecutionRecordDetail = {
     blueprint_id: number;
     blueprint_name: string;
+    /**
+     * The bot that ran it
+     */
+    bot: ExecBot;
     created_at: string;
     edited: boolean;
     event: 'message' | 'member_join' | 'join_request';
@@ -1129,6 +1155,10 @@ export type ExecutionRecordDetail = {
 export type ExecutionRecordItem = {
     blueprint_id: number;
     blueprint_name: string;
+    /**
+     * The bot that ran it
+     */
+    bot: ExecBot;
     created_at: string;
     edited: boolean;
     event: 'message' | 'member_join' | 'join_request';
@@ -2846,6 +2876,7 @@ export type Summary = {
 export type Trace = {
     blueprint_id: number;
     blueprint_name: string;
+    bot?: TraceBot;
     duration_ms: number;
     edit_date: string | null;
     edited: boolean;
@@ -2872,6 +2903,11 @@ export type Trace = {
     v: number;
     version: number;
     version_id: number;
+};
+
+export type TraceBot = {
+    id: number;
+    owner_tg_id?: number;
 };
 
 export type UnbindMyBotInputBody = {

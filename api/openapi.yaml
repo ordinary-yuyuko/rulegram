@@ -88,6 +88,9 @@ components:
           type:
             - string
             - "null"
+        bot:
+          $ref: "#/components/schemas/ExecBot"
+          description: The bot that acted
         created_at:
           format: date-time
           type: string
@@ -193,6 +196,7 @@ components:
         - permission
         - raw
         - record_id
+        - bot
       type: object
     ActionLogTarget:
       additionalProperties: false
@@ -2646,6 +2650,41 @@ components:
       required:
         - kind
       type: object
+    ExecBot:
+      additionalProperties: false
+      properties:
+        id:
+          format: int64
+          type: integer
+        is_instance:
+          type: boolean
+        owner:
+          $ref: "#/components/schemas/ExecBotOwner"
+          description: The registrant when it ran; absent for the instance bot
+        username:
+          description: null when the bot has been deleted
+          type:
+            - string
+            - "null"
+      required:
+        - id
+        - username
+        - is_instance
+      type: object
+    ExecBotOwner:
+      additionalProperties: false
+      properties:
+        display_name:
+          type:
+            - string
+            - "null"
+        telegram_id:
+          format: int64
+          type: integer
+      required:
+        - telegram_id
+        - display_name
+      type: object
     ExecutionRecordDetail:
       additionalProperties: false
       properties:
@@ -2654,6 +2693,9 @@ components:
           type: integer
         blueprint_name:
           type: string
+        bot:
+          $ref: "#/components/schemas/ExecBot"
+          description: The bot that ran it
         created_at:
           format: date-time
           type: string
@@ -2699,6 +2741,7 @@ components:
         - edited
         - labels
         - summary
+        - bot
       type: object
     ExecutionRecordItem:
       additionalProperties: false
@@ -2708,6 +2751,9 @@ components:
           type: integer
         blueprint_name:
           type: string
+        bot:
+          $ref: "#/components/schemas/ExecBot"
+          description: The bot that ran it
         created_at:
           format: date-time
           type: string
@@ -2747,6 +2793,7 @@ components:
         - edited
         - labels
         - summary
+        - bot
       type: object
     ExecutionRecordRef:
       additionalProperties: false
@@ -6895,6 +6942,8 @@ components:
           type: integer
         blueprint_name:
           type: string
+        bot:
+          $ref: "#/components/schemas/TraceBot"
         duration_ms:
           format: int64
           type: integer
@@ -7001,6 +7050,18 @@ components:
         - facts
         - profiles
         - steps
+      type: object
+    TraceBot:
+      additionalProperties: false
+      properties:
+        id:
+          format: int64
+          type: integer
+        owner_tg_id:
+          format: int64
+          type: integer
+      required:
+        - id
       type: object
     UnbindMyBotInputBody:
       additionalProperties: false

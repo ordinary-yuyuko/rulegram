@@ -2295,6 +2295,7 @@ export default {
     filterTag: '{name}：{value}',
     blueprintN: '蓝图 #{id}',
   },
+  execBot: {},
   graphError: {
     schema_unsupported: '图的格式版本不受支持，只接受第 2 版',
     too_many_nodes: '节点太多了，最多 50 个',

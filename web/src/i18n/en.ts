@@ -2299,6 +2299,7 @@ const en: Widen<typeof zhCN> = {
     filterTag: '{name}: {value}',
     blueprintN: 'Blueprint #{id}',
   },
+  execBot: {},
   graphError: {
     schema_unsupported: 'Unsupported graph format version; only version 2 is accepted',
     too_many_nodes: 'Too many nodes, at most 50',

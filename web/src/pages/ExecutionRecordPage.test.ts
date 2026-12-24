@@ -66,6 +66,7 @@ const GRAPH: Graph = {
 function detail(link: string | null): ExecutionRecordDetail {
   return {
     id: 1001,
+    bot: { id: 1000000001, username: 'rulegram_bot', is_instance: true },
     created_at: '2026-12-19T10:00:00Z',
     blueprint_id: 5,
     blueprint_name: 'ad-check',

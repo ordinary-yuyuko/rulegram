@@ -41,6 +41,7 @@ function group(actions: string[], available = false): GroupBody {
 function item(id: number, over: Partial<ExecutionRecordItem> = {}): ExecutionRecordItem {
   return {
     id,
+    bot: { id: 1000000001, username: 'rulegram_bot', is_instance: true },
     created_at: '2026-12-19T10:00:00Z',
     blueprint_id: 5,
     blueprint_name: 'ad-check',

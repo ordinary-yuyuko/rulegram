@@ -24,6 +24,7 @@ function res(data: unknown, status = 200) {
 function record(id: number, over: Partial<ExecutionRecordItem> = {}): ExecutionRecordItem {
   return {
     id,
+    bot: { id: 1000000001, username: 'rulegram_bot', is_instance: true },
     blueprint_id: 5,
     blueprint_name: 'ad-check',
     version: 3,

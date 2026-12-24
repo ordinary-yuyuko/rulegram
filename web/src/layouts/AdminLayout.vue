@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="shell">
+  <div class="shell" :class="{ fill: route.meta.fill }">
     <aside class="sidebar">
       <div class="side-brand"><BrandMark /></div>
       <div class="instance">
@@ -164,7 +164,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <main class="main" :class="{ wide: route.meta.wide, roomy: route.meta.roomy }">
+    <main class="main" :class="{ wide: route.meta.wide, roomy: route.meta.roomy, fill: route.meta.fill }">
       <UnavailableState v-if="auth.status === 'unavailable'" :desc="t('shell.authUnavailable')" :loading="retrying" @retry="retryAuth" />
       <RouterView v-else />
     </main>
@@ -413,6 +413,17 @@ onBeforeUnmount(() => {
 }
 .main.wide {
   max-width: none;
+}
+/* 列表页把表格限制在一屏内、只在表格里滚动；屏幕太矮时设下限，退回整页滚动，免得表格被压到只剩几行 */
+@media (min-width: 651px) {
+  .shell.fill {
+    height: max(100svh, 800px);
+  }
+  .main.fill {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
 }
 .statusbar {
   display: flex;

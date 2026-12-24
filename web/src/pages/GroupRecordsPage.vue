@@ -85,6 +85,7 @@ const loading = ref(false)
 const loaded = ref(false)
 const error = shallowRef<unknown>(null)
 const panel = ref<HTMLElement | null>(null)
+const wrap = ref<HTMLElement | null>(null)
 
 const errorStatus = computed(() => (error.value ? statusOf(error.value) : null))
 const filtered = computed(() => Object.values(filters.value).some((v) => (Array.isArray(v) ? v.length > 0 : v !== '')))
@@ -146,7 +147,7 @@ watch(
     if (labels.length) query.label = labels
     if (page > 1) query.page = String(page)
     void router.replace({ query })
-    void load()
+    void load().then(() => wrap.value?.scrollTo?.({ top: 0 }))
   },
   { deep: true },
 )
@@ -340,7 +341,7 @@ function detailLink(r: ExecutionRecordItem) {
       <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
     </div>
 
-    <section ref="panel" class="rg-panel" :aria-busy="loading">
+    <section ref="panel" class="rg-panel rg-fill" :aria-busy="loading">
       <p v-if="retention" class="rec-retention" data-testid="records-retention">
         <AppIcon name="clock" :size="12" /><span>{{ summaryText(t, retention) }}</span>
       </p>
@@ -469,7 +470,7 @@ function detailLink(r: ExecutionRecordItem) {
         <NButton size="tiny" quaternary :aria-label="t('records.dismiss')" @click="notice = null"><AppIcon name="cross" :size="12" /></NButton>
       </div>
 
-      <div class="rg-table-wrap">
+      <div ref="wrap" class="rg-table-wrap">
         <table class="rg-table rec-table">
           <thead>
             <tr>

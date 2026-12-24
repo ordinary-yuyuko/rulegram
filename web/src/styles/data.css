@@ -245,6 +245,29 @@
   overflow: hidden;
   border-radius: 0 0 var(--radius) var(--radius);
 }
+@media (min-width: 651px) {
+  .main.fill > .rg-panel.rg-fill {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .rg-fill > * {
+    flex-shrink: 0;
+  }
+  .rg-fill > .rg-table-wrap {
+    flex-shrink: 1;
+    min-height: 0;
+    overflow: auto;
+    border-radius: 0;
+  }
+  /* border-collapse 下 sticky 单元格的边框不跟着走，用内阴影画表头底线 */
+  .rg-fill > .rg-table-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    box-shadow: inset 0 -1px 0 var(--edge);
+  }
+}
 .rg-table {
   width: 100%;
   border-collapse: collapse;

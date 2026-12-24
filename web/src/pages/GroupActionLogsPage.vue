@@ -66,6 +66,7 @@ const loading = ref(false)
 const loaded = ref(false)
 const error = shallowRef<unknown>(null)
 const panel = ref<HTMLElement | null>(null)
+const wrap = ref<HTMLElement | null>(null)
 const expanded = ref<Set<number>>(new Set())
 
 const errorStatus = computed(() => (error.value ? statusOf(error.value) : null))
@@ -126,7 +127,7 @@ watch(
     const query: Record<string, string> = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== ''))
     if (page > 1) query.page = String(page)
     void router.replace({ query })
-    void load()
+    void load().then(() => wrap.value?.scrollTo?.({ top: 0 }))
   },
   { deep: true },
 )
@@ -177,7 +178,7 @@ function toggleRaw(id: number) {
       <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
     </div>
 
-    <section ref="panel" class="rg-panel" :aria-busy="loading">
+    <section ref="panel" class="rg-panel rg-fill" :aria-busy="loading">
       <div class="log-filters" role="search" data-testid="filters">
         <label class="rg-field">
           <span class="label">{{ t('actionLogs.filterAction') }}</span>
@@ -213,7 +214,7 @@ function toggleRaw(id: number) {
         </span>
       </div>
 
-      <div class="rg-table-wrap">
+      <div ref="wrap" class="rg-table-wrap">
         <table class="rg-table log-table">
           <thead>
             <tr>

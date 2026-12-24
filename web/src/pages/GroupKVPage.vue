@@ -55,6 +55,7 @@ const busy = ref(false)
 const selected = ref<string | null>(null)
 const creating = ref(false)
 const panel = ref<HTMLElement | null>(null)
+const wrap = ref<HTMLElement | null>(null)
 
 const errorStatus = computed(() => (error.value ? statusOf(error.value) : null))
 const hidden = (s: number | null) => s === 403 || s === 404
@@ -156,7 +157,7 @@ watch(prefixInput, (v) => {
     prefix.value = v
     pageNo.value = 1
     syncQuery()
-    void load()
+    void load().then(() => wrap.value?.scrollTo?.({ top: 0 }))
   }, DEBOUNCE_MS)
 })
 
@@ -180,6 +181,7 @@ async function turnPage(n: number) {
   syncQuery()
   await load()
   await nextTick()
+  wrap.value?.scrollTo?.({ top: 0 })
   panel.value?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
 }
 
@@ -281,7 +283,7 @@ function askClear() {
       <AppIcon name="lock" :size="16" /><span>{{ t('groupKV.disabled') }}</span>
     </div>
 
-    <section ref="panel" class="rg-panel" :aria-busy="loading">
+    <section ref="panel" class="rg-panel rg-fill" :aria-busy="loading">
       <div class="kv-top">
         <p v-if="status" class="kv-usage" :class="{ 'tone-warning': status.full }" data-testid="kv-usage">{{ usageText }}</p>
         <span v-if="canManage" class="rg-actions kv-top-actions">
@@ -323,7 +325,7 @@ function askClear() {
         <AppIcon name="warn" :size="16" /><span>{{ actionError }}</span>
       </div>
 
-      <div class="rg-table-wrap kv-wrap">
+      <div ref="wrap" class="rg-table-wrap kv-wrap">
         <table class="rg-table kv-table">
           <thead>
             <tr>

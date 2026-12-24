@@ -25,6 +25,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/authz"
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/bot"
+	"github.com/madousho-ai/rulegram/internal/buildinfo"
 	"github.com/madousho-ai/rulegram/internal/clientinfo"
 	"github.com/madousho-ai/rulegram/internal/config"
 	"github.com/madousho-ai/rulegram/internal/dryrun"
@@ -505,7 +506,9 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			}, imgs.Job(), ret.Job(), ubs.Job()}, rxs.Jobs()...)...)
 		}()
 	}
-	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username)
+	bi := buildinfo.Get()
+	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username,
+		"version", bi.Label(), "commit", bi.Commit, "commit_time", bi.CommitTime, "dirty", bi.Dirty)
 
 	var runErr error
 	select {

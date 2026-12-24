@@ -3,6 +3,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        RULEGRAM_BUILD_TAG: ${RULEGRAM_BUILD_TAG:-}
+        RULEGRAM_BUILD_COMMIT: ${RULEGRAM_BUILD_COMMIT:-}
+        RULEGRAM_BUILD_COMMIT_TIME: ${RULEGRAM_BUILD_COMMIT_TIME:-}
+        RULEGRAM_BUILD_DIRTY: ${RULEGRAM_BUILD_DIRTY:-}
     image: ${RULEGRAM_IMAGE:-rulegram:local}
     env_file: .env
     environment:

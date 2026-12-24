@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,11 +15,12 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/madousho-ai/rulegram/internal/app"
+	"github.com/madousho-ai/rulegram/internal/buildinfo"
 	"github.com/madousho-ai/rulegram/internal/config"
 	"github.com/madousho-ai/rulegram/internal/httpapi"
 )
 
-var version = "dev"
+var version = buildinfo.Get().Version()
 
 const usage = `usage: rulegram <command> [flags]
 
@@ -27,7 +29,7 @@ commands:
   openapi      export the OpenAPI document
   healthcheck  probe /healthz for Compose health checks
   secrets reset  clear all stored LLM upstream keys and user bot tokens (when secrets.key is lost)
-  version      print the version
+  version      print the version (-v for details, --json for JSON)
 `
 
 func main() {
@@ -49,12 +51,31 @@ func run(args []string) int {
 	case "secrets":
 		return secretsCmd(args[1:])
 	case "version":
-		fmt.Println(version)
-		return 0
+		return versionCmd(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", args[0], usage)
 		return 2
 	}
+}
+
+func versionCmd(args []string) int {
+	fs := flag.NewFlagSet("version", flag.ContinueOnError)
+	verbose := fs.Bool("v", false, "print every build field")
+	asJSON := fs.Bool("json", false, "print the build fields as JSON")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	bi := buildinfo.Get()
+	switch {
+	case *asJSON:
+		_ = json.NewEncoder(os.Stdout).Encode(bi)
+	case *verbose:
+		fmt.Printf("version:     %s\ntag:         %s\ncommit:      %s\ncommit time: %s\ndirty:       %t\n",
+			bi.Label(), bi.Tag, bi.Commit, bi.CommitTime, bi.Dirty)
+	default:
+		fmt.Println(bi.Label())
+	}
+	return 0
 }
 
 func healthcheck(args []string) int {

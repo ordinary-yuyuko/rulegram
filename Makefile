@@ -5,7 +5,15 @@ DB ?= sqlite
 PG ?=
 IMAGE ?= rulegram:dev
 
-export COMPOSE
+# 前端（web/vite.config.ts）、Go（internal/buildinfo）和镜像（deploy/Dockerfile）都从这几个变量取构建信息
+RULEGRAM_BUILD_TAG ?= $(shell git describe --tags --exact-match HEAD 2>/dev/null)
+RULEGRAM_BUILD_COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
+RULEGRAM_BUILD_COMMIT_TIME ?= $(shell TZ=UTC0 git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD 2>/dev/null)
+RULEGRAM_BUILD_DIRTY ?= $(shell test -n "$$(git status --porcelain 2>/dev/null)" && echo true || echo false)
+BUILDINFO := github.com/madousho-ai/rulegram/internal/buildinfo
+LDFLAGS := -X $(BUILDINFO).tag=$(RULEGRAM_BUILD_TAG) -X $(BUILDINFO).commit=$(RULEGRAM_BUILD_COMMIT) -X $(BUILDINFO).commitTime=$(RULEGRAM_BUILD_COMMIT_TIME) -X $(BUILDINFO).dirty=$(RULEGRAM_BUILD_DIRTY)
+
+export COMPOSE RULEGRAM_BUILD_TAG RULEGRAM_BUILD_COMMIT RULEGRAM_BUILD_COMMIT_TIME RULEGRAM_BUILD_DIRTY
 
 .PHONY: dev valkey s3 gen test test-integration audit build image
 
@@ -48,7 +56,10 @@ audit:
 
 build:
 	pnpm -C web build
-	CGO_ENABLED=1 go build -o bin/rulegram ./cmd/rulegram
+	CGO_ENABLED=1 go build -ldflags "$(LDFLAGS)" -o bin/rulegram ./cmd/rulegram
 
 image:
-	$(firstword $(COMPOSE)) build -f deploy/Dockerfile -t $(IMAGE) .
+	$(firstword $(COMPOSE)) build -f deploy/Dockerfile \
+		--build-arg RULEGRAM_BUILD_TAG --build-arg RULEGRAM_BUILD_COMMIT \
+		--build-arg RULEGRAM_BUILD_COMMIT_TIME --build-arg RULEGRAM_BUILD_DIRTY \
+		-t $(IMAGE) .

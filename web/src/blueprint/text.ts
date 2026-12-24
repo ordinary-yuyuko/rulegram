@@ -29,3 +29,15 @@ export function useIssueText() {
     warning: (item: IssueLike) => render('graphWarning', item),
   }
 }
+
+export function usePortText() {
+  const { t, te } = useI18n()
+  const key = (p: string) => `blueprintTerms.port.${p.startsWith('@') ? p.slice(1) : p}`
+  const translated = (p: string) => te(key(p))
+  const name = (p: string) => {
+    if (p === 'in') return t('blueprintNode.execIn')
+    if (p === 'out') return t('blueprintNode.execOut')
+    return translated(p) ? t(key(p)) : p
+  }
+  return { translated, name }
+}

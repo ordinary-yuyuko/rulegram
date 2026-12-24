@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AppIcon from '../../components/AppIcon.vue'
 import LabelsInput from '../../components/LabelsInput.vue'
 import type { AddLabelsConfig } from '../config'
 import { fieldIssues, issuesUnder, type Issue } from '../issues'
 import FieldIssues from './FieldIssues.vue'
+import { usePendingInput } from '../context'
 
 const props = defineProps<{ config: AddLabelsConfig; issues?: Issue[]; warnings?: Issue[]; readonly?: boolean; maxLabels: number; maxLength: number }>()
 const emit = defineEmits<{ update: [config: AddLabelsConfig] }>()
@@ -19,6 +20,9 @@ const itemIssues = computed(() =>
     .filter((i) => i.path !== 'config/labels')
     .map((i) => ({ ...i, index: Number(i.path.split('/')[2]) })),
 )
+const pending = usePendingInput()
+const pendingId = useId()
+onBeforeUnmount(() => pending?.(`${pendingId}:labels`, null))
 const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i) => !i.path.startsWith('config/labels')))
 </script>
 
@@ -36,6 +40,7 @@ const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i
         describedby="bp-add-labels-hint"
         testid="add-labels"
         @update="(v) => emit('update', { ...config, labels: v })"
+        @problem="(p) => pending?.(`${pendingId}:labels`, p)"
       />
       <span id="bp-add-labels-hint" class="hint">{{ t('blueprintEditor.addLabels.hint', { n: maxLabels, len: maxLength }) }}</span>
       <FieldIssues :codes="listIssues" data-testid="add-labels-issues" />
@@ -44,7 +49,7 @@ const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i
         <FieldIssues :codes="[i]" />
       </div>
     </div>
-    <p v-if="notKept" class="bp-label-warn" role="status" data-testid="labels-not-kept">
+    <p v-if="notKept" class="rg-fieldset-warn" role="status" data-testid="labels-not-kept">
       <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.addLabels.notKept') }}
     </p>
     <FieldIssues :codes="otherIssues" />
@@ -72,23 +77,5 @@ const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i
 }
 .bp-label-issue .error {
   margin: 0;
-}
-.bp-label-warn {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--edge));
-  border-left-width: 3px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
-  color: var(--warning);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.bp-label-warn .icon {
-  flex: none;
-  margin-top: 2px;
 }
 </style>

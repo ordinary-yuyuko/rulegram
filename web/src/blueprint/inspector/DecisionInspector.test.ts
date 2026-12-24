@@ -49,7 +49,7 @@ describe('DecisionInspector', () => {
     const labels = wrapper.get('[data-testid="question-0"]').findAll('.rg-field > .label').map((l) => l.text())
     expect(labels).toEqual(['Question ID', 'Question', 'Type', 'What counts as “yes”', 'What counts as “no”'])
     expect(wrapper.get('[data-testid="question-0-name"]').attributes('placeholder')).toBe('money')
-    expect(wrapper.get('[data-testid="question-0"]').text()).toContain('“node ID + question ID”')
+    expect(wrapper.get('[data-testid="question-0"]').text()).toContain('“blueprint ref name.question ID”')
     expect(wrapper.get('[data-testid="question-0-criteria"]').text()).toContain('Both can be left empty.')
   })
 

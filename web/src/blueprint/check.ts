@@ -1,4 +1,4 @@
-import { computed, onScopeDispose, shallowRef, watch } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { checkBlueprintGraph } from '../api/gen/sdk.gen'
 import type { BlueprintCheck, BlueprintProblem, Condition, Graph, Shape } from '../api/gen/types.gen'
 import { unwrap } from '../api/result'
@@ -28,6 +28,7 @@ function normalize(r: BlueprintCheck): CheckResult {
 
 export function useGraphCheck(opts: GraphCheckOptions) {
   const result = shallowRef<CheckResult | null>(null)
+  const failed = ref(false)
   const key = computed(() => {
     const g = opts.graph()
     return g ? checkKey(g) : null
@@ -46,9 +47,11 @@ export function useGraphCheck(opts: GraphCheckOptions) {
     const n = ++seq
     try {
       const r = normalize(unwrap(await checkBlueprintGraph({ path: { group_id: opts.groupId() }, body: { graph } })))
-      if (n === seq) result.value = r
+      if (n !== seq) return
+      result.value = r
+      failed.value = false
     } catch {
-      return
+      if (n === seq) failed.value = true
     }
   }
 
@@ -68,7 +71,13 @@ export function useGraphCheck(opts: GraphCheckOptions) {
   function reset() {
     seq++
     result.value = null
+    failed.value = false
     schedule()
+  }
+
+  function retry() {
+    cancel()
+    void run()
   }
 
   return {
@@ -77,6 +86,8 @@ export function useGraphCheck(opts: GraphCheckOptions) {
     warnings: computed(() => result.value?.warnings ?? []),
     refInputs: computed(() => result.value?.refInputs ?? {}),
     scope: computed(() => result.value?.scope ?? {}),
+    failed,
     reset,
+    retry,
   }
 }

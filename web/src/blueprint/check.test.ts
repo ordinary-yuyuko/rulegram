@@ -169,4 +169,17 @@ describe('useGraphCheck', () => {
     await settle()
     expect(api.checkBlueprintGraph).not.toHaveBeenCalled()
   })
+
+  it('says when the check failed and checks again on retry', async () => {
+    api.checkBlueprintGraph.mockResolvedValueOnce({ data: undefined, error: {}, response: new Response(null, { status: 500 }) })
+    const { check, stop } = setup()
+    await settle()
+    expect(check.failed.value).toBe(true)
+    check.retry()
+    await nextTick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(api.checkBlueprintGraph).toHaveBeenCalledTimes(2)
+    expect(check.failed.value).toBe(false)
+    stop()
+  })
 })

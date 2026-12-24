@@ -16,7 +16,7 @@ function slice(item: IssueLike): string | null {
 </script>
 
 <template>
-  <p v-if="codes.length" :id="id" class="error" role="alert">
+  <p v-if="codes.length" :id="id" class="error" role="alert" :data-issue-path="typeof codes[0] === 'object' && 'path' in codes[0] ? (codes[0].path as string) : undefined">
     <template v-for="(c, i) in codes" :key="i"
       ><template v-if="i"> · </template>{{ text.error(c) }}<code v-if="slice(c)" class="bp-issue-slice mono" data-testid="issue-slice">{{ slice(c) }}</code></template
     >

@@ -34,6 +34,11 @@ describe('ExprInput', () => {
     expect(wrapper.find('.cm-lintRange-warning').text()).toBe('0.5')
   })
 
+  it('has a single-line form for short values', () => {
+    expect(mountInput({ modelValue: 'k', single: true }).classes()).toContain('single')
+    expect(mountInput({ modelValue: 'k' }).classes()).not.toContain('single')
+  })
+
   it('follows a new value from outside', async () => {
     const wrapper = mountInput({ modelValue: 'd1 != nil' })
     await wrapper.setProps({ modelValue: 'jev != nil' })

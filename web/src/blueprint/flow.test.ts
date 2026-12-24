@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Graph } from '../api/gen/types.gen'
-import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, NODE_DESCRIPTION, nodeHeight, PORT_ROW, renameNodeRef, uniqueName } from './flow'
+import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, replacedEdge, NODE_DESCRIPTION, nodeHeight, PORT_ROW, renameNodeRef, uniqueName } from './flow'
 import { portLookup, portTable, renameInputs, type ConditionInputs } from './ports'
 import { OPTIONS } from './ports.fixture'
 
@@ -227,6 +227,18 @@ describe('connectionProblem', () => {
     expect(connectionProblem({ source: 'k2', sourceHandle: 'out', target: 'k1', targetHandle: 'event' }, taken, ports)?.code).toBe('exec_data')
     expect(connectionProblem({ source: 'k2', sourceHandle: 'result', target: 'k1', targetHandle: 'event' }, taken, ports, table.typeGroups)?.code).toBe('input_taken')
     expect(connectionProblem({ source: 'k1', sourceHandle: 'result', target: 'c1', targetHandle: 'src.reply_sender' }, [], ports, table.typeGroups)?.code).toBe('ref_mismatch')
+  })
+
+  it('lets a new edge from a taken execution output replace the old one, and says which', () => {
+    const list = [edge(['c1', 'yes', 'k1', 'in'], 0)]
+    const ports = portLookup(nodes, table, { inputs, edges: list })
+    const conn = { source: 'c1', sourceHandle: 'yes', target: 'k2', targetHandle: 'in' }
+    expect(connectionProblem(conn, list, ports, table.typeGroups, { replace: true })).toBeNull()
+    expect(replacedEdge(conn, list, ports)?.id).toBe('x0')
+    expect(replacedEdge({ source: 'src', sourceHandle: 'message', target: 'k2', targetHandle: 'event' }, [edge(['src', 'message', 'k1', 'event'], 0)], ports)).toBeUndefined()
+    const loop = [edge(['k1', 'out', 'k2', 'in'], 0), edge(['k2', 'out', 'k3', 'in'], 1)]
+    const loopPorts = portLookup(nodes, table, { inputs, edges: loop })
+    expect(connectionProblem({ source: 'k2', sourceHandle: 'out', target: 'k1', targetHandle: 'in' }, loop, loopPorts, table.typeGroups, { replace: true })?.code).toBe('cycle')
   })
 })
 

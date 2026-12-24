@@ -106,6 +106,17 @@ describe('BlueprintCanvas', () => {
     expect(wrapper.find('[data-testid="canvas-counts"]').text()).toContain('4')
   })
 
+  it('speaks the canvas in the interface language and names the zoom group', async () => {
+    const locale = i18n.global.locale.value
+    onTestFinished(() => void (i18n.global.locale.value = locale))
+    const { wrapper } = mountCanvas()
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(wrapper.get('.bp-zoom').attributes('aria-label')).toBe('缩放')
+    expect(document.body.textContent).toContain('按回车或空格选中节点')
+    expect(wrapper.get('.bp-zoom-value').attributes('aria-live')).toBeUndefined()
+  })
+
   it('draws a placeholder port for an edge whose port is gone', async () => {
     const { wrapper } = mountCanvas()
     await flushPromises()
@@ -341,7 +352,7 @@ describe('BlueprintCanvas', () => {
       const { wrapper } = await start('s1', 'in', 'target')
       expect(cell(wrapper, 's1', 'in')).toContain('drag-from')
       expect(cell(wrapper, 'k1', 'out')).toContain('drag-ok')
-      expect(cell(wrapper, 'c1', 'yes')).toContain('drag-blocked')
+      expect(cell(wrapper, 'c1', 'yes')).toContain('drag-ok')
       expect(cell(wrapper, 'k1', 'result')).toContain('drag-blocked')
     })
 

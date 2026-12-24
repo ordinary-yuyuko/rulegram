@@ -3,6 +3,7 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import type { GroupAdminItem } from '../../api/gen/types.gen'
 import { i18n } from '../../i18n'
 import ActionInspector from './ActionInspector.vue'
+import { pendingInputKey } from '../context'
 
 const ADMINS: GroupAdminItem[] = [
   { telegram_id: 1, display_name: 'Owner', admin_type: 'owner', username: 'boss' },
@@ -31,12 +32,50 @@ describe('ActionInspector', () => {
       await w.get('[data-testid="send-admin-2"]').setValue(true)
       expect(last(w).mentions).toEqual([{ id: 2 }])
       await w.setProps({ config: { ...base, mentions: [{ id: 2 }] } })
-      await w.get('[data-testid="send-username"]').setValue('@Someone ')
-      await w.get('[data-testid="send-username"]').trigger('keydown', { key: 'Enter' })
+      await w.get('[data-testid="send-username-add"]').trigger('click')
+      await flushPromises()
+      await w.get('[data-testid="send-username-input"]').setValue('@Someone ')
+      await w.get('[data-testid="send-username-input"]').trigger('keydown', { key: 'Enter' })
       expect(last(w).mentions).toEqual([{ id: 2 }, { username: 'Someone' }])
       await w.setProps({ config: { ...base, mentions: [{ id: 2 }, { username: 'Someone' }] } })
       expect(w.get('[data-testid="send-admin-1"]').attributes('disabled')).toBeDefined()
-      expect(w.get('[data-testid="send-username"]').attributes('disabled')).toBeDefined()
+      expect(w.get('[data-testid="send-username-tag-0"]').text()).toContain('Someone')
+      expect(w.get('[data-testid="send-username-add"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('adds a typed username when the box loses focus and says when it is already there', async () => {
+      const pending: [string, string | null][] = []
+      const w = mount(ActionInspector, {
+        props: { kind: 'send_message' as never, config: { ...base, mentions: [{ username: 'Some' }] }, admins: ADMINS, limits: { ...LIMITS, mentions: 5 } },
+        global: { plugins: [i18n], provide: { [pendingInputKey as symbol]: (k: string, p: string | null) => pending.push([k, p]) } },
+        attachTo: document.body,
+      })
+      await w.get('[data-testid="send-username-add"]').trigger('click')
+      await flushPromises()
+      const input = w.get('[data-testid="send-username-input"]')
+      await input.setValue('@some')
+      expect(w.get('[data-testid="send-username-problem"]').text()).toContain('some')
+      expect(pending.at(-1)![1]).toContain('some')
+      await input.trigger('blur')
+      expect(w.emitted('update')).toBeUndefined()
+      await input.setValue('other')
+      expect(pending.at(-1)![1]).toBeNull()
+      await input.trigger('blur')
+      expect(last(w).mentions).toEqual([{ username: 'Some' }, { username: 'other' }])
+    })
+
+    it('puts the shown delay back when the box is left empty', async () => {
+      const w = mountInspector('send_message', { ...base, delete_after: 30 })
+      const input = w.get('[data-testid="send-delete-after"]')
+      await input.setValue('')
+      await input.trigger('blur')
+      expect((input.element as HTMLInputElement).value).toBe('30')
+      expect(w.emitted('update')).toBeUndefined()
+    })
+
+    it('does not repeat the node description, the inspector header has it', () => {
+      const w = mountInspector('send_message', base)
+      expect(w.find('[data-testid="action-desc"]').exists()).toBe(false)
     })
 
     it('shows a stored ID no longer in the admin list and lets it be removed', async () => {
@@ -84,6 +123,15 @@ describe('ActionInspector', () => {
       await w.get('[data-testid="dm-to-admins"]').trigger('click')
       expect(last(w)).toEqual({ to: 'admins', selected: [], text: '' })
       expect(w.find('[data-testid="action-note-dm"]').exists()).toBe(true)
+    })
+
+    it('brings back the picked people after switching to all admins and back', async () => {
+      const w = mountInspector('dm_admins', { to: 'selected', selected: [1, 2], text: '' })
+      await w.get('[data-testid="dm-to-admins"]').trigger('click')
+      expect(last(w)).toEqual({ to: 'admins', selected: [], text: '' })
+      await w.setProps({ config: { to: 'admins', selected: [], text: '' } })
+      await w.get('[data-testid="dm-to-selected"]').trigger('click')
+      expect(last(w)).toEqual({ to: 'selected', selected: [1, 2], text: '' })
     })
   })
 })

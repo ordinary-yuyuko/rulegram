@@ -139,12 +139,21 @@ export interface ConnectionProblem {
   have?: string
 }
 
+export function replacedEdge<E extends EdgeLike>(conn: ConnectionLike, edges: E[], ports: PortLookup): E | undefined {
+  const out = portOf(ports(conn.source)?.outputs, conn.sourceHandle ?? '')
+  if (!out || !isExec(out)) return undefined
+  return edges.find((e) => e.source === conn.source && e.sourceHandle === (conn.sourceHandle ?? ''))
+}
+
 export function connectionProblem(
   conn: ConnectionLike,
-  edges: EdgeLike[],
+  all: EdgeLike[],
   ports: PortLookup,
   typeGroups: PortTable['typeGroups'] = {},
+  opts: { replace?: boolean } = {},
 ): ConnectionProblem | null {
+  const old = opts.replace ? replacedEdge(conn, all, ports) : undefined
+  const edges = old ? all.filter((e) => e !== old) : all
   const { source, target } = conn
   const sourceHandle = conn.sourceHandle ?? ''
   const targetHandle = conn.targetHandle ?? ''

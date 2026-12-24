@@ -36,6 +36,8 @@ const props = defineProps<{
   walkedEdges?: Set<string>
   walkedNodes?: Map<string, NodeWalk>
   label?: string
+  highlight?: string | null
+  cover?: () => number
 }>()
 const nodes = defineModel<CanvasNode[]>('nodes', { required: true })
 const edges = defineModel<CanvasEdge[]>('edges', { required: true })
@@ -43,6 +45,7 @@ const emit = defineEmits<{
   connect: [conn: Connection]
   select: [sel: { node: string | null; edge: string | null }]
   dropKind: [kind: NodeKind, position: { x: number; y: number }]
+  dragEnd: []
 }>()
 
 const { t, te } = useI18n()
@@ -52,6 +55,39 @@ const instance = ref<VueFlowInstance | null>(null)
 const zoom = ref(1)
 
 const dotSize = computed(() => (prefs.effectiveTheme === 'light' ? 0.75 : 1))
+
+const ariaLabels = computed(() => ({
+  'node.a11yDescription.default': t('blueprintEditor.flow.nodeA11yDescription'),
+  'node.a11yDescription.keyboardDisabled': t('blueprintEditor.flow.nodeKeyboardDisabled'),
+  'node.a11yDescription.ariaLiveMessage': ({ x, y }: { direction: string; x: number; y: number }) => t('blueprintEditor.flow.a11yMoved', { x: Math.round(x), y: Math.round(y) }),
+  'edge.a11yDescription.default': t('blueprintEditor.flow.edgeA11yDescription'),
+  'controls.ariaLabel': t('blueprintEditor.flow.controls'),
+  'controls.zoomIn.ariaLabel': t('blueprintEditor.zoomIn'),
+  'controls.zoomOut.ariaLabel': t('blueprintEditor.zoomOut'),
+  'controls.fitView.ariaLabel': t('blueprintEditor.fit'),
+  'controls.interactive.ariaLabel': t('blueprintEditor.flow.interactive'),
+  'minimap.ariaLabel': t('blueprintEditor.flow.minimap'),
+  'handle.ariaLabel': t('blueprintEditor.flow.handle'),
+}))
+
+const ANNOUNCE_MS = 600
+const spoken = ref('')
+let announceTimer: ReturnType<typeof setTimeout> | undefined
+watch(zoom, (z) => {
+  clearTimeout(announceTimer)
+  announceTimer = setTimeout(() => (spoken.value = t('blueprintEditor.flow.zoomed', { n: Math.round(z * 100) })), ANNOUNCE_MS)
+})
+onBeforeUnmount(() => clearTimeout(announceTimer))
+
+watch(
+  [nodes, () => props.highlight],
+  () => {
+    const want = (n: CanvasNode) => (n.id === props.highlight ? 'bp-highlight' : undefined)
+    if (nodes.value.every((n) => n.class === want(n))) return
+    nodes.value = nodes.value.map((n) => ({ ...n, class: want(n) }))
+  },
+  { immediate: true },
+)
 
 const sourcePort = (e: CanvasEdge) => props.ports(e.source)?.outputs.find((p) => p.name === e.sourceHandle)
 const targetPort = (e: CanvasEdge) => props.ports(e.target)?.inputs.find((p) => p.name === e.targetHandle)
@@ -106,7 +142,7 @@ function connOf(d: Drag, node: string, port: string): ConnectionLike {
 }
 
 function problem(c: ConnectionLike) {
-  return connectionProblem(c, edges.value, canvasPorts, props.typeGroups ?? {})
+  return connectionProblem(c, edges.value, canvasPorts, props.typeGroups ?? {}, { replace: true })
 }
 
 const dragStates = computed(() => {
@@ -346,9 +382,24 @@ async function zoomBy(factor: number) {
 
 async function fit() {
   const vf = instance.value
+  const el = root.value
   if (!vf) return
-  await vf.fitView(FIT)
-  zoom.value = vf.getViewport().zoom
+  const cover = props.cover?.() ?? 0
+  if (!cover || !el || !nodes.value.length) {
+    await vf.fitView(FIT)
+    zoom.value = vf.getViewport().zoom
+    return
+  }
+  const { width, height } = el.getBoundingClientRect()
+  const boxes = nodes.value.map((n) => ({ ...n.position, ...sizeOf(n.id) }))
+  const x0 = Math.min(...boxes.map((b) => b.x))
+  const y0 = Math.min(...boxes.map((b) => b.y))
+  const x1 = Math.max(...boxes.map((b) => b.x + b.width))
+  const y1 = Math.max(...boxes.map((b) => b.y + b.height))
+  const room = Math.max(width - cover, width / 3) - 2 * FIT.padding
+  const z = Math.min(FIT.maxZoom, MAX_ZOOM, Math.max(MIN_ZOOM, Math.min(room / (x1 - x0 || 1), (height - 2 * FIT.padding) / (y1 - y0 || 1))))
+  await vf.setViewport({ x: FIT.padding + (room - (x1 - x0) * z) / 2 - x0 * z, y: (height - (y1 - y0) * z) / 2 - y0 * z, zoom: z })
+  zoom.value = z
 }
 
 function reveal(id: string) {
@@ -384,7 +435,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 </script>
 
 <template>
-  <div ref="root" class="bp-canvas" :aria-label="t('blueprintEditor.canvas')" role="region"
+  <div ref="root" class="bp-canvas" :aria-label="t('blueprintEditor.canvas')" role="region" tabindex="-1"
     @dragover="onDragOver"
     @drop="onDrop"
     @pointerdown="onPanePointerDown"
@@ -404,11 +455,13 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       :min-zoom="MIN_ZOOM"
       :max-zoom="MAX_ZOOM"
       :zoom-on-double-click="false"
+      :aria-label-config="ariaLabels"
       attribution-position="top-right"
       @init="onInit"
       @connect="(c) => emit('connect', c)"
       @connect-start="onConnectStart"
       @connect-end="onConnectEnd"
+      @node-drag-stop="emit('dragEnd')"
       @selection-change="onSelection"
       @edge-mouse-enter="onEdgeHover"
       @edge-mouse-move="onEdgeHover"
@@ -445,11 +498,12 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
     <div class="bp-canvas-counts mono" data-testid="canvas-counts">
       {{ t('blueprintEditor.counts', { nodes: nodes.length, edges: edges.length }) }}
     </div>
-    <div class="bp-zoom" role="group">
+    <span class="sr-only" aria-live="polite" data-testid="zoom-spoken">{{ spoken }}</span>
+    <div class="bp-zoom" role="group" :aria-label="t('blueprintEditor.flow.zoomGroup')">
       <button type="button" :aria-label="t('blueprintEditor.zoomOut')" :title="t('blueprintEditor.zoomOut')" @click="zoomBy(1 / 1.2)">
         <AppIcon name="minus" :size="12" />
       </button>
-      <span class="bp-zoom-value mono" aria-live="polite">{{ Math.round(zoom * 100) }}%</span>
+      <span class="bp-zoom-value mono" aria-hidden="true">{{ Math.round(zoom * 100) }}%</span>
       <button type="button" :aria-label="t('blueprintEditor.zoomIn')" :title="t('blueprintEditor.zoomIn')" @click="zoomBy(1.2)">
         <AppIcon name="plus" :size="12" />
       </button>
@@ -488,6 +542,14 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   padding: 0;
   background: transparent;
   box-shadow: none;
+}
+.bp-canvas:focus {
+  outline: none;
+}
+.bp-canvas :deep(.vue-flow__node.bp-highlight .bp-node) {
+  box-shadow:
+    var(--node-shadow),
+    0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 .bp-canvas :deep(.vue-flow__node:focus-visible) {
   outline: 2px solid var(--accent);

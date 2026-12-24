@@ -48,6 +48,15 @@ describe('RecordSinkInspector', () => {
     expect(r.get('[data-testid="record-storage-stored"]').attributes('disabled')).toBeDefined()
   })
 
+  it('uses the shared segmented control and points it at its problems', () => {
+    const w = mountInspector({ image_storage: 'metadata' }, { grants: DENIED, issues: [{ code: 'unknown_value', path: 'config/image_storage' }] })
+    const group = w.get('.rg-seg[role="radiogroup"]')
+    expect(group.find('[data-testid="record-grant"]').exists()).toBe(true)
+    expect(group.get('[data-testid="record-storage-metadata"]').text()).toContain('Metadata only')
+    const ids = group.attributes('aria-describedby')!.split(' ')
+    expect(ids.map((id) => w.find(`[id="${id}"]`).text()).join(' ')).toContain('Not one of the allowed values')
+  })
+
   it('shows errors on the image storage field', () => {
     const w = mountInspector({ image_storage: 'metadata' }, { issues: [{ code: 'unknown_value', path: 'config/image_storage' }] })
     expect(w.text()).toContain('Not one of the allowed values')

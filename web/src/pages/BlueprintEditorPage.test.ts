@@ -31,7 +31,7 @@ const api = vi.hoisted(() => ({
 }))
 const download = vi.hoisted(() => ({ saveJson: vi.fn() }))
 vi.mock('../blueprint/download', async (orig) => ({ ...(await orig<typeof import('../blueprint/download')>()), saveJson: download.saveJson }))
-const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn() }))
+const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), info: vi.fn() }))
 const canvasApi = vi.hoisted(() => ({ keepVisible: vi.fn() }))
 const dryDialogApi = vi.hoisted(() => ({ refresh: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
@@ -244,7 +244,7 @@ function failed(status: number, reason: string, errors: unknown[] = [], detail?:
   return { data: undefined, error: { status, errors, detail }, response: new Response(null, { status, headers: { 'X-Rulegram-Reason': reason } }) }
 }
 
-async function mountPage(actions: string[], { realDrawer = false } = {}) {
+async function mountPage(actions: string[], { realDrawer = false, attach = false } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/groups/:groupId/blueprints/:blueprintId', component: BlueprintEditorPage }],
@@ -262,7 +262,7 @@ async function mountPage(actions: string[], { realDrawer = false } = {}) {
       },
       provide: { [groupKey as symbol]: { group: ref(group(actions)), setGroup: vi.fn(), reload: vi.fn() } },
     },
-    attachTo: realDrawer ? document.body : undefined,
+    attachTo: realDrawer || attach ? document.body : undefined,
   })
   await flushPromises()
   return wrapper
@@ -273,6 +273,22 @@ async function rename(wrapper: Awaited<ReturnType<typeof mountPage>>, id: string
   await wrapper.get('[data-testid="node-name"]').setValue(name)
 }
 
+async function move(wrapper: Awaited<ReturnType<typeof mountPage>>, id: string, position: { x: number; y: number }) {
+  const canvas = wrapper.getComponent(CanvasStub)
+  canvas.vm.$emit('update:nodes', (canvas.props('nodes') as CanvasNode[]).map((n) => (n.id === id ? { ...n, position } : n)))
+  await flushPromises()
+}
+
+function press(key: string, mods: { ctrl?: boolean; meta?: boolean; shift?: boolean } = {}, target: EventTarget = document) {
+  const e = new KeyboardEvent('keydown', { key, ctrlKey: !!mods.ctrl, metaKey: !!mods.meta, shiftKey: !!mods.shift, bubbles: true, cancelable: true })
+  target.dispatchEvent(e)
+  return e
+}
+
+function names(wrapper: Awaited<ReturnType<typeof mountPage>>) {
+  return wrapper.findAll('[data-testid^="pick-"]').map((b) => b.text())
+}
+
 enableAutoUnmount(afterEach)
 afterEach(() => vi.useRealTimers())
 
@@ -280,7 +296,7 @@ describe('BlueprintEditorPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
-    for (const fn of [...Object.values(api), dialog.warning, dialog.error, canvasApi.keepVisible, dryDialogApi.refresh, download.saveJson, toast.success, toast.warning]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, canvasApi.keepVisible, dryDialogApi.refresh, download.saveJson, toast.success, toast.warning, toast.info]) fn.mockReset()
     api.getBlueprint.mockResolvedValue(res(detail()))
     api.getBlueprintOptions.mockResolvedValue(res(OPTIONS))
     api.checkBlueprintGraph.mockReturnValue(new Promise(() => {}))
@@ -305,9 +321,7 @@ describe('BlueprintEditorPage', () => {
     expect(wrapper.find('[data-testid="save"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="readonly-notice"]').exists()).toBe(true)
     expect(wrapper.get('[data-testid="canvas"]').attributes('data-readonly')).toBe('true')
-    for (const k of ['event_source', 'decision', 'record_sink', 'stop']) {
-      expect(wrapper.get(`[data-testid="palette-${k}"]`).attributes('disabled')).toBeDefined()
-    }
+    expect(wrapper.find('[data-testid="palette-decision"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="toggle-enabled"]').exists()).toBe(false)
     await wrapper.get('[data-testid="open-settings"]').trigger('click')
     expect(wrapper.find('[data-testid="description-input"]').exists()).toBe(false)
@@ -514,6 +528,52 @@ describe('BlueprintEditorPage', () => {
       expect(document.querySelector('[data-testid="inspector-k1"]')).not.toBeNull()
       expect(document.activeElement).toBe(document.querySelector('[data-testid="question-0-instructions"]'))
     })
+
+    it('points each inspector field at its hint and error', async () => {
+      const wrapper = await mountPage(['group.blueprints.manage'], { realDrawer: true })
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      await flushPromises()
+      const input = document.querySelector('[data-testid="question-0-name"]')!
+      const ids = input.getAttribute('aria-describedby')!.split(' ')
+      expect(ids.map((id) => document.getElementById(id)!.textContent).join(' ')).toContain('d1.money.prob')
+    })
+
+    it('opens a folded question to reach the field of the first error', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(
+        failed(422, 'graph_invalid', [
+          { location: 'nodes/k1/config/questions/0/name', message: 'required' },
+          { location: 'nodes/r1/name', message: 'required' },
+        ]),
+      )
+      const wrapper = await mountPage(['group.blueprints.manage'], { realDrawer: true })
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLElement>('[data-testid="question-0-toggle"]')!.click()
+      await flushPromises()
+      expect(document.querySelector('[data-testid="question-0-name"]')).toBeNull()
+      await wrapper.get('[data-testid="pick-r1"]').trigger('click')
+      await wrapper.get('[data-testid="node-name"]').setValue('ads')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(document.activeElement).toBe(document.querySelector('[data-testid="question-0-name"]'))
+    })
+
+    it('focuses the port in the list for a port error, and selects the edge for an edge error', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'nodes/k1/ports/event', message: 'input_unconnected' }]))
+      const wrapper = await mountPage(['group.blueprints.manage'], { realDrawer: true })
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect((document.activeElement as HTMLElement).dataset.issuePath).toBe('ports/event')
+      expect(document.activeElement!.closest('[data-testid="port-issues"]')).not.toBeNull()
+
+      api.saveBlueprintVersion.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'edges/e2', message: 'type_mismatch' }]))
+      await wrapper.get('[data-testid="pick-r1"]').trigger('click')
+      await wrapper.get('[data-testid="node-name"]').setValue('ads2')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(document.querySelector('[data-testid="inspector-edge"]')).not.toBeNull()
+    })
   })
 
   it('tells the user someone else saved first and reloads on request', async () => {
@@ -525,7 +585,18 @@ describe('BlueprintEditorPage', () => {
     expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('version 5')
 
     api.getBlueprint.mockResolvedValue(res(detail({ current_version: 5, version: { version: 5, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' } })))
+    dialog.warning.mockReturnValue({})
     await wrapper.get('[data-testid="reload"]').trigger('click')
+    expect(api.getBlueprint).toHaveBeenCalledTimes(1)
+    const ask = dialog.warning.mock.calls[0][0]
+    expect(ask.positiveText).toBe('Reload and discard my changes')
+    const body = mount({ render: () => ask.content() }, { global: { plugins: [i18n] } })
+    expect(body.text()).toContain('Your changes will be lost')
+    await body.get('[data-testid="download-draft"]').trigger('click')
+    expect(download.saveJson).toHaveBeenCalledWith('ad-check', expect.objectContaining({ format: 'rulegram.blueprints', version: 1 }))
+    const file = download.saveJson.mock.calls[0][1]
+    expect(file.blueprints[0].graph.nodes.find((n: { id: string }) => n.id === 'r1').name).toBe('ads')
+    await ask.onPositiveClick()
     await flushPromises()
     expect(api.getBlueprint).toHaveBeenCalledTimes(2)
     expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('v5')
@@ -677,12 +748,15 @@ describe('BlueprintEditorPage', () => {
 
   it('tells the user the bot must be an admin to receive member joins', async () => {
     let wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="pick-src"]').trigger('click')
     expect(wrapper.find('[data-testid="member-join-hint"]').exists()).toBe(false)
     wrapper.unmount()
 
     const join = { ...GRAPH, nodes: [{ ...GRAPH.nodes![0], config: { event: 'member_join', exclude: { bots: true, added_by_admins: true }, sender_profile: true } }] } as Graph
     api.getBlueprint.mockResolvedValue(res(detail({ event: 'member_join', graph: join })))
     wrapper = await mountPage([])
+    expect(wrapper.find('[data-testid="member-join-hint"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="pick-src"]').trigger('click')
     expect(wrapper.get('[data-testid="member-join-hint"]').text()).toContain('The bot must be a group admin to receive member join events')
     expect(wrapper.get('[data-testid="editor-event"]').text()).toBe('Member join')
   })
@@ -1340,7 +1414,16 @@ describe('BlueprintEditorPage', () => {
       expect(canvasApi.keepVisible).toHaveBeenCalledWith('k1', expect.any(Number))
     })
 
-    it('clears the marks and the result once the graph changes', async () => {
+    it('keeps the marks when a node is only moved', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(res({ trace: DRY_TRACE }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await dryRun(wrapper)
+      await move(wrapper, 'k1', { x: 300, y: 40 })
+      expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-nodes')).toBe('src:1,k1:2!')
+      expect(wrapper.find('[data-testid="dry-run-stale"]').exists()).toBe(false)
+    })
+
+    it('keeps the result once the graph changes, takes the marks off the canvas and says it is out of date', async () => {
       api.runBlueprintDryRun.mockResolvedValue(res({ trace: DRY_TRACE }))
       const wrapper = await mountPage(['group.blueprints.manage'])
       await dryRun(wrapper)
@@ -1348,7 +1431,27 @@ describe('BlueprintEditorPage', () => {
       await rename(wrapper, 'k1', 'money2')
       expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-nodes')).toBeUndefined()
       expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-edges')).toBeUndefined()
+      expect(wrapper.find('[data-testid="dry-run-drawer"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="dry-run-stale"]').text()).toBe('Out of date')
+    })
+
+    it('reopens the result and clears the marks from the toolbar', async () => {
+      api.runBlueprintDryRun.mockResolvedValue(res({ trace: DRY_TRACE }))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      expect(wrapper.find('[data-testid="dry-run-result"]').exists()).toBe(false)
+      await dryRun(wrapper)
+      await wrapper.get('[data-testid="dry-run-clear"]').trigger('click')
+      expect(wrapper.find('[data-testid="dry-run-result"]').exists()).toBe(false)
+
+      await dryRun(wrapper)
+      wrapper.getComponent({ name: 'DryRunDrawer' }).vm.$emit('update:show', false)
+      await flushPromises()
       expect(wrapper.find('[data-testid="dry-run-drawer"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="dry-run-result"]').trigger('click')
+      expect(wrapper.find('[data-testid="dry-run-drawer"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="dry-run-clear-marks"]').trigger('click')
+      expect(wrapper.get('[data-testid="canvas"]').attributes('data-walked-nodes')).toBeUndefined()
+      expect(wrapper.find('[data-testid="dry-run-result"]').exists()).toBe(false)
     })
 
     it('shows it is running, lets the dialog close without cancelling, and drops a result for a graph that has changed since', async () => {
@@ -1388,7 +1491,7 @@ describe('BlueprintEditorPage', () => {
       const wrapper = await mountPage(['group.blueprints.manage'])
       await dryRun(wrapper)
       expect(wrapper.find('[data-testid="dry-dialog"]').exists()).toBe(false)
-      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('1 errors')
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('1 error')
       expect(wrapper.get('[data-testid="inspector-k1"]').get('[data-testid="question-0"]').text()).toContain('Required')
     })
 
@@ -1707,6 +1810,21 @@ describe('BlueprintEditorPage', () => {
       expect(takeOutcome(12)).toEqual({ groupId: 12, folderId: 9, created: 2 })
     })
 
+    it('asks before skipping a blueprint that was changed', async () => {
+      dialog.warning.mockReturnValue({})
+      const { wrapper } = await mountImport()
+      await wrapper.get('[data-testid="pick-src"]').trigger('click')
+      await wrapper.get('[data-testid="node-name"]').setValue('changed')
+      await wrapper.get('[data-testid="import-skip"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 1 / 3: ad-check')
+      const ask = dialog.warning.mock.calls[0][0]
+      expect(ask.positiveText).toBe('Skip and discard changes')
+      await ask.onPositiveClick()
+      await flushPromises()
+      expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 2 / 3: links')
+    })
+
     it('puts the graph from the check on the canvas, only the first time', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
       const upgraded: Graph = { schema: 2, nodes: [{ ...SOURCE, name: 'upgraded' }], edges: [] }
@@ -1755,7 +1873,7 @@ describe('BlueprintEditorPage', () => {
       const { wrapper } = await mountImport()
       await wrapper.get('[data-testid="import-create"]').trigger('click')
       await flushPromises()
-      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('1 problems')
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('1 problem')
       expect(wrapper.find('[data-testid="inspector-src"]').exists()).toBe(true)
       expect(wrapper.get('[data-testid="import-progress"]').text()).toBe('Import 1 / 3: ad-check')
       expect(wrapper.get('[data-testid="import-create"]').attributes('disabled')).toBeDefined()
@@ -1951,5 +2069,276 @@ describe('BlueprintEditorPage', () => {
       expect(wrapper.get('[data-testid="pending-note"]').text()).toContain('只有群主能启用')
     })
   })
-})
 
+  describe('undo and redo', () => {
+    const MANAGE = ['group.blueprints.manage']
+
+    it('undoes and redoes a change of the graph with the keyboard and the toolbar', async () => {
+      const wrapper = await mountPage(MANAGE)
+      expect(wrapper.get('[data-testid="undo"]').attributes('disabled')).toBeDefined()
+      expect(wrapper.get('[data-testid="undo"]').attributes('aria-label')).toBe('Undo')
+      expect(wrapper.get('[data-testid="redo"]').attributes('aria-label')).toBe('Redo')
+      await rename(wrapper, 'r1', 'ads')
+      expect(wrapper.get('[data-testid="undo"]').attributes('disabled')).toBeUndefined()
+      expect(press('z', { ctrl: true }).defaultPrevented).toBe(true)
+      await flushPromises()
+      expect(names(wrapper)).toEqual(['消息源', 'money', 'record'])
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+      press('z', { ctrl: true, shift: true })
+      await flushPromises()
+      expect(names(wrapper)).toContain('ads')
+      press('z', { meta: true })
+      await flushPromises()
+      press('y', { ctrl: true })
+      await flushPromises()
+      expect(names(wrapper)).toContain('ads')
+      await wrapper.get('[data-testid="undo"]').trigger('click')
+      expect(names(wrapper)).toContain('record')
+      await wrapper.get('[data-testid="redo"]').trigger('click')
+      expect(names(wrapper)).toContain('ads')
+      expect(wrapper.get('[data-testid="redo"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('takes back typing in one field as one step, and a new step after the field lost focus', async () => {
+      const wrapper = await mountPage(MANAGE)
+      await wrapper.get('[data-testid="pick-r1"]').trigger('click')
+      const input = wrapper.get('[data-testid="node-name"]')
+      for (const v of ['r', 'ra', 'rad']) await input.setValue(v)
+      await input.trigger('focusout')
+      await input.setValue('rads')
+      press('z', { ctrl: true })
+      await flushPromises()
+      expect(names(wrapper)).toContain('rad')
+      press('z', { ctrl: true })
+      await flushPromises()
+      expect(names(wrapper)).toContain('record')
+    })
+
+    it('takes back one drag as one step', async () => {
+      const wrapper = await mountPage(MANAGE)
+      const at = () => (wrapper.getComponent(CanvasStub).props('nodes') as CanvasNode[]).find((n) => n.id === 'k1')!.position
+      await move(wrapper, 'k1', { x: 250, y: 4 })
+      await move(wrapper, 'k1', { x: 260, y: 8 })
+      wrapper.getComponent(CanvasStub).vm.$emit('drag-end')
+      await move(wrapper, 'k1', { x: 300, y: 8 })
+      press('z', { ctrl: true })
+      await flushPromises()
+      expect(at()).toEqual({ x: 260, y: 8 })
+      press('z', { ctrl: true })
+      await flushPromises()
+      expect(at()).toEqual({ x: 240, y: 0 })
+    })
+
+    it('brings back a deleted node with its edges', async () => {
+      const wrapper = await mountPage(MANAGE)
+      await wrapper.get('[data-testid="pick-k1"]').trigger('click')
+      await wrapper.get('[data-testid="delete-node"]').trigger('click')
+      expect(names(wrapper)).toEqual(['消息源', 'record'])
+      press('z', { ctrl: true })
+      await flushPromises()
+      expect(names(wrapper)).toEqual(['消息源', 'money', 'record'])
+      expect(wrapper.get('[data-testid="save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('leaves the keys to a text field that has focus', async () => {
+      const wrapper = await mountPage(MANAGE, { attach: true })
+      await rename(wrapper, 'r1', 'ads')
+      const e = press('z', { ctrl: true }, wrapper.get('[data-testid="node-name"]').element)
+      await flushPromises()
+      expect(e.defaultPrevented).toBe(false)
+      expect(names(wrapper)).toContain('ads')
+    })
+
+    it('keeps the steps across a save, and undoing past it makes the graph unsaved again', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }))
+      const wrapper = await mountPage(MANAGE)
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+      press('z', { ctrl: true })
+      await flushPromises()
+      expect(names(wrapper)).toContain('record')
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+    })
+
+    it('forgets the steps when the blueprint is loaded again', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(failed(409, 'version_conflict', [], 'current version 5'))
+      dialog.warning.mockReturnValue({})
+      const wrapper = await mountPage(MANAGE)
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="reload"]').trigger('click')
+      await flushPromises()
+      await dialog.warning.mock.calls[0][0].onPositiveClick()
+      await flushPromises()
+      expect(wrapper.get('[data-testid="undo"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('is not there for a read-only user, and does nothing while an old version is shown', async () => {
+      const viewer = await mountPage([])
+      expect(viewer.find('[data-testid="undo"]').exists()).toBe(false)
+      viewer.unmount()
+
+      api.getBlueprintVersion.mockResolvedValue(res({ version: 2, graph: OLD, saved_by: SAVER, saved_at: '2026-12-19T10:01:00Z' }))
+      const wrapper = await mountPage(MANAGE)
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="open-history"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="view-2"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="undo"]').attributes('disabled')).toBeDefined()
+      press('z', { ctrl: true })
+      await wrapper.get('[data-testid="back-to-current"]').trigger('click')
+      expect(names(wrapper)).toContain('ads')
+    })
+  })
+
+  describe('keyboard', () => {
+    it('saves with Ctrl+S, also from a text field', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }))
+      const wrapper = await mountPage(['group.blueprints.manage'], { attach: true })
+      await rename(wrapper, 'r1', 'ads')
+      const e = press('s', { ctrl: true }, wrapper.get('[data-testid="node-name"]').element)
+      await flushPromises()
+      expect(e.defaultPrevented).toBe(true)
+      expect(api.saveBlueprintVersion).toHaveBeenCalledTimes(1)
+    })
+
+    it('lists the shortcuts from the toolbar and with ?', async () => {
+      const wrapper = await mountPage(['group.blueprints.manage'], { attach: true })
+      const panel = () => document.querySelector('[data-testid="shortcuts"]')
+      expect(panel()).toBeNull()
+      await wrapper.get('[data-testid="open-shortcuts"]').trigger('click')
+      await flushPromises()
+      const text = panel()!.textContent!
+      for (const s of ['Undo', 'Redo', 'Save', 'Delete', 'Right mouse button', 'Shift', 'Arrow keys']) expect(text).toContain(s)
+      wrapper.unmount()
+      await flushPromises()
+      await mountPage(['group.blueprints.manage'], { attach: true })
+      expect(panel()).toBeNull()
+      press('?', { shift: true })
+      await flushPromises()
+      expect(panel()).not.toBeNull()
+    })
+  })
+
+  describe('blueprint settings switches', () => {
+    it('puts a switch back when the change fails', async () => {
+      api.updateBlueprint.mockResolvedValue(failed(503, 'unavailable'))
+      const wrapper = await mountPage(['group.blueprints.manage'])
+      await wrapper.get('[data-testid="open-settings"]').trigger('click')
+      for (const id of ['toggle-enabled', 'toggle-debug']) {
+        const el = wrapper.get(`[data-testid="${id}"]`).element as HTMLInputElement
+        const was = el.checked
+        el.checked = !was
+        await wrapper.get(`[data-testid="${id}"]`).trigger('change')
+        await flushPromises()
+        expect(el.checked).toBe(was)
+      }
+    })
+  })
+
+  describe('editing details', () => {
+    const MANAGE = ['group.blueprints.manage']
+
+    it('counts an unsaved description draft as an unsaved change and keeps it when the drawer closes', async () => {
+      const wrapper = await mountPage(MANAGE)
+      await wrapper.get('[data-testid="open-settings"]').trigger('click')
+      await wrapper.get('[data-testid="description-input"]').setValue('Deletes ads and links')
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Applied')
+      wrapper.findAllComponents(Show).find((c) => c.find('[data-testid="settings"]').exists())!.vm.$emit('update:show', false)
+      await flushPromises()
+      await wrapper.get('[data-testid="open-settings"]').trigger('click')
+      expect((wrapper.get('[data-testid="description-input"]').element as HTMLInputElement).value).toBe('Deletes ads and links')
+      expect(wrapper.find('[data-testid="description-unsaved"]').exists()).toBe(true)
+    })
+
+    it('treats what changed while saving as unsaved', async () => {
+      let resolve!: (v: unknown) => void
+      api.saveBlueprintVersion.mockReturnValue(new Promise((r) => (resolve = r)))
+      const wrapper = await mountPage(MANAGE)
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await wrapper.get('[data-testid="node-name"]').setValue('ads2')
+      resolve(res({ version: { version: 4, saved_by: SAVER, saved_at: '2026-12-19T11:00:00Z' }, warnings: [] }))
+      await flushPromises()
+      expect(wrapper.get('[data-testid="version-strip"]').text()).toContain('Unsaved')
+      expect(api.saveBlueprintVersion.mock.calls[0][0].body.graph.nodes.find((n: { id: string }) => n.id === 'r1').name).toBe('ads')
+    })
+
+    it('lets the problems notice be closed and drops it once the problems are fixed', async () => {
+      api.saveBlueprintVersion.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'nodes/r1/name', message: 'required' }]))
+      const wrapper = await mountPage(MANAGE)
+      await rename(wrapper, 'r1', '')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="editor-notice"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="notice-close"]').trigger('click')
+      expect(wrapper.find('[data-testid="editor-notice"]').exists()).toBe(false)
+
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      api.checkBlueprintGraph.mockResolvedValue(res({ errors: [], warnings: [], ref_inputs: {}, scope: {} }))
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      await wrapper.get('[data-testid="node-name"]').setValue('record')
+      vi.advanceTimersByTime(400)
+      await flushPromises()
+      expect(wrapper.find('[data-testid="editor-notice"]').exists()).toBe(false)
+    })
+
+    it('does not save while a typed label is not valid yet', async () => {
+      const wrapper = await mountPage(MANAGE)
+      await wrapper.get('[data-testid="palette-add_labels"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="add-labels-add"]').trigger('click')
+      await flushPromises()
+      await wrapper.get('[data-testid="add-labels-input"]').setValue(' spam')
+      await flushPromises()
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(api.saveBlueprintVersion).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('nothing was saved')
+    })
+
+    it('replaces the edge of a taken execution output and says so', async () => {
+      const wrapper = await mountPage(MANAGE)
+      wrapper.getComponent(CanvasStub).vm.$emit('connect', { source: 'src', sourceHandle: 'out', target: 'r1', targetHandle: 'in' })
+      await flushPromises()
+      expect(toast.info).toHaveBeenCalledWith('Replaced the edge 消息源 → money: an execution output has only one edge')
+      await wrapper.get('[data-testid="pick-r1"]').trigger('click')
+      press('z', { ctrl: true })
+      await flushPromises()
+      expect(api.saveBlueprintVersion).not.toHaveBeenCalled()
+    })
+
+    it('does not offer a second record node', async () => {
+      const wrapper = await mountPage(MANAGE)
+      const item = wrapper.get('[data-testid="palette-record_sink"]')
+      expect(item.attributes('disabled')).toBeDefined()
+      expect(item.attributes('title')).toBe('A blueprint has at most one record node')
+    })
+
+    it('folds the node palette away when read-only', async () => {
+      const wrapper = await mountPage([])
+      expect(wrapper.find('.bp-palette').exists()).toBe(false)
+      expect(wrapper.get('.bp-work').classes()).toContain('no-palette')
+    })
+
+    it('says what is wrong with each edge, names both ends and finds the edge on click', async () => {
+      const wrapper = await mountPage(MANAGE)
+      api.saveBlueprintVersion.mockResolvedValue(failed(422, 'graph_invalid', [{ location: 'edges/e2', message: 'type_mismatch' }]))
+      await rename(wrapper, 'r1', 'ads')
+      await wrapper.get('[data-testid="save"]').trigger('click')
+      await flushPromises()
+      expect(wrapper.find('[data-testid="inspector-edge"]').exists()).toBe(true)
+      await wrapper.get('[data-testid="open-issues"]').trigger('click')
+      const row = wrapper.get('[data-testid="flagged-edge-e2"]')
+      expect(row.text()).toContain('消息源')
+      expect(row.text()).toContain('money')
+      await row.trigger('click')
+      expect(wrapper.get('[data-testid="inspector-edge"]').text()).toContain('消息源 · Message')
+    })
+  })
+})

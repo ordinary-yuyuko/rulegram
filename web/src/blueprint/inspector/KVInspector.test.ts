@@ -97,7 +97,7 @@ describe('KVInspector', () => {
   it('shows only the read ops on a read node, grouped, with the command name as small help', () => {
     const w = mountInspector('kv_read', { op: 'get', key: 'a', max_wait: 10 })
     const select = w.get('[data-testid="kv-op"]')
-    expect(select.findAll('optgroup').map((g) => g.attributes('label'))).toEqual(['Single value', 'Set', 'Table'])
+    expect(select.findAll('optgroup').map((g) => g.attributes('label'))).toEqual(['String', 'Set', 'Hash'])
     expect(select.findAll('option').map((o) => o.attributes('value'))).toEqual(['get', 'exists', 'ttl', 'set_has', 'set_size', 'hash_get', 'hash_has', 'hash_size'])
     expect(w.get('[data-testid="kv-op-hint"] code').text()).toBe('GET')
     expect(w.find('[data-testid="kv-presence-note"]').exists()).toBe(false)
@@ -118,11 +118,11 @@ describe('KVInspector', () => {
 
   it('stores take away as a negative amount', async () => {
     const w = mountInspector('kv_write', { op: 'incr', key: 'k', amount: '3', max_wait: 10 })
-    expect(w.get('[data-testid="kv-inc"]').attributes('aria-pressed')).toBe('true')
+    expect(w.get('[data-testid="kv-inc"]').attributes('aria-checked')).toBe('true')
     await w.get('[data-testid="kv-dec"]').trigger('click')
     expect(last(w)).toEqual({ op: 'incr', key: 'k', amount: '-3', max_wait: 10 })
     await w.setProps({ config: last(w) })
-    expect(w.get('[data-testid="kv-dec"]').attributes('aria-pressed')).toBe('true')
+    expect(w.get('[data-testid="kv-dec"]').attributes('aria-checked')).toBe('true')
     expect(input(w, 'kv-amount').props('modelValue')).toBe('3')
     input(w, 'kv-amount').vm.$emit('update:modelValue', '{{ n }}')
     expect(last(w).amount).toBe('-{{ n }}')
@@ -204,7 +204,7 @@ describe('KVInspector', () => {
     const w = mountInspector('kv_write', { op: 'incr', key: '', amount: '1', max_wait: 10 })
     expect(w.text()).toContain('最长等待')
     expect(w.text()).toContain('计数加减')
-    expect(w.get('[data-testid="kv-op"]').findAll('optgroup').map((g) => g.attributes('label'))).toEqual(['单值', '集合', '表'])
+    expect(w.get('[data-testid="kv-op"]').findAll('optgroup').map((g) => g.attributes('label'))).toEqual(['字符串', '集合', '哈希'])
     expect(w.text()).not.toMatch(/数据库|存储|配额|超时|valkey/i)
   })
 })

@@ -370,6 +370,13 @@ function connectable(p: CanvasPort, input: boolean) {
   display: grid;
   place-items: center;
 }
+@media (max-width: 650px), (pointer: coarse) {
+  .bp-port::before {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
 .bp-port.data {
   width: 8px;
   height: 8px;

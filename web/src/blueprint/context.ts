@@ -1,4 +1,4 @@
-import { inject, type InjectionKey } from 'vue'
+import { inject, type InjectionKey, type Ref } from 'vue'
 import type { IconName } from '../components/icons'
 import type { NodeKind } from './flow'
 import type { IsValidConnection } from '@xyflow/vue'
@@ -49,8 +49,8 @@ export const ICON: Record<KnownKind, IconName> = {
   condition: 'branch',
   delete_message: 'trash',
   kick: 'logout',
-  ban: 'lock',
-  mute: 'clock',
+  ban: 'ban',
+  mute: 'mute',
   send_message: 'telegram',
   dm_admins: 'shield',
   approve_join_request: 'check',
@@ -127,4 +127,23 @@ export function useCanvasHost(): CanvasHost {
 
 export function useCanvas(): CanvasContext {
   return inject(canvasKey, EMPTY)
+}
+
+export type PendingInput = (key: string, problem: string | null) => void
+
+export const pendingInputKey: InjectionKey<PendingInput> = Symbol('blueprint-pending-input')
+
+export function usePendingInput(): PendingInput | null {
+  return inject(pendingInputKey, null)
+}
+
+export interface RevealRequest {
+  path: string
+  n: number
+}
+
+export const revealKey: InjectionKey<Readonly<Ref<RevealRequest | null>>> = Symbol('blueprint-reveal')
+
+export function useReveal(): Readonly<Ref<RevealRequest | null>> | null {
+  return inject(revealKey, null)
 }

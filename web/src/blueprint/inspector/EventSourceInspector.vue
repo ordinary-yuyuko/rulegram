@@ -6,6 +6,7 @@ import { defaultSourceConfig, EVENTS, type EventKind, type SourceConfig } from '
 import { fieldIssues, type Issue } from '../issues'
 import AppIcon from '../../components/AppIcon.vue'
 import FieldIssues from './FieldIssues.vue'
+import SegControl from '../../components/SegControl.vue'
 
 type Exclude = NonNullable<SourceConfig['exclude']>
 type Flag = 'edits' | 'sender_profile' | 'references' | 'public_pages' | 'images' | 'personal_channel'
@@ -94,24 +95,20 @@ function edit(fn: (c: SourceConfig) => void) {
   <div class="bp-fields">
     <fieldset class="rg-field bp-event">
       <legend class="label">{{ t('blueprintEditor.source.event') }}</legend>
-      <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.source.event')">
-        <button
-          v-for="e in EVENTS"
-          :key="e"
-          type="button"
-          role="radio"
-          :aria-checked="event === e"
-          :aria-pressed="event === e"
-          :disabled="readonly"
-          :data-testid="`source-event-${e}`"
-          @click="switchEvent(e)"
-        >
-          {{ t(`blueprintTerms.event.${e}`) }}
-        </button>
-      </div>
-      <span class="hint">{{ t('blueprintEditor.source.eventHint') }}</span>
+      <SegControl
+        :model-value="event"
+        :options="EVENTS.map((e) => ({ value: e, label: t(`blueprintTerms.event.${e}`), testid: `source-event-${e}` }))"
+        :aria-label="t('blueprintEditor.source.event')"
+        aria-describedby="bp-source-event-hint"
+        :disabled="readonly"
+        @update:model-value="switchEvent"
+      />
+      <span id="bp-source-event-hint" class="hint">{{ t('blueprintEditor.source.eventHint') }}</span>
       <FieldIssues :codes="fieldIssues(issues, 'config/event')" />
     </fieldset>
+    <p v-if="event === 'member_join'" class="rg-fieldset-warn" role="note" data-testid="member-join-hint">
+      <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.memberJoinHint') }}
+    </p>
     <p v-if="event === 'join_request'" class="hint" data-testid="source-join-request-hint">{{ t('blueprintEditor.source.joinRequestHint') }}</p>
     <div v-for="s in base" :key="s.key" class="bp-switch-row">
       <label class="rg-toggle bp-switch">
@@ -149,7 +146,7 @@ function edit(fn: (c: SourceConfig) => void) {
         </label>
         <span v-if="s.idle" class="hint bp-needs" data-testid="needs-references">{{ t('blueprintEditor.source.needsReferences') }}</span>
         <span v-if="s.hint" class="hint">{{ s.hint }}</span>
-        <p v-for="(w, i) in s.warnings" :key="i" class="bp-grant-warn" role="status" :data-testid="`not-granted-${s.key}`">
+        <p v-for="(w, i) in s.warnings" :key="i" class="rg-fieldset-warn" role="status" :data-testid="`not-granted-${s.key}`">
           <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.source.notGranted') }}
         </p>
         <FieldIssues :codes="fieldIssues(issues, `config/${s.key}`)" />
@@ -199,29 +196,5 @@ function edit(fn: (c: SourceConfig) => void) {
   border-bottom: 1.5px solid var(--edge-strong);
   border-left: 1.5px solid var(--edge-strong);
   border-bottom-left-radius: 3px;
-}
-.bp-grant-warn {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--edge));
-  border-left-width: 3px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
-  color: var(--warning);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.bp-grant-warn .icon {
-  flex: none;
-  margin-top: 2px;
-}
-.bp-event .rg-seg button:disabled {
-  cursor: default;
-}
-.bp-event .rg-seg button:disabled:not([aria-pressed='true']) {
-  opacity: 0.55;
 }
 </style>

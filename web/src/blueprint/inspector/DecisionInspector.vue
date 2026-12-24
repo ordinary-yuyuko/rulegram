@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton } from 'naive-ui'
 import type { BlueprintOptions } from '../../api/gen/types.gen'
@@ -9,6 +9,7 @@ import { newQuestion, type DecisionConfig, type EventKind, type Question, type Q
 import { fieldIssues, issuesUnder, type Issue } from '../issues'
 import { useIssueText } from '../text'
 import FieldIssues from './FieldIssues.vue'
+import { useReveal } from '../context'
 
 const props = defineProps<{
   config: DecisionConfig
@@ -159,6 +160,15 @@ function addQuestion() {
 }
 
 const collapsed = ref<boolean[]>([])
+const reveal = useReveal()
+watch(
+  () => reveal?.value,
+  (r) => {
+    const m = r?.path.match(/^config\/questions\/(\d+)(\/|$)/)
+    if (m) collapsed.value[Number(m[1])] = false
+  },
+  { immediate: true },
+)
 
 function toggleQuestion(i: number) {
   collapsed.value[i] = !collapsed.value[i]
@@ -213,7 +223,7 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
           </option>
         </optgroup>
       </select>
-      <span v-if="imagesNotAllowed" class="bp-images-off" role="status" data-testid="decision-images-not-allowed">
+      <span v-if="imagesNotAllowed" class="rg-fieldset-warn" role="status" data-testid="decision-images-not-allowed">
         <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.decision.imagesNotAllowed') }}
       </span>
       <span v-if="lockedProtocol" class="bp-protocol-lock" :class="{ none: !platformChoices.length && !ownChoices.length }" role="note" data-testid="decision-protocol-lock">
@@ -277,6 +287,7 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
       <label v-for="b in available" :key="b" class="bp-check">
         <input
           type="checkbox"
+          class="rg-check"
           :checked="blocks.includes(b)"
           :disabled="readonly"
           :data-testid="`decision-block-${b}`"
@@ -288,6 +299,7 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
       <label v-for="b in stray" :key="b" class="bp-check stray" :data-testid="`decision-stray-${b}`">
         <input
           type="checkbox"
+          class="rg-check"
           checked
           :disabled="readonly"
           :data-testid="`decision-block-${b}`"
@@ -303,7 +315,7 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
     <div class="bp-group">
       <div class="bp-group-head">
         <span class="label">{{ t('blueprintEditor.decision.questions') }}</span>
-        <span class="muted mono bp-count">{{ questions.length }} / {{ limits.questions }}</span>
+        <span class="muted mono bp-count" :class="{ full: questions.length >= limits.questions }">{{ questions.length }} / {{ limits.questions }}</span>
       </div>
       <FieldIssues :codes="at('questions')" />
       <fieldset v-for="(q, i) in questions" :key="i" class="bp-question" :data-testid="`question-${i}`">
@@ -383,13 +395,13 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
           <div v-if="q.type === 'choice'" class="bp-options" :data-testid="`question-${i}-options`">
             <div class="bp-group-head">
               <span class="label">{{ t('blueprintEditor.decision.options') }}</span>
-              <span class="muted mono bp-count">{{ q.options?.length ?? 0 }} / {{ limits.options }}</span>
+              <span class="muted mono bp-count" :class="{ full: (q.options?.length ?? 0) >= limits.options }">{{ q.options?.length ?? 0 }} / {{ limits.options }}</span>
             </div>
             <span class="hint">{{ t('blueprintEditor.decision.optionsHint') }}</span>
             <p v-if="optionIssues(i).length" class="error" role="alert" :data-testid="`question-${i}-options-error`">
               {{ optionIssues(i).map((c) => (c === 'options_range' ? optionsRangeText : text.error(c))).join(' · ') }}
             </p>
-            <div v-if="q.yes || q.no" class="bp-stray-criteria" role="alert" :data-testid="`question-${i}-stray-criteria`">
+            <div v-if="q.yes || q.no" class="rg-fieldset-warn bp-stray-criteria" role="alert" :data-testid="`question-${i}-stray-criteria`">
               <span>{{ t('blueprintEditor.decision.criteriaOnChoice') }}</span>
               <NButton v-if="!readonly" size="tiny" class="rg-subtle" @click="clearCriteria(i)">{{ t('blueprintEditor.decision.clearCriteria') }}</NButton>
             </div>
@@ -480,24 +492,6 @@ const reasonText = (reason: string | null) => (reason ? text.warning(reason) : '
 </template>
 
 <style scoped>
-.bp-images-off {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0;
-  padding: 5px 8px;
-  border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--edge));
-  border-left-width: 3px;
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
-  color: var(--warning);
-  font-size: 11.5px;
-  line-height: 1.4;
-}
-.bp-images-off .icon {
-  flex: none;
-  margin-top: 2px;
-}
 .bp-protocol-lock {
   display: flex;
   align-items: flex-start;

@@ -115,6 +115,7 @@ import { useIssueText } from './text'
 const props = defineProps<{
   modelValue: string
   template?: boolean
+  single?: boolean
   scope?: Scope
   errors?: Issue[]
   warnings?: Issue[]
@@ -237,7 +238,7 @@ defineExpose({ focus: () => view?.focus() })
 </script>
 
 <template>
-  <div ref="host" class="bp-expr-input" :class="{ readonly, invalid, template }" />
+  <div ref="host" class="bp-expr-input" :class="{ readonly, invalid, template, single }" />
 </template>
 
 <style>
@@ -273,6 +274,12 @@ defineExpose({ focus: () => view?.focus() })
   min-height: 70px;
   padding: 5px 0;
   caret-color: var(--accent);
+}
+.bp-expr-input.single .cm-editor {
+  min-height: 32px;
+}
+.bp-expr-input.single .cm-content {
+  min-height: 30px;
 }
 .bp-expr-input .cm-line {
   padding: 0 8px;

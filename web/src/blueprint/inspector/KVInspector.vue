@@ -10,6 +10,7 @@ import { fieldIssues, issuesUnder, type Issue } from '../issues'
 import { changeOp, joinAmount, KV_GROUPS, KV_TEXT_FIELDS, KV_OPS, opOf, opsFor, setExpiry, setIf, splitAmount, type KVTextField } from '../kvOps'
 import { useIssueText } from '../text'
 import FieldIssues from './FieldIssues.vue'
+import SegControl from '../../components/SegControl.vue'
 
 const IFS: KVIf[] = ['always', 'absent', 'present']
 const EXPIRIES: KVExpiry[] = ['clear', 'keep', 'seconds']
@@ -114,25 +115,18 @@ const resultRows = computed(() =>
     <div v-for="f in spec.fields" :key="f" class="rg-field" :data-testid="`kv-field-${f}`">
       <span :id="`${id}-${f}`" class="label">{{ t(`blueprintEditor.kv.fields.${f}`) }}</span>
       <div v-if="f === 'amount'" class="bp-kv-amount">
-        <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.kv.direction')">
-          <button
-            v-for="d in [false, true]"
-            :key="String(d)"
-            type="button"
-            role="radio"
-            :aria-checked="amount.dec === d"
-            :aria-pressed="amount.dec === d"
-            :disabled="readonly"
-            :data-testid="`kv-${d ? 'dec' : 'inc'}`"
-            @click="setAmount(d, amount.n)"
-          >
-            {{ t(d ? 'blueprintEditor.kv.dec' : 'blueprintEditor.kv.inc') }}
-          </button>
-        </div>
+        <SegControl
+          :model-value="amount.dec ? 'dec' : 'inc'"
+          :options="(['inc', 'dec'] as const).map((d) => ({ value: d, label: t(`blueprintEditor.kv.${d}`), testid: `kv-${d}` }))"
+          :aria-label="t('blueprintEditor.kv.direction')"
+          :disabled="readonly"
+          @update:model-value="(d: string) => setAmount(d === 'dec', amount.n)"
+        />
         <ExprInput
           class="bp-kv-grow"
           :model-value="amount.n"
           template
+          single
           :scope="scope"
           :errors="shift(errs('config/amount'))"
           :warnings="shift(warns('config/amount'))"
@@ -147,6 +141,7 @@ const resultRows = computed(() =>
         v-else
         :model-value="text(f)"
         template
+        :single="f !== 'value'"
         :scope="scope"
         :errors="errs(`config/${f}`)"
         :warnings="warns(`config/${f}`)"
@@ -168,45 +163,30 @@ const resultRows = computed(() =>
     <template v-if="op === 'set'">
       <fieldset class="rg-field bp-kv-set">
         <legend class="label">{{ t('blueprintEditor.kv.if') }}</legend>
-        <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.kv.if')">
-          <button
-            v-for="c in IFS"
-            :key="c"
-            type="button"
-            role="radio"
-            :aria-checked="(config.if ?? 'always') === c"
-            :aria-pressed="(config.if ?? 'always') === c"
-            :disabled="readonly"
-            :data-testid="`kv-if-${c}`"
-            @click="emitConfig(setIf(full, c))"
-          >
-            {{ t(`blueprintEditor.kv.ifs.${c}`) }}
-          </button>
-        </div>
+        <SegControl
+          :model-value="config.if ?? 'always'"
+          :options="IFS.map((c) => ({ value: c, label: t(`blueprintEditor.kv.ifs.${c}`), testid: `kv-if-${c}` }))"
+          :aria-label="t('blueprintEditor.kv.if')"
+          :disabled="readonly"
+          @update:model-value="(c) => emitConfig(setIf(full, c))"
+        />
         <FieldIssues :codes="errs('config/if')" />
       </fieldset>
       <fieldset class="rg-field bp-kv-set">
         <legend class="label">{{ t('blueprintEditor.kv.expiry') }}</legend>
-        <div class="rg-seg" role="radiogroup" :aria-label="t('blueprintEditor.kv.expiry')">
-          <button
-            v-for="x in EXPIRIES"
-            :key="x"
-            type="button"
-            role="radio"
-            :aria-checked="(config.expiry ?? 'clear') === x"
-            :aria-pressed="(config.expiry ?? 'clear') === x"
-            :disabled="readonly"
-            :data-testid="`kv-expiry-${x}`"
-            @click="emitConfig(setExpiry(full, x))"
-          >
-            {{ t(`blueprintEditor.kv.expiries.${x}`) }}
-          </button>
-        </div>
+        <SegControl
+          :model-value="config.expiry ?? 'clear'"
+          :options="EXPIRIES.map((x) => ({ value: x, label: t(`blueprintEditor.kv.expiries.${x}`), testid: `kv-expiry-${x}` }))"
+          :aria-label="t('blueprintEditor.kv.expiry')"
+          :disabled="readonly"
+          @update:model-value="(x) => emitConfig(setExpiry(full, x))"
+        />
         <span v-if="config.expiry === 'seconds'" class="bp-kv-after">
           <ExprInput
             class="bp-kv-grow"
             :model-value="text('expires_in')"
             template
+            single
             :scope="scope"
             :errors="errs('config/expires_in')"
             :warnings="warns('config/expires_in')"
@@ -252,6 +232,7 @@ const resultRows = computed(() =>
           :aria-describedby="`${id}-wait`"
           data-testid="kv-max-wait"
           @input="setWait(($event.target as HTMLInputElement).value)"
+          @blur="($event.target as HTMLInputElement).value.trim() === '' && (($event.target as HTMLInputElement).value = String(config.max_wait ?? 10))"
         />
         <span class="muted">{{ t('blueprintEditor.kv.seconds') }}</span>
       </span>

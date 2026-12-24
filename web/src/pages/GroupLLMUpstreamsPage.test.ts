@@ -371,6 +371,7 @@ describe('GroupLLMUpstreamsPage', () => {
       withQuota({ unit: 'calls', period: 'week', limit: 500, used: 120, no_token_requests: 0, reset_at: '2026-12-23T10:00:00Z' })
       const { wrapper } = await mountPage([])
       expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('120 / 500 calls per week')
+      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('76% left')
       const reset = wrapper.get('[data-testid="platform-quota-reset-3"]')
       expect(reset.text()).toBe('resets in 2 days')
       expect(reset.attributes('title')).toMatch(/^2026-12-2[34] \d\d:\d\d$/)
@@ -402,6 +403,7 @@ describe('GroupLLMUpstreamsPage', () => {
       let { wrapper } = await mountPage([])
       expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('Input 2,500 / 100,000 · Output 40 / Unlimited · Cache 0 / 0 tokens per week')
       expect(wrapper.get('[data-testid="platform-quota-3"]').classes()).toContain('full')
+      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('0% left')
       expect(wrapper.get('[data-testid="platform-quota-notoken-3"]').text()).toBe('3 requests had no token counts')
       wrapper.unmount()
 
@@ -424,8 +426,10 @@ describe('GroupLLMUpstreamsPage', () => {
       })
       const { wrapper } = await mountPage([])
       expect(wrapper.get('[data-testid="platform-quota-3"]').classes()).not.toContain('full')
+      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('50% left')
       i18n.global.locale.value = 'zh-CN'
       await flushPromises()
+      expect(wrapper.get('[data-testid="platform-quota-left-3"]').text()).toBe('剩余 50%')
       expect(wrapper.get('[data-testid="platform-quota-3"]').text()).toContain('输入 50 / 100 · 输出 999 / 不限 · 缓存 999 / 不限 token · 每月')
     })
 

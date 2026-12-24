@@ -101,9 +101,9 @@ function fill(used: number, limit: number) {
   return limit > 0 ? Math.min(100, (used / limit) * 100) : 100
 }
 
-function quotaFill(q: GroupQuota) {
-  if (q.unit === 'tokens') return Math.max(0, ...meters(q).filter((m) => m.limit !== -1).map((m) => fill(m.used, m.limit)))
-  return fill(q.used, q.limit ?? 0)
+function quotaLeft(q: GroupQuota) {
+  const used = q.unit === 'tokens' ? Math.max(0, ...meters(q).filter((m) => m.limit !== -1).map((m) => fill(m.used, m.limit))) : fill(q.used, q.limit ?? 0)
+  return Math.floor(100 - used)
 }
 
 function quotaFull(q: GroupQuota) {
@@ -317,11 +317,14 @@ onMounted(load)
               </td>
               <td :data-label="t('groupLLMUpstreams.quotaTitle')">
                 <div v-if="quotaOf(c)" class="pq" :class="{ full: quotaFull(quotaOf(c)!) }" :data-testid="`platform-quota-${c.id}`">
+                  <span class="pq-head">
+                    <b class="pq-left" :data-testid="`platform-quota-left-${c.id}`">{{ t('groupLLMUpstreams.quotaLeft', { pct: quotaLeft(quotaOf(c)!) }) }}</b>
+                    <time class="pq-reset" :datetime="quotaOf(c)!.reset_at" :title="dateTime(quotaOf(c)!.reset_at)" :data-testid="`platform-quota-reset-${c.id}`">
+                      {{ t('groupLLMUpstreams.quotaReset', { time: relativeTime(quotaOf(c)!.reset_at, locale) }) }}
+                    </time>
+                  </span>
+                  <span class="meter" aria-hidden="true"><i :style="{ width: `${quotaLeft(quotaOf(c)!)}%` }" /></span>
                   <span class="pq-used">{{ quotaText(quotaOf(c)!) }}</span>
-                  <span class="meter" aria-hidden="true"><i :style="{ width: `${quotaFill(quotaOf(c)!)}%` }" /></span>
-                  <time class="pq-reset" :datetime="quotaOf(c)!.reset_at" :title="dateTime(quotaOf(c)!.reset_at)" :data-testid="`platform-quota-reset-${c.id}`">
-                    {{ t('groupLLMUpstreams.quotaReset', { time: relativeTime(quotaOf(c)!.reset_at, locale) }) }}
-                  </time>
                   <small v-if="quotaOf(c)!.unit === 'tokens' && quotaOf(c)!.no_token_requests > 0" :data-testid="`platform-quota-notoken-${c.id}`">
                     {{ t('usage.noTokens', { n: quotaOf(c)!.no_token_requests }) }}
                   </small>
@@ -643,9 +646,20 @@ onMounted(load)
   min-width: 150px;
   max-width: 220px;
 }
-.pq-used {
+.pq-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pq-left {
   color: var(--ink);
-  font: 600 11.5px var(--mono);
+  font: 600 12px var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.pq-used {
+  color: var(--muted);
+  font: 11px var(--mono);
   font-variant-numeric: tabular-nums;
 }
 .pq-reset {
@@ -656,7 +670,7 @@ onMounted(load)
 .rg-table td .pq small {
   margin: 0;
 }
-.pq.full .pq-used {
+.pq.full .pq-left {
   color: var(--warning);
 }
 .pq.full .meter i {

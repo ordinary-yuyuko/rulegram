@@ -251,6 +251,7 @@ const en: Widen<typeof zhCN> = {
       tokens: 'tokens',
     },
     quotaReset: 'resets {time}',
+    quotaLeft: '{pct}% left',
     usageLink: 'View usage',
     usable: 'Available',
     unusable: {

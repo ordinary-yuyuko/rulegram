@@ -247,6 +247,7 @@ export default {
       tokens: 'token',
     },
     quotaReset: '{time}重置',
+    quotaLeft: '剩余 {pct}%',
     usageLink: '查看用量',
     usable: '可用',
     unusable: {

@@ -114,16 +114,18 @@ async function save() {
         <span v-if="error?.fields.key" class="error">{{ error.fields.key }}</span>
         <span class="hint">{{ t('groupLLMUpstreams.keyHint') }}</span>
       </label>
-      <label class="rg-field wide images-field">
-        <span class="images-switch">
+      <div class="rg-field wide">
+        <label class="rg-toggle">
           <input v-model="allowImages" type="checkbox" role="switch" class="rg-switch" data-testid="create-allow-images" />
-          <span class="label">{{ t('groupLLMUpstreams.allowImages') }}</span>
-        </span>
-        <span class="hint">{{ t('groupLLMUpstreams.allowImagesHint') }}</span>
+          <span>
+            <b>{{ t('groupLLMUpstreams.allowImages') }}</b>
+            <small>{{ t('groupLLMUpstreams.allowImagesHint') }}</small>
+          </span>
+        </label>
         <span v-if="selected?.protocol === 'openrouter-decisions'" class="hint images-caveat" data-testid="create-images-caveat">
           <AppIcon name="warn" :size="12" />{{ t('llmUpstreams.allowImagesOpenRouterDecisions') }}
         </span>
-      </label>
+      </div>
       <RetryFields v-model="retry" class="span-all" :errors="retryError" />
     </div>
     <div class="rg-form-actions">
@@ -168,20 +170,6 @@ async function save() {
 }
 .empty {
   font-size: 12px;
-}
-select.rg-input {
-  cursor: pointer;
-}
-.images-field {
-  cursor: pointer;
-}
-.images-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-}
-.images-switch .label {
-  margin: 0;
 }
 .identity-note {
   display: flex;

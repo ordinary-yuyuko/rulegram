@@ -66,7 +66,7 @@ async function mountPanel() {
 }
 
 const pressed = (w: Awaited<ReturnType<typeof mountPanel>>, id: number, k: string) =>
-  w.get(`[data-testid="group-llm-quota-${id}-${k}"]`).attributes('aria-pressed')
+  w.get(`[data-testid="group-llm-quota-${id}-${k}"]`).attributes('aria-checked')
 
 enableAutoUnmount(afterEach)
 
@@ -103,20 +103,44 @@ describe('GroupLLMUpstreamQuotas', () => {
     expect(w.find('[data-testid="group-llm-quotas-error"]').exists()).toBe(true)
   })
 
-  it('sets unlimited and 0 at once, and goes back to the default by deleting the exception', async () => {
+  it('sets unlimited and 0 only after Save, and goes back to the default by deleting the exception', async () => {
     api.setLlmUpstreamGroupQuota.mockResolvedValueOnce(res(ex(OPEN))).mockResolvedValueOnce(res(ex(ZERO)))
     const w = await mountPanel()
+    const save = () => w.get('[data-testid="group-llm-quota-form-3"]').trigger('submit')
     await w.get('[data-testid="group-llm-quota-3-unlimited"]').trigger('click')
     await flushPromises()
+    expect(api.setLlmUpstreamGroupQuota).not.toHaveBeenCalled()
+    expect(pressed(w, 3, 'unlimited')).toBe('true')
+    await save()
+    await flushPromises()
     expect(api.setLlmUpstreamGroupQuota).toHaveBeenLastCalledWith({ path: { llm_upstream_id: 3, group_id: 12 }, body: OPEN })
+    expect(w.find('[data-testid="group-llm-quota-form-3"]').exists()).toBe(false)
     expect(pressed(w, 3, 'unlimited')).toBe('true')
     await w.get('[data-testid="group-llm-quota-3-zero"]').trigger('click')
+    expect(w.get('[data-testid="group-llm-quota-form-3"]').text()).toContain('unusable in this group')
+    await save()
     await flushPromises()
     expect(api.setLlmUpstreamGroupQuota).toHaveBeenLastCalledWith({ path: { llm_upstream_id: 3, group_id: 12 }, body: ZERO })
     await w.get('[data-testid="group-llm-quota-3-follow"]').trigger('click')
     await flushPromises()
+    expect(api.deleteLlmUpstreamGroupQuota).not.toHaveBeenCalled()
+    await save()
+    await flushPromises()
     expect(api.deleteLlmUpstreamGroupQuota).toHaveBeenCalledWith({ path: { llm_upstream_id: 3, group_id: 12 } })
     expect(pressed(w, 3, 'follow')).toBe('true')
+  })
+
+  it('cancels a picked choice and goes back to the saved one', async () => {
+    const w = await mountPanel()
+    await w.get('[data-testid="group-llm-quota-4-zero"]').trigger('click')
+    expect(pressed(w, 4, 'zero')).toBe('true')
+    await w.get('[data-testid="group-llm-quota-cancel-4"]').trigger('click')
+    expect(pressed(w, 4, 'limited')).toBe('true')
+    expect(w.find('[data-testid="group-llm-quota-form-4"]').exists()).toBe(false)
+    await w.get('[data-testid="group-llm-quota-4-zero"]').trigger('click')
+    await w.get('[data-testid="group-llm-quota-4-limited"]').trigger('click')
+    expect(w.find('[data-testid="group-llm-quota-form-4"]').exists()).toBe(true)
+    expect((w.get('[data-testid="group-quota-4-limit"]').element as HTMLInputElement).value).toBe('50')
   })
 
   it('opens a limited exception from the default unit and period and saves tokens', async () => {
@@ -124,8 +148,8 @@ describe('GroupLLMUpstreamQuotas', () => {
     const w = await mountPanel()
     await w.get('[data-testid="group-llm-quota-3-limited"]').trigger('click')
     expect(api.setLlmUpstreamGroupQuota).not.toHaveBeenCalled()
-    expect(w.get('[data-testid="group-quota-3-unit-tokens"]').attributes('aria-pressed')).toBe('true')
-    expect(w.get('[data-testid="group-quota-3-period-month"]').attributes('aria-pressed')).toBe('true')
+    expect(w.get('[data-testid="group-quota-3-unit-tokens"]').attributes('aria-checked')).toBe('true')
+    expect(w.get('[data-testid="group-quota-3-period-month"]').attributes('aria-checked')).toBe('true')
     expect((w.get('[data-testid="group-quota-3-cache_tokens"]').element as HTMLInputElement).value).toBe('-1')
     await w.get('[data-testid="group-quota-3-input_tokens"]').setValue('10')
     await w.get('[data-testid="group-quota-3-output_tokens"]').setValue('-1')
@@ -154,7 +178,7 @@ describe('GroupLLMUpstreamQuotas', () => {
     await w.get('[data-testid="group-quota-6-cache_tokens"]').setValue('0')
     await w.get('[data-testid="group-llm-quota-form-6"]').trigger('submit')
     await flushPromises()
-    expect(w.get('[data-testid="group-quota-6-cache_tokens-error"]').text()).toBe('Must be -1, or between 1 and 10^15')
+    expect(w.get('[data-testid="group-quota-6-cache_tokens-error"]').text()).toBe('Enter -1, or a whole number from 1 to 10^15')
     for (const f of ['input_tokens', 'output_tokens', 'cache_tokens']) await w.get(`[data-testid="group-quota-6-${f}"]`).setValue('-1')
     await w.get('[data-testid="group-llm-quota-form-6"]').trigger('submit')
     await flushPromises()
@@ -174,7 +198,7 @@ describe('GroupLLMUpstreamQuotas', () => {
     await w.get('[data-testid="group-llm-quota-form-6"]').trigger('submit')
     await flushPromises()
     expect(w.get('[data-testid="group-quota-6-all-error"]').text()).toBe('If all three are unlimited, choose Unlimited instead')
-    expect(w.get('[data-testid="group-quota-6-output_tokens-error"]').text()).toBe('Must be -1, or between 1 and 10^15')
+    expect(w.get('[data-testid="group-quota-6-output_tokens-error"]').text()).toBe('Enter -1, or a whole number from 1 to 10^15')
     expect(w.get('[data-testid="group-llm-quota-error-6"]').text()).not.toContain('body')
   })
 })

@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import {
   clearProfileCache,
   getBlueprintSettings,
@@ -37,6 +37,10 @@ import type {
 import { HttpError, statusOf, unwrap } from '../api/result'
 import AppIcon from '../components/AppIcon.vue'
 import PageHead from '../components/PageHead.vue'
+import SaveRow from '../components/SaveRow.vue'
+import SegControl from '../components/SegControl.vue'
+import { useConfirm } from '../composables/useConfirm'
+import { useUnsavedGuard } from '../composables/useUnsavedGuard'
 import LimitInput from '../components/retention/LimitInput.vue'
 import { DAYS_RANGE, RECORDS_RANGE, USAGE_DAYS_RANGE, draftOf, fieldCode, inRange, valueOf, type LimitDraft } from '../components/retention/limits'
 
@@ -71,6 +75,22 @@ const KV_TESTID = { item_limit: 'kv-item-limit', rate: 'kv-rate', burst: 'kv-bur
 const KV_LABEL = { item_limit: 'rootSettings.kvItemLimit', rate: 'rootSettings.kvRate', burst: 'rootSettings.kvBurst' }
 const KV_UNIT = { item_limit: 'group.kvLimits.itemsUnit', rate: 'group.kvLimits.rateUnit', burst: 'group.kvLimits.burstUnit' }
 const KV_QUEUE = 600
+
+const TTL_FACTOR = { s: 1, m: 60, h: 3600, d: 86400 } as const
+type TtlUnit = keyof typeof TTL_FACTOR
+const TTL_UNITS: TtlUnit[] = ['s', 'm', 'h', 'd']
+type TtlDraft = { value: string; unit: TtlUnit }
+
+const SECTIONS = [
+  { id: 'settings-limit', title: 'rootSettings.limitTitle' },
+  { id: 'settings-grants', title: 'rootSettings.grantsTitle' },
+  { id: 'settings-retention', title: 'rootSettings.rsTitle' },
+  { id: 'settings-exports', title: 'rootSettings.recordExports.title' },
+  { id: 'settings-kv', title: 'rootSettings.kvTitle' },
+  { id: 'settings-bots', title: 'rootSettings.bots.title' },
+  { id: 'settings-gc', title: 'rootSettings.gcTitle' },
+  { id: 'settings-cache', title: 'rootSettings.cacheTitle' },
+]
 
 const MB = 1048576
 const GB = 1073741824
@@ -111,8 +131,10 @@ const RE_ERROR: Record<ReField, string> = {
 }
 
 const { t, te } = useI18n()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
+const uid = useId()
+const msgId = (name: string) => `${uid}-${name}-msg`
 
 const notFound = ref(false)
 
@@ -128,6 +150,7 @@ const limitLoading = ref(false)
 const limitLoadFailed = ref(false)
 const limitSaving = ref(false)
 const limitError = ref<string | null>(null)
+const limitFormError = ref<string | null>(null)
 
 const preview = ref<AllBlueprintGcPreview | null>(null)
 const previewing = ref(false)
@@ -194,11 +217,12 @@ const bsDirty = computed(() => {
 })
 
 const kinds = ref<ProfileCacheKind[] | null>(null)
-const ttlValues = ref<Record<string, string>>({})
+const ttlDrafts = ref<Record<string, TtlDraft>>({})
 const ttlErrors = ref<Record<string, string>>({})
 const cacheLoading = ref(false)
 const cacheLoadFailed = ref(false)
 const cacheBusy = ref<string | null>(null)
+const cacheError = ref<string | null>(null)
 
 function parseInt10(v: string) {
   return /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN
@@ -210,6 +234,7 @@ const limitDirty = computed(
   () => limit.value !== null && (parsedLimit.value !== limit.value || parsedSend.value !== send.value || parsedDryRun.value !== dryRun.value),
 )
 const shownKinds = computed(() => (kinds.value ?? []).filter((k) => SHOWN_KINDS.includes(k.kind)))
+const ttlUnitOptions = (kind: string) => TTL_UNITS.map((u) => ({ value: u, label: t(`rootSettings.ttlUnit.${u}`), testid: `ttl-unit-${kind}-${u}` }))
 const resultTotal = computed(() => (results.value ?? []).reduce((n, r) => n + r.deleted, 0))
 const resultFailed = computed(() => (results.value ?? []).filter((r) => r.error).length)
 
@@ -221,6 +246,29 @@ function failed(err: unknown) {
 
 function kindName(kind: string) {
   return te(`rootSettings.kind.${kind}`) ? t(`rootSettings.kind.${kind}`) : kind
+}
+
+function ttlDraft(n: number): TtlDraft {
+  const unit = n === 0 ? 's' : ([...TTL_UNITS].reverse().find((u) => n % TTL_FACTOR[u] === 0) ?? 's')
+  return { value: String(n / TTL_FACTOR[unit]), unit }
+}
+
+function ttlSecondsOf(d: TtlDraft | undefined) {
+  const raw = d?.value.trim() ?? ''
+  return /^\d+$/.test(raw) ? Number(raw) * TTL_FACTOR[d!.unit] : NaN
+}
+
+function setTtlUnit(kind: string, unit: TtlUnit) {
+  const d = ttlDrafts.value[kind]
+  if (!d || d.unit === unit) return
+  const secs = ttlSecondsOf(d)
+  const value = Number.isFinite(secs) && secs % TTL_FACTOR[unit] === 0 ? String(secs / TTL_FACTOR[unit]) : d.value
+  ttlDrafts.value = { ...ttlDrafts.value, [kind]: { value, unit } }
+}
+
+function setTtlValue(kind: string, value: string) {
+  const d = ttlDrafts.value[kind]
+  if (d) ttlDrafts.value = { ...ttlDrafts.value, [kind]: { ...d, value } }
 }
 
 function seconds(n: number) {
@@ -260,7 +308,17 @@ function refusedField(err: unknown): 'limit' | 'send' | 'dryRun' | null {
   return 'limit'
 }
 
+function discardLimit() {
+  if (limit.value === null || send.value === null || dryRun.value === null) return
+  showSettings({ group_limit: limit.value, send_per_minute: send.value, dry_run_per_minute: dryRun.value })
+  limitError.value = null
+  sendError.value = null
+  dryRunError.value = null
+  limitFormError.value = null
+}
+
 async function saveLimit() {
+  limitFormError.value = null
   limitError.value = null
   sendError.value = null
   dryRunError.value = null
@@ -279,7 +337,8 @@ async function saveLimit() {
     const field = refusedField(err)
     if (field === 'send') sendError.value = t('rootSettings.sendRange')
     else if (field === 'dryRun') dryRunError.value = t('rootSettings.dryRunRange')
-    else limitError.value = field === 'limit' ? t('rootSettings.limitRange') : failed(err)
+    else if (field === 'limit') limitError.value = t('rootSettings.limitRange')
+    else limitFormError.value = failed(err)
   } finally {
     limitSaving.value = false
   }
@@ -337,7 +396,13 @@ function rsRange(f: RsField) {
   return t('retention.range', RS_RANGE[f])
 }
 
-function askSaveRetention() {
+function discardRetention() {
+  if (rs.value) showRetention(rs.value)
+  rsErrors.value = {}
+  rsError.value = null
+}
+
+async function askSaveRetention() {
   const cur = rs.value
   if (!cur || rsSaving.value) return
   rsError.value = null
@@ -353,19 +418,21 @@ function askSaveRetention() {
   const body: RetentionSettings = { records: valueOf(rsDraft.value.records), days: valueOf(rsDraft.value.days), usage_days: valueOf(rsDraft.value.usage_days) }
   const fewer = body.usage_days !== null && (cur.usage_days === null || body.usage_days < cur.usage_days)
   if (!fewer) return void saveRetention(body)
-  dialog.warning({
-    title: t('rootSettings.rsShrinkTitle'),
-    content: () =>
-      h('div', { class: 'dialog-body' }, [
-        h('p', t('rootSettings.rsShrinkConfirm', { n: body.usage_days })),
-        h('p', { class: 'dialog-warn' }, t('rootSettings.rsShrinkIrreversible')),
-      ]),
-    positiveText: t('rootSettings.rsShrinkRun'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void saveRetention(body)
-    },
-  })
+  try {
+    await confirm({
+      tone: 'danger',
+      title: t('rootSettings.rsShrinkTitle'),
+      content: () =>
+        h('div', { class: 'dialog-body' }, [
+          h('p', t('rootSettings.rsShrinkConfirm', { n: body.usage_days })),
+          h('p', { class: 'dialog-warn' }, t('rootSettings.rsShrinkIrreversible')),
+        ]),
+      positiveText: t('rootSettings.rsShrinkRun'),
+      action: () => saveRetention(body),
+    })
+  } catch (err) {
+    rsError.value = failed(err)
+  }
 }
 
 async function saveRetention(body: RetentionSettings) {
@@ -423,6 +490,12 @@ function setKV(f: KvField, d: LimitDraft) {
   kvDraft.value = next
 }
 
+function discardKV() {
+  if (kv.value) showKV(kv.value)
+  kvErrors.value = {}
+  kvError.value = null
+}
+
 async function loadKV() {
   kvLoading.value = true
   try {
@@ -475,6 +548,12 @@ function showBots(r: BotSettingsBody) {
     per_user_limit: String(r.per_user_limit),
   }
   bsRecycle.value = draftOf(r.recycle_days === 0 ? null : r.recycle_days)
+}
+
+function discardBots() {
+  if (bs.value) showBots(bs.value)
+  bsErrors.value = {}
+  bsError.value = null
 }
 
 async function loadBots() {
@@ -576,6 +655,12 @@ function setUnit(unit: SizeUnit) {
   reDraft.value = { ...d, unit, size: Number.isFinite(bytes) ? sizeText(bytes, unit) : d.size }
 }
 
+function discardExports() {
+  if (re.value) showExports(re.value)
+  reErrors.value = {}
+  reError.value = null
+}
+
 async function loadExports() {
   reLoading.value = true
   try {
@@ -656,22 +741,24 @@ async function loadPreview() {
   }
 }
 
-function askRun() {
+async function askRun() {
   const p = preview.value
   if (!p?.versions) return
-  dialog.warning({
-    title: t('rootSettings.gcTitle'),
-    content: () =>
-      h('div', { class: 'dialog-body' }, [
-        h('p', t('rootSettings.gcConfirm', { groups: p.groups, versions: p.versions })),
-        h('p', { class: 'dialog-warn' }, t('blueprints.gcIrreversible')),
-      ]),
-    positiveText: t('rootSettings.gcRun'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void run()
-    },
-  })
+  try {
+    await confirm({
+      tone: 'danger',
+      title: t('rootSettings.gcTitle'),
+      content: () =>
+        h('div', { class: 'dialog-body' }, [
+          h('p', t('rootSettings.gcConfirm', { groups: p.groups, versions: p.versions })),
+          h('p', { class: 'dialog-warn' }, t('blueprints.gcIrreversible')),
+        ]),
+      positiveText: t('rootSettings.gcRun'),
+      action: run,
+    })
+  } catch (err) {
+    gcError.value = failed(err)
+  }
 }
 
 async function run() {
@@ -691,7 +778,7 @@ async function loadCache() {
   cacheLoading.value = true
   try {
     kinds.value = unwrap(await getProfileCache()).kinds ?? []
-    ttlValues.value = Object.fromEntries(kinds.value.map((k) => [k.kind, String(k.ttl_seconds)]))
+    ttlDrafts.value = Object.fromEntries(kinds.value.map((k) => [k.kind, ttlDraft(k.ttl_seconds)]))
     cacheLoadFailed.value = false
   } catch (err) {
     failed(err)
@@ -702,56 +789,69 @@ async function loadCache() {
 }
 
 function ttlDirty(k: ProfileCacheKind) {
-  return ttlValues.value[k.kind]?.trim() !== String(k.ttl_seconds)
+  return ttlSecondsOf(ttlDrafts.value[k.kind]) !== k.ttl_seconds
+}
+
+function ttlRange(k: ProfileCacheKind) {
+  return t('rootSettings.ttlRange', { max: seconds(k.max_seconds) })
 }
 
 async function saveTtl(k: ProfileCacheKind) {
   ttlErrors.value = { ...ttlErrors.value, [k.kind]: '' }
-  const raw = ttlValues.value[k.kind]?.trim() ?? ''
-  const n = /^\d+$/.test(raw) ? Number(raw) : NaN
+  const n = ttlSecondsOf(ttlDrafts.value[k.kind])
   if (!Number.isInteger(n) || n < 0 || n > k.max_seconds) {
-    ttlErrors.value = { ...ttlErrors.value, [k.kind]: t('rootSettings.ttlRange', { max: k.max_seconds }) }
+    ttlErrors.value = { ...ttlErrors.value, [k.kind]: ttlRange(k) }
     return
   }
   cacheBusy.value = `ttl:${k.kind}`
   try {
     const next = unwrap(await setProfileCache({ body: { kinds: [{ kind: k.kind, ttl_seconds: n }] } })).kinds ?? []
     kinds.value = next
-    ttlValues.value = { ...ttlValues.value, ...Object.fromEntries(next.map((x) => [x.kind, String(x.ttl_seconds)])) }
+    ttlDrafts.value = { ...ttlDrafts.value, ...Object.fromEntries(next.map((x) => [x.kind, ttlDraft(x.ttl_seconds)])) }
     message.success(t('rootSettings.ttlSaved', { kind: kindName(k.kind) }))
   } catch (err) {
     ttlErrors.value = {
       ...ttlErrors.value,
-      [k.kind]: err instanceof HttpError && err.status === 422 ? t('rootSettings.ttlRange', { max: k.max_seconds }) : failed(err),
+      [k.kind]: err instanceof HttpError && err.status === 422 ? ttlRange(k) : failed(err),
     }
   } finally {
     cacheBusy.value = null
   }
 }
 
-function askClear(kind: string | null) {
-  dialog.warning({
-    title: kind ? t('rootSettings.clearTitle', { kind: kindName(kind) }) : t('rootSettings.clearAllTitle'),
-    content: kind ? t('rootSettings.clearConfirm', { kind: kindName(kind) }) : t('rootSettings.clearAllConfirm'),
-    positiveText: kind ? t('rootSettings.clear') : t('rootSettings.clearAll'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => {
-      void clear(kind)
-    },
-  })
+async function askClear(kind: string | null) {
+  try {
+    await confirm({
+      tone: 'warning',
+      title: kind ? t('rootSettings.clearTitle', { kind: kindName(kind) }) : t('rootSettings.clearAllTitle'),
+      content: kind ? t('rootSettings.clearConfirm', { kind: kindName(kind) }) : t('rootSettings.clearAllConfirm'),
+      positiveText: kind ? t('rootSettings.clear') : t('rootSettings.clearAll'),
+      action: () => clear(kind),
+    })
+  } catch (err) {
+    cacheError.value = failed(err)
+  }
 }
 
 async function clear(kind: string | null) {
+  cacheError.value = null
   cacheBusy.value = `clear:${kind ?? 'all'}`
   try {
     const res = await clearProfileCache({ body: { kind } })
     if (res.response?.status !== 204) unwrap(res)
     message.success(kind ? t('rootSettings.cleared', { kind: kindName(kind) }) : t('rootSettings.clearedAll'))
   } catch (err) {
-    message.error(failed(err))
+    cacheError.value = failed(err)
   } finally {
     cacheBusy.value = null
   }
+}
+
+const anyDirty = computed(() => limitDirty.value || rsDirty.value || reDirty.value || kvDirty.value || bsDirty.value || shownKinds.value.some(ttlDirty))
+useUnsavedGuard(anyDirty)
+
+function jump(id: string) {
+  document.getElementById(id)?.scrollIntoView?.({ block: 'start' })
 }
 
 onMounted(() => {
@@ -778,7 +878,10 @@ onMounted(() => {
   </section>
 
   <div v-else class="settings">
-    <section class="rg-panel" data-testid="limit-panel" :aria-busy="limitLoading">
+    <nav class="toc" data-testid="settings-toc" :aria-label="t('rootSettings.toc')">
+      <a v-for="sec in SECTIONS" :key="sec.id" class="rg-link" :href="`#${sec.id}`" @click.prevent="jump(sec.id)">{{ t(sec.title) }}</a>
+    </nav>
+    <section id="settings-limit" class="rg-panel" data-testid="limit-panel" :aria-busy="limitLoading">
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title"><AppIcon name="blueprint" :size="16" />{{ t('rootSettings.limitTitle') }}</h2>
@@ -786,13 +889,14 @@ onMounted(() => {
         </div>
         <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.perGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
       </div>
-      <div v-if="limitLoadFailed" class="rg-panel-body">
-        <div class="rg-notice tone-red" role="alert">
-          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-          <NButton size="small" :loading="limitLoading" @click="loadLimit">{{ t('common.retry') }}</NButton>
-        </div>
+      <div v-if="limitLoadFailed" class="rg-notice tone-red" role="alert">
+        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+        <NButton size="small" :loading="limitLoading" @click="loadLimit">{{ t('common.retry') }}</NButton>
       </div>
       <form v-else class="rg-panel-body rs" @submit.prevent="saveLimit">
+        <div v-if="limitFormError" class="rg-notice tone-red" role="alert" data-testid="limit-form-error">
+          <AppIcon name="warn" :size="16" /><span>{{ limitFormError }}</span>
+        </div>
         <div class="rs-fields">
           <label class="rg-field">
             <span class="label">{{ t('rootSettings.limitInput') }}</span>
@@ -804,12 +908,13 @@ onMounted(() => {
                 autocomplete="off"
                 :disabled="limit === null"
                 :aria-invalid="!!limitError"
+                :aria-describedby="msgId('limit')"
                 data-testid="limit-input"
               />
               <span class="muted unit">{{ t('rootSettings.limitUnit') }}</span>
             </span>
-            <span v-if="limitError" class="error" role="alert" data-testid="limit-error">{{ limitError }}</span>
-            <span v-else class="hint">{{ t('rootSettings.limitHint') }}</span>
+            <span v-if="limitError" :id="msgId('limit')" class="error" role="alert" data-testid="limit-error">{{ limitError }}</span>
+            <span v-else :id="msgId('limit')" class="hint">{{ t('rootSettings.limitHint') }}</span>
           </label>
           <label class="rg-field">
             <span class="label">{{ t('rootSettings.sendInput') }}</span>
@@ -821,12 +926,13 @@ onMounted(() => {
                 autocomplete="off"
                 :disabled="send === null"
                 :aria-invalid="!!sendError"
+                :aria-describedby="msgId('send')"
                 data-testid="send-input"
               />
               <span class="muted unit">{{ t('rootSettings.sendUnit') }}</span>
             </span>
-            <span v-if="sendError" class="error" role="alert" data-testid="send-error">{{ sendError }}</span>
-            <span v-else class="hint">{{ t('rootSettings.sendHint') }}</span>
+            <span v-if="sendError" :id="msgId('send')" class="error" role="alert" data-testid="send-error">{{ sendError }}</span>
+            <span v-else :id="msgId('send')" class="hint">{{ t('rootSettings.sendHint') }}</span>
           </label>
           <label class="rg-field">
             <span class="label">{{ t('rootSettings.dryRunInput') }}</span>
@@ -838,40 +944,37 @@ onMounted(() => {
                 autocomplete="off"
                 :disabled="dryRun === null"
                 :aria-invalid="!!dryRunError"
+                :aria-describedby="msgId('dry-run')"
                 data-testid="dry-run-input"
               />
               <span class="muted unit">{{ t('rootSettings.dryRunUnit') }}</span>
             </span>
-            <span v-if="dryRunError" class="error" role="alert" data-testid="dry-run-error">{{ dryRunError }}</span>
-            <span v-else class="hint">{{ t('rootSettings.dryRunHint') }}</span>
+            <span v-if="dryRunError" :id="msgId('dry-run')" class="error" role="alert" data-testid="dry-run-error">{{ dryRunError }}</span>
+            <span v-else :id="msgId('dry-run')" class="hint">{{ t('rootSettings.dryRunHint') }}</span>
           </label>
         </div>
         <div class="rs-foot re-foot">
-          <NButton attr-type="submit" type="primary" :loading="limitSaving" :disabled="limitSaving || !limitDirty" data-testid="limit-save">{{ t('rootSettings.save') }}</NButton>
+          <SaveRow :dirty="limitDirty" :saving="limitSaving" :save-label="t('rootSettings.save')" save-testid="limit-save" @discard="discardLimit" />
         </div>
       </form>
     </section>
 
-    <section class="rg-panel" data-testid="grants-panel" :aria-busy="grantsLoading || grantsSaving">
+    <section id="settings-grants" class="rg-panel" data-testid="grants-panel" :aria-busy="grantsLoading || grantsSaving">
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('rootSettings.grantsTitle') }}</h2>
+          <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('rootSettings.grantsTitle') }}<span class="badge compact instant" data-testid="instant">{{ t('rootSettings.instant') }}</span></h2>
           <p class="rg-panel-desc">{{ t('rootSettings.grantsDesc') }}</p>
         </div>
         <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.perGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
       </div>
-      <div v-if="grantsLoadFailed" class="rg-panel-body">
-        <div class="rg-notice tone-red" role="alert">
-          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-          <NButton size="small" :loading="grantsLoading" @click="loadGrants">{{ t('common.retry') }}</NButton>
-        </div>
+      <div v-if="grantsLoadFailed" class="rg-notice tone-red" role="alert">
+        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+        <NButton size="small" :loading="grantsLoading" @click="loadGrants">{{ t('common.retry') }}</NButton>
       </div>
       <div v-else-if="!shownGrants" class="rg-more"><NSpin size="small" /></div>
       <template v-else>
-        <div v-if="grantsError" class="rg-panel-body">
-          <div class="rg-notice tone-red" role="alert" data-testid="grants-error">
-            <AppIcon name="warn" :size="16" /><span>{{ grantsError }}</span>
-          </div>
+        <div v-if="grantsError" class="rg-notice tone-red" role="alert" data-testid="grants-error">
+          <AppIcon name="warn" :size="16" /><span>{{ grantsError }}</span>
         </div>
         <ul class="grants">
           <li v-for="item in GRANT_ITEMS" :key="item" :class="{ 'grant-storage': item === 'image_storage' }">
@@ -898,7 +1001,7 @@ onMounted(() => {
       </template>
     </section>
 
-    <section class="rg-panel" data-testid="retention-panel" :aria-busy="rsLoading || rsSaving">
+    <section id="settings-retention" class="rg-panel" data-testid="retention-panel" :aria-busy="rsLoading || rsSaving">
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title"><AppIcon name="clock" :size="16" />{{ t('rootSettings.rsTitle') }}</h2>
@@ -906,11 +1009,9 @@ onMounted(() => {
         </div>
         <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.rsPerGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
       </div>
-      <div v-if="rsLoadFailed" class="rg-panel-body">
-        <div class="rg-notice tone-red" role="alert">
-          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-          <NButton size="small" :loading="rsLoading" @click="loadRetention">{{ t('common.retry') }}</NButton>
-        </div>
+      <div v-if="rsLoadFailed" class="rg-notice tone-red" role="alert">
+        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+        <NButton size="small" :loading="rsLoading" @click="loadRetention">{{ t('common.retry') }}</NButton>
       </div>
       <div v-else-if="!rs" class="rg-more"><NSpin size="small" /></div>
       <form v-else class="rg-panel-body rs" @submit.prevent="askSaveRetention">
@@ -936,23 +1037,21 @@ onMounted(() => {
         </div>
         <div class="rs-foot">
           <p class="rs-worker" data-testid="rs-worker"><AppIcon name="warn" :size="12" />{{ t('rootSettings.rsWorker') }}</p>
-          <NButton attr-type="submit" type="primary" :loading="rsSaving" :disabled="rsSaving || !rsDirty" data-testid="rs-save">{{ t('rootSettings.save') }}</NButton>
+          <SaveRow :dirty="rsDirty" :saving="rsSaving" :save-label="t('rootSettings.save')" save-testid="rs-save" @discard="discardRetention" />
         </div>
       </form>
     </section>
 
-    <section class="rg-panel" data-testid="re-panel" :aria-busy="reLoading || reSaving">
+    <section id="settings-exports" class="rg-panel" data-testid="re-panel" :aria-busy="reLoading || reSaving">
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('rootSettings.recordExports.title') }}</h2>
           <p class="rg-panel-desc">{{ t('rootSettings.recordExports.desc') }}</p>
         </div>
       </div>
-      <div v-if="reLoadFailed" class="rg-panel-body">
-        <div class="rg-notice tone-red" role="alert" data-testid="re-load-failed">
-          <AppIcon name="warn" :size="16" /><span>{{ t('rootSettings.recordExports.loadFailed') }}</span>
-          <NButton size="small" :loading="reLoading" data-testid="re-retry" @click="loadExports">{{ t('common.retry') }}</NButton>
-        </div>
+      <div v-if="reLoadFailed" class="rg-notice tone-red" role="alert" data-testid="re-load-failed">
+        <AppIcon name="warn" :size="16" /><span>{{ t('rootSettings.recordExports.loadFailed') }}</span>
+        <NButton size="small" :loading="reLoading" data-testid="re-retry" @click="loadExports">{{ t('common.retry') }}</NButton>
       </div>
       <div v-else-if="!re || !reDraft" class="rg-more"><NSpin size="small" /></div>
       <form v-else class="rg-panel-body rs" novalidate @submit.prevent="saveExports">
@@ -1000,12 +1099,13 @@ onMounted(() => {
                 autocomplete="off"
                 :disabled="reSaving"
                 :aria-invalid="!!reErrors[n.field]"
+                :aria-describedby="msgId(n.testid)"
                 :data-testid="n.testid"
               />
               <span class="muted unit">{{ t(`rootSettings.recordExports.${n.key}Unit`) }}</span>
             </span>
-            <span v-if="reErrors[n.field]" class="error" role="alert" :data-testid="`${n.testid}-error`">{{ reErrors[n.field] }}</span>
-            <span v-else class="hint">{{ t(`rootSettings.recordExports.${n.key}Hint`) }}</span>
+            <span v-if="reErrors[n.field]" :id="msgId(n.testid)" class="error" role="alert" :data-testid="`${n.testid}-error`">{{ reErrors[n.field] }}</span>
+            <span v-else :id="msgId(n.testid)" class="hint">{{ t(`rootSettings.recordExports.${n.key}Hint`) }}</span>
           </label>
           <div class="re-frequency">
             <LimitInput
@@ -1020,55 +1120,48 @@ onMounted(() => {
                 <span class="hint">{{ t('rootSettings.recordExports.frequencyHint') }}</span>
               </template>
               <template #after>
-                <div class="rg-seg re-seg" role="radiogroup" :aria-label="t('rootSettings.recordExports.frequency')">
-                  <button
-                    v-for="p in (['day', 'week'] as const)"
-                    :key="p"
-                    type="button"
-                    role="radio"
-                    :aria-checked="reDraft.limit_period === p"
-                    :aria-pressed="reDraft.limit_period === p"
-                    :disabled="reSaving || reDraft.count.unlimited"
-                    :data-testid="`re-period-${p}`"
-                    @click="reDraft.limit_period = p"
-                  >
-                    {{ t(p === 'day' ? 'rootSettings.recordExports.perDay' : 'rootSettings.recordExports.perWeek') }}
-                  </button>
-                </div>
+                <SegControl
+                  v-model="reDraft.limit_period"
+                  class="re-seg"
+                  :options="[
+                    { value: 'day', label: t('rootSettings.recordExports.perDay'), testid: 're-period-day' },
+                    { value: 'week', label: t('rootSettings.recordExports.perWeek'), testid: 're-period-week' },
+                  ]"
+                  :aria-label="t('rootSettings.recordExports.frequency')"
+                  :disabled="reSaving || reDraft.count.unlimited"
+                />
               </template>
             </LimitInput>
           </div>
-          <label class="rg-field">
-            <span class="label">{{ t('rootSettings.recordExports.maxBytes') }}</span>
+          <div class="rg-field">
+            <label class="label" :for="`${uid}-max-bytes`">{{ t('rootSettings.recordExports.maxBytes') }}</label>
             <span class="row">
               <input
+                :id="`${uid}-max-bytes`"
                 v-model="reDraft.size"
                 class="rg-input mono num"
                 inputmode="decimal"
                 autocomplete="off"
                 :disabled="reSaving"
                 :aria-invalid="!!reErrors.max_bytes"
+                :aria-describedby="msgId('max-bytes')"
                 data-testid="re-max-bytes"
               />
-              <span class="rg-seg re-seg" role="radiogroup" :aria-label="t('rootSettings.recordExports.maxBytes')">
-                <button
-                  v-for="u in (['mb', 'gb'] as const)"
-                  :key="u"
-                  type="button"
-                  role="radio"
-                  :aria-checked="reDraft.unit === u"
-                  :aria-pressed="reDraft.unit === u"
-                  :disabled="reSaving"
-                  :data-testid="`re-unit-${u}`"
-                  @click="setUnit(u)"
-                >
-                  {{ t(`rootSettings.recordExports.${u}`) }}
-                </button>
-              </span>
+              <SegControl
+                :model-value="reDraft.unit"
+                class="re-seg"
+                :options="[
+                  { value: 'mb', label: t('rootSettings.recordExports.mb'), testid: 're-unit-mb' },
+                  { value: 'gb', label: t('rootSettings.recordExports.gb'), testid: 're-unit-gb' },
+                ]"
+                :aria-label="t('rootSettings.recordExports.maxBytes')"
+                :disabled="reSaving"
+                @update:model-value="setUnit"
+              />
             </span>
-            <span v-if="reErrors.max_bytes" class="error" role="alert" data-testid="re-max-bytes-error">{{ reErrors.max_bytes }}</span>
-            <span v-else class="hint">{{ t('rootSettings.recordExports.maxBytesHint') }}</span>
-          </label>
+            <span v-if="reErrors.max_bytes" :id="msgId('max-bytes')" class="error" role="alert" data-testid="re-max-bytes-error">{{ reErrors.max_bytes }}</span>
+            <span v-else :id="msgId('max-bytes')" class="hint">{{ t('rootSettings.recordExports.maxBytesHint') }}</span>
+          </div>
           <div class="rg-field">
             <span class="label">{{ t('rootSettings.recordExports.backend') }}</span>
             <span class="row">
@@ -1080,12 +1173,12 @@ onMounted(() => {
           </div>
         </div>
         <div class="rs-foot re-foot">
-          <NButton attr-type="submit" type="primary" :loading="reSaving" :disabled="reSaving || !reDirty" data-testid="re-save">{{ t('rootSettings.save') }}</NButton>
+          <SaveRow :dirty="reDirty" :saving="reSaving" :save-label="t('rootSettings.save')" save-testid="re-save" @discard="discardExports" />
         </div>
       </form>
     </section>
 
-    <section class="rg-panel" data-testid="kv-panel" :aria-busy="kvLoading || kvSaving">
+    <section id="settings-kv" class="rg-panel" data-testid="kv-panel" :aria-busy="kvLoading || kvSaving">
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title"><AppIcon name="stack" :size="16" />{{ t('rootSettings.kvTitle') }}</h2>
@@ -1093,11 +1186,9 @@ onMounted(() => {
         </div>
         <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.rsPerGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
       </div>
-      <div v-if="kvLoadFailed" class="rg-panel-body">
-        <div class="rg-notice tone-red" role="alert" data-testid="kv-load-failed">
-          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-          <NButton size="small" :loading="kvLoading" data-testid="kv-retry" @click="loadKV">{{ t('common.retry') }}</NButton>
-        </div>
+      <div v-if="kvLoadFailed" class="rg-notice tone-red" role="alert" data-testid="kv-load-failed">
+        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+        <NButton size="small" :loading="kvLoading" data-testid="kv-retry" @click="loadKV">{{ t('common.retry') }}</NButton>
       </div>
       <div v-else-if="!kv" class="rg-more"><NSpin size="small" /></div>
       <form v-else class="rg-panel-body rs" @submit.prevent="saveKV">
@@ -1127,12 +1218,12 @@ onMounted(() => {
         </p>
         <div class="rs-foot">
           <p class="rs-worker kv-note" data-testid="kv-queue-note"><AppIcon name="clock" :size="12" />{{ kvQueueNote }}</p>
-          <NButton attr-type="submit" type="primary" :loading="kvSaving" :disabled="kvSaving || !kvDirty" data-testid="kv-save">{{ t('rootSettings.save') }}</NButton>
+          <SaveRow :dirty="kvDirty" :saving="kvSaving" :save-label="t('rootSettings.save')" save-testid="kv-save" @discard="discardKV" />
         </div>
       </form>
     </section>
 
-    <section class="rg-panel" data-testid="bots-panel" :aria-busy="bsLoading || bsSaving">
+    <section id="settings-bots" class="rg-panel" data-testid="bots-panel" :aria-busy="bsLoading || bsSaving">
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title"><AppIcon name="telegram" :size="16" />{{ t('rootSettings.bots.title') }}</h2>
@@ -1140,11 +1231,9 @@ onMounted(() => {
         </div>
         <RouterLink to="/root/bots" class="rg-link meta">{{ t('rootSettings.bots.viewAll') }}<AppIcon name="arrow" :size="12" /></RouterLink>
       </div>
-      <div v-if="bsLoadFailed" class="rg-panel-body">
-        <div class="rg-notice tone-red" role="alert" data-testid="bs-load-failed">
-          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-          <NButton size="small" :loading="bsLoading" data-testid="bs-retry" @click="loadBots">{{ t('common.retry') }}</NButton>
-        </div>
+      <div v-if="bsLoadFailed" class="rg-notice tone-red" role="alert" data-testid="bs-load-failed">
+        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+        <NButton size="small" :loading="bsLoading" data-testid="bs-retry" @click="loadBots">{{ t('common.retry') }}</NButton>
       </div>
       <div v-else-if="!bs" class="rg-more"><NSpin size="small" /></div>
       <form v-else class="rg-panel-body rs" novalidate @submit.prevent="saveBots">
@@ -1162,12 +1251,13 @@ onMounted(() => {
                 autocomplete="off"
                 :disabled="bsSaving"
                 :aria-invalid="!!bsErrors[f]"
+                :aria-describedby="msgId(BS_TESTID[f])"
                 :data-testid="BS_TESTID[f]"
               />
               <span class="muted unit">{{ t(`rootSettings.bots.${BS_KEY[f]}Unit`) }}</span>
             </span>
-            <span v-if="bsErrors[f]" class="error" role="alert" :data-testid="`${BS_TESTID[f]}-error`">{{ bsErrors[f] }}</span>
-            <span v-else class="hint">{{ t(`rootSettings.bots.${BS_KEY[f]}Hint`) }}</span>
+            <span v-if="bsErrors[f]" :id="msgId(BS_TESTID[f])" class="error" role="alert" :data-testid="`${BS_TESTID[f]}-error`">{{ bsErrors[f] }}</span>
+            <span v-else :id="msgId(BS_TESTID[f])" class="hint">{{ t(`rootSettings.bots.${BS_KEY[f]}Hint`) }}</span>
           </label>
         </div>
         <div class="bs-recycle">
@@ -1189,12 +1279,12 @@ onMounted(() => {
           </p>
         </div>
         <div class="rs-foot re-foot">
-          <NButton attr-type="submit" type="primary" :loading="bsSaving" :disabled="bsSaving || !bsDirty" data-testid="bs-save">{{ t('rootSettings.save') }}</NButton>
+          <SaveRow :dirty="bsDirty" :saving="bsSaving" :save-label="t('rootSettings.save')" save-testid="bs-save" @discard="discardBots" />
         </div>
       </form>
     </section>
 
-    <section class="rg-panel" data-testid="gc-panel">
+    <section id="settings-gc" class="rg-panel" data-testid="gc-panel">
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title"><AppIcon name="sweep" :size="16" />{{ t('rootSettings.gcTitle') }}</h2>
@@ -1254,7 +1344,7 @@ onMounted(() => {
       </div>
     </section>
 
-    <section class="rg-panel" data-testid="cache-panel" :aria-busy="cacheLoading">
+    <section id="settings-cache" class="rg-panel" data-testid="cache-panel" :aria-busy="cacheLoading">
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title"><AppIcon name="clock" :size="16" />{{ t('rootSettings.cacheTitle') }}</h2>
@@ -1264,39 +1354,49 @@ onMounted(() => {
           {{ t('rootSettings.clearAll') }}
         </NButton>
       </div>
-      <div v-if="cacheLoadFailed" class="rg-panel-body">
-        <div class="rg-notice tone-red" role="alert">
-          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-          <NButton size="small" :loading="cacheLoading" @click="loadCache">{{ t('common.retry') }}</NButton>
-        </div>
+      <div v-if="cacheLoadFailed" class="rg-notice tone-red" role="alert">
+        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+        <NButton size="small" :loading="cacheLoading" @click="loadCache">{{ t('common.retry') }}</NButton>
       </div>
-      <div v-else-if="!kinds" class="rg-more"><NSpin size="small" /></div>
-      <form v-for="k in shownKinds" v-else :key="k.kind" class="rg-panel-body cache-kind" :data-testid="`kind-${k.kind}`" @submit.prevent="saveTtl(k)">
+      <div v-if="cacheError" class="rg-notice tone-red" role="alert" data-testid="cache-error">
+        <AppIcon name="warn" :size="16" /><span>{{ cacheError }}</span>
+      </div>
+      <div v-if="!cacheLoadFailed && !kinds" class="rg-more"><NSpin size="small" /></div>
+      <form v-for="k in cacheLoadFailed ? [] : shownKinds" :key="k.kind" class="rg-panel-body cache-kind" :data-testid="`kind-${k.kind}`" @submit.prevent="saveTtl(k)">
         <div class="cache-name">
           <strong>{{ kindName(k.kind) }}</strong>
           <span class="muted">{{ t(`rootSettings.kindDesc.${k.kind}`) }}</span>
         </div>
-        <label class="rg-field">
-          <span class="label">{{ t('rootSettings.ttl') }}</span>
+        <div class="rg-field">
+          <label class="label" :for="`${uid}-ttl-${k.kind}`">{{ t('rootSettings.ttl') }}</label>
           <span class="row">
             <input
-              v-model="ttlValues[k.kind]"
+              :id="`${uid}-ttl-${k.kind}`"
+              :value="ttlDrafts[k.kind]?.value"
               class="rg-input mono num"
               inputmode="numeric"
               autocomplete="off"
               :aria-invalid="!!ttlErrors[k.kind]"
+              :aria-describedby="msgId(`ttl-${k.kind}`)"
               :data-testid="`ttl-${k.kind}`"
+              @input="setTtlValue(k.kind, ($event.target as HTMLInputElement).value)"
             />
-            <span class="muted unit">{{ t('rootSettings.secondsUnit') }}</span>
+            <SegControl
+              :model-value="ttlDrafts[k.kind]?.unit ?? 's'"
+              size="small"
+              :options="ttlUnitOptions(k.kind)"
+              :aria-label="t('rootSettings.ttlUnitLabel')"
+              @update:model-value="(u: TtlUnit) => setTtlUnit(k.kind, u)"
+            />
             <NButton attr-type="submit" type="primary" size="small" :loading="cacheBusy === `ttl:${k.kind}`" :disabled="!ttlDirty(k)" :data-testid="`ttl-save-${k.kind}`">
               {{ t('rootSettings.save') }}
             </NButton>
           </span>
-          <span v-if="ttlErrors[k.kind]" class="error" role="alert" :data-testid="`ttl-error-${k.kind}`">{{ ttlErrors[k.kind] }}</span>
-          <span v-else class="hint" :data-testid="`ttl-hint-${k.kind}`">
+          <span v-if="ttlErrors[k.kind]" :id="msgId(`ttl-${k.kind}`)" class="error" role="alert" :data-testid="`ttl-error-${k.kind}`">{{ ttlErrors[k.kind] }}</span>
+          <span v-else :id="msgId(`ttl-${k.kind}`)" class="hint" :data-testid="`ttl-hint-${k.kind}`">
             {{ t('rootSettings.ttlHint', { now: seconds(k.ttl_seconds), def: seconds(k.default_seconds), max: seconds(k.max_seconds) }) }}
           </span>
-        </label>
+        </div>
         <NButton size="small" class="rg-danger cache-clear" :loading="cacheBusy === `clear:${k.kind}`" :data-testid="`clear-${k.kind}`" @click="askClear(k.kind)">
           {{ t('rootSettings.clear') }}
         </NButton>
@@ -1315,6 +1415,16 @@ onMounted(() => {
 }
 .meta {
   font-size: 12px;
+}
+.toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12px;
+}
+.instant {
+  margin-left: 8px;
+  font-weight: 500;
 }
 .row {
   display: flex;

@@ -28,6 +28,7 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
         :placeholder="draft.unlimited ? (offLabel ?? t('retention.unlimited')) : undefined"
         :disabled="disabled || draft.unlimited"
         :aria-invalid="!!error"
+        :aria-describedby="error || $slots.hint ? `${id}-msg` : undefined"
         :data-testid="testid"
         @input="set('value', ($event.target as HTMLInputElement).value)"
       />
@@ -46,12 +47,15 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
       </label>
       <slot name="after" />
     </span>
-    <span v-if="error" class="error" role="alert" :data-testid="`${testid}-error`">{{ error }}</span>
-    <slot v-else name="hint" />
+    <span v-if="error" :id="`${id}-msg`" class="error" role="alert" :data-testid="`${testid}-error`">{{ error }}</span>
+    <span v-else-if="$slots.hint" :id="`${id}-msg`" class="rt-msg"><slot name="hint" /></span>
   </div>
 </template>
 
 <style scoped>
+.rt-msg {
+  display: contents;
+}
 .rt-row {
   display: flex;
   flex-wrap: wrap;

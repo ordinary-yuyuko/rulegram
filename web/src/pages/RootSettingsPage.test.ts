@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { createMemoryHistory, createRouter } from 'vue-router'
+import { h } from 'vue'
+import { RouterView, createMemoryHistory, createRouter } from 'vue-router'
 import { i18n } from '../i18n'
 import RootSettingsPage from './RootSettingsPage.vue'
 
@@ -26,7 +27,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
-const dialog = vi.hoisted(() => ({ warning: vi.fn() }))
+const dialog = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn() }))
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 vi.mock('naive-ui', async (orig) => ({ ...(await orig<typeof import('naive-ui')>()), useDialog: () => dialog, useMessage: () => toast }))
 
@@ -94,7 +95,9 @@ describe('RootSettingsPage', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     i18n.global.locale.value = 'en'
-    for (const fn of [...Object.values(api), dialog.warning, toast.success, toast.error]) fn.mockReset()
+    for (const fn of [...Object.values(api), dialog.warning, dialog.error, toast.success, toast.error]) fn.mockReset()
+    dialog.warning.mockReturnValue({})
+    dialog.error.mockReturnValue({})
     api.getBlueprintSettings.mockResolvedValue(res({ group_limit: 10, send_per_minute: 5, dry_run_per_minute: 10 }))
     api.previewAllBlueprintGc.mockResolvedValue(res({ groups: 3, versions: 17 }))
     api.getProfileCache.mockResolvedValue(res(KINDS))
@@ -147,7 +150,7 @@ describe('RootSettingsPage', () => {
     await w.get('[data-testid="limit-panel"] form').trigger('submit')
     await flushPromises()
     expect(api.setBlueprintSettings).toHaveBeenCalledWith({ body: { group_limit: 30, send_per_minute: 5, dry_run_per_minute: 10 } })
-    expect(toast.success).toHaveBeenCalledWith('Default blueprint limit saved')
+    expect(toast.success).toHaveBeenCalledWith('Blueprint defaults saved')
   })
 
   it('saves how many messages each group may send per minute together with the limit', async () => {
@@ -230,15 +233,16 @@ describe('RootSettingsPage', () => {
     expect(api.runAllBlueprintGc).not.toHaveBeenCalled()
 
     await w.get('[data-testid="gc-run"]').trigger('click')
-    const opts = dialog.warning.mock.calls[0][0]
+    expect(dialog.warning).not.toHaveBeenCalled()
+    const opts = dialog.error.mock.calls[0][0]
     const text = content(opts)
     expect(text).toContain('3 groups and 17 versions')
     expect(text).toContain('Deleted versions cannot be restored')
-    opts.onPositiveClick()
+    await opts.onPositiveClick()
     await flushPromises()
     expect(api.runAllBlueprintGc).toHaveBeenCalledTimes(1)
     expect(w.get('[data-testid="gc-summary"]').text()).toContain('5 versions deleted across 2 groups')
-    expect(w.get('[data-testid="gc-summary"]').text()).toContain('1 groups failed')
+    expect(w.get('[data-testid="gc-summary"]').text()).toContain('1 group failed')
     expect(w.get('[data-testid="gc-result-12"]').text()).toContain('Some Group')
     expect(w.get('[data-testid="gc-result-12"]').text()).toContain('Done')
     expect(w.get('[data-testid="gc-result-13"]').text()).toContain('Failed')
@@ -269,32 +273,37 @@ describe('RootSettingsPage', () => {
     expect(w.get('[data-testid="kind-personal_channel"]').text()).toContain('Personal channels')
     expect(w.get('[data-testid="ttl-hint-personal_channel"]').text()).toBe('Now 1 h, default 1 h, at most 1 d.')
 
-    await w.get('[data-testid="ttl-sender"]').setValue('3601')
+    expect((w.get('[data-testid="ttl-sender"]').element as HTMLInputElement).value).toBe('5')
+    expect(w.get('[data-testid="ttl-unit-sender-m"]').attributes('aria-checked')).toBe('true')
+    await w.get('[data-testid="ttl-sender"]').setValue('61')
     await w.get('[data-testid="kind-sender"]').trigger('submit')
     expect(api.setProfileCache).not.toHaveBeenCalled()
-    expect(w.get('[data-testid="ttl-error-sender"]').text()).toContain('0 to 3600')
+    expect(w.get('[data-testid="ttl-error-sender"]').text()).toContain('1 h')
 
     api.setProfileCache.mockResolvedValue(saved('sender', 60))
-    await w.get('[data-testid="ttl-sender"]').setValue('60')
+    await w.get('[data-testid="ttl-sender"]').setValue('1')
     await w.get('[data-testid="kind-sender"]').trigger('submit')
     await flushPromises()
     expect(api.setProfileCache).toHaveBeenCalledWith({ body: { kinds: [{ kind: 'sender', ttl_seconds: 60 }] } })
     expect(w.get('[data-testid="ttl-hint-sender"]').text()).toContain('Now 1 min')
 
     api.setProfileCache.mockResolvedValue(saved('reference', 600))
+    await w.get('[data-testid="ttl-unit-reference-s"]').trigger('click')
+    expect((w.get('[data-testid="ttl-reference"]').element as HTMLInputElement).value).toBe('300')
     await w.get('[data-testid="ttl-reference"]').setValue('600')
     await w.get('[data-testid="kind-reference"]').trigger('submit')
     await flushPromises()
     expect(api.setProfileCache).toHaveBeenLastCalledWith({ body: { kinds: [{ kind: 'reference', ttl_seconds: 600 }] } })
     expect(w.get('[data-testid="ttl-hint-reference"]').text()).toContain('Now 10 min')
 
-    await w.get('[data-testid="ttl-public_page"]').setValue('604801')
+    expect(w.get('[data-testid="ttl-unit-public_page-d"]').attributes('aria-checked')).toBe('true')
+    await w.get('[data-testid="ttl-public_page"]').setValue('8')
     await w.get('[data-testid="kind-public_page"]').trigger('submit')
     expect(api.setProfileCache).toHaveBeenCalledTimes(2)
-    expect(w.get('[data-testid="ttl-error-public_page"]').text()).toContain('0 to 604800')
+    expect(w.get('[data-testid="ttl-error-public_page"]').text()).toContain('7 d')
 
     api.setProfileCache.mockResolvedValue(saved('public_page', 172800))
-    await w.get('[data-testid="ttl-public_page"]').setValue('172800')
+    await w.get('[data-testid="ttl-public_page"]').setValue('2')
     await w.get('[data-testid="kind-public_page"]').trigger('submit')
     await flushPromises()
     expect(api.setProfileCache).toHaveBeenLastCalledWith({ body: { kinds: [{ kind: 'public_page', ttl_seconds: 172800 }] } })
@@ -317,7 +326,7 @@ describe('RootSettingsPage', () => {
     await w.get('[data-testid="ttl-sender"]').setValue('0')
     await w.get('[data-testid="kind-sender"]').trigger('submit')
     await flushPromises()
-    expect(w.get('[data-testid="ttl-error-sender"]').text()).toContain('0 to 3600')
+    expect(w.get('[data-testid="ttl-error-sender"]').text()).toContain('1 h')
   })
 
   it('clears one kind or every kind after confirming', async () => {
@@ -326,16 +335,97 @@ describe('RootSettingsPage', () => {
     await w.get('[data-testid="clear-sender"]').trigger('click')
     expect(api.clearProfileCache).not.toHaveBeenCalled()
     expect(dialog.warning.mock.calls[0][0].title).toBe('Clear the Sender profile cache')
-    dialog.warning.mock.calls[0][0].onPositiveClick()
+    await dialog.warning.mock.calls[0][0].onPositiveClick()
     await flushPromises()
     expect(api.clearProfileCache).toHaveBeenLastCalledWith({ body: { kind: 'sender' } })
     expect(toast.success).toHaveBeenLastCalledWith('Sender profile cache cleared')
 
     await w.get('[data-testid="clear-all"]').trigger('click')
-    dialog.warning.mock.calls[1][0].onPositiveClick()
+    await dialog.warning.mock.calls[1][0].onPositiveClick()
     await flushPromises()
     expect(api.clearProfileCache).toHaveBeenLastCalledWith({ body: { kind: null } })
     expect(toast.success).toHaveBeenLastCalledWith('Profile cache cleared')
+  })
+
+  it('shows a save failure that is not about one value above the blueprint defaults, not under the first input', async () => {
+    api.setBlueprintSettings.mockResolvedValue(failed(503))
+    const w = await mountPage()
+    await w.get('[data-testid="limit-input"]').setValue('30')
+    await w.get('[data-testid="limit-panel"] form').trigger('submit')
+    await flushPromises()
+    expect(w.find('[data-testid="limit-error"]').exists()).toBe(false)
+    expect(w.get('[data-testid="limit-form-error"]').text()).toBe('Service unavailable')
+  })
+
+  it('marks unsaved blueprint defaults and discards them', async () => {
+    const w = await mountPage()
+    const panel = () => w.get('[data-testid="limit-panel"]')
+    expect(panel().find('[data-testid="unsaved"]').exists()).toBe(false)
+    await w.get('[data-testid="limit-input"]').setValue('30')
+    expect(panel().get('[data-testid="unsaved"]').text()).toBe('Unsaved')
+    await panel().get('[data-testid="discard"]').trigger('click')
+    expect((w.get('[data-testid="limit-input"]').element as HTMLInputElement).value).toBe('10')
+    expect(w.get('[data-testid="limit-save"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('ties the blueprint limit input to its hint and its error', async () => {
+    const w = await mountPage()
+    const el = w.get('[data-testid="limit-input"]').element as HTMLInputElement
+    expect(w.get(`[id="${el.getAttribute('aria-describedby')}"]`).text()).toContain('cannot create')
+    await w.get('[data-testid="limit-input"]').setValue('0')
+    await w.get('[data-testid="limit-panel"] form').trigger('submit')
+    expect(el.getAttribute('aria-describedby')).toBe(w.get('[data-testid="limit-error"]').attributes('id'))
+  })
+
+  it('names the blueprint defaults panel after all three limits', async () => {
+    const w = await mountPage()
+    expect(w.get('[data-testid="limit-panel"] h2').text()).toBe('Blueprint defaults')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    expect(w.get('[data-testid="limit-panel"] h2').text()).toBe('蓝图默认限制')
+  })
+
+  it('lists every panel at the top and says which panel takes effect at once', async () => {
+    const w = await mountPage()
+    const links = w.findAll('[data-testid="settings-toc"] a')
+    expect(links.length).toBe(8)
+    for (const a of links) expect(w.find(a.attributes('href')!).exists()).toBe(true)
+    expect(w.get('[data-testid="grants-panel"] [data-testid="instant"]').text()).toBe('Takes effect at once')
+  })
+
+  it('asks before leaving with unsaved changes', async () => {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [
+        { path: '/root/settings', component: RootSettingsPage },
+        { path: '/:p(.*)*', component: { render: () => h('div') } },
+      ],
+    })
+    await router.push('/root/settings')
+    const w = mount({ render: () => h(RouterView) }, { global: { plugins: [router, i18n] } })
+    await flushPromises()
+    await w.get('[data-testid="limit-input"]').setValue('30')
+    void router.push('/elsewhere')
+    await flushPromises()
+    expect(dialog.warning).toHaveBeenCalledTimes(1)
+    expect(router.currentRoute.value.path).toBe('/root/settings')
+  })
+
+  it('says in the cache panel when clearing fails', async () => {
+    api.clearProfileCache.mockResolvedValue(failed(500))
+    const w = await mountPage()
+    await w.get('[data-testid="clear-sender"]').trigger('click')
+    await dialog.warning.mock.calls[0][0].onPositiveClick()
+    await flushPromises()
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="cache-panel"] [data-testid="cache-error"]').text()).toContain('did not finish')
+  })
+
+  it('moves between the size units with the arrow keys', async () => {
+    api.getRecordExportSettings.mockResolvedValue(res(EXPORTS))
+    const w = await mountPage()
+    await w.get('[data-testid="re-unit-gb"]').trigger('keydown', { key: 'ArrowLeft' })
+    expect(w.get('[data-testid="re-unit-mb"]').attributes('aria-checked')).toBe('true')
   })
 
   it('shows not found to a non-Root user', async () => {
@@ -363,7 +453,7 @@ describe('RootSettingsPage', () => {
       await submit(w)
       await flushPromises()
       expect(api.setRetentionSettings).toHaveBeenCalledWith({ body: { records: 10000, days: 30, usage_days: 92 } })
-      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(dialog.error).not.toHaveBeenCalled()
       expect(toast.success).toHaveBeenCalledWith('Retention saved')
     })
 
@@ -393,7 +483,7 @@ describe('RootSettingsPage', () => {
       await submit(w)
       await flushPromises()
       expect(api.setRetentionSettings).not.toHaveBeenCalled()
-      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(dialog.error).not.toHaveBeenCalled()
       expect(w.get('[data-testid="rs-usage-days-error"]').text()).toContain('35')
       expect((w.get('[data-testid="rs-usage-days"]').element as HTMLInputElement).getAttribute('aria-invalid')).toBe('true')
     })
@@ -415,9 +505,9 @@ describe('RootSettingsPage', () => {
       await submit(w)
       await flushPromises()
       expect(api.setRetentionSettings).not.toHaveBeenCalled()
-      const opts = dialog.warning.mock.calls[0][0]
+      const opts = dialog.error.mock.calls[0][0]
       expect(content(opts)).toContain('cannot be restored')
-      opts.onPositiveClick()
+      await opts.onPositiveClick()
       await flushPromises()
       expect(api.setRetentionSettings).toHaveBeenCalledWith({ body: { records: 10000, days: 90, usage_days: 60 } })
     })
@@ -429,7 +519,7 @@ describe('RootSettingsPage', () => {
       await w.get('[data-testid="rs-usage-days"]').setValue('400')
       await submit(w)
       await flushPromises()
-      expect(dialog.warning).toHaveBeenCalledTimes(1)
+      expect(dialog.error).toHaveBeenCalledTimes(1)
       expect(api.setRetentionSettings).not.toHaveBeenCalled()
     })
 
@@ -438,19 +528,19 @@ describe('RootSettingsPage', () => {
       await w.get('[data-testid="rs-usage-days"]').setValue('120')
       await submit(w)
       await flushPromises()
-      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(dialog.error).not.toHaveBeenCalled()
       expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 10000, days: 90, usage_days: 120 } })
 
       await w.get('[data-testid="rs-usage-days-unlimited"]').setValue(true)
       await submit(w)
       await flushPromises()
-      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(dialog.error).not.toHaveBeenCalled()
       expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 10000, days: 90, usage_days: null } })
 
       await w.get('[data-testid="rs-records"]').setValue('5000')
       await submit(w)
       await flushPromises()
-      expect(dialog.warning).not.toHaveBeenCalled()
+      expect(dialog.error).not.toHaveBeenCalled()
       expect(api.setRetentionSettings).toHaveBeenLastCalledWith({ body: { records: 5000, days: 90, usage_days: null } })
     })
   })
@@ -605,11 +695,11 @@ describe('RootSettingsPage', () => {
       await submit(w)
       await flushPromises()
       expect(api.setBotSettings).not.toHaveBeenCalled()
-      expect(w.get('[data-testid="bs-per-minute-error"]').text()).toBe('A whole number from 1 to 60')
+      expect(w.get('[data-testid="bs-per-minute-error"]').text()).toBe('Enter a whole number from 1 to 60')
       expect(w.get('[data-testid="bs-per-day-error"]').text()).toContain('1000')
       expect(w.get('[data-testid="bs-total-error"]').text()).toContain('500')
       expect(w.get('[data-testid="bs-per-user-error"]').text()).toContain('100')
-      expect(w.get('[data-testid="bs-recycle-error"]').text()).toBe('A whole number from 7 to 365')
+      expect(w.get('[data-testid="bs-recycle-error"]').text()).toBe('Enter a whole number from 7 to 365')
       expect(input(w, 'bs-total').getAttribute('aria-invalid')).toBe('true')
 
       await w.get('[data-testid="bs-recycle"]').setValue('')

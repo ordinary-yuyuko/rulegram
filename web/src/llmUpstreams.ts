@@ -394,7 +394,7 @@ export function quotaText(t: T, locale: string, raw?: Quota | null): string {
   if (q.limit === 0) return t('llmUpstreams.quota.zero')
   if (!quotaLimited(q)) return String(q.limit)
   return t('llmUpstreams.quota.shown', {
-    amount: t(`llmUpstreams.quota.amount.${q.unit}`, { n: q.limit.toLocaleString(locale) }),
+    amount: t(`llmUpstreams.quota.amount.${q.unit}`, { n: q.limit.toLocaleString(locale), count: q.limit }),
     period: t(`llmUpstreams.quota.per.${q.period}`),
   })
 }

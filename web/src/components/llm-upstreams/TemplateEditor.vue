@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, useMessage } from 'naive-ui'
 import { createLlmUpstreamTemplate, testLlmUpstreamTemplate, updateLlmUpstreamTemplate } from '../../api/gen/sdk.gen'
@@ -7,14 +7,16 @@ import type { LlmUpstreamTemplate, LlmUpstreamTestResult } from '../../api/gen/t
 import { unwrap } from '../../api/result'
 import { BASE_URL_EXAMPLES, describeError, protocolKey, type ErrorText, type Protocol } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
+import SaveRow from '../SaveRow.vue'
 import TestResult from '../TestResult.vue'
 import ProtocolPicker from './ProtocolPicker.vue'
 
 const props = defineProps<{ template: LlmUpstreamTemplate | null }>()
-const emit = defineEmits<{ saved: [template: LlmUpstreamTemplate]; close: [] }>()
+const emit = defineEmits<{ saved: [template: LlmUpstreamTemplate]; close: []; dirty: [dirty: boolean] }>()
 
 const { t } = useI18n()
 const message = useMessage()
+const uid = useId()
 
 const FORM_FIELDS = ['name', 'protocol', 'base_url']
 
@@ -27,10 +29,15 @@ const formError = ref<ErrorText | null>(null)
 const testing = ref(false)
 const testResult = ref<LlmUpstreamTestResult | null>(null)
 const testError = ref<string | null>(null)
+const missing = ref<{ name?: boolean; base_url?: boolean }>({})
 
 const isNew = computed(() => current.value === null)
 const dirty = computed(() => !current.value || name.value !== current.value.name)
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
+const unsaved = computed(() => (current.value ? name.value !== current.value.name : !!(name.value || baseUrl.value)))
+const nameError = computed(() => (missing.value.name ? t('common.required') : formError.value?.fields.name))
+const baseUrlError = computed(() => (missing.value.base_url ? t('common.required') : formError.value?.fields.base_url))
+watch(unsaved, (v) => emit('dirty', v), { immediate: true })
 
 function apply(tpl: LlmUpstreamTemplate | null) {
   current.value = tpl
@@ -44,6 +51,7 @@ watch(
   () => {
     apply(props.template)
     formError.value = null
+    missing.value = {}
     testResult.value = null
     testError.value = null
   },
@@ -58,7 +66,15 @@ watch(
   },
 )
 
+function discard() {
+  apply(current.value)
+  formError.value = null
+  missing.value = {}
+}
+
 async function save() {
+  missing.value = { name: !name.value.trim() || undefined, base_url: (isNew.value && !baseUrl.value.trim()) || undefined }
+  if (missing.value.name || missing.value.base_url) return
   formError.value = null
   saving.value = true
   try {
@@ -95,7 +111,7 @@ async function runTest() {
   <section class="rg-panel editor" data-testid="template-editor">
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title">
+        <h2 class="rg-panel-title" tabindex="-1">
           <AppIcon name="stack" :size="16" />
           <template v-if="isNew">{{ t('llmUpstreams.addTemplate') }}</template>
           <template v-else>{{ t('llmUpstreams.editTemplate', { name: current?.name }) }}</template>
@@ -115,9 +131,17 @@ async function runTest() {
         </div>
         <div class="rg-form-grid">
           <label class="rg-field">
-            <span class="label">{{ t('llmUpstreams.name') }}</span>
-            <input v-model="name" class="rg-input" autocomplete="off" :aria-invalid="!!formError?.fields.name" data-testid="template-name" />
-            <span v-if="formError?.fields.name" class="error">{{ formError.fields.name }}</span>
+            <span class="label">{{ t('llmUpstreams.name') }} <small class="muted">{{ t('common.required') }}</small></span>
+            <input
+              v-model="name"
+              class="rg-input"
+              autocomplete="off"
+              aria-required="true"
+              :aria-invalid="!!nameError"
+              :aria-describedby="nameError ? `${uid}-name-msg` : undefined"
+              data-testid="template-name"
+            />
+            <span v-if="nameError" :id="`${uid}-name-msg`" class="error" data-testid="template-name-error">{{ nameError }}</span>
           </label>
           <div class="rg-field">
             <span class="label">{{ t('llmUpstreams.protocol') }}</span>
@@ -126,7 +150,7 @@ async function runTest() {
             <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
           </div>
           <div class="rg-field wide">
-            <label class="label" for="template-base-url">{{ t('llmUpstreams.baseUrl') }}</label>
+            <label class="label" for="template-base-url">{{ t('llmUpstreams.baseUrl') }} <small v-if="isNew" class="muted">{{ t('common.required') }}</small></label>
             <input
               v-if="isNew"
               id="template-base-url"
@@ -135,23 +159,30 @@ async function runTest() {
               autocomplete="off"
               inputmode="url"
               spellcheck="false"
+              aria-required="true"
               :placeholder="examples[0]"
-              :aria-invalid="!!formError?.fields.base_url"
+              :aria-invalid="!!baseUrlError"
+              :aria-describedby="baseUrlError ? `${uid}-base-url-msg` : undefined"
               data-testid="template-base-url"
             />
             <div v-else id="template-base-url" class="rg-readonly mono"><AppIcon name="lock" :size="13" />{{ baseUrl }}</div>
-            <span v-if="formError?.fields.base_url" class="error">{{ formError.fields.base_url }}</span>
-            <span v-if="isNew" class="hint examples">
+            <span v-if="baseUrlError" :id="`${uid}-base-url-msg`" class="error" data-testid="template-base-url-error">{{ baseUrlError }}</span>
+            <span v-if="isNew" class="hint rg-examples">
               {{ t(`llmUpstreams.baseUrlHint.${protocolKey(protocol)}`) }}
               <span>{{ t('llmUpstreams.examples') }}</span>
-              <button v-for="ex in examples" :key="ex" type="button" class="example mono" @click="baseUrl = ex">{{ ex }}</button>
+              <button v-for="ex in examples" :key="ex" type="button" class="rg-example mono" @click="baseUrl = ex">{{ ex }}</button>
             </span>
           </div>
         </div>
         <div class="rg-form-actions">
-          <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !dirty" data-testid="template-save">
-            {{ t(isNew ? 'llmUpstreams.create' : 'llmUpstreams.save') }}
-          </NButton>
+          <SaveRow
+            :dirty="dirty"
+            :saving="saving"
+            :marks="!isNew"
+            :save-label="t(isNew ? 'llmUpstreams.create' : 'llmUpstreams.save')"
+            save-testid="template-save"
+            @discard="discard"
+          />
         </div>
       </form>
       <div class="test-block">
@@ -180,26 +211,6 @@ async function runTest() {
 .rg-notice.form-notice,
 .rg-notice.flush {
   margin: 0;
-}
-.examples {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-}
-.example {
-  padding: 1px 6px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--soft);
-  font-size: 11px;
-  cursor: pointer;
-  transition: border-color 0.16s, color 0.16s;
-}
-.example:hover {
-  border-color: var(--accent);
-  color: var(--accent);
 }
 .test-button {
   justify-self: start;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import {
   createLlmUpstream,
   deleteLlmUpstreamKey,
@@ -35,7 +35,9 @@ import {
   type QuotaErrors,
   type RetryErrors,
 } from '../../llmUpstreams'
+import { useConfirm } from '../../composables/useConfirm'
 import AppIcon from '../AppIcon.vue'
+import SaveRow from '../SaveRow.vue'
 import TestResult from '../TestResult.vue'
 import LLMUpstreamPresets from './LLMUpstreamPresets.vue'
 import LimitFields from './LimitFields.vue'
@@ -44,11 +46,12 @@ import QuotaFields from './QuotaFields.vue'
 import RetryFields from './RetryFields.vue'
 
 const props = defineProps<{ llmUpstreamId: number | null }>()
-const emit = defineEmits<{ saved: [llmUpstream: PlatformLlmUpstreamDetail]; close: [] }>()
+const emit = defineEmits<{ saved: [llmUpstream: PlatformLlmUpstreamDetail]; close: []; dirty: [dirty: boolean] }>()
 
 const { t } = useI18n()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
+const uid = useId()
 
 const FORM_FIELDS = ['name', 'protocol', 'base_url', 'key', 'retry', 'limits', 'quota']
 
@@ -70,6 +73,8 @@ const quotaError = ref<QuotaErrors | null>(null)
 const overwriting = ref(false)
 const saving = ref(false)
 const formError = ref<ErrorText | null>(null)
+const missing = ref<{ name?: boolean; base_url?: boolean }>({})
+let loadSeq = 0
 
 const testing = ref(false)
 const testResult = ref<LlmUpstreamTestResult | null>(null)
@@ -77,12 +82,21 @@ const testError = ref<string | null>(null)
 
 const isNew = computed(() => props.llmUpstreamId === null)
 const keyInputShown = computed(() => isNew.value || !detail.value?.has_key || overwriting.value)
+const presetsDirty = ref(false)
 const dirty = computed(() => {
   const d = detail.value
   if (!d) return true
   return name.value !== d.name || baseUrl.value !== d.base_url || key.value !== '' || allowImages.value !== d.allow_images || retryChanged(retry.value, d.retry) || limitsChanged(limits.value, d.limits) || quotaChanged(quota.value, d.quota)
 })
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
+const unsaved = computed(() =>
+  isNew.value
+    ? !!(name.value || baseUrl.value || key.value || allowImages.value || retryFilled(retry.value) || limitsFilled(limits.value) || quota.value.limited)
+    : !!detail.value && (dirty.value || presetsDirty.value),
+)
+const nameError = computed(() => (missing.value.name ? t('common.required') : formError.value?.fields.name))
+const baseUrlError = computed(() => (missing.value.base_url ? t('common.required') : formError.value?.fields.base_url))
+watch(unsaved, (v) => emit('dirty', v), { immediate: true })
 
 function apply(d: PlatformLlmUpstreamDetail) {
   detail.value = d
@@ -115,19 +129,24 @@ function reset() {
   quotaError.value = null
   overwriting.value = false
   formError.value = null
+  missing.value = {}
+  loadError.value = null
   testResult.value = null
   testError.value = null
 }
 
 async function load(id: number) {
+  const seq = ++loadSeq
   loading.value = true
   try {
-    apply(unwrap(await getLlmUpstream({ path: { llm_upstream_id: id } })))
+    const d = unwrap(await getLlmUpstream({ path: { llm_upstream_id: id } }))
+    if (seq !== loadSeq) return
+    apply(d)
     loadError.value = null
   } catch (err) {
-    loadError.value = describeError(t, err)
+    if (seq === loadSeq) loadError.value = describeError(t, err)
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
 }
 
@@ -148,6 +167,7 @@ watch(
   () => props.llmUpstreamId,
   (id) => {
     if (id !== null && detail.value?.id === id) return
+    loadSeq++
     reset()
     if (id !== null) void load(id)
   },
@@ -162,6 +182,8 @@ function fail(err: unknown) {
 }
 
 async function save() {
+  missing.value = { name: !name.value.trim() || undefined, base_url: !baseUrl.value.trim() || undefined }
+  if (missing.value.name || missing.value.base_url) return
   formError.value = null
   retryError.value = null
   limitsError.value = null
@@ -235,40 +257,48 @@ async function send(id: number, body: UpdateLlmUpstreamInputBody) {
   }
 }
 
-function askClearKey(id: number, body: UpdateLlmUpstreamInputBody) {
-  dialog.warning({
-    title: t('llmUpstreams.clearKeyTitle'),
-    content: () =>
-      h('div', { class: 'dialog-body' }, [
-        h('p', t('llmUpstreams.clearKeyBody')),
-        h('div', { class: 'dialog-target mono' }, `${detail.value?.base_url ?? ''} → ${body.base_url ?? ''}`),
-        h('p', t(body.key ? 'llmUpstreams.clearKeyBodyNewKey' : 'llmUpstreams.clearKeyBodyNoKey')),
-      ]),
-    positiveText: t('llmUpstreams.clearKeyConfirm'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => send(id, { ...body, confirm_clear_key: true }),
-  })
+async function askClearKey(id: number, body: UpdateLlmUpstreamInputBody) {
+  try {
+    await confirm({
+      tone: 'warning',
+      title: t('llmUpstreams.clearKeyTitle'),
+      content: () =>
+        h('div', { class: 'dialog-body' }, [
+          h('p', t('llmUpstreams.clearKeyBody')),
+          h('div', { class: 'dialog-target mono' }, `${detail.value?.base_url ?? ''} → ${body.base_url ?? ''}`),
+          h('p', t(body.key ? 'llmUpstreams.clearKeyBodyNewKey' : 'llmUpstreams.clearKeyBodyNoKey')),
+        ]),
+      positiveText: t('llmUpstreams.clearKeyConfirm'),
+      action: () => send(id, { ...body, confirm_clear_key: true }),
+    })
+  } catch (err) {
+    fail(err)
+  }
 }
 
-function askDeleteKey() {
+async function askDeleteKey() {
   const d = detail.value
   if (!d) return
-  dialog.error({
-    title: t('llmUpstreams.keyDeleteTitle'),
-    content: () => h('div', { class: 'dialog-body' }, [h('p', t('llmUpstreams.keyDeleteConfirm')), h('div', { class: 'dialog-target' }, d.name)]),
-    positiveText: t('llmUpstreams.keyDelete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: async () => {
-      formError.value = null
-      const { response } = await deleteLlmUpstreamKey({ path: { llm_upstream_id: d.id } })
-      if (response?.status === 204) {
-        message.success(t('llmUpstreams.keyDeleted'))
-        await reload()
-      } else {
-        formError.value = describeError(t, new HttpError(response?.status ?? 0))
-      }
-    },
-  })
+  try {
+    await confirm({
+      tone: 'danger',
+      title: t('llmUpstreams.keyDeleteTitle'),
+      content: () => h('div', { class: 'dialog-body' }, [h('p', t('llmUpstreams.keyDeleteConfirm')), h('div', { class: 'dialog-target' }, d.name)]),
+      positiveText: t('llmUpstreams.keyDelete'),
+      action: async () => {
+        formError.value = null
+        const { response } = await deleteLlmUpstreamKey({ path: { llm_upstream_id: d.id } })
+        if (response?.status === 204) {
+          message.success(t('llmUpstreams.keyDeleted'))
+          await reload()
+        } else {
+          formError.value = describeError(t, new HttpError(response?.status ?? 0))
+        }
+      },
+    })
+  } catch (err) {
+    formError.value = describeError(t, err)
+  }
 }
 
 async function runTest() {
@@ -286,6 +316,13 @@ async function runTest() {
   }
 }
 
+function discard() {
+  if (!detail.value) return
+  apply(detail.value)
+  formError.value = null
+  missing.value = {}
+}
+
 function cancelOverwrite() {
   overwriting.value = false
   key.value = ''
@@ -300,7 +337,7 @@ function maskText(last4: string | null) {
   <section class="rg-panel editor" data-testid="llm-upstream-editor" :aria-busy="loading">
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title">
+        <h2 class="rg-panel-title" tabindex="-1">
           <AppIcon name="plug" :size="16" />
           <template v-if="isNew">{{ t('llmUpstreams.addPlatform') }}</template>
           <template v-else>{{ t('llmUpstreams.editPlatform', { name: detail?.name ?? '…' }) }}</template>
@@ -329,15 +366,17 @@ function maskText(last4: string | null) {
           </div>
           <div class="rg-form-grid">
             <label class="rg-field">
-              <span class="label">{{ t('llmUpstreams.name') }}</span>
+              <span class="label">{{ t('llmUpstreams.name') }} <small class="muted">{{ t('common.required') }}</small></span>
               <input
                 v-model="name"
                 class="rg-input"
                 autocomplete="off"
-                :aria-invalid="!!formError?.fields.name"
+                aria-required="true"
+                :aria-invalid="!!nameError"
+                :aria-describedby="nameError ? `${uid}-name-msg` : undefined"
                 data-testid="llm-upstream-name"
               />
-              <span v-if="formError?.fields.name" class="error">{{ formError.fields.name }}</span>
+              <span v-if="nameError" :id="`${uid}-name-msg`" class="error" data-testid="llm-upstream-name-error">{{ nameError }}</span>
             </label>
             <div class="rg-field">
               <span class="label">{{ t('llmUpstreams.protocol') }}</span>
@@ -348,25 +387,28 @@ function maskText(last4: string | null) {
               <span v-if="!isNew" class="hint">{{ t('llmUpstreams.protocolFixed') }}</span>
               <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
             </div>
-            <label class="rg-field wide">
-              <span class="label">{{ t('llmUpstreams.baseUrl') }}</span>
+            <div class="rg-field wide">
+              <label class="label" :for="`${uid}-base-url`">{{ t('llmUpstreams.baseUrl') }} <small class="muted">{{ t('common.required') }}</small></label>
               <input
+                :id="`${uid}-base-url`"
                 v-model="baseUrl"
                 class="rg-input mono"
                 autocomplete="off"
                 inputmode="url"
                 spellcheck="false"
+                aria-required="true"
                 :placeholder="examples[0]"
-                :aria-invalid="!!formError?.fields.base_url"
+                :aria-invalid="!!baseUrlError"
+                :aria-describedby="baseUrlError ? `${uid}-base-url-msg ${uid}-base-url-hint` : `${uid}-base-url-hint`"
                 data-testid="llm-upstream-base-url"
               />
-              <span v-if="formError?.fields.base_url" class="error">{{ formError.fields.base_url }}</span>
-              <span class="hint examples">
-                {{ t(`llmUpstreams.baseUrlHint.${protocolKey(protocol)}`) }}
+              <span v-if="baseUrlError" :id="`${uid}-base-url-msg`" class="error" data-testid="llm-upstream-base-url-error">{{ baseUrlError }}</span>
+              <span class="hint rg-examples">
+                <span :id="`${uid}-base-url-hint`">{{ t(`llmUpstreams.baseUrlHint.${protocolKey(protocol)}`) }}</span>
                 <span>{{ t('llmUpstreams.examples') }}</span>
-                <button v-for="ex in examples" :key="ex" type="button" class="example mono" @click="baseUrl = ex">{{ ex }}</button>
+                <button v-for="ex in examples" :key="ex" type="button" class="rg-example mono" @click="baseUrl = ex">{{ ex }}</button>
               </span>
-            </label>
+            </div>
             <div class="rg-field wide">
               <span class="label">{{ t('llmUpstreams.key') }}</span>
               <div v-if="!keyInputShown && detail" class="key-row">
@@ -388,52 +430,53 @@ function maskText(last4: string | null) {
                   :aria-label="t('llmUpstreams.key')"
                   :placeholder="t(overwriting ? 'llmUpstreams.keyOverwritePlaceholder' : 'llmUpstreams.keyPlaceholder')"
                   :aria-invalid="!!formError?.fields.key"
+                  :aria-describedby="formError?.fields.key ? `${uid}-key-msg ${uid}-key-hint` : `${uid}-key-hint`"
                   data-testid="llm-upstream-key"
                 />
                 <NButton v-if="overwriting" size="small" class="rg-subtle" @click="cancelOverwrite">
                   {{ t('llmUpstreams.keyKeep') }}
                 </NButton>
               </div>
-              <span v-if="formError?.fields.key" class="error">{{ formError.fields.key }}</span>
-              <span class="hint">{{ t('llmUpstreams.keyHint') }}</span>
+              <span v-if="formError?.fields.key" :id="`${uid}-key-msg`" class="error">{{ formError.fields.key }}</span>
+              <span :id="`${uid}-key-hint`" class="hint">{{ t('llmUpstreams.keyHint') }}</span>
             </div>
-            <label class="rg-field wide images-field">
-              <span class="images-switch">
+            <div class="rg-field wide">
+              <label class="rg-toggle">
                 <input v-model="allowImages" type="checkbox" role="switch" class="rg-switch" data-testid="llm-upstream-allow-images" />
-                <span class="label">{{ t('llmUpstreams.allowImages') }}</span>
-              </span>
-              <span class="hint">{{ t('llmUpstreams.allowImagesHint') }}</span>
+                <span>
+                  <b>{{ t('llmUpstreams.allowImages') }}</b>
+                  <small>{{ t('llmUpstreams.allowImagesHint') }}</small>
+                </span>
+              </label>
               <span v-if="protocol === 'openrouter-decisions'" class="hint images-caveat" data-testid="allow-images-caveat">
                 <AppIcon name="warn" :size="12" />{{ t('llmUpstreams.allowImagesOpenRouterDecisions') }}
               </span>
-            </label>
+            </div>
           </div>
           <RetryFields v-model="retry" :effective="detail?.effective" :warnings="detail?.warnings" :errors="retryError" />
           <LimitFields v-model="limits" :errors="limitsError" />
           <QuotaFields v-model="quota" :errors="quotaError" />
           <div class="rg-form-actions">
-            <span v-if="!isNew && dirty" class="grow badge tone-warning" data-testid="unsaved">{{ t('llmUpstreams.unsaved') }}</span>
-            <NButton v-if="!isNew && dirty" class="rg-subtle" :disabled="saving" @click="detail && apply(detail)">{{ t('llmUpstreams.discard') }}</NButton>
-            <NButton
-              v-if="detail"
-              :disabled="dirty || testing"
-              :loading="testing"
-              :title="dirty ? t('llmUpstreams.testDirty') : undefined"
-              data-testid="test"
-              @click="runTest"
+            <SaveRow
+              :dirty="dirty"
+              :saving="saving"
+              :marks="!isNew"
+              :save-label="t(isNew ? 'llmUpstreams.create' : 'llmUpstreams.save')"
+              save-testid="llm-upstream-save"
+              @discard="discard"
             >
-              <template #icon><AppIcon name="refresh" :size="14" /></template>
-              {{ t('llmUpstreams.test') }}
-            </NButton>
-            <NButton
-              attr-type="submit"
-              type="primary"
-              :loading="saving"
-              :disabled="saving || !dirty"
-              data-testid="llm-upstream-save"
-            >
-              {{ t(isNew ? 'llmUpstreams.create' : 'llmUpstreams.save') }}
-            </NButton>
+              <NButton
+                v-if="detail"
+                :disabled="dirty || testing"
+                :loading="testing"
+                :title="dirty ? t('llmUpstreams.testDirty') : undefined"
+                data-testid="test"
+                @click="runTest"
+              >
+                <template #icon><AppIcon name="refresh" :size="14" /></template>
+                {{ t('llmUpstreams.test') }}
+              </NButton>
+            </SaveRow>
           </div>
         </form>
 
@@ -448,7 +491,7 @@ function maskText(last4: string | null) {
       </div>
 
       <div v-if="detail" class="column presets-column">
-        <LLMUpstreamPresets :llm-upstream="detail" :dirty="dirty" :last-test="testResult" @changed="reload" />
+        <LLMUpstreamPresets :llm-upstream="detail" :dirty="dirty" :last-test="testResult" @changed="reload" @dirty="(v: boolean) => (presetsDirty = v)" />
       </div>
       <div v-else class="column presets-column placeholder-column">
         <AppIcon name="sliders" :size="20" />
@@ -487,26 +530,6 @@ function maskText(last4: string | null) {
 .rg-notice.form-notice {
   margin: 0;
 }
-.examples {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-}
-.example {
-  padding: 1px 6px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--soft);
-  font-size: 11px;
-  cursor: pointer;
-  transition: border-color 0.16s, color 0.16s;
-}
-.example:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 .key-row {
   display: flex;
   align-items: center;
@@ -516,17 +539,6 @@ function maskText(last4: string | null) {
 .key-mask {
   flex: 1;
   min-width: 0;
-}
-.images-field {
-  cursor: pointer;
-}
-.images-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-}
-.images-switch .label {
-  margin: 0;
 }
 .images-caveat {
   display: flex;

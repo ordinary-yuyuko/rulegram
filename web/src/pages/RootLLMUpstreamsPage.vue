@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, h, onMounted, ref } from 'vue'
+import { computed, h, nextTick, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, NSpin, useDialog, useMessage } from 'naive-ui'
+import { NButton, NSpin, useMessage } from 'naive-ui'
 import { deleteLlmUpstream, deleteLlmUpstreamTemplate, listLlmUpstreamTemplates, listLlmUpstreams, updateLlmUpstream, updateLlmUpstreamTemplate } from '../api/gen/sdk.gen'
 import type { LlmUpstreamTemplate, PlatformLlmUpstream, PlatformLlmUpstreamDetail } from '../api/gen/types.gen'
 import { HttpError, REASON_HEADER, statusOf, unwrap } from '../api/result'
@@ -12,11 +12,16 @@ import LLMUpstreamLimit from '../components/llm-upstreams/LLMUpstreamLimit.vue'
 import PlatformLLMUpstreamEditor from '../components/llm-upstreams/PlatformLLMUpstreamEditor.vue'
 import ProgramIdentityPanel from '../components/llm-upstreams/ProgramIdentityPanel.vue'
 import TemplateEditor from '../components/llm-upstreams/TemplateEditor.vue'
+import { useConfirm } from '../composables/useConfirm'
+import { applySwitch } from '../composables/switchRevert'
+import { useUnsavedGuard } from '../composables/useUnsavedGuard'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string }
 
+type Editor = 'llm' | 'template'
+
 const { t } = useI18n()
-const dialog = useDialog()
+const { confirm } = useConfirm()
 const message = useMessage()
 
 const llmUpstreams = ref<PlatformLlmUpstream[] | null>(null)
@@ -33,6 +38,36 @@ const editingTemplate = ref<number | 'new' | null>(null)
 
 const limitNotFound = ref(false)
 const busy = ref<string | null>(null)
+
+const dirty = ref<Record<'llm' | 'template' | 'limit' | 'identity', boolean>>({ llm: false, template: false, limit: false, identity: false })
+const { confirmLeave } = useUnsavedGuard(() => Object.values(dirty.value).some(Boolean))
+const llmEditor = ref<{ $el: HTMLElement } | null>(null)
+const templateEditor = ref<{ $el: HTMLElement } | null>(null)
+const returnFocus: Record<Editor, HTMLElement | null> = { llm: null, template: null }
+
+function setDirty(key: keyof typeof dirty.value, v: boolean) {
+  dirty.value = { ...dirty.value, [key]: v }
+}
+
+async function switchEditor(which: Editor, next: number | 'new' | null) {
+  const current = which === 'llm' ? editingLLMUpstream : editingTemplate
+  if (current.value === next) return
+  if (dirty.value[which] && !(await confirmLeave())) return
+  setDirty(which, false)
+  if (next !== null && current.value === null) returnFocus[which] = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  current.value = next
+  await nextTick()
+  if (next === null) {
+    const back = returnFocus[which]
+    returnFocus[which] = null
+    if (back?.isConnected) back.focus()
+    return
+  }
+  const el = (which === 'llm' ? llmEditor : templateEditor).value?.$el
+  if (!el) return
+  el.scrollIntoView?.({ block: 'nearest' })
+  el.querySelector<HTMLElement>('.rg-panel-title')?.focus()
+}
 
 const notFound = computed(() => llmUpstreamsError.value === 404 || templatesError.value === 404 || limitNotFound.value)
 const editingTemplateObj = computed(() =>
@@ -79,7 +114,7 @@ function onTemplateSaved(tpl: LlmUpstreamTemplate) {
   editingTemplate.value = tpl.id
 }
 
-async function toggleLLMUpstream(c: PlatformLlmUpstream, enabled: boolean) {
+async function toggleLLMUpstream(c: PlatformLlmUpstream, enabled: boolean): Promise<void> {
   llmUpstreamsNotice.value = null
   busy.value = `llm-upstream:${c.id}`
   try {
@@ -94,7 +129,7 @@ async function toggleLLMUpstream(c: PlatformLlmUpstream, enabled: boolean) {
   }
 }
 
-async function toggleTemplate(tpl: LlmUpstreamTemplate, enabled: boolean) {
+async function toggleTemplate(tpl: LlmUpstreamTemplate, enabled: boolean): Promise<void> {
   templatesNotice.value = null
   busy.value = `template:${tpl.id}`
   try {
@@ -107,18 +142,22 @@ async function toggleTemplate(tpl: LlmUpstreamTemplate, enabled: boolean) {
   }
 }
 
-function askDeleteLLMUpstream(c: PlatformLlmUpstream) {
-  dialog.error({
-    title: t('llmUpstreams.platformDeleteTitle'),
-    content: () =>
-      h('div', { class: 'dialog-body' }, [
-        h('p', t('llmUpstreams.platformDeleteConfirm')),
-        h('div', { class: 'dialog-target mono' }, `${c.name} · ${c.base_url}`),
-      ]),
-    positiveText: t('llmUpstreams.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => removeLLMUpstream(c),
-  })
+async function askDeleteLLMUpstream(c: PlatformLlmUpstream) {
+  try {
+    await confirm({
+      tone: 'danger',
+      title: t('llmUpstreams.platformDeleteTitle'),
+      content: () =>
+        h('div', { class: 'dialog-body' }, [
+          h('p', t('llmUpstreams.platformDeleteConfirm')),
+          h('div', { class: 'dialog-target mono' }, `${c.name} · ${c.base_url}`),
+        ]),
+      positiveText: t('llmUpstreams.delete'),
+      action: () => removeLLMUpstream(c),
+    })
+  } catch (err) {
+    llmUpstreamsNotice.value = { tone: 'tone-red', text: describeError(t, err).summary }
+  }
 }
 
 async function removeLLMUpstream(c: PlatformLlmUpstream) {
@@ -126,25 +165,32 @@ async function removeLLMUpstream(c: PlatformLlmUpstream) {
   const { response } = await deleteLlmUpstream({ path: { llm_upstream_id: c.id } })
   if (response?.status === 204) {
     message.success(t('llmUpstreams.platformDeleted'))
-    if (editingLLMUpstream.value === c.id) editingLLMUpstream.value = null
+    if (editingLLMUpstream.value === c.id) {
+      setDirty('llm', false)
+      editingLLMUpstream.value = null
+    }
   } else {
     llmUpstreamsNotice.value = { tone: 'tone-red', text: describeError(t, new HttpError(response?.status ?? 0)).summary }
   }
   void loadLLMUpstreams()
 }
 
-function askDeleteTemplate(tpl: LlmUpstreamTemplate) {
-  dialog.error({
-    title: t('llmUpstreams.templateDeleteTitle'),
-    content: () =>
-      h('div', { class: 'dialog-body' }, [
-        h('p', t('llmUpstreams.templateDeleteConfirm')),
-        h('div', { class: 'dialog-target mono' }, `${tpl.name} · ${tpl.base_url}`),
-      ]),
-    positiveText: t('llmUpstreams.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: () => removeTemplate(tpl),
-  })
+async function askDeleteTemplate(tpl: LlmUpstreamTemplate) {
+  try {
+    await confirm({
+      tone: 'danger',
+      title: t('llmUpstreams.templateDeleteTitle'),
+      content: () =>
+        h('div', { class: 'dialog-body' }, [
+          h('p', t('llmUpstreams.templateDeleteConfirm')),
+          h('div', { class: 'dialog-target mono' }, `${tpl.name} · ${tpl.base_url}`),
+        ]),
+      positiveText: t('llmUpstreams.delete'),
+      action: () => removeTemplate(tpl),
+    })
+  } catch (err) {
+    templatesNotice.value = { tone: 'tone-red', text: describeError(t, err).summary }
+  }
 }
 
 async function removeTemplate(tpl: LlmUpstreamTemplate) {
@@ -152,7 +198,10 @@ async function removeTemplate(tpl: LlmUpstreamTemplate) {
   const { response } = await deleteLlmUpstreamTemplate({ path: { template_id: tpl.id } })
   if (response?.status === 204) {
     message.success(t('llmUpstreams.templateDeleted'))
-    if (editingTemplate.value === tpl.id) editingTemplate.value = null
+    if (editingTemplate.value === tpl.id) {
+      setDirty('template', false)
+      editingTemplate.value = null
+    }
   } else {
     const reason = response?.headers.get(REASON_HEADER) ?? null
     templatesNotice.value = {
@@ -161,6 +210,10 @@ async function removeTemplate(tpl: LlmUpstreamTemplate) {
     }
   }
   void loadTemplates()
+}
+
+function savedEnabled<T extends { id: number; enabled: boolean }>(list: T[] | null, item: T) {
+  return list?.find((x) => x.id === item.id)?.enabled ?? item.enabled
 }
 
 function keyLabel(c: PlatformLlmUpstream) {
@@ -192,7 +245,7 @@ onMounted(() => {
           <h2 class="rg-panel-title"><AppIcon name="plug" :size="16" />{{ t('llmUpstreams.platformTitle') }}</h2>
           <p class="rg-panel-desc">{{ t('llmUpstreams.platformDesc') }}</p>
         </div>
-        <NButton type="primary" :disabled="editingLLMUpstream === 'new'" data-testid="llm-upstream-add" @click="editingLLMUpstream = 'new'">
+        <NButton type="primary" :disabled="editingLLMUpstream === 'new'" data-testid="llm-upstream-add" @click="switchEditor('llm', 'new')">
           <template #icon><AppIcon name="plus" :size="14" /></template>
           {{ t('llmUpstreams.addPlatform') }}
         </NButton>
@@ -221,7 +274,7 @@ onMounted(() => {
             <tr
               v-for="c in llmUpstreams ?? []"
               :key="c.id"
-              :class="{ selected: editingLLMUpstream === c.id, off: !c.enabled }"
+              :class="{ 'is-selected': editingLLMUpstream === c.id, off: !c.enabled }"
               :data-testid="`llm-upstream-${c.id}`"
             >
               <td class="lead">
@@ -251,7 +304,7 @@ onMounted(() => {
                   :disabled="busy === `llm-upstream:${c.id}`"
                   :aria-label="t('llmUpstreams.toggle', { name: c.name })"
                   :data-testid="`llm-upstream-toggle-${c.id}`"
-                  @change="toggleLLMUpstream(c, ($event.target as HTMLInputElement).checked)"
+                  @change="applySwitch($event, () => savedEnabled(llmUpstreams, c), (on) => toggleLLMUpstream(c, on))"
                 />
               </td>
               <td :data-label="t('llmUpstreams.key')">
@@ -261,7 +314,7 @@ onMounted(() => {
               <td class="mono" :data-label="t('llmUpstreams.presetCount')">{{ c.preset_count }}</td>
               <td class="end">
                 <span class="rg-actions">
-                  <NButton size="small" class="rg-subtle" :data-testid="`llm-upstream-edit-${c.id}`" @click="editingLLMUpstream = c.id">{{ t('llmUpstreams.edit') }}</NButton>
+                  <NButton size="small" class="rg-subtle" :data-testid="`llm-upstream-edit-${c.id}`" @click="switchEditor('llm', c.id)">{{ t('llmUpstreams.edit') }}</NButton>
                   <NButton size="small" class="rg-danger" :data-testid="`llm-upstream-delete-${c.id}`" @click="askDeleteLLMUpstream(c)">{{ t('llmUpstreams.delete') }}</NButton>
                 </span>
               </td>
@@ -279,9 +332,11 @@ onMounted(() => {
 
     <PlatformLLMUpstreamEditor
       v-if="editingLLMUpstream !== null"
+      ref="llmEditor"
       :llm-upstream-id="editingLLMUpstream === 'new' ? null : editingLLMUpstream"
       @saved="onLLMUpstreamSaved"
-      @close="editingLLMUpstream = null"
+      @dirty="(v: boolean) => setDirty('llm', v)"
+      @close="switchEditor('llm', null)"
     />
 
     <section class="rg-panel" data-testid="templates-panel" :aria-busy="templatesLoading">
@@ -290,7 +345,7 @@ onMounted(() => {
           <h2 class="rg-panel-title"><AppIcon name="stack" :size="16" />{{ t('llmUpstreams.templatesTitle') }}</h2>
           <p class="rg-panel-desc">{{ t('llmUpstreams.templatesDesc') }}</p>
         </div>
-        <NButton type="primary" :disabled="editingTemplate === 'new'" data-testid="template-add" @click="editingTemplate = 'new'">
+        <NButton type="primary" :disabled="editingTemplate === 'new'" data-testid="template-add" @click="switchEditor('template', 'new')">
           <template #icon><AppIcon name="plus" :size="14" /></template>
           {{ t('llmUpstreams.addTemplate') }}
         </NButton>
@@ -319,7 +374,7 @@ onMounted(() => {
             <tr
               v-for="tpl in templates ?? []"
               :key="tpl.id"
-              :class="{ selected: editingTemplate === tpl.id, off: !tpl.enabled }"
+              :class="{ 'is-selected': editingTemplate === tpl.id, off: !tpl.enabled }"
               :data-testid="`template-${tpl.id}`"
             >
               <td class="lead"><span class="title">{{ tpl.name }}</span></td>
@@ -336,7 +391,7 @@ onMounted(() => {
                   :disabled="busy === `template:${tpl.id}`"
                   :aria-label="t('llmUpstreams.toggle', { name: tpl.name })"
                   :data-testid="`template-toggle-${tpl.id}`"
-                  @change="toggleTemplate(tpl, ($event.target as HTMLInputElement).checked)"
+                  @change="applySwitch($event, () => savedEnabled(templates, tpl), (on) => toggleTemplate(tpl, on))"
                 />
               </td>
               <td :data-label="t('llmUpstreams.groupCount')">
@@ -344,7 +399,7 @@ onMounted(() => {
               </td>
               <td class="end">
                 <span class="rg-actions">
-                  <NButton size="small" class="rg-subtle" :data-testid="`template-edit-${tpl.id}`" @click="editingTemplate = tpl.id">{{ t('llmUpstreams.edit') }}</NButton>
+                  <NButton size="small" class="rg-subtle" :data-testid="`template-edit-${tpl.id}`" @click="switchEditor('template', tpl.id)">{{ t('llmUpstreams.edit') }}</NButton>
                   <NButton size="small" class="rg-danger" :data-testid="`template-delete-${tpl.id}`" @click="askDeleteTemplate(tpl)">{{ t('llmUpstreams.delete') }}</NButton>
                 </span>
               </td>
@@ -362,14 +417,16 @@ onMounted(() => {
 
     <TemplateEditor
       v-if="editingTemplate !== null"
+      ref="templateEditor"
       :template="editingTemplateObj"
       @saved="onTemplateSaved"
-      @close="editingTemplate = null"
+      @dirty="(v: boolean) => setDirty('template', v)"
+      @close="switchEditor('template', null)"
     />
 
-    <LLMUpstreamLimit @not-found="limitNotFound = true" />
+    <LLMUpstreamLimit @not-found="limitNotFound = true" @dirty="(v: boolean) => setDirty('limit', v)" />
 
-    <ProgramIdentityPanel @not-found="limitNotFound = true" />
+    <ProgramIdentityPanel @not-found="limitNotFound = true" @dirty="(v: boolean) => setDirty('identity', v)" />
   </template>
 </template>
 
@@ -380,13 +437,6 @@ onMounted(() => {
 }
 .warn-mark {
   cursor: help;
-}
-.rg-table tr.selected {
-  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));
-  box-shadow: inset 2px 0 var(--accent);
-}
-.rg-table tr.selected:hover {
-  background: var(--accent-soft);
 }
 .rg-table tr.off .title {
   color: var(--muted);

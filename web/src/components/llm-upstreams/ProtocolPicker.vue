@@ -14,15 +14,9 @@ const groups = [
 </script>
 
 <template>
-  <select v-model="model" class="rg-input protocol-select" :aria-label="t('llmUpstreams.protocol')" :aria-invalid="invalid" :data-testid="testid">
+  <select v-model="model" class="rg-input" :aria-label="t('llmUpstreams.protocol')" :aria-invalid="invalid" :data-testid="testid">
     <optgroup v-for="g in groups" :key="g.key" :label="t(`llmUpstreams.protocolGroup.${g.key}`)">
       <option v-for="p in g.items" :key="p" :value="p">{{ t(`protocols.${protocolKey(p)}`) }}</option>
     </optgroup>
   </select>
 </template>
-
-<style scoped>
-.protocol-select {
-  cursor: pointer;
-}
-</style>

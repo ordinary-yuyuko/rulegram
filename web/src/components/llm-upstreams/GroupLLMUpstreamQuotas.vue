@@ -21,6 +21,7 @@ import {
   type QuotaErrors,
 } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
+import SegControl from '../SegControl.vue'
 import QuotaLimitInputs from './QuotaLimitInputs.vue'
 
 type Kind = 'follow' | 'unlimited' | 'zero' | 'limited'
@@ -37,7 +38,7 @@ const loading = ref(false)
 const loadError = ref<string | null>(null)
 const busy = ref<number | null>(null)
 const rowError = ref<{ id: number; text: string } | null>(null)
-const editing = ref<number | null>(null)
+const pick = ref<{ id: number; kind: Kind } | null>(null)
 const draft = ref<QuotaDraft>(emptyQuotaDraft())
 const fieldErrors = ref<QuotaErrors>({})
 
@@ -59,7 +60,7 @@ watch(
   () => {
     items.value = []
     loaded.value = false
-    editing.value = null
+    pick.value = null
     rowError.value = null
     void load()
   },
@@ -76,7 +77,15 @@ function kindOf(item: GroupLlmUpstreamQuota): Kind {
 }
 
 function selected(item: GroupLlmUpstreamQuota): Kind {
-  return editing.value === item.llm_upstream_id ? 'limited' : kindOf(item)
+  return pick.value?.id === item.llm_upstream_id ? pick.value.kind : kindOf(item)
+}
+
+function picking(item: GroupLlmUpstreamQuota) {
+  return pick.value?.id === item.llm_upstream_id ? pick.value.kind : null
+}
+
+function kindOptions(item: GroupLlmUpstreamQuota) {
+  return KINDS.map((k) => ({ value: k, label: t(`llmUpstreams.groupQuotas.kind.${k}`), testid: `group-llm-quota-${item.llm_upstream_id}-${k}` }))
 }
 
 function replace(id: number, next: Partial<GroupLlmUpstreamQuota>) {
@@ -92,7 +101,7 @@ function openEditor(item: GroupLlmUpstreamQuota) {
       : emptyQuotaDraft(base.unit ?? 'calls', base.period ?? 'week')
   fieldErrors.value = {}
   rowError.value = null
-  editing.value = item.llm_upstream_id
+  pick.value = { id: item.llm_upstream_id, kind: 'limited' }
 }
 
 async function put(item: GroupLlmUpstreamQuota, quota: Quota) {
@@ -103,7 +112,7 @@ async function put(item: GroupLlmUpstreamQuota, quota: Quota) {
   try {
     const ex = unwrap(await setLlmUpstreamGroupQuota({ path: { llm_upstream_id: id, group_id: props.groupId }, body: quota }))
     replace(id, { exception: ex })
-    editing.value = null
+    pick.value = null
     message.success(t('llmUpstreams.groupQuotas.saved'))
   } catch (err) {
     rowError.value = { id, text: describeError(t, err, ['limit', 'unit', 'period', 'input_tokens', 'output_tokens', 'cache_tokens', 'body']).summary }
@@ -122,7 +131,7 @@ async function follow(item: GroupLlmUpstreamQuota) {
     const { response } = await deleteLlmUpstreamGroupQuota({ path: { llm_upstream_id: id, group_id: props.groupId } })
     if (response?.status === 204 || response?.status === 404) {
       replace(id, { exception: undefined })
-      editing.value = null
+      pick.value = null
       message.success(t('llmUpstreams.groupQuotas.removed'))
     } else {
       rowError.value = { id, text: describeError(t, new HttpError(response?.status ?? 0)).summary }
@@ -135,13 +144,14 @@ async function follow(item: GroupLlmUpstreamQuota) {
 function choose(item: GroupLlmUpstreamQuota, kind: Kind) {
   if (busy.value !== null) return
   if (kind === 'limited') return openEditor(item)
-  editing.value = null
-  if (kind === kindOf(item)) return
-  if (kind === 'follow') return void follow(item)
-  void put(item, kind === 'zero' ? ZERO_QUOTA : UNLIMITED_QUOTA)
+  rowError.value = null
+  pick.value = kind === kindOf(item) ? null : { id: item.llm_upstream_id, kind }
 }
 
 function save(item: GroupLlmUpstreamQuota) {
+  const kind = picking(item)
+  if (kind === 'follow') return void follow(item)
+  if (kind === 'zero' || kind === 'unlimited') return void put(item, kind === 'zero' ? ZERO_QUOTA : UNLIMITED_QUOTA)
   const r = parseQuota(t, { ...draft.value, limited: true }, 'exception')
   if (r.errors) {
     fieldErrors.value = r.errors
@@ -174,36 +184,30 @@ function save(item: GroupLlmUpstreamQuota) {
               t('llmUpstreams.groupQuotas.defaultIs', { quota: quotaText(t, locale, item.default_quota) })
             }}</small>
           </div>
-          <div class="rg-seg gq-seg" role="radiogroup" :aria-labelledby="`gq-${item.llm_upstream_id}`">
-            <button
-              v-for="k in KINDS"
-              :key="k"
-              type="button"
-              role="radio"
-              :aria-checked="selected(item) === k"
-              :aria-pressed="selected(item) === k"
-              :disabled="busy !== null"
-              :data-testid="`group-llm-quota-${item.llm_upstream_id}-${k}`"
-              @click="choose(item, k)"
-            >
-              {{ t(`llmUpstreams.groupQuotas.kind.${k}`) }}
-            </button>
-          </div>
+          <SegControl
+            :model-value="selected(item)"
+            class="gq-seg"
+            :options="kindOptions(item)"
+            :aria-labelledby="`gq-${item.llm_upstream_id}`"
+            :disabled="busy !== null"
+            @update:model-value="(k: Kind) => choose(item, k)"
+          />
         </div>
-        <div v-if="editing !== item.llm_upstream_id && item.exception && kindOf(item) === 'limited'" class="gq-own">
+        <div v-if="!picking(item) && item.exception && kindOf(item) === 'limited'" class="gq-own">
           <span class="mono" :data-testid="`group-llm-quota-value-${item.llm_upstream_id}`">{{ quotaText(t, locale, item.exception.quota) }}</span>
           <NButton size="tiny" class="rg-subtle" :data-testid="`group-llm-quota-edit-${item.llm_upstream_id}`" @click="openEditor(item)">
             {{ t('llmUpstreams.groupQuotas.edit') }}
           </NButton>
         </div>
-        <span v-if="kindOf(item) === 'zero' && editing !== item.llm_upstream_id" class="gq-warn"><AppIcon name="warn" :size="11" />{{ t('llmUpstreams.groupQuotas.zeroHint') }}</span>
+        <span v-if="selected(item) === 'zero' && !picking(item)" class="gq-warn"><AppIcon name="warn" :size="11" />{{ t('llmUpstreams.groupQuotas.zeroHint') }}</span>
         <div v-if="rowError?.id === item.llm_upstream_id" class="rg-notice tone-red" role="alert" :data-testid="`group-llm-quota-error-${item.llm_upstream_id}`">
           <AppIcon name="warn" :size="16" /><span>{{ rowError.text }}</span>
         </div>
-        <form v-if="editing === item.llm_upstream_id" class="gq-form" :data-testid="`group-llm-quota-form-${item.llm_upstream_id}`" @submit.prevent="save(item)">
-          <QuotaLimitInputs v-model="draft" :errors="fieldErrors" :prefix="`group-quota-${item.llm_upstream_id}`" scope="exception" />
+        <form v-if="picking(item)" class="gq-form" :data-testid="`group-llm-quota-form-${item.llm_upstream_id}`" @submit.prevent="save(item)">
+          <QuotaLimitInputs v-if="picking(item) === 'limited'" v-model="draft" :errors="fieldErrors" :prefix="`group-quota-${item.llm_upstream_id}`" scope="exception" />
+          <span v-else-if="picking(item) === 'zero'" class="gq-warn" role="status"><AppIcon name="warn" :size="11" />{{ t('llmUpstreams.groupQuotas.zeroHint') }}</span>
           <div class="rg-form-actions">
-            <NButton class="rg-subtle" size="small" :disabled="busy !== null" @click="editing = null">{{ t('common.cancel') }}</NButton>
+            <NButton class="rg-subtle" size="small" :disabled="busy !== null" :data-testid="`group-llm-quota-cancel-${item.llm_upstream_id}`" @click="pick = null">{{ t('common.cancel') }}</NButton>
             <NButton attr-type="submit" type="primary" size="small" :loading="busy === item.llm_upstream_id" :data-testid="`group-llm-quota-save-${item.llm_upstream_id}`">
               {{ t('llmUpstreams.save') }}
             </NButton>

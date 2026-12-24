@@ -1,20 +1,22 @@
 <script setup lang="ts">
-import { computed, h, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NButton, useDialog, useMessage } from 'naive-ui'
+import { NButton, useMessage } from 'naive-ui'
 import { createLlmUpstreamPreset, deleteLlmUpstreamPreset, testLlmUpstream, updateLlmUpstreamPreset } from '../../api/gen/sdk.gen'
 import type { LlmUpstreamPreset, LlmUpstreamTestResult, PlatformLlmUpstreamDetail } from '../../api/gen/types.gen'
 import { HttpError, unwrap } from '../../api/result'
 import { EXTRA_PARAM_EXAMPLES, describeError, isDecisionProtocol, jsonObjectHint, type ErrorText } from '../../llmUpstreams'
+import { useConfirm } from '../../composables/useConfirm'
 import AppIcon from '../AppIcon.vue'
 import TestResult from '../TestResult.vue'
 
 const props = defineProps<{ llmUpstream: PlatformLlmUpstreamDetail; dirty: boolean; lastTest: LlmUpstreamTestResult | null }>()
-const emit = defineEmits<{ changed: [] }>()
+const emit = defineEmits<{ changed: []; dirty: [dirty: boolean] }>()
 
-const { t } = useI18n()
-const dialog = useDialog()
+const { t, locale } = useI18n()
+const { confirm } = useConfirm()
 const message = useMessage()
+const uid = useId()
 
 const FORM_FIELDS = ['display_name', 'model_id', 'extra_params']
 
@@ -29,11 +31,23 @@ const fetching = ref(false)
 const fetched = ref<LlmUpstreamTestResult | null>(null)
 const picking = ref(false)
 const pickNotice = ref<{ tone: string; text: string } | null>(null)
+const missing = ref<{ display_name?: boolean; model_id?: boolean }>({})
+
+const formDirty = computed(() => {
+  const p = editing.value
+  if (p === null) return false
+  const orig = p === 'new' ? { display_name: '', model_id: '', extra: '' } : { display_name: p.display_name, model_id: p.model_id, extra: p.extra_params === '{}' ? '' : p.extra_params }
+  return displayName.value !== orig.display_name || modelId.value !== orig.model_id || extra.value !== orig.extra
+})
+watch(formDirty, (v) => emit('dirty', v), { immediate: true })
+onBeforeUnmount(() => emit('dirty', false))
 
 const presets = computed(() => props.llmUpstream.presets ?? [])
 const isDecision = computed(() => isDecisionProtocol(props.llmUpstream.protocol))
 const examples = computed(() => EXTRA_PARAM_EXAMPLES[props.llmUpstream.protocol])
 const extraHint = computed(() => jsonObjectHint(extra.value))
+const nameError = computed(() => (missing.value.display_name ? t('common.required') : formError.value?.fields.display_name))
+const modelError = computed(() => (missing.value.model_id ? t('common.required') : formError.value?.fields.model_id))
 
 watch(
   () => props.llmUpstream.id,
@@ -50,6 +64,7 @@ watch(
 function open(p: LlmUpstreamPreset | 'new') {
   editing.value = p
   formError.value = null
+  missing.value = {}
   displayName.value = p === 'new' ? '' : p.display_name
   modelId.value = p === 'new' ? '' : p.model_id
   extra.value = p === 'new' || p.extra_params === '{}' ? '' : p.extra_params
@@ -58,11 +73,14 @@ function open(p: LlmUpstreamPreset | 'new') {
 function close() {
   editing.value = null
   formError.value = null
+  missing.value = {}
 }
 
 async function save() {
   const target = editing.value
   if (!target) return
+  missing.value = { display_name: !displayName.value.trim() || undefined, model_id: !modelId.value.trim() || undefined }
+  if (missing.value.display_name || missing.value.model_id) return
   formError.value = null
   saving.value = true
   const path = { llm_upstream_id: props.llmUpstream.id }
@@ -121,14 +139,14 @@ async function pickModels(models: string[]) {
     try {
       unwrap(await createLlmUpstreamPreset({ path: { llm_upstream_id: id }, body: { display_name: m, model_id: m } }))
     } catch (err) {
-      errors.push(`${m}（${describeError(t, err).summary}）`)
+      errors.push(t('testResult.failedItem', { name: m, reason: describeError(t, err).summary }))
     }
   }
   picking.value = false
   if (props.llmUpstream.id !== id) return
   const ok = models.length - errors.length
   if (errors.length) {
-    pickNotice.value = { tone: ok ? 'tone-warning' : 'tone-red', text: t('testResult.createPartial', { ok, failed: errors.length, list: errors.join('、') }) }
+    pickNotice.value = { tone: ok ? 'tone-warning' : 'tone-red', text: t('testResult.createPartial', { ok, failed: errors.length, list: new Intl.ListFormat(locale.value, { type: 'conjunction' }).format(errors) }) }
   } else {
     pickNotice.value = { tone: 'tone-good', text: t('testResult.createdPresets', { n: ok }) }
     fetched.value = null
@@ -136,25 +154,29 @@ async function pickModels(models: string[]) {
   if (ok) emit('changed')
 }
 
-function askDelete(p: LlmUpstreamPreset) {
-  dialog.error({
-    title: t('llmUpstreams.presetDeleteTitle'),
-    content: () =>
-      h('div', { class: 'dialog-body' }, [
-        h('p', t('llmUpstreams.presetDeleteConfirm')),
-        h('div', { class: 'dialog-target' }, `${p.display_name} · ${p.model_id}`),
-      ]),
-    positiveText: t('llmUpstreams.delete'),
-    negativeText: t('common.cancel'),
-    onPositiveClick: async () => {
-      listNotice.value = null
-      const { response } = await deleteLlmUpstreamPreset({ path: { llm_upstream_id: props.llmUpstream.id, preset_id: p.id } })
-      if (response?.status === 204) message.success(t('llmUpstreams.presetDeleted'))
-      else listNotice.value = describeError(t, new HttpError(response?.status ?? 0)).summary
-      if (editing.value !== 'new' && editing.value?.id === p.id) close()
-      emit('changed')
-    },
-  })
+async function askDelete(p: LlmUpstreamPreset) {
+  try {
+    await confirm({
+      tone: 'danger',
+      title: t('llmUpstreams.presetDeleteTitle'),
+      content: () =>
+        h('div', { class: 'dialog-body' }, [
+          h('p', t('llmUpstreams.presetDeleteConfirm')),
+          h('div', { class: 'dialog-target' }, `${p.display_name} · ${p.model_id}`),
+        ]),
+      positiveText: t('llmUpstreams.delete'),
+      action: async () => {
+        listNotice.value = null
+        const { response } = await deleteLlmUpstreamPreset({ path: { llm_upstream_id: props.llmUpstream.id, preset_id: p.id } })
+        if (response?.status === 204) message.success(t('llmUpstreams.presetDeleted'))
+        else listNotice.value = describeError(t, new HttpError(response?.status ?? 0)).summary
+        if (editing.value !== 'new' && editing.value?.id === p.id) close()
+        emit('changed')
+      },
+    })
+  } catch (err) {
+    listNotice.value = describeError(t, err).summary
+  }
 }
 </script>
 
@@ -208,14 +230,31 @@ function askDelete(p: LlmUpstreamPreset) {
       </div>
       <div class="rg-form-grid">
         <label class="rg-field">
-          <span class="label">{{ t('llmUpstreams.displayName') }}</span>
-          <input v-model="displayName" class="rg-input" autocomplete="off" :aria-invalid="!!formError?.fields.display_name" data-testid="preset-display-name" />
-          <span v-if="formError?.fields.display_name" class="error">{{ formError.fields.display_name }}</span>
+          <span class="label">{{ t('llmUpstreams.displayName') }} <small class="muted">{{ t('common.required') }}</small></span>
+          <input
+            v-model="displayName"
+            class="rg-input"
+            autocomplete="off"
+            aria-required="true"
+            :aria-invalid="!!nameError"
+            :aria-describedby="nameError ? `${uid}-name-msg` : undefined"
+            data-testid="preset-display-name"
+          />
+          <span v-if="nameError" :id="`${uid}-name-msg`" class="error" data-testid="preset-display-name-error">{{ nameError }}</span>
         </label>
         <label class="rg-field">
-          <span class="label">{{ t('llmUpstreams.modelId') }}</span>
-          <input v-model="modelId" class="rg-input mono" autocomplete="off" spellcheck="false" :aria-invalid="!!formError?.fields.model_id" data-testid="preset-model-id" />
-          <span v-if="formError?.fields.model_id" class="error">{{ formError.fields.model_id }}</span>
+          <span class="label">{{ t('llmUpstreams.modelId') }} <small class="muted">{{ t('common.required') }}</small></span>
+          <input
+            v-model="modelId"
+            class="rg-input mono"
+            autocomplete="off"
+            spellcheck="false"
+            aria-required="true"
+            :aria-invalid="!!modelError"
+            :aria-describedby="modelError ? `${uid}-model-msg` : undefined"
+            data-testid="preset-model-id"
+          />
+          <span v-if="modelError" :id="`${uid}-model-msg`" class="error" data-testid="preset-model-id-error">{{ modelError }}</span>
         </label>
         <div v-if="!isDecision" class="rg-field wide" data-testid="preset-extra-field">
           <label class="label" for="preset-extra">{{ t('llmUpstreams.extraParams') }}</label>
@@ -227,20 +266,21 @@ function askDelete(p: LlmUpstreamPreset) {
             spellcheck="false"
             placeholder="{}"
             :aria-invalid="extraHint === 'bad' || !!formError?.fields.extra_params"
+            :aria-describedby="formError?.fields.extra_params ? `${uid}-extra-msg ${uid}-extra-hint` : `${uid}-extra-hint`"
             data-testid="preset-extra"
           />
-          <span v-if="formError?.fields.extra_params" class="error">{{ formError.fields.extra_params }}</span>
-          <span class="hint json-hint" :class="extraHint" data-testid="extra-hint">
+          <span v-if="formError?.fields.extra_params" :id="`${uid}-extra-msg`" class="error">{{ formError.fields.extra_params }}</span>
+          <span :id="`${uid}-extra-hint`" class="hint json-hint" :class="extraHint" data-testid="extra-hint">
             <AppIcon :name="extraHint === 'bad' ? 'warn' : extraHint === 'ok' ? 'check' : 'box'" :size="12" />
             {{ t(`llmUpstreams.extraHint.${extraHint}`) }}
           </span>
-          <span class="hint examples">
+          <span class="hint rg-examples">
             <span>{{ t('llmUpstreams.extraExamples') }}</span>
             <button
               v-for="ex in examples"
               :key="ex"
               type="button"
-              class="example mono"
+              class="rg-example mono"
               :aria-label="t('llmUpstreams.fillExample', { example: ex })"
               @click="extra = ex"
             >
@@ -272,7 +312,7 @@ function askDelete(p: LlmUpstreamPreset) {
           <tr
             v-for="p in presets"
             :key="p.id"
-            :class="{ selected: editing !== 'new' && editing?.id === p.id }"
+            :class="{ 'is-selected': editing !== 'new' && editing?.id === p.id }"
             :data-testid="`preset-${p.id}`"
           >
             <td class="lead"><span class="title">{{ p.display_name }}</span></td>
@@ -374,26 +414,6 @@ function askDelete(p: LlmUpstreamPreset) {
 .json-hint.bad {
   color: var(--red);
 }
-.examples {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 6px;
-}
-.example {
-  padding: 1px 6px;
-  border: 1px solid var(--edge);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--soft);
-  font-size: 11px;
-  cursor: pointer;
-  transition: border-color 0.16s, color 0.16s;
-}
-.example:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 .wide {
   grid-column: 1 / -1;
 }
@@ -416,10 +436,6 @@ function askDelete(p: LlmUpstreamPreset) {
   overflow: hidden;
   text-overflow: ellipsis;
   vertical-align: middle;
-}
-.rg-table tr.selected {
-  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));
-  box-shadow: inset 2px 0 var(--accent);
 }
 @keyframes enter {
   from {

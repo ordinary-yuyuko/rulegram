@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { NButton, useMessage } from 'naive-ui'
 import { getLlmUpstreamSettings, setLlmUpstreamSettings } from '../../api/gen/sdk.gen'
@@ -7,13 +7,14 @@ import type { ProgramIdentityBody } from '../../api/gen/types.gen'
 import { HttpError, statusOf, unwrap } from '../../api/result'
 import { describeError } from '../../llmUpstreams'
 import AppIcon from '../AppIcon.vue'
+import SaveRow from '../SaveRow.vue'
 
 type Field = 'referer' | 'title'
 
 const FIELDS: Field[] = ['referer', 'title']
 const CODES = new Set(['required', 'too_long', 'invalid_url', 'invalid_chars', 'invalid_title'])
 
-const emit = defineEmits<{ notFound: [] }>()
+const emit = defineEmits<{ notFound: []; dirty: [dirty: boolean] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -33,6 +34,14 @@ const dirty = computed(() => {
   if (!s) return false
   return enabled.value !== s.enabled || FIELDS.some((f) => draft.value[f].trim() !== s[f])
 })
+watch(dirty, (v) => emit('dirty', v))
+
+function discard() {
+  if (saved.value) apply(saved.value)
+  fieldErrors.value = {}
+  summary.value = null
+}
+
 const shown = computed<Record<Field, string>>(() => ({
   referer: draft.value.referer.trim() || defaults.value.referer,
   title: draft.value.title.trim() || defaults.value.title,
@@ -127,6 +136,7 @@ onMounted(load)
                 :placeholder="defaults[f]"
                 :disabled="!saved || !enabled"
                 :aria-invalid="!!fieldErrors[f]"
+                :aria-describedby="fieldErrors[f] ? `identity-${f}-msg identity-${f}-hint` : `identity-${f}-hint`"
                 :data-testid="`identity-${f}`"
               />
               <NButton
@@ -139,8 +149,8 @@ onMounted(load)
                 {{ t('llmUpstreams.identity.restore') }}
               </NButton>
             </span>
-            <span v-if="fieldErrors[f]" class="error" :data-testid="`identity-${f}-error`">{{ fieldErrors[f] }}</span>
-            <span class="hint">{{ t(`llmUpstreams.identity.${f}Hint`, { value: defaults[f] }) }}</span>
+            <span v-if="fieldErrors[f]" :id="`identity-${f}-msg`" class="error" :data-testid="`identity-${f}-error`">{{ fieldErrors[f] }}</span>
+            <span :id="`identity-${f}-hint`" class="hint">{{ t(`llmUpstreams.identity.${f}Hint`, { value: defaults[f] }) }}</span>
           </div>
         </div>
       </div>
@@ -164,8 +174,7 @@ onMounted(load)
       </aside>
       <div class="rg-form-actions">
         <span v-if="summary" class="grow error-text" role="alert">{{ summary }}</span>
-        <NButton v-if="dirty" class="rg-subtle" :disabled="saving" @click="saved && apply(saved)">{{ t('llmUpstreams.discard') }}</NButton>
-        <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !dirty" data-testid="identity-save">{{ t('llmUpstreams.save') }}</NButton>
+        <SaveRow :dirty="dirty" :saving="saving" :save-label="t('llmUpstreams.save')" save-testid="identity-save" @discard="discard" />
       </div>
     </form>
   </section>

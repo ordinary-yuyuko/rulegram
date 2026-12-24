@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import SegControl from '../SegControl.vue'
 import { QUOTA_PERIODS, QUOTA_UNITS, TOKEN_FIELDS, type QuotaDraft, type QuotaErrors, type QuotaScope } from '../../llmUpstreams'
 
 const props = defineProps<{ errors?: QuotaErrors | null; prefix: string; scope: QuotaScope }>()
@@ -19,20 +20,26 @@ const id = (s: string) => `${props.prefix}-${s}`
     <div class="seg-row">
       <div class="rg-field">
         <span :id="id('unit-label')" class="label">{{ t('llmUpstreams.quota.unit') }}</span>
-        <div class="rg-seg pick-seg" role="group" :aria-labelledby="id('unit-label')" :data-testid="id('unit')">
-          <button v-for="u in QUOTA_UNITS" :key="u" type="button" :aria-pressed="draft.unit === u" :data-testid="id(`unit-${u}`)" @click="set('unit', u)">
-            {{ t(`llmUpstreams.quota.units.${u}`) }}
-          </button>
-        </div>
+        <SegControl
+          :model-value="draft.unit"
+          class="pick-seg"
+          :options="QUOTA_UNITS.map((u) => ({ value: u, label: t(`llmUpstreams.quota.units.${u}`), testid: id(`unit-${u}`) }))"
+          :aria-labelledby="id('unit-label')"
+          :data-testid="id('unit')"
+          @update:model-value="(u) => set('unit', u)"
+        />
         <span v-if="errors?.unit" class="error">{{ errors.unit }}</span>
       </div>
       <div class="rg-field">
         <span :id="id('period-label')" class="label">{{ t('llmUpstreams.quota.period') }}</span>
-        <div class="rg-seg pick-seg" role="group" :aria-labelledby="id('period-label')" :data-testid="id('period')">
-          <button v-for="p in QUOTA_PERIODS" :key="p" type="button" :aria-pressed="draft.period === p" :data-testid="id(`period-${p}`)" @click="set('period', p)">
-            {{ t(`llmUpstreams.quota.per.${p}`) }}
-          </button>
-        </div>
+        <SegControl
+          :model-value="draft.period"
+          class="pick-seg"
+          :options="QUOTA_PERIODS.map((p) => ({ value: p, label: t(`llmUpstreams.quota.per.${p}`), testid: id(`period-${p}`) }))"
+          :aria-labelledby="id('period-label')"
+          :data-testid="id('period')"
+          @update:model-value="(p) => set('period', p)"
+        />
         <span v-if="errors?.period" class="error">{{ errors.period }}</span>
       </div>
     </div>

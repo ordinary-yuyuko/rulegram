@@ -515,7 +515,7 @@ describe('TraceSteps group service bot failures', () => {
   function changedTrace(): Trace {
     const t = actionTrace(action({ action: 'delete_message', result: 'failed', reason: 'service_bot_changed' }))
     t.outcome = 'failed'
-    t.steps![1] = { ...t.steps![1], status: 'failed', port: null, error: { category: 'service_bot_changed' as NonNullable<Step['error']>['category'], reason: 'service_bot_changed' } }
+    t.steps![1] = { ...t.steps![1], status: 'failed', port: null, error: { category: 'service_bot_changed', reason: 'service_bot_changed' } }
     return t
   }
 

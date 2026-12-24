@@ -6816,6 +6816,7 @@ components:
             - action
             - quota
             - group_kv
+            - service_bot_changed
           type: string
         reason:
           type: string

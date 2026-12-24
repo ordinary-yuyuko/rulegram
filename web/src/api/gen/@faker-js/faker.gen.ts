@@ -3013,7 +3013,8 @@ export const fakeStepError = (options?: Options): StepError => {
             'expression',
             'action',
             'quota',
-            'group_kv'
+            'group_kv',
+            'service_bot_changed'
         ]),
         reason: f.string.sample()
     };

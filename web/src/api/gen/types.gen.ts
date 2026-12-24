@@ -2826,7 +2826,7 @@ export type Step = {
 };
 
 export type StepError = {
-    category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action' | 'quota' | 'group_kv';
+    category: 'unavailable' | 'upstream' | 'timeout' | 'internal' | 'nil_input' | 'expression' | 'action' | 'quota' | 'group_kv' | 'service_bot_changed';
     reason: string;
 };
 

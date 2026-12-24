@@ -295,7 +295,7 @@ type ExprIssue struct {
 }
 
 type StepError struct {
-	Category string `json:"category" enum:"unavailable,upstream,timeout,internal,nil_input,expression,action,quota,group_kv"`
+	Category string `json:"category" enum:"unavailable,upstream,timeout,internal,nil_input,expression,action,quota,group_kv,service_bot_changed"`
 	Reason   string `json:"reason"`
 }
 

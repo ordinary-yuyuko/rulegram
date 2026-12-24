@@ -13,6 +13,8 @@ import (
 const (
 	ReasonManual     = "manual"
 	ReasonRegistrant = "registrant"
+
+	ReasonBotCheckFailed = "bot_check_failed"
 )
 
 type Actor struct {
@@ -35,7 +37,7 @@ func (s *Service) Select(ctx context.Context, groupID int64, actor Actor, choice
 		if choice.BotID == nil || *choice.BotID <= 0 {
 			return &InputError{Field: "bot_id", Code: "required"}
 		}
-		return &ConflictError{Reason: groups.WhyBotMissing}
+		return s.selectUser(ctx, groupID, *choice.BotID)
 	default:
 		return &InputError{Field: "kind", Code: "unknown_value"}
 	}
@@ -56,6 +58,95 @@ func (s *Service) Select(ctx context.Context, groupID int64, actor Actor, choice
 		}
 		return nil
 	})
+}
+
+func (s *Service) selectUser(ctx context.Context, groupID, botID int64) error {
+	g, err := s.o.Groups.Group(ctx, groupID)
+	if err != nil {
+		return err
+	}
+	if _, err := store.GetUserBot(ctx, s.o.DB, botID); errors.Is(err, store.ErrNotFound) {
+		return &ConflictError{Reason: groups.WhyBotMissing}
+	} else if err != nil {
+		return err
+	}
+	m, err := s.o.TG.GetChatMember(ctx, g.ChatID, botID)
+	if err != nil {
+		s.o.Log.Info("check user bot membership failed", "bot_id", botID, "chat_id", g.ChatID, "err", err)
+		return &UnavailableError{Reason: ReasonBotCheckFailed}
+	}
+	status := store.BotStatusLeft
+	if m.Present {
+		status = store.BotStatusPresent
+	}
+	if err := s.ObserveSelf(ctx, botID, Chat{ID: g.ChatID, Title: g.Title, Type: g.Type}, status, m.IsAdmin); err != nil {
+		return err
+	}
+	if !m.Present {
+		return &ConflictError{Reason: groups.WhyBotAbsent}
+	}
+	return s.o.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := store.SetServiceBot(ctx, tx, groupID, store.ServiceBotKindUser, botID, s.now()); err != nil {
+			return err
+		}
+		why, err := userBotWhy(ctx, tx, g, botID)
+		if err != nil {
+			return err
+		}
+		if why != "" {
+			return &ConflictError{Reason: why}
+		}
+		return nil
+	})
+}
+
+func userBotWhy(ctx context.Context, tx *gorm.DB, g *store.Group, botID int64) (string, error) {
+	b, err := store.GetUserBot(ctx, tx, botID)
+	if errors.Is(err, store.ErrNotFound) {
+		return groups.WhyBotMissing, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	why, err := botWhy(ctx, tx, b)
+	if err != nil || why != "" {
+		return why, err
+	}
+	c, err := store.GetUserBotChat(ctx, tx, botID, g.ChatID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if c == nil || c.Status != store.BotStatusPresent {
+		return groups.WhyBotAbsent, nil
+	}
+	return grantWhy(ctx, tx, botID, g.ID)
+}
+
+func botWhy(ctx context.Context, db *gorm.DB, b *store.UserBot) (string, error) {
+	if blocked, err := store.IsUserBotBlocked(ctx, db, b.BotID); err != nil || blocked {
+		return groups.WhyBotDisabled, err
+	}
+	if banned, err := store.IsRegistrantBanned(ctx, db, b.OwnerTgID); err != nil || banned {
+		return groups.WhyRegistrantBanned, err
+	}
+	if b.TokenState != store.UserBotTokenOK {
+		return groups.WhyTokenInvalid, nil
+	}
+	if b.OccupiedSince != nil {
+		return groups.WhyOccupied, nil
+	}
+	return "", nil
+}
+
+func grantWhy(ctx context.Context, db *gorm.DB, botID, groupID int64) (string, error) {
+	gr, err := store.GetUserBotGrant(ctx, db, botID, groupID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", err
+	}
+	if gr == nil || !gr.Allowed {
+		return groups.WhyNotAllowed, nil
+	}
+	return "", nil
 }
 
 func (s *Service) Unbind(ctx context.Context, groupID int64, reason string, by int64) error {

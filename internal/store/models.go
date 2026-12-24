@@ -418,17 +418,19 @@ type ExecutionRecord struct {
 	BlueprintName string    `gorm:"size:32;not null"`
 	// 不级联：版本 GC 和新写入的记录撞上时，要让删除失败，而不是删掉版本留下指向空处的记录。
 	// NO ACTION 在语句结束时才检查，删群时记录已一并级联删掉，不会被它挡住
-	VersionID   int64            `gorm:"not null;index"`
-	Version     BlueprintVersion `gorm:"foreignKey:VersionID"`
-	Event       string           `gorm:"size:16;not null;index:idx_execution_records_event,priority:2"`
-	Trigger     string           `gorm:"size:8;not null"`
-	TriggeredBy *int64
-	Edited      bool `gorm:"not null"`
-	TgMessageID *int64
-	SubjectTgID *int64
-	TaskID      string `gorm:"size:64;not null;index:idx_execution_records_task,priority:2"`
-	Summary     string `gorm:"type:text;not null"`
-	Trace       string `gorm:"type:text;not null"`
+	VersionID    int64            `gorm:"not null;index"`
+	Version      BlueprintVersion `gorm:"foreignKey:VersionID"`
+	Event        string           `gorm:"size:16;not null;index:idx_execution_records_event,priority:2"`
+	Trigger      string           `gorm:"size:8;not null"`
+	TriggeredBy  *int64
+	Edited       bool `gorm:"not null"`
+	TgMessageID  *int64
+	SubjectTgID  *int64
+	TaskID       string `gorm:"size:64;not null;index:idx_execution_records_task,priority:2"`
+	Summary      string `gorm:"type:text;not null"`
+	Trace        string `gorm:"type:text;not null"`
+	BotID        *int64
+	BotOwnerTgID *int64
 }
 
 type ExecutionRecordLabel struct {
@@ -500,6 +502,8 @@ type ActionLog struct {
 	Reason        *string `gorm:"size:32"`
 	Permission    bool    `gorm:"not null;index:idx_action_logs_permission,priority:2"`
 	Detail        string  `gorm:"type:text;not null;default:'{}'"`
+	BotID         *int64
+	BotOwnerTgID  *int64
 }
 
 const (

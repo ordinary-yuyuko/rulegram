@@ -428,3 +428,29 @@ func TestDeleteRecordsByFilterAndIDs(t *testing.T) {
 		}
 	})
 }
+
+func TestExecutionRecordBotColumns(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := newBlueprintGroup(t, db, -300)
+	v := newRecordVersion(t, db, g.ID, 5, 1)
+	bot, owner := int64(7001), int64(42)
+	rs := []store.ExecutionRecord{
+		{CreatedAt: time.Now().UTC(), GroupID: g.ID, BlueprintID: 5, BlueprintName: "bp", VersionID: v.ID, Event: "message", Trigger: "auto", TaskID: "t1",
+			Summary: "{}", Trace: "{}", BotID: &bot, BotOwnerTgID: &owner},
+		{CreatedAt: time.Now().UTC(), GroupID: g.ID, BlueprintID: 5, BlueprintName: "bp", VersionID: v.ID, Event: "message", Trigger: "auto", TaskID: "t2",
+			Summary: "{}", Trace: "{}"},
+	}
+	for i := range rs {
+		if err := tx(t, db, func(tx *gorm.DB) error { return store.InsertRecord(ctx, tx, &rs[i]) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := store.GetRecord(ctx, db, g.ID, rs[0].ID)
+	if err != nil || got.BotID == nil || *got.BotID != bot || got.BotOwnerTgID == nil || *got.BotOwnerTgID != owner {
+		t.Fatalf("user bot record %+v %v", got, err)
+	}
+	if got, err = store.GetRecord(ctx, db, g.ID, rs[1].ID); err != nil || got.BotID != nil || got.BotOwnerTgID != nil {
+		t.Fatalf("record without bot %+v %v", got, err)
+	}
+}

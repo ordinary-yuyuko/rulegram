@@ -45,6 +45,7 @@ func mapErr(err error) error {
 	var ubc *userbots.ConflictError
 	var ubi *userbots.InputError
 	var ubr *userbots.RateLimitError
+	var ubu *userbots.UnavailableError
 	switch {
 	case err == nil:
 		return nil
@@ -107,6 +108,8 @@ func mapErr(err error) error {
 		return groupKVReason(gke.Reason)
 	case errors.As(err, &ubc):
 		return huma.ErrorWithHeaders(huma.Error409Conflict("service bot not selectable"), http.Header{"X-Rulegram-Reason": {ubc.Reason}})
+	case errors.As(err, &ubu):
+		return huma.ErrorWithHeaders(huma.Error503ServiceUnavailable("service bot check failed"), http.Header{"X-Rulegram-Reason": {ubu.Reason}})
 	case errors.As(err, &ubr):
 		return tooMany("too many requests", ubr.RetryAfter, http.Header{"X-Rulegram-Reason": {ubr.Reason}})
 	case errors.As(err, &ubi):

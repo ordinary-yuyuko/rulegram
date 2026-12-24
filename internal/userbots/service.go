@@ -28,6 +28,7 @@ type Options struct {
 
 	KV            *kv.Store
 	TG            MainBot
+	Main          *telegram.Client
 	MainBotID     int64
 	Endpoint      string
 	HTTPClient    *http.Client
@@ -46,6 +47,8 @@ type Service struct {
 
 	seenMu sync.Mutex
 	seen   map[[2]int64]time.Time
+
+	clients clientCache
 }
 
 func New(o Options) *Service {
@@ -73,7 +76,7 @@ func New(o Options) *Service {
 	if o.Background == nil {
 		o.Background = func(f func()) { go f() }
 	}
-	return &Service{o: o, seen: map[[2]int64]time.Time{}}
+	return &Service{o: o, seen: map[[2]int64]time.Time{}, clients: clientCache{items: map[int64]*cachedClient{}}}
 }
 
 func (s *Service) now() time.Time { return s.o.Clock().UTC().Truncate(time.Microsecond) }
@@ -94,6 +97,12 @@ type ConflictError struct {
 }
 
 func (e *ConflictError) Error() string { return "service bot: " + e.Reason }
+
+type UnavailableError struct {
+	Reason string
+}
+
+func (e *UnavailableError) Error() string { return "service bot: " + e.Reason }
 
 type InputError struct {
 	Field string

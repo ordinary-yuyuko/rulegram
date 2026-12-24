@@ -217,3 +217,28 @@ func TestTrimActionLogs(t *testing.T) {
 		}
 	})
 }
+
+func TestActionLogBotColumns(t *testing.T) {
+	ctx := context.Background()
+	db := testutil.OpenTestDB(t)
+	g := store.Group{ChatID: -101, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC()}
+	if err := db.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	bot, owner := int64(7001), int64(42)
+	user := store.ActionLog{GroupID: g.ID, Source: store.ActionSourceBlueprint, Action: "ban", Result: store.ActionResultOK, BotID: &bot, BotOwnerTgID: &owner}
+	old := store.ActionLog{GroupID: g.ID, Source: store.ActionSourceBlueprint, Action: "ban", Result: store.ActionResultOK}
+	for _, l := range []*store.ActionLog{&user, &old} {
+		if err := store.InsertActionLog(ctx, db, l); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got store.ActionLog
+	if err := db.First(&got, user.ID).Error; err != nil || got.BotID == nil || *got.BotID != bot || got.BotOwnerTgID == nil || *got.BotOwnerTgID != owner {
+		t.Fatalf("user bot row %+v %v", got, err)
+	}
+	got = store.ActionLog{}
+	if err := db.First(&got, old.ID).Error; err != nil || got.BotID != nil || got.BotOwnerTgID != nil {
+		t.Fatalf("row without bot %+v %v", got, err)
+	}
+}

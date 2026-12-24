@@ -2,7 +2,10 @@ package userbots
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -90,12 +93,93 @@ func (s *Service) View(ctx context.Context, groupID int64) (View, error) {
 	case store.ServiceBotKindInstance:
 		v.Current = &Current{Kind: store.ServiceBotKindInstance, Status: g.BotStatus}
 	case store.ServiceBotKindUser:
-		v.Current = &Current{Kind: store.ServiceBotKindUser, BotID: d.ServiceBot.BotID}
+		cur, err := s.userCurrent(ctx, &g, d.ServiceBot.BotID)
+		if err != nil {
+			return View{}, err
+		}
+		v.Current = cur
 	}
 	instance := Candidate{Kind: store.ServiceBotKindInstance, Selectable: groups.InstanceBotGranted(g.InstanceBotGrant, mode)}
 	if !instance.Selectable {
 		instance.Why = groups.WhyInstanceNotGranted
 	}
 	v.Candidates = []Candidate{instance}
+	users, err := s.userCandidates(ctx, &g)
+	if err != nil {
+		return View{}, err
+	}
+	v.Candidates = append(v.Candidates, users...)
 	return v, nil
+}
+
+func (s *Service) userCurrent(ctx context.Context, g *store.Group, botID *int64) (*Current, error) {
+	cur := &Current{Kind: store.ServiceBotKindUser, BotID: botID}
+	if botID == nil {
+		return cur, nil
+	}
+	b, err := store.GetUserBot(ctx, s.o.DB, *botID)
+	if errors.Is(err, store.ErrNotFound) {
+		return cur, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	reads := b.ReadsAllMessages
+	cur.Username, cur.Name, cur.ReadsAllMessages = b.Username, b.Name, &reads
+	if b.Username != "" {
+		cur.DMLink = "https://t.me/" + b.Username
+	}
+	if cur.Owner, err = s.owner(ctx, b.OwnerTgID); err != nil {
+		return nil, err
+	}
+	cur.Status = store.BotStatusLeft
+	c, err := store.GetUserBotChat(ctx, s.o.DB, *botID, g.ChatID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	if c != nil {
+		admin := c.Status == store.BotStatusPresent && c.IsAdmin
+		cur.Status, cur.IsAdmin = c.Status, &admin
+	}
+	return cur, nil
+}
+
+func (s *Service) owner(ctx context.Context, tgID int64) (*Owner, error) {
+	o := &Owner{TelegramID: tgID}
+	var u store.User
+	err := s.o.DB.WithContext(ctx).Select("display_name").Where("telegram_id = ?", tgID).Take(&u).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return o, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	o.DisplayName = &u.DisplayName
+	return o, nil
+}
+
+func (s *Service) userCandidates(ctx context.Context, g *store.Group) ([]Candidate, error) {
+	var bots []store.UserBot
+	err := s.o.DB.WithContext(ctx).
+		Where("bot_id IN (SELECT bot_id FROM user_bot_chats WHERE chat_id = ? AND status = ?)", g.ChatID, store.BotStatusPresent).
+		Order("bot_id").Find(&bots).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Candidate, 0, len(bots))
+	for i := range bots {
+		b := &bots[i]
+		why, err := botWhy(ctx, s.o.DB, b)
+		if err != nil {
+			return nil, err
+		}
+		if why == "" {
+			if why, err = grantWhy(ctx, s.o.DB, b.BotID, g.ID); err != nil {
+				return nil, err
+			}
+		}
+		id := b.BotID
+		out = append(out, Candidate{Kind: store.ServiceBotKindUser, BotID: &id, Username: b.Username, Name: b.Name, Selectable: why == "", Why: why})
+	}
+	return out, nil
 }

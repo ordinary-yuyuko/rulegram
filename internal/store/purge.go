@@ -23,12 +23,15 @@ func ListGroupBlueprintIDs(ctx context.Context, db *gorm.DB, groupID int64) ([]i
 
 func PurgeGroupContent(ctx context.Context, tx *gorm.DB, groupID int64, at time.Time) error {
 	tx = tx.WithContext(ctx)
+	if _, _, err := ClearServiceBot(ctx, tx, groupID, UnboundGroupPurged, at); err != nil {
+		return translate(err)
+	}
 	// Steps 1–5 must run in this order: versions have no foreign key to blueprints, so they do not go
 	// with them and are deleted by hand; records → versions and blueprints → folders do not cascade,
 	// so deleting in another order is blocked by those foreign keys.
 	for _, m := range []any{
 		&ExecutionRecord{}, &ActionLog{}, &BlueprintVersion{}, &Blueprint{}, &BlueprintFolder{},
-		&GroupLLMUpstream{}, &GroupAdmin{}, &ImageRef{}, &GroupKVItem{}, &GroupKVKey{}, &GroupKVStats{},
+		&GroupLLMUpstream{}, &GroupAdmin{}, &ImageRef{}, &GroupKVItem{}, &GroupKVKey{}, &GroupKVStats{}, &UserBotGrant{},
 	} {
 		if err := tx.Where("group_id = ?", groupID).Delete(m).Error; err != nil {
 			return translate(err)
@@ -43,6 +46,8 @@ func PurgeGroupContent(ctx context.Context, tx *gorm.DB, groupID int64, at time.
 		"mute_channel_as_ban":      false,
 		"llm_upstream_delegation":  false,
 		"record_export_delegation": false,
+		"service_bot_delegation":   false,
+		"send_nodes_delegation":    false,
 		"retention_records":        nil,
 		"retention_days":           nil,
 		"admins_synced_at":         nil,

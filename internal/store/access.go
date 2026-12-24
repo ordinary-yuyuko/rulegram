@@ -113,5 +113,19 @@ func ReKeyChat(ctx context.Context, tx *gorm.DB, oldChatID, newChatID int64) err
 			return err
 		}
 	}
-	return nil
+	return reKeyUserBotChats(tx, oldChatID, newChatID)
+}
+
+func reKeyUserBotChats(tx *gorm.DB, oldChatID, newChatID int64) error {
+	err := tx.Where("chat_id = ? AND EXISTS (SELECT 1 FROM user_bot_chats o WHERE o.bot_id = user_bot_chats.bot_id AND o.chat_id = ? AND o.seen_at > user_bot_chats.seen_at)", newChatID, oldChatID).
+		Delete(&UserBotChat{}).Error
+	if err != nil {
+		return err
+	}
+	err = tx.Where("chat_id = ? AND EXISTS (SELECT 1 FROM user_bot_chats n WHERE n.bot_id = user_bot_chats.bot_id AND n.chat_id = ?)", oldChatID, newChatID).
+		Delete(&UserBotChat{}).Error
+	if err != nil {
+		return err
+	}
+	return tx.Model(&UserBotChat{}).Where("chat_id = ?", oldChatID).Update("chat_id", newChatID).Error
 }

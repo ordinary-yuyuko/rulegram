@@ -16,6 +16,8 @@ import (
 func m8bIntp(n int) *int              { return &n }
 func m8bBoolp(b bool) *bool           { return &b }
 func m8bTimep(t time.Time) *time.Time { return &t }
+func m8bInt64p(n int64) *int64        { return &n }
+func m8bStrp(v string) *string        { return &v }
 
 type m8bFixture struct {
 	gid, chatID int64
@@ -31,8 +33,15 @@ func m8bFullGroup(t *testing.T, db *gorm.DB, chatID int64, upstreamID, tplID int
 		DeleteServiceMessages: `["join"]`, MuteChannelAsBan: true, GrantReferences: m8bBoolp(true), GrantPublicPages: m8bBoolp(false),
 		GrantImages: m8bBoolp(true), GrantPersonalChannel: m8bBoolp(true), GrantImageStorage: m8bBoolp(false),
 		RetentionCapRecords: m8bIntp(500), RetentionCapDays: m8bIntp(-1), RetentionRecords: m8bIntp(200), RetentionDays: m8bIntp(30),
-		RecordExportDelegation: true}
+		RecordExportDelegation: true, ServiceBotKind: store.ServiceBotKindUser, ServiceBotID: m8bInt64p(-chatID), ServiceBotEpoch: 3,
+		ServiceBotDownSince: m8bTimep(now), InstanceBotGrant: m8bBoolp(true), ServiceBotDelegation: true, SendNodesDelegation: true}
+	if err := db.Create(&store.UserBot{BotID: -chatID, OwnerTgID: 1, Username: "b", Name: "b", TokenRev: -chatID, TokenState: store.UserBotTokenOK, RegisteredAt: now}).Error; err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Create(&g).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Omit("Group").Create(&store.UserBotGrant{BotID: -chatID, GroupID: g.ID, Allowed: true, ChangedAt: now}).Error; err != nil {
 		t.Fatal(err)
 	}
 	fx := m8bFixture{gid: g.ID, chatID: chatID}
@@ -136,6 +145,7 @@ func m8bSnapshot(t *testing.T, db *gorm.DB, fx m8bFixture) m8bSnap {
 		"allowlist":  {&store.GroupAllowlistEntry{}, "chat_id = ?", fx.chatID},
 		"requests":   {&store.AdmissionRequest{}, "chat_id = ?", fx.chatID},
 		"exports":    {&store.RecordExport{}, "group_id = ? AND purge = ?", []any{gid, false}},
+		"grants":     {&store.UserBotGrant{}, "group_id = ?", gid},
 	} {
 		if args, ok := c.a.([]any); ok {
 			s.counts[name] = m8bCount(t, db, c.m, c.w, args...)
@@ -168,7 +178,7 @@ func TestPurgeGroupContent(t *testing.T) {
 	b := m8bFullGroup(t, db, -200, up.ID, tpl.ID)
 	beforeA := m8bSnapshot(t, db, a)
 	beforeB := m8bSnapshot(t, db, b)
-	for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins", "usage", "quotas", "allowlist", "requests", "exports"} {
+	for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins", "usage", "quotas", "allowlist", "requests", "exports", "grants"} {
 		if beforeA.counts[k] == 0 {
 			t.Fatalf("fixture has no %s", k)
 		}
@@ -185,7 +195,7 @@ func TestPurgeGroupContent(t *testing.T) {
 	}
 	after := m8bSnapshot(t, db, a)
 	t.Run("#6 deleted", func(t *testing.T) {
-		for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins", "exports"} {
+		for _, k := range []string{"folders", "blueprints", "versions", "records", "labels", "refs", "logs", "upstreams", "admins", "exports", "grants"} {
 			if after.counts[k] != 0 {
 				t.Errorf("%s left: %d", k, after.counts[k])
 			}
@@ -206,8 +216,20 @@ func TestPurgeGroupContent(t *testing.T) {
 		want.DeleteServiceMessages, want.MuteChannelAsBan, want.LLMUpstreamDelegation, want.RecordExportDelegation = "[]", false, false, false
 		want.RetentionRecords, want.RetentionDays, want.AdminsSyncedAt, want.PurgedAt = nil, nil, nil, g.PurgedAt
 		want.UpdatedAt = g.UpdatedAt
+		want.ServiceBotKind, want.ServiceBotID, want.ServiceBotEpoch, want.ServiceBotDownSince = store.ServiceBotKindNone, nil, want.ServiceBotEpoch+1, nil
+		if g.UnboundAt == nil || !g.UnboundAt.Equal(at) {
+			t.Fatalf("unbound_at = %v", g.UnboundAt)
+		}
+		want.UnboundReason, want.UnboundAt = m8bStrp("group_purged"), g.UnboundAt
+		want.ServiceBotDelegation, want.SendNodesDelegation = false, false
 		if !reflect.DeepEqual(g, want) {
 			t.Fatalf("untouched columns changed:\n got %+v\nwant %+v", g, want)
+		}
+	})
+	t.Run("user bot idle", func(t *testing.T) {
+		b, err := store.GetUserBot(ctx, db, 100)
+		if err != nil || b.IdleSince == nil || !b.IdleSince.Equal(at) {
+			t.Fatalf("bot %+v %v", b, err)
 		}
 	})
 	t.Run("exports revoked", func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-telegram/bot"
+	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/store"
@@ -572,6 +573,50 @@ func TestObserveMigrationOrders(t *testing.T) {
 		}
 		if req, err := store.GetAdmissionRequest(ctx, h.db, -1002); err != nil || req.Count != 4 {
 			t.Fatalf("request from old id must win: %+v %v", req, err)
+		}
+	})
+
+	t.Run("service bots", func(t *testing.T) {
+		h := newHarness(t)
+		old := h.seed(t, -4, store.BotStatusPresent, time.Minute, ann)
+		dup := h.seed(t, -1004, store.BotStatusPresent, -1)
+		for _, id := range []int64{70, 71} {
+			if err := h.db.Create(&store.UserBot{BotID: id, OwnerTgID: 1, Username: "b", Name: "b", TokenRev: id, TokenState: store.UserBotTokenOK, RegisteredAt: tNow}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := h.db.Transaction(func(tx *gorm.DB) error {
+			if err := store.SetServiceBot(ctx, tx, old.ID, store.ServiceBotKindUser, 70, tNow); err != nil {
+				return err
+			}
+			return store.SetServiceBot(ctx, tx, dup.ID, store.ServiceBotKindUser, 71, tNow)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := h.db.Omit("Group").Create(&store.UserBotGrant{BotID: 70, GroupID: old.ID, Allowed: true, ChangedAt: tNow}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := h.db.Omit("Group").Create(&store.UserBotGrant{BotID: 71, GroupID: dup.ID, Allowed: true, ChangedAt: tNow}).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := h.svc.ObserveMigration(ctx, -4, -1004); err != nil {
+			t.Fatal(err)
+		}
+		got := h.group(t, -1004)
+		if got.ID != old.ID || got.ServiceBotKind != store.ServiceBotKindUser || got.ServiceBotID == nil || *got.ServiceBotID != 70 {
+			t.Fatalf("binding lost: %+v", got)
+		}
+		if gr, err := store.GetUserBotGrant(ctx, h.db, 70, old.ID); err != nil || !gr.Allowed {
+			t.Fatalf("grant lost: %+v %v", gr, err)
+		}
+		b, err := store.GetUserBot(ctx, h.db, 71)
+		if err != nil || b.IdleSince == nil {
+			t.Fatalf("merged-away binding not cleared: %+v %v", b, err)
+		}
+		var n int64
+		h.db.Model(&store.UserBotGrant{}).Where("bot_id = ?", 71).Count(&n)
+		if n != 0 {
+			t.Fatalf("grants of the deleted row: %d", n)
 		}
 	})
 

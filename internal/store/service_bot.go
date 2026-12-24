@@ -9,6 +9,11 @@ import (
 	"gorm.io/gorm/clause"
 )
 
+const (
+	UnboundGroupPurged = "group_purged"
+	UnboundGroupMerged = "group_merged"
+)
+
 func SetServiceBot(ctx context.Context, tx *gorm.DB, groupID int64, kind string, botID int64, at time.Time) error {
 	var id *int64
 	switch kind {
@@ -80,6 +85,12 @@ func ClearServiceBot(ctx context.Context, tx *gorm.DB, groupID int64, reason str
 
 func ClearUserServiceBot(ctx context.Context, tx *gorm.DB, groupID, botID int64, reason string, at time.Time) (bool, error) {
 	_, changed, err := clearServiceBot(ctx, tx, groupID, reason, at, "service_bot_kind = ? AND service_bot_id = ?", ServiceBotKindUser, botID)
+	return changed, err
+}
+
+func ClearDeadUserServiceBot(ctx context.Context, tx *gorm.DB, groupID, botID int64, downBefore time.Time, reason string, at time.Time) (bool, error) {
+	_, changed, err := clearServiceBot(ctx, tx, groupID, reason, at,
+		"service_bot_kind = ? AND service_bot_id = ? AND service_bot_down_since < ?", ServiceBotKindUser, botID, downBefore)
 	return changed, err
 }
 

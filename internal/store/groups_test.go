@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
@@ -203,6 +204,46 @@ func TestReKeyChat(t *testing.T) {
 		}
 		if r, err := store.GetAdmissionRequest(ctx, db, -1001); err != nil || r.Title != "old" {
 			t.Errorf("request = %+v %v", r, err)
+		}
+	})
+	t.Run("user bot chats", func(t *testing.T) {
+		db := testutil.OpenTestDB(t)
+		older, newer := now.Add(-time.Hour).Truncate(time.Microsecond), now.Truncate(time.Microsecond)
+		for id := int64(1); id <= 4; id++ {
+			if err := db.Create(&store.UserBot{BotID: id, OwnerTgID: 1, Username: "b", Name: "b", TokenRev: id, TokenState: store.UserBotTokenOK, RegisteredAt: now}).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, c := range []store.UserBotChat{
+			{BotID: 1, ChatID: -1, Title: "old", SeenAt: older},
+			{BotID: 1, ChatID: -1001, Title: "new", SeenAt: newer},
+			{BotID: 2, ChatID: -1, Title: "old", SeenAt: older},
+			{BotID: 3, ChatID: -1001, Title: "new", SeenAt: older},
+			{BotID: 4, ChatID: -1, Title: "old", SeenAt: newer},
+			{BotID: 4, ChatID: -1001, Title: "new", SeenAt: older},
+		} {
+			c.Status, c.Type = store.BotStatusPresent, "group"
+			if err := store.UpsertUserBotChat(ctx, db, c); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := store.ReKeyChat(ctx, db, -1, -1001); err != nil {
+			t.Fatal(err)
+		}
+		var rows []store.UserBotChat
+		if err := db.Order("bot_id").Find(&rows).Error; err != nil {
+			t.Fatal(err)
+		}
+		got := map[int64]string{}
+		for _, r := range rows {
+			if r.ChatID != -1001 {
+				t.Errorf("bot %d still at %d", r.BotID, r.ChatID)
+			}
+			got[r.BotID] = r.Title
+		}
+		want := map[int64]string{1: "new", 2: "old", 3: "new", 4: "old"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("user bot chats = %v, want %v", got, want)
 		}
 	})
 	t.Run("only new", func(t *testing.T) {

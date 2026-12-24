@@ -87,6 +87,29 @@ describe('AdminLayout', () => {
     expect(wrapper.get('[data-testid="health"]').text()).toContain('valkey 不可用')
   })
 
+  it('shows the build and the project link, and offers a reload once the served front end changes', async () => {
+    const entry = document.createElement('script')
+    entry.type = 'module'
+    entry.setAttribute('src', '/assets/index-aaa.js')
+    document.head.append(entry)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) =>
+        url === '/healthz'
+          ? new Response(JSON.stringify({ status: 'ok' }))
+          : new Response('<html><head><script type="module" src="/assets/index-bbb.js"></script></head></html>'),
+      ),
+    )
+    try {
+      const { wrapper } = await mountLayout()
+      expect(wrapper.get('[data-testid="build-label"]').text()).toBe('dev')
+      expect(wrapper.get('[data-testid="project-link"]').attributes('href')).toBe('https://github.com/madousho-ai/rulegram')
+      expect(wrapper.get('[data-testid="outdated"]').text()).toContain('服务已更新')
+    } finally {
+      entry.remove()
+    }
+  })
+
   it('shows no status when health cannot be read', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
     const { wrapper } = await mountLayout()

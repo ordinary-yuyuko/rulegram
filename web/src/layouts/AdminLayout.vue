@@ -6,8 +6,10 @@ import { logout as logoutApi } from '../api/gen/sdk.gen'
 import { crumbTailKey } from '../composables/crumb'
 import { useAuthStore } from '../stores/auth'
 import { navItems, visibleNavGroups } from '../nav'
+import { frontendOutdated } from '../buildinfo'
 import AppIcon from '../components/AppIcon.vue'
 import BrandMark from '../components/BrandMark.vue'
+import BuildStamp from '../components/BuildStamp.vue'
 import CommandPalette from '../components/CommandPalette.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
@@ -27,6 +29,7 @@ const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
 const keyHint = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'
 const paletteOpen = ref(false)
 const health = ref<Health | null>(null)
+const outdated = ref(false)
 
 const groups = computed(() => visibleNavGroups(auth.me?.is_root ?? false, auth.scope))
 const currentName = computed(() => (route.meta.nav as string | undefined) ?? route.name)
@@ -61,6 +64,11 @@ async function checkHealth() {
   } catch {
     health.value = null
   }
+  if (!outdated.value) outdated.value = await frontendOutdated().catch(() => false)
+}
+
+function reload() {
+  location.reload()
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -187,7 +195,13 @@ onBeforeUnmount(() => {
         </span>
         <span class="mono">{{ instance }}</span>
       </span>
-      <span class="mono" :title="t('shell.timeZone')">{{ timeZone }}</span>
+      <span class="status-right">
+        <button v-if="outdated" type="button" class="outdated tone-warning" data-testid="outdated" @click="reload">
+          <AppIcon name="refresh" :size="11" />{{ t('build.outdated') }}
+        </button>
+        <BuildStamp />
+        <span class="mono" :title="t('shell.timeZone')">{{ timeZone }}</span>
+      </span>
     </footer>
 
     <CommandPalette v-model:show="paletteOpen" />
@@ -475,6 +489,24 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   min-width: 0;
+}
+.status-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.outdated {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: inherit;
+  font-weight: 550;
+  color: var(--tone);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
 }
 .health {
   display: inline-flex;

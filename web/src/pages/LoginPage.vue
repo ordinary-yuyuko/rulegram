@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/auth'
 import { safeNext } from '../router'
 import AppIcon from '../components/AppIcon.vue'
 import BrandMark from '../components/BrandMark.vue'
+import BuildStamp from '../components/BuildStamp.vue'
 import LoginSteps from '../components/LoginSteps.vue'
 import LocaleSwitch from '../components/LocaleSwitch.vue'
 import ThemeSwitch from '../components/ThemeSwitch.vue'
@@ -292,7 +293,10 @@ onBeforeUnmount(() => {
     </main>
     <footer class="login-footer">
       <span class="mono">rulegram<span class="slash"> / </span>AUTH</span>
-      <span class="mono">{{ instance }}</span>
+      <span class="login-footer-right">
+        <span class="mono">{{ instance }}</span>
+        <BuildStamp />
+      </span>
     </footer>
   </div>
 </template>
@@ -311,6 +315,12 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   padding: 0 max(22px, calc((100vw - 1130px) / 2));
   background: var(--side);
+}
+.login-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
 }
 .login-header {
   border-bottom: 1px solid var(--edge);

@@ -103,7 +103,7 @@ export const fonts = {
 
 export function themeOverrides(name: ThemeName): GlobalThemeOverrides {
   const t = tokens[name]
-  const accentHover = mix(t.accent, t.ink, 85)
+  const fillHover = mix(t.fill, t.ink, 85)
   const redHover = mix(t.red, t.ink, 88)
   const status = (key: 'primary' | 'info' | 'success' | 'warning' | 'error', color: string) => ({
     [`${key}Color`]: color,
@@ -158,7 +158,10 @@ export function themeOverrides(name: ThemeName): GlobalThemeOverrides {
       borderRadiusSmall: '5px',
       borderRadiusLarge: '5px',
       fontWeight: '600',
+      iconMarginTiny: '8px',
+      iconMarginSmall: '8px',
       iconMarginMedium: '8px',
+      iconMarginLarge: '8px',
       color: t.surface,
       colorHover: t.hover,
       colorPressed: t.hover,
@@ -173,8 +176,8 @@ export function themeOverrides(name: ThemeName): GlobalThemeOverrides {
       borderFocus: `1px solid ${t.accent}`,
       rippleColor: '#0000',
       colorPrimary: t.fill,
-      colorHoverPrimary: accentHover,
-      colorPressedPrimary: accentHover,
+      colorHoverPrimary: fillHover,
+      colorPressedPrimary: fillHover,
       colorFocusPrimary: t.fill,
       colorDisabledPrimary: t.fill,
       textColorPrimary: t['on-accent'],

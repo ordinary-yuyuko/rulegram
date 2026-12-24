@@ -123,7 +123,7 @@ kbd {
   transition-duration: 0.16s;
 }
 .n-button .n-button__content {
-  gap: 6px;
+  gap: 8px;
 }
 .n-button.rg-subtle {
   --n-color: transparent !important;

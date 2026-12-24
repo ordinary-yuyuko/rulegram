@@ -82,6 +82,10 @@
 .rg-avatar.is-instance {
   --avatar: var(--accent);
 }
+.rg-avatar.is-group {
+  --avatar: var(--accent);
+  border-radius: 6px;
+}
 .rg-avatar.is-empty {
   --avatar: var(--muted);
   border-style: dashed;
@@ -231,18 +235,41 @@
   cursor: pointer;
   transition: background-color 0.16s;
 }
-.rg-seg button:hover {
+.rg-seg button:hover:not(:disabled) {
   background: var(--hover);
   color: var(--ink);
 }
-.rg-seg button[aria-pressed='true'] {
+.rg-seg.small button {
+  min-height: 21px;
+  padding: 1px 7px;
+  font-size: 10.5px;
+}
+.rg-seg button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.rg-seg button[aria-pressed='true'],
+.rg-seg button[aria-checked='true'] {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
 }
+.rg-seg-note {
+  margin-left: 1px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.rg-seg.small .rg-seg-note {
+  font-size: 9.5px;
+}
+.rg-seg button[aria-pressed='true'] .rg-seg-note,
+.rg-seg button[aria-checked='true'] .rg-seg-note {
+  color: color-mix(in srgb, var(--accent) 75%, transparent);
+}
 
 .rg-table-wrap {
-  overflow: hidden;
+  overflow-x: auto;
   border-radius: 0 0 var(--radius) var(--radius);
 }
 @media (min-width: 651px) {
@@ -357,6 +384,10 @@
   color: var(--muted);
   font-size: 13px;
 }
+.rg-state > .rg-more,
+.rg-table .placeholder .rg-more {
+  border-top: 0;
+}
 .rg-state > .icon {
   color: var(--tone, var(--accent));
 }
@@ -460,20 +491,24 @@
 .rg-input[aria-invalid='true'] {
   border-color: color-mix(in srgb, var(--red) 60%, var(--edge));
 }
+.rg-input:disabled,
+.rg-input[readonly] {
+  background-color: var(--surface-2);
+  color: var(--soft);
+  cursor: default;
+  opacity: 1;
+}
 .rg-input.mono {
   font-family: var(--mono);
 }
 select.rg-input {
   appearance: none;
   padding-right: 26px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238A9AB0' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
   background-repeat: no-repeat;
-  background-position: right 8px center;
-  background-size: 11px;
+  background-position: right 13px center, right 9px center;
+  background-size: 4px 4px;
   cursor: pointer;
-}
-:root[data-theme='light'] select.rg-input {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2368543D' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 select.rg-input:disabled {
   cursor: default;
@@ -706,4 +741,33 @@ textarea.rg-input {
     padding: 9px;
     gap: 10px;
   }
+}
+.rg-table tr.is-selected > td {
+  background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));
+}
+.rg-table tr.is-selected > td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.rg-table tr.is-selected:hover > td {
+  background: var(--accent-soft);
+}
+.rg-examples {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.rg-example {
+  padding: 1px 6px;
+  border: 1px solid var(--edge);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--soft);
+  font-size: 11px;
+  cursor: pointer;
+  transition: border-color 0.16s, color 0.16s;
+}
+.rg-example:hover {
+  border-color: var(--accent);
+  color: var(--accent);
 }

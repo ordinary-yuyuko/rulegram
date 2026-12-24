@@ -13,10 +13,11 @@ vi.mock('naive-ui', async (orig) => ({
 
 const dirty = ref(false)
 const text = ref<{ title: string; body: string } | null>(null)
+const asGetter = ref(false)
 
 const Editor = defineComponent({
   setup() {
-    useUnsavedGuard(dirty, () => text.value ?? {})
+    useUnsavedGuard(asGetter.value ? () => dirty.value : dirty, () => text.value ?? {})
     return () => h('div', 'editor')
   },
 })
@@ -42,6 +43,30 @@ describe('useUnsavedGuard', () => {
     warning.mockReset()
     dirty.value = false
     text.value = null
+    asGetter.value = false
+  })
+
+  it('is the same guard as the shared composable', async () => {
+    const shared = await import('../composables/useUnsavedGuard')
+    expect(useUnsavedGuard).toBe(shared.useUnsavedGuard)
+  })
+
+  it('accepts a getter for dirty and lets the dialog put the first focus on stay', async () => {
+    asGetter.value = true
+    const router = await setup()
+    await router.push('/elsewhere')
+    expect(warning).not.toHaveBeenCalled()
+    await router.push('/editor')
+    dirty.value = true
+    const nav = router.push('/elsewhere')
+    await flushPromises()
+    const opts = warning.mock.calls[0][0]
+    expect(opts.autoFocus).not.toBe(false)
+    expect(opts.closeFocusable).not.toBe(true)
+    expect(opts.negativeText).toBe(i18n.global.t('unsaved.stay'))
+    opts.onNegativeClick()
+    await nav
+    expect(router.currentRoute.value.path).toBe('/editor')
   })
 
   it('lets the user leave without asking when nothing changed', async () => {

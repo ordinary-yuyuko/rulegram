@@ -22,6 +22,14 @@ describe('theme tokens', () => {
     expect(o.Button?.textColorPrimary).toBe(t['on-accent'])
   })
 
+  it.each(['light', 'dark'] as const)('darkens the %s primary button from its fill and keeps icon gaps at 8px', (name) => {
+    const t = tokens[name]
+    const b = themeOverrides(name).Button
+    expect(b?.colorHoverPrimary).toBe(mix(t.fill, t.ink, 85))
+    expect(b?.colorPressedPrimary).toBe(mix(t.fill, t.ink, 85))
+    for (const size of ['Tiny', 'Small', 'Medium', 'Large'] as const) expect(b?.[`iconMargin${size}`]).toBe('8px')
+  })
+
   it('writes variables, data-theme and color-scheme on the root element', () => {
     applyTokens('light')
     const root = document.documentElement

@@ -189,12 +189,16 @@ onBeforeUnmount(() => {
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: 198px minmax(0, 1fr);
+  grid-template-columns: 216px minmax(0, 1fr);
   grid-template-rows: 55px minmax(0, 1fr) 31px;
   min-height: 100svh;
 }
 .sidebar {
   grid-row: 1 / -1;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100svh;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -248,6 +252,11 @@ onBeforeUnmount(() => {
   font-size: 10px;
   color: var(--muted);
   margin-top: 3px;
+}
+.sidebar nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .nav-group {
   padding: 14px 9px 0;
@@ -453,7 +462,7 @@ onBeforeUnmount(() => {
 
 @media (max-width: 1150px) {
   .shell {
-    grid-template-columns: 173px minmax(0, 1fr);
+    grid-template-columns: 188px minmax(0, 1fr);
   }
   .main {
     padding-inline: 19px;
@@ -466,6 +475,8 @@ onBeforeUnmount(() => {
   }
   .sidebar {
     grid-row: 1;
+    position: static;
+    height: auto;
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 11px;
@@ -485,6 +496,7 @@ onBeforeUnmount(() => {
     gap: 2px;
     min-width: 0;
     overflow-x: auto;
+    overflow-y: hidden;
     scrollbar-width: none;
   }
   .nav-group {

@@ -11,8 +11,10 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/madousho-ai/rulegram/internal/botmsg"
+	"github.com/madousho-ai/rulegram/internal/intake"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/rulegram/internal/telegram"
 	"github.com/madousho-ai/rulegram/internal/userbots"
 )
 
@@ -169,7 +171,46 @@ func (u *userPoll) handle(ctx context.Context, d *dispatcher, b *tgbot.Bot, upd 
 		if err := u.h.userBots.Seen(ctx, u.spec.BotID, userbots.Chat{ID: c.ID, Title: c.Title, Type: string(c.Type)}); err != nil {
 			u.h.log.Warn("record user bot chat failed", "bot_id", u.spec.BotID, "err", err)
 		}
+		u.serve(ctx, c, upd)
 	})
+}
+
+func (u *userPoll) serve(ctx context.Context, chat models.Chat, upd *models.Update) {
+	h := u.h
+	if h.groups == nil || h.intake == nil {
+		return
+	}
+	g, err := h.groups.GroupByChatID(ctx, chat.ID)
+	if err != nil {
+		h.logErr("load group failed", chat.ID, err)
+		return
+	}
+	if g == nil {
+		return
+	}
+	st, err := h.groups.ServiceState(ctx, g)
+	if err != nil {
+		h.logErr("check serving failed", chat.ID, err)
+		return
+	}
+	if !st.Serving || st.BotID != u.spec.BotID {
+		return
+	}
+	src := intake.Source{BotID: u.spec.BotID}
+	switch {
+	case upd.Message != nil:
+		h.deleteService(ctx, g, st, upd.Message)
+		h.accept(ctx, src, chat, upd.Message)
+	case upd.EditedMessage != nil:
+		h.accept(ctx, src, chat, upd.EditedMessage)
+	case upd.ChatJoinRequest != nil:
+		h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, src, chat.ID, joinRequestSnapshot(chat, upd.ChatJoinRequest)))
+	case upd.ChatMember != nil:
+		cm := upd.ChatMember
+		if telegram.MemberUser(cm.NewChatMember) != nil && telegram.MemberPresent(cm.NewChatMember) && !telegram.MemberPresent(cm.OldChatMember) {
+			h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, src, chat.ID, joinSnapshot(chat, cm)))
+		}
+	}
 }
 
 func (u *userPoll) onSelf(ctx context.Context, cm *models.ChatMemberUpdated) {

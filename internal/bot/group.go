@@ -109,7 +109,7 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 	serving := st.Serving && st.BotID == h.botID
 	if u.Message != nil && serving {
 		h.deleteService(ctx, g, st, u.Message)
-		h.accept(ctx, chat, u.Message)
+		h.accept(ctx, h.source(), chat, u.Message)
 	}
 
 	if r := u.ChatJoinRequest; r != nil && h.intake != nil && serving {
@@ -142,10 +142,10 @@ func (h *handler) deleteService(ctx context.Context, g *store.Group, st groups.S
 }
 
 func (h *handler) onGroupEdit(ctx context.Context, m *models.Message) {
-	h.accept(ctx, m.Chat, m)
+	h.accept(ctx, h.source(), m.Chat, m)
 }
 
-func (h *handler) accept(ctx context.Context, chat models.Chat, m *models.Message) {
+func (h *handler) accept(ctx context.Context, src intake.Source, chat models.Chat, m *models.Message) {
 	if h.intake == nil {
 		return
 	}
@@ -153,7 +153,7 @@ func (h *handler) accept(ctx context.Context, chat models.Chat, m *models.Messag
 	if !ok {
 		return
 	}
-	h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, h.source(), chat.ID, snap))
+	h.logErr("intake accept failed", chat.ID, h.intake.Accept(ctx, src, chat.ID, snap))
 }
 
 func (h *handler) onChannelMembership(ctx context.Context, cm *models.ChatMemberUpdated) {

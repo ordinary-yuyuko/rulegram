@@ -40,7 +40,7 @@ func TestSenderFetcher(t *testing.T) {
 		{"failed", stubTG{status: telegram.ProfileFailed}, "", StatusFailed},
 	}
 	for _, c := range cases {
-		data, st := SenderFetcher{TG: c.tg}.Fetch(ctx, "42")
+		data, st := SenderFetcher{Bots: only[ProfileGetter](c.tg)}.Fetch(ctx, testBot, "42")
 		if st != c.status || string(data) != c.data {
 			t.Errorf("%s: %q %q", c.name, data, st)
 		}
@@ -52,7 +52,7 @@ func TestSenderRoundTrip(t *testing.T) {
 		Photo:        telegram.ProfilePhoto{BigFileID: "f", BigFileUniqueID: "u"},
 		PersonalChat: telegram.PersonalChat{ID: -1007, Title: "t", Username: "n"}}, telegram.ProfileOK}
 	e := newEnv(t)
-	e.s.o.Fetchers[KindSender] = SenderFetcher{TG: tg}
+	e.s.o.Fetchers[KindSender] = SenderFetcher{Bots: only[ProfileGetter](tg)}
 	ctx := context.Background()
 	e.s.Get(ctx, KindSender, 7001, "42")
 	r := e.s.Get(ctx, KindSender, 7001, "42")

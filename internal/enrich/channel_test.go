@@ -57,10 +57,10 @@ func newChannelService(t *testing.T, ch *fakeChannel) *Service {
 	}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Clock: c.Now,
 		Fetchers: map[profiles.Kind]profiles.Fetcher{
-			profiles.KindSender:          profiles.SenderFetcher{TG: tg},
-			profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{TG: ch},
+			profiles.KindSender:          profiles.SenderFetcher{Bots: only[profiles.ProfileGetter](tg)},
+			profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{Bots: only[profiles.ChannelGetter](ch)},
 		}})
-	return New(Options{Profiles: ps, Telegram: tg, Clock: c.Now})
+	return New(Options{Profiles: ps, Bots: downloads{tg}, Clock: c.Now})
 }
 
 func goodPost() telegram.ChannelPost {

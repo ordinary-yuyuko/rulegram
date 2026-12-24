@@ -78,7 +78,7 @@ func gifBytes(t *testing.T, colors ...color.Color) []byte {
 func newImgSession(files map[string]dlResp) (*Session, *fakeDL, *clock) {
 	c := newClock()
 	dl := &fakeDL{c: c, files: files}
-	return New(Options{Telegram: dl, Clock: c.Now}).Session(7001), dl, c
+	return New(Options{Bots: downloads{dl}, Clock: c.Now}).Session(7001), dl, c
 }
 
 func pick(uid, kind string, frames bool) material.Pick {
@@ -278,7 +278,7 @@ func (p *fakePool) MarkOversize(_ context.Context, uid string) error {
 func newPoolSession(pool *fakePool, files map[string]dlResp) (*Session, *fakeDL) {
 	c := newClock()
 	dl := &fakeDL{c: c, files: files}
-	return New(Options{Telegram: dl, Clock: c.Now, Pool: pool}).Session(7001), dl
+	return New(Options{Bots: downloads{dl}, Clock: c.Now, Pool: pool}).Session(7001), dl
 }
 
 func TestImageFromPool(t *testing.T) {
@@ -498,5 +498,13 @@ func TestImageReadOnly(t *testing.T) {
 	}
 	if want := []string{"dl", "static", "gif", "gifthumb"}; !slices.Equal(dl.got, want) {
 		t.Errorf("downloads %v, want %v", dl.got, want)
+	}
+}
+
+func TestDownloadUsesSessionBot(t *testing.T) {
+	dl := &fakeDL{c: newClock(), files: map[string]dlResp{}}
+	x := New(Options{Bots: downloads{dl}}).Session(testBot + 1)
+	if b, st := x.download(context.Background(), material.File{FileID: "a", FileUniqueID: "a"}); b != nil || st != string(telegram.FileFailed) {
+		t.Fatalf("download %v %s", b, st)
 	}
 }

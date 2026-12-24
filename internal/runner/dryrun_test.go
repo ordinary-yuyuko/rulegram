@@ -74,7 +74,7 @@ func (h *dryHarness) graph(t *testing.T, id int64) (*store.Blueprint, *blueprint
 func (h *dryHarness) dry(t *testing.T, ctx context.Context, id int64, snap material.Snapshot, seed enrich.Seed) records.Trace {
 	t.Helper()
 	b, g := h.graph(t, id)
-	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
+	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{runnerBot, h.profs}}}})
 	inv := h.invoke
 	llm := invoker(func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 		h.sources = append(h.sources, req.Source)
@@ -138,7 +138,7 @@ func TestDryRunSourceFromGraph(t *testing.T) {
 		}
 	}
 	o := runner.Options{DB: h.db, KV: h.kv, Grants: h.grants, LLMUpstreams: h.invoke, Plan: h.plan, Log: slog.New(h.log),
-		Enrich: enrich.New(enrich.Options{Profiles: profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})})}
+		Enrich: enrich.New(enrich.Options{Profiles: profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{runnerBot, h.profs}}}})})}
 	tr := runner.New(o).DryRun(context.Background(), runner.DryRunInput{Group: h.group, BotID: runnerBot, Blueprint: b, Graph: g, Snapshot: dryMsg()})
 	if h.profs.calls != 0 || len(tr.Profiles) != 0 {
 		t.Fatalf("profile calls %d profiles %+v", h.profs.calls, tr.Profiles)
@@ -293,8 +293,8 @@ func TestDryRunImagesReadOnly(t *testing.T) {
 	pool := &recordingPool{poolStub: poolStub{"pooled": {PNG: []byte("pooled"), Width: 4, Height: 3}}}
 	tg := &bigTG{imagesTG{png: testPNG(t)}}
 	h.tune = func(o *runner.Options) {
-		profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}})
-		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Telegram: tg, Pool: pool})
+		profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{runnerBot, tg}}}})
+		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Bots: onlyBot[enrich.Downloader]{runnerBot, tg}, Pool: pool})
 		o.LLMUpstreams = imagesLLM{h.invoke}
 	}
 	src := srcCfg()

@@ -10,9 +10,12 @@ import (
 	"github.com/madousho-ai/rulegram/internal/telegram"
 )
 
-type Telegram interface {
-	GetUserProfile(ctx context.Context, id int64) (telegram.Profile, string, error)
+type Downloader interface {
 	DownloadFile(ctx context.Context, f material.File, limit int64) ([]byte, telegram.FileStatus, error)
+}
+
+type Bots interface {
+	ForBot(ctx context.Context, botID int64) (Downloader, error)
 }
 
 type Pool interface {
@@ -30,7 +33,7 @@ const (
 
 type Options struct {
 	Profiles   *profiles.Service
-	Telegram   Telegram
+	Bots       Bots
 	Pages      profiles.PageFetcher
 	Pool       Pool
 	Budget     Budget

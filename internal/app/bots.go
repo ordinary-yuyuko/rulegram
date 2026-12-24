@@ -24,3 +24,14 @@ func (b actionBots) Resolve(ctx context.Context, groupID int64, ref actions.Ref)
 	}
 	return r.Client, r.OwnerTgID, nil
 }
+
+type clientsFor[T any] struct{ u *userbots.Service }
+
+func (b clientsFor[T]) ForBot(ctx context.Context, botID int64) (T, error) {
+	var zero T
+	c, err := b.u.ForBot(ctx, botID)
+	if err != nil {
+		return zero, err
+	}
+	return any(c).(T), nil
+}

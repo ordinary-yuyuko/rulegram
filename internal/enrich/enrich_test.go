@@ -2,6 +2,7 @@ package enrich
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -40,8 +41,8 @@ func newService(t *testing.T) (*Service, *fakeTG, *clock) {
 		43: {ID: 43, Type: "private", Bio: "other"},
 	}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Clock: c.Now,
-		Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}})
-	return New(Options{Profiles: ps, Telegram: tg, Clock: c.Now}), tg, c
+		Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: only[profiles.ProfileGetter](tg)}}})
+	return New(Options{Profiles: ps, Bots: downloads{tg}, Clock: c.Now}), tg, c
 }
 
 func TestSenderTwiceInSession(t *testing.T) {
@@ -121,4 +122,24 @@ func TestUsesInOrder(t *testing.T) {
 			t.Errorf("%d = %+v want %+v", i, got[i], want[i])
 		}
 	}
+}
+
+const testBot = int64(7001)
+
+type onlyBot[T any] struct{ c T }
+
+func only[T any](c T) onlyBot[T] { return onlyBot[T]{c} }
+
+func (b onlyBot[T]) ForBot(_ context.Context, botID int64) (T, error) {
+	if botID != testBot {
+		var zero T
+		return zero, errors.New("no client")
+	}
+	return b.c, nil
+}
+
+type downloads struct{ c Downloader }
+
+func (d downloads) ForBot(ctx context.Context, botID int64) (Downloader, error) {
+	return only(d.c).ForBot(ctx, botID)
 }

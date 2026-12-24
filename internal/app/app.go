@@ -289,16 +289,16 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	recs := records.New(ropts)
 	pages := tmepage.New(tmepage.Options{BaseURL: o.TmeBaseURL})
 	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{
-		profiles.KindSender:          profiles.SenderFetcher{TG: tg},
-		profiles.KindReference:       profiles.ReferenceFetcher{TG: tg},
+		profiles.KindSender:          profiles.SenderFetcher{Bots: clientsFor[profiles.ProfileGetter]{ubs}},
+		profiles.KindReference:       profiles.ReferenceFetcher{Bots: clientsFor[profiles.UsernameLooker]{ubs}},
 		profiles.KindPublicPage:      profiles.PublicPageFetcher{Pages: pages},
-		profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{TG: tg},
+		profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{Bots: clientsFor[profiles.ChannelGetter]{ubs}},
 	}, Log: log}
 	if o.TuneProfiles != nil {
 		o.TuneProfiles(&popts)
 	}
 	profs := profiles.New(popts)
-	eopts := enrich.Options{Profiles: profs, Telegram: tg, Pages: pages, Pool: imgs}
+	eopts := enrich.Options{Profiles: profs, Bots: clientsFor[enrich.Downloader]{ubs}, Pages: pages, Pool: imgs}
 	if o.TuneEnrich != nil {
 		o.TuneEnrich(&eopts)
 	}
@@ -395,7 +395,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if slices.Contains(cfg.App.Roles, "http") {
 		dopts := rnopts
 		dopts.Images = nil
-		dry := dryrun.New(dryrun.Options{DB: db, KV: kv.NewStore(rdb), Blueprints: bps, Records: recs, Images: imgs, Runner: runner.New(dopts), BotID: me.ID})
+		dry := dryrun.New(dryrun.Options{DB: db, KV: kv.NewStore(rdb), Blueprints: bps, Records: recs, Images: imgs, Runner: runner.New(dopts), BotID: me.ID, Groups: grp})
 		srv = &http.Server{
 			Addr: cfg.App.Listen,
 			Handler: httpapi.NewRouter(httpapi.Deps{

@@ -383,7 +383,7 @@ func (h *harness) run(t *testing.T, taskID string) {
 }
 
 func (h *harness) runner() *runner.Runner {
-	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
+	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{runnerBot, h.profs}}}})
 	o := runner.Options{DB: h.db, KV: h.kv, Bots: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
 		Grants: h.grants, LLMUpstreams: h.invoke, Log: slog.New(h.log)}
 	if h.tune != nil {
@@ -1590,8 +1590,8 @@ func (h *harness) runImages(t *testing.T, puts *putSink) {
 	pngb := testPNG(t)
 	tg := &imagesTG{png: pngb}
 	h.tune = func(o *runner.Options) {
-		profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: tg}}})
-		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Telegram: tg, Pool: h.pool})
+		profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{runnerBot, tg}}}})
+		o.Enrich = enrich.New(enrich.Options{Profiles: profs, Bots: onlyBot[enrich.Downloader]{runnerBot, tg}, Pool: h.pool})
 		o.LLMUpstreams = imagesLLM{h.invoke}
 		if puts != nil {
 			o.Images = puts
@@ -2127,7 +2127,7 @@ func TestDryRunHeld(t *testing.T) {
 	h := newDry(t)
 	id := heldFlow(h.harness, t, `[]`)
 	b, g := h.graph(t, id)
-	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{TG: h.profs}}})
+	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{runnerBot, h.profs}}}})
 	o := runner.Options{DB: h.db, KV: h.kv, Bots: serving{}, Records: h.recs, Enrich: enrich.New(enrich.Options{Profiles: profs}),
 		Grants: h.grants, LLMUpstreams: h.invoke, Actions: doPanics{}, Plan: h.plan, Images: h.puts, Log: slog.New(h.log)}
 	tr := runner.New(o).DryRun(context.Background(), runner.DryRunInput{Group: h.group, BotID: runnerBot, Blueprint: b, Graph: g,
@@ -2194,4 +2194,17 @@ func TestServiceBotChangedStopsTask(t *testing.T) {
 	if tr.BlueprintID != first || tr.Outcome != records.OutcomeFailed || s.Error == nil || s.Error.Category != runner.CategoryServiceBotChanged {
 		t.Fatalf("trace %+v step %+v", tr, s)
 	}
+}
+
+type onlyBot[T any] struct {
+	bot int64
+	c   T
+}
+
+func (b onlyBot[T]) ForBot(_ context.Context, botID int64) (T, error) {
+	if botID != b.bot {
+		var zero T
+		return zero, errors.New("no client")
+	}
+	return b.c, nil
 }

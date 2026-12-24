@@ -44,7 +44,15 @@ func (s *Service) sample(ctx context.Context, grp *store.Group, b *store.Bluepri
 			}
 			seed.Images[u.FileUniqueID] = []enrich.ImageResult{r}
 		}
-		return runner.DryRunInput{Snapshot: fr.Snapshot, Seed: seed}, nil
+		var bot int64
+		if s.o.Groups != nil {
+			st, err := s.o.Groups.ServiceState(ctx, grp)
+			if err != nil {
+				return runner.DryRunInput{}, err
+			}
+			bot = st.BotID
+		}
+		return runner.DryRunInput{Snapshot: fr.Snapshot, Seed: seed, BotID: bot}, nil
 	}
 
 	var tr *records.Trace
@@ -70,7 +78,11 @@ func (s *Service) sample(ctx context.Context, grp *store.Group, b *store.Bluepri
 	if tr.Snapshot.Event != event {
 		return runner.DryRunInput{}, &Error{Reason: ReasonSampleEventMismatch}
 	}
-	return runner.DryRunInput{Snapshot: tr.Snapshot, Seed: s.storedImages(ctx, grp.ID, tr.Images)}, nil
+	bot := s.o.BotID
+	if tr.Bot != nil {
+		bot = tr.Bot.ID
+	}
+	return runner.DryRunInput{Snapshot: tr.Snapshot, Seed: s.storedImages(ctx, grp.ID, tr.Images), BotID: bot}, nil
 }
 
 func (s *Service) storedImages(ctx context.Context, groupID int64, entries []records.ImageEntry) enrich.Seed {

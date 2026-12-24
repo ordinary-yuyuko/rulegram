@@ -346,11 +346,11 @@ func newRefFixture(t *testing.T, budget enrich.Budget) *refFixture {
 	}, bios: map[int64]string{9: "see @ch_b", 5: "join @ch_a"}, failed: map[string]bool{"broken": true}}
 	pg := &refPages{pages: map[string]tmepage.Page{}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Fetchers: map[profiles.Kind]profiles.Fetcher{
-		profiles.KindSender:     profiles.SenderFetcher{TG: tg},
-		profiles.KindReference:  profiles.ReferenceFetcher{TG: tg},
+		profiles.KindSender:     profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{7001, tg}},
+		profiles.KindReference:  profiles.ReferenceFetcher{Bots: onlyBot[profiles.UsernameLooker]{7001, tg}},
 		profiles.KindPublicPage: profiles.PublicPageFetcher{Pages: pg},
 	}})
-	r := New(Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Telegram: tg, Pages: pg, Budget: budget})})
+	r := New(Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Bots: onlyBot[enrich.Downloader]{7001, tg}, Pages: pg, Budget: budget})})
 	return &refFixture{r: r, tg: tg, pages: pg}
 }
 
@@ -541,4 +541,17 @@ func TestEnvKV(t *testing.T) {
 	if !errors.As(err, &ge) || ge.Reason != groupkv.ReasonDisabled {
 		t.Fatalf("disabled: %v", err)
 	}
+}
+
+type onlyBot[T any] struct {
+	bot int64
+	c   T
+}
+
+func (b onlyBot[T]) ForBot(_ context.Context, botID int64) (T, error) {
+	if botID != b.bot {
+		var zero T
+		return zero, errors.New("no client")
+	}
+	return b.c, nil
 }

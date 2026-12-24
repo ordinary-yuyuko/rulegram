@@ -97,10 +97,10 @@ func newImgFixture(t *testing.T, allow bool, refs ...string) *imgFixture {
 	tg := &imgTG{files: map[string][]byte{"up": testPNG(t, 800, 600, 200), "uav": testPNG(t, 64, 64, 90)},
 		status: map[string]telegram.FileStatus{}, avatars: map[int64]string{9: "uav"}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Fetchers: map[profiles.Kind]profiles.Fetcher{
-		profiles.KindSender: profiles.SenderFetcher{TG: tg},
+		profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{7001, tg}},
 	}})
 	llm := &acceptLLM{allow: allow}
-	o := Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Telegram: tg}), LLMUpstreams: llm}
+	o := Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Bots: onlyBot[enrich.Downloader]{7001, tg}}), LLMUpstreams: llm}
 	if len(refs) > 0 {
 		i := 0
 		o.ImageRef = func() string {

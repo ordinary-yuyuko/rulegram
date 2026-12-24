@@ -33,14 +33,18 @@ type PersonalChat struct {
 	Username string `json:"username,omitempty"`
 }
 
-type SenderFetcher struct{ TG ProfileGetter }
+type SenderFetcher struct{ Bots Clients[ProfileGetter] }
 
-func (f SenderFetcher) Fetch(ctx context.Context, target string) (json.RawMessage, string) {
+func (f SenderFetcher) Fetch(ctx context.Context, botID int64, target string) (json.RawMessage, string) {
 	id, err := strconv.ParseInt(target, 10, 64)
 	if err != nil {
 		return nil, StatusNotFound
 	}
-	p, status, _ := f.TG.GetUserProfile(ctx, id)
+	tg, err := f.Bots.ForBot(ctx, botID)
+	if err != nil {
+		return nil, StatusFailed
+	}
+	p, status, _ := tg.GetUserProfile(ctx, id)
 	if status != telegram.ProfileOK {
 		return nil, status
 	}

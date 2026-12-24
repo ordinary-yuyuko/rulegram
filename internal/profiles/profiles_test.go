@@ -25,7 +25,7 @@ type stubFetcher struct {
 	status string
 }
 
-func (f *stubFetcher) Fetch(ctx context.Context, target string) (json.RawMessage, string) {
+func (f *stubFetcher) Fetch(ctx context.Context, _ int64, target string) (json.RawMessage, string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls++
@@ -334,12 +334,12 @@ func (f *fakeLookup) LookupUsername(ctx context.Context, name string) (telegram.
 
 func TestReferenceFetcher(t *testing.T) {
 	l := &fakeLookup{ref: telegram.Reference{ID: 5, Username: "SomeOne", Name: "N", Bio: "b", Kind: telegram.ReferenceBot}, status: telegram.ProfileOK}
-	b, st := ReferenceFetcher{TG: l}.Fetch(context.Background(), "someone")
+	b, st := ReferenceFetcher{Bots: only[UsernameLooker](l)}.Fetch(context.Background(), testBot, "someone")
 	if st != StatusOK || l.asked != "someone" || string(b) != `{"id":5,"username":"SomeOne","name":"N","bio":"b","kind":"bot"}` {
 		t.Fatalf("= %s %s asked=%q", b, st, l.asked)
 	}
 	l.status = telegram.ProfileNotFound
-	if b, st := (ReferenceFetcher{TG: l}).Fetch(context.Background(), "x"); st != StatusNotFound || b != nil {
+	if b, st := (ReferenceFetcher{Bots: only[UsernameLooker](l)}).Fetch(context.Background(), testBot, "x"); st != StatusNotFound || b != nil {
 		t.Fatalf("not found = %s %s", b, st)
 	}
 }
@@ -357,13 +357,13 @@ func (f *fakePage) Fetch(ctx context.Context, url string) (tmepage.Page, tmepage
 
 func TestPublicPageFetcher(t *testing.T) {
 	p := &fakePage{page: tmepage.Page{Title: "T", Description: "D", Extra: "3 members", Kind: "group"}, status: tmepage.StatusOK}
-	b, st := PublicPageFetcher{Pages: p}.Fetch(context.Background(), "https://t.me/x")
+	b, st := PublicPageFetcher{Pages: p}.Fetch(context.Background(), testBot, "https://t.me/x")
 	if st != StatusOK || p.asked != "https://t.me/x" || string(b) != `{"title":"T","description":"D","extra":"3 members","kind":"group"}` {
 		t.Fatalf("= %s %s asked=%q", b, st, p.asked)
 	}
 	for _, s := range []tmepage.Status{tmepage.StatusNotFound, tmepage.StatusFailed} {
 		p.status = s
-		if b, st := (PublicPageFetcher{Pages: p}).Fetch(context.Background(), "u"); st != string(s) || b != nil {
+		if b, st := (PublicPageFetcher{Pages: p}).Fetch(context.Background(), testBot, "u"); st != string(s) || b != nil {
 			t.Fatalf("%s = %s %s", s, b, st)
 		}
 	}
@@ -433,26 +433,26 @@ func TestPersonalChannelFetcher(t *testing.T) {
 		}
 	}
 	tg := full()
-	b, st := PersonalChannelFetcher{TG: tg}.Fetch(ctx, "7:-100500")
+	b, st := PersonalChannelFetcher{Bots: only[ChannelGetter](tg)}.Fetch(ctx, testBot, "7:-100500")
 	want := `{"subscribers":42,"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"},"post":{"id":3,"date":100,"text":"c","photo":[{"file_id":"b","file_unique_id":"bu","width":8,"height":6,"file_size":9}]}}`
 	if st != StatusOK || string(b) != want || len(tg.asked) != 3 || tg.asked[0] != 7 || tg.asked[1] != -100500 {
 		t.Fatalf("= %s %s asked=%v", b, st, tg.asked)
 	}
 	tg = full()
 	tg.post.ChatID = -100600
-	if b, st := (PersonalChannelFetcher{TG: tg}).Fetch(ctx, "7:-100500"); st != StatusOK || string(b) != `{"subscribers":42,"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"}}` {
+	if b, st := (PersonalChannelFetcher{Bots: only[ChannelGetter](tg)}).Fetch(ctx, testBot, "7:-100500"); st != StatusOK || string(b) != `{"subscribers":42,"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"}}` {
 		t.Fatalf("other channel post = %s %s", b, st)
 	}
 	tg = full()
 	tg.postSt, tg.countSt = telegram.ProfileFailed, telegram.ProfileFailed
-	if b, st := (PersonalChannelFetcher{TG: tg}).Fetch(ctx, "7:-100500"); st != StatusOK || string(b) != `{"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"}}` {
+	if b, st := (PersonalChannelFetcher{Bots: only[ChannelGetter](tg)}).Fetch(ctx, testBot, "7:-100500"); st != StatusOK || string(b) != `{"description":"intro","avatar":{"file_id":"a","file_unique_id":"au"}}` {
 		t.Fatalf("partial = %s %s", b, st)
 	}
 	tg.infoSt = telegram.ProfileFailed
-	if b, st := (PersonalChannelFetcher{TG: tg}).Fetch(ctx, "7:-100500"); st != StatusFailed || b != nil {
+	if b, st := (PersonalChannelFetcher{Bots: only[ChannelGetter](tg)}).Fetch(ctx, testBot, "7:-100500"); st != StatusFailed || b != nil {
 		t.Fatalf("all failed = %s %s", b, st)
 	}
-	if _, st := (PersonalChannelFetcher{TG: full()}).Fetch(ctx, "bad"); st != StatusNotFound {
+	if _, st := (PersonalChannelFetcher{Bots: only[ChannelGetter](full())}).Fetch(ctx, testBot, "bad"); st != StatusNotFound {
 		t.Fatalf("bad target = %s", st)
 	}
 }
@@ -466,5 +466,32 @@ func TestSenderCacheSplitByBot(t *testing.T) {
 	}
 	if r := e.s.Get(ctx, KindSender, 7001, "42"); !r.FromCache {
 		t.Fatalf("same bot missed cache: %+v", r)
+	}
+}
+
+const testBot = int64(7001)
+
+type onlyBot[T any] struct{ c T }
+
+func only[T any](c T) onlyBot[T] { return onlyBot[T]{c} }
+
+func (b onlyBot[T]) ForBot(_ context.Context, botID int64) (T, error) {
+	if botID != testBot {
+		var zero T
+		return zero, errors.New("no client")
+	}
+	return b.c, nil
+}
+
+func TestFetchWithoutClient(t *testing.T) {
+	ctx := context.Background()
+	if b, st := (SenderFetcher{Bots: only[ProfileGetter](nil)}).Fetch(ctx, testBot+1, "42"); st != StatusFailed || b != nil {
+		t.Fatalf("sender %s", st)
+	}
+	if b, st := (ReferenceFetcher{Bots: only[UsernameLooker](nil)}).Fetch(ctx, testBot+1, "x"); st != StatusFailed || b != nil {
+		t.Fatalf("reference %s", st)
+	}
+	if b, st := (PersonalChannelFetcher{Bots: only[ChannelGetter](nil)}).Fetch(ctx, testBot+1, "7:-1"); st != StatusFailed || b != nil {
+		t.Fatalf("channel %s", st)
 	}
 }

@@ -81,10 +81,10 @@ func newRefEnv(t *testing.T) *refEnv {
 	pg := &fakePages{pages: map[string]tmepage.Page{}, fail: map[string]bool{}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Clock: c.Now,
 		Fetchers: map[profiles.Kind]profiles.Fetcher{
-			profiles.KindReference:  profiles.ReferenceFetcher{TG: tg},
+			profiles.KindReference:  profiles.ReferenceFetcher{Bots: only[profiles.UsernameLooker](tg)},
 			profiles.KindPublicPage: profiles.PublicPageFetcher{Pages: pg},
 		}})
-	return &refEnv{svc: New(Options{Profiles: ps, Telegram: tg, Pages: pg, Clock: c.Now}), tg: tg, pages: pg, clock: c}
+	return &refEnv{svc: New(Options{Profiles: ps, Bots: downloads{tg}, Pages: pg, Clock: c.Now}), tg: tg, pages: pg, clock: c}
 }
 
 func (e *refEnv) user(name, display, bio string) {

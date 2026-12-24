@@ -8,6 +8,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/madousho-ai/rulegram/internal/blueprint"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/nodes"
 	"github.com/madousho-ai/rulegram/internal/records"
@@ -45,6 +46,10 @@ type Images interface {
 	Read(ctx context.Context, groupID int64, key string) ([]byte, error)
 }
 
+type Groups interface {
+	ServiceState(ctx context.Context, g *store.Group) (groups.ServiceState, error)
+}
+
 type Runner interface {
 	DryRun(ctx context.Context, in runner.DryRunInput) records.Trace
 }
@@ -56,6 +61,7 @@ type Options struct {
 	Records    Records
 	Images     Images
 	Runner     Runner
+	Groups     Groups
 	BotID      int64
 	Clock      func() time.Time
 }
@@ -116,7 +122,7 @@ func (s *Service) Run(ctx context.Context, groupID, blueprintID int64, saver blu
 	if err != nil {
 		return records.Trace{}, err
 	}
-	in.Group, in.BotID, in.Blueprint, in.Graph, in.Pending = grp, s.o.BotID, b, &g, pending
+	in.Group, in.Blueprint, in.Graph, in.Pending = grp, b, &g, pending
 	return s.o.Runner.DryRun(ctx, in), nil
 }
 

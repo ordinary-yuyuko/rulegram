@@ -81,11 +81,11 @@ func newChFixture(t *testing.T) *chFixture {
 		status: map[string]telegram.FileStatus{}, avatars: map[int64]string{9: "uav"}},
 		chats: map[int64]int64{9: -1009, 5: -1005, 201: -1201}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Fetchers: map[profiles.Kind]profiles.Fetcher{
-		profiles.KindSender:          profiles.SenderFetcher{TG: tg},
-		profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{TG: tg},
+		profiles.KindSender:          profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{7001, tg}},
+		profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{Bots: onlyBot[profiles.ChannelGetter]{7001, tg}},
 	}})
 	llm := &acceptLLM{allow: true}
-	return &chFixture{r: New(Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Telegram: tg}), LLMUpstreams: llm}), tg: tg, llm: llm}
+	return &chFixture{r: New(Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Bots: onlyBot[enrich.Downloader]{7001, tg}}), LLMUpstreams: llm}), tg: tg, llm: llm}
 }
 
 func (f *chFixture) env(set grants.Set, src nodes.EventSourceConfig) (*env, *records.Trace) {

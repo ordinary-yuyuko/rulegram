@@ -128,13 +128,17 @@ func (x *Session) download(ctx context.Context, f material.File) ([]byte, string
 	if !ok {
 		return nil, StatusOverBudget
 	}
-	if x.o.Telegram == nil {
+	if x.o.Bots == nil {
+		return nil, string(telegram.FileFailed)
+	}
+	tg, err := x.o.Bots.ForBot(ctx, x.botID)
+	if err != nil {
 		return nil, string(telegram.FileFailed)
 	}
 	ctx, cancel := context.WithTimeout(ctx, left)
 	defer cancel()
 	start := x.o.Clock()
-	b, st, _ := x.o.Telegram.DownloadFile(ctx, f, x.o.ImageLimit)
+	b, st, _ := tg.DownloadFile(ctx, f, x.o.ImageLimit)
 	x.downloads.Spend(x.o.Clock().Sub(start))
 	return b, string(st)
 }

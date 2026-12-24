@@ -15,6 +15,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/dryrun"
 	"github.com/madousho-ai/rulegram/internal/enrich"
+	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/imaging"
 	"github.com/madousho-ai/rulegram/internal/kv"
 	"github.com/madousho-ai/rulegram/internal/material"
@@ -378,5 +379,40 @@ func TestRunPendingByCaller(t *testing.T) {
 	}
 	if len(e.run.ins) != 1 || !reflect.DeepEqual(e.run.ins[0].Pending, []string{"held", "new", "old"}) {
 		t.Fatalf("never saved: pending %v", e.run.ins)
+	}
+}
+
+type fixedService struct{ bot int64 }
+
+func (f fixedService) ServiceState(context.Context, *store.Group) (groups.ServiceState, error) {
+	return groups.ServiceState{BotID: f.bot, Serving: f.bot != 0}, nil
+}
+
+func TestSampleBot(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	g := graphFor(material.EventMessage)
+	tr := records.Trace{V: records.TraceVersion, ID: "x-bot", GroupID: e.group.ID, BlueprintID: e.bp.ID, Outcome: records.OutcomeFailed,
+		Snapshot: msgSnapshot(e.group.ChatID), Profiles: []records.ProfileUse{}, Steps: []records.Step{}, Bot: &records.TraceBot{ID: 777}}
+	if err := e.recs.WriteTrace(ctx, tr, records.KeptForFailed); err != nil {
+		t.Fatal(err)
+	}
+	id := tr.ID
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, dryrun.Sample{TraceID: &id}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, bot := range []int64{555, 0} {
+		svc := dryrun.New(dryrun.Options{DB: e.db, KV: e.kv, Blueprints: e.bps, Records: e.recs, Images: e.imgs, Runner: e.run, BotID: 123456, Groups: fixedService{bot}})
+		e.mr.FlushAll()
+		if _, err := svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got []int64
+	for _, in := range e.run.ins {
+		got = append(got, in.BotID)
+	}
+	if !reflect.DeepEqual(got, []int64{777, 555, 0}) {
+		t.Fatalf("bots %v", got)
 	}
 }

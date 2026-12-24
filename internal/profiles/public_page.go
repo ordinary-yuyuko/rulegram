@@ -20,7 +20,7 @@ type PublicPage struct {
 
 type PublicPageFetcher struct{ Pages PageFetcher }
 
-func (f PublicPageFetcher) Fetch(ctx context.Context, target string) (json.RawMessage, string) {
+func (f PublicPageFetcher) Fetch(ctx context.Context, _ int64, target string) (json.RawMessage, string) {
 	p, status := f.Pages.Fetch(ctx, target)
 	if status != tmepage.StatusOK {
 		return nil, string(status)

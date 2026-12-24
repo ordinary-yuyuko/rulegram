@@ -163,7 +163,7 @@ func (x *Session) fetchAPI(ctx context.Context, t material.Target, e *refEntry) 
 		e.api.status, e.skipPage = profiles.StatusNotFound, true
 		return
 	}
-	res, ran := x.o.Profiles.GetGated(ctx, profiles.KindReference, 0, name, x.lookups.Take)
+	res, ran := x.o.Profiles.GetGated(ctx, profiles.KindReference, x.botID, name, x.lookups.Take)
 	if !ran {
 		e.api.status = StatusOverBudget
 		return
@@ -187,7 +187,7 @@ func (x *Session) fetchPage(ctx context.Context, t material.Target, e *refEntry)
 		return
 	}
 	e.page.target = url
-	res, ran := x.o.Profiles.GetGated(ctx, profiles.KindPublicPage, 0, url, x.lookups.Take)
+	res, ran := x.o.Profiles.GetGated(ctx, profiles.KindPublicPage, x.botID, url, x.lookups.Take)
 	if !ran {
 		e.page.status = StatusOverBudget
 		return

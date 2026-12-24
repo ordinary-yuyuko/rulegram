@@ -47,6 +47,8 @@ var allKinds = []Kind{KindSender, KindReference, KindPublicPage, KindPersonalCha
 
 var noFailureCache = map[Kind]bool{KindPublicPage: true}
 
+var sharedKey = map[Kind]bool{KindReference: true, KindPublicPage: true}
+
 var dataVersion = map[Kind]int{KindSender: SenderVersion}
 
 const (
@@ -71,7 +73,11 @@ type KindInfo struct {
 }
 
 type Fetcher interface {
-	Fetch(ctx context.Context, target string) (data json.RawMessage, status string)
+	Fetch(ctx context.Context, botID int64, target string) (data json.RawMessage, status string)
+}
+
+type Clients[T any] interface {
+	ForBot(ctx context.Context, botID int64) (T, error)
 }
 
 type Result struct {
@@ -162,7 +168,11 @@ func (s *Service) GetGated(ctx context.Context, kind Kind, botID int64, target s
 	}
 	key, cacheOK := "", false
 	if ttl > 0 {
-		key, cacheOK = s.cacheKey(ctx, kind, botID, target)
+		kb := botID
+		if sharedKey[kind] {
+			kb = 0
+		}
+		key, cacheOK = s.cacheKey(ctx, kind, kb, target)
 	}
 	if cacheOK {
 		b, found, err := s.o.KV.GetBytes(ctx, key)
@@ -185,7 +195,7 @@ func (s *Service) GetGated(ctx context.Context, kind Kind, botID int64, target s
 		timeout = min(timeout, d)
 	}
 	fctx, cancel := context.WithTimeout(ctx, timeout)
-	data, status := f.Fetch(fctx, target)
+	data, status := f.Fetch(fctx, botID, target)
 	cancel()
 	now := s.o.Clock().UTC()
 	if etl := s.entryTTL(kind, ttl, status); cacheOK && etl > 0 {

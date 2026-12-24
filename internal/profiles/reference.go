@@ -19,10 +19,14 @@ type Reference struct {
 	Kind     string `json:"kind"`
 }
 
-type ReferenceFetcher struct{ TG UsernameLooker }
+type ReferenceFetcher struct{ Bots Clients[UsernameLooker] }
 
-func (f ReferenceFetcher) Fetch(ctx context.Context, target string) (json.RawMessage, string) {
-	r, status, _ := f.TG.LookupUsername(ctx, target)
+func (f ReferenceFetcher) Fetch(ctx context.Context, botID int64, target string) (json.RawMessage, string) {
+	tg, err := f.Bots.ForBot(ctx, botID)
+	if err != nil {
+		return nil, StatusFailed
+	}
+	r, status, _ := tg.LookupUsername(ctx, target)
 	if status != telegram.ProfileOK {
 		return nil, status
 	}

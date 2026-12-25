@@ -67,98 +67,15 @@ func (decision) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldEr
 	// 下载的文件在这里带着LLM上游的协议，供导入时对照；看着没用，但删掉这一行，finish() 会让导入的图全部报 unknown_value。
 	o.get("protocol")
 
-	upKind := ""
-	if up, ok := o.sub("llm_upstream"); ok {
-		if k, ok := up.str("kind"); ok {
-			if k == UpstreamPlatform || k == UpstreamGroup {
-				upKind = k
-			} else {
-				up.fail("kind", CodeUnknownValue)
-			}
-		}
-		c.LLMUpstream.Kind = upKind
-		c.LLMUpstream.ID, _ = up.int("id")
-		up.finish()
-	}
-
+	upKind := parseUpstream(o, &c)
 	if m, ok := o.sub("model"); ok {
-		switch upKind {
-		case UpstreamPlatform:
-			c.Model.PresetID, _ = m.int("preset_id")
-			m.forbid("model_id")
-		case UpstreamGroup:
-			m.forbid("preset_id")
-			if s, ok := m.str("model_id"); ok {
-				s = strings.TrimSpace(s)
-				switch {
-				case s == "":
-					m.fail("model_id", CodeRequired)
-				case llmclient.ValidModelID(s):
-					c.Model.ModelID = s
-				case textLen(s, maxModelID) == CodeTooLong:
-					m.fail("model_id", CodeTooLong)
-				default:
-					m.fail("model_id", CodeInvalidChars)
-				}
-			}
-		default:
-			m.get("preset_id")
-			m.get("model_id")
-		}
-		if raw, ok := m.get("extra_params"); ok && !isNull(raw) {
-			var s string
-			if err := json.Unmarshal(raw, &s); err != nil {
-				m.fail("extra_params", CodeNotObject)
-			} else if norm, code := llmclient.NormalizeParams(s); code == llmclient.ParamsTooLarge {
-				m.fail("extra_params", CodeTooLong)
-			} else if code != "" {
-				m.fail("extra_params", CodeNotObject)
-			} else {
-				c.Model.ExtraParams = json.RawMessage(norm)
-			}
-		}
-		m.finish()
+		parseModel(m, upKind, &c)
 	}
-
 	if blocks, ok := o.array("blocks"); ok {
-		if len(blocks) == 0 {
-			o.fail("blocks", CodeRequired)
-		}
-		seen := map[string]bool{}
-		for i, b := range blocks {
-			p := "blocks/" + idx(i)
-			var s string
-			if err := json.Unmarshal(b, &s); err != nil || !knownBlock(s) {
-				errs = append(errs, FieldError{Path: p, Code: CodeUnknownValue})
-				continue
-			}
-			if seen[s] {
-				errs = append(errs, FieldError{Path: p, Code: CodeDuplicate})
-				continue
-			}
-			seen[s] = true
-			if src != nil && src.Config != nil && !contains(Events[src.Config.Event].Blocks, s) {
-				errs = append(errs, FieldError{Path: p, Code: CodeMaterialMismatch})
-				continue
-			}
-			c.Blocks = append(c.Blocks, s)
-		}
+		parseBlocks(o, blocks, src, &errs, &c)
 	}
-
 	if qs, ok := o.array("questions"); ok {
-		switch {
-		case len(qs) == 0:
-			o.fail("questions", CodeRequired)
-		case len(qs) > MaxQuestions:
-			o.fail("questions", CodeTooMany)
-		default:
-			seen := map[string]bool{}
-			for i, qr := range qs {
-				if q, ok := parseQuestion(qr, "questions/"+idx(i), &errs, seen); ok {
-					c.Questions = append(c.Questions, q)
-				}
-			}
-		}
+		parseQuestions(o, qs, &errs, &c)
 	}
 	o.finish()
 	if len(errs) > 0 {
@@ -170,6 +87,105 @@ func (decision) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldEr
 		return &c, errs
 	}
 	return &c, nil
+}
+
+func parseUpstream(o *obj, c *DecisionConfig) string {
+	upKind := ""
+	up, ok := o.sub("llm_upstream")
+	if !ok {
+		return upKind
+	}
+	if k, ok := up.str("kind"); ok {
+		if k == UpstreamPlatform || k == UpstreamGroup {
+			upKind = k
+		} else {
+			up.fail("kind", CodeUnknownValue)
+		}
+	}
+	c.LLMUpstream.Kind = upKind
+	c.LLMUpstream.ID, _ = up.int("id")
+	up.finish()
+	return upKind
+}
+
+func parseModel(m *obj, upKind string, c *DecisionConfig) {
+	switch upKind {
+	case UpstreamPlatform:
+		c.Model.PresetID, _ = m.int("preset_id")
+		m.forbid("model_id")
+	case UpstreamGroup:
+		m.forbid("preset_id")
+		if s, ok := m.str("model_id"); ok {
+			s = strings.TrimSpace(s)
+			switch {
+			case s == "":
+				m.fail("model_id", CodeRequired)
+			case llmclient.ValidModelID(s):
+				c.Model.ModelID = s
+			case textLen(s, maxModelID) == CodeTooLong:
+				m.fail("model_id", CodeTooLong)
+			default:
+				m.fail("model_id", CodeInvalidChars)
+			}
+		}
+	default:
+		m.get("preset_id")
+		m.get("model_id")
+	}
+	if raw, ok := m.get("extra_params"); ok && !isNull(raw) {
+		var s string
+		if err := json.Unmarshal(raw, &s); err != nil {
+			m.fail("extra_params", CodeNotObject)
+		} else if norm, code := llmclient.NormalizeParams(s); code == llmclient.ParamsTooLarge {
+			m.fail("extra_params", CodeTooLong)
+		} else if code != "" {
+			m.fail("extra_params", CodeNotObject)
+		} else {
+			c.Model.ExtraParams = json.RawMessage(norm)
+		}
+	}
+	m.finish()
+}
+
+func parseBlocks(o *obj, blocks []json.RawMessage, src *Source, errs *[]FieldError, c *DecisionConfig) {
+	if len(blocks) == 0 {
+		o.fail("blocks", CodeRequired)
+	}
+	seen := map[string]bool{}
+	for i, b := range blocks {
+		p := "blocks/" + idx(i)
+		var s string
+		if err := json.Unmarshal(b, &s); err != nil || !knownBlock(s) {
+			*errs = append(*errs, FieldError{Path: p, Code: CodeUnknownValue})
+			continue
+		}
+		if seen[s] {
+			*errs = append(*errs, FieldError{Path: p, Code: CodeDuplicate})
+			continue
+		}
+		seen[s] = true
+		if src != nil && src.Config != nil && !contains(Events[src.Config.Event].Blocks, s) {
+			*errs = append(*errs, FieldError{Path: p, Code: CodeMaterialMismatch})
+			continue
+		}
+		c.Blocks = append(c.Blocks, s)
+	}
+}
+
+func parseQuestions(o *obj, qs []json.RawMessage, errs *[]FieldError, c *DecisionConfig) {
+	switch {
+	case len(qs) == 0:
+		o.fail("questions", CodeRequired)
+	case len(qs) > MaxQuestions:
+		o.fail("questions", CodeTooMany)
+	default:
+		seen := map[string]bool{}
+		for i, qr := range qs {
+			if q, ok := parseQuestion(qr, "questions/"+idx(i), errs, seen); ok {
+				c.Questions = append(c.Questions, q)
+			}
+		}
+	}
 }
 
 func upstreamPath(p string) bool {
@@ -214,6 +230,35 @@ func parseQuestion(raw json.RawMessage, path string, errs *[]FieldError, seen ma
 			out.Instructions = s
 		}
 	}
+	parseYesNo(q, &out)
+	var opts []json.RawMessage
+	if raw, ok := q.get("options"); ok && !isNull(raw) {
+		if err := json.Unmarshal(raw, &opts); err != nil {
+			q.fail("options", CodeUnknownValue)
+		}
+	}
+	switch out.Type {
+	case llmclient.TypeYesNo:
+		if len(opts) > 0 {
+			q.fail("options", CodeNotApplicable)
+		}
+	case llmclient.TypeChoice:
+		switch {
+		case len(opts) == 0:
+			q.fail("options", CodeRequired)
+		case len(opts) < MinOptions:
+			q.fail("options", CodeOutOfRange)
+		case len(opts) > MaxOptions:
+			q.fail("options", CodeTooMany)
+		default:
+			out.Options = parseOptions(opts, path, errs)
+		}
+	}
+	q.finish()
+	return out, len(*errs) == n
+}
+
+func parseYesNo(q *obj, out *Question) {
 	for _, k := range []string{"yes", "no"} {
 		raw, ok := q.get(k)
 		if !ok || isNull(raw) {
@@ -238,56 +283,37 @@ func parseQuestion(raw json.RawMessage, path string, errs *[]FieldError, seen ma
 			out.No = s
 		}
 	}
-	var opts []json.RawMessage
-	if raw, ok := q.get("options"); ok && !isNull(raw) {
-		if err := json.Unmarshal(raw, &opts); err != nil {
-			q.fail("options", CodeUnknownValue)
+}
+
+func parseOptions(opts []json.RawMessage, path string, errs *[]FieldError) []Option {
+	var out []Option
+	names := map[string]bool{}
+	for i, or := range opts {
+		op, ok := parseObj(or, path+"/options/"+idx(i), errs)
+		if !ok {
+			continue
 		}
-	}
-	switch out.Type {
-	case llmclient.TypeYesNo:
-		if len(opts) > 0 {
-			q.fail("options", CodeNotApplicable)
-		}
-	case llmclient.TypeChoice:
-		switch {
-		case len(opts) == 0:
-			q.fail("options", CodeRequired)
-		case len(opts) < MinOptions:
-			q.fail("options", CodeOutOfRange)
-		case len(opts) > MaxOptions:
-			q.fail("options", CodeTooMany)
-		default:
-			names := map[string]bool{}
-			for i, or := range opts {
-				op, ok := parseObj(or, path+"/options/"+idx(i), errs)
-				if !ok {
-					continue
-				}
-				var opt Option
-				if s, ok := op.str("name"); ok {
-					if code := identName(s); code != "" {
-						op.fail("name", code)
-					} else if names[s] {
-						op.fail("name", CodeDuplicate)
-					} else {
-						names[s] = true
-						opt.Name = s
-					}
-				}
-				if s, ok := op.str("description"); ok {
-					if code := textLen(s, MaxInstructions); code != "" {
-						op.fail("description", code)
-					}
-					opt.Description = s
-				}
-				op.finish()
-				out.Options = append(out.Options, opt)
+		var opt Option
+		if s, ok := op.str("name"); ok {
+			if code := identName(s); code != "" {
+				op.fail("name", code)
+			} else if names[s] {
+				op.fail("name", CodeDuplicate)
+			} else {
+				names[s] = true
+				opt.Name = s
 			}
 		}
+		if s, ok := op.str("description"); ok {
+			if code := textLen(s, MaxInstructions); code != "" {
+				op.fail("description", code)
+			}
+			opt.Description = s
+		}
+		op.finish()
+		out = append(out, opt)
 	}
-	q.finish()
-	return out, len(*errs) == n
+	return out
 }
 
 func knownBlock(s string) bool {

@@ -49,41 +49,10 @@ func (e *env) enrichImages(ctx context.Context, snap material.Snapshot, blocks [
 	}
 	var uses []imageUse
 	if slices.Contains(blocks, material.BlockSender) {
-		if av := e.senderAvatar(ctx, snap); av != nil {
-			p := material.Pick{File: material.File{Role: material.RoleOriginal, FileID: av.FileID, FileUniqueID: av.FileUniqueID},
-				Kind: material.KindSenderAvatar}
-			uses = append(uses, imageUse{key: material.ImageSenderAvatar, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
-		}
-		if ch != nil && ch.Avatar != nil && ch.Avatar.FileUniqueID != "" {
-			p := material.Pick{File: material.File{Role: material.RoleOriginal, FileID: ch.Avatar.FileID, FileUniqueID: ch.Avatar.FileUniqueID},
-				Kind: material.KindChannelAvatar}
-			uses = append(uses, imageUse{key: material.ImageChannelAvatar, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
-		}
-		if ch != nil && ch.Post != nil && len(ch.Post.Photo) > 0 {
-			files := make([]material.File, 0, len(ch.Post.Photo))
-			for _, ps := range ch.Post.Photo {
-				files = append(files, material.File{Role: material.RoleOriginal, FileID: ps.FileID, FileUniqueID: ps.FileUniqueID,
-					Width: ps.Width, Height: ps.Height, Bytes: int64(ps.FileSize)})
-			}
-			if f, ok := material.PickPhoto(files); ok {
-				p := material.Pick{File: f, Kind: material.KindChannelPost}
-				uses = append(uses, imageUse{key: material.ImageChannelPost, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
-			} else if f, ok := material.LargestOversized(files); ok {
-				uses = append(uses, imageUse{key: material.ImageChannelPost, owner: records.ImageOwnerSender, res: tooLarge(f, material.KindChannelPost)})
-			}
-		}
+		uses = append(uses, e.senderImages(ctx, snap, s, ch)...)
 	}
 	if slices.Contains(blocks, material.BlockMessage) && e.snap.Message != nil && snap.Message.ID == e.snap.Message.ID {
-		for i, m := range snap.Message.Media {
-			p, fb, ok := material.PickMedia(m)
-			if !ok {
-				if big, ok := material.PickOversized(m); ok {
-					uses = append(uses, imageUse{owner: records.ImageOwnerMessage, media: &i, res: tooLarge(big.File, big.Kind)})
-				}
-				continue
-			}
-			uses = append(uses, imageUse{owner: records.ImageOwnerMessage, media: &i, res: s.Image(ctx, p, fb)})
-		}
+		uses = append(uses, messageImages(ctx, snap, s)...)
 	}
 	if len(uses) == 0 {
 		return
@@ -139,6 +108,49 @@ func (e *env) enrichImages(ctx context.Context, snap material.Snapshot, blocks [
 		pos[img.Ref] = strings.Index(string(mat), `"`+img.Ref+`"`)
 	}
 	sort.SliceStable(out.Images, func(a, b int) bool { return pos[out.Images[a].Ref] < pos[out.Images[b].Ref] })
+}
+
+func (e *env) senderImages(ctx context.Context, snap material.Snapshot, s *enrich.Session, ch *enrich.ChannelResult) []imageUse {
+	var uses []imageUse
+	if av := e.senderAvatar(ctx, snap); av != nil {
+		p := material.Pick{File: material.File{Role: material.RoleOriginal, FileID: av.FileID, FileUniqueID: av.FileUniqueID},
+			Kind: material.KindSenderAvatar}
+		uses = append(uses, imageUse{key: material.ImageSenderAvatar, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
+	}
+	if ch != nil && ch.Avatar != nil && ch.Avatar.FileUniqueID != "" {
+		p := material.Pick{File: material.File{Role: material.RoleOriginal, FileID: ch.Avatar.FileID, FileUniqueID: ch.Avatar.FileUniqueID},
+			Kind: material.KindChannelAvatar}
+		uses = append(uses, imageUse{key: material.ImageChannelAvatar, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
+	}
+	if ch != nil && ch.Post != nil && len(ch.Post.Photo) > 0 {
+		files := make([]material.File, 0, len(ch.Post.Photo))
+		for _, ps := range ch.Post.Photo {
+			files = append(files, material.File{Role: material.RoleOriginal, FileID: ps.FileID, FileUniqueID: ps.FileUniqueID,
+				Width: ps.Width, Height: ps.Height, Bytes: int64(ps.FileSize)})
+		}
+		if f, ok := material.PickPhoto(files); ok {
+			p := material.Pick{File: f, Kind: material.KindChannelPost}
+			uses = append(uses, imageUse{key: material.ImageChannelPost, owner: records.ImageOwnerSender, res: s.Image(ctx, p, nil)})
+		} else if f, ok := material.LargestOversized(files); ok {
+			uses = append(uses, imageUse{key: material.ImageChannelPost, owner: records.ImageOwnerSender, res: tooLarge(f, material.KindChannelPost)})
+		}
+	}
+	return uses
+}
+
+func messageImages(ctx context.Context, snap material.Snapshot, s *enrich.Session) []imageUse {
+	var uses []imageUse
+	for i, m := range snap.Message.Media {
+		p, fb, ok := material.PickMedia(m)
+		if !ok {
+			if big, ok := material.PickOversized(m); ok {
+				uses = append(uses, imageUse{owner: records.ImageOwnerMessage, media: &i, res: tooLarge(big.File, big.Kind)})
+			}
+			continue
+		}
+		uses = append(uses, imageUse{owner: records.ImageOwnerMessage, media: &i, res: s.Image(ctx, p, fb)})
+	}
+	return uses
 }
 
 func (e *env) senderAvatar(ctx context.Context, snap material.Snapshot) *profiles.File {

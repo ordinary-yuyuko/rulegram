@@ -74,11 +74,6 @@ func strS() *huma.Schema  { return &huma.Schema{Type: huma.TypeString} }
 func intS() *huma.Schema  { return &huma.Schema{Type: huma.TypeInteger, Format: "int64"} }
 func numS() *huma.Schema  { return &huma.Schema{Type: huma.TypeNumber} }
 
-//go:fix inline
-func fp(f float64) *float64 { return new(f) }
-
-//go:fix inline
-func intP(n int) *int { return new(n) }
 func enumS(v ...string) *huma.Schema {
 	e := make([]any, len(v))
 	for i, s := range v {

@@ -171,9 +171,6 @@ func form() dryrun.Sample {
 	return dryrun.Sample{FormEvent: material.EventMessage, Form: &dryrun.Form{Message: &dryrun.FormMessage{Text: "hi"}, Sender: &dryrun.FormPerson{Name: "A", Bio: "代发"}}}
 }
 
-//go:fix inline
-func i64(v int64) *int64 { return new(v) }
-
 func TestRunOrder(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)

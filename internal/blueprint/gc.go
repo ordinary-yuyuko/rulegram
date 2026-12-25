@@ -2,7 +2,6 @@ package blueprint
 
 import (
 	"context"
-	"log/slog"
 
 	"gorm.io/gorm"
 
@@ -55,7 +54,7 @@ func (s *Service) RunAllGC(ctx context.Context) ([]GCResult, error) {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			slog.ErrorContext(ctx, "blueprint version gc failed", "group_id", g.ID, "err", err)
+			s.o.Log.ErrorContext(ctx, "blueprint version gc failed", "group_id", g.ID, "err", err)
 			e := GCErrorInternal
 			r.Error = &e
 		} else {

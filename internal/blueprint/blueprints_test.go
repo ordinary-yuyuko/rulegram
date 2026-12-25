@@ -142,14 +142,14 @@ func TestDescription(t *testing.T) {
 	if _, err := svc.Update(ctx, gid, d.ID, blueprint.Patch{Description: &nl}); field(err) != "description/invalid_chars" {
 		t.Fatalf("patch newline: %v", err)
 	}
-	max := strings.Repeat("简", blueprint.MaxDescription)
-	u, err := svc.Update(ctx, gid, d.ID, blueprint.Patch{Description: &max})
-	if err != nil || u.Description != max || u.CurrentVersion != 1 {
+	longest := strings.Repeat("简", blueprint.MaxDescription)
+	u, err := svc.Update(ctx, gid, d.ID, blueprint.Patch{Description: &longest})
+	if err != nil || u.Description != longest || u.CurrentVersion != 1 {
 		t.Fatalf("patch: %+v %v", u, err)
 	}
 	on := true
 	u, err = svc.Update(ctx, gid, d.ID, blueprint.Patch{Enabled: &on})
-	if err != nil || u.Description != max {
+	if err != nil || u.Description != longest {
 		t.Fatalf("absent keeps: %+v %v", u, err)
 	}
 	empty := ""
@@ -392,7 +392,7 @@ func TestExportOmitsPendingSendNodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := json.Marshal(f)
+	b, err := json.Marshal(f) //nolint:musttag // only scans the encoded text for leaked marks; key names do not matter
 	if err != nil {
 		t.Fatal(err)
 	}

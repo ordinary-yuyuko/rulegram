@@ -207,7 +207,7 @@ func TestDryRunNoQueuedMS(t *testing.T) {
 	h := newDry(t)
 	id := h.add(t, bp{nodes: []blueprint.GraphNode{decisionNode("d")}, edges: [][2]string{{"src", "d"}}})
 	h.tune = func(o *runner.Options) { o.MaxWait = time.Nanosecond }
-	tr := h.dry(t, context.Background(), id, dryMsg(), enrich.Seed{})
+	tr := h.dry(context.Background(), t, id, dryMsg(), enrich.Seed{})
 	if tr.QueuedMS != nil || tr.Outcome != records.OutcomeEnded {
 		t.Fatalf("trace = %+v", tr)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ func TestAddLabelsConfig(t *testing.T) {
 		ten[i] = "l" + idx(i)
 	}
 	tenJSON, _ := json.Marshal(map[string]any{"labels": ten})
-	eleven, _ := json.Marshal(map[string]any{"labels": append(ten, "x")})
+	eleven, _ := json.Marshal(map[string]any{"labels": append(slices.Clone(ten), "x")})
 	runParse(t, KindAddLabels, nil, []parseCase{
 		{"one", `{"labels":["广告"]}`, nil},
 		{"ten", string(tenJSON), nil},

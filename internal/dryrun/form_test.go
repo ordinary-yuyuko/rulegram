@@ -20,9 +20,6 @@ var (
 	chat = material.Chat{ID: -1001, Type: "supergroup", Title: "群", Username: new("grp")}
 )
 
-//go:fix inline
-func sp(s string) *string { return new(s) }
-
 func pngBytes(t *testing.T, w, h int) []byte {
 	t.Helper()
 	var b bytes.Buffer

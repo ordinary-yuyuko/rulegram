@@ -113,6 +113,20 @@ func ValidateGraph(ctx context.Context, g Graph, groupID int64, chk nodes.Checke
 	return res, nil
 }
 
+type graphState struct {
+	g       Graph
+	idsOK   bool
+	byID    map[string]int
+	kinds   []nodes.Kind
+	configs []nodes.Config
+	failed  []bool
+	refOK   []bool
+	sources []int
+	sinks   int
+	ports   [][]nodes.Port
+	checks  []*llmupstreams.NodeCheck
+}
+
 func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.Checker, gs grants.Set, kvDisabled bool, res *Validation) ([]Warning, error) {
 	if g.Schema != GraphSchemaVersion {
 		v.add("graph", CodeSchemaUnsupported)
@@ -123,49 +137,84 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 		return nil, nil
 	}
 
-	idsOK := true
-	byID := map[string]int{}
-	for i, n := range g.Nodes {
+	st := &graphState{g: g}
+	v.checkIDs(st)
+	v.checkNodes(st)
+	v.parseConfigs(st)
+	st.ports = make([][]nodes.Port, len(g.Nodes))
+	for i := range g.Nodes {
+		if st.kinds[i] != nil {
+			st.ports[i] = st.kinds[i].Ports(st.configs[i])
+		}
+	}
+	if err := v.checkUpstreams(ctx, st, chk, groupID); err != nil {
+		return nil, err
+	}
+	r := buildScope(st, res)
+
+	if st.idsOK && v.checkEdges(g, st.byID, st.kinds, st.ports, st.failed, r) {
+		v.checkCycles(g, st.byID, st.ports)
+		v.checkReach(g, st.byID, st.ports, st.sources)
+		v.checkInputs(g, st.ports, st.failed, r)
+	}
+
+	warns, nilChecked := v.checkRefTexts(st, r, res)
+	warns = append(warns, configWarnings(st, gs, kvDisabled, res.Scope)...)
+
+	if len(v.errs) == 0 && len(st.sources) > 0 {
+		warns = append(warns, maybeNil(g, st.byID, st.ports, st.configs, st.sources[0], nilChecked)...)
+	}
+
+	return v.nodeWarnings(ctx, st, chk, groupID, warns), nil
+}
+
+func (v *validator) checkIDs(st *graphState) {
+	st.idsOK = true
+	st.byID = map[string]int{}
+	for i, n := range st.g.Nodes {
 		switch {
 		case !graphIDRe.MatchString(n.ID):
 			v.add(nodeLoc(n.ID), CodeIDInvalid)
-			idsOK = false
-		case hasKey(byID, n.ID):
+			st.idsOK = false
+		case hasKey(st.byID, n.ID):
 			v.add(nodeLoc(n.ID), CodeIDDuplicate)
-			idsOK = false
+			st.idsOK = false
 		default:
-			byID[n.ID] = i
+			st.byID[n.ID] = i
 		}
 	}
 	edgeIDs := map[string]bool{}
-	for _, e := range g.Edges {
+	for _, e := range st.g.Edges {
 		switch {
 		case !graphIDRe.MatchString(e.ID):
 			v.add("edges/"+e.ID, CodeIDInvalid)
-			idsOK = false
+			st.idsOK = false
 		case edgeIDs[e.ID]:
 			v.add("edges/"+e.ID, CodeIDDuplicate)
-			idsOK = false
+			st.idsOK = false
 		default:
 			edgeIDs[e.ID] = true
 		}
 	}
+}
 
-	kinds := make([]nodes.Kind, len(g.Nodes))
-	configs := make([]nodes.Config, len(g.Nodes))
-	failed := make([]bool, len(g.Nodes))
+func (v *validator) checkNodes(st *graphState) {
+	n := len(st.g.Nodes)
+	st.kinds = make([]nodes.Kind, n)
+	st.configs = make([]nodes.Config, n)
+	st.failed = make([]bool, n)
+	st.refOK = make([]bool, n)
+	st.sources = []int{}
 	names := map[string]bool{}
 	refs := map[string]bool{}
-	refOK := make([]bool, len(g.Nodes))
-	sources := []int{}
-	sinks := 0
-	for i, n := range g.Nodes {
+	for i, n := range st.g.Nodes {
 		loc := nodeLoc(n.ID)
-		if !nodes.ValidNodeName(n.Name) {
+		switch {
+		case !nodes.ValidNodeName(n.Name):
 			v.add(loc+"/name", CodeNameInvalid)
-		} else if names[n.Name] {
+		case names[n.Name]:
 			v.add(loc+"/name", CodeNameDuplicate)
-		} else {
+		default:
 			names[n.Name] = true
 		}
 		if c := nodes.ValidNodeDescription(n.Description); c != "" {
@@ -180,7 +229,7 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 			v.add(loc+"/ref", CodeRefDuplicate)
 		default:
 			refs[n.Ref] = true
-			refOK[i] = true
+			st.refOK[i] = true
 		}
 		if !validCoord(n.Position.X) || !validCoord(n.Position.Y) {
 			v.add(loc+"/position", CodePositionInvalid)
@@ -190,176 +239,184 @@ func (v *validator) run(ctx context.Context, g Graph, groupID int64, chk nodes.C
 			v.add(loc+"/kind", nodes.CodeUnknownValue)
 			continue
 		}
-		kinds[i] = k
+		st.kinds[i] = k
 		if n.Kind == nodes.KindEventSource {
-			sources = append(sources, i)
+			st.sources = append(st.sources, i)
 		}
 		if n.Kind == nodes.KindRecordSink {
-			if sinks++; sinks > 1 {
+			if st.sinks++; st.sinks > 1 {
 				v.add(loc, CodeRecordExtra)
 			}
 		}
 	}
+}
 
+func (v *validator) parseConfigs(st *graphState) {
 	var src *nodes.Source
-	for j, i := range sources {
+	for j, i := range st.sources {
 		if j > 0 {
-			v.add(nodeLoc(g.Nodes[i].ID), CodeSourceExtra)
+			v.add(nodeLoc(st.g.Nodes[i].ID), CodeSourceExtra)
 		}
-		c := v.parse(g.Nodes[i], kinds[i], nil)
-		configs[i], failed[i] = c, c == nil
+		c := v.parse(st.g.Nodes[i], st.kinds[i], nil)
+		st.configs[i], st.failed[i] = c, c == nil
 		if sc, ok := c.(*nodes.EventSourceConfig); ok && j == 0 {
-			src = &nodes.Source{Ref: g.Nodes[i].Ref, Config: sc}
+			src = &nodes.Source{Ref: st.g.Nodes[i].Ref, Config: sc}
 		}
 	}
-	if len(sources) == 0 {
+	if len(st.sources) == 0 {
 		v.add("graph", CodeSourceMissing)
 	}
-	for i, n := range g.Nodes {
-		if kinds[i] == nil || n.Kind == nodes.KindEventSource {
+	for i, n := range st.g.Nodes {
+		if st.kinds[i] == nil || n.Kind == nodes.KindEventSource {
 			continue
 		}
-		c := v.parse(n, kinds[i], src)
-		configs[i], failed[i] = c, c == nil
+		c := v.parse(n, st.kinds[i], src)
+		st.configs[i], st.failed[i] = c, c == nil
 		if dc, ok := c.(*nodes.DecisionConfig); ok {
 			v.tightenIdents(n, dc)
 		}
 	}
+}
 
-	ports := make([][]nodes.Port, len(g.Nodes))
-	for i := range g.Nodes {
-		if kinds[i] != nil {
-			ports[i] = kinds[i].Ports(configs[i])
-		}
-	}
-
-	checks := make([]*llmupstreams.NodeCheck, len(g.Nodes))
-	for i := range g.Nodes {
-		if dc, ok := configs[i].(*nodes.DecisionConfig); ok && chk != nil && !v.partial[g.Nodes[i].ID] {
+func (v *validator) checkUpstreams(ctx context.Context, st *graphState, chk nodes.Checker, groupID int64) error {
+	st.checks = make([]*llmupstreams.NodeCheck, len(st.g.Nodes))
+	for i := range st.g.Nodes {
+		if dc, ok := st.configs[i].(*nodes.DecisionConfig); ok && chk != nil && !v.partial[st.g.Nodes[i].ID] {
 			nc, err := chk.Check(ctx, groupID, dc.LLMUpstream, dc.Model)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			checks[i] = &nc
+			st.checks[i] = &nc
 		}
 	}
+	return nil
+}
 
+func buildScope(st *graphState, res *Validation) *refResolver {
 	owners := map[string]int{}
-	for i, n := range g.Nodes {
-		if !refOK[i] || kinds[i] == nil || configs[i] == nil {
+	for i, n := range st.g.Nodes {
+		if !st.refOK[i] || st.kinds[i] == nil || st.configs[i] == nil {
 			continue
 		}
-		if _, ok := kinds[i].Shape(configs[i], ""); !ok {
+		if _, ok := st.kinds[i].Shape(st.configs[i], ""); !ok {
 			continue
 		}
 		protocol := ""
-		if nc := checks[i]; nc != nil && nc.Found {
+		if nc := st.checks[i]; nc != nil && nc.Found {
 			protocol = nc.Protocol
 		}
-		if _, isDec := configs[i].(*nodes.DecisionConfig); !isDec {
+		if _, isDec := st.configs[i].(*nodes.DecisionConfig); !isDec {
 			protocol = ""
 		}
 		owners[n.Ref] = i
-		res.Scope[n.Ref], _ = kinds[i].Shape(configs[i], protocol)
+		res.Scope[n.Ref], _ = st.kinds[i].Shape(st.configs[i], protocol)
 	}
-	r := &refResolver{kinds: kinds, configs: configs, ports: ports, owners: owners}
+	return &refResolver{kinds: st.kinds, configs: st.configs, ports: st.ports, owners: owners}
+}
 
-	if idsOK && v.checkEdges(g, byID, kinds, ports, failed, r) {
-		v.checkCycles(g, byID, ports)
-		v.checkReach(g, byID, ports, sources)
-		v.checkInputs(g, ports, failed, r)
-	}
-
+func (v *validator) checkRefTexts(st *graphState, r *refResolver, res *Validation) ([]Warning, map[int]map[string]bool) {
 	var warns []Warning
 	nilChecked := map[int]map[string]bool{}
-	for i, n := range g.Nodes {
-		rc, ok := configs[i].(nodes.RefConfig)
+	for i, n := range st.g.Nodes {
+		rc, ok := st.configs[i].(nodes.RefConfig)
 		if !ok {
 			continue
 		}
 		cond := Condition{Inputs: []ConditionInput{}}
 		for _, ref := range rc.RefInputs() {
 			if o, varName, ok := r.target(i, ref.Port); ok {
-				p, _ := findPort(ports[o], varName)
-				cond.Inputs = append(cond.Inputs, ConditionInput{Port: ref.Port, Node: g.Nodes[o].ID, Var: varName, Type: p.Type, From: ref.From, To: ref.To, Field: ref.In})
+				p, _ := findPort(st.ports[o], varName)
+				cond.Inputs = append(cond.Inputs, ConditionInput{Port: ref.Port, Node: st.g.Nodes[o].ID, Var: varName, Type: p.Type, From: ref.From, To: ref.To, Field: ref.In})
 			}
 		}
 		res.RefInputs[n.ID] = cond
 		for _, rt := range rc.RefTexts() {
-			loc := nodeLoc(n.ID) + "/config/" + rt.Field
-			var errs, ws []condexpr.Issue
-			if rt.Template {
-				errs, ws = condexpr.CheckTemplate(rt.Text, res.Scope)
-			} else {
-				var nc []string
-				errs, ws, nc = condexpr.Check(rt.Text, res.Scope)
-				nilChecked[i] = map[string]bool{}
-				for _, p := range nc {
-					nilChecked[i][p] = true
-				}
-			}
-			for _, is := range errs {
-				from, to := is.From, is.To
-				v.errs = append(v.errs, FieldError{Field: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
-			}
-			for _, is := range ws {
-				from, to := is.From, is.To
-				warns = append(warns, Warning{Location: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
-			}
+			warns = append(warns, v.checkRefText(nodeLoc(n.ID)+"/config/"+rt.Field, rt, res.Scope, i, nilChecked)...)
 		}
 	}
+	return warns, nilChecked
+}
 
+func (v *validator) checkRefText(loc string, rt nodes.RefText, scope condexpr.Scope, i int, nilChecked map[int]map[string]bool) []Warning {
+	var errs, ws []condexpr.Issue
+	if rt.Template {
+		errs, ws = condexpr.CheckTemplate(rt.Text, scope)
+	} else {
+		var nc []string
+		errs, ws, nc = condexpr.Check(rt.Text, scope)
+		nilChecked[i] = map[string]bool{}
+		for _, p := range nc {
+			nilChecked[i][p] = true
+		}
+	}
+	for _, is := range errs {
+		from, to := is.From, is.To
+		v.errs = append(v.errs, FieldError{Field: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
+	}
+	var warns []Warning
+	for _, is := range ws {
+		from, to := is.From, is.To
+		warns = append(warns, Warning{Location: loc, Code: is.Code, From: &from, To: &to, Param: is.Param, Detail: is.Detail})
+	}
+	return warns
+}
+
+func configWarnings(st *graphState, gs grants.Set, kvDisabled bool, scope condexpr.Scope) []Warning {
+	g, configs := st.g, st.configs
+	var warns []Warning
 	warns = append(warns, messageEmpty(g, configs)...)
 	warns = append(warns, notGranted(g, configs, gs)...)
 	warns = append(warns, publicPagesInactive(g, configs)...)
 	warns = append(warns, imageStorageInactive(g, configs)...)
-	warns = append(warns, kvWarnings(g, configs, res.Scope, kvDisabled)...)
-	if sinks == 0 {
+	warns = append(warns, kvWarnings(g, configs, scope, kvDisabled)...)
+	if st.sinks == 0 {
 		for _, n := range g.Nodes {
 			if n.Kind == nodes.KindAddLabels {
 				warns = append(warns, Warning{Location: nodeLoc(n.ID), Code: CodeLabelsNotKept})
 			}
 		}
 	}
+	return warns
+}
 
-	if len(v.errs) == 0 && len(sources) > 0 {
-		warns = append(warns, maybeNil(g, byID, ports, configs, sources[0], nilChecked)...)
-	}
-
+func (v *validator) nodeWarnings(ctx context.Context, st *graphState, chk nodes.Checker, groupID int64, warns []Warning) []Warning {
 	imagesOn := false
-	for _, c := range configs {
+	for _, c := range st.configs {
 		if sc, ok := c.(*nodes.EventSourceConfig); ok && sc.Images {
 			imagesOn = true
 		}
 	}
-	for i, n := range g.Nodes {
-		if configs[i] == nil {
+	for i, n := range st.g.Nodes {
+		if st.configs[i] == nil {
 			continue
 		}
-		if _, ok := configs[i].(*nodes.DecisionConfig); ok {
-			nc := checks[i]
-			if nc == nil {
-				continue
-			}
-			loc := nodeLoc(n.ID)
-			switch {
-			case !nc.Found:
-				v.add(loc+"/config/llm_upstream", CodeLLMUpstreamNotFound)
-			case !nc.PresetFound:
-				v.add(loc+"/config/model/preset_id", CodePresetNotFound)
-			case nc.Reason != "":
-				warns = append(warns, Warning{Location: loc, Code: nc.Reason})
-			}
-			if imagesOn && nc.Found && nc.PresetFound && !nc.AllowImages {
-				warns = append(warns, Warning{Location: loc + "/config/llm_upstream", Code: llmupstreams.ReasonImagesNotAllowed})
-			}
+		if _, ok := st.configs[i].(*nodes.DecisionConfig); ok {
+			warns = v.upstreamFindings(nodeLoc(n.ID), st.checks[i], imagesOn, warns)
 			continue
 		}
-		for _, w := range kinds[i].Warnings(ctx, chk, groupID, configs[i]) {
+		for _, w := range st.kinds[i].Warnings(ctx, chk, groupID, st.configs[i]) {
 			warns = append(warns, Warning{Location: nodeLoc(n.ID), Code: w.Code})
 		}
 	}
-	return warns, nil
+	return warns
+}
+
+func (v *validator) upstreamFindings(loc string, nc *llmupstreams.NodeCheck, imagesOn bool, warns []Warning) []Warning {
+	if nc == nil {
+		return warns
+	}
+	switch {
+	case !nc.Found:
+		v.add(loc+"/config/llm_upstream", CodeLLMUpstreamNotFound)
+	case !nc.PresetFound:
+		v.add(loc+"/config/model/preset_id", CodePresetNotFound)
+	case nc.Reason != "":
+		warns = append(warns, Warning{Location: loc, Code: nc.Reason})
+	}
+	if imagesOn && nc.Found && nc.PresetFound && !nc.AllowImages {
+		warns = append(warns, Warning{Location: loc + "/config/llm_upstream", Code: llmupstreams.ReasonImagesNotAllowed})
+	}
+	return warns
 }
 
 func maybeNil(g Graph, byID map[string]int, ports [][]nodes.Port, configs []nodes.Config, src int, nilChecked map[int]map[string]bool) []Warning {

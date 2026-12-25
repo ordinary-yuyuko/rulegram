@@ -15,12 +15,12 @@ type walker struct {
 	fieldReads []path
 }
 
-func (w *walker) shapeOf(n ast.Node, bound map[string]bool) (path, *Shape) {
+func (w *walker) shapeOf(n ast.Node, bound map[string]bool) *Shape {
 	p, ok := staticPath(n)
 	if !ok || bound[p.root] {
-		return path{}, nil
+		return nil
 	}
-	return p, w.scope.lookup(p.root, p.names())
+	return w.scope.lookup(p.root, p.names())
 }
 
 func bind(bound map[string]bool, name string) map[string]bool {
@@ -146,7 +146,7 @@ func (w *walker) allowed(side, lit ast.Node, bound map[string]bool) {
 	if !ok {
 		return
 	}
-	_, sh := w.shapeOf(side, bound)
+	sh := w.shapeOf(side, bound)
 	if sh == nil || sh.Kind != KindString || len(sh.Values) == 0 {
 		return
 	}
@@ -166,7 +166,7 @@ func (w *walker) outOfRange(side, lit ast.Node, bound map[string]bool) {
 	default:
 		return
 	}
-	if _, sh := w.shapeOf(side, bound); sh == nil || sh.Kind != KindNumber || !sh.Unit || (num >= 0 && num <= 1) {
+	if sh := w.shapeOf(side, bound); sh == nil || sh.Kind != KindNumber || !sh.Unit || (num >= 0 && num <= 1) {
 		return
 	}
 	w.warns = append(w.warns, Issue{Code: CodeOutOfRange, From: lit.Location().From, To: lit.Location().To})

@@ -112,15 +112,8 @@ func (n kvNode) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldEr
 				}
 				c.Fields = append(c.Fields, KVField{Name: name, Text: text})
 				if !isTemplate(text) {
-					if reason := groupkv.CheckParam(cmd, i, []byte(text)); reason != "" {
-						if reason == groupkv.ReasonKeyEmpty {
-							reason = groupkv.CodeKeyInvalid
-						}
-						errs = append(errs, spanError(name, reason, text))
-					} else if name == "seconds" {
-						if _, ok := groupkv.ParsePositive([]byte(text), time.Second); !ok {
-							errs = append(errs, spanError(name, CodeOutOfRange, text))
-						}
+					if fe, bad := checkKVParam(cmd, i, name, text); bad {
+						errs = append(errs, fe)
 					}
 				}
 			}
@@ -137,13 +130,28 @@ func (n kvNode) ParseConfig(raw json.RawMessage, src *Source) (Config, []FieldEr
 			o.forbid(name)
 		}
 	}
-	w, _ := o.intIn("max_wait", KVMaxWaitMin, KVMaxWaitMax)
+	w := o.intIn("max_wait", KVMaxWaitMin, KVMaxWaitMax)
 	c.MaxWait = int(w)
 	o.finish()
 	if len(errs) > 0 {
 		return nil, errs
 	}
 	return &c, nil
+}
+
+func checkKVParam(cmd groupkv.Command, i int, name, text string) (FieldError, bool) {
+	if reason := groupkv.CheckParam(cmd, i, []byte(text)); reason != "" {
+		if reason == groupkv.ReasonKeyEmpty {
+			reason = groupkv.CodeKeyInvalid
+		}
+		return spanError(name, reason, text), true
+	}
+	if name == "seconds" {
+		if _, ok := groupkv.ParsePositive([]byte(text), time.Second); !ok {
+			return spanError(name, CodeOutOfRange, text), true
+		}
+	}
+	return FieldError{}, false
 }
 
 func (c *KVConfig) parseSetOptions(n kvNode, o *obj, rs refSource, errs *[]FieldError, used map[string]bool) {

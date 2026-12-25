@@ -2,6 +2,7 @@ package blueprint
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"time"
 	"unicode"
@@ -45,6 +46,7 @@ type Options struct {
 	Clock         func() time.Time
 	DebugDuration time.Duration
 	GCGrace       time.Duration
+	Log           *slog.Logger
 }
 
 type Service struct {
@@ -54,6 +56,9 @@ type Service struct {
 func New(o Options) *Service {
 	if o.Clock == nil {
 		o.Clock = time.Now
+	}
+	if o.Log == nil {
+		o.Log = slog.Default()
 	}
 	if o.DebugDuration == 0 {
 		o.DebugDuration = defaultDebugDuration

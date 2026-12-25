@@ -509,37 +509,9 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, pending []string,
 		for name, val := range res.Vars {
 			vals[blueprint.PortRef{Node: node.ID, Port: name}] = val
 		}
-		if res.Step.Decision != nil {
-			step.Decision = decisionStep(res.Step.Decision, err == nil)
-			step.Decision.Images = decisionImages(res.Step.Images)
-		}
-		if c := res.Step.Condition; c != nil {
-			step.Condition = conditionStep(c)
-		}
-		if a := res.Step.Action; a != nil {
-			step.Action = actionStep(a)
-		}
-		if res.Step.Labels != nil {
-			step.Labels = mergeLabels(tr, res.Step.Labels)
-		}
-		if k := res.Step.KV; k != nil {
-			step.KV = kvStep(k)
-		}
+		recordStepOutput(&step, res, err == nil, tr)
 		if err != nil {
-			e := classify(ctx, err)
-			if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
-				log.ErrorContext(ctx, "runner node failed", "blueprint_id", tr.BlueprintID, "node_id", node.ID, "err", err)
-			}
-			if e.Category == CategoryQuota && !ev.dry {
-				r.markQuota(tr, &step, err, log)
-			}
-			if e.Category == CategoryGroupKV && e.Reason == groupkv.ReasonBusy && !ev.dry {
-				r.markBusy(tr, ev.group.ID, &step, log)
-			}
-			if e.Category == CategoryServiceBotChanged {
-				ev.task.botChanged = true
-			}
-			r.fail(tr, step, e)
+			r.failNode(ctx, ev, node, tr, step, err, log)
 			return
 		}
 		step.Status = records.StatusOK
@@ -562,6 +534,42 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, pending []string,
 		}
 		node = byID[to]
 	}
+}
+
+func recordStepOutput(step *records.Step, res nodes.Result, ok bool, tr *records.Trace) {
+	if res.Step.Decision != nil {
+		step.Decision = decisionStep(res.Step.Decision, ok)
+		step.Decision.Images = decisionImages(res.Step.Images)
+	}
+	if c := res.Step.Condition; c != nil {
+		step.Condition = conditionStep(c)
+	}
+	if a := res.Step.Action; a != nil {
+		step.Action = actionStep(a)
+	}
+	if res.Step.Labels != nil {
+		step.Labels = mergeLabels(tr, res.Step.Labels)
+	}
+	if k := res.Step.KV; k != nil {
+		step.KV = kvStep(k)
+	}
+}
+
+func (r *Runner) failNode(ctx context.Context, ev *env, node *blueprint.GraphNode, tr *records.Trace, step records.Step, err error, log *slog.Logger) {
+	e := classify(ctx, err)
+	if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
+		log.ErrorContext(ctx, "runner node failed", "blueprint_id", tr.BlueprintID, "node_id", node.ID, "err", err)
+	}
+	if e.Category == CategoryQuota && !ev.dry {
+		r.markQuota(tr, &step, err, log)
+	}
+	if e.Category == CategoryGroupKV && e.Reason == groupkv.ReasonBusy && !ev.dry {
+		r.markBusy(tr, ev.group.ID, &step, log)
+	}
+	if e.Category == CategoryServiceBotChanged {
+		ev.task.botChanged = true
+	}
+	r.fail(tr, step, e)
 }
 
 func mergeLabels(tr *records.Trace, labels []string) *records.StepLabels {

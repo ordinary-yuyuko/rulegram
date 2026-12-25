@@ -51,7 +51,7 @@ func (a actionNode) ParseConfig(raw json.RawMessage, _ *Source) (Config, []Field
 	}
 	var c Config = &ActionConfig{}
 	if a.kind == KindMute {
-		n, _ := o.intIn("seconds", 0, MaxMuteSeconds)
+		n := o.intIn("seconds", 0, MaxMuteSeconds)
 		c = &MuteConfig{Seconds: int(n)}
 	}
 	o.finish()

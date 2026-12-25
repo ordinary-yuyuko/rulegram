@@ -136,7 +136,7 @@ func (sendMessage) ParseConfig(raw json.RawMessage, src *Source) (Config, []Fiel
 			}
 		}
 	}
-	n, _ := o.intIn("delete_after", 0, MaxDeleteAfter)
+	n := o.intIn("delete_after", 0, MaxDeleteAfter)
 	c.DeleteAfter = int(n)
 	o.finish()
 	if len(errs) > 0 {
@@ -257,7 +257,7 @@ func (sendMessage) ExportConfig(raw json.RawMessage) (json.RawMessage, error) {
 	}
 	var items []json.RawMessage
 	if err := json.Unmarshal(m["mentions"], &items); err != nil {
-		return raw, nil
+		return raw, nil //nolint:nilerr // malformed mentions are exported as-is, like a non-object config above
 	}
 	kept := []json.RawMessage{}
 	for _, it := range items {

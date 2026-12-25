@@ -327,104 +327,143 @@ func SplitArgs(line string) ([]Arg, *Issue) {
 	if n > MaxTemplateLen {
 		return nil, &Issue{Code: CodeTplTooLong, From: 0, To: u16[n]}
 	}
-	bad := func(from, to int, detail string) *Issue {
-		return &Issue{Code: CodeArgSyntax, From: u16[from], To: u16[to], Detail: detail}
-	}
+	sp := &argSplitter{rs: rs, u16: u16, n: n}
 	args := []Arg{}
-	segs := 0
-	i := 0
 	for {
-		for i < n && isArgSpace(rs[i]) {
-			i++
+		for sp.i < n && isArgSpace(rs[sp.i]) {
+			sp.i++
 		}
-		if i >= n {
+		if sp.i >= n {
 			return args, nil
 		}
-		a := Arg{From: u16[i]}
-		var b []rune
-		textLen := 0
-		put := func(r ...rune) {
-			for _, x := range r {
-				b = append(b, x)
-				textLen++
-				if x >= 0x10000 {
-					textLen++
-				}
-			}
+		a, iss := sp.arg()
+		if iss != nil {
+			return nil, iss
 		}
-		interp := func() *Issue {
-			end := -1
-			for j := i + 2; j+1 < n; j++ {
-				if rs[j] == '}' && rs[j+1] == '}' {
-					end = j
-					break
-				}
-			}
-			if end < 0 {
-				return &Issue{Code: CodeTplUnclosed, From: u16[i], To: u16[n]}
-			}
-			segs++
-			if segs > MaxTemplateSegments {
-				return &Issue{Code: CodeTplTooMany, From: u16[i], To: u16[end+2]}
-			}
-			a.Interps = append(a.Interps, Interp{At: textLen, From: u16[i], To: u16[end+2]})
-			put(rs[i : end+2]...)
-			i = end + 2
-			return nil
-		}
-		isOpen := func() bool { return i+1 < n && rs[i] == '{' && rs[i+1] == '{' }
-		if rs[i] == '"' {
-			start := i
-			i++
-			for {
-				if i >= n {
-					return nil, bad(start, n, "unclosed quote")
-				}
-				if isOpen() {
-					if iss := interp(); iss != nil {
-						return nil, iss
-					}
-					continue
-				}
-				switch rs[i] {
-				case '\\':
-					if i+1 < n && (rs[i+1] == '"' || rs[i+1] == '\\') {
-						put(rs[i+1])
-						i += 2
-						continue
-					}
-					return nil, bad(i, min(i+2, n), "unknown escape")
-				case '"':
-					i++
-				default:
-					put(rs[i])
-					i++
-					continue
-				}
-				break
-			}
-			if i < n && !isArgSpace(rs[i]) {
-				return nil, bad(i, i+1, "text after closing quote")
-			}
-		} else {
-			for i < n && !isArgSpace(rs[i]) {
-				if isOpen() {
-					if iss := interp(); iss != nil {
-						return nil, iss
-					}
-					continue
-				}
-				if rs[i] == '"' {
-					return nil, bad(i, i+1, "quote inside argument")
-				}
-				put(rs[i])
-				i++
-			}
-		}
-		a.Text = string(b)
-		a.To = u16[i]
 		args = append(args, a)
 	}
+}
+
+type argSplitter struct {
+	rs   []rune
+	u16  []int
+	n    int
+	i    int
+	segs int
+
+	a       Arg
+	b       []rune
+	textLen int
+}
+
+func (sp *argSplitter) bad(from, to int, detail string) *Issue {
+	return &Issue{Code: CodeArgSyntax, From: sp.u16[from], To: sp.u16[to], Detail: detail}
+}
+
+func (sp *argSplitter) put(r ...rune) {
+	for _, x := range r {
+		sp.b = append(sp.b, x)
+		sp.textLen++
+		if x >= 0x10000 {
+			sp.textLen++
+		}
+	}
+}
+
+func (sp *argSplitter) isOpen() bool {
+	return sp.i+1 < sp.n && sp.rs[sp.i] == '{' && sp.rs[sp.i+1] == '{'
+}
+
+func (sp *argSplitter) interp() *Issue {
+	rs, n, i := sp.rs, sp.n, sp.i
+	end := -1
+	for j := i + 2; j+1 < n; j++ {
+		if rs[j] == '}' && rs[j+1] == '}' {
+			end = j
+			break
+		}
+	}
+	if end < 0 {
+		return &Issue{Code: CodeTplUnclosed, From: sp.u16[i], To: sp.u16[n]}
+	}
+	sp.segs++
+	if sp.segs > MaxTemplateSegments {
+		return &Issue{Code: CodeTplTooMany, From: sp.u16[i], To: sp.u16[end+2]}
+	}
+	sp.a.Interps = append(sp.a.Interps, Interp{At: sp.textLen, From: sp.u16[i], To: sp.u16[end+2]})
+	sp.put(rs[i : end+2]...)
+	sp.i = end + 2
+	return nil
+}
+
+func (sp *argSplitter) arg() (Arg, *Issue) {
+	sp.a = Arg{From: sp.u16[sp.i]}
+	sp.b = nil
+	sp.textLen = 0
+	var iss *Issue
+	if sp.rs[sp.i] == '"' {
+		iss = sp.quoted()
+	} else {
+		iss = sp.bare()
+	}
+	if iss != nil {
+		return Arg{}, iss
+	}
+	sp.a.Text = string(sp.b)
+	sp.a.To = sp.u16[sp.i]
+	return sp.a, nil
+}
+
+func (sp *argSplitter) quoted() *Issue {
+	rs, n := sp.rs, sp.n
+	start := sp.i
+	sp.i++
+	for {
+		if sp.i >= n {
+			return sp.bad(start, n, "unclosed quote")
+		}
+		if sp.isOpen() {
+			if iss := sp.interp(); iss != nil {
+				return iss
+			}
+			continue
+		}
+		i := sp.i
+		if rs[i] == '\\' {
+			if i+1 < n && (rs[i+1] == '"' || rs[i+1] == '\\') {
+				sp.put(rs[i+1])
+				sp.i += 2
+				continue
+			}
+			return sp.bad(i, min(i+2, n), "unknown escape")
+		}
+		sp.i++
+		if rs[i] == '"' {
+			break
+		}
+		sp.put(rs[i])
+	}
+	if sp.i < n && !isArgSpace(rs[sp.i]) {
+		return sp.bad(sp.i, sp.i+1, "text after closing quote")
+	}
+	return nil
+}
+
+func (sp *argSplitter) bare() *Issue {
+	for sp.i < sp.n && !isArgSpace(sp.rs[sp.i]) {
+		if sp.isOpen() {
+			if iss := sp.interp(); iss != nil {
+				return iss
+			}
+			continue
+		}
+		if sp.rs[sp.i] == '"' {
+			return sp.bad(sp.i, sp.i+1, "quote inside argument")
+		}
+		sp.put(sp.rs[sp.i])
+		sp.i++
+	}
+	return nil
 }
 
 func TemplateKinds(tpl string, scope Scope) ([]Kind, []Issue) {
@@ -470,6 +509,9 @@ func kindOf(t reflect.Type) Kind {
 		return KindNumber
 	case reflect.Slice, reflect.Array:
 		return KindList
+	case reflect.Invalid, reflect.Uintptr, reflect.Complex64, reflect.Complex128, reflect.Chan, reflect.Func,
+		reflect.Interface, reflect.Map, reflect.Pointer, reflect.Struct, reflect.UnsafePointer:
+		return KindAny
 	}
 	return KindAny
 }

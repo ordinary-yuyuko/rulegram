@@ -36,7 +36,11 @@ func Candidates(ctx context.Context, db *gorm.DB, groupID int64, event string) (
 		if len(errs) > 0 {
 			return nil, fmt.Errorf("blueprint %d: bad source_config: %v", r.ID, errs)
 		}
-		out = append(out, Candidate{BlueprintID: r.ID, SourceConfig: *c.(*nodes.EventSourceConfig)})
+		sc, ok := c.(*nodes.EventSourceConfig)
+		if !ok {
+			return nil, fmt.Errorf("blueprint %d: source_config parsed as %T", r.ID, c)
+		}
+		out = append(out, Candidate{BlueprintID: r.ID, SourceConfig: *sc})
 	}
 	return out, nil
 }

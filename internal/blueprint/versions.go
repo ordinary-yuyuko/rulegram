@@ -93,7 +93,10 @@ func sourceOf(g Graph) (event, cfg string, err error) {
 		if len(errs) > 0 {
 			return "", "", fmt.Errorf("event source config: %v", errs)
 		}
-		src := c.(*nodes.EventSourceConfig)
+		src, ok := c.(*nodes.EventSourceConfig)
+		if !ok {
+			return "", "", fmt.Errorf("event source config parsed as %T", c)
+		}
 		b, err := json.Marshal(src)
 		if err != nil {
 			return "", "", err

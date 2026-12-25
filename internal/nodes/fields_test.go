@@ -9,9 +9,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
-//go:fix inline
-func strp(s string) *string { return new(s) }
-
 func sampleValue(typ string) Value {
 	switch typ {
 	case TypeParticipant:
@@ -54,6 +51,7 @@ func TestFieldTableShapesMatchValues(t *testing.T) {
 				var nm map[string]any
 				nm, good = v.(map[string]any)
 				good = good && len(nm) == len(fs.Fields)
+			case condexpr.KindAny:
 			}
 			if !good {
 				t.Errorf("%s.%s = %#v for %s", typ, name, v, fs.Kind)

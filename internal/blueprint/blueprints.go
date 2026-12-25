@@ -141,15 +141,14 @@ type CreateInput struct {
 	OnFailure         string
 }
 
-func (s *Service) Create(ctx context.Context, groupID, by int64, saver SaverInfo, in CreateInput) (*Detail, error) {
-	var fe []FieldError
+func checkCreateInput(in CreateInput) (onFailure, sourceName string, fe []FieldError) {
 	if code := ValidName(in.Name); code != "" {
 		fe = append(fe, FieldError{Field: "name", Code: code})
 	}
 	if code := ValidDescription(in.Description); code != "" {
 		fe = append(fe, FieldError{Field: "description", Code: code})
 	}
-	onFailure := in.OnFailure
+	onFailure = in.OnFailure
 	switch onFailure {
 	case "":
 		onFailure = OnFailureContinue
@@ -157,7 +156,7 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, saver SaverInfo
 	default:
 		fe = append(fe, FieldError{Field: "on_failure", Code: nodes.CodeUnknownValue})
 	}
-	sourceName := in.SourceName
+	sourceName = in.SourceName
 	if in.Graph == nil {
 		switch {
 		case in.Event == "":
@@ -173,6 +172,11 @@ func (s *Service) Create(ctx context.Context, groupID, by int64, saver SaverInfo
 	} else if sourceName != "" {
 		fe = append(fe, FieldError{Field: "source_name", Code: nodes.CodeNotApplicable})
 	}
+	return onFailure, sourceName, fe
+}
+
+func (s *Service) Create(ctx context.Context, groupID, by int64, saver SaverInfo, in CreateInput) (*Detail, error) {
+	onFailure, sourceName, fe := checkCreateInput(in)
 	if len(fe) > 0 {
 		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
 	}

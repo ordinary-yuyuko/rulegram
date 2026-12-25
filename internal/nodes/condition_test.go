@@ -162,6 +162,3 @@ func TestConditionRun(t *testing.T) {
 		t.Fatalf("protocol changed: err %v", err)
 	}
 }
-
-//go:fix inline
-func ptrF(f float64) *float64 { return new(f) }

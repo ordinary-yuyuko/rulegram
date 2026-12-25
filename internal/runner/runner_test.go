@@ -1155,9 +1155,6 @@ func TestConditionNode(t *testing.T) {
 	})
 }
 
-//go:fix inline
-func ptrTime(t time.Time) *time.Time { return new(t) }
-
 func rejectAll(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 	return llmupstreams.InvokeResult{}, &llmupstreams.RejectionError{Reason: "no_key"}
 }

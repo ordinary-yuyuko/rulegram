@@ -72,7 +72,7 @@ func (h *dryHarness) graph(t *testing.T, id int64) (*store.Blueprint, *blueprint
 	return b, &g
 }
 
-func (h *dryHarness) dry(t *testing.T, ctx context.Context, id int64, snap material.Snapshot, seed enrich.Seed) records.Trace {
+func (h *dryHarness) dry(ctx context.Context, t *testing.T, id int64, snap material.Snapshot, seed enrich.Seed) records.Trace {
 	t.Helper()
 	b, g := h.graph(t, id)
 	profs := profiles.New(profiles.Options{DB: h.db, KV: h.kv, Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{runnerBot, h.profs}}}})
@@ -108,7 +108,7 @@ func TestDryRunTriggerAndIgnoresSwitches(t *testing.T) {
 	src.Exclude.Admins = true
 	id := h.add(t, bp{folder: off, disabled: true, src: src, nodes: []blueprint.GraphNode{decisionNode("d"), sinkNode("r")}, edges: [][2]string{{"src", "d"}, {"d", "r"}}})
 	snap := dryMsg()
-	tr := h.dry(t, context.Background(), id, snap, enrich.Seed{})
+	tr := h.dry(context.Background(), t, id, snap, enrich.Seed{})
 	if tr.Trigger != records.TriggerDryRun || !strings.HasPrefix(tr.TaskID, "dry-") {
 		t.Fatalf("trigger %q task %q", tr.Trigger, tr.TaskID)
 	}
@@ -159,7 +159,7 @@ func TestDryRunActsThroughPlan(t *testing.T) {
 			link("m2", "src", nodes.VarMessage, "dm", nodes.PortAbout),
 		},
 	})
-	tr := h.dry(t, context.Background(), id, dryMsg(), enrich.Seed{})
+	tr := h.dry(context.Background(), t, id, dryMsg(), enrich.Seed{})
 	if len(h.plan.reqs) != 2 {
 		t.Fatalf("plan calls %d, steps %+v", len(h.plan.reqs), tr.Steps)
 	}
@@ -181,7 +181,7 @@ func TestDryRunStopAndRecordSteps(t *testing.T) {
 			labelsNode("l2", "late"), stopNode("s")},
 		edges: [][2]string{{"src", "l1"}, {"l1", "r"}, {"r", "l2"}, {"l2", "s"}},
 	})
-	tr := h.dry(t, context.Background(), id, dryMsg(), enrich.Seed{})
+	tr := h.dry(context.Background(), t, id, dryMsg(), enrich.Seed{})
 	var rec, stop *records.Step
 	for i := range tr.Steps {
 		switch tr.Steps[i].NodeID {
@@ -214,7 +214,7 @@ func TestDryRunNotGranted(t *testing.T) {
 	id := h.add(t, bp{src: src, nodes: []blueprint.GraphNode{decisionNode("d")}, edges: [][2]string{{"src", "d"}}})
 	snap := dryMsg()
 	snap.Message.Text = material.OptString("看 @somechannel")
-	tr := h.dry(t, context.Background(), id, snap, enrich.Seed{})
+	tr := h.dry(context.Background(), t, id, snap, enrich.Seed{})
 	if tr.Enrichment == nil || tr.Enrichment.References != records.EnrichmentNotGranted {
 		t.Fatalf("enrichment %+v", tr.Enrichment)
 	}
@@ -234,7 +234,7 @@ func TestDryRunTimeout(t *testing.T) {
 	id := h.add(t, bp{nodes: []blueprint.GraphNode{decisionNode("d"), sinkNode("r")}, edges: [][2]string{{"src", "d"}, {"d", "r"}}})
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	tr := h.dry(t, ctx, id, dryMsg(), enrich.Seed{})
+	tr := h.dry(ctx, t, id, dryMsg(), enrich.Seed{})
 	last := tr.Steps[len(tr.Steps)-1]
 	if last.NodeID != "d" || last.Status != records.StatusFailed || tr.Outcome != records.OutcomeFailed {
 		t.Fatalf("steps %+v", tr.Steps)
@@ -251,7 +251,7 @@ func TestDryRunQuotaExhausted(t *testing.T) {
 	qm := &quotaMarks{}
 	h.tune = func(o *runner.Options) { o.QuotaMarks = qm }
 	id := h.add(t, bp{nodes: []blueprint.GraphNode{decisionNode("d"), sinkNode("r")}, edges: [][2]string{{"src", "d"}, {"d", "r"}}})
-	tr := h.dry(t, context.Background(), id, dryMsg(), enrich.Seed{})
+	tr := h.dry(context.Background(), t, id, dryMsg(), enrich.Seed{})
 	if len(qm.marks) != 0 {
 		t.Fatalf("marks = %+v", qm.marks)
 	}
@@ -308,7 +308,7 @@ func TestDryRunImagesReadOnly(t *testing.T) {
 	for _, uid := range []string{"pooled", "fetched", "big"} {
 		snap.Message.Media = append(snap.Message.Media, material.Media{Type: "photo", Files: []material.File{{Role: material.RoleOriginal, FileID: "F" + uid, FileUniqueID: uid, Width: 40, Height: 30}}})
 	}
-	tr := h.dry(t, context.Background(), id, snap, enrich.Seed{})
+	tr := h.dry(context.Background(), t, id, snap, enrich.Seed{})
 	status := map[string]string{}
 	for _, it := range tr.Images {
 		status[it.FileUniqueID] = it.Status

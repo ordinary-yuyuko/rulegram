@@ -115,6 +115,8 @@ func (e *env) on(it grants.Item) bool {
 		return en.Images == records.EnrichmentOn
 	case grants.PersonalChannel:
 		return en.PersonalChannel == records.EnrichmentOn
+	case grants.ImageStorage:
+		return false
 	}
 	return false
 }

@@ -69,6 +69,8 @@ func (s Shape) exprType() types.Type {
 		return types.Bool
 	case KindList:
 		return types.Array(types.String)
+	case KindAny:
+		return types.Any
 	default:
 		return types.Any
 	}

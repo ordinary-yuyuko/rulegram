@@ -407,9 +407,6 @@ func TestValidateConditionGraph(t *testing.T) {
 	}
 }
 
-//go:fix inline
-func ip(n int) *int { return new(n) }
-
 func TestValidateGraphExprCodes(t *testing.T) {
 	loc := "nodes/p7c1x0/config/expr"
 	long := strings.Repeat("d1.money.prob >= 0.5 or ", 42) + "true"

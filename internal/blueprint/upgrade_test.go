@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/madousho-ai/madoumaki/internal/nodes"
@@ -95,7 +96,7 @@ func TestDecodeGraphUpgradesSchema1(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if want := append(es, edge("u2", "a", "message", "b", "event")); !reflect.DeepEqual(g.Edges, want) {
+		if want := append(slices.Clone(es), edge("u2", "a", "message", "b", "event")); !reflect.DeepEqual(g.Edges, want) {
 			t.Fatalf("edges %+v", g.Edges)
 		}
 	})

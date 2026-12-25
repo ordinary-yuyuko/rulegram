@@ -36,12 +36,11 @@ func (c *countingUpstreams) ListForGroup(context.Context, int64) (llmupstreams.G
 }
 
 type exportEnv struct {
-	svc  *blueprint.Service
-	db   *gorm.DB
-	gid  int64
-	ups  *countingUpstreams
-	def  *store.BlueprintFolder
-	next int
+	svc *blueprint.Service
+	db  *gorm.DB
+	gid int64
+	ups *countingUpstreams
+	def *store.BlueprintFolder
 }
 
 func newExportEnv(t *testing.T) *exportEnv {

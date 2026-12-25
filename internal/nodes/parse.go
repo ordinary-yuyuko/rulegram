@@ -127,18 +127,18 @@ func (o *obj) int(key string) (int64, bool) {
 	return n, true
 }
 
-func (o *obj) intIn(key string, min, max int64) (int64, bool) {
+func (o *obj) intIn(key string, lo, hi int64) int64 {
 	raw, ok := o.get(key)
 	if !ok || isNull(raw) {
 		o.fail(key, CodeRequired)
-		return 0, false
+		return 0
 	}
 	var n int64
-	if err := json.Unmarshal(raw, &n); err != nil || n < min || n > max {
+	if err := json.Unmarshal(raw, &n); err != nil || n < lo || n > hi {
 		o.fail(key, CodeOutOfRange)
-		return 0, false
+		return 0
 	}
-	return n, true
+	return n
 }
 
 func (o *obj) array(key string) ([]json.RawMessage, bool) {
@@ -231,11 +231,11 @@ func labelName(s string) string {
 
 func ValidNodeName(s string) bool { return labelName(s) == "" }
 
-func textLen(s string, max int) string {
+func textLen(s string, limit int) string {
 	if !utf8.ValidString(s) {
 		return CodeInvalidChars
 	}
-	if utf8.RuneCountInString(s) > max {
+	if utf8.RuneCountInString(s) > limit {
 		return CodeTooLong
 	}
 	return ""

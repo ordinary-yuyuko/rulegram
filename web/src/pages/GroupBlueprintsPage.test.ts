@@ -846,8 +846,8 @@ describe('GroupBlueprintsPage', () => {
 
     it.each([
       ['not JSON', '{oops', 'The file is not JSON.'],
-      ['another format', { format: 'other', version: 1, blueprints: [] }, 'This is not a madoumaki blueprint file.'],
-      ['a newer file', { ...single, version: 2 }, 'The file was made by a newer madoumaki. Upgrade this instance first.'],
+      ['another format', { format: 'other', version: 1, blueprints: [] }, 'This is not a Madoumaki blueprint file.'],
+      ['a newer file', { ...single, version: 2 }, 'The file was made by a newer Madoumaki. Upgrade this instance first.'],
       ['a newer graph', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, schema: 3 } }] }, 'Blueprint “ad-check” uses a newer graph format than this instance supports.'],
       ['too many blueprints', folderFile('f', 8), 'The file has 8 blueprints; this group has room for 7 more.'],
       ['too many nodes', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, nodes: Array(51).fill(GRAPH.nodes[0]) } }] }, 'Blueprint “ad-check” has more than 50 nodes.'],

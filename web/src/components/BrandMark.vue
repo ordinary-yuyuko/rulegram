@@ -5,7 +5,7 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
 </script>
 
 <template>
-  <RouterLink class="brand" :to="to" aria-label="madoumaki">
+  <RouterLink class="brand" :to="to" aria-label="Madoumaki">
     <span class="brand-mark">
       <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
         <rect class="bm-rod" x="5.2" y="8.2" width="7" height="31.6" rx="3.5" />
@@ -15,7 +15,7 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
         <path class="bm-star" d="M24 15.4 26 22 32.6 24 26 26 24 32.6 22 26 15.4 24 22 22Z" />
       </svg>
     </span>
-    <span class="brand-word">madoumaki<small aria-hidden="true">魔導巻</small></span>
+    <span class="brand-word">Madoumaki</span>
   </RouterLink>
 </template>
 
@@ -34,14 +34,6 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
   font-size: 19px;
   font-weight: 600;
   letter-spacing: 0.02em;
-}
-.brand-word small {
-  margin-top: 2px;
-  font-family: var(--display);
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.62em;
-  color: var(--accent);
 }
 .brand-mark {
   display: grid;
@@ -93,9 +85,6 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
   .glyph {
     width: 20px;
     height: 20px;
-  }
-  .brand-word small {
-    display: none;
   }
 }
 @media (max-width: 350px) {

@@ -113,7 +113,7 @@ describe('MyBotDetailPage', () => {
   it.each([
     ['ok', 'OK', 'is receiving updates'],
     ['token_invalid', 'Token invalid', 'register it again'],
-    ['occupied', 'Occupied', 'must be used only by madoumaki'],
+    ['occupied', 'Occupied', 'must be used only by Madoumaki'],
     ['disabled', 'Disabled', 'Contact Root'],
   ] as const)('explains the %s state and how to recover', async (state, label, desc) => {
     api.getMyBot.mockResolvedValue(ok(detail({ state })))

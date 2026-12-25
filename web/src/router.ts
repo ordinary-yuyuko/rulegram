@@ -107,10 +107,10 @@ router.beforeEach(async (to) => {
 
 export function pageTitle(route: RouteLocationNormalizedLoaded): string {
   const key = route.meta.title
-  if (typeof key !== 'string') return 'madoumaki'
+  if (typeof key !== 'string') return 'Madoumaki'
   const group = shellGroup.value
   const inGroup = group && route.params.groupId === String(group.id)
-  return inGroup ? `${i18n.global.t(key)} · ${group.title} · madoumaki` : `${i18n.global.t(key)} · madoumaki`
+  return inGroup ? `${i18n.global.t(key)} · ${group.title} · Madoumaki` : `${i18n.global.t(key)} · Madoumaki`
 }
 
 router.afterEach((to, _from, failure) => {

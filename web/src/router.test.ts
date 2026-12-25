@@ -212,14 +212,14 @@ describe('router guard', () => {
     i18n.global.locale.value = 'en'
     mockMe(true)
     await router.push('/devices')
-    expect(document.title).toBe(`${i18n.global.t('nav.devices')} · madoumaki`)
+    expect(document.title).toBe(`${i18n.global.t('nav.devices')} · Madoumaki`)
     await router.push('/groups/12/kv')
-    expect(document.title).toBe(`${i18n.global.t('groupNav.kv')} · madoumaki`)
+    expect(document.title).toBe(`${i18n.global.t('groupNav.kv')} · Madoumaki`)
     await router.push('/no/such/page')
-    expect(document.title).toBe(`${i18n.global.t('common.pageNotFound')} · madoumaki`)
+    expect(document.title).toBe(`${i18n.global.t('common.pageNotFound')} · Madoumaki`)
     mockMe(false)
     await router.push('/login')
-    expect(document.title).toBe(`${i18n.global.t('login.tabTitle')} · madoumaki`)
+    expect(document.title).toBe(`${i18n.global.t('login.tabTitle')} · Madoumaki`)
   })
 
   it('adds the group name to the title of a page inside that group', async () => {
@@ -230,9 +230,9 @@ describe('router guard', () => {
     mockMe(true)
     await router.push('/groups/12/kv')
     shellGroup.value = { id: 12, title: 'Night Diner', actions: [] }
-    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · Night Diner · madoumaki`)
+    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · Night Diner · Madoumaki`)
     shellGroup.value = { id: 13, title: 'Other', actions: [] }
-    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · madoumaki`)
+    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · Madoumaki`)
     shellGroup.value = null
   })
 

@@ -45,6 +45,7 @@ func (doPanics) Do(context.Context, actions.Request) actions.Result {
 
 type dryHarness struct {
 	*harness
+
 	plan    *planStub
 	puts    *putSink
 	sources []string
@@ -264,6 +265,7 @@ func TestDryRunQuotaExhausted(t *testing.T) {
 
 type recordingPool struct {
 	poolStub
+
 	repairs []bool
 	marked  []string
 }

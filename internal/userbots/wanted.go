@@ -31,7 +31,7 @@ func (s *Service) Wanted(ctx context.Context) ([]Want, error) {
 	for _, b := range bots {
 		tok, err := s.o.Key.Open(secrets.UserBotOwner(b.BotID), b.TokenCiphertext)
 		if err != nil {
-			s.o.Log.Warn("open user bot token failed", "bot_id", b.BotID, "err", err)
+			s.o.Log.WarnContext(ctx, "open user bot token failed", "bot_id", b.BotID, "err", err)
 			continue
 		}
 		w := Want{BotID: b.BotID, Rev: b.TokenRev, Token: string(tok), OccupiedSince: b.OccupiedSince}

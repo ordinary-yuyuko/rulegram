@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -52,7 +51,7 @@ func pollerFor(t *testing.T, tg *faketg.Server, route func(*dispatcher, context.
 	t.Helper()
 	p, err := startPoller(context.Background(), pollerConfig{
 		Token: faketg.Token, Endpoint: tg.URL(), Allowed: AllowedUpdates,
-		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Wait: w, Route: route,
+		Log: slog.New(slog.DiscardHandler), Wait: w, Route: route,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +277,7 @@ func startUserPoller(t *testing.T, spec PollSpec, now func() time.Time, tune ...
 	for _, f := range tune {
 		f(e.tg)
 	}
-	h := &handler{botID: faketg.BotID, log: slog.New(slog.NewTextHandler(io.Discard, nil)), userBots: e.ub, kv: e.kv}
+	h := &handler{botID: faketg.BotID, log: slog.New(slog.DiscardHandler), userBots: e.ub, kv: e.kv}
 	spec.BotID, spec.Token = 7001, ubToken
 	s, err := h.userStarter(Config{Endpoint: e.tg.URL(), OccupiedAfter: 600 * time.Millisecond, ConflictQuiet: 300 * time.Millisecond}, e.hold.Load, now)(context.Background(), spec)
 	if err != nil {
@@ -421,7 +420,7 @@ func TestUserPollerUpdates(t *testing.T) {
 func TestMainBotForwardRegisters(t *testing.T) {
 	tg := faketg.New(t)
 	ub := &fakeUserBots{reply: userbots.Reply{Code: "registered", Kind: botmsg.KindUserBotAbout}}
-	h := &handler{botID: faketg.BotID, log: slog.New(slog.NewTextHandler(io.Discard, nil)), userBots: ub}
+	h := &handler{botID: faketg.BotID, log: slog.New(slog.DiscardHandler), userBots: ub}
 	p := pollerFor(t, tg, h.route, realWait)
 	defer p.Stop()
 	tg.PushBotFatherForward(42, "/start "+faketg.BotFatherTokenText(ubToken))
@@ -444,7 +443,7 @@ func TestMainBotForwardRegisters(t *testing.T) {
 func TestMainBotHandTypedToken(t *testing.T) {
 	tg := faketg.New(t)
 	ub := &fakeUserBots{}
-	h := &handler{botID: faketg.BotID, log: slog.New(slog.NewTextHandler(io.Discard, nil)), userBots: ub}
+	h := &handler{botID: faketg.BotID, log: slog.New(slog.DiscardHandler), userBots: ub}
 	p := pollerFor(t, tg, h.route, realWait)
 	defer p.Stop()
 	tg.PushMessage(models.ChatTypePrivate, 42, "zh", "my token "+ubToken)

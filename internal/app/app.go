@@ -232,7 +232,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		return startupErr(o.Stderr, "%v", err)
 	}
 	if !me.CanReadAllGroupMessages {
-		log.Warn("bot privacy mode is on; turn it off in BotFather or make the bot a group admin", "bot", me.Username)
+		log.WarnContext(ctx, "bot privacy mode is on; turn it off in BotFather or make the bot a group admin", "bot", me.Username)
 	}
 
 	trusted := make([]netip.Prefix, 0, len(cfg.Net.TrustedProxies))
@@ -358,7 +358,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	usage.u = bps
 	quotaLoc := cfg.Quota.Location()
 	if d := cfg.Groups.RetentionAfterLeft; d > 0 && d < 48*time.Hour {
-		log.Warn("groups.retention_after_left is under 48h: a group whose main bot was removed by mistake may lose its data before an admin adds the bot back",
+		log.WarnContext(ctx, "groups.retention_after_left is under 48h: a group whose main bot was removed by mistake may lose its data before an admin adds the bot back",
 			"retention_after_left", d.String())
 	}
 	retopts := retention.Options{DB: db, KV: kv.NewStore(rdb), Log: log, AfterLeft: cfg.Groups.RetentionAfterLeft, GroupKV: gkv,
@@ -453,7 +453,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				errc <- err
 			}
 		}()
-		log.Info("http listening", "addr", cfg.App.Listen)
+		log.InfoContext(ctx, "http listening", "addr", cfg.App.Listen)
 		httpJobs := jobs.Start(ctx, log, sessionCleanup(log, db))
 		defer httpJobs()
 	}
@@ -509,14 +509,14 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		}()
 	}
 	bi := buildinfo.Get()
-	log.Info("madoumaki started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username,
+	log.InfoContext(ctx, "madoumaki started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username,
 		"version", bi.Label(), "commit", bi.Commit, "commit_time", bi.CommitTime, "dirty", bi.Dirty)
 
 	var runErr error
 	select {
 	case <-ctx.Done():
 	case runErr = <-errc:
-		log.Error("role failed", "err", runErr)
+		log.ErrorContext(ctx, "role failed", "err", runErr)
 	}
 	shutdownAt := time.Now()
 	stop()
@@ -532,7 +532,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 	}
-	log.Info("madoumaki stopped")
+	log.InfoContext(ctx, "madoumaki stopped")
 	return runErr
 }
 
@@ -548,7 +548,7 @@ func sessionCleanup(log *slog.Logger, db *gorm.DB) jobs.Job {
 			return err
 		}
 		if n > 0 {
-			log.Info("deleted expired sessions", "count", n)
+			log.InfoContext(ctx, "deleted expired sessions", "count", n)
 		}
 		return nil
 	}}

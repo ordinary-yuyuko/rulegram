@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -185,10 +186,8 @@ func optEnum(o *obj, key string, def string, allowed ...string) string {
 	if s == def {
 		return s
 	}
-	for _, a := range allowed {
-		if s == a {
-			return s
-		}
+	if slices.Contains(allowed, s) {
+		return s
 	}
 	o.fail(key, CodeUnknownValue)
 	return def

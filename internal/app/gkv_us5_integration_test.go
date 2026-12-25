@@ -20,7 +20,7 @@ func TestGroupKVUS5(t *testing.T) {
 
 	t.Run("1 INCR then >= 3", func(t *testing.T) {
 		before := e.gkvState(t)
-		for i := 0; i < 2; i++ {
+		for i := range 2 {
 			tr := e.gkvDry(t, bp, incr)
 			st := gkvStep(t, tr, "k")
 			if st.KV == nil || !st.KV.DryRun || !st.KV.Write || st.KV.Result == nil || st.KV.Result.Value != 3.0 {
@@ -72,7 +72,7 @@ func TestGroupKVUS5(t *testing.T) {
 		e.gkvSet(t, groupkv.GroupSettings{Rate: &rate, Burst: &burst})
 		defer e.gkvSet(t, groupkv.GroupSettings{})
 		kvs := kv.NewStore(e.Valkey)
-		for i := 0; i < 2; i++ {
+		for range 2 {
 			if _, err := kvs.TakeTurn(context.Background(), e.gid, e.clk.Now(), rate, burst, time.Minute); err != nil {
 				t.Fatal(err)
 			}

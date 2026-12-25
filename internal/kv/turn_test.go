@@ -2,7 +2,7 @@ package kv_test
 
 import (
 	"context"
-	"sort"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -75,9 +75,7 @@ func TestTurnConcurrentOrder(t *testing.T) {
 	var got []int64
 	var wg sync.WaitGroup
 	for w := range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 100 {
 				r, err := stores[w].TakeTurn(ctx, 1, turnT0, 10, 30, time.Hour)
 				if err != nil || r.Status != kv.TurnOK {
@@ -88,10 +86,10 @@ func TestTurnConcurrentOrder(t *testing.T) {
 				got = append(got, r.N)
 				mu.Unlock()
 			}
-		}()
+		})
 	}
 	wg.Wait()
-	sort.Slice(got, func(i, j int) bool { return got[i] < got[j] })
+	slices.Sort(got)
 	if len(got) != 200 {
 		t.Fatalf("got %d numbers", len(got))
 	}

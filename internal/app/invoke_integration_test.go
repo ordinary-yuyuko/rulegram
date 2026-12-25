@@ -199,7 +199,8 @@ func body(t *testing.T, r fakellm.Request) map[string]json.RawMessage {
 	return m
 }
 
-func ptr[T any](v T) *T { return &v }
+//go:fix inline
+func ptr[T any](v T) *T { return new(v) }
 
 func TestInvokeAcceptance(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
@@ -219,7 +220,7 @@ func TestInvokeAcceptance(t *testing.T) {
 	f := &invFixture{t: t, env: env, fake: fake, svc: env.LLMUpstreams, ctx: context.Background()}
 	g1, g2 := f.group(-1001), f.group(-1002)
 
-	openaiCh := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
+	openaiCh := f.platform(t, store.ProtocolOpenAI, "", new(invPlatformKey))
 	openaiPreset := f.preset(t, openaiCh, "gpt-plain", "")
 
 	t.Run("AS1 group LLM upstream uses template address and group key", func(t *testing.T) {
@@ -251,16 +252,16 @@ func TestInvokeAcceptance(t *testing.T) {
 	})
 
 	t.Run("AS3 unusable LLM upstreams are rejected", func(t *testing.T) {
-		disabled := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
+		disabled := f.platform(t, store.ProtocolOpenAI, "", new(invPlatformKey))
 		dp := f.preset(t, disabled, "gpt-x", "")
-		if _, err := f.svc.UpdateLLMUpstream(f.ctx, 1, disabled, llmupstreams.UpdateLLMUpstreamInput{Enabled: ptr(false)}); err != nil {
+		if _, err := f.svc.UpdateLLMUpstream(f.ctx, 1, disabled, llmupstreams.UpdateLLMUpstreamInput{Enabled: new(false)}); err != nil {
 			t.Fatal(err)
 		}
 		noKey := f.platform(t, store.ProtocolOpenAI, "", nil)
 		nkp := f.preset(t, noKey, "gpt-x", "")
-		noModels := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
+		noModels := f.platform(t, store.ProtocolOpenAI, "", new(invPlatformKey))
 		gc, tpl := f.groupLLMUpstream(t, g1, store.ProtocolOpenAI, invGroupKey)
-		if _, err := f.svc.UpdateTemplate(f.ctx, 1, tpl, llmupstreams.TemplateUpdate{Enabled: ptr(false)}); err != nil {
+		if _, err := f.svc.UpdateTemplate(f.ctx, 1, tpl, llmupstreams.TemplateUpdate{Enabled: new(false)}); err != nil {
 			t.Fatal(err)
 		}
 		d := f.measure(t, 0, func() {
@@ -292,7 +293,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		}
 	})
 
-	paramsCh := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
+	paramsCh := f.platform(t, store.ProtocolOpenAI, "", new(invPlatformKey))
 	paramsPreset := f.preset(t, paramsCh, "gpt-tuned", `{"seed":1,"temperature":0.2}`)
 
 	t.Run("AS5 preset model and params are sent", func(t *testing.T) {
@@ -386,9 +387,9 @@ func TestInvokeAcceptance(t *testing.T) {
 	})
 
 	t.Run("AS12 answer shape is the same across protocols", func(t *testing.T) {
-		jevCh := f.platform(t, store.ProtocolJev, "", ptr(invPlatformKey))
+		jevCh := f.platform(t, store.ProtocolJev, "", new(invPlatformKey))
 		jevPreset := f.preset(t, jevCh, "jev-default", "")
-		antCh := f.platform(t, store.ProtocolAnthropic, "", ptr(invPlatformKey))
+		antCh := f.platform(t, store.ProtocolAnthropic, "", new(invPlatformKey))
 		antPreset := f.preset(t, antCh, "claude-plain", "")
 		f.fake.SetAnswers(map[string]string{"q1": "uncertain"})
 		defer f.reset()
@@ -415,7 +416,7 @@ func TestInvokeAcceptance(t *testing.T) {
 		})
 	})
 
-	switchCh := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
+	switchCh := f.platform(t, store.ProtocolOpenAI, "", new(invPlatformKey))
 	switchPreset := f.preset(t, switchCh, "gpt-switch", "")
 
 	t.Run("AS13 structured rejected switches to tool and remembers", func(t *testing.T) {
@@ -424,7 +425,7 @@ func TestInvokeAcceptance(t *testing.T) {
 			ch := switchCh
 			preset := switchPreset
 			if mode == fakellm.StructuredReject422 {
-				ch = f.platform(t, store.ProtocolAnthropic, "", ptr(invPlatformKey))
+				ch = f.platform(t, store.ProtocolAnthropic, "", new(invPlatformKey))
 				preset = f.preset(t, ch, "claude-switch", "")
 			}
 			f.fake.SetStructured(mode)
@@ -504,7 +505,7 @@ func TestInvokeAcceptance(t *testing.T) {
 
 	t.Run("AS16 unstructured or invalid answers are unparseable", func(t *testing.T) {
 		defer f.reset()
-		ch := f.platform(t, store.ProtocolOpenAI, "", ptr(invPlatformKey))
+		ch := f.platform(t, store.ProtocolOpenAI, "", new(invPlatformKey))
 		preset := f.preset(t, ch, "gpt-broken", "")
 		f.fake.SetStructured(fakellm.StructuredIgnorePlain)
 		f.fake.SetTool(fakellm.ToolNoCall)
@@ -538,7 +539,7 @@ func TestInvokeAcceptance(t *testing.T) {
 	})
 
 	t.Run("AS17 error classification", func(t *testing.T) {
-		jevCh := f.platform(t, store.ProtocolJev, "", ptr(invPlatformKey))
+		jevCh := f.platform(t, store.ProtocolJev, "", new(invPlatformKey))
 		jevPreset := f.preset(t, jevCh, "jev-default", "")
 		call := platformCall(g1, jevCh, jevPreset)
 		run := func(st fakellm.Step, kind string) *llmclient.Error {
@@ -594,7 +595,7 @@ func TestInvokeAcceptance(t *testing.T) {
 			t.Fatalf("rows %+v", d.rows)
 		}
 
-		dead := f.platform(t, store.ProtocolOpenAI, "http://"+closedAddr+"/v1", ptr(invPlatformKey))
+		dead := f.platform(t, store.ProtocolOpenAI, "http://"+closedAddr+"/v1", new(invPlatformKey))
 		deadPreset := f.preset(t, dead, "gpt-dead", "")
 		d = f.measure(t, 1, func() {
 			_, err := f.svc.Invoke(f.ctx, platformCall(g1, dead, deadPreset))
@@ -609,7 +610,7 @@ func TestInvokeAcceptance(t *testing.T) {
 
 	t.Run("AS19 jev records requested and responding model", func(t *testing.T) {
 		defer f.reset()
-		jevCh := f.platform(t, store.ProtocolJev, "", ptr(invPlatformKey))
+		jevCh := f.platform(t, store.ProtocolJev, "", new(invPlatformKey))
 		jevPreset := f.preset(t, jevCh, "jev-alias", "")
 		f.fake.SetUsage(true, "jev-2026-12-01")
 		var res llmupstreams.InvokeResult

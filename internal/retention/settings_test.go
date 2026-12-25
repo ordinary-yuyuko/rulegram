@@ -54,8 +54,8 @@ func TestSetOwn(t *testing.T) {
 		if err := s.SetException(ctx, gid, retention.Limits{500, unl}); err != nil {
 			t.Fatal(err)
 		}
-		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Records: ip(1000)}), "records")
-		if err := s.SetOwn(ctx, gid, retention.Own{Records: ip(200)}); err != nil {
+		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Records: new(1000)}), "records")
+		if err := s.SetOwn(ctx, gid, retention.Own{Records: new(200)}); err != nil {
 			t.Fatal(err)
 		}
 		e, err := s.Group(ctx, gid)
@@ -74,7 +74,7 @@ func TestSetOwn(t *testing.T) {
 		if err := s.SetException(ctx, gid, retention.Limits{unl, unl}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.SetOwn(ctx, gid, retention.Own{Records: ip(5000)}); err != nil {
+		if err := s.SetOwn(ctx, gid, retention.Own{Records: new(5000)}); err != nil {
 			t.Fatal(err)
 		}
 		if e, _ := s.Group(ctx, gid); e.Records != 5000 {
@@ -83,13 +83,13 @@ func TestSetOwn(t *testing.T) {
 	})
 	t.Run("#5 zero and -1", func(t *testing.T) {
 		_, s, gid := m8bSetup(t)
-		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Records: ip(0)}), "records")
-		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Days: ip(-1)}), "days")
-		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Days: ip(3651)}), "days")
+		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Records: new(0)}), "records")
+		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Days: new(-1)}), "days")
+		m8bWantField(t, s.SetOwn(ctx, gid, retention.Own{Days: new(3651)}), "days")
 	})
 	t.Run("#6 records only", func(t *testing.T) {
 		db, s, gid := m8bSetup(t)
-		if err := s.SetOwn(ctx, gid, retention.Own{Records: ip(300)}); err != nil {
+		if err := s.SetOwn(ctx, gid, retention.Own{Records: new(300)}); err != nil {
 			t.Fatal(err)
 		}
 		if g := m8bGroup(t, db, gid); g.RetentionDays != nil || g.RetentionRecords == nil || *g.RetentionRecords != 300 {
@@ -101,7 +101,7 @@ func TestSetOwn(t *testing.T) {
 	})
 	t.Run("missing group", func(t *testing.T) {
 		_, s, _ := m8bSetup(t)
-		if err := s.SetOwn(ctx, 9999, retention.Own{Records: ip(1)}); !errors.Is(err, store.ErrNotFound) {
+		if err := s.SetOwn(ctx, 9999, retention.Own{Records: new(1)}); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("SetOwn err %v", err)
 		}
 		if _, err := s.Group(ctx, 9999); !errors.Is(err, store.ErrNotFound) {
@@ -119,7 +119,7 @@ func TestSetOwn(t *testing.T) {
 func TestException(t *testing.T) {
 	ctx := context.Background()
 	db, s, gid := m8bSetup(t)
-	if err := s.SetOwn(ctx, gid, retention.Own{Records: ip(200)}); err != nil {
+	if err := s.SetOwn(ctx, gid, retention.Own{Records: new(200)}); err != nil {
 		t.Fatal(err)
 	}
 	t.Run("#7 stricter exception", func(t *testing.T) {

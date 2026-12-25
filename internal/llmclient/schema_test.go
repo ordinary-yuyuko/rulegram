@@ -2,6 +2,7 @@ package llmclient
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -113,7 +114,7 @@ func TestValidateQuestions(t *testing.T) {
 		{{ID: "a", Type: TypeChoice, Instructions: "x", Options: []Option{{Name: "n"}, {Name: "n"}}}},
 	}
 	for i, qs := range bad {
-		if ValidateQuestions(qs) != ErrQuestionsInvalid {
+		if !errors.Is(ValidateQuestions(qs), ErrQuestionsInvalid) {
 			t.Errorf("case %d accepted", i)
 		}
 	}

@@ -136,7 +136,7 @@ func TestReferencesBudget(t *testing.T) {
 	e := newRefEnv(t)
 	ctx := context.Background()
 	var texts []string
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		name := fmt.Sprintf("name%02d", i)
 		e.channel(name, name, "about")
 		texts = append(texts, "@"+name)
@@ -178,7 +178,7 @@ func TestReferencesBudget(t *testing.T) {
 func TestReferencesBudgetTwelveFetched(t *testing.T) {
 	e := newRefEnv(t)
 	var texts []string
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		name := fmt.Sprintf("chan%02d", i)
 		e.channel(name, name, "about")
 		texts = append(texts, "@"+name)
@@ -324,7 +324,7 @@ func TestReferencesShortUsername(t *testing.T) {
 func TestReferencesInviteUnsupported(t *testing.T) {
 	e := newRefEnv(t)
 	var texts []string
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		name := fmt.Sprintf("full%02d", i)
 		e.channel(name, name, "x")
 		texts = append(texts, "@"+name)
@@ -342,7 +342,7 @@ func TestReferencesInviteUnsupported(t *testing.T) {
 func TestReferencesInvitePageOverBudget(t *testing.T) {
 	e := newRefEnv(t)
 	var texts []string
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		name := fmt.Sprintf("full%02d", i)
 		e.channel(name, name, "x")
 		texts = append(texts, "@"+name)

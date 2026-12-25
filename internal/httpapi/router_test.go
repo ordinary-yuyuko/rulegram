@@ -98,7 +98,7 @@ func (e *testEnv) do(t *testing.T, method, path string, header map[string]string
 func TestHealthz(t *testing.T) {
 	e := newTestEnv(t)
 	resp, body := e.do(t, http.MethodGet, "/healthz", nil)
-	if resp.StatusCode != 200 || !strings.Contains(body, `"status":"ok"`) {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(body, `"status":"ok"`) {
 		t.Fatalf("healthy: %d %s", resp.StatusCode, body)
 	}
 	e.mr.Close()
@@ -108,7 +108,7 @@ func TestHealthz(t *testing.T) {
 		Failed []string `json:"failed"`
 	}
 	_ = json.Unmarshal([]byte(body), &got)
-	if resp.StatusCode != 503 || got.Status != "unavailable" || !slices.Equal(got.Failed, []string{"valkey"}) {
+	if resp.StatusCode != http.StatusServiceUnavailable || got.Status != "unavailable" || !slices.Equal(got.Failed, []string{"valkey"}) {
 		t.Fatalf("valkey down: %d %s", resp.StatusCode, body)
 	}
 }
@@ -116,7 +116,7 @@ func TestHealthz(t *testing.T) {
 func TestUnknownAPIReturnsJSON404(t *testing.T) {
 	e := newTestEnv(t)
 	resp, body := e.do(t, http.MethodGet, "/api/x", nil)
-	if resp.StatusCode != 404 || !strings.Contains(resp.Header.Get("Content-Type"), "json") || strings.Contains(body, "<!doctype") {
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(resp.Header.Get("Content-Type"), "json") || strings.Contains(body, "<!doctype") {
 		t.Fatalf("got %d %q %s", resp.StatusCode, resp.Header.Get("Content-Type"), body)
 	}
 }
@@ -125,12 +125,12 @@ func TestSPAFallback(t *testing.T) {
 	e := newTestEnv(t)
 	for _, p := range []string{"/", "/devices", "/login?next=/devices"} {
 		resp, body := e.do(t, http.MethodGet, p, nil)
-		if resp.StatusCode != 200 || !strings.Contains(body, "<title>madoumaki</title>") {
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "<title>madoumaki</title>") {
 			t.Errorf("%s: %d %s", p, resp.StatusCode, body)
 		}
 	}
 	resp, body := e.do(t, http.MethodGet, "/assets/app.js", nil)
-	if resp.StatusCode != 200 || body != "console.log(1)" {
+	if resp.StatusCode != http.StatusOK || body != "console.log(1)" {
 		t.Errorf("asset: %d %s", resp.StatusCode, body)
 	}
 }
@@ -148,7 +148,7 @@ func TestDocsRoutesDisabled(t *testing.T) {
 func TestOriginCheck(t *testing.T) {
 	e := newTestEnv(t)
 	resp, _ := e.do(t, http.MethodPost, "/api/test/open", map[string]string{"Origin": "https://evil.example"})
-	if resp.StatusCode != 403 || !strings.Contains(resp.Header.Get("Content-Type"), "problem+json") {
+	if resp.StatusCode != http.StatusForbidden || !strings.Contains(resp.Header.Get("Content-Type"), "problem+json") {
 		t.Fatalf("mismatched origin: %d", resp.StatusCode)
 	}
 	resp, _ = e.do(t, http.MethodPost, "/api/test/open", map[string]string{"Origin": testPublicURL})
@@ -164,11 +164,11 @@ func TestOriginCheck(t *testing.T) {
 func TestSecuredOperationRequiresSession(t *testing.T) {
 	e := newTestEnv(t)
 	resp, _ := e.do(t, http.MethodPost, "/api/test/secured", nil)
-	if resp.StatusCode != 401 {
+	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("got %d", resp.StatusCode)
 	}
 	resp, _ = e.do(t, http.MethodPost, "/api/test/secured", map[string]string{"Cookie": "mdm_session=bogus"})
-	if resp.StatusCode != 401 {
+	if resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("bogus cookie: %d", resp.StatusCode)
 	}
 }
@@ -203,7 +203,7 @@ func TestAllOperationsDeclareCookieAuth(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp.Body.Close()
-			if resp.StatusCode != 401 {
+			if resp.StatusCode != http.StatusUnauthorized {
 				t.Errorf("%s %s without session: %d, want 401", method, p, resp.StatusCode)
 			}
 		}
@@ -313,7 +313,7 @@ func TestValidationNeverEchoesKey(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			status, body := send(http.MethodPost, "/api/root/llm-upstreams", c.body)
-			if status != c.status && !(c.status == 400 && status == 422) {
+			if status != c.status && (c.status != 400 || status != 422) {
 				t.Fatalf("status %d, body %s", status, body)
 			}
 			if strings.Contains(body, "NEVER-ECHO") {

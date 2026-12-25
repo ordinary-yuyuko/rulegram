@@ -20,25 +20,26 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-func ptr[T any](v T) *T { return &v }
+//go:fix inline
+func ptr[T any](v T) *T { return new(v) }
 
 func msgTrace(chat material.Chat, text string) records.Trace {
 	return records.Trace{
 		V: records.TraceVersion, ID: "t1-5", TaskID: "t1", Event: material.EventMessage, Trigger: records.TriggerAuto,
 		Outcome:  records.OutcomeEnded,
-		Recorded: ptr("r1"),
+		Recorded: new("r1"),
 		Labels:   []string{"first", "ad"},
-		Snapshot: material.Snapshot{V: 1, Event: material.EventMessage, Chat: chat, Message: &material.Message{ID: 42, Text: material.OptString(text), From: &material.Person{ID: 111, Name: "Alice", Username: ptr("alice")}}},
+		Snapshot: material.Snapshot{V: 1, Event: material.EventMessage, Chat: chat, Message: &material.Message{ID: 42, Text: material.OptString(text), From: &material.Person{ID: 111, Name: "Alice", Username: new("alice")}}},
 		Profiles: []records.ProfileUse{},
 		Steps: []records.Step{
-			{NodeID: "src", Kind: "event_source", Name: "消息源", Status: records.StatusOK, Port: ptr("out")},
-			{NodeID: "k", Kind: "decision", Name: "金钱", Status: records.StatusOK, Port: ptr("out"), Decision: &records.DecisionStep{
+			{NodeID: "src", Kind: "event_source", Name: "消息源", Status: records.StatusOK, Port: new("out")},
+			{NodeID: "k", Kind: "decision", Name: "金钱", Status: records.StatusOK, Port: new("out"), Decision: &records.DecisionStep{
 				Model: "m", Requests: 1, Material: json.RawMessage(`{}`), Missing: []records.Missing{},
-				Answers: map[string]records.Answer{"money": {Yes: ptr(true), Probability: ptr(0.93)}, "kind": {Choice: "spam"}, "x": {Uncertain: true}, "y": {Yes: ptr(false)}},
+				Answers: map[string]records.Answer{"money": {Yes: new(true), Probability: new(0.93)}, "kind": {Choice: "spam"}, "x": {Uncertain: true}, "y": {Yes: new(false)}},
 			}},
 			{NodeID: "k2", Kind: "decision", Name: "失败", Status: records.StatusFailed, Error: &records.StepError{Category: "upstream", Reason: "timeout"}, Decision: &records.DecisionStep{}},
-			{NodeID: "c1", Kind: "condition", Name: "条件", Status: records.StatusOK, Port: ptr("yes"), Condition: &records.ConditionStep{Expr: "k.money.prob >= 0.5", Result: ptr(true), Reads: []records.Read{{Path: "k.money.prob", Value: 0.93}}}},
-			{NodeID: "r1", Kind: "record_sink", Name: "记录", Status: records.StatusOK, Port: ptr("out")},
+			{NodeID: "c1", Kind: "condition", Name: "条件", Status: records.StatusOK, Port: new("yes"), Condition: &records.ConditionStep{Expr: "k.money.prob >= 0.5", Result: new(true), Reads: []records.Read{{Path: "k.money.prob", Value: 0.93}}}},
+			{NodeID: "r1", Kind: "record_sink", Name: "记录", Status: records.StatusOK, Port: new("out")},
 		},
 	}
 }
@@ -104,7 +105,7 @@ func TestBuildSummary(t *testing.T) {
 	}
 
 	jr := records.Trace{Event: material.EventJoinRequest, Snapshot: material.Snapshot{Event: material.EventJoinRequest, Chat: super,
-		JoinRequest: &material.JoinRequest{Applicant: material.Person{ID: 201, Name: "张三", Username: ptr("zs")}, Bio: "代发"}}}
+		JoinRequest: &material.JoinRequest{Applicant: material.Person{ID: 201, Name: "张三", Username: new("zs")}, Bio: "代发"}}}
 	if s := records.BuildSummary(jr, super); s.Excerpt != "张三" || s.Subject == nil || s.Subject.Name != "张三" || *s.Subject.Username != "zs" || s.Link != nil {
 		t.Fatalf("join request: %+v", s)
 	}
@@ -115,7 +116,7 @@ func TestBuildSummaryCap(t *testing.T) {
 	tr := msgTrace(super, strings.Repeat("长", 100))
 	answers := map[string]records.Answer{}
 	for i := range 60 {
-		answers["question_"+strings.Repeat("q", 10)+string(rune('A'+i))] = records.Answer{Yes: ptr(true), Probability: ptr(0.5)}
+		answers["question_"+strings.Repeat("q", 10)+string(rune('A'+i))] = records.Answer{Yes: new(true), Probability: new(0.5)}
 	}
 	tr.Steps[1].Decision.Answers = answers
 	s := records.BuildSummary(tr, super)
@@ -136,7 +137,7 @@ func TestBuildSummaryCap(t *testing.T) {
 	tr = msgTrace(super, strings.Repeat("长", 100))
 	for i := range 19 {
 		answers := tr.Steps[1].Decision.Answers
-		answers[strings.Repeat("p", 20)+string(rune('a'+i))] = records.Answer{Yes: ptr(true), Probability: ptr(0.5)}
+		answers[strings.Repeat("p", 20)+string(rune('a'+i))] = records.Answer{Yes: new(true), Probability: new(0.5)}
 	}
 	s = records.BuildSummary(tr, super)
 	b, _ = json.Marshal(s)
@@ -269,7 +270,7 @@ func TestDecodeTraceVersions(t *testing.T) {
 
 func TestTraceV3RoundTrip(t *testing.T) {
 	in := msgTrace(material.Chat{ID: -1001, Type: "supergroup"}, "hello")
-	in.Steps = append(in.Steps, records.Step{NodeID: "l1", Kind: "add_labels", Name: "标签", Status: records.StatusOK, Port: ptr("out"),
+	in.Steps = append(in.Steps, records.Step{NodeID: "l1", Kind: "add_labels", Name: "标签", Status: records.StatusOK, Port: new("out"),
 		Labels: &records.StepLabels{Added: []string{"ad"}, Dropped: []string{"x"}}})
 	in.ImageStorage = &records.ImageStorage{Wanted: "stored", Actual: "metadata", Downgraded: true}
 	b, err := json.Marshal(in)
@@ -322,14 +323,14 @@ func TestActionStep(t *testing.T) {
 	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
 	tr.GroupID, tr.BlueprintID, tr.VersionID, tr.Version = g.ID, 5, v.ID, 1
 	act := &records.ActionStep{
-		Action: "send_message", Result: "ok", MessageID: ptr(4410), Text: "张三 的消息已删除",
+		Action: "send_message", Result: "ok", MessageID: new(4410), Text: "张三 的消息已删除",
 		Reads:    []records.Read{{Path: "src.sender.name", Value: "张三"}, {Path: "src.reply_sender.name", Nil: true, NilAt: "src.reply_sender"}},
-		Mentions: []records.ActionMention{{ID: 201, Name: "张三"}}, DeleteAfter: ptr(60),
+		Mentions: []records.ActionMention{{ID: 201, Name: "张三"}}, DeleteAfter: new(60),
 	}
 	kick := &records.ActionStep{Action: "kick", Result: "failed", Reason: "no_restrict_right", Raw: "not enough rights",
 		Target: &records.ActionTarget{ID: 9, Name: "Alice"}}
 	tr.Steps = append(tr.Steps,
-		records.Step{NodeID: "a1", Kind: "send_message", Name: "提醒", Status: records.StatusOK, Port: ptr("out"), Action: act},
+		records.Step{NodeID: "a1", Kind: "send_message", Name: "提醒", Status: records.StatusOK, Port: new("out"), Action: act},
 		records.Step{NodeID: "a2", Kind: "kick", Name: "踢", Status: records.StatusFailed, Error: &records.StepError{Category: "action", Reason: "no_restrict_right"}, Action: kick})
 	if err := svc.WriteRecord(ctx, tr); err != nil {
 		t.Fatal(err)
@@ -373,7 +374,7 @@ func TestTraceEnrichmentJSON(t *testing.T) {
 }
 
 func storedEntry(id, key string, stored bool) records.ImageEntry {
-	return records.ImageEntry{ID: id, Kind: "photo", Owner: records.ImageOwnerMessage, FileID: "F" + id, FileUniqueID: "U" + id, Key: ptr(key), Status: "ok", Stored: stored}
+	return records.ImageEntry{ID: id, Kind: "photo", Owner: records.ImageOwnerMessage, FileID: "F" + id, FileUniqueID: "U" + id, Key: new(key), Status: "ok", Stored: stored}
 }
 
 func TestDecodeTraceImageHash(t *testing.T) {
@@ -533,7 +534,7 @@ func TestImageRefs(t *testing.T) {
 
 func TestTraceAttemptsJSON(t *testing.T) {
 	in := msgTrace(material.Chat{ID: -1001, Type: "supergroup"}, "hello")
-	in.Steps = append(in.Steps, records.Step{NodeID: "a1", Kind: "dm_admins", Name: "私聊", Status: records.StatusOK, Port: ptr("out"),
+	in.Steps = append(in.Steps, records.Step{NodeID: "a1", Kind: "dm_admins", Name: "私聊", Status: records.StatusOK, Port: new("out"),
 		Action: &records.ActionStep{Action: "dm_admins", Result: "ok", Recipients: []records.ActionRecipient{{ID: 1, Name: "a", Result: "ok"}}}})
 	b, err := json.Marshal(in)
 	if err != nil {
@@ -554,10 +555,10 @@ func TestTraceAttemptsJSON(t *testing.T) {
 
 	at := time.Date(2026, 12, 21, 1, 2, 3, 0, time.UTC)
 	reset := at.Add(time.Hour)
-	in.QueuedMS = ptr(int64(1500))
+	in.QueuedMS = new(int64(1500))
 	in.Steps[1].Decision.Attempts = []records.Attempt{
-		{StartedAt: at, DurationMS: 12, Outcome: "upstream_error", Requests: ptr(1)},
-		{StartedAt: at, DurationMS: 30, WaitedMS: ptr(int64(5)), Outcome: "rate_limited", Requests: ptr(2), RetryAfterMS: ptr(int64(1000)), Stop: "retries_exhausted"},
+		{StartedAt: at, DurationMS: 12, Outcome: "upstream_error", Requests: new(1)},
+		{StartedAt: at, DurationMS: 30, WaitedMS: new(int64(5)), Outcome: "rate_limited", Requests: new(2), RetryAfterMS: new(int64(1000)), Stop: "retries_exhausted"},
 	}
 	in.Steps[2].Decision.QuotaResetAt = &reset
 	in.Steps[len(in.Steps)-1].Action.Attempts = []records.Attempt{{StartedAt: at, DurationMS: 3, Outcome: "ok"}}
@@ -591,11 +592,11 @@ func TestKVStepRoundTrip(t *testing.T) {
 	in := msgTrace(material.Chat{ID: -1001, Type: "supergroup"}, "hello")
 	exists, ok := true, false
 	in.Steps = append(in.Steps,
-		records.Step{NodeID: "k1", Kind: "kv_write", Name: "写", Status: records.StatusOK, Port: ptr("out"),
+		records.Step{NodeID: "k1", Kind: "kv_write", Name: "写", Status: records.StatusOK, Port: new("out"),
 			KV: &records.KVStep{Op: "incr", Args: map[string]string{"key": "warn:user:42"}, Write: true, WaitedMS: 120, Result: &records.KVResult{Value: int64(3)}}},
-		records.Step{NodeID: "k2", Kind: "kv_read", Name: "读", Status: records.StatusOK, Port: ptr("out"),
+		records.Step{NodeID: "k2", Kind: "kv_read", Name: "读", Status: records.StatusOK, Port: new("out"),
 			KV: &records.KVStep{Op: "get", Args: map[string]string{"key": "warn:user:42"}, Result: &records.KVResult{Exists: &exists, Value: "3", Number: int64(3)}}},
-		records.Step{NodeID: "k3", Kind: "kv_write", Name: "设", Status: records.StatusOK, Port: ptr("out"),
+		records.Step{NodeID: "k3", Kind: "kv_write", Name: "设", Status: records.StatusOK, Port: new("out"),
 			KV: &records.KVStep{Op: "set", Args: map[string]string{"key": "cd:42", "value": "1", "expires_in": "600"}, Write: true, DryRun: true, Result: &records.KVResult{OK: &ok, Full: true}}},
 		records.Step{NodeID: "k4", Kind: "kv_write", Name: "坏", Status: records.StatusFailed,
 			Error: &records.StepError{Category: "group_kv", Reason: "kv_wrong_type"},
@@ -636,7 +637,7 @@ func TestStepHeld(t *testing.T) {
 	if strings.Contains(string(b), "held") {
 		t.Fatalf("empty held marshalled: %s", b)
 	}
-	in := records.Trace{V: records.TraceVersion, Steps: []records.Step{{NodeID: "m", Kind: "send_message", Status: records.StatusOK, Port: ptr("out"), Held: records.HeldOwnerEnable}}}
+	in := records.Trace{V: records.TraceVersion, Steps: []records.Step{{NodeID: "m", Kind: "send_message", Status: records.StatusOK, Port: new("out"), Held: records.HeldOwnerEnable}}}
 	b, err = json.Marshal(in)
 	if err != nil || !strings.Contains(string(b), `"held":"owner_enable"`) {
 		t.Fatalf("%s %v", b, err)

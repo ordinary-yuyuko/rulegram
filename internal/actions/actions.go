@@ -194,6 +194,7 @@ type Request struct {
 
 type RecipientResult struct {
 	Recipient
+
 	Result   string
 	Reason   string
 	Raw      string
@@ -245,7 +246,7 @@ func (s *Service) scheduleDelete(ctx context.Context, req Request, messageID int
 			Payload: b, Delay: time.Duration(req.Message.DeleteAfter) * time.Second})
 	}
 	if err != nil {
-		s.o.Log.Error("schedule delete of sent message failed", "group_id", req.Group.ID, "message_id", messageID, "err", err)
+		s.o.Log.ErrorContext(ctx, "schedule delete of sent message failed", "group_id", req.Group.ID, "message_id", messageID, "err", err)
 	}
 }
 
@@ -261,7 +262,7 @@ func (s *Service) do(ctx context.Context, req Request) Result {
 		}
 		ok, err := s.allowSend(ctx, req.Group.ID)
 		if err != nil {
-			s.o.Log.Error("send rate limit check failed", "group_id", req.Group.ID, "err", err)
+			s.o.Log.ErrorContext(ctx, "send rate limit check failed", "group_id", req.Group.ID, "err", err)
 		} else if !ok {
 			return Result{Result: ResultRateLimited, Reason: ReasonRateLimited}
 		}
@@ -368,7 +369,7 @@ func (s *Service) dmOne(ctx context.Context, req Request, dm DM, r Recipient) (R
 	rr := RecipientResult{Recipient: r}
 	ok, merged, err := s.reserveDM(ctx, req.Group.ID, r.TgID)
 	if err != nil {
-		s.o.Log.Error("dm rate limit check failed", "group_id", req.Group.ID, "err", err)
+		s.o.Log.ErrorContext(ctx, "dm rate limit check failed", "group_id", req.Group.ID, "err", err)
 	} else if !ok {
 		rr.Result, rr.Reason = ResultRateLimited, ReasonRateLimited
 		return rr, false

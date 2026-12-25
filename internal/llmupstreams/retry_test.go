@@ -43,7 +43,7 @@ func TestRetryRule(t *testing.T) {
 func TestEffectiveOf(t *testing.T) {
 	def := Effective{Timeout: 30 * time.Second, MaxRetries: 2, Backoff: time.Second}
 	to, mr, bo := int64(5000), 0, int64(250)
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		var own RetrySettings
 		want := def
 		if i&1 != 0 {

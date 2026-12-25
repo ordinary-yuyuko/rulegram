@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"testing"
 
@@ -22,9 +23,7 @@ func dmCfg(t *testing.T, cfg map[string]any) *DMAdminsConfig {
 
 func parseDM(cfg map[string]any) (Config, []FieldError) {
 	base := map[string]any{"to": "owner", "selected": []any{}, "text": ""}
-	for k, v := range cfg {
-		base[k] = v
-	}
+	maps.Copy(base, cfg)
 	raw, _ := json.Marshal(base)
 	k, _ := Get(KindDMAdmins)
 	return k.ParseConfig(raw, condSrc())
@@ -93,7 +92,7 @@ func TestDMAdminsRun(t *testing.T) {
 		{TgID: 5002, Name: "管理", Type: "administrator", Language: "en"},
 		{TgID: 5001, Name: "群主", Type: "owner"},
 	}
-	ok := actions.Result{Result: actions.ResultOK, Recipients: []actions.RecipientResult{{Recipient: actions.Recipient{TgID: 5001, Name: "群主"}, Result: actions.ResultOK}}}
+	ok := actions.Result{Result: actions.ResultOK, Recipients: []actions.RecipientResult{{TgID: 5001, Name: "群主", Result: actions.ResultOK}}}
 	sender := ParticipantValue{ID: 9, Name: "Alice"}
 
 	env := &fakeEnv{snap: runSnap(), actRes: ok, admins: admins, recordURL: "https://x/groups/42/records/by-trace/task-1-5"}

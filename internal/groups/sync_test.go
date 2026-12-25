@@ -28,6 +28,7 @@ var (
 // doneCounter counts how many callers reached their wait on the shared sync.
 type doneCounter struct {
 	context.Context
+
 	n *atomic.Int32
 }
 
@@ -65,11 +66,9 @@ func TestSyncSingleFlight(t *testing.T) {
 	errs := make([]error, n)
 	var wg sync.WaitGroup
 	for i := range n {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			results[i], errs[i] = h.svc.Sync(doneCounter{context.Background(), &waiting}, g, SyncOptions{})
-		}()
+		})
 	}
 	waitUntil(t, func() bool { return waiting.Load() >= n })
 	close(gate)
@@ -455,7 +454,7 @@ func TestObserveJoinAndLeave(t *testing.T) {
 		t.Fatalf("member changes: %+v", a)
 	}
 
-	if err := h.svc.Observe(ctx, Observation{ChatID: -70, Present: boolPtr(false)}); err != nil {
+	if err := h.svc.Observe(ctx, Observation{ChatID: -70, Present: new(false)}); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.group(t, -70); got.BotStatus != store.BotStatusLeft || got.ID != g.ID || len(h.admins(t, g.ID)) != 1 {
@@ -536,7 +535,7 @@ func TestObserveMigrationOrders(t *testing.T) {
 		if ok, _ := store.AllowlistContains(ctx, h.db, -1001); !ok {
 			t.Fatal("allowlist not re-keyed")
 		}
-		if err := h.svc.Observe(ctx, Observation{ChatID: -1001, Present: boolPtr(true), Source: SourceUpdate}); err != nil {
+		if err := h.svc.Observe(ctx, Observation{ChatID: -1001, Present: new(true), Source: SourceUpdate}); err != nil {
 			t.Fatal(err)
 		}
 		var n int64
@@ -723,9 +722,7 @@ func TestSweepOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	var order []string
-	for _, c := range h.tg.calls {
-		order = append(order, c)
-	}
+	order = append(order, h.tg.calls...)
 	if len(order) != 4 {
 		t.Fatalf("calls = %v", order)
 	}

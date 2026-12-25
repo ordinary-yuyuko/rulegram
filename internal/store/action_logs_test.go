@@ -22,9 +22,9 @@ func TestInsertActionLog(t *testing.T) {
 	bpID, ver, msg, tg := int64(7), 3, int64(55), int64(201)
 	want := store.ActionLog{
 		CreatedAt: now, GroupID: g.ID, Source: store.ActionSourceBlueprint,
-		BlueprintID: &bpID, BlueprintName: ptr("bp"), Version: &ver, NodeID: ptr("n1"), NodeName: ptr("mute"),
-		TaskID: ptr("task-1"), Action: "mute", TargetTgID: &tg, TargetName: ptr("张三"), TgMessageID: &msg,
-		Result: store.ActionResultFailed, Reason: ptr("no_right"), Permission: true, Detail: `{"seconds":60}`,
+		BlueprintID: &bpID, BlueprintName: new("bp"), Version: &ver, NodeID: new("n1"), NodeName: new("mute"),
+		TaskID: new("task-1"), Action: "mute", TargetTgID: &tg, TargetName: new("张三"), TgMessageID: &msg,
+		Result: store.ActionResultFailed, Reason: new("no_right"), Permission: true, Detail: `{"seconds":60}`,
 	}
 	in := want
 	if err := store.InsertActionLog(ctx, db, &in); err != nil {
@@ -87,7 +87,7 @@ func TestListActionLogsAndPermissionFailures(t *testing.T) {
 		l := store.ActionLog{CreatedAt: at, GroupID: gid, Source: src, BlueprintID: bpID, BlueprintName: bpName,
 			Action: action, Result: result, Permission: perm}
 		if reason != "" {
-			l.Reason = ptr(reason)
+			l.Reason = new(reason)
 		}
 		if err := store.InsertActionLog(ctx, db, &l); err != nil {
 			t.Fatal(err)
@@ -152,7 +152,7 @@ func TestListActionLogsAndPermissionFailures(t *testing.T) {
 func m8bAddLogs(t *testing.T, db *gorm.DB, gid int64, n int, at func(i int) time.Time) []int64 {
 	t.Helper()
 	ids := make([]int64, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		l := store.ActionLog{CreatedAt: at(i), GroupID: gid, Source: store.ActionSourceGroupSetting, Action: "delete_service_message", Result: store.ActionResultOK}
 		if err := store.InsertActionLog(context.Background(), db, &l); err != nil {
 			t.Fatal(err)

@@ -3,6 +3,7 @@ package blueprint
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -14,6 +15,7 @@ import (
 
 type VersionView struct {
 	VersionMeta
+
 	Graph            Graph
 	PendingSendNodes []string
 }
@@ -98,7 +100,7 @@ func sourceOf(g Graph) (event, cfg string, err error) {
 		}
 		return src.Event, string(b), nil
 	}
-	return "", "", fmt.Errorf("graph has no event source")
+	return "", "", errors.New("graph has no event source")
 }
 
 func (s *Service) Save(ctx context.Context, groupID, id, by int64, saver SaverInfo, baseVersion int, g Graph) (*SaveResult, error) {
@@ -291,7 +293,7 @@ func (s *Service) GetVersion(ctx context.Context, groupID, id int64, version int
 	if err != nil {
 		return nil, err
 	}
-	return &VersionView{VersionMeta: VersionMeta{Version: v.Version, SavedBy: actor(v.SavedBy), SavedAt: v.SavedAt}, Graph: g, PendingSendNodes: pending}, nil
+	return &VersionView{Version: v.Version, SavedBy: actor(v.SavedBy), SavedAt: v.SavedAt, Graph: g, PendingSendNodes: pending}, nil
 }
 
 func (s *Service) VersionGraph(ctx context.Context, groupID, versionID int64) (Graph, error) {

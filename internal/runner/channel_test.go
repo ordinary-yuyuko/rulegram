@@ -22,6 +22,7 @@ import (
 
 type chTG struct {
 	imgTG
+
 	chats      map[int64]int64
 	senderFail bool
 	allFail    bool
@@ -77,8 +78,8 @@ func newChFixture(t *testing.T) *chFixture {
 	mr := miniredis.RunT(t)
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
-	tg := &chTG{imgTG: imgTG{files: map[string][]byte{"upost": testPNG(t, 800, 600, 10), "ucav": testPNG(t, 64, 64, 20), "uav": testPNG(t, 64, 64, 90)},
-		status: map[string]telegram.FileStatus{}, avatars: map[int64]string{9: "uav"}},
+	tg := &chTG{files: map[string][]byte{"upost": testPNG(t, 800, 600, 10), "ucav": testPNG(t, 64, 64, 20), "uav": testPNG(t, 64, 64, 90)},
+		status: map[string]telegram.FileStatus{}, avatars: map[int64]string{9: "uav"},
 		chats: map[int64]int64{9: -1009, 5: -1005, 201: -1201}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Fetchers: map[profiles.Kind]profiles.Fetcher{
 		profiles.KindSender:          profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{7001, tg}},

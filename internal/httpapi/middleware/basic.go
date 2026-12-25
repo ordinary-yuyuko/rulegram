@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -24,6 +25,7 @@ func WriteProblem(w http.ResponseWriter, status int, detail string) {
 
 type statusRecorder struct {
 	http.ResponseWriter
+
 	status int
 }
 
@@ -76,7 +78,7 @@ func Recoverer(log *slog.Logger) func(http.Handler) http.Handler {
 					return
 				}
 				// http.ErrAbortHandler is net/http's own signal to abort the response; swallowing it would break that.
-				if v == http.ErrAbortHandler {
+				if err, ok := v.(error); ok && errors.Is(err, http.ErrAbortHandler) {
 					panic(v)
 				}
 				log.ErrorContext(r.Context(), "panic in handler", "panic", v, "stack", string(debug.Stack()))

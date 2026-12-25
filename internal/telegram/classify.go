@@ -34,12 +34,10 @@ func (k ErrKind) String() string {
 // Only "chat not found" is matched by description: other 400s include malformed requests,
 // and treating them as gone would mark the bot as absent from a group it is still in.
 func Classify(err error) (kind ErrKind, migrateTo int64, retryAfter time.Duration) {
-	var mig *bot.MigrateError
-	if errors.As(err, &mig) {
+	if mig, ok := errors.AsType[*bot.MigrateError](err); ok {
 		return KindMigrated, int64(mig.MigrateToChatID), 0
 	}
-	var tmr *bot.TooManyRequestsError
-	if errors.As(err, &tmr) {
+	if tmr, ok := errors.AsType[*bot.TooManyRequestsError](err); ok {
 		return KindRateLimited, 0, time.Duration(tmr.RetryAfter) * time.Second
 	}
 	if errors.Is(err, bot.ErrorForbidden) {

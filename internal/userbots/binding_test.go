@@ -40,8 +40,7 @@ func (e *env) setMode(t *testing.T, mode string) {
 }
 
 func reason(err error) string {
-	var ce *userbots.ConflictError
-	if errors.As(err, &ce) {
+	if ce, ok := errors.AsType[*userbots.ConflictError](err); ok {
 		return ce.Reason
 	}
 	return ""

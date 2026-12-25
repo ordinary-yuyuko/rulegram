@@ -1,6 +1,8 @@
 package nodes
 
 import (
+	"slices"
+
 	"github.com/madousho-ai/madoumaki/internal/condexpr"
 	"github.com/madousho-ai/madoumaki/internal/material"
 )
@@ -162,12 +164,7 @@ func TypeAccepts(in, out string) bool {
 	if in == out {
 		return true
 	}
-	for _, t := range TypeGroups[in] {
-		if t == out {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(TypeGroups[in], out)
 }
 
 func TypeShape(typ string) (condexpr.Shape, bool) {

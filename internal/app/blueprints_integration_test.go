@@ -52,6 +52,7 @@ type bpVersionJSON struct {
 
 type bpDetailJSON struct {
 	bpItemJSON
+
 	FolderID int64         `json:"folder_id"`
 	Version  bpVersionJSON `json:"version"`
 	Graph    struct {
@@ -74,9 +75,11 @@ type bpSavedJSON struct {
 
 func bpPath(gid int64, rest ...string) string {
 	p := "/api/groups/" + strconv.FormatInt(gid, 10) + "/blueprints"
+	var pSb77 strings.Builder
 	for _, r := range rest {
-		p += "/" + r
+		pSb77.WriteString("/" + r)
 	}
+	p += pSb77.String()
 	return p
 }
 

@@ -20,8 +20,7 @@ const (
 )
 
 func why(err error) string {
-	var nc *userbots.NotCurrent
-	if errors.As(err, &nc) {
+	if nc, ok := errors.AsType[*userbots.NotCurrent](err); ok {
 		return nc.Why
 	}
 	return ""

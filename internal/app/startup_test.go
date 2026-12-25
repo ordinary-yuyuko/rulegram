@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -238,12 +239,7 @@ func TestRoles(t *testing.T) {
 }
 
 func contains(s []string, v string) bool {
-	for _, x := range s {
-		if x == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(s, v)
 }
 
 const secretsMismatchErr = `startup error: secrets.key (MADOUMAKI_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "madoumaki secrets reset" to clear all stored keys and user bot tokens`

@@ -18,7 +18,7 @@ func TestReserveDM(t *testing.T) {
 	if err != nil || !ok || n != 0 {
 		t.Fatalf("first: ok=%v n=%d err=%v", ok, n, err)
 	}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if ok, _, err := s.ReserveDM(ctx, 3, 5001, time.Minute); err != nil || ok {
 			t.Fatalf("within window %d: ok=%v err=%v", i, ok, err)
 		}

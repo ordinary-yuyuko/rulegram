@@ -9,9 +9,9 @@ import (
 func TestResolvePlatform(t *testing.T) {
 	key := []byte("ct")
 	ok := store.LLMUpstream{Enabled: true, KeyCiphertext: key}
-	zeroEx := &store.LLMUpstreamGroupQuota{QuotaLimit: ptr[int64](0)}
+	zeroEx := &store.LLMUpstreamGroupQuota{QuotaLimit: new(int64(0))}
 	limitedDefault := func(c store.LLMUpstream, n int64) store.LLMUpstream {
-		c.QuotaUnit, c.QuotaPeriod, c.QuotaLimit = ptr("calls"), ptr("week"), ptr(n)
+		c.QuotaUnit, c.QuotaPeriod, c.QuotaLimit = new("calls"), new("week"), new(n)
 		return c
 	}
 	cases := []struct {
@@ -32,7 +32,7 @@ func TestResolvePlatform(t *testing.T) {
 		{"default unlimited, exception zero", ok, 1, zeroEx, false, ReasonQuotaZero},
 		{"default zero, no exception", limitedDefault(ok, 0), 1, nil, true, ""},
 		{"exception unlimited", limitedDefault(ok, 0), 1, &store.LLMUpstreamGroupQuota{}, true, ""},
-		{"exception limited", ok, 1, &store.LLMUpstreamGroupQuota{QuotaUnit: ptr("calls"), QuotaPeriod: ptr("week"), QuotaLimit: ptr[int64](3)}, true, ""},
+		{"exception limited", ok, 1, &store.LLMUpstreamGroupQuota{QuotaUnit: new("calls"), QuotaPeriod: new("week"), QuotaLimit: new(int64(3))}, true, ""},
 		{"disabled and exception zero", store.LLMUpstream{KeyCiphertext: key}, 1, zeroEx, false, ReasonLLMUpstreamDisabled},
 		{"no key and exception zero", store.LLMUpstream{Enabled: true}, 1, zeroEx, false, ReasonNoKey},
 		{"no models and exception zero", ok, 0, zeroEx, false, ReasonNoModels},

@@ -23,6 +23,7 @@ const rxSignature = "rxSigQ7mZ4kP"
 
 type rxSigned struct {
 	exportstore.Backend
+
 	mu     sync.Mutex
 	signed bool
 }

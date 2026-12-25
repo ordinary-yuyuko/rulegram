@@ -90,7 +90,7 @@ func TestGateQueues(t *testing.T) {
 	e.svc.o.Defaults.Timeout = 5 * time.Second
 	gid := e.group(t, -100)
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.limits(t, cid, ptr(1), nil)
+	e.limits(t, cid, new(1), nil)
 	arrived := make(chan struct{}, 2)
 	e.fake.Script(slowOK(600*time.Millisecond, arrived), slowOK(600*time.Millisecond, arrived))
 
@@ -98,11 +98,9 @@ func TestGateQueues(t *testing.T) {
 	res := make([]InvokeResult, 2)
 	errs := make([]error, 2)
 	for i := range 2 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			res[i], errs[i] = e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
-		}()
+		})
 	}
 	<-arrived
 	time.Sleep(300 * time.Millisecond)
@@ -128,7 +126,7 @@ func TestGatePerMinuteTooLong(t *testing.T) {
 	e, fs := gateSetup(t, 0)
 	gid := e.group(t, -100)
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.limits(t, cid, nil, ptr(1))
+	e.limits(t, cid, nil, new(1))
 	if _, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid)); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +193,7 @@ func TestGateConcurrencyUntilDeadline(t *testing.T) {
 	e.svc.o.Sleep = backoff.Sleep
 	gid := e.group(t, -100)
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.limits(t, cid, ptr(1), nil)
+	e.limits(t, cid, new(1), nil)
 	if err := e.mr.Set(kv.LLMSlotKey(cid, 1), "someone"); err != nil {
 		t.Fatal(err)
 	}
@@ -226,8 +224,8 @@ func TestGateReleasedWhenRequestEnds(t *testing.T) {
 			e, _ := gateSetup(t, 0)
 			gid := e.group(t, -100)
 			cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-			e.limits(t, cid, ptr(1), nil)
-			if _, err := e.svc.UpdateLLMUpstream(context.Background(), 1, cid, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(1000))}}); err != nil {
+			e.limits(t, cid, new(1), nil)
+			if _, err := e.svc.UpdateLLMUpstream(context.Background(), 1, cid, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: new(int64(1000))}}); err != nil {
 				t.Fatal(err)
 			}
 			e.fake.Script(tc.step)
@@ -275,7 +273,7 @@ func TestGateGroupLLMUpstream(t *testing.T) {
 func TestGateNotOnTestConnection(t *testing.T) {
 	e, _ := gateSetup(t, 0)
 	cid, _ := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.limits(t, cid, ptr(1), ptr(1))
+	e.limits(t, cid, new(1), new(1))
 	if err := e.mr.Set(kv.LLMSlotKey(cid, 1), "someone"); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +310,7 @@ func TestGateSharedAcrossServices(t *testing.T) {
 	other := New(e.svc.o)
 	gid := e.group(t, -100)
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.limits(t, cid, ptr(1), nil)
+	e.limits(t, cid, new(1), nil)
 	arrived := make(chan struct{}, 1)
 	e.fake.Script(slowOK(600*time.Millisecond, arrived))
 	done := make(chan error, 1)
@@ -337,7 +335,7 @@ func TestGateRetryAttemptBlocked(t *testing.T) {
 	e, _ := gateSetup(t, 2)
 	gid := e.group(t, -100)
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.limits(t, cid, nil, ptr(1))
+	e.limits(t, cid, nil, new(1))
 	e.fake.Script(fail503())
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -355,13 +353,12 @@ func TestGateSecondRequestBlocked(t *testing.T) {
 	e, _ := gateSetup(t, 2)
 	gid := e.group(t, -100)
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	e.limits(t, cid, nil, ptr(1))
+	e.limits(t, cid, nil, new(1))
 	e.fake.Script(fakellm.Step{Status: 400, Body: `{"error":{"message":"unsupported"}}`})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	res, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
-	var lw *LimitWaitError
-	if !errors.As(err, &lw) {
+	if _, ok := errors.AsType[*LimitWaitError](err); !ok {
 		t.Fatalf("err = %#v", err)
 	}
 	if len(res.Attempts) != 1 || res.Attempts[0].Outcome != OutcomeLimitWait || res.Attempts[0].Requests != 1 || e.decisions() != 1 || len(e.usage(t)) != 1 {

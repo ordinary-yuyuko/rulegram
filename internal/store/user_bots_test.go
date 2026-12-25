@@ -33,7 +33,7 @@ func TestUserBotSeqSeededAndAdvances(t *testing.T) {
 		t.Fatalf("seed: %+v %v", seq, err)
 	}
 	var revs []int64
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if err := db.Transaction(func(tx *gorm.DB) error {
 			rev, err := store.NextTokenRev(ctx, tx)
 			revs = append(revs, rev)

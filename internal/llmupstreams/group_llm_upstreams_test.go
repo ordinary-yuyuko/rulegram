@@ -29,8 +29,7 @@ func (e *tplEnv) template(t *testing.T, name, baseURL string) int64 {
 }
 
 func opReason(err error) string {
-	var op *OpError
-	if errors.As(err, &op) {
+	if op, ok := errors.AsType[*OpError](err); ok {
 		return op.Reason
 	}
 	return ""
@@ -55,11 +54,9 @@ func TestGroupLLMUpstreamLimit(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make([]error, 12)
 	for i := range errs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			_, errs[i] = e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c" + string(rune('a'+i)), Key: gcKey})
-		}()
+		})
 	}
 	wg.Wait()
 	ok := 0
@@ -278,7 +275,7 @@ func TestListForGroupQuotaZero(t *testing.T) {
 	gid := e.group(t, -100)
 	other := e.group(t, -200)
 	var ids []int64
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		id := e.llmUpstream(t, gcKey)
 		now := time.Now()
 		if err := store.CreateLLMUpstreamPreset(ctx, e.db, &store.LLMUpstreamPreset{LLMUpstreamID: id, DisplayName: "m", ModelID: "m", ExtraParams: "{}", CreatedAt: now, UpdatedAt: now}); err != nil {
@@ -289,9 +286,9 @@ func TestListForGroupQuotaZero(t *testing.T) {
 		}
 		ids = append(ids, id)
 	}
-	e.setException(t, ids[0], gid, nil, nil, ptr[int64](0))
-	e.setException(t, ids[1], gid, ptr("calls"), ptr("week"), ptr[int64](5))
-	e.setException(t, ids[2], other, nil, nil, ptr[int64](0))
+	e.setException(t, ids[0], gid, nil, nil, new(int64(0)))
+	e.setException(t, ids[1], gid, new("calls"), new("week"), new(int64(5)))
+	e.setException(t, ids[2], other, nil, nil, new(int64(0)))
 	l, err := e.svc.ListForGroup(ctx, gid)
 	if err != nil {
 		t.Fatal(err)
@@ -325,7 +322,7 @@ func TestGroupLLMUpstreamCustomLimit(t *testing.T) {
 	}
 	fill := func(gid int64, prefix string, want int) {
 		t.Helper()
-		for i := 0; i < want; i++ {
+		for i := range want {
 			if _, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: prefix + string(rune('a'+i)), Key: gcKey}); err != nil {
 				t.Fatalf("create %d: %v", i, err)
 			}
@@ -378,24 +375,24 @@ func TestGroupLLMUpstreamRetry(t *testing.T) {
 	gid := e.group(t, -100)
 	tid := e.template(t, "t", "https://a.example.com")
 
-	_, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "bad", Key: gcKey, Retry: &RetrySettings{MaxRetries: ptr(6)}})
+	_, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "bad", Key: gcKey, Retry: &RetrySettings{MaxRetries: new(6)}})
 	var op *OpError
 	if !errors.As(err, &op) || !reflect.DeepEqual(op.Fields, []FieldError{{"retry.max_retries", CodeOutOfRange}}) {
 		t.Fatalf("create bad: %v", err)
 	}
 
-	v, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c", Key: gcKey, Retry: &RetrySettings{MaxRetries: ptr(1)}})
+	v, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "c", Key: gcKey, Retry: &RetrySettings{MaxRetries: new(1)}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if *v.Retry.MaxRetries != 1 || v.Effective != (Effective{Timeout: 30 * time.Second, MaxRetries: 1, Backoff: time.Second}) || len(v.Warnings) != 0 {
 		t.Fatalf("view: %+v", v)
 	}
-	v, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Name: ptr("c2")})
+	v, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Name: new("c2")})
 	if err != nil || v.Retry.MaxRetries == nil || *v.Retry.MaxRetries != 1 {
 		t.Fatalf("retry not kept: %+v %v", v, err)
 	}
-	v, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(60000))}})
+	v, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: new(int64(60000))}})
 	if err != nil || v.Retry.MaxRetries != nil || !reflect.DeepEqual(v.Warnings, []string{WarningRetriesExceedTaskTimeout}) {
 		t.Fatalf("replace: %+v %v", v, err)
 	}
@@ -404,7 +401,7 @@ func TestGroupLLMUpstreamRetry(t *testing.T) {
 		l.GroupLLMUpstreams[0].Effective.Timeout != 60*time.Second {
 		t.Fatalf("list: %+v %v", l.GroupLLMUpstreams, err)
 	}
-	_, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(120001))}})
+	_, err = e.svc.UpdateGroupLLMUpstream(ctx, 1, gid, v.ID, UpdateGroupLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: new(int64(120001))}})
 	if !errors.As(err, &op) || !reflect.DeepEqual(op.Fields, []FieldError{{"retry.timeout_ms", CodeOutOfRange}}) {
 		t.Fatalf("update bad: %v", err)
 	}

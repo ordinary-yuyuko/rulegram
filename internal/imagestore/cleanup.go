@@ -61,7 +61,7 @@ func (s *Store) Cleanup(ctx context.Context) (refs, files int, err error) {
 			break
 		}
 	}
-	s.log.Info("image cleanup", "refs", refs, "files", files, "marks", marks)
+	s.log.InfoContext(ctx, "image cleanup", "refs", refs, "files", files, "marks", marks)
 	return refs, files, nil
 }
 
@@ -84,12 +84,12 @@ func (s *Store) cleanupOne(ctx context.Context, key string, before time.Time) (n
 			os.Remove(tomb)
 			tomb = ""
 			if !errors.Is(rerr, fs.ErrNotExist) {
-				s.log.Warn("image file not removed", "key", key, "err", rerr)
+				s.log.WarnContext(ctx, "image file not removed", "key", key, "err", rerr)
 				return 0, false, nil
 			}
 		}
 	} else if !errors.Is(cerr, fs.ErrNotExist) {
-		s.log.Warn("image file not removed", "key", key, "err", cerr)
+		s.log.WarnContext(ctx, "image file not removed", "key", key, "err", cerr)
 		return 0, false, nil
 	}
 	if s.beforeRowDelete != nil {
@@ -105,12 +105,12 @@ func (s *Store) cleanupOne(ctx context.Context, key string, before time.Time) (n
 	if err != nil || n == 0 {
 		// Same key means same image, so overwriting a file a concurrent Put just wrote is harmless.
 		if rerr := os.Rename(tomb, p); rerr != nil {
-			s.log.Warn("image file not restored", "key", key, "err", rerr)
+			s.log.WarnContext(ctx, "image file not restored", "key", key, "err", rerr)
 		}
 		return n, false, err
 	}
 	if rerr := os.Remove(tomb); rerr != nil {
-		s.log.Warn("image file not removed", "key", key, "err", rerr)
+		s.log.WarnContext(ctx, "image file not removed", "key", key, "err", rerr)
 		return n, false, nil
 	}
 	return n, true, nil

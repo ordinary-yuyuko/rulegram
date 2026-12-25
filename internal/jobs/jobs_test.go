@@ -3,14 +3,13 @@ package jobs
 import (
 	"context"
 	"errors"
-	"io"
 	"log/slog"
 	"sync/atomic"
 	"testing"
 	"time"
 )
 
-var discard = slog.New(slog.NewTextHandler(io.Discard, nil))
+var discard = slog.New(slog.DiscardHandler)
 
 func TestRunsPeriodicallyWithoutOverlap(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())

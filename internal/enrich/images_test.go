@@ -26,6 +26,7 @@ type dlResp struct {
 
 type fakeDL struct {
 	fakeTG
+
 	c     *clock
 	files map[string]dlResp
 	got   []string
@@ -47,7 +48,7 @@ func (f *fakeDL) DownloadFile(ctx context.Context, file material.File, limit int
 func pngBytes(t *testing.T, c color.Color) []byte {
 	t.Helper()
 	m := image.NewRGBA(image.Rect(0, 0, 4, 4))
-	for i := 0; i < 16; i++ {
+	for i := range 16 {
 		m.Set(i%4, i/4, c)
 	}
 	var buf bytes.Buffer
@@ -154,7 +155,7 @@ func TestImageInvalidFileUniqueID(t *testing.T) {
 func hugeGIF(t *testing.T) []byte {
 	t.Helper()
 	g := &gif.GIF{}
-	for i := 0; i < 1001; i++ {
+	for range 1001 {
 		g.Image = append(g.Image, image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.Black}))
 		g.Delay = append(g.Delay, 0)
 	}

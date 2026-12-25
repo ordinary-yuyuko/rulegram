@@ -2,12 +2,15 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"github.com/madousho-ai/madoumaki/internal/imaging"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/madousho-ai/madoumaki/internal/imaging"
 
 	"github.com/madousho-ai/madoumaki/internal/actions"
 	"github.com/madousho-ai/madoumaki/internal/blueprint"
@@ -135,7 +138,7 @@ func (e *env) Deleted(messageID int) bool { return e.task.deleted[messageID] }
 func (e *env) KV(ctx context.Context, req nodes.KVRequest) (nodes.KVOutcome, error) {
 	svc := e.r.o.GroupKV
 	if svc == nil {
-		return nodes.KVOutcome{}, fmt.Errorf("runner: no group kv service")
+		return nodes.KVOutcome{}, errors.New("runner: no group kv service")
 	}
 	if e.dry {
 		return e.kvDry(ctx, svc, req)
@@ -413,9 +416,7 @@ func (e *env) enrichReferences(ctx context.Context, snap material.Snapshot, bloc
 		if len(ts) == 0 {
 			return
 		}
-		for k, r := range s.References(ctx, ts, e.on(grants.PublicPages)) {
-			res[k] = r
-		}
+		maps.Copy(res, s.References(ctx, ts, e.on(grants.PublicPages)))
 	}
 	// Message links are resolved before pack lookups and the other fields so that, with the
 	// shared lookup budget, what the message itself links to is never starved by side fields.

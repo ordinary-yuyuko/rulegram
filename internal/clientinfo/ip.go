@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 )
 
@@ -36,7 +37,7 @@ func (r *Resolver) ClientIP(req *http.Request) netip.Addr {
 	}
 	var hops []netip.Addr
 	for _, v := range values {
-		for _, part := range strings.Split(v, ",") {
+		for part := range strings.SplitSeq(v, ",") {
 			addr, err := netip.ParseAddr(strings.TrimSpace(part))
 			if err != nil {
 				return remote
@@ -45,9 +46,9 @@ func (r *Resolver) ClientIP(req *http.Request) netip.Addr {
 		}
 	}
 	// 从右向左：最右侧由离我们最近的可信代理追加，左侧的内容客户端可以任意伪造。
-	for i := len(hops) - 1; i >= 0; i-- {
-		if !r.isTrusted(hops[i]) {
-			return hops[i]
+	for _, hop := range slices.Backward(hops) {
+		if !r.isTrusted(hop) {
+			return hop
 		}
 	}
 	return remote

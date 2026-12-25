@@ -42,7 +42,7 @@ func TestAllowIPv6Slash64(t *testing.T) {
 	a := clientinfo.Bucket(netip.MustParseAddr("2001:db8:1:2::1"))
 	b := clientinfo.Bucket(netip.MustParseAddr("2001:db8:1:2:ffff::9"))
 	c := clientinfo.Bucket(netip.MustParseAddr("2001:db8:1:3::1"))
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		bucket := a
 		if i%2 == 1 {
 			bucket = b

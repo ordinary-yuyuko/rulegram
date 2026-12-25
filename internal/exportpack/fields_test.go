@@ -24,8 +24,7 @@ func walkFields(root reflect.Type) map[string]bool {
 			return
 		}
 		seen[t] = true
-		for i := range t.NumField() {
-			sf := t.Field(i)
+		for sf := range t.Fields() {
 			if k, ok := fieldKey(t, sf); ok {
 				keys[k] = true
 				walk(sf.Type)
@@ -48,10 +47,10 @@ func unregistered(root reflect.Type) []string {
 }
 
 func TestFieldTableCoversTrace(t *testing.T) {
-	if missing := unregistered(reflect.TypeOf(records.Trace{})); len(missing) > 0 {
+	if missing := unregistered(reflect.TypeFor[records.Trace]()); len(missing) > 0 {
 		t.Fatalf("fields not in fieldTable: %v", missing)
 	}
-	walked := walkFields(reflect.TypeOf(records.Trace{}))
+	walked := walkFields(reflect.TypeFor[records.Trace]())
 	var extra []string
 	for k := range fieldTable {
 		if !walked[k] {
@@ -75,7 +74,7 @@ type traceWithExtra struct {
 }
 
 func TestFieldTableRejectsUnregistered(t *testing.T) {
-	missing := unregistered(reflect.TypeOf(traceWithExtra{}))
+	missing := unregistered(reflect.TypeFor[traceWithExtra]())
 	if !slices.ContainsFunc(missing, func(k string) bool { return strings.HasSuffix(k, "traceWithExtra.secret") }) {
 		t.Fatalf("an unregistered field passed: %v", missing)
 	}

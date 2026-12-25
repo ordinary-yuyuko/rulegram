@@ -18,8 +18,8 @@ type Target struct {
 
 // 认不认一段文字的规则不能改：它决定了材料怎么切片，改了会让四项增强都关着时的材料也变，违反「材料逐字节不变」。
 func ParseReference(text string) (Target, bool) {
-	if strings.HasPrefix(text, "@") {
-		name := strings.TrimPrefix(text, "@")
+	if after, ok := strings.CutPrefix(text, "@"); ok {
+		name := after
 		if !referenceUsername.MatchString(name) {
 			return Target{}, false
 		}
@@ -41,8 +41,8 @@ func ParseReference(text string) (Target, bool) {
 	if len(parts) == 0 || parts[0] == "" {
 		return Target{}, false
 	}
-	if strings.HasPrefix(parts[0], "+") {
-		return Target{Key: "invite:" + strings.TrimPrefix(parts[0], "+"), Text: text}, true
+	if after, ok := strings.CutPrefix(parts[0], "+"); ok {
+		return Target{Key: "invite:" + after, Text: text}, true
 	}
 	if parts[0] == "joinchat" && len(parts) > 1 {
 		return Target{Key: "invite:" + parts[1], Text: text}, true

@@ -83,14 +83,14 @@ func (s *Service) Probe(ctx context.Context, botID int64, list []store.Group) {
 		}
 		m, err := s.o.TG.GetChatMember(ctx, g.ChatID, botID)
 		if err != nil {
-			s.o.Log.Info("probe user bot membership failed", "bot_id", botID, "chat_id", g.ChatID, "err", err)
+			s.o.Log.InfoContext(ctx, "probe user bot membership failed", "bot_id", botID, "chat_id", g.ChatID, "err", err)
 			continue
 		}
 		if !m.Present {
 			continue
 		}
 		if err := s.ObserveSelf(ctx, botID, Chat{ID: g.ChatID, Title: g.Title, Type: g.Type}, store.BotStatusPresent, m.IsAdmin); err != nil {
-			s.o.Log.Info("record probed user bot membership failed", "bot_id", botID, "chat_id", g.ChatID, "err", err)
+			s.o.Log.InfoContext(ctx, "record probed user bot membership failed", "bot_id", botID, "chat_id", g.ChatID, "err", err)
 		}
 	}
 }
@@ -105,7 +105,7 @@ func (s *Service) probeOwnerGroups(ctx context.Context, botID, owner int64) {
 		Where("group_admins.telegram_id = ? AND groups.bot_status = ?", owner, store.BotStatusPresent).
 		Order("groups.id").Find(&list).Error
 	if err != nil {
-		s.o.Log.Warn("list groups to probe failed", "bot_id", botID, "err", err)
+		s.o.Log.WarnContext(ctx, "list groups to probe failed", "bot_id", botID, "err", err)
 		return
 	}
 	s.Probe(ctx, botID, list)

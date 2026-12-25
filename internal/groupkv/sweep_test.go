@@ -24,7 +24,7 @@ func sweepCounts(t *testing.T, db *gorm.DB, gid int64) (keys, members, items int
 	if err := db.Model(&store.GroupKVStats{}).Select("items").Where("group_id = ?", gid).Scan(&items).Error; err != nil {
 		t.Fatal(err)
 	}
-	return
+	return keys, members, items
 }
 
 func TestSweepExpired(t *testing.T) {

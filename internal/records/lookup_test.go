@@ -51,7 +51,7 @@ func TestFindByTrace(t *testing.T) {
 	svc := records.New(records.Options{DB: db})
 	tr := msgTrace(material.Chat{ID: g.ChatID, Type: "supergroup"}, "hello")
 	tr.GroupID, tr.BlueprintID, tr.BlueprintName, tr.VersionID, tr.Version = g.ID, 5, "bp", v.ID, 1
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		if err := svc.WriteRecord(ctx, tr); err != nil {
 			t.Fatal(err)
 		}

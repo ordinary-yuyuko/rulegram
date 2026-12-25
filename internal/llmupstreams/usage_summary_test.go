@@ -42,7 +42,7 @@ func TestUsage(t *testing.T) {
 	}
 	const gone = int64(987654)
 	plat, grp := store.LLMUpstreamKindPlatform, store.LLMUpstreamKindGroup
-	n5 := ptr[int64](5)
+	n5 := new(int64(5))
 
 	e.addUsage(t, time.Date(2026, 12, 19, 15, 59, 0, 0, time.UTC), a, plat, cid, store.OutcomeOK, SourceBlueprint, n5, n5)
 	e.addUsage(t, time.Date(2026, 12, 19, 16, 30, 0, 0, time.UTC), a, plat, cid, store.OutcomeOK, SourceBlueprint, n5, nil)
@@ -148,9 +148,9 @@ func TestQuotaStatus(t *testing.T) {
 	g, other := e.group(t, -100), e.group(t, -200)
 	e.setGroupQuota(t, unlimitedDefault, g, tokensIn(QuotaPeriodMonth, 500, -1, 100))
 	e.setGroupQuota(t, exUnlimited, g, QuotaSettings{})
-	e.setGroupQuota(t, exZero, g, QuotaSettings{Limit: ptr[int64](0)})
+	e.setGroupQuota(t, exZero, g, QuotaSettings{Limit: new(int64(0))})
 	plat := store.LLMUpstreamKindPlatform
-	n7 := ptr[int64](7)
+	n7 := new(int64(7))
 	e.addUsage(t, now.Add(-time.Hour), g, plat, limitedDefault, store.OutcomeOK, SourceBlueprint, n7, n7)
 	e.addUsage(t, now.Add(-time.Hour), g, plat, limitedDefault, store.OutcomeOK, SourceDryRun, nil, nil)
 	e.addUsage(t, now.Add(-time.Hour), g, plat, limitedDefault, "rate_limited", SourceBlueprint, nil, nil)

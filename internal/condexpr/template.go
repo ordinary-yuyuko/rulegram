@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -122,12 +123,7 @@ func TemplateRefs(tpl string) ([]Ref, *Issue) {
 }
 
 func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 func checkSegment(src string, scope Scope) (ast.Node, *vm.Program, *walker, *Issue) {

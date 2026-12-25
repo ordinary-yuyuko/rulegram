@@ -102,7 +102,7 @@ func (c *Config) applyEnvStruct(sv reflect.Value, section string, name func(stri
 
 func splitList(raw string) []string {
 	out := []string{}
-	for _, s := range strings.Split(raw, ",") {
+	for s := range strings.SplitSeq(raw, ",") {
 		if s = strings.TrimSpace(s); s != "" {
 			out = append(out, s)
 		}

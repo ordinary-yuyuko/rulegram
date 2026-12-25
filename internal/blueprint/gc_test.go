@@ -138,9 +138,9 @@ func TestGCForeignKeyCollision(t *testing.T) {
 			return
 		}
 		collide = false
-		i := strings.Index(sql, " AND NOT EXISTS")
+		before, _, _ := strings.Cut(sql, " AND NOT EXISTS")
 		d.Statement.SQL.Reset()
-		d.Statement.SQL.WriteString(sql[:i])
+		d.Statement.SQL.WriteString(before)
 	})
 	if err != nil {
 		t.Fatal(err)

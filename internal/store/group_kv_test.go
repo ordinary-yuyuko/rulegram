@@ -340,7 +340,7 @@ func TestGroupKVExpiredAndList(t *testing.T) {
 		{"", []string{"a:", "a:2", "a;", "c\xff", "c\xff\xff", "d", "\xff"}},
 	} {
 		got, total := list(c.prefix, 0, 100)
-		if !equalStrings(got, c.want) && !(len(got) == 0 && len(c.want) == 0) || total != int64(len(c.want)) {
+		if !equalStrings(got, c.want) && (len(got) != 0 || len(c.want) != 0) || total != int64(len(c.want)) {
 			t.Errorf("prefix %q = %q (%d), want %q", c.prefix, got, total, c.want)
 		}
 	}

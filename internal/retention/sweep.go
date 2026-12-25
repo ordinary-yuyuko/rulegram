@@ -49,7 +49,7 @@ func (s *Service) Sweep(ctx context.Context) error {
 		{"group kv", s.sweepGroupKV},
 	} {
 		if err := step.run(ctx); err != nil {
-			s.o.Log.Warn("retention sweep failed", "step", step.name, "err", err)
+			s.o.Log.WarnContext(ctx, "retention sweep failed", "step", step.name, "err", err)
 			errs = append(errs, fmt.Errorf("%s: %w", step.name, err))
 		}
 	}
@@ -76,7 +76,7 @@ func (s *Service) sweepRecords(ctx context.Context) error {
 			continue
 		}
 		if err := s.trimGroup(ctx, g.ID, e.Limits); err != nil {
-			s.o.Log.Warn("retention sweep group failed", "group_id", g.ID, "err", err)
+			s.o.Log.WarnContext(ctx, "retention sweep group failed", "group_id", g.ID, "err", err)
 			failed++
 		}
 	}

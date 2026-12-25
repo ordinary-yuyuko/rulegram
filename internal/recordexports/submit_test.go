@@ -23,10 +23,8 @@ func TestSubmitStoresRow(t *testing.T) {
 	bp := int64(1000) + g.ID
 	since, until := t0.Add(-time.Hour), t0.Add(time.Hour)
 	in := recordexports.SubmitInput{
-		Query: recordexports.Query{
-			Filter: recordexports.Filter{BlueprintID: bp, Event: "message", Labels: []string{"ad"}, Since: &since, Until: &until},
-			Limit:  recordexports.Limit{Mode: "newest", N: 2},
-		},
+		Filter:     recordexports.Filter{BlueprintID: bp, Event: "message", Labels: []string{"ad"}, Since: &since, Until: &until},
+		Limit:      recordexports.Limit{Mode: "newest", N: 2},
 		WithImages: true,
 		Redaction:  &[]string{"group", "links"},
 	}
@@ -57,12 +55,12 @@ func TestSubmitStoresRow(t *testing.T) {
 		t.Fatalf("filter = %s", row.Filter)
 	}
 
-	ex2, err := e.svc.Submit(ctx, g.ID, recordexports.Submitter{ID: 7}, recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "oldest", N: 10}}}, nil)
+	ex2, err := e.svc.Submit(ctx, g.ID, recordexports.Submitter{ID: 7}, recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "oldest", N: 10}}, nil)
 	if reason(err) != recordexports.ReasonRateLimited {
 		t.Fatalf("second submit = %+v, %v", ex2, err)
 	}
 	setLimit(t, e.svc, -1, "day")
-	ex2, err = e.svc.Submit(ctx, g.ID, recordexports.Submitter{ID: 7}, recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "oldest", N: 10}}}, nil)
+	ex2, err = e.svc.Submit(ctx, g.ID, recordexports.Submitter{ID: 7}, recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "oldest", N: 10}}, nil)
 	if err != nil || ex2.Matched != 5 || ex2.Redaction != nil || *ex2.Ahead != 1 {
 		t.Fatalf("second submit = %+v, %v", ex2, err)
 	}
@@ -70,7 +68,7 @@ func TestSubmitStoresRow(t *testing.T) {
 	if row.Filter != "{}" || row.Redaction != nil {
 		t.Fatalf("empty filter row = %+v", row)
 	}
-	ex3, err := e.svc.Submit(ctx, g.ID, recordexports.Submitter{ID: 7}, recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "all"}}, Redaction: &[]string{}}, nil)
+	ex3, err := e.svc.Submit(ctx, g.ID, recordexports.Submitter{ID: 7}, recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "all"}, Redaction: &[]string{}}, nil)
 	if err != nil || ex3.Redaction == nil || len(*ex3.Redaction) != 0 {
 		t.Fatalf("empty redaction = %+v, %v", ex3, err)
 	}
@@ -166,14 +164,14 @@ func TestSubmitRejections(t *testing.T) {
 			in    recordexports.SubmitInput
 			field string
 		}{
-			{recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "newest"}}}, "limit.n"},
-			{recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "oldest", N: -1}}}, "limit.n"},
-			{recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "random", N: 1}}}, "limit.mode"},
-			{recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "all", N: 3}}}, "limit.n"},
-			{recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "all"}}, Redaction: &[]string{"group", "phone"}}, "redaction"},
-			{recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "all"}}, Redaction: &[]string{"names", "names"}}, "redaction"},
-			{recordexports.SubmitInput{Query: recordexports.Query{Filter: recordexports.Filter{Labels: eleven}, Limit: recordexports.Limit{Mode: "all"}}}, "filter.labels"},
-			{recordexports.SubmitInput{Query: recordexports.Query{Filter: recordexports.Filter{Event: "edit"}, Limit: recordexports.Limit{Mode: "all"}}}, "filter.event"},
+			{recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "newest"}}, "limit.n"},
+			{recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "oldest", N: -1}}, "limit.n"},
+			{recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "random", N: 1}}, "limit.mode"},
+			{recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "all", N: 3}}, "limit.n"},
+			{recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "all"}, Redaction: &[]string{"group", "phone"}}, "redaction"},
+			{recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "all"}, Redaction: &[]string{"names", "names"}}, "redaction"},
+			{recordexports.SubmitInput{Filter: recordexports.Filter{Labels: eleven}, Limit: recordexports.Limit{Mode: "all"}}, "filter.labels"},
+			{recordexports.SubmitInput{Filter: recordexports.Filter{Event: "edit"}, Limit: recordexports.Limit{Mode: "all"}}, "filter.event"},
 		} {
 			_, err := e.svc.Submit(ctx, g.ID, recordexports.Submitter{ID: 7}, c.in, nil)
 			var oe *recordexports.OpError

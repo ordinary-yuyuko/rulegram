@@ -84,8 +84,8 @@ func fieldMsg() Message {
 			{Type: "audio", Title: "by @song_ch", Performer: "@perf_ch"},
 		},
 		Buttons:       [][]Button{{{Text: "@btn_lbl", URL: &tgx}}},
-		ForwardOrigin: &Origin{Type: "channel", Name: "Fwd", Username: sp("fwd_ch")},
-		ViaBot:        &Person{ID: 13, Name: "Helper", Username: sp("helperbot"), IsBot: true},
+		ForwardOrigin: &Origin{Type: "channel", Name: "Fwd", Username: new("fwd_ch")},
+		ViaBot:        &Person{ID: 13, Name: "Helper", Username: new("helperbot"), IsBot: true},
 	}
 }
 
@@ -96,7 +96,7 @@ func fieldExtra() Extra {
 		refs["username:"+k] = p(k)
 	}
 	return Extra{
-		SenderProfile: &Profile{Bio: sp("b"), EmojiStatus: "s1"},
+		SenderProfile: &Profile{Bio: new("b"), EmojiStatus: "s1"},
 		References:    refs,
 		StickerSets:   map[string]string{"StickPack": "Stickers @pack_ch", "EmoA": "Emo @emo_ch", "EmoB": "Emo B", "StatPack": "St @stat_ch"},
 		CustomEmoji:   map[string]string{"e1": "EmoA", "e2": "EmoA", "e3": "EmoB", "s1": "StatPack"},
@@ -169,7 +169,7 @@ func TestRenderFieldLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	off := Extra{SenderProfile: &Profile{Bio: sp("b"), EmojiStatus: "s1"}}
+	off := Extra{SenderProfile: &Profile{Bio: new("b"), EmojiStatus: "s1"}}
 	plain := mustRender(t, msgSnap(m), off, blocks...)
 	for _, bad := range []string{"_links", "emoji_packs", "emoji_status_pack", "set_title", `"profile"`} {
 		if strings.Contains(plain, bad) {

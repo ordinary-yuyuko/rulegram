@@ -42,6 +42,7 @@ type GroupSettings struct {
 
 type Effective struct {
 	Limits
+
 	Disabled     bool
 	OwnItemLimit bool
 	OwnRate      bool

@@ -63,7 +63,7 @@ func validIdentity(p ProgramIdentity) (ProgramIdentity, []FieldError) {
 	} else if len(p.Title) > maxTitleLen {
 		errs = append(errs, FieldError{Field: "program_identity.title", Code: CodeTooLong})
 	} else {
-		for i := 0; i < len(p.Title); i++ {
+		for i := range len(p.Title) {
 			if p.Title[i] < 0x20 || p.Title[i] > 0x7E {
 				errs = append(errs, FieldError{Field: "program_identity.title", Code: CodeInvalidTitle})
 				break

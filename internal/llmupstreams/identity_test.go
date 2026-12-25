@@ -99,7 +99,7 @@ func TestProgramIdentityReadFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := e.fake.Requests()[0]
-	if r.Header.Get("HTTP-Referer") != DefaultIdentityReferer || r.Header.Get("X-OpenRouter-Title") != DefaultIdentityTitle || r.Header.Get("User-Agent") == "" {
+	if r.Header.Get("Http-Referer") != DefaultIdentityReferer || r.Header.Get("X-Openrouter-Title") != DefaultIdentityTitle || r.Header.Get("User-Agent") == "" {
 		t.Fatalf("headers %v", r.Header)
 	}
 	if !e.logs.has("ERROR", "read program identity failed") {
@@ -136,13 +136,13 @@ func TestProgramIdentitySentByInvokeAndTest(t *testing.T) {
 		for _, r := range e.fake.Requests() {
 			_, ua := r.Header["User-Agent"]
 			openrouter := strings.HasPrefix(r.Path, "/openrouter")
-			ref := r.Header.Get("HTTP-Referer")
+			ref := r.Header.Get("Http-Referer")
 			switch {
-			case off && (ua || ref != "" || r.Header.Get("X-OpenRouter-Title") != ""):
+			case off && (ua || ref != "" || r.Header.Get("X-Openrouter-Title") != ""):
 				t.Errorf("off %s %v", r.Path, r.Header)
 			case !off && !ua:
 				t.Errorf("on %s no UA", r.Path)
-			case !off && openrouter && (ref != DefaultIdentityReferer || r.Header.Get("X-OpenRouter-Title") != DefaultIdentityTitle):
+			case !off && openrouter && (ref != DefaultIdentityReferer || r.Header.Get("X-Openrouter-Title") != DefaultIdentityTitle):
 				t.Errorf("on %s %v", r.Path, r.Header)
 			case !off && !openrouter && ref != "":
 				t.Errorf("on %s has referer", r.Path)

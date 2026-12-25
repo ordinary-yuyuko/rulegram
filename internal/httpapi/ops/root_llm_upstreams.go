@@ -44,6 +44,7 @@ type PlatformLLMUpstream struct {
 
 type PlatformLLMUpstreamDetail struct {
 	PlatformLLMUpstream
+
 	Presets []LLMUpstreamPreset `json:"presets"`
 }
 

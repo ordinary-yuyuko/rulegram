@@ -56,8 +56,7 @@ func (c *Config) Validate() []error {
 	if c.Secrets.Key == "" {
 		fail("secrets", "key", "is required; generate one with: openssl rand -base64 32")
 	} else if _, err := secrets.ParseKey(c.Secrets.Key); err != nil {
-		var le *secrets.KeyLengthError
-		if errors.As(err, &le) {
+		if le, ok := errors.AsType[*secrets.KeyLengthError](err); ok {
 			fail("secrets", "key", "must be base64 of exactly 32 bytes, got %d bytes", le.Got)
 		} else {
 			fail("secrets", "key", "is not valid base64")
@@ -151,8 +150,8 @@ func (c *Config) validateExports() []error {
 		}
 		b := c.Exports.Backends[id]
 		bt := reflect.TypeOf(b)
-		for i := 0; i < bt.NumField(); i++ {
-			key := bt.Field(i).Tag.Get("toml")
+		for field := range bt.Fields() {
+			key := field.Tag.Get("toml")
 			env := backendEnvName(id, key)
 			if other, ok := envOwner[env]; ok {
 				errs = append(errs, fmt.Errorf("config error: exports.backends.%s.%s (%s) environment variable name collides with exports.backends.%s", id, key, env, other))

@@ -32,6 +32,7 @@ const (
 
 type plEnv struct {
 	*gcEnv
+
 	log       *msLog
 	jev       int64
 	jevPreset int64
@@ -54,6 +55,7 @@ type plRecordJSON struct {
 
 type plDetailJSON struct {
 	plRecordJSON
+
 	Trace records.Trace `json:"trace"`
 	Graph struct {
 		Nodes []struct {
@@ -316,9 +318,9 @@ func (e *plEnv) latest(t *testing.T, n int) plDetailJSON {
 func (e *plEnv) lastDecisionBody(t *testing.T) map[string]json.RawMessage {
 	t.Helper()
 	rs := e.up.Requests()
-	for i := len(rs) - 1; i >= 0; i-- {
-		if rs[i].Method == http.MethodPost {
-			return body(t, rs[i])
+	for _, r := range slices.Backward(rs) {
+		if r.Method == http.MethodPost {
+			return body(t, r)
 		}
 	}
 	t.Fatal("no decision request")

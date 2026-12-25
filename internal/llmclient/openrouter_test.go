@@ -3,6 +3,7 @@ package llmclient
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -149,7 +150,7 @@ func TestIdentityHeaders(t *testing.T) {
 				}
 				continue
 			}
-			if r.Header.Get("HTTP-Referer") != cs.id.Referer || r.Header.Get("X-OpenRouter-Title") != cs.id.Title {
+			if r.Header.Get("Http-Referer") != cs.id.Referer || r.Header.Get("X-Openrouter-Title") != cs.id.Title {
 				t.Errorf("%s %s identity %v", cs.name, r.Path, r.Header)
 			}
 		}
@@ -168,7 +169,7 @@ func TestVerifyKey(t *testing.T) {
 	if e := asError(t, err); e.Kind != KindInvalidKey {
 		t.Fatalf("wrong key: %+v", e)
 	}
-	if _, err := c.VerifyKey(context.Background(), targets(s)[0]); err != ErrUnknownProtocol {
+	if _, err := c.VerifyKey(context.Background(), targets(s)[0]); !errors.Is(err, ErrUnknownProtocol) {
 		t.Fatalf("jev: %v", err)
 	}
 }

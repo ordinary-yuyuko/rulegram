@@ -52,7 +52,7 @@ func BenchmarkGroupKV(b *testing.B) {
 				reqs[i] = request(b, gids[i%groups], fmt.Sprintf("%s k:%d", op, (i*7919)%perGroup))
 			}
 			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := range b.N {
 				if _, err := s.Exec(ctx, reqs[i%len(reqs)]); err != nil {
 					b.Fatal(err)
 				}

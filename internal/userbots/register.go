@@ -123,13 +123,13 @@ func (s *Service) Register(ctx context.Context, f Forward) Reply {
 	root := s.isRoot(f.FromID)
 	settings, err := s.Settings(ctx)
 	if err != nil {
-		s.o.Log.Warn("load user bot settings failed", "err", err)
+		s.o.Log.WarnContext(ctx, "load user bot settings failed", "err", err)
 		return reply(ReplyTryLater, nil)
 	}
 	if !root {
 		ok, _, err := s.o.KV.AllowKey(ctx, kv.BotRegRateKey(f.FromID), settings.RegisterPerMinute, time.Minute)
 		if err != nil {
-			s.o.Log.Warn("registration rate limit failed", "err", err)
+			s.o.Log.WarnContext(ctx, "registration rate limit failed", "err", err)
 			return reply(ReplyTryLater, nil)
 		}
 		if !ok {
@@ -225,12 +225,11 @@ func (s *Service) Register(ctx context.Context, f Forward) Reply {
 	}
 
 	notices, err := s.commitRegistration(ctx, r, root, settings, existing)
-	var hit *limitHit
-	if errors.As(err, &hit) {
+	if hit, ok := errors.AsType[*limitHit](err); ok {
 		return reply(hit.code, map[string]string{"limit": hit.limit})
 	}
 	if err != nil {
-		s.o.Log.Warn("store user bot registration failed", "bot_id", botID, "err", err)
+		s.o.Log.WarnContext(ctx, "store user bot registration failed", "bot_id", botID, "err", err)
 		return reply(ReplyTryLater, nil)
 	}
 	s.changed(ctx)

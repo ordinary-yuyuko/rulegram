@@ -246,7 +246,7 @@ func TestFailToken(t *testing.T) {
 		t.Errorf("default affected: %d", code)
 	}
 	s.FailToken(ubToken, "", 2, http.StatusUnauthorized)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if code, _ := callAs(t, s, ubToken, "getMe"); code != http.StatusUnauthorized {
 			t.Errorf("401 #%d = %d", i, code)
 		}
@@ -292,12 +292,10 @@ func TestFilesPerBot(t *testing.T) {
 func TestActivePolls(t *testing.T) {
 	s := multiSetup(t)
 	var wg sync.WaitGroup
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 2 {
+		wg.Go(func() {
 			callAs(t, s, ubToken, "getUpdates", "timeout", "2")
-		}()
+		})
 	}
 	deadline := time.Now().Add(2 * time.Second)
 	for s.ActivePolls(ubToken) < 2 && time.Now().Before(deadline) {

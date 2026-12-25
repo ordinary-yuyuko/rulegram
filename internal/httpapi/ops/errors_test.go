@@ -249,9 +249,8 @@ func TestMapErrGroupKV(t *testing.T) {
 		if !errors.As(err, &m) || m.Status != c.status {
 			t.Fatalf("%v: %v", c.in, err)
 		}
-		var hw huma.HeadersError
 		got := ""
-		if errors.As(err, &hw) {
+		if hw, ok := errors.AsType[huma.HeadersError](err); ok {
 			got = hw.GetHeaders().Get("X-Madoumaki-Reason")
 			if c.status == 429 && hw.GetHeaders().Get("Retry-After") != "2" {
 				t.Fatalf("%v: Retry-After %q", c.in, hw.GetHeaders().Get("Retry-After"))

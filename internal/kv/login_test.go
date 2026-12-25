@@ -239,15 +239,13 @@ func TestLoginConcurrentChoose(t *testing.T) {
 	var wg sync.WaitGroup
 	results := make([]kv.ChooseStatus, 2)
 	for i := range results {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			st, _, err := s.ChooseLogin(context.Background(), reqID, kv.Confirmer{TelegramID: userA}, digits, true)
 			if err != nil {
 				t.Error(err)
 			}
 			results[i] = st
-		}()
+		})
 	}
 	wg.Wait()
 	n := 0

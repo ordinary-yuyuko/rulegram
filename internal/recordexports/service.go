@@ -133,6 +133,7 @@ type Query struct {
 
 type SubmitInput struct {
 	Query
+
 	WithImages bool
 	Redaction  *[]string
 }
@@ -468,7 +469,7 @@ func (s *Service) Download(ctx context.Context, groupID, id int64) (exportstore.
 	}
 	b, ok := s.o.Backends.Get(r.BackendID)
 	if !ok {
-		s.o.Log.Warn("record export backend not configured", "export_id", r.ID, "group_id", groupID, "backend", r.BackendID)
+		s.o.Log.WarnContext(ctx, "record export backend not configured", "export_id", r.ID, "group_id", groupID, "backend", r.BackendID)
 		return exportstore.Download{}, ErrUnavailable
 	}
 	name, err := s.fileName(ctx, r)
@@ -478,7 +479,7 @@ func (s *Service) Download(ctx context.Context, groupID, id int64) (exportstore.
 	ttl := min(maxLinkTTL, r.ExpiresAt.Sub(now))
 	d, err := b.Download(ctx, fmt.Sprintf("%s/%d.zip", r.ObjectToken, r.PublishedAttempt), exportstore.DownloadOptions{FileName: name, TTL: ttl})
 	if err != nil {
-		s.o.Log.Warn("record export download failed", "export_id", r.ID, "group_id", groupID, "backend", r.BackendID, "err", err)
+		s.o.Log.WarnContext(ctx, "record export download failed", "export_id", r.ID, "group_id", groupID, "backend", r.BackendID, "err", err)
 		return exportstore.Download{}, ErrUnavailable
 	}
 	d.Name = name

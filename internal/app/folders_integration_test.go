@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/go-telegram/bot/models"
@@ -30,9 +31,11 @@ type fdLayoutJSON struct {
 
 func fdPath(gid int64, rest ...string) string {
 	p := "/api/groups/" + strconv.FormatInt(gid, 10) + "/blueprint-folders"
+	var pSb33 strings.Builder
 	for _, r := range rest {
-		p += "/" + r
+		pSb33.WriteString("/" + r)
 	}
+	p += pSb33.String()
 	return p
 }
 
@@ -127,7 +130,7 @@ func (e *plEnv) traceCount(t *testing.T, id int64) int {
 
 func (e *plEnv) burst(t *testing.T, n, want int) {
 	t.Helper()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		e.push(models.Message{Text: "burst " + strconv.Itoa(i)})
 	}
 	e.WaitRecords(t, e.gid, want, plWait)

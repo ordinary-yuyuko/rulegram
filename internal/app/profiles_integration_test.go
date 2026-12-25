@@ -25,6 +25,7 @@ type pfKindJSON struct {
 
 type pfEnv struct {
 	*plEnv
+
 	clk *testClock
 	n   int
 }

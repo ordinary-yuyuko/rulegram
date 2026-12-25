@@ -36,14 +36,14 @@ func TestBlueprintFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	var def *store.BlueprintFolder
-	if err := tx(t, db, func(tx *gorm.DB) (err error) { def, err = store.EnsureDefaultFolder(ctx, tx, g.ID, 7); return }); err != nil {
+	if err := tx(t, db, func(tx *gorm.DB) (err error) { def, err = store.EnsureDefaultFolder(ctx, tx, g.ID, 7); return err }); err != nil {
 		t.Fatal(err)
 	}
 	if def.Name != store.DefaultFolderName || def.IsDefault == nil || !*def.IsDefault || def.Position != 0 || def.CreatedBy != 7 {
 		t.Fatalf("default folder: %+v", def)
 	}
 	var again *store.BlueprintFolder
-	if err := tx(t, db, func(tx *gorm.DB) (err error) { again, err = store.EnsureDefaultFolder(ctx, tx, g.ID, 8); return }); err != nil || again.ID != def.ID {
+	if err := tx(t, db, func(tx *gorm.DB) (err error) { again, err = store.EnsureDefaultFolder(ctx, tx, g.ID, 8); return err }); err != nil || again.ID != def.ID {
 		t.Fatalf("ensure twice: %+v %v", again, err)
 	}
 	fs, err := store.ListFolders(ctx, db, g.ID)

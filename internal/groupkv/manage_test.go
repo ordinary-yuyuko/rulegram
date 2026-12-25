@@ -17,9 +17,11 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
-func sp(s string) *string { return &s }
+//go:fix inline
+func sp(s string) *string { return new(s) }
 
-func i64p(n int64) *int64 { return &n }
+//go:fix inline
+func i64p(n int64) *int64 { return new(n) }
 
 func wantInput(t *testing.T, err error, field, code string) {
 	t.Helper()
@@ -87,10 +89,10 @@ func TestManageOddNames(t *testing.T) {
 	r := newSvcRig(t)
 	gid := r.group(-1)
 	for _, name := range []string{"a/b?c#d%e", "警告:张三"} {
-		if _, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: name, Value: sp("v1")}); err != nil {
+		if _, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: name, Value: new("v1")}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: name, Value: sp("v2")}); err != nil {
+		if _, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: name, Value: new("v2")}); err != nil {
 			t.Fatal(err)
 		}
 		e, err := r.s.Get(ctx, gid, name)
@@ -220,41 +222,41 @@ func TestManageEditOps(t *testing.T) {
 		return res
 	}
 	start := r.clk.Now()
-	if res := edit(Edit{Op: OpSetString, Name: "s", Value: sp("v"), ExpiresIn: i64p(600)}); res.Fields["ok"] != true || res.Full {
+	if res := edit(Edit{Op: OpSetString, Name: "s", Value: new("v"), ExpiresIn: new(int64(600))}); res.Fields["ok"] != true || res.Full {
 		t.Fatalf("set %+v", res)
 	}
 	if e, _ := r.s.Get(ctx, gid, "s"); !e.ExpiresAt.Equal(start.Add(600 * time.Second)) {
 		t.Fatalf("set ex %+v", e)
 	}
-	edit(Edit{Op: OpSetString, Name: "s", Value: sp("w"), KeepExpiry: true})
+	edit(Edit{Op: OpSetString, Name: "s", Value: new("w"), KeepExpiry: true})
 	if e, _ := r.s.Get(ctx, gid, "s"); *e.Value != "w" || e.ExpiresAt == nil {
 		t.Fatalf("keep expiry %+v", e)
 	}
-	edit(Edit{Op: OpSetString, Name: "s", Value: sp("x")})
+	edit(Edit{Op: OpSetString, Name: "s", Value: new("x")})
 	if e, _ := r.s.Get(ctx, gid, "s"); *e.Value != "x" || e.ExpiresAt != nil {
 		t.Fatalf("plain set %+v", e)
 	}
-	if res := edit(Edit{Op: OpAddMember, Name: "list:trusted", Member: sp("42")}); res.Fields["value"] != int64(1) {
+	if res := edit(Edit{Op: OpAddMember, Name: "list:trusted", Member: new("42")}); res.Fields["value"] != int64(1) {
 		t.Fatalf("sadd %+v", res)
 	}
 	if r.value(gid, "SISMEMBER list:trusted 42") != true {
 		t.Fatal("member not visible to commands")
 	}
-	if res := edit(Edit{Op: OpRemoveMember, Name: "list:trusted", Member: sp("7")}); res.Fields["value"] != int64(0) {
+	if res := edit(Edit{Op: OpRemoveMember, Name: "list:trusted", Member: new("7")}); res.Fields["value"] != int64(0) {
 		t.Fatalf("srem missing %+v", res)
 	}
-	if res := edit(Edit{Op: OpRemoveMember, Name: "list:trusted", Member: sp("42")}); res.Fields["value"] != int64(1) {
+	if res := edit(Edit{Op: OpRemoveMember, Name: "list:trusted", Member: new("42")}); res.Fields["value"] != int64(1) {
 		t.Fatalf("srem %+v", res)
 	}
-	edit(Edit{Op: OpSetField, Name: "h", Field: sp("f"), Value: sp("1")})
+	edit(Edit{Op: OpSetField, Name: "h", Field: new("f"), Value: new("1")})
 	if r.value(gid, "HGET h f") != "1" {
 		t.Fatal("hset not visible")
 	}
-	if res := edit(Edit{Op: OpRemoveField, Name: "h", Field: sp("f")}); res.Fields["value"] != int64(1) {
+	if res := edit(Edit{Op: OpRemoveField, Name: "h", Field: new("f")}); res.Fields["value"] != int64(1) {
 		t.Fatalf("hdel %+v", res)
 	}
 	r.ok(gid, "SADD set a")
-	if res := edit(Edit{Op: OpSetExpiry, Name: "set", ExpiresIn: i64p(60)}); res.Fields["value"] != int64(1) {
+	if res := edit(Edit{Op: OpSetExpiry, Name: "set", ExpiresIn: new(int64(60))}); res.Fields["value"] != int64(1) {
 		t.Fatalf("expire %+v", res)
 	}
 	if r.value(gid, "TTL set") != int64(60) {
@@ -272,9 +274,9 @@ func TestManageEditOps(t *testing.T) {
 	if res := edit(Edit{Op: OpDelete, Name: "set"}); res.Fields["value"] != int64(0) {
 		t.Fatalf("del missing %+v", res)
 	}
-	_, err := r.s.Edit(ctx, gid, Edit{Op: OpAddMember, Name: "s", Member: sp("a")})
+	_, err := r.s.Edit(ctx, gid, Edit{Op: OpAddMember, Name: "s", Member: new("a")})
 	wantReason(t, err, ReasonWrongType)
-	_, err = r.s.Edit(ctx, gid, Edit{Op: OpSetField, Name: "s", Field: sp("a"), Value: sp("b")})
+	_, err = r.s.Edit(ctx, gid, Edit{Op: OpSetField, Name: "s", Field: new("a"), Value: new("b")})
 	wantReason(t, err, ReasonWrongType)
 
 	r.ok(gid, "SET disabled 1")
@@ -297,20 +299,20 @@ func TestManageEditInvalid(t *testing.T) {
 		field, code string
 	}{
 		{Edit{Op: "rename", Name: "a"}, "op", "unknown_value"},
-		{Edit{Op: OpSetString, Value: sp("v")}, "name", "required"},
-		{Edit{Op: OpSetString, Name: "a b", Value: sp("v")}, "name", "invalid_chars"},
-		{Edit{Op: OpSetString, Name: strings.Repeat("k", MaxKeyBytes+1), Value: sp("v")}, "name", "too_large"},
+		{Edit{Op: OpSetString, Value: new("v")}, "name", "required"},
+		{Edit{Op: OpSetString, Name: "a b", Value: new("v")}, "name", "invalid_chars"},
+		{Edit{Op: OpSetString, Name: strings.Repeat("k", MaxKeyBytes+1), Value: new("v")}, "name", "too_large"},
 		{Edit{Op: OpSetString, Name: "a"}, "value", "required"},
-		{Edit{Op: OpSetString, Name: "a", Value: sp(big)}, "value", "too_large"},
-		{Edit{Op: OpSetString, Name: "a", Value: sp("v"), ExpiresIn: i64p(0)}, "expires_in", "out_of_range"},
-		{Edit{Op: OpSetString, Name: "a", Value: sp("v"), ExpiresIn: i64p(60), KeepExpiry: true}, "keep_expiry", "out_of_range"},
+		{Edit{Op: OpSetString, Name: "a", Value: new(big)}, "value", "too_large"},
+		{Edit{Op: OpSetString, Name: "a", Value: new("v"), ExpiresIn: new(int64(0))}, "expires_in", "out_of_range"},
+		{Edit{Op: OpSetString, Name: "a", Value: new("v"), ExpiresIn: new(int64(60)), KeepExpiry: true}, "keep_expiry", "out_of_range"},
 		{Edit{Op: OpAddMember, Name: "a"}, "member", "required"},
-		{Edit{Op: OpAddMember, Name: "a", Member: sp(big)}, "member", "too_large"},
-		{Edit{Op: OpSetField, Name: "a", Value: sp("v")}, "field", "required"},
-		{Edit{Op: OpSetField, Name: "a", Field: sp("f")}, "value", "required"},
+		{Edit{Op: OpAddMember, Name: "a", Member: new(big)}, "member", "too_large"},
+		{Edit{Op: OpSetField, Name: "a", Value: new("v")}, "field", "required"},
+		{Edit{Op: OpSetField, Name: "a", Field: new("f")}, "value", "required"},
 		{Edit{Op: OpSetExpiry, Name: "a"}, "expires_in", "required"},
-		{Edit{Op: OpSetExpiry, Name: "a", ExpiresIn: i64p(-5)}, "expires_in", "out_of_range"},
-		{Edit{Op: OpSetExpiry, Name: "a", ExpiresIn: i64p(1 << 62)}, "expires_in", "out_of_range"},
+		{Edit{Op: OpSetExpiry, Name: "a", ExpiresIn: new(int64(-5))}, "expires_in", "out_of_range"},
+		{Edit{Op: OpSetExpiry, Name: "a", ExpiresIn: new(int64(1 << 62))}, "expires_in", "out_of_range"},
 	} {
 		_, err := r.s.Edit(ctx, gid, c.e)
 		wantInput(t, err, c.field, c.code)
@@ -327,14 +329,14 @@ func TestManageEditFullAndExists(t *testing.T) {
 	r.ok(gid, "SET a 1")
 	r.ok(gid, "SET b 1")
 	r.limit(gid, 2)
-	_, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: "c", Value: sp("v")})
+	_, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: "c", Value: new("v")})
 	wantReason(t, err, ReasonFull)
-	_, err = r.s.Edit(ctx, gid, Edit{Op: OpAddMember, Name: "set", Member: sp("m")})
+	_, err = r.s.Edit(ctx, gid, Edit{Op: OpAddMember, Name: "set", Member: new("m")})
 	wantReason(t, err, ReasonFull)
-	if res, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: "a", Value: sp("2")}); err != nil || res.Full {
+	if res, err := r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: "a", Value: new("2")}); err != nil || res.Full {
 		t.Fatalf("change existing %+v %v", res, err)
 	}
-	_, err = r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: "a", Value: sp("3"), IfAbsent: true})
+	_, err = r.s.Edit(ctx, gid, Edit{Op: OpSetString, Name: "a", Value: new("3"), IfAbsent: true})
 	wantReason(t, err, ReasonExists)
 	if r.value(gid, "GET a") != "2" {
 		t.Fatal("if_absent overwrote the value")

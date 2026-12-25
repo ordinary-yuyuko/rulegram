@@ -13,19 +13,22 @@ var (
 	tBefore = tNow.Add(-time.Hour)
 )
 
-func strPtr(s string) *string { return &s }
-func i64Ptr(v int64) *int64   { return &v }
+//go:fix inline
+func strPtr(s string) *string { return new(s) }
+
+//go:fix inline
+func i64Ptr(v int64) *int64 { return new(v) }
 
 func registered(status string) *store.Group {
-	return &store.Group{ID: 7, ChatID: -100, Title: "Old", Type: "supergroup", BotStatus: status, JoinedAt: tBefore, AddedByID: i64Ptr(1), AddedByName: strPtr("Ann")}
+	return &store.Group{ID: 7, ChatID: -100, Title: "Old", Type: "supergroup", BotStatus: status, JoinedAt: tBefore, AddedByID: new(int64(1)), AddedByName: new("Ann")}
 }
 
 func pendingReq() *store.AdmissionRequest {
-	return &store.AdmissionRequest{ChatID: -100, Title: "Old", AddedByID: i64Ptr(1), AddedByName: strPtr("Ann"), FirstSeenAt: tBefore, LastSeenAt: tBefore, Count: 2, Status: store.AdmissionRejected}
+	return &store.AdmissionRequest{ChatID: -100, Title: "Old", AddedByID: new(int64(1)), AddedByName: new("Ann"), FirstSeenAt: tBefore, LastSeenAt: tBefore, Count: 2, Status: store.AdmissionRejected}
 }
 
 func joinObs(src Source) Observation {
-	return Observation{ChatID: -100, Type: "supergroup", Title: strPtr("New"), Present: boolPtr(true), Source: src, AddedBy: &Person{ID: 2, Name: "Bob"}}
+	return Observation{ChatID: -100, Type: "supergroup", Title: new("New"), Present: new(true), Source: src, AddedBy: &Person{ID: 2, Name: "Bob"}}
 }
 
 type transitionCase struct {
@@ -140,7 +143,7 @@ func transitionCases() []transitionCase {
 		},
 		{
 			name: "probe registration has unknown adder and carries its admin list", cur: registered(store.BotStatusLeft), mode: store.AccessModeOpen,
-			obs: Observation{ChatID: -100, Present: boolPtr(true), Source: SourceProbe, AddedBy: &Person{ID: 2}, Admins: admins, HasAdmin: true, AdminsAt: tBefore},
+			obs: Observation{ChatID: -100, Present: new(true), Source: SourceProbe, AddedBy: &Person{ID: 2}, Admins: admins, HasAdmin: true, AdminsAt: tBefore},
 			check: func(t *testing.T, r Result) {
 				g := r.Group
 				if g.BotStatus != store.BotStatusPresent || g.AddedByID != nil || g.AddedByName != nil || !g.JoinedAt.Equal(tNow) {
@@ -154,7 +157,7 @@ func transitionCases() []transitionCase {
 		},
 		{
 			name: "leave", cur: registered(store.BotStatusPresent), mode: store.AccessModeOpen,
-			obs: Observation{ChatID: -100, Present: boolPtr(false), Source: SourceUpdate},
+			obs: Observation{ChatID: -100, Present: new(false), Source: SourceUpdate},
 			check: func(t *testing.T, r Result) {
 				g := r.Group
 				if !r.GroupDirty || g.BotStatus != store.BotStatusLeft || g.LeftAt == nil || !g.LeftAt.Equal(tNow) || !g.JoinedAt.Equal(tBefore) {
@@ -168,7 +171,7 @@ func transitionCases() []transitionCase {
 		},
 		{
 			name: "repeated join is unchanged", cur: registered(store.BotStatusPresent), mode: store.AccessModeOpen,
-			obs: Observation{ChatID: -100, Present: boolPtr(true), Source: SourceUpdate, AddedBy: &Person{ID: 2}},
+			obs: Observation{ChatID: -100, Present: new(true), Source: SourceUpdate, AddedBy: &Person{ID: 2}},
 			check: func(t *testing.T, r Result) {
 				unchangedGroup(t, r, registered(store.BotStatusPresent))
 				effects(t, r)
@@ -176,7 +179,7 @@ func transitionCases() []transitionCase {
 		},
 		{
 			name: "repeated leave is unchanged", cur: registered(store.BotStatusLeft), mode: store.AccessModeAllowlist,
-			obs: Observation{ChatID: -100, Present: boolPtr(false), Source: SourceProbe},
+			obs: Observation{ChatID: -100, Present: new(false), Source: SourceProbe},
 			check: func(t *testing.T, r Result) {
 				unchangedGroup(t, r, registered(store.BotStatusLeft))
 				effects(t, r)
@@ -184,12 +187,12 @@ func transitionCases() []transitionCase {
 		},
 		{
 			name: "leave of unregistered group is unchanged", mode: store.AccessModeOpen,
-			obs:   Observation{ChatID: -100, Present: boolPtr(false), Source: SourceProbe},
+			obs:   Observation{ChatID: -100, Present: new(false), Source: SourceProbe},
 			check: func(t *testing.T, r Result) { unchangedGroup(t, r, nil); effects(t, r) },
 		},
 		{
 			name: "present group no longer allowed leaves without notice", cur: registered(store.BotStatusPresent), mode: store.AccessModeAllowlist,
-			obs: Observation{ChatID: -100, Present: boolPtr(true), Source: SourceProbe},
+			obs: Observation{ChatID: -100, Present: new(true), Source: SourceProbe},
 			check: func(t *testing.T, r Result) {
 				unchangedGroup(t, r, registered(store.BotStatusPresent))
 				effects(t, r, EffectLeave)
@@ -236,7 +239,7 @@ func transitionCases() []transitionCase {
 		},
 		{
 			name: "title and type update", cur: registered(store.BotStatusLeft), mode: store.AccessModeOpen,
-			obs: Observation{ChatID: -100, Title: strPtr("Renamed"), Type: "group"},
+			obs: Observation{ChatID: -100, Title: new("Renamed"), Type: "group"},
 			check: func(t *testing.T, r Result) {
 				if !r.GroupDirty || r.Group.Title != "Renamed" || r.Group.Type != "group" || r.Group.BotStatus != store.BotStatusLeft {
 					t.Fatalf("group = %+v", r.Group)
@@ -245,12 +248,12 @@ func transitionCases() []transitionCase {
 		},
 		{
 			name: "same title and type unchanged", cur: registered(store.BotStatusPresent), mode: store.AccessModeOpen,
-			obs:   Observation{ChatID: -100, Title: strPtr("Old"), Type: "supergroup"},
+			obs:   Observation{ChatID: -100, Title: new("Old"), Type: "supergroup"},
 			check: func(t *testing.T, r Result) { unchangedGroup(t, r, registered(store.BotStatusPresent)) },
 		},
 		{
 			name: "title of unregistered group not registered", mode: store.AccessModeOpen,
-			obs:   Observation{ChatID: -100, Title: strPtr("X")},
+			obs:   Observation{ChatID: -100, Title: new("X")},
 			check: func(t *testing.T, r Result) { unchangedGroup(t, r, nil) },
 		},
 	}
@@ -340,14 +343,14 @@ func TestTransitionLeftAt(t *testing.T) {
 		}
 	})
 	t.Run("#2 query finds bot present", func(t *testing.T) {
-		obs := Observation{ChatID: -100, Type: "supergroup", Present: boolPtr(true), Source: SourceProbe}
+		obs := Observation{ChatID: -100, Type: "supergroup", Present: new(true), Source: SourceProbe}
 		r := Transition(left(), store.AccessModeOpen, false, nil, obs, tNow)
 		if r.Group.LeftAt != nil || r.Group.BotStatus != store.BotStatusPresent {
 			t.Fatalf("group = %+v", r.Group)
 		}
 	})
 	t.Run("#3 leave sets left_at", func(t *testing.T) {
-		obs := Observation{ChatID: -100, Present: boolPtr(false), Source: SourceUpdate}
+		obs := Observation{ChatID: -100, Present: new(false), Source: SourceUpdate}
 		r := Transition(registered(store.BotStatusPresent), store.AccessModeOpen, false, nil, obs, tNow)
 		if r.Group.LeftAt == nil || !r.Group.LeftAt.Equal(tNow) {
 			t.Fatalf("left_at = %v", r.Group.LeftAt)

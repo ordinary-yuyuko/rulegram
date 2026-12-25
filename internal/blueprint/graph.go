@@ -69,12 +69,16 @@ func closed(props map[string]*huma.Schema) *huma.Schema {
 	return &huma.Schema{Type: huma.TypeObject, Properties: props, AdditionalProperties: false}
 }
 
-func boolS() *huma.Schema   { return &huma.Schema{Type: huma.TypeBoolean} }
-func strS() *huma.Schema    { return &huma.Schema{Type: huma.TypeString} }
-func intS() *huma.Schema    { return &huma.Schema{Type: huma.TypeInteger, Format: "int64"} }
-func numS() *huma.Schema    { return &huma.Schema{Type: huma.TypeNumber} }
-func fp(f float64) *float64 { return &f }
-func intP(n int) *int       { return &n }
+func boolS() *huma.Schema { return &huma.Schema{Type: huma.TypeBoolean} }
+func strS() *huma.Schema  { return &huma.Schema{Type: huma.TypeString} }
+func intS() *huma.Schema  { return &huma.Schema{Type: huma.TypeInteger, Format: "int64"} }
+func numS() *huma.Schema  { return &huma.Schema{Type: huma.TypeNumber} }
+
+//go:fix inline
+func fp(f float64) *float64 { return new(f) }
+
+//go:fix inline
+func intP(n int) *int { return new(n) }
 func enumS(v ...string) *huma.Schema {
 	e := make([]any, len(v))
 	for i, s := range v {
@@ -126,24 +130,24 @@ func configSchema(kind string) *huma.Schema {
 		s.Required = []string{"expr"}
 		return s
 	case nodes.KindMute:
-		s := closed(map[string]*huma.Schema{"seconds": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(0), Maximum: fp(nodes.MaxMuteSeconds)}})
+		s := closed(map[string]*huma.Schema{"seconds": {Type: huma.TypeInteger, Format: "int64", Minimum: new(float64(0)), Maximum: new(float64(nodes.MaxMuteSeconds))}})
 		s.Required = []string{"seconds"}
 		return s
 	case nodes.KindSendMessage:
 		s := closed(map[string]*huma.Schema{
 			"text":           strS(),
 			"mention_admins": boolS(),
-			"mentions": {Type: huma.TypeArray, MaxItems: intP(nodes.MaxMentions), Items: closed(map[string]*huma.Schema{
+			"mentions": {Type: huma.TypeArray, MaxItems: new(nodes.MaxMentions), Items: closed(map[string]*huma.Schema{
 				"id": intS(), "username": strS(),
 			})},
-			"delete_after": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(0), Maximum: fp(nodes.MaxDeleteAfter)},
+			"delete_after": {Type: huma.TypeInteger, Format: "int64", Minimum: new(float64(0)), Maximum: new(float64(nodes.MaxDeleteAfter))},
 		})
 		s.Required = []string{"text", "mention_admins", "mentions", "delete_after"}
 		return s
 	case nodes.KindDMAdmins:
 		s := closed(map[string]*huma.Schema{
 			"to":       enumS(nodes.DMToOwner, nodes.DMToAdmins, nodes.DMToSelected),
-			"selected": {Type: huma.TypeArray, MaxItems: intP(nodes.MaxDMRecipients), Items: intS()},
+			"selected": {Type: huma.TypeArray, MaxItems: new(nodes.MaxDMRecipients), Items: intS()},
 			"text":     strS(),
 		})
 		s.Required = []string{"to", "selected", "text"}
@@ -168,7 +172,7 @@ func configSchema(kind string) *huma.Schema {
 			"key":      strS(),
 			"member":   strS(),
 			"field":    strS(),
-			"max_wait": {Type: huma.TypeInteger, Format: "int64", Minimum: fp(nodes.KVMaxWaitMin), Maximum: fp(nodes.KVMaxWaitMax)},
+			"max_wait": {Type: huma.TypeInteger, Format: "int64", Minimum: new(float64(nodes.KVMaxWaitMin)), Maximum: new(float64(nodes.KVMaxWaitMax))},
 		}
 		if kind == nodes.KindKVWrite {
 			props["value"], props["amount"], props["seconds"] = strS(), strS(), strS()

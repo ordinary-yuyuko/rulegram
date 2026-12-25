@@ -214,8 +214,7 @@ func invalidInput(loc, code string) error {
 }
 
 func groupKVErr(err error, in string) error {
-	var gki *groupkv.InputError
-	if errors.As(err, &gki) {
+	if gki, ok := errors.AsType[*groupkv.InputError](err); ok {
 		return groupKVInvalid(in, gki.Fields)
 	}
 	return mapErr(err)

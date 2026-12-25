@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"time"
+
 	// Looks unused, but without it startup fails on images that ship no zoneinfo files.
 	_ "time/tzdata"
 

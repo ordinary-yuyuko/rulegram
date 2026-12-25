@@ -28,6 +28,7 @@ type RecordExportSettingsInputBody struct {
 
 type RecordExportSettingsBody struct {
 	RecordExportSettingsInputBody
+
 	Timezone string               `json:"timezone" readOnly:"true"`
 	Backend  *RecordExportBackend `json:"backend" required:"false" readOnly:"true" doc:"null when no backend is configured"`
 }

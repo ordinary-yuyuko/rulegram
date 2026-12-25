@@ -225,10 +225,10 @@ func TestTrimRecords(t *testing.T) {
 		db := testutil.OpenTestDB(t)
 		a := m8bRecordGroup(t, db, -100)
 		b := m8bRecordGroup(t, db, -200)
-		for i := 0; i < 150; i++ {
+		for i := range 150 {
 			a.add(t, 1, "message", base.Add(time.Duration(i)*time.Minute))
 		}
-		for i := 0; i < 50; i++ {
+		for range 50 {
 			b.add(t, 1, "message", base)
 		}
 		ids := a.ids(t)
@@ -244,7 +244,7 @@ func TestTrimRecords(t *testing.T) {
 		db := testutil.OpenTestDB(t)
 		a := m8bRecordGroup(t, db, -100)
 		b := m8bRecordGroup(t, db, -200)
-		for i := 0; i < 10; i++ {
+		for range 10 {
 			a.add(t, 1, "message", base)
 			b.add(t, 1, "message", base)
 		}
@@ -263,7 +263,7 @@ func TestTrimRecords(t *testing.T) {
 	t.Run("#13 before", func(t *testing.T) {
 		db := testutil.OpenTestDB(t)
 		a := m8bRecordGroup(t, db, -100)
-		for i := 0; i < 8; i++ {
+		for i := range 8 {
 			a.add(t, 1, "message", base.Add(time.Duration(i)*time.Hour))
 		}
 		n, more := m8bDeleteOldest(t, db, store.TrimRecords, a.gid, 0, base.Add(150*time.Minute), 500)
@@ -274,7 +274,7 @@ func TestTrimRecords(t *testing.T) {
 	t.Run("#14 limit", func(t *testing.T) {
 		db := testutil.OpenTestDB(t)
 		a := m8bRecordGroup(t, db, -100)
-		for i := 0; i < 10; i++ {
+		for range 10 {
 			a.add(t, 1, "message", base)
 		}
 		ids := a.ids(t)
@@ -340,7 +340,7 @@ func TestDeleteRecordsByFilterAndIDs(t *testing.T) {
 				hit bool
 			}
 			var rows []row
-			for i := 0; i < 16; i++ {
+			for i := range 16 {
 				bp := int64(7 + i%2)
 				ev := []string{"message", "member_join"}[i/2%2]
 				label := []string{"ad", "x"}[i/4%2]
@@ -397,7 +397,7 @@ func TestDeleteRecordsByFilterAndIDs(t *testing.T) {
 			t.Fatal(err)
 		}
 		var last int64
-		for i := 0; i < 5; i++ {
+		for range 5 {
 			last = a.add(t, 7, "message", base)
 		}
 		var n int

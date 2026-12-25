@@ -9,12 +9,13 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
-func strp(s string) *string { return &s }
+//go:fix inline
+func strp(s string) *string { return new(s) }
 
 func sampleValue(typ string) Value {
 	switch typ {
 	case TypeParticipant:
-		return ParticipantValue{ID: 7, Name: "A", Username: "a", IsBot: true, IsPremium: true, Bio: strp("hi"),
+		return ParticipantValue{ID: 7, Name: "A", Username: "a", IsBot: true, IsPremium: true, Bio: new("hi"),
 			PersonalChannel: &PersonalChannel{ID: -100, Title: "t", Username: "c", Subscribers: 3, Description: "d"}, ChannelLooked: true}
 	case TypeMessage:
 		return MessageValue{Message: &material.Message{ID: 5, Text: "x"}}
@@ -83,9 +84,9 @@ func TestMessageFields(t *testing.T) {
 			{Type: "mention", Offset: u16("😀https://a.b x t.me/q "), Length: 5},
 			{Type: "text_mention", Offset: u16("😀https://a.b x t.me/q @spam "), Length: 3, User: &material.Person{ID: 3}},
 		},
-		Buttons: [][]material.Button{{{Text: "go", URL: strp("https://btn.example")}}},
+		Buttons: [][]material.Button{{{Text: "go", URL: new("https://btn.example")}}},
 	}
-	f := msgFields(t, m, material.Chat{ID: -1001234, Type: "supergroup", Username: strp("pub")})
+	f := msgFields(t, m, material.Chat{ID: -1001234, Type: "supergroup", Username: new("pub")})
 	if want := []string{"https://a.b", "https://tl.example", "t.me/q", "https://btn.example"}; !reflect.DeepEqual(f["links"], want) {
 		t.Errorf("links %v", f["links"])
 	}
@@ -107,7 +108,7 @@ func TestMessageFields(t *testing.T) {
 		chat material.Chat
 		want string
 	}{
-		{material.Chat{ID: -1001234, Type: "supergroup", Username: strp("pub")}, "https://t.me/pub/2"},
+		{material.Chat{ID: -1001234, Type: "supergroup", Username: new("pub")}, "https://t.me/pub/2"},
 		{material.Chat{ID: -1001234, Type: "supergroup"}, "https://t.me/c/1234/2"},
 		{material.Chat{ID: -55, Type: "group"}, ""},
 	} {

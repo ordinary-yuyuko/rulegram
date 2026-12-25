@@ -23,7 +23,8 @@ import (
 
 var pNow = time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 
-func tp(t time.Time) *time.Time { return &t }
+//go:fix inline
+func tp(t time.Time) *time.Time { return new(t) }
 
 func TestPurgeDue(t *testing.T) {
 	h := time.Hour
@@ -33,12 +34,12 @@ func TestPurgeDue(t *testing.T) {
 		after time.Duration
 		want  bool
 	}{
-		{"present with old left_at", GroupState{store.BotStatusPresent, tp(pNow.Add(-100 * h)), nil}, h, false},
-		{"left, not due", GroupState{store.BotStatusLeft, tp(pNow.Add(-30 * time.Minute)), nil}, h, false},
-		{"due", GroupState{store.BotStatusLeft, tp(pNow.Add(-2 * h)), nil}, h, true},
-		{"due, purged after leaving", GroupState{store.BotStatusLeft, tp(pNow.Add(-2 * h)), tp(pNow.Add(-h))}, h, false},
-		{"due, purged before leaving", GroupState{store.BotStatusLeft, tp(pNow.Add(-2 * h)), tp(pNow.Add(-3 * h))}, h, true},
-		{"after_left 0", GroupState{store.BotStatusLeft, tp(pNow.Add(-1000 * h)), nil}, 0, false},
+		{"present with old left_at", GroupState{store.BotStatusPresent, new(pNow.Add(-100 * h)), nil}, h, false},
+		{"left, not due", GroupState{store.BotStatusLeft, new(pNow.Add(-30 * time.Minute)), nil}, h, false},
+		{"due", GroupState{store.BotStatusLeft, new(pNow.Add(-2 * h)), nil}, h, true},
+		{"due, purged after leaving", GroupState{store.BotStatusLeft, new(pNow.Add(-2 * h)), new(pNow.Add(-h))}, h, false},
+		{"due, purged before leaving", GroupState{store.BotStatusLeft, new(pNow.Add(-2 * h)), new(pNow.Add(-3 * h))}, h, true},
+		{"after_left 0", GroupState{store.BotStatusLeft, new(pNow.Add(-1000 * h)), nil}, 0, false},
 		{"left without left_at", GroupState{store.BotStatusLeft, nil, nil}, h, false},
 	}
 	for _, c := range cases {
@@ -57,14 +58,14 @@ func TestPurgeAt(t *testing.T) {
 	if got := on.PurgeAt(store.BotStatusLeft, &left, nil); got == nil || !got.Equal(left.Add(time.Hour)) {
 		t.Fatalf("due: %v", got)
 	}
-	if got := on.PurgeAt(store.BotStatusLeft, &left, tp(left.Add(-time.Hour))); got == nil {
+	if got := on.PurgeAt(store.BotStatusLeft, &left, new(left.Add(-time.Hour))); got == nil {
 		t.Fatal("purged before leaving: nil")
 	}
 	for name, got := range map[string]*time.Time{
 		"off":     off.PurgeAt(store.BotStatusLeft, &left, nil),
 		"present": on.PurgeAt(store.BotStatusPresent, &left, nil),
 		"no left": on.PurgeAt(store.BotStatusLeft, nil, nil),
-		"purged":  on.PurgeAt(store.BotStatusLeft, &left, tp(left.Add(time.Minute))),
+		"purged":  on.PurgeAt(store.BotStatusLeft, &left, new(left.Add(time.Minute))),
 	} {
 		if got != nil {
 			t.Errorf("%s: %v", name, got)
@@ -102,7 +103,7 @@ type pGroup struct {
 func (e *pEnv) group(t *testing.T, chat int64, leftAgo time.Duration, records int) pGroup {
 	t.Helper()
 	ctx := context.Background()
-	g := &store.Group{ChatID: chat, Title: "g", Type: "supergroup", BotStatus: store.BotStatusLeft, JoinedAt: pNow.Add(-1000 * time.Hour), LeftAt: tp(e.now.Add(-leftAgo))}
+	g := &store.Group{ChatID: chat, Title: "g", Type: "supergroup", BotStatus: store.BotStatusLeft, JoinedAt: pNow.Add(-1000 * time.Hour), LeftAt: new(e.now.Add(-leftAgo))}
 	if err := store.CreateGroup(ctx, e.db, g); err != nil {
 		t.Fatal(err)
 	}
@@ -309,6 +310,7 @@ func TestSweepPurge(t *testing.T) {
 
 type pKV struct {
 	*pEnv
+
 	db2 *gorm.DB
 	gkv *groupkv.Service
 }
@@ -365,7 +367,7 @@ func (e *pKV) kvRows(t *testing.T, gid int64) (keys, members, stats, items int64
 	if err := e.db.Model(&store.GroupKVStats{}).Select("COALESCE(SUM(items), 0)").Where("group_id = ?", gid).Scan(&items).Error; err != nil {
 		t.Fatal(err)
 	}
-	return
+	return keys, members, stats, items
 }
 
 func (e *pKV) exec(ctx context.Context, gid int64, line string, write bool) error {
@@ -377,14 +379,15 @@ func (e *pKV) exec(ctx context.Context, gid int64, line string, write bool) erro
 	return err
 }
 
-func pIntp(v int) *int { return &v }
+//go:fix inline
+func pIntp(v int) *int { return new(v) }
 
 func TestPurgeGroupKV(t *testing.T) {
 	ctx := context.Background()
 	t.Run("#45 4000 items", func(t *testing.T) {
 		e := pKVSetup(t)
 		g := e.group(t, -1, 2*time.Hour, 3)
-		if err := store.SetGroupKVSettings(ctx, e.db, g.id, pIntp(5000), pIntp(7), pIntp(9), false); err != nil {
+		if err := store.SetGroupKVSettings(ctx, e.db, g.id, new(5000), new(7), new(9), false); err != nil {
 			t.Fatal(err)
 		}
 		e.fill(t, g.id)
@@ -428,7 +431,7 @@ func TestPurgeGroupKV(t *testing.T) {
 		}
 		e.wantPurged(t, g)
 		keys, members, stats, items := e.kvRows(t, g.id)
-		if members != 0 || !(keys == 0 && stats == 0 || keys == 1 && stats == 1 && items == 1) {
+		if members != 0 || ((keys != 0 || stats != 0) && (keys != 1 || stats != 1 || items != 1)) {
 			t.Fatalf("left keys %d members %d stats %d items %d", keys, members, stats, items)
 		}
 		got, err := store.GetGroup(ctx, e.db, g.id)

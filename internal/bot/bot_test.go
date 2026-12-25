@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/netip"
 	"regexp"
@@ -55,7 +54,7 @@ func newEnv(t *testing.T) *env {
 
 func newEnvWith(t *testing.T, el auth.Eligibility) *env {
 	t.Helper()
-	return newEnvLog(t, el, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	return newEnvLog(t, el, slog.New(slog.DiscardHandler))
 }
 
 func newEnvLog(t *testing.T, el auth.Eligibility, log *slog.Logger) *env {
@@ -537,7 +536,7 @@ func (f *fakeIntake) taken() ([]int64, []material.Snapshot) {
 func TestEditedMessagesReachIntake(t *testing.T) {
 	const chat = int64(-1007001)
 	in := &fakeIntake{}
-	e := newEnvIntake(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in)
+	e := newEnvIntake(t, nil, slog.New(slog.DiscardHandler), in)
 	from := &models.User{ID: 51, FirstName: "Dee"}
 	e.tg.PushGroupEdit(chat, models.Message{ID: 7, From: from, LeftChatMember: &models.User{ID: 9}}, 100)
 	e.tg.PushUpdateTwice(models.Update{EditedMessage: &models.Message{ID: 8, From: from, Chat: models.Chat{ID: 51, Type: models.ChatTypePrivate}, Text: "private edit", EditDate: 100}})
@@ -568,7 +567,7 @@ func TestEditedMessagesReachIntake(t *testing.T) {
 func TestMemberJoinsReachIntake(t *testing.T) {
 	const chat = int64(-1007002)
 	in := &fakeIntake{}
-	e := newEnvFull(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in, true)
+	e := newEnvFull(t, nil, slog.New(slog.DiscardHandler), in, true)
 	e.tg.NewGroup(chat, "G", models.ChatTypeSupergroup)
 	e.tg.AddMemberSilently(chat, 40, models.ChatMemberTypeAdministrator)
 	e.tg.AddMemberSilently(chat, 41, models.ChatMemberTypeMember)
@@ -612,7 +611,7 @@ func TestMemberJoinsReachIntake(t *testing.T) {
 func TestJoinRequestsReachIntake(t *testing.T) {
 	const chat = int64(-1007003)
 	in := &fakeIntake{}
-	e := newEnvFull(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in, true)
+	e := newEnvFull(t, nil, slog.New(slog.DiscardHandler), in, true)
 	e.tg.NewGroup(chat, "G", models.ChatTypeSupergroup)
 	e.tg.AddMemberSilently(chat, 40, models.ChatMemberTypeAdministrator)
 	e.tg.AddBotSilently(chat, 40)
@@ -644,7 +643,7 @@ func TestJoinRequestsReachIntake(t *testing.T) {
 func TestUnservedGroupStillRefreshes(t *testing.T) {
 	const chat = int64(-1007009)
 	in := &fakeIntake{}
-	e := newEnvFull(t, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), in, true)
+	e := newEnvFull(t, nil, slog.New(slog.DiscardHandler), in, true)
 	e.tg.NewGroup(chat, "G", models.ChatTypeSupergroup)
 	e.tg.AddMemberSilently(chat, 40, models.ChatMemberTypeAdministrator)
 	e.tg.AddMemberSilently(chat, 41, models.ChatMemberTypeMember)

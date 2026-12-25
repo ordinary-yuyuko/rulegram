@@ -148,6 +148,7 @@ func (c *pollCounter) n() int {
 
 type countedBody struct {
 	io.ReadCloser
+
 	c    *pollCounter
 	once sync.Once
 }
@@ -173,7 +174,7 @@ func startManager(t *testing.T, lease *fakeLease, tune ...func(*faketg.Server)) 
 	for _, f := range tune {
 		f(e.tg)
 	}
-	h := &handler{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	h := &handler{log: slog.New(slog.DiscardHandler)}
 	cfg := Config{Token: faketg.Token, BotID: faketg.BotID, Endpoint: e.tg.URL(), HTTPClient: &http.Client{Transport: e.polls}}
 	m := newManager(managerOptions{
 		Lease:  lease,

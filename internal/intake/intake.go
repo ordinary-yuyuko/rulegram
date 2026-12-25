@@ -231,9 +231,9 @@ func (s *Service) drop(chatID, groupID, eventID int64, reason string) {
 
 func (s *Service) fail(ctx context.Context, seen string, groupID, eventID int64, reason string, err error) {
 	if derr := s.o.KV.Del(context.WithoutCancel(ctx), seen); derr != nil {
-		s.o.Log.Warn("intake release dedup key failed", "group_id", groupID, "event_id", eventID, "err", derr)
+		s.o.Log.WarnContext(ctx, "intake release dedup key failed", "group_id", groupID, "event_id", eventID, "err", derr)
 	}
-	s.o.Log.Warn("intake failed", "group_id", groupID, "event_id", eventID, "step", reason, "err", err)
+	s.o.Log.WarnContext(ctx, "intake failed", "group_id", groupID, "event_id", eventID, "step", reason, "err", err)
 }
 
 func newTaskID() (string, error) {

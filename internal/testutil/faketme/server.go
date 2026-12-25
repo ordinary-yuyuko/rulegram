@@ -118,6 +118,7 @@ type route struct {
 
 type Server struct {
 	*httptest.Server
+
 	mu       sync.Mutex
 	routes   map[string]route
 	requests map[string]int

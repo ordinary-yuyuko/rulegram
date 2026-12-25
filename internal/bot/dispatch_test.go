@@ -13,7 +13,7 @@ func TestDispatchOrderPerKey(t *testing.T) {
 	ctx := context.Background()
 	var mu sync.Mutex
 	var got []int
-	for i := 0; i < 200; i++ {
+	for i := range 200 {
 		d.Submit(ctx, -1, func(context.Context) {
 			mu.Lock()
 			got = append(got, i)
@@ -54,7 +54,7 @@ func TestDispatchFullQueueBlocks(t *testing.T) {
 	started := make(chan struct{})
 	d.Submit(ctx, -1, func(context.Context) { close(started); <-release })
 	<-started
-	for i := 0; i < queueSize; i++ {
+	for range queueSize {
 		d.Submit(ctx, -1, func(context.Context) {})
 	}
 	var submitted atomic.Bool

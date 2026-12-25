@@ -46,27 +46,23 @@ func classify(taskCtx context.Context, err error) records.StepError {
 	// Must come before the task timeout check: waiting for a concurrency slot, or for a turn at the group KV
 	// store, returns only when the task is about to time out, so by here the task context has usually expired
 	// and would be read as task_timeout.
-	var qe *llmupstreams.QuotaError
-	if errors.As(err, &qe) {
+	if _, ok := errors.AsType[*llmupstreams.QuotaError](err); ok {
 		return records.StepError{Category: CategoryQuota, Reason: ReasonQuotaExhausted}
 	}
-	var lw *llmupstreams.LimitWaitError
-	if errors.As(err, &lw) {
+	if _, ok := errors.AsType[*llmupstreams.LimitWaitError](err); ok {
 		return records.StepError{Category: CategoryTimeout, Reason: ReasonLimitWait}
 	}
 	var ge *groupkv.Error
-	if errors.As(err, &ge) && !(ge.Reason == groupkv.ReasonStorage && errors.Is(taskCtx.Err(), context.DeadlineExceeded)) {
+	if errors.As(err, &ge) && (ge.Reason != groupkv.ReasonStorage || !errors.Is(taskCtx.Err(), context.DeadlineExceeded)) {
 		return records.StepError{Category: CategoryGroupKV, Reason: ge.Reason}
 	}
 	if errors.Is(taskCtx.Err(), context.DeadlineExceeded) {
 		return records.StepError{Category: CategoryTimeout, Reason: ReasonTaskTimeout}
 	}
-	var ni *nilInputError
-	if errors.As(err, &ni) {
+	if ni, ok := errors.AsType[*nilInputError](err); ok {
 		return records.StepError{Category: CategoryNilInput, Reason: ni.port}
 	}
-	var ee *nodes.ExprError
-	if errors.As(err, &ee) {
+	if ee, ok := errors.AsType[*nodes.ExprError](err); ok {
 		return records.StepError{Category: CategoryExpression, Reason: ee.Issue.Code}
 	}
 	var ae *nodes.ActionError
@@ -76,12 +72,10 @@ func classify(taskCtx context.Context, err error) records.StepError {
 	if errors.As(err, &ae) {
 		return records.StepError{Category: CategoryAction, Reason: ae.Reason}
 	}
-	var rej *llmupstreams.Rejection
-	if errors.As(err, &rej) {
+	if rej, ok := errors.AsType[*llmupstreams.Rejection](err); ok {
 		return records.StepError{Category: CategoryUnavailable, Reason: rej.Reason}
 	}
-	var ue *llmclient.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*llmclient.Error](err); ok {
 		return records.StepError{Category: CategoryUpstream, Reason: ue.Kind}
 	}
 	return internalErr()

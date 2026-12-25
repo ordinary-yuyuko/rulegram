@@ -41,7 +41,7 @@ func ent(typ, s, sub string) material.Entity {
 
 func textSnapshot(text string, ents []material.Entity, people ...material.Person) records.Trace {
 	tr := messageTrace(people[0], text)
-	tr.Snapshot.Chat.Username = sp("oldgroup")
+	tr.Snapshot.Chat.Username = new("oldgroup")
 	tr.Snapshot.Message.Entities = ents
 	for i, p := range people[1:] {
 		tr.Snapshot.Message.Entities = append(tr.Snapshot.Message.Entities, material.Entity{Type: "text_mention", Offset: 1000 + i, User: &p})
@@ -50,8 +50,8 @@ func textSnapshot(text string, ents []material.Entity, people ...material.Person
 }
 
 func TestReplaceText(t *testing.T) {
-	bob := material.Person{ID: 4242, Name: "Bob", Username: sp("bob")}
-	x := material.Person{ID: 8, Name: "X", Username: sp("xx")}
+	bob := material.Person{ID: 4242, Name: "Bob", Username: new("bob")}
+	x := material.Person{ID: 8, Name: "X", Username: new("xx")}
 	smith := material.Person{ID: 99, Name: "Bob Smith"}
 	user1 := material.Person{ID: 55, Name: "user_1"}
 	type wantEnt struct {

@@ -92,7 +92,7 @@ func TestPlanSendMatchesDo(t *testing.T) {
 func TestPlanDoesNotCountRate(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, actions.GroupTypeSupergroup, true, nil)
-	for i := 0; i < actions.DefaultSendPerMinute+3; i++ {
+	for i := range actions.DefaultSendPerMinute + 3 {
 		res := e.svc.Plan(ctx, actions.Request{Action: actions.ActionSendMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, Message: &actions.Message{Text: "x"}})
 		if res.Result != actions.ResultDryRun {
 			t.Fatalf("plan %d %+v", i, res)

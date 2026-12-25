@@ -61,6 +61,7 @@ type BlueprintVersionMeta struct {
 
 type BlueprintDetail struct {
 	BlueprintItem
+
 	FolderID  int64                `json:"folder_id"`
 	Version   BlueprintVersionMeta `json:"version"`
 	Graph     blueprint.Graph      `json:"graph"`
@@ -73,6 +74,7 @@ type BlueprintDetail struct {
 
 type CreatedBlueprint struct {
 	BlueprintDetail
+
 	TurnedOff []BlueprintTurnedOff `json:"turned_off" doc:"Switches turned off because the group is not granted them"`
 }
 
@@ -80,6 +82,7 @@ type CreatedBlueprintOutput struct{ Body CreatedBlueprint }
 
 type BlueprintVersion struct {
 	BlueprintVersionMeta
+
 	Graph            blueprint.Graph `json:"graph"`
 	PendingSendNodes []string        `json:"pending_send_nodes" doc:"IDs of the send nodes in this version that wait for the group owner to enable them"`
 }
@@ -323,6 +326,7 @@ type BlueprintTraceList struct {
 type ListBlueprintTracesInput struct {
 	BlueprintPathInput
 	PageNumberInput
+
 	Event string `query:"event" required:"false" enum:"message,member_join,join_request" doc:"Only temporary execution logs of this event; total counts the matching ones"`
 }
 

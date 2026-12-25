@@ -100,7 +100,7 @@ func classifyRead(g *blueprint.Graph, path string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	if len(segs) > 3 && !(typ == nodes.TypeParticipant && segs[2] == "personal_channel") {
+	if len(segs) > 3 && (typ != nodes.TypeParticipant || segs[2] != "personal_channel") {
 		return "", false
 	}
 	return class, true

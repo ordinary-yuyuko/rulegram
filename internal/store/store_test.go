@@ -17,14 +17,15 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-func ptr(s string) *string { return &s }
+//go:fix inline
+func ptr(s string) *string { return new(s) }
 
 func TestUpsertUser(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
 
 	u1, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{
-		TelegramID: 42, Username: ptr("alice"), DisplayName: "Alice A", LanguageCode: ptr("en"),
+		TelegramID: 42, Username: new("alice"), DisplayName: "Alice A", LanguageCode: new("en"),
 	}, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -807,7 +808,7 @@ func TestLLMUpstreamGroupQuotasAndIndexes(t *testing.T) {
 	}
 	limit := int64(500)
 	q := func(up, g int64) *store.LLMUpstreamGroupQuota {
-		return &store.LLMUpstreamGroupQuota{LLMUpstreamID: up, GroupID: g, QuotaUnit: ptr("calls"), QuotaPeriod: ptr("week"), QuotaLimit: &limit, UpdatedBy: 1, UpdatedAt: now}
+		return &store.LLMUpstreamGroupQuota{LLMUpstreamID: up, GroupID: g, QuotaUnit: new("calls"), QuotaPeriod: new("week"), QuotaLimit: &limit, UpdatedBy: 1, UpdatedAt: now}
 	}
 	for _, r := range []*store.LLMUpstreamGroupQuota{q(a.ID, g1.ID), q(a.ID, g2.ID), q(b.ID, g1.ID), {LLMUpstreamID: b.ID, GroupID: g2.ID, UpdatedBy: 1, UpdatedAt: now}} {
 		if err := db.Create(r).Error; err != nil {
@@ -855,8 +856,8 @@ func TestLLMUpstreamLimitColumnsBumpRev(t *testing.T) {
 		func(c *store.LLMUpstream) string { c.RetryBackoffMS = &backoff; return "RetryBackoffMS" },
 		func(c *store.LLMUpstream) string { c.MaxConcurrency = &conc; return "MaxConcurrency" },
 		func(c *store.LLMUpstream) string { c.PerMinute = &rpm; return "PerMinute" },
-		func(c *store.LLMUpstream) string { c.QuotaUnit = ptr("tokens"); return "QuotaUnit" },
-		func(c *store.LLMUpstream) string { c.QuotaPeriod = ptr("month"); return "QuotaPeriod" },
+		func(c *store.LLMUpstream) string { c.QuotaUnit = new("tokens"); return "QuotaUnit" },
+		func(c *store.LLMUpstream) string { c.QuotaPeriod = new("month"); return "QuotaPeriod" },
 		func(c *store.LLMUpstream) string { c.QuotaLimit = &limit; return "QuotaLimit" },
 	}
 	for i, f := range set {

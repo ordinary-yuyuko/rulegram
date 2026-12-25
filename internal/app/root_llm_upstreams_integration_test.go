@@ -25,6 +25,7 @@ const rcCooldown = 300 * time.Millisecond
 
 type rcEnv struct {
 	*testutil.AppEnv
+
 	up, other *fakellm.Server
 	closed    string
 	root      *http.Client
@@ -153,11 +154,11 @@ func (r *rcRetry) String() string {
 		switch v := p.(type) {
 		case *int64:
 			if v != nil {
-				return fmt.Sprint(*v)
+				return strconv.FormatInt(*v, 10)
 			}
 		case *int:
 			if v != nil {
-				return fmt.Sprint(*v)
+				return strconv.Itoa(*v)
 			}
 		}
 		return "null"
@@ -389,7 +390,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			if req.Header.Get("Authorization") != "Bearer "+fakellm.Key {
 				t.Fatalf("%s: Authorization %q", c.proto, req.Header.Get("Authorization"))
 			}
-			if v := req.Header.Get("anthropic-version"); (c.proto == fakellm.ProtocolAnthropic) != (v != "") {
+			if v := req.Header.Get("Anthropic-Version"); (c.proto == fakellm.ProtocolAnthropic) != (v != "") {
 				t.Fatalf("%s: anthropic-version %q", c.proto, v)
 			}
 		}
@@ -1071,7 +1072,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 		}
 		for i := range after {
 			b, a := before[i], after[i]
-			if a.GroupID != b.GroupID || fmt.Sprint(a.QuotaLimit == nil) != fmt.Sprint(b.QuotaLimit == nil) || (a.QuotaLimit != nil && *a.QuotaLimit != *b.QuotaLimit) || !a.UpdatedAt.Equal(b.UpdatedAt) {
+			if a.GroupID != b.GroupID || strconv.FormatBool(a.QuotaLimit == nil) != strconv.FormatBool(b.QuotaLimit == nil) || (a.QuotaLimit != nil && *a.QuotaLimit != *b.QuotaLimit) || !a.UpdatedAt.Equal(b.UpdatedAt) {
 				t.Fatalf("exception changed: %+v -> %+v", b, a)
 			}
 		}

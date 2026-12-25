@@ -339,7 +339,7 @@ func waitHealthy(base string, done <-chan error) error {
 	for time.Now().Before(deadline) {
 		select {
 		case err := <-done:
-			return fmt.Errorf("app.Run exited before becoming healthy: %v", err)
+			return fmt.Errorf("app.Run exited before becoming healthy: %w", err)
 		default:
 		}
 		resp, err := client.Get(base + "/healthz")

@@ -280,20 +280,16 @@ func TestSetModeExcludesJoins(t *testing.T) {
 		start := make(chan struct{})
 		for i := range joins {
 			chat := -int64(1000*(round+1) + i)
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				<-start
-				errs <- gs.Observe(ctx, groups.Observation{ChatID: chat, Type: "supergroup", Present: ptr(true), Source: groups.SourceUpdate, AddedBy: &groups.Person{ID: 7, Name: "P"}})
-			}()
+				errs <- gs.Observe(ctx, groups.Observation{ChatID: chat, Type: "supergroup", Present: new(true), Source: groups.SourceUpdate, AddedBy: &groups.Person{ID: 7, Name: "P"}})
+			})
 		}
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			<-start
 			_, err := s.SetMode(ctx, store.AccessModeAllowlist, rootID)
 			errs <- err
-		}()
+		})
 		close(start)
 		wg.Wait()
 		close(errs)
@@ -319,7 +315,8 @@ func TestSetModeExcludesJoins(t *testing.T) {
 	}
 }
 
-func ptr[T any](v T) *T { return &v }
+//go:fix inline
+func ptr[T any](v T) *T { return new(v) }
 
 func TestPreviewModeMatchesSwitch(t *testing.T) {
 	ctx := context.Background()

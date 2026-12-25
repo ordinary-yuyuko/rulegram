@@ -84,7 +84,7 @@ func TestSenderZero(t *testing.T) {
 func TestSenderIgnoresLookupBudget(t *testing.T) {
 	svc, tg, _ := newService(t)
 	s := svc.Session(7001, Limit{})
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		s.Lookups().Take()
 	}
 	if _, ok := s.Lookups().Take(); ok {

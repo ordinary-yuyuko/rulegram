@@ -181,9 +181,8 @@ func (p pack) ids() []int64 {
 }
 
 func imageTrace(name string, keys ...string) records.Trace {
-	tr := messageTrace(material.Person{ID: 4242, Name: name, Username: sp("bob")}, "hi "+name)
+	tr := messageTrace(material.Person{ID: 4242, Name: name, Username: new("bob")}, "hi "+name)
 	for i, k := range keys {
-		k := k
 		tr.Images = append(tr.Images, records.ImageEntry{ID: "im" + string(rune('a'+i)), Kind: "photo", Owner: "message", Key: &k, FileID: "fid_" + k, FileUniqueID: k, Status: "ok"})
 	}
 	return tr
@@ -271,7 +270,7 @@ func TestBuildManifestRedacted(t *testing.T) {
 	e := newBuildEnv(t)
 	e.imgs.data["AQADk1"] = []byte("png")
 	tr := imageTrace("one", "AQADk1")
-	tr.Snapshot.Chat.Username = sp("thegroup")
+	tr.Snapshot.Chat.Username = new("thegroup")
 	e.add(t, tr)
 	since, until := packedAt.Add(-48*time.Hour), packedAt
 	for _, opts := range [][]string{{"group"}, {"names"}, {}} {
@@ -537,10 +536,10 @@ func TestBuildCancel(t *testing.T) {
 func TestBuildGroupUsernameFromLatestRecord(t *testing.T) {
 	e := newBuildEnv(t)
 	old := imageTrace("a")
-	old.Snapshot.Chat.Username = sp("oldname")
+	old.Snapshot.Chat.Username = new("oldname")
 	e.add(t, old)
 	cur := imageTrace("b")
-	cur.Snapshot.Chat.Username = sp("newname")
+	cur.Snapshot.Chat.Username = new("newname")
 	in := e.input(t, "all", 0)
 	e.add(t, cur)
 	in.Filter.Event = "message"

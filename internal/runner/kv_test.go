@@ -299,9 +299,7 @@ func TestKVParkLeavesBeforeSlot(t *testing.T) {
 			return err
 		}
 		during, _ = f.waiting()
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for {
 				f.r.slots.mu.Lock()
 				w := f.r.slots.woken
@@ -313,7 +311,7 @@ func TestKVParkLeavesBeforeSlot(t *testing.T) {
 			}
 			after, _ = f.waiting()
 			f.r.slots.release()
-		}()
+		})
 		return nil
 	}
 	out, err := f.env().KV(context.Background(), kvReq(t, "INCR warn:42", true, 10*time.Second))

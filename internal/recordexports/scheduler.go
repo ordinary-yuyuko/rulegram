@@ -116,7 +116,7 @@ func (s *Service) RunBatch(ctx context.Context) error {
 	if err != nil || len(batch) == 0 {
 		return err
 	}
-	s.o.Log.Info("record export batch started", "generation", lease.Generation, "exports", len(batch))
+	s.o.Log.InfoContext(ctx, "record export batch started", "generation", lease.Generation, "exports", len(batch))
 	return s.runBatch(ctx, lease.Generation, batch)
 }
 
@@ -198,7 +198,7 @@ func (s *Service) runBatch(ctx context.Context, gen int64, batch []*job) error {
 	var died atomic.Bool
 	var wg sync.WaitGroup
 	for _, j := range batch {
-		j.ctx, j.cancel = context.WithCancelCause(batchCtx)
+		j.ctx, j.cancel = context.WithCancelCause(batchCtx) //nolint:fatcontext // each job gets its own child of batchCtx, nothing nests across iterations
 		wg.Go(func() {
 			defer j.done.Store(true)
 			defer j.cancel(nil)
@@ -245,13 +245,13 @@ func (s *Service) renewLoop(ctx context.Context, cancelBatch context.CancelCause
 		n, err := store.RenewExportLease(ctx, s.o.DB, s.owner, gen, now.Add(leaseFor))
 		switch {
 		case err == nil && n == 0:
-			s.o.Log.Warn("record export lease taken over", "generation", gen)
+			s.o.Log.WarnContext(ctx, "record export lease taken over", "generation", gen)
 			cancelBatch(errLeaseLost)
 			return
 		case err == nil:
 			lastOK = now
 		case now.Sub(lastOK) >= giveUpAfter:
-			s.o.Log.Warn("record export lease not renewed, stopping the batch", "generation", gen, "err", err)
+			s.o.Log.WarnContext(ctx, "record export lease not renewed, stopping the batch", "generation", gen, "err", err)
 			cancelBatch(errLeaseLost)
 			return
 		}
@@ -332,7 +332,7 @@ func (s *Service) runJob(parent context.Context, gen int64, j *job) (died bool) 
 	if err != nil {
 		r, rerr := store.GetRecordExport(wctx, s.o.DB, j.row.GroupID, j.row.ID)
 		if rerr == nil && r.Status == store.RecordExportReady && r.PublishedAttempt == j.row.AttemptNo {
-			log.Info("record export ready", "duration", time.Since(started), "records", art.Records, "size", art.Size)
+			log.InfoContext(parent, "record export ready", "duration", time.Since(started), "records", art.Records, "size", art.Size)
 			return false
 		}
 		s.finishErr(parent, ctx, wctx, gen, j, err, started)
@@ -340,10 +340,10 @@ func (s *Service) runJob(parent context.Context, gen int64, j *job) (died bool) 
 	}
 	if n == 0 {
 		// 不要在这里删对象：这一行已经被接手或撤销，可能属于别的尝试了。对象由清理任务按行上的信息删
-		log.Info("record export no longer ours", "duration", time.Since(started))
+		log.InfoContext(parent, "record export no longer ours", "duration", time.Since(started))
 		return false
 	}
-	log.Info("record export ready", "duration", time.Since(started), "records", art.Records, "size", art.Size)
+	log.InfoContext(parent, "record export ready", "duration", time.Since(started), "records", art.Records, "size", art.Size)
 	return false
 }
 
@@ -361,28 +361,28 @@ func (s *Service) finishErr(parent, ctx, wctx context.Context, gen int64, j *job
 	}
 	if reason != "" {
 		if _, err := store.MarkExportFailed(wctx, s.o.DB, j.row.ID, gen, reason, now); err != nil {
-			log.Warn("record export not marked failed", "err", err)
+			log.WarnContext(parent, "record export not marked failed", "err", err)
 			return
 		}
-		log.Info("record export failed", "reason", reason)
+		log.InfoContext(parent, "record export failed", "reason", reason)
 		return
 	}
 	cause := context.Cause(ctx)
 	switch {
 	case parent.Err() != nil:
 		if _, err := store.RequeueExport(wctx, s.o.DB, j.row.ID, gen, now, false); err != nil {
-			log.Warn("record export not requeued on shutdown", "err", err)
+			log.WarnContext(parent, "record export not requeued on shutdown", "err", err)
 		}
-		log.Info("record export requeued on shutdown")
+		log.InfoContext(parent, "record export requeued on shutdown")
 	case errors.Is(cause, errRowGone), errors.Is(cause, errLeaseLost):
-		log.Info("record export stopped", "cause", cause)
+		log.InfoContext(parent, "record export stopped", "cause", cause)
 	default:
 		if errors.Is(cause, errAttemptTooLong) {
 			err = cause
 		}
 		if _, rerr := store.RequeueExport(wctx, s.o.DB, j.row.ID, gen, now, true); rerr != nil {
-			log.Warn("record export not requeued", "err", rerr)
+			log.WarnContext(parent, "record export not requeued", "err", rerr)
 		}
-		log.Warn("record export attempt failed", "err", err)
+		log.WarnContext(parent, "record export attempt failed", "err", err)
 	}
 }

@@ -74,7 +74,7 @@ func TestMS8US7(t *testing.T) {
 
 	t.Run("AS2 改成 40 天", func(t *testing.T) {
 		d39, d41, d43 := e.usageAt(t, day(39)), e.usageAt(t, day(41)), e.usageAt(t, day(43))
-		e.setSettings(t, m8bP(10000), m8bP(90), m8bP(40)).want(t, "usage 40", http.StatusOK)
+		e.setSettings(t, new(10000), new(90), new(40)).want(t, "usage 40", http.StatusOK)
 		e.sweep(t)
 		if !e.usageExists(t, d39) || !e.usageExists(t, d41) || e.usageExists(t, d43) {
 			t.Fatalf("39 %v 41 %v 43 %v", e.usageExists(t, d39), e.usageExists(t, d41), e.usageExists(t, d43))
@@ -82,11 +82,11 @@ func TestMS8US7(t *testing.T) {
 	})
 
 	t.Run("AS3 填 30：422", func(t *testing.T) {
-		e.setSettings(t, m8bP(10000), m8bP(90), m8bP(30)).wantField(t, "usage 30", "body.usage_days", "out_of_range")
+		e.setSettings(t, new(10000), new(90), new(30)).wantField(t, "usage 30", "body.usage_days", "out_of_range")
 	})
 
 	t.Run("AS4 不限：一条不删；用量页两个字段都是 null", func(t *testing.T) {
-		e.setSettings(t, m8bP(10000), m8bP(90), nil).want(t, "usage null", http.StatusOK)
+		e.setSettings(t, new(10000), new(90), nil).want(t, "usage null", http.StatusOK)
 		id := e.usageAt(t, day(3000))
 		e.sweep(t)
 		if !e.usageExists(t, id) {
@@ -112,7 +112,7 @@ func TestMS8US7(t *testing.T) {
 		e.usageAt(t, monthStart.Add(time.Minute))
 		e.usageAt(t, now.Add(-time.Minute))
 		e.usageAt(t, day(60))
-		e.setSettings(t, m8bP(10000), m8bP(90), m8bP(35)).want(t, "usage 35", http.StatusOK)
+		e.setSettings(t, new(10000), new(90), new(35)).want(t, "usage 35", http.StatusOK)
 		before, err := e.LLMUpstreams.QuotaStatus(ctx, e.gid)
 		if err != nil {
 			t.Fatal(err)

@@ -50,6 +50,7 @@ func (c *testClock) Advance(d time.Duration) {
 // chat until released, and append admins faketg cannot model (other bots).
 type wrappedTG struct {
 	groups.Telegram
+
 	mu      sync.Mutex
 	gates   map[int64]chan struct{}
 	entered chan int64
@@ -103,6 +104,7 @@ func (w *wrappedTG) AddExtraAdmin(chatID int64, m telegram.ChatMember) {
 
 type groupsEnv struct {
 	*testutil.AppEnv
+
 	Clock *testClock
 	Wrap  *wrappedTG
 }
@@ -259,6 +261,7 @@ type groupAdminJSON struct {
 
 type groupJSON struct {
 	rootGroupJSON
+
 	AdminsSyncedAt *time.Time       `json:"admins_synced_at"`
 	AdminsStale    bool             `json:"admins_stale"`
 	AdminType      *string          `json:"admin_type"`

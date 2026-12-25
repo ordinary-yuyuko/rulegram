@@ -9,13 +9,13 @@ import (
 func TestSnapshotContractExample(t *testing.T) {
 	s := Snapshot{V: SchemaVersion, Event: EventMessage, Chat: Chat{ID: -1001234567890, Type: "supergroup"}, Message: &Message{
 		ID: 42, Date: 1766140000,
-		From:            &Person{ID: 111, Name: "Alice", Username: sp("alice")},
+		From:            &Person{ID: 111, Name: "Alice", Username: new("alice")},
 		Text:            "看看 这个",
 		Entities:        []Entity{{Type: "text_link", Offset: 3, Length: 2, URL: "https://example.com"}},
 		CaptionEntities: []Entity{},
 		Media:           []Media{{Type: "document", FileName: "a.pdf", MimeType: "application/pdf"}},
-		Buttons:         [][]Button{{{Text: "领取", URL: sp("https://t.me/x")}}},
-		ForwardOrigin:   &Origin{Type: "channel", Name: "Some Channel", Username: sp("somechan")},
+		Buttons:         [][]Button{{{Text: "领取", URL: new("https://t.me/x")}}},
+		ForwardOrigin:   &Origin{Type: "channel", Name: "Some Channel", Username: new("somechan")},
 	}}
 	want := `{"v":1,"event":"message","chat":{"id":-1001234567890,"type":"supergroup"},"message":{"id":42,"date":1766140000,"edit_date":0,"from":{"id":111,"name":"Alice","username":"alice","is_bot":false,"is_premium":false},"sender_chat":null,"is_automatic_forward":false,"text":"看看 这个","entities":[{"type":"text_link","offset":3,"length":2,"url":"https://example.com"}],"caption":null,"caption_entities":[],"media":[{"type":"document","file_name":"a.pdf","mime_type":"application/pdf"}],"buttons":[[{"text":"领取","url":"https://t.me/x"}]],"forward_origin":{"type":"channel","name":"Some Channel","username":"somechan"},"via_bot":null,"quote":null,"reply":null}}`
 	raw, err := json.Marshal(s)

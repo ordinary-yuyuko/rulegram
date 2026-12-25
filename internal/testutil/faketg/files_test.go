@@ -58,7 +58,7 @@ func TestFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	res.Body.Close()
-	if res.StatusCode != 401 {
+	if res.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("wrong token = %d", res.StatusCode)
 	}
 

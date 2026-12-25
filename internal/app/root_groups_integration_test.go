@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"testing"
 	"time"
 
@@ -133,7 +134,7 @@ func TestRootAllGroups(t *testing.T) {
 		if len(serving) != 79 || len(notServing) != 1 || notServing[0].ChatID != blocked || notServing[0].Serving {
 			t.Fatalf("allowlist mode: serving %d, present-but-not-serving %+v", len(serving), notServing)
 		}
-		if it := findRootGroup(listAllGroups(t, env.AppEnv, root, url.Values{"q": {fmt.Sprint(blocked)}}), blocked); it == nil || it.Serving {
+		if it := findRootGroup(listAllGroups(t, env.AppEnv, root, url.Values{"q": {strconv.FormatInt(blocked, 10)}}), blocked); it == nil || it.Serving {
 			t.Fatalf("blocked group item = %+v", it)
 		}
 	})

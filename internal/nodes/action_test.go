@@ -154,8 +154,8 @@ func TestActionTraceAttempts(t *testing.T) {
 		t.Fatalf("send %+v %v", res.Step.Action, err)
 	}
 	recipients := []actions.RecipientResult{
-		{Recipient: actions.Recipient{TgID: 5001}, Result: actions.ResultOK, Attempts: attempts},
-		{Recipient: actions.Recipient{TgID: 5002}, Result: actions.ResultOK, Attempts: attempts[1:]},
+		{TgID: 5001, Result: actions.ResultOK, Attempts: attempts},
+		{TgID: 5002, Result: actions.ResultOK, Attempts: attempts[1:]},
 	}
 	env = &fakeEnv{snap: runSnap(), actRes: actions.Result{Result: actions.ResultOK, Recipients: recipients},
 		admins: []Admin{{TgID: 5001, Type: "owner"}, {TgID: 5002, Type: "administrator"}}}

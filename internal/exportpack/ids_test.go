@@ -14,7 +14,7 @@ import (
 func redactLiner(opts ...string) *liner {
 	l := newLinerWith(fakeVersions(map[int64]blueprint.Graph{}))
 	l.redaction = &opts
-	l.group = groupInfo{ChatID: -1001234567, Title: "Current Group", Username: sp("curgroup")}
+	l.group = groupInfo{ChatID: -1001234567, Title: "Current Group", Username: new("curgroup")}
 	return l
 }
 
@@ -76,7 +76,7 @@ func TestIDUsernameThenID(t *testing.T) {
 
 func TestIDSamePersonAcrossRecords(t *testing.T) {
 	l := redactLiner("user_ids", "names")
-	bob := material.Person{ID: 4242, Name: "Bob", Username: sp("bob")}
+	bob := material.Person{ID: 4242, Name: "Bob", Username: new("bob")}
 	other := material.Person{ID: 77, Name: "Eve"}
 	m1 := lineMap(t, l, messageTrace(other, "x"))
 	m2 := lineMap(t, l, messageTrace(bob, "y"))
@@ -92,14 +92,14 @@ func TestIDSamePersonAcrossRecords(t *testing.T) {
 	if txt := m["trace"].(map[string]any)["snapshot"].(map[string]any)["message"].(map[string]any)["text"]; txt != "hi @user_2" {
 		t.Fatalf("text = %v", txt)
 	}
-	carol := material.Person{ID: 31337, Name: "Carol", Username: sp("Carol")}
+	carol := material.Person{ID: 31337, Name: "Carol", Username: new("Carol")}
 	if f := from(lineMap(t, l, messageTrace(carol, "q"))); f["id"] != 2.0 || f["username"] != "user_2" {
 		t.Fatalf("carol = %v", f)
 	}
 }
 
 func TestIDOnlyOneOfIDsAndNames(t *testing.T) {
-	bob := material.Person{ID: 4242, Name: "Bob", Username: sp("bob")}
+	bob := material.Person{ID: 4242, Name: "Bob", Username: new("bob")}
 	f := from(lineMap(t, redactLiner("user_ids"), messageTrace(bob, "x")))
 	if f["id"] != 1.0 || f["name"] != "Bob" || f["username"] != "bob" {
 		t.Fatalf("user_ids only: %v", f)

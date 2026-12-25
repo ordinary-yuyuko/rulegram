@@ -123,7 +123,7 @@ func TestEnqueueSameIDOnce(t *testing.T) {
 	rdb := newRedis(t)
 	ctx := context.Background()
 	q := NewClient(rdb, time.Minute, 0)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if err := q.Enqueue(ctx, deleteTask(1, 5, 0)); err != nil {
 			t.Fatalf("enqueue %d: %v", i, err)
 		}
@@ -141,7 +141,7 @@ func TestDefaultNotBehindDeletes(t *testing.T) {
 	rdb := newRedis(t)
 	ctx := context.Background()
 	q := NewClient(rdb, time.Minute, 0)
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		if err := q.Enqueue(ctx, deleteTask(1, i, 0)); err != nil {
 			t.Fatal(err)
 		}

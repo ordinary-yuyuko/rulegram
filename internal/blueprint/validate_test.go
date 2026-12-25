@@ -82,7 +82,7 @@ func TestValidateGraph(t *testing.T) {
 		{name: "valid", mod: func(*Graph) {}},
 		{name: "schema", mod: func(g *Graph) { g.Schema = 1 }, errs: []FieldError{fe("graph", CodeSchemaUnsupported)}},
 		{name: "too many nodes", mod: func(g *Graph) {
-			for i := 0; i < nodes.MaxNodes; i++ {
+			for i := range nodes.MaxNodes {
 				g.Nodes = append(g.Nodes, node(fmt.Sprintf("s%d", i), nodes.KindStop, fmt.Sprintf("s%d", i), `{}`))
 			}
 		}, errs: []FieldError{fe("graph", CodeTooManyNodes)}},
@@ -267,7 +267,7 @@ func TestValidateGraphConfigCodes(t *testing.T) {
 
 func TestValidateGraphCapsErrors(t *testing.T) {
 	g := baseGraph()
-	for i := 0; i < 60; i++ {
+	for i := range 60 {
 		g.Edges = append(g.Edges, edge(fmt.Sprintf("x%d", i), "nope", "out", "nope", "in"),
 			edge(fmt.Sprintf("y%d", i), "nope", "out", "nope", "in"))
 	}
@@ -407,7 +407,8 @@ func TestValidateConditionGraph(t *testing.T) {
 	}
 }
 
-func ip(n int) *int { return &n }
+//go:fix inline
+func ip(n int) *int { return new(n) }
 
 func TestValidateGraphExprCodes(t *testing.T) {
 	loc := "nodes/p7c1x0/config/expr"
@@ -419,28 +420,28 @@ func TestValidateGraphExprCodes(t *testing.T) {
 		warns []Warning
 	}{
 		{name: "required", mod: setExpr(""), errs: []FieldError{{Field: loc, Code: nodes.CodeRequired}}},
-		{name: "syntax", mod: setExpr("d1.money.prob >="), errs: []FieldError{{Field: loc, Code: "expr_syntax", From: ip(15), To: ip(16)}}},
-		{name: "unknown name builtin", mod: setExpr("now() != nil and d1.money.prob > 0"), errs: []FieldError{{Field: loc, Code: "expr_unknown_name", From: ip(0), To: ip(3), Param: "now"}}},
-		{name: "unknown name root", mod: setExpr("d1.money.prob > 0 and d3.x.prob > 0"), errs: []FieldError{{Field: loc, Code: "expr_unknown_name", From: ip(22), To: ip(24), Param: "d3"}}},
-		{name: "unknown field", mod: setExpr("d1.mony.prob >= 0.5"), errs: []FieldError{{Field: loc, Code: "expr_unknown_field", From: ip(3), To: ip(7), Param: "mony"}}},
-		{name: "type mismatch", mod: setExpr("d1.money.answer == 1"), errs: []FieldError{{Field: loc, Code: "expr_type_mismatch", From: ip(16), To: ip(18)}}},
-		{name: "not bool", mod: setExpr("d1.money.prob"), errs: []FieldError{{Field: loc, Code: "expr_not_bool", From: ip(0), To: ip(13)}}},
-		{name: "value not allowed", mod: setExpr(`d1.money.answer == "uncertain"`), errs: []FieldError{{Field: loc, Code: "expr_value_not_allowed", From: ip(19), To: ip(30), Param: "uncertain", Detail: "yes,no"}}},
+		{name: "syntax", mod: setExpr("d1.money.prob >="), errs: []FieldError{{Field: loc, Code: "expr_syntax", From: new(15), To: new(16)}}},
+		{name: "unknown name builtin", mod: setExpr("now() != nil and d1.money.prob > 0"), errs: []FieldError{{Field: loc, Code: "expr_unknown_name", From: new(0), To: new(3), Param: "now"}}},
+		{name: "unknown name root", mod: setExpr("d1.money.prob > 0 and d3.x.prob > 0"), errs: []FieldError{{Field: loc, Code: "expr_unknown_name", From: new(22), To: new(24), Param: "d3"}}},
+		{name: "unknown field", mod: setExpr("d1.mony.prob >= 0.5"), errs: []FieldError{{Field: loc, Code: "expr_unknown_field", From: new(3), To: new(7), Param: "mony"}}},
+		{name: "type mismatch", mod: setExpr("d1.money.answer == 1"), errs: []FieldError{{Field: loc, Code: "expr_type_mismatch", From: new(16), To: new(18)}}},
+		{name: "not bool", mod: setExpr("d1.money.prob"), errs: []FieldError{{Field: loc, Code: "expr_not_bool", From: new(0), To: new(13)}}},
+		{name: "value not allowed", mod: setExpr(`d1.money.answer == "uncertain"`), errs: []FieldError{{Field: loc, Code: "expr_value_not_allowed", From: new(19), To: new(30), Param: "uncertain", Detail: "yes,no"}}},
 		{name: "9 only nil", mod: func(g *Graph) {
 			setExpr(`d1.money.prob > 0 and src.sender == "x"`)(g)
 			g.Edges = append(g.Edges, edge("e7", "source", "sender", "p7c1x0", "src.sender"))
-		}, errs: []FieldError{{Field: loc, Code: "expr_type_mismatch", From: ip(33), To: ip(35)}}},
-		{name: "optional chain", mod: setExpr(`d1?.money?.answer == "yes"`), errs: []FieldError{{Field: loc, Code: "expr_optional_chain", From: ip(0), To: ip(17)}}},
-		{name: "too long", mod: setExpr(long), errs: []FieldError{{Field: loc, Code: "expr_too_long", From: ip(0), To: ip(len(long))}}},
-		{name: "too complex nested predicate", mod: setExpr("count([1, 2], count([1, 2], # > 0) == 2) == 2 and d1.money.prob > 0"), errs: []FieldError{{Field: loc, Code: "expr_too_complex", From: ip(28), To: ip(33)}}},
+		}, errs: []FieldError{{Field: loc, Code: "expr_type_mismatch", From: new(33), To: new(35)}}},
+		{name: "optional chain", mod: setExpr(`d1?.money?.answer == "yes"`), errs: []FieldError{{Field: loc, Code: "expr_optional_chain", From: new(0), To: new(17)}}},
+		{name: "too long", mod: setExpr(long), errs: []FieldError{{Field: loc, Code: "expr_too_long", From: new(0), To: new(len(long))}}},
+		{name: "too complex nested predicate", mod: setExpr("count([1, 2], count([1, 2], # > 0) == 2) == 2 and d1.money.prob > 0"), errs: []FieldError{{Field: loc, Code: "expr_too_complex", From: new(28), To: new(33)}}},
 		{name: "syntax skips data input edge and unconnected", mod: func(g *Graph) {
 			setExpr("d1.money.prob >= and")(g)
 			g.Edges = append(g.Edges, edge("e7", "source", "sender", "p7c1x0", "d1"), edge("e8", "source", "sender", "p7c1x0", "zz"))
-		}, errs: []FieldError{{Field: loc, Code: "expr_syntax", From: ip(17), To: ip(20)}}},
+		}, errs: []FieldError{{Field: loc, Code: "expr_syntax", From: new(17), To: new(20)}}},
 		{name: "syntax still checks exec edges", mod: func(g *Graph) {
 			setExpr("d1.money.prob >=")(g)
 			g.Edges = append(g.Edges, edge("e7", "source", "out", "p7c1x0", "in"))
-		}, errs: []FieldError{{Field: loc, Code: "expr_syntax", From: ip(15), To: ip(16)}, {Field: "edges/e7", Code: CodeOutputTaken}}},
+		}, errs: []FieldError{{Field: loc, Code: "expr_syntax", From: new(15), To: new(16)}, {Field: "edges/e7", Code: CodeOutputTaken}}},
 		{name: "ref removed leaves edge", mod: setExpr("true"), errs: []FieldError{{Field: "edges/e4", Code: CodeEdgeEndpointInvalid}}},
 		{name: "event changed leaves var edge", mod: func(g *Graph) {
 			setExpr("d1.money.prob > 0 and src.reply_sender != nil")(g)
@@ -448,8 +449,8 @@ func TestValidateGraphExprCodes(t *testing.T) {
 			g.Nodes[0].Config = json.RawMessage(srcJoin)
 			g.Nodes[1].Config = json.RawMessage(strings.Replace(decCfg, `["message","sender"]`, `["member"]`, 1))
 			g.Edges[1].From.Port = "member_join"
-		}, errs: []FieldError{{Field: "edges/e7", Code: CodeEdgeEndpointInvalid}, {Field: loc, Code: "expr_unknown_field", From: ip(26), To: ip(38), Param: "reply_sender"}}},
-		{name: "out of range", mod: setExpr("d1.money.prob >= 50"), warns: []Warning{{Location: loc, Code: "expr_out_of_range", From: ip(17), To: ip(19)}}},
+		}, errs: []FieldError{{Field: "edges/e7", Code: CodeEdgeEndpointInvalid}, {Field: loc, Code: "expr_unknown_field", From: new(26), To: new(38), Param: "reply_sender"}}},
+		{name: "out of range", mod: setExpr("d1.money.prob >= 50"), warns: []Warning{{Location: loc, Code: "expr_out_of_range", From: new(17), To: new(19)}}},
 		{name: "in range", mod: setExpr("d1.money.prob >= 0.5")},
 	}
 	for _, tc := range cases {
@@ -488,7 +489,7 @@ func srcCondGraph(srcCfg, expr string, vars ...string) Graph {
 func TestValidateSourceFields(t *testing.T) {
 	ctx := context.Background()
 	v, _ := ValidateGraph(ctx, srcCondGraph(srcMsg, "src.reply_sender.is_bot", "reply_sender"), 1, nil, allGranted(), false)
-	want := []Warning{{Location: "nodes/c/config/expr", Code: condexpr.CodeMaybeNil, From: ip(0), To: ip(23), Param: "src.reply_sender"}}
+	want := []Warning{{Location: "nodes/c/config/expr", Code: condexpr.CodeMaybeNil, From: new(0), To: new(23), Param: "src.reply_sender"}}
 	if len(v.Errors) != 0 || !reflect.DeepEqual(v.Warnings, want) {
 		t.Errorf("maybe nil: errs %s warns %s", dump(v.Errors), dump(v.Warnings))
 	}
@@ -665,7 +666,7 @@ func TestValidateSendMessage(t *testing.T) {
 	}
 
 	v, _ = ValidateGraph(ctx, sendGraph("ab {{ src.sender }}", "sender"), 1, nil, allGranted(), false)
-	want := []FieldError{{Field: "nodes/act1/config/text", Code: condexpr.CodeTplNeedField, From: ip(6), To: ip(16), Param: "src.sender"}}
+	want := []FieldError{{Field: "nodes/act1/config/text", Code: condexpr.CodeTplNeedField, From: new(6), To: new(16), Param: "src.sender"}}
 	if !reflect.DeepEqual(v.Errors, want) {
 		t.Errorf("need field: %s", dump(v.Errors))
 	}
@@ -742,7 +743,7 @@ func TestValidateDMAdmins(t *testing.T) {
 
 	g = actionGraph(nodes.KindDMAdmins, `{"to":"owner","selected":[],"text":"ab {{ src.sender }}"}`)
 	g.Edges = append(g.Edges, edge("v0", "source", "sender", "act1", "src.sender"))
-	want := []FieldError{{Field: "nodes/act1/config/text", Code: condexpr.CodeTplNeedField, From: ip(6), To: ip(16), Param: "src.sender"}}
+	want := []FieldError{{Field: "nodes/act1/config/text", Code: condexpr.CodeTplNeedField, From: new(6), To: new(16), Param: "src.sender"}}
 	if v, _ := ValidateGraph(ctx, g, 1, nil, allGranted(), false); !reflect.DeepEqual(v.Errors, want) {
 		t.Errorf("template check: %s", dump(v.Errors))
 	}

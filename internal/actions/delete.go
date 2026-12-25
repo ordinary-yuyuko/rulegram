@@ -12,25 +12,25 @@ import (
 func (s *Service) HandleDelete(ctx context.Context, t queue.Task) {
 	var p queue.DeletePayload
 	if err := json.Unmarshal(t.Payload, &p); err != nil {
-		s.o.Log.Error("decode delete payload failed", "task_id", t.ID, "err", err)
+		s.o.Log.ErrorContext(ctx, "decode delete payload failed", "task_id", t.ID, "err", err)
 		return
 	}
 	if p.BotID == 0 {
-		s.o.Log.Debug("drop delete task: no bot", "task_id", t.ID, "group_id", p.GroupID)
+		s.o.Log.DebugContext(ctx, "drop delete task: no bot", "task_id", t.ID, "group_id", p.GroupID)
 		return
 	}
 	g, err := store.GetGroup(ctx, s.o.DB, p.GroupID)
 	if errors.Is(err, store.ErrNotFound) {
-		s.o.Log.Debug("drop delete task: group gone", "task_id", t.ID, "group_id", p.GroupID)
+		s.o.Log.DebugContext(ctx, "drop delete task: group gone", "task_id", t.ID, "group_id", p.GroupID)
 		return
 	}
 	if err != nil {
-		s.o.Log.Error("read group for delete task failed", "task_id", t.ID, "group_id", p.GroupID, "err", err)
+		s.o.Log.ErrorContext(ctx, "read group for delete task failed", "task_id", t.ID, "group_id", p.GroupID, "err", err)
 		return
 	}
 	_, owner, err := s.o.Bots.Resolve(ctx, g.ID, Ref{BotID: p.BotID, Epoch: p.Epoch})
 	if err != nil {
-		s.o.Log.Debug("drop delete task: group not serving with this bot", "task_id", t.ID, "group_id", p.GroupID)
+		s.o.Log.DebugContext(ctx, "drop delete task: group not serving with this bot", "task_id", t.ID, "group_id", p.GroupID)
 		return
 	}
 	src := Source{Kind: store.ActionSourceGroupSetting, ServiceKind: p.ServiceKind}

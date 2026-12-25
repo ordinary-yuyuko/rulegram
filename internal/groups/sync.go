@@ -77,7 +77,7 @@ func (s *Service) SyncChat(ctx context.Context, chatID int64, opts SyncOptions) 
 func (s *Service) findMigrated(ctx context.Context, chatID int64) *store.Group {
 	var list []store.Group
 	if err := s.o.DB.WithContext(ctx).Where("type = ? AND bot_status = ?", "group", store.BotStatusPresent).Find(&list).Error; err != nil {
-		s.o.Log.Warn("list basic groups failed", "chat_id", chatID, "err", err)
+		s.o.Log.WarnContext(ctx, "list basic groups failed", "chat_id", chatID, "err", err)
 		return nil
 	}
 	for i := range list {
@@ -181,7 +181,7 @@ func (s *Service) syncOnce(ctx context.Context, chatID int64, opts SyncOptions) 
 			present = false
 		}
 	}
-	obs := Observation{ChatID: chatID, Present: boolPtr(present), Source: SourceProbe}
+	obs := Observation{ChatID: chatID, Present: new(present), Source: SourceProbe}
 	if present {
 		obs.Type = opts.Type
 		if opts.Title != "" {
@@ -208,7 +208,7 @@ func (s *Service) syncFailed(ctx context.Context, chatID int64, err error) (Sync
 	case telegram.KindMigrated:
 		return SyncResult{}, migrateTo, nil
 	case telegram.KindGone:
-		if oerr := s.Observe(ctx, Observation{ChatID: chatID, Present: boolPtr(false), Source: SourceProbe}); oerr != nil {
+		if oerr := s.Observe(ctx, Observation{ChatID: chatID, Present: new(false), Source: SourceProbe}); oerr != nil {
 			return SyncResult{}, 0, oerr
 		}
 		return SyncResult{ChatID: chatID}, 0, nil
@@ -218,9 +218,9 @@ func (s *Service) syncFailed(ctx context.Context, chatID int64, err error) (Sync
 		d = retry
 	}
 	if berr := s.o.KV.SetBackoff(context.WithoutCancel(ctx), kv.GroupBackoffKey(chatID), d); berr != nil {
-		s.o.Log.Warn("set group backoff failed", "chat_id", chatID, "err", berr)
+		s.o.Log.WarnContext(ctx, "set group backoff failed", "chat_id", chatID, "err", berr)
 	}
-	s.o.Log.Info("group sync failed", "chat_id", chatID, "kind", kind.String(), "err", err)
+	s.o.Log.InfoContext(ctx, "group sync failed", "chat_id", chatID, "kind", kind.String(), "err", err)
 	return SyncResult{}, 0, errors.Join(ErrTelegram, err)
 }
 
@@ -232,14 +232,14 @@ func (s *Service) Probe(ctx context.Context, chatID int64, title, typ string) {
 	}
 	ok, _, err := s.o.KV.TakeCooldown(ctx, kv.GroupProbeKey(chatID), s.o.ProbeCooldown)
 	if err != nil {
-		s.o.Log.Warn("group probe cooldown failed", "chat_id", chatID, "err", err)
+		s.o.Log.WarnContext(ctx, "group probe cooldown failed", "chat_id", chatID, "err", err)
 		return
 	}
 	if !ok {
 		return
 	}
 	if _, err := s.SyncChat(ctx, chatID, SyncOptions{Title: title, Type: typ}); err != nil {
-		s.o.Log.Info("group probe failed", "chat_id", chatID, "err", err)
+		s.o.Log.InfoContext(ctx, "group probe failed", "chat_id", chatID, "err", err)
 	}
 }
 

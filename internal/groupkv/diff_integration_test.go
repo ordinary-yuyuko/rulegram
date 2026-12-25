@@ -93,8 +93,7 @@ func diffValkey(t *testing.T) *redis.Client {
 
 func normalizeOurs(cmd Command, res Result, err error) string {
 	if err != nil {
-		var e *Error
-		if errors.As(err, &e) {
+		if e, ok := errors.AsType[*Error](err); ok {
 			return "err:" + e.Reason
 		}
 		return "err:" + err.Error()
@@ -189,7 +188,7 @@ func TestDiffValkey(t *testing.T) {
 	clk := newClock()
 	s := New(Options{DB: db, Clock: clk.Now})
 	gid := newGroupRow(t, db, -1)
-	if err := s.SetGroup(ctx, gid, GroupSettings{ItemLimit: ip(Unlimited)}); err != nil {
+	if err := s.SetGroup(ctx, gid, GroupSettings{ItemLimit: new(Unlimited)}); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("deliberate differences: %v", diffExceptions)

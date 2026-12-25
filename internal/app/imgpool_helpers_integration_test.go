@@ -21,6 +21,7 @@ type ipGroup struct {
 
 type ipEnv struct {
 	*plEnv
+
 	seen *m55Seen
 	clk  *m55Clock
 	a    ipGroup

@@ -111,14 +111,13 @@ func serve(args []string) int {
 		return 2
 	}
 	var roles []string
-	for _, r := range strings.Split(*rolesFlag, ",") {
+	for r := range strings.SplitSeq(*rolesFlag, ",") {
 		if r = strings.TrimSpace(r); r != "" {
 			roles = append(roles, r)
 		}
 	}
 	if err := app.Run(context.Background(), cfg, roles, app.Options{Version: version}); err != nil {
-		var exit *app.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*app.ExitError](err); ok {
 			return exit.Code
 		}
 		fmt.Fprintln(os.Stderr, err)
@@ -166,8 +165,7 @@ flags:
 		return 2
 	}
 	if err := app.ResetSecrets(context.Background(), cfg, *yes, app.Options{}); err != nil {
-		var exit *app.ExitError
-		if errors.As(err, &exit) {
+		if exit, ok := errors.AsType[*app.ExitError](err); ok {
 			return exit.Code
 		}
 		fmt.Fprintf(os.Stderr, "secrets reset: %v\n", err)

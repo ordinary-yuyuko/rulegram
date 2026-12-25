@@ -1,6 +1,7 @@
 package condexpr
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/expr-lang/expr/ast"
@@ -102,7 +103,7 @@ func (w *walker) maybeNil() {
 		done[nc] = true
 	}
 	for _, p := range w.fieldReads {
-		for i := 0; i < len(p.segs); i++ {
+		for i := range len(p.segs) {
 			prefix := path{root: p.root, segs: p.segs[:i]}
 			key := prefix.String()
 			if done[key] {
@@ -149,10 +150,8 @@ func (w *walker) allowed(side, lit ast.Node, bound map[string]bool) {
 	if sh == nil || sh.Kind != KindString || len(sh.Values) == 0 {
 		return
 	}
-	for _, v := range sh.Values {
-		if v == s.Value {
-			return
-		}
+	if slices.Contains(sh.Values, s.Value) {
+		return
 	}
 	w.errs = append(w.errs, Issue{Code: CodeValueNotAllowed, From: s.Location().From, To: s.Location().To, Param: s.Value, Detail: strings.Join(sh.Values, ",")})
 }
@@ -174,10 +173,8 @@ func (w *walker) outOfRange(side, lit ast.Node, bound map[string]bool) {
 }
 
 func (w *walker) markNil(p string) {
-	for _, r := range w.nilChecked {
-		if r == p {
-			return
-		}
+	if slices.Contains(w.nilChecked, p) {
+		return
 	}
 	w.nilChecked = append(w.nilChecked, p)
 }

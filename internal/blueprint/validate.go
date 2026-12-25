@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -648,9 +649,9 @@ func markCycles(adj [][]int, onCycle []bool) {
 			case white:
 				visit(w)
 			case gray:
-				for j := len(stack) - 1; j >= 0; j-- {
-					onCycle[stack[j]] = true
-					if stack[j] == w {
+				for _, s := range slices.Backward(stack) {
+					onCycle[s] = true
+					if s == w {
 						break
 					}
 				}
@@ -777,12 +778,7 @@ func imageStorageInactive(g Graph, configs []nodes.Config) []Warning {
 }
 
 func hasField(event, field string) bool {
-	for _, f := range nodes.Events[event].ConfigFields {
-		if f == field {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(nodes.Events[event].ConfigFields, field)
 }
 
 func publicPagesInactive(g Graph, configs []nodes.Config) []Warning {

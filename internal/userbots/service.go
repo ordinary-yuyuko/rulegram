@@ -94,7 +94,7 @@ func (s *Service) changed(ctx context.Context) {
 		return
 	}
 	if err := s.o.KV.Publish(context.WithoutCancel(ctx), kv.BotsChangedChannel); err != nil {
-		s.o.Log.Warn("publish bots changed failed", "err", err)
+		s.o.Log.WarnContext(ctx, "publish bots changed failed", "err", err)
 	}
 }
 

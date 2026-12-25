@@ -48,7 +48,7 @@ func (f *lineFix) sleep(ctx context.Context, d time.Duration) error {
 
 func (f *lineFix) limits(t *testing.T, rate, burst int) {
 	t.Helper()
-	if err := f.s.SetGroup(context.Background(), f.gid, GroupSettings{Rate: ip(rate), Burst: ip(burst)}); err != nil {
+	if err := f.s.SetGroup(context.Background(), f.gid, GroupSettings{Rate: new(rate), Burst: new(burst)}); err != nil {
 		t.Fatal(err)
 	}
 	f.now = f.now.Add(time.Second)
@@ -157,7 +157,7 @@ func TestAwaitDeadline(t *testing.T) {
 	if tk.Wait != time.Second {
 		t.Fatalf("ticket %+v", tk)
 	}
-	if err := f.s.SetGroup(ctx, f.gid, GroupSettings{Rate: ip(1), Burst: ip(1)}); err != nil {
+	if err := f.s.SetGroup(ctx, f.gid, GroupSettings{Rate: new(1), Burst: new(1)}); err != nil {
 		t.Fatal(err)
 	}
 	wantReason(t, f.s.Await(ctx, tk), ReasonBusy)
@@ -181,8 +181,8 @@ func TestAwaitSettingsChange(t *testing.T) {
 		set    GroupSettings
 		reason string
 	}{
-		{"unlimited", GroupSettings{Rate: ip(Unlimited), Burst: ip(Unlimited)}, ""},
-		{"disabled", GroupSettings{Rate: ip(1), Burst: ip(1), Disabled: true}, ReasonDisabled},
+		{"unlimited", GroupSettings{Rate: new(Unlimited), Burst: new(Unlimited)}, ""},
+		{"disabled", GroupSettings{Rate: new(1), Burst: new(1), Disabled: true}, ReasonDisabled},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newLineFix(t)
@@ -218,7 +218,7 @@ func TestAwaitRaisedRate(t *testing.T) {
 	if tk.Wait != 2*time.Second {
 		t.Fatalf("ticket %+v", tk)
 	}
-	if err := f.s.SetGroup(ctx, f.gid, GroupSettings{Rate: ip(10), Burst: ip(1)}); err != nil {
+	if err := f.s.SetGroup(ctx, f.gid, GroupSettings{Rate: new(10), Burst: new(1)}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.Await(ctx, tk); err != nil {

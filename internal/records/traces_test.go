@@ -228,7 +228,7 @@ func TestTracesExpiredAndQueued(t *testing.T) {
 	ctx := context.Background()
 	ex := msgTrace(material.Chat{ID: -1, Type: "group"}, "x")
 	ex.ID, ex.BlueprintID, ex.Outcome, ex.Steps, ex.Recorded = "e-9", 9, records.OutcomeExpired, []records.Step{}, nil
-	ex.QueuedMS = ptr(int64(90000))
+	ex.QueuedMS = new(int64(90000))
 	plain := failedTrace("p-9", 9)
 	*now = now.Add(time.Millisecond)
 	if err := s.WriteTrace(ctx, plain, records.KeptForFailed); err != nil {

@@ -27,6 +27,7 @@ import (
 
 type ubE2E struct {
 	*gcEnv
+
 	logs *msLog
 }
 

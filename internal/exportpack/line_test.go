@@ -238,7 +238,7 @@ func kvGraph() blueprint.Graph {
 func TestLineKV(t *testing.T) {
 	for _, redact := range []bool{false, true} {
 		l := newLinerWith(fakeVersions(map[int64]blueprint.Graph{5: kvGraph()}))
-		l.group = groupInfo{ChatID: -1001234567, Title: "Current Group", Username: sp("curgroup")}
+		l.group = groupInfo{ChatID: -1001234567, Title: "Current Group", Username: new("curgroup")}
 		if redact {
 			opts := []string{"user_ids", "names"}
 			l.redaction = &opts

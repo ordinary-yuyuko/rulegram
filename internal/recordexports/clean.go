@@ -40,7 +40,7 @@ func (s *Service) cleanRow(ctx context.Context, r store.RecordExport, now time.T
 	if r.AttemptNo > 0 && r.BackendID != "" {
 		b, ok := s.o.Backends.Get(r.BackendID)
 		if !ok {
-			log.Warn("record export backend not configured, files kept", "backend", r.BackendID)
+			log.WarnContext(ctx, "record export backend not configured, files kept", "backend", r.BackendID)
 			return
 		}
 		for a := 1; a <= r.AttemptNo; a++ {
@@ -48,7 +48,7 @@ func (s *Service) cleanRow(ctx context.Context, r store.RecordExport, now time.T
 				continue
 			}
 			if err := b.Delete(ctx, fmt.Sprintf("%s/%d.zip", r.ObjectToken, a)); err != nil {
-				log.Warn("record export object not deleted", "attempt", a, "err", err)
+				log.WarnContext(ctx, "record export object not deleted", "attempt", a, "err", err)
 				return
 			}
 		}
@@ -61,6 +61,6 @@ func (s *Service) cleanRow(ctx context.Context, r store.RecordExport, now time.T
 		due = &t
 	}
 	if _, err := store.SetExportCleanup(ctx, s.o.DB, r.ID, r.AttemptNo, due); err != nil {
-		log.Warn("record export cleanup time not updated", "err", err)
+		log.WarnContext(ctx, "record export cleanup time not updated", "err", err)
 	}
 }

@@ -18,9 +18,7 @@ type Job struct {
 func Start(ctx context.Context, log *slog.Logger, jobs ...Job) (wait func()) {
 	var wg sync.WaitGroup
 	for _, j := range jobs {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			t := time.NewTimer(j.Every)
 			defer t.Stop()
 			for {
@@ -30,11 +28,11 @@ func Start(ctx context.Context, log *slog.Logger, jobs ...Job) (wait func()) {
 				case <-t.C:
 				}
 				if err := j.Run(ctx); err != nil && ctx.Err() == nil {
-					log.Warn("job failed", "job", j.Name, "err", err)
+					log.WarnContext(ctx, "job failed", "job", j.Name, "err", err)
 				}
 				t.Reset(j.Every)
 			}
-		}()
+		})
 	}
 	return wg.Wait
 }

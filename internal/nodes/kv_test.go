@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -19,9 +20,7 @@ type kvm = map[string]any
 func kvCfg(t *testing.T, kind string, fields kvm) *KVConfig {
 	t.Helper()
 	m := kvm{"max_wait": 10}
-	for k, v := range fields {
-		m[k] = v
-	}
+	maps.Copy(m, fields)
 	raw, _ := json.Marshal(m)
 	c, errs := mustKind(t, kind).ParseConfig(raw, condSrc())
 	if len(errs) > 0 {
@@ -154,6 +153,7 @@ type kvCall struct {
 
 type kvEnv struct {
 	fakeEnv
+
 	calls []kvCall
 	out   KVOutcome
 	err   error
@@ -167,7 +167,7 @@ func (e *kvEnv) KV(_ context.Context, req KVRequest) (KVOutcome, error) {
 func TestKVRunRendersEachArg(t *testing.T) {
 	k := mustKind(t, KindKVWrite)
 	c := kvCfg(t, KindKVWrite, kvm{"op": "set", "key": "note:{{ src.sender.id }}", "value": "{{ src.sender.name }}"})
-	env := &kvEnv{fakeEnv: fakeEnv{snap: runSnap()}, out: KVOutcome{Result: groupkv.Result{Fields: map[string]any{"ok": true, "full": false}}, Waited: 1500 * time.Millisecond}}
+	env := &kvEnv{snap: runSnap(), out: KVOutcome{Result: groupkv.Result{Fields: map[string]any{"ok": true, "full": false}}, Waited: 1500 * time.Millisecond}}
 	res, err := k.Run(context.Background(), env, c, map[string]Value{"src.sender": ParticipantValue{ID: 42, Name: "x EX 1"}})
 	if err != nil || res.Port != PortOut {
 		t.Fatalf("run %+v %v", res, err)
@@ -190,7 +190,7 @@ func TestKVRunRendersEachArg(t *testing.T) {
 	}
 
 	opts := kvCfg(t, KindKVWrite, kvm{"op": "set", "key": "cd:{{ src.sender.id }}", "value": "1", "if": "absent", "expiry": "seconds", "expires_in": "{{ src.sender.id * 10 }}"})
-	env = &kvEnv{fakeEnv: fakeEnv{snap: runSnap()}, out: KVOutcome{Result: groupkv.Result{Fields: map[string]any{"ok": true, "full": false}}, DryRun: true}}
+	env = &kvEnv{snap: runSnap(), out: KVOutcome{Result: groupkv.Result{Fields: map[string]any{"ok": true, "full": false}}, DryRun: true}}
 	res, err = k.Run(context.Background(), env, opts, map[string]Value{"src.sender": ParticipantValue{ID: 42}})
 	if err != nil || !reflect.DeepEqual(res.Step.KV.Args, map[string]string{"key": "cd:42", "value": "1", "expires_in": "420"}) || !res.Step.KV.DryRun {
 		t.Fatalf("opts trace %+v %v", res.Step.KV, err)
@@ -216,7 +216,7 @@ func TestKVRunChecksBeforeEnv(t *testing.T) {
 		{kvm{"op": "set", "key": "k", "value": "v", "expiry": "seconds", "expires_in": "{{ src.sender.name }}"}, ParticipantValue{ID: 1, Name: "0"}, groupkv.ReasonNotInteger},
 	}
 	for _, tc := range cases {
-		env := &kvEnv{fakeEnv: fakeEnv{snap: runSnap()}}
+		env := &kvEnv{snap: runSnap()}
 		res, err := k.Run(context.Background(), env, kvCfg(t, KindKVWrite, tc.cfg), map[string]Value{"src.sender": tc.sender})
 		var ge *groupkv.Error
 		if !errors.As(err, &ge) || ge.Reason != tc.reason {
@@ -234,7 +234,7 @@ func TestKVRunChecksBeforeEnv(t *testing.T) {
 func TestKVRunFailures(t *testing.T) {
 	k := mustKind(t, KindKVWrite)
 	c := kvCfg(t, KindKVWrite, kvm{"op": "incr", "key": "warn:{{ src.sender.id }}"})
-	env := &kvEnv{fakeEnv: fakeEnv{snap: runSnap()}, out: KVOutcome{Waited: 2 * time.Second}, err: &groupkv.Error{Reason: groupkv.ReasonBusy}}
+	env := &kvEnv{snap: runSnap(), out: KVOutcome{Waited: 2 * time.Second}, err: &groupkv.Error{Reason: groupkv.ReasonBusy}}
 	res, err := k.Run(context.Background(), env, c, map[string]Value{"src.sender": ParticipantValue{ID: 42}})
 	var ge *groupkv.Error
 	if !errors.As(err, &ge) || ge.Reason != groupkv.ReasonBusy || res.Port != "" {
@@ -246,7 +246,7 @@ func TestKVRunFailures(t *testing.T) {
 
 	value := "{{ src.sender.id / src.sender.bio }}"
 	bad := kvCfg(t, KindKVWrite, kvm{"op": "set", "key": "k", "value": value})
-	env = &kvEnv{fakeEnv: fakeEnv{snap: runSnap()}}
+	env = &kvEnv{snap: runSnap()}
 	res, err = k.Run(context.Background(), env, bad, map[string]Value{"src.sender": ParticipantValue{ID: 42}})
 	var ee *ExprError
 	if !errors.As(err, &ee) || len(env.calls) != 0 {

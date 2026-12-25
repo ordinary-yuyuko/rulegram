@@ -102,12 +102,10 @@ func RetryAfter(err error) (time.Duration, bool) {
 }
 
 func ClassifyAction(call Call, err error) (reason string, raw string) {
-	var tmr *bot.TooManyRequestsError
-	if errors.As(err, &tmr) {
+	if _, ok := errors.AsType[*bot.TooManyRequestsError](err); ok {
 		return ReasonTelegramRateLimited, ""
 	}
-	var mig *bot.MigrateError
-	if errors.As(err, &mig) {
+	if _, ok := errors.AsType[*bot.MigrateError](err); ok {
 		return ReasonOther, err.Error()
 	}
 	if errors.Is(err, bot.ErrorUnauthorized) {

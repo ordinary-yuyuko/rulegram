@@ -86,7 +86,7 @@ func (s *Service) sweepLeft(ctx context.Context) error {
 	failed := 0
 	for i := range groups {
 		if err := s.purgeGroup(ctx, groups[i].ID); err != nil {
-			s.o.Log.Warn("group data purge failed", "group_id", groups[i].ID, "err", err)
+			s.o.Log.WarnContext(ctx, "group data purge failed", "group_id", groups[i].ID, "err", err)
 			failed++
 		}
 	}
@@ -150,7 +150,7 @@ func (s *Service) purgeGroupSteps(ctx context.Context, groupID int64) error {
 	}
 	for _, id := range ids {
 		if err := s.o.KV.DropTraces(ctx, id); err != nil {
-			s.o.Log.Warn("drop blueprint traces failed", "group_id", groupID, "blueprint_id", id, "err", err)
+			s.o.Log.WarnContext(ctx, "drop blueprint traces failed", "group_id", groupID, "blueprint_id", id, "err", err)
 		}
 	}
 	if beforePurgeFinal != nil {
@@ -167,6 +167,6 @@ func (s *Service) purgeGroupSteps(ctx context.Context, groupID int64) error {
 	if err != nil {
 		return err
 	}
-	s.o.Log.Info("group data purged", "group_id", g.ID, "chat_id", g.ChatID, "left_at", g.LeftAt)
+	s.o.Log.InfoContext(ctx, "group data purged", "group_id", g.ID, "chat_id", g.ChatID, "left_at", g.LeftAt)
 	return nil
 }

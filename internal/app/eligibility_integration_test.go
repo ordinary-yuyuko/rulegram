@@ -31,6 +31,7 @@ const (
 
 type elEnv struct {
 	*testutil.AppEnv
+
 	offset atomic.Int64
 	root   *http.Client
 }

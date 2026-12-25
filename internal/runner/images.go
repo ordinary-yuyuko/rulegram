@@ -75,7 +75,6 @@ func (e *env) enrichImages(ctx context.Context, snap material.Snapshot, blocks [
 	}
 	if slices.Contains(blocks, material.BlockMessage) && e.snap.Message != nil && snap.Message.ID == e.snap.Message.ID {
 		for i, m := range snap.Message.Media {
-			i := i
 			p, fb, ok := material.PickMedia(m)
 			if !ok {
 				if big, ok := material.PickOversized(m); ok {

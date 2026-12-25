@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -20,7 +21,7 @@ func SetServiceBot(ctx context.Context, tx *gorm.DB, groupID int64, kind string,
 	case ServiceBotKindInstance:
 	case ServiceBotKindUser:
 		if botID <= 0 {
-			return fmt.Errorf("service bot: user kind needs a bot id")
+			return errors.New("service bot: user kind needs a bot id")
 		}
 		id = &botID
 	default:

@@ -226,7 +226,7 @@ func TestTestUsesEffectiveTimeout(t *testing.T) {
 
 	gid := e.group(t, -100)
 	tid := e.template(t, "t", e.fake.OpenAIURL())
-	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key, Retry: &RetrySettings{TimeoutMS: ptr(int64(1000))}})
+	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key, Retry: &RetrySettings{TimeoutMS: new(int64(1000))}})
 	if err != nil {
 		t.Fatal(err)
 	}

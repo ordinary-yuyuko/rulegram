@@ -43,7 +43,7 @@ func (s *Service) WriteTrace(ctx context.Context, t Trace, keptFor string) error
 		refs[i].ExpiresAt = &exp
 	}
 	if err := store.InsertImageRefs(ctx, s.o.DB, refs); err != nil {
-		s.o.Log.Error("records write trace image refs failed", "group_id", t.GroupID, "blueprint_id", t.BlueprintID, "err", err)
+		s.o.Log.ErrorContext(ctx, "records write trace image refs failed", "group_id", t.GroupID, "blueprint_id", t.BlueprintID, "err", err)
 	}
 	return nil
 }
@@ -59,7 +59,7 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64, event strin
 	for _, b := range raws {
 		t, err := DecodeTrace(b)
 		if err != nil {
-			s.o.Log.Warn("trace decode failed", "blueprint_id", blueprintID, "err", err)
+			s.o.Log.WarnContext(ctx, "trace decode failed", "blueprint_id", blueprintID, "err", err)
 			continue
 		}
 		if event != "" && t.Event != event {

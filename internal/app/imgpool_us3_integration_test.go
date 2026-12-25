@@ -139,7 +139,7 @@ func TestImagePoolUS3(t *testing.T) {
 		methodLine := regexp.MustCompile(`^    (get|put|post|delete|options|head|patch|trace):$`)
 		methods := map[string][]string{}
 		path := ""
-		for _, l := range strings.Split(string(b), "\n") {
+		for l := range strings.SplitSeq(string(b), "\n") {
 			if m := pathLine.FindStringSubmatch(l); m != nil {
 				path = m[1]
 			} else if m := methodLine.FindStringSubmatch(l); m != nil && slices.Contains(strings.Split(path, "/"), "images") {

@@ -8,7 +8,8 @@ import (
 	"time"
 )
 
-func sp(s string) *string { return &s }
+//go:fix inline
+func sp(s string) *string { return new(s) }
 
 func mustRender(t *testing.T, s Snapshot, extra Extra, blocks ...string) string {
 	t.Helper()
@@ -80,19 +81,19 @@ func TestSegments(t *testing.T) {
 			Message{Text: "hi", Caption: "打开频道", CaptionEntities: []Entity{{Type: "text_link", Offset: 0, Length: 4, URL: "https://t.me/examplechannel/12"}}},
 			`[{"type":"text","text":"hi"},{"type":"link","text":"打开频道","url":"https://t.me/examplechannel/12","source":"caption"}]`},
 		{"buttons merge same text and url",
-			Message{Buttons: [][]Button{{{Text: "加入", URL: sp("https://t.me/x")}}, {{Text: "加入", URL: sp("https://t.me/x")}}}},
+			Message{Buttons: [][]Button{{{Text: "加入", URL: new("https://t.me/x")}}, {{Text: "加入", URL: new("https://t.me/x")}}}},
 			`[{"type":"buttons","buttons":[{"text":"加入","link":"1","count":2}],"links":{"1":"https://t.me/x"}}]`},
 		{"buttons same text different url not merged",
-			Message{Buttons: [][]Button{{{Text: "加入", URL: sp("https://t.me/a")}, {Text: "加入", URL: sp("https://t.me/b")}}}},
+			Message{Buttons: [][]Button{{{Text: "加入", URL: new("https://t.me/a")}, {Text: "加入", URL: new("https://t.me/b")}}}},
 			`[{"type":"buttons","buttons":[{"text":"加入","link":"1","count":1},{"text":"加入","link":"2","count":1}],"links":{"1":"https://t.me/a","2":"https://t.me/b"}}]`},
 		{"web_app button url and button without url",
-			Message{Buttons: [][]Button{{{Text: "打开", URL: sp("https://app.test/web")}, {Text: "操作"}}}},
+			Message{Buttons: [][]Button{{{Text: "打开", URL: new("https://app.test/web")}, {Text: "操作"}}}},
 			`[{"type":"buttons","buttons":[{"text":"打开","link":"1","count":1},{"text":"操作","count":1}],"links":{"1":"https://app.test/web"}}]`},
 		{"only buttons without url",
 			Message{Buttons: [][]Button{{{Text: "操作"}}}},
 			`[{"type":"buttons","buttons":[{"text":"操作","count":1}]}]`},
 		{"source segment",
-			Message{Text: "x", ViaBot: &Person{Name: "Helper", Username: sp("helperbot")}, ForwardOrigin: &Origin{Type: "hidden_user", Name: "Ghost"}},
+			Message{Text: "x", ViaBot: &Person{Name: "Helper", Username: new("helperbot")}, ForwardOrigin: &Origin{Type: "hidden_user", Name: "Ghost"}},
 			`[{"type":"text","text":"x"},{"type":"source","via_bot":"Helper (@helperbot)","forwarded_from":"Ghost"}]`},
 		{"empty message",
 			Message{},
@@ -108,14 +109,14 @@ func TestSegments(t *testing.T) {
 
 func TestRenderMessageExample(t *testing.T) {
 	m := Message{
-		ID: 42, From: &Person{ID: 111, Name: "Alice", Username: sp("alice")},
+		ID: 42, From: &Person{ID: 111, Name: "Alice", Username: new("alice")},
 		Text:          "看看 这个",
 		Entities:      []Entity{{Type: "text_link", Offset: 3, Length: 2, URL: "https://example.com"}},
 		Media:         []Media{{Type: "document", FileName: "a.pdf", MimeType: "application/pdf"}},
-		Buttons:       [][]Button{{{Text: "领取", URL: sp("https://t.me/x")}}},
-		ForwardOrigin: &Origin{Type: "channel", Name: "Some Channel", Username: sp("somechan")},
+		Buttons:       [][]Button{{{Text: "领取", URL: new("https://t.me/x")}}},
+		ForwardOrigin: &Origin{Type: "channel", Name: "Some Channel", Username: new("somechan")},
 	}
-	got := mustRender(t, msgSnap(m), Extra{SenderProfile: &Profile{Bio: sp("代购 / 低价")}}, BlockSender, BlockReply, BlockMessage)
+	got := mustRender(t, msgSnap(m), Extra{SenderProfile: &Profile{Bio: new("代购 / 低价")}}, BlockSender, BlockReply, BlockMessage)
 	want := `{"sender":{"name":"Alice","username":"alice","is_bot":false,"is_premium":false,"bio":"代购 / 低价"},"reply":null,"message":[{"type":"text","text":"看看 "},{"type":"link","text":"这个","url":"https://example.com"},{"type":"media","media":[{"type":"document","file_name":"a.pdf","mime_type":"application/pdf"}]},{"type":"buttons","buttons":[{"text":"领取","link":"1","count":1}],"links":{"1":"https://t.me/x"}},{"type":"source","forwarded_from":"Some Channel (@somechan)"}]}`
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
@@ -123,7 +124,7 @@ func TestRenderMessageExample(t *testing.T) {
 }
 
 func TestRenderMessageBlocks(t *testing.T) {
-	alice := &Person{ID: 111, Name: "Alice", Username: sp("alice")}
+	alice := &Person{ID: 111, Name: "Alice", Username: new("alice")}
 	reply := &Message{ID: 7, From: &Person{ID: 9, Name: "Carol"}, Text: "原文"}
 	for _, tc := range []struct {
 		name   string
@@ -134,7 +135,7 @@ func TestRenderMessageBlocks(t *testing.T) {
 	}{
 		{"no reply is null", Message{From: alice, Text: "x"}, Extra{}, []string{BlockReply},
 			`{"reply":null}`},
-		{"reply with quote", Message{From: alice, Text: "x", Reply: reply, Quote: sp("原")}, Extra{SenderProfile: &Profile{Bio: sp("b")}}, []string{BlockReply},
+		{"reply with quote", Message{From: alice, Text: "x", Reply: reply, Quote: new("原")}, Extra{SenderProfile: &Profile{Bio: new("b")}}, []string{BlockReply},
 			`{"reply":{"sender":{"name":"Carol","username":null,"is_bot":false,"is_premium":false},"message":[{"type":"text","text":"原文"}],"quote":"原"}}`},
 		{"unchecked blocks absent", Message{From: alice, Text: "x", Reply: reply}, Extra{}, []string{BlockMessage},
 			`{"message":[{"type":"text","text":"x"}]}`},
@@ -143,10 +144,10 @@ func TestRenderMessageBlocks(t *testing.T) {
 			`{"sender":{"name":"Alice","username":"alice","is_bot":false,"is_premium":false}}`},
 		{"profile without bio has no bio", Message{From: alice}, Extra{SenderProfile: &Profile{}}, []string{BlockSender},
 			`{"sender":{"name":"Alice","username":"alice","is_bot":false,"is_premium":false}}`},
-		{"channel sender", Message{From: &Person{ID: 777000, Name: "Telegram"}, SenderChat: &Chat{ID: -100500, Type: "channel", Title: "Chan", Username: sp("chan")}},
-			Extra{SenderProfile: &Profile{Description: sp("频道简介"), Bio: sp("ignored")}}, []string{BlockSender},
+		{"channel sender", Message{From: &Person{ID: 777000, Name: "Telegram"}, SenderChat: &Chat{ID: -100500, Type: "channel", Title: "Chan", Username: new("chan")}},
+			Extra{SenderProfile: &Profile{Description: new("频道简介"), Bio: new("ignored")}}, []string{BlockSender},
 			`{"sender":{"name":"Chan","username":"chan","is_bot":null,"is_premium":null,"description":"频道简介"}}`},
-		{"anonymous admin", Message{From: &Person{ID: 1087968824, Name: "Group", Username: sp("GroupAnonymousBot"), IsBot: true}, SenderChat: &Chat{ID: -1001, Type: "supergroup", Title: "本群"}},
+		{"anonymous admin", Message{From: &Person{ID: 1087968824, Name: "Group", Username: new("GroupAnonymousBot"), IsBot: true}, SenderChat: &Chat{ID: -1001, Type: "supergroup", Title: "本群"}},
 			Extra{}, []string{BlockSender},
 			`{"sender":{"name":"本群","username":null,"is_bot":null,"is_premium":null}}`},
 		{"member blocks ignored for message", Message{From: alice}, Extra{}, []string{BlockMember, BlockJoin}, `{}`},
@@ -161,7 +162,7 @@ func TestRenderMessageBlocks(t *testing.T) {
 
 func TestRenderMemberJoin(t *testing.T) {
 	bob := Person{ID: 222, Name: "Bob", IsPremium: true}
-	alice := Person{ID: 111, Name: "Alice", Username: sp("alice")}
+	alice := Person{ID: 111, Name: "Alice", Username: new("alice")}
 	snap := func(j Join) Snapshot {
 		return Snapshot{V: SchemaVersion, Event: EventMemberJoin, Chat: Chat{ID: -1001, Type: "supergroup"}, Join: &j}
 	}
@@ -171,7 +172,7 @@ func TestRenderMemberJoin(t *testing.T) {
 		extra Extra
 		want  string
 	}{
-		{"invite link with name", Join{Member: bob, Actor: bob, InviteLink: &InviteLink{Name: "春季活动", Creator: alice}}, Extra{SenderProfile: &Profile{Bio: sp("...")}},
+		{"invite link with name", Join{Member: bob, Actor: bob, InviteLink: &InviteLink{Name: "春季活动", Creator: alice}}, Extra{SenderProfile: &Profile{Bio: new("...")}},
 			`{"member":{"name":"Bob","username":null,"is_bot":false,"is_premium":true,"bio":"..."},"join":{"method":"invite_link","invite_link_name":"春季活动"}}`},
 		{"invite link without name", Join{Member: bob, Actor: bob, InviteLink: &InviteLink{Creator: alice}}, Extra{},
 			`{"member":{"name":"Bob","username":null,"is_bot":false,"is_premium":true},"join":{"method":"invite_link"}}`},
@@ -202,7 +203,7 @@ func TestRenderUnknownBlock(t *testing.T) {
 func TestRenderDeterministic(t *testing.T) {
 	m := Message{
 		From: &Person{ID: 1, Name: "A"}, Text: "@a t.me/b",
-		Buttons: [][]Button{{{Text: "1", URL: sp("https://t.me/1")}, {Text: "2", URL: sp("https://t.me/2")}, {Text: "3", URL: sp("https://t.me/3")}}},
+		Buttons: [][]Button{{{Text: "1", URL: new("https://t.me/1")}, {Text: "2", URL: new("https://t.me/2")}, {Text: "3", URL: new("https://t.me/3")}}},
 		Reply:   &Message{From: &Person{ID: 2, Name: "B"}, Text: "r"},
 	}
 	blocks := []string{BlockMessage, BlockSender, BlockReply}
@@ -246,7 +247,7 @@ func TestRenderJoinRequest(t *testing.T) {
 			`{"member":{"name":"Bob","username":null,"is_bot":false,"is_premium":false},"join_request":{}}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := mustRender(t, snap(tc.req), Extra{SenderProfile: &Profile{Bio: sp("ignored")}}, BlockMember, BlockJoinRequest); got != tc.want {
+			if got := mustRender(t, snap(tc.req), Extra{SenderProfile: &Profile{Bio: new("ignored")}}, BlockMember, BlockJoinRequest); got != tc.want {
 				t.Fatalf("got  %s\nwant %s", got, tc.want)
 			}
 		})

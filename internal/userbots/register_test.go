@@ -118,7 +118,7 @@ func TestRegisterRejections(t *testing.T) {
 
 	e.mr.FlushAll()
 	getMe := len(e.tg.Calls("getMe"))
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		_ = e.svc.Register(ctx, e.fatherForward(42, "hello"))
 	}
 	if r := e.svc.Register(ctx, e.fatherForward(42, newBotText(tok))); r.Code != userbots.ReplyRateLimited {
@@ -127,7 +127,7 @@ func TestRegisterRejections(t *testing.T) {
 	if n := len(e.tg.Calls("getMe")); n != getMe {
 		t.Fatalf("rate-limited attempt called getMe")
 	}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if r := e.svc.Register(ctx, e.fatherForward(rootID, "hello")); r.Code == userbots.ReplyRateLimited {
 			t.Fatalf("root rate-limited")
 		}

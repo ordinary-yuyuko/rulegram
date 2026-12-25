@@ -20,6 +20,7 @@ type NodeCheck struct {
 
 type checked struct {
 	NodeCheck
+
 	rej     *Rejection
 	usable  bool
 	it      *invokeTarget
@@ -121,7 +122,7 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 		return notFound, nil
 	}
 
-	out := checked{NodeCheck: NodeCheck{Found: true, PresetFound: true, Protocol: it.target.Protocol, AllowImages: allowImages}, it: it, usable: resolveRsn == ""}
+	out := checked{Found: true, PresetFound: true, Protocol: it.target.Protocol, AllowImages: allowImages, it: it, usable: resolveRsn == ""}
 	modelID, params, arej := Accept(ref.Kind, it.target.Protocol, m, it.preset, ref.ID)
 	if presetsKnown && arej != nil && arej.Reason == ReasonPresetNotFound {
 		out.PresetFound = false

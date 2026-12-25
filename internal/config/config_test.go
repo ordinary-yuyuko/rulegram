@@ -538,9 +538,11 @@ type = "local"
 	}
 	errs := cfg.Validate()
 	joined := ""
+	var joinedSb541 strings.Builder
 	for _, e := range errs {
-		joined += e.Error() + "\n"
+		joinedSb541.WriteString(e.Error() + "\n")
 	}
+	joined += joinedSb541.String()
 	for _, want := range []string{
 		"exports.backend (MADOUMAKI_EXPORTS_BACKEND)",
 		"exports.backends.odd.type (MADOUMAKI_EXPORTS_BACKENDS_ODD_TYPE)",
@@ -617,9 +619,11 @@ bucket = "b"
 	}
 	errs = cfg.Validate()
 	joined = ""
+	var joinedSb620 strings.Builder
 	for _, e := range errs {
-		joined += e.Error() + "\n"
+		joinedSb620.WriteString(e.Error() + "\n")
 	}
+	joined += joinedSb620.String()
 	if !strings.Contains(joined, "MADOUMAKI_EXPORTS_BACKENDS_X_PUBLIC_ENDPOINT") || !strings.Contains(joined, "exports.backends.x-public.endpoint") || len(errs) != 2 {
 		t.Errorf("collision: %v", errs)
 	}

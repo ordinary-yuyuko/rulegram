@@ -76,7 +76,7 @@ func startPoller(parent context.Context, cfg pollerConfig) (*poller, error) {
 		// The library puts the raw text of an update it cannot decode into the error, and a
 		// forwarded BotFather message carries a token.
 		tgbot.WithErrorsHandler(func(err error) {
-			log.Warn("telegram polling error", "err", telegram.Redact(err.Error()))
+			log.WarnContext(parent, "telegram polling error", "err", telegram.Redact(err.Error()))
 			if cfg.OnError != nil {
 				cfg.OnError(err, cancel)
 			}

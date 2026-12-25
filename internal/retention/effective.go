@@ -2,6 +2,7 @@ package retention
 
 type Effective struct {
 	Limits
+
 	Cap       Limits
 	CapCustom bool
 	Own       Own

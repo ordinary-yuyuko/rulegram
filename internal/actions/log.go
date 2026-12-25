@@ -102,7 +102,7 @@ func (s *Service) writeLog(ctx context.Context, req Request, res Result, rc *Rec
 	// A failed log write does not change the result: the action has already been done on Telegram,
 	// so it must not be reported as failed just because the log row is missing.
 	if err := store.InsertActionLog(context.WithoutCancel(ctx), s.o.DB, &l); err != nil {
-		s.o.Log.Error("write action log failed", "group_id", req.Group.ID, "action", req.Action, "result", res.Result, "err", err)
+		s.o.Log.ErrorContext(ctx, "write action log failed", "group_id", req.Group.ID, "action", req.Action, "result", res.Result, "err", err)
 	}
 }
 

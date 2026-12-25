@@ -45,6 +45,7 @@ type MyBotChat struct {
 
 type MyBotDetail struct {
 	MyBotItem
+
 	Chats []MyBotChat `json:"chats"`
 }
 

@@ -11,7 +11,8 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
-func ip(v int) *int { return &v }
+//go:fix inline
+func ip(v int) *int { return new(v) }
 
 func TestBudgetDefaultsUnset(t *testing.T) {
 	svc := grants.New(testdb.Open(t))
@@ -71,7 +72,7 @@ func TestGroupBudgetOverride(t *testing.T) {
 	if b, err := svc.BudgetFor(ctx, &g); err != nil || b != (grants.Budget{Lookups: 5, Window: 20}) {
 		t.Fatalf("follow default: %+v, %v", b, err)
 	}
-	if err := svc.SetGroupBudget(ctx, g.ID, grants.BudgetOverride{Lookups: ip(12)}); err != nil {
+	if err := svc.SetGroupBudget(ctx, g.ID, grants.BudgetOverride{Lookups: new(12)}); err != nil {
 		t.Fatal(err)
 	}
 	v, err := svc.GroupBudget(ctx, g.ID)
@@ -89,7 +90,7 @@ func TestGroupBudgetOverride(t *testing.T) {
 	if b, _ := svc.BudgetFor(ctx, &stored); b != (grants.Budget{Lookups: 12, Window: 20}) {
 		t.Fatalf("effective = %+v", b)
 	}
-	err = svc.SetGroupBudget(ctx, g.ID, grants.BudgetOverride{Lookups: ip(51), Window: ip(0)})
+	err = svc.SetGroupBudget(ctx, g.ID, grants.BudgetOverride{Lookups: new(51), Window: new(0)})
 	var ie *grants.InputError
 	if !errors.As(err, &ie) || len(ie.Fields) != 2 {
 		t.Fatalf("err = %v", err)

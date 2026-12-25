@@ -3,6 +3,7 @@ package kv
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -80,7 +81,7 @@ func (s *Store) CreateLogin(ctx context.Context, l NewLogin) error {
 
 func (s *Store) LookupLink(ctx context.Context, linkHash string) (string, error) {
 	id, err := s.c.Get(ctx, LoginLinkKey(linkHash)).Result()
-	if err == redis.Nil {
+	if errors.Is(err, redis.Nil) {
 		return "", nil
 	}
 	return id, err
@@ -195,6 +196,7 @@ const (
 
 type Snapshot struct {
 	Confirmer
+
 	IP        string
 	Browser   string
 	UserAgent string
@@ -214,7 +216,7 @@ func (s *Store) PollLogin(ctx context.Context, id, browserHash string) (PollStat
 	}
 	tgID, _ := strconv.ParseInt(vals[1], 10, 64)
 	return st, Snapshot{
-		Confirmer: Confirmer{TelegramID: tgID, Username: vals[2], DisplayName: vals[3], Lang: vals[4]},
+		TelegramID: tgID, Username: vals[2], DisplayName: vals[3], Lang: vals[4],
 		IP:        vals[5],
 		Browser:   vals[6],
 		UserAgent: vals[7],
@@ -242,7 +244,7 @@ func runStrings(ctx context.Context, sc *redis.Script, c *redis.Client, keys []s
 		return nil, err
 	}
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("lua script returned empty reply")
+		return nil, errors.New("lua script returned empty reply")
 	}
 	out := make([]string, len(raw))
 	for i, v := range raw {

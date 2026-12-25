@@ -121,7 +121,7 @@ func TestOpenRouter(t *testing.T) {
 			t.Fatalf("llm %s %+v", r2.Path, res.Answers)
 		}
 		for _, r := range []fakellm.Request{r, r2} {
-			if r.Header.Get("HTTP-Referer") != llmupstreams.DefaultIdentityReferer || r.Header.Get("X-OpenRouter-Title") != llmupstreams.DefaultIdentityTitle ||
+			if r.Header.Get("Http-Referer") != llmupstreams.DefaultIdentityReferer || r.Header.Get("X-Openrouter-Title") != llmupstreams.DefaultIdentityTitle ||
 				!strings.HasPrefix(r.Header.Get("User-Agent"), "madoumaki/") {
 				t.Fatalf("%s headers %v", r.Path, r.Header)
 			}
@@ -132,7 +132,7 @@ func TestOpenRouter(t *testing.T) {
 		e.want(t, "custom", e.call(t, e.root, http.MethodPut, settings,
 			map[string]any{"program_identity": map[string]any{"enabled": true, "referer": "https://example.com/bot", "title": "MyBot"}}), 200, "", nil)
 		_, r := invoke(t, llm.ID)
-		if r.Header.Get("HTTP-Referer") != "https://example.com/bot" || r.Header.Get("X-OpenRouter-Title") != "MyBot" {
+		if r.Header.Get("Http-Referer") != "https://example.com/bot" || r.Header.Get("X-Openrouter-Title") != "MyBot" {
 			t.Fatalf("custom headers %v", r.Header)
 		}
 		e.want(t, "off", e.call(t, e.root, http.MethodPut, settings, map[string]any{"program_identity": map[string]any{"enabled": false}}), 200, "", nil)
@@ -143,7 +143,7 @@ func TestOpenRouter(t *testing.T) {
 		}
 		invoke(t, dec.ID)
 		for _, r := range e.up.Requests()[before:] {
-			if _, ok := r.Header["User-Agent"]; ok || r.Header.Get("HTTP-Referer") != "" || r.Header.Get("X-OpenRouter-Title") != "" {
+			if _, ok := r.Header["User-Agent"]; ok || r.Header.Get("Http-Referer") != "" || r.Header.Get("X-Openrouter-Title") != "" {
 				t.Fatalf("off %s headers %v", r.Path, r.Header)
 			}
 		}
@@ -164,7 +164,7 @@ func TestOpenRouter(t *testing.T) {
 			t.Fatalf("group invoke %+v %v", res, err)
 		}
 		r := e.up.Requests()[before]
-		if r.Header.Get("HTTP-Referer") != llmupstreams.DefaultIdentityReferer || r.Header.Get("X-OpenRouter-Title") != llmupstreams.DefaultIdentityTitle {
+		if r.Header.Get("Http-Referer") != llmupstreams.DefaultIdentityReferer || r.Header.Get("X-Openrouter-Title") != llmupstreams.DefaultIdentityTitle {
 			t.Fatalf("group headers %v", r.Header)
 		}
 	})

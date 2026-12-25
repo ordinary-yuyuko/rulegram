@@ -171,7 +171,7 @@ func DeleteOldest(ctx context.Context, tx *gorm.DB, t Trimmable, groupID, belowI
 	// by time instead would need an index on created_at.
 	ids := make([]int64, 0, len(rows))
 	for _, r := range rows {
-		if !(belowID != 0 && r.ID < belowID) && !(!before.IsZero() && r.CreatedAt.Before(before)) {
+		if (belowID == 0 || r.ID >= belowID) && (before.IsZero() || !r.CreatedAt.Before(before)) {
 			break
 		}
 		ids = append(ids, r.ID)
@@ -213,6 +213,7 @@ func CountRecordsUpTo(ctx context.Context, db *gorm.DB, groupID int64, f RecordF
 
 type ExportRecord struct {
 	ExecutionRecord
+
 	Labels []string
 }
 

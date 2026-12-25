@@ -52,8 +52,7 @@ func TestSecretsCheckConcurrent(t *testing.T) {
 		errs := make([]error, 2)
 		var wg sync.WaitGroup
 		for i := range errs {
-			wg.Add(1)
-			go func() { defer wg.Done(); errs[i] = app.CheckSecrets(ctx, db, k) }()
+			wg.Go(func() { ; errs[i] = app.CheckSecrets(ctx, db, k) })
 		}
 		wg.Wait()
 		for i, err := range errs {
@@ -72,8 +71,7 @@ func TestSecretsCheckConcurrent(t *testing.T) {
 		errs := make([]error, 2)
 		var wg sync.WaitGroup
 		for i := range errs {
-			wg.Add(1)
-			go func() { defer wg.Done(); errs[i] = app.CheckSecrets(ctx, db, keys[i]) }()
+			wg.Go(func() { ; errs[i] = app.CheckSecrets(ctx, db, keys[i]) })
 		}
 		wg.Wait()
 		ok, mismatch := 0, 0

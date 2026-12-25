@@ -52,7 +52,7 @@ func TestFolderRejections(t *testing.T) {
 	if err := svc.DeleteFolder(ctx, gid, f.ID); err != nil {
 		t.Fatalf("delete non-empty: %v", err)
 	}
-	if _, err := svc.Get(ctx, gid, d.ID); err != store.ErrNotFound {
+	if _, err := svc.Get(ctx, gid, d.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("blueprint after folder delete: %v", err)
 	}
 
@@ -64,7 +64,7 @@ func TestFolderRejections(t *testing.T) {
 	if _, err := svc.CreateFolder(ctx, gid, 7, "over"); reason(err) != blueprint.ReasonLimitReached {
 		t.Fatalf("over limit: %v", err)
 	}
-	if err := svc.DeleteFolder(ctx, gid, 1<<40); err != store.ErrNotFound {
+	if err := svc.DeleteFolder(ctx, gid, 1<<40); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing: %v", err)
 	}
 }

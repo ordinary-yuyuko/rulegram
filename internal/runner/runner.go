@@ -229,7 +229,7 @@ func (r *Runner) Drain(deadline time.Time) bool {
 func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 	var p queue.EventPayload
 	if err := json.Unmarshal(t.Payload, &p); err != nil {
-		r.o.Log.Warn("runner bad payload", "task_id", t.ID, "err", err)
+		r.o.Log.WarnContext(ctx, "runner bad payload", "task_id", t.ID, "err", err)
 		return
 	}
 	taskID := p.TaskID
@@ -249,21 +249,21 @@ func (r *Runner) Handle(ctx context.Context, t queue.Task) {
 
 func (r *Runner) process(ctx context.Context, x *execution, taskID string, p queue.EventPayload, log *slog.Logger) {
 	if p.BotID == 0 {
-		log.Debug("runner drop task without bot")
+		log.DebugContext(ctx, "runner drop task without bot")
 		return
 	}
 	raw, found, err := r.o.KV.GetBytes(ctx, kv.TaskKey(taskID))
 	if err != nil {
-		log.Warn("runner read staging failed", "err", err)
+		log.WarnContext(ctx, "runner read staging failed", "err", err)
 		return
 	}
 	if !found {
-		log.Warn("runner staging missing", "reason", ReasonStagingMissing)
+		log.WarnContext(ctx, "runner staging missing", "reason", ReasonStagingMissing)
 		return
 	}
 	var st intake.Staged
 	if err := json.Unmarshal(raw, &st); err != nil {
-		log.Warn("runner bad staging", "err", err)
+		log.WarnContext(ctx, "runner bad staging", "err", err)
 		return
 	}
 
@@ -272,12 +272,12 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 		return
 	}
 	if err != nil {
-		log.Warn("runner read group failed", "err", err)
+		log.WarnContext(ctx, "runner read group failed", "err", err)
 		return
 	}
 	owner, err := r.o.Bots.Resolve(ctx, g.ID, p.BotID, p.Epoch)
 	if err != nil {
-		log.Debug("runner drop task", "reason", err)
+		log.DebugContext(ctx, "runner drop task", "reason", err)
 		return
 	}
 	bot := &records.TraceBot{ID: p.BotID}
@@ -287,7 +287,7 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 
 	cands, err := r.o.Blueprints(ctx, g.ID, st.Snapshot.Event)
 	if err != nil {
-		log.Warn("runner read blueprints failed", "err", err)
+		log.WarnContext(ctx, "runner read blueprints failed", "err", err)
 		return
 	}
 	edited := st.Snapshot.Message != nil && st.Snapshot.Message.EditDate != 0
@@ -326,7 +326,7 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 		debugOn := b.DebugUntil != nil && b.DebugUntil.After(r.o.Clock())
 		var ev *env
 		if err != nil {
-			log.Error("runner read blueprint failed", "blueprint_id", c.BlueprintID, "err", err)
+			log.ErrorContext(ctx, "runner read blueprint failed", "blueprint_id", c.BlueprintID, "err", err)
 			r.failNoVersion(&tr)
 		} else {
 			ev = r.execute(ctx, &tr, g, task, b, &st, c.SourceConfig, log)
@@ -364,10 +364,10 @@ func (r *Runner) expire(ctx context.Context, taskID, trigger string, groupID int
 		err = r.o.Records.WriteTrace(wctx, tr, records.KeptForExpired)
 		cancel()
 		if err != nil {
-			log.Error("runner write trace failed", "blueprint_id", tr.BlueprintID, "err", err)
+			log.ErrorContext(ctx, "runner write trace failed", "blueprint_id", tr.BlueprintID, "err", err)
 		}
 	}
-	log.Info("runner task expired", "queued_ms", queued.Milliseconds(), "count", n)
+	log.InfoContext(ctx, "runner task expired", "queued_ms", queued.Milliseconds(), "count", n)
 }
 
 func (r *Runner) cleanup(taskID string, log *slog.Logger) {
@@ -423,20 +423,20 @@ func (r *Runner) failNoVersion(tr *records.Trace) {
 func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Group, task *taskState, b *store.Blueprint, st *intake.Staged, src nodes.EventSourceConfig, log *slog.Logger) *env {
 	v, err := store.GetVersion(ctx, r.o.DB, b.GroupID, b.ID, b.CurrentVersion)
 	if err != nil {
-		log.Error("runner read version failed", "blueprint_id", b.ID, "version", b.CurrentVersion, "err", err)
+		log.ErrorContext(ctx, "runner read version failed", "blueprint_id", b.ID, "version", b.CurrentVersion, "err", err)
 		r.failNoVersion(tr)
 		return nil
 	}
 	tr.VersionID, tr.Version = v.ID, v.Version
 	g, err := blueprint.DecodeGraph(v.Graph)
 	if err != nil {
-		log.Error("runner bad graph", "blueprint_id", b.ID, "version", v.Version, "err", err)
+		log.ErrorContext(ctx, "runner bad graph", "blueprint_id", b.ID, "version", v.Version, "err", err)
 		r.failNoVersion(tr)
 		return nil
 	}
 	pending, err := blueprint.DecodePending(v.PendingSendNodes)
 	if err != nil {
-		log.Error("runner bad pending send nodes", "blueprint_id", b.ID, "version", v.Version, "err", err)
+		log.ErrorContext(ctx, "runner bad pending send nodes", "blueprint_id", b.ID, "version", v.Version, "err", err)
 		r.failNoVersion(tr)
 		return nil
 	}
@@ -462,7 +462,7 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, pending []string,
 		tr.StoppedFolder = tr.StoppedFolder || ev.stopped
 	}()
 	if node == nil {
-		log.Error("runner graph has no source", "blueprint_id", tr.BlueprintID, "version", tr.Version)
+		log.ErrorContext(ctx, "runner graph has no source", "blueprint_id", tr.BlueprintID, "version", tr.Version)
 		r.failNoVersion(tr)
 		return
 	}
@@ -479,7 +479,7 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, pending []string,
 	for steps := 1; ; steps++ {
 		step := records.Step{NodeID: node.ID, Kind: node.Kind, Name: node.Name, StartedAt: r.now()}
 		if steps > len(g.Nodes) {
-			log.Error("runner step limit exceeded", "blueprint_id", tr.BlueprintID, "node_id", node.ID)
+			log.ErrorContext(ctx, "runner step limit exceeded", "blueprint_id", tr.BlueprintID, "node_id", node.ID)
 			r.fail(tr, step, internalErr())
 			return
 		}
@@ -528,7 +528,7 @@ func (r *Runner) walk(ctx context.Context, g *blueprint.Graph, pending []string,
 		if err != nil {
 			e := classify(ctx, err)
 			if e.Category == CategoryInternal && !errors.Is(err, errPanic) {
-				log.Error("runner node failed", "blueprint_id", tr.BlueprintID, "node_id", node.ID, "err", err)
+				log.ErrorContext(ctx, "runner node failed", "blueprint_id", tr.BlueprintID, "node_id", node.ID, "err", err)
 			}
 			if e.Category == CategoryQuota && !ev.dry {
 				r.markQuota(tr, &step, err, log)
@@ -616,7 +616,7 @@ func (r *Runner) fail(tr *records.Trace, step records.Step, e records.StepError)
 func (r *Runner) run(ctx context.Context, ev *env, n *blueprint.GraphNode, source *nodes.Source, input func(nodes.Port) nodes.Value, log *slog.Logger) (res nodes.Result, cfg nodes.Config, err error) {
 	defer func() {
 		if p := recover(); p != nil {
-			log.Error("runner node panicked", "node_id", n.ID, "kind", n.Kind, "stack", string(debug.Stack()))
+			log.ErrorContext(ctx, "runner node panicked", "node_id", n.ID, "kind", n.Kind, "stack", string(debug.Stack()))
 			res, err = nodes.Result{Step: res.Step}, errPanic
 		}
 	}()
@@ -879,12 +879,12 @@ func (r *Runner) prepareTask(ctx context.Context, task *taskState, g *store.Grou
 	var lim enrich.Limit
 	if r.o.Grants != nil {
 		if set, err := r.o.Grants.For(ctx, g); err != nil {
-			log.Error("runner read grants failed", "err", err)
+			log.ErrorContext(ctx, "runner read grants failed", "err", err)
 		} else {
 			task.grants = set
 		}
 		if b, err := r.o.Grants.BudgetFor(ctx, g); err != nil {
-			log.Error("runner read lookup budget failed", "err", err)
+			log.ErrorContext(ctx, "runner read lookup budget failed", "err", err)
 		} else {
 			lim = enrich.Limit{Lookups: b.Lookups, Window: b.Duration()}
 		}

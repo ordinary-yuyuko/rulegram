@@ -80,7 +80,7 @@ func PageURL(key, text string) (string, bool) {
 
 func (c *Client) Fetch(ctx context.Context, url string) (Page, Status) {
 	path, ok := strings.CutPrefix(url, productionBase)
-	if !ok || !(usernamePath.MatchString(path) || invitePath.MatchString(path)) {
+	if !ok || (!usernamePath.MatchString(path) && !invitePath.MatchString(path)) {
 		return Page{}, StatusFailed
 	}
 	ctx, cancel := context.WithTimeout(ctx, c.o.Timeout)

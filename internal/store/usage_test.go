@@ -12,7 +12,8 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-func i64(v int64) *int64 { return &v }
+//go:fix inline
+func i64(v int64) *int64 { return new(v) }
 
 func addUsage(t *testing.T, db *gorm.DB, r store.UsageRecord) {
 	t.Helper()
@@ -47,17 +48,17 @@ func TestQuotaUsage(t *testing.T) {
 		t.Fatalf("empty: %+v %v", got, err)
 	}
 
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(5), OutputTokens: i64(7), CacheTokens: i64(9)})
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(3), CacheTokens: i64(2)})
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, OutputTokens: i64(4), Source: "dry_run"})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: new(int64(5)), OutputTokens: new(int64(7)), CacheTokens: new(int64(9))})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, InputTokens: new(int64(3)), CacheTokens: new(int64(2))})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, OutputTokens: new(int64(4)), Source: "dry_run"})
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10})
-	addUsage(t, db, store.UsageRecord{At: since, GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(1)})
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, Outcome: "unparseable", InputTokens: i64(100)})
+	addUsage(t, db, store.UsageRecord{At: since, GroupID: 1, LLMUpstreamID: 10, InputTokens: new(int64(1))})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, Outcome: "unparseable", InputTokens: new(int64(100))})
 	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, Outcome: store.OutcomeCanceled})
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 2, LLMUpstreamID: 10, InputTokens: i64(100)})
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 11, InputTokens: i64(100)})
-	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, LLMUpstreamKind: store.LLMUpstreamKindGroup, InputTokens: i64(100)})
-	addUsage(t, db, store.UsageRecord{At: since.Add(-time.Second), GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(100)})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 2, LLMUpstreamID: 10, InputTokens: new(int64(100))})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 11, InputTokens: new(int64(100))})
+	addUsage(t, db, store.UsageRecord{At: in, GroupID: 1, LLMUpstreamID: 10, LLMUpstreamKind: store.LLMUpstreamKindGroup, InputTokens: new(int64(100))})
+	addUsage(t, db, store.UsageRecord{At: since.Add(-time.Second), GroupID: 1, LLMUpstreamID: 10, InputTokens: new(int64(100))})
 
 	got, err = store.QuotaUsage(ctx, db, 1, 10, since)
 	want := store.UsageTotals{Calls: 5, InputTokens: 5 + 3 + 1, OutputTokens: 7 + 4, CacheTokens: 9 + 2, NoTokens: 1}
@@ -94,8 +95,8 @@ func TestGroupQuotaExceptions(t *testing.T) {
 	if _, err := store.GetGroupQuota(ctx, db, u.ID, gb.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("get missing: %v", err)
 	}
-	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: gb.ID, QuotaUnit: ptr("calls"), QuotaPeriod: ptr("week"), QuotaLimit: i64(3), UpdatedBy: 1, UpdatedAt: now})
-	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: ga.ID, QuotaLimit: i64(0), UpdatedBy: 1, UpdatedAt: now})
+	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: gb.ID, QuotaUnit: new("calls"), QuotaPeriod: new("week"), QuotaLimit: new(int64(3)), UpdatedBy: 1, UpdatedAt: now})
+	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: ga.ID, QuotaLimit: new(int64(0)), UpdatedBy: 1, UpdatedAt: now})
 	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: v.ID, GroupID: gb.ID, UpdatedBy: 1, UpdatedAt: now})
 
 	got, err := store.GetGroupQuota(ctx, db, u.ID, gb.ID)
@@ -103,7 +104,7 @@ func TestGroupQuotaExceptions(t *testing.T) {
 		t.Fatalf("get: %+v %v", got, err)
 	}
 	later := now.Add(time.Hour)
-	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: gb.ID, QuotaUnit: ptr("tokens"), QuotaPeriod: ptr("month"), QuotaLimit: i64(1000), UpdatedBy: 2, UpdatedAt: later})
+	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: gb.ID, QuotaUnit: new("tokens"), QuotaPeriod: new("month"), QuotaLimit: new(int64(1000)), UpdatedBy: 2, UpdatedAt: later})
 	got, err = store.GetGroupQuota(ctx, db, u.ID, gb.ID)
 	if err != nil || *got.QuotaUnit != "tokens" || *got.QuotaPeriod != "month" || *got.QuotaLimit != 1000 || got.UpdatedBy != 2 || !got.UpdatedAt.Equal(later) {
 		t.Fatalf("update: %+v %v", got, err)
@@ -113,7 +114,7 @@ func TestGroupQuotaExceptions(t *testing.T) {
 	if err != nil || got.QuotaUnit != nil || got.QuotaPeriod != nil || got.QuotaLimit != nil {
 		t.Fatalf("update to unlimited: %+v %v", got, err)
 	}
-	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: gb.ID, QuotaUnit: ptr("calls"), QuotaPeriod: ptr("week"), QuotaLimit: i64(3), UpdatedBy: 1, UpdatedAt: now})
+	set(store.LLMUpstreamGroupQuota{LLMUpstreamID: u.ID, GroupID: gb.ID, QuotaUnit: new("calls"), QuotaPeriod: new("week"), QuotaLimit: new(int64(3)), UpdatedBy: 1, UpdatedAt: now})
 
 	rows, err := store.ListGroupQuotasOfLLMUpstream(ctx, db, u.ID)
 	if err != nil || len(rows) != 2 || rows[0].GroupID != ga.ID || rows[0].GroupTitle != "a-group" || rows[1].GroupID != gb.ID || rows[1].GroupTitle != "b-group" {
@@ -165,12 +166,12 @@ func TestUsageSummary(t *testing.T) {
 	d3 := d0.AddDate(0, 0, 3)
 	bounds := []time.Time{d0, d1, d2, d3}
 
-	addUsage(t, db, store.UsageRecord{At: d0.UTC(), GroupID: 1, LLMUpstreamID: 10, InputTokens: i64(2), OutputTokens: i64(3), CacheTokens: i64(6)})
+	addUsage(t, db, store.UsageRecord{At: d0.UTC(), GroupID: 1, LLMUpstreamID: 10, InputTokens: new(int64(2)), OutputTokens: new(int64(3)), CacheTokens: new(int64(6))})
 	addUsage(t, db, store.UsageRecord{At: d1.Add(-time.Second).UTC(), GroupID: 1, LLMUpstreamID: 10})
-	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Outcome: "timeout", InputTokens: i64(1)})
+	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Outcome: "timeout", InputTokens: new(int64(1))})
 	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Outcome: "timeout"})
-	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Source: "dry_run", OutputTokens: i64(4)})
-	addUsage(t, db, store.UsageRecord{At: d1.UTC(), GroupID: 1, LLMUpstreamID: 10, LLMUpstreamKind: store.LLMUpstreamKindGroup, InputTokens: i64(9)})
+	addUsage(t, db, store.UsageRecord{At: d0.Add(time.Hour).UTC(), GroupID: 1, LLMUpstreamID: 10, Source: "dry_run", OutputTokens: new(int64(4))})
+	addUsage(t, db, store.UsageRecord{At: d1.UTC(), GroupID: 1, LLMUpstreamID: 10, LLMUpstreamKind: store.LLMUpstreamKindGroup, InputTokens: new(int64(9))})
 	addUsage(t, db, store.UsageRecord{At: d2.Add(time.Hour).UTC(), GroupID: 2, LLMUpstreamID: 11})
 	addUsage(t, db, store.UsageRecord{At: d0.Add(-time.Second).UTC(), GroupID: 1, LLMUpstreamID: 10})
 	addUsage(t, db, store.UsageRecord{At: d3.UTC(), GroupID: 1, LLMUpstreamID: 10})
@@ -194,12 +195,12 @@ func TestUsageSummary(t *testing.T) {
 		}
 	}
 
-	rows, err = store.UsageSummary(ctx, db, store.UsageFilter{Bounds: bounds, GroupID: i64(2)})
+	rows, err = store.UsageSummary(ctx, db, store.UsageFilter{Bounds: bounds, GroupID: new(int64(2))})
 	if err != nil || len(rows) != 1 || rows[0].GroupID != 2 {
 		t.Fatalf("by group: %+v %v", rows, err)
 	}
 	kind := store.LLMUpstreamKindGroup
-	rows, err = store.UsageSummary(ctx, db, store.UsageFilter{Bounds: bounds, LLMUpstreamKind: &kind, LLMUpstreamID: i64(10)})
+	rows, err = store.UsageSummary(ctx, db, store.UsageFilter{Bounds: bounds, LLMUpstreamKind: &kind, LLMUpstreamID: new(int64(10))})
 	if err != nil || len(rows) != 1 || rows[0].LLMUpstreamKind != "group" || rows[0].Day != 1 {
 		t.Fatalf("by upstream: %+v %v", rows, err)
 	}
@@ -213,7 +214,7 @@ func TestDeleteUsageBefore(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
 	line := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
-	for i := 0; i < 5; i++ {
+	for i := range 5 {
 		addUsage(t, db, store.UsageRecord{At: line.Add(-time.Duration(i+1) * time.Hour), GroupID: 1, LLMUpstreamID: 1})
 	}
 	addUsage(t, db, store.UsageRecord{At: line, GroupID: 1, LLMUpstreamID: 1})

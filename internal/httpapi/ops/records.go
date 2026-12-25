@@ -39,6 +39,7 @@ type Summary struct {
 
 type ExecutionRecordDetail struct {
 	ExecutionRecordItem
+
 	Trace records.Trace   `json:"trace"`
 	Graph blueprint.Graph `json:"graph"`
 }

@@ -420,7 +420,7 @@ func m55US7(t *testing.T) {
 		id := e.m55Blueprint(t, "message")
 		g := plGraph(plSource(false, false, false), m55Sink("r1"))
 		since := e.m55Mark(t)
-		for i := 0; i < 10; i++ {
+		for i := range 10 {
 			e.m55Dry(t, e.owner, id, g, m55FormMsg("x", ""), nil).ok(t, "dry run "+strconv.Itoa(i))
 		}
 		r := e.m55Dry(t, e.owner, id, g, m55FormMsg("x", ""), nil)

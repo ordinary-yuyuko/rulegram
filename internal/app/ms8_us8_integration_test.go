@@ -93,9 +93,9 @@ func (e *m8bEnv) fill(t *testing.T, chat, gid int64) m8bFull {
 	}
 	e.call(t, e.owner, http.MethodPost, gcPath(gid), map[string]any{"template_id": e.tpl, "name": "own", "key": gcKey1}).want(t, "createGroupLLMUpstream", http.StatusCreated)
 	e.call(t, e.owner, http.MethodPut, "/api/groups/"+gcIDs(gid)+"/settings", map[string]any{"delete_service_messages": []string{"join"}, "mute_channel_as_ban": true}).want(t, "setGroupSettings", http.StatusOK)
-	e.setOwn(t, e.owner, gid, m8bP(200), m8bP(30)).want(t, "setGroupRetention", http.StatusOK)
+	e.setOwn(t, e.owner, gid, new(200), new(30)).want(t, "setGroupRetention", http.StatusOK)
 	e.call(t, e.root, http.MethodPut, "/api/root/groups/"+gcIDs(gid)+"/limits", map[string]any{"blueprint_limit": 7, "llm_upstream_limit": nil}).want(t, "setGroupLimits", http.StatusOK)
-	e.setCap(t, gid, m8bP(500), nil)
+	e.setCap(t, gid, new(500), nil)
 	e.m7GroupQuota(t, e.jev, gid, "calls", "month", 99)
 	e.tx(t, func(tx *gorm.DB) error {
 		if err := tx.Model(&store.Group{}).Where("id = ?", gid).Update("grant_references", true).Error; err != nil {

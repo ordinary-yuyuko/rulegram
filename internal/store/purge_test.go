@@ -13,11 +13,20 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-func m8bIntp(n int) *int              { return &n }
-func m8bBoolp(b bool) *bool           { return &b }
-func m8bTimep(t time.Time) *time.Time { return &t }
-func m8bInt64p(n int64) *int64        { return &n }
-func m8bStrp(v string) *string        { return &v }
+//go:fix inline
+func m8bIntp(n int) *int { return new(n) }
+
+//go:fix inline
+func m8bBoolp(b bool) *bool { return new(b) }
+
+//go:fix inline
+func m8bTimep(t time.Time) *time.Time { return new(t) }
+
+//go:fix inline
+func m8bInt64p(n int64) *int64 { return new(n) }
+
+//go:fix inline
+func m8bStrp(v string) *string { return new(v) }
 
 type m8bFixture struct {
 	gid, chatID int64
@@ -28,13 +37,13 @@ func m8bFullGroup(t *testing.T, db *gorm.DB, chatID int64, upstreamID, tplID int
 	t.Helper()
 	ctx := context.Background()
 	now := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
-	g := store.Group{ChatID: chatID, Title: "g", Type: "supergroup", BotStatus: store.BotStatusLeft, JoinedAt: now, LeftAt: m8bTimep(now),
-		AdminsSyncedAt: m8bTimep(now), LLMUpstreamDelegation: true, BlueprintLimit: m8bIntp(3), LLMUpstreamLimit: m8bIntp(2),
-		DeleteServiceMessages: `["join"]`, MuteChannelAsBan: true, GrantReferences: m8bBoolp(true), GrantPublicPages: m8bBoolp(false),
-		GrantImages: m8bBoolp(true), GrantPersonalChannel: m8bBoolp(true), GrantImageStorage: m8bBoolp(false),
-		RetentionCapRecords: m8bIntp(500), RetentionCapDays: m8bIntp(-1), RetentionRecords: m8bIntp(200), RetentionDays: m8bIntp(30),
-		RecordExportDelegation: true, ServiceBotKind: store.ServiceBotKindUser, ServiceBotID: m8bInt64p(-chatID), ServiceBotEpoch: 3,
-		ServiceBotDownSince: m8bTimep(now), InstanceBotGrant: m8bBoolp(true), ServiceBotDelegation: true, SendNodesDelegation: true}
+	g := store.Group{ChatID: chatID, Title: "g", Type: "supergroup", BotStatus: store.BotStatusLeft, JoinedAt: now, LeftAt: new(now),
+		AdminsSyncedAt: new(now), LLMUpstreamDelegation: true, BlueprintLimit: new(3), LLMUpstreamLimit: new(2),
+		DeleteServiceMessages: `["join"]`, MuteChannelAsBan: true, GrantReferences: new(true), GrantPublicPages: new(false),
+		GrantImages: new(true), GrantPersonalChannel: new(true), GrantImageStorage: new(false),
+		RetentionCapRecords: new(500), RetentionCapDays: new(-1), RetentionRecords: new(200), RetentionDays: new(30),
+		RecordExportDelegation: true, ServiceBotKind: store.ServiceBotKindUser, ServiceBotID: new(-chatID), ServiceBotEpoch: 3,
+		ServiceBotDownSince: new(now), InstanceBotGrant: new(true), ServiceBotDelegation: true, SendNodesDelegation: true}
 	if err := db.Create(&store.UserBot{BotID: -chatID, OwnerTgID: 1, Username: "b", Name: "b", TokenRev: -chatID, TokenState: store.UserBotTokenOK, RegisteredAt: now}).Error; err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +229,7 @@ func TestPurgeGroupContent(t *testing.T) {
 		if g.UnboundAt == nil || !g.UnboundAt.Equal(at) {
 			t.Fatalf("unbound_at = %v", g.UnboundAt)
 		}
-		want.UnboundReason, want.UnboundAt = m8bStrp("group_purged"), g.UnboundAt
+		want.UnboundReason, want.UnboundAt = new("group_purged"), g.UnboundAt
 		want.ServiceBotDelegation, want.SendNodesDelegation = false, false
 		if !reflect.DeepEqual(g, want) {
 			t.Fatalf("untouched columns changed:\n got %+v\nwant %+v", g, want)
@@ -259,8 +268,8 @@ func TestListPurgeCandidates(t *testing.T) {
 	due := mk(-1, store.BotStatusLeft, &early, nil)
 	mk(-2, store.BotStatusLeft, &late, nil)
 	mk(-3, store.BotStatusPresent, &early, nil)
-	mk(-4, store.BotStatusLeft, &early, m8bTimep(early.Add(time.Minute)))
-	again := mk(-5, store.BotStatusLeft, &early, m8bTimep(early.Add(-time.Minute)))
+	mk(-4, store.BotStatusLeft, &early, new(early.Add(time.Minute)))
+	again := mk(-5, store.BotStatusLeft, &early, new(early.Add(-time.Minute)))
 	mk(-6, store.BotStatusLeft, nil, nil)
 	gs, err := store.ListPurgeCandidates(ctx, db, line)
 	if err != nil {

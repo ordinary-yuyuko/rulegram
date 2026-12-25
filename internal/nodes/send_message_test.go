@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"testing"
@@ -16,9 +17,7 @@ import (
 func sendCfg(t *testing.T, cfg map[string]any) *SendMessageConfig {
 	t.Helper()
 	base := map[string]any{"text": "", "mention_admins": false, "mentions": []any{}, "delete_after": 0}
-	for k, v := range cfg {
-		base[k] = v
-	}
+	maps.Copy(base, cfg)
 	raw, _ := json.Marshal(base)
 	c, errs := mustKind(t, KindSendMessage).ParseConfig(raw, condSrc())
 	if len(errs) > 0 {
@@ -70,9 +69,7 @@ func TestSendMessageConfig(t *testing.T) {
 	k := mustKind(t, KindSendMessage)
 	parse := func(cfg map[string]any) (Config, []FieldError) {
 		base := map[string]any{"text": "", "mention_admins": false, "mentions": []any{}, "delete_after": 0}
-		for key, v := range cfg {
-			base[key] = v
-		}
+		maps.Copy(base, cfg)
 		raw, _ := json.Marshal(base)
 		return k.ParseConfig(raw, condSrc())
 	}
@@ -208,7 +205,7 @@ func TestSendMessageRun(t *testing.T) {
 	}
 
 	dv := DecisionValue{Protocol: llmclient.ProtocolJev, Questions: []Question{{Name: "ad", Type: llmclient.TypeYesNo}},
-		Answers: map[string]llmclient.Answer{"ad": {Yes: true, Probability: ptrF(0.91)}}}
+		Answers: map[string]llmclient.Answer{"ad": {Yes: true, Probability: new(0.91)}}}
 	env = &fakeEnv{snap: runSnap(), actRes: ok}
 	_, err = k.Run(ctx, env, sendCfg(t, map[string]any{"text": "{{ d1.ad.prob * 100 }}"}), map[string]Value{"d1": dv})
 	if err != nil || env.acts[0].Message.Text != "91" {

@@ -102,7 +102,7 @@ func TestConditionRun(t *testing.T) {
 	dv := DecisionValue{
 		Protocol:  llmclient.ProtocolJev,
 		Questions: []Question{{Name: "money", Type: llmclient.TypeYesNo}},
-		Answers:   map[string]llmclient.Answer{"money": {Yes: true, Probability: ptrF(0.8)}},
+		Answers:   map[string]llmclient.Answer{"money": {Yes: true, Probability: new(0.8)}},
 	}
 	dc := &DecisionConfig{Questions: dv.Questions}
 	saved, _ := mustKind(t, KindDecision).Shape(dc, llmclient.ProtocolJev)
@@ -121,7 +121,7 @@ func TestConditionRun(t *testing.T) {
 		t.Fatalf("step %+v", co)
 	}
 
-	dv.Answers["money"] = llmclient.Answer{Probability: ptrF(0.2)}
+	dv.Answers["money"] = llmclient.Answer{Probability: new(0.2)}
 	res, err = k.Run(context.Background(), &fakeEnv{}, c, map[string]Value{"d1": dv})
 	if err != nil || res.Port != PortNo || *res.Step.Condition.Result {
 		t.Fatalf("low: res %+v err %v", res, err)
@@ -163,4 +163,5 @@ func TestConditionRun(t *testing.T) {
 	}
 }
 
-func ptrF(f float64) *float64 { return &f }
+//go:fix inline
+func ptrF(f float64) *float64 { return new(f) }

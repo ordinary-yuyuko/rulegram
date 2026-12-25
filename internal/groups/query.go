@@ -110,6 +110,7 @@ func (s *Service) ListAll(ctx context.Context, f AllFilter, beforeID int64, limi
 
 type MyGroupView struct {
 	GroupView
+
 	AdminType string
 }
 
@@ -272,7 +273,7 @@ func (s *Service) SweepOnce(ctx context.Context, concurrency int) error {
 	}
 	wg.Wait()
 	if len(errs) > 0 {
-		s.o.Log.Info("group sweep had failures", "groups", len(list), "failed", len(errs))
+		s.o.Log.InfoContext(ctx, "group sweep had failures", "groups", len(list), "failed", len(errs))
 	}
 	return ctx.Err()
 }

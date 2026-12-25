@@ -34,6 +34,7 @@ import (
 
 type rxFlaky struct {
 	exportstore.Backend
+
 	mu   sync.Mutex
 	fail string
 }

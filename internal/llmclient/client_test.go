@@ -80,8 +80,8 @@ func TestRequestHeaders(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer "+fakellm.Key || r.Header.Get("User-Agent") != "madoumaki/test" || r.Header.Get("Accept") != "application/json" {
 			t.Errorf("%s header values %v", r.Path, r.Header)
 		}
-		if strings.HasPrefix(r.Path, "/anthropic") && r.Header.Get("anthropic-version") != AnthropicVersion {
-			t.Errorf("anthropic-version %q", r.Header.Get("anthropic-version"))
+		if strings.HasPrefix(r.Path, "/anthropic") && r.Header.Get("Anthropic-Version") != AnthropicVersion {
+			t.Errorf("anthropic-version %q", r.Header.Get("Anthropic-Version"))
 		}
 		if r.Method == http.MethodPost && r.Header.Get("Content-Type") != "application/json" {
 			t.Errorf("content-type %q", r.Header.Get("Content-Type"))
@@ -104,7 +104,7 @@ type captureRT struct{ urls []string }
 
 func (c *captureRT) RoundTrip(r *http.Request) (*http.Response, error) {
 	c.urls = append(c.urls, r.URL.String())
-	return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
 }
 
 func TestURLs(t *testing.T) {
@@ -458,7 +458,7 @@ func TestDecisionBodiesGoldenImages(t *testing.T) {
 		if got := string(last.Body); got != cs.want {
 			t.Errorf("%s\n got %s\nwant %s", cs.tg.Protocol, got, cs.want)
 		}
-		h := last.Header.Get("TypeSafe-Danger-Zone-Images")
+		h := last.Header.Get("Typesafe-Danger-Zone-Images")
 		if (cs.tg.Protocol == ProtocolJev) != (h == "true") {
 			t.Errorf("%s images header %q", cs.tg.Protocol, h)
 		}
@@ -556,11 +556,11 @@ func TestGateError(t *testing.T) {
 	g := &countingGate{err: gateErr}
 	tg := Target{Protocol: ProtocolOpenAI, BaseURL: s.OpenAIURL(), Key: fakellm.Key, Gate: g.gate}
 	res, err := c.Decide(context.Background(), tg, decision("m"))
-	if err != gateErr || len(res.Records) != 0 || s.Count("/openai/v1/chat/completions") != 0 {
+	if !errors.Is(err, gateErr) || len(res.Records) != 0 || s.Count("/openai/v1/chat/completions") != 0 {
 		t.Fatalf("%v %+v", err, res)
 	}
 	_, err = c.ListModels(context.Background(), tg)
-	if err != gateErr || s.Count("/openai/v1/models") != 0 {
+	if !errors.Is(err, gateErr) || s.Count("/openai/v1/models") != 0 {
 		t.Fatalf("list: %v", err)
 	}
 }
@@ -580,13 +580,13 @@ func TestGateModeSwitching(t *testing.T) {
 	g = &countingGate{err: gateErr, errOn: 2}
 	tg.Gate = g.gate
 	res, err = c.Decide(context.Background(), tg, decision("m"))
-	if err != gateErr || len(res.Records) != 1 || res.Records[0].Mode != ModeStructured || res.SwitchedToTool || res.ToolAlsoFailed {
+	if !errors.Is(err, gateErr) || len(res.Records) != 1 || res.Records[0].Mode != ModeStructured || res.SwitchedToTool || res.ToolAlsoFailed {
 		t.Fatalf("second gate: %v %+v", err, res)
 	}
 	g = &countingGate{err: gateErr}
 	tg.Gate = g.gate
 	_, err = c.Decide(context.Background(), tg, decision("m"))
-	if err != gateErr || g.calls != 1 {
+	if !errors.Is(err, gateErr) || g.calls != 1 {
 		t.Fatalf("gate error switched: %v %+v", err, g)
 	}
 }

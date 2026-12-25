@@ -17,7 +17,7 @@ func (s *Service) Observe(ctx context.Context, obs Observation) error {
 	var res Result
 	var notices []Notice
 	var err error
-	for attempt := 0; attempt < 2; attempt++ {
+	for range 2 {
 		res, notices, err = s.observeTx(ctx, obs)
 		if !errors.Is(err, errInsertRace) {
 			break
@@ -186,7 +186,7 @@ func (s *Service) runEffects(ctx context.Context, chatID int64, effects []Effect
 		switch e {
 		case EffectSync:
 			if _, err := s.SyncChat(ctx, chatID, SyncOptions{}); err != nil {
-				s.o.Log.Info("group sync after join failed", "chat_id", chatID, "err", err)
+				s.o.Log.InfoContext(ctx, "group sync after join failed", "chat_id", chatID, "err", err)
 			}
 		case EffectLeaveWithNotice:
 			s.Enforce(ctx, chatID, true)

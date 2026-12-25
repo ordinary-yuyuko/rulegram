@@ -3,7 +3,7 @@ package faketg
 import (
 	"fmt"
 	"net/http"
-	"sort"
+	"slices"
 	"strconv"
 	"time"
 
@@ -185,7 +185,7 @@ func (s *Server) fanoutLocked(g *Group, kind audience, u models.Update, skip int
 	for id := range g.Bots {
 		ids = append(ids, id)
 	}
-	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	slices.Sort(ids)
 	for _, id := range ids {
 		m, b := g.Bots[id], s.byID[id]
 		if id == skip || b == nil || !m.present() {

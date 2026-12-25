@@ -61,11 +61,13 @@ func ResetSecrets(ctx context.Context, db *gorm.DB) (cleared, deleted, userBotTo
 
 type LLMUpstreamRow struct {
 	LLMUpstream
+
 	PresetCount int64
 }
 
 type TemplateRow struct {
 	LLMUpstreamTemplate
+
 	GroupCount int64
 }
 
@@ -364,6 +366,7 @@ func InsertUsageRecord(ctx context.Context, db *gorm.DB, r *UsageRecord) error {
 
 type GroupQuotaRow struct {
 	LLMUpstreamGroupQuota
+
 	GroupTitle string
 }
 

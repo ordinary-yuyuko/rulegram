@@ -22,6 +22,7 @@ const gsbDay = 24 * time.Hour
 
 type gsbUS8Env struct {
 	*ubE2E
+
 	offset atomic.Int64
 }
 

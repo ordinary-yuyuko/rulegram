@@ -60,7 +60,8 @@ type Result struct {
 	Effects       []Effect
 }
 
-func boolPtr(b bool) *bool { return &b }
+//go:fix inline
+func boolPtr(b bool) *bool { return new(b) }
 
 // Transition applies the registration transition table (data-model.md) to one observation.
 // It is pure so the table can be locked by tests; Observe does the reading and writing.

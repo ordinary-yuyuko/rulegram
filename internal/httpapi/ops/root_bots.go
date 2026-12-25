@@ -47,6 +47,7 @@ type RootUserBotItem struct {
 
 type ListUserBotsInput struct {
 	PageNumberInput
+
 	Q     string `query:"q"`
 	State string `query:"state" enum:"ok,token_invalid,occupied,disabled,"`
 }

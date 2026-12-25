@@ -28,6 +28,7 @@ type GroupKVEntry struct {
 
 type GroupKVEntryDetail struct {
 	GroupKVEntry
+
 	Value *string `json:"value,omitempty" required:"false" doc:"The value of a string key; absent for sets and hashes"`
 }
 

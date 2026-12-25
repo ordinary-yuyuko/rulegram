@@ -68,8 +68,7 @@ func simple(event string) blueprint.Graph {
 }
 
 func reason(err error) string {
-	var oe *blueprint.OpError
-	if errors.As(err, &oe) {
+	if oe, ok := errors.AsType[*blueprint.OpError](err); ok {
 		return oe.Reason
 	}
 	return ""

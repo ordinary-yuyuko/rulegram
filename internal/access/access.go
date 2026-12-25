@@ -94,6 +94,7 @@ func (s *Service) SetMode(ctx context.Context, mode string, by int64) (added int
 
 type AllowlistItem struct {
 	store.GroupAllowlistEntry
+
 	GroupID        *int64
 	GroupBotStatus *string
 	CreatorName    *string

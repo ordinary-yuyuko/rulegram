@@ -84,7 +84,7 @@ func (m *manager) Run(ctx context.Context) error {
 		m.stopAll()
 		if holding {
 			if err := m.o.Lease.Release(context.WithoutCancel(ctx)); err != nil {
-				m.o.Log.Warn("release bot lease failed", "err", err)
+				m.o.Log.WarnContext(ctx, "release bot lease failed", "err", err)
 			}
 		}
 	}()
@@ -94,11 +94,11 @@ func (m *manager) Run(ctx context.Context) error {
 		if !holding {
 			ok, err := m.o.Lease.Acquire(ctx)
 			if err != nil && ctx.Err() == nil {
-				m.o.Log.Warn("acquire bot lease failed", "err", err)
+				m.o.Log.WarnContext(ctx, "acquire bot lease failed", "err", err)
 			}
 			if ok {
 				holding, lastOK, lastExtend = true, now, now
-				m.o.Log.Info("bot lease acquired")
+				m.o.Log.InfoContext(ctx, "bot lease acquired")
 			}
 		} else if now.Sub(lastExtend) >= extendEvery {
 			lastExtend = now
@@ -106,10 +106,10 @@ func (m *manager) Run(ctx context.Context) error {
 			switch {
 			case err != nil:
 				if ctx.Err() == nil {
-					m.o.Log.Warn("extend bot lease failed", "err", err)
+					m.o.Log.WarnContext(ctx, "extend bot lease failed", "err", err)
 				}
 			case !ok:
-				m.o.Log.Warn("bot lease taken over")
+				m.o.Log.WarnContext(ctx, "bot lease taken over")
 				holding = false
 				m.stopAll()
 			default:
@@ -117,7 +117,7 @@ func (m *manager) Run(ctx context.Context) error {
 			}
 		}
 		if holding && now.Sub(lastOK) >= selfStop {
-			m.o.Log.Warn("bot lease not extended in time, stopping polls")
+			m.o.Log.WarnContext(ctx, "bot lease not extended in time, stopping polls")
 			holding = false
 			m.stopAll()
 		}
@@ -140,7 +140,7 @@ func (m *manager) Run(ctx context.Context) error {
 func (m *manager) reconcile(ctx context.Context) error {
 	specs, err := m.o.Wanted(ctx)
 	if err != nil {
-		m.o.Log.Warn("read wanted bots failed", "err", err)
+		m.o.Log.WarnContext(ctx, "read wanted bots failed", "err", err)
 		return nil
 	}
 	want := map[int64]PollSpec{}
@@ -179,7 +179,7 @@ func (m *manager) reconcile(ctx context.Context) error {
 			if s.Main {
 				return err
 			}
-			m.o.Log.Warn("start bot polling failed", "bot_id", id, "err", err)
+			m.o.Log.WarnContext(ctx, "start bot polling failed", "bot_id", id, "err", err)
 			continue
 		}
 		if s.OccupiedSince != nil {

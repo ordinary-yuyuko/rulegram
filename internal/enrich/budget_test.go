@@ -17,7 +17,7 @@ var budget8 = Budget{Lookups: 8, Window: 10 * time.Second, PerLookup: 5 * time.S
 func TestLookupBudgetCount(t *testing.T) {
 	c := newClock()
 	b := newLookupBudget(DefaultBudget, c.Now)
-	for i := 0; i < 12; i++ {
+	for i := range 12 {
 		if d, ok := b.Take(); !ok || d != 5*time.Second {
 			t.Fatalf("take %d = %v %v", i, d, ok)
 		}

@@ -170,7 +170,7 @@ func (s *Service) GetGated(ctx context.Context, kind Kind, botID int64, target s
 	}
 	ttl, err := s.TTL(ctx, kind)
 	if err != nil {
-		s.o.Log.Warn("profiles: read ttl", "kind", kind, "err", err)
+		s.o.Log.WarnContext(ctx, "profiles: read ttl", "kind", kind, "err", err)
 	}
 	key, cacheOK := "", false
 	if ttl > 0 {
@@ -183,7 +183,7 @@ func (s *Service) GetGated(ctx context.Context, kind Kind, botID int64, target s
 	if cacheOK {
 		b, found, err := s.o.KV.GetBytes(ctx, key)
 		if err != nil {
-			s.o.Log.Warn("profiles: read cache", "kind", kind, "err", err)
+			s.o.Log.WarnContext(ctx, "profiles: read cache", "kind", kind, "err", err)
 		} else if found {
 			var e entry
 			if json.Unmarshal(b, &e) == nil && currentVersion(kind, e) && e.FetchedAt.Add(s.entryTTL(kind, ttl, e.Status)).After(s.o.Clock()) {
@@ -210,7 +210,7 @@ func (s *Service) GetGated(ctx context.Context, kind Kind, botID int64, target s
 			err = s.o.KV.SetJSON(ctx, key, b, etl)
 		}
 		if err != nil {
-			s.o.Log.Warn("profiles: write cache", "kind", kind, "err", err)
+			s.o.Log.WarnContext(ctx, "profiles: write cache", "kind", kind, "err", err)
 		}
 	}
 	return Result{Data: data, Status: status, FetchedAt: now}, true
@@ -231,7 +231,7 @@ func (s *Service) cacheKey(ctx context.Context, kind Kind, botID int64, target s
 	var gen int64
 	b, found, err := s.o.KV.GetBytes(ctx, kv.ProfileGenKey(string(kind)))
 	if err != nil {
-		s.o.Log.Warn("profiles: read generation", "kind", kind, "err", err)
+		s.o.Log.WarnContext(ctx, "profiles: read generation", "kind", kind, "err", err)
 		return "", false
 	}
 	if found {

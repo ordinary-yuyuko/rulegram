@@ -93,12 +93,12 @@ func TestCreateLoginRequest(t *testing.T) {
 	poll := e.do(t, http.MethodPost, "/api/auth/login-requests/current/poll", "mdm_login="+c.Value)
 	var pb struct{ Status string }
 	_ = json.NewDecoder(poll.Body).Decode(&pb)
-	if poll.StatusCode != 200 || pb.Status != "pending" {
+	if poll.StatusCode != http.StatusOK || pb.Status != "pending" {
 		t.Fatalf("poll %d %+v", poll.StatusCode, pb)
 	}
 	poll = e.do(t, http.MethodPost, "/api/auth/login-requests/current/poll", "")
 	_ = json.NewDecoder(poll.Body).Decode(&pb)
-	if poll.StatusCode != 200 || pb.Status != "expired" {
+	if poll.StatusCode != http.StatusOK || pb.Status != "expired" {
 		t.Fatalf("poll without cookie %d %+v", poll.StatusCode, pb)
 	}
 }
@@ -159,7 +159,7 @@ func TestGetMeAndLogout(t *testing.T) {
 		IsRoot      bool   `json:"is_root"`
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&me)
-	if resp.StatusCode != 200 || me.TelegramID != 42 || me.Username != "alice" || me.DisplayName != "Alice" || !me.IsRoot {
+	if resp.StatusCode != http.StatusOK || me.TelegramID != 42 || me.Username != "alice" || me.DisplayName != "Alice" || !me.IsRoot {
 		t.Fatalf("me %d %+v", resp.StatusCode, me)
 	}
 
@@ -207,7 +207,7 @@ func TestSessionOps(t *testing.T) {
 		} `json:"sessions"`
 	}
 	_ = json.NewDecoder(resp.Body).Decode(&list)
-	if resp.StatusCode != 200 || len(list.Sessions) != 2 {
+	if resp.StatusCode != http.StatusOK || len(list.Sessions) != 2 {
 		t.Fatalf("list %d %+v", resp.StatusCode, list)
 	}
 	current := 0

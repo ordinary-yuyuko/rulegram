@@ -60,6 +60,7 @@ func purgedAt(botStatus string, leftAt, purgedAt *time.Time) *time.Time {
 
 type ListAllGroupsInput struct {
 	PageInput
+
 	Q         string `query:"q" doc:"Part of the group title, or a full chat ID"`
 	BotStatus string `query:"bot_status" enum:"present,left"`
 	Serving   string `query:"serving" enum:"true,false"`
@@ -215,6 +216,7 @@ type AdmissionRequestItem struct {
 
 type ListRequestsInput struct {
 	PageInput
+
 	Status string `query:"status" enum:"pending,rejected" required:"true"`
 }
 

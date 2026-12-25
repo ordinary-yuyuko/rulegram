@@ -13,6 +13,7 @@ import (
 
 type cachingEnv struct {
 	*fakeEnv
+
 	seen map[int64]ProfileLookup
 }
 
@@ -45,14 +46,14 @@ func TestProfileOnDemand(t *testing.T) {
 		{`src.sender.is_bot or src.reply_sender.bio == ""`, 1, []int64{2}},
 		{`let s = src.sender; s.is_bot`, 1, []int64{1}},
 	} {
-		env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("代发广告")}}}
+		env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: new("代发广告")}}}
 		_, err := k.Run(context.Background(), env, parseCond(t, tc.expr), map[string]Value{"src.sender": sender, "src.reply_sender": reply})
 		if err != nil || env.profCalls != tc.calls || (tc.calls > 0 && env.targets[0] != tc.targets[0]) {
 			t.Errorf("%s: calls %d targets %v err %v", tc.expr, env.profCalls, env.targets, err)
 		}
 	}
 
-	env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("代发广告")}}}
+	env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: new("代发广告")}}}
 	res, err := k.Run(context.Background(), env, parseCond(t, `src.sender.bio contains "代发"`), map[string]Value{"src.sender": sender})
 	if err != nil || res.Port != PortYes {
 		t.Errorf("bio read: %+v %v", res, err)
@@ -64,7 +65,7 @@ func TestProfileOnDemand(t *testing.T) {
 		t.Errorf("profile off: %+v %v", res, err)
 	}
 
-	shared := &cachingEnv{fakeEnv: &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("x")}},
+	shared := &cachingEnv{fakeEnv: &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: new("x")}},
 		snap: material.Snapshot{Event: EventMessage, Message: &material.Message{ID: 1, From: &material.Person{ID: 1}}}}, seen: map[int64]ProfileLookup{}}
 	if _, err := k.Run(context.Background(), shared, parseCond(t, `src.sender.bio == "x"`), map[string]Value{"src.sender": sender}); err != nil {
 		t.Fatal(err)
@@ -93,7 +94,7 @@ func TestPersonalChannelOnDemand(t *testing.T) {
 		{`let s = src.sender; s.is_channel`, 1, 1, []int64{1}},
 		{`src.sender.personal_channel != nil or src.reply_sender.personal_channel != nil`, 0, 2, []int64{1, 2}},
 	} {
-		env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("x")}}, channel: &PersonalChannel{ID: -100, Subscribers: 3}}
+		env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: new("x")}}, channel: &PersonalChannel{ID: -100, Subscribers: 3}}
 		_, err := k.Run(context.Background(), env, parseCond(t, tc.expr), map[string]Value{"src.sender": sender, "src.reply_sender": reply})
 		if err != nil || env.profCalls != tc.prof || env.chCalls != tc.chCalls || !reflect.DeepEqual(env.chTargets, tc.chTargets) {
 			t.Errorf("%s: profile %d channel %d %v err %v", tc.expr, env.profCalls, env.chCalls, env.chTargets, err)
@@ -143,7 +144,7 @@ func TestApplicantBioNotLooked(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatal(errs)
 	}
-	env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: strp("查到的")}}}
+	env := &fakeEnv{profile: ProfileLookup{Data: &material.Profile{Bio: new("查到的")}}}
 	res, err := mustKind(t, KindCondition).Run(context.Background(), env, c, map[string]Value{"src.applicant": ParticipantValue{ID: 201, Bio: &bio}})
 	if err != nil || res.Port != PortYes || env.profCalls != 0 {
 		t.Fatalf("%+v %v calls %d", res, err, env.profCalls)

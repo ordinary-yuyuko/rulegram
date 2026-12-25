@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"slices"
 	"strings"
@@ -46,7 +45,7 @@ func serviceEnv(t *testing.T, kinds []string, log *slog.Logger, q *fakeQueue) (*
 	t.Helper()
 	in := &fakeIntake{}
 	if log == nil {
-		log = slog.New(slog.NewTextHandler(io.Discard, nil))
+		log = slog.New(slog.DiscardHandler)
 	}
 	e := newEnvQueue(t, nil, log, in, true, q)
 	e.tg.NewGroup(svcChat, "G", models.ChatTypeSupergroup)

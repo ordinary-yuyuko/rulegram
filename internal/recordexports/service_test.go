@@ -133,7 +133,7 @@ func addRecords(t *testing.T, db *gorm.DB, groupID int64, n int, event string, l
 }
 
 func all() recordexports.SubmitInput {
-	return recordexports.SubmitInput{Query: recordexports.Query{Limit: recordexports.Limit{Mode: "all"}}}
+	return recordexports.SubmitInput{Limit: recordexports.Limit{Mode: "all"}}
 }
 
 func submit(t *testing.T, svc *recordexports.Service, groupID int64) (recordexports.Export, error) {
@@ -151,8 +151,7 @@ func mustSubmit(t *testing.T, svc *recordexports.Service, groupID int64) recorde
 }
 
 func reason(err error) string {
-	var oe *recordexports.OpError
-	if errors.As(err, &oe) {
+	if oe, ok := errors.AsType[*recordexports.OpError](err); ok {
 		return oe.Reason
 	}
 	return ""

@@ -351,7 +351,7 @@ func (s *Service) Overviews(ctx context.Context, groupIDs []int64) (map[int64]Ov
 	}
 	busy, err := s.BusyCounts(ctx, groupIDs)
 	if err != nil {
-		s.o.Logger.Warn("group kv busy counts unavailable", "err", err)
+		s.o.Logger.WarnContext(ctx, "group kv busy counts unavailable", "err", err)
 		busy = nil
 	}
 	for _, g := range gs {

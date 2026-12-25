@@ -165,7 +165,7 @@ func judge(g *store.Group, mode string, allowlisted bool, mainBotID int64) Servi
 	switch kind {
 	case store.ServiceBotKindInstance:
 		st.BotID = mainBotID
-		if !(g.InstanceBotGrant != nil && *g.InstanceBotGrant || g.InstanceBotGrant == nil && allowlistMode) {
+		if (g.InstanceBotGrant == nil || !*g.InstanceBotGrant) && (g.InstanceBotGrant != nil || !allowlistMode) {
 			st.Why = WhyInstanceNotGranted
 			return st
 		}
@@ -186,13 +186,13 @@ func (s *Service) Enforce(ctx context.Context, chatID int64, notice bool) {
 	ctx = context.WithoutCancel(ctx)
 	wait, err := s.o.KV.Remaining(ctx, kv.GroupBackoffKey(chatID))
 	if err != nil {
-		s.o.Log.Warn("read group backoff failed", "chat_id", chatID, "err", err)
+		s.o.Log.WarnContext(ctx, "read group backoff failed", "chat_id", chatID, "err", err)
 	}
 	if err != nil || wait > 0 {
 		// Retries come with notice=false, so a skipped noticed leave must leave its notice pending.
 		if notice && s.o.LeaveNotice {
 			if perr := s.o.KV.SetBackoff(ctx, kv.GroupNoticeKey(chatID), pendingNoticeTTL); perr != nil {
-				s.o.Log.Warn("keep leave notice pending failed", "chat_id", chatID, "err", perr)
+				s.o.Log.WarnContext(ctx, "keep leave notice pending failed", "chat_id", chatID, "err", perr)
 			}
 		}
 		return
@@ -209,14 +209,14 @@ func (s *Service) Enforce(ctx context.Context, chatID int64, notice bool) {
 				d = retry
 			}
 			if berr := s.o.KV.SetBackoff(ctx, kv.GroupBackoffKey(chatID), d); berr != nil {
-				s.o.Log.Warn("set group backoff failed", "chat_id", chatID, "err", berr)
+				s.o.Log.WarnContext(ctx, "set group backoff failed", "chat_id", chatID, "err", berr)
 			}
-			s.o.Log.Info("leave group failed", "chat_id", chatID, "err", err)
+			s.o.Log.InfoContext(ctx, "leave group failed", "chat_id", chatID, "err", err)
 			return
 		}
 	}
-	if err := s.Observe(ctx, Observation{ChatID: chatID, Present: boolPtr(false), Source: SourceProbe}); err != nil {
-		s.o.Log.Warn("record leave failed", "chat_id", chatID, "err", err)
+	if err := s.Observe(ctx, Observation{ChatID: chatID, Present: new(false), Source: SourceProbe}); err != nil {
+		s.o.Log.WarnContext(ctx, "record leave failed", "chat_id", chatID, "err", err)
 	}
 }
 
@@ -227,7 +227,7 @@ const pendingNoticeTTL = time.Hour
 func (s *Service) takeNotice(ctx context.Context, chatID int64, notice bool) bool {
 	pending, err := s.o.KV.Take(ctx, kv.GroupNoticeKey(chatID))
 	if err != nil {
-		s.o.Log.Warn("take pending leave notice failed", "chat_id", chatID, "err", err)
+		s.o.Log.WarnContext(ctx, "take pending leave notice failed", "chat_id", chatID, "err", err)
 	}
 	return notice || pending
 }
@@ -238,7 +238,7 @@ func (s *Service) EnforceRemoved(ctx context.Context, chatID int64) {
 		return
 	}
 	if err != nil {
-		s.o.Log.Warn("load group failed", "chat_id", chatID, "err", err)
+		s.o.Log.WarnContext(ctx, "load group failed", "chat_id", chatID, "err", err)
 		return
 	}
 	if g.BotStatus != store.BotStatusPresent {
@@ -249,6 +249,6 @@ func (s *Service) EnforceRemoved(ctx context.Context, chatID int64) {
 
 func (s *Service) Notify(ctx context.Context, chatID int64, kind botmsg.MessageKind) {
 	if err := s.o.TG.SendGroupMessage(ctx, chatID, botmsg.Text(s.o.DefaultLocale, kind, nil)); err != nil {
-		s.o.Log.Info("send group message failed", "chat_id", chatID, "err", err)
+		s.o.Log.InfoContext(ctx, "send group message failed", "chat_id", chatID, "err", err)
 	}
 }

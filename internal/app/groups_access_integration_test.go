@@ -192,11 +192,9 @@ func TestGroupAccess(t *testing.T) {
 			if i%2 == 1 {
 				c = f.admin
 			}
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				codes[i], _, errs[i] = tryJSON(context.Background(), c, http.MethodGet, f.env.BaseURL+"/api/groups/"+strconv.FormatInt(f.id, 10), nil)
-			}()
+			})
 		}
 		cancelA()
 		if err := <-aDone; err == nil {

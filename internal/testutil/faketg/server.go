@@ -2,6 +2,7 @@ package faketg
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -222,9 +223,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		resolved := make(map[string]string, len(params))
-		for k, v := range params {
-			resolved[k] = v
-		}
+		maps.Copy(resolved, params)
 		resolved["chat_id"] = strconv.FormatInt(id, 10)
 		params = resolved
 	}

@@ -26,11 +26,11 @@ func TestGroupQuotas(t *testing.T) {
 	if err != nil || v.GroupID != b || v.GroupTitle != "b" || !reflect.DeepEqual(v.Quota, calls(5)) || v.UpdatedBy.TelegramID != 7 || v.UpdatedAt.IsZero() {
 		t.Fatalf("set: %+v %v", v, err)
 	}
-	v, err = e.svc.SetGroupQuota(ctx, 1, cid, b, QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodMonth), Limit: ptr[int64](0)})
-	if err != nil || !reflect.DeepEqual(v.Quota, QuotaSettings{Limit: ptr[int64](0)}) {
+	v, err = e.svc.SetGroupQuota(ctx, 1, cid, b, QuotaSettings{Unit: new(QuotaUnitTokens), Period: new(QuotaPeriodMonth), Limit: new(int64(0))})
+	if err != nil || !reflect.DeepEqual(v.Quota, QuotaSettings{Limit: new(int64(0))}) {
 		t.Fatalf("zero: %+v %v", v, err)
 	}
-	v, err = e.svc.SetGroupQuota(ctx, 1, cid, a, QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodMonth)})
+	v, err = e.svc.SetGroupQuota(ctx, 1, cid, a, QuotaSettings{Unit: new(QuotaUnitTokens), Period: new(QuotaPeriodMonth)})
 	if err != nil || !reflect.DeepEqual(v.Quota, QuotaSettings{}) {
 		t.Fatalf("unlimited: %+v %v", v, err)
 	}
@@ -52,15 +52,15 @@ func TestGroupQuotas(t *testing.T) {
 		q      QuotaSettings
 		fields []FieldError
 	}{
-		{QuotaSettings{Limit: ptr[int64](5)}, []FieldError{{"unit", CodeRequired}, {"period", CodeRequired}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Limit: ptr[int64](5)}, []FieldError{{"period", CodeRequired}}},
-		{QuotaSettings{Unit: ptr("bytes"), Period: ptr("day"), Limit: ptr[int64](5)}, []FieldError{{"unit", CodeNotSupported}, {"period", CodeNotSupported}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](-1)}, []FieldError{{"limit", CodeOutOfRange}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](1e15 + 1)}, []FieldError{{"limit", CodeOutOfRange}}},
+		{QuotaSettings{Limit: new(int64(5))}, []FieldError{{"unit", CodeRequired}, {"period", CodeRequired}}},
+		{QuotaSettings{Unit: new(QuotaUnitCalls), Limit: new(int64(5))}, []FieldError{{"period", CodeRequired}}},
+		{QuotaSettings{Unit: new("bytes"), Period: new("day"), Limit: new(int64(5))}, []FieldError{{"unit", CodeNotSupported}, {"period", CodeNotSupported}}},
+		{QuotaSettings{Unit: new(QuotaUnitCalls), Period: new(QuotaPeriodWeek), Limit: new(int64(-1))}, []FieldError{{"limit", CodeOutOfRange}}},
+		{QuotaSettings{Unit: new(QuotaUnitCalls), Period: new(QuotaPeriodWeek), Limit: new(int64(1e15 + 1))}, []FieldError{{"limit", CodeOutOfRange}}},
 		{tokensIn(QuotaPeriodWeek, 0, -1, 1e15+1), []FieldError{{"input_tokens", CodeOutOfRange}, {"cache_tokens", CodeOutOfRange}}},
 		{tokensIn(QuotaPeriodWeek, -2, -1, -1), []FieldError{{"input_tokens", CodeOutOfRange}}},
 		{tokensIn(QuotaPeriodWeek, -1, -1, -1), []FieldError{{"", CodeAllUnlimited}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), InputTokens: ptr[int64](5)}, []FieldError{{"output_tokens", CodeRequired}, {"cache_tokens", CodeRequired}}},
+		{QuotaSettings{Unit: new(QuotaUnitTokens), Period: new(QuotaPeriodWeek), InputTokens: new(int64(5))}, []FieldError{{"output_tokens", CodeRequired}, {"cache_tokens", CodeRequired}}},
 	} {
 		_, err := e.svc.SetGroupQuota(ctx, 1, cid, a, tc.q)
 		if op := wantOp(t, err, ReasonInvalidInput); !reflect.DeepEqual(op.Fields, tc.fields) {

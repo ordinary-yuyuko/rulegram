@@ -29,11 +29,11 @@ func TestServerPagesAndModes(t *testing.T) {
 	s.SetHuge("/huge")
 
 	resp, body, err := get(t, context.Background(), s.URL+"/alice")
-	if err != nil || resp.StatusCode != 200 || !strings.Contains(body, `class="tgme_page_title"`) || !strings.Contains(body, "Alice") {
+	if err != nil || resp.StatusCode != http.StatusOK || !strings.Contains(body, `class="tgme_page_title"`) || !strings.Contains(body, "Alice") {
 		t.Fatalf("page: %v %v %q", resp, err, body)
 	}
 	resp, body, _ = get(t, context.Background(), s.URL+"/unknown")
-	if resp.StatusCode != 200 || strings.Contains(body, "tgme_page_title") {
+	if resp.StatusCode != http.StatusOK || strings.Contains(body, "tgme_page_title") {
 		t.Fatalf("unknown path has a title: %q", body)
 	}
 	resp, _, _ = get(t, context.Background(), s.URL+"/moved")

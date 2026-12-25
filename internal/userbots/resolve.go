@@ -117,12 +117,12 @@ func (s *Service) client(ctx context.Context, botID int64) (*telegram.Client, in
 
 	tok, err := s.o.Key.Open(secrets.UserBotOwner(botID), b.TokenCiphertext)
 	if err != nil {
-		s.o.Log.Warn("open user bot token failed", "bot_id", botID, "err", err)
+		s.o.Log.WarnContext(ctx, "open user bot token failed", "bot_id", botID, "err", err)
 		return nil, 0, &NotCurrent{Why: WhyClientUnavailable}
 	}
 	c, err := telegram.New(string(tok), s.o.Endpoint, s.o.HTTPClient)
 	if err != nil {
-		s.o.Log.Warn("build user bot client failed", "bot_id", botID, "err", telegram.Redact(err.Error()))
+		s.o.Log.WarnContext(ctx, "build user bot client failed", "bot_id", botID, "err", telegram.Redact(err.Error()))
 		return nil, 0, &NotCurrent{Why: WhyClientUnavailable}
 	}
 	rev := b.TokenRev

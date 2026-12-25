@@ -77,13 +77,13 @@ func TestGateReleaseChecksToken(t *testing.T) {
 func TestGatePerMinute(t *testing.T) {
 	s, mr := newStore(t)
 	l := kv.GateLimits{PerMinute: 2}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if r := mustAcquire(t, s, l, "t"); !r.OK || r.Slot != "" {
 			t.Fatalf("req %d=%+v", i, r)
 		}
 	}
 	mr.FastForward(20 * time.Second)
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		r := mustAcquire(t, s, l, "t")
 		if r.OK || r.Why != "per_minute" || r.Wait != 40*time.Second {
 			t.Fatalf("rejected %d=%+v", i, r)
@@ -93,7 +93,7 @@ func TestGatePerMinute(t *testing.T) {
 		t.Fatalf("count=%q", v)
 	}
 	mr.FastForward(40 * time.Second)
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		if r := mustAcquire(t, s, l, "t"); !r.OK {
 			t.Fatalf("next window %d=%+v", i, r)
 		}
@@ -169,7 +169,7 @@ func TestGatePauseFirst(t *testing.T) {
 
 func TestGateNoLimits(t *testing.T) {
 	s, mr := newStore(t)
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		if r := mustAcquire(t, s, kv.GateLimits{SlotTTL: 10 * time.Second}, "t"); !r.OK || r.Slot != "" {
 			t.Fatalf("r=%+v", r)
 		}

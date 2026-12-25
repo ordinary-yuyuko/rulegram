@@ -3,6 +3,7 @@ package kv_test
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ func TestTraces(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	for i := range 3 {
-		if err := s.PutTrace(ctx, 1, fmt.Sprintf("t%d-1", i), []byte(fmt.Sprint(i)), now.Add(time.Duration(i)*time.Millisecond), time.Hour, 2); err != nil {
+		if err := s.PutTrace(ctx, 1, fmt.Sprintf("t%d-1", i), []byte(strconv.Itoa(i)), now.Add(time.Duration(i)*time.Millisecond), time.Hour, 2); err != nil {
 			t.Fatal(err)
 		}
 	}

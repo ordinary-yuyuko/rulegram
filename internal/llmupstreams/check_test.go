@@ -150,7 +150,7 @@ func TestCheckQuotaZero(t *testing.T) {
 	if err := e.db.Model(&store.LLMUpstream{}).Where("id = ?", cid).Update("allow_images", true).Error; err != nil {
 		t.Fatal(err)
 	}
-	e.setException(t, cid, gid, nil, nil, ptr[int64](0))
+	e.setException(t, cid, gid, nil, nil, new(int64(0)))
 	ref := LLMUpstreamRef{Kind: store.LLMUpstreamKindPlatform, ID: cid}
 
 	c, err := e.svc.check(ctx, gid, ref, ModelChoice{PresetID: pid})

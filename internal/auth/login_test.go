@@ -216,7 +216,7 @@ func TestLoginUnavailable(t *testing.T) {
 
 func TestLoginRateLimited(t *testing.T) {
 	e := newLoginEnv(t)
-	for i := 0; i < 5; i++ {
+	for range 5 {
 		e.create(t, "")
 	}
 	_, _, err := e.svc.CreateLoginRequest(context.Background(), testInfo, "")

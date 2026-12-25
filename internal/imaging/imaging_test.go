@@ -113,8 +113,8 @@ func TestNormalizeResize(t *testing.T) {
 
 func TestNormalizeKeepsTransparency(t *testing.T) {
 	src := image.NewNRGBA(image.Rect(0, 0, 1000, 600))
-	for y := 0; y < 600; y++ {
-		for x := 0; x < 1000; x++ {
+	for y := range 600 {
+		for x := range 1000 {
 			if x < 500 {
 				src.SetNRGBA(x, y, color.NRGBA{255, 0, 0, 0})
 			} else {
@@ -135,7 +135,7 @@ func TestNormalizeKeepsTransparency(t *testing.T) {
 	if c := color.NRGBAModel.Convert(out.At(500, 10)).(color.NRGBA); c != (color.NRGBA{0, 0, 255, 255}) {
 		t.Errorf("pixel (500,10) = %v, want opaque blue", c)
 	}
-	for x := 0; x < im.Width; x++ {
+	for x := range im.Width {
 		c := color.NRGBAModel.Convert(out.At(x, 10)).(color.NRGBA)
 		if c.A != 0 && c.R != 0 {
 			t.Fatalf("red bled into (%d,10): %v", x, c)

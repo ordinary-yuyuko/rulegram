@@ -30,7 +30,7 @@ func (s *Service) runRecycleOnce(ctx context.Context) error {
 	}
 	if err := s.Recycle(ctx); err != nil {
 		if derr := s.o.KV.Del(context.WithoutCancel(ctx), key); derr != nil {
-			s.o.Log.Warn("drop user bot recycle marker failed", "err", derr)
+			s.o.Log.WarnContext(ctx, "drop user bot recycle marker failed", "err", derr)
 		}
 		return err
 	}
@@ -66,7 +66,7 @@ func (s *Service) Recycle(ctx context.Context) error {
 		{"left chats", s.recycleLeftChats},
 	} {
 		if err := step.run(ctx, now, cutoff); err != nil {
-			s.o.Log.Warn("user bot recycle step failed", "step", step.name, "err", err)
+			s.o.Log.WarnContext(ctx, "user bot recycle step failed", "step", step.name, "err", err)
 			failed = append(failed, step.name)
 		}
 	}

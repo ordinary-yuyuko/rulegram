@@ -80,7 +80,7 @@ func Start(ctx context.Context, deps Deps, cfg Config) error {
 		changed := make(chan struct{}, 1)
 		o.Changed = changed
 		if sub, err := deps.KV.Subscribe(ctx, kv.BotsChangedChannel); err != nil {
-			log.Warn("subscribe to bot changes failed", "err", err)
+			log.WarnContext(ctx, "subscribe to bot changes failed", "err", err)
 		} else {
 			defer sub.Close()
 			go func() {
@@ -146,7 +146,7 @@ func (h *handler) registerCommands(ctx context.Context, b *tgbot.Bot) {
 			LanguageCode: lang,
 		})
 		if err != nil {
-			h.log.Warn("telegram setMyCommands failed", "lang", lang, "err", err)
+			h.log.WarnContext(ctx, "telegram setMyCommands failed", "lang", lang, "err", err)
 		}
 	}
 }

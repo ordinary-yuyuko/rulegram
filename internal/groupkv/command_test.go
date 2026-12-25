@@ -77,8 +77,7 @@ func TestOpCommand(t *testing.T) {
 }
 
 func checkReason(err error) string {
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e.Reason
 	}
 	if err != nil {

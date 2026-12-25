@@ -3,6 +3,7 @@ package userbots
 import (
 	"context"
 	"errors"
+	"maps"
 
 	"gorm.io/gorm"
 
@@ -50,17 +51,15 @@ func (n dm) Send(ctx context.Context) {
 	if err == nil && u.LanguageCode != nil && *u.LanguageCode != "" {
 		lang = *u.LanguageCode
 	} else if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		s.o.Log.Warn("load notice language failed", "to", n.to, "err", err)
+		s.o.Log.WarnContext(ctx, "load notice language failed", "to", n.to, "err", err)
 	}
 	args := map[string]string{}
-	for k, v := range n.args {
-		args[k] = v
-	}
+	maps.Copy(args, n.args)
 	if n.reasonKind != nil {
 		args["reason"] = botmsg.Text(lang, *n.reasonKind, nil)
 	}
 	if err := s.o.TG.SendGroupMessage(context.WithoutCancel(ctx), n.to, botmsg.Text(lang, n.kind, args)); err != nil {
-		s.o.Log.Info("send user bot notice failed", "to", n.to, "err", err)
+		s.o.Log.InfoContext(ctx, "send user bot notice failed", "to", n.to, "err", err)
 	}
 }
 

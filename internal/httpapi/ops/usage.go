@@ -22,6 +22,7 @@ type UsageQueryInput struct {
 
 type RootUsageInput struct {
 	UsageQueryInput
+
 	GroupID int64 `query:"group_id" doc:"Only this group"`
 }
 

@@ -367,7 +367,8 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 	return json.Marshal(out)
 }
 
-func boolPtr(b bool) *bool { return &b }
+//go:fix inline
+func boolPtr(b bool) *bool { return new(b) }
 
 func participantLinks(m *senderMaterial, s Snapshot, block string, extra Extra) {
 	m.NameLinks = fieldLinks(m.Name, extra.References, "")
@@ -377,7 +378,7 @@ func participantLinks(m *senderMaterial, s Snapshot, block string, extra Extra) 
 }
 
 func renderPerson(p Person, profile *Profile) senderMaterial {
-	m := senderMaterial{Name: p.Name, Username: p.Username, IsBot: boolPtr(p.IsBot), IsPremium: boolPtr(p.IsPremium)}
+	m := senderMaterial{Name: p.Name, Username: p.Username, IsBot: new(p.IsBot), IsPremium: new(p.IsPremium)}
 	if profile != nil {
 		m.Bio = profile.Bio
 	}

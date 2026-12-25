@@ -72,7 +72,7 @@ func (s *Service) selectUser(ctx context.Context, groupID, botID int64) error {
 	}
 	m, err := s.o.TG.GetChatMember(ctx, g.ChatID, botID)
 	if err != nil {
-		s.o.Log.Info("check user bot membership failed", "bot_id", botID, "chat_id", g.ChatID, "err", err)
+		s.o.Log.InfoContext(ctx, "check user bot membership failed", "bot_id", botID, "chat_id", g.ChatID, "err", err)
 		return &UnavailableError{Reason: ReasonBotCheckFailed}
 	}
 	status := store.BotStatusLeft

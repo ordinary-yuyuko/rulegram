@@ -14,7 +14,8 @@ import (
 
 const rootID = 999
 
-func ptr[T any](v T) *T { return &v }
+//go:fix inline
+func ptr[T any](v T) *T { return new(v) }
 
 func wantOp(t *testing.T, err error, reason string) *OpError {
 	t.Helper()
@@ -46,7 +47,7 @@ func (e *testEnv) mkLLMUpstream(t *testing.T, name, protocol, baseURL string, ke
 func TestCreateLLMUpstream(t *testing.T) {
 	e := newTestService(t)
 	ctx := context.Background()
-	v := e.mkLLMUpstream(t, " DeepSeek ", store.ProtocolOpenAI, "https://API.deepseek.com/", ptr("  sk-0123456789abcd  "))
+	v := e.mkLLMUpstream(t, " DeepSeek ", store.ProtocolOpenAI, "https://API.deepseek.com/", new("  sk-0123456789abcd  "))
 	if v.Name != "DeepSeek" || v.BaseURL != "https://api.deepseek.com" || !v.Enabled || !v.HasKey || v.KeyLast4 == nil || *v.KeyLast4 != "abcd" || v.PresetCount != 0 || len(v.Presets) != 0 {
 		t.Fatalf("view = %+v", v)
 	}
@@ -60,7 +61,7 @@ func TestCreateLLMUpstream(t *testing.T) {
 	_, err := e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "DeepSeek", Protocol: store.ProtocolJev, BaseURL: "https://x.com"})
 	wantOp(t, err, ReasonNameTaken)
 
-	_, err = e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "", Protocol: "openai", BaseURL: "ftp://x", Key: ptr("sk-SECRET bad")})
+	_, err = e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "", Protocol: "openai", BaseURL: "ftp://x", Key: new("sk-SECRET bad")})
 	op := wantOp(t, err, ReasonInvalidInput)
 	want := []FieldError{{"name", CodeRequired}, {"protocol", CodeNotSupported}, {"base_url", CodeInvalidURL}, {"key", CodeInvalidChars}}
 	if !reflect.DeepEqual(op.Fields, want) {
@@ -80,7 +81,7 @@ func TestRenameNameTaken(t *testing.T) {
 	e := newTestService(t)
 	e.mkLLMUpstream(t, "a", store.ProtocolJev, "https://a.com", nil)
 	b := e.mkLLMUpstream(t, "b", store.ProtocolJev, "https://b.com", nil)
-	_, err := e.svc.UpdateLLMUpstream(context.Background(), rootID, b.ID, UpdateLLMUpstreamInput{Name: ptr("a")})
+	_, err := e.svc.UpdateLLMUpstream(context.Background(), rootID, b.ID, UpdateLLMUpstreamInput{Name: new("a")})
 	wantOp(t, err, ReasonNameTaken)
 	if r := e.row(t, b.ID); r.Name != "b" || r.Rev != 0 {
 		t.Fatalf("row changed: %+v", r)
@@ -90,7 +91,7 @@ func TestRenameNameTaken(t *testing.T) {
 func TestKeyOwnerAndLast4(t *testing.T) {
 	e := newTestService(t)
 	const k = "sk-abcdefgh1234"
-	v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com", ptr(k))
+	v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com", new(k))
 	r := e.row(t, v.ID)
 	pt, err := e.key.Open(secrets.LLMUpstreamOwner(v.ID), r.KeyCiphertext)
 	if err != nil || string(pt) != k {
@@ -108,11 +109,11 @@ func TestKeyOwnerAndLast4(t *testing.T) {
 		want *string
 	}{
 		{"sk-12345678", nil},
-		{"sk-123456789", ptr("6789")},
+		{"sk-123456789", new("6789")},
 		{"  sk-12345678  ", nil},
 	}
 	for _, c := range cases {
-		got, err := e.svc.UpdateLLMUpstream(context.Background(), rootID, v.ID, UpdateLLMUpstreamInput{Key: ptr(c.key)})
+		got, err := e.svc.UpdateLLMUpstream(context.Background(), rootID, v.ID, UpdateLLMUpstreamInput{Key: new(c.key)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -121,7 +122,7 @@ func TestKeyOwnerAndLast4(t *testing.T) {
 		}
 	}
 
-	_, err = e.svc.UpdateLLMUpstream(context.Background(), rootID, v.ID, UpdateLLMUpstreamInput{Key: ptr("  ")})
+	_, err = e.svc.UpdateLLMUpstream(context.Background(), rootID, v.ID, UpdateLLMUpstreamInput{Key: new("  ")})
 	op := wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"key", CodeRequired}}) {
 		t.Fatalf("fields = %+v", op.Fields)
@@ -134,9 +135,9 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("key unconfirmed", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", new(k))
 		before := e.row(t, v.ID)
-		_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("renamed"), BaseURL: ptr("https://b.com/v1")})
+		_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: new("renamed"), BaseURL: new("https://b.com/v1")})
 		wantOp(t, err, ReasonKeyWillBeCleared)
 		if strings.Contains(err.Error(), k) {
 			t.Fatal("error leaks key")
@@ -148,8 +149,8 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("key confirmed clears", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
-		got, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://a.com:8443/v1"), ConfirmClearKey: true})
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", new(k))
+		got, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: new("https://a.com:8443/v1"), ConfirmClearKey: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,9 +162,9 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("key confirmed with new key", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", new(k))
 		const nk = "sk-brand-new-key-9999"
-		got, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("http://a.com/v1"), Key: ptr(nk), ConfirmClearKey: true})
+		got, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: new("http://a.com/v1"), Key: new(nk), ConfirmClearKey: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -175,9 +176,9 @@ func TestHostChange(t *testing.T) {
 
 	t.Run("path only keeps key", func(t *testing.T) {
 		e := newTestService(t)
-		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", ptr(k))
+		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", new(k))
 		before := e.row(t, v.ID)
-		if _, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://A.com:443/v2")}); err != nil {
+		if _, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: new("https://A.com:443/v2")}); err != nil {
 			t.Fatal(err)
 		}
 		after := e.row(t, v.ID)
@@ -189,7 +190,7 @@ func TestHostChange(t *testing.T) {
 	t.Run("no key no confirm needed", func(t *testing.T) {
 		e := newTestService(t)
 		v := e.mkLLMUpstream(t, "c", store.ProtocolOpenAI, "https://a.com/v1", nil)
-		if _, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://b.com")}); err != nil {
+		if _, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: new("https://b.com")}); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -205,19 +206,19 @@ func TestRevBumps(t *testing.T) {
 		do   func() error
 	}{
 		{"rename", func() error {
-			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("d")})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: new("d")})
 			return err
 		}},
 		{"disable", func() error {
-			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Enabled: ptr(false)})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Enabled: new(false)})
 			return err
 		}},
 		{"base url", func() error {
-			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: ptr("https://a.com/v1")})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{BaseURL: new("https://a.com/v1")})
 			return err
 		}},
 		{"set key", func() error {
-			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Key: ptr("sk-0000000000000")})
+			_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Key: new("sk-0000000000000")})
 			return err
 		}},
 		{"delete key", func() error { return e.svc.DeleteLLMUpstreamKey(ctx, rootID, v.ID) }},
@@ -230,7 +231,7 @@ func TestRevBumps(t *testing.T) {
 			return err
 		}},
 		{"update preset", func() error {
-			_, err := e.svc.UpdatePreset(ctx, rootID, v.ID, presetID, UpdatePresetInput{ExtraParams: ptr(`{"temperature":1}`)})
+			_, err := e.svc.UpdatePreset(ctx, rootID, v.ID, presetID, UpdatePresetInput{ExtraParams: new(`{"temperature":1}`)})
 			return err
 		}},
 		{"delete preset", func() error { return e.svc.DeletePreset(ctx, rootID, v.ID, presetID) }},
@@ -244,7 +245,7 @@ func TestRevBumps(t *testing.T) {
 		}
 	}
 
-	_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("")})
+	_, err := e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: new("")})
 	wantOp(t, err, ReasonInvalidInput)
 	_, err = e.svc.CreatePreset(ctx, rootID, v.ID, CreatePresetInput{DisplayName: "", ModelID: "m"})
 	wantOp(t, err, ReasonInvalidInput)
@@ -261,7 +262,7 @@ func TestPresets(t *testing.T) {
 	ctx := context.Background()
 	oa := e.mkLLMUpstream(t, "oa", store.ProtocolOpenAI, "https://a.com", nil)
 
-	p, err := e.svc.CreatePreset(ctx, rootID, oa.ID, CreatePresetInput{DisplayName: " low ", ModelID: " deepseek-chat ", ExtraParams: ptr(`{ "reasoning_effort" : "low", "n": 1.0 }`)})
+	p, err := e.svc.CreatePreset(ctx, rootID, oa.ID, CreatePresetInput{DisplayName: " low ", ModelID: " deepseek-chat ", ExtraParams: new(`{ "reasoning_effort" : "low", "n": 1.0 }`)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +275,7 @@ func TestPresets(t *testing.T) {
 	}
 	_, err = e.svc.CreatePreset(ctx, rootID, oa.ID, CreatePresetInput{DisplayName: "low", ModelID: "x"})
 	wantOp(t, err, ReasonNameTaken)
-	_, err = e.svc.UpdatePreset(ctx, rootID, oa.ID, q.ID, UpdatePresetInput{DisplayName: ptr("low")})
+	_, err = e.svc.UpdatePreset(ctx, rootID, oa.ID, q.ID, UpdatePresetInput{DisplayName: new("low")})
 	wantOp(t, err, ReasonNameTaken)
 
 	d, err := e.svc.GetLLMUpstream(ctx, oa.ID)
@@ -283,7 +284,7 @@ func TestPresets(t *testing.T) {
 	}
 
 	other := e.mkLLMUpstream(t, "other", store.ProtocolOpenAI, "https://b.com", nil)
-	if _, err := e.svc.UpdatePreset(ctx, rootID, other.ID, p.ID, UpdatePresetInput{ModelID: ptr("y")}); !errors.Is(err, store.ErrNotFound) {
+	if _, err := e.svc.UpdatePreset(ctx, rootID, other.ID, p.ID, UpdatePresetInput{ModelID: new("y")}); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("foreign preset update: %v", err)
 	}
 	if err := e.svc.DeletePreset(ctx, rootID, other.ID, p.ID); !errors.Is(err, store.ErrNotFound) {
@@ -299,35 +300,35 @@ func TestPresets(t *testing.T) {
 		{`{"model":"x","tools":[],"stream":true}`, []FieldError{{"extra_params.model", CodeProtectedField}, {"extra_params.tools", CodeProtectedField}, {"extra_params.stream", CodeProtectedField}}},
 	}
 	for _, c := range cases {
-		_, err := e.svc.CreatePreset(ctx, rootID, oa.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: ptr(c.params)})
+		_, err := e.svc.CreatePreset(ctx, rootID, oa.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: new(c.params)})
 		op := wantOp(t, err, ReasonInvalidInput)
 		if !reflect.DeepEqual(op.Fields, c.want) {
 			t.Fatalf("params %.40q: fields = %+v", c.params, op.Fields)
 		}
 	}
-	_, err = e.svc.UpdatePreset(ctx, rootID, oa.ID, p.ID, UpdatePresetInput{ExtraParams: ptr(`{"response_format":{}}`)})
+	_, err = e.svc.UpdatePreset(ctx, rootID, oa.ID, p.ID, UpdatePresetInput{ExtraParams: new(`{"response_format":{}}`)})
 	op := wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"extra_params.response_format", CodeProtectedField}}) {
 		t.Fatalf("fields = %+v", op.Fields)
 	}
 
 	an := e.mkLLMUpstream(t, "an", store.ProtocolAnthropic, "https://c.com", nil)
-	_, err = e.svc.CreatePreset(ctx, rootID, an.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: ptr(`{"system":"s","output_config":{"format":{}}}`)})
+	_, err = e.svc.CreatePreset(ctx, rootID, an.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: new(`{"system":"s","output_config":{"format":{}}}`)})
 	op = wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"extra_params.system", CodeProtectedField}, {"extra_params.output_config.format", CodeProtectedField}}) {
 		t.Fatalf("fields = %+v", op.Fields)
 	}
-	if _, err := e.svc.CreatePreset(ctx, rootID, an.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: ptr(`{"output_config":{"effort":"low"}}`)}); err != nil {
+	if _, err := e.svc.CreatePreset(ctx, rootID, an.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: new(`{"output_config":{"effort":"low"}}`)}); err != nil {
 		t.Fatal(err)
 	}
 
 	jev := e.mkLLMUpstream(t, "jev", store.ProtocolJev, "https://d.com", nil)
-	_, err = e.svc.CreatePreset(ctx, rootID, jev.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: ptr(`{"temperature":1}`)})
+	_, err = e.svc.CreatePreset(ctx, rootID, jev.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: new(`{"temperature":1}`)})
 	op = wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"extra_params", CodeNotSupported}}) {
 		t.Fatalf("fields = %+v", op.Fields)
 	}
-	jp, err := e.svc.CreatePreset(ctx, rootID, jev.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: ptr(" { } ")})
+	jp, err := e.svc.CreatePreset(ctx, rootID, jev.ID, CreatePresetInput{DisplayName: "z", ModelID: "m", ExtraParams: new(" { } ")})
 	if err != nil || jp.ExtraParams != "{}" {
 		t.Fatalf("jev empty params = %+v, %v", jp, err)
 	}
@@ -359,7 +360,7 @@ func TestLLMUpstreamRetry(t *testing.T) {
 
 	v, err := e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{
 		Name: "own", Protocol: store.ProtocolOpenAI, BaseURL: "https://b.com",
-		Retry: &RetrySettings{TimeoutMS: ptr(int64(5000)), MaxRetries: ptr(0)},
+		Retry: &RetrySettings{TimeoutMS: new(int64(5000)), MaxRetries: new(0)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -373,13 +374,13 @@ func TestLLMUpstreamRetry(t *testing.T) {
 		t.Fatalf("row = %+v", r)
 	}
 
-	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("own2")})
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: new("own2")})
 	if err != nil || v.Retry.TimeoutMS == nil || *v.Retry.TimeoutMS != 5000 {
 		t.Fatalf("retry not kept: %+v %v", v, err)
 	}
 	rev := e.row(t, v.ID).Rev
 
-	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(60000)), MaxRetries: ptr(2)}})
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: new(int64(60000)), MaxRetries: new(2)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,13 +416,13 @@ func TestLLMUpstreamRetry(t *testing.T) {
 	}
 
 	rev = e.row(t, v.ID).Rev
-	_, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(999)), MaxRetries: ptr(6), RetryBackoffMS: ptr(int64(30001))}})
+	_, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: new(int64(999)), MaxRetries: new(6), RetryBackoffMS: new(int64(30001))}})
 	op := wantOp(t, err, ReasonInvalidInput)
 	want := []FieldError{{"retry.timeout_ms", CodeOutOfRange}, {"retry.max_retries", CodeOutOfRange}, {"retry.retry_backoff_ms", CodeOutOfRange}}
 	if !reflect.DeepEqual(op.Fields, want) || e.row(t, v.ID).Rev != rev {
 		t.Fatalf("fields = %+v", op.Fields)
 	}
-	_, err = e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "bad", Protocol: store.ProtocolOpenAI, BaseURL: "https://c.com", Retry: &RetrySettings{RetryBackoffMS: ptr(int64(99))}})
+	_, err = e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "bad", Protocol: store.ProtocolOpenAI, BaseURL: "https://c.com", Retry: &RetrySettings{RetryBackoffMS: new(int64(99))}})
 	op = wantOp(t, err, ReasonInvalidInput)
 	if !reflect.DeepEqual(op.Fields, []FieldError{{"retry.retry_backoff_ms", CodeOutOfRange}}) {
 		t.Fatalf("create fields = %+v", op.Fields)
@@ -435,7 +436,7 @@ func TestLLMUpstreamQuota(t *testing.T) {
 	if !reflect.DeepEqual(v.Quota, QuotaSettings{}) {
 		t.Fatalf("default = %+v", v.Quota)
 	}
-	q := QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](0)}
+	q := QuotaSettings{Unit: new(QuotaUnitCalls), Period: new(QuotaPeriodWeek), Limit: new(int64(0))}
 	v, err := e.svc.CreateLLMUpstream(ctx, rootID, CreateLLMUpstreamInput{Name: "q", Protocol: store.ProtocolOpenAI, BaseURL: "https://b.com", Quota: &q})
 	if err != nil || !reflect.DeepEqual(v.Quota, q) {
 		t.Fatalf("create = %+v %v", v, err)
@@ -444,11 +445,11 @@ func TestLLMUpstreamQuota(t *testing.T) {
 	if *r.QuotaUnit != QuotaUnitCalls || *r.QuotaPeriod != QuotaPeriodWeek || *r.QuotaLimit != 0 {
 		t.Fatalf("row = %+v", r)
 	}
-	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: ptr("q2")})
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Name: new("q2")})
 	if err != nil || !reflect.DeepEqual(v.Quota, q) {
 		t.Fatalf("not kept = %+v %v", v, err)
 	}
-	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Quota: &QuotaSettings{Period: ptr(QuotaPeriodMonth), Limit: ptr[int64](9)}})
+	v, err = e.svc.UpdateLLMUpstream(ctx, rootID, v.ID, UpdateLLMUpstreamInput{Quota: &QuotaSettings{Period: new(QuotaPeriodMonth), Limit: new(int64(9))}})
 	if err != nil || !reflect.DeepEqual(v.Quota, QuotaSettings{}) {
 		t.Fatalf("unlimited = %+v %v", v, err)
 	}
@@ -459,11 +460,11 @@ func TestLLMUpstreamQuota(t *testing.T) {
 		q    QuotaSettings
 		want []FieldError
 	}{
-		{QuotaSettings{Unit: ptr(QuotaUnitCalls)}, []FieldError{{"quota.period", CodeRequired}, {"quota.limit", CodeRequired}}},
-		{QuotaSettings{Unit: ptr("x"), Period: ptr("y"), Limit: ptr[int64](1)}, []FieldError{{"quota.unit", CodeNotSupported}, {"quota.period", CodeNotSupported}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](-1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](1e15 + 1)}, []FieldError{{"quota.limit", CodeOutOfRange}}},
-		{QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(QuotaPeriodWeek), Limit: ptr[int64](5)}, []FieldError{{"quota.input_tokens", CodeRequired}, {"quota.output_tokens", CodeRequired}, {"quota.cache_tokens", CodeRequired}}},
+		{QuotaSettings{Unit: new(QuotaUnitCalls)}, []FieldError{{"quota.period", CodeRequired}, {"quota.limit", CodeRequired}}},
+		{QuotaSettings{Unit: new("x"), Period: new("y"), Limit: new(int64(1))}, []FieldError{{"quota.unit", CodeNotSupported}, {"quota.period", CodeNotSupported}}},
+		{QuotaSettings{Unit: new(QuotaUnitCalls), Period: new(QuotaPeriodWeek), Limit: new(int64(-1))}, []FieldError{{"quota.limit", CodeOutOfRange}}},
+		{QuotaSettings{Unit: new(QuotaUnitCalls), Period: new(QuotaPeriodWeek), Limit: new(int64(1e15 + 1))}, []FieldError{{"quota.limit", CodeOutOfRange}}},
+		{QuotaSettings{Unit: new(QuotaUnitTokens), Period: new(QuotaPeriodWeek), Limit: new(int64(5))}, []FieldError{{"quota.input_tokens", CodeRequired}, {"quota.output_tokens", CodeRequired}, {"quota.cache_tokens", CodeRequired}}},
 		{tokensIn(QuotaPeriodWeek, -2, 1e15+1, 0), []FieldError{{"quota.input_tokens", CodeOutOfRange}, {"quota.output_tokens", CodeOutOfRange}}},
 		{tokensIn(QuotaPeriodWeek, -1, -1, -1), []FieldError{{"quota", CodeAllUnlimited}}},
 	} {

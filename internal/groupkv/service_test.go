@@ -102,7 +102,7 @@ func (r *svcRig) limit(gid int64, n int) {
 func TestServiceConcurrentIncrPairs(t *testing.T) {
 	r := newSvcRig(t)
 	gid := r.group(-1)
-	for round := 0; round < 20; round++ {
+	for round := range 20 {
 		key := fmt.Sprintf("c:%d", round)
 		r.ok(gid, "SET "+key+" 1")
 		var wg sync.WaitGroup
@@ -138,7 +138,7 @@ func TestServiceConcurrentIncrMany(t *testing.T) {
 	var mu sync.Mutex
 	seen := map[int64]int{}
 	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
+	for w := range workers {
 		s := r.s
 		if w%2 == 1 {
 			s = r.s2
@@ -146,7 +146,7 @@ func TestServiceConcurrentIncrMany(t *testing.T) {
 		wg.Add(1)
 		go func(s *Service) {
 			defer wg.Done()
-			for i := 0; i < each; i++ {
+			for range each {
 				res, err := s.Exec(context.Background(), request(t, gid, "INCR k"))
 				if err != nil {
 					t.Error(err)
@@ -316,7 +316,7 @@ func TestServiceQuota(t *testing.T) {
 func TestServiceSetCountsMembers(t *testing.T) {
 	r := newSvcRig(t)
 	gid := r.group(-1)
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		r.ok(gid, fmt.Sprintf("SADD s m%d", i))
 	}
 	if st := r.status(gid); st.Used != 100 || st.Limit != 2000 || st.Full {
@@ -385,7 +385,7 @@ func TestServiceUnlimited(t *testing.T) {
 	r := newSvcRig(t)
 	gid := r.group(-1)
 	r.limit(gid, Unlimited)
-	for i := 0; i < 2001; i++ {
+	for i := range 2001 {
 		if res := r.ok(gid, fmt.Sprintf("SADD s m%d", i)); res.Full {
 			t.Fatalf("full at %d", i)
 		}
@@ -413,7 +413,7 @@ func TestServiceQuotaUnderConcurrency(t *testing.T) {
 	var mu sync.Mutex
 	written := 0
 	var wg sync.WaitGroup
-	for w := 0; w < workers; w++ {
+	for w := range workers {
 		s := r.s
 		if w%2 == 1 {
 			s = r.s2
@@ -421,7 +421,7 @@ func TestServiceQuotaUnderConcurrency(t *testing.T) {
 		wg.Add(1)
 		go func(w int, s *Service) {
 			defer wg.Done()
-			for i := 0; i < each; i++ {
+			for i := range each {
 				res, err := s.Exec(context.Background(), request(t, gid, fmt.Sprintf("SET k:%d:%d 1", w, i)))
 				if err != nil {
 					t.Error(err)

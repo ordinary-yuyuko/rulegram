@@ -70,7 +70,7 @@ func (s *Store) Lookup(ctx context.Context, fileUniqueID string, frames, repair 
 	}
 	oversize, err := store.HasOversizeMark(ctx, s.db, fileUniqueID, s.clock().UTC())
 	if err != nil {
-		s.log.Warn("oversize mark lookup failed", "file_unique_id", fileUniqueID, "err", err)
+		s.log.WarnContext(ctx, "oversize mark lookup failed", "file_unique_id", fileUniqueID, "err", err)
 		return nil, false
 	}
 	return nil, oversize
@@ -103,7 +103,7 @@ func (s *Store) MarkOversize(ctx context.Context, fileUniqueID string) error {
 	}
 	err := store.PutOversizeMark(ctx, s.db, fileUniqueID, s.clock().UTC().Add(OversizeTTL))
 	if err != nil {
-		s.log.Warn("oversize mark not saved", "file_unique_id", fileUniqueID, "err", err)
+		s.log.WarnContext(ctx, "oversize mark not saved", "file_unique_id", fileUniqueID, "err", err)
 	}
 	return err
 }
@@ -114,7 +114,7 @@ func (s *Store) load(ctx context.Context, key string, repair bool) (img imaging.
 		return imaging.Image{}, false, false
 	}
 	if err != nil {
-		s.log.Warn("pool image lookup failed", "key", key, "err", err)
+		s.log.WarnContext(ctx, "pool image lookup failed", "key", key, "err", err)
 		return imaging.Image{}, false, false
 	}
 	b, err := os.ReadFile(s.path(key))
@@ -123,13 +123,13 @@ func (s *Store) load(ctx context.Context, key string, repair bool) (img imaging.
 			// Only rows older than the grace: Put writes the row before the file, so a recent row may belong to
 			// an image another process is still writing, and deleting it would leave a file cleanup never finds.
 			if _, err := store.DeletePoolImage(ctx, s.db, key, s.clock().UTC().Add(-unusedGrace), false); err != nil {
-				s.log.Warn("pool image row not removed", "key", key, "err", err)
+				s.log.WarnContext(ctx, "pool image row not removed", "key", key, "err", err)
 			}
 		}
 		return imaging.Image{}, false, false
 	}
 	if err != nil {
-		s.log.Warn("pool image not readable", "key", key, "err", err)
+		s.log.WarnContext(ctx, "pool image not readable", "key", key, "err", err)
 		return imaging.Image{}, false, false
 	}
 	return imaging.Image{PNG: b, Width: row.Width, Height: row.Height}, row.Paired, true

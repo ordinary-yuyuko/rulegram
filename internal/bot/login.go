@@ -57,7 +57,7 @@ func (h *handler) onMessage(ctx context.Context, b *tgbot.Bot, m *models.Message
 
 func (h *handler) onLogout(ctx context.Context, b *tgbot.Bot, m *models.Message) {
 	if _, err := h.svc.RevokeAllSessionsByTelegramID(ctx, m.From.ID); err != nil {
-		h.log.Error("revoke all sessions failed", "err", err)
+		h.log.ErrorContext(ctx, "revoke all sessions failed", "err", err)
 		return
 	}
 	h.send(ctx, b, m.Chat.ID, botmsg.Text(m.From.LanguageCode, botmsg.KindLoggedOutAll, nil), nil)
@@ -72,7 +72,7 @@ func (h *handler) onStart(ctx context.Context, b *tgbot.Bot, m *models.Message, 
 	}
 	res, err := h.svc.OpenLink(ctx, token, tgUser(*m.From), chatID)
 	if err != nil {
-		h.log.Error("open login link failed", "err", err)
+		h.log.ErrorContext(ctx, "open login link failed", "err", err)
 		return
 	}
 	if res.Kind != botmsg.KindConfirm {
@@ -82,7 +82,7 @@ func (h *handler) onStart(ctx context.Context, b *tgbot.Bot, m *models.Message, 
 	// 必须先改旧消息再发新消息：旧消息上的按钮仍然有效，用户应当在新消息里继续。
 	if res.EditFirst != nil {
 		if err := h.tg.EditLoginMessage(ctx, res.EditFirst.ChatID, res.EditFirst.MessageID, res.EditFirst.Lang, res.EditFirstKind); err != nil {
-			h.log.Warn("edit previous login message failed", "err", err)
+			h.log.WarnContext(ctx, "edit previous login message failed", "err", err)
 		}
 	}
 	text := botmsg.Text(lang, botmsg.KindConfirm, map[string]string{"ip": res.IP, "browser": res.Browser})
@@ -91,7 +91,7 @@ func (h *handler) onStart(ctx context.Context, b *tgbot.Bot, m *models.Message, 
 		return
 	}
 	if err := h.svc.RecordLoginMessage(ctx, res.RequestID, chatID, int64(msg.ID), lang); err != nil {
-		h.log.Error("record login message failed", "err", err)
+		h.log.ErrorContext(ctx, "record login message failed", "err", err)
 	}
 }
 
@@ -114,7 +114,7 @@ func (h *handler) send(ctx context.Context, b *tgbot.Bot, chatID int64, text str
 	}
 	msg, err := b.SendMessage(ctx, p)
 	if err != nil {
-		h.log.Warn("telegram sendMessage failed", "err", err)
+		h.log.WarnContext(ctx, "telegram sendMessage failed", "err", err)
 		return nil
 	}
 	return msg
@@ -130,7 +130,7 @@ func (h *handler) onCallback(ctx context.Context, b *tgbot.Bot, q *models.Callba
 	user := tgUser(q.From)
 	res, proceed, err := h.svc.PreCheck(ctx, id, user, choice)
 	if err != nil {
-		h.log.Error("check login choice failed", "err", err)
+		h.log.ErrorContext(ctx, "check login choice failed", "err", err)
 		h.answer(ctx, b, q.ID, "")
 		return
 	}
@@ -143,7 +143,7 @@ func (h *handler) onCallback(ctx context.Context, b *tgbot.Bot, q *models.Callba
 	if proceed {
 		res, err = h.svc.Decide(ctx, id, user, choice)
 		if err != nil {
-			h.log.Error("decide login failed", "err", err)
+			h.log.ErrorContext(ctx, "decide login failed", "err", err)
 			res = auth.ChooseResult{Send: botmsg.KindEligibilityUnknown}
 		}
 	}
@@ -165,12 +165,12 @@ func (h *handler) onCallback(ctx context.Context, b *tgbot.Bot, q *models.Callba
 		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
 	})
 	if err != nil {
-		h.log.Warn("telegram editMessageText failed", "err", err)
+		h.log.WarnContext(ctx, "telegram editMessageText failed", "err", err)
 	}
 }
 
 func (h *handler) answer(ctx context.Context, b *tgbot.Bot, id, text string) {
 	if _, err := b.AnswerCallbackQuery(ctx, &tgbot.AnswerCallbackQueryParams{CallbackQueryID: id, Text: text}); err != nil {
-		h.log.Warn("telegram answerCallbackQuery failed", "err", err)
+		h.log.WarnContext(ctx, "telegram answerCallbackQuery failed", "err", err)
 	}
 }

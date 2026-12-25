@@ -38,8 +38,8 @@ func TestParseReferenceKeys(t *testing.T) {
 }
 
 func legacyValidReference(text string) bool {
-	if strings.HasPrefix(text, "@") {
-		return referenceUsername.MatchString(strings.TrimPrefix(text, "@"))
+	if after, ok := strings.CutPrefix(text, "@"); ok {
+		return referenceUsername.MatchString(after)
 	}
 	input := text
 	if !strings.Contains(input, "://") {

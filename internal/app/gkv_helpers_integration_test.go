@@ -96,6 +96,7 @@ type gkvWriter struct {
 
 type gkvEnv struct {
 	*plEnv
+
 	clk     *gkvClock
 	sl      *gkvSleeper
 	actives map[int64][]int64
@@ -327,6 +328,7 @@ func (e *gkvEnv) gkvWrite(t *testing.T, line string) records.KVResult {
 
 type gkvResp struct {
 	gcResp
+
 	retryAfter string
 }
 
@@ -353,7 +355,7 @@ func (e *gkvEnv) gkvHTTP(t *testing.T, c *http.Client, method, path string, body
 	}
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(resp.Body)
-	return gkvResp{gcResp: gcResp{code: resp.StatusCode, body: out, reason: resp.Header.Get("X-Madoumaki-Reason")}, retryAfter: resp.Header.Get("Retry-After")}
+	return gkvResp{code: resp.StatusCode, body: out, reason: resp.Header.Get("X-Madoumaki-Reason"), retryAfter: resp.Header.Get("Retry-After")}
 }
 
 func gkvAPI(gid int64, rest string, q url.Values) string {

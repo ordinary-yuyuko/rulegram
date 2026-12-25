@@ -52,7 +52,7 @@ func (s *Service) BusyFailures(ctx context.Context, groupID int64) ([]BusyFailur
 		}
 		var f BusyFailure
 		if err := json.Unmarshal(raw, &f); err != nil {
-			s.o.Logger.Warn("group kv busy failure decode failed", "blueprint_id", bs[i].ID, "err", err)
+			s.o.Logger.WarnContext(ctx, "group kv busy failure decode failed", "blueprint_id", bs[i].ID, "err", err)
 			continue
 		}
 		f.BlueprintID, f.BlueprintName = bs[i].ID, bs[i].Name

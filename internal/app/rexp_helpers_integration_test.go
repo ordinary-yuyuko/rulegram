@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -36,6 +37,7 @@ const (
 
 type rxEnv struct {
 	*m8bEnv
+
 	dir string
 	tmp string
 }
@@ -387,9 +389,7 @@ func (e *rxEnv) rxDo(t *testing.T, c *http.Client, method, path string, header h
 	if err != nil {
 		t.Fatal(err)
 	}
-	for k, v := range header {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, header)
 	nc := *c
 	nc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := nc.Do(req)

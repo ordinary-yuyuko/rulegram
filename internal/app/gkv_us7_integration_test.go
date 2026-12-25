@@ -51,9 +51,7 @@ func TestGroupKVUS7(t *testing.T) {
 		var wg sync.WaitGroup
 		stop := make(chan struct{})
 		errs := make(chan error, 1)
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for {
 				select {
 				case <-stop:
@@ -65,7 +63,7 @@ func TestGroupKVUS7(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 		err := e.Retention.Sweep(ctx)
 		close(stop)
 		wg.Wait()

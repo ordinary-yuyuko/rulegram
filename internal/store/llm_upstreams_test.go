@@ -291,7 +291,7 @@ func TestInsertUsageRecordNulls(t *testing.T) {
 	db := testutil.OpenTestDB(t)
 	at := time.Date(2026, 12, 19, 1, 2, 3, 0, time.UTC)
 	in, st := int64(5), 200
-	full := store.UsageRecord{At: at, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 2, RequestedModel: "m", ResponseModel: ptr("r"), KeyType: "platform", InputTokens: &in, DurationMS: 9, Outcome: "ok", UpstreamStatus: &st, TaskRef: ptr("t")}
+	full := store.UsageRecord{At: at, GroupID: 1, LLMUpstreamKind: "platform", LLMUpstreamID: 2, RequestedModel: "m", ResponseModel: new("r"), KeyType: "platform", InputTokens: &in, DurationMS: 9, Outcome: "ok", UpstreamStatus: &st, TaskRef: new("t")}
 	bare := store.UsageRecord{At: at, GroupID: 1, LLMUpstreamKind: "group", LLMUpstreamID: 3, RequestedModel: "m", KeyType: "group", DurationMS: 1, Outcome: "timeout_network"}
 	for _, r := range []*store.UsageRecord{&full, &bare} {
 		if err := tx(t, db, func(tx *gorm.DB) error { return store.InsertUsageRecord(ctx, tx, r) }); err != nil {

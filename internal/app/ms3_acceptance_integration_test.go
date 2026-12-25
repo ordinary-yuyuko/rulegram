@@ -63,6 +63,7 @@ func (r msRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
 
 type msEnv struct {
 	*testutil.AppEnv
+
 	up    *fakellm.Server
 	root  *http.Client
 	owner *http.Client

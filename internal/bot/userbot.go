@@ -145,7 +145,7 @@ func (u *userPoll) touch(ctx context.Context) {
 		return
 	}
 	if err := u.h.kv.SetBotLast(ctx, u.spec.BotID, now); err != nil {
-		u.h.log.Warn("write bot last update failed", "bot_id", u.spec.BotID, "err", err)
+		u.h.log.WarnContext(ctx, "write bot last update failed", "bot_id", u.spec.BotID, "err", err)
 	}
 }
 
@@ -169,7 +169,7 @@ func (u *userPoll) handle(ctx context.Context, d *dispatcher, b *tgbot.Bot, upd 
 	}
 	d.Submit(ctx, c.ID, func(ctx context.Context) {
 		if err := u.h.userBots.Seen(ctx, u.spec.BotID, userbots.Chat{ID: c.ID, Title: c.Title, Type: string(c.Type)}); err != nil {
-			u.h.log.Warn("record user bot chat failed", "bot_id", u.spec.BotID, "err", err)
+			u.h.log.WarnContext(ctx, "record user bot chat failed", "bot_id", u.spec.BotID, "err", err)
 		}
 		u.serve(ctx, c, upd)
 	})
@@ -227,7 +227,7 @@ func (u *userPoll) onSelf(ctx context.Context, cm *models.ChatMemberUpdated) {
 	}
 	chat := userbots.Chat{ID: cm.Chat.ID, Title: cm.Chat.Title, Type: string(cm.Chat.Type)}
 	if err := u.h.userBots.ObserveSelf(ctx, u.spec.BotID, chat, status, admin); err != nil {
-		u.h.log.Warn("record user bot membership failed", "bot_id", u.spec.BotID, "err", err)
+		u.h.log.WarnContext(ctx, "record user bot membership failed", "bot_id", u.spec.BotID, "err", err)
 	}
 }
 
@@ -237,7 +237,7 @@ func (u *userPoll) onDM(ctx context.Context, b *tgbot.Bot, m *models.Message) {
 	}
 	ok, _, err := u.h.kv.TakeCooldown(ctx, kv.UserBotDMKey(u.spec.BotID, m.From.ID), dmCooldown)
 	if err != nil {
-		u.h.log.Warn("user bot reply cooldown failed", "bot_id", u.spec.BotID, "err", err)
+		u.h.log.WarnContext(ctx, "user bot reply cooldown failed", "bot_id", u.spec.BotID, "err", err)
 		return
 	}
 	if ok {

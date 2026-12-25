@@ -17,10 +17,11 @@ import (
 
 var (
 	now  = time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
-	chat = material.Chat{ID: -1001, Type: "supergroup", Title: "群", Username: sp("grp")}
+	chat = material.Chat{ID: -1001, Type: "supergroup", Title: "群", Username: new("grp")}
 )
 
-func sp(s string) *string { return &s }
+//go:fix inline
+func sp(s string) *string { return new(s) }
 
 func pngBytes(t *testing.T, w, h int) []byte {
 	t.Helper()
@@ -50,11 +51,11 @@ func TestFormSnapshotMessage(t *testing.T) {
 	if m.ID != 0 || m.Date != int(now.Unix()) || m.SenderChat != nil || m.Text != "进 @somechannel 领福利" || len(m.Entities) != 0 || len(m.Media) != 0 {
 		t.Fatalf("message %+v", m)
 	}
-	want := &material.Person{ID: 0, Name: "张三", Username: sp("zs"), IsBot: true, IsPremium: true}
+	want := &material.Person{ID: 0, Name: "张三", Username: new("zs"), IsBot: true, IsPremium: true}
 	if !reflect.DeepEqual(m.From, want) {
 		t.Fatalf("from %+v", m.From)
 	}
-	if !reflect.DeepEqual(m.Buttons, [][]material.Button{{{Text: "领取", URL: sp("https://t.me/+AbCd")}}, {{Text: "无链接"}}}) {
+	if !reflect.DeepEqual(m.Buttons, [][]material.Button{{{Text: "领取", URL: new("https://t.me/+AbCd")}}, {{Text: "无链接"}}}) {
 		t.Fatalf("buttons %+v", m.Buttons)
 	}
 	if m.ForwardOrigin == nil {
@@ -128,7 +129,7 @@ func TestFormSnapshotMemberJoin(t *testing.T) {
 			if s.Event != material.EventMemberJoin || s.Message != nil || j == nil || j.Date != int(now.Unix()) || !reflect.DeepEqual(s.Chat, chat) {
 				t.Fatalf("snapshot %+v", s)
 			}
-			if !reflect.DeepEqual(j.Member, material.Person{Name: "王五", Username: sp("ww"), IsPremium: true}) {
+			if !reflect.DeepEqual(j.Member, material.Person{Name: "王五", Username: new("ww"), IsPremium: true}) {
 				t.Fatalf("member %+v", j.Member)
 			}
 			if material.JoinMethod(*j) != c.method || !c.check(j) {
@@ -153,7 +154,7 @@ func TestFormSnapshotJoinRequest(t *testing.T) {
 		r.Bio != "想进群" || r.InviteLink == nil || r.InviteLink.Name != "链接" {
 		t.Fatalf("snapshot %+v", s)
 	}
-	if !reflect.DeepEqual(r.Applicant, material.Person{Name: "赵六", Username: sp("zl")}) {
+	if !reflect.DeepEqual(r.Applicant, material.Person{Name: "赵六", Username: new("zl")}) {
 		t.Fatalf("applicant %+v", r.Applicant)
 	}
 	if got.Bio != "想进群" {

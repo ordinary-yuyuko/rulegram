@@ -66,12 +66,10 @@ func attemptOutcome(err error, recs []llmclient.RequestRecord) string {
 	if err == nil {
 		return llmclient.OutcomeOK
 	}
-	var ue *llmclient.Error
-	if errors.As(err, &ue) {
+	if ue, ok := errors.AsType[*llmclient.Error](err); ok {
 		return ue.Kind
 	}
-	var lw *LimitWaitError
-	if errors.As(err, &lw) {
+	if _, ok := errors.AsType[*LimitWaitError](err); ok {
 		return OutcomeLimitWait
 	}
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {

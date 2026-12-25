@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 )
 
@@ -230,8 +231,8 @@ func (c *Client) send(ctx context.Context, t Target, method, path string, header
 	if t.Identity != nil {
 		req.Header.Set("User-Agent", "madoumaki/"+c.version)
 		if isOpenRouter(t.Protocol) {
-			req.Header.Set("HTTP-Referer", t.Identity.Referer)
-			req.Header.Set("X-OpenRouter-Title", t.Identity.Title)
+			req.Header.Set("Http-Referer", t.Identity.Referer)
+			req.Header.Set("X-Openrouter-Title", t.Identity.Title)
 		}
 	} else {
 		// An empty value, not a missing header: net/http fills a missing User-Agent with Go-http-client/1.1.
@@ -241,7 +242,7 @@ func (c *Client) send(ctx context.Context, t Target, method, path string, header
 		req.Header.Set("Content-Type", "application/json")
 	}
 	if t.Protocol == ProtocolAnthropic {
-		req.Header.Set("anthropic-version", AnthropicVersion)
+		req.Header.Set("Anthropic-Version", AnthropicVersion)
 	}
 	for k, vs := range header {
 		for _, v := range vs {
@@ -501,9 +502,9 @@ func marshalNoHTML(v any) json.RawMessage {
 }
 
 func (r *DecisionResult) lastResponse() {
-	for i := len(r.Records) - 1; i >= 0; i-- {
-		if r.Records[i].Response != nil {
-			r.Response, r.ResponseTruncated = r.Records[i].Response, r.Records[i].ResponseTruncated
+	for _, v := range slices.Backward(r.Records) {
+		if v.Response != nil {
+			r.Response, r.ResponseTruncated = v.Response, v.ResponseTruncated
 			return
 		}
 	}

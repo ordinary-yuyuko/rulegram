@@ -57,6 +57,7 @@ func (l *logBuf) has(level, msg string) bool {
 
 type invEnv struct {
 	*tplEnv
+
 	logs *logBuf
 }
 
@@ -114,7 +115,7 @@ func (e *invEnv) usage(t *testing.T) []store.UsageRecord {
 func (e *invEnv) decisions() int {
 	n := 0
 	for _, r := range e.fake.Requests() {
-		if r.Method == "POST" {
+		if r.Method == http.MethodPost {
 			n++
 		}
 	}
@@ -442,8 +443,7 @@ func TestInvokeErrorResult(t *testing.T) {
 	}
 	e.fake.Script(fakellm.Step{Status: 503, Body: `{"error":"down"}`})
 	res, err = e.svc.Invoke(ctx, platformReq(gid, cid, pid))
-	var ue *llmclient.Error
-	if !errors.As(err, &ue) {
+	if _, ok := errors.AsType[*llmclient.Error](err); !ok {
 		t.Fatalf("err %v", err)
 	}
 	if res.Requests != 1 || res.Duration <= 0 || res.KeyType != KeyTypePlatform || res.Model != invModel || res.Answers != nil || res.LLMUpstreamName != up.Name || string(res.Response) != `{"error":"down"}` {
@@ -608,7 +608,8 @@ func TestInvokeRetriesExhausted(t *testing.T) {
 	st.Repeat = true
 	e.fake.Script(st)
 	res, err := e.svc.Invoke(context.Background(), platformReq(gid, cid, pid))
-	ue, ok := err.(*llmclient.Error)
+	ue := &llmclient.Error{}
+	ok := errors.As(err, &ue)
 	if !ok || ue.Kind != llmclient.KindUpstreamError {
 		t.Fatalf("err = %#v", err)
 	}
@@ -672,7 +673,7 @@ func TestInvokeRetryAfterExceedsDeadline(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	res, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
-	if _, ok := err.(*llmclient.Error); !ok {
+	if _, ok := errors.AsType[*llmclient.Error](err); !ok {
 		t.Fatalf("err = %#v", err)
 	}
 	if len(res.Attempts) != 1 || res.Attempts[0].Stop != StopWaitExceedsDeadline || e.decisions() != 1 {
@@ -731,7 +732,7 @@ func TestInvokePerLLMUpstreamRetry(t *testing.T) {
 	gid := e.group(t, -100)
 
 	cid, pid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	if _, err := e.svc.UpdateLLMUpstream(ctx, 1, cid, UpdateLLMUpstreamInput{Retry: &RetrySettings{MaxRetries: ptr(0)}}); err != nil {
+	if _, err := e.svc.UpdateLLMUpstream(ctx, 1, cid, UpdateLLMUpstreamInput{Retry: &RetrySettings{MaxRetries: new(0)}}); err != nil {
 		t.Fatal(err)
 	}
 	e.fake.Script(fail503())
@@ -742,7 +743,7 @@ func TestInvokePerLLMUpstreamRetry(t *testing.T) {
 
 	e.svc.o.Defaults.Timeout = 100 * time.Millisecond
 	slow, spid := e.platform(t, store.ProtocolOpenAI, e.fake.OpenAIURL(), fakellm.Key)
-	if _, err := e.svc.UpdateLLMUpstream(ctx, 1, slow, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: ptr(int64(1000)), MaxRetries: ptr(0)}}); err != nil {
+	if _, err := e.svc.UpdateLLMUpstream(ctx, 1, slow, UpdateLLMUpstreamInput{Retry: &RetrySettings{TimeoutMS: new(int64(1000)), MaxRetries: new(0)}}); err != nil {
 		t.Fatal(err)
 	}
 	e.fake.Script(fakellm.Step{Delay: 400 * time.Millisecond})
@@ -752,7 +753,7 @@ func TestInvokePerLLMUpstreamRetry(t *testing.T) {
 
 	e.svc.o.Defaults.Timeout = 0
 	tid := e.template(t, "t", e.fake.OpenAIURL())
-	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key, Retry: &RetrySettings{MaxRetries: ptr(1)}})
+	gc, err := e.svc.CreateGroupLLMUpstream(ctx, 1, gid, CreateGroupLLMUpstreamInput{TemplateID: tid, Name: "g", Key: fakellm.Key, Retry: &RetrySettings{MaxRetries: new(1)}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -768,13 +769,13 @@ func TestInvokePerLLMUpstreamRetry(t *testing.T) {
 }
 
 func calls(n int64) QuotaSettings {
-	return QuotaSettings{Unit: ptr(QuotaUnitCalls), Period: ptr(QuotaPeriodWeek), Limit: ptr(n)}
+	return QuotaSettings{Unit: new(QuotaUnitCalls), Period: new(QuotaPeriodWeek), Limit: new(n)}
 }
 func tokens(n int64) QuotaSettings {
 	return tokensIn(QuotaPeriodWeek, n, n, QuotaNoLimit)
 }
 func tokensIn(period string, in, out, cache int64) QuotaSettings {
-	return QuotaSettings{Unit: ptr(QuotaUnitTokens), Period: ptr(period), InputTokens: ptr(in), OutputTokens: ptr(out), CacheTokens: ptr(cache)}
+	return QuotaSettings{Unit: new(QuotaUnitTokens), Period: new(period), InputTokens: new(in), OutputTokens: new(out), CacheTokens: new(cache)}
 }
 
 func (e *invEnv) setDefaultQuota(t *testing.T, cid int64, q QuotaSettings) {
@@ -808,7 +809,7 @@ func nextMonday(now time.Time) time.Time {
 
 func (e *invEnv) invokeN(t *testing.T, req InvokeRequest, n int) {
 	t.Helper()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if _, err := e.svc.Invoke(context.Background(), req); err != nil {
 			t.Fatalf("invoke %d: %v", i+1, err)
 		}
@@ -906,7 +907,7 @@ func TestInvokeQuotaSettingsChange(t *testing.T) {
 	quotaErr(t, func() error { _, err := e.svc.Invoke(ctx, exReq); return err }())
 
 	month := calls(2)
-	month.Period = ptr(QuotaPeriodMonth)
+	month.Period = new(QuotaPeriodMonth)
 	e.setDefaultQuota(t, cid, month)
 	quotaErr(t, func() error { _, err := e.svc.Invoke(ctx, req); return err }())
 
@@ -940,7 +941,7 @@ func TestInvokeQuotaExceptions(t *testing.T) {
 	e.invokeN(t, platformReq(free, cid, pid), 4)
 
 	month := tokens(1000)
-	month.Period = ptr(QuotaPeriodMonth)
+	month.Period = new(QuotaPeriodMonth)
 	e.setDefaultQuota(t, cid, month)
 	g := e.group(t, -400)
 	e.setGroupQuota(t, cid, g, calls(5))
@@ -961,7 +962,7 @@ func TestInvokeQuotaRejectsFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.setDefaultQuota(t, cid, calls(0))
-	e.setGroupQuota(t, cid, zg, QuotaSettings{Limit: ptr[int64](0)})
+	e.setGroupQuota(t, cid, zg, QuotaSettings{Limit: new(int64(0))})
 	_, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
 	if qe := quotaErr(t, err); qe.Limit != 0 || qe.Used != 0 {
 		t.Fatalf("quota error = %+v", qe)

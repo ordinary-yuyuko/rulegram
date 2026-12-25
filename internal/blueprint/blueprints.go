@@ -51,6 +51,7 @@ type VersionMeta struct {
 
 type Detail struct {
 	Item
+
 	FolderID  int64
 	Version   VersionMeta
 	Graph     Graph

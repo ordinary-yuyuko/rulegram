@@ -204,7 +204,7 @@ func TestActionHook(t *testing.T) {
 
 			resp, _ := http.Get(srv.URL + "/api/groups/12/test")
 			resp.Body.Close()
-			if resp.StatusCode != 401 || len(called) != 0 {
+			if resp.StatusCode != http.StatusUnauthorized || len(called) != 0 {
 				t.Fatalf("anonymous: %d, authorize calls %v", resp.StatusCode, called)
 			}
 
@@ -220,7 +220,7 @@ func TestActionHook(t *testing.T) {
 				t.Fatal(err)
 			}
 			resp.Body.Close()
-			if resp.StatusCode != tt.status && !(tt.status == 200 && resp.StatusCode == 204) {
+			if resp.StatusCode != tt.status && (tt.status != 200 || resp.StatusCode != http.StatusNoContent) {
 				t.Fatalf("status %d, want %d", resp.StatusCode, tt.status)
 			}
 			if len(called) != 1 || called[0] != "group.view 12" {

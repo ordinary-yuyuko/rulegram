@@ -52,7 +52,7 @@ func (s *Service) QuotaFailures(ctx context.Context, blueprintIDs []int64) ([]Qu
 		}
 		var f QuotaFailure
 		if err := json.Unmarshal(b, &f); err != nil {
-			s.o.Log.Warn("quota failure decode failed", "blueprint_id", blueprintIDs[i], "err", err)
+			s.o.Log.WarnContext(ctx, "quota failure decode failed", "blueprint_id", blueprintIDs[i], "err", err)
 			continue
 		}
 		f.BlueprintID = blueprintIDs[i]

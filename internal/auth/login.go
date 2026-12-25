@@ -47,7 +47,7 @@ func (e *ErrRateLimited) Error() string {
 }
 
 func unavailable(err error) error {
-	return fmt.Errorf("%w: %v", ErrUnavailable, err)
+	return fmt.Errorf("%w: %w", ErrUnavailable, err)
 }
 
 type LoginRequestView struct {

@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -116,7 +117,7 @@ func TestRecordExportPageMatchesList(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
 		for _, r := range rs {
-			if !slices.Equal(r.Labels, fx.labels[r.ID]) && !(len(r.Labels) == 0 && len(fx.labels[r.ID]) == 0) {
+			if !slices.Equal(r.Labels, fx.labels[r.ID]) && (len(r.Labels) != 0 || len(fx.labels[r.ID]) != 0) {
 				t.Errorf("%s: record %d labels %v, want %v", name, r.ID, r.Labels, fx.labels[r.ID])
 			}
 			if r.Trace == "" || r.GroupID != fx.group {
@@ -240,10 +241,10 @@ func TestRecordExportRows(t *testing.T) {
 	if err != nil || got.ID != r1.ID || got.Status != store.RecordExportReady || got.MatchedCount != 3 {
 		t.Fatalf("get = %+v, %v", got, err)
 	}
-	if _, err := store.GetRecordExport(ctx, db, g.ID, o1.ID); err != store.ErrNotFound {
+	if _, err := store.GetRecordExport(ctx, db, g.ID, o1.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("other group's export: %v", err)
 	}
-	if _, err := store.GetRecordExport(ctx, db, g.ID, 9999); err != store.ErrNotFound {
+	if _, err := store.GetRecordExport(ctx, db, g.ID, 9999); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("missing export: %v", err)
 	}
 

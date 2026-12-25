@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"runtime"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -39,12 +40,7 @@ func (l *msgLog) Handle(_ context.Context, r slog.Record) error {
 func (l *msgLog) has(msg string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	for _, m := range l.msgs {
-		if m == msg {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(l.msgs, msg)
 }
 
 func (s *slots) snapshot() (free, woken, normal int) {

@@ -24,8 +24,8 @@ type mark struct {
 }
 
 var (
-	timeType = reflect.TypeOf(time.Time{})
-	rawType  = reflect.TypeOf(json.RawMessage{})
+	timeType = reflect.TypeFor[time.Time]()
+	rawType  = reflect.TypeFor[json.RawMessage]()
 )
 
 func fieldKey(t reflect.Type, f reflect.StructField) (string, bool) {
@@ -57,11 +57,11 @@ func (f *filler) str(path string, keys []string) string {
 
 func (f *filler) fill(v reflect.Value, path string, keys []string) {
 	t := v.Type()
-	switch {
-	case t == timeType:
+	switch t {
+	case timeType:
 		v.Set(reflect.ValueOf(time.Date(2026, 12, 1, 0, 0, f.next(), 0, time.UTC)))
 		return
-	case t == rawType:
+	case rawType:
 		b, _ := json.Marshal(f.str(path, keys))
 		v.SetBytes(b)
 		return

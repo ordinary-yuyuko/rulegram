@@ -10,11 +10,12 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
-func sp(s string) *string { return &s }
+//go:fix inline
+func sp(s string) *string { return new(s) }
 
 func materialCases(t *testing.T) map[string]json.RawMessage {
 	t.Helper()
-	bob := material.Person{ID: 11, Name: "Bob @w", Username: sp("bob"), IsPremium: true}
+	bob := material.Person{ID: 11, Name: "Bob @w", Username: new("bob"), IsPremium: true}
 	carol := material.Person{ID: 12, Name: "Carol"}
 	msg := &material.Message{
 		ID: 5, From: &bob,
@@ -29,11 +30,11 @@ func materialCases(t *testing.T) map[string]json.RawMessage {
 			{Type: "document", FileName: "b @w.pdf"},
 			{Type: "poll", Question: "why"},
 		},
-		Buttons:       [][]material.Button{{{Text: "go", URL: sp("https://t.me/frank")}, {Text: "go", URL: sp("https://t.me/frank")}}, {{Text: "plain @w"}}},
-		ForwardOrigin: &material.Origin{Type: "user", Name: "Gina @w", Username: sp("gina")},
-		ViaBot:        &material.Person{ID: 13, Name: "Helper", Username: sp("helperbot"), IsBot: true},
-		Quote:         sp("quoted"),
-		Reply:         &material.Message{ID: 4, SenderChat: &material.Chat{ID: -1009, Type: "channel", Title: "Chan", Username: sp("chan")}, Text: "old"},
+		Buttons:       [][]material.Button{{{Text: "go", URL: new("https://t.me/frank")}, {Text: "go", URL: new("https://t.me/frank")}}, {{Text: "plain @w"}}},
+		ForwardOrigin: &material.Origin{Type: "user", Name: "Gina @w", Username: new("gina")},
+		ViaBot:        &material.Person{ID: 13, Name: "Helper", Username: new("helperbot"), IsBot: true},
+		Quote:         new("quoted"),
+		Reply:         &material.Message{ID: 4, SenderChat: &material.Chat{ID: -1009, Type: "channel", Title: "Chan", Username: new("chan")}, Text: "old"},
 	}
 	ref := func(kind, name string) *material.RefProfile {
 		return &material.RefProfile{Kind: kind, Name: name, About: name + " about", Audience: "1k",
@@ -42,7 +43,7 @@ func materialCases(t *testing.T) map[string]json.RawMessage {
 	channel := &material.ChannelMaterial{Title: "My @w", Username: "mych", Subscribers: 9, Description: "desc @w",
 		LatestPost: &material.ChannelPost{Date: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Text: "post @w"}}
 	extra := material.Extra{
-		SenderProfile: &material.Profile{Bio: sp("my bio"), EmojiStatus: "st1"},
+		SenderProfile: &material.Profile{Bio: new("my bio"), EmojiStatus: "st1"},
 		References:    map[string]*material.RefProfile{"username:w": ref("channel", "W"), "username:wide": ref("channel", "Wide"), "username:alice": ref("user", "Alice"), "username:dave": ref("channel", "Dave"), "username:frank": ref("group", "Frank")},
 		BioLinks:      map[string][]material.BioLink{material.BlockSender: {{Text: "@y", Profile: ref("user", "Y")}}, material.BlockMember: {{Text: "@z"}}},
 		Channel:       map[string]*material.ChannelMaterial{material.BlockSender: channel, material.BlockMember: nil},
@@ -63,7 +64,7 @@ func materialCases(t *testing.T) map[string]json.RawMessage {
 	return map[string]json.RawMessage{
 		"message": render(material.Snapshot{Event: material.EventMessage, Message: msg}, []string{material.BlockSender, material.BlockReply, material.BlockMessage}, extra),
 		"no_reply": render(material.Snapshot{Event: material.EventMessage, Message: &material.Message{ID: 1, SenderChat: &material.Chat{ID: -1001, Title: "G"}}},
-			[]string{material.BlockSender, material.BlockReply, material.BlockMessage}, material.Extra{SenderProfile: &material.Profile{Description: sp("d")}}),
+			[]string{material.BlockSender, material.BlockReply, material.BlockMessage}, material.Extra{SenderProfile: &material.Profile{Description: new("d")}}),
 		"join_added": render(material.Snapshot{Event: material.EventMemberJoin, Join: &material.Join{Member: carol, Actor: bob}},
 			[]string{material.BlockMember, material.BlockJoin}, extra),
 		"join_link": render(material.Snapshot{Event: material.EventMemberJoin, Join: &material.Join{Member: carol, Actor: carol, InviteLink: &material.InviteLink{Name: "lnk", Creator: bob}}},

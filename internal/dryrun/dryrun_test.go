@@ -171,7 +171,8 @@ func form() dryrun.Sample {
 	return dryrun.Sample{FormEvent: material.EventMessage, Form: &dryrun.Form{Message: &dryrun.FormMessage{Text: "hi"}, Sender: &dryrun.FormPerson{Name: "A", Bio: "代发"}}}
 }
 
-func i64(v int64) *int64 { return &v }
+//go:fix inline
+func i64(v int64) *int64 { return new(v) }
 
 func TestRunOrder(t *testing.T) {
 	ctx := context.Background()
@@ -191,7 +192,7 @@ func TestRunOrder(t *testing.T) {
 		t.Fatalf("big image: %v", err)
 	}
 	bads := map[string]dryrun.Sample{
-		dryrun.ReasonSampleNotFound:      {RecordID: i64(9999)},
+		dryrun.ReasonSampleNotFound:      {RecordID: new(int64(9999))},
 		dryrun.ReasonSampleEventMismatch: {FormEvent: material.EventMemberJoin, Form: &dryrun.Form{Member: &dryrun.FormPerson{Name: "A"}, Method: material.JoinBySelf}},
 		dryrun.ReasonSampleInvalid:       {FormEvent: material.EventMessage, Form: &dryrun.Form{Message: &dryrun.FormMessage{}}},
 	}
@@ -203,7 +204,7 @@ func TestRunOrder(t *testing.T) {
 	if c := e.count(t); c != "" || len(e.run.ins) != 0 {
 		t.Fatalf("counted %q runs %d", c, len(e.run.ins))
 	}
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), nil); err != nil {
 			t.Fatalf("run %d: %v", i, err)
 		}
@@ -311,7 +312,7 @@ func TestFormSeedAndBadUpload(t *testing.T) {
 	if in.Snapshot.Chat.ID != e.group.ChatID || len(in.Snapshot.Message.Media) != 1 {
 		t.Fatalf("snapshot %+v", in.Snapshot)
 	}
-	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, graphFor(material.EventMessage), dryrun.Sample{RecordID: i64(1)}, [][]byte{{1}}); reason(err) != dryrun.ReasonSampleInvalid {
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, graphFor(material.EventMessage), dryrun.Sample{RecordID: new(int64(1))}, [][]byte{{1}}); reason(err) != dryrun.ReasonSampleInvalid {
 		t.Fatalf("images with record: %v", err)
 	}
 }

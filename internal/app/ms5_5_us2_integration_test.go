@@ -36,7 +36,7 @@ func m55GIF(t *testing.T, same bool) []byte {
 	t.Helper()
 	pal := color.Palette{color.Black, color.White}
 	g := &gif.GIF{}
-	for i := 0; i < 2; i++ {
+	for i := range 2 {
 		f := image.NewPaletted(image.Rect(0, 0, 40, 30), pal)
 		if i == 1 && !same {
 			for j := range f.Pix {

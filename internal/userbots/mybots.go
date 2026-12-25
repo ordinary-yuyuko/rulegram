@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/madousho-ai/madoumaki/internal/authz"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/madousho-ai/madoumaki/internal/authz"
 
 	"gorm.io/gorm"
 
@@ -64,6 +65,7 @@ type ChatItem struct {
 
 type BotDetail struct {
 	BotItem
+
 	Chats []ChatItem
 }
 
@@ -250,6 +252,7 @@ type BotOwner struct {
 
 type RootBotItem struct {
 	BotItem
+
 	Owner        BotOwner
 	Disabled     bool
 	LastUpdateAt *time.Time
@@ -294,10 +297,7 @@ func (s *Service) RootBots(ctx context.Context, f RootBotFilter, page, limit int
 	if page < 1 {
 		page = 1
 	}
-	start := (page - 1) * limit
-	if start > total {
-		start = total
-	}
+	start := min((page-1)*limit, total)
 	end := min(start+limit, total)
 	out := match[start:end]
 	ids := make([]int64, len(out))
@@ -312,7 +312,7 @@ func (s *Service) RootBots(ctx context.Context, f RootBotFilter, page, limit int
 	last := map[int64]time.Time{}
 	if s.o.KV != nil {
 		if last, err = s.o.KV.BotLast(ctx, ids); err != nil {
-			s.o.Log.Warn("read user bot last update failed", "err", err)
+			s.o.Log.WarnContext(ctx, "read user bot last update failed", "err", err)
 			last = map[int64]time.Time{}
 		}
 	}

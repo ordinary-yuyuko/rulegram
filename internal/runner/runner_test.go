@@ -1094,7 +1094,7 @@ func TestConditionNode(t *testing.T) {
 			id := condFlow(h, t, "d1.spam.prob >= 0.5", func(b *bp) {
 				b.nodes = append(b.nodes, decisionNode("d2"))
 				b.links = append(b.links, link("n", "c", nodes.PortNo, "d2", nodes.PortIn))
-				b.debug = ptrTime(time.Now().Add(time.Hour))
+				b.debug = new(time.Now().Add(time.Hour))
 			})
 			h.stage(t, "t1", nodes.MessageFacts{}, 0)
 			h.run(t, "t1")
@@ -1155,7 +1155,8 @@ func TestConditionNode(t *testing.T) {
 	})
 }
 
-func ptrTime(t time.Time) *time.Time { return &t }
+//go:fix inline
+func ptrTime(t time.Time) *time.Time { return new(t) }
 
 func rejectAll(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 	return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
@@ -1275,7 +1276,7 @@ func msgSnap(m *material.Message) material.Snapshot {
 func replyDecision(h *harness, t *testing.T, extra ...func(*bp)) int64 {
 	b := bp{
 		noData: true,
-		debug:  ptrTime(time.Now().Add(time.Hour)),
+		debug:  new(time.Now().Add(time.Hour)),
 		nodes:  []blueprint.GraphNode{decisionNode("d"), recordNode("r", "回复")},
 		edges:  [][2]string{{"src", "d"}, {"d", "r"}},
 		links:  []blueprint.Edge{link("ev", "src", nodes.VarReplyMessage, "d", nodes.PortEvent)},
@@ -1347,7 +1348,7 @@ func TestSourceParticipants(t *testing.T) {
 		return h.add(t, bp{
 			links: []blueprint.Edge{link("v", "src", v, "c", "src."+v)},
 			src:   src,
-			debug: ptrTime(time.Now().Add(time.Hour)),
+			debug: new(time.Now().Add(time.Hour)),
 			nodes: []blueprint.GraphNode{condNode("c", "src."+v+" != nil")},
 			edges: [][2]string{{"src", "c"}},
 		})
@@ -1497,7 +1498,7 @@ func TestRecordedAndRecordURL(t *testing.T) {
 	t.Run("not reached", func(t *testing.T) {
 		h := newHarness(t)
 		h.add(t, bp{
-			debug: ptrTime(time.Now().Add(time.Hour)),
+			debug: new(time.Now().Add(time.Hour)),
 			nodes: []blueprint.GraphNode{labelsNode("l1", "ad"), condNode("c", "false"), sinkNode("r")},
 			edges: [][2]string{{"src", "l1"}, {"l1", "c"}},
 			links: []blueprint.Edge{link("y", "c", nodes.PortYes, "r", nodes.PortIn)},
@@ -1805,7 +1806,7 @@ func TestDecisionRetriesExhausted(t *testing.T) {
 			return yes(ctx, req)
 		}
 		var as []llmupstreams.Attempt
-		for i := 0; i < 3; i++ {
+		for range 3 {
 			as = append(as, llmupstreams.Attempt{StartedAt: time.Now(), Outcome: llmclient.KindUpstreamError, Requests: 1})
 		}
 		as[2].Stop = llmupstreams.StopRetriesExhausted

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -155,9 +156,7 @@ func (s *Server) SetNoModelList(protocol string) { s.lock(func() { s.noModels[pr
 func (s *Server) SetAnswers(a map[string]string) {
 	s.lock(func() {
 		s.answers = map[string]string{}
-		for k, v := range a {
-			s.answers[k] = v
-		}
+		maps.Copy(s.answers, a)
 	})
 }
 

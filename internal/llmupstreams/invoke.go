@@ -112,8 +112,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	// usage query that gives the same answer.
 	if req.LLMUpstream.Kind == store.LLMUpstreamKindPlatform && it.quota.Kind == QuotaKindLimited {
 		if err := s.checkQuota(ctx, req.GroupID, req.LLMUpstream.ID, it.quota); err != nil {
-			var qe *QuotaError
-			if errors.As(err, &qe) {
+			if qe, ok := errors.AsType[*QuotaError](err); ok {
 				log.DebugContext(ctx, "invoke rejected", "reason", "quota_exhausted", "meter", qe.Meter, "used", qe.Used, "limit", qe.Limit)
 			} else {
 				log.ErrorContext(ctx, "read quota usage failed", "err", err)

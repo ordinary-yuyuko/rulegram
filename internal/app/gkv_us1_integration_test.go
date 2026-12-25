@@ -93,16 +93,14 @@ func TestGroupKVUS1(t *testing.T) {
 		var wg sync.WaitGroup
 		got := make([]int64, 2)
 		for i := range got {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				res, err := e.gkvExec(t, e.GroupKV, e.gid, "INCR race", true)
 				if err != nil {
 					t.Errorf("INCR: %v", err)
 					return
 				}
 				got[i] = res.Fields["value"].(int64)
-			}()
+			})
 		}
 		wg.Wait()
 		slices.Sort(got)

@@ -58,7 +58,7 @@ func buildRedacted(t *testing.T, fx fixture, opts []string) string {
 	if opts != nil {
 		l.redaction = &opts
 	}
-	l.group = groupInfo{ChatID: -1009876, Title: "Current Group", Username: sp("curgroup")}
+	l.group = groupInfo{ChatID: -1009876, Title: "Current Group", Username: new("curgroup")}
 	ln, err := l.line(t.Context(), fx.Record, fx.Trace)
 	if err != nil {
 		t.Fatal(err)
@@ -107,8 +107,8 @@ func TestRedactNone(t *testing.T) {
 }
 
 func TestRedactAnonymousAdmin(t *testing.T) {
-	tr := messageTrace(material.Person{ID: 1087968824, Name: "GroupAnonymousBot", Username: sp("GroupAnonymousBot"), IsBot: true}, "hello")
-	tr.Snapshot.Message.SenderChat = &material.Chat{ID: tr.Snapshot.Chat.ID, Type: "supergroup", Title: "Current Group", Username: sp("curgroup")}
+	tr := messageTrace(material.Person{ID: 1087968824, Name: "GroupAnonymousBot", Username: new("GroupAnonymousBot"), IsBot: true}, "hello")
+	tr.Snapshot.Message.SenderChat = &material.Chat{ID: tr.Snapshot.Chat.ID, Type: "supergroup", Title: "Current Group", Username: new("curgroup")}
 	m := lineMap(t, redactLiner("group"), tr)
 	sc := m["trace"].(map[string]any)["snapshot"].(map[string]any)["message"].(map[string]any)["sender_chat"].(map[string]any)
 	if sc["id"] != 1.0 || sc["title"] != "group_1" || sc["username"] != "group_1" {
@@ -121,7 +121,7 @@ func TestRedactAnonymousAdmin(t *testing.T) {
 }
 
 func TestRedactProfiles(t *testing.T) {
-	bob := material.Person{ID: 4242, Name: "Bob", Username: sp("bob")}
+	bob := material.Person{ID: 4242, Name: "Bob", Username: new("bob")}
 	tr := messageTrace(bob, "hi")
 	tr.Profiles = []records.ProfileUse{{Kind: "sender", Target: "4242", Status: "ok"}}
 	k := "key_avatar"
@@ -132,7 +132,7 @@ func TestRedactProfiles(t *testing.T) {
 		{ID: "img_post", Kind: "channel_post", Owner: "sender", Status: "ok"},
 	}
 	raw, err := material.Render(tr.Snapshot, []string{material.BlockSender, material.BlockMessage}, material.Extra{
-		SenderProfile: &material.Profile{Bio: sp("secret bio")},
+		SenderProfile: &material.Profile{Bio: new("secret bio")},
 		BioLinks:      map[string][]material.BioLink{material.BlockSender: {{Text: "@biolink", Profile: &material.RefProfile{Kind: "user", Name: "Ref", About: "ref about"}}}},
 		Channel: map[string]*material.ChannelMaterial{material.BlockSender: {Title: "pchan", Username: "pchanuser", Description: "pdesc",
 			LatestPost: &material.ChannelPost{Text: "ppost"}}},
@@ -184,7 +184,7 @@ func TestRedactProfiles(t *testing.T) {
 }
 
 func gapTrace() records.Trace {
-	bob := material.Person{ID: 4242, Name: "Bob", Username: sp("bob")}
+	bob := material.Person{ID: 4242, Name: "Bob", Username: new("bob")}
 	tr := messageTrace(bob, "x")
 	tr.Snapshot.Join = &material.Join{Member: bob, Actor: bob, InviteLink: &material.InviteLink{Name: "vip link", Creator: material.Person{ID: 9, Name: "Creator"}}}
 	tr.Steps = []records.Step{{NodeID: "c", Kind: nodes.KindCondition, Condition: &records.ConditionStep{Reads: []records.Read{
@@ -264,7 +264,7 @@ func TestRedactMigratedGroup(t *testing.T) {
 }
 
 func fr028Trace() records.Trace {
-	bob := material.Person{ID: 4242, Name: "Bobert", Username: sp("bobuser")}
+	bob := material.Person{ID: 4242, Name: "Bobert", Username: new("bobuser")}
 	tr := messageTrace(bob, "hello")
 	words := "Bobert @bobuser 4242 in Current Group"
 	raw, _ := material.Render(material.Snapshot{Event: material.EventMessage, Message: &material.Message{ID: 1, Text: material.OptString(words)}}, []string{material.BlockMessage}, material.Extra{})

@@ -12,7 +12,8 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
-func ip(n int) *int { return &n }
+//go:fix inline
+func ip(n int) *int { return new(n) }
 
 func settingsCodes(t *testing.T, err error) map[string]string {
 	t.Helper()
@@ -101,13 +102,13 @@ func TestSettingsGroup(t *testing.T) {
 		g    GroupSettings
 		code string
 	}{
-		{GroupSettings{ItemLimit: ip(0)}, CodeOutOfRange},
-		{GroupSettings{ItemLimit: ip(10_000_001)}, CodeOutOfRange},
-		{GroupSettings{Rate: ip(5)}, CodeRateBurstMismatch},
-		{GroupSettings{Burst: ip(5)}, CodeRateBurstMismatch},
-		{GroupSettings{Rate: ip(-1), Burst: ip(5)}, CodeRateBurstMismatch},
-		{GroupSettings{Rate: ip(1001), Burst: ip(5)}, CodeOutOfRange},
-		{GroupSettings{Rate: ip(5), Burst: ip(10_001)}, CodeOutOfRange},
+		{GroupSettings{ItemLimit: new(0)}, CodeOutOfRange},
+		{GroupSettings{ItemLimit: new(10_000_001)}, CodeOutOfRange},
+		{GroupSettings{Rate: new(5)}, CodeRateBurstMismatch},
+		{GroupSettings{Burst: new(5)}, CodeRateBurstMismatch},
+		{GroupSettings{Rate: new(-1), Burst: new(5)}, CodeRateBurstMismatch},
+		{GroupSettings{Rate: new(1001), Burst: new(5)}, CodeOutOfRange},
+		{GroupSettings{Rate: new(5), Burst: new(10_001)}, CodeOutOfRange},
 	} {
 		got := settingsCodes(t, s.SetGroup(ctx, a, c.g))
 		found := false
@@ -122,14 +123,14 @@ func TestSettingsGroup(t *testing.T) {
 		t.Errorf("missing group: %v", err)
 	}
 
-	if err := s.SetGroup(ctx, a, GroupSettings{ItemLimit: ip(5000), Rate: ip(20), Burst: ip(40)}); err != nil {
+	if err := s.SetGroup(ctx, a, GroupSettings{ItemLimit: new(5000), Rate: new(20), Burst: new(40)}); err != nil {
 		t.Fatal(err)
 	}
 	e, _ = s.Effective(ctx, a)
 	if e != (Effective{Limits: Limits{5000, 20, 40}, OwnItemLimit: true, OwnRate: true}) {
 		t.Errorf("own %+v", e)
 	}
-	if err := s.SetGroup(ctx, a, GroupSettings{Rate: ip(-1), Burst: ip(-1), Disabled: true}); err != nil {
+	if err := s.SetGroup(ctx, a, GroupSettings{Rate: new(-1), Burst: new(-1), Disabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	e, _ = s.Effective(ctx, a)
@@ -166,7 +167,7 @@ func TestSettingsCached(t *testing.T) {
 	if e, err := s.Cached(ctx, gid); err != nil || e.Rate != 10 || e.Disabled {
 		t.Fatalf("first %+v %v", e, err)
 	}
-	if err := s.SetGroup(ctx, gid, GroupSettings{Rate: ip(3), Burst: ip(4), Disabled: true}); err != nil {
+	if err := s.SetGroup(ctx, gid, GroupSettings{Rate: new(3), Burst: new(4), Disabled: true}); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(499 * time.Millisecond)

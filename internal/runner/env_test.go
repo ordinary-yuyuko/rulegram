@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -177,7 +178,7 @@ func TestActionStepConversion(t *testing.T) {
 	mid := 4410
 	got := actionStep(&nodes.ActionTrace{Action: actions.ActionKick, Result: actions.ResultFailed, Reason: "no_restrict_right",
 		Target: &actions.Target{ID: -1007, Name: "News", IsChannel: true}, MessageID: &mid,
-		Recipients: []actions.RecipientResult{{Recipient: actions.Recipient{TgID: 9, Name: "A"}, Result: actions.ResultOK, Merged: 2}}})
+		Recipients: []actions.RecipientResult{{TgID: 9, Name: "A", Result: actions.ResultOK, Merged: 2}}})
 	want := &records.ActionStep{Action: actions.ActionKick, Result: actions.ResultFailed, Reason: "no_restrict_right",
 		Target: &records.ActionTarget{ID: -1007, Name: "News", Channel: true}, MessageID: &mid,
 		Recipients: []records.ActionRecipient{{ID: 9, Name: "A", Result: actions.ResultOK, Merged: 2}}}
@@ -219,7 +220,7 @@ func TestActionStepAttempts(t *testing.T) {
 		t.Fatalf("step %+v", got.Attempts)
 	}
 	got = actionStep(&nodes.ActionTrace{Action: actions.ActionDMAdmins, Result: actions.ResultOK,
-		Recipients: []actions.RecipientResult{{Recipient: actions.Recipient{TgID: 1}, Result: actions.ResultOK, Attempts: a[:1]}, {Recipient: actions.Recipient{TgID: 2}, Result: actions.ResultOK}}})
+		Recipients: []actions.RecipientResult{{TgID: 1, Result: actions.ResultOK, Attempts: a[:1]}, {TgID: 2, Result: actions.ResultOK}}})
 	if got.Attempts != nil || !reflect.DeepEqual(got.Recipients[0].Attempts, want[:1]) || got.Recipients[1].Attempts != nil {
 		t.Fatalf("dm %+v", got)
 	}
@@ -469,7 +470,7 @@ func TestEnrichTwoBlueprintsDiffer(t *testing.T) {
 
 func TestEnrichBioTargets(t *testing.T) {
 	for _, bioOn := range []bool{true, false} {
-		t.Run(fmt.Sprint(bioOn), func(t *testing.T) {
+		t.Run(strconv.FormatBool(bioOn), func(t *testing.T) {
 			f := newRefFixture(t, enrich.Budget{})
 			e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: true, SenderProfile: bioOn}, 5)
 			got := e.Enrich(context.Background(), refSnap("plain"), []string{"message", "sender"}, llmupstreams.LLMUpstreamRef{})
@@ -554,7 +555,7 @@ func stickerSnap(set string) material.Snapshot {
 
 func TestEnrichStickerSetTitle(t *testing.T) {
 	for _, on := range []bool{true, false} {
-		t.Run(fmt.Sprint(on), func(t *testing.T) {
+		t.Run(strconv.FormatBool(on), func(t *testing.T) {
 			f := newRefFixture(t, enrich.Budget{})
 			e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: on}, 5)
 			snap := stickerSnap("SpamPack")

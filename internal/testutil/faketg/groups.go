@@ -2,6 +2,7 @@ package faketg
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"sort"
 	"strconv"
@@ -147,13 +148,9 @@ func (s *Server) Group(chatID int64) (Group, bool) {
 	}
 	cp := *g
 	cp.Members = make(map[int64]Member, len(g.Members))
-	for k, v := range g.Members {
-		cp.Members[k] = v
-	}
+	maps.Copy(cp.Members, g.Members)
 	cp.Bots = make(map[int64]Member, len(g.Bots))
-	for k, v := range g.Bots {
-		cp.Bots[k] = v
-	}
+	maps.Copy(cp.Bots, g.Bots)
 	return cp, true
 }
 
@@ -322,12 +319,8 @@ func (s *Server) migrate(oldID, newID int64, newFirst, notify bool) {
 	s.withLock(func() {
 		old := s.groupLocked(oldID)
 		ng := &Group{ID: newID, Title: old.Title, Type: models.ChatTypeSupergroup, Members: map[int64]Member{}, Bots: map[int64]Member{}, Bot: old.Bot}
-		for k, v := range old.Members {
-			ng.Members[k] = v
-		}
-		for k, v := range old.Bots {
-			ng.Bots[k] = v
-		}
+		maps.Copy(ng.Members, old.Members)
+		maps.Copy(ng.Bots, old.Bots)
 		old.MigratedTo = newID
 		s.groups[newID] = ng
 		if !notify {

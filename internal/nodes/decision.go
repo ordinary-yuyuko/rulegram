@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/madousho-ai/madoumaki/internal/condexpr"
@@ -300,12 +301,7 @@ func knownBlock(s string) bool {
 }
 
 func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 func (decision) Ports(Config) []Port {
@@ -453,7 +449,7 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	switch ev := in[PortEvent].(type) {
 	case MessageValue:
 		if ev.Message == nil {
-			return Result{}, fmt.Errorf("nodes: decision event message is nil")
+			return Result{}, errors.New("nodes: decision event message is nil")
 		}
 		snap.Message = ev.Message
 		if !ev.Current {
@@ -463,12 +459,12 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 		}
 	case JoinValue:
 		if ev.Join == nil {
-			return Result{}, fmt.Errorf("nodes: decision event join is nil")
+			return Result{}, errors.New("nodes: decision event join is nil")
 		}
 		snap.Join = ev.Join
 	case JoinRequestValue:
 		if ev.JoinRequest == nil {
-			return Result{}, fmt.Errorf("nodes: decision event join request is nil")
+			return Result{}, errors.New("nodes: decision event join request is nil")
 		}
 		snap.JoinRequest = ev.JoinRequest
 	default:
@@ -511,8 +507,7 @@ func (decision) Run(ctx context.Context, env Env, c Config, in map[string]Value)
 	out.OutputTokens = res.OutputTokens
 	out.Duration = res.Duration
 	out.Attempts = res.Attempts
-	var qe *llmupstreams.QuotaError
-	if errors.As(err, &qe) {
+	if qe, ok := errors.AsType[*llmupstreams.QuotaError](err); ok {
 		reset := qe.ResetAt
 		out.QuotaResetAt = &reset
 	}
@@ -594,7 +589,7 @@ func DecisionUpstream(raw json.RawMessage) (llmupstreams.LLMUpstreamRef, bool) {
 func WithDecisionProtocol(raw json.RawMessage, protocol string) (json.RawMessage, error) {
 	m, ok := rawObject(raw)
 	if !ok {
-		return nil, fmt.Errorf("nodes: decision config is not an object")
+		return nil, errors.New("nodes: decision config is not an object")
 	}
 	p, err := json.Marshal(protocol)
 	if err != nil {

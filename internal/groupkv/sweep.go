@@ -24,7 +24,7 @@ func (s *Service) SweepExpired(ctx context.Context) error {
 	failed := 0
 	for _, gid := range ids {
 		if err := s.sweepGroup(ctx, gid); err != nil {
-			s.o.Logger.Warn("group kv sweep failed", "group_id", gid, "err", err)
+			s.o.Logger.WarnContext(ctx, "group kv sweep failed", "group_id", gid, "err", err)
 			failed++
 		}
 	}

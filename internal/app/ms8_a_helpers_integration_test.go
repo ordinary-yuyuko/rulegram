@@ -23,6 +23,7 @@ const (
 
 type m8aEnv struct {
 	*plEnv
+
 	gidB     int64
 	glA, glB int64
 }

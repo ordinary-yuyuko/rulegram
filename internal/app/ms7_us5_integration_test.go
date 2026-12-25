@@ -123,7 +123,7 @@ func (q *m7QuotaBP) run(t *testing.T, text string) records.Step {
 
 func (q *m7QuotaBP) ok(t *testing.T, n int) {
 	t.Helper()
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if st := q.run(t, "ok"); st.Error != nil {
 			t.Fatalf("call %d: %+v", i+1, st.Error)
 		}
@@ -360,9 +360,8 @@ func m7US5Main(t *testing.T) {
 		e.m7Quota(t, q.id, "calls", "week", limit)
 		q.ok(t, limit-1)
 		var wg sync.WaitGroup
-		for i := 0; i < n; i++ {
-			wg.Add(1)
-			go func() { defer wg.Done(); e.push(models.Message{Text: "burst"}) }()
+		for range n {
+			wg.Go(func() { ; e.push(models.Message{Text: "burst"}) })
 		}
 		wg.Wait()
 		trs := b.next(t, e, n)

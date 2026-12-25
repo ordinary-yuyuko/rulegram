@@ -12,7 +12,8 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
-func bp(b bool) *bool { return &b }
+//go:fix inline
+func bp(b bool) *bool { return new(b) }
 
 func setItem(s *grants.Set, it grants.Item, v bool) {
 	switch it {
@@ -58,7 +59,7 @@ func TestItemNames(t *testing.T) {
 func TestEffective(t *testing.T) {
 	for _, it := range items {
 		for _, def := range []bool{false, true} {
-			for _, exc := range []*bool{nil, bp(false), bp(true)} {
+			for _, exc := range []*bool{nil, new(false), new(true)} {
 				var d grants.Set
 				setItem(&d, it, def)
 				g := &store.Group{}
@@ -95,7 +96,7 @@ func TestCustom(t *testing.T) {
 	for _, it := range items {
 		for _, v := range []bool{false, true} {
 			g := &store.Group{}
-			setColumn(g, it, bp(v))
+			setColumn(g, it, new(v))
 			if !grants.Custom(g) {
 				t.Errorf("%s=%v: custom = false", it, v)
 			}
@@ -117,7 +118,7 @@ func TestForReadsSettingsOnce(t *testing.T) {
 	if err := db.Callback().Raw().Before("gorm:raw").Register("count_raw", func(*gorm.DB) { queries++ }); err != nil {
 		t.Fatal(err)
 	}
-	g := &store.Group{ID: 1, GrantImages: bp(false), GrantImageStorage: bp(true)}
+	g := &store.Group{ID: 1, GrantImages: new(false), GrantImageStorage: new(true)}
 	got, err := svc.For(ctx, g)
 	if err != nil {
 		t.Fatal(err)
@@ -162,12 +163,12 @@ func TestSetGroupReplaces(t *testing.T) {
 	ctx := context.Background()
 	db := testdb.Open(t)
 	g := store.Group{ChatID: -1, Title: "g", Type: "supergroup", BotStatus: store.BotStatusPresent, JoinedAt: time.Now().UTC(),
-		GrantReferences: bp(true), GrantImages: bp(false)}
+		GrantReferences: new(true), GrantImages: new(false)}
 	if err := db.Create(&g).Error; err != nil {
 		t.Fatal(err)
 	}
 	svc := grants.New(db)
-	in := grants.Exceptions{PublicPages: bp(true), ImageStorage: bp(false)}
+	in := grants.Exceptions{PublicPages: new(true), ImageStorage: new(false)}
 	out, err := svc.SetGroup(ctx, g.ID, in)
 	if err != nil {
 		t.Fatal(err)

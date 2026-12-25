@@ -57,8 +57,7 @@ type Status struct {
 const writeTimeout = "5s"
 
 func storageErr(err error) error {
-	var e *Error
-	if errors.As(err, &e) {
+	if _, ok := errors.AsType[*Error](err); ok {
 		return err
 	}
 	return fail(ReasonStorage)

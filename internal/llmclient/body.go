@@ -3,6 +3,7 @@ package llmclient
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"strings"
 	"unicode/utf8"
 )
@@ -150,9 +151,7 @@ func buildBody(params json.RawMessage, protocol string, generated map[string]jso
 				outputConfig = map[string]json.RawMessage{}
 			}
 			if gen, ok := decodeObject(generated[outputConfigKey]); ok {
-				for k, v := range gen {
-					outputConfig[k] = v
-				}
+				maps.Copy(outputConfig, gen)
 			}
 		}
 		if outputConfig != nil {

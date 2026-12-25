@@ -11,7 +11,8 @@ import (
 
 var testChat = models.Chat{ID: -1001, Type: models.ChatTypeSupergroup, Title: "群"}
 
-func sptr(s string) *string { return &s }
+//go:fix inline
+func sptr(s string) *string { return new(s) }
 
 func TestMessageSnapshotRejectsServiceMessages(t *testing.T) {
 	for _, tc := range []struct {
@@ -76,7 +77,7 @@ func TestMessageSnapshotButtons(t *testing.T) {
 		{Text: "cb", CallbackData: "opaque"},
 	}}}}
 	s, _ := messageSnapshot(testChat, &m)
-	want := [][]material.Button{{{Text: "url", URL: sptr("https://t.me/x")}, {Text: "app", URL: sptr("https://app.test")}, {Text: "cb"}}}
+	want := [][]material.Button{{{Text: "url", URL: new("https://t.me/x")}, {Text: "app", URL: new("https://app.test")}, {Text: "cb"}}}
 	if !reflect.DeepEqual(s.Message.Buttons, want) {
 		t.Fatalf("buttons = %+v", s.Message.Buttons)
 	}
@@ -88,10 +89,10 @@ func TestMessageSnapshotForwardOrigin(t *testing.T) {
 		origin models.MessageOrigin
 		want   material.Origin
 	}{
-		{"user", models.MessageOrigin{Type: models.MessageOriginTypeUser, MessageOriginUser: &models.MessageOriginUser{SenderUser: models.User{FirstName: "A", LastName: "B", Username: "ab"}}}, material.Origin{Type: "user", Name: "A B", Username: sptr("ab")}},
+		{"user", models.MessageOrigin{Type: models.MessageOriginTypeUser, MessageOriginUser: &models.MessageOriginUser{SenderUser: models.User{FirstName: "A", LastName: "B", Username: "ab"}}}, material.Origin{Type: "user", Name: "A B", Username: new("ab")}},
 		{"hidden_user", models.MessageOrigin{Type: models.MessageOriginTypeHiddenUser, MessageOriginHiddenUser: &models.MessageOriginHiddenUser{SenderUserName: "Ghost"}}, material.Origin{Type: "hidden_user", Name: "Ghost"}},
 		{"chat", models.MessageOrigin{Type: models.MessageOriginTypeChat, MessageOriginChat: &models.MessageOriginChat{SenderChat: models.Chat{Title: "G"}}}, material.Origin{Type: "chat", Name: "G"}},
-		{"channel", models.MessageOrigin{Type: models.MessageOriginTypeChannel, MessageOriginChannel: &models.MessageOriginChannel{Chat: models.Chat{Title: "Some Channel", Username: "somechan"}}}, material.Origin{Type: "channel", Name: "Some Channel", Username: sptr("somechan")}},
+		{"channel", models.MessageOrigin{Type: models.MessageOriginTypeChannel, MessageOriginChannel: &models.MessageOriginChannel{Chat: models.Chat{Title: "Some Channel", Username: "somechan"}}}, material.Origin{Type: "channel", Name: "Some Channel", Username: new("somechan")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, _ := messageSnapshot(testChat, &models.Message{Text: "x", ForwardOrigin: &tc.origin})

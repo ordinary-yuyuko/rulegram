@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -398,7 +399,7 @@ func sendReq(e *env, m actions.Message) actions.Request {
 
 func setSendLimit(t *testing.T, db *gorm.DB, n int) {
 	t.Helper()
-	if err := store.PutSetting(context.Background(), db, actions.SettingSendPerMinute, fmt.Sprint(n), 1, time.Now()); err != nil {
+	if err := store.PutSetting(context.Background(), db, actions.SettingSendPerMinute, strconv.Itoa(n), 1, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -414,7 +415,7 @@ func TestDoSendMessage(t *testing.T) {
 	})
 	t.Run("rate limited", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) { o.SendWindow = time.Hour })
-		for i := 0; i < 5; i++ {
+		for i := range 5 {
 			if res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi"})); res.Result != actions.ResultOK || res.SentMessageID != 4410 {
 				t.Fatalf("send %d: %+v", i, res)
 			}
@@ -467,7 +468,7 @@ func TestDoSendMessage(t *testing.T) {
 	})
 	t.Run("enqueue failure", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, nil)
-		e.q.err = fmt.Errorf("valkey down")
+		e.q.err = errors.New("valkey down")
 		res := e.svc.Do(ctx, sendReq(e, actions.Message{Text: "hi", DeleteAfter: 60}))
 		if res.Result != actions.ResultOK || strings.Count(e.log.String(), "schedule delete of sent message failed") != 1 {
 			t.Fatalf("result %+v log %q", res, e.log.String())
@@ -548,7 +549,7 @@ func TestDoDM(t *testing.T) {
 		})
 		one := three[:1]
 		var got []string
-		for i := 0; i < 3; i++ {
+		for range 3 {
 			got = append(got, e.svc.Do(ctx, dmReq(e, actions.DM{Recipients: one, Text: "x"})).Recipients[0].Result)
 		}
 		mr.FastForward(2 * time.Second)

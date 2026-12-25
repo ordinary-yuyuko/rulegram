@@ -96,7 +96,7 @@ func TestBlueprintLimits(t *testing.T) {
 	})
 
 	t.Run("AS2 SC-007 调到 30 再调到 10，已有的照常可用", func(t *testing.T) {
-		got := e.setLimits(t, ptr(30), nil)
+		got := e.setLimits(t, new(30), nil)
 		if got.Blueprints != (lgLimitJSON{Count: 10, Limit: 30, Custom: true}) {
 			t.Fatalf("limits %+v", got)
 		}
@@ -104,7 +104,7 @@ func TestBlueprintLimits(t *testing.T) {
 			e.tryCreate(t, e.owner).want(t, "create to 30", http.StatusCreated)
 		}
 		e.tryCreate(t, e.owner).wantReason(t, "31st", http.StatusConflict, "limit_reached")
-		got = e.setLimits(t, ptr(10), nil)
+		got = e.setLimits(t, new(10), nil)
 		if got.Blueprints != (lgLimitJSON{Count: 30, Limit: 10, Custom: true}) {
 			t.Fatalf("lowered limits %+v", got)
 		}
@@ -167,7 +167,7 @@ func TestBlueprintLimits(t *testing.T) {
 	})
 
 	t.Run("AS4 SC-007 并发新建卡在上限最多一个成功", func(t *testing.T) {
-		e.setLimits(t, ptr(13), nil)
+		e.setLimits(t, new(13), nil)
 		e.tryCreate(t, e.owner).want(t, "12th", http.StatusCreated)
 		for round := range 5 {
 			if n := len(e.liveBlueprints(t)); n != 12 {
@@ -177,15 +177,13 @@ func TestBlueprintLimits(t *testing.T) {
 			codes := make([]int, 2)
 			for i, c := range []*http.Client{e.owner, e.admin} {
 				name := fmt.Sprintf("race%d-%d", round, i)
-				wg.Add(1)
-				go func() {
-					defer wg.Done()
+				wg.Go(func() {
 					code, _, err := tryJSON(t.Context(), c, http.MethodPost, e.BaseURL+bpPath(e.gid), map[string]any{"name": name, "event": "message"})
 					if err != nil {
 						t.Error(err)
 					}
 					codes[i] = code
-				}()
+				})
 			}
 			wg.Wait()
 			ok := 0
@@ -209,7 +207,7 @@ func TestBlueprintLimits(t *testing.T) {
 	t.Run("AS5 Root 群列表的两个上限", func(t *testing.T) {
 		e.setLimit(t, 5)
 		e.mustCreate(t, e.owner, e.gid, "own-1", gcKey1)
-		e.setLimits(t, nil, ptr(3))
+		e.setLimits(t, nil, new(3))
 		var page struct {
 			Items []struct {
 				ID int64 `json:"id"`
@@ -238,7 +236,7 @@ func TestBlueprintLimits(t *testing.T) {
 	t.Run("AS6 群自带LLM上游上限调低后已有的照常可用", func(t *testing.T) {
 		a := e.mustCreate(t, e.owner, e.gid, "own-2", gcKey1)
 		b := e.mustCreate(t, e.owner, e.gid, "own-3", gcKey1)
-		e.setLimits(t, nil, ptr(1))
+		e.setLimits(t, nil, new(1))
 		e.gcEnv.create(t, e.owner, e.gid, "own-4", gcKey1).wantReason(t, "over group llm limit", http.StatusConflict, "limit_reached")
 		if l, _ := e.gcEnv.list(t, e.owner, e.gid); l.GroupLLMUpstreamCount != 3 || l.GroupLLMUpstreamLimit != 1 {
 			t.Fatalf("group llm page count %d limit %d", l.GroupLLMUpstreamCount, l.GroupLLMUpstreamLimit)

@@ -35,6 +35,7 @@ const (
 
 type gcEnv struct {
 	*groupsEnv
+
 	up                        *fakellm.Server
 	owner, admin, plain, root *http.Client
 	chat, gid, tpl            int64
@@ -218,9 +219,11 @@ func gcID(t *testing.T, body []byte) int64 {
 
 func gcPath(gid int64, rest ...string) string {
 	p := "/api/groups/" + strconv.FormatInt(gid, 10) + "/llm-upstreams"
+	var pSb221 strings.Builder
 	for _, r := range rest {
-		p += "/" + r
+		pSb221.WriteString("/" + r)
 	}
+	p += pSb221.String()
 	return p
 }
 

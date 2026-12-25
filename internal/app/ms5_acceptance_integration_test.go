@@ -5,6 +5,7 @@ package app_test
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -134,7 +135,7 @@ func (e *plEnv) m5CheckMarkerHidden(t *testing.T, marker string) {
 	if strings.Contains(string(b), marker) {
 		t.Errorf("marker %q found in action_logs", marker)
 	}
-	for _, line := range strings.Split(e.valkeyDump(t), "\n") {
+	for line := range strings.SplitSeq(e.valkeyDump(t), "\n") {
 		if strings.Contains(line, "delete:v1") && strings.Contains(line, marker) {
 			t.Errorf("marker %q found in a delete:v1 payload", marker)
 		}
@@ -283,9 +284,7 @@ func (e *plEnv) m5Settings(t *testing.T, c *http.Client, kinds []string, muteAsB
 
 func m5Send(id, text string, extra map[string]any) map[string]any {
 	cfg := map[string]any{"text": text, "mention_admins": false, "mentions": []any{}, "delete_after": 0}
-	for k, v := range extra {
-		cfg[k] = v
-	}
+	maps.Copy(cfg, extra)
 	return m5Action(id, "send_message", "a1", cfg)
 }
 
@@ -1228,7 +1227,7 @@ func TestMS5Acceptance(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		for i := 0; i < 100; i++ {
+		for i := range 100 {
 			e.TG.PushServiceMessage(chat, faketg.ServiceJoin, int64(8000+i))
 		}
 		e.push(models.Message{Text: "ordinary after joins", From: sender()})

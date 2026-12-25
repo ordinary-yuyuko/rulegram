@@ -26,7 +26,7 @@ func newClient(timeout time.Duration) *Client {
 	return New(Options{Timeout: timeout, Version: "test"})
 }
 
-var testIdentity = &Identity{Referer: "https://github.com/madousho-ai/madoumaki", Title: "madoumaki"}
+var testIdentity = &Identity{Referer: "https://github.com/madousho-ai/madoumaki", Title: "Madoumaki"}
 
 func targets(s *fakellm.Server) []Target {
 	return []Target{

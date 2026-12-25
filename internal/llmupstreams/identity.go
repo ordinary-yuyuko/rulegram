@@ -13,7 +13,7 @@ import (
 
 const (
 	DefaultIdentityReferer = "https://github.com/madousho-ai/madoumaki"
-	DefaultIdentityTitle   = "madoumaki"
+	DefaultIdentityTitle   = "Madoumaki"
 
 	CodeInvalidTitle = "invalid_title"
 

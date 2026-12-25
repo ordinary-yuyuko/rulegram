@@ -689,7 +689,7 @@ export const TEMPLATES: ListTemplatesOutputBody = {
 
 export const UPSTREAM_SETTINGS: LlmUpstreamSettingsBody = {
   group_llm_upstream_limit: 10,
-  program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'madoumaki' },
+  program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'Madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'Madoumaki' },
   updated_at: null,
 }
 

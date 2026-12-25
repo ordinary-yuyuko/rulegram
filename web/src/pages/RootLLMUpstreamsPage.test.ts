@@ -71,7 +71,7 @@ const PRESET = {
 }
 const TEMPLATE = { id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', base_url: 'https://api.deepseek.com', enabled: true, group_count: 3, ...STAMP }
 
-const IDENTITY = { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'madoumaki' }
+const IDENTITY = { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'Madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'Madoumaki' }
 
 function settings(identity: Partial<typeof IDENTITY> = {}) {
   return { group_llm_upstream_limit: 10, program_identity: { ...IDENTITY, ...identity }, updated_by: null, updated_at: null }
@@ -648,7 +648,7 @@ describe('RootLLMUpstreamsPage', () => {
       await wrapper.get('[data-testid="identity-panel"] form').trigger('submit')
       await flushPromises()
       expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({
-        body: { program_identity: { enabled: false, referer: 'https://github.com/madousho-ai/madoumaki', title: 'madoumaki' } },
+        body: { program_identity: { enabled: false, referer: 'https://github.com/madousho-ai/madoumaki', title: 'Madoumaki' } },
       })
       expect((wrapper.get('[data-testid="identity-enabled"]').element as HTMLInputElement).checked).toBe(false)
       expect(wrapper.get('[data-testid="identity-save"]').attributes('disabled')).toBeDefined()
@@ -662,14 +662,14 @@ describe('RootLLMUpstreamsPage', () => {
       expect((wrapper.get('[data-testid="identity-referer"]').element as HTMLInputElement).value).toBe('https://github.com/madousho-ai/madoumaki')
       expect(wrapper.get('[data-testid="identity-referer-restore"]').attributes('disabled')).toBeDefined()
       await wrapper.get('[data-testid="identity-title"]').setValue('')
-      expect(wrapper.get('[data-testid="identity-preview"]').text()).toContain('X-OpenRouter-Title: madoumaki')
+      expect(wrapper.get('[data-testid="identity-preview"]').text()).toContain('X-OpenRouter-Title: Madoumaki')
       expect(wrapper.get('[data-testid="identity-title-restore"]').attributes('disabled')).toBeDefined()
       await wrapper.get('[data-testid="identity-panel"] form').trigger('submit')
       await flushPromises()
       expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({
         body: { program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: '' } },
       })
-      expect((wrapper.get('[data-testid="identity-title"]').element as HTMLInputElement).value).toBe('madoumaki')
+      expect((wrapper.get('[data-testid="identity-title"]').element as HTMLInputElement).value).toBe('Madoumaki')
     })
 
     it('shows server errors under the matching field', async () => {

@@ -131,7 +131,7 @@ func (e *plEnv) m5CheckMarkerHidden(t *testing.T, marker string) {
 	if err := e.DB.Where("group_id = ?", e.gid).Find(&logs).Error; err != nil {
 		t.Fatal(err)
 	}
-	b, _ := json.Marshal(logs)
+	b, _ := json.Marshal(logs) //nolint:musttag // test-only dump of the whole value; field names are fine as keys
 	if strings.Contains(string(b), marker) {
 		t.Errorf("marker %q found in action_logs", marker)
 	}

@@ -144,10 +144,10 @@ func startGroupsApp(t *testing.T, o groupsAppOpts) *groupsEnv {
 // callJSON sends body as JSON (nil for none) and returns the status and response body.
 func callJSON(t *testing.T, c *http.Client, method, u string, body any) (int, []byte) {
 	t.Helper()
-	return callJSONCtx(t, context.Background(), c, method, u, body)
+	return callJSONCtx(context.Background(), t, c, method, u, body)
 }
 
-func callJSONCtx(t *testing.T, ctx context.Context, c *http.Client, method, u string, body any) (int, []byte) {
+func callJSONCtx(ctx context.Context, t *testing.T, c *http.Client, method, u string, body any) (int, []byte) {
 	t.Helper()
 	code, out, err := tryJSON(ctx, c, method, u, body)
 	if err != nil {
@@ -351,14 +351,9 @@ func countRows(t *testing.T, env *testutil.AppEnv, model any, where string, args
 // eventually polls cond until it holds; group updates are processed asynchronously.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(waitTimeout)
-	for time.Now().Before(deadline) {
-		if cond() {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+	if !testutil.Poll(waitTimeout, 10*time.Millisecond, cond) {
+		t.Fatalf("timed out waiting for %s", what)
 	}
-	t.Fatalf("timed out waiting for %s", what)
 }
 
 func chatCalls(env *testutil.AppEnv, method string, chatID int64) []faketg.Call {

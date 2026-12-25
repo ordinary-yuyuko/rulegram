@@ -109,12 +109,12 @@ func m55NoToken(t *testing.T, e *plEnv, seen *m55Seen) {
 	if err := e.DB.Find(&recs).Error; err != nil {
 		t.Fatal(err)
 	}
-	where["execution_records"], _ = json.Marshal(recs)
+	where["execution_records"], _ = json.Marshal(recs) //nolint:musttag // test-only dump of the whole value; field names are fine as keys
 	var usage []store.UsageRecord
 	if err := e.DB.Find(&usage).Error; err != nil {
 		t.Fatal(err)
 	}
-	where["usage_records"], _ = json.Marshal(usage)
+	where["usage_records"], _ = json.Marshal(usage) //nolint:musttag // test-only dump of the whole value; field names are fine as keys
 	seen.mu.Lock()
 	where["responses"] = bytes.Join(seen.resps, []byte("\n"))
 	seen.mu.Unlock()

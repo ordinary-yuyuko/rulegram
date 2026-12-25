@@ -186,19 +186,10 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 
 	grs := grants.New(db)
 	iopts := imagestore.Options{Dir: cfg.Images.Dir, DB: db, Log: log}
-	if o.TuneImages != nil {
-		o.TuneImages(&iopts)
-	}
+	tune(o.TuneImages, &iopts)
 	imgs := imagestore.New(iopts)
-	switch {
-	case slices.Contains(cfg.App.Roles, "worker"):
-		if err := imagestore.CheckDir(iopts.Dir, true); err != nil {
-			return startupErr(o.Stderr, "%v (images.dir, MADOUMAKI_IMAGES_DIR)", err)
-		}
-	case slices.Contains(cfg.App.Roles, "http"):
-		if err := imagestore.CheckDir(iopts.Dir, false); err != nil {
-			return startupErr(o.Stderr, "%v (images.dir, MADOUMAKI_IMAGES_DIR)", err)
-		}
+	if err := checkImageDir(cfg.App.Roles, iopts.Dir); err != nil {
+		return startupErr(o.Stderr, "%v (images.dir, MADOUMAKI_IMAGES_DIR)", err)
 	}
 
 	exportBackends, err := exportstore.Open(cfg.Exports)
@@ -206,20 +197,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		return startupErr(o.Stderr, "%v", err)
 	}
 	if slices.Contains(cfg.App.Roles, "worker") && len(cfg.Exports.Backends) > 0 {
-		if err := checkExportDir(cfg.Exports.TempDir); err != nil {
-			return startupErr(o.Stderr, "%v (exports.temp_dir, MADOUMAKI_EXPORTS_TEMP_DIR)", err)
-		}
-		ids := make([]string, 0, len(cfg.Exports.Backends))
-		for id := range cfg.Exports.Backends {
-			ids = append(ids, id)
-		}
-		slices.Sort(ids)
-		for _, id := range ids {
-			if b := cfg.Exports.Backends[id]; b.Type == "local" {
-				if err := checkExportDir(b.Dir); err != nil {
-					return startupErr(o.Stderr, "%v (exports.backends.%s.dir, MADOUMAKI_EXPORTS_BACKENDS_%s_DIR)", err, id, strings.ToUpper(strings.ReplaceAll(id, "-", "_")))
-				}
-			}
+		if err := checkExportDirs(o.Stderr, cfg.Exports); err != nil {
+			return err
 		}
 	}
 
@@ -256,9 +235,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		DefaultLocale: cfg.Groups.DefaultLocale,
 		Lifetime:      ctx,
 	}
-	if o.TuneGroups != nil {
-		o.TuneGroups(&gopts)
-	}
+	tune(o.TuneGroups, &gopts)
 	grp := groups.New(gopts)
 	acc.SetEnforcer(grp)
 	az := authz.New(authz.Options{
@@ -270,9 +247,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	ubopts := userbots.Options{DB: db, Groups: grp, KV: kv.NewStore(rdb), TG: tg, Main: tg, MainBotID: me.ID, Endpoint: cfg.Telegram.APIEndpoint,
 		HTTPClient: o.TelegramHTTPClient, Key: key, BotFatherID: cfg.Telegram.BotFatherID, RootIDs: cfg.Auth.RootIDs,
 		Location: cfg.Quota.Location(), DefaultLocale: cfg.Groups.DefaultLocale, Eligibility: az, Log: log}
-	if o.TuneUserBots != nil {
-		o.TuneUserBots(&ubopts)
-	}
+	tune(o.TuneUserBots, &ubopts)
 	ubs := userbots.New(ubopts)
 	grp.SetAdminsHook(ubs)
 	authOpts := auth.Options{
@@ -285,14 +260,10 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		PublicURL:   cfg.App.PublicURL,
 		BotUsername: me.Username,
 	}
-	if o.TuneAuth != nil {
-		o.TuneAuth(&authOpts)
-	}
+	tune(o.TuneAuth, &authOpts)
 	svc := auth.NewService(authOpts)
 	ropts := records.Options{DB: db, KV: kv.NewStore(rdb), Log: log}
-	if o.TuneRecords != nil {
-		o.TuneRecords(&ropts)
-	}
+	tune(o.TuneRecords, &ropts)
 	recs := records.New(ropts)
 	pages := tmepage.New(tmepage.Options{BaseURL: o.TmeBaseURL})
 	popts := profiles.Options{DB: db, KV: kv.NewStore(rdb), Fetchers: map[profiles.Kind]profiles.Fetcher{
@@ -303,19 +274,13 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		profiles.KindStickerSet:      profiles.StickerSetFetcher{Bots: clientsFor[profiles.StickerSetGetter]{ubs}},
 		profiles.KindCustomEmoji:     profiles.CustomEmojiFetcher{Bots: clientsFor[profiles.CustomEmojiGetter]{ubs}},
 	}, Log: log}
-	if o.TuneProfiles != nil {
-		o.TuneProfiles(&popts)
-	}
+	tune(o.TuneProfiles, &popts)
 	profs := profiles.New(popts)
 	eopts := enrich.Options{Profiles: profs, Bots: clientsFor[enrich.Downloader]{ubs}, Pages: pages, Pool: imgs}
-	if o.TuneEnrich != nil {
-		o.TuneEnrich(&eopts)
-	}
+	tune(o.TuneEnrich, &eopts)
 	enr := enrich.New(eopts)
 	gkvopts := groupkv.Options{DB: db, KV: kv.NewStore(rdb), Logger: log}
-	if o.TuneGroupKV != nil {
-		o.TuneGroupKV(&gkvopts)
-	}
+	tune(o.TuneGroupKV, &gkvopts)
 	gkv := groupkv.New(gkvopts)
 	rnopts := runner.Options{DB: db, KV: kv.NewStore(rdb), Bots: runnerBots{ubs}, Records: recs, QuotaMarks: recs, Enrich: enr, Grants: grs,
 		PublicURL: cfg.App.PublicURL, Log: log, GroupKV: gkv}
@@ -324,9 +289,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	if slices.Contains(cfg.App.Roles, "worker") {
 		rnopts.Images = imgs
 	}
-	if o.TuneRunner != nil {
-		o.TuneRunner(&rnopts)
-	}
+	tune(o.TuneRunner, &rnopts)
 	if rnopts.TaskTimeout == 0 {
 		rnopts.TaskTimeout = 2 * time.Minute
 	}
@@ -346,14 +309,10 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		TaskTimeout: rnopts.TaskTimeout,
 		Location:    cfg.Quota.Location(),
 	}
-	if o.TuneLLMUpstreams != nil {
-		o.TuneLLMUpstreams(&copts)
-	}
+	tune(o.TuneLLMUpstreams, &copts)
 	chs := llmupstreams.New(copts)
-	bopts := blueprint.Options{DB: db, LLMUpstreams: chs, Grants: grs}
-	if o.TuneBlueprint != nil {
-		o.TuneBlueprint(&bopts)
-	}
+	bopts := blueprint.Options{DB: db, LLMUpstreams: chs, Grants: grs, Log: log}
+	tune(o.TuneBlueprint, &bopts)
 	bps := blueprint.New(bopts)
 	usage.u = bps
 	quotaLoc := cfg.Quota.Location()
@@ -371,23 +330,17 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			return llmupstreams.DayStart(y, m, d-days, quotaLoc)
 		},
 	}
-	if o.TuneRetention != nil {
-		o.TuneRetention(&retopts)
-	}
+	tune(o.TuneRetention, &retopts)
 	ret := retention.New(retopts)
 	rxopts := recordexports.Options{DB: db, Backends: exportBackends, Images: imgs, Location: quotaLoc, TempDir: cfg.Exports.TempDir, Log: log}
-	if o.TuneRecordExports != nil {
-		o.TuneRecordExports(&rxopts)
-	}
+	tune(o.TuneRecordExports, &rxopts)
 	rxs := recordexports.New(rxopts)
 	if rnopts.LLMUpstreams == nil {
 		rnopts.LLMUpstreams = chs
 	}
 	taskQueue := queue.NewClient(rdb, rnopts.TaskTimeout, rnopts.SlotWait)
 	aopts := actions.Options{DB: db, KV: kv.NewStore(rdb), Bots: actionBots{ubs}, Queue: taskQueue, DefaultLocale: cfg.Groups.DefaultLocale, Log: log}
-	if o.TuneActions != nil {
-		o.TuneActions(&aopts)
-	}
+	tune(o.TuneActions, &aopts)
 	acts := actions.New(aopts)
 	if rnopts.Actions == nil {
 		rnopts.Actions = acts
@@ -442,17 +395,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 			}),
 			ReadHeaderTimeout: 10 * time.Second,
 		}
-		go func() {
-			var err error
-			if o.Listener != nil {
-				err = srv.Serve(o.Listener)
-			} else {
-				err = srv.ListenAndServe()
-			}
-			if err != nil && !errors.Is(err, http.ErrServerClosed) {
-				errc <- err
-			}
-		}()
+		go serveHTTP(srv, o.Listener, errc)
 		log.InfoContext(ctx, "http listening", "addr", cfg.App.Listen)
 		httpJobs := jobs.Start(ctx, log, sessionCleanup(log, db))
 		defer httpJobs()
@@ -460,9 +403,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	var botDone chan struct{}
 	if slices.Contains(cfg.App.Roles, "bot") {
 		iopts := intake.Options{DB: db, KV: kv.NewStore(rdb), Queue: taskQueue, Groups: grp, Log: log}
-		if o.TuneIntake != nil {
-			o.TuneIntake(&iopts)
-		}
+		tune(o.TuneIntake, &iopts)
 		in := intake.New(iopts)
 		botDone = make(chan struct{})
 		go func() {
@@ -476,25 +417,18 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 				HTTPClient: o.TelegramHTTPClient,
 				Log:        log,
 			}
-			if o.TuneBot != nil {
-				o.TuneBot(&bcfg)
-			}
+			tune(o.TuneBot, &bcfg)
 			err := bot.Start(ctx, bot.Deps{Auth: svc, TG: tg, Groups: grp, Intake: in, Queue: taskQueue, Lease: bot.NewLease(kv.NewStore(rdb), host),
 				UserBots: ubs, KV: kv.NewStore(rdb)}, bcfg)
 			if err != nil {
-				select {
-				case errc <- err:
-				default:
-				}
+				reportErr(errc, err)
 			}
 		}()
 	}
 	var workerDone chan struct{}
 	qopts := queue.Options{Concurrency: cfg.Worker.Concurrency, TaskTimeout: rnopts.TaskTimeout, SlotWait: rnopts.SlotWait, Log: log}
 	if run != nil {
-		if o.TuneQueue != nil {
-			o.TuneQueue(&qopts)
-		}
+		tune(o.TuneQueue, &qopts)
 		qsrv := queue.NewServer(rdb, qopts)
 		workerDone = make(chan struct{})
 		go func() {
@@ -536,6 +470,62 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	return runErr
 }
 
+func tune[T any](f func(*T), opts *T) {
+	if f != nil {
+		f(opts)
+	}
+}
+
+func checkImageDir(roles []string, dir string) error {
+	switch {
+	case slices.Contains(roles, "worker"):
+		return imagestore.CheckDir(dir, true)
+	case slices.Contains(roles, "http"):
+		return imagestore.CheckDir(dir, false)
+	}
+	return nil
+}
+
+func checkExportDirs(stderr io.Writer, c config.Exports) error {
+	if err := checkExportDir(c.TempDir); err != nil {
+		return startupErr(stderr, "%v (exports.temp_dir, MADOUMAKI_EXPORTS_TEMP_DIR)", err)
+	}
+	ids := make([]string, 0, len(c.Backends))
+	for id := range c.Backends {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		b := c.Backends[id]
+		if b.Type != "local" {
+			continue
+		}
+		if err := checkExportDir(b.Dir); err != nil {
+			return startupErr(stderr, "%v (exports.backends.%s.dir, MADOUMAKI_EXPORTS_BACKENDS_%s_DIR)", err, id, strings.ToUpper(strings.ReplaceAll(id, "-", "_")))
+		}
+	}
+	return nil
+}
+
+func serveHTTP(srv *http.Server, ln net.Listener, errc chan<- error) {
+	var err error
+	if ln != nil {
+		err = srv.Serve(ln)
+	} else {
+		err = srv.ListenAndServe()
+	}
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
+		errc <- err
+	}
+}
+
+func reportErr(errc chan<- error, err error) {
+	select {
+	case errc <- err:
+	default:
+	}
+}
+
 func isHTTPS(publicURL string) bool {
 	u, err := url.Parse(publicURL)
 	return err == nil && strings.EqualFold(u.Scheme, "https")
@@ -565,6 +555,8 @@ func (l loginEligibility) Eligible(ctx context.Context, telegramID int64, atLogi
 		return auth.EligibleNo, err
 	case authz.BotsOnly:
 		return auth.EligibleBotsOnly, err
+	case authz.Unknown:
+		return auth.EligibleUnknown, err
 	default:
 		return auth.EligibleUnknown, err
 	}

@@ -17,11 +17,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
-func gsbStart(t *testing.T, opts testutil.AppOptions) *testutil.AppEnv {
-	t.Helper()
-	return testutil.StartApp(t, opts)
-}
-
 func gsbJoin(t *testing.T, env *testutil.AppEnv, chatID, owner int64, admins ...int64) *store.Group {
 	t.Helper()
 	env.TG.NewGroup(chatID, "gsb"+strconv.FormatInt(-chatID, 10), models.ChatTypeSupergroup)
@@ -58,10 +53,6 @@ func gsbJoin(t *testing.T, env *testutil.AppEnv, chatID, owner int64, admins ...
 		t.Fatal(err)
 	}
 	return dbGroup(t, env, chatID)
-}
-
-func gsbSay(env *testutil.AppEnv, chatID, from int64, text string) {
-	env.TG.PushGroupText(chatID, from, text)
 }
 
 func gsbSettle(t *testing.T, env *testutil.AppEnv) {

@@ -77,7 +77,6 @@ func (e *m8bEnv) rejoin(t *testing.T, chat, gid int64) {
 type m8bFull struct {
 	gid, chat, bp int64
 	recs          []int64
-	allowlisted   bool
 }
 
 func (e *m8bEnv) fill(t *testing.T, chat, gid int64) m8bFull {

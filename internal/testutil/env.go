@@ -145,7 +145,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	db := OpenTestDB(t)
 	env.DB = db
 
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +185,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	started := make(chan app.Started, 1)
-	logW := io.Writer(io.Discard)
+	logW := io.Discard
 	if opts.LogWriter != nil {
 		logW = opts.LogWriter
 	}
@@ -229,7 +229,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 	t.Cleanup(func() {
 		// The client transport can leave a dialed-but-unused connection, which http.Server.Shutdown only
 		// gives up on after 5s; closing them here keeps each test's shutdown instant.
-		http.DefaultTransport.(*http.Transport).CloseIdleConnections()
+		closeIdleConnections()
 		cancel()
 		select {
 		case err := <-done:
@@ -270,7 +270,7 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 		var once sync.Once
 		p := &PeerApp{Stop: func() {
 			once.Do(func() {
-				http.DefaultTransport.(*http.Transport).CloseIdleConnections()
+				closeIdleConnections()
 				cancel()
 				select {
 				case err := <-done:
@@ -342,7 +342,11 @@ func waitHealthy(base string, done <-chan error) error {
 			return fmt.Errorf("app.Run exited before becoming healthy: %w", err)
 		default:
 		}
-		resp, err := client.Get(base + "/healthz")
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, base+"/healthz", nil)
+		if err != nil {
+			return err
+		}
+		resp, err := client.Do(req)
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -436,5 +440,11 @@ func (e *AppEnv) waitQueues(t *testing.T, scheduled bool) {
 			t.Fatalf("asynq still has %d pending, %d active and %d delayed tasks; %d executions still running", pending, active, delayed, running)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func closeIdleConnections() {
+	if tr, ok := http.DefaultTransport.(*http.Transport); ok {
+		tr.CloseIdleConnections()
 	}
 }

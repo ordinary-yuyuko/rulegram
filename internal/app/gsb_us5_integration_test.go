@@ -167,12 +167,8 @@ func TestGSBUS5Occupied(t *testing.T) {
 	}
 
 	e.TG.ClearFailsFor(tok)
-	deadline := time.Now().Add(30 * time.Second)
-	for e.bot(t, 8001).OccupiedSince != nil {
-		if time.Now().After(deadline) {
-			t.Fatal("occupied not cleared by a retry")
-		}
-		time.Sleep(100 * time.Millisecond)
+	if !testutil.Poll(30*time.Second, 100*time.Millisecond, func() bool { return e.bot(t, 8001).OccupiedSince == nil }) {
+		t.Fatal("occupied not cleared by a retry")
 	}
 	e.waitServing(t, regc, g.ID, true, "")
 	if e.TG.ActivePolls(tok) != 1 {

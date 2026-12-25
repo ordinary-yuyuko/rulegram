@@ -225,12 +225,11 @@ func TestTracesClockAndTimeout(t *testing.T) {
 		}
 		start := time.Now()
 		var ts []records.TraceSummary
-		for len(ts) < 2 {
-			if time.Since(start) > 3*time.Second {
-				t.Fatalf("run still going %v after the request reached the upstream", time.Since(start))
-			}
+		if !testutil.Poll(3*time.Second, 20*time.Millisecond, func() bool {
 			ts = e.traces(t, bp)
-			time.Sleep(20 * time.Millisecond)
+			return len(ts) >= 2
+		}) {
+			t.Fatalf("run still going %v after the request reached the upstream", time.Since(start))
 		}
 		if ts[0].Error == nil || ts[0].Error.Category != runner.CategoryTimeout || ts[0].FailedNode == nil || *ts[0].FailedNode != "d1" {
 			t.Fatalf("timeout trace: %+v error %+v", ts[0], ts[0].Error)

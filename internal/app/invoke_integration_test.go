@@ -100,16 +100,6 @@ func (f *invFixture) groupLLMUpstream(t *testing.T, groupID int64, protocol, key
 	return gc.ID, tpl.ID
 }
 
-func (f *invFixture) decisions() int {
-	n := 0
-	for _, r := range f.fake.Requests() {
-		if r.Method == http.MethodPost {
-			n++
-		}
-	}
-	return n
-}
-
 func (f *invFixture) usage(t *testing.T) []store.UsageRecord {
 	t.Helper()
 	var rows []store.UsageRecord
@@ -198,9 +188,6 @@ func body(t *testing.T, r fakellm.Request) map[string]json.RawMessage {
 	}
 	return m
 }
-
-//go:fix inline
-func ptr[T any](v T) *T { return new(v) }
 
 func TestInvokeAcceptance(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")

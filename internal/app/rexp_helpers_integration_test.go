@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"maps"
 	"net/http"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -234,15 +233,6 @@ type rxPack struct {
 	lines    []map[string]any
 	manifest map[string]any
 	files    map[string][]byte
-}
-
-func (e *rxEnv) rxUnzip(t *testing.T, object string) rxPack {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(e.dir, filepath.FromSlash(object)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return rxUnzipBytes(t, b)
 }
 
 func rxUnzipBytes(t *testing.T, data []byte) rxPack {

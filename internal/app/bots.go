@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/madousho-ai/madoumaki/internal/actions"
 
@@ -33,5 +34,9 @@ func (b clientsFor[T]) ForBot(ctx context.Context, botID int64) (T, error) {
 	if err != nil {
 		return zero, err
 	}
-	return any(c).(T), nil
+	v, ok := any(c).(T)
+	if !ok {
+		return zero, fmt.Errorf("bot %d client has an unexpected type %T", botID, c)
+	}
+	return v, nil
 }

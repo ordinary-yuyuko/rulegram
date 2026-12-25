@@ -130,13 +130,11 @@ func waitRecorded(t *testing.T, env *testutil.AppEnv, msg faketg.Call) {
 	t.Helper()
 	key := kv.LoginKey(loginID(t, msg))
 	want := strconv.Itoa(msg.MessageID)
-	deadline := time.Now().Add(waitTimeout)
-	for time.Now().Before(deadline) {
+	if testutil.Poll(waitTimeout, 5*time.Millisecond, func() bool {
 		got, err := env.Valkey.HGet(context.Background(), key, "tg_message_id").Result()
-		if err == nil && got == want {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
+		return err == nil && got == want
+	}) {
+		return
 	}
 	t.Fatalf("message %d never recorded on %s", msg.MessageID, key)
 }

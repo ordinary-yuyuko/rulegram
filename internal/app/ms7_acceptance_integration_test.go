@@ -404,17 +404,15 @@ func m7US2(t *testing.T) {
 	t.Run("测试连接用 LLM上游的超时、不重试", func(t *testing.T) {
 		test := func() gcTestResult {
 			t.Helper()
-			deadline := time.Now().Add(5 * time.Second)
-			for {
+			var res gcTestResult
+			testutil.Poll(5*time.Second, 50*time.Millisecond, func() bool {
 				r := e.call(t, e.root, http.MethodPost, upPath+"/test", nil)
 				r.want(t, "test", http.StatusOK)
-				var res gcTestResult
+				res = gcTestResult{}
 				mustJSON(t, r.body, &res)
-				if res.Result != "cooldown" || time.Now().After(deadline) {
-					return res
-				}
-				time.Sleep(50 * time.Millisecond)
-			}
+				return res.Result != "cooldown"
+			})
+			return res
 		}
 		e.up.Script(fakellm.Step{Delay: 3 * time.Second})
 		res := test()

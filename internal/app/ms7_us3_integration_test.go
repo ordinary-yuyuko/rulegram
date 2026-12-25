@@ -14,6 +14,7 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/kv"
 	"github.com/madousho-ai/madoumaki/internal/records"
 	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 const m7us3ThirdAdmin = int64(3301)
@@ -44,17 +45,15 @@ func (e *plEnv) m7us3Sub(t *testing.T, chat int64, admins ...int64) *plEnv {
 
 func (e *plEnv) m7us3Logs(t *testing.T, since m5Mark, n int) []store.ActionLog {
 	t.Helper()
-	deadline := time.Now().Add(plWait)
-	for {
-		logs := e.m5Logs(t, since)
-		if len(logs) >= n || time.Now().After(deadline) {
-			if len(logs) != n {
-				t.Fatalf("action logs %+v, want %d", logs, n)
-			}
-			return logs
-		}
-		time.Sleep(20 * time.Millisecond)
+	var logs []store.ActionLog
+	testutil.Poll(plWait, 20*time.Millisecond, func() bool {
+		logs = e.m5Logs(t, since)
+		return len(logs) >= n
+	})
+	if len(logs) != n {
+		t.Fatalf("action logs %+v, want %d", logs, n)
 	}
+	return logs
 }
 
 func TestMS7US3(t *testing.T) {

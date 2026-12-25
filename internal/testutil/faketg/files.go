@@ -97,9 +97,11 @@ func (s *Server) serveFile(w http.ResponseWriter, r *http.Request, rest string) 
 	s.mu.Unlock()
 	switch mode {
 	case FileRedirect:
-		http.Redirect(w, r, "/elsewhere/"+path, http.StatusFound)
+		http.Redirect(w, r, "/elsewhere/"+path, http.StatusFound) //nolint:gosec // fake Telegram server in tests; the redirect is the behaviour under test
 	case FileServerError:
 		http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+	case FileNormal, FileGone, FileTooBig, FileUnderstated:
+		_, _ = w.Write(data)
 	default:
 		_, _ = w.Write(data)
 	}

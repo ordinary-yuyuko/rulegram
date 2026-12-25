@@ -47,8 +47,8 @@ func TestMS8US5(t *testing.T) {
 	t.Run("AS1 条数上限 100：留最新的 100 条，旧版本被版本 GC 收走", func(t *testing.T) {
 		bp, _ := e.only(t, lgRecordOnly("m8us5"))
 		e.push(models.Message{Text: "real run"})
-		real := e.WaitRecords(t, e.gid, 1, plWait)
-		v2 := real[0].VersionID
+		got := e.WaitRecords(t, e.gid, 1, plWait)
+		v2 := got[0].VersionID
 		old := e.records(t, e.gid, bp, v2, 49, now, "old")
 		e.save(t, bp, 2, lgRecordOnly("m8us5-v3"))
 		e.records(t, e.gid, bp, e.versionID(t, bp, 3), 100, now, "new")
@@ -60,7 +60,7 @@ func TestMS8US5(t *testing.T) {
 		if n := e.recordCount(t, e.gid); n != 100 {
 			t.Fatalf("records %d", n)
 		}
-		gone := append([]int64{real[0].ID}, old...)
+		gone := append([]int64{got[0].ID}, old...)
 		if e.count(t, &store.ExecutionRecord{}, "id IN ?", gone) != 0 ||
 			e.count(t, &store.ExecutionRecordLabel{}, "record_id IN ?", gone) != 0 ||
 			e.count(t, &store.ImageRef{}, "record_id IN ?", gone) != 0 {

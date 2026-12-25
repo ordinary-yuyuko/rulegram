@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func get(t *testing.T, ctx context.Context, url string) (*http.Response, string, error) {
+func get(ctx context.Context, t *testing.T, url string) (*http.Response, string, error) {
 	t.Helper()
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -28,23 +28,23 @@ func TestServerPagesAndModes(t *testing.T) {
 	s.SetNotHTML("/json")
 	s.SetHuge("/huge")
 
-	resp, body, err := get(t, context.Background(), s.URL+"/alice")
+	resp, body, err := get(context.Background(), t, s.URL+"/alice")
 	if err != nil || resp.StatusCode != http.StatusOK || !strings.Contains(body, `class="tgme_page_title"`) || !strings.Contains(body, "Alice") {
 		t.Fatalf("page: %v %v %q", resp, err, body)
 	}
-	resp, body, _ = get(t, context.Background(), s.URL+"/unknown")
+	resp, body, _ = get(context.Background(), t, s.URL+"/unknown")
 	if resp.StatusCode != http.StatusOK || strings.Contains(body, "tgme_page_title") {
 		t.Fatalf("unknown path has a title: %q", body)
 	}
-	resp, _, _ = get(t, context.Background(), s.URL+"/moved")
+	resp, _, _ = get(context.Background(), t, s.URL+"/moved")
 	if resp.StatusCode != http.StatusFound {
 		t.Fatalf("redirect status %d", resp.StatusCode)
 	}
-	resp, _, _ = get(t, context.Background(), s.URL+"/json")
+	resp, _, _ = get(context.Background(), t, s.URL+"/json")
 	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
 		t.Fatalf("not html: %q", resp.Header.Get("Content-Type"))
 	}
-	_, body, _ = get(t, context.Background(), s.URL+"/huge")
+	_, body, _ = get(context.Background(), t, s.URL+"/huge")
 	if len(body) <= MaxBytes {
 		t.Fatalf("huge body %d bytes", len(body))
 	}
@@ -59,7 +59,7 @@ func TestServerSlowWaitsForRelease(t *testing.T) {
 	s.SetSlow("/slow", release)
 	done := make(chan string)
 	go func() {
-		_, body, _ := get(t, context.Background(), s.URL+"/slow")
+		_, body, _ := get(context.Background(), t, s.URL+"/slow")
 		done <- body
 	}()
 	close(release)
@@ -71,7 +71,7 @@ func TestServerSlowWaitsForRelease(t *testing.T) {
 	s.SetSlow("/stuck", make(chan struct{}))
 	errc := make(chan error)
 	go func() {
-		_, _, err := get(t, ctx, s.URL+"/stuck")
+		_, _, err := get(ctx, t, s.URL+"/stuck")
 		errc <- err
 	}()
 	cancel()

@@ -192,7 +192,7 @@ func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	params := map[string]string{}
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
-		_ = r.ParseMultipartForm(1 << 20)
+		_ = r.ParseMultipartForm(1 << 20) //nolint:gosec // fake Telegram server only serves tests
 	} else {
 		_ = r.ParseForm()
 	}

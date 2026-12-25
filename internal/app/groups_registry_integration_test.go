@@ -93,9 +93,9 @@ func TestGroupRegistry(t *testing.T) {
 
 	t.Run("群迁移：两条迁移消息任意顺序、重复，只剩新群 ID 的一条", func(t *testing.T) {
 		cases := []struct {
-			name     string
-			old, new int64
-			push     func(old, new int64)
+			name      string
+			old, next int64
+			push      func(old, next int64)
 		}{
 			{"旧先新后", -2001, -1002002001, func(o, n int64) { env.TG.Migrate(o, n, false) }},
 			{"新先旧后", -2002, -1002002002, func(o, n int64) { env.TG.Migrate(o, n, true) }},
@@ -106,13 +106,13 @@ func TestGroupRegistry(t *testing.T) {
 				newGroupWithAdmins(env.AppEnv, c.old, "basic "+c.name, models.ChatTypeGroup, owner)
 				env.TG.AddBot(c.old, owner)
 				id := waitRegistered(t, env.AppEnv, c.old).ID
-				c.push(c.old, c.new)
+				c.push(c.old, c.next)
 				eventually(t, "migrated", func() bool {
-					g := dbGroup(t, env.AppEnv, c.new)
+					g := dbGroup(t, env.AppEnv, c.next)
 					return g != nil && dbGroup(t, env.AppEnv, c.old) == nil
 				})
 				// Let a duplicate or late migration message land before checking that nothing was split.
-				stayQuiet(t, env.AppEnv, "leaveChat", c.new, 0)
+				stayQuiet(t, env.AppEnv, "leaveChat", c.next, 0)
 				list := listAllGroups(t, env.AppEnv, root, nil)
 				if findRootGroup(list, c.old) != nil {
 					t.Fatal("old chat ID still listed")
@@ -123,7 +123,7 @@ func TestGroupRegistry(t *testing.T) {
 						n++
 					}
 				}
-				it := findRootGroup(list, c.new)
+				it := findRootGroup(list, c.next)
 				if n != 1 || it == nil || it.ID != id || it.Type != "supergroup" || !it.Serving || it.AddedBy == nil || it.AddedBy.TelegramID != owner {
 					t.Fatalf("%d items with id %d; new item %+v", n, id, it)
 				}

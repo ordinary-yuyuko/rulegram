@@ -72,13 +72,11 @@ func (e *elEnv) joinGroup(t *testing.T, chatID int64) {
 
 func (e *elEnv) waitGroup(t *testing.T, chatID int64, ok func(*store.Group) bool) {
 	t.Helper()
-	deadline := time.Now().Add(waitTimeout)
-	for time.Now().Before(deadline) {
+	if testutil.Poll(waitTimeout, 10*time.Millisecond, func() bool {
 		g, err := store.GetGroupByChatID(context.Background(), e.DB, chatID)
-		if err == nil && ok(g) {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
+		return err == nil && ok(g)
+	}) {
+		return
 	}
 	t.Fatalf("group %d never reached the expected state", chatID)
 }
@@ -139,15 +137,11 @@ func me(t *testing.T, e *elEnv, c *http.Client) *http.Response {
 // checks the session was deleted and the cookie cleared.
 func (e *elEnv) expectRevoked(t *testing.T, c *http.Client, tgID int64) {
 	t.Helper()
-	deadline := time.Now().Add(waitTimeout)
 	var resp *http.Response
-	for {
+	testutil.Poll(waitTimeout, 10*time.Millisecond, func() bool {
 		resp = me(t, e, c)
-		if resp.StatusCode != http.StatusOK || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		return resp.StatusCode != http.StatusOK
+	})
 	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("X-Madoumaki-Reason") != "not_eligible" {
 		t.Fatalf("status %d, reason %q", resp.StatusCode, resp.Header.Get("X-Madoumaki-Reason"))
 	}

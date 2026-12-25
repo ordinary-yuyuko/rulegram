@@ -238,24 +238,20 @@ func runWithDB(t *testing.T, db *gorm.DB, key string) {
 	go func() {
 		done <- app.Run(ctx, cfg, nil, app.Options{Version: "test", Stderr: &stderr, DB: db, Listener: ln})
 	}()
-	deadline := time.Now().Add(20 * time.Second)
-	for {
+	if !testutil.Poll(20*time.Second, 20*time.Millisecond, func() bool {
 		select {
 		case err := <-done:
 			t.Fatalf("Run exited early: %v; stderr %s", err, stderr.String())
 		default:
 		}
 		resp, err := http.Get(cfg.App.PublicURL + "/healthz")
-		if err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				break
-			}
+		if err != nil {
+			return false
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("never healthy; stderr %s", stderr.String())
-		}
-		time.Sleep(20 * time.Millisecond)
+		resp.Body.Close()
+		return resp.StatusCode == http.StatusOK
+	}) {
+		t.Fatalf("never healthy; stderr %s", stderr.String())
 	}
 	http.DefaultTransport.(*http.Transport).CloseIdleConnections()
 	cancel()

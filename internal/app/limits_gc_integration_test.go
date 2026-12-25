@@ -210,8 +210,9 @@ func TestBlueprintLimits(t *testing.T) {
 		e.setLimits(t, nil, new(3))
 		var page struct {
 			Items []struct {
-				ID int64 `json:"id"`
 				lgLimitsJSON
+
+				ID int64 `json:"id"`
 			} `json:"items"`
 		}
 		r := e.call(t, e.root, http.MethodGet, "/api/root/groups", nil)
@@ -342,8 +343,8 @@ func TestBlueprintGC(t *testing.T) {
 	e := plStart(t, -1007502, models.ChatTypeSupergroup, func(o *testutil.AppOptions) {
 		o.TuneBlueprint = func(b *blueprint.Options) { b.Clock = clk.Now }
 	})
-	bGid := e.addGroup(t, -1007503, models.ChatTypeSupergroup, groupOwnerID, groupAdminID)
-	cGid := e.addGroup(t, -1007504, models.ChatTypeSupergroup, groupOwnerID, groupAdminID)
+	bGID := e.addGroup(t, -1007503, models.ChatTypeSupergroup, groupOwnerID, groupAdminID)
+	cGID := e.addGroup(t, -1007504, models.ChatTypeSupergroup, groupOwnerID, groupAdminID)
 
 	bp := e.createIn(t, e.gid, "gc-main")
 	e.save(t, bp, 1, e.jevChain("v2", plSource(false, false, true)))
@@ -352,8 +353,8 @@ func TestBlueprintGC(t *testing.T) {
 	e.save(t, bp, 2, lgRecordOnly("v3"))
 	e.setEnabled(t, bp, false)
 	e.save(t, bp, 3, lgRecordOnly("v4"))
-	gone := e.createIn(t, bGid, "gc-gone")
-	e.call(t, e.owner, http.MethodDelete, bpPath(bGid, gcIDs(gone)), nil).want(t, "delete gc-gone", http.StatusNoContent)
+	gone := e.createIn(t, bGID, "gc-gone")
+	e.call(t, e.owner, http.MethodDelete, bpPath(bGID, gcIDs(gone)), nil).want(t, "delete gc-gone", http.StatusNoContent)
 	clk.Advance(2 * time.Hour)
 	e.save(t, bp, 4, lgRecordOnly("v5"))
 	clk.Advance(10 * time.Minute)
@@ -388,10 +389,10 @@ func TestBlueprintGC(t *testing.T) {
 	})
 
 	t.Run("AS8 已删除蓝图的版本超过 1 小时后被删", func(t *testing.T) {
-		if n := e.gcPreview(t, e.owner, bGid); n != 1 {
+		if n := e.gcPreview(t, e.owner, bGID); n != 1 {
 			t.Fatalf("preview %d, want 1", n)
 		}
-		if n := e.gcRun(t, e.root, bGid); n != 1 {
+		if n := e.gcRun(t, e.root, bGID); n != 1 {
 			t.Fatalf("deleted %d, want 1", n)
 		}
 		if vs := e.versionsOf(t, gone); len(vs) != 0 {
@@ -401,8 +402,8 @@ func TestBlueprintGC(t *testing.T) {
 
 	t.Run("AS10 总 GC 某个群出错不影响其他群", func(t *testing.T) {
 		e.save(t, bp, 5, lgRecordOnly("v6"))
-		cbp := e.createIn(t, cGid, "gc-c")
-		e.call(t, e.owner, http.MethodDelete, bpPath(cGid, gcIDs(cbp)), nil).want(t, "delete gc-c", http.StatusNoContent)
+		cbp := e.createIn(t, cGID, "gc-c")
+		e.call(t, e.owner, http.MethodDelete, bpPath(cGID, gcIDs(cbp)), nil).want(t, "delete gc-c", http.StatusNoContent)
 		clk.Advance(2 * time.Hour)
 
 		r := e.call(t, e.root, http.MethodGet, "/api/root/blueprint-gc", nil)
@@ -416,7 +417,7 @@ func TestBlueprintGC(t *testing.T) {
 			t.Fatalf("preview all %s", r.body)
 		}
 
-		undo := e.failDeletes(t, cGid)
+		undo := e.failDeletes(t, cGID)
 		r = e.call(t, e.root, http.MethodPost, "/api/root/blueprint-gc", nil)
 		undo()
 		r.want(t, "runAllBlueprintGC", http.StatusOK)
@@ -438,7 +439,7 @@ func TestBlueprintGC(t *testing.T) {
 				if it.Deleted != 2 || it.Error != nil || it.Title == "" {
 					t.Fatalf("main group result %s", r.body)
 				}
-			case cGid:
+			case cGID:
 				if it.Error == nil || *it.Error != "internal" || it.Deleted != 0 {
 					t.Fatalf("failing group result %s", r.body)
 				}

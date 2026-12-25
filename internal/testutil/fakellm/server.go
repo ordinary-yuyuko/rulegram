@@ -258,7 +258,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, st Step) {
 	if st.Gzip {
 		var buf bytes.Buffer
 		zw := gzip.NewWriter(&buf)
-		zw.Write(data)
+		_, _ = zw.Write(data)
 		zw.Close()
 		data = buf.Bytes()
 		w.Header().Set("Content-Encoding", "gzip")
@@ -274,16 +274,18 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request, st Step) {
 		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
 		w.WriteHeader(status)
 		half := len(data) / 2
-		w.Write(data[:half])
-		w.(http.Flusher).Flush()
+		_, _ = w.Write(data[:half])
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
 		if !wait(r, st.BodyDelay) {
 			return
 		}
-		w.Write(data[half:])
+		_, _ = w.Write(data[half:])
 		return
 	}
 	w.WriteHeader(status)
-	w.Write(data)
+	_, _ = w.Write(data)
 }
 
 func wait(r *http.Request, d time.Duration) bool {
@@ -332,7 +334,7 @@ func route(path, modalities string) (string, string) {
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	json.NewEncoder(w).Encode(v)
+	_ = json.NewEncoder(w).Encode(v)
 }
 
 func unauthorized(protocol, auth string) any {
@@ -547,7 +549,11 @@ func firstKey(raw json.RawMessage) (string, []string) {
 		if err != nil {
 			break
 		}
-		keys = append(keys, t.(string))
+		k, ok := t.(string)
+		if !ok {
+			break
+		}
+		keys = append(keys, k)
 		var skip json.RawMessage
 		if dec.Decode(&skip) != nil {
 			break

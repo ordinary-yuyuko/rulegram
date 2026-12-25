@@ -57,6 +57,7 @@ func (m Member) present() bool {
 		return true
 	case models.ChatMemberTypeRestricted:
 		return m.IsMember
+	case models.ChatMemberTypeLeft, models.ChatMemberTypeBanned:
 	}
 	return false
 }
@@ -83,6 +84,8 @@ func (m Member) chatMember() models.ChatMember {
 		cm.Restricted = &models.ChatMemberRestricted{User: u, IsMember: m.IsMember}
 	case models.ChatMemberTypeBanned:
 		cm.Banned = &models.ChatMemberBanned{User: u}
+	case models.ChatMemberTypeLeft:
+		fallthrough
 	default:
 		cm.Type = models.ChatMemberTypeLeft
 		cm.Left = &models.ChatMemberLeft{User: u}
@@ -413,49 +416,74 @@ func migrated(w http.ResponseWriter, g *Group) {
 	writeErrParams(w, http.StatusBadRequest, "Bad Request: group chat was upgraded to a supergroup chat", map[string]any{"migrate_to_chat_id": g.MigratedTo})
 }
 
+func (s *Server) handleUnknownChatLocked(w http.ResponseWriter, method string, chatID int64) bool {
+	if method == "getChat" {
+		if info, ok := s.privateChatInfoLocked(chatID); ok {
+			writeOK(w, s.chatInfoLocked(info))
+			return true
+		}
+	}
+	switch method {
+	case "getChatAdministrators", "getChatMember", "getChat", "leaveChat":
+		chatNotFound(w)
+		return true
+	}
+	return false
+}
+
+func (s *Server) privateChatInfoLocked(chatID int64) (models.ChatFullInfo, bool) {
+	if sb := s.byID[chatID]; sb != nil && sb != s.def {
+		return models.ChatFullInfo{ID: sb.id, Type: models.ChatTypePrivate, FirstName: sb.first, Username: sb.username}, true
+	}
+	if chatID == BotID {
+		username := s.usernames[BotID]
+		if username == "" {
+			username = BotUsername
+		}
+		return models.ChatFullInfo{ID: BotID, Type: models.ChatTypePrivate, FirstName: "Madoumaki", Username: username}, true
+	}
+	bio, hasBio := s.bios[chatID]
+	name, hasName := s.names[chatID]
+	if hasBio || hasName {
+		return models.ChatFullInfo{ID: chatID, Type: models.ChatTypePrivate, FirstName: name[0], LastName: name[1], Bio: bio}, true
+	}
+	if desc, ok := s.channels[chatID]; ok {
+		return models.ChatFullInfo{ID: chatID, Type: models.ChatTypeChannel, Description: desc}, true
+	}
+	if _, ok := s.usernames[chatID]; ok {
+		typ := models.ChatTypeChannel
+		if chatID >= 0 {
+			typ = models.ChatTypePrivate
+		}
+		return models.ChatFullInfo{ID: chatID, Type: typ}, true
+	}
+	return models.ChatFullInfo{}, false
+}
+
+func (g *Group) adminChatMembers() []models.ChatMember {
+	all := []Member{g.Bot}
+	for _, m := range g.Bots {
+		all = append(all, m)
+	}
+	for _, m := range g.Members {
+		all = append(all, m)
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
+	out := []models.ChatMember{}
+	for _, m := range all {
+		if m.Status == models.ChatMemberTypeOwner || m.Status == models.ChatMemberTypeAdministrator {
+			out = append(out, m.chatMember())
+		}
+	}
+	return out
+}
+
 // handleGroupLocked answers per research R1; ok=false means chatID is not a fake group.
 func (s *Server) handleGroupLocked(w http.ResponseWriter, b *botState, method string, params map[string]string, msgID int) bool {
 	chatID, _ := strconv.ParseInt(params["chat_id"], 10, 64)
 	g := s.groups[chatID]
 	if g == nil {
-		if method == "getChat" {
-			if sb := s.byID[chatID]; sb != nil && sb != s.def {
-				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: sb.id, Type: models.ChatTypePrivate, FirstName: sb.first, Username: sb.username}))
-				return true
-			}
-			if chatID == BotID {
-				username := s.usernames[BotID]
-				if username == "" {
-					username = BotUsername
-				}
-				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: BotID, Type: models.ChatTypePrivate, FirstName: "Madoumaki", Username: username}))
-				return true
-			}
-			bio, hasBio := s.bios[chatID]
-			name, hasName := s.names[chatID]
-			if hasBio || hasName {
-				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: models.ChatTypePrivate, FirstName: name[0], LastName: name[1], Bio: bio}))
-				return true
-			}
-			if desc, ok := s.channels[chatID]; ok {
-				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: models.ChatTypeChannel, Description: desc}))
-				return true
-			}
-			if _, ok := s.usernames[chatID]; ok {
-				typ := models.ChatTypeChannel
-				if chatID >= 0 {
-					typ = models.ChatTypePrivate
-				}
-				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: chatID, Type: typ}))
-				return true
-			}
-		}
-		switch method {
-		case "getChatAdministrators", "getChatMember", "getChat", "leaveChat":
-			chatNotFound(w)
-			return true
-		}
-		return false
+		return s.handleUnknownChatLocked(w, method, chatID)
 	}
 	self := g.self(b)
 	readable := self.present() || (g.Type == models.ChatTypeSupergroup && g.Public && self.Status != models.ChatMemberTypeBanned)
@@ -469,21 +497,7 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, b *botState, method st
 			notMember(w, g, self)
 			return true
 		}
-		all := []Member{g.Bot}
-		for _, m := range g.Bots {
-			all = append(all, m)
-		}
-		for _, m := range g.Members {
-			all = append(all, m)
-		}
-		sort.Slice(all, func(i, j int) bool { return all[i].ID < all[j].ID })
-		out := []models.ChatMember{}
-		for _, m := range all {
-			if m.Status == models.ChatMemberTypeOwner || m.Status == models.ChatMemberTypeAdministrator {
-				out = append(out, m.chatMember())
-			}
-		}
-		writeOK(w, out)
+		writeOK(w, g.adminChatMembers())
 	case "getChatMember":
 		if g.Type == models.ChatTypeSupergroup && !g.Public && !self.present() {
 			notMember(w, g, self)

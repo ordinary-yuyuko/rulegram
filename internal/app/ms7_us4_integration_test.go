@@ -124,11 +124,12 @@ func m7US4Default(t *testing.T) {
 		case <-time.After(plWait):
 			t.Fatal("first request never arrived")
 		}
-		for until := time.Now().Add(hold * 3 / 4); time.Now().Before(until); time.Sleep(100 * time.Millisecond) {
+		testutil.Poll(hold*3/4, 100*time.Millisecond, func() bool {
 			if n := e.decisions() - reqs; n != 1 {
 				t.Fatalf("%d requests in flight", n)
 			}
-		}
+			return false
+		})
 		seen += 2
 		trs := e.m7Traces(t, bp, seen)
 		e.WaitIdle(t)

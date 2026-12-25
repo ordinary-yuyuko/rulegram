@@ -132,7 +132,7 @@ func msDumpDB(t *testing.T, e *msEnv) string {
 	}
 	var sb strings.Builder
 	for _, tbl := range tables {
-		rows, err := e.DB.Raw(`SELECT * FROM "` + tbl + `"`).Rows()
+		rows, err := e.DB.Raw(`SELECT * FROM "` + tbl + `"`).Rows() //nolint:unqueryvet // dumps every column of every table on purpose
 		if err != nil {
 			t.Fatalf("select %s: %v", tbl, err)
 		}

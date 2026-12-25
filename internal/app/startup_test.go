@@ -23,6 +23,7 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/config"
 	"github.com/madousho-ai/madoumaki/internal/secrets"
 	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
@@ -64,7 +65,7 @@ func setBaseEnv(t *testing.T, tg *faketg.Server, valkeyURL string) {
 	t.Setenv("MADOUMAKI_SECRETS_KEY", base64.StdEncoding.EncodeToString(key))
 }
 
-func runFromEnv(t *testing.T, ctx context.Context, roles []string, stderr *syncBuffer) error {
+func runFromEnv(ctx context.Context, t *testing.T, roles []string, stderr *syncBuffer) error {
 	t.Helper()
 	cfg, err := config.Load(filepath.Join(t.TempDir(), "missing.toml"))
 	if err != nil {
@@ -92,7 +93,7 @@ func TestStartupChecks(t *testing.T) {
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
 		t.Setenv("MADOUMAKI_AUTH_ROOT_IDS", "")
 		var stderr syncBuffer
-		err := runFromEnv(t, context.Background(), nil, &stderr)
+		err := runFromEnv(context.Background(), t, nil, &stderr)
 		wantExit2(t, err, &stderr, "auth.root_ids", "MADOUMAKI_AUTH_ROOT_IDS")
 	})
 
@@ -100,7 +101,7 @@ func TestStartupChecks(t *testing.T) {
 		tg := faketg.New(t)
 		setBaseEnv(t, tg, "redis://127.0.0.1:1/0")
 		var stderr syncBuffer
-		err := runFromEnv(t, context.Background(), nil, &stderr)
+		err := runFromEnv(context.Background(), t, nil, &stderr)
 		wantExit2(t, err, &stderr, "cannot reach Valkey")
 		if n := len(tg.Calls("getMe")); n != 0 {
 			t.Errorf("getMe called %d times before Valkey check passed", n)
@@ -112,7 +113,7 @@ func TestStartupChecks(t *testing.T) {
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
 		t.Setenv("MADOUMAKI_TELEGRAM_TOKEN", "999:wrong-token")
 		var stderr syncBuffer
-		err := runFromEnv(t, context.Background(), nil, &stderr)
+		err := runFromEnv(context.Background(), t, nil, &stderr)
 		wantExit2(t, err, &stderr, tg.URL())
 	})
 
@@ -136,7 +137,7 @@ func TestStartupChecks(t *testing.T) {
 		setBaseEnv(t, tg, "redis://"+ln.Addr().String())
 		t.Setenv("MADOUMAKI_NET_TRUSTED_PROXIES", "10.0.0.0/33")
 		var stderr syncBuffer
-		err = runFromEnv(t, context.Background(), nil, &stderr)
+		err = runFromEnv(context.Background(), t, nil, &stderr)
 		wantExit2(t, err, &stderr, "net.trusted_proxies", "MADOUMAKI_NET_TRUSTED_PROXIES")
 		// Run has returned, so any dial it made has already been accepted or is queued; closing and
 		// draining makes the counter final.
@@ -160,7 +161,7 @@ func TestStartupImagesDir(t *testing.T) {
 		}
 		t.Setenv("MADOUMAKI_IMAGES_DIR", filepath.Join(blocker, "images"))
 		var stderr syncBuffer
-		err := runFromEnv(t, context.Background(), []string{"worker"}, &stderr)
+		err := runFromEnv(context.Background(), t, []string{"worker"}, &stderr)
 		wantExit2(t, err, &stderr, "images dir", blocker)
 	})
 
@@ -181,7 +182,7 @@ func TestStartupImagesDir(t *testing.T) {
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
 		t.Setenv("MADOUMAKI_IMAGES_DIR", filepath.Join(t.TempDir(), "absent"))
 		var stderr syncBuffer
-		err := runFromEnv(t, context.Background(), []string{"http"}, &stderr)
+		err := runFromEnv(context.Background(), t, []string{"http"}, &stderr)
 		wantExit2(t, err, &stderr, "images dir")
 	})
 }
@@ -194,21 +195,22 @@ func TestRoles(t *testing.T) {
 			var stderr syncBuffer
 			ctx, cancel := context.WithCancel(context.Background())
 			done := make(chan error, 1)
-			go func() { done <- runFromEnv(t, ctx, roles, &stderr) }()
+			go func() { done <- runFromEnv(ctx, t, roles, &stderr) }()
 
-			deadline := time.Now().Add(10 * time.Second)
-			for !strings.Contains(stderr.String(), "madoumaki started") {
+			if !testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool {
+				if strings.Contains(stderr.String(), "madoumaki started") {
+					return true
+				}
 				select {
 				case err := <-done:
 					cancel()
 					t.Fatalf("Run exited early: %v; stderr %s", err, stderr.String())
 				default:
 				}
-				if time.Now().After(deadline) {
-					cancel()
-					t.Fatalf("never started; stderr %s", stderr.String())
-				}
-				time.Sleep(10 * time.Millisecond)
+				return false
+			}) {
+				cancel()
+				t.Fatalf("never started; stderr %s", stderr.String())
 			}
 			if has := contains(roles, "bot"); has {
 				if len(tg.WaitFor("getUpdates", 1, 10*time.Second)) == 0 {
@@ -249,18 +251,19 @@ func startAndStop(t *testing.T, stderr *syncBuffer) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
-	go func() { done <- runFromEnv(t, ctx, []string{"http"}, stderr) }()
-	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(stderr.String(), "madoumaki started") {
+	go func() { done <- runFromEnv(ctx, t, []string{"http"}, stderr) }()
+	if !testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool {
+		if strings.Contains(stderr.String(), "madoumaki started") {
+			return true
+		}
 		select {
 		case err := <-done:
 			t.Fatalf("Run exited early: %v; stderr %s", err, stderr.String())
 		default:
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("never started; stderr %s", stderr.String())
-		}
-		time.Sleep(10 * time.Millisecond)
+		return false
+	}) {
+		t.Fatalf("never started; stderr %s", stderr.String())
 	}
 	cancel()
 	select {
@@ -312,7 +315,7 @@ func TestSecretsKeyStartup(t *testing.T) {
 			setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
 			t.Setenv("MADOUMAKI_SECRETS_KEY", "")
 			var stderr syncBuffer
-			err := runFromEnv(t, context.Background(), roles, &stderr)
+			err := runFromEnv(context.Background(), t, roles, &stderr)
 			wantExit2(t, err, &stderr, "secrets.key", "MADOUMAKI_SECRETS_KEY")
 		})
 	}
@@ -322,7 +325,7 @@ func TestSecretsKeyStartup(t *testing.T) {
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
 		t.Setenv("MADOUMAKI_SECRETS_KEY", "dGVzdA==")
 		var stderr syncBuffer
-		err := runFromEnv(t, context.Background(), nil, &stderr)
+		err := runFromEnv(context.Background(), t, nil, &stderr)
 		wantExit2(t, err, &stderr, "got 4 bytes")
 		if strings.Contains(stderr.String(), "dGVzdA==") {
 			t.Errorf("stderr leaks the key: %s", stderr.String())
@@ -347,7 +350,7 @@ func TestSecretsKeyStartup(t *testing.T) {
 		db := openEnvDB(t)
 		seedForeignPlatformKey(t, db)
 		var stderr syncBuffer
-		err := runFromEnv(t, context.Background(), nil, &stderr)
+		err := runFromEnv(context.Background(), t, nil, &stderr)
 		wantExit2(t, err, &stderr, secretsMismatchErr)
 		if n := len(tg.Calls("getMe")); n != 0 {
 			t.Errorf("getMe called %d times before the secrets check passed", n)
@@ -367,7 +370,7 @@ func TestSecretsKeyStartup(t *testing.T) {
 		tg2 := faketg.New(t)
 		t.Setenv("MADOUMAKI_TELEGRAM_API_ENDPOINT", tg2.URL())
 		var stderr2 syncBuffer
-		err := runFromEnv(t, context.Background(), nil, &stderr2)
+		err := runFromEnv(context.Background(), t, nil, &stderr2)
 		wantExit2(t, err, &stderr2, secretsMismatchErr)
 		if n := len(tg2.Calls("getMe")); n != 0 {
 			t.Errorf("getMe called %d times before the secrets check passed", n)
@@ -436,11 +439,8 @@ func TestStartupExports(t *testing.T) {
 		startAndStop(t, &stderr)
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
-		go func() { done <- runFromEnv(t, ctx, []string{"worker"}, &stderr) }()
-		deadline := time.Now().Add(10 * time.Second)
-		for strings.Count(stderr.String(), "madoumaki started") < 2 && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
+		go func() { done <- runFromEnv(ctx, t, []string{"worker"}, &stderr) }()
+		testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool { return strings.Count(stderr.String(), "madoumaki started") >= 2 })
 		cancel()
 		if err := <-done; err != nil {
 			t.Fatalf("Run: %v; stderr %s", err, stderr.String())
@@ -464,10 +464,7 @@ func TestStartupExports(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- app.Run(ctx, cfg, []string{"worker"}, app.Options{Stderr: &stderr, Version: "test"}) }()
-		deadline := time.Now().Add(10 * time.Second)
-		for !strings.Contains(stderr.String(), "madoumaki started") && time.Now().Before(deadline) {
-			time.Sleep(10 * time.Millisecond)
-		}
+		testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool { return strings.Contains(stderr.String(), "madoumaki started") })
 		cancel()
 		if err := <-done; err != nil {
 			t.Fatalf("Run: %v; stderr %s", err, stderr.String())

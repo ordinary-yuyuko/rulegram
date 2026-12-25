@@ -107,16 +107,6 @@ func (s *Server) HasMessage(chatID int64, messageID int) bool {
 	return ok
 }
 
-func (s *Server) recordMessageLocked(chatID int64, id int, fromBot bool) {
-	if g := s.groups[chatID]; g != nil {
-		var sender int64
-		if fromBot {
-			sender = BotID
-		}
-		g.acts().messages[id] = sender
-	}
-}
-
 func (s *Server) recordSentLocked(b *botState, chatID int64, id int, params map[string]string) {
 	m := SentMessage{ID: id, Text: params["text"], ParseMode: params["parse_mode"]}
 	if v := params["entities"]; v != "" {
@@ -148,6 +138,7 @@ func (s *Server) handlePrivateSendLocked(w http.ResponseWriter, b *botState, cha
 	case DMDeactivated:
 		writeErr(w, http.StatusForbidden, "Forbidden: user is deactivated")
 		return true
+	case DMStarted:
 	}
 	s.recordSentLocked(b, chatID, msgID, params)
 	return false
@@ -179,6 +170,7 @@ func targetCheck(w http.ResponseWriter, g *Group, self, uid int64, method string
 	case models.ChatMemberTypeAdministrator:
 		badReq(w, "user is an administrator of the chat")
 		return true
+	case models.ChatMemberTypeMember, models.ChatMemberTypeRestricted, models.ChatMemberTypeLeft, models.ChatMemberTypeBanned:
 	}
 	return false
 }

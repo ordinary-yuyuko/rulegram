@@ -80,11 +80,11 @@ func (e *gkv7Env) gkv7Dump(t *testing.T, gid int64) groupkv.Dump {
 
 func gkv7Same(t *testing.T, a, b groupkv.Dump) bool {
 	t.Helper()
-	ja, err := json.Marshal(a)
+	ja, err := json.Marshal(a) //nolint:musttag // test-only dump of the whole value; field names are fine as keys
 	if err != nil {
 		t.Fatal(err)
 	}
-	jb, err := json.Marshal(b)
+	jb, err := json.Marshal(b) //nolint:musttag // test-only dump of the whole value; field names are fine as keys
 	if err != nil {
 		t.Fatal(err)
 	}

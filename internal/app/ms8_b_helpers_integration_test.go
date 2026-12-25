@@ -46,9 +46,6 @@ type m8bDeleted struct {
 	Remaining int64 `json:"remaining"`
 }
 
-//go:fix inline
-func m8bP(n int) *int { return new(n) }
-
 func m8bEq(p *int, n int) bool { return p != nil && *p == n }
 
 type m8bEnv struct {
@@ -214,5 +211,3 @@ func (e *m8bEnv) tx(t *testing.T, fn func(tx *gorm.DB) error) {
 		t.Fatal(err)
 	}
 }
-
-func (e *m8bEnv) logHas(substr string) bool { return strings.Contains(e.log.String(), substr) }

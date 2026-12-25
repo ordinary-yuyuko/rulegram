@@ -1,4 +1,5 @@
 GOVULNCHECK_VERSION := v1.11.0
+GOLANGCI_LINT_VERSION := $(shell cat .golangci-lint-version)
 # 下面带 $(shell) 又被 export 的变量都要用 := 在读入时算好、命令行和环境里已有就不算。写成 ?= 是递归展开，
 # make 4.4 每起一个 shell 都要展开所有导出变量，于是 $(shell) 里又展开别的 $(shell)，PG=1 make dev 时 make 会段错误。
 ifeq ($(origin COMPOSE),undefined)
@@ -27,7 +28,7 @@ LDFLAGS := -X $(BUILDINFO).tag=$(MADOUMAKI_BUILD_TAG) -X $(BUILDINFO).commit=$(M
 
 export COMPOSE MADOUMAKI_BUILD_TAG MADOUMAKI_BUILD_COMMIT MADOUMAKI_BUILD_COMMIT_TIME MADOUMAKI_BUILD_DIRTY
 
-.PHONY: dev valkey s3 gen test test-integration audit build image
+.PHONY: dev valkey s3 gen test test-integration lint audit build image
 
 dev:
 	PG=$(PG) scripts/dev.sh
@@ -61,6 +62,10 @@ else ifeq ($(DB),sqlite)
 else
 	$(error DB must be sqlite or postgres)
 endif
+
+lint:
+	@golangci-lint version 2>/dev/null | grep -qF 'version $(GOLANGCI_LINT_VERSION:v%=%) ' || { echo 'golangci-lint $(GOLANGCI_LINT_VERSION) is required: curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b "$$(go env GOPATH)/bin" $(GOLANGCI_LINT_VERSION)' >&2; exit 1; }
+	golangci-lint run ./...
 
 audit:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...

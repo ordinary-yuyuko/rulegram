@@ -1,0 +1,236 @@
+# Based on https://github.com/maratori/golangci-lint-config v2.16.0
+
+version: "2"
+
+run:
+  build-tags:
+    - integration
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/madousho-ai/madoumaki
+
+linters:
+  enable:
+    - asasalint
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - canonicalheader
+    - copyloopvar
+    - depguard
+    - dupl
+    - durationcheck
+    - embeddedstructfieldcheck
+    - errcheck
+    - errname
+    - errorlint
+    - exhaustive
+    - exptostd
+    - fatcontext
+    - forbidigo
+    - funcorder
+    - gocheckcompilerdirectives
+    - gochecknoinits
+    - gochecksumtype
+    - gocognit
+    - gocritic
+    - gomoddirectives
+    - goprintffuncname
+    - gosec
+    - govet
+    - iface
+    - ineffassign
+    - intrange
+    - iotamixing
+    - makezero
+    - mirror
+    - modernize
+    - musttag
+    - nakedret
+    - nilerr
+    - nilnesserr
+    - nilnil
+    - noctx
+    - nolintlint
+    - nosprintfhostport
+    - perfsprint
+    - predeclared
+    - reassign
+    - recvcheck
+    - revive
+    - rowserrcheck
+    - sloglint
+    - sqlclosecheck
+    - staticcheck
+    - testableexamples
+    - tparallel
+    - unconvert
+    - unparam
+    - unqueryvet
+    - unused
+    - usestdlibvars
+    - usetesting
+    - wastedassign
+    - whitespace
+
+  settings:
+    depguard:
+      rules:
+        deprecated:
+          files:
+            - $all
+          deny:
+            - pkg: math/rand$
+              desc: use math/rand/v2
+            - pkg: log$
+              desc: use log/slog through the injected logger
+        auth-no-authz:
+          files:
+            - "**/internal/auth/**"
+          deny:
+            - pkg: github.com/madousho-ai/madoumaki/internal/authz
+              desc: auth must not depend on authz
+        http-framework:
+          files:
+            - "!**/internal/httpapi/**"
+            - "!**/cmd/madoumaki/**"
+            - "!**/internal/blueprint/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/danielgtaylor/huma
+              desc: only internal/httpapi talks to the HTTP framework; business functions take context.Context and plain values
+            - pkg: github.com/go-chi/chi
+              desc: only internal/httpapi talks to the HTTP framework; business functions take context.Context and plain values
+        telegram-library:
+          files:
+            - "!**/internal/telegram/**"
+            - "!**/internal/bot/**"
+            - "!**/internal/userbots/**"
+            - "!**/internal/testutil/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/go-telegram/bot
+              desc: call Telegram through internal/telegram; updates arrive through internal/bot
+        llmclient-stdlib-only:
+          list-mode: strict
+          files:
+            - "**/internal/llmclient/**"
+            - "!$test"
+          allow:
+            - $gostd
+
+    embeddedstructfieldcheck:
+      forbid-mutex: true
+
+    exhaustive:
+      check:
+        - switch
+
+    forbidigo:
+      forbid:
+        - pattern: ^time\.Sleep$
+          msg: tests must not sleep; advance an injected clock or wait on a condition (faketg.WaitFor, env.WaitIdle)
+        - pattern: ^(fmt\.Print(|f|ln)|print|println)$
+          msg: write logs through the injected slog logger
+
+    funcorder:
+      struct-method: false
+
+
+    gochecksumtype:
+      default-signifies-exhaustive: false
+
+    gocognit:
+      min-complexity: 50
+
+    gocritic:
+      settings:
+        captLocal:
+          paramsOnly: false
+        underef:
+          skipRecvDeref: false
+
+    gosec:
+      excludes:
+        - G104
+
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment
+        - shadow
+
+    nakedret:
+      max-func-lines: 0
+
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+
+    perfsprint:
+      strconcat: false
+
+    reassign:
+      patterns:
+        - ".*"
+
+    revive:
+      enable-default-rules: true
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
+        - name: unused-parameter
+          disabled: true
+
+    sloglint:
+      no-global: all
+      context: scope
+
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        - -QF1008
+
+    usetesting:
+      os-temp-dir: true
+
+  exclusions:
+    warn-unused: true
+    presets:
+      - std-error-handling
+      - common-false-positives
+    rules:
+      - path-except: _test\.go$
+        linters:
+          - forbidigo
+        text: time\.Sleep
+      - path: ^cmd/
+        linters:
+          - forbidigo
+        text: fmt\.Print
+      - path: _test\.go$
+        linters:
+          - bodyclose
+          - dupl
+          - errcheck
+          - gocognit
+          - gosec
+          - noctx
+          - unparam

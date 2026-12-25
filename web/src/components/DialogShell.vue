@@ -109,14 +109,26 @@ function onLeave() {
 
 <style>
 .rg-dialog {
+  position: relative;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   max-height: min(820px, calc(100svh - 40px));
   border: 1px solid var(--edge-strong);
-  border-radius: 11px;
+  border-radius: 8px;
   background: var(--surface);
   box-shadow: var(--shadow);
   overflow: hidden;
+}
+/* overflow: hidden 会裁掉边框上的内容，所以金线贴着边框内侧画，不像 .n-dialog 那样放在 -1px */
+.rg-dialog::before {
+  content: '';
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 0;
+  height: 1px;
+  background: var(--gilt);
+  pointer-events: none;
 }
 .rg-dialog:focus {
   outline: none;
@@ -133,7 +145,10 @@ function onLeave() {
 }
 .rg-dialog-head h2 {
   margin: 0;
+  font-family: var(--display);
   font-size: 18px;
+  line-height: 1.3;
+  font-weight: 600;
 }
 .rg-dialog-head h2:focus {
   outline: none;
@@ -151,7 +166,7 @@ function onLeave() {
   height: 30px;
   padding: 0;
   border: 0;
-  border-radius: 5px;
+  border-radius: 4px;
   background: none;
   color: var(--muted);
   cursor: pointer;

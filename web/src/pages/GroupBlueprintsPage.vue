@@ -1156,7 +1156,7 @@ watch(
   background: color-mix(in srgb, var(--accent-soft) 58%, var(--surface));
 }
 .import-folder input {
-  accent-color: var(--accent);
+  accent-color: var(--fill);
 }
 .import-folder-name {
   flex: 1;
@@ -1175,7 +1175,9 @@ watch(
   z-index: 2;
   left: 0;
   right: 0;
+  width: auto;
   height: 3px;
+  border: 0;
   border-radius: 2px;
   background: var(--accent);
 }

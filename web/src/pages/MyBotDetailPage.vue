@@ -394,6 +394,10 @@ watch(botId, () => {
   border-left: 3px solid var(--tone);
   overflow: hidden;
 }
+.status::before,
+.status::after {
+  content: none;
+}
 .status-main {
   display: flex;
   align-items: flex-start;

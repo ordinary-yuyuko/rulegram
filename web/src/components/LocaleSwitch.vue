@@ -37,7 +37,7 @@ select {
   appearance: none;
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: 5px;
+  border-radius: 4px;
   padding: 0 21px 0 8px;
   font-size: 11px;
   cursor: pointer;

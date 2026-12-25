@@ -38,7 +38,7 @@ const options: { value: ThemePref; label: string; icon: IconName }[] = [
   padding: 2px;
   gap: 1px;
   border: 1px solid var(--edge);
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--surface);
 }
 button {

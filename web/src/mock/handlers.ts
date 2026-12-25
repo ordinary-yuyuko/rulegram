@@ -3,6 +3,7 @@ import { HttpResponse, type HttpHandler } from 'msw'
 import { createMswHandlers, type MswHandlerFactories } from '../api/gen/msw.gen'
 import * as fakes from '../api/gen/@faker-js/faker.gen'
 import type {
+  CheckBlueprintGraphData,
   EditGroupKvData,
   EnableSendNodesData,
   GetMeResponses,
@@ -88,14 +89,27 @@ export function buildHandlers(): HttpHandler[] {
       HttpResponse.json(id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? fx.KV_TRACES : { items: [], total: 0 }),
     ),
     pick.getBlueprintTrace(({ params }) =>
-      HttpResponse.json(params.trace_id === fx.KV_TRACE_ID ? { trace: fx.KV_TRACE, graph: fx.KV_GRAPH } : { trace: fx.RECORD.trace, graph: fx.GRAPH }),
+      HttpResponse.json(
+        params.trace_id === fx.KV_TRACE_ID
+          ? { trace: fx.KV_TRACE, graph: fx.KV_GRAPH }
+          : params.trace_id === fx.JOIN_TRACE_ID
+            ? { trace: fx.JOIN_TRACE, graph: fx.JOIN_GRAPH }
+            : { trace: fx.RECORD.trace, graph: fx.GRAPH },
+      ),
     ),
     pick.runBlueprintDryRun(({ params }) =>
       HttpResponse.json({ trace: id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? fx.KV_DRY_RUN : { ...fx.RECORD.trace, trigger: 'dry_run' as const } }),
     ),
-    pick.checkBlueprintGraph({ body: { errors: [], warnings: [], ref_inputs: {}, scope: {} } }),
+    pick.checkBlueprintGraph(async ({ request }) => {
+      const { graph } = (await request.json()) as CheckBlueprintGraphData['body']
+      const join = graph.nodes?.some((n) => n.kind === 'event_source' && n.config?.event === 'join_request')
+      return HttpResponse.json({ errors: [], warnings: [], ref_inputs: join ? fx.JOIN_REF_INPUTS : {}, scope: {} })
+    }),
     pick.listExecutionRecords({ body: { items: fx.RECORDS, total: fx.RECORDS.length } }),
-    pick.getExecutionRecord(({ params }) => HttpResponse.json(id(params, 'record_id') === fx.KV_RECORD_ID ? fx.KV_RECORD : fx.RECORD)),
+    pick.getExecutionRecord(({ params }) => {
+      const rid = id(params, 'record_id')
+      return HttpResponse.json(rid === fx.KV_RECORD_ID ? fx.KV_RECORD : rid === fx.JOIN_RECORD_ID ? fx.JOIN_RECORD : fx.RECORD)
+    }),
     pick.findExecutionRecordByTrace({ body: { record_id: fx.RECORD_ID } }),
     pick.listActionLogs({ body: { items: fx.ACTION_LOGS, total: fx.ACTION_LOGS.length } }),
     pick.listActionFailures({ body: { items: [] } }),

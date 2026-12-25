@@ -226,10 +226,185 @@ export const KV_GRAPH: Graph = {
   edges: KV_CHAIN.slice(1).map((to, i) => ({ id: `e${i + 1}`, from: { node: KV_CHAIN[i], port: 'out' }, to: { node: to, port: 'in' } })),
 }
 
+export const JOIN_BLUEPRINT_ID = 11
+
+export const JOIN_GRAPH: Graph = {
+  schema: 2,
+  nodes: [
+    {
+      id: 'src',
+      kind: 'event_source',
+      name: '入群申请',
+      ref: 'src',
+      position: { x: 0, y: 40 },
+      config: { event: 'join_request', references: true, public_pages: false, personal_channel: true },
+    },
+    {
+      id: 'd1',
+      kind: 'decision',
+      name: '看看申请人',
+      ref: 'd1',
+      position: { x: 260, y: 40 },
+      config: {
+        llm_upstream: { kind: 'platform', id: 4 },
+        model: { preset_id: 12 },
+        blocks: ['member', 'join_request'],
+        questions: [
+          { name: 'human', type: 'yes_no', instructions: '申请看着像真人吗？', options: [] },
+          {
+            name: 'reason',
+            type: 'choice',
+            instructions: '申请人大概为什么想进群？',
+            options: [
+              { name: 'topic', description: '对群里聊的话题感兴趣' },
+              { name: 'friend', description: '朋友介绍来的' },
+              { name: 'unclear', description: '看不出来' },
+            ],
+          },
+        ],
+      },
+    },
+    {
+      id: 'c1',
+      kind: 'condition',
+      name: '要请管理员看吗',
+      ref: 'c1',
+      position: { x: 520, y: 40 },
+      config: { expr: 'd1.human.prob < 0.8' },
+    },
+    {
+      id: 'a1',
+      kind: 'dm_admins',
+      name: '请管理员看看',
+      ref: 'a1',
+      position: { x: 780, y: -50 },
+      config: { to: 'admins', selected: [], text: '有一条入群申请拿不准，请看一下' },
+    },
+    {
+      id: 'a2',
+      kind: 'approve_join_request',
+      name: '批准入群',
+      ref: 'a2',
+      position: { x: 780, y: 160 },
+      config: {},
+    },
+    { id: 'r1', kind: 'record_sink', name: '记录', ref: 'r1', position: { x: 1040, y: 40 }, config: { image_storage: 'metadata' } },
+  ],
+  edges: [
+    { id: 'e1', from: { node: 'src', port: 'out' }, to: { node: 'd1', port: 'in' } },
+    { id: 'e2', from: { node: 'src', port: 'join_request' }, to: { node: 'd1', port: 'event' } },
+    { id: 'e3', from: { node: 'd1', port: 'out' }, to: { node: 'c1', port: 'in' } },
+    { id: 'e4', from: { node: 'd1', port: 'result' }, to: { node: 'c1', port: 'd1' } },
+    { id: 'e5', from: { node: 'c1', port: 'yes' }, to: { node: 'a1', port: 'in' } },
+    { id: 'e6', from: { node: 'c1', port: 'no' }, to: { node: 'a2', port: 'in' } },
+    { id: 'e7', from: { node: 'src', port: 'join_request' }, to: { node: 'a2', port: 'join_request' } },
+    { id: 'e8', from: { node: 'a1', port: 'out' }, to: { node: 'r1', port: 'in' } },
+    { id: 'e9', from: { node: 'a2', port: 'out' }, to: { node: 'r1', port: 'in' } },
+  ],
+}
+
+export const JOIN_REF_INPUTS = {
+  c1: { inputs: [{ port: 'd1', node: 'd1', var: 'result', type: 'decision', from: 0, to: 2 }] },
+}
+
+export const ALL_NODES_BLUEPRINT_ID = 12
+
+const COL = 225
+const ROW = 150
+const at = (col: number, row: number) => ({ x: COL * col, y: ROW * row })
+
+export const ALL_NODES_GRAPH: Graph = {
+  schema: 2,
+  nodes: [
+    {
+      id: 'src',
+      kind: 'event_source',
+      name: '消息源',
+      ref: 'src',
+      position: at(0, 0),
+      config: { event: 'message', edits: false, exclude: { admins: true, bots: true, channel_forwards: false }, sender_profile: true },
+    },
+    {
+      id: 'd1',
+      kind: 'decision',
+      name: '决策节点',
+      ref: 'd1',
+      position: at(0, 1.3),
+      config: {
+        llm_upstream: { kind: 'platform', id: 4 },
+        model: { preset_id: 12 },
+        blocks: ['message', 'sender'],
+        questions: [{ name: 'ask', type: 'yes_no', instructions: '这条消息是在提问吗？', options: [] }],
+      },
+    },
+    { id: 'c1', kind: 'condition', name: '条件节点', ref: 'c1', position: at(0, 2.6), config: { expr: 'd1.ask.prob >= 0.7' } },
+    {
+      id: 'a1',
+      kind: 'send_message',
+      name: '发送消息',
+      ref: 'a1',
+      position: at(1, 0),
+      config: { text: '欢迎新朋友！', mentions: [], mention_admins: false, delete_after: 60 },
+    },
+    { id: 'a2', kind: 'dm_admins', name: '私聊管理员', ref: 'a2', position: at(1, 1), config: { to: 'admins', selected: [], text: '请看一下这条' } },
+    { id: 'a3', kind: 'delete_message', name: '删除消息', ref: 'a3', position: at(1, 2), config: {} },
+    { id: 'a4', kind: 'mute', name: '禁言', ref: 'a4', position: at(1, 3), config: { seconds: 600 } },
+    { id: 'a5', kind: 'kick', name: '踢出', ref: 'a5', position: at(2, 0), config: {} },
+    { id: 'a6', kind: 'ban', name: '封禁', ref: 'a6', position: at(2, 1), config: {} },
+    { id: 'a7', kind: 'approve_join_request', name: '批准入群申请', ref: 'a7', position: at(2, 2), config: {} },
+    { id: 'a8', kind: 'decline_join_request', name: '拒绝入群申请', ref: 'a8', position: at(2, 3), config: {} },
+    { id: 'kv1', kind: 'kv_read', name: '读 KV', ref: 'kvdb1', position: at(3, 0), config: { op: 'get', key: 'warn:{{ src.sender.id }}', max_wait: 10 } },
+    { id: 'kv2', kind: 'kv_write', name: '写 KV', ref: 'kvdb2', position: at(3, 1), config: { op: 'incr', key: 'warn:{{ src.sender.id }}', amount: '1', max_wait: 10 } },
+    { id: 'l1', kind: 'add_labels', name: '添加标签', ref: 'l1', position: at(3, 2), config: { labels: ['提问', '新人'] } },
+    { id: 'r1', kind: 'record_sink', name: '记录节点', ref: 'r1', position: at(3, 3), config: { image_storage: 'metadata' } },
+    { id: 's1', kind: 'stop', name: '终结节点', ref: 's1', position: at(3, 4), config: {} },
+  ],
+  edges: [],
+}
+
+const ACTION_INPUTS: [string, string, string][] = [
+  ['delete_message', 'message', 'message'],
+  ['kick', 'participant', 'participant'],
+  ['ban', 'participant', 'participant'],
+  ['mute', 'participant', 'participant'],
+  ['approve_join_request', 'join_request', 'join_request'],
+  ['decline_join_request', 'join_request', 'join_request'],
+]
+
 export const BLUEPRINT_OPTIONS: BlueprintOptions = {
   service_kinds: ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer'],
   send_kinds: ['send_message', 'dm_admins'],
-  node_kinds: PORT_OPTIONS.node_kinds,
+  node_kinds: [
+    ...PORT_OPTIONS.node_kinds!,
+    {
+      kind: 'send_message',
+      ref_prefix: 'a',
+      ports: [
+        { name: 'in', kind: 'exec_in', required: true },
+        { name: 'out', kind: 'exec_out' },
+        { name: '@mention', kind: 'data_in', type: 'participant' },
+        { name: '@reply', kind: 'data_in', type: 'message' },
+      ],
+    },
+    {
+      kind: 'dm_admins',
+      ref_prefix: 'a',
+      ports: [
+        { name: 'in', kind: 'exec_in', required: true },
+        { name: 'out', kind: 'exec_out' },
+        { name: '@about', kind: 'data_in', type: 'event' },
+      ],
+    },
+    ...ACTION_INPUTS.map(([kind, name, type]) => ({
+      kind,
+      ref_prefix: 'a',
+      ports: [
+        { name: 'in', kind: 'exec_in' as const, required: true },
+        { name: 'out', kind: 'exec_out' as const },
+        { name, kind: 'data_in' as const, type, required: true },
+      ],
+    })),
+  ],
   events: [
     {
       event: 'message',
@@ -245,11 +420,22 @@ export const BLUEPRINT_OPTIONS: BlueprintOptions = {
       config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'],
       vars: PORT_OPTIONS.events![1].vars,
     },
+    {
+      event: 'join_request',
+      blocks: ['member', 'join_request'],
+      default_blocks: ['member', 'join_request'],
+      config_fields: ['references', 'public_pages', 'personal_channel'],
+      vars: [
+        { name: 'join_request', type: 'join_request', nullable: false },
+        { name: 'applicant', type: 'participant', nullable: false },
+      ],
+    },
   ],
-  type_groups: PORT_OPTIONS.type_groups,
+  type_groups: { event: ['message', 'member_join', 'join_request'] },
   llm_upstreams: {
     platform: [
       { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', allow_images: true, usable: true, reason: null, presets: [{ id: 11, display_name: 'DeepSeek low' }] },
+      { id: 4, name: 'Jev', protocol: 'jev', allow_images: false, usable: true, reason: null, presets: [{ id: 12, display_name: 'Jev 1' }] },
     ],
     group: [],
   },
@@ -258,7 +444,7 @@ export const BLUEPRINT_OPTIONS: BlueprintOptions = {
     mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10,
     labels_per_record: 10, node_description: 120, kv_max_wait_min: 1, kv_max_wait_max: 60,
   },
-  grants: { references: true, public_pages: false, images: true, personal_channel: false, image_storage: true },
+  grants: { references: true, public_pages: false, images: true, personal_channel: true, image_storage: true },
 }
 
 const VERSION: BlueprintVersionMeta = { version: 3, saved_by: ALICE, saved_at: ago(60) }
@@ -274,14 +460,14 @@ export function blueprint(id: number): BlueprintDetail {
     id,
     name: item?.name ?? 'ad-check',
     description: item?.description ?? '删除广告',
-    event: 'message',
+    event: id === JOIN_BLUEPRINT_ID ? 'join_request' : 'message',
     enabled: item?.enabled ?? true,
     debug_until: null,
     on_failure: 'continue',
     folder_id: 7,
     current_version: 3,
     version: VERSION,
-    graph: id === KV_BLUEPRINT_ID ? KV_GRAPH : GRAPH,
+    graph: { [KV_BLUEPRINT_ID]: KV_GRAPH, [JOIN_BLUEPRINT_ID]: JOIN_GRAPH, [ALL_NODES_BLUEPRINT_ID]: ALL_NODES_GRAPH }[id] ?? GRAPH,
     warnings: [],
     created_by: ALICE,
     created_at: ago(3000),
@@ -291,7 +477,7 @@ export function blueprint(id: number): BlueprintDetail {
 }
 
 export const BLUEPRINTS: BlueprintLayout = {
-  blueprint_count: 4,
+  blueprint_count: 6,
   blueprint_limit: 10,
   blueprint_limit_custom: false,
   folder_count: 2,
@@ -305,6 +491,8 @@ export const BLUEPRINTS: BlueprintLayout = {
       blueprints: [
         { id: BLUEPRINT_ID, name: 'ad-check', description: '删除广告', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 3, updated_at: ago(60) },
         { id: 6, name: 'welcome', description: '新成员欢迎', event: 'member_join', enabled: true, debug_until: null, on_failure: 'stop', current_version: 1, updated_at: ago(900) },
+        { id: JOIN_BLUEPRINT_ID, name: 'join-review', description: '看一眼入群申请再批准', event: 'join_request', enabled: true, debug_until: null, on_failure: 'continue', current_version: 3, updated_at: ago(20) },
+        { id: ALL_NODES_BLUEPRINT_ID, name: 'all-nodes', description: '全部节点一览', event: 'message', enabled: false, debug_until: null, on_failure: 'continue', current_version: 1, updated_at: ago(10) },
         { id: KV_BLUEPRINT_ID, name: 'warn-count', description: '记警告次数', event: 'message', enabled: true, debug_until: null, on_failure: 'continue', current_version: 3, updated_at: ago(30) },
       ],
     },
@@ -352,8 +540,6 @@ const KV_RECORD_ITEM: ExecutionRecordItem = {
   labels: [],
   summary: { excerpt: '加我领福利', subject: { name: 'Alice', username: 'alice' }, answers: [], link: 'https://t.me/c/1234567890/52' },
 }
-
-export const RECORDS: ExecutionRecordItem[] = [KV_RECORD_ITEM, ...Array.from({ length: 12 }, (_, i) => recordItem(RECORD_ID - i, i))]
 
 const TRACE: Trace = {
   v: 3,
@@ -461,6 +647,167 @@ export const KV_DRY_RUN: Trace = kvTrace({
     { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 1, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: true } },
   ],
 })
+
+export const JOIN_RECORD_ID = 1003
+export const JOIN_TRACE_ID = 'task9-11'
+
+const APPLICANT = { id: 5203348817, name: '林小舟', username: 'xiaozhou_lin', is_bot: false, is_premium: false }
+const APPLICANT_BIO = '周末玩陶艺，作品都记在 @kiln_notes'
+const KILN_CHANNEL = { title: '窑边笔记', username: 'kiln_notes', subscribers: 1284, description: '素坯、釉色和开窑失败品，每周更新一次' }
+const KILN_POST = { date: '2026-12-20T07:00:00Z', text: '这周试了青瓷釉，开窑裂了两只，剩下一只留着当笔筒。' }
+const JOIN_DM_TEXT = '有一条入群申请拿不准，请看一下'
+
+const JOIN_RECORD_ITEM: ExecutionRecordItem = {
+  id: JOIN_RECORD_ID,
+  created_at: ago(1),
+  blueprint_id: JOIN_BLUEPRINT_ID,
+  blueprint_name: 'join-review',
+  bot: INSTANCE_EXEC_BOT,
+  version: 3,
+  event: 'join_request',
+  trigger: 'auto',
+  edited: false,
+  labels: [],
+  summary: {
+    excerpt: APPLICANT_BIO,
+    subject: { name: APPLICANT.name, username: APPLICANT.username },
+    answers: [{ node: '看看申请人', question: 'human', answer: 'yes', probability: 0.62 }],
+    link: null,
+  },
+}
+
+const JOIN_STEPS: Step[] = [
+  { node_id: 'src', kind: 'event_source', name: '入群申请', started_at: ago(1), duration_ms: 0, status: 'ok', port: 'out' },
+  {
+    node_id: 'd1',
+    kind: 'decision',
+    name: '看看申请人',
+    started_at: ago(1),
+    duration_ms: 1480,
+    status: 'ok',
+    port: 'out',
+    decision: {
+      llm_upstream: { kind: 'platform', id: 4, name: 'Jev' },
+      model: 'jev-1',
+      key_type: 'platform',
+      requests: 1,
+      input_tokens: 412,
+      output_tokens: 38,
+      images: { reason: '', sent: [] },
+      missing: null,
+      material: {
+        member: {
+          name: APPLICANT.name,
+          username: APPLICANT.username,
+          is_bot: false,
+          is_premium: false,
+          bio: APPLICANT_BIO,
+          links: [{ text: '@kiln_notes', profile: { kind: 'channel', name: KILN_CHANNEL.title, description: KILN_CHANNEL.description, audience: '1 284 subscribers' } }],
+          personal_channel: { ...KILN_CHANNEL, latest_post: KILN_POST },
+        },
+        join_request: { invite_link_name: '公开邀请' },
+      },
+      answers: {
+        human: { yes: true, probability: 0.62 },
+        reason: { choice: 'topic', confidence: 0.58, probabilities: { topic: 0.58, friend: 0.12, unclear: 0.3 } },
+      },
+      response: {
+        answers: {
+          q0: { type: 'noul', noul: 0.62 },
+          q1: { type: 'choice', choice: 'topic', confidence: 0.58, probabilities: { topic: 0.58, friend: 0.12, unclear: 0.3 } },
+        },
+      },
+      response_truncated: false,
+    },
+  },
+  {
+    node_id: 'c1',
+    kind: 'condition',
+    name: '要请管理员看吗',
+    started_at: ago(1),
+    duration_ms: 0,
+    status: 'ok',
+    port: 'yes',
+    condition: { expr: 'd1.human.prob < 0.8', result: true, reads: [{ path: 'd1.human.prob', nil: false, value: 0.62 }] },
+  },
+  {
+    node_id: 'a1',
+    kind: 'dm_admins',
+    name: '请管理员看看',
+    started_at: ago(1),
+    duration_ms: 226,
+    status: 'ok',
+    port: 'out',
+    action: {
+      action: 'dm_admins',
+      result: 'ok',
+      reason: '',
+      raw: '',
+      effective: '',
+      target: null as never,
+      message_id: null,
+      seconds: null,
+      text: JOIN_DM_TEXT,
+      truncated: false,
+      reads: [],
+      error: null as never,
+      mentions: [],
+      reply_to: null,
+      delete_after: null,
+      recipients: [
+        { id: 111, name: 'Alice', result: 'ok', reason: '', merged: 0 },
+        { id: 222, name: 'Bob', result: 'ok', reason: '', merged: 0 },
+      ],
+    },
+  },
+  {
+    node_id: 'r1',
+    kind: 'record_sink',
+    name: '记录',
+    started_at: ago(1),
+    duration_ms: 3,
+    status: 'ok',
+    port: 'out',
+    record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: false },
+  },
+]
+
+export const JOIN_TRACE: Trace = {
+  ...TRACE,
+  id: JOIN_TRACE_ID,
+  task_id: 'task9',
+  blueprint_id: JOIN_BLUEPRINT_ID,
+  blueprint_name: 'join-review',
+  event: 'join_request',
+  bot: { id: INSTANCE_EXEC_BOT.id },
+  labels: [],
+  started_at: ago(1),
+  duration_ms: 1712,
+  queued_ms: 35,
+  enrichment: { references: 'on', public_pages: 'off', images: 'off', personal_channel: 'on' },
+  profiles: [
+    { kind: 'sender', target: String(APPLICANT.id), source: 'cache', fetched_at: ago(40), status: 'ok' },
+    { kind: 'reference', target: 'kiln_notes', source: 'fetched', fetched_at: ago(1), status: 'ok' },
+    { kind: 'personal_channel', target: '-1001987654321', source: 'fetched', fetched_at: ago(1), status: 'ok' },
+  ],
+  facts: {},
+  snapshot: {
+    v: 1,
+    event: 'join_request',
+    chat: { id: -1001234567890, title: 'Example group', type: 'supergroup' },
+    join_request: {
+      applicant: APPLICANT,
+      bio: APPLICANT_BIO,
+      date: Math.floor(new Date(ago(1)).getTime() / 1000),
+      invite_link: { creator: { id: 111, name: 'Alice', username: 'alice', is_bot: false, is_premium: false }, name: '公开邀请' },
+    },
+  },
+  steps: JOIN_STEPS,
+}
+
+export const JOIN_RECORD: ExecutionRecordDetail = { ...JOIN_RECORD_ITEM, trace: JOIN_TRACE, graph: JOIN_GRAPH }
+
+export const RECORDS: ExecutionRecordItem[] = [JOIN_RECORD_ITEM, KV_RECORD_ITEM, ...Array.from({ length: 12 }, (_, i) => recordItem(RECORD_ID - i, i))]
 
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
 

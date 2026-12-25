@@ -9,6 +9,7 @@ import { useAuthStore } from '../stores/auth'
 import { copyText } from '../composables/copyText'
 import { safeNext } from '../router'
 import AppIcon from '../components/AppIcon.vue'
+import ArcaneSigil from '../components/ArcaneSigil.vue'
 import BrandMark from '../components/BrandMark.vue'
 import BuildStamp from '../components/BuildStamp.vue'
 import LoginSteps from '../components/LoginSteps.vue'
@@ -197,6 +198,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="login-shell">
+    <ArcaneSigil class="login-sigil spin" />
     <header class="login-header">
       <BrandMark to="/login" />
       <div class="prefs">
@@ -209,7 +211,7 @@ onBeforeUnmount(() => {
         <LoginSteps :step="step" />
         <section class="auth-card">
           <div class="auth-head">
-            <p class="eyebrow"><AppIcon name="lock" :size="13" /> / {{ t('login.eyebrow') }}</p>
+            <p class="eyebrow"><AppIcon name="lock" :size="13" /><i class="sep" aria-hidden="true">◆</i>{{ t('login.eyebrow') }}</p>
             <h1>{{ t('login.title') }}</h1>
             <p class="desc">{{ t('login.desc') }}</p>
           </div>
@@ -345,10 +347,46 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .login-shell {
+  position: relative;
+  overflow: hidden;
   display: grid;
   grid-template-rows: 63px minmax(0, 1fr) 42px;
   min-height: 100svh;
-  background: var(--paper-grain), radial-gradient(ellipse at 15% 48%, var(--login-from), var(--bg) 69%);
+}
+:root[data-theme='dark'] .login-shell {
+  background-color: var(--bg);
+  background-image:
+    var(--stars),
+    radial-gradient(900px 600px at 50% 45%, color-mix(in srgb, var(--violet) 10%, transparent), transparent 70%),
+    radial-gradient(600px 380px at 50% 48%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%);
+  background-size: 173px 181px, 211px 197px, 239px 223px, auto, auto;
+}
+:root[data-theme='light'] .login-shell {
+  background:
+    var(--paper-grain),
+    radial-gradient(800px 560px at 50% 45%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    var(--bg);
+}
+.login-sigil {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 860px;
+  height: 860px;
+  margin: -430px 0 0 -430px;
+  color: var(--accent);
+  opacity: 0.16;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-theme='light'] .login-sigil {
+  opacity: 0.2;
+}
+.login-header,
+.login-main,
+.login-footer {
+  position: relative;
+  z-index: 1;
 }
 .login-header,
 .login-footer {
@@ -356,7 +394,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 0 max(22px, calc((100vw - 1130px) / 2));
-  background: var(--side);
+  background: color-mix(in srgb, var(--side) 88%, transparent);
 }
 .login-footer-right {
   display: flex;
@@ -387,9 +425,28 @@ onBeforeUnmount(() => {
   gap: 13px;
 }
 .auth-card {
-  background: var(--surface);
-  border: 1px solid var(--edge);
-  border-radius: 9px;
+  position: relative;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(10px);
+  border: 1px solid var(--edge-strong);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+}
+.auth-card::before {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--accent), var(--accent)) left top / 16px 1px,
+    linear-gradient(var(--accent), var(--accent)) left top / 1px 16px,
+    linear-gradient(var(--accent), var(--accent)) right top / 16px 1px,
+    linear-gradient(var(--accent), var(--accent)) right top / 1px 16px,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 16px 1px,
+    linear-gradient(var(--accent), var(--accent)) left bottom / 1px 16px,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 16px 1px,
+    linear-gradient(var(--accent), var(--accent)) right bottom / 1px 16px;
+  background-repeat: no-repeat;
 }
 .auth-head {
   padding: 24px 23px 18px;
@@ -401,14 +458,19 @@ onBeforeUnmount(() => {
   gap: 7px;
   color: var(--muted);
   font: 11px var(--mono);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.16em;
   margin-bottom: 9px;
 }
 .eyebrow .icon {
   color: var(--accent);
 }
+.eyebrow .sep {
+  font-style: normal;
+  font-size: 7px;
+  color: color-mix(in srgb, var(--accent) 65%, var(--muted));
+}
 .auth-head h1 {
-  font-size: 31px;
+  font-size: 28px;
 }
 .desc {
   margin-top: 9px;
@@ -446,9 +508,9 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border: 1px solid var(--edge);
-  border-radius: 6px;
+  border-radius: 4px;
   overflow: hidden;
-  background: var(--side);
+  background: var(--bg);
 }
 .factors > div {
   display: flex;
@@ -469,11 +531,13 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 .digits {
+  font-family: var(--display);
   font-size: 61px;
   line-height: 1.22;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   color: var(--accent);
   font-weight: 600;
+  text-shadow: 0 0 24px color-mix(in srgb, var(--accent) 35%, transparent);
   margin: 14px 0 12px;
 }
 .factors p {
@@ -532,7 +596,7 @@ onBeforeUnmount(() => {
   padding: 4px 4px 4px 9px;
   background: var(--side);
   border: 1px solid var(--edge);
-  border-radius: 5px;
+  border-radius: 4px;
 }
 .command code {
   flex: 1;
@@ -552,7 +616,7 @@ onBeforeUnmount(() => {
   padding: 19px 11px;
   background: color-mix(in srgb, var(--tone, var(--muted)) 8%, var(--side));
   border: 1px solid color-mix(in srgb, var(--tone, var(--muted)) 25%, var(--edge));
-  border-radius: 6px;
+  border-radius: 4px;
   color: var(--tone, var(--soft));
   min-height: 88px;
 }
@@ -607,8 +671,13 @@ onBeforeUnmount(() => {
   .auth-head {
     padding-block: 14px 11px;
   }
+  .login-sigil {
+    width: 620px;
+    height: 620px;
+    margin: -310px 0 0 -310px;
+  }
   .auth-head h1 {
-    font-size: 28px;
+    font-size: 25px;
   }
   .factors > div {
     min-height: 151px;

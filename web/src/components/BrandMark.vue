@@ -7,12 +7,15 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
 <template>
   <RouterLink class="brand" :to="to" aria-label="madoumaki">
     <span class="brand-mark">
-      <svg class="glyph" viewBox="72 72 368 368" aria-hidden="true">
-        <path class="glyph-block" d="M80 176 176 92H336L363 116 208 224H80Z M80 288H208L363 396 336 420H176L80 336Z" />
-        <path class="glyph-wedge" d="M270 256 411 157 432 176V336L411 355Z" />
+      <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <rect class="bm-rod" x="5.2" y="8.2" width="7" height="31.6" rx="3.5" />
+        <rect class="bm-rod" x="35.8" y="8.2" width="7" height="31.6" rx="3.5" />
+        <path class="bm-sheet" d="M12.2 12.6H35.8M12.2 35.4H35.8" />
+        <circle class="bm-ring" cx="24" cy="24" r="8.6" />
+        <path class="bm-star" d="M24 15.4 26 22 32.6 24 26 26 24 32.6 22 26 15.4 24 22 22Z" />
       </svg>
     </span>
-    <span>madoumaki<small> /</small></span>
+    <span class="brand-word">madoumaki<small aria-hidden="true">魔導巻</small></span>
   </RouterLink>
 </template>
 
@@ -22,57 +25,81 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
   align-items: center;
   gap: 10px;
   width: max-content;
-  font-family: var(--mono);
-  font-size: 19px;
-  letter-spacing: -0.06em;
-  font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.1;
   color: var(--ink);
 }
-.brand small {
+.brand-word {
+  display: grid;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.brand-word small {
+  margin-top: 2px;
+  font-family: var(--display);
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.62em;
   color: var(--accent);
-  font: inherit;
-  opacity: 0.8;
 }
 .brand-mark {
   display: grid;
   place-items: center;
-  width: 33px;
-  height: 33px;
-  border: 1px solid color-mix(in srgb, var(--accent) 52%, var(--edge));
-  border-radius: 7px;
-  background: var(--accent-soft);
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--edge));
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 16%, var(--side)), var(--side) 72%);
+  box-shadow:
+    inset 0 0 0 2px var(--side),
+    inset 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 .glyph {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
 }
-.glyph-block {
-  fill: var(--ink);
+.bm-rod {
+  fill: var(--side);
+  stroke: var(--ink);
+  stroke-width: 2.4;
 }
-.glyph-wedge {
+.bm-sheet {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.bm-ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+}
+.bm-star {
   fill: var(--accent);
 }
 @media (max-width: 650px) {
   .brand {
-    gap: 6px;
+    gap: 7px;
+  }
+  .brand-word {
     font-size: 15px;
   }
   .brand-mark {
-    width: 26px;
-    height: 26px;
-    border-radius: 5px;
+    width: 28px;
+    height: 28px;
   }
   .glyph {
-    width: 17px;
-    height: 17px;
+    width: 20px;
+    height: 20px;
   }
-  .brand small {
+  .brand-word small {
     display: none;
   }
 }
 @media (max-width: 350px) {
-  .brand {
+  .brand-word {
     font-size: 13px;
   }
 }

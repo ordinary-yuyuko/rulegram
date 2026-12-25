@@ -23,7 +23,7 @@ func (s *Store) PutTrace(ctx context.Context, blueprintID int64, traceID string,
 }
 
 func (s *Store) RecentTraces(ctx context.Context, blueprintID int64, n int) ([][]byte, error) {
-	ids, err := s.c.ZRevRange(ctx, BlueprintTracesKey(blueprintID), 0, int64(n-1)).Result()
+	ids, err := s.c.ZRangeArgs(ctx, redis.ZRangeArgs{Key: BlueprintTracesKey(blueprintID), Start: 0, Stop: int64(n - 1), Rev: true}).Result()
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}

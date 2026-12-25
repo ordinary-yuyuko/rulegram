@@ -14,7 +14,7 @@ func envName(section, key string) string {
 
 func (c *Config) applyEnv(lookup func(string) (string, bool)) {
 	root := reflect.ValueOf(c).Elem()
-	for i := 0; i < root.NumField(); i++ {
+	for i := range root.NumField() {
 		sf := root.Type().Field(i)
 		section := sf.Tag.Get("toml")
 		if section == "" {
@@ -35,7 +35,7 @@ func backendEnvName(id, key string) string {
 }
 
 func (c *Config) applyEnvStruct(sv reflect.Value, section string, name func(string) string, lookup func(string) (string, bool)) {
-	for j := 0; j < sv.NumField(); j++ {
+	for j := range sv.NumField() {
 		key := sv.Type().Field(j).Tag.Get("toml")
 		if key == "" {
 			continue

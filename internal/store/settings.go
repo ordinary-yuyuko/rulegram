@@ -13,7 +13,7 @@ func GetSetting(ctx context.Context, db *gorm.DB, key string) (*InstanceSetting,
 	var s InstanceSetting
 	err := db.WithContext(ctx).Where("key = ?", key).Take(&s).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a missing row is a normal answer here, callers branch on nil
 	}
 	if err != nil {
 		return nil, err

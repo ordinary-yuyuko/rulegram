@@ -17,16 +17,14 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-//go:fix inline
-func ptr(s string) *string { return new(s) }
-
 func TestUpsertUser(t *testing.T) {
 	ctx := context.Background()
 	db := testutil.OpenTestDB(t)
 
+	t0 := time.Now()
 	u1, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{
 		TelegramID: 42, Username: new("alice"), DisplayName: "Alice A", LanguageCode: new("en"),
-	}, time.Now())
+	}, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +32,7 @@ func TestUpsertUser(t *testing.T) {
 		t.Fatalf("insert path: %+v", u1)
 	}
 
-	time.Sleep(5 * time.Millisecond)
-	u2, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 42, DisplayName: "Alice"}, time.Now())
+	u2, err := store.UpsertUserByTelegramID(ctx, db, store.Profile{TelegramID: 42, DisplayName: "Alice"}, t0.Add(5*time.Millisecond))
 	if err != nil {
 		t.Fatal(err)
 	}

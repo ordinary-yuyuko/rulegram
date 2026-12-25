@@ -96,6 +96,7 @@ var wrapNewErrorOnce sync.Once
 func wrapNewError() {
 	wrapNewErrorOnce.Do(func() {
 		orig := huma.NewError
+		//nolint:reassign // wrapping huma's global error hook is the intended extension point
 		huma.NewError = func(status int, msg string, errs ...error) huma.StatusError {
 			se := orig(status, msg, errs...)
 			if m, ok := se.(*huma.ErrorModel); ok {

@@ -27,8 +27,8 @@ type RootUsageInput struct {
 }
 
 type GroupUsageInput struct {
-	GroupID int64 `path:"group_id"`
-	UsageQueryInput
+	GroupID         int64 `path:"group_id"`
+	UsageQueryInput       //nolint:embeddedstructfieldcheck // field order sets the OpenAPI parameter order
 }
 
 type UsageLLMUpstreamRef struct {

@@ -67,9 +67,9 @@ type GroupKVBusyFailure struct {
 }
 
 type ListGroupKVEntriesInput struct {
-	GroupID int64  `path:"group_id"`
-	Prefix  string `query:"prefix" doc:"Only keys starting with this; empty is all"`
-	PageNumberInput
+	GroupID         int64  `path:"group_id"`
+	Prefix          string `query:"prefix" doc:"Only keys starting with this; empty is all"`
+	PageNumberInput        //nolint:embeddedstructfieldcheck // field order sets the OpenAPI parameter order
 }
 
 type GroupKVNameInput struct {
@@ -78,9 +78,9 @@ type GroupKVNameInput struct {
 }
 
 type ListGroupKVMembersInput struct {
-	GroupID int64  `path:"group_id"`
-	Name    string `query:"name"`
-	PageNumberInput
+	GroupID         int64  `path:"group_id"`
+	Name            string `query:"name"`
+	PageNumberInput        //nolint:embeddedstructfieldcheck // field order sets the OpenAPI parameter order
 }
 
 type EditGroupKVInput struct {

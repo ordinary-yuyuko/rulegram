@@ -36,17 +36,17 @@ func LoadSession(svc *auth.Service, secure bool) func(http.Handler) http.Handler
 }
 
 func SessionCookie(token string, secure bool) http.Cookie {
-	return http.Cookie{Name: SessionCookieName, Value: token, Path: "/", MaxAge: sessionMaxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
+	return http.Cookie{Name: SessionCookieName, Value: token, Path: "/", MaxAge: sessionMaxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode} //nolint:gosec // G124: HttpOnly and SameSite are set; Secure follows the configured scheme
 }
 
 func ClearSessionCookie(secure bool) http.Cookie {
-	return http.Cookie{Name: SessionCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
+	return http.Cookie{Name: SessionCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode} //nolint:gosec // G124: HttpOnly and SameSite are set; Secure follows the configured scheme
 }
 
 func LoginCookie(value string, secure bool) http.Cookie {
-	return http.Cookie{Name: LoginCookieName, Value: value, Path: "/api/auth", MaxAge: loginMaxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
+	return http.Cookie{Name: LoginCookieName, Value: value, Path: "/api/auth", MaxAge: loginMaxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode} //nolint:gosec // G124: HttpOnly and SameSite are set; Secure follows the configured scheme
 }
 
 func ClearLoginCookie(secure bool) http.Cookie {
-	return http.Cookie{Name: LoginCookieName, Value: "", Path: "/api/auth", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode}
+	return http.Cookie{Name: LoginCookieName, Value: "", Path: "/api/auth", MaxAge: -1, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode} //nolint:gosec // G124: HttpOnly and SameSite are set; Secure follows the configured scheme
 }

@@ -45,12 +45,14 @@ func TestBotsOnlyScope(t *testing.T) {
 			h, api := httpapi.Build(httpapi.Deps{DB: db, Auth: svc, PublicURL: testPublicURL, Static: fstest.MapFS{},
 				Eligibility: fixedEligibility{tt.el}, Authz: fakeAuthz{called: &called}})
 			huma.Register(api, ops.BotsScope(huma.Operation{OperationID: "testMine", Method: http.MethodGet, Path: "/api/my/test"}),
-				func(context.Context, *struct{}) (*struct{}, error) { return nil, nil })
+				func(context.Context, *struct{}) (*struct{}, error) {
+					return nil, nil //nolint:nilnil // huma handler: nil output means an empty response
+				})
 			huma.Register(api, ops.Action(huma.Operation{OperationID: "testGroupOp", Method: http.MethodGet, Path: "/api/groups/{group_id}/test"}, "group.view"),
 				func(context.Context, *struct {
 					GroupID int64 `path:"group_id"`
 				}) (*struct{}, error) {
-					return nil, nil
+					return nil, nil //nolint:nilnil // huma handler: nil output means an empty response
 				})
 			srv := httptest.NewServer(h)
 			defer srv.Close()

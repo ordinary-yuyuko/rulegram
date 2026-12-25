@@ -33,7 +33,7 @@ func GetGroupKVKey(ctx context.Context, db *gorm.DB, groupID int64, name []byte)
 	var k GroupKVKey
 	err := db.WithContext(ctx).Where("group_id = ? AND name = ?", groupID, name).Take(&k).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a missing row is a normal answer here, callers branch on nil
 	}
 	if err != nil {
 		return nil, err
@@ -50,13 +50,13 @@ func GetGroupKVItem(ctx context.Context, db *gorm.DB, groupID int64, name, field
 	var it GroupKVItem
 	err := db.WithContext(ctx).Where("group_id = ? AND name = ? AND field_hash = ?", groupID, name, GroupKVFieldHash(field)).Take(&it).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a missing row is a normal answer here, callers branch on nil
 	}
 	if err != nil {
 		return nil, err
 	}
 	if !bytes.Equal(it.Field, field) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a missing row is a normal answer here, callers branch on nil
 	}
 	return &it, nil
 }

@@ -43,10 +43,10 @@ type ActionLogItem struct {
 }
 
 type ListActionLogsInput struct {
-	GroupID int64  `path:"group_id"`
-	Action  string `query:"action" enum:"delete_message,kick,ban,mute,send_message,dm_admins,approve_join_request,decline_join_request,delete_service_message,delete_sent_message" doc:"Only rows of this action"`
-	Result  string `query:"result" enum:"ok,failed,undelivered,rate_limited" doc:"Only rows with this result"`
-	PageNumberInput
+	GroupID         int64  `path:"group_id"`
+	Action          string `query:"action" enum:"delete_message,kick,ban,mute,send_message,dm_admins,approve_join_request,decline_join_request,delete_service_message,delete_sent_message" doc:"Only rows of this action"`
+	Result          string `query:"result" enum:"ok,failed,undelivered,rate_limited" doc:"Only rows with this result"`
+	PageNumberInput        //nolint:embeddedstructfieldcheck // field order sets the OpenAPI parameter order
 }
 
 type ActionLogsOutput struct {

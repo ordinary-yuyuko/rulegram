@@ -12,9 +12,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-//go:fix inline
-func i64(v int64) *int64 { return new(v) }
-
 func addUsage(t *testing.T, db *gorm.DB, r store.UsageRecord) {
 	t.Helper()
 	if r.RequestedModel == "" {

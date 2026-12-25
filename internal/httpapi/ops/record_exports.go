@@ -24,7 +24,7 @@ type RecordExportLimit struct {
 }
 
 type RecordExportQueryBody struct {
-	Filter DeleteExecutionRecordsFilter `json:"filter,omitempty" required:"false" doc:"Which records; {} is all"`
+	Filter DeleteExecutionRecordsFilter `json:"filter,omitzero" required:"false" doc:"Which records; {} is all"`
 	Limit  RecordExportLimit            `json:"limit"`
 }
 
@@ -43,7 +43,7 @@ type RecordExportPreviewOutput struct {
 }
 
 type CreateRecordExportBody struct {
-	Filter     DeleteExecutionRecordsFilter `json:"filter,omitempty" required:"false" doc:"Which records; {} is all"`
+	Filter     DeleteExecutionRecordsFilter `json:"filter,omitzero" required:"false" doc:"Which records; {} is all"`
 	Limit      RecordExportLimit            `json:"limit"`
 	WithImages bool                         `json:"with_images,omitempty" required:"false"`
 	Redaction  *[]string                    `json:"redaction,omitempty" required:"false" nullable:"true" doc:"null is no redaction"`
@@ -200,8 +200,7 @@ func recordExportErr(svc *recordexports.Service, e *recordexports.OpError) error
 }
 
 func recordExportFail(svc *recordexports.Service, err error) error {
-	var oe *recordexports.OpError
-	if errors.As(err, &oe) {
+	if oe, ok := errors.AsType[*recordexports.OpError](err); ok {
 		return recordExportErr(svc, oe)
 	}
 	return mapErr(err)
@@ -273,7 +272,7 @@ func RegisterRecordExports(api huma.API, svc *recordexports.Service, grp *groups
 			if err := svc.Cancel(ctx, grantedGroupID(ctx, in.GroupID), in.ExportID); err != nil {
 				return nil, fail(err)
 			}
-			return nil, nil
+			return nil, nil //nolint:nilnil // huma handler: nil output means an empty response
 		})
 
 	huma.Register(api, op("deleteRecordExport", http.MethodDelete, base+"/{export_id}", "Delete a ready record export before it expires", http.StatusNoContent, authz.ActionGroupRecordsExport),
@@ -281,7 +280,7 @@ func RegisterRecordExports(api huma.API, svc *recordexports.Service, grp *groups
 			if err := svc.Delete(ctx, grantedGroupID(ctx, in.GroupID), in.ExportID); err != nil {
 				return nil, fail(err)
 			}
-			return nil, nil
+			return nil, nil //nolint:nilnil // huma handler: nil output means an empty response
 		})
 
 	dl := op("downloadRecordExport", http.MethodGet, base+"/{export_id}/download", "Download a ready record export", http.StatusOK, authz.ActionGroupRecordsExport)

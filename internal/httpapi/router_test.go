@@ -66,12 +66,16 @@ func newTestEnv(t *testing.T) *testEnv {
 		Method:      http.MethodPost,
 		Path:        "/api/test/secured",
 		Security:    []map[string][]string{{httpapi.CookieAuth: {}}},
-	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) { return nil, nil })
+	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		return nil, nil //nolint:nilnil // huma handler: nil output means an empty response
+	})
 	huma.Register(api, huma.Operation{
 		OperationID: "testOpen",
 		Method:      http.MethodPost,
 		Path:        "/api/test/open",
-	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) { return nil, nil })
+	}, func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+		return nil, nil //nolint:nilnil // huma handler: nil output means an empty response
+	})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	return &testEnv{srv: srv, mr: mr, api: api}

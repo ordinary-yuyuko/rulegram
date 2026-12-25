@@ -45,7 +45,7 @@ func TestServiceBotEpochAdvances(t *testing.T) {
 		}
 		return reloadGroup(t, db, g.ID)
 	}
-	clear := func(reason string) (store.ServiceBotRef, bool, store.Group) {
+	clearBot := func(reason string) (store.ServiceBotRef, bool, store.Group) {
 		t.Helper()
 		var was store.ServiceBotRef
 		var changed bool
@@ -59,7 +59,7 @@ func TestServiceBotEpochAdvances(t *testing.T) {
 		return was, changed, reloadGroup(t, db, g.ID)
 	}
 
-	if _, changed, row := clear("manual"); changed || row.ServiceBotEpoch != 0 || row.ServiceBotKind != "" {
+	if _, changed, row := clearBot("manual"); changed || row.ServiceBotEpoch != 0 || row.ServiceBotKind != "" {
 		t.Fatalf("clear of a never-bound group: changed=%v %+v", changed, row)
 	}
 
@@ -76,7 +76,7 @@ func TestServiceBotEpochAdvances(t *testing.T) {
 		t.Fatalf("X→Y→X epoch %d, first %d", x2.ServiceBotEpoch, x.ServiceBotEpoch)
 	}
 
-	was, changed, row := clear("manual")
+	was, changed, row := clearBot("manual")
 	if !changed || was != (store.ServiceBotRef{Kind: store.ServiceBotKindUser, BotID: 7001}) {
 		t.Fatalf("clear: changed=%v was=%+v", changed, was)
 	}
@@ -85,7 +85,7 @@ func TestServiceBotEpochAdvances(t *testing.T) {
 		t.Fatalf("after clear: %+v", row)
 	}
 
-	if _, changed, row := clear("manual"); changed || row.ServiceBotEpoch != 4 {
+	if _, changed, row := clearBot("manual"); changed || row.ServiceBotEpoch != 4 {
 		t.Fatalf("clear of an unbound group: changed=%v epoch=%d", changed, row.ServiceBotEpoch)
 	}
 
@@ -101,7 +101,7 @@ func TestServiceBotEpochAdvances(t *testing.T) {
 	if err := db.Model(&store.Group{}).Where("id = ?", g.ID).UpdateColumn("service_bot_down_since", down).Error; err != nil {
 		t.Fatal(err)
 	}
-	was, changed, row = clear("group_purged")
+	was, changed, row = clearBot("group_purged")
 	if !changed || was != (store.ServiceBotRef{Kind: store.ServiceBotKindInstance}) || row.ServiceBotDownSince != nil || row.ServiceBotEpoch != 6 {
 		t.Fatalf("clear instance: changed=%v was=%+v row=%+v", changed, was, row)
 	}
@@ -247,7 +247,7 @@ func TestServiceBotIdleSince(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	clear := func(g *store.Group, when time.Time) {
+	clearBot := func(g *store.Group, when time.Time) {
 		t.Helper()
 		if err := db.Transaction(func(tx *gorm.DB) error {
 			_, _, err := store.ClearServiceBot(ctx, tx, g.ID, "manual", when)
@@ -264,12 +264,12 @@ func TestServiceBotIdleSince(t *testing.T) {
 	set(g2, store.ServiceBotKindUser, 7001, at)
 
 	t1 := at.Add(time.Hour)
-	clear(g1, t1)
+	clearBot(g1, t1)
 	if idle(7001) != nil {
 		t.Fatal("idle_since written while another group still uses the bot")
 	}
 	t2 := at.Add(2 * time.Hour)
-	clear(g2, t2)
+	clearBot(g2, t2)
 	if got := idle(7001); got == nil || !got.Equal(t2) {
 		t.Fatalf("last unbind idle_since = %v, want %v", got, t2)
 	}

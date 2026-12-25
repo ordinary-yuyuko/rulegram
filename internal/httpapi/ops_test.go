@@ -91,7 +91,9 @@ func TestCreateLoginRequest(t *testing.T) {
 	}
 
 	poll := e.do(t, http.MethodPost, "/api/auth/login-requests/current/poll", "mdm_login="+c.Value)
-	var pb struct{ Status string }
+	var pb struct {
+		Status string `json:"status"`
+	}
 	_ = json.NewDecoder(poll.Body).Decode(&pb)
 	if poll.StatusCode != http.StatusOK || pb.Status != "pending" {
 		t.Fatalf("poll %d %+v", poll.StatusCode, pb)

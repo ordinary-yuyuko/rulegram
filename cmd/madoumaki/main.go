@@ -85,7 +85,12 @@ func healthcheck(args []string) int {
 		return 1
 	}
 	c := &http.Client{Timeout: 3 * time.Second}
-	resp, err := c.Get(*u)
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, *u, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
+		return 1
+	}
+	resp, err := c.Do(req)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "healthcheck: %v\n", err)
 		return 1
@@ -126,6 +131,7 @@ func serve(args []string) int {
 	return 0
 }
 
+//nolint:gosec // G101: usage text, not a credential
 const secretsUsage = `usage: madoumaki secrets reset [--config <path>] [--yes]
 `
 
@@ -190,7 +196,7 @@ func openapi(args []string) int {
 	if *out == "" {
 		_, err = os.Stdout.Write(b)
 	} else {
-		err = os.WriteFile(*out, b, 0o644)
+		err = os.WriteFile(*out, b, 0o644) //nolint:gosec // G306: generated OpenAPI spec is a public, committed artifact
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "openapi: %v\n", err)

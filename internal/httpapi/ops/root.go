@@ -18,16 +18,17 @@ import (
 )
 
 type RootGroupItem struct {
-	ID        int64      `json:"id"`
-	ChatID    int64      `json:"chat_id"`
-	Title     string     `json:"title"`
-	Type      string     `json:"type" enum:"group,supergroup"`
-	BotStatus string     `json:"bot_status" enum:"present,left"`
-	Serving   bool       `json:"serving"`
-	AddedBy   *AddedBy   `json:"added_by" required:"false" doc:"null when unknown"`
-	JoinedAt  time.Time  `json:"joined_at"`
-	LeftAt    *time.Time `json:"left_at" nullable:"true"`
 	GroupLimitsBody
+
+	ID           int64       `json:"id"`
+	ChatID       int64       `json:"chat_id"`
+	Title        string      `json:"title"`
+	Type         string      `json:"type" enum:"group,supergroup"`
+	BotStatus    string      `json:"bot_status" enum:"present,left"`
+	Serving      bool        `json:"serving"`
+	AddedBy      *AddedBy    `json:"added_by" required:"false" doc:"null when unknown"`
+	JoinedAt     time.Time   `json:"joined_at"`
+	LeftAt       *time.Time  `json:"left_at" nullable:"true"`
 	GrantsCustom bool        `json:"grants_custom" doc:"The group has its own grant exceptions"`
 	PurgeAt      *time.Time  `json:"purge_at,omitempty" required:"false" doc:"When the group's data will be deleted; may be in the past; absent unless the bot left and it is not purged yet"`
 	PurgedAt     *time.Time  `json:"purged_at,omitempty" required:"false" doc:"When the group's data was deleted; absent unless the bot left and it was purged after leaving"`

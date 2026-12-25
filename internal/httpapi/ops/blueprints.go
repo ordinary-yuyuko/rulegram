@@ -257,7 +257,7 @@ type BlueprintCheckOutput struct{ Body BlueprintCheck }
 type ListBlueprintVersionsInput struct {
 	GroupID     int64 `path:"group_id"`
 	BlueprintID int64 `path:"blueprint_id"`
-	PageInput
+	PageInput         //nolint:embeddedstructfieldcheck // field order sets the OpenAPI parameter order
 }
 
 type BlueprintVersionPathInput struct {

@@ -74,7 +74,7 @@ func (k Key) Open(owner string, ct []byte) ([]byte, error) {
 	if len(ct) < 1+nonceSize+k.aead.Overhead() || ct[0] != version {
 		return nil, ErrCorrupt
 	}
-	pt, err := k.aead.Open(nil, ct[1:1+nonceSize], ct[1+nonceSize:], []byte(owner))
+	pt, err := k.aead.Open(nil, ct[1:1+nonceSize], ct[1+nonceSize:], []byte(owner)) //nolint:gosec // G602: length is checked above
 	if err != nil {
 		return nil, ErrCorrupt
 	}

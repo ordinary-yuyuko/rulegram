@@ -12,7 +12,7 @@ func LockGroupByChatID(ctx context.Context, tx *gorm.DB, chatID int64) (*Group, 
 	var g Group
 	err := tx.WithContext(ctx).Clauses(clause.Locking{Strength: "UPDATE"}).Where("chat_id = ?", chatID).Take(&g).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a missing row is a normal answer here, callers branch on nil
 	}
 	if err != nil {
 		return nil, err

@@ -41,9 +41,9 @@ func TestSecretsCommandUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := os.Stderr
-	os.Stderr = w
+	os.Stderr = w //nolint:reassign // capture CLI stderr output
 	code := run([]string{"secrets", "rotate"})
-	os.Stderr = old
+	os.Stderr = old //nolint:reassign // restore captured stderr
 	w.Close()
 	out, _ := io.ReadAll(r)
 	if code != 2 {

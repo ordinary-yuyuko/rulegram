@@ -197,7 +197,7 @@ func TestActionHook(t *testing.T) {
 			}) (*struct{}, error) {
 				gotGrant, _ = ops.Granted(ctx)
 				gotCaller, _ = ops.Caller(ctx)
-				return nil, nil
+				return nil, nil //nolint:nilnil // huma handler: nil output means an empty response
 			})
 			srv := httptest.NewServer(h)
 			defer srv.Close()

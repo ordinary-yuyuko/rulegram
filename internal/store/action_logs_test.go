@@ -47,12 +47,12 @@ func TestInsertActionLog(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 
-	min := store.ActionLog{GroupID: g.ID, Source: store.ActionSourceGroupSetting, Action: "delete_service_message", Result: store.ActionResultOK}
-	if err := store.InsertActionLog(ctx, db, &min); err != nil {
+	minimal := store.ActionLog{GroupID: g.ID, Source: store.ActionSourceGroupSetting, Action: "delete_service_message", Result: store.ActionResultOK}
+	if err := store.InsertActionLog(ctx, db, &minimal); err != nil {
 		t.Fatal(err)
 	}
 	var got2 store.ActionLog
-	if err := db.First(&got2, min.ID).Error; err != nil {
+	if err := db.First(&got2, minimal.ID).Error; err != nil {
 		t.Fatal(err)
 	}
 	if got2.Detail != "{}" || got2.BlueprintID != nil || got2.Reason != nil || got2.CreatedAt.IsZero() {

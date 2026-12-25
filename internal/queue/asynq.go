@@ -84,7 +84,7 @@ func NewServer(rdb *redis.Client, o Options) Server {
 		TaskCheckInterval:        o.TaskCheckInterval,
 		ShutdownTimeout:          o.ShutdownTimeout(),
 		// 不能随进程信号取消，否则一关机正在执行的任务全被记成失败。
-		BaseContext: func() context.Context { return context.Background() },
+		BaseContext: context.Background,
 		Logger:      slogAdapter{log},
 		LogLevel:    asynq.WarnLevel,
 	})

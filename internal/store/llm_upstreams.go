@@ -127,22 +127,29 @@ func LockLLMUpstream(ctx context.Context, tx *gorm.DB, id int64) (*LLMUpstream, 
 }
 
 func ListLLMUpstreams(ctx context.Context, db *gorm.DB) ([]LLMUpstreamRow, error) {
+	return listWithCounts(ctx, db, &LLMUpstreamPreset{}, "llm_upstream_id AS id, COUNT(*) AS n", "llm_upstream_id",
+		func(c LLMUpstream, counts map[int64]int64) LLMUpstreamRow {
+			return LLMUpstreamRow{LLMUpstream: c, PresetCount: counts[c.ID]}
+		})
+}
+
+func listWithCounts[T, R any](ctx context.Context, db *gorm.DB, countModel any, countSelect, countGroup string, row func(T, map[int64]int64) R) ([]R, error) {
 	db = db.WithContext(ctx)
-	var chs []LLMUpstream
-	if err := db.Order("id").Find(&chs).Error; err != nil {
+	var items []T
+	if err := db.Order("id").Find(&items).Error; err != nil {
 		return nil, translate(err)
 	}
 	var counts []idCount
-	if err := db.Model(&LLMUpstreamPreset{}).Select("llm_upstream_id AS id, COUNT(*) AS n").Group("llm_upstream_id").Scan(&counts).Error; err != nil {
+	if err := db.Model(countModel).Select(countSelect).Group(countGroup).Scan(&counts).Error; err != nil {
 		return nil, translate(err)
 	}
 	byID := make(map[int64]int64, len(counts))
 	for _, c := range counts {
 		byID[c.ID] = c.N
 	}
-	out := make([]LLMUpstreamRow, len(chs))
-	for i, c := range chs {
-		out[i] = LLMUpstreamRow{LLMUpstream: c, PresetCount: byID[c.ID]}
+	out := make([]R, len(items))
+	for i, it := range items {
+		out[i] = row(it, byID)
 	}
 	return out, nil
 }
@@ -195,24 +202,10 @@ func LockTemplate(ctx context.Context, tx *gorm.DB, id int64) (*LLMUpstreamTempl
 }
 
 func ListTemplates(ctx context.Context, db *gorm.DB) ([]TemplateRow, error) {
-	db = db.WithContext(ctx)
-	var tpls []LLMUpstreamTemplate
-	if err := db.Order("id").Find(&tpls).Error; err != nil {
-		return nil, translate(err)
-	}
-	var counts []idCount
-	if err := db.Model(&GroupLLMUpstream{}).Select("template_id AS id, COUNT(DISTINCT group_id) AS n").Group("template_id").Scan(&counts).Error; err != nil {
-		return nil, translate(err)
-	}
-	byID := make(map[int64]int64, len(counts))
-	for _, c := range counts {
-		byID[c.ID] = c.N
-	}
-	out := make([]TemplateRow, len(tpls))
-	for i, t := range tpls {
-		out[i] = TemplateRow{LLMUpstreamTemplate: t, GroupCount: byID[t.ID]}
-	}
-	return out, nil
+	return listWithCounts(ctx, db, &GroupLLMUpstream{}, "template_id AS id, COUNT(DISTINCT group_id) AS n", "template_id",
+		func(t LLMUpstreamTemplate, counts map[int64]int64) TemplateRow {
+			return TemplateRow{LLMUpstreamTemplate: t, GroupCount: counts[t.ID]}
+		})
 }
 
 func UpdateTemplate(ctx context.Context, tx *gorm.DB, t *LLMUpstreamTemplate, fields ...string) error {

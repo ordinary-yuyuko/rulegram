@@ -13,21 +13,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-//go:fix inline
-func m8bIntp(n int) *int { return new(n) }
-
-//go:fix inline
-func m8bBoolp(b bool) *bool { return new(b) }
-
-//go:fix inline
-func m8bTimep(t time.Time) *time.Time { return new(t) }
-
-//go:fix inline
-func m8bInt64p(n int64) *int64 { return new(n) }
-
-//go:fix inline
-func m8bStrp(v string) *string { return new(v) }
-
 type m8bFixture struct {
 	gid, chatID int64
 	bpIDs       []int64

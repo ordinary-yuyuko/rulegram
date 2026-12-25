@@ -1786,17 +1786,27 @@ components:
       properties:
         allow_images:
           type: boolean
+        base_url:
+          type: string
         key:
           type: string
         name:
           type: string
+        protocol:
+          enum:
+            - jev
+            - openai-compatible
+            - anthropic-compatible
+            - openrouter-llm
+            - openrouter-decisions
+          type: string
         retry:
           $ref: "#/components/schemas/LLMUpstreamRetry"
         template_id:
+          description: Omit or 0 to use protocol and base_url instead
           format: int64
           type: integer
       required:
-        - template_id
         - name
         - key
       type: object
@@ -3418,6 +3428,9 @@ components:
       properties:
         allow_images:
           type: boolean
+        base_url:
+          description: The group's own base URL; absent when it comes from a template, so template addresses never reach the group
+          type: string
         created_at:
           format: date-time
           type: string
@@ -3448,8 +3461,9 @@ components:
           $ref: "#/components/schemas/LLMUpstreamRetry"
         template:
           $ref: "#/components/schemas/GroupTemplateRef"
+          description: null when the group wrote its own base URL
         unusable_reason:
-          description: template_disabled; null when usable
+          description: template_disabled or custom_base_url_disabled; null when usable
           type:
             - string
             - "null"
@@ -3467,7 +3481,6 @@ components:
       required:
         - id
         - name
-        - template
         - protocol
         - host
         - key_last4
@@ -3515,6 +3528,9 @@ components:
     GroupLLMUpstreamsBody:
       additionalProperties: false
       properties:
+        custom_base_url:
+          description: Whether Root lets groups write their own base URL instead of picking a template
+          type: boolean
         delegation:
           type: boolean
         group_llm_upstream_count:
@@ -3547,6 +3563,7 @@ components:
         - group_llm_upstreams
         - group_llm_upstream_count
         - group_llm_upstream_limit
+        - custom_base_url
         - delegation
       type: object
     GroupLimit:
@@ -4424,9 +4441,15 @@ components:
     LLMUpstreamSettingsBody:
       additionalProperties: false
       properties:
+        group_custom_base_url:
+          description: Groups may create group LLM upstreams with their own protocol and base URL instead of a template
+          type: boolean
         group_llm_upstream_limit:
           format: int64
           type: integer
+        group_proxy:
+          description: Proxy every group LLM upstream request goes through (http, https, socks5, socks5h); a password is shown as xxxxx; empty for none
+          type: string
         program_identity:
           $ref: "#/components/schemas/ProgramIdentityBody"
         updated_at:
@@ -4439,6 +4462,8 @@ components:
           description: null when never changed
       required:
         - group_llm_upstream_limit
+        - group_custom_base_url
+        - group_proxy
         - program_identity
         - updated_at
       type: object
@@ -6718,9 +6743,14 @@ components:
     SetLLMUpstreamSettingsInputBody:
       additionalProperties: false
       properties:
+        group_custom_base_url:
+          type: boolean
         group_llm_upstream_limit:
           format: int64
           type: integer
+        group_proxy:
+          description: Empty string clears it; sending back the value with xxxxx keeps the stored password
+          type: string
         program_identity:
           $ref: "#/components/schemas/ProgramIdentityInput"
       type: object
@@ -7177,6 +7207,9 @@ components:
       properties:
         allow_images:
           type: boolean
+        base_url:
+          description: Only for one without a template
+          type: string
         key:
           type: string
         name:

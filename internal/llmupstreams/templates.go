@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -24,14 +25,20 @@ type TemplateUpdate struct {
 
 type Settings struct {
 	GroupLLMUpstreamLimit int
-	ProgramIdentity       ProgramIdentity
-	UpdatedBy             *int64
-	UpdatedAt             *time.Time
+	GroupCustomBaseURL    bool
+	// Redacted: a password in the URL comes back as xxxxx.
+	GroupProxy      string
+	ProgramIdentity ProgramIdentity
+	UpdatedBy       *int64
+	UpdatedAt       *time.Time
 }
 
 type SettingsUpdate struct {
 	GroupLLMUpstreamLimit *int
-	ProgramIdentity       *ProgramIdentity
+	GroupCustomBaseURL    *bool
+	// "" clears the proxy; the redacted form GetSettings returned keeps the stored one.
+	GroupProxy      *string
+	ProgramIdentity *ProgramIdentity
 }
 
 func latest(by1 *int64, at1 *time.Time, by2 *int64, at2 *time.Time) (*int64, *time.Time) {
@@ -157,14 +164,37 @@ func (s *Service) GetSettings(ctx context.Context) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	b, err := store.GetGroupBYOK(ctx, s.o.DB)
+	if err != nil {
+		return Settings{}, err
+	}
 	by, at = latest(by, at, idBy, idAt)
-	return Settings{GroupLLMUpstreamLimit: limit, ProgramIdentity: id, UpdatedBy: by, UpdatedAt: at}, nil
+	by, at = latest(by, at, b.UpdatedBy, b.UpdatedAt)
+	return Settings{
+		GroupLLMUpstreamLimit: limit, GroupCustomBaseURL: b.CustomBaseURL, GroupProxy: redactProxy(b.Proxy),
+		ProgramIdentity: id, UpdatedBy: by, UpdatedAt: at,
+	}, nil
 }
 
 func (s *Service) SetSettings(ctx context.Context, by int64, u SettingsUpdate) (Settings, error) {
 	var errs []FieldError
 	if u.GroupLLMUpstreamLimit != nil && !validLimit(*u.GroupLLMUpstreamLimit) {
 		errs = append(errs, FieldError{Field: "group_llm_upstream_limit", Code: CodeOutOfRange})
+	}
+	var proxy string
+	if u.GroupProxy != nil {
+		cur, err := store.GetGroupBYOK(ctx, s.o.DB)
+		if err != nil {
+			return Settings{}, err
+		}
+		if cur.Proxy != "" && strings.TrimSpace(*u.GroupProxy) == redactProxy(cur.Proxy) {
+			u.GroupProxy = nil
+		} else {
+			var code string
+			if proxy, code = validProxy(*u.GroupProxy); code != "" {
+				errs = append(errs, FieldError{Field: "group_proxy", Code: code})
+			}
+		}
 	}
 	var id ProgramIdentity
 	if u.ProgramIdentity != nil {
@@ -182,6 +212,16 @@ func (s *Service) SetSettings(ctx context.Context, by int64, u SettingsUpdate) (
 				return err
 			}
 		}
+		if u.GroupCustomBaseURL != nil {
+			if err := store.SetGroupCustomBaseURL(ctx, tx, *u.GroupCustomBaseURL, by, now); err != nil {
+				return err
+			}
+		}
+		if u.GroupProxy != nil {
+			if err := store.SetGroupProxy(ctx, tx, proxy, by, now); err != nil {
+				return err
+			}
+		}
 		if u.ProgramIdentity != nil {
 			return store.SetProgramIdentity(ctx, tx, store.ProgramIdentity{Enabled: id.Enabled, Referer: id.Referer, Title: id.Title}, by, now)
 		}
@@ -192,6 +232,9 @@ func (s *Service) SetSettings(ctx context.Context, by int64, u SettingsUpdate) (
 	}
 	if u.ProgramIdentity != nil {
 		s.idCache.invalidate()
+	}
+	if u.GroupCustomBaseURL != nil || u.GroupProxy != nil {
+		s.byokCache.invalidate()
 	}
 	return s.GetSettings(ctx)
 }

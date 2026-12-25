@@ -13,7 +13,10 @@ import (
 )
 
 type CreateGroupLLMUpstreamInput struct {
+	// 0 with Protocol and BaseURL set builds one without a template, when Root allows it.
 	TemplateID  int64
+	Protocol    string
+	BaseURL     string
 	Name        string
 	Key         string
 	AllowImages bool
@@ -23,6 +26,7 @@ type CreateGroupLLMUpstreamInput struct {
 type UpdateGroupLLMUpstreamInput struct {
 	Name        *string
 	Key         *string
+	BaseURL     *string
 	AllowImages *bool
 	Retry       *RetrySettings
 }
@@ -56,11 +60,14 @@ type TemplateRef struct {
 }
 
 type GroupLLMUpstreamView struct {
-	ID             int64
-	Name           string
-	Template       TemplateRef
-	Protocol       string
-	Host           string
+	ID   int64
+	Name string
+	// nil for one the group built with its own base URL.
+	Template *TemplateRef
+	Protocol string
+	Host     string
+	// Only set when Template is nil: the group wrote this address itself.
+	BaseURL        *string
 	KeyLast4       *string
 	AllowImages    bool
 	Usable         bool
@@ -79,6 +86,7 @@ type GroupLLMUpstreamsView struct {
 	GroupLLMUpstreams     []GroupLLMUpstreamView
 	GroupLLMUpstreamCount int
 	GroupLLMUpstreamLimit int
+	CustomBaseURL         bool
 	Delegation            bool
 }
 
@@ -108,23 +116,27 @@ func (s *Service) groupLLMUpstreamView(ctx context.Context, gc store.GroupLLMUps
 	if err != nil {
 		return GroupLLMUpstreamView{}, err
 	}
-	return s.buildGroupLLMUpstreamView(gc, names), nil
+	b, err := store.GetGroupBYOK(ctx, s.o.DB)
+	if err != nil {
+		return GroupLLMUpstreamView{}, err
+	}
+	return s.buildGroupLLMUpstreamView(gc, names, b.CustomBaseURL), nil
 }
 
-func (s *Service) buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map[int64]string) GroupLLMUpstreamView {
-	_, usable, reason := ResolveGroup(gc, gc.Template, gc.GroupID)
+func (s *Service) buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map[int64]string, customAllowed bool) GroupLLMUpstreamView {
+	_, usable, reason := ResolveGroup(gc, gc.GroupID, customAllowed)
 	retry := groupRetry(gc)
 	eff, warn := s.retryView(retry)
 	by := Actor{TelegramID: gc.CreatedBy}
 	if n, ok := names[gc.CreatedBy]; ok {
 		by.DisplayName = &n
 	}
-	return GroupLLMUpstreamView{
+	protocol, baseURL := groupEndpoint(gc)
+	v := GroupLLMUpstreamView{
 		ID:             gc.ID,
 		Name:           gc.Name,
-		Template:       TemplateRef{ID: gc.Template.ID, Name: gc.Template.Name},
-		Protocol:       gc.Template.Protocol,
-		Host:           displayHost(gc.Template.BaseURL),
+		Protocol:       protocol,
+		Host:           displayHost(baseURL),
 		KeyLast4:       gc.KeyLast4,
 		AllowImages:    gc.AllowImages,
 		Usable:         usable,
@@ -136,6 +148,12 @@ func (s *Service) buildGroupLLMUpstreamView(gc store.GroupLLMUpstream, names map
 		Effective:      eff,
 		Warnings:       warn,
 	}
+	if gc.Template != nil {
+		v.Template = &TemplateRef{ID: gc.Template.ID, Name: gc.Template.Name}
+	} else {
+		v.BaseURL = &baseURL
+	}
+	return v
 }
 
 func groupRetry(gc store.GroupLLMUpstream) RetrySettings {
@@ -160,6 +178,20 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 	if in.Retry != nil {
 		fe = append(fe, validRetry(*in.Retry)...)
 	}
+	custom := in.TemplateID == 0
+	var baseURL string
+	if custom {
+		if in.Protocol == "" {
+			fe = append(fe, FieldError{Field: "protocol", Code: CodeRequired})
+		} else if !validProtocol(in.Protocol) {
+			fe = append(fe, FieldError{Field: "protocol", Code: CodeNotSupported})
+		}
+		if baseURL, code = normalizeBaseURL(in.BaseURL); code != "" {
+			fe = append(fe, FieldError{Field: "base_url", Code: code})
+		}
+	} else if in.Protocol != "" || in.BaseURL != "" {
+		fe = append(fe, FieldError{Field: "base_url", Code: CodeNotSupported})
+	}
 	if len(fe) > 0 {
 		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
 	}
@@ -171,12 +203,29 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 		if err != nil {
 			return err
 		}
-		tpl, err := store.GetTemplate(ctx, tx, in.TemplateID)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && !tpl.Enabled) {
-			return templateUnavailable()
+		now := s.o.Clock()
+		gc := store.GroupLLMUpstream{
+			GroupID: groupID, Name: name, AllowImages: in.AllowImages,
+			CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
 		}
-		if err != nil {
-			return err
+		if custom {
+			b, err := store.GetGroupBYOK(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !b.CustomBaseURL {
+				return &OpError{Reason: ReasonInvalidInput, Fields: []FieldError{{Field: "base_url", Code: CodeCustomNotAllowed}}}
+			}
+			gc.Protocol, gc.BaseURL = &in.Protocol, &baseURL
+		} else {
+			tpl, err := store.GetTemplate(ctx, tx, in.TemplateID)
+			if errors.Is(err, store.ErrNotFound) || (err == nil && !tpl.Enabled) {
+				return templateUnavailable()
+			}
+			if err != nil {
+				return err
+			}
+			gc.TemplateID = &tpl.ID
 		}
 		limit, _, err := effectiveGroupLimit(ctx, tx, g)
 		if err != nil {
@@ -188,11 +237,6 @@ func (s *Service) CreateGroupLLMUpstream(ctx context.Context, by, groupID int64,
 		}
 		if n >= int64(limit) {
 			return &OpError{Reason: ReasonLimitReached, Msg: fmt.Sprintf("group LLM upstream limit is %d", limit)}
-		}
-		now := s.o.Clock()
-		gc := store.GroupLLMUpstream{
-			GroupID: groupID, TemplateID: tpl.ID, Name: name, AllowImages: in.AllowImages,
-			CreatedBy: by, UpdatedBy: by, CreatedAt: now, UpdatedAt: now,
 		}
 		if in.Retry != nil {
 			setGroupRetry(&gc, *in.Retry)
@@ -242,6 +286,13 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 	if in.Retry != nil {
 		fe = append(fe, validRetry(*in.Retry)...)
 	}
+	var baseURL string
+	if in.BaseURL != nil {
+		var code string
+		if baseURL, code = normalizeBaseURL(*in.BaseURL); code != "" {
+			fe = append(fe, FieldError{Field: "base_url", Code: code})
+		}
+	}
 	if len(fe) > 0 {
 		return nil, &OpError{Reason: ReasonInvalidInput, Fields: fe}
 	}
@@ -251,6 +302,20 @@ func (s *Service) UpdateGroupLLMUpstream(ctx context.Context, by, groupID, id in
 			return err
 		}
 		fields := []string{"updated_by", "updated_at"}
+		if in.BaseURL != nil {
+			if gc.Template != nil {
+				return &OpError{Reason: ReasonInvalidInput, Fields: []FieldError{{Field: "base_url", Code: CodeNotSupported}}}
+			}
+			b, err := store.GetGroupBYOK(ctx, tx)
+			if err != nil {
+				return err
+			}
+			if !b.CustomBaseURL {
+				return &OpError{Reason: ReasonInvalidInput, Fields: []FieldError{{Field: "base_url", Code: CodeCustomNotAllowed}}}
+			}
+			gc.BaseURL = &baseURL
+			fields = append(fields, "base_url")
+		}
 		if in.Name != nil {
 			gc.Name = name
 			fields = append(fields, "name")
@@ -352,8 +417,13 @@ func (s *Service) ListForGroup(ctx context.Context, groupID int64) (GroupLLMUpst
 	if err != nil {
 		return out, err
 	}
+	b, err := store.GetGroupBYOK(ctx, s.o.DB)
+	if err != nil {
+		return out, err
+	}
+	out.CustomBaseURL = b.CustomBaseURL
 	for _, gc := range gcs {
-		out.GroupLLMUpstreams = append(out.GroupLLMUpstreams, s.buildGroupLLMUpstreamView(gc, names))
+		out.GroupLLMUpstreams = append(out.GroupLLMUpstreams, s.buildGroupLLMUpstreamView(gc, names, b.CustomBaseURL))
 	}
 	out.GroupLLMUpstreamCount = len(gcs)
 	if out.GroupLLMUpstreamLimit, _, err = effectiveGroupLimit(ctx, s.o.DB, &g); err != nil {

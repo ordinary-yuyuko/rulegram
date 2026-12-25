@@ -86,6 +86,8 @@ type ProgramIdentityInput struct {
 
 type LLMUpstreamSettingsBody struct {
 	GroupLLMUpstreamLimit int                 `json:"group_llm_upstream_limit"`
+	GroupCustomBaseURL    bool                `json:"group_custom_base_url" doc:"Groups may create group LLM upstreams with their own protocol and base URL instead of a template"`
+	GroupProxy            string              `json:"group_proxy" doc:"Proxy every group LLM upstream request goes through (http, https, socks5, socks5h); a password is shown as xxxxx; empty for none"`
 	ProgramIdentity       ProgramIdentityBody `json:"program_identity"`
 	UpdatedBy             *RootRef            `json:"updated_by" required:"false" doc:"null when never changed"`
 	UpdatedAt             *time.Time          `json:"updated_at" nullable:"true"`
@@ -202,6 +204,8 @@ type LLMUpstreamSettingsOutput struct {
 type SetLLMUpstreamSettingsInput struct {
 	Body struct {
 		GroupLLMUpstreamLimit *int                  `json:"group_llm_upstream_limit,omitempty"`
+		GroupCustomBaseURL    *bool                 `json:"group_custom_base_url,omitempty"`
+		GroupProxy            *string               `json:"group_proxy,omitempty" doc:"Empty string clears it; sending back the value with xxxxx keeps the stored password"`
 		ProgramIdentity       *ProgramIdentityInput `json:"program_identity,omitempty"`
 	}
 }
@@ -279,6 +283,8 @@ func settingsOutput(ctx context.Context, svc *llmupstreams.Service, s llmupstrea
 	id := s.ProgramIdentity
 	out := &LLMUpstreamSettingsOutput{Body: LLMUpstreamSettingsBody{
 		GroupLLMUpstreamLimit: s.GroupLLMUpstreamLimit,
+		GroupCustomBaseURL:    s.GroupCustomBaseURL,
+		GroupProxy:            s.GroupProxy,
 		ProgramIdentity: ProgramIdentityBody{
 			Enabled: id.Enabled, Referer: id.Referer, Title: id.Title,
 			DefaultReferer: llmupstreams.DefaultIdentityReferer, DefaultTitle: llmupstreams.DefaultIdentityTitle,
@@ -489,7 +495,7 @@ func RegisterRootLLMUpstreams(api huma.API, svc *llmupstreams.Service) {
 
 	huma.Register(api, op("setLLMUpstreamSettings", http.MethodPut, "/api/root/llm-upstream-settings", "Set LLM upstream settings", 0),
 		func(ctx context.Context, in *SetLLMUpstreamSettingsInput) (*LLMUpstreamSettingsOutput, error) {
-			u := llmupstreams.SettingsUpdate{GroupLLMUpstreamLimit: in.Body.GroupLLMUpstreamLimit}
+			u := llmupstreams.SettingsUpdate{GroupLLMUpstreamLimit: in.Body.GroupLLMUpstreamLimit, GroupCustomBaseURL: in.Body.GroupCustomBaseURL, GroupProxy: in.Body.GroupProxy}
 			if p := in.Body.ProgramIdentity; p != nil {
 				u.ProgramIdentity = &llmupstreams.ProgramIdentity{Enabled: p.Enabled, Referer: p.Referer, Title: p.Title}
 			}

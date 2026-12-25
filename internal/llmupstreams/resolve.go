@@ -24,11 +24,18 @@ func ResolvePlatform(c store.LLMUpstream, presetCount int, ex *store.LLMUpstream
 	return true, ""
 }
 
-func ResolveGroup(gc store.GroupLLMUpstream, tmpl store.LLMUpstreamTemplate, groupID int64) (found, usable bool, reason string) {
+// customAllowed is Root's 允许群自填 base URL switch; turning it off stops the group LLM upstreams that have no template.
+func ResolveGroup(gc store.GroupLLMUpstream, groupID int64, customAllowed bool) (found, usable bool, reason string) {
 	if gc.GroupID != groupID {
 		return false, false, ""
 	}
-	if !tmpl.Enabled {
+	if gc.Template == nil {
+		if !customAllowed {
+			return true, false, ReasonCustomBaseURLDisabled
+		}
+		return true, true, ""
+	}
+	if !gc.Template.Enabled {
 		return true, false, ReasonTemplateDisabled
 	}
 	return true, true, ""

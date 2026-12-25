@@ -20,7 +20,7 @@ func TestDeleteTemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, gid := range []int64{e.group(t, -100), e.group(t, -200)} {
-		gc := store.GroupLLMUpstream{GroupID: gid, TemplateID: used.ID, Name: "gc" + string(rune('a'+i))}
+		gc := store.GroupLLMUpstream{GroupID: gid, TemplateID: &used.ID, Name: "gc" + string(rune('a'+i))}
 		if err := store.CreateGroupLLMUpstream(ctx, e.db, &gc); err != nil {
 			t.Fatal(err)
 		}

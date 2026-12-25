@@ -141,7 +141,7 @@ func TestTemplatesAndGroupLLMUpstreams(t *testing.T) {
 	}
 
 	mk := func(groupID, templateID int64, name string) (*store.GroupLLMUpstream, error) {
-		c := &store.GroupLLMUpstream{GroupID: groupID, TemplateID: templateID, Name: name, CreatedBy: 1, UpdatedBy: 1}
+		c := &store.GroupLLMUpstream{GroupID: groupID, TemplateID: &templateID, Name: name, CreatedBy: 1, UpdatedBy: 1}
 		return c, tx(t, db, func(tx *gorm.DB) error {
 			if _, err := store.LockGroupByID(ctx, tx, groupID); err != nil {
 				return err

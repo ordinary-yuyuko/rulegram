@@ -107,8 +107,9 @@ type Options struct {
 }
 
 type Service struct {
-	o       Options
-	idCache identityCache
+	o         Options
+	idCache   identityCache
+	byokCache byokCache
 }
 
 func New(o Options) *Service {

@@ -111,7 +111,7 @@ func TestDeleteTemplateRace(t *testing.T) {
 		gid := e.group(t, -100)
 		tid := e.template(t, "t", "https://a.example.com")
 		tx := e.db.Begin()
-		gc := store.GroupLLMUpstream{GroupID: gid, TemplateID: tid, Name: "c"}
+		gc := store.GroupLLMUpstream{GroupID: gid, TemplateID: &tid, Name: "c"}
 		if err := store.CreateGroupLLMUpstream(ctx, tx, &gc); err != nil {
 			tx.Rollback()
 			t.Fatal(err)

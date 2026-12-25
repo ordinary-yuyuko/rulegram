@@ -463,7 +463,7 @@ func TestGroupLLMUpstreams(t *testing.T) {
 		r = e.call(t, e.owner, http.MethodPatch, gcPath(e.gid, gcIDs(id)), map[string]any{"name": "renamed"})
 		r.want(t, "rename", http.StatusOK)
 		after := e.row(t, id)
-		if after.Name != "renamed" || !bytes.Equal(before.KeyCiphertext, after.KeyCiphertext) || *after.KeyLast4 != "2222" || after.TemplateID != before.TemplateID {
+		if after.Name != "renamed" || !bytes.Equal(before.KeyCiphertext, after.KeyCiphertext) || *after.KeyLast4 != "2222" || *after.TemplateID != *before.TemplateID {
 			t.Fatalf("after rename = %+v", after)
 		}
 		e.call(t, e.owner, http.MethodPatch, gcPath(e.gid, gcIDs(id)), map[string]any{"key": ""}).wantField(t, "empty key", "body.key", "required")

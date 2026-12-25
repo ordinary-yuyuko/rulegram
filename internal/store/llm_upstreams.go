@@ -254,6 +254,45 @@ func SetGroupLLMUpstreamLimit(ctx context.Context, tx *gorm.DB, n int, by int64,
 	return translate(PutSetting(ctx, tx, SettingGroupLLMUpstreamLimit, strconv.Itoa(n), by, at))
 }
 
+type GroupBYOK struct {
+	CustomBaseURL bool
+	// The full proxy URL including any password; empty means no proxy.
+	Proxy     string
+	UpdatedBy *int64
+	UpdatedAt *time.Time
+}
+
+func GetGroupBYOK(ctx context.Context, db *gorm.DB) (GroupBYOK, error) {
+	var out GroupBYOK
+	for _, key := range []string{SettingGroupCustomBaseURL, SettingGroupProxy} {
+		s, err := GetSetting(ctx, db, key)
+		if err != nil {
+			return GroupBYOK{}, translate(err)
+		}
+		if s == nil {
+			continue
+		}
+		if key == SettingGroupCustomBaseURL {
+			out.CustomBaseURL = s.Value == "true"
+		} else {
+			out.Proxy = s.Value
+		}
+		if out.UpdatedAt == nil || s.UpdatedAt.After(*out.UpdatedAt) {
+			t := s.UpdatedAt
+			out.UpdatedAt, out.UpdatedBy = &t, s.UpdatedBy
+		}
+	}
+	return out, nil
+}
+
+func SetGroupCustomBaseURL(ctx context.Context, tx *gorm.DB, on bool, by int64, at time.Time) error {
+	return translate(PutSetting(ctx, tx, SettingGroupCustomBaseURL, strconv.FormatBool(on), by, at))
+}
+
+func SetGroupProxy(ctx context.Context, tx *gorm.DB, proxy string, by int64, at time.Time) error {
+	return translate(PutSetting(ctx, tx, SettingGroupProxy, proxy, by, at))
+}
+
 type ProgramIdentity struct {
 	Enabled bool   `json:"enabled"`
 	Referer string `json:"referer"`

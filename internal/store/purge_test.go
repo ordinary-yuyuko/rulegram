@@ -80,7 +80,7 @@ func m8bFullGroup(t *testing.T, db *gorm.DB, chatID int64, upstreamID, tplID int
 		if err := store.InsertActionLog(ctx, tx, &store.ActionLog{CreatedAt: now, GroupID: g.ID, Source: store.ActionSourceGroupSetting, Action: "delete_service_message", Result: store.ActionResultOK}); err != nil {
 			return err
 		}
-		if err := tx.Omit("Group", "Template").Create(&store.GroupLLMUpstream{GroupID: g.ID, TemplateID: tplID, Name: "own", KeyCiphertext: []byte("k"), CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
+		if err := tx.Omit("Group", "Template").Create(&store.GroupLLMUpstream{GroupID: g.ID, TemplateID: &tplID, Name: "own", KeyCiphertext: []byte("k"), CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}).Error; err != nil {
 			return err
 		}
 		if err := tx.Omit("Group").Create(&store.GroupAdmin{GroupID: g.ID, TelegramID: 1, AdminType: store.AdminTypeOwner, DisplayName: "o"}).Error; err != nil {

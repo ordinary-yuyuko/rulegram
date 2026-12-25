@@ -80,11 +80,13 @@
 | LLM 协议 | `openai-compatible`、`anthropic-compatible`、`openrouter-llm` | 大模型协议的合称，与决策协议区分。不确定、作答方式只在 LLM 协议上有 | LLM 渠道 |
 | 决策协议 | `jev`、`openrouter-decisions`；`llmclient.IsDecisionProtocol` | 答案带概率、没有不确定和作答方式、额外请求参数必须是 `{}` 的协议 | |
 | 程序身份 | 实例设置 `llm_upstreams.program_identity` | Root 设的一份全实例设置，默认开。开着时发给所有LLM上游的请求带 `User-Agent: madoumaki/<版本>`，OpenRouter 的两个协议再带 `HTTP-Referer`（地址）和 `X-OpenRouter-Title`（名称）；关掉时这些都不发 | |
-| LLM上游模板 | `LLMUpstreamTemplate` / `llm_upstream_templates` | Root 建的「名称 + LLM上游协议 + base URL」，不带密钥。群自带密钥只能发往模板里的地址 | 渠道模板 |
-| 群自带LLM上游 | `GroupLLMUpstream` / `group_llm_upstreams` | 一个群基于LLM上游模板建的LLM上游，恰好一把群自带密钥，只属于这个群 | 群自带渠道、群渠道 |
+| LLM上游模板 | `LLMUpstreamTemplate` / `llm_upstream_templates` | Root 建的「名称 + LLM上游协议 + base URL」，不带密钥。没开允许群自填 base URL 时，群自带密钥只能发往模板里的地址 | 渠道模板 |
+| 群自带LLM上游 | `GroupLLMUpstream` / `group_llm_upstreams` | 一个群基于LLM上游模板建的LLM上游，或在允许群自填 base URL 时自己填协议和 base URL 建的（`template_id` 为空），恰好一把群自带密钥，只属于这个群 | 群自带渠道、群渠道 |
 | 平台密钥 | 密钥类型 `platform` | Root 填在平台LLM上游上的密钥 | |
 | 群自带密钥 | 密钥类型 `group` | 群自带LLM上游上的那把密钥 | |
 | BYOK | 界面用词 | 网页上标在群自带LLM上游上 | |
+| 允许群自填 base URL | 实例设置 `llm_upstreams.group_custom_base_url` | Root 在「群 BYOK 上游设置」里的开关，默认关。开着时群可以不选LLM上游模板，自己填协议和 base URL 建群自带LLM上游；关掉后这样建的照常保留但不可用 | |
+| BYOK 代理 | 实例设置 `llm_upstreams.group_proxy`；`llmclient.Target.Proxy` | Root 设的一个代理地址（http、https、socks5、socks5h），发往群自带LLM上游的所有请求都走它，包括测试连接和 Root 测试LLM上游模板；平台LLM上游不走。接口返回时密码显示成 `xxxxx` | |
 | 群自带LLM上游数量上限 | 默认值：实例设置 `llm_upstreams.group_limit`；单个群：`groups.llm_upstream_limit` | 每个群最多能建多少个群自带LLM上游。Root 设默认值，也可以给单个群单独设；超出上限时已有的照常可用，只是不能新建 | |
 | 加密密钥 | `secrets.key`（`MADOUMAKI_SECRETS_KEY`） | 配置里用来加密平台密钥、群自带密钥和用户 bot 的 token 的那一把，不支持更换；丢了只能 `madoumaki secrets reset`，它同时清空所有用户 bot 的 token | |
 | 允许图片 | `allow_images`（平台LLM上游、群自带LLM上游上各一个） | LLM上游上的开关，默认关，配这个 LLM上游的人定。关着时决策节点不向它发图片；开着而上游实际不收图片时，决策节点失败（里程碑 5.5） | 视觉开关、多模态 |

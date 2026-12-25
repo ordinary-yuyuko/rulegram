@@ -624,7 +624,7 @@ func TestRootLLMUpstreams(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := time.Now().UTC()
-		gc := store.GroupLLMUpstream{GroupID: g.ID, TemplateID: used.ID, Name: "ours", KeyCiphertext: []byte{1}, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
+		gc := store.GroupLLMUpstream{GroupID: g.ID, TemplateID: &used.ID, Name: "ours", KeyCiphertext: []byte{1}, CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 		if err := e.DB.Create(&gc).Error; err != nil {
 			t.Fatal(err)
 		}

@@ -55,7 +55,7 @@ func (s *Service) TestTemplate(ctx context.Context, id int64) (TestResult, error
 	if err != nil {
 		return TestResult{}, err
 	}
-	t := llmclient.Target{Protocol: tpl.Protocol, BaseURL: tpl.BaseURL, Timeout: s.o.Defaults.Timeout}
+	t := llmclient.Target{Protocol: tpl.Protocol, BaseURL: tpl.BaseURL, Timeout: s.o.Defaults.Timeout, Proxy: s.byok(ctx, s.o.Log).proxy}
 	return s.runTest(ctx, kv.LLMUpstreamTestKey('t', id), "template", id, t, func() (string, error) { return "", nil })
 }
 
@@ -64,10 +64,12 @@ func (s *Service) TestGroupLLMUpstream(ctx context.Context, groupID, id int64) (
 	if err != nil {
 		return TestResult{}, err
 	}
-	if !gc.Template.Enabled {
-		return TestResult{}, &OpError{Reason: ReasonTemplateDisabled}
+	bs := s.byok(ctx, s.o.Log)
+	if _, ok, reason := ResolveGroup(*gc, groupID, bs.custom); !ok {
+		return TestResult{}, &OpError{Reason: reason}
 	}
-	t := llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL, Timeout: EffectiveOf(groupRetry(*gc), s.o.Defaults).Timeout}
+	protocol, baseURL := groupEndpoint(*gc)
+	t := llmclient.Target{Protocol: protocol, BaseURL: baseURL, Timeout: EffectiveOf(groupRetry(*gc), s.o.Defaults).Timeout, Proxy: bs.proxy}
 	return s.runTest(ctx, kv.LLMUpstreamTestKey('g', id), "group_llm_upstream", id, t, func() (string, error) {
 		key, err := s.o.Key.Open(secrets.GroupLLMUpstreamOwner(id), gc.KeyCiphertext)
 		return string(key), err

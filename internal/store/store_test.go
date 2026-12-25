@@ -284,7 +284,7 @@ func TestLLMUpstreamTables(t *testing.T) {
 
 	gc := func(groupID, templateID int64, name string) error {
 		return store.Translate(db.Create(&store.GroupLLMUpstream{
-			GroupID: groupID, TemplateID: templateID, Name: name, KeyCiphertext: []byte{0}, CreatedBy: 1, UpdatedBy: 1,
+			GroupID: groupID, TemplateID: &templateID, Name: name, KeyCiphertext: []byte{0}, CreatedBy: 1, UpdatedBy: 1,
 		}).Error)
 	}
 	if err := gc(g1.ID, tpl.ID, "a"); err != nil {

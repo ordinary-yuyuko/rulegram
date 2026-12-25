@@ -48,22 +48,26 @@ func TestResolvePlatform(t *testing.T) {
 }
 
 func TestResolveGroup(t *testing.T) {
+	off, on := &store.LLMUpstreamTemplate{}, &store.LLMUpstreamTemplate{Enabled: true}
 	cases := []struct {
 		name          string
 		gc            store.GroupLLMUpstream
-		tmpl          store.LLMUpstreamTemplate
+		custom        bool
 		group         int64
 		found, usable bool
 		reason        string
 	}{
-		{"other group, template disabled", store.GroupLLMUpstream{GroupID: 2}, store.LLMUpstreamTemplate{}, 1, false, false, ""},
-		{"other group, template enabled", store.GroupLLMUpstream{GroupID: 2}, store.LLMUpstreamTemplate{Enabled: true}, 1, false, false, ""},
-		{"template disabled", store.GroupLLMUpstream{GroupID: 1}, store.LLMUpstreamTemplate{}, 1, true, false, ReasonTemplateDisabled},
-		{"usable", store.GroupLLMUpstream{GroupID: 1}, store.LLMUpstreamTemplate{Enabled: true}, 1, true, true, ""},
+		{"other group, template disabled", store.GroupLLMUpstream{GroupID: 2, Template: off}, true, 1, false, false, ""},
+		{"other group, template enabled", store.GroupLLMUpstream{GroupID: 2, Template: on}, true, 1, false, false, ""},
+		{"template disabled", store.GroupLLMUpstream{GroupID: 1, Template: off}, true, 1, true, false, ReasonTemplateDisabled},
+		{"usable", store.GroupLLMUpstream{GroupID: 1, Template: on}, false, 1, true, true, ""},
+		{"own base URL, allowed", store.GroupLLMUpstream{GroupID: 1}, true, 1, true, true, ""},
+		{"own base URL, switched off", store.GroupLLMUpstream{GroupID: 1}, false, 1, true, false, ReasonCustomBaseURLDisabled},
+		{"own base URL, other group", store.GroupLLMUpstream{GroupID: 2}, true, 1, false, false, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f, u, r := ResolveGroup(tc.gc, tc.tmpl, tc.group)
+			f, u, r := ResolveGroup(tc.gc, tc.group, tc.custom)
 			if f != tc.found || u != tc.usable || r != tc.reason {
 				t.Fatalf("got (%v, %v, %q), want (%v, %v, %q)", f, u, r, tc.found, tc.usable, tc.reason)
 			}

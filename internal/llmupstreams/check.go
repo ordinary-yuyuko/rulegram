@@ -99,15 +99,17 @@ func (s *Service) check(ctx context.Context, groupID int64, ref LLMUpstreamRef, 
 		if err != nil {
 			return checked{}, err
 		}
-		found, ok, reason := ResolveGroup(*gc, gc.Template, groupID)
+		bs := s.byok(ctx, s.o.Log)
+		found, ok, reason := ResolveGroup(*gc, groupID, bs.custom)
 		if !found {
 			return notFound, nil
 		}
 		if !ok {
 			resolveRsn = reason
 		}
+		protocol, baseURL := groupEndpoint(*gc)
 		it = &invokeTarget{
-			target:  llmclient.Target{Protocol: gc.Template.Protocol, BaseURL: gc.Template.BaseURL},
+			target:  llmclient.Target{Protocol: protocol, BaseURL: baseURL, Proxy: bs.proxy},
 			owner:   secrets.GroupLLMUpstreamOwner(gc.ID),
 			ct:      gc.KeyCiphertext,
 			kindTag: 'g',

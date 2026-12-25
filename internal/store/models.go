@@ -238,6 +238,8 @@ const (
 	SettingSecretsCheck          = "secrets.check"
 	SettingGroupLLMUpstreamLimit = "llm_upstreams.group_limit"
 	SettingProgramIdentity       = "llm_upstreams.program_identity"
+	SettingGroupCustomBaseURL    = "llm_upstreams.group_custom_base_url"
+	SettingGroupProxy            = "llm_upstreams.group_proxy"
 
 	DefaultGroupLLMUpstreamLimit = 10
 )
@@ -294,17 +296,20 @@ type LLMUpstreamTemplate struct {
 	UpdatedAt time.Time `gorm:"not null"`
 }
 
+// TemplateID is nil for one the group built with its own Protocol and BaseURL instead of a template.
 type GroupLLMUpstream struct {
-	ID             int64               `gorm:"primaryKey;autoIncrement"`
-	GroupID        int64               `gorm:"not null;uniqueIndex:idx_group_llm_upstreams_name,priority:1"`
-	Group          Group               `gorm:"constraint:OnDelete:CASCADE"`
-	TemplateID     int64               `gorm:"not null;index"`
-	Template       LLMUpstreamTemplate `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
-	Name           string              `gorm:"size:64;not null;uniqueIndex:idx_group_llm_upstreams_name,priority:2"`
-	KeyCiphertext  []byte              `gorm:"not null"`
-	KeyLast4       *string             `gorm:"size:4"`
-	AllowImages    bool                `gorm:"not null;default:false"`
-	TimeoutMS      *int64              `gorm:"column:timeout_ms"`
+	ID             int64                `gorm:"primaryKey;autoIncrement"`
+	GroupID        int64                `gorm:"not null;uniqueIndex:idx_group_llm_upstreams_name,priority:1"`
+	Group          Group                `gorm:"constraint:OnDelete:CASCADE"`
+	TemplateID     *int64               `gorm:"index"`
+	Template       *LLMUpstreamTemplate `gorm:"foreignKey:TemplateID;constraint:OnDelete:RESTRICT"`
+	Protocol       *string              `gorm:"size:32"`
+	BaseURL        *string              `gorm:"column:base_url;size:512"`
+	Name           string               `gorm:"size:64;not null;uniqueIndex:idx_group_llm_upstreams_name,priority:2"`
+	KeyCiphertext  []byte               `gorm:"not null"`
+	KeyLast4       *string              `gorm:"size:4"`
+	AllowImages    bool                 `gorm:"not null;default:false"`
+	TimeoutMS      *int64               `gorm:"column:timeout_ms"`
 	MaxRetries     *int
 	RetryBackoffMS *int64    `gorm:"column:retry_backoff_ms"`
 	CreatedBy      int64     `gorm:"not null"`

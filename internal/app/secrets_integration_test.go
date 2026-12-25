@@ -155,7 +155,7 @@ func seedSecrets(t *testing.T, db *gorm.DB, k secrets.Key) int64 {
 		CreatedAt: now, UpdatedAt: now, LLMUpstreamDelegation: true}
 	must(db.Create(&g).Error)
 	for i := range 5 {
-		gc := store.GroupLLMUpstream{GroupID: g.ID, TemplateID: tpl.ID, Name: fmt.Sprintf("gc%d", i), KeyCiphertext: []byte{0},
+		gc := store.GroupLLMUpstream{GroupID: g.ID, TemplateID: &tpl.ID, Name: fmt.Sprintf("gc%d", i), KeyCiphertext: []byte{0},
 			CreatedBy: 1, UpdatedBy: 1, CreatedAt: now, UpdatedAt: now}
 		must(db.Create(&gc).Error)
 		must(db.Model(&gc).Update("key_ciphertext", k.Seal(secrets.GroupLLMUpstreamOwner(gc.ID), []byte("sk-group-key"))).Error)

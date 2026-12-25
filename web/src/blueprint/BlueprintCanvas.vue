@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, provide, ref, watch } from 'vue'
+import { computed, markRaw, onBeforeUnmount, provide, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Background, VueFlow, type Connection, type ConnectionState, type FinalConnectionState, type OnConnectStartParams, type VueFlowInstance } from '@xyflow/vue'
 import '@xyflow/vue/style.css'
 import AppIcon from '../components/AppIcon.vue'
+import ArcaneSigil from '../components/ArcaneSigil.vue'
 import { usePrefsStore } from '../stores/prefs'
 import ConnectionWatch from './ConnectionWatch.vue'
+import ExecEdge from './ExecEdge.vue'
 import { canvasKey, useCanvasHost, type CanvasPort, type CanvasPorts, type DragState, type NodeWalk, type PortLink } from './context'
 import {
   connectionProblem,
@@ -22,6 +24,7 @@ import { EMPTY_PORTS, isExec, type NodePorts, type PortLookup, type PortTable } 
 import { nodeTypes } from './nodes'
 
 const MIN_ZOOM = 0.28
+const edgeTypes = { default: markRaw(ExecEdge) }
 const MAX_ZOOM = 1.65
 // @xyflow/system 1.x 把数字 padding 当像素（0.2 会被取整成 0），不是比例
 const FIT = { maxZoom: 1, padding: 28 }
@@ -441,10 +444,12 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
     @pointerdown="onPanePointerDown"
     @contextmenu="onContextMenu"
   >
+    <ArcaneSigil class="bp-sigil" />
     <VueFlow
       v-model:nodes="nodes"
       v-model:edges="edges"
       :node-types="nodeTypes"
+      :edge-types="edgeTypes"
       :nodes-draggable="!readonly"
       :nodes-connectable="!readonly"
       :elements-selectable="true"
@@ -520,7 +525,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   min-width: 0;
   min-height: 0;
   height: 100%;
-  background: var(--canvas);
+  background: radial-gradient(ellipse 70% 60% at 42% 42%, var(--canvas-from), var(--canvas) 78%);
   --xy-edge-stroke: var(--edge-strong);
   --xy-edge-stroke-width: 2;
   --xy-edge-stroke-selected: var(--ink);
@@ -529,9 +534,26 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   --xy-selection-background-color: color-mix(in srgb, var(--accent) 8%, transparent);
   --xy-selection-border: 1px dotted var(--accent);
   --xy-attribution-background-color: transparent;
+  --bp-exec-glow: 45%;
 }
 :root[data-theme='light'] .bp-canvas {
+  --bp-exec-glow: 30%;
   background: var(--paper-grain), linear-gradient(var(--canvas-from), var(--canvas));
+}
+.bp-sigil {
+  position: absolute;
+  left: 38%;
+  top: 50%;
+  width: 620px;
+  height: 620px;
+  margin: -310px 0 0 -310px;
+  color: var(--accent);
+  opacity: 0.085;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-theme='light'] .bp-sigil {
+  opacity: 0.13;
 }
 .bp-canvas :deep(.vue-flow) {
   --xy-background-color: transparent;
@@ -554,7 +576,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 .bp-canvas :deep(.vue-flow__node:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
-  border-radius: 7px;
+  border-radius: 4px;
 }
 .bp-canvas :deep(.vue-flow__attribution) {
   color: var(--muted);
@@ -587,7 +609,24 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   --type: var(--kv);
 }
 .bp-canvas :deep(.bp-edge.exec .vue-flow__edge-path) {
-  stroke: var(--ink);
+  stroke: var(--accent);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) var(--bp-exec-glow), transparent));
+}
+.bp-canvas :deep(.bp-edge-rune) {
+  fill: var(--canvas);
+  stroke: var(--accent);
+  stroke-width: 1.3;
+  pointer-events: none;
+}
+.bp-canvas :deep(.bp-edge.data .bp-edge-rune) {
+  display: none;
+}
+.bp-canvas :deep(.bp-edge.has-error .bp-edge-rune) {
+  stroke: var(--red);
+}
+.bp-canvas :deep(.bp-edge.dim .bp-edge-rune) {
+  stroke: var(--edge-strong);
+  opacity: 0.55;
 }
 .bp-canvas :deep(.bp-edge.exec.branch-no .vue-flow__edge-path) {
   stroke-dasharray: 4 4;
@@ -599,6 +638,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   stroke: var(--red);
   stroke-dasharray: 4 4;
   stroke-opacity: 1;
+  filter: none;
 }
 .bp-canvas :deep(.bp-edge.has-warning .vue-flow__edge-path) {
   stroke: var(--warning);
@@ -611,6 +651,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   stroke: var(--edge-strong);
   stroke-opacity: 0.55;
   stroke-dasharray: 3 4;
+  filter: none;
 }
 .bp-canvas :deep(.bp-edge.walked .vue-flow__edge-path) {
   stroke-width: 2.6;
@@ -669,7 +710,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   max-width: min(320px, calc(100% - 24px));
   padding: 5px 9px;
   border: 1px solid color-mix(in srgb, var(--red) 55%, var(--edge));
-  border-radius: 5px;
+  border-radius: 4px;
   background: color-mix(in srgb, var(--red) 9%, var(--surface));
   box-shadow: var(--node-shadow);
   color: var(--red);
@@ -734,7 +775,7 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
   display: flex;
   align-items: center;
   border: 1px solid var(--edge-strong);
-  border-radius: 5px;
+  border-radius: 4px;
   background: var(--surface);
   overflow: hidden;
 }

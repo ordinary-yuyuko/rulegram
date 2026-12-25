@@ -167,8 +167,8 @@ function connectable(p: CanvasPort, input: boolean) {
   width: max-content;
   min-width: 168px;
   max-width: 280px;
-  border: 1px solid color-mix(in srgb, var(--cat) 34%, var(--edge));
-  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--cat) 38%, var(--edge));
+  border-radius: 4px;
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--node-shadow);
@@ -190,7 +190,8 @@ function connectable(p: CanvasPort, input: boolean) {
   border-color: var(--cat);
   box-shadow:
     var(--node-shadow-selected),
-    0 0 0 2px color-mix(in srgb, var(--cat) 22%, transparent);
+    0 0 0 2px color-mix(in srgb, var(--cat) 26%, transparent),
+    0 0 22px color-mix(in srgb, var(--cat) 22%, transparent);
 }
 .bp-node.has-error {
   border-color: var(--red);
@@ -199,17 +200,28 @@ function connectable(p: CanvasPort, input: boolean) {
   border-color: color-mix(in srgb, var(--warning) 70%, var(--edge));
 }
 .bp-node-head {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 6px;
   height: 33px;
   padding: 0 9px;
-  border-bottom: 1px solid color-mix(in srgb, var(--cat) 24%, var(--edge));
-  border-radius: 6px 6px 0 0;
-  background: color-mix(in srgb, var(--cat) 15%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--cat) 26%, var(--edge));
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cat) 20%, var(--surface)), color-mix(in srgb, var(--cat) 10%, var(--surface)));
   color: var(--cat);
   contain: inline-size;
   container-type: inline-size;
+}
+.bp-node-head::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: -1px;
+  height: 1px;
+  background: var(--cat);
+  pointer-events: none;
 }
 .bp-node-name {
   flex: 1;
@@ -226,6 +238,9 @@ function connectable(p: CanvasPort, input: boolean) {
   max-width: 64px;
   overflow: hidden;
   color: var(--soft);
+  padding: 0 4px;
+  border: 1px solid color-mix(in srgb, var(--cat) 30%, var(--edge));
+  border-radius: 2px;
   font-size: 10px;
   line-height: 1.5;
   text-overflow: ellipsis;
@@ -237,7 +252,7 @@ function connectable(p: CanvasPort, input: boolean) {
   gap: 2px;
   padding: 0 4px;
   border: 1px solid color-mix(in srgb, var(--tone) 40%, var(--edge));
-  border-radius: 4px;
+  border-radius: 3px;
   background: color-mix(in srgb, var(--tone) 12%, var(--surface));
   color: var(--tone);
   font: 600 10px / 1.5 var(--mono);
@@ -382,18 +397,34 @@ function connectable(p: CanvasPort, input: boolean) {
   height: 8px;
   min-width: 8px;
   min-height: 8px;
-  border: 1.5px solid var(--type, var(--edge-strong));
-  background: var(--surface);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
-.bp-port.data.optional {
+/* Handle 靠 transform: translate 贴在节点边上，本体一旋转端口和连线端点就会跑位，所以菱形只画在 ::after 上；::before 是窄屏的扩大命中区 */
+.bp-port.data::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--type, var(--edge-strong));
+  border-radius: 1px;
+  background: var(--surface);
+  transform: translate(-50%, -50%) rotate(45deg);
+  pointer-events: none;
+}
+.bp-port.data.optional::after {
   border-style: dashed;
 }
 .bp-port-optional {
   color: var(--muted);
   font-family: var(--sans);
 }
-.bp-port.data.linked {
+.bp-port.data.linked::after {
   background: var(--type, var(--edge-strong));
+  box-shadow: 0 0 6px color-mix(in srgb, var(--type) 55%, transparent);
 }
 .bp-port.exec {
   width: 10px;
@@ -412,14 +443,14 @@ function connectable(p: CanvasPort, input: boolean) {
 }
 .bp-port.exec path {
   fill: var(--surface);
-  stroke: var(--ink);
+  stroke: var(--accent);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
 .bp-port.exec.linked path {
-  fill: var(--ink);
+  fill: var(--accent);
 }
-.bp-port.data.stray {
+.bp-port.data.stray::after {
   border-color: var(--red);
   border-style: dashed;
   background: var(--surface);
@@ -436,7 +467,7 @@ function connectable(p: CanvasPort, input: boolean) {
 .bp-port-cell.drag-from .bp-port {
   filter: drop-shadow(0 0 3px color-mix(in srgb, var(--accent) 80%, transparent));
 }
-.bp-port-cell.drag-ok .bp-port.data {
+.bp-port-cell.drag-ok .bp-port.data::after {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--type, var(--accent)) 32%, transparent);
 }
 .bp-port-cell.drag-ok .bp-port.exec path {
@@ -451,7 +482,7 @@ function connectable(p: CanvasPort, input: boolean) {
     transition: none;
   }
 }
-.bp-port.data.has-issue {
+.bp-port.data.has-issue::after {
   border-color: var(--red);
   border-style: dashed;
 }

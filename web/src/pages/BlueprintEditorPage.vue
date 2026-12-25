@@ -1496,9 +1496,9 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
       <header v-if="importing && draft && importItem" class="bp-head bp-import-head" data-testid="import-head">
         <div class="bp-title">
           <p class="bp-eyebrow mono">
-            <span>04</span> /
+            <span>04</span><i class="sep" aria-hidden="true">◆</i>
             <RouterLink :to="`/groups/${groupId}/blueprints`" class="bp-crumb">{{ t('blueprintEditor.section') }}</RouterLink>
-            / <span>{{ t('blueprintImport.crumb') }}</span>
+            <i class="sep" aria-hidden="true">◆</i><span>{{ t('blueprintImport.crumb') }}</span>
           </p>
           <div class="bp-title-row">
             <h1 class="bp-import-progress" data-testid="import-progress">{{ t('blueprintImport.progress', { i: importIndex + 1, n: importTotal, name: importItem.name }) }}</h1>
@@ -1565,7 +1565,7 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
       <header v-else class="bp-head">
         <div class="bp-title">
           <p class="bp-eyebrow mono">
-            <span>04</span> /
+            <span>04</span><i class="sep" aria-hidden="true">◆</i>
             <RouterLink :to="`/groups/${groupId}/blueprints`" class="bp-crumb">{{ t('blueprintEditor.section') }}</RouterLink>
           </p>
           <div class="bp-title-row">

@@ -18,11 +18,11 @@
 
 | 术语 | 代码名 | 定义 | 别说 |
 |---|---|---|---|
-| 登录请求 | `LoginRequest`，Valkey `rg:login:{id}` | 一次登录尝试，网页点「用 Telegram 登录」时创建。5 分钟过期，只能成功换取一次会话 | 登录票据、ticket |
+| 登录请求 | `LoginRequest`，Valkey `mdm:login:{id}` | 一次登录尝试，网页点「用 Telegram 登录」时创建。5 分钟过期，只能成功换取一次会话 | 登录票据、ticket |
 | 登录浏览器 | | 创建这次登录请求的浏览器，只有它能换取会话 | 原浏览器 |
 | Bot登录令牌 | link token，存 `link_hash` | 登录链接里 `?start=` 后面的随机串。看到它只能打开登录请求，拿不到会话 | start 参数、登录令牌 |
 | 登录链接 | `deep_link` | `https://t.me/<bot 用户名>?start=<Bot登录令牌>`。网页上的按钮和二维码都是它 | 跳转链接、深链 |
-| 登录会话 | browser secret，存 `browser_hash`；放在 `rg_login` Cookie 里 | 只交给登录浏览器的随机串，用来轮询和换取会话 | 浏览器令牌、单说「密钥」 |
+| 登录会话 | browser secret，存 `browser_hash`；放在 `mdm_login` Cookie 里 | 只交给登录浏览器的随机串，用来轮询和换取会话 | 浏览器令牌、单说「密钥」 |
 | 登录验证码 | `digits` | 网页上显示的两位数（10–99）。bot 给出三个数字按钮，只有一个和它相同 | 配对数字、确认码 |
 
 ## 会话
@@ -31,7 +31,7 @@
 |---|---|---|---|
 | 会话 | `Session` / `sessions` | 一个浏览器上的一次登录状态，存在数据库里。30 天不用就过期，每用一次就往后顺延 | 登录态 |
 | 用户设备 | 界面用词，代码里就是 `Session` | 给用户看的「会话」。界面上说用户设备，代码里和交流时说会话，两者一一对应 | 单说「设备」、终端、客户端 |
-| 会话令牌 | `rg_session` Cookie 的值；数据库存 `token_hash` | 证明「我就是这个会话」的随机串，拿到它就等于登录了 | 单说 token、session id |
+| 会话令牌 | `mdm_session` Cookie 的值；数据库存 `token_hash` | 证明「我就是这个会话」的随机串，拿到它就等于登录了 | 单说 token、session id |
 | 会话 ID | `sessions.id` | 会话的公开编号，用于用户设备列表和退出单台设备，不能用来鉴权 | 设备 ID |
 
 ## 群
@@ -79,14 +79,14 @@
 | LLM上游协议 | `protocol`：`jev` / `openai-compatible` / `anthropic-compatible` / `openrouter-llm` / `openrouter-decisions` | LLM上游说的接口格式 | 渠道协议 |
 | LLM 协议 | `openai-compatible`、`anthropic-compatible`、`openrouter-llm` | 大模型协议的合称，与决策协议区分。不确定、作答方式只在 LLM 协议上有 | LLM 渠道 |
 | 决策协议 | `jev`、`openrouter-decisions`；`llmclient.IsDecisionProtocol` | 答案带概率、没有不确定和作答方式、额外请求参数必须是 `{}` 的协议 | |
-| 程序身份 | 实例设置 `llm_upstreams.program_identity` | Root 设的一份全实例设置，默认开。开着时发给所有LLM上游的请求带 `User-Agent: rulegram/<版本>`，OpenRouter 的两个协议再带 `HTTP-Referer`（地址）和 `X-OpenRouter-Title`（名称）；关掉时这些都不发 | |
+| 程序身份 | 实例设置 `llm_upstreams.program_identity` | Root 设的一份全实例设置，默认开。开着时发给所有LLM上游的请求带 `User-Agent: madoumaki/<版本>`，OpenRouter 的两个协议再带 `HTTP-Referer`（地址）和 `X-OpenRouter-Title`（名称）；关掉时这些都不发 | |
 | LLM上游模板 | `LLMUpstreamTemplate` / `llm_upstream_templates` | Root 建的「名称 + LLM上游协议 + base URL」，不带密钥。群自带密钥只能发往模板里的地址 | 渠道模板 |
 | 群自带LLM上游 | `GroupLLMUpstream` / `group_llm_upstreams` | 一个群基于LLM上游模板建的LLM上游，恰好一把群自带密钥，只属于这个群 | 群自带渠道、群渠道 |
 | 平台密钥 | 密钥类型 `platform` | Root 填在平台LLM上游上的密钥 | |
 | 群自带密钥 | 密钥类型 `group` | 群自带LLM上游上的那把密钥 | |
 | BYOK | 界面用词 | 网页上标在群自带LLM上游上 | |
 | 群自带LLM上游数量上限 | 默认值：实例设置 `llm_upstreams.group_limit`；单个群：`groups.llm_upstream_limit` | 每个群最多能建多少个群自带LLM上游。Root 设默认值，也可以给单个群单独设；超出上限时已有的照常可用，只是不能新建 | |
-| 加密密钥 | `secrets.key`（`RULEGRAM_SECRETS_KEY`） | 配置里用来加密平台密钥、群自带密钥和用户 bot 的 token 的那一把，不支持更换；丢了只能 `rulegram secrets reset`，它同时清空所有用户 bot 的 token | |
+| 加密密钥 | `secrets.key`（`MADOUMAKI_SECRETS_KEY`） | 配置里用来加密平台密钥、群自带密钥和用户 bot 的 token 的那一把，不支持更换；丢了只能 `madoumaki secrets reset`，它同时清空所有用户 bot 的 token | |
 | 允许图片 | `allow_images`（平台LLM上游、群自带LLM上游上各一个） | LLM上游上的开关，默认关，配这个 LLM上游的人定。关着时决策节点不向它发图片；开着而上游实际不收图片时，决策节点失败（里程碑 5.5） | 视觉开关、多模态 |
 | 模型预设 | `LLMUpstreamPreset` / `llm_upstream_presets`；接口里是 `preset_id` | 属于一个平台LLM上游的「显示名 + 模型 ID + 额外请求参数」 | |
 | 额外请求参数 | `extra_params` | 原样并进发给LLM上游的请求体的一个 JSON 对象 | |
@@ -170,7 +170,7 @@
 |---|---|---|---|
 | 执行 | | 一张蓝图对一个事件从头走一遍这件事 | 运行、跑批 |
 | 任务 | `queue.Task`，类型 `event:v1` | 一个群事件进队列后的样子。一个任务让这个事件按顺序经过群里的各个蓝图组 | 作业、job |
-| 任务暂存 | Valkey `rg:task:{任务 ID}` | 任务的事件快照放在这里，任务结束即删，最长 1 小时。消息内容只放这里，不进任务本身 | 消息缓存 |
+| 任务暂存 | Valkey `mdm:task:{任务 ID}` | 任务的事件快照放在这里，任务结束即删，最长 1 小时。消息内容只放这里，不进任务本身 | 消息缓存 |
 | 事件快照 | `material.Snapshot` | bot 收到事件时抽成的我们自己的结构，接近 Telegram 的原样，带事件种类 | 消息快照、原始消息 |
 | 入群方式 | `join.method`：`self` / `invite_link` / `join_request` / `added` | 成员入群的材料里说明这个人怎么进的群：自己加入、通过邀请链接、经入群申请批准、被别人拉进来 | |
 | 模型材料 | `material.Render` 的结果 | 真正发给LLM上游的 JSON。普通消息三块 `sender` / `reply` / `message`，成员入群两块 `member` / `join` | 上下文、prompt、state |
@@ -187,7 +187,7 @@
 | 试跑 | | 在编辑器里拿一个样例对未保存的当前图跑一遍：决策节点真调用上游，处理节点只显示「会做什么」，结果不存。每群每分钟有次数上限（里程碑 5.5） | 测试运行、预演、dry run |
 | 执行链 | `records.Trace` | 一次执行记下来的那份东西：事件快照、取到的资料、每一步的输入和输出、怎么结束的 | 调用链、trace、单说「日志」 |
 | 执行记录 | `ExecutionRecord` / `execution_records` | 执行过记录节点的执行，在执行结束时存进数据库的那一份执行链；中途失败的也存，并标明失败在哪一步 | 单说「记录」、单说「日志」 |
-| 临时执行日志 | Valkey `rg:trace:{ID}` | 失败的执行，以及调试模式下的所有执行，在 Valkey 里留的执行链。每张蓝图最多 50 条，24 小时后过期 | 最近的执行、调试记录 |
+| 临时执行日志 | Valkey `mdm:trace:{ID}` | 失败的执行，以及调试模式下的所有执行，在 Valkey 里留的执行链。每张蓝图最多 50 条，24 小时后过期 | 最近的执行、调试记录 |
 
 ## 群KV库
 

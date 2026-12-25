@@ -1,4 +1,4 @@
-const SUFFIX = '.rulegram.json'
+const SUFFIX = '.madoumaki.json'
 const UNSAFE = /[/\\:*?"<>|]/g
 
 export function fileName(name: string): string {

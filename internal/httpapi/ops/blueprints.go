@@ -8,11 +8,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/condexpr"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type BlueprintItem struct {
@@ -364,7 +364,7 @@ type BlueprintFileItem struct {
 }
 
 type BlueprintFile struct {
-	Format     string               `json:"format" enum:"rulegram.blueprints"`
+	Format     string               `json:"format" enum:"madoumaki.blueprints"`
 	Version    int                  `json:"version" enum:"1"`
 	Folder     *BlueprintFileFolder `json:"folder,omitempty" doc:"Present only in a blueprint folder's file"`
 	Blueprints []BlueprintFileItem  `json:"blueprints"`

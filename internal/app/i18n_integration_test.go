@@ -7,8 +7,8 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 const chromeWindowsUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

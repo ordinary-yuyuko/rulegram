@@ -22,7 +22,7 @@ const rows = computed(() => [
 
 async function copy() {
   const text = [
-    `rulegram ${label}${build.dirty ? ' (dirty)' : ''}`,
+    `madoumaki ${label}${build.dirty ? ' (dirty)' : ''}`,
     `commit: ${build.commit || '-'}`,
     `commit time: ${build.commitTime || '-'}`,
     `dirty: ${build.dirty}`,

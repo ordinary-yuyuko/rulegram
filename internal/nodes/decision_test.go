@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/llmclient"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
 )
 
 func TestDecisionRunAttempts(t *testing.T) {

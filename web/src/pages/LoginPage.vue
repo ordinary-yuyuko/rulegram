@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
       </div>
     </main>
     <footer class="login-footer">
-      <span class="mono">rulegram<span class="slash"> / </span>AUTH</span>
+      <span class="mono">madoumaki<span class="slash"> / </span>AUTH</span>
       <span class="login-footer-right">
         <span class="mono">{{ instance }}</span>
         <BuildStamp />

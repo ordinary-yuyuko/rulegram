@@ -10,10 +10,10 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 // Each test stays within the per-IP login limit (5 per minute); Valkey is flushed per app.
@@ -31,7 +31,7 @@ func loginRefused(t *testing.T, env *groupsEnv, tgID int64) {
 		t.Fatalf("bot reply = %q, want %q", edit.Params["text"], want)
 	}
 	status, resp := poll(t, env.AppEnv, c)
-	if status != "not_eligible" || responseCookie(resp, "rg_session") != nil {
+	if status != "not_eligible" || responseCookie(resp, "mdm_session") != nil {
 		t.Fatalf("poll: status %q, Set-Cookie %v", status, resp.Header.Values("Set-Cookie"))
 	}
 }

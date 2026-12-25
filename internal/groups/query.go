@@ -10,8 +10,8 @@ import (
 
 	"gorm.io/gorm/clause"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type GroupView struct {

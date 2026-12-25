@@ -19,41 +19,41 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/access"
-	"github.com/madousho-ai/rulegram/internal/actions"
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/bot"
-	"github.com/madousho-ai/rulegram/internal/buildinfo"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/dryrun"
-	"github.com/madousho-ai/rulegram/internal/enrich"
-	"github.com/madousho-ai/rulegram/internal/exportstore"
-	"github.com/madousho-ai/rulegram/internal/grants"
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/httpapi"
-	"github.com/madousho-ai/rulegram/internal/imagestore"
-	"github.com/madousho-ai/rulegram/internal/intake"
-	"github.com/madousho-ai/rulegram/internal/jobs"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/llmclient"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/logx"
-	"github.com/madousho-ai/rulegram/internal/profiles"
-	"github.com/madousho-ai/rulegram/internal/queue"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/retention"
-	"github.com/madousho-ai/rulegram/internal/runner"
-	"github.com/madousho-ai/rulegram/internal/secrets"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/telegram"
-	"github.com/madousho-ai/rulegram/internal/tmepage"
-	"github.com/madousho-ai/rulegram/internal/userbots"
-	"github.com/madousho-ai/rulegram/internal/worker"
+	"github.com/madousho-ai/madoumaki/internal/access"
+	"github.com/madousho-ai/madoumaki/internal/actions"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/bot"
+	"github.com/madousho-ai/madoumaki/internal/buildinfo"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/dryrun"
+	"github.com/madousho-ai/madoumaki/internal/enrich"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/grants"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/httpapi"
+	"github.com/madousho-ai/madoumaki/internal/imagestore"
+	"github.com/madousho-ai/madoumaki/internal/intake"
+	"github.com/madousho-ai/madoumaki/internal/jobs"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/logx"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/queue"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/runner"
+	"github.com/madousho-ai/madoumaki/internal/secrets"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/tmepage"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/worker"
 )
 
 type ExitError struct {
@@ -193,11 +193,11 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	switch {
 	case slices.Contains(cfg.App.Roles, "worker"):
 		if err := imagestore.CheckDir(iopts.Dir, true); err != nil {
-			return startupErr(o.Stderr, "%v (images.dir, RULEGRAM_IMAGES_DIR)", err)
+			return startupErr(o.Stderr, "%v (images.dir, MADOUMAKI_IMAGES_DIR)", err)
 		}
 	case slices.Contains(cfg.App.Roles, "http"):
 		if err := imagestore.CheckDir(iopts.Dir, false); err != nil {
-			return startupErr(o.Stderr, "%v (images.dir, RULEGRAM_IMAGES_DIR)", err)
+			return startupErr(o.Stderr, "%v (images.dir, MADOUMAKI_IMAGES_DIR)", err)
 		}
 	}
 
@@ -207,7 +207,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 	}
 	if slices.Contains(cfg.App.Roles, "worker") && len(cfg.Exports.Backends) > 0 {
 		if err := checkExportDir(cfg.Exports.TempDir); err != nil {
-			return startupErr(o.Stderr, "%v (exports.temp_dir, RULEGRAM_EXPORTS_TEMP_DIR)", err)
+			return startupErr(o.Stderr, "%v (exports.temp_dir, MADOUMAKI_EXPORTS_TEMP_DIR)", err)
 		}
 		ids := make([]string, 0, len(cfg.Exports.Backends))
 		for id := range cfg.Exports.Backends {
@@ -217,7 +217,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		for _, id := range ids {
 			if b := cfg.Exports.Backends[id]; b.Type == "local" {
 				if err := checkExportDir(b.Dir); err != nil {
-					return startupErr(o.Stderr, "%v (exports.backends.%s.dir, RULEGRAM_EXPORTS_BACKENDS_%s_DIR)", err, id, strings.ToUpper(strings.ReplaceAll(id, "-", "_")))
+					return startupErr(o.Stderr, "%v (exports.backends.%s.dir, MADOUMAKI_EXPORTS_BACKENDS_%s_DIR)", err, id, strings.ToUpper(strings.ReplaceAll(id, "-", "_")))
 				}
 			}
 		}
@@ -509,7 +509,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		}()
 	}
 	bi := buildinfo.Get()
-	log.Info("rulegram started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username,
+	log.Info("madoumaki started", "roles", strings.Join(cfg.App.Roles, ","), "bot", me.Username,
 		"version", bi.Label(), "commit", bi.Commit, "commit_time", bi.CommitTime, "dirty", bi.Dirty)
 
 	var runErr error
@@ -532,7 +532,7 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 	}
-	log.Info("rulegram stopped")
+	log.Info("madoumaki stopped")
 	return runErr
 }
 

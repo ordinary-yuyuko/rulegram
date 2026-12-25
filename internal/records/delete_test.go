@@ -9,9 +9,9 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type m8us6Env struct {

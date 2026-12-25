@@ -15,10 +15,10 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
 const (
@@ -218,9 +218,9 @@ func login(t *testing.T, env *testutil.AppEnv, c *http.Client, tgID int64) strin
 	press(t, env, tgID, msg.MessageID, buttonData(t, msg, lr.Digits))
 	nextCall(t, env.TG, "editMessageText", n)
 	status, resp := poll(t, env, c)
-	ck := responseCookie(resp, "rg_session")
+	ck := responseCookie(resp, "mdm_session")
 	if status != "confirmed" || ck == nil {
-		t.Fatalf("poll after confirm: status %q, rg_session %v", status, ck)
+		t.Fatalf("poll after confirm: status %q, mdm_session %v", status, ck)
 	}
 	return ck.Value
 }
@@ -269,8 +269,8 @@ func TestLoginEndToEnd(t *testing.T) {
 	if status != "confirmed" {
 		t.Fatalf("poll status = %q", status)
 	}
-	if responseCookie(resp, "rg_session") == nil {
-		t.Fatalf("poll response has no rg_session cookie: %v", resp.Header.Values("Set-Cookie"))
+	if responseCookie(resp, "mdm_session") == nil {
+		t.Fatalf("poll response has no mdm_session cookie: %v", resp.Header.Values("Set-Cookie"))
 	}
 
 	resp, body := do(t, env.Client, http.MethodGet, env.BaseURL+"/api/me", nil)

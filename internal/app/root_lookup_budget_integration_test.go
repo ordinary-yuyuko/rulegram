@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type lookupBudgetJSON struct {

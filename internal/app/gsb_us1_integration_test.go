@@ -16,13 +16,13 @@ import (
 	"github.com/go-telegram/bot/models"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 type ubE2E struct {

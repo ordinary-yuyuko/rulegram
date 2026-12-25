@@ -1,7 +1,7 @@
 package ops
 
 import (
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
 )
 
 type LLMUpstreamRetry struct {

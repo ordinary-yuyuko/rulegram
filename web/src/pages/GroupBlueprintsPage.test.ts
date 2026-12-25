@@ -80,7 +80,7 @@ function group(actions: string[], view = true): GroupBody {
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
     record_exports: { available: false, delegation: false },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
   }
 }
@@ -121,7 +121,7 @@ function res(data: unknown, status = 200) {
 }
 
 function failed(status: number, reason?: string, errors: unknown[] = []) {
-  const headers = reason ? { 'X-Rulegram-Reason': reason } : undefined
+  const headers = reason ? { 'X-Madoumaki-Reason': reason } : undefined
   return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers }) }
 }
 
@@ -427,7 +427,7 @@ describe('GroupBlueprintsPage', () => {
     const { wrapper } = await mountPage(['group.blueprints.manage'])
     const dataTransfer = { setData: vi.fn(), types: [] as string[], effectAllowed: '', dropEffect: '' }
     await wrapper.get('[data-testid="blueprint-5"]').trigger('dragstart', { dataTransfer })
-    expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-rulegram-blueprint', '5')
+    expect(dataTransfer.setData).toHaveBeenCalledWith('application/x-madoumaki-blueprint', '5')
     await wrapper.get('section[data-testid="folder-8"]').trigger('dragover', { dataTransfer })
     await wrapper.get('section[data-testid="folder-8"]').trigger('drop', { dataTransfer })
     await flushPromises()
@@ -593,7 +593,7 @@ describe('GroupBlueprintsPage', () => {
   })
 
   describe('download a blueprint folder', () => {
-    const FILE = { format: 'rulegram.blueprints', version: 1, folder: { name: 'later' }, blueprints: [{ name: 'spam', description: '', on_failure: 'continue', graph: { schema: 2, nodes: [], edges: [] } }] }
+    const FILE = { format: 'madoumaki.blueprints', version: 1, folder: { name: 'later' }, blueprints: [{ name: 'spam', description: '', on_failure: 'continue', graph: { schema: 2, nodes: [], edges: [] } }] }
     const head = (w: Awaited<ReturnType<typeof mountPage>>['wrapper'], id: number) => w.get(`section[data-testid="folder-${id}"] .rg-panel-head`)
 
     it('saves the file named after the blueprint folder', async () => {
@@ -808,12 +808,12 @@ describe('GroupBlueprintsPage', () => {
   describe('import', () => {
     const GRAPH = { schema: 2, nodes: [{ id: 'src', kind: 'event_source', name: '消息源', ref: 'src', position: { x: 0, y: 0 }, config: { event: 'message' } }], edges: [] }
     const item = (name: string) => ({ name, description: '', on_failure: 'continue', graph: GRAPH })
-    const single = { format: 'rulegram.blueprints', version: 1, blueprints: [item('ad-check')] }
-    const folderFile = (name: string, n = 2) => ({ format: 'rulegram.blueprints', version: 1, folder: { name }, blueprints: Array.from({ length: n }, (_, i) => item(`b${i}`)) })
+    const single = { format: 'madoumaki.blueprints', version: 1, blueprints: [item('ad-check')] }
+    const folderFile = (name: string, n = 2) => ({ format: 'madoumaki.blueprints', version: 1, folder: { name }, blueprints: Array.from({ length: n }, (_, i) => item(`b${i}`)) })
     const OPTIONS = { limits: { nodes: 50 } }
     const created = (id: number, name: string) => res({ id, name, enabled: true, is_default: false, blueprints: [] }, 201)
 
-    async function pick(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper'], content: unknown, name = 'x.rulegram.json') {
+    async function pick(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper'], content: unknown, name = 'x.madoumaki.json') {
       const text = typeof content === 'string' ? content : JSON.stringify(content)
       const input = wrapper.get('[data-testid="import-file"]')
       Object.defineProperty(input.element, 'files', { value: [new File([text], name, { type: 'application/json' })], configurable: true })
@@ -846,8 +846,8 @@ describe('GroupBlueprintsPage', () => {
 
     it.each([
       ['not JSON', '{oops', 'The file is not JSON.'],
-      ['another format', { format: 'other', version: 1, blueprints: [] }, 'This is not a rulegram blueprint file.'],
-      ['a newer file', { ...single, version: 2 }, 'The file was made by a newer rulegram. Upgrade this instance first.'],
+      ['another format', { format: 'other', version: 1, blueprints: [] }, 'This is not a madoumaki blueprint file.'],
+      ['a newer file', { ...single, version: 2 }, 'The file was made by a newer madoumaki. Upgrade this instance first.'],
       ['a newer graph', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, schema: 3 } }] }, 'Blueprint “ad-check” uses a newer graph format than this instance supports.'],
       ['too many blueprints', folderFile('f', 8), 'The file has 8 blueprints; this group has room for 7 more.'],
       ['too many nodes', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, nodes: Array(51).fill(GRAPH.nodes[0]) } }] }, 'Blueprint “ad-check” has more than 50 nodes.'],

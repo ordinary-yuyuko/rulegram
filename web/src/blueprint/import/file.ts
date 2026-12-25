@@ -1,7 +1,7 @@
 import type { BlueprintFile, BlueprintLayout } from '../../api/gen/types.gen'
 
 export const MAX_FILE_BYTES = 10 * 1024 * 1024
-export const FILE_FORMAT = 'rulegram.blueprints'
+export const FILE_FORMAT = 'madoumaki.blueprints'
 export const FILE_VERSION = 1
 export const GRAPH_SCHEMA = 2
 

@@ -8,9 +8,9 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/retention"
 )
 
 type UsageQueryInput struct {
@@ -79,7 +79,7 @@ func usageInvalid(fields ...llmupstreams.FieldError) error {
 		details = append(details, &huma.ErrorDetail{Location: "query." + f.Field, Message: f.Code})
 	}
 	return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "", details...),
-		http.Header{"X-Rulegram-Reason": {llmupstreams.ReasonInvalidInput}})
+		http.Header{"X-Madoumaki-Reason": {llmupstreams.ReasonInvalidInput}})
 }
 
 func usageQuery(in UsageQueryInput) (llmupstreams.UsageQuery, error) {

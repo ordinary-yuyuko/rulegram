@@ -3,10 +3,10 @@ package blueprint
 import (
 	"context"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
-	"github.com/madousho-ai/rulegram/internal/grants"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/grants"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
 )
 
 type PortOption struct {

@@ -14,14 +14,14 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/intake"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/material"
-	"github.com/madousho-ai/rulegram/internal/nodes"
-	"github.com/madousho-ai/rulegram/internal/queue"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/intake"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/queue"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
 const chatID = -1001

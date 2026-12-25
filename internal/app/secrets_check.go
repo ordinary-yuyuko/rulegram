@@ -9,12 +9,12 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/secrets"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/secrets"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
-var errSecretsMismatch = errors.New(`secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys and user bot tokens`)
+var errSecretsMismatch = errors.New(`secrets.key (MADOUMAKI_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "madoumaki secrets reset" to clear all stored keys and user bot tokens`)
 
 func checkSecrets(ctx context.Context, db *gorm.DB, key secrets.Key) error {
 	s, err := store.GetSetting(ctx, db, store.SettingSecretsCheck)

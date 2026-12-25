@@ -10,8 +10,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/nodes"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type Item struct {

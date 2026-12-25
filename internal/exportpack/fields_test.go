@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/records"
 )
 
 func walkFields(root reflect.Type) map[string]bool {

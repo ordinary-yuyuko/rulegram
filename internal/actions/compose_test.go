@@ -6,8 +6,8 @@ import (
 	"testing"
 	"unicode/utf16"
 
-	"github.com/madousho-ai/rulegram/internal/actions"
-	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/actions"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
 )
 
 func TestComposeGroup(t *testing.T) {

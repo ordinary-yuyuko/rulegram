@@ -9,8 +9,8 @@ import (
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
 func sweepCounts(t *testing.T, db *gorm.DB, gid int64) (keys, members, items int64) {

@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 func TestBotsChangedPubSub(t *testing.T) {
 	ctx := context.Background()
 	s, _ := newStore(t)
-	if kv.BotsChangedChannel != "rg:bots:changed" {
+	if kv.BotsChangedChannel != "mdm:bots:changed" {
 		t.Fatalf("channel = %q", kv.BotsChangedChannel)
 	}
 	sub, err := s.Subscribe(ctx, kv.BotsChangedChannel)
@@ -37,13 +37,13 @@ func TestBotsChangedPubSub(t *testing.T) {
 func TestUserBotKeys(t *testing.T) {
 	ctx := context.Background()
 	s, mr := newStore(t)
-	if k := kv.BotRegRateKey(42); k != "rg:rl:botreg:42" {
+	if k := kv.BotRegRateKey(42); k != "mdm:rl:botreg:42" {
 		t.Fatalf("reg rate key = %q", k)
 	}
-	if k := kv.UserBotDMKey(7001, 42); k != "rg:ubot:dm:7001:42" {
+	if k := kv.UserBotDMKey(7001, 42); k != "mdm:ubot:dm:7001:42" {
 		t.Fatalf("dm key = %q", k)
 	}
-	if k := kv.BotLastKey(7001); k != "rg:bots:last:7001" {
+	if k := kv.BotLastKey(7001); k != "mdm:bots:last:7001" {
 		t.Fatalf("last key = %q", k)
 	}
 
@@ -73,7 +73,7 @@ func TestUserBotKeys(t *testing.T) {
 func TestGetStringAndRetryKey(t *testing.T) {
 	ctx := context.Background()
 	s, mr := newStore(t)
-	if kv.UserBotRetryKey(7001) != "rg:ubot:retry:7001" || kv.BotLeaderKey != "rg:bots:leader" {
+	if kv.UserBotRetryKey(7001) != "mdm:ubot:retry:7001" || kv.BotLeaderKey != "mdm:bots:leader" {
 		t.Fatal("keys")
 	}
 	if _, ok, err := s.GetString(ctx, kv.BotLeaderKey); ok || err != nil {

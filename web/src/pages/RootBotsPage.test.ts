@@ -47,7 +47,7 @@ function res(data: unknown, status = 200) {
 }
 
 function failed(status: number, reason = '', errors: unknown[] = []) {
-  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : undefined }) }
+  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: reason ? { 'X-Madoumaki-Reason': reason } : undefined }) }
 }
 
 const ALICE = { telegram_id: 111, display_name: 'Alice' }
@@ -77,7 +77,7 @@ function list(items: unknown[], total = items.length, limit_total = 200) {
   return res({ items, total, limit_total })
 }
 
-const LEADER = { held: true, id: 'a1b2c3', host: 'rulegram-1', since: new Date(Date.now() - 600_000).toISOString() }
+const LEADER = { held: true, id: 'a1b2c3', host: 'madoumaki-1', since: new Date(Date.now() - 600_000).toISOString() }
 
 const REGISTRANT = {
   telegram_id: 111,
@@ -145,7 +145,7 @@ describe('RootBotsPage', () => {
     expect(api.listUserBots).toHaveBeenCalledWith({ query: { page: 1, limit: 50, q: undefined, state: undefined } })
     const leader = w.get('[data-testid="leader"]')
     expect(leader.text()).toContain('Process receiving updates')
-    expect(w.get('[data-testid="leader-host"]').text()).toBe('rulegram-1')
+    expect(w.get('[data-testid="leader-host"]').text()).toBe('madoumaki-1')
     expect(leader.text()).toContain('a1b2c3')
     expect(leader.text()).toContain('since 10 minutes ago')
     expect(w.get('[data-testid="used"]').text()).toBe('2 registered / instance limit 200')

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/llmclient"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestRecordUsage(t *testing.T) {

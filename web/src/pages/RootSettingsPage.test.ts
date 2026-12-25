@@ -38,7 +38,7 @@ function res(data: unknown, status = 200) {
 }
 
 function failed(status: number, reason = '', errors: unknown[] = []) {
-  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : undefined }) }
+  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: reason ? { 'X-Madoumaki-Reason': reason } : undefined }) }
 }
 
 const GRANTS = { references: true, public_pages: false, images: false, personal_channel: false, image_storage: false }

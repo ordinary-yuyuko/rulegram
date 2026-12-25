@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func SplitTraceID(traceID string) (string, int64, bool) {

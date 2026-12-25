@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/backoff"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/llmclient"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/backoff"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 type ffSleep struct {
@@ -72,7 +72,7 @@ func (e *invEnv) limits(t *testing.T, cid int64, conc, perMin *int) {
 func (e *invEnv) llmKeys() []string {
 	var out []string
 	for _, k := range e.mr.Keys() {
-		if strings.HasPrefix(k, "rg:llm:") {
+		if strings.HasPrefix(k, "mdm:llm:") {
 			out = append(out, k)
 		}
 	}

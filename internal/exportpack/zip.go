@@ -19,10 +19,10 @@ const (
 	jsonlExt = ".jsonl.tmp"
 )
 
-var tempName = regexp.MustCompile(`^rulegram-export-[0-9]+-[0-9]+\.[^/\\]+$`)
+var tempName = regexp.MustCompile(`^madoumaki-export-[0-9]+-[0-9]+\.[^/\\]+$`)
 
 func TempBase(exportID int64, attempt int) string {
-	return "rulegram-export-" + strconv.FormatInt(exportID, 10) + "-" + strconv.Itoa(attempt)
+	return "madoumaki-export-" + strconv.FormatInt(exportID, 10) + "-" + strconv.Itoa(attempt)
 }
 
 func IsTempFile(name string) bool { return tempName.MatchString(name) }

@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestGroupQuotas(t *testing.T) {

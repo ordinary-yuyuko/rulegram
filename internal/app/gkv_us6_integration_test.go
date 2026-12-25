@@ -11,9 +11,9 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/records"
 )
 
 type gkvLimitJSON struct {

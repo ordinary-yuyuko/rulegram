@@ -9,7 +9,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 func newStore(t *testing.T) (*kv.Store, *miniredis.Miniredis) {

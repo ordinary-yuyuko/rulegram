@@ -9,7 +9,7 @@ import (
 )
 
 func envName(section, key string) string {
-	return "RULEGRAM_" + strings.ToUpper(section) + "_" + strings.ToUpper(key)
+	return "MADOUMAKI_" + strings.ToUpper(section) + "_" + strings.ToUpper(key)
 }
 
 func (c *Config) applyEnv(lookup func(string) (string, bool)) {
@@ -31,7 +31,7 @@ func (c *Config) applyEnv(lookup func(string) (string, bool)) {
 }
 
 func backendEnvName(id, key string) string {
-	return "RULEGRAM_EXPORTS_BACKENDS_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_")) + "_" + strings.ToUpper(key)
+	return "MADOUMAKI_EXPORTS_BACKENDS_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_")) + "_" + strings.ToUpper(key)
 }
 
 func (c *Config) applyEnvStruct(sv reflect.Value, section string, name func(string) string, lookup func(string) (string, bool)) {

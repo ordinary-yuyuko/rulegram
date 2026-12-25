@@ -8,10 +8,10 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/profiles"
-	"github.com/madousho-ai/rulegram/internal/telegram"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
 type fakeTG struct {

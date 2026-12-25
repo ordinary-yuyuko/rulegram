@@ -11,7 +11,7 @@ import (
 
 func clearEnv(t *testing.T) {
 	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "RULEGRAM_") {
+		if k, _, _ := strings.Cut(kv, "="); strings.HasPrefix(k, "MADOUMAKI_") {
 			t.Setenv(k, "")
 			os.Unsetenv(k)
 		}
@@ -19,7 +19,7 @@ func clearEnv(t *testing.T) {
 }
 
 func writeTOML(t *testing.T, body string) string {
-	p := filepath.Join(t.TempDir(), "rulegram.toml")
+	p := filepath.Join(t.TempDir(), "madoumaki.toml")
 	if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func writeTOML(t *testing.T, body string) string {
 
 const validTOML = `
 [app]
-public_url = "https://rulegram.example.com"
+public_url = "https://madoumaki.example.com"
 [telegram]
 token = "123:abc"
 [auth]
@@ -58,7 +58,7 @@ func TestDefaults(t *testing.T) {
 		{"telegram.api_endpoint", cfg.Telegram.APIEndpoint, "https://api.telegram.org"},
 		{"telegram.botfather_id", cfg.Telegram.BotFatherID, int64(93372553)},
 		{"database.driver", cfg.Database.Driver, "sqlite"},
-		{"database.dsn", cfg.Database.DSN, "/data/rulegram.db"},
+		{"database.dsn", cfg.Database.DSN, "/data/madoumaki.db"},
 		{"log.level", cfg.Log.Level, "info"},
 		{"net.trusted_proxies", len(cfg.Net.TrustedProxies), 0},
 		{"groups.leave_notice", cfg.Groups.LeaveNotice, true},
@@ -90,7 +90,7 @@ func TestLoadTOMLAndEnv(t *testing.T) {
 		check func(t *testing.T, c *Config)
 	}{
 		{"toml only", nil, func(t *testing.T, c *Config) {
-			if c.App.PublicURL != "https://rulegram.example.com" || c.Telegram.Token != "123:abc" ||
+			if c.App.PublicURL != "https://madoumaki.example.com" || c.Telegram.Token != "123:abc" ||
 				!reflect.DeepEqual(c.Auth.RootIDs, []int64{111}) || c.Valkey.URL != "redis://valkey:6379/0" {
 				t.Errorf("unexpected config %+v", c)
 			}
@@ -99,18 +99,18 @@ func TestLoadTOMLAndEnv(t *testing.T) {
 			}
 		}},
 		{"env overrides toml", map[string]string{
-			"RULEGRAM_TELEGRAM_TOKEN":  "999:zzz",
-			"RULEGRAM_DATABASE_DRIVER": "postgres",
-			"RULEGRAM_DATABASE_DSN":    "postgres://x",
+			"MADOUMAKI_TELEGRAM_TOKEN":  "999:zzz",
+			"MADOUMAKI_DATABASE_DRIVER": "postgres",
+			"MADOUMAKI_DATABASE_DSN":    "postgres://x",
 		}, func(t *testing.T, c *Config) {
 			if c.Telegram.Token != "999:zzz" || c.Database.Driver != "postgres" || c.Database.DSN != "postgres://x" {
 				t.Errorf("env not applied: %+v", c)
 			}
 		}},
 		{"list parsing", map[string]string{
-			"RULEGRAM_AUTH_ROOT_IDS":       " 111 , 222,333 ",
-			"RULEGRAM_APP_ROLES":           "http, bot",
-			"RULEGRAM_NET_TRUSTED_PROXIES": "10.0.0.0/8, 192.168.1.1 ,::1",
+			"MADOUMAKI_AUTH_ROOT_IDS":       " 111 , 222,333 ",
+			"MADOUMAKI_APP_ROLES":           "http, bot",
+			"MADOUMAKI_NET_TRUSTED_PROXIES": "10.0.0.0/8, 192.168.1.1 ,::1",
 		}, func(t *testing.T, c *Config) {
 			if !reflect.DeepEqual(c.Auth.RootIDs, []int64{111, 222, 333}) {
 				t.Errorf("root_ids = %v", c.Auth.RootIDs)
@@ -126,10 +126,10 @@ func TestLoadTOMLAndEnv(t *testing.T) {
 			}
 		}},
 		{"groups env overrides", map[string]string{
-			"RULEGRAM_GROUPS_LEAVE_NOTICE":            "false",
-			"RULEGRAM_GROUPS_ADMIN_REFRESH":           "90s",
-			"RULEGRAM_GROUPS_ADMIN_SWEEP_INTERVAL":    "15s",
-			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "4",
+			"MADOUMAKI_GROUPS_LEAVE_NOTICE":            "false",
+			"MADOUMAKI_GROUPS_ADMIN_REFRESH":           "90s",
+			"MADOUMAKI_GROUPS_ADMIN_SWEEP_INTERVAL":    "15s",
+			"MADOUMAKI_GROUPS_ADMIN_SWEEP_CONCURRENCY": "4",
 		}, func(t *testing.T, c *Config) {
 			g := c.Groups
 			if g.LeaveNotice || g.AdminRefresh != 90*time.Second || g.AdminSweepInterval != 15*time.Second || g.AdminSweepConcurrency != 4 {
@@ -139,9 +139,9 @@ func TestLoadTOMLAndEnv(t *testing.T) {
 				t.Errorf("unexpected errors %v", errs)
 			}
 		}},
-		{"bad int64 in list", map[string]string{"RULEGRAM_AUTH_ROOT_IDS": "111,abc"}, func(t *testing.T, c *Config) {
+		{"bad int64 in list", map[string]string{"MADOUMAKI_AUTH_ROOT_IDS": "111,abc"}, func(t *testing.T, c *Config) {
 			errs := c.Validate()
-			if len(errs) != 1 || !strings.Contains(errs[0].Error(), "RULEGRAM_AUTH_ROOT_IDS") {
+			if len(errs) != 1 || !strings.Contains(errs[0].Error(), "MADOUMAKI_AUTH_ROOT_IDS") {
 				t.Errorf("errs = %v", errs)
 			}
 		}},
@@ -192,78 +192,78 @@ func TestValidate(t *testing.T) {
 		expect []string
 	}{
 		{"missing root_ids", strings.Replace(validTOML, "root_ids = [111]", "", 1), nil, 1,
-			[]string{"auth.root_ids", "RULEGRAM_AUTH_ROOT_IDS", "at least one Telegram user ID"}},
+			[]string{"auth.root_ids", "MADOUMAKI_AUTH_ROOT_IDS", "at least one Telegram user ID"}},
 		{"all required missing at once", "", nil, 6,
 			[]string{"app.public_url", "telegram.token", "auth.root_ids", "valkey.url", "secrets.key", "images.dir"}},
-		{"invalid cidr", validTOML, map[string]string{"RULEGRAM_NET_TRUSTED_PROXIES": "10.0.0.0/33,nope"}, 2,
-			[]string{"net.trusted_proxies (RULEGRAM_NET_TRUSTED_PROXIES)", "10.0.0.0/33", "nope"}},
-		{"postgres without dsn", validTOML, map[string]string{"RULEGRAM_DATABASE_DRIVER": "postgres"}, 1,
-			[]string{"database.dsn (RULEGRAM_DATABASE_DSN)"}},
+		{"invalid cidr", validTOML, map[string]string{"MADOUMAKI_NET_TRUSTED_PROXIES": "10.0.0.0/33,nope"}, 2,
+			[]string{"net.trusted_proxies (MADOUMAKI_NET_TRUSTED_PROXIES)", "10.0.0.0/33", "nope"}},
+		{"postgres without dsn", validTOML, map[string]string{"MADOUMAKI_DATABASE_DRIVER": "postgres"}, 1,
+			[]string{"database.dsn (MADOUMAKI_DATABASE_DSN)"}},
 		{"groups bounds", validTOML, map[string]string{
-			"RULEGRAM_GROUPS_ADMIN_REFRESH":           "29s",
-			"RULEGRAM_GROUPS_ADMIN_SWEEP_INTERVAL":    "9s",
-			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "17",
-			"RULEGRAM_GROUPS_DEFAULT_LOCALE":          "fr",
+			"MADOUMAKI_GROUPS_ADMIN_REFRESH":           "29s",
+			"MADOUMAKI_GROUPS_ADMIN_SWEEP_INTERVAL":    "9s",
+			"MADOUMAKI_GROUPS_ADMIN_SWEEP_CONCURRENCY": "17",
+			"MADOUMAKI_GROUPS_DEFAULT_LOCALE":          "fr",
 		}, 4, []string{
-			"groups.admin_refresh (RULEGRAM_GROUPS_ADMIN_REFRESH)", "groups.admin_sweep_interval (RULEGRAM_GROUPS_ADMIN_SWEEP_INTERVAL)",
-			"groups.admin_sweep_concurrency (RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY)", "groups.default_locale (RULEGRAM_GROUPS_DEFAULT_LOCALE)",
+			"groups.admin_refresh (MADOUMAKI_GROUPS_ADMIN_REFRESH)", "groups.admin_sweep_interval (MADOUMAKI_GROUPS_ADMIN_SWEEP_INTERVAL)",
+			"groups.admin_sweep_concurrency (MADOUMAKI_GROUPS_ADMIN_SWEEP_CONCURRENCY)", "groups.default_locale (MADOUMAKI_GROUPS_DEFAULT_LOCALE)",
 		}},
-		{"groups concurrency zero", validTOML, map[string]string{"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "0"}, 1,
+		{"groups concurrency zero", validTOML, map[string]string{"MADOUMAKI_GROUPS_ADMIN_SWEEP_CONCURRENCY": "0"}, 1,
 			[]string{"groups.admin_sweep_concurrency", "between 1 and 16"}},
 		{"groups unparsable env", validTOML, map[string]string{
-			"RULEGRAM_GROUPS_LEAVE_NOTICE":            "maybe",
-			"RULEGRAM_GROUPS_ADMIN_REFRESH":           "5 minutes",
-			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY": "two",
-		}, 3, []string{"RULEGRAM_GROUPS_LEAVE_NOTICE", "invalid boolean", "RULEGRAM_GROUPS_ADMIN_REFRESH", "invalid duration",
-			"RULEGRAM_GROUPS_ADMIN_SWEEP_CONCURRENCY", "invalid integer"}},
+			"MADOUMAKI_GROUPS_LEAVE_NOTICE":            "maybe",
+			"MADOUMAKI_GROUPS_ADMIN_REFRESH":           "5 minutes",
+			"MADOUMAKI_GROUPS_ADMIN_SWEEP_CONCURRENCY": "two",
+		}, 3, []string{"MADOUMAKI_GROUPS_LEAVE_NOTICE", "invalid boolean", "MADOUMAKI_GROUPS_ADMIN_REFRESH", "invalid duration",
+			"MADOUMAKI_GROUPS_ADMIN_SWEEP_CONCURRENCY", "invalid integer"}},
 		{"secrets.key missing with empty root_ids", strings.Replace(strings.Replace(validTOML, "root_ids = [111]", "", 1), "[secrets]", "[x]", 1), nil, 2,
-			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) is required; generate one with: openssl rand -base64 32", "auth.root_ids"}},
-		{"secrets.key not base64", noSecretsKeyTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "not base64!"}, 1,
-			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) is not valid base64"}},
-		{"secrets.key 4 bytes", noSecretsKeyTOML, map[string]string{"RULEGRAM_SECRETS_KEY": "dGVzdA=="}, 1,
-			[]string{"config error: secrets.key (RULEGRAM_SECRETS_KEY) must be base64 of exactly 32 bytes, got 4 bytes"}},
-		{"llm.timeout too short", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "500ms"}, 1,
-			[]string{"config error: llm.timeout (RULEGRAM_LLM_TIMEOUT) must be between 1s and 10m, got 500ms"}},
-		{"llm.timeout too long", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "11m"}, 1,
-			[]string{"llm.timeout (RULEGRAM_LLM_TIMEOUT) must be between 1s and 10m"}},
-		{"llm.timeout ok", validTOML, map[string]string{"RULEGRAM_LLM_TIMEOUT": "30s"}, 0, nil},
-		{"worker.concurrency zero", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "0"}, 1,
-			[]string{"config error: worker.concurrency (RULEGRAM_WORKER_CONCURRENCY) must be between 1 and 100, got 0"}},
-		{"worker.concurrency 1", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "1"}, 0, nil},
-		{"worker.concurrency 100", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "100"}, 0, nil},
-		{"worker.concurrency 101", validTOML, map[string]string{"RULEGRAM_WORKER_CONCURRENCY": "101"}, 1,
-			[]string{"worker.concurrency (RULEGRAM_WORKER_CONCURRENCY) must be between 1 and 100, got 101"}},
-		{"llm.max_retries -1", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "-1"}, 1,
-			[]string{"llm.max_retries (RULEGRAM_LLM_MAX_RETRIES) must be between 0 and 5, got -1"}},
-		{"llm.max_retries 6", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "6"}, 1,
-			[]string{"llm.max_retries (RULEGRAM_LLM_MAX_RETRIES)"}},
-		{"llm.max_retries bounds ok", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "0"}, 0, nil},
-		{"llm.max_retries 5 ok", validTOML, map[string]string{"RULEGRAM_LLM_MAX_RETRIES": "5"}, 0, nil},
-		{"llm.retry_backoff 99ms", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "99ms"}, 1,
-			[]string{"llm.retry_backoff (RULEGRAM_LLM_RETRY_BACKOFF) must be between 100ms and 30s, got 99ms"}},
-		{"llm.retry_backoff 31s", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "31s"}, 1,
-			[]string{"llm.retry_backoff (RULEGRAM_LLM_RETRY_BACKOFF)"}},
-		{"llm.retry_backoff 100ms ok", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "100ms"}, 0, nil},
-		{"llm.retry_backoff 30s ok", validTOML, map[string]string{"RULEGRAM_LLM_RETRY_BACKOFF": "30s"}, 0, nil},
-		{"queue.max_wait 59s", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "59s"}, 1,
-			[]string{"queue.max_wait (RULEGRAM_QUEUE_MAX_WAIT) must be between 1m and 55m, got 59s"}},
-		{"queue.max_wait 56m", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "56m"}, 1,
-			[]string{"queue.max_wait (RULEGRAM_QUEUE_MAX_WAIT)"}},
-		{"queue.max_wait 1m ok", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "1m"}, 0, nil},
-		{"queue.max_wait 55m ok", validTOML, map[string]string{"RULEGRAM_QUEUE_MAX_WAIT": "55m"}, 0, nil},
+			[]string{"config error: secrets.key (MADOUMAKI_SECRETS_KEY) is required; generate one with: openssl rand -base64 32", "auth.root_ids"}},
+		{"secrets.key not base64", noSecretsKeyTOML, map[string]string{"MADOUMAKI_SECRETS_KEY": "not base64!"}, 1,
+			[]string{"config error: secrets.key (MADOUMAKI_SECRETS_KEY) is not valid base64"}},
+		{"secrets.key 4 bytes", noSecretsKeyTOML, map[string]string{"MADOUMAKI_SECRETS_KEY": "dGVzdA=="}, 1,
+			[]string{"config error: secrets.key (MADOUMAKI_SECRETS_KEY) must be base64 of exactly 32 bytes, got 4 bytes"}},
+		{"llm.timeout too short", validTOML, map[string]string{"MADOUMAKI_LLM_TIMEOUT": "500ms"}, 1,
+			[]string{"config error: llm.timeout (MADOUMAKI_LLM_TIMEOUT) must be between 1s and 10m, got 500ms"}},
+		{"llm.timeout too long", validTOML, map[string]string{"MADOUMAKI_LLM_TIMEOUT": "11m"}, 1,
+			[]string{"llm.timeout (MADOUMAKI_LLM_TIMEOUT) must be between 1s and 10m"}},
+		{"llm.timeout ok", validTOML, map[string]string{"MADOUMAKI_LLM_TIMEOUT": "30s"}, 0, nil},
+		{"worker.concurrency zero", validTOML, map[string]string{"MADOUMAKI_WORKER_CONCURRENCY": "0"}, 1,
+			[]string{"config error: worker.concurrency (MADOUMAKI_WORKER_CONCURRENCY) must be between 1 and 100, got 0"}},
+		{"worker.concurrency 1", validTOML, map[string]string{"MADOUMAKI_WORKER_CONCURRENCY": "1"}, 0, nil},
+		{"worker.concurrency 100", validTOML, map[string]string{"MADOUMAKI_WORKER_CONCURRENCY": "100"}, 0, nil},
+		{"worker.concurrency 101", validTOML, map[string]string{"MADOUMAKI_WORKER_CONCURRENCY": "101"}, 1,
+			[]string{"worker.concurrency (MADOUMAKI_WORKER_CONCURRENCY) must be between 1 and 100, got 101"}},
+		{"llm.max_retries -1", validTOML, map[string]string{"MADOUMAKI_LLM_MAX_RETRIES": "-1"}, 1,
+			[]string{"llm.max_retries (MADOUMAKI_LLM_MAX_RETRIES) must be between 0 and 5, got -1"}},
+		{"llm.max_retries 6", validTOML, map[string]string{"MADOUMAKI_LLM_MAX_RETRIES": "6"}, 1,
+			[]string{"llm.max_retries (MADOUMAKI_LLM_MAX_RETRIES)"}},
+		{"llm.max_retries bounds ok", validTOML, map[string]string{"MADOUMAKI_LLM_MAX_RETRIES": "0"}, 0, nil},
+		{"llm.max_retries 5 ok", validTOML, map[string]string{"MADOUMAKI_LLM_MAX_RETRIES": "5"}, 0, nil},
+		{"llm.retry_backoff 99ms", validTOML, map[string]string{"MADOUMAKI_LLM_RETRY_BACKOFF": "99ms"}, 1,
+			[]string{"llm.retry_backoff (MADOUMAKI_LLM_RETRY_BACKOFF) must be between 100ms and 30s, got 99ms"}},
+		{"llm.retry_backoff 31s", validTOML, map[string]string{"MADOUMAKI_LLM_RETRY_BACKOFF": "31s"}, 1,
+			[]string{"llm.retry_backoff (MADOUMAKI_LLM_RETRY_BACKOFF)"}},
+		{"llm.retry_backoff 100ms ok", validTOML, map[string]string{"MADOUMAKI_LLM_RETRY_BACKOFF": "100ms"}, 0, nil},
+		{"llm.retry_backoff 30s ok", validTOML, map[string]string{"MADOUMAKI_LLM_RETRY_BACKOFF": "30s"}, 0, nil},
+		{"queue.max_wait 59s", validTOML, map[string]string{"MADOUMAKI_QUEUE_MAX_WAIT": "59s"}, 1,
+			[]string{"queue.max_wait (MADOUMAKI_QUEUE_MAX_WAIT) must be between 1m and 55m, got 59s"}},
+		{"queue.max_wait 56m", validTOML, map[string]string{"MADOUMAKI_QUEUE_MAX_WAIT": "56m"}, 1,
+			[]string{"queue.max_wait (MADOUMAKI_QUEUE_MAX_WAIT)"}},
+		{"queue.max_wait 1m ok", validTOML, map[string]string{"MADOUMAKI_QUEUE_MAX_WAIT": "1m"}, 0, nil},
+		{"queue.max_wait 55m ok", validTOML, map[string]string{"MADOUMAKI_QUEUE_MAX_WAIT": "55m"}, 0, nil},
 		{"quota.timezone empty", validTOML + "[quota]\ntimezone = \"\"\n", nil, 1,
-			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)"}},
-		{"quota.timezone Local", validTOML, map[string]string{"RULEGRAM_QUOTA_TIMEZONE": "Local"}, 1,
-			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)", "Local"}},
-		{"quota.timezone unknown", validTOML, map[string]string{"RULEGRAM_QUOTA_TIMEZONE": "Nope/Zone"}, 1,
-			[]string{"quota.timezone (RULEGRAM_QUOTA_TIMEZONE)", "Nope/Zone"}},
-		{"groups.retention_after_left 0 ok", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "0"}, 0, nil},
-		{"groups.retention_after_left 1h ok", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "1h"}, 0, nil},
-		{"groups.retention_after_left 59m", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "59m"}, 1,
-			[]string{"groups.retention_after_left (RULEGRAM_GROUPS_RETENTION_AFTER_LEFT)", "59m"}},
-		{"groups.retention_after_left -1h", validTOML, map[string]string{"RULEGRAM_GROUPS_RETENTION_AFTER_LEFT": "-1h"}, 1,
-			[]string{"groups.retention_after_left (RULEGRAM_GROUPS_RETENTION_AFTER_LEFT)"}},
-		{"bad role and url", validTOML, map[string]string{"RULEGRAM_APP_ROLES": "http,admin", "RULEGRAM_APP_PUBLIC_URL": "not a url"}, 2,
+			[]string{"quota.timezone (MADOUMAKI_QUOTA_TIMEZONE)"}},
+		{"quota.timezone Local", validTOML, map[string]string{"MADOUMAKI_QUOTA_TIMEZONE": "Local"}, 1,
+			[]string{"quota.timezone (MADOUMAKI_QUOTA_TIMEZONE)", "Local"}},
+		{"quota.timezone unknown", validTOML, map[string]string{"MADOUMAKI_QUOTA_TIMEZONE": "Nope/Zone"}, 1,
+			[]string{"quota.timezone (MADOUMAKI_QUOTA_TIMEZONE)", "Nope/Zone"}},
+		{"groups.retention_after_left 0 ok", validTOML, map[string]string{"MADOUMAKI_GROUPS_RETENTION_AFTER_LEFT": "0"}, 0, nil},
+		{"groups.retention_after_left 1h ok", validTOML, map[string]string{"MADOUMAKI_GROUPS_RETENTION_AFTER_LEFT": "1h"}, 0, nil},
+		{"groups.retention_after_left 59m", validTOML, map[string]string{"MADOUMAKI_GROUPS_RETENTION_AFTER_LEFT": "59m"}, 1,
+			[]string{"groups.retention_after_left (MADOUMAKI_GROUPS_RETENTION_AFTER_LEFT)", "59m"}},
+		{"groups.retention_after_left -1h", validTOML, map[string]string{"MADOUMAKI_GROUPS_RETENTION_AFTER_LEFT": "-1h"}, 1,
+			[]string{"groups.retention_after_left (MADOUMAKI_GROUPS_RETENTION_AFTER_LEFT)"}},
+		{"bad role and url", validTOML, map[string]string{"MADOUMAKI_APP_ROLES": "http,admin", "MADOUMAKI_APP_PUBLIC_URL": "not a url"}, 2,
 			[]string{"app.roles", "admin", "app.public_url"}},
 	}
 	for _, tt := range tests {
@@ -312,7 +312,7 @@ func TestSecretsKeyPrecedence(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			clearEnv(t)
-			t.Setenv("RULEGRAM_SECRETS_KEY", envKey)
+			t.Setenv("MADOUMAKI_SECRETS_KEY", envKey)
 			c, err := Load(writeTOML(t, tc.toml))
 			if err != nil {
 				t.Fatal(err)
@@ -335,11 +335,11 @@ func TestValidateDatabase(t *testing.T) {
 	}
 	c.Database.Driver = "postgres"
 	c.Database.DSN = ""
-	if err := ValidateDatabase(c); err == nil || !strings.Contains(err.Error(), "database.dsn (RULEGRAM_DATABASE_DSN)") {
+	if err := ValidateDatabase(c); err == nil || !strings.Contains(err.Error(), "database.dsn (MADOUMAKI_DATABASE_DSN)") {
 		t.Errorf("postgres without dsn: %v", err)
 	}
 	c.Database.Driver = "mysql"
-	if err := ValidateDatabase(c); err == nil || !strings.Contains(err.Error(), "database.driver (RULEGRAM_DATABASE_DRIVER)") {
+	if err := ValidateDatabase(c); err == nil || !strings.Contains(err.Error(), "database.driver (MADOUMAKI_DATABASE_DRIVER)") {
 		t.Errorf("bad driver: %v", err)
 	}
 }
@@ -353,7 +353,7 @@ func TestWorkerConcurrency(t *testing.T) {
 	if c.Worker.Concurrency != 7 {
 		t.Fatalf("toml concurrency = %d, want 7", c.Worker.Concurrency)
 	}
-	t.Setenv("RULEGRAM_WORKER_CONCURRENCY", "42")
+	t.Setenv("MADOUMAKI_WORKER_CONCURRENCY", "42")
 	c, err = Load(writeTOML(t, validTOML+"[worker]\nconcurrency = 7\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -368,7 +368,7 @@ func TestWorkerConcurrency(t *testing.T) {
 
 func TestImagesDir(t *testing.T) {
 	clearEnv(t)
-	t.Setenv("RULEGRAM_IMAGES_DIR", "/srv/img")
+	t.Setenv("MADOUMAKI_IMAGES_DIR", "/srv/img")
 	cfg, err := Load(writeTOML(t, validTOML))
 	if err != nil {
 		t.Fatal(err)
@@ -397,7 +397,7 @@ func TestImagesDir(t *testing.T) {
 			t.Fatal(err)
 		}
 		errs := cfg.Validate()
-		if len(errs) != 1 || !strings.Contains(errs[0].Error(), "images.dir (RULEGRAM_IMAGES_DIR)") {
+		if len(errs) != 1 || !strings.Contains(errs[0].Error(), "images.dir (MADOUMAKI_IMAGES_DIR)") {
 			t.Errorf("%s images.dir: %v", name, errs)
 		}
 	}
@@ -405,10 +405,10 @@ func TestImagesDir(t *testing.T) {
 
 func TestMS7Settings(t *testing.T) {
 	clearEnv(t)
-	t.Setenv("RULEGRAM_LLM_MAX_RETRIES", "4")
-	t.Setenv("RULEGRAM_LLM_RETRY_BACKOFF", "250ms")
-	t.Setenv("RULEGRAM_QUEUE_MAX_WAIT", "3m")
-	t.Setenv("RULEGRAM_QUOTA_TIMEZONE", "Asia/Shanghai")
+	t.Setenv("MADOUMAKI_LLM_MAX_RETRIES", "4")
+	t.Setenv("MADOUMAKI_LLM_RETRY_BACKOFF", "250ms")
+	t.Setenv("MADOUMAKI_QUEUE_MAX_WAIT", "3m")
+	t.Setenv("MADOUMAKI_QUOTA_TIMEZONE", "Asia/Shanghai")
 	c, err := Load(writeTOML(t, validTOML))
 	if err != nil {
 		t.Fatal(err)
@@ -433,7 +433,7 @@ func TestRetentionAfterLeft(t *testing.T) {
 	if c.Groups.RetentionAfterLeft != 2*time.Hour {
 		t.Errorf("toml retention_after_left = %v", c.Groups.RetentionAfterLeft)
 	}
-	t.Setenv("RULEGRAM_GROUPS_RETENTION_AFTER_LEFT", "72h")
+	t.Setenv("MADOUMAKI_GROUPS_RETENTION_AFTER_LEFT", "72h")
 	c, err = Load(writeTOML(t, validTOML))
 	if err != nil {
 		t.Fatal(err)
@@ -473,7 +473,7 @@ func TestBotFatherID(t *testing.T) {
 		t.Errorf("unexpected errors %v", errs)
 	}
 
-	t.Setenv("RULEGRAM_TELEGRAM_BOTFATHER_ID", "777")
+	t.Setenv("MADOUMAKI_TELEGRAM_BOTFATHER_ID", "777")
 	c, err = Load(writeTOML(t, strings.Replace(validTOML, "[telegram]\n", "[telegram]\nbotfather_id = 555\n", 1)))
 	if err != nil {
 		t.Fatal(err)
@@ -485,17 +485,17 @@ func TestBotFatherID(t *testing.T) {
 		t.Errorf("unexpected errors %v", errs)
 	}
 
-	t.Setenv("RULEGRAM_TELEGRAM_BOTFATHER_ID", "x")
+	t.Setenv("MADOUMAKI_TELEGRAM_BOTFATHER_ID", "x")
 	c, err = Load(writeTOML(t, validTOML))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if errs := c.Validate(); len(errs) == 0 || !strings.Contains(errs[0].Error(), "RULEGRAM_TELEGRAM_BOTFATHER_ID") {
+	if errs := c.Validate(); len(errs) == 0 || !strings.Contains(errs[0].Error(), "MADOUMAKI_TELEGRAM_BOTFATHER_ID") {
 		t.Errorf("bad env botfather_id: %v", errs)
 	}
 
 	for _, v := range []string{"0", "-5"} {
-		t.Setenv("RULEGRAM_TELEGRAM_BOTFATHER_ID", v)
+		t.Setenv("MADOUMAKI_TELEGRAM_BOTFATHER_ID", v)
 		c, err = Load(writeTOML(t, validTOML))
 		if err != nil {
 			t.Fatal(err)
@@ -542,10 +542,10 @@ type = "local"
 		joined += e.Error() + "\n"
 	}
 	for _, want := range []string{
-		"exports.backend (RULEGRAM_EXPORTS_BACKEND)",
-		"exports.backends.odd.type (RULEGRAM_EXPORTS_BACKENDS_ODD_TYPE)",
-		"exports.backends.s3-main.bucket (RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_BUCKET)",
-		"exports.backends.l1.dir (RULEGRAM_EXPORTS_BACKENDS_L1_DIR)",
+		"exports.backend (MADOUMAKI_EXPORTS_BACKEND)",
+		"exports.backends.odd.type (MADOUMAKI_EXPORTS_BACKENDS_ODD_TYPE)",
+		"exports.backends.s3-main.bucket (MADOUMAKI_EXPORTS_BACKENDS_S3_MAIN_BUCKET)",
+		"exports.backends.l1.dir (MADOUMAKI_EXPORTS_BACKENDS_L1_DIR)",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("missing %q in %s", want, joined)
@@ -569,11 +569,11 @@ dir = "x"
 	}
 
 	clearEnv(t)
-	t.Setenv("RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_SECRET_ACCESS_KEY", "topsecret")
-	t.Setenv("RULEGRAM_EXPORTS_BACKENDS_GHOST_TYPE", "local")
-	t.Setenv("RULEGRAM_EXPORTS_BACKENDS_GHOST_DIR", "/g")
-	t.Setenv("RULEGRAM_EXPORTS_BACKEND", "s3-main")
-	t.Setenv("RULEGRAM_EXPORTS_TEMP_DIR", "/t")
+	t.Setenv("MADOUMAKI_EXPORTS_BACKENDS_S3_MAIN_SECRET_ACCESS_KEY", "topsecret")
+	t.Setenv("MADOUMAKI_EXPORTS_BACKENDS_GHOST_TYPE", "local")
+	t.Setenv("MADOUMAKI_EXPORTS_BACKENDS_GHOST_DIR", "/g")
+	t.Setenv("MADOUMAKI_EXPORTS_BACKEND", "s3-main")
+	t.Setenv("MADOUMAKI_EXPORTS_TEMP_DIR", "/t")
 	cfg, err = Load(writeTOML(t, validTOML+`
 [exports.backends.s3-main]
 type = "s3"
@@ -620,7 +620,7 @@ bucket = "b"
 	for _, e := range errs {
 		joined += e.Error() + "\n"
 	}
-	if !strings.Contains(joined, "RULEGRAM_EXPORTS_BACKENDS_X_PUBLIC_ENDPOINT") || !strings.Contains(joined, "exports.backends.x-public.endpoint") || len(errs) != 2 {
+	if !strings.Contains(joined, "MADOUMAKI_EXPORTS_BACKENDS_X_PUBLIC_ENDPOINT") || !strings.Contains(joined, "exports.backends.x-public.endpoint") || len(errs) != 2 {
 		t.Errorf("collision: %v", errs)
 	}
 	if strings.Contains(joined, "hush-hush") {

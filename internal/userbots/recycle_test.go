@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 const day = 24 * time.Hour
@@ -255,15 +255,15 @@ func TestRecycleJobOncePerDay(t *testing.T) {
 	if err := job.Run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if !e.mr.Exists("rg:bots:recycle:2026-12-23") {
+	if !e.mr.Exists("mdm:bots:recycle:2026-12-23") {
 		t.Fatalf("no day marker: %v", e.mr.Keys())
 	}
-	if ttl := e.mr.TTL("rg:bots:recycle:2026-12-23"); ttl != 48*time.Hour {
+	if ttl := e.mr.TTL("mdm:bots:recycle:2026-12-23"); ttl != 48*time.Hour {
 		t.Fatalf("marker ttl %v", ttl)
 	}
 
 	e.now = tNow.Add(30*day + time.Minute)
-	if _, err := e.kv.SetNX(ctx, "rg:bots:recycle:"+e.now.Format("2006-01-02"), 48*time.Hour); err != nil {
+	if _, err := e.kv.SetNX(ctx, "mdm:bots:recycle:"+e.now.Format("2006-01-02"), 48*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if err := job.Run(ctx); err != nil {

@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
 )
 
 const testKey = "0123456789abcdef0123456789abcdef/1.zip"
 
 func tempFile(t *testing.T, dir string, data []byte) *os.File {
 	t.Helper()
-	f, err := os.CreateTemp(dir, "rulegram-export-*.zip")
+	f, err := os.CreateTemp(dir, "madoumaki-export-*.zip")
 	if err != nil {
 		t.Fatal(err)
 	}

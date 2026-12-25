@@ -8,12 +8,12 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/actions"
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/material"
-	"github.com/madousho-ai/rulegram/internal/nodes"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/actions"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 // 导出用的结构单独定义，从执行链逐个字段拷，不要改成「把执行链序列化再删几个键」：

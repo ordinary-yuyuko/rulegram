@@ -8,15 +8,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 func getMe(t *testing.T, env *testutil.AppEnv, c *http.Client, session string) (*http.Response, []byte) {
 	t.Helper()
 	var hdr map[string]string
 	if session != "" {
-		hdr = map[string]string{"Cookie": "rg_session=" + session}
+		hdr = map[string]string{"Cookie": "mdm_session=" + session}
 	}
 	return do(t, c, http.MethodGet, env.BaseURL+"/api/me", hdr)
 }
@@ -58,8 +58,8 @@ func TestAuthGuard(t *testing.T) {
 		if resp.StatusCode != http.StatusNoContent {
 			t.Fatalf("logout: %d %s", resp.StatusCode, body)
 		}
-		if ck := responseCookie(resp, "rg_session"); ck == nil || ck.MaxAge >= 0 {
-			t.Fatalf("logout did not clear rg_session: %v", resp.Header.Values("Set-Cookie"))
+		if ck := responseCookie(resp, "mdm_session"); ck == nil || ck.MaxAge >= 0 {
+			t.Fatalf("logout did not clear mdm_session: %v", resp.Header.Values("Set-Cookie"))
 		}
 		resp, body = getMe(t, env, bare(), session)
 		assertUnauthorized(t, resp, body)

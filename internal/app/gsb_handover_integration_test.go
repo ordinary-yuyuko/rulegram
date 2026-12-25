@@ -10,10 +10,10 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 func gsbHandoverEnv(t *testing.T, chat int64) (*plEnv, *testutil.PeerApp) {

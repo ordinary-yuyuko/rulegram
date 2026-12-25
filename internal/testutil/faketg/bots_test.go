@@ -372,7 +372,7 @@ func TestBotFatherForwards(t *testing.T) {
 
 func TestDefaultBotUnchanged(t *testing.T) {
 	s := multiSetup(t)
-	if Token != "123456:fake-token" || BotID != 123456 || BotUsername != "rulegram_test_bot" {
+	if Token != "123456:fake-token" || BotID != 123456 || BotUsername != "madoumaki_test_bot" {
 		t.Fatal("default constants changed")
 	}
 	s.SetBotStatusFor(ubToken, sg, owner, models.ChatMemberTypeAdministrator, false)

@@ -10,11 +10,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/secrets"
-	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/secrets"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
 )
 
 type MainBot interface {

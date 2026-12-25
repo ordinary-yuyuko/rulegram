@@ -29,7 +29,7 @@ function group(): GroupBody {
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
     record_exports: { available: false, delegation: false },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
   }
 }
@@ -37,7 +37,7 @@ function group(): GroupBody {
 function item(id: number, over: Partial<ActionLogItem> = {}): ActionLogItem {
   return {
     id,
-    bot: { id: 1000000001, username: 'rulegram_bot', is_instance: true },
+    bot: { id: 1000000001, username: 'madoumaki_bot', is_instance: true },
     action: 'delete_message',
     blueprint_id: 5,
     blueprint_name: 'ad-check',

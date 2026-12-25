@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/dryrun"
-	"github.com/madousho-ai/rulegram/internal/imaging"
-	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/dryrun"
+	"github.com/madousho-ai/madoumaki/internal/imaging"
+	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
 var (

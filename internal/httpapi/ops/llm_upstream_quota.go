@@ -6,7 +6,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
 )
 
 type LLMUpstreamQuota struct {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
-	"github.com/madousho-ai/rulegram/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
 )
 
 func Line(line string) (groupkv.Command, [][]byte, error) {

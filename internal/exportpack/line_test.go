@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/material"
-	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/records"
 )
 
 func buildLine(t *testing.T, fx fixture) (string, map[string]any) {

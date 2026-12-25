@@ -9,11 +9,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 func TestFindToken(t *testing.T) {

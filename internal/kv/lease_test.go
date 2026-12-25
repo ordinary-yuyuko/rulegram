@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const leaseKey = "rg:bots:leader"
+const leaseKey = "mdm:bots:leader"
 
 func TestLeaseAcquireExtendRelease(t *testing.T) {
 	s, mr := newStore(t)

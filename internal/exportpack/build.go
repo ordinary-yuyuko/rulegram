@@ -11,8 +11,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 const (
@@ -321,7 +321,7 @@ func (b *builder) image(ctx context.Context, key string) (string, error) {
 func (b *builder) manifest(start time.Time, username *string) manifest {
 	in := b.in
 	m := manifest{
-		Format: "rulegram.record-export", FormatVersion: 1,
+		Format: "madoumaki.record-export", FormatVersion: 1,
 		Group:       manifestGroup{ID: in.Group.ID, Title: in.Group.Title, Username: username},
 		Filter:      manifestFilter{BlueprintID: in.Filter.BlueprintID, Event: in.Filter.Event, Labels: in.Filter.Labels},
 		Limit:       manifestLimit{Mode: in.LimitMode, N: in.LimitN},

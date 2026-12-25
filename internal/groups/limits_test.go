@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestSetLimits(t *testing.T) {

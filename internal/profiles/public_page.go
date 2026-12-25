@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/madousho-ai/rulegram/internal/tmepage"
+	"github.com/madousho-ai/madoumaki/internal/tmepage"
 )
 
 type PageFetcher interface {

@@ -12,8 +12,8 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/retention"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestGroupKVUS7(t *testing.T) {

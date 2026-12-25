@@ -16,7 +16,7 @@ import (
 const (
 	Token       = "123456:fake-token"
 	BotID       = int64(123456)
-	BotUsername = "rulegram_test_bot"
+	BotUsername = "madoumaki_test_bot"
 )
 
 type Call struct {
@@ -56,7 +56,7 @@ type Server struct {
 }
 
 func New(t testing.TB) *Server {
-	def := newBotState(Token, BotID, BotUsername, "Rulegram")
+	def := newBotState(Token, BotID, BotUsername, "Madoumaki")
 	s := &Server{changed: make(chan struct{}), def: def, bots: map[string]*botState{Token: def}, byID: map[int64]*botState{BotID: def}, nextMsg: 1000, groups: map[int64]*Group{}, bios: map[int64]string{}, channels: map[int64]string{}, avatars: map[int64]models.ChatPhoto{}, personal: map[int64]models.Chat{}, usernames: map[int64]string{}, names: map[int64][2]string{}, aliases: map[string]string{}, sets: map[string]models.StickerSet{}, emoji: map[string]string{}, statuses: map[int64]emojiStatus{}, files: map[string]*fakeFile{}, posts: map[int64][]models.Message{}, counts: map[int64]int{}}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.handle))
 	if t != nil {

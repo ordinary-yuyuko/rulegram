@@ -17,9 +17,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/imaging"
-	"github.com/madousho-ai/rulegram/internal/material"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/imaging"
+	"github.com/madousho-ai/madoumaki/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 const OversizeTTL = 7 * 24 * time.Hour

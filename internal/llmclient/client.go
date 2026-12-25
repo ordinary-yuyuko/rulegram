@@ -224,7 +224,7 @@ func (c *Client) send(ctx context.Context, t Target, method, path string, header
 	}
 	req.Header.Set("Accept", "application/json")
 	if t.Identity != nil {
-		req.Header.Set("User-Agent", "rulegram/"+c.version)
+		req.Header.Set("User-Agent", "madoumaki/"+c.version)
 		if isOpenRouter(t.Protocol) {
 			req.Header.Set("HTTP-Referer", t.Identity.Referer)
 			req.Header.Set("X-OpenRouter-Title", t.Identity.Title)

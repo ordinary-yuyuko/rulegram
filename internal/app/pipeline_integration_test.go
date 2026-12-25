@@ -15,13 +15,13 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/telegram"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 const (
@@ -365,7 +365,7 @@ func (e *plEnv) valkeyDump(t *testing.T) string {
 
 func (e *plEnv) taskKeys(t *testing.T) []string {
 	t.Helper()
-	keys, err := e.Valkey.Keys(context.Background(), "rg:task:*").Result()
+	keys, err := e.Valkey.Keys(context.Background(), "mdm:task:*").Result()
 	if err != nil {
 		t.Fatal(err)
 	}

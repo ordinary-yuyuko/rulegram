@@ -18,9 +18,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/material"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type fakeImages struct {
@@ -246,7 +246,7 @@ func TestBuildPack(t *testing.T) {
 		t.Errorf("size %d vs %v", art.Size, fi)
 	}
 	want := map[string]any{
-		"format": "rulegram.record-export", "format_version": 1.0,
+		"format": "madoumaki.record-export", "format_version": 1.0,
 		"group":                 map[string]any{"id": float64(e.group.ID), "title": e.group.Title, "username": nil},
 		"filter":                map[string]any{"blueprint_id": 7.0, "event": "message"},
 		"limit":                 map[string]any{"mode": "all", "n": 0.0},
@@ -287,7 +287,7 @@ func TestBuildManifestRedacted(t *testing.T) {
 			group = map[string]any{"id": 1.0, "title": "group_1", "username": nil}
 		}
 		want := map[string]any{
-			"format": "rulegram.record-export", "format_version": 1.0, "group": group,
+			"format": "madoumaki.record-export", "format_version": 1.0, "group": group,
 			"filter":                map[string]any{"labels": []any{"ad", "spam"}, "since": since.Format(time.RFC3339), "until": until.Format(time.RFC3339)},
 			"limit":                 map[string]any{"mode": "newest", "n": 5.0},
 			"with_images":           true,

@@ -14,10 +14,10 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
-	"github.com/madousho-ai/rulegram/internal/testutil/testvalkey"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testvalkey"
 )
 
 // Steps of the differential script. "~<duration>" moves both clocks forward; every other line is a KV command.
@@ -78,7 +78,7 @@ func diffValkey(t *testing.T) *redis.Client {
 	t.Helper()
 	url := testvalkey.URL(t, 13)
 	if url == "miniredis" {
-		t.Fatal("the differential test compares against a real Valkey; RULEGRAM_TEST_VALKEY_URL=miniredis is not one")
+		t.Fatal("the differential test compares against a real Valkey; MADOUMAKI_TEST_VALKEY_URL=miniredis is not one")
 	}
 	rdb, err := kv.New(url)
 	if err != nil {
@@ -178,7 +178,7 @@ func TestDiffValkey(t *testing.T) {
 	rdb := diffValkey(t)
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	prefix := "rg:test:gkvdiff:" + hex.EncodeToString(b) + ":"
+	prefix := "mdm:test:gkvdiff:" + hex.EncodeToString(b) + ":"
 	t.Cleanup(func() {
 		if keys, _ := rdb.Keys(context.Background(), prefix+"*").Result(); len(keys) > 0 {
 			_ = rdb.Del(context.Background(), keys...).Err()

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/madousho-ai/rulegram/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/authz"
 	"sort"
 	"strconv"
 	"strings"
@@ -12,8 +12,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 const (

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
 func sp(s string) *string { return &s }

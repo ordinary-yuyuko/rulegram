@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestMS8US1(t *testing.T) {
@@ -20,7 +20,7 @@ func TestMS8US1(t *testing.T) {
 	t.Run("AS1 下载单张清掉本群的东西", func(t *testing.T) {
 		r := e.exportBP(e.owner, t, e.gid, id)
 		f := m8aDecode(t, r)
-		if f.Format != "rulegram.blueprints" || f.Version != 1 || f.Folder != nil || len(f.Blueprints) != 1 {
+		if f.Format != "madoumaki.blueprints" || f.Version != 1 || f.Folder != nil || len(f.Blueprints) != 1 {
 			t.Fatalf("file %+v", f)
 		}
 		g := f.Blueprints[0].Graph
@@ -133,7 +133,7 @@ func TestMS8US1(t *testing.T) {
 
 	t.Run("AS7 权限", func(t *testing.T) {
 		f := m8aDecode(t, e.exportBP(e.admin, t, e.gid, id))
-		if f.Format != "rulegram.blueprints" || f.Version != 1 {
+		if f.Format != "madoumaki.blueprints" || f.Version != 1 {
 			t.Fatalf("admin %+v", f)
 		}
 		m8aDecode(t, e.exportFolder(e.admin, t, e.gid, fid))

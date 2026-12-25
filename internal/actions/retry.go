@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/backoff"
-	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/backoff"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
 )
 
 const (

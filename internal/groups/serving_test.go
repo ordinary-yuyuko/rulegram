@@ -7,7 +7,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func (h *harness) bind(t *testing.T, g *store.Group, kind string, botID *int64, grant *bool) *store.Group {

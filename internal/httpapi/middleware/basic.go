@@ -7,7 +7,7 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
 )
 
 type problem struct {

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"strconv"
 
-	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
 )
 
 var upgradeRefPrefix = map[string]string{

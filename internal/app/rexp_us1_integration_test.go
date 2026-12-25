@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/exportpack"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/exportpack"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func (e *rxEnv) rxPacked(t *testing.T, c *http.Client, gid, id int64) rxPack {

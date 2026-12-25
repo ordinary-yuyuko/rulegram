@@ -16,13 +16,13 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/telegram"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 const (
@@ -164,7 +164,7 @@ func (e *gcEnv) call(t *testing.T, c *http.Client, method, path string, body any
 	}
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(resp.Body)
-	r := gcResp{code: resp.StatusCode, body: out, reason: resp.Header.Get("X-Rulegram-Reason")}
+	r := gcResp{code: resp.StatusCode, body: out, reason: resp.Header.Get("X-Madoumaki-Reason")}
 	if e.onResp != nil {
 		e.onResp(out)
 	}

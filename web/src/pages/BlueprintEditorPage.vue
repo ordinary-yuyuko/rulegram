@@ -1405,7 +1405,7 @@ function downloadDraft() {
   const d = detail.value
   if (!d) return
   const file: BlueprintFile = {
-    format: 'rulegram.blueprints',
+    format: 'madoumaki.blueprints',
     version: 1,
     blueprints: [{ name: d.name, description: d.description, on_failure: d.on_failure as BlueprintFileItem['on_failure'], graph: flowToGraph(nodes.value, edges.value) }],
   }

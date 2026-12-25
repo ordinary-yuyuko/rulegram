@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
-	"github.com/madousho-ai/rulegram/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
 )
 
 func condSrc() *Source {

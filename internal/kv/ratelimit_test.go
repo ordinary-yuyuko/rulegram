@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 func TestAllow(t *testing.T) {
@@ -62,7 +62,7 @@ func TestAllowIPv6Slash64(t *testing.T) {
 func TestAllowKey(t *testing.T) {
 	ctx := context.Background()
 	s, mr := newStore(t)
-	if kv.SendRateKey(42) != "rg:rl:send:42" || kv.LoginRateKey("x") != "rg:rl:login:x" {
+	if kv.SendRateKey(42) != "mdm:rl:send:42" || kv.LoginRateKey("x") != "mdm:rl:login:x" {
 		t.Fatalf("keys %q %q", kv.SendRateKey(42), kv.LoginRateKey("x"))
 	}
 	for i := 1; i <= 2; i++ {
@@ -81,13 +81,13 @@ func TestAllowKey(t *testing.T) {
 	if ok, _, _ := s.Allow(ctx, "42", 2, time.Minute); !ok {
 		t.Fatal("login bucket shares send key")
 	}
-	if !mr.Exists("rg:rl:login:42") || !mr.Exists("rg:rl:send:42") {
+	if !mr.Exists("mdm:rl:login:42") || !mr.Exists("mdm:rl:send:42") {
 		t.Fatalf("keys: %v", mr.Keys())
 	}
 }
 
 func TestDryRateKey(t *testing.T) {
-	if k := kv.DryRateKey(42); k != "rg:rl:dry:42" {
+	if k := kv.DryRateKey(42); k != "mdm:rl:dry:42" {
 		t.Fatalf("key %q", k)
 	}
 	ctx := context.Background()
@@ -113,7 +113,7 @@ func TestDryRateKey(t *testing.T) {
 func TestGroupKVRateLimit(t *testing.T) {
 	ctx := context.Background()
 	s, mr := newStore(t)
-	if kv.GroupKVWriteRateKey(5) != "rg:rl:gkv:w:5" || kv.GroupKVReadRateKey(5) != "rg:rl:gkv:r:5" {
+	if kv.GroupKVWriteRateKey(5) != "mdm:rl:gkv:w:5" || kv.GroupKVReadRateKey(5) != "mdm:rl:gkv:r:5" {
 		t.Fatal("keys")
 	}
 	for i := 1; i <= 30; i++ {

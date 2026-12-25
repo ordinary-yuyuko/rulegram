@@ -89,7 +89,7 @@ func TestUserBotTexts(t *testing.T) {
 	if got := Text("en", KindRegRegistered, map[string]string{"username": "g"}); !strings.Contains(got, "delete") {
 		t.Errorf("success does not suggest deleting the forward: %q", got)
 	}
-	if got := Text("zh", KindUserBotAbout, nil); got != "本 bot 由群管理员通过 rulegram 托管，用于群管理通知" {
+	if got := Text("zh", KindUserBotAbout, nil); got != "本 bot 由群管理员通过 madoumaki 托管，用于群管理通知" {
 		t.Errorf("about = %q", got)
 	}
 	args := map[string]string{"username": "g", "group": "甲群", "reason": Text("zh", KindUnboundLostAdmin, nil)}

@@ -1,8 +1,8 @@
 package nodes
 
 import (
-	"github.com/madousho-ai/rulegram/internal/condexpr"
-	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
 type Field struct {

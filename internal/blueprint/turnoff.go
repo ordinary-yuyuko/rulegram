@@ -3,8 +3,8 @@ package blueprint
 import (
 	"encoding/json"
 
-	"github.com/madousho-ai/rulegram/internal/grants"
-	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/grants"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
 )
 
 type TurnedOff struct{ NodeID, Field string }

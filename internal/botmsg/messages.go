@@ -3,9 +3,9 @@ package botmsg
 import "strings"
 
 var zh = map[MessageKind]string{
-	KindIntro:                    "这是 Rulegram 机器人。请在网页上点「用 Telegram 登录」来登录。\n{public_url}",
+	KindIntro:                    "这是 Madoumaki 机器人。请在网页上点「用 Telegram 登录」来登录。\n{public_url}",
 	KindInvalid:                  "登录请求无效或已过期，请回到网页重新发起。",
-	KindConfirm:                  "有人正在登录 Rulegram 网页后台。\nIP：{ip}\n浏览器：{browser}\n\n如果是你本人，请选择网页上显示的数字。",
+	KindConfirm:                  "有人正在登录 Madoumaki 网页后台。\nIP：{ip}\n浏览器：{browser}\n\n如果是你本人，请选择网页上显示的数字。",
 	KindInvalidatedOther:         "此登录请求已失效，请回到网页重新发起。",
 	KindCancelledByOther:         "登录已取消：这个登录链接被另一个 Telegram 账号打开过。",
 	KindContinued:                "已在新消息中继续。",
@@ -28,7 +28,7 @@ var zh = map[MessageKind]string{
 	KindDMRecordLink:             "执行记录：{url}",
 	KindDMMerged:                 "另有 {n} 条",
 	KindRegRateLimited:           "登记太频繁，请稍后再试。",
-	KindRegNoAccount:             "请先在网页上用 Telegram 登录一次 Rulegram，再转发。",
+	KindRegNoAccount:             "请先在网页上用 Telegram 登录一次 Madoumaki，再转发。",
 	KindRegBanned:                "你已被禁止登记 bot。如有疑问请联系本实例的 Root。",
 	KindRegNotEligible:           "你当前的登录权限不允许登记新的 bot。",
 	KindRegHiddenOrigin:          "看不到这条消息的转发来源。请直接转发 BotFather 发给你的那条 token 消息。",
@@ -50,7 +50,7 @@ var zh = map[MessageKind]string{
 	KindUserBotUnboundOwner:      "群「{group}」的群服务 bot @{username} 已解绑：{reason}。请在网页上重新选择群服务 bot。",
 	KindUserBotRecycled:          "你的 bot @{username} 长期没有群使用，已被回收。需要时可以重新登记。",
 	KindUserBotDisabled:          "你的 bot @{username} 被本实例的 Root 停用了。",
-	KindUserBotAbout:             "本 bot 由群管理员通过 rulegram 托管，用于群管理通知",
+	KindUserBotAbout:             "本 bot 由群管理员通过 madoumaki 托管，用于群管理通知",
 	KindUnboundGrantOff:          "登记人关掉了本群的使用权",
 	KindUnboundLostAdmin:         "登记人不再是本群的群主或群管理员",
 	KindUnboundDisabled:          "被本实例的 Root 停用",
@@ -61,9 +61,9 @@ var zh = map[MessageKind]string{
 }
 
 var en = map[MessageKind]string{
-	KindIntro:                    "This is the Rulegram bot. To log in, click \"Log in with Telegram\" on the web page.\n{public_url}",
+	KindIntro:                    "This is the Madoumaki bot. To log in, click \"Log in with Telegram\" on the web page.\n{public_url}",
 	KindInvalid:                  "This login request is invalid or has expired. Please go back to the web page and start again.",
-	KindConfirm:                  "Someone is logging in to the Rulegram web admin.\nIP: {ip}\nBrowser: {browser}\n\nIf this is you, choose the number shown on the web page.",
+	KindConfirm:                  "Someone is logging in to the Madoumaki web admin.\nIP: {ip}\nBrowser: {browser}\n\nIf this is you, choose the number shown on the web page.",
 	KindInvalidatedOther:         "This login request is no longer valid. Please go back to the web page and start again.",
 	KindCancelledByOther:         "Login cancelled: this login link was opened by another Telegram account.",
 	KindContinued:                "Continued in a new message.",
@@ -86,7 +86,7 @@ var en = map[MessageKind]string{
 	KindDMRecordLink:             "Execution record: {url}",
 	KindDMMerged:                 "{n} more",
 	KindRegRateLimited:           "Too many registration attempts. Please try again later.",
-	KindRegNoAccount:             "Log in to Rulegram on the web with Telegram once, then forward the message again.",
+	KindRegNoAccount:             "Log in to Madoumaki on the web with Telegram once, then forward the message again.",
 	KindRegBanned:                "You are not allowed to register bots. Contact the instance Root if you think this is a mistake.",
 	KindRegNotEligible:           "Your login permission does not allow registering new bots.",
 	KindRegHiddenOrigin:          "The origin of this forwarded message is hidden. Forward the token message BotFather sent you.",
@@ -108,7 +108,7 @@ var en = map[MessageKind]string{
 	KindUserBotUnboundOwner:      "The service bot @{username} of \"{group}\" was unbound: {reason}. Choose a service bot again on the web.",
 	KindUserBotRecycled:          "Your bot @{username} was not used by any group for a long time and has been removed. You can register it again when needed.",
 	KindUserBotDisabled:          "Your bot @{username} was disabled by the instance Root.",
-	KindUserBotAbout:             "This bot is hosted by group admins through rulegram for group management notices",
+	KindUserBotAbout:             "This bot is hosted by group admins through madoumaki for group management notices",
 	KindUnboundGrantOff:          "its registrant turned off its use in this group",
 	KindUnboundLostAdmin:         "its registrant is no longer an owner or admin of this group",
 	KindUnboundDisabled:          "it was disabled by the instance Root",

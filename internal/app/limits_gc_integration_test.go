@@ -12,9 +12,9 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type lgLimitJSON struct {
@@ -317,13 +317,13 @@ func (e *plEnv) failDeletes(t *testing.T, gid int64) (undo func()) {
 	var stmts, drop []string
 	if e.DB.Dialector.Name() == "postgres" {
 		stmts = []string{
-			fmt.Sprintf(`CREATE FUNCTION rg_test_gc_fail() RETURNS trigger AS $$ BEGIN IF OLD.group_id = %d THEN RAISE EXCEPTION 'test gc failure'; END IF; RETURN OLD; END $$ LANGUAGE plpgsql`, gid),
-			`CREATE TRIGGER rg_test_gc_fail BEFORE DELETE ON blueprint_versions FOR EACH ROW EXECUTE FUNCTION rg_test_gc_fail()`,
+			fmt.Sprintf(`CREATE FUNCTION mdm_test_gc_fail() RETURNS trigger AS $$ BEGIN IF OLD.group_id = %d THEN RAISE EXCEPTION 'test gc failure'; END IF; RETURN OLD; END $$ LANGUAGE plpgsql`, gid),
+			`CREATE TRIGGER mdm_test_gc_fail BEFORE DELETE ON blueprint_versions FOR EACH ROW EXECUTE FUNCTION mdm_test_gc_fail()`,
 		}
-		drop = []string{`DROP TRIGGER rg_test_gc_fail ON blueprint_versions`, `DROP FUNCTION rg_test_gc_fail()`}
+		drop = []string{`DROP TRIGGER mdm_test_gc_fail ON blueprint_versions`, `DROP FUNCTION mdm_test_gc_fail()`}
 	} else {
-		stmts = []string{fmt.Sprintf(`CREATE TRIGGER rg_test_gc_fail BEFORE DELETE ON blueprint_versions WHEN OLD.group_id = %d BEGIN SELECT RAISE(ABORT, 'test gc failure'); END`, gid)}
-		drop = []string{`DROP TRIGGER rg_test_gc_fail`}
+		stmts = []string{fmt.Sprintf(`CREATE TRIGGER mdm_test_gc_fail BEFORE DELETE ON blueprint_versions WHEN OLD.group_id = %d BEGIN SELECT RAISE(ABORT, 'test gc failure'); END`, gid)}
+		drop = []string{`DROP TRIGGER mdm_test_gc_fail`}
 	}
 	for _, s := range stmts {
 		if err := e.DB.Exec(s).Error; err != nil {

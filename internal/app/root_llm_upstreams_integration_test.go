@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 const rcCooldown = 300 * time.Millisecond
@@ -220,7 +220,7 @@ func startRootLLMUpstreams(t *testing.T) *rcEnv {
 	return e
 }
 
-// call checks the X-Rulegram-Reason contract on every response: only a 409/422 llmupstreams rejection carries
+// call checks the X-Madoumaki-Reason contract on every response: only a 409/422 llmupstreams rejection carries
 // it, and then its value is one of the documented codes.
 func (e *rcEnv) call(t *testing.T, c *http.Client, method, path string, body any) rcResp {
 	t.Helper()
@@ -245,9 +245,9 @@ func (e *rcEnv) call(t *testing.T, c *http.Client, method, path string, body any
 	}
 	defer resp.Body.Close()
 	out, _ := io.ReadAll(resp.Body)
-	r := rcResp{code: resp.StatusCode, reason: resp.Header.Get("X-Rulegram-Reason"), body: out}
+	r := rcResp{code: resp.StatusCode, reason: resp.Header.Get("X-Madoumaki-Reason"), body: out}
 	if r.reason != "" && ((r.code != 409 && r.code != 422) || !llmUpstreamRejections[r.reason]) {
-		t.Errorf("%s %s: status %d with X-Rulegram-Reason %q", method, path, r.code, r.reason)
+		t.Errorf("%s %s: status %d with X-Madoumaki-Reason %q", method, path, r.code, r.reason)
 	}
 	return r
 }

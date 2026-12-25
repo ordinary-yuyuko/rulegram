@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestGroupLLMUpstreamUsers(t *testing.T) {

@@ -22,6 +22,6 @@ end
 if f[1] ~= 'confirmed' then
   return {'expired'}
 end
--- used 不删除，保留到 TTL 到期：重放旧 rg_login 时得到明确的 expired，而不是与「不存在」混为一谈后被当成可重试。
+-- used 不删除，保留到 TTL 到期：重放旧 mdm_login 时得到明确的 expired，而不是与「不存在」混为一谈后被当成可重试。
 redis.call('HSET', KEYS[1], 'status', 'used')
 return {'confirmed', f[3] or '', f[4] or '', f[5] or '', f[6] or '', f[7] or '', f[8] or '', f[9] or ''}

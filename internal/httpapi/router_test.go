@@ -17,19 +17,19 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/access"
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/httpapi"
-	"github.com/madousho-ai/rulegram/internal/httpapi/middleware"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/secrets"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/access"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/httpapi"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/middleware"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/secrets"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-const testPublicURL = "https://rulegram.example.com"
+const testPublicURL = "https://madoumaki.example.com"
 
 var publicOps = []string{"createLoginRequest", "pollLoginRequest"}
 
@@ -56,7 +56,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		PublicURL: testPublicURL,
 		Secure:    true,
 		Static: fstest.MapFS{
-			"index.html":    {Data: []byte("<!doctype html><title>rulegram</title>")},
+			"index.html":    {Data: []byte("<!doctype html><title>madoumaki</title>")},
 			"assets/app.js": {Data: []byte("console.log(1)")},
 		},
 	}
@@ -125,7 +125,7 @@ func TestSPAFallback(t *testing.T) {
 	e := newTestEnv(t)
 	for _, p := range []string{"/", "/devices", "/login?next=/devices"} {
 		resp, body := e.do(t, http.MethodGet, p, nil)
-		if resp.StatusCode != 200 || !strings.Contains(body, "<title>rulegram</title>") {
+		if resp.StatusCode != 200 || !strings.Contains(body, "<title>madoumaki</title>") {
 			t.Errorf("%s: %d %s", p, resp.StatusCode, body)
 		}
 	}
@@ -167,7 +167,7 @@ func TestSecuredOperationRequiresSession(t *testing.T) {
 	if resp.StatusCode != 401 {
 		t.Fatalf("got %d", resp.StatusCode)
 	}
-	resp, _ = e.do(t, http.MethodPost, "/api/test/secured", map[string]string{"Cookie": "rg_session=bogus"})
+	resp, _ = e.do(t, http.MethodPost, "/api/test/secured", map[string]string{"Cookie": "mdm_session=bogus"})
 	if resp.StatusCode != 401 {
 		t.Fatalf("bogus cookie: %d", resp.StatusCode)
 	}
@@ -219,10 +219,10 @@ func TestCookieConstructors(t *testing.T) {
 		build func(bool) http.Cookie
 		want  want
 	}{
-		{func(s bool) http.Cookie { return middleware.SessionCookie("tok", s) }, want{"rg_session", "/", 2592000}},
-		{middleware.ClearSessionCookie, want{"rg_session", "/", -1}},
-		{func(s bool) http.Cookie { return middleware.LoginCookie("id.bs", s) }, want{"rg_login", "/api/auth", 300}},
-		{middleware.ClearLoginCookie, want{"rg_login", "/api/auth", -1}},
+		{func(s bool) http.Cookie { return middleware.SessionCookie("tok", s) }, want{"mdm_session", "/", 2592000}},
+		{middleware.ClearSessionCookie, want{"mdm_session", "/", -1}},
+		{func(s bool) http.Cookie { return middleware.LoginCookie("id.bs", s) }, want{"mdm_login", "/api/auth", 300}},
+		{middleware.ClearLoginCookie, want{"mdm_login", "/api/auth", -1}},
 	}
 	for _, c := range cases {
 		for _, secure := range []bool{true, false} {
@@ -288,7 +288,7 @@ func TestValidationNeverEchoesKey(t *testing.T) {
 	send := func(method, path, body string) (int, string) {
 		t.Helper()
 		req, _ := http.NewRequest(method, srv.URL+path, strings.NewReader(body))
-		req.Header.Set("Cookie", "rg_session="+token)
+		req.Header.Set("Cookie", "mdm_session="+token)
 		req.Header.Set("Content-Type", "application/json")
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {

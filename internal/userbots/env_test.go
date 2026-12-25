@@ -13,14 +13,14 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/secrets"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/telegram"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/secrets"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 const (

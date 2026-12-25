@@ -13,13 +13,13 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/groupkv/kvtest"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/nodes"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/groupkv/kvtest"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
 type kvFix struct {
@@ -370,7 +370,7 @@ func TestKVDryRunOverlay(t *testing.T) {
 	}
 	f.wantIdle(t)
 	for _, k := range f.mr.Keys() {
-		if strings.HasPrefix(k, "rg:gkv:turn:") {
+		if strings.HasPrefix(k, "mdm:gkv:turn:") {
 			t.Fatalf("turn key %s", k)
 		}
 	}

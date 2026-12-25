@@ -7,13 +7,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/llmclient"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 const (
-	DefaultIdentityReferer = "https://github.com/madousho-ai/rulegram"
-	DefaultIdentityTitle   = "rulegram"
+	DefaultIdentityReferer = "https://github.com/madousho-ai/madoumaki"
+	DefaultIdentityTitle   = "madoumaki"
 
 	CodeInvalidTitle = "invalid_title"
 

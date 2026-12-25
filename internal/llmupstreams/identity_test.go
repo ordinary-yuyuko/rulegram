@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 func identityUpdate(p ProgramIdentity) SettingsUpdate { return SettingsUpdate{ProgramIdentity: &p} }

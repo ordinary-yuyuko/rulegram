@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
 )
 
 func setUses(x *Session) [][2]string {

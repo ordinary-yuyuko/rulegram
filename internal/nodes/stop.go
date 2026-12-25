@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
 )
 
 type StopConfig struct{}

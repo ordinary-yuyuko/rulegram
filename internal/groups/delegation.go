@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func (s *Service) SetLLMUpstreamDelegation(ctx context.Context, groupID int64, enabled bool) error {

@@ -49,7 +49,7 @@ func TestSecretsCommandUsage(t *testing.T) {
 	if code != 2 {
 		t.Errorf("secrets rotate = %d, want 2", code)
 	}
-	if !strings.Contains(string(out), `unknown secrets command "rotate"`) || !strings.Contains(string(out), "rulegram secrets reset") {
+	if !strings.Contains(string(out), `unknown secrets command "rotate"`) || !strings.Contains(string(out), "madoumaki secrets reset") {
 		t.Errorf("stderr = %q", out)
 	}
 }

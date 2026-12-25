@@ -11,13 +11,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/profiles"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/retention"
 )
 
 func TestMapErrOpError(t *testing.T) {
@@ -55,7 +55,7 @@ func TestMapErrOpError(t *testing.T) {
 		if !errors.As(err, &hw) {
 			t.Fatalf("%s: no headers: %T", c.in.Reason, err)
 		}
-		if got := hw.GetHeaders().Get("X-Rulegram-Reason"); got != c.in.Reason {
+		if got := hw.GetHeaders().Get("X-Madoumaki-Reason"); got != c.in.Reason {
 			t.Fatalf("%s: reason header = %q", c.in.Reason, got)
 		}
 		var m *huma.ErrorModel
@@ -112,7 +112,7 @@ func TestMapErrBlueprintOpError(t *testing.T) {
 		if !errors.As(err, &hw) {
 			t.Fatalf("%s: no headers: %T", c.in.Reason, err)
 		}
-		if got := hw.GetHeaders().Get("X-Rulegram-Reason"); got != c.in.Reason {
+		if got := hw.GetHeaders().Get("X-Madoumaki-Reason"); got != c.in.Reason {
 			t.Fatalf("%s: reason header = %q", c.in.Reason, got)
 		}
 		var m *huma.ErrorModel
@@ -145,7 +145,7 @@ func TestMapErrInvalidInput(t *testing.T) {
 	for _, c := range cases {
 		err := mapErr(c.in)
 		var hw huma.HeadersError
-		if !errors.As(err, &hw) || hw.GetHeaders().Get("X-Rulegram-Reason") != "invalid_input" {
+		if !errors.As(err, &hw) || hw.GetHeaders().Get("X-Madoumaki-Reason") != "invalid_input" {
 			t.Fatalf("%v: reason header missing: %T", c.in, err)
 		}
 		var m *huma.ErrorModel
@@ -209,7 +209,7 @@ func TestMapErrRetentionAndRecordsOpError(t *testing.T) {
 	for _, c := range cases {
 		err := mapErr(fmt.Errorf("wrapped: %w", c.in))
 		var hw huma.HeadersError
-		if !errors.As(err, &hw) || hw.GetHeaders().Get("X-Rulegram-Reason") != "invalid_input" {
+		if !errors.As(err, &hw) || hw.GetHeaders().Get("X-Madoumaki-Reason") != "invalid_input" {
 			t.Fatalf("%s: headers %v", c.name, err)
 		}
 		var m *huma.ErrorModel
@@ -252,7 +252,7 @@ func TestMapErrGroupKV(t *testing.T) {
 		var hw huma.HeadersError
 		got := ""
 		if errors.As(err, &hw) {
-			got = hw.GetHeaders().Get("X-Rulegram-Reason")
+			got = hw.GetHeaders().Get("X-Madoumaki-Reason")
 			if c.status == 429 && hw.GetHeaders().Get("Retry-After") != "2" {
 				t.Fatalf("%v: Retry-After %q", c.in, hw.GetHeaders().Get("Retry-After"))
 			}

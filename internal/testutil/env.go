@@ -22,30 +22,30 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/actions"
-	"github.com/madousho-ai/rulegram/internal/app"
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/bot"
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/enrich"
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/imagestore"
-	"github.com/madousho-ai/rulegram/internal/intake"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/profiles"
-	"github.com/madousho-ai/rulegram/internal/queue"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/retention"
-	"github.com/madousho-ai/rulegram/internal/runner"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketme"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/actions"
+	"github.com/madousho-ai/madoumaki/internal/app"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/bot"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/enrich"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/imagestore"
+	"github.com/madousho-ai/madoumaki/internal/intake"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/queue"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/runner"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketme"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 type AppOptions struct {
@@ -119,8 +119,8 @@ func StartApp(t *testing.T, opts AppOptions) *AppEnv {
 		opts.TuneTG(env.TG)
 	}
 
-	valkeyURL := os.Getenv("RULEGRAM_TEST_VALKEY_URL")
-	// RULEGRAM_TEST_VALKEY_URL=miniredis runs every app on an in-process miniredis, for machines without Valkey.
+	valkeyURL := os.Getenv("MADOUMAKI_TEST_VALKEY_URL")
+	// MADOUMAKI_TEST_VALKEY_URL=miniredis runs every app on an in-process miniredis, for machines without Valkey.
 	if valkeyURL == "miniredis" {
 		opts.UseMiniredis = true
 	}

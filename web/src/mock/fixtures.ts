@@ -86,12 +86,12 @@ const ALICE = { telegram_id: 111, display_name: 'Alice' } satisfies RootRef
 export const ME: MeBody = { telegram_id: 999, display_name: 'Root', username: 'root', is_root: true, scope: 'full' }
 
 export const LOGIN_REQUEST: LoginRequestBody = {
-  deep_link: 'https://t.me/rulegram_bot?start=login-mock',
+  deep_link: 'https://t.me/madoumaki_bot?start=login-mock',
   digits: 4821,
   expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
 }
 
-export const BOT_STATUS: BotStatus = { username: 'rulegram_bot', can_read_all_group_messages: true }
+export const BOT_STATUS: BotStatus = { username: 'madoumaki_bot', can_read_all_group_messages: true }
 
 export const SESSIONS: SessionItem[] = [
   { id: 'cur', browser: 'Chrome · Windows', ip: '203.0.113.7', created_at: ago(600), last_used_at: ago(1), current: true },
@@ -153,7 +153,7 @@ export function group(id: number): GroupBody {
     settings: { delete_service_messages: ['join', 'pin'], mute_channel_as_ban: false },
     record_exports: { available: true, delegation: true },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
   }
 }
@@ -320,7 +320,7 @@ export const BLUEPRINTS: BlueprintLayout = {
   ],
 }
 
-export const INSTANCE_EXEC_BOT: ExecBot = { id: 1000000001, username: 'rulegram_bot', is_instance: true }
+export const INSTANCE_EXEC_BOT: ExecBot = { id: 1000000001, username: 'madoumaki_bot', is_instance: true }
 export const USER_EXEC_BOT: ExecBot = { id: 7001, username: 'alice_guard_bot', is_instance: false, owner: { telegram_id: 111, display_name: 'Alice' } }
 
 function recordItem(id: number, i: number): ExecutionRecordItem {
@@ -689,7 +689,7 @@ export const TEMPLATES: ListTemplatesOutputBody = {
 
 export const UPSTREAM_SETTINGS: LlmUpstreamSettingsBody = {
   group_llm_upstream_limit: 10,
-  program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/rulegram', title: 'rulegram', default_referer: 'https://github.com/madousho-ai/rulegram', default_title: 'rulegram' },
+  program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'madoumaki' },
   updated_at: null,
 }
 
@@ -755,7 +755,7 @@ export const ALL_GROUPS: PageRootGroupItem = {
     group_llm_upstreams: { count: 1, limit: 3, custom: g.id === 13 },
     grants_custom: false,
     kv: { ...KV_ROOT_ROWS[g.id] },
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot' },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot' },
     instance_bot_granted: true,
   })),
   next_cursor: null,
@@ -820,12 +820,12 @@ export const SERVICE_BOT: ServiceBotBody = {
   current: {
     kind: 'instance',
     bot_id: null,
-    username: 'rulegram_bot',
+    username: 'madoumaki_bot',
     name: null,
     status: 'present',
     is_admin: null,
     reads_all_messages: true,
-    dm_link: 'https://t.me/rulegram_bot',
+    dm_link: 'https://t.me/madoumaki_bot',
   },
   implicit: false,
   serving: true,
@@ -834,7 +834,7 @@ export const SERVICE_BOT: ServiceBotBody = {
   unbound_at: null,
   main_bot: { status: 'present' },
   candidates: [
-    { kind: 'instance', bot_id: null, username: 'rulegram_bot', name: null, selectable: true, why: null },
+    { kind: 'instance', bot_id: null, username: 'madoumaki_bot', name: null, selectable: true, why: null },
     { kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', selectable: true, why: null },
     { kind: 'user', bot_id: 7002, username: 'night_watch_bot', name: '夜巡', selectable: false, why: 'not_allowed' },
     { kind: 'user', bot_id: 7003, username: 'old_helper_bot', name: null, selectable: false, why: 'token_invalid' },
@@ -862,7 +862,7 @@ const MY_BOT_ITEMS: MyBotItem[] = [
   { bot_id: 7002, username: 'helper_bot', name: 'Helper', state: 'occupied', reads_all_messages: true, registered_at: ago(3000), groups_in_use: 0, idle_since: ago(3000) },
 ]
 
-export const MY_BOTS: MyBotsBody = { items: MY_BOT_ITEMS, used: 2, limit: -1, can_register: true, cannot_register: null, add_link: 'https://t.me/rulegram_bot' }
+export const MY_BOTS: MyBotsBody = { items: MY_BOT_ITEMS, used: 2, limit: -1, can_register: true, cannot_register: null, add_link: 'https://t.me/madoumaki_bot' }
 
 export function myBot(id: number): MyBotDetail {
   const item = MY_BOT_ITEMS.find((b) => b.bot_id === id) ?? { ...MY_BOT_ITEMS[0], bot_id: id }
@@ -889,7 +889,7 @@ export const USER_BOTS: ListUserBotsOutputBody = {
   limit_total: 200,
 }
 
-export const BOT_LEADER: BotLeaderOutputBody = { held: true, id: 'a1b2c3', host: 'rulegram-1', since: ago(600) }
+export const BOT_LEADER: BotLeaderOutputBody = { held: true, id: 'a1b2c3', host: 'madoumaki-1', since: ago(600) }
 
 export function botRegistrant(tgId: number): BotRegistrantBody {
   return { telegram_id: tgId, display_name: 'Root', banned: false, bot_limit: null, bots: MY_BOT_ITEMS, registered_today: 1 }

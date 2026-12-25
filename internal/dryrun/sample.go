@@ -5,12 +5,12 @@ import (
 	"errors"
 	"slices"
 
-	"github.com/madousho-ai/rulegram/internal/enrich"
-	"github.com/madousho-ai/rulegram/internal/imaging"
-	"github.com/madousho-ai/rulegram/internal/material"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/runner"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/enrich"
+	"github.com/madousho-ai/madoumaki/internal/imaging"
+	"github.com/madousho-ai/madoumaki/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/runner"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func (s *Service) sample(ctx context.Context, grp *store.Group, b *store.Blueprint, event string, sm Sample, images [][]byte) (runner.DryRunInput, error) {

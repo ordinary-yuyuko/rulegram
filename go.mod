@@ -1,4 +1,4 @@
-module github.com/madousho-ai/rulegram
+module github.com/madousho-ai/madoumaki
 
 go 1.27
 

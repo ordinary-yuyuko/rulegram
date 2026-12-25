@@ -119,7 +119,7 @@ describe('AdminLayout', () => {
     const link = docs.get('[data-testid="nav-github"]')
     expect(link.element.tagName).toBe('A')
     expect(link.text()).toBe('GitHub 仓库')
-    expect(link.attributes('href')).toBe('https://github.com/madousho-ai/rulegram')
+    expect(link.attributes('href')).toBe('https://github.com/madousho-ai/madoumaki')
     expect(link.attributes('target')).toBe('_blank')
     expect(link.attributes('rel')).toBe('noopener noreferrer')
   })
@@ -215,7 +215,7 @@ describe('AdminLayout', () => {
     try {
       const { wrapper } = await mountLayout()
       expect(wrapper.get('[data-testid="build-label"]').text()).toBe('dev')
-      expect(wrapper.get('[data-testid="project-link"]').attributes('href')).toBe('https://github.com/madousho-ai/rulegram')
+      expect(wrapper.get('[data-testid="project-link"]').attributes('href')).toBe('https://github.com/madousho-ai/madoumaki')
       expect(wrapper.get('[data-testid="outdated"]').text()).toContain('服务已更新')
     } finally {
       entry.remove()
@@ -275,7 +275,7 @@ describe('AdminLayout', () => {
     healthz(200, { status: 'ok' })
     useAuthStore().me = { telegram_id: 3, display_name: 'carol', is_root: false, scope: 'bots' }
     const { wrapper } = await mountLayout('/my/bots')
-    expect(wrapper.findAll('.nav-link').map((a) => a.attributes('href'))).toEqual(['/my/bots', '/devices', 'https://github.com/madousho-ai/rulegram'])
+    expect(wrapper.findAll('.nav-link').map((a) => a.attributes('href'))).toEqual(['/my/bots', '/devices', 'https://github.com/madousho-ai/madoumaki'])
     expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('我的 Bot')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
     await flushPromises()

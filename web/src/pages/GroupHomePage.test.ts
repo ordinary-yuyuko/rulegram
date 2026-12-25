@@ -70,7 +70,7 @@ function group(extra: Record<string, unknown> = {}) {
     settings: { delete_service_messages: ['pin'], mute_channel_as_ban: false },
     record_exports: { available: true, delegation: false },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
     ...extra,
   }
@@ -107,12 +107,12 @@ const SERVICE_BOT = {
   current: {
     kind: 'instance',
     bot_id: null,
-    username: 'rulegram_bot',
+    username: 'madoumaki_bot',
     name: null,
     status: 'present',
     is_admin: true,
     reads_all_messages: true,
-    dm_link: 'https://t.me/rulegram_bot',
+    dm_link: 'https://t.me/madoumaki_bot',
   },
   implicit: false,
   serving: true,
@@ -121,7 +121,7 @@ const SERVICE_BOT = {
   unbound_at: null,
   main_bot: { status: 'present' },
   candidates: [
-    { kind: 'instance', bot_id: null, username: 'rulegram_bot', name: null, selectable: true, why: null },
+    { kind: 'instance', bot_id: null, username: 'madoumaki_bot', name: null, selectable: true, why: null },
     { kind: 'user', bot_id: 7001, username: 'my_guard_bot', name: 'Guard', selectable: true, why: null },
     { kind: 'user', bot_id: 7002, username: 'other_bot', name: 'Other', selectable: false, why: 'not_allowed' },
   ],
@@ -134,7 +134,7 @@ function ok(data: unknown) {
 }
 
 function failed(status: number, reason?: string) {
-  return { data: undefined, error: {}, response: new Response(null, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : {} }) }
+  return { data: undefined, error: {}, response: new Response(null, { status, headers: reason ? { 'X-Madoumaki-Reason': reason } : {} }) }
 }
 
 async function mountPage(path = '/groups/12') {
@@ -742,7 +742,7 @@ describe('GroupHomePage', () => {
       const strip = wrapper.get('[data-testid="main-bot"]')
       expect(info.lastElementChild).toBe(strip.element)
       expect(info.querySelector('dl')!.textContent).not.toContain('Main bot')
-      expect(strip.get('[data-testid="main-bot-username"]').text()).toBe('@rulegram_bot')
+      expect(strip.get('[data-testid="main-bot-username"]').text()).toBe('@madoumaki_bot')
       expect(strip.get('[data-testid="main-bot-status"]').text()).toBe('In group')
       expect(strip.get('[data-testid="main-bot-serving"]').text()).toBe('Also the group service bot here')
       expect(strip.text()).toContain('Group admin')
@@ -798,7 +798,7 @@ describe('GroupHomePage', () => {
       expect(trigger.attributes('role')).toBe('combobox')
       expect(trigger.attributes('aria-expanded')).toBe('false')
       const current = wrapper.get('[data-testid="service-bot-current"]').text()
-      expect(current).toContain('@rulegram_bot')
+      expect(current).toContain('@madoumaki_bot')
       expect(current).toContain('Not a group admin')
       expect(current).toContain('Privacy mode on')
       await trigger.trigger('click')

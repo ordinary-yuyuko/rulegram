@@ -56,7 +56,7 @@ function res(data: unknown, status = 200) {
 }
 
 function failed(status: number, reason: string, errors: unknown[]) {
-  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: { 'X-Rulegram-Reason': reason } }) }
+  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: { 'X-Madoumaki-Reason': reason } }) }
 }
 
 async function mountPanel() {

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/enrich"
-	"github.com/madousho-ai/rulegram/internal/grants"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/enrich"
+	"github.com/madousho-ai/madoumaki/internal/grants"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type budgetGrants struct {

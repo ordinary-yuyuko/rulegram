@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/config"
 )
 
 var ErrNotFound = errors.New("exportstore: object not found")

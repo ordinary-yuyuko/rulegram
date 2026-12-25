@@ -158,7 +158,7 @@ onMounted(load)
         <span class="preview-title">{{ t('llmUpstreams.identity.preview') }}</span>
         <template v-if="enabled">
           <div class="header-line">
-            <code class="mono"><span class="key">User-Agent:</span> rulegram/&lt;{{ t('llmUpstreams.identity.version') }}&gt;</code>
+            <code class="mono"><span class="key">User-Agent:</span> madoumaki/&lt;{{ t('llmUpstreams.identity.version') }}&gt;</code>
             <span class="scope">{{ t('llmUpstreams.identity.scopeAll') }}</span>
           </div>
           <div class="header-line">

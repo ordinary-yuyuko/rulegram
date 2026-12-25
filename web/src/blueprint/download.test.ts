@@ -2,20 +2,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fileName, fileText, saveJson } from './download'
 
 describe('fileName', () => {
-  it('ends with .rulegram.json', () => {
-    expect(fileName('ad-check')).toBe('ad-check.rulegram.json')
-    expect(fileName('Anti-Spam 套装')).toBe('Anti-Spam 套装.rulegram.json')
+  it('ends with .madoumaki.json', () => {
+    expect(fileName('ad-check')).toBe('ad-check.madoumaki.json')
+    expect(fileName('Anti-Spam 套装')).toBe('Anti-Spam 套装.madoumaki.json')
   })
 
   it('replaces the characters file systems refuse with _', () => {
-    expect(fileName('a/b\\c:d*e?f"g<h>i|j')).toBe('a_b_c_d_e_f_g_h_i_j.rulegram.json')
-    expect(fileName('//')).toBe('__.rulegram.json')
+    expect(fileName('a/b\\c:d*e?f"g<h>i|j')).toBe('a_b_c_d_e_f_g_h_i_j.madoumaki.json')
+    expect(fileName('//')).toBe('__.madoumaki.json')
   })
 })
 
 describe('fileText', () => {
   it('is the object as JSON indented by two spaces', () => {
-    const data = { format: 'rulegram.blueprints', version: 1, blueprints: [{ name: 'x' }] }
+    const data = { format: 'madoumaki.blueprints', version: 1, blueprints: [{ name: 'x' }] }
     expect(fileText(data)).toBe(JSON.stringify(data, null, 2))
     expect(fileText({ a: { b: 1 } })).toBe('{\n  "a": {\n    "b": 1\n  }\n}')
   })
@@ -41,7 +41,7 @@ describe('saveJson', () => {
     })
     vi.useFakeTimers()
     saveJson('a/b', { a: 1 })
-    expect(clicks).toEqual([{ download: 'a_b.rulegram.json', href: 'blob:x', attached: true }])
+    expect(clicks).toEqual([{ download: 'a_b.madoumaki.json', href: 'blob:x', attached: true }])
     expect(document.querySelector('a[download]')).toBeNull()
     expect(blobs[0].type).toBe('application/json')
     expect(await blobs[0].text()).toBe('{\n  "a": 1\n}')

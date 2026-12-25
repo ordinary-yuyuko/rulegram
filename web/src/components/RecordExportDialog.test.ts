@@ -30,7 +30,7 @@ function res(data: unknown, status = 200) {
 
 function fail(status: number, reason: string | null, headers: Record<string, string> = {}) {
   const h: Record<string, string> = { ...headers }
-  if (reason) h['X-Rulegram-Reason'] = reason
+  if (reason) h['X-Madoumaki-Reason'] = reason
   return { data: undefined, error: { status }, response: new Response(null, { status, headers: h }) }
 }
 

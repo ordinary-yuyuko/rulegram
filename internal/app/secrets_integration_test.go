@@ -17,12 +17,12 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/app"
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/secrets"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/app"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/secrets"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
 func parseTestKey(t *testing.T) secrets.Key {

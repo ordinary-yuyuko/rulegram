@@ -11,8 +11,8 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func Open(t testing.TB) *gorm.DB {
@@ -28,13 +28,13 @@ func OpenPair(t testing.TB) (*gorm.DB, *gorm.DB) {
 
 func dbConfig(t testing.TB) config.Database {
 	t.Helper()
-	switch d := os.Getenv("RULEGRAM_TEST_DB"); d {
+	switch d := os.Getenv("MADOUMAKI_TEST_DB"); d {
 	case "", "sqlite":
 		return config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "test.db")}
 	case "postgres":
 		return config.Database{Driver: "postgres", DSN: pgSchemaDSN(t)}
 	default:
-		t.Fatalf("unknown RULEGRAM_TEST_DB %q", d)
+		t.Fatalf("unknown MADOUMAKI_TEST_DB %q", d)
 	}
 	return config.Database{}
 }
@@ -60,9 +60,9 @@ func open(t testing.TB, cfg config.Database) *gorm.DB {
 // Each test gets its own schema, selected via search_path, so parallel tests and packages never share tables.
 func pgSchemaDSN(t testing.TB) string {
 	t.Helper()
-	base := os.Getenv("RULEGRAM_TEST_PG_DSN")
+	base := os.Getenv("MADOUMAKI_TEST_PG_DSN")
 	if base == "" {
-		t.Fatal("RULEGRAM_TEST_PG_DSN is required when RULEGRAM_TEST_DB=postgres")
+		t.Fatal("MADOUMAKI_TEST_PG_DSN is required when MADOUMAKI_TEST_DB=postgres")
 	}
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
@@ -84,7 +84,7 @@ func pgSchemaDSN(t testing.TB) string {
 
 	u, err := url.Parse(base)
 	if err != nil || u.Scheme == "" {
-		t.Fatalf("RULEGRAM_TEST_PG_DSN must be a postgres:// URL: %v", err)
+		t.Fatalf("MADOUMAKI_TEST_PG_DSN must be a postgres:// URL: %v", err)
 	}
 	q := u.Query()
 	q.Set("search_path", schema)

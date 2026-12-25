@@ -25,11 +25,11 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/exportstore"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type rxFlaky struct {
@@ -196,7 +196,7 @@ func TestRecordExportUS6(t *testing.T) {
 		}
 		e.clk.Advance(before.Sub(e.clk.Now()))
 		d := e.rxDownload(t, e.owner, gid, it.ID)
-		if d.code != http.StatusConflict || d.header.Get("X-Rulegram-Reason") != "not_ready" {
+		if d.code != http.StatusConflict || d.header.Get("X-Madoumaki-Reason") != "not_ready" {
 			t.Fatalf("download at expiry = %d %s", d.code, d.body)
 		}
 		s.TTLDays = 7
@@ -210,7 +210,7 @@ func TestRecordExportUS6(t *testing.T) {
 		e.rxRunBatch(t)
 		r := e.rxExport(t, it.ID)
 		e.call(t, e.owner, http.MethodDelete, rxPath(gid, "/"+gcIDs(it.ID)), nil).want(t, "delete", http.StatusNoContent)
-		if d := e.rxDownload(t, e.owner, gid, it.ID); d.code != http.StatusConflict || d.header.Get("X-Rulegram-Reason") != "not_ready" {
+		if d := e.rxDownload(t, e.owner, gid, it.ID); d.code != http.StatusConflict || d.header.Get("X-Madoumaki-Reason") != "not_ready" {
 			t.Fatalf("download after delete = %d", d.code)
 		}
 		flaky.mu.Lock()
@@ -323,7 +323,7 @@ func TestRecordExportUS6(t *testing.T) {
 		if err != nil || resp.StatusCode != http.StatusOK {
 			t.Fatalf("follow = %d %v", resp.StatusCode, err)
 		}
-		if p := rxUnzipBytes(t, body); len(p.lines) == 0 || p.manifest["format"] != "rulegram.record-export" {
+		if p := rxUnzipBytes(t, body); len(p.lines) == 0 || p.manifest["format"] != "madoumaki.record-export" {
 			t.Fatalf("zip from S3: %v", p.manifest)
 		}
 		if err := e.DB.Model(&store.RecordExport{}).Where("id = ?", it.ID).Update("expires_at", e.clk.Now().Add(2*time.Minute)).Error; err != nil {
@@ -383,23 +383,23 @@ func rxExpires(t *testing.T, u *url.URL) int {
 
 func rxS3Backend(t *testing.T) exportstore.Backend {
 	t.Helper()
-	ep := os.Getenv("RULEGRAM_TEST_S3_ENDPOINT")
+	ep := os.Getenv("MADOUMAKI_TEST_S3_ENDPOINT")
 	if ep == "" {
-		t.Fatal("RULEGRAM_TEST_S3_ENDPOINT is not set; run make s3")
+		t.Fatal("MADOUMAKI_TEST_S3_ENDPOINT is not set; run make s3")
 	}
 	buf := make([]byte, 6)
 	if _, err := rand.Read(buf); err != nil {
 		t.Fatal(err)
 	}
-	bucket := "rulegram-rx-" + hex.EncodeToString(buf)
+	bucket := "madoumaki-rx-" + hex.EncodeToString(buf)
 	c := s3.New(s3.Options{Region: "us-east-1", BaseEndpoint: aws.String(ep), UsePathStyle: true,
-		Credentials: credentials.NewStaticCredentialsProvider("rulegram", "rulegram-secret", "")})
+		Credentials: credentials.NewStaticCredentialsProvider("madoumaki", "madoumaki-secret", "")})
 	if _, err := c.CreateBucket(context.Background(), &s3.CreateBucketInput{Bucket: aws.String(bucket)}); err != nil {
 		t.Fatal(err)
 	}
 	r, err := exportstore.Open(config.Exports{Backend: "s3", Backends: map[string]config.ExportBackend{"s3": {
 		Type: "s3", Endpoint: ep, Region: "us-east-1", Bucket: bucket, Prefix: "exports/", PathStyle: true,
-		AccessKeyID: "rulegram", SecretAccessKey: "rulegram-secret"}}})
+		AccessKeyID: "madoumaki", SecretAccessKey: "madoumaki-secret"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

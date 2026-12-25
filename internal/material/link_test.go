@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
 func TestMessageLink(t *testing.T) {

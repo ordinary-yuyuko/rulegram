@@ -13,7 +13,7 @@ const api = vi.hoisted(() => ({
 }))
 vi.mock('../api/gen/sdk.gen', () => api)
 
-const DEEP_LINK = 'https://t.me/rulegram_bot?start=abc'
+const DEEP_LINK = 'https://t.me/madoumaki_bot?start=abc'
 
 function created(ttlSeconds = 300) {
   return {
@@ -85,7 +85,7 @@ describe('LoginPage', () => {
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
     const { wrapper } = await mountPage()
     await clickStart(wrapper)
-    expect(wrapper.get('[data-testid="bot-name"]').text()).toBe('@rulegram_bot')
+    expect(wrapper.get('[data-testid="bot-name"]').text()).toBe('@madoumaki_bot')
     expect(wrapper.get('[data-testid="start-command"]').text()).toBe('/start abc')
     await wrapper.get('[data-testid="copy-command"]').trigger('click')
     await flushPromises()
@@ -93,7 +93,7 @@ describe('LoginPage', () => {
     expect(wrapper.get('[data-testid="copy-command"]').text()).toBe('Copied')
     await wrapper.get('[data-testid="bot-name"]').trigger('click')
     await flushPromises()
-    expect(writeText).toHaveBeenLastCalledWith('@rulegram_bot')
+    expect(writeText).toHaveBeenLastCalledWith('@madoumaki_bot')
     expect(wrapper.get('[data-testid="copy-command"]').text()).toBe('Copy')
     vi.unstubAllGlobals()
   })

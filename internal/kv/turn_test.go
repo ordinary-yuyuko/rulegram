@@ -11,13 +11,13 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/redis/go-redis/v9"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 var turnT0 = time.UnixMilli(1_800_000_000_000)
 
 func TestTurnKey(t *testing.T) {
-	if got := kv.TurnKey(42); got != "rg:gkv:turn:42" {
+	if got := kv.TurnKey(42); got != "mdm:gkv:turn:42" {
 		t.Fatalf("key = %q", got)
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
 )
 
 type ChannelGetter interface {

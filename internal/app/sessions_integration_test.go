@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type sessionList struct {
@@ -81,8 +81,8 @@ func TestSessions(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("deleteAllSessions: %d %s", resp.StatusCode, body)
 	}
-	if ck := responseCookie(resp, "rg_session"); ck == nil || ck.MaxAge >= 0 {
-		t.Fatalf("deleteAllSessions did not clear rg_session: %v", resp.Header.Values("Set-Cookie"))
+	if ck := responseCookie(resp, "mdm_session"); ck == nil || ck.MaxAge >= 0 {
+		t.Fatalf("deleteAllSessions did not clear mdm_session: %v", resp.Header.Values("Set-Cookie"))
 	}
 	for _, c := range []*http.Client{a, b} {
 		resp, body := do(t, c, http.MethodGet, env.BaseURL+"/api/me", nil)

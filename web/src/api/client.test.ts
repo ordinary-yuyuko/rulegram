@@ -7,7 +7,7 @@ import { useAuthStore } from '../stores/auth'
 
 function respond(status: number, reason?: string, body: unknown = {}) {
   const headers: Record<string, string> = { 'Content-Type': 'application/problem+json' }
-  if (reason) headers['X-Rulegram-Reason'] = reason
+  if (reason) headers['X-Madoumaki-Reason'] = reason
   client.setConfig({
     baseUrl: 'http://localhost',
     fetch: () => Promise.resolve(new Response(JSON.stringify(body), { status, headers })),

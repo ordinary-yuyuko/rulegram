@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/exportpack"
+	"github.com/madousho-ai/madoumaki/internal/exportpack"
 )
 
 var (

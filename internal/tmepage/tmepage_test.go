@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/testutil/faketme"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketme"
 )
 
 func newClient(s *faketme.Server, timeout time.Duration) *Client {

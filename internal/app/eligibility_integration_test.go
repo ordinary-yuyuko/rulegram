@@ -14,10 +14,10 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 const (
@@ -122,7 +122,7 @@ func (e *elEnv) loginNotEligible(t *testing.T, c *http.Client, tgID int64) {
 	}
 	for range 2 {
 		status, resp := poll(t, e.AppEnv, c)
-		if status != "not_eligible" || responseCookie(resp, "rg_session") != nil {
+		if status != "not_eligible" || responseCookie(resp, "mdm_session") != nil {
 			t.Fatalf("poll: status %q, Set-Cookie %v", status, resp.Header.Values("Set-Cookie"))
 		}
 	}
@@ -147,11 +147,11 @@ func (e *elEnv) expectRevoked(t *testing.T, c *http.Client, tgID int64) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("X-Rulegram-Reason") != "not_eligible" {
-		t.Fatalf("status %d, reason %q", resp.StatusCode, resp.Header.Get("X-Rulegram-Reason"))
+	if resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("X-Madoumaki-Reason") != "not_eligible" {
+		t.Fatalf("status %d, reason %q", resp.StatusCode, resp.Header.Get("X-Madoumaki-Reason"))
 	}
-	if ck := responseCookie(resp, "rg_session"); ck == nil || ck.MaxAge >= 0 {
-		t.Fatalf("rg_session not cleared: %v", resp.Header.Values("Set-Cookie"))
+	if ck := responseCookie(resp, "mdm_session"); ck == nil || ck.MaxAge >= 0 {
+		t.Fatalf("mdm_session not cleared: %v", resp.Header.Values("Set-Cookie"))
 	}
 	var n int64
 	err := e.DB.Model(&store.Session{}).
@@ -160,8 +160,8 @@ func (e *elEnv) expectRevoked(t *testing.T, c *http.Client, tgID int64) {
 	if err != nil || n != 0 {
 		t.Fatalf("sessions left for %d: %d %v", tgID, n, err)
 	}
-	if resp := me(t, e, c); resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("X-Rulegram-Reason") != "" {
-		t.Fatalf("after revoke: status %d, reason %q", resp.StatusCode, resp.Header.Get("X-Rulegram-Reason"))
+	if resp := me(t, e, c); resp.StatusCode != http.StatusUnauthorized || resp.Header.Get("X-Madoumaki-Reason") != "" {
+		t.Fatalf("after revoke: status %d, reason %q", resp.StatusCode, resp.Header.Get("X-Madoumaki-Reason"))
 	}
 }
 
@@ -288,7 +288,7 @@ func TestEligibilityUnknown(t *testing.T) {
 	if got := len(e.TG.Calls("editMessageText")); got != edits {
 		t.Fatalf("original message edited")
 	}
-	if status, resp := poll(t, e.AppEnv, c2); status != "pending" || responseCookie(resp, "rg_session") != nil {
+	if status, resp := poll(t, e.AppEnv, c2); status != "pending" || responseCookie(resp, "mdm_session") != nil {
 		t.Fatalf("poll: status %q", status)
 	}
 }

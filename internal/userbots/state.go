@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func (s *Service) MarkTokenInvalid(ctx context.Context, botID, tokenRev int64) {

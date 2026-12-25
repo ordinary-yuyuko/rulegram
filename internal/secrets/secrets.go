@@ -19,7 +19,7 @@ const (
 
 const CheckOwner = "check"
 
-var CheckPlaintext = []byte("rulegram secrets check v1")
+var CheckPlaintext = []byte("madoumaki secrets check v1")
 
 var (
 	ErrKeyNotBase64 = errors.New("secrets: key is not valid base64")

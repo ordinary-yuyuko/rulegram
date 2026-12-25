@@ -20,7 +20,7 @@ import type {
 import * as fx from './fixtures'
 
 const SEED = 20261222
-const ANON_KEY = 'rulegram-mock-anonymous'
+const ANON_KEY = 'madoumaki-mock-anonymous'
 
 function hash(text: string): number {
   let h = SEED
@@ -49,7 +49,7 @@ function fakeHandler(key: keyof MswHandlerFactories, factory: MswHandlerFactorie
 const anonymous = () => sessionStorage.getItem(ANON_KEY) === '1'
 
 function problem(status: number, title: string, reason?: string) {
-  return HttpResponse.json({ title, status }, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : undefined })
+  return HttpResponse.json({ title, status }, { status, headers: reason ? { 'X-Madoumaki-Reason': reason } : undefined })
 }
 
 export function buildHandlers(): HttpHandler[] {

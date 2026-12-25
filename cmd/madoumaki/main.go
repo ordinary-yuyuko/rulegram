@@ -14,15 +14,15 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 	"github.com/go-chi/chi/v5"
 
-	"github.com/madousho-ai/rulegram/internal/app"
-	"github.com/madousho-ai/rulegram/internal/buildinfo"
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/httpapi"
+	"github.com/madousho-ai/madoumaki/internal/app"
+	"github.com/madousho-ai/madoumaki/internal/buildinfo"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/httpapi"
 )
 
 var version = buildinfo.Get().Version()
 
-const usage = `usage: rulegram <command> [flags]
+const usage = `usage: madoumaki <command> [flags]
 
 commands:
   serve        start the service
@@ -100,7 +100,7 @@ func healthcheck(args []string) int {
 
 func serve(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	configPath := fs.String("config", "./rulegram.toml", "config file path")
+	configPath := fs.String("config", "./madoumaki.toml", "config file path")
 	rolesFlag := fs.String("roles", "", "comma-separated roles (http,bot,worker), overrides app.roles")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -127,7 +127,7 @@ func serve(args []string) int {
 	return 0
 }
 
-const secretsUsage = `usage: rulegram secrets reset [--config <path>] [--yes]
+const secretsUsage = `usage: madoumaki secrets reset [--config <path>] [--yes]
 `
 
 func secretsCmd(args []string) int {
@@ -145,14 +145,14 @@ func secretsCmd(args []string) int {
 Clears every stored LLM upstream key: platform LLM upstream keys are emptied, group LLM upstreams are deleted,
 user bot tokens are cleared (their registrants must forward a new token from BotFather),
 and the secrets check value is removed. Use it when secrets.key is lost.
-Stop all rulegram processes before running it: a process still running with the old
+Stop all madoumaki processes before running it: a process still running with the old
 key would save keys that make the next startup fail.
 
 flags:
 `)
 		fs.PrintDefaults()
 	}
-	configPath := fs.String("config", "./rulegram.toml", "config file path")
+	configPath := fs.String("config", "./madoumaki.toml", "config file path")
 	yes := fs.Bool("yes", false, "apply the reset instead of only printing what would be cleared")
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

@@ -28,7 +28,7 @@ function group(actions: string[]) {
     admins: [],
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
   }
 }

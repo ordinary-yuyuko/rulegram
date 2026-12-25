@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
 func (e *ipEnv) ipDry(t *testing.T, bp int64, sample map[string]any, images [][]byte) records.Trace {

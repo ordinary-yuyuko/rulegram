@@ -5,7 +5,7 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func (s *Service) EffectiveGroupLimit(ctx context.Context, g *store.Group) (limit int, custom bool, err error) {

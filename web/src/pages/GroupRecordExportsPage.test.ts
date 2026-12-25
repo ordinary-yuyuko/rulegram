@@ -42,7 +42,7 @@ function group(actions: string[] = [EXPORT, 'group.blueprints.view'], available 
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
     record_exports: { available, delegation: false },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
   }
 }
@@ -90,7 +90,7 @@ function res(data: unknown, status = 200) {
 }
 
 function fail(status: number, reason = '') {
-  return { data: undefined, error: {}, response: new Response(null, { status, headers: reason ? { 'X-Rulegram-Reason': reason } : {} }) }
+  return { data: undefined, error: {}, response: new Response(null, { status, headers: reason ? { 'X-Madoumaki-Reason': reason } : {} }) }
 }
 
 const SEVEN: RecordExportBody[] = [

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestWanted(t *testing.T) {

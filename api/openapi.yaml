@@ -839,7 +839,7 @@ components:
           description: Present only in a blueprint folder's file
         format:
           enum:
-            - rulegram.blueprints
+            - madoumaki.blueprints
           type: string
         version:
           enum:
@@ -7380,10 +7380,10 @@ components:
   securitySchemes:
     cookieAuth:
       in: cookie
-      name: rg_session
+      name: mdm_session
       type: apiKey
 info:
-  title: Rulegram API
+  title: Madoumaki API
   version: dev
 openapi: 3.1.0
 paths:
@@ -7392,7 +7392,7 @@ paths:
       operationId: createLoginRequest
       parameters:
         - in: cookie
-          name: rg_login
+          name: mdm_login
           schema:
             type: string
       responses:
@@ -7438,7 +7438,7 @@ paths:
       operationId: pollLoginRequest
       parameters:
         - in: cookie
-          name: rg_login
+          name: mdm_login
           schema:
             type: string
       responses:

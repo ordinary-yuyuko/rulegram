@@ -20,21 +20,21 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
 )
 
 const (
-	s3TestAccessKey = "rulegram"
-	s3TestSecretKey = "rulegram-secret"
+	s3TestAccessKey = "madoumaki"
+	s3TestSecretKey = "madoumaki-secret"
 	s3TestRegion    = "us-east-1"
 )
 
 func s3Endpoint(t *testing.T) string {
 	t.Helper()
-	ep := os.Getenv("RULEGRAM_TEST_S3_ENDPOINT")
+	ep := os.Getenv("MADOUMAKI_TEST_S3_ENDPOINT")
 	if ep == "" {
-		t.Fatal("RULEGRAM_TEST_S3_ENDPOINT is not set; run make s3")
+		t.Fatal("MADOUMAKI_TEST_S3_ENDPOINT is not set; run make s3")
 	}
 	return ep
 }
@@ -45,7 +45,7 @@ func s3Bucket(t *testing.T, endpoint string) string {
 	if _, err := rand.Read(buf); err != nil {
 		t.Fatal(err)
 	}
-	bucket := "rulegram-test-" + hex.EncodeToString(buf)
+	bucket := "madoumaki-test-" + hex.EncodeToString(buf)
 	c := s3.New(s3.Options{
 		Region:       s3TestRegion,
 		BaseEndpoint: aws.String(endpoint),
@@ -131,7 +131,7 @@ func TestS3MultipartAndLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if u.Hostname() != "127.0.0.1" {
-		t.Fatalf("RULEGRAM_TEST_S3_ENDPOINT host = %q, want 127.0.0.1", u.Hostname())
+		t.Fatalf("MADOUMAKI_TEST_S3_ENDPOINT host = %q, want 127.0.0.1", u.Hostname())
 	}
 	public := "http://localhost:" + u.Port()
 	bucket := s3Bucket(t, ep)

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 var testQuestions = []Question{
@@ -26,7 +26,7 @@ func newClient(timeout time.Duration) *Client {
 	return New(Options{Timeout: timeout, Version: "test"})
 }
 
-var testIdentity = &Identity{Referer: "https://github.com/madousho-ai/rulegram", Title: "rulegram"}
+var testIdentity = &Identity{Referer: "https://github.com/madousho-ai/madoumaki", Title: "madoumaki"}
 
 func targets(s *fakellm.Server) []Target {
 	return []Target{
@@ -77,7 +77,7 @@ func TestRequestHeaders(t *testing.T) {
 		if strings.Join(names, ",") != strings.Join(want, ",") {
 			t.Errorf("%s %s headers %v, want %v", r.Method, r.Path, names, want)
 		}
-		if r.Header.Get("Authorization") != "Bearer "+fakellm.Key || r.Header.Get("User-Agent") != "rulegram/test" || r.Header.Get("Accept") != "application/json" {
+		if r.Header.Get("Authorization") != "Bearer "+fakellm.Key || r.Header.Get("User-Agent") != "madoumaki/test" || r.Header.Get("Accept") != "application/json" {
 			t.Errorf("%s header values %v", r.Path, r.Header)
 		}
 		if strings.HasPrefix(r.Path, "/anthropic") && r.Header.Get("anthropic-version") != AnthropicVersion {

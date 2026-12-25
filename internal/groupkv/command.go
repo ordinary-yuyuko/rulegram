@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
 )
 
 const (

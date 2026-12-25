@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/madousho-ai/rulegram/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
 )
 
 type packEntry struct {

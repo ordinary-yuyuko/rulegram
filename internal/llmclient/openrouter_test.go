@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 func openrouterTargets(s *fakellm.Server) []Target {
@@ -140,7 +140,7 @@ func TestIdentityHeaders(t *testing.T) {
 				}
 				continue
 			}
-			if r.Header.Get("User-Agent") != "rulegram/test" {
+			if r.Header.Get("User-Agent") != "madoumaki/test" {
 				t.Errorf("%s %s UA %q", cs.name, r.Path, r.Header.Get("User-Agent"))
 			}
 			if !openrouter {

@@ -3,7 +3,7 @@ package blueprint
 import (
 	"context"
 
-	"github.com/madousho-ai/rulegram/internal/nodes"
+	"github.com/madousho-ai/madoumaki/internal/nodes"
 )
 
 func normalize(g Graph) (Graph, bool) {

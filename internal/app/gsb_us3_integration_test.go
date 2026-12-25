@@ -9,7 +9,7 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/records"
 )
 
 type gsbSavedJSON struct {

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
 )
 
 func TestInWindow(t *testing.T) {

@@ -4,7 +4,7 @@ type Widen<T> = { -readonly [K in keyof T]: T[K] extends string ? string : Widen
 
 const en: Widen<typeof zhCN> = {
   app: {
-    title: 'rulegram',
+    title: 'madoumaki',
   },
   topbar: {
     logout: 'Log out',
@@ -67,13 +67,13 @@ const en: Widen<typeof zhCN> = {
     copy: 'Copy build details',
     copied: 'Copied',
     copyFailed: 'Copy failed',
-    project: 'View the rulegram project on GitHub',
+    project: 'View the madoumaki project on GitHub',
     outdated: 'Service updated, click to reload',
   },
   login: {
-    title: 'Log in to rulegram',
+    title: 'Log in to madoumaki',
     eyebrow: 'Authentication',
-    desc: 'Verify your identity with Telegram to open the rulegram admin panel.',
+    desc: 'Verify your identity with Telegram to open the madoumaki admin panel.',
     start: 'Log in with Telegram',
     openTelegram: 'Open Telegram',
     hint: 'Choose this number in Telegram',
@@ -500,9 +500,9 @@ const en: Widen<typeof zhCN> = {
     saved: 'Saved',
     identity: {
       heading: 'Program identity',
-      desc: 'Tells LLM upstreams that the requests come from rulegram. OpenRouter recognizes the app by its address and shows the name in its app stats. Applies to every LLM upstream, group LLM upstreams included.',
+      desc: 'Tells LLM upstreams that the requests come from madoumaki. OpenRouter recognizes the app by its address and shows the name in its app stats. Applies to every LLM upstream, group LLM upstreams included.',
       enabled: 'Report program identity',
-      enabledHint: 'Affects the User-Agent of every LLM upstream. On: requests carry User-Agent: rulegram/VERSION. Off: no LLM upstream request carries a User-Agent, and OpenRouter gets neither the address nor the name below.',
+      enabledHint: 'Affects the User-Agent of every LLM upstream. On: requests carry User-Agent: madoumaki/VERSION. Off: no LLM upstream request carries a User-Agent, and OpenRouter gets neither the address nor the name below.',
       referer: 'Address for OpenRouter',
       refererHint: 'Sent as HTTP-Referer; OpenRouter uses it to tell which app this is. Leave empty for the default {value}',
       title: 'Name for OpenRouter',
@@ -793,7 +793,7 @@ const en: Widen<typeof zhCN> = {
       bot_disabled: 'Disabled',
       registrant_banned: 'Disabled',
       token_invalid: 'Token no longer valid, register again',
-      occupied: 'This bot must be used only by rulegram',
+      occupied: 'This bot must be used only by madoumaki',
       bot_absent: 'Bot not in group',
       not_allowed: 'Not allowed by the registrant',
     },
@@ -1651,8 +1651,8 @@ const en: Widen<typeof zhCN> = {
     gate: {
       too_large: 'The file is larger than 10 MB.',
       not_json: 'The file is not JSON.',
-      bad_format: 'This is not a rulegram blueprint file.',
-      file_newer: 'The file was made by a newer rulegram. Upgrade this instance first.',
+      bad_format: 'This is not a madoumaki blueprint file.',
+      file_newer: 'The file was made by a newer madoumaki. Upgrade this instance first.',
       schema_newer: 'Blueprint “{name}” uses a newer graph format than this instance supports.',
       too_many_blueprints: 'The file has {n} blueprints; this group has room for {room} more.',
       folders_full: 'This group already has the most blueprint folders it can have ({limit}).',
@@ -2828,7 +2828,7 @@ const en: Widen<typeof zhCN> = {
     stateDesc: {
       ok: 'This bot is receiving updates and runs blueprints for the groups that picked it.',
       token_invalid: 'The token is no longer valid, so every group using this bot has stopped. Generate a new token in BotFather and forward the new token message to the main bot to register it again.',
-      occupied: 'This bot must be used only by rulegram. Something else is receiving its updates, or it has a webhook set, so every group using it has stopped.',
+      occupied: 'This bot must be used only by madoumaki. Something else is receiving its updates, or it has a webhook set, so every group using it has stopped.',
       disabled: 'This bot has been disabled, so every group using it has stopped. Contact Root.',
     },
     occupiedHint: 'Stop the other program using this token, or delete the webhook, then click "Retry now".',

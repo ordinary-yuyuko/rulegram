@@ -3,9 +3,9 @@ package enrich
 import (
 	"context"
 
-	"github.com/madousho-ai/rulegram/internal/imaging"
-	"github.com/madousho-ai/rulegram/internal/material"
-	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/imaging"
+	"github.com/madousho-ai/madoumaki/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
 )
 
 const StatusImageOK = "ok"

@@ -50,7 +50,7 @@ function group(actions: string[] = [VIEW, MANAGE]): GroupBody {
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
     record_exports: { available: false, delegation: false },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
   }
 }
@@ -73,7 +73,7 @@ function res(data: unknown, status = 200) {
 
 function fail(status: number, reason = '', headers: Record<string, string> = {}, errors: unknown[] = []) {
   const all: Record<string, string> = { ...headers }
-  if (reason) all['X-Rulegram-Reason'] = reason
+  if (reason) all['X-Madoumaki-Reason'] = reason
   return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: all }) }
 }
 

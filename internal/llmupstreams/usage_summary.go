@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 const maxUsageDays = 92

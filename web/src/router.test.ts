@@ -170,7 +170,7 @@ describe('router guard', () => {
     client.setConfig({
       baseUrl: 'http://localhost',
       fetch: () =>
-        Promise.resolve(new Response('{}', { status: 403, headers: { 'X-Rulegram-Reason': 'bots_only', 'Content-Type': 'application/json' } })),
+        Promise.resolve(new Response('{}', { status: 403, headers: { 'X-Madoumaki-Reason': 'bots_only', 'Content-Type': 'application/json' } })),
     })
     await client.get({ url: '/api/my/groups' })
     await checked
@@ -212,14 +212,14 @@ describe('router guard', () => {
     i18n.global.locale.value = 'en'
     mockMe(true)
     await router.push('/devices')
-    expect(document.title).toBe(`${i18n.global.t('nav.devices')} · rulegram`)
+    expect(document.title).toBe(`${i18n.global.t('nav.devices')} · madoumaki`)
     await router.push('/groups/12/kv')
-    expect(document.title).toBe(`${i18n.global.t('groupNav.kv')} · rulegram`)
+    expect(document.title).toBe(`${i18n.global.t('groupNav.kv')} · madoumaki`)
     await router.push('/no/such/page')
-    expect(document.title).toBe(`${i18n.global.t('common.pageNotFound')} · rulegram`)
+    expect(document.title).toBe(`${i18n.global.t('common.pageNotFound')} · madoumaki`)
     mockMe(false)
     await router.push('/login')
-    expect(document.title).toBe(`${i18n.global.t('login.tabTitle')} · rulegram`)
+    expect(document.title).toBe(`${i18n.global.t('login.tabTitle')} · madoumaki`)
   })
 
   it('adds the group name to the title of a page inside that group', async () => {
@@ -230,9 +230,9 @@ describe('router guard', () => {
     mockMe(true)
     await router.push('/groups/12/kv')
     shellGroup.value = { id: 12, title: 'Night Diner', actions: [] }
-    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · Night Diner · rulegram`)
+    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · Night Diner · madoumaki`)
     shellGroup.value = { id: 13, title: 'Other', actions: [] }
-    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · rulegram`)
+    expect(pageTitle(router.currentRoute.value)).toBe(`${i18n.global.t('groupNav.kv')} · madoumaki`)
     shellGroup.value = null
   })
 
@@ -340,7 +340,7 @@ describe('router guard', () => {
     client.setConfig({
       baseUrl: 'http://localhost',
       fetch: () =>
-        Promise.resolve(new Response('{}', { status: 401, headers: { 'X-Rulegram-Reason': 'not_eligible', 'Content-Type': 'application/json' } })),
+        Promise.resolve(new Response('{}', { status: 401, headers: { 'X-Madoumaki-Reason': 'not_eligible', 'Content-Type': 'application/json' } })),
     })
     await router.push('/devices')
     expect(router.currentRoute.value.path).toBe('/login')

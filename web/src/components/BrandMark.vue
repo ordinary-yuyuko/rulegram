@@ -5,14 +5,14 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
 </script>
 
 <template>
-  <RouterLink class="brand" :to="to" aria-label="rulegram">
+  <RouterLink class="brand" :to="to" aria-label="madoumaki">
     <span class="brand-mark">
       <svg class="glyph" viewBox="72 72 368 368" aria-hidden="true">
         <path class="glyph-block" d="M80 176 176 92H336L363 116 208 224H80Z M80 288H208L363 396 336 420H176L80 336Z" />
         <path class="glyph-wedge" d="M270 256 411 157 432 176V336L411 355Z" />
       </svg>
     </span>
-    <span>rulegram<small> /</small></span>
+    <span>madoumaki<small> /</small></span>
   </RouterLink>
 </template>
 

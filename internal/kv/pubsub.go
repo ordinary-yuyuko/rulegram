@@ -9,17 +9,17 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-const BotsChangedChannel = "rg:bots:changed"
+const BotsChangedChannel = "mdm:bots:changed"
 
-func BotsRecycleKey(day string) string { return "rg:bots:recycle:" + day }
+func BotsRecycleKey(day string) string { return "mdm:bots:recycle:" + day }
 
-func BotRegRateKey(tgID int64) string { return "rg:rl:botreg:" + strconv.FormatInt(tgID, 10) }
+func BotRegRateKey(tgID int64) string { return "mdm:rl:botreg:" + strconv.FormatInt(tgID, 10) }
 
 func UserBotDMKey(botID, tgID int64) string {
-	return "rg:ubot:dm:" + strconv.FormatInt(botID, 10) + ":" + strconv.FormatInt(tgID, 10)
+	return "mdm:ubot:dm:" + strconv.FormatInt(botID, 10) + ":" + strconv.FormatInt(tgID, 10)
 }
 
-func BotLastKey(botID int64) string { return "rg:bots:last:" + strconv.FormatInt(botID, 10) }
+func BotLastKey(botID int64) string { return "mdm:bots:last:" + strconv.FormatInt(botID, 10) }
 
 const botLastTTL = 30 * 24 * time.Hour
 
@@ -84,9 +84,9 @@ func (s *Store) BotLast(ctx context.Context, botIDs []int64) (map[int64]time.Tim
 	return out, nil
 }
 
-func UserBotRetryKey(botID int64) string { return "rg:ubot:retry:" + strconv.FormatInt(botID, 10) }
+func UserBotRetryKey(botID int64) string { return "mdm:ubot:retry:" + strconv.FormatInt(botID, 10) }
 
-const BotLeaderKey = "rg:bots:leader"
+const BotLeaderKey = "mdm:bots:leader"
 
 func (s *Store) GetString(ctx context.Context, key string) (string, bool, error) {
 	v, err := s.c.Get(ctx, key).Result()

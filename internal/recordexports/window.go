@@ -3,7 +3,7 @@ package recordexports
 import (
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
 )
 
 func periodBounds(now time.Time, period string, loc *time.Location) (start, next time.Time) {

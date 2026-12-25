@@ -3,12 +3,12 @@ package middleware
 import (
 	"net/http"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/auth"
 )
 
 const (
-	SessionCookieName = "rg_session"
-	LoginCookieName   = "rg_login"
+	SessionCookieName = "mdm_session"
+	LoginCookieName   = "mdm_login"
 	sessionMaxAge     = 2592000
 	loginMaxAge       = 300
 )

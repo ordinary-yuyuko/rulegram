@@ -1,7 +1,7 @@
 import type { BlueprintFolder, LayoutFolderInput } from '../api/gen/types.gen'
 
-export const BLUEPRINT_DRAG = 'application/x-rulegram-blueprint'
-export const FOLDER_DRAG = 'application/x-rulegram-folder'
+export const BLUEPRINT_DRAG = 'application/x-madoumaki-blueprint'
+export const FOLDER_DRAG = 'application/x-madoumaki-folder'
 
 function copy(folders: BlueprintFolder[]): BlueprintFolder[] {
   return folders.map((f) => ({ ...f, blueprints: [...(f.blueprints ?? [])] }))

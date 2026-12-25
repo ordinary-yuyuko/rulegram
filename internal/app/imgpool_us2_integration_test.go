@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func ipWantImage(t *testing.T, e *ipEnv, g ipGroup, key string, want []byte) {
 	t.Helper()
 	code, h, b := m55GetImage(t, e.plEnv, g.owner, g.gid, key)
 	if want == nil {
-		if code != http.StatusNotFound || h.Get("X-Rulegram-Reason") != "image_not_found" {
-			t.Fatalf("group %d image %s: %d %q, want 404", g.gid, key, code, h.Get("X-Rulegram-Reason"))
+		if code != http.StatusNotFound || h.Get("X-Madoumaki-Reason") != "image_not_found" {
+			t.Fatalf("group %d image %s: %d %q, want 404", g.gid, key, code, h.Get("X-Madoumaki-Reason"))
 		}
 		return
 	}

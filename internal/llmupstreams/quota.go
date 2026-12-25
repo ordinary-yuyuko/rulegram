@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type QuotaSettings struct {

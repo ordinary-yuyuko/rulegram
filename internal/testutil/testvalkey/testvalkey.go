@@ -9,11 +9,11 @@ import (
 
 // URL returns the Valkey URL for a package that must not share a database with internal/app:
 // go test runs packages in parallel and internal/app flushes its database for every test,
-// so RULEGRAM_TEST_VALKEY_URL keeps its server but gets the database db instead.
+// so MADOUMAKI_TEST_VALKEY_URL keeps its server but gets the database db instead.
 // It returns "miniredis" unchanged.
 func URL(t testing.TB, db int) string {
 	t.Helper()
-	raw := os.Getenv("RULEGRAM_TEST_VALKEY_URL")
+	raw := os.Getenv("MADOUMAKI_TEST_VALKEY_URL")
 	if raw == "miniredis" {
 		return raw
 	}
@@ -22,7 +22,7 @@ func URL(t testing.TB, db int) string {
 	}
 	u, err := url.Parse(raw)
 	if err != nil {
-		t.Fatalf("RULEGRAM_TEST_VALKEY_URL: %v", err)
+		t.Fatalf("MADOUMAKI_TEST_VALKEY_URL: %v", err)
 	}
 	u.Path = "/" + strconv.Itoa(db)
 	return u.String()

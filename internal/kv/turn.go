@@ -15,7 +15,7 @@ var turnSrc string
 
 var turnScript = redis.NewScript(turnSrc)
 
-func TurnKey(groupID int64) string { return "rg:gkv:turn:" + strconv.FormatInt(groupID, 10) }
+func TurnKey(groupID int64) string { return "mdm:gkv:turn:" + strconv.FormatInt(groupID, 10) }
 
 type TurnStatus string
 

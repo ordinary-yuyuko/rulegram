@@ -6,8 +6,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/httpapi/middleware"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/middleware"
 )
 
 type MeBody struct {

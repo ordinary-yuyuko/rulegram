@@ -11,7 +11,7 @@ export type NodeData = { name: string; ref: string; description?: string; config
 export type CanvasNode = FlowNode<NodeData, NodeKind>
 export type CanvasEdge = FlowEdge
 
-export const DROP_TYPE = 'application/x-rulegram-node'
+export const DROP_TYPE = 'application/x-madoumaki-node'
 
 export const NODE_WIDTH = 168
 export const PORT_ROW = 20

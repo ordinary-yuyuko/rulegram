@@ -17,12 +17,12 @@ import (
 	"github.com/go-telegram/bot/models"
 	"github.com/hibiken/asynq"
 
-	"github.com/madousho-ai/rulegram/internal/actions"
-	"github.com/madousho-ai/rulegram/internal/queue"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/actions"
+	"github.com/madousho-ai/madoumaki/internal/queue"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
 var m5ActionMethods = []string{"deleteMessage", "unbanChatMember", "banChatMember", "banChatSenderChat", "restrictChatMember",
@@ -347,7 +347,7 @@ func (e *plEnv) m5DelKeys(t *testing.T, pattern string) {
 	}
 }
 
-func (e *plEnv) m5ResetDM(t *testing.T) { e.m5DelKeys(t, "rg:dm:*") }
+func (e *plEnv) m5ResetDM(t *testing.T) { e.m5DelKeys(t, "mdm:dm:*") }
 
 func (e *plEnv) m5DMs(uid int64, since int) []faketg.SentMessage {
 	return e.TG.Sent(uid)[since:]
@@ -1698,7 +1698,7 @@ func TestMS5Acceptance(t *testing.T) {
 		if dms := e.m5DMs(groupOwnerID, dm0); len(dms) != 1 {
 			t.Fatalf("dms within a minute %d", len(dms))
 		}
-		e.m5DelKeys(t, "rg:dm:"+gcIDs(e.gid)+":"+gcIDs(groupOwnerID))
+		e.m5DelKeys(t, "mdm:dm:"+gcIDs(e.gid)+":"+gcIDs(groupOwnerID))
 		e.push(models.Message{Text: "after window", From: sender()})
 		s := m5Step(t, e.msLastTrace(t, id, 4), "dm1")
 		logs := e.m5Checks(t, mark, "", true)

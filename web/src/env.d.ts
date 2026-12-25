@@ -5,8 +5,8 @@ declare module '*.vue' {
 }
 
 interface ImportMetaEnv {
-  readonly RULEGRAM_BUILD_TAG?: string
-  readonly RULEGRAM_BUILD_COMMIT?: string
-  readonly RULEGRAM_BUILD_COMMIT_TIME?: string
-  readonly RULEGRAM_BUILD_DIRTY?: string
+  readonly MADOUMAKI_BUILD_TAG?: string
+  readonly MADOUMAKI_BUILD_COMMIT?: string
+  readonly MADOUMAKI_BUILD_COMMIT_TIME?: string
+  readonly MADOUMAKI_BUILD_DIRTY?: string
 }

@@ -14,11 +14,11 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type seqRandom struct {
@@ -82,13 +82,13 @@ func newLoginEnvWith(t *testing.T, el auth.Eligibility) *loginEnv {
 	t.Cleanup(func() { _ = rdb.Close() })
 	e := &loginEnv{db: testutil.OpenTestDB(t), mr: mr, notifier: &fakeNotifier{}, random: &seqRandom{}}
 	e.svc = auth.NewService(auth.Options{
-		DB: e.db, Redis: rdb, Random: e.random, Notifier: e.notifier, BotUsername: "rulegram_bot", Eligibility: el,
+		DB: e.db, Redis: rdb, Random: e.random, Notifier: e.notifier, BotUsername: "madoumaki_bot", Eligibility: el,
 		Clock: &fakeClock{now: time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)},
 	})
 	return e
 }
 
-var deepLinkRe = regexp.MustCompile(`^https://t\.me/rulegram_bot\?start=([A-Za-z0-9_-]{43})$`)
+var deepLinkRe = regexp.MustCompile(`^https://t\.me/madoumaki_bot\?start=([A-Za-z0-9_-]{43})$`)
 
 func (e *loginEnv) create(t *testing.T, oldCookie string) (auth.LoginRequestView, string, string) {
 	t.Helper()

@@ -12,13 +12,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/httpapi"
-	"github.com/madousho-ai/rulegram/internal/httpapi/ops"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/httpapi"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/ops"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 func TestGroupAndRootOperationsDeclareAction(t *testing.T) {
@@ -77,7 +77,7 @@ func TestMyBotOperationsCarryBotsScope(t *testing.T) {
 	for id := range unmarked {
 		t.Errorf("%s has neither a 群操作 nor a scope", id)
 	}
-	if ops.MetaScope != "rg.scope" || ops.ScopeBots != "bots" {
+	if ops.MetaScope != "mdm.scope" || ops.ScopeBots != "bots" {
 		t.Fatal("scope names changed")
 	}
 }
@@ -214,7 +214,7 @@ func TestActionHook(t *testing.T) {
 				t.Fatal(err)
 			}
 			req, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/groups/12/test", nil)
-			req.Header.Set("Cookie", "rg_session="+token)
+			req.Header.Set("Cookie", "mdm_session="+token)
 			resp, err = http.DefaultClient.Do(req)
 			if err != nil {
 				t.Fatal(err)

@@ -23,13 +23,13 @@ var (
 	gatePauseScript   = redis.NewScript(gatePauseSrc)
 )
 
-func LLMPauseKey(id int64) string { return "rg:llm:pause:" + strconv.FormatInt(id, 10) }
+func LLMPauseKey(id int64) string { return "mdm:llm:pause:" + strconv.FormatInt(id, 10) }
 
 func LLMSlotKey(id int64, n int) string {
-	return "rg:llm:slot:" + strconv.FormatInt(id, 10) + ":" + strconv.Itoa(n)
+	return "mdm:llm:slot:" + strconv.FormatInt(id, 10) + ":" + strconv.Itoa(n)
 }
 
-func LLMRateKey(id int64) string { return "rg:llm:rpm:" + strconv.FormatInt(id, 10) }
+func LLMRateKey(id int64) string { return "mdm:llm:rpm:" + strconv.FormatInt(id, 10) }
 
 type GateLimits struct {
 	MaxConcurrency int

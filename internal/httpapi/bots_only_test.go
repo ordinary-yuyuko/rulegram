@@ -11,13 +11,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/httpapi"
-	"github.com/madousho-ai/rulegram/internal/httpapi/ops"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/httpapi"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/ops"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type fixedEligibility struct{ el authz.Eligibility }
@@ -66,7 +66,7 @@ func TestBotsOnlyScope(t *testing.T) {
 			get := func(method, path string) *http.Response {
 				t.Helper()
 				req, _ := http.NewRequest(method, srv.URL+path, nil)
-				req.Header.Set("Cookie", "rg_session="+token)
+				req.Header.Set("Cookie", "mdm_session="+token)
 				resp, err := http.DefaultClient.Do(req)
 				if err != nil {
 					t.Fatal(err)
@@ -90,7 +90,7 @@ func TestBotsOnlyScope(t *testing.T) {
 			}
 			for _, p := range []string{"/api/groups", "/api/groups/12/test"} {
 				resp := get(http.MethodGet, p)
-				reason := resp.Header.Get("X-Rulegram-Reason")
+				reason := resp.Header.Get("X-Madoumaki-Reason")
 				if tt.scope == "bots" {
 					if resp.StatusCode != http.StatusForbidden || reason != "bots_only" {
 						t.Errorf("%s: %d %q", p, resp.StatusCode, reason)

@@ -13,7 +13,7 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 const m55GoldenDir = "testdata/ms5_5_baseline"
@@ -51,7 +51,7 @@ func m55BaselineMessage(chat int64) models.Message {
 func m55GoldenFile(t *testing.T, name string, got []byte) {
 	t.Helper()
 	p := filepath.Join(m55GoldenDir, name)
-	if os.Getenv("RULEGRAM_UPDATE_GOLDEN") == "1" {
+	if os.Getenv("MADOUMAKI_UPDATE_GOLDEN") == "1" {
 		if err := os.MkdirAll(m55GoldenDir, 0o755); err != nil {
 			t.Fatal(err)
 		}

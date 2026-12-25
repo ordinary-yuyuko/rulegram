@@ -11,7 +11,7 @@ import (
 	"github.com/BurntSushi/toml"
 )
 
-const DefaultSQLiteDSN = "/data/rulegram.db"
+const DefaultSQLiteDSN = "/data/madoumaki.db"
 
 type Config struct {
 	App      App      `toml:"app"`
@@ -158,7 +158,7 @@ func Load(path string) (*Config, error) {
 	fileSecretsKey := cfg.Secrets.Key
 	cfg.applyEnv(os.LookupEnv)
 	// Unlike every other key, secrets.key from the file beats the env: the key can never be rotated,
-	// so a stray RULEGRAM_SECRETS_KEY must not silently replace the one pinned in the config.
+	// so a stray MADOUMAKI_SECRETS_KEY must not silently replace the one pinned in the config.
 	if fileSecretsKey != "" {
 		cfg.Secrets.Key = fileSecretsKey
 	}

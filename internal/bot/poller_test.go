@@ -16,9 +16,9 @@ import (
 	tgbot "github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 type blockingJob struct {
@@ -414,7 +414,7 @@ func TestUserPollerUpdates(t *testing.T) {
 	e.kv.mu.Lock()
 	defer e.kv.mu.Unlock()
 	if e.kv.lasts != 1 {
-		t.Fatalf("rg:bots:last written %d times", e.kv.lasts)
+		t.Fatalf("mdm:bots:last written %d times", e.kv.lasts)
 	}
 }
 

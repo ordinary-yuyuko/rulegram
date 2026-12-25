@@ -47,7 +47,7 @@ type failRule struct {
 }
 
 func botMember(status models.ChatMemberType) Member {
-	return Member{ID: BotID, FirstName: "Rulegram", IsBot: true, Status: status}
+	return Member{ID: BotID, FirstName: "Madoumaki", IsBot: true, Status: status}
 }
 
 func (m Member) present() bool {
@@ -435,7 +435,7 @@ func (s *Server) handleGroupLocked(w http.ResponseWriter, b *botState, method st
 				if username == "" {
 					username = BotUsername
 				}
-				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: BotID, Type: models.ChatTypePrivate, FirstName: "Rulegram", Username: username}))
+				writeOK(w, s.chatInfoLocked(models.ChatFullInfo{ID: BotID, Type: models.ChatTypePrivate, FirstName: "Madoumaki", Username: username}))
 				return true
 			}
 			bio, hasBio := s.bios[chatID]

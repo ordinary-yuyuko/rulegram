@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type ipDenied struct {
@@ -24,7 +24,7 @@ type ipDenied struct {
 func ipGet(t *testing.T, e *ipEnv, c *http.Client, gid int64, key string) ipDenied {
 	t.Helper()
 	code, h, b := m55GetImage(t, e.plEnv, c, gid, key)
-	return ipDenied{code, h.Get("X-Rulegram-Reason"), h.Get("Content-Type"), string(b)}
+	return ipDenied{code, h.Get("X-Madoumaki-Reason"), h.Get("Content-Type"), string(b)}
 }
 
 func TestImagePoolUS3(t *testing.T) {

@@ -34,7 +34,7 @@ export const pollLoginRequest = <ThrowOnError extends boolean = false>(options?:
 export const logout = <ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>): RequestResult<LogoutResponses, LogoutErrors, ThrowOnError> => (options?.client ?? client).post<LogoutResponses, LogoutErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/auth/logout',
@@ -47,7 +47,7 @@ export const logout = <ThrowOnError extends boolean = false>(options?: Options<L
 export const listMyGroups = <ThrowOnError extends boolean = false>(options?: Options<ListMyGroupsData, ThrowOnError>): RequestResult<ListMyGroupsResponses, ListMyGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyGroupsResponses, ListMyGroupsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups',
@@ -60,7 +60,7 @@ export const listMyGroups = <ThrowOnError extends boolean = false>(options?: Opt
 export const getGroup = <ThrowOnError extends boolean = false>(options: Options<GetGroupData, ThrowOnError>): RequestResult<GetGroupResponses, GetGroupErrors, ThrowOnError> => (options.client ?? client).get<GetGroupResponses, GetGroupErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}',
@@ -73,7 +73,7 @@ export const getGroup = <ThrowOnError extends boolean = false>(options: Options<
 export const listActionFailures = <ThrowOnError extends boolean = false>(options: Options<ListActionFailuresData, ThrowOnError>): RequestResult<ListActionFailuresResponses, ListActionFailuresErrors, ThrowOnError> => (options.client ?? client).get<ListActionFailuresResponses, ListActionFailuresErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/action-failures',
@@ -86,7 +86,7 @@ export const listActionFailures = <ThrowOnError extends boolean = false>(options
 export const listActionLogs = <ThrowOnError extends boolean = false>(options: Options<ListActionLogsData, ThrowOnError>): RequestResult<ListActionLogsResponses, ListActionLogsErrors, ThrowOnError> => (options.client ?? client).get<ListActionLogsResponses, ListActionLogsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/action-logs',
@@ -99,7 +99,7 @@ export const listActionLogs = <ThrowOnError extends boolean = false>(options: Op
 export const checkBlueprintGraph = <ThrowOnError extends boolean = false>(options: Options<CheckBlueprintGraphData, ThrowOnError>): RequestResult<CheckBlueprintGraphResponses, CheckBlueprintGraphErrors, ThrowOnError> => (options.client ?? client).post<CheckBlueprintGraphResponses, CheckBlueprintGraphErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-check',
@@ -116,7 +116,7 @@ export const checkBlueprintGraph = <ThrowOnError extends boolean = false>(option
 export const createBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<CreateBlueprintFolderData, ThrowOnError>): RequestResult<CreateBlueprintFolderResponses, CreateBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).post<CreateBlueprintFolderResponses, CreateBlueprintFolderErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-folders',
@@ -133,7 +133,7 @@ export const createBlueprintFolder = <ThrowOnError extends boolean = false>(opti
 export const deleteBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<DeleteBlueprintFolderData, ThrowOnError>): RequestResult<DeleteBlueprintFolderResponses, DeleteBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBlueprintFolderResponses, DeleteBlueprintFolderErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-folders/{folder_id}',
@@ -146,7 +146,7 @@ export const deleteBlueprintFolder = <ThrowOnError extends boolean = false>(opti
 export const updateBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<UpdateBlueprintFolderData, ThrowOnError>): RequestResult<UpdateBlueprintFolderResponses, UpdateBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).patch<UpdateBlueprintFolderResponses, UpdateBlueprintFolderErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-folders/{folder_id}',
@@ -163,7 +163,7 @@ export const updateBlueprintFolder = <ThrowOnError extends boolean = false>(opti
 export const exportBlueprintFolder = <ThrowOnError extends boolean = false>(options: Options<ExportBlueprintFolderData, ThrowOnError>): RequestResult<ExportBlueprintFolderResponses, ExportBlueprintFolderErrors, ThrowOnError> => (options.client ?? client).get<ExportBlueprintFolderResponses, ExportBlueprintFolderErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-folders/{folder_id}/file',
@@ -176,7 +176,7 @@ export const exportBlueprintFolder = <ThrowOnError extends boolean = false>(opti
 export const previewBlueprintGc = <ThrowOnError extends boolean = false>(options: Options<PreviewBlueprintGcData, ThrowOnError>): RequestResult<PreviewBlueprintGcResponses, PreviewBlueprintGcErrors, ThrowOnError> => (options.client ?? client).get<PreviewBlueprintGcResponses, PreviewBlueprintGcErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-gc',
@@ -189,7 +189,7 @@ export const previewBlueprintGc = <ThrowOnError extends boolean = false>(options
 export const runBlueprintGc = <ThrowOnError extends boolean = false>(options: Options<RunBlueprintGcData, ThrowOnError>): RequestResult<RunBlueprintGcResponses, RunBlueprintGcErrors, ThrowOnError> => (options.client ?? client).post<RunBlueprintGcResponses, RunBlueprintGcErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-gc',
@@ -202,7 +202,7 @@ export const runBlueprintGc = <ThrowOnError extends boolean = false>(options: Op
 export const setBlueprintLayout = <ThrowOnError extends boolean = false>(options: Options<SetBlueprintLayoutData, ThrowOnError>): RequestResult<SetBlueprintLayoutResponses, SetBlueprintLayoutErrors, ThrowOnError> => (options.client ?? client).put<SetBlueprintLayoutResponses, SetBlueprintLayoutErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-layout',
@@ -219,7 +219,7 @@ export const setBlueprintLayout = <ThrowOnError extends boolean = false>(options
 export const getBlueprintOptions = <ThrowOnError extends boolean = false>(options: Options<GetBlueprintOptionsData, ThrowOnError>): RequestResult<GetBlueprintOptionsResponses, GetBlueprintOptionsErrors, ThrowOnError> => (options.client ?? client).get<GetBlueprintOptionsResponses, GetBlueprintOptionsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprint-options',
@@ -232,7 +232,7 @@ export const getBlueprintOptions = <ThrowOnError extends boolean = false>(option
 export const listBlueprints = <ThrowOnError extends boolean = false>(options: Options<ListBlueprintsData, ThrowOnError>): RequestResult<ListBlueprintsResponses, ListBlueprintsErrors, ThrowOnError> => (options.client ?? client).get<ListBlueprintsResponses, ListBlueprintsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints',
@@ -245,7 +245,7 @@ export const listBlueprints = <ThrowOnError extends boolean = false>(options: Op
 export const createBlueprint = <ThrowOnError extends boolean = false>(options: Options<CreateBlueprintData, ThrowOnError>): RequestResult<CreateBlueprintResponses, CreateBlueprintErrors, ThrowOnError> => (options.client ?? client).post<CreateBlueprintResponses, CreateBlueprintErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints',
@@ -262,7 +262,7 @@ export const createBlueprint = <ThrowOnError extends boolean = false>(options: O
 export const deleteBlueprint = <ThrowOnError extends boolean = false>(options: Options<DeleteBlueprintData, ThrowOnError>): RequestResult<DeleteBlueprintResponses, DeleteBlueprintErrors, ThrowOnError> => (options.client ?? client).delete<DeleteBlueprintResponses, DeleteBlueprintErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}',
@@ -275,7 +275,7 @@ export const deleteBlueprint = <ThrowOnError extends boolean = false>(options: O
 export const getBlueprint = <ThrowOnError extends boolean = false>(options: Options<GetBlueprintData, ThrowOnError>): RequestResult<GetBlueprintResponses, GetBlueprintErrors, ThrowOnError> => (options.client ?? client).get<GetBlueprintResponses, GetBlueprintErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}',
@@ -288,7 +288,7 @@ export const getBlueprint = <ThrowOnError extends boolean = false>(options: Opti
 export const updateBlueprint = <ThrowOnError extends boolean = false>(options: Options<UpdateBlueprintData, ThrowOnError>): RequestResult<UpdateBlueprintResponses, UpdateBlueprintErrors, ThrowOnError> => (options.client ?? client).patch<UpdateBlueprintResponses, UpdateBlueprintErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}',
@@ -305,7 +305,7 @@ export const updateBlueprint = <ThrowOnError extends boolean = false>(options: O
 export const runBlueprintDryRun = <ThrowOnError extends boolean = false>(options: Options<RunBlueprintDryRunData, ThrowOnError>): RequestResult<RunBlueprintDryRunResponses, RunBlueprintDryRunErrors, ThrowOnError> => (options.client ?? client).post<RunBlueprintDryRunResponses, RunBlueprintDryRunErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/dry-run',
@@ -322,7 +322,7 @@ export const runBlueprintDryRun = <ThrowOnError extends boolean = false>(options
 export const exportBlueprint = <ThrowOnError extends boolean = false>(options: Options<ExportBlueprintData, ThrowOnError>): RequestResult<ExportBlueprintResponses, ExportBlueprintErrors, ThrowOnError> => (options.client ?? client).get<ExportBlueprintResponses, ExportBlueprintErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/file',
@@ -335,7 +335,7 @@ export const exportBlueprint = <ThrowOnError extends boolean = false>(options: O
 export const enableSendNodes = <ThrowOnError extends boolean = false>(options: Options<EnableSendNodesData, ThrowOnError>): RequestResult<EnableSendNodesResponses, EnableSendNodesErrors, ThrowOnError> => (options.client ?? client).post<EnableSendNodesResponses, EnableSendNodesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/send-nodes/enable',
@@ -352,7 +352,7 @@ export const enableSendNodes = <ThrowOnError extends boolean = false>(options: O
 export const listBlueprintTraces = <ThrowOnError extends boolean = false>(options: Options<ListBlueprintTracesData, ThrowOnError>): RequestResult<ListBlueprintTracesResponses, ListBlueprintTracesErrors, ThrowOnError> => (options.client ?? client).get<ListBlueprintTracesResponses, ListBlueprintTracesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces',
@@ -365,7 +365,7 @@ export const listBlueprintTraces = <ThrowOnError extends boolean = false>(option
 export const getBlueprintTrace = <ThrowOnError extends boolean = false>(options: Options<GetBlueprintTraceData, ThrowOnError>): RequestResult<GetBlueprintTraceResponses, GetBlueprintTraceErrors, ThrowOnError> => (options.client ?? client).get<GetBlueprintTraceResponses, GetBlueprintTraceErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces/{trace_id}',
@@ -378,7 +378,7 @@ export const getBlueprintTrace = <ThrowOnError extends boolean = false>(options:
 export const listBlueprintVersions = <ThrowOnError extends boolean = false>(options: Options<ListBlueprintVersionsData, ThrowOnError>): RequestResult<ListBlueprintVersionsResponses, ListBlueprintVersionsErrors, ThrowOnError> => (options.client ?? client).get<ListBlueprintVersionsResponses, ListBlueprintVersionsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/versions',
@@ -391,7 +391,7 @@ export const listBlueprintVersions = <ThrowOnError extends boolean = false>(opti
 export const saveBlueprintVersion = <ThrowOnError extends boolean = false>(options: Options<SaveBlueprintVersionData, ThrowOnError>): RequestResult<SaveBlueprintVersionResponses, SaveBlueprintVersionErrors, ThrowOnError> => (options.client ?? client).post<SaveBlueprintVersionResponses, SaveBlueprintVersionErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/versions',
@@ -408,7 +408,7 @@ export const saveBlueprintVersion = <ThrowOnError extends boolean = false>(optio
 export const getBlueprintVersion = <ThrowOnError extends boolean = false>(options: Options<GetBlueprintVersionData, ThrowOnError>): RequestResult<GetBlueprintVersionResponses, GetBlueprintVersionErrors, ThrowOnError> => (options.client ?? client).get<GetBlueprintVersionResponses, GetBlueprintVersionErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/blueprints/{blueprint_id}/versions/{version}',
@@ -421,7 +421,7 @@ export const getBlueprintVersion = <ThrowOnError extends boolean = false>(option
 export const getGroupImage = <ThrowOnError extends boolean = false>(options: Options<GetGroupImageData, ThrowOnError>): RequestResult<GetGroupImageResponses, GetGroupImageErrors, ThrowOnError> => (options.client ?? client).get<GetGroupImageResponses, GetGroupImageErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/images/{key}',
@@ -434,7 +434,7 @@ export const getGroupImage = <ThrowOnError extends boolean = false>(options: Opt
 export const getGroupKv = <ThrowOnError extends boolean = false>(options: Options<GetGroupKvData, ThrowOnError>): RequestResult<GetGroupKvResponses, GetGroupKvErrors, ThrowOnError> => (options.client ?? client).get<GetGroupKvResponses, GetGroupKvErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/kv',
@@ -447,7 +447,7 @@ export const getGroupKv = <ThrowOnError extends boolean = false>(options: Option
 export const listGroupKvBusyFailures = <ThrowOnError extends boolean = false>(options: Options<ListGroupKvBusyFailuresData, ThrowOnError>): RequestResult<ListGroupKvBusyFailuresResponses, ListGroupKvBusyFailuresErrors, ThrowOnError> => (options.client ?? client).get<ListGroupKvBusyFailuresResponses, ListGroupKvBusyFailuresErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/kv-busy-failures',
@@ -460,7 +460,7 @@ export const listGroupKvBusyFailures = <ThrowOnError extends boolean = false>(op
 export const clearGroupKv = <ThrowOnError extends boolean = false>(options: Options<ClearGroupKvData, ThrowOnError>): RequestResult<ClearGroupKvResponses, ClearGroupKvErrors, ThrowOnError> => (options.client ?? client).post<ClearGroupKvResponses, ClearGroupKvErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/kv/clear',
@@ -477,7 +477,7 @@ export const clearGroupKv = <ThrowOnError extends boolean = false>(options: Opti
 export const editGroupKv = <ThrowOnError extends boolean = false>(options: Options<EditGroupKvData, ThrowOnError>): RequestResult<EditGroupKvResponses, EditGroupKvErrors, ThrowOnError> => (options.client ?? client).post<EditGroupKvResponses, EditGroupKvErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/kv/edit',
@@ -494,7 +494,7 @@ export const editGroupKv = <ThrowOnError extends boolean = false>(options: Optio
 export const listGroupKvEntries = <ThrowOnError extends boolean = false>(options: Options<ListGroupKvEntriesData, ThrowOnError>): RequestResult<ListGroupKvEntriesResponses, ListGroupKvEntriesErrors, ThrowOnError> => (options.client ?? client).get<ListGroupKvEntriesResponses, ListGroupKvEntriesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/kv/entries',
@@ -507,7 +507,7 @@ export const listGroupKvEntries = <ThrowOnError extends boolean = false>(options
 export const getGroupKvEntry = <ThrowOnError extends boolean = false>(options: Options<GetGroupKvEntryData, ThrowOnError>): RequestResult<GetGroupKvEntryResponses, GetGroupKvEntryErrors, ThrowOnError> => (options.client ?? client).get<GetGroupKvEntryResponses, GetGroupKvEntryErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/kv/entry',
@@ -520,7 +520,7 @@ export const getGroupKvEntry = <ThrowOnError extends boolean = false>(options: O
 export const listGroupKvMembers = <ThrowOnError extends boolean = false>(options: Options<ListGroupKvMembersData, ThrowOnError>): RequestResult<ListGroupKvMembersResponses, ListGroupKvMembersErrors, ThrowOnError> => (options.client ?? client).get<ListGroupKvMembersResponses, ListGroupKvMembersErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/kv/members',
@@ -533,7 +533,7 @@ export const listGroupKvMembers = <ThrowOnError extends boolean = false>(options
 export const setLlmUpstreamDelegation = <ThrowOnError extends boolean = false>(options: Options<SetLlmUpstreamDelegationData, ThrowOnError>): RequestResult<SetLlmUpstreamDelegationResponses, SetLlmUpstreamDelegationErrors, ThrowOnError> => (options.client ?? client).put<SetLlmUpstreamDelegationResponses, SetLlmUpstreamDelegationErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/llm-upstream-delegation',
@@ -550,7 +550,7 @@ export const setLlmUpstreamDelegation = <ThrowOnError extends boolean = false>(o
 export const listGroupLlmUpstreams = <ThrowOnError extends boolean = false>(options: Options<ListGroupLlmUpstreamsData, ThrowOnError>): RequestResult<ListGroupLlmUpstreamsResponses, ListGroupLlmUpstreamsErrors, ThrowOnError> => (options.client ?? client).get<ListGroupLlmUpstreamsResponses, ListGroupLlmUpstreamsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/llm-upstreams',
@@ -563,7 +563,7 @@ export const listGroupLlmUpstreams = <ThrowOnError extends boolean = false>(opti
 export const createGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<CreateGroupLlmUpstreamData, ThrowOnError>): RequestResult<CreateGroupLlmUpstreamResponses, CreateGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<CreateGroupLlmUpstreamResponses, CreateGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/llm-upstreams',
@@ -580,7 +580,7 @@ export const createGroupLlmUpstream = <ThrowOnError extends boolean = false>(opt
 export const deleteGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupLlmUpstreamData, ThrowOnError>): RequestResult<DeleteGroupLlmUpstreamResponses, DeleteGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupLlmUpstreamResponses, DeleteGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}',
@@ -593,7 +593,7 @@ export const deleteGroupLlmUpstream = <ThrowOnError extends boolean = false>(opt
 export const updateGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<UpdateGroupLlmUpstreamData, ThrowOnError>): RequestResult<UpdateGroupLlmUpstreamResponses, UpdateGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).patch<UpdateGroupLlmUpstreamResponses, UpdateGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}',
@@ -610,7 +610,7 @@ export const updateGroupLlmUpstream = <ThrowOnError extends boolean = false>(opt
 export const testGroupLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<TestGroupLlmUpstreamData, ThrowOnError>): RequestResult<TestGroupLlmUpstreamResponses, TestGroupLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<TestGroupLlmUpstreamResponses, TestGroupLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/llm-upstreams/{group_llm_upstream_id}/test',
@@ -623,7 +623,7 @@ export const testGroupLlmUpstream = <ThrowOnError extends boolean = false>(optio
 export const listQuotaFailures = <ThrowOnError extends boolean = false>(options: Options<ListQuotaFailuresData, ThrowOnError>): RequestResult<ListQuotaFailuresResponses, ListQuotaFailuresErrors, ThrowOnError> => (options.client ?? client).get<ListQuotaFailuresResponses, ListQuotaFailuresErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/quota-failures',
@@ -636,7 +636,7 @@ export const listQuotaFailures = <ThrowOnError extends boolean = false>(options:
 export const setRecordExportDelegation = <ThrowOnError extends boolean = false>(options: Options<SetRecordExportDelegationData, ThrowOnError>): RequestResult<SetRecordExportDelegationResponses, SetRecordExportDelegationErrors, ThrowOnError> => (options.client ?? client).put<SetRecordExportDelegationResponses, SetRecordExportDelegationErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/record-export-delegation',
@@ -653,7 +653,7 @@ export const setRecordExportDelegation = <ThrowOnError extends boolean = false>(
 export const listRecordExports = <ThrowOnError extends boolean = false>(options: Options<ListRecordExportsData, ThrowOnError>): RequestResult<ListRecordExportsResponses, ListRecordExportsErrors, ThrowOnError> => (options.client ?? client).get<ListRecordExportsResponses, ListRecordExportsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/record-exports',
@@ -666,7 +666,7 @@ export const listRecordExports = <ThrowOnError extends boolean = false>(options:
 export const createRecordExport = <ThrowOnError extends boolean = false>(options: Options<CreateRecordExportData, ThrowOnError>): RequestResult<CreateRecordExportResponses, CreateRecordExportErrors, ThrowOnError> => (options.client ?? client).post<CreateRecordExportResponses, CreateRecordExportErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/record-exports',
@@ -683,7 +683,7 @@ export const createRecordExport = <ThrowOnError extends boolean = false>(options
 export const previewRecordExport = <ThrowOnError extends boolean = false>(options: Options<PreviewRecordExportData, ThrowOnError>): RequestResult<PreviewRecordExportResponses, PreviewRecordExportErrors, ThrowOnError> => (options.client ?? client).post<PreviewRecordExportResponses, PreviewRecordExportErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/record-exports/preview',
@@ -700,7 +700,7 @@ export const previewRecordExport = <ThrowOnError extends boolean = false>(option
 export const deleteRecordExport = <ThrowOnError extends boolean = false>(options: Options<DeleteRecordExportData, ThrowOnError>): RequestResult<DeleteRecordExportResponses, DeleteRecordExportErrors, ThrowOnError> => (options.client ?? client).delete<DeleteRecordExportResponses, DeleteRecordExportErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/record-exports/{export_id}',
@@ -713,7 +713,7 @@ export const deleteRecordExport = <ThrowOnError extends boolean = false>(options
 export const cancelRecordExport = <ThrowOnError extends boolean = false>(options: Options<CancelRecordExportData, ThrowOnError>): RequestResult<CancelRecordExportResponses, CancelRecordExportErrors, ThrowOnError> => (options.client ?? client).post<CancelRecordExportResponses, CancelRecordExportErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/record-exports/{export_id}/cancel',
@@ -726,7 +726,7 @@ export const cancelRecordExport = <ThrowOnError extends boolean = false>(options
 export const downloadRecordExport = <ThrowOnError extends boolean = false>(options: Options<DownloadRecordExportData, ThrowOnError>): RequestResult<DownloadRecordExportResponses, DownloadRecordExportErrors, ThrowOnError> => (options.client ?? client).get<DownloadRecordExportResponses, DownloadRecordExportErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/record-exports/{export_id}/download',
@@ -739,7 +739,7 @@ export const downloadRecordExport = <ThrowOnError extends boolean = false>(optio
 export const listExecutionRecords = <ThrowOnError extends boolean = false>(options: Options<ListExecutionRecordsData, ThrowOnError>): RequestResult<ListExecutionRecordsResponses, ListExecutionRecordsErrors, ThrowOnError> => (options.client ?? client).get<ListExecutionRecordsResponses, ListExecutionRecordsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/records',
@@ -752,7 +752,7 @@ export const listExecutionRecords = <ThrowOnError extends boolean = false>(optio
 export const findExecutionRecordByTrace = <ThrowOnError extends boolean = false>(options: Options<FindExecutionRecordByTraceData, ThrowOnError>): RequestResult<FindExecutionRecordByTraceResponses, FindExecutionRecordByTraceErrors, ThrowOnError> => (options.client ?? client).get<FindExecutionRecordByTraceResponses, FindExecutionRecordByTraceErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/records/by-trace/{trace_id}',
@@ -765,7 +765,7 @@ export const findExecutionRecordByTrace = <ThrowOnError extends boolean = false>
 export const deleteExecutionRecords = <ThrowOnError extends boolean = false>(options: Options<DeleteExecutionRecordsData, ThrowOnError>): RequestResult<DeleteExecutionRecordsResponses, DeleteExecutionRecordsErrors, ThrowOnError> => (options.client ?? client).post<DeleteExecutionRecordsResponses, DeleteExecutionRecordsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/records/delete',
@@ -782,7 +782,7 @@ export const deleteExecutionRecords = <ThrowOnError extends boolean = false>(opt
 export const getExecutionRecord = <ThrowOnError extends boolean = false>(options: Options<GetExecutionRecordData, ThrowOnError>): RequestResult<GetExecutionRecordResponses, GetExecutionRecordErrors, ThrowOnError> => (options.client ?? client).get<GetExecutionRecordResponses, GetExecutionRecordErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/records/{record_id}',
@@ -795,7 +795,7 @@ export const getExecutionRecord = <ThrowOnError extends boolean = false>(options
 export const refreshGroupInfo = <ThrowOnError extends boolean = false>(options: Options<RefreshGroupInfoData, ThrowOnError>): RequestResult<RefreshGroupInfoResponses, RefreshGroupInfoErrors, ThrowOnError> => (options.client ?? client).post<RefreshGroupInfoResponses, RefreshGroupInfoErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/refresh',
@@ -808,7 +808,7 @@ export const refreshGroupInfo = <ThrowOnError extends boolean = false>(options: 
 export const getGroupRetention = <ThrowOnError extends boolean = false>(options: Options<GetGroupRetentionData, ThrowOnError>): RequestResult<GetGroupRetentionResponses, GetGroupRetentionErrors, ThrowOnError> => (options.client ?? client).get<GetGroupRetentionResponses, GetGroupRetentionErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/retention',
@@ -821,7 +821,7 @@ export const getGroupRetention = <ThrowOnError extends boolean = false>(options:
 export const setGroupRetention = <ThrowOnError extends boolean = false>(options: Options<SetGroupRetentionData, ThrowOnError>): RequestResult<SetGroupRetentionResponses, SetGroupRetentionErrors, ThrowOnError> => (options.client ?? client).put<SetGroupRetentionResponses, SetGroupRetentionErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/retention',
@@ -838,7 +838,7 @@ export const setGroupRetention = <ThrowOnError extends boolean = false>(options:
 export const setSendNodesDelegation = <ThrowOnError extends boolean = false>(options: Options<SetSendNodesDelegationData, ThrowOnError>): RequestResult<SetSendNodesDelegationResponses, SetSendNodesDelegationErrors, ThrowOnError> => (options.client ?? client).put<SetSendNodesDelegationResponses, SetSendNodesDelegationErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/send-nodes-delegation',
@@ -855,7 +855,7 @@ export const setSendNodesDelegation = <ThrowOnError extends boolean = false>(opt
 export const clearGroupServiceBot = <ThrowOnError extends boolean = false>(options: Options<ClearGroupServiceBotData, ThrowOnError>): RequestResult<ClearGroupServiceBotResponses, ClearGroupServiceBotErrors, ThrowOnError> => (options.client ?? client).delete<ClearGroupServiceBotResponses, ClearGroupServiceBotErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/service-bot',
@@ -868,7 +868,7 @@ export const clearGroupServiceBot = <ThrowOnError extends boolean = false>(optio
 export const getGroupServiceBot = <ThrowOnError extends boolean = false>(options: Options<GetGroupServiceBotData, ThrowOnError>): RequestResult<GetGroupServiceBotResponses, GetGroupServiceBotErrors, ThrowOnError> => (options.client ?? client).get<GetGroupServiceBotResponses, GetGroupServiceBotErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/service-bot',
@@ -881,7 +881,7 @@ export const getGroupServiceBot = <ThrowOnError extends boolean = false>(options
 export const setGroupServiceBot = <ThrowOnError extends boolean = false>(options: Options<SetGroupServiceBotData, ThrowOnError>): RequestResult<SetGroupServiceBotResponses, SetGroupServiceBotErrors, ThrowOnError> => (options.client ?? client).put<SetGroupServiceBotResponses, SetGroupServiceBotErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/service-bot',
@@ -898,7 +898,7 @@ export const setGroupServiceBot = <ThrowOnError extends boolean = false>(options
 export const setServiceBotDelegation = <ThrowOnError extends boolean = false>(options: Options<SetServiceBotDelegationData, ThrowOnError>): RequestResult<SetServiceBotDelegationResponses, SetServiceBotDelegationErrors, ThrowOnError> => (options.client ?? client).put<SetServiceBotDelegationResponses, SetServiceBotDelegationErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/service-bot-delegation',
@@ -915,7 +915,7 @@ export const setServiceBotDelegation = <ThrowOnError extends boolean = false>(op
 export const setGroupSettings = <ThrowOnError extends boolean = false>(options: Options<SetGroupSettingsData, ThrowOnError>): RequestResult<SetGroupSettingsResponses, SetGroupSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetGroupSettingsResponses, SetGroupSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/settings',
@@ -932,7 +932,7 @@ export const setGroupSettings = <ThrowOnError extends boolean = false>(options: 
 export const getGroupUsage = <ThrowOnError extends boolean = false>(options: Options<GetGroupUsageData, ThrowOnError>): RequestResult<GetGroupUsageResponses, GetGroupUsageErrors, ThrowOnError> => (options.client ?? client).get<GetGroupUsageResponses, GetGroupUsageErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/groups/{group_id}/usage',
@@ -945,7 +945,7 @@ export const getGroupUsage = <ThrowOnError extends boolean = false>(options: Opt
 export const getMe = <ThrowOnError extends boolean = false>(options?: Options<GetMeData, ThrowOnError>): RequestResult<GetMeResponses, GetMeErrors, ThrowOnError> => (options?.client ?? client).get<GetMeResponses, GetMeErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/me',
@@ -958,7 +958,7 @@ export const getMe = <ThrowOnError extends boolean = false>(options?: Options<Ge
 export const listMyBots = <ThrowOnError extends boolean = false>(options?: Options<ListMyBotsData, ThrowOnError>): RequestResult<ListMyBotsResponses, ListMyBotsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyBotsResponses, ListMyBotsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/my/bots',
@@ -971,7 +971,7 @@ export const listMyBots = <ThrowOnError extends boolean = false>(options?: Optio
 export const deleteMyBot = <ThrowOnError extends boolean = false>(options: Options<DeleteMyBotData, ThrowOnError>): RequestResult<DeleteMyBotResponses, DeleteMyBotErrors, ThrowOnError> => (options.client ?? client).delete<DeleteMyBotResponses, DeleteMyBotErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/my/bots/{bot_id}',
@@ -984,7 +984,7 @@ export const deleteMyBot = <ThrowOnError extends boolean = false>(options: Optio
 export const getMyBot = <ThrowOnError extends boolean = false>(options: Options<GetMyBotData, ThrowOnError>): RequestResult<GetMyBotResponses, GetMyBotErrors, ThrowOnError> => (options.client ?? client).get<GetMyBotResponses, GetMyBotErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/my/bots/{bot_id}',
@@ -997,7 +997,7 @@ export const getMyBot = <ThrowOnError extends boolean = false>(options: Options<
 export const setMyBotGrant = <ThrowOnError extends boolean = false>(options: Options<SetMyBotGrantData, ThrowOnError>): RequestResult<SetMyBotGrantResponses, SetMyBotGrantErrors, ThrowOnError> => (options.client ?? client).put<SetMyBotGrantResponses, SetMyBotGrantErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/my/bots/{bot_id}/grant',
@@ -1014,7 +1014,7 @@ export const setMyBotGrant = <ThrowOnError extends boolean = false>(options: Opt
 export const getMyBotImpact = <ThrowOnError extends boolean = false>(options: Options<GetMyBotImpactData, ThrowOnError>): RequestResult<GetMyBotImpactResponses, GetMyBotImpactErrors, ThrowOnError> => (options.client ?? client).get<GetMyBotImpactResponses, GetMyBotImpactErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/my/bots/{bot_id}/impact',
@@ -1027,7 +1027,7 @@ export const getMyBotImpact = <ThrowOnError extends boolean = false>(options: Op
 export const retryMyBot = <ThrowOnError extends boolean = false>(options: Options<RetryMyBotData, ThrowOnError>): RequestResult<RetryMyBotResponses, RetryMyBotErrors, ThrowOnError> => (options.client ?? client).post<RetryMyBotResponses, RetryMyBotErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/my/bots/{bot_id}/retry',
@@ -1040,7 +1040,7 @@ export const retryMyBot = <ThrowOnError extends boolean = false>(options: Option
 export const unbindMyBot = <ThrowOnError extends boolean = false>(options: Options<UnbindMyBotData, ThrowOnError>): RequestResult<UnbindMyBotResponses, UnbindMyBotErrors, ThrowOnError> => (options.client ?? client).post<UnbindMyBotResponses, UnbindMyBotErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/my/bots/{bot_id}/unbind',
@@ -1057,7 +1057,7 @@ export const unbindMyBot = <ThrowOnError extends boolean = false>(options: Optio
 export const getAccessMode = <ThrowOnError extends boolean = false>(options?: Options<GetAccessModeData, ThrowOnError>): RequestResult<GetAccessModeResponses, GetAccessModeErrors, ThrowOnError> => (options?.client ?? client).get<GetAccessModeResponses, GetAccessModeErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/access-mode',
@@ -1070,7 +1070,7 @@ export const getAccessMode = <ThrowOnError extends boolean = false>(options?: Op
 export const setAccessMode = <ThrowOnError extends boolean = false>(options: Options<SetAccessModeData, ThrowOnError>): RequestResult<SetAccessModeResponses, SetAccessModeErrors, ThrowOnError> => (options.client ?? client).put<SetAccessModeResponses, SetAccessModeErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/access-mode',
@@ -1087,7 +1087,7 @@ export const setAccessMode = <ThrowOnError extends boolean = false>(options: Opt
 export const previewAccessMode = <ThrowOnError extends boolean = false>(options: Options<PreviewAccessModeData, ThrowOnError>): RequestResult<PreviewAccessModeResponses, PreviewAccessModeErrors, ThrowOnError> => (options.client ?? client).get<PreviewAccessModeResponses, PreviewAccessModeErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/access-mode/preview',
@@ -1100,7 +1100,7 @@ export const previewAccessMode = <ThrowOnError extends boolean = false>(options:
 export const listAdmissionRequests = <ThrowOnError extends boolean = false>(options: Options<ListAdmissionRequestsData, ThrowOnError>): RequestResult<ListAdmissionRequestsResponses, ListAdmissionRequestsErrors, ThrowOnError> => (options.client ?? client).get<ListAdmissionRequestsResponses, ListAdmissionRequestsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/admission-requests',
@@ -1113,7 +1113,7 @@ export const listAdmissionRequests = <ThrowOnError extends boolean = false>(opti
 export const approveAdmissionRequest = <ThrowOnError extends boolean = false>(options: Options<ApproveAdmissionRequestData, ThrowOnError>): RequestResult<ApproveAdmissionRequestResponses, ApproveAdmissionRequestErrors, ThrowOnError> => (options.client ?? client).post<ApproveAdmissionRequestResponses, ApproveAdmissionRequestErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/admission-requests/{chat_id}/approve',
@@ -1126,7 +1126,7 @@ export const approveAdmissionRequest = <ThrowOnError extends boolean = false>(op
 export const rejectAdmissionRequest = <ThrowOnError extends boolean = false>(options: Options<RejectAdmissionRequestData, ThrowOnError>): RequestResult<RejectAdmissionRequestResponses, RejectAdmissionRequestErrors, ThrowOnError> => (options.client ?? client).post<RejectAdmissionRequestResponses, RejectAdmissionRequestErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/admission-requests/{chat_id}/reject',
@@ -1139,7 +1139,7 @@ export const rejectAdmissionRequest = <ThrowOnError extends boolean = false>(opt
 export const restoreAdmissionRequest = <ThrowOnError extends boolean = false>(options: Options<RestoreAdmissionRequestData, ThrowOnError>): RequestResult<RestoreAdmissionRequestResponses, RestoreAdmissionRequestErrors, ThrowOnError> => (options.client ?? client).post<RestoreAdmissionRequestResponses, RestoreAdmissionRequestErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/admission-requests/{chat_id}/restore',
@@ -1152,7 +1152,7 @@ export const restoreAdmissionRequest = <ThrowOnError extends boolean = false>(op
 export const listAllowlist = <ThrowOnError extends boolean = false>(options?: Options<ListAllowlistData, ThrowOnError>): RequestResult<ListAllowlistResponses, ListAllowlistErrors, ThrowOnError> => (options?.client ?? client).get<ListAllowlistResponses, ListAllowlistErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/allowlist',
@@ -1165,7 +1165,7 @@ export const listAllowlist = <ThrowOnError extends boolean = false>(options?: Op
 export const addAllowlistEntry = <ThrowOnError extends boolean = false>(options: Options<AddAllowlistEntryData, ThrowOnError>): RequestResult<AddAllowlistEntryResponses, AddAllowlistEntryErrors, ThrowOnError> => (options.client ?? client).post<AddAllowlistEntryResponses, AddAllowlistEntryErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/allowlist',
@@ -1182,7 +1182,7 @@ export const addAllowlistEntry = <ThrowOnError extends boolean = false>(options:
 export const removeAllowlistEntry = <ThrowOnError extends boolean = false>(options: Options<RemoveAllowlistEntryData, ThrowOnError>): RequestResult<RemoveAllowlistEntryResponses, RemoveAllowlistEntryErrors, ThrowOnError> => (options.client ?? client).delete<RemoveAllowlistEntryResponses, RemoveAllowlistEntryErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/allowlist/{chat_id}',
@@ -1195,7 +1195,7 @@ export const removeAllowlistEntry = <ThrowOnError extends boolean = false>(optio
 export const previewAllBlueprintGc = <ThrowOnError extends boolean = false>(options?: Options<PreviewAllBlueprintGcData, ThrowOnError>): RequestResult<PreviewAllBlueprintGcResponses, PreviewAllBlueprintGcErrors, ThrowOnError> => (options?.client ?? client).get<PreviewAllBlueprintGcResponses, PreviewAllBlueprintGcErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/blueprint-gc',
@@ -1208,7 +1208,7 @@ export const previewAllBlueprintGc = <ThrowOnError extends boolean = false>(opti
 export const runAllBlueprintGc = <ThrowOnError extends boolean = false>(options?: Options<RunAllBlueprintGcData, ThrowOnError>): RequestResult<RunAllBlueprintGcResponses, RunAllBlueprintGcErrors, ThrowOnError> => (options?.client ?? client).post<RunAllBlueprintGcResponses, RunAllBlueprintGcErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/blueprint-gc',
@@ -1221,7 +1221,7 @@ export const runAllBlueprintGc = <ThrowOnError extends boolean = false>(options?
 export const getBlueprintSettings = <ThrowOnError extends boolean = false>(options?: Options<GetBlueprintSettingsData, ThrowOnError>): RequestResult<GetBlueprintSettingsResponses, GetBlueprintSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetBlueprintSettingsResponses, GetBlueprintSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/blueprint-settings',
@@ -1234,7 +1234,7 @@ export const getBlueprintSettings = <ThrowOnError extends boolean = false>(optio
 export const setBlueprintSettings = <ThrowOnError extends boolean = false>(options: Options<SetBlueprintSettingsData, ThrowOnError>): RequestResult<SetBlueprintSettingsResponses, SetBlueprintSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetBlueprintSettingsResponses, SetBlueprintSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/blueprint-settings',
@@ -1251,7 +1251,7 @@ export const setBlueprintSettings = <ThrowOnError extends boolean = false>(optio
 export const getBotRegistrant = <ThrowOnError extends boolean = false>(options: Options<GetBotRegistrantData, ThrowOnError>): RequestResult<GetBotRegistrantResponses, GetBotRegistrantErrors, ThrowOnError> => (options.client ?? client).get<GetBotRegistrantResponses, GetBotRegistrantErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bot-registrants/{tg_id}',
@@ -1264,7 +1264,7 @@ export const getBotRegistrant = <ThrowOnError extends boolean = false>(options: 
 export const setBotRegistrant = <ThrowOnError extends boolean = false>(options: Options<SetBotRegistrantData, ThrowOnError>): RequestResult<SetBotRegistrantResponses, SetBotRegistrantErrors, ThrowOnError> => (options.client ?? client).put<SetBotRegistrantResponses, SetBotRegistrantErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bot-registrants/{tg_id}',
@@ -1281,7 +1281,7 @@ export const setBotRegistrant = <ThrowOnError extends boolean = false>(options: 
 export const getBotSettings = <ThrowOnError extends boolean = false>(options?: Options<GetBotSettingsData, ThrowOnError>): RequestResult<GetBotSettingsResponses, GetBotSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetBotSettingsResponses, GetBotSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bot-settings',
@@ -1294,7 +1294,7 @@ export const getBotSettings = <ThrowOnError extends boolean = false>(options?: O
 export const setBotSettings = <ThrowOnError extends boolean = false>(options: Options<SetBotSettingsData, ThrowOnError>): RequestResult<SetBotSettingsResponses, SetBotSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetBotSettingsResponses, SetBotSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bot-settings',
@@ -1311,7 +1311,7 @@ export const setBotSettings = <ThrowOnError extends boolean = false>(options: Op
 export const getBotStatus = <ThrowOnError extends boolean = false>(options?: Options<GetBotStatusData, ThrowOnError>): RequestResult<GetBotStatusResponses, GetBotStatusErrors, ThrowOnError> => (options?.client ?? client).get<GetBotStatusResponses, GetBotStatusErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bot-status',
@@ -1324,7 +1324,7 @@ export const getBotStatus = <ThrowOnError extends boolean = false>(options?: Opt
 export const listUserBots = <ThrowOnError extends boolean = false>(options?: Options<ListUserBotsData, ThrowOnError>): RequestResult<ListUserBotsResponses, ListUserBotsErrors, ThrowOnError> => (options?.client ?? client).get<ListUserBotsResponses, ListUserBotsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bots',
@@ -1337,7 +1337,7 @@ export const listUserBots = <ThrowOnError extends boolean = false>(options?: Opt
 export const getBotLeader = <ThrowOnError extends boolean = false>(options?: Options<GetBotLeaderData, ThrowOnError>): RequestResult<GetBotLeaderResponses, GetBotLeaderErrors, ThrowOnError> => (options?.client ?? client).get<GetBotLeaderResponses, GetBotLeaderErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bots/leader',
@@ -1350,7 +1350,7 @@ export const getBotLeader = <ThrowOnError extends boolean = false>(options?: Opt
 export const setUserBotDisabled = <ThrowOnError extends boolean = false>(options: Options<SetUserBotDisabledData, ThrowOnError>): RequestResult<SetUserBotDisabledResponses, SetUserBotDisabledErrors, ThrowOnError> => (options.client ?? client).put<SetUserBotDisabledResponses, SetUserBotDisabledErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/bots/{bot_id}/disabled',
@@ -1367,7 +1367,7 @@ export const setUserBotDisabled = <ThrowOnError extends boolean = false>(options
 export const getGrantDefaults = <ThrowOnError extends boolean = false>(options?: Options<GetGrantDefaultsData, ThrowOnError>): RequestResult<GetGrantDefaultsResponses, GetGrantDefaultsErrors, ThrowOnError> => (options?.client ?? client).get<GetGrantDefaultsResponses, GetGrantDefaultsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/grants',
@@ -1380,7 +1380,7 @@ export const getGrantDefaults = <ThrowOnError extends boolean = false>(options?:
 export const setGrantDefaults = <ThrowOnError extends boolean = false>(options: Options<SetGrantDefaultsData, ThrowOnError>): RequestResult<SetGrantDefaultsResponses, SetGrantDefaultsErrors, ThrowOnError> => (options.client ?? client).put<SetGrantDefaultsResponses, SetGrantDefaultsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/grants',
@@ -1397,7 +1397,7 @@ export const setGrantDefaults = <ThrowOnError extends boolean = false>(options: 
 export const getGroupKvSettings = <ThrowOnError extends boolean = false>(options?: Options<GetGroupKvSettingsData, ThrowOnError>): RequestResult<GetGroupKvSettingsResponses, GetGroupKvSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetGroupKvSettingsResponses, GetGroupKvSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/group-kv-settings',
@@ -1410,7 +1410,7 @@ export const getGroupKvSettings = <ThrowOnError extends boolean = false>(options
 export const setGroupKvSettings = <ThrowOnError extends boolean = false>(options: Options<SetGroupKvSettingsData, ThrowOnError>): RequestResult<SetGroupKvSettingsResponses, SetGroupKvSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetGroupKvSettingsResponses, SetGroupKvSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/group-kv-settings',
@@ -1427,7 +1427,7 @@ export const setGroupKvSettings = <ThrowOnError extends boolean = false>(options
 export const listAllGroups = <ThrowOnError extends boolean = false>(options?: Options<ListAllGroupsData, ThrowOnError>): RequestResult<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError> => (options?.client ?? client).get<ListAllGroupsResponses, ListAllGroupsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups',
@@ -1440,7 +1440,7 @@ export const listAllGroups = <ThrowOnError extends boolean = false>(options?: Op
 export const getGroupGrants = <ThrowOnError extends boolean = false>(options: Options<GetGroupGrantsData, ThrowOnError>): RequestResult<GetGroupGrantsResponses, GetGroupGrantsErrors, ThrowOnError> => (options.client ?? client).get<GetGroupGrantsResponses, GetGroupGrantsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/grants',
@@ -1453,7 +1453,7 @@ export const getGroupGrants = <ThrowOnError extends boolean = false>(options: Op
 export const setGroupGrants = <ThrowOnError extends boolean = false>(options: Options<SetGroupGrantsData, ThrowOnError>): RequestResult<SetGroupGrantsResponses, SetGroupGrantsErrors, ThrowOnError> => (options.client ?? client).put<SetGroupGrantsResponses, SetGroupGrantsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/grants',
@@ -1470,7 +1470,7 @@ export const setGroupGrants = <ThrowOnError extends boolean = false>(options: Op
 export const getInstanceBotGrant = <ThrowOnError extends boolean = false>(options: Options<GetInstanceBotGrantData, ThrowOnError>): RequestResult<GetInstanceBotGrantResponses, GetInstanceBotGrantErrors, ThrowOnError> => (options.client ?? client).get<GetInstanceBotGrantResponses, GetInstanceBotGrantErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/instance-bot-grant',
@@ -1483,7 +1483,7 @@ export const getInstanceBotGrant = <ThrowOnError extends boolean = false>(option
 export const setInstanceBotGrant = <ThrowOnError extends boolean = false>(options: Options<SetInstanceBotGrantData, ThrowOnError>): RequestResult<SetInstanceBotGrantResponses, SetInstanceBotGrantErrors, ThrowOnError> => (options.client ?? client).put<SetInstanceBotGrantResponses, SetInstanceBotGrantErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/instance-bot-grant',
@@ -1500,7 +1500,7 @@ export const setInstanceBotGrant = <ThrowOnError extends boolean = false>(option
 export const getGroupKvLimits = <ThrowOnError extends boolean = false>(options: Options<GetGroupKvLimitsData, ThrowOnError>): RequestResult<GetGroupKvLimitsResponses, GetGroupKvLimitsErrors, ThrowOnError> => (options.client ?? client).get<GetGroupKvLimitsResponses, GetGroupKvLimitsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/kv',
@@ -1513,7 +1513,7 @@ export const getGroupKvLimits = <ThrowOnError extends boolean = false>(options: 
 export const setGroupKvLimits = <ThrowOnError extends boolean = false>(options: Options<SetGroupKvLimitsData, ThrowOnError>): RequestResult<SetGroupKvLimitsResponses, SetGroupKvLimitsErrors, ThrowOnError> => (options.client ?? client).put<SetGroupKvLimitsResponses, SetGroupKvLimitsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/kv',
@@ -1530,7 +1530,7 @@ export const setGroupKvLimits = <ThrowOnError extends boolean = false>(options: 
 export const setGroupLimits = <ThrowOnError extends boolean = false>(options: Options<SetGroupLimitsData, ThrowOnError>): RequestResult<SetGroupLimitsResponses, SetGroupLimitsErrors, ThrowOnError> => (options.client ?? client).put<SetGroupLimitsResponses, SetGroupLimitsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/limits',
@@ -1547,7 +1547,7 @@ export const setGroupLimits = <ThrowOnError extends boolean = false>(options: Op
 export const listGroupLlmUpstreamQuotas = <ThrowOnError extends boolean = false>(options: Options<ListGroupLlmUpstreamQuotasData, ThrowOnError>): RequestResult<ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamQuotasErrors, ThrowOnError> => (options.client ?? client).get<ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamQuotasErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/llm-upstream-quotas',
@@ -1560,7 +1560,7 @@ export const listGroupLlmUpstreamQuotas = <ThrowOnError extends boolean = false>
 export const getGroupLookupBudget = <ThrowOnError extends boolean = false>(options: Options<GetGroupLookupBudgetData, ThrowOnError>): RequestResult<GetGroupLookupBudgetResponses, GetGroupLookupBudgetErrors, ThrowOnError> => (options.client ?? client).get<GetGroupLookupBudgetResponses, GetGroupLookupBudgetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/lookup-budget',
@@ -1573,7 +1573,7 @@ export const getGroupLookupBudget = <ThrowOnError extends boolean = false>(optio
 export const setGroupLookupBudget = <ThrowOnError extends boolean = false>(options: Options<SetGroupLookupBudgetData, ThrowOnError>): RequestResult<SetGroupLookupBudgetResponses, SetGroupLookupBudgetErrors, ThrowOnError> => (options.client ?? client).put<SetGroupLookupBudgetResponses, SetGroupLookupBudgetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/lookup-budget',
@@ -1590,7 +1590,7 @@ export const setGroupLookupBudget = <ThrowOnError extends boolean = false>(optio
 export const deleteGroupRetentionCap = <ThrowOnError extends boolean = false>(options: Options<DeleteGroupRetentionCapData, ThrowOnError>): RequestResult<DeleteGroupRetentionCapResponses, DeleteGroupRetentionCapErrors, ThrowOnError> => (options.client ?? client).delete<DeleteGroupRetentionCapResponses, DeleteGroupRetentionCapErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/retention-cap',
@@ -1603,7 +1603,7 @@ export const deleteGroupRetentionCap = <ThrowOnError extends boolean = false>(op
 export const setGroupRetentionCap = <ThrowOnError extends boolean = false>(options: Options<SetGroupRetentionCapData, ThrowOnError>): RequestResult<SetGroupRetentionCapResponses, SetGroupRetentionCapErrors, ThrowOnError> => (options.client ?? client).put<SetGroupRetentionCapResponses, SetGroupRetentionCapErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/groups/{group_id}/retention-cap',
@@ -1620,7 +1620,7 @@ export const setGroupRetentionCap = <ThrowOnError extends boolean = false>(optio
 export const getLlmUpstreamSettings = <ThrowOnError extends boolean = false>(options?: Options<GetLlmUpstreamSettingsData, ThrowOnError>): RequestResult<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetLlmUpstreamSettingsResponses, GetLlmUpstreamSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstream-settings',
@@ -1633,7 +1633,7 @@ export const getLlmUpstreamSettings = <ThrowOnError extends boolean = false>(opt
 export const setLlmUpstreamSettings = <ThrowOnError extends boolean = false>(options: Options<SetLlmUpstreamSettingsData, ThrowOnError>): RequestResult<SetLlmUpstreamSettingsResponses, SetLlmUpstreamSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetLlmUpstreamSettingsResponses, SetLlmUpstreamSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstream-settings',
@@ -1650,7 +1650,7 @@ export const setLlmUpstreamSettings = <ThrowOnError extends boolean = false>(opt
 export const listLlmUpstreamTemplates = <ThrowOnError extends boolean = false>(options?: Options<ListLlmUpstreamTemplatesData, ThrowOnError>): RequestResult<ListLlmUpstreamTemplatesResponses, ListLlmUpstreamTemplatesErrors, ThrowOnError> => (options?.client ?? client).get<ListLlmUpstreamTemplatesResponses, ListLlmUpstreamTemplatesErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstream-templates',
@@ -1663,7 +1663,7 @@ export const listLlmUpstreamTemplates = <ThrowOnError extends boolean = false>(o
 export const createLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<CreateLlmUpstreamTemplateData, ThrowOnError>): RequestResult<CreateLlmUpstreamTemplateResponses, CreateLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).post<CreateLlmUpstreamTemplateResponses, CreateLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstream-templates',
@@ -1680,7 +1680,7 @@ export const createLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(
 export const deleteLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamTemplateData, ThrowOnError>): RequestResult<DeleteLlmUpstreamTemplateResponses, DeleteLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamTemplateResponses, DeleteLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstream-templates/{template_id}',
@@ -1693,7 +1693,7 @@ export const deleteLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(
 export const updateLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<UpdateLlmUpstreamTemplateData, ThrowOnError>): RequestResult<UpdateLlmUpstreamTemplateResponses, UpdateLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLlmUpstreamTemplateResponses, UpdateLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstream-templates/{template_id}',
@@ -1710,7 +1710,7 @@ export const updateLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(
 export const testLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(options: Options<TestLlmUpstreamTemplateData, ThrowOnError>): RequestResult<TestLlmUpstreamTemplateResponses, TestLlmUpstreamTemplateErrors, ThrowOnError> => (options.client ?? client).post<TestLlmUpstreamTemplateResponses, TestLlmUpstreamTemplateErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstream-templates/{template_id}/test',
@@ -1723,7 +1723,7 @@ export const testLlmUpstreamTemplate = <ThrowOnError extends boolean = false>(op
 export const listLlmUpstreams = <ThrowOnError extends boolean = false>(options?: Options<ListLlmUpstreamsData, ThrowOnError>): RequestResult<ListLlmUpstreamsResponses, ListLlmUpstreamsErrors, ThrowOnError> => (options?.client ?? client).get<ListLlmUpstreamsResponses, ListLlmUpstreamsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams',
@@ -1736,7 +1736,7 @@ export const listLlmUpstreams = <ThrowOnError extends boolean = false>(options?:
 export const createLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<CreateLlmUpstreamData, ThrowOnError>): RequestResult<CreateLlmUpstreamResponses, CreateLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<CreateLlmUpstreamResponses, CreateLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams',
@@ -1753,7 +1753,7 @@ export const createLlmUpstream = <ThrowOnError extends boolean = false>(options:
 export const deleteLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamData, ThrowOnError>): RequestResult<DeleteLlmUpstreamResponses, DeleteLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamResponses, DeleteLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}',
@@ -1766,7 +1766,7 @@ export const deleteLlmUpstream = <ThrowOnError extends boolean = false>(options:
 export const getLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<GetLlmUpstreamData, ThrowOnError>): RequestResult<GetLlmUpstreamResponses, GetLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).get<GetLlmUpstreamResponses, GetLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}',
@@ -1779,7 +1779,7 @@ export const getLlmUpstream = <ThrowOnError extends boolean = false>(options: Op
 export const updateLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<UpdateLlmUpstreamData, ThrowOnError>): RequestResult<UpdateLlmUpstreamResponses, UpdateLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLlmUpstreamResponses, UpdateLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}',
@@ -1796,7 +1796,7 @@ export const updateLlmUpstream = <ThrowOnError extends boolean = false>(options:
 export const listLlmUpstreamGroupQuotas = <ThrowOnError extends boolean = false>(options: Options<ListLlmUpstreamGroupQuotasData, ThrowOnError>): RequestResult<ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamGroupQuotasErrors, ThrowOnError> => (options.client ?? client).get<ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamGroupQuotasErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/group-quotas',
@@ -1809,7 +1809,7 @@ export const listLlmUpstreamGroupQuotas = <ThrowOnError extends boolean = false>
 export const deleteLlmUpstreamGroupQuota = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamGroupQuotaData, ThrowOnError>): RequestResult<DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamGroupQuotaErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamGroupQuotaErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}',
@@ -1822,7 +1822,7 @@ export const deleteLlmUpstreamGroupQuota = <ThrowOnError extends boolean = false
 export const setLlmUpstreamGroupQuota = <ThrowOnError extends boolean = false>(options: Options<SetLlmUpstreamGroupQuotaData, ThrowOnError>): RequestResult<SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamGroupQuotaErrors, ThrowOnError> => (options.client ?? client).put<SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamGroupQuotaErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/group-quotas/{group_id}',
@@ -1839,7 +1839,7 @@ export const setLlmUpstreamGroupQuota = <ThrowOnError extends boolean = false>(o
 export const deleteLlmUpstreamKey = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamKeyData, ThrowOnError>): RequestResult<DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamKeyErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamKeyErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/key',
@@ -1852,7 +1852,7 @@ export const deleteLlmUpstreamKey = <ThrowOnError extends boolean = false>(optio
 export const createLlmUpstreamPreset = <ThrowOnError extends boolean = false>(options: Options<CreateLlmUpstreamPresetData, ThrowOnError>): RequestResult<CreateLlmUpstreamPresetResponses, CreateLlmUpstreamPresetErrors, ThrowOnError> => (options.client ?? client).post<CreateLlmUpstreamPresetResponses, CreateLlmUpstreamPresetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/presets',
@@ -1869,7 +1869,7 @@ export const createLlmUpstreamPreset = <ThrowOnError extends boolean = false>(op
 export const deleteLlmUpstreamPreset = <ThrowOnError extends boolean = false>(options: Options<DeleteLlmUpstreamPresetData, ThrowOnError>): RequestResult<DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamPresetErrors, ThrowOnError> => (options.client ?? client).delete<DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamPresetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/presets/{preset_id}',
@@ -1882,7 +1882,7 @@ export const deleteLlmUpstreamPreset = <ThrowOnError extends boolean = false>(op
 export const updateLlmUpstreamPreset = <ThrowOnError extends boolean = false>(options: Options<UpdateLlmUpstreamPresetData, ThrowOnError>): RequestResult<UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamPresetErrors, ThrowOnError> => (options.client ?? client).patch<UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamPresetErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/presets/{preset_id}',
@@ -1899,7 +1899,7 @@ export const updateLlmUpstreamPreset = <ThrowOnError extends boolean = false>(op
 export const testLlmUpstream = <ThrowOnError extends boolean = false>(options: Options<TestLlmUpstreamData, ThrowOnError>): RequestResult<TestLlmUpstreamResponses, TestLlmUpstreamErrors, ThrowOnError> => (options.client ?? client).post<TestLlmUpstreamResponses, TestLlmUpstreamErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/llm-upstreams/{llm_upstream_id}/test',
@@ -1912,7 +1912,7 @@ export const testLlmUpstream = <ThrowOnError extends boolean = false>(options: O
 export const getLookupBudgetDefaults = <ThrowOnError extends boolean = false>(options?: Options<GetLookupBudgetDefaultsData, ThrowOnError>): RequestResult<GetLookupBudgetDefaultsResponses, GetLookupBudgetDefaultsErrors, ThrowOnError> => (options?.client ?? client).get<GetLookupBudgetDefaultsResponses, GetLookupBudgetDefaultsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/lookup-budget',
@@ -1925,7 +1925,7 @@ export const getLookupBudgetDefaults = <ThrowOnError extends boolean = false>(op
 export const setLookupBudgetDefaults = <ThrowOnError extends boolean = false>(options: Options<SetLookupBudgetDefaultsData, ThrowOnError>): RequestResult<SetLookupBudgetDefaultsResponses, SetLookupBudgetDefaultsErrors, ThrowOnError> => (options.client ?? client).put<SetLookupBudgetDefaultsResponses, SetLookupBudgetDefaultsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/lookup-budget',
@@ -1942,7 +1942,7 @@ export const setLookupBudgetDefaults = <ThrowOnError extends boolean = false>(op
 export const getProfileCache = <ThrowOnError extends boolean = false>(options?: Options<GetProfileCacheData, ThrowOnError>): RequestResult<GetProfileCacheResponses, GetProfileCacheErrors, ThrowOnError> => (options?.client ?? client).get<GetProfileCacheResponses, GetProfileCacheErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/profile-cache',
@@ -1955,7 +1955,7 @@ export const getProfileCache = <ThrowOnError extends boolean = false>(options?: 
 export const setProfileCache = <ThrowOnError extends boolean = false>(options: Options<SetProfileCacheData, ThrowOnError>): RequestResult<SetProfileCacheResponses, SetProfileCacheErrors, ThrowOnError> => (options.client ?? client).put<SetProfileCacheResponses, SetProfileCacheErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/profile-cache',
@@ -1972,7 +1972,7 @@ export const setProfileCache = <ThrowOnError extends boolean = false>(options: O
 export const clearProfileCache = <ThrowOnError extends boolean = false>(options: Options<ClearProfileCacheData, ThrowOnError>): RequestResult<ClearProfileCacheResponses, ClearProfileCacheErrors, ThrowOnError> => (options.client ?? client).post<ClearProfileCacheResponses, ClearProfileCacheErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/profile-cache/clear',
@@ -1989,7 +1989,7 @@ export const clearProfileCache = <ThrowOnError extends boolean = false>(options:
 export const getRecordExportSettings = <ThrowOnError extends boolean = false>(options?: Options<GetRecordExportSettingsData, ThrowOnError>): RequestResult<GetRecordExportSettingsResponses, GetRecordExportSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetRecordExportSettingsResponses, GetRecordExportSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/record-export-settings',
@@ -2002,7 +2002,7 @@ export const getRecordExportSettings = <ThrowOnError extends boolean = false>(op
 export const setRecordExportSettings = <ThrowOnError extends boolean = false>(options: Options<SetRecordExportSettingsData, ThrowOnError>): RequestResult<SetRecordExportSettingsResponses, SetRecordExportSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetRecordExportSettingsResponses, SetRecordExportSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/record-export-settings',
@@ -2019,7 +2019,7 @@ export const setRecordExportSettings = <ThrowOnError extends boolean = false>(op
 export const getRetentionSettings = <ThrowOnError extends boolean = false>(options?: Options<GetRetentionSettingsData, ThrowOnError>): RequestResult<GetRetentionSettingsResponses, GetRetentionSettingsErrors, ThrowOnError> => (options?.client ?? client).get<GetRetentionSettingsResponses, GetRetentionSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/retention-settings',
@@ -2032,7 +2032,7 @@ export const getRetentionSettings = <ThrowOnError extends boolean = false>(optio
 export const setRetentionSettings = <ThrowOnError extends boolean = false>(options: Options<SetRetentionSettingsData, ThrowOnError>): RequestResult<SetRetentionSettingsResponses, SetRetentionSettingsErrors, ThrowOnError> => (options.client ?? client).put<SetRetentionSettingsResponses, SetRetentionSettingsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/retention-settings',
@@ -2049,7 +2049,7 @@ export const setRetentionSettings = <ThrowOnError extends boolean = false>(optio
 export const getRootUsage = <ThrowOnError extends boolean = false>(options: Options<GetRootUsageData, ThrowOnError>): RequestResult<GetRootUsageResponses, GetRootUsageErrors, ThrowOnError> => (options.client ?? client).get<GetRootUsageResponses, GetRootUsageErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/root/usage',
@@ -2062,7 +2062,7 @@ export const getRootUsage = <ThrowOnError extends boolean = false>(options: Opti
 export const deleteAllSessions = <ThrowOnError extends boolean = false>(options?: Options<DeleteAllSessionsData, ThrowOnError>): RequestResult<DeleteAllSessionsResponses, DeleteAllSessionsErrors, ThrowOnError> => (options?.client ?? client).delete<DeleteAllSessionsResponses, DeleteAllSessionsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/sessions',
@@ -2075,7 +2075,7 @@ export const deleteAllSessions = <ThrowOnError extends boolean = false>(options?
 export const listSessions = <ThrowOnError extends boolean = false>(options?: Options<ListSessionsData, ThrowOnError>): RequestResult<ListSessionsResponses, ListSessionsErrors, ThrowOnError> => (options?.client ?? client).get<ListSessionsResponses, ListSessionsErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/sessions',
@@ -2088,7 +2088,7 @@ export const listSessions = <ThrowOnError extends boolean = false>(options?: Opt
 export const deleteSession = <ThrowOnError extends boolean = false>(options: Options<DeleteSessionData, ThrowOnError>): RequestResult<DeleteSessionResponses, DeleteSessionErrors, ThrowOnError> => (options.client ?? client).delete<DeleteSessionResponses, DeleteSessionErrors, ThrowOnError>({
     security: [{
             in: 'cookie',
-            name: 'rg_session',
+            name: 'mdm_session',
             type: 'apiKey'
         }],
     url: '/api/sessions/{id}',

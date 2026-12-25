@@ -12,14 +12,14 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/llmclient"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/runner"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/runner"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 func (e *plEnv) m7Limits(t *testing.T, id int64, conc, perMin any) {
@@ -56,7 +56,7 @@ func m7Waited(as []records.Attempt) time.Duration {
 
 func (e *plEnv) m7LLMKeys(t *testing.T) []string {
 	t.Helper()
-	keys, err := e.Valkey.Keys(context.Background(), "rg:llm:*").Result()
+	keys, err := e.Valkey.Keys(context.Background(), "mdm:llm:*").Result()
 	if err != nil {
 		t.Fatal(err)
 	}

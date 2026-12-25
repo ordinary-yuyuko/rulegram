@@ -1,4 +1,4 @@
-export const PROJECT_URL = 'https://github.com/madousho-ai/rulegram'
+export const PROJECT_URL = 'https://github.com/madousho-ai/madoumaki'
 
 export interface BuildInfo {
   tag: string
@@ -10,10 +10,10 @@ export interface BuildInfo {
 const SHORT = 12
 
 export const build: BuildInfo = {
-  tag: import.meta.env.RULEGRAM_BUILD_TAG ?? '',
-  commit: import.meta.env.RULEGRAM_BUILD_COMMIT ?? '',
-  commitTime: import.meta.env.RULEGRAM_BUILD_COMMIT_TIME ?? '',
-  dirty: import.meta.env.RULEGRAM_BUILD_DIRTY === 'true',
+  tag: import.meta.env.MADOUMAKI_BUILD_TAG ?? '',
+  commit: import.meta.env.MADOUMAKI_BUILD_COMMIT ?? '',
+  commitTime: import.meta.env.MADOUMAKI_BUILD_COMMIT_TIME ?? '',
+  dirty: import.meta.env.MADOUMAKI_BUILD_DIRTY === 'true',
 }
 
 export function shortCommit(b: BuildInfo): string {

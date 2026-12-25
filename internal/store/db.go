@@ -14,7 +14,7 @@ import (
 	"gorm.io/gorm/clause"
 	"gorm.io/gorm/logger"
 
-	"github.com/madousho-ai/rulegram/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/config"
 )
 
 const sqliteParams = "_journal_mode=WAL&_busy_timeout=5000&_synchronous=NORMAL&_foreign_keys=on"
@@ -118,7 +118,7 @@ func seed(db *gorm.DB) error {
 	})
 }
 
-// SQLite 只会建库文件，不会建目录；默认 dsn 是 data/rulegram.db，干净的 checkout 里没有 data/
+// SQLite 只会建库文件，不会建目录；默认 dsn 是 data/madoumaki.db，干净的 checkout 里没有 data/
 func ensureSQLiteDir(dsn string) error {
 	path, _, _ := strings.Cut(strings.TrimPrefix(dsn, "file:"), "?")
 	if path == "" || strings.HasPrefix(path, ":memory:") {

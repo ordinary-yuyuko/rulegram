@@ -15,12 +15,12 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
 type m55Since struct {
@@ -98,7 +98,7 @@ func (e *plEnv) m55DryRaw(t *testing.T, c *http.Client, bpID int64, body []byte)
 	if e.onResp != nil {
 		e.onResp(b)
 	}
-	out := m55DryResp{code: resp.StatusCode, reason: resp.Header.Get("X-Rulegram-Reason"), header: resp.Header, body: b}
+	out := m55DryResp{code: resp.StatusCode, reason: resp.Header.Get("X-Madoumaki-Reason"), header: resp.Header, body: b}
 	if resp.StatusCode == http.StatusOK {
 		var v struct {
 			Trace records.Trace `json:"trace"`

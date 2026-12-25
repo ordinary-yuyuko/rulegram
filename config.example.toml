@@ -4,7 +4,7 @@ listen = ":8080"
 roles = ["http", "bot", "worker"]
 
 [telegram]
-# token 不写在这里，用环境变量 RULEGRAM_TELEGRAM_TOKEN 传入。
+# token 不写在这里，用环境变量 MADOUMAKI_TELEGRAM_TOKEN 传入。
 api_endpoint = "https://api.telegram.org"
 # BotFather 的 Telegram ID。登记用户 bot 时只认它转发来的消息。
 botfather_id = 93372553
@@ -14,7 +14,7 @@ root_ids = []
 
 [database]
 driver = "sqlite"
-dsn = "data/rulegram.db"
+dsn = "data/madoumaki.db"
 
 [valkey]
 url = "redis://127.0.0.1:6379/0"
@@ -37,8 +37,8 @@ retention_after_left = "0s"
 
 [secrets]
 # 加密密钥。生成：openssl rand -base64 32
-# 留空才读环境变量 RULEGRAM_SECRETS_KEY
-# 丢了运行 rulegram secrets reset --yes 清空，再重填。
+# 留空才读环境变量 MADOUMAKI_SECRETS_KEY
+# 丢了运行 madoumaki secrets reset --yes 清空，再重填。
 key = ""
 
 [llm]
@@ -84,10 +84,10 @@ temp_dir = "data/exports-tmp"
 # # 下载链接用的地址；留空同 endpoint
 # public_endpoint = ""
 # region = "us-east-1"
-# bucket = "rulegram-exports"
+# bucket = "madoumaki-exports"
 # # 对象名前缀，可空
 # prefix = ""
 # path_style = true
-# # 密钥建议用环境变量 RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_ACCESS_KEY_ID、RULEGRAM_EXPORTS_BACKENDS_S3_MAIN_SECRET_ACCESS_KEY
+# # 密钥建议用环境变量 MADOUMAKI_EXPORTS_BACKENDS_S3_MAIN_ACCESS_KEY_ID、MADOUMAKI_EXPORTS_BACKENDS_S3_MAIN_SECRET_ACCESS_KEY
 # access_key_id = ""
 # secret_access_key = ""

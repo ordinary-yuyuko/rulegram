@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 func TestNonRootLogin(t *testing.T) {

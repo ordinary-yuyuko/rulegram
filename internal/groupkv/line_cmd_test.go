@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
 )
 
 func lineCmd(t testing.TB, line string) (Command, [][]byte) {

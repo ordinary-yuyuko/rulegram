@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/llmclient"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/fakellm"
+	"github.com/madousho-ai/madoumaki/internal/llmclient"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/fakellm"
 )
 
 type orIdentity struct {
@@ -122,7 +122,7 @@ func TestOpenRouter(t *testing.T) {
 		}
 		for _, r := range []fakellm.Request{r, r2} {
 			if r.Header.Get("HTTP-Referer") != llmupstreams.DefaultIdentityReferer || r.Header.Get("X-OpenRouter-Title") != llmupstreams.DefaultIdentityTitle ||
-				!strings.HasPrefix(r.Header.Get("User-Agent"), "rulegram/") {
+				!strings.HasPrefix(r.Header.Get("User-Agent"), "madoumaki/") {
 				t.Fatalf("%s headers %v", r.Path, r.Header)
 			}
 		}

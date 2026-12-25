@@ -10,9 +10,9 @@ services:
     image: docker.io/library/postgres:18.7-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     profiles: [pg]
     environment:
-      POSTGRES_DB: rulegram
-      POSTGRES_USER: rulegram
-      POSTGRES_PASSWORD: rulegram
+      POSTGRES_DB: madoumaki
+      POSTGRES_USER: madoumaki
+      POSTGRES_PASSWORD: madoumaki
     ports:
       - "5432:5432"
     volumes:
@@ -23,7 +23,7 @@ services:
     profiles: [s3]
     command: server -s3
     environment:
-      AWS_ACCESS_KEY_ID: rulegram
-      AWS_SECRET_ACCESS_KEY: rulegram-secret
+      AWS_ACCESS_KEY_ID: madoumaki
+      AWS_SECRET_ACCESS_KEY: madoumaki-secret
     ports:
       - "8333:8333"

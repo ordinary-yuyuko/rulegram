@@ -18,11 +18,11 @@ var dmScript = redis.NewScript(dmSrc)
 const DMMergedTTL = 24 * time.Hour
 
 func DMSlotKey(groupID, userID int64) string {
-	return "rg:dm:" + strconv.FormatInt(groupID, 10) + ":" + strconv.FormatInt(userID, 10)
+	return "mdm:dm:" + strconv.FormatInt(groupID, 10) + ":" + strconv.FormatInt(userID, 10)
 }
 
 func DMCountKey(groupID, userID int64) string {
-	return "rg:dm:n:" + strconv.FormatInt(groupID, 10) + ":" + strconv.FormatInt(userID, 10)
+	return "mdm:dm:n:" + strconv.FormatInt(groupID, 10) + ":" + strconv.FormatInt(userID, 10)
 }
 
 func (s *Store) ReserveDM(ctx context.Context, groupID, userID int64, window time.Duration) (bool, int, error) {

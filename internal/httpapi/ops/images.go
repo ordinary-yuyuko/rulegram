@@ -7,8 +7,8 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/imagestore"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/imagestore"
 )
 
 type GroupImageInput struct {
@@ -41,7 +41,7 @@ func RegisterImages(api huma.API, imgs *imagestore.Store) {
 		func(ctx context.Context, in *GroupImageInput) (*GroupImageOutput, error) {
 			b, err := imgs.Read(ctx, grantedGroupID(ctx, in.GroupID), in.Key)
 			if errors.Is(err, imagestore.ErrNotFound) {
-				return nil, huma.ErrorWithHeaders(huma.Error404NotFound("image not found"), http.Header{"X-Rulegram-Reason": {reasonImageNotFound}})
+				return nil, huma.ErrorWithHeaders(huma.Error404NotFound("image not found"), http.Header{"X-Madoumaki-Reason": {reasonImageNotFound}})
 			}
 			if err != nil {
 				return nil, mapErr(err)

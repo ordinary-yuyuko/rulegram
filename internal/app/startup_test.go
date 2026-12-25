@@ -18,11 +18,11 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/app"
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/secrets"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/app"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/secrets"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
 type syncBuffer struct {
@@ -45,22 +45,22 @@ func (s *syncBuffer) String() string {
 // setBaseEnv sets a valid configuration through environment variables; each case then overrides one thing.
 func setBaseEnv(t *testing.T, tg *faketg.Server, valkeyURL string) {
 	t.Helper()
-	t.Setenv("RULEGRAM_APP_PUBLIC_URL", "http://127.0.0.1:8080")
-	t.Setenv("RULEGRAM_APP_LISTEN", "127.0.0.1:0")
-	t.Setenv("RULEGRAM_TELEGRAM_TOKEN", faketg.Token)
-	t.Setenv("RULEGRAM_TELEGRAM_API_ENDPOINT", tg.URL())
-	t.Setenv("RULEGRAM_AUTH_ROOT_IDS", "1")
-	t.Setenv("RULEGRAM_VALKEY_URL", valkeyURL)
-	t.Setenv("RULEGRAM_DATABASE_DRIVER", "sqlite")
-	t.Setenv("RULEGRAM_DATABASE_DSN", filepath.Join(t.TempDir(), "rulegram.db"))
-	t.Setenv("RULEGRAM_NET_TRUSTED_PROXIES", "")
-	t.Setenv("RULEGRAM_LOG_LEVEL", "info")
-	t.Setenv("RULEGRAM_IMAGES_DIR", t.TempDir())
+	t.Setenv("MADOUMAKI_APP_PUBLIC_URL", "http://127.0.0.1:8080")
+	t.Setenv("MADOUMAKI_APP_LISTEN", "127.0.0.1:0")
+	t.Setenv("MADOUMAKI_TELEGRAM_TOKEN", faketg.Token)
+	t.Setenv("MADOUMAKI_TELEGRAM_API_ENDPOINT", tg.URL())
+	t.Setenv("MADOUMAKI_AUTH_ROOT_IDS", "1")
+	t.Setenv("MADOUMAKI_VALKEY_URL", valkeyURL)
+	t.Setenv("MADOUMAKI_DATABASE_DRIVER", "sqlite")
+	t.Setenv("MADOUMAKI_DATABASE_DSN", filepath.Join(t.TempDir(), "madoumaki.db"))
+	t.Setenv("MADOUMAKI_NET_TRUSTED_PROXIES", "")
+	t.Setenv("MADOUMAKI_LOG_LEVEL", "info")
+	t.Setenv("MADOUMAKI_IMAGES_DIR", t.TempDir())
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("RULEGRAM_SECRETS_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("MADOUMAKI_SECRETS_KEY", base64.StdEncoding.EncodeToString(key))
 }
 
 func runFromEnv(t *testing.T, ctx context.Context, roles []string, stderr *syncBuffer) error {
@@ -89,10 +89,10 @@ func TestStartupChecks(t *testing.T) {
 	t.Run("missing root_ids", func(t *testing.T) {
 		tg := faketg.New(t)
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
-		t.Setenv("RULEGRAM_AUTH_ROOT_IDS", "")
+		t.Setenv("MADOUMAKI_AUTH_ROOT_IDS", "")
 		var stderr syncBuffer
 		err := runFromEnv(t, context.Background(), nil, &stderr)
-		wantExit2(t, err, &stderr, "auth.root_ids", "RULEGRAM_AUTH_ROOT_IDS")
+		wantExit2(t, err, &stderr, "auth.root_ids", "MADOUMAKI_AUTH_ROOT_IDS")
 	})
 
 	t.Run("unreachable valkey", func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestStartupChecks(t *testing.T) {
 	t.Run("getMe rejects token", func(t *testing.T) {
 		tg := faketg.New(t)
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
-		t.Setenv("RULEGRAM_TELEGRAM_TOKEN", "999:wrong-token")
+		t.Setenv("MADOUMAKI_TELEGRAM_TOKEN", "999:wrong-token")
 		var stderr syncBuffer
 		err := runFromEnv(t, context.Background(), nil, &stderr)
 		wantExit2(t, err, &stderr, tg.URL())
@@ -133,10 +133,10 @@ func TestStartupChecks(t *testing.T) {
 			}
 		}()
 		setBaseEnv(t, tg, "redis://"+ln.Addr().String())
-		t.Setenv("RULEGRAM_NET_TRUSTED_PROXIES", "10.0.0.0/33")
+		t.Setenv("MADOUMAKI_NET_TRUSTED_PROXIES", "10.0.0.0/33")
 		var stderr syncBuffer
 		err = runFromEnv(t, context.Background(), nil, &stderr)
-		wantExit2(t, err, &stderr, "net.trusted_proxies", "RULEGRAM_NET_TRUSTED_PROXIES")
+		wantExit2(t, err, &stderr, "net.trusted_proxies", "MADOUMAKI_NET_TRUSTED_PROXIES")
 		// Run has returned, so any dial it made has already been accepted or is queued; closing and
 		// draining makes the counter final.
 		ln.Close()
@@ -157,7 +157,7 @@ func TestStartupImagesDir(t *testing.T) {
 		if err := os.WriteFile(blocker, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("RULEGRAM_IMAGES_DIR", filepath.Join(blocker, "images"))
+		t.Setenv("MADOUMAKI_IMAGES_DIR", filepath.Join(blocker, "images"))
 		var stderr syncBuffer
 		err := runFromEnv(t, context.Background(), []string{"worker"}, &stderr)
 		wantExit2(t, err, &stderr, "images dir", blocker)
@@ -170,7 +170,7 @@ func TestStartupImagesDir(t *testing.T) {
 		if err := os.Mkdir(dir, 0o555); err != nil {
 			t.Fatal(err)
 		}
-		t.Setenv("RULEGRAM_IMAGES_DIR", dir)
+		t.Setenv("MADOUMAKI_IMAGES_DIR", dir)
 		var stderr syncBuffer
 		startAndStop(t, &stderr)
 	})
@@ -178,7 +178,7 @@ func TestStartupImagesDir(t *testing.T) {
 	t.Run("http only missing dir", func(t *testing.T) {
 		tg := faketg.New(t)
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
-		t.Setenv("RULEGRAM_IMAGES_DIR", filepath.Join(t.TempDir(), "absent"))
+		t.Setenv("MADOUMAKI_IMAGES_DIR", filepath.Join(t.TempDir(), "absent"))
 		var stderr syncBuffer
 		err := runFromEnv(t, context.Background(), []string{"http"}, &stderr)
 		wantExit2(t, err, &stderr, "images dir")
@@ -196,7 +196,7 @@ func TestRoles(t *testing.T) {
 			go func() { done <- runFromEnv(t, ctx, roles, &stderr) }()
 
 			deadline := time.Now().Add(10 * time.Second)
-			for !strings.Contains(stderr.String(), "rulegram started") {
+			for !strings.Contains(stderr.String(), "madoumaki started") {
 				select {
 				case err := <-done:
 					cancel()
@@ -246,7 +246,7 @@ func contains(s []string, v string) bool {
 	return false
 }
 
-const secretsMismatchErr = `startup error: secrets.key (RULEGRAM_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "rulegram secrets reset" to clear all stored keys and user bot tokens`
+const secretsMismatchErr = `startup error: secrets.key (MADOUMAKI_SECRETS_KEY) does not match the keys stored in the database; restore the original key, or run "madoumaki secrets reset" to clear all stored keys and user bot tokens`
 
 func startAndStop(t *testing.T, stderr *syncBuffer) {
 	t.Helper()
@@ -255,7 +255,7 @@ func startAndStop(t *testing.T, stderr *syncBuffer) {
 	done := make(chan error, 1)
 	go func() { done <- runFromEnv(t, ctx, []string{"http"}, stderr) }()
 	deadline := time.Now().Add(10 * time.Second)
-	for !strings.Contains(stderr.String(), "rulegram started") {
+	for !strings.Contains(stderr.String(), "madoumaki started") {
 		select {
 		case err := <-done:
 			t.Fatalf("Run exited early: %v; stderr %s", err, stderr.String())
@@ -279,7 +279,7 @@ func startAndStop(t *testing.T, stderr *syncBuffer) {
 
 func openEnvDB(t *testing.T) *gorm.DB {
 	t.Helper()
-	db, err := store.Open(config.Database{Driver: "sqlite", DSN: os.Getenv("RULEGRAM_DATABASE_DSN")})
+	db, err := store.Open(config.Database{Driver: "sqlite", DSN: os.Getenv("MADOUMAKI_DATABASE_DSN")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,17 +314,17 @@ func TestSecretsKeyStartup(t *testing.T) {
 		t.Run("missing key "+strings.Join(roles, ","), func(t *testing.T) {
 			tg := faketg.New(t)
 			setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
-			t.Setenv("RULEGRAM_SECRETS_KEY", "")
+			t.Setenv("MADOUMAKI_SECRETS_KEY", "")
 			var stderr syncBuffer
 			err := runFromEnv(t, context.Background(), roles, &stderr)
-			wantExit2(t, err, &stderr, "secrets.key", "RULEGRAM_SECRETS_KEY")
+			wantExit2(t, err, &stderr, "secrets.key", "MADOUMAKI_SECRETS_KEY")
 		})
 	}
 
 	t.Run("short key", func(t *testing.T) {
 		tg := faketg.New(t)
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
-		t.Setenv("RULEGRAM_SECRETS_KEY", "dGVzdA==")
+		t.Setenv("MADOUMAKI_SECRETS_KEY", "dGVzdA==")
 		var stderr syncBuffer
 		err := runFromEnv(t, context.Background(), nil, &stderr)
 		wantExit2(t, err, &stderr, "got 4 bytes")
@@ -369,7 +369,7 @@ func TestSecretsKeyStartup(t *testing.T) {
 			t.Fatal(err)
 		}
 		tg2 := faketg.New(t)
-		t.Setenv("RULEGRAM_TELEGRAM_API_ENDPOINT", tg2.URL())
+		t.Setenv("MADOUMAKI_TELEGRAM_API_ENDPOINT", tg2.URL())
 		var stderr2 syncBuffer
 		err := runFromEnv(t, context.Background(), nil, &stderr2)
 		wantExit2(t, err, &stderr2, secretsMismatchErr)
@@ -381,7 +381,7 @@ func TestSecretsKeyStartup(t *testing.T) {
 
 func TestStartupExports(t *testing.T) {
 	writeConfig := func(t *testing.T, body string) string {
-		p := filepath.Join(t.TempDir(), "rulegram.toml")
+		p := filepath.Join(t.TempDir(), "madoumaki.toml")
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -409,7 +409,7 @@ func TestStartupExports(t *testing.T) {
 		path := writeConfig(t, "[exports]\nbackend = \"l1\"\ntemp_dir = \""+t.TempDir()+"\"\n[exports.backends.l1]\ntype = \"local\"\ndir = \""+dir+"\"\n")
 		var stderr syncBuffer
 		err := run(t, path, []string{"worker"}, &stderr)
-		wantExit2(t, err, &stderr, dir, "(exports.backends.l1.dir, RULEGRAM_EXPORTS_BACKENDS_L1_DIR)")
+		wantExit2(t, err, &stderr, dir, "(exports.backends.l1.dir, MADOUMAKI_EXPORTS_BACKENDS_L1_DIR)")
 	})
 
 	t.Run("temp dir not writable", func(t *testing.T) {
@@ -419,30 +419,30 @@ func TestStartupExports(t *testing.T) {
 		path := writeConfig(t, "[exports]\ntemp_dir = \""+tmp+"\"\n[exports.backends.l1]\ntype = \"local\"\ndir = \""+t.TempDir()+"\"\n")
 		var stderr syncBuffer
 		err := run(t, path, []string{"worker"}, &stderr)
-		wantExit2(t, err, &stderr, tmp, "(exports.temp_dir, RULEGRAM_EXPORTS_TEMP_DIR)")
+		wantExit2(t, err, &stderr, tmp, "(exports.temp_dir, MADOUMAKI_EXPORTS_TEMP_DIR)")
 	})
 
 	t.Run("backend refers to missing id", func(t *testing.T) {
 		tg := faketg.New(t)
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
-		t.Setenv("RULEGRAM_EXPORTS_BACKEND", "ghost")
+		t.Setenv("MADOUMAKI_EXPORTS_BACKEND", "ghost")
 		var stderr syncBuffer
 		err := run(t, filepath.Join(t.TempDir(), "missing.toml"), nil, &stderr)
-		wantExit2(t, err, &stderr, "exports.backend (RULEGRAM_EXPORTS_BACKEND)")
+		wantExit2(t, err, &stderr, "exports.backend (MADOUMAKI_EXPORTS_BACKEND)")
 	})
 
 	t.Run("unconfigured starts and creates nothing", func(t *testing.T) {
 		tg := faketg.New(t)
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
 		tmp := filepath.Join(t.TempDir(), "exports-tmp")
-		t.Setenv("RULEGRAM_EXPORTS_TEMP_DIR", tmp)
+		t.Setenv("MADOUMAKI_EXPORTS_TEMP_DIR", tmp)
 		var stderr syncBuffer
 		startAndStop(t, &stderr)
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error, 1)
 		go func() { done <- runFromEnv(t, ctx, []string{"worker"}, &stderr) }()
 		deadline := time.Now().Add(10 * time.Second)
-		for strings.Count(stderr.String(), "rulegram started") < 2 && time.Now().Before(deadline) {
+		for strings.Count(stderr.String(), "madoumaki started") < 2 && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
 		cancel()
@@ -459,7 +459,7 @@ func TestStartupExports(t *testing.T) {
 		setBaseEnv(t, tg, "redis://"+miniredis.RunT(t).Addr())
 		root := t.TempDir()
 		tmp, dir := filepath.Join(root, "tmp"), filepath.Join(root, "exports")
-		t.Setenv("RULEGRAM_EXPORTS_TEMP_DIR", tmp)
+		t.Setenv("MADOUMAKI_EXPORTS_TEMP_DIR", tmp)
 		cfg, err := config.Load(writeConfig(t, "[exports]\nbackend = \"l1\"\n[exports.backends.l1]\ntype = \"local\"\ndir = \""+dir+"\"\n"))
 		if err != nil {
 			t.Fatal(err)
@@ -469,7 +469,7 @@ func TestStartupExports(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- app.Run(ctx, cfg, []string{"worker"}, app.Options{Stderr: &stderr, Version: "test"}) }()
 		deadline := time.Now().Add(10 * time.Second)
-		for !strings.Contains(stderr.String(), "rulegram started") && time.Now().Before(deadline) {
+		for !strings.Contains(stderr.String(), "madoumaki started") && time.Now().Before(deadline) {
 			time.Sleep(10 * time.Millisecond)
 		}
 		cancel()

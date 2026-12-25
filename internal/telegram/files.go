@@ -10,7 +10,7 @@ import (
 
 	"github.com/go-telegram/bot"
 
-	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
 type FileStatus string

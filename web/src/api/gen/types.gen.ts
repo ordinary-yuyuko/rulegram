@@ -290,7 +290,7 @@ export type BlueprintFile = {
      * Present only in a blueprint folder's file
      */
     folder?: BlueprintFileFolder;
-    format: 'rulegram.blueprints';
+    format: 'madoumaki.blueprints';
     version: 1;
 };
 

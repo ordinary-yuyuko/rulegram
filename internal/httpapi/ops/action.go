@@ -5,11 +5,11 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/authz"
 )
 
 // MetaAction names the 群操作 an operation needs; the router hook authorizes it before the handler runs.
-const MetaAction = "rg.action"
+const MetaAction = "mdm.action"
 
 func Action(op huma.Operation, action string) huma.Operation {
 	op.Security = secured
@@ -21,7 +21,7 @@ func Action(op huma.Operation, action string) huma.Operation {
 }
 
 const (
-	MetaScope = "rg.scope"
+	MetaScope = "mdm.scope"
 	ScopeBots = "bots"
 )
 

@@ -11,10 +11,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/exportstore"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 var shanghai = mustLoc("Asia/Shanghai")

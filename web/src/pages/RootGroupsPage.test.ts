@@ -36,7 +36,7 @@ function group(id: number, extra: Record<string, unknown> = {}) {
     group_llm_upstreams: { count: 3, limit: 3, custom: true },
     grants_custom: false,
     kv: { used: 0, limit: 2000, busy_24h: 0, disabled: false },
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot' },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot' },
     instance_bot_granted: true,
     ...extra,
   }

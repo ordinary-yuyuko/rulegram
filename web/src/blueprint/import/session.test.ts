@@ -4,7 +4,7 @@ import { abandonImport, activeImport, finishImport, recordCreated, recordSkipped
 
 const GRAPH = { schema: 2, nodes: [], edges: [] }
 const FILE: BlueprintFile = {
-  format: 'rulegram.blueprints',
+  format: 'madoumaki.blueprints',
   version: 1,
   folder: { name: 'Anti-Spam' },
   blueprints: ['a', 'b', 'c'].map((name) => ({ name, description: '', on_failure: 'continue' as const, graph: GRAPH })),

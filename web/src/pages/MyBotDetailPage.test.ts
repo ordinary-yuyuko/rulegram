@@ -59,7 +59,7 @@ function ok(data?: unknown, status = 200) {
 }
 
 function fail(status: number, reason?: string, headers: Record<string, string> = {}) {
-  return { data: undefined, error: {}, response: new Response(null, { status, headers: { ...(reason ? { 'X-Rulegram-Reason': reason } : {}), ...headers } }) }
+  return { data: undefined, error: {}, response: new Response(null, { status, headers: { ...(reason ? { 'X-Madoumaki-Reason': reason } : {}), ...headers } }) }
 }
 
 function dialogText(o: DialogOptions) {
@@ -113,7 +113,7 @@ describe('MyBotDetailPage', () => {
   it.each([
     ['ok', 'OK', 'is receiving updates'],
     ['token_invalid', 'Token invalid', 'register it again'],
-    ['occupied', 'Occupied', 'must be used only by rulegram'],
+    ['occupied', 'Occupied', 'must be used only by madoumaki'],
     ['disabled', 'Disabled', 'Contact Root'],
   ] as const)('explains the %s state and how to recover', async (state, label, desc) => {
     api.getMyBot.mockResolvedValue(ok(detail({ state })))

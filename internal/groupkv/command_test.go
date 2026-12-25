@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
 )
 
 func cmdOf(t *testing.T, name string) Command {

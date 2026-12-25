@@ -12,9 +12,9 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 func ptr(s string) *string { return &s }
@@ -190,7 +190,7 @@ func TestSessions(t *testing.T) {
 }
 
 func TestOpenSQLiteCreatesDir(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "data", "rulegram.db")
+	path := filepath.Join(t.TempDir(), "data", "madoumaki.db")
 	db, err := store.Open(config.Database{Driver: "sqlite", DSN: path})
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +203,7 @@ func TestOpenSQLiteCreatesDir(t *testing.T) {
 }
 
 func TestOpenSeedsDefaultTemplatesOnce(t *testing.T) {
-	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "rulegram.db")}
+	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "madoumaki.db")}
 	open := func() *gorm.DB {
 		t.Helper()
 		db, err := store.Open(cfg)
@@ -934,7 +934,7 @@ func TestRecordExportTables(t *testing.T) {
 }
 
 func TestOpenInsertsRecordExportSchedulerOnce(t *testing.T) {
-	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "rulegram.db")}
+	cfg := config.Database{Driver: "sqlite", DSN: filepath.Join(t.TempDir(), "madoumaki.db")}
 	for i := range 2 {
 		db, err := store.Open(cfg)
 		if err != nil {

@@ -9,7 +9,7 @@ import (
 
 	tgbot "github.com/go-telegram/bot"
 
-	"github.com/madousho-ai/rulegram/internal/telegram"
+	"github.com/madousho-ai/madoumaki/internal/telegram"
 )
 
 const (

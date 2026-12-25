@@ -11,11 +11,11 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humachi"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 type RecordExportLimit struct {
@@ -173,7 +173,7 @@ func recordExportBody(e recordexports.Export) RecordExportBody {
 }
 
 func recordExportErr(svc *recordexports.Service, e *recordexports.OpError) error {
-	h := http.Header{"X-Rulegram-Reason": {e.Reason}}
+	h := http.Header{"X-Madoumaki-Reason": {e.Reason}}
 	switch e.Reason {
 	case recordexports.ReasonInvalidInput:
 		details := make([]error, 0, len(e.Fields))

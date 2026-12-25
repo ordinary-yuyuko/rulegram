@@ -5,24 +5,24 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 func TestPipelineKeys(t *testing.T) {
 	cases := []struct{ got, want string }{
-		{kv.TaskKey("t1"), "rg:task:t1"},
-		{kv.SeenMsgKey(5, 7001, 42, 0), "rg:seen:msg:5:7001:42:0"},
-		{kv.SeenMsgKey(5, 7001, 42, 1700000000), "rg:seen:msg:5:7001:42:1700000000"},
-		{kv.SeenJoinKey(5, 777, 1700000000), "rg:seen:join:5:777:1700000000"},
-		{kv.SeenJoinRequestKey(5, 201, 1797650000), "rg:seen:jr:5:201:1797650000"},
-		{kv.TraceKey("t1-9"), "rg:trace:t1-9"},
-		{kv.BlueprintTracesKey(9), "rg:bp:traces:9"},
-		{kv.ProfileGenKey("sender"), "rg:prof:gen:sender"},
-		{kv.ProfileKey(3, "sender", 7001, "123"), "rg:prof:3:sender:7001:123"},
-		{kv.ProfileKey(3, "personal_channel", 7001, "123"), "rg:prof:3:personal_channel:7001:123"},
-		{kv.ProfileKey(3, "reference", 0, "@name"), "rg:prof:3:reference:@name"},
-		{kv.ProfileKey(3, "public_page", 0, "https://t.me/x"), "rg:prof:3:public_page:https://t.me/x"},
-		{kv.QuotaFailKey(9), "rg:bp:quota:9"},
+		{kv.TaskKey("t1"), "mdm:task:t1"},
+		{kv.SeenMsgKey(5, 7001, 42, 0), "mdm:seen:msg:5:7001:42:0"},
+		{kv.SeenMsgKey(5, 7001, 42, 1700000000), "mdm:seen:msg:5:7001:42:1700000000"},
+		{kv.SeenJoinKey(5, 777, 1700000000), "mdm:seen:join:5:777:1700000000"},
+		{kv.SeenJoinRequestKey(5, 201, 1797650000), "mdm:seen:jr:5:201:1797650000"},
+		{kv.TraceKey("t1-9"), "mdm:trace:t1-9"},
+		{kv.BlueprintTracesKey(9), "mdm:bp:traces:9"},
+		{kv.ProfileGenKey("sender"), "mdm:prof:gen:sender"},
+		{kv.ProfileKey(3, "sender", 7001, "123"), "mdm:prof:3:sender:7001:123"},
+		{kv.ProfileKey(3, "personal_channel", 7001, "123"), "mdm:prof:3:personal_channel:7001:123"},
+		{kv.ProfileKey(3, "reference", 0, "@name"), "mdm:prof:3:reference:@name"},
+		{kv.ProfileKey(3, "public_page", 0, "https://t.me/x"), "mdm:prof:3:public_page:https://t.me/x"},
+		{kv.QuotaFailKey(9), "mdm:bp:quota:9"},
 	}
 	for _, c := range cases {
 		if c.got != c.want {
@@ -89,10 +89,10 @@ func TestGetMany(t *testing.T) {
 }
 
 func TestGroupKVBusyKeys(t *testing.T) {
-	if got := kv.GroupKVBusyMarkKey(9); got != "rg:bp:kvbusy:9" {
+	if got := kv.GroupKVBusyMarkKey(9); got != "mdm:bp:kvbusy:9" {
 		t.Errorf("mark key %q", got)
 	}
-	if got := kv.GroupKVBusyKey(5, time.Unix(3600*500000+1799, 0)); got != "rg:gkv:busy:5:500000" {
+	if got := kv.GroupKVBusyKey(5, time.Unix(3600*500000+1799, 0)); got != "mdm:gkv:busy:5:500000" {
 		t.Errorf("count key %q", got)
 	}
 }

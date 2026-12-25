@@ -3,9 +3,9 @@ package app
 import (
 	"context"
 
-	"github.com/madousho-ai/rulegram/internal/actions"
+	"github.com/madousho-ai/madoumaki/internal/actions"
 
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 type runnerBots struct{ u *userbots.Service }

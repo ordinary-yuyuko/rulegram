@@ -11,7 +11,7 @@ import (
 )
 
 func TestLive(t *testing.T) {
-	jevKey, dsKey := os.Getenv("RULEGRAM_LIVE_JEV_KEY"), os.Getenv("RULEGRAM_LIVE_DEEPSEEK_KEY")
+	jevKey, dsKey := os.Getenv("MADOUMAKI_LIVE_JEV_KEY"), os.Getenv("MADOUMAKI_LIVE_DEEPSEEK_KEY")
 	cases := []struct {
 		name string
 		tg   Target

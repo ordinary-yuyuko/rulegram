@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 func (e *rxEnv) rxSetLimit(t *testing.T, n int) {
@@ -140,7 +140,7 @@ func TestRecordExportUS4(t *testing.T) {
 		} {
 			got := e.rxDo(t, e.owner, c.method, rxPath(gid, "/"+gcIDs(it.ID)+c.suffix), nil)
 			none := e.rxDo(t, e.owner, c.method, rxPath(gid, "/99999999"+c.suffix), nil)
-			if got.code != http.StatusNotFound || got.code != none.code || got.header.Get("X-Rulegram-Reason") != none.header.Get("X-Rulegram-Reason") ||
+			if got.code != http.StatusNotFound || got.code != none.code || got.header.Get("X-Madoumaki-Reason") != none.header.Get("X-Madoumaki-Reason") ||
 				!bytes.Equal(got.body, none.body) {
 				t.Errorf("%s %s: %d %q vs %d %q", c.method, c.suffix, got.code, got.body, none.code, none.body)
 			}

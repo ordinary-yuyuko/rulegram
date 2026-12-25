@@ -3,7 +3,7 @@ package ops
 import (
 	"context"
 
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 type ExecBotOwner struct {

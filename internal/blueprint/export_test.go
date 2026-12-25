@@ -10,11 +10,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/grants"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/grants"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type countingUpstreams struct {
@@ -162,7 +162,7 @@ func TestExportBlueprint(t *testing.T) {
 	if rowCounts(t, e.db) != before {
 		t.Fatalf("export wrote rows")
 	}
-	if f.Format != "rulegram.blueprints" || f.Version != 1 || f.Folder != nil || len(f.Blueprints) != 1 {
+	if f.Format != "madoumaki.blueprints" || f.Version != 1 || f.Folder != nil || len(f.Blueprints) != 1 {
 		t.Fatalf("file = %+v", f)
 	}
 	it := f.Blueprints[0]
@@ -267,7 +267,7 @@ func TestExportFolder(t *testing.T) {
 	if rowCounts(t, e.db) != before {
 		t.Fatalf("export wrote rows")
 	}
-	if f.Format != "rulegram.blueprints" || f.Version != 1 || f.Folder == nil || f.Folder.Name != "反垃圾" {
+	if f.Format != "madoumaki.blueprints" || f.Version != 1 || f.Folder == nil || f.Folder.Name != "反垃圾" {
 		t.Fatalf("file = %+v", f)
 	}
 	var got [][3]string

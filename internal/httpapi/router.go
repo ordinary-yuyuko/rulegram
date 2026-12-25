@@ -18,28 +18,28 @@ import (
 	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/access"
-	"github.com/madousho-ai/rulegram/internal/actions"
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/authz"
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/dryrun"
-	"github.com/madousho-ai/rulegram/internal/grants"
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/httpapi/middleware"
-	"github.com/madousho-ai/rulegram/internal/httpapi/ops"
-	"github.com/madousho-ai/rulegram/internal/imagestore"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/profiles"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/retention"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/userbots"
-	"github.com/madousho-ai/rulegram/web"
+	"github.com/madousho-ai/madoumaki/internal/access"
+	"github.com/madousho-ai/madoumaki/internal/actions"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/authz"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/dryrun"
+	"github.com/madousho-ai/madoumaki/internal/grants"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/middleware"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/ops"
+	"github.com/madousho-ai/madoumaki/internal/imagestore"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
+	"github.com/madousho-ai/madoumaki/web"
 )
 
 const CookieAuth = ops.CookieAuth
@@ -112,7 +112,7 @@ func wrapNewError() {
 
 func NewAPIConfig(version string) huma.Config {
 	wrapNewError()
-	cfg := huma.DefaultConfig("Rulegram API", version)
+	cfg := huma.DefaultConfig("Madoumaki API", version)
 	cfg.OpenAPIPath = ""
 	cfg.DocsPath = ""
 	cfg.SchemasPath = ""
@@ -205,7 +205,7 @@ func Build(deps Deps) (http.Handler, huma.API) {
 			}
 			if el == authz.BotsOnly {
 				if !botsOnlyAllowed(op) {
-					ctx.SetHeader("X-Rulegram-Reason", "bots_only")
+					ctx.SetHeader("X-Madoumaki-Reason", "bots_only")
 					_ = huma.WriteErr(api, ctx, http.StatusForbidden, "only my bots are available")
 					return
 				}
@@ -249,7 +249,7 @@ func checkEligible(api huma.API, ctx huma.Context, deps Deps, telegramID int64) 
 		}
 		c := middleware.ClearSessionCookie(deps.Secure)
 		ctx.AppendHeader("Set-Cookie", c.String())
-		ctx.SetHeader("X-Rulegram-Reason", "not_eligible")
+		ctx.SetHeader("X-Madoumaki-Reason", "not_eligible")
 		_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "login eligibility lost")
 		return el, false
 	}

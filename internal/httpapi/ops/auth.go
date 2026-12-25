@@ -7,13 +7,13 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/httpapi/middleware"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/middleware"
 )
 
 type LoginCookieInput struct {
-	Login string `cookie:"rg_login"`
+	Login string `cookie:"mdm_login"`
 }
 
 type LoginRequestBody struct {

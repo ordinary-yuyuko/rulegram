@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
 )
 
 type ConditionConfig struct {

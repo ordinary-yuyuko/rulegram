@@ -3226,7 +3226,7 @@ export const fakeBlueprintFile = (options?: Options): BlueprintFile => {
     return {
         blueprints: f.datatype.boolean() ? f.helpers.multiple(() => fakeBlueprintFileItem(options)) : null,
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { folder: fakeBlueprintFileFolder(options) },
-        format: 'rulegram.blueprints',
+        format: 'madoumaki.blueprints',
         version: 1
     };
 };

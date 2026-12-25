@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
 )
 
 type SenderResult struct {

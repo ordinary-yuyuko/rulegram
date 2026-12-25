@@ -10,19 +10,19 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/madousho-ai/rulegram/internal/access"
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/blueprint"
-	"github.com/madousho-ai/rulegram/internal/dryrun"
-	"github.com/madousho-ai/rulegram/internal/grants"
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/groups"
-	"github.com/madousho-ai/rulegram/internal/llmupstreams"
-	"github.com/madousho-ai/rulegram/internal/profiles"
-	"github.com/madousho-ai/rulegram/internal/records"
-	"github.com/madousho-ai/rulegram/internal/retention"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/userbots"
+	"github.com/madousho-ai/madoumaki/internal/access"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
+	"github.com/madousho-ai/madoumaki/internal/dryrun"
+	"github.com/madousho-ai/madoumaki/internal/grants"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/groups"
+	"github.com/madousho-ai/madoumaki/internal/llmupstreams"
+	"github.com/madousho-ai/madoumaki/internal/profiles"
+	"github.com/madousho-ai/madoumaki/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/userbots"
 )
 
 const CookieAuth = "cookieAuth"
@@ -67,7 +67,7 @@ func mapErr(err error) error {
 			details = append(details, &huma.ErrorDetail{Location: loc, Message: f.Code})
 		}
 		return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "invalid sample", details...),
-			http.Header{"X-Rulegram-Reason": {dryrun.ReasonSampleInvalid}})
+			http.Header{"X-Madoumaki-Reason": {dryrun.ReasonSampleInvalid}})
 	case errors.Is(err, auth.ErrUnauthenticated):
 		return huma.Error401Unauthorized("login required")
 	case errors.Is(err, auth.ErrNotFound), errors.Is(err, store.ErrNotFound):
@@ -106,9 +106,9 @@ func mapErr(err error) error {
 			details[i] = &huma.ErrorDetail{Location: "body." + f.Field, Message: f.Code}
 		}
 		return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "invalid input", details...),
-			http.Header{"X-Rulegram-Reason": {"invalid_input"}})
+			http.Header{"X-Madoumaki-Reason": {"invalid_input"}})
 	case errors.As(err, &gkr):
-		return tooMany("too many group KV requests", gkr.RetryAfter, http.Header{"X-Rulegram-Reason": {groupkv.ReasonRateLimited}})
+		return tooMany("too many group KV requests", gkr.RetryAfter, http.Header{"X-Madoumaki-Reason": {groupkv.ReasonRateLimited}})
 	case errors.As(err, &gki):
 		return groupKVInvalid("body", gki.Fields)
 	case errors.As(err, &gks):
@@ -116,11 +116,11 @@ func mapErr(err error) error {
 	case errors.As(err, &gke):
 		return groupKVReason(gke.Reason)
 	case errors.As(err, &ubc):
-		return huma.ErrorWithHeaders(huma.Error409Conflict("service bot not selectable"), http.Header{"X-Rulegram-Reason": {ubc.Reason}})
+		return huma.ErrorWithHeaders(huma.Error409Conflict("service bot not selectable"), http.Header{"X-Madoumaki-Reason": {ubc.Reason}})
 	case errors.As(err, &ubu):
-		return huma.ErrorWithHeaders(huma.Error503ServiceUnavailable("service bot check failed"), http.Header{"X-Rulegram-Reason": {ubu.Reason}})
+		return huma.ErrorWithHeaders(huma.Error503ServiceUnavailable("service bot check failed"), http.Header{"X-Madoumaki-Reason": {ubu.Reason}})
 	case errors.As(err, &ubr):
-		return tooMany("too many requests", ubr.RetryAfter, http.Header{"X-Rulegram-Reason": {ubr.Reason}})
+		return tooMany("too many requests", ubr.RetryAfter, http.Header{"X-Madoumaki-Reason": {ubr.Reason}})
 	case errors.As(err, &ubi):
 		return invalidInput("body."+ubi.Field, ubi.Code)
 	default:
@@ -138,7 +138,7 @@ func tooMany(msg string, retry time.Duration, h http.Header) error {
 }
 
 func dryRunErr(e *dryrun.Error) error {
-	h := http.Header{"X-Rulegram-Reason": {e.Reason}}
+	h := http.Header{"X-Madoumaki-Reason": {e.Reason}}
 	switch e.Reason {
 	case dryrun.ReasonRateLimited:
 		return tooMany("too many dry runs", e.RetryAfter, h)
@@ -171,7 +171,7 @@ func opErr(e *llmupstreams.OpError) error {
 	}
 	return huma.ErrorWithHeaders(
 		huma.NewError(status, e.Msg, details...),
-		http.Header{"X-Rulegram-Reason": {e.Reason}},
+		http.Header{"X-Madoumaki-Reason": {e.Reason}},
 	)
 }
 
@@ -196,7 +196,7 @@ func blueprintOpErr(e *blueprint.OpError) error {
 			ds[i].Value = problemValue{From: f.From, To: f.To, Param: f.Param, Detail: f.Detail}
 		}
 	}
-	return huma.ErrorWithHeaders(se, http.Header{"X-Rulegram-Reason": {e.Reason}})
+	return huma.ErrorWithHeaders(se, http.Header{"X-Madoumaki-Reason": {e.Reason}})
 }
 
 type problemValue struct {
@@ -209,7 +209,7 @@ type problemValue struct {
 func invalidInput(loc, code string) error {
 	return huma.ErrorWithHeaders(
 		huma.NewError(http.StatusUnprocessableEntity, "invalid input", &huma.ErrorDetail{Location: loc, Message: code}),
-		http.Header{"X-Rulegram-Reason": {"invalid_input"}},
+		http.Header{"X-Madoumaki-Reason": {"invalid_input"}},
 	)
 }
 
@@ -227,11 +227,11 @@ func groupKVInvalid(in string, fields []groupkv.FieldError) error {
 		details[i] = &huma.ErrorDetail{Location: in + "." + f.Field, Message: f.Code}
 	}
 	return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "invalid input", details...),
-		http.Header{"X-Rulegram-Reason": {"invalid_input"}})
+		http.Header{"X-Madoumaki-Reason": {"invalid_input"}})
 }
 
 func groupKVReason(reason string) error {
-	h := http.Header{"X-Rulegram-Reason": {reason}}
+	h := http.Header{"X-Madoumaki-Reason": {reason}}
 	switch reason {
 	case groupkv.ReasonFull:
 		return huma.ErrorWithHeaders(huma.Error409Conflict("group KV store is full"), h)

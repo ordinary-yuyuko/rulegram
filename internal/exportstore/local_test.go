@@ -7,8 +7,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
 )
 
 func localBackend(t *testing.T, dir string) exportstore.Backend {

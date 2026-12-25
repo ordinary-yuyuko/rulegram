@@ -5,7 +5,7 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig(({ mode }) => ({
   plugins: [vue()],
   // 构建信息由 Makefile 和 deploy/Dockerfile 以环境变量传入，见 src/buildinfo.ts
-  envPrefix: ['VITE_', 'RULEGRAM_BUILD_'],
+  envPrefix: ['VITE_', 'MADOUMAKI_BUILD_'],
   // mockServiceWorker.js 只在 mock 模式下作为静态资源提供，不进生产构建
   publicDir: mode === 'mock' ? 'mock-public' : 'public',
   build: {

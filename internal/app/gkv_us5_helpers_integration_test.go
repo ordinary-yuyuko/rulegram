@@ -8,9 +8,9 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/groupkv"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/records"
+	"github.com/madousho-ai/madoumaki/internal/groupkv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/records"
 )
 
 func gkvDryBranch(command, expr string) map[string]any {
@@ -68,7 +68,7 @@ func (e *gkvEnv) gkvState(t *testing.T) gkvState {
 		t.Fatal(err)
 	}
 	var busy []string
-	for _, p := range []string{"rg:gkv:busy:" + strconv.FormatInt(e.gid, 10) + ":*", "rg:bp:kvbusy:*"} {
+	for _, p := range []string{"mdm:gkv:busy:" + strconv.FormatInt(e.gid, 10) + ":*", "mdm:bp:kvbusy:*"} {
 		ks, err := e.Valkey.Keys(ctx, p).Result()
 		if err != nil {
 			t.Fatal(err)

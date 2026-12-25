@@ -3,7 +3,7 @@ package logx_test
 import (
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/logx"
+	"github.com/madousho-ai/madoumaki/internal/logx"
 )
 
 func TestParseLevel(t *testing.T) {

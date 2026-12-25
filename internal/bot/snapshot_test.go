@@ -6,7 +6,7 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/material"
+	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
 var testChat = models.Chat{ID: -1001, Type: models.ChatTypeSupergroup, Title: "群"}

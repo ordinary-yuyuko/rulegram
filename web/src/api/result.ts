@@ -1,4 +1,4 @@
-export const REASON_HEADER = 'X-Rulegram-Reason'
+export const REASON_HEADER = 'X-Madoumaki-Reason'
 
 export interface FieldError {
   location: string

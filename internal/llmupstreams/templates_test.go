@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 func TestDeleteTemplate(t *testing.T) {

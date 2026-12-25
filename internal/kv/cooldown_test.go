@@ -5,14 +5,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 func TestTakeCooldown(t *testing.T) {
 	ctx := context.Background()
 	s, mr := newStore(t)
 	key := kv.GroupProbeKey(-100)
-	if key != "rg:grp:probe:-100" {
+	if key != "mdm:grp:probe:-100" {
 		t.Fatalf("key = %q", key)
 	}
 	ok, _, err := s.TakeCooldown(ctx, key, time.Minute)
@@ -50,7 +50,7 @@ func TestBackoff(t *testing.T) {
 	if d, _ := s.Remaining(ctx, key); d != 0 {
 		t.Fatalf("after expiry: %v", d)
 	}
-	if kv.GroupManualKey(7) != "rg:grp:manual:7" || kv.GroupBackoffKey(-1) != "rg:grp:backoff:-1" {
+	if kv.GroupManualKey(7) != "mdm:grp:manual:7" || kv.GroupBackoffKey(-1) != "mdm:grp:backoff:-1" {
 		t.Fatal("key names")
 	}
 }
@@ -74,19 +74,19 @@ func TestTake(t *testing.T) {
 }
 
 func TestLLMUpstreamKeys(t *testing.T) {
-	if k := kv.LLMUpstreamTestKey('p', 3); k != "rg:llm:test:p:3" {
+	if k := kv.LLMUpstreamTestKey('p', 3); k != "mdm:llm:test:p:3" {
 		t.Fatalf("test key = %q", k)
 	}
-	if k := kv.LLMUpstreamTestKey('t', 4); k != "rg:llm:test:t:4" {
+	if k := kv.LLMUpstreamTestKey('t', 4); k != "mdm:llm:test:t:4" {
 		t.Fatalf("test key = %q", k)
 	}
-	if k := kv.LLMUpstreamTestKey('g', 5); k != "rg:llm:test:g:5" {
+	if k := kv.LLMUpstreamTestKey('g', 5); k != "mdm:llm:test:g:5" {
 		t.Fatalf("test key = %q", k)
 	}
-	if k := kv.ToolModeKey('p', 3, 7, "gpt-4o"); k != "rg:llm:toolmode:p:3:7:gpt-4o" {
+	if k := kv.ToolModeKey('p', 3, 7, "gpt-4o"); k != "mdm:llm:toolmode:p:3:7:gpt-4o" {
 		t.Fatalf("toolmode key = %q", k)
 	}
-	if k := kv.ToolModeKey('g', 5, 0, "ns:model:v1"); k != "rg:llm:toolmode:g:5:0:ns:model:v1" {
+	if k := kv.ToolModeKey('g', 5, 0, "ns:model:v1"); k != "mdm:llm:toolmode:g:5:0:ns:model:v1" {
 		t.Fatalf("toolmode key = %q", k)
 	}
 }

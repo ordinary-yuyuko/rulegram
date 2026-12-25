@@ -15,11 +15,11 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/exportpack"
-	"github.com/madousho-ai/rulegram/internal/exportstore"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/exportpack"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type schedBackend struct {
@@ -482,14 +482,14 @@ func TestRunBatchCleansTempDir(t *testing.T) {
 	g := newGroup(t, s.db, -100, "g")
 	addRecords(t, s.db, g.ID, 1, "message")
 	mustSubmit(t, s.svc, g.ID)
-	for _, n := range []string{"rulegram-export-99-1.jsonl", "rulegram-export-98-2.zip", "other.txt", "rulegram-export-x.zip"} {
+	for _, n := range []string{"madoumaki-export-99-1.jsonl", "madoumaki-export-98-2.zip", "other.txt", "madoumaki-export-x.zip"} {
 		if err := os.WriteFile(filepath.Join(s.tmp, n), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	runBatch(t, s.svc)
 	names := tempFiles(t, s.tmp)
-	if len(names) != 2 || names[0] != "other.txt" || names[1] != "rulegram-export-x.zip" {
+	if len(names) != 2 || names[0] != "madoumaki-export-x.zip" || names[1] != "other.txt" {
 		t.Fatalf("temp dir = %v", names)
 	}
 }

@@ -13,18 +13,18 @@ import (
 
 func TestTempFileNames(t *testing.T) {
 	base := TempBase(12, 3)
-	if base != "rulegram-export-12-3" {
+	if base != "madoumaki-export-12-3" {
 		t.Fatalf("base = %q", base)
 	}
 	for name, want := range map[string]bool{
-		"rulegram-export-12-3.zip":       true,
-		"rulegram-export-1-1.jsonl.tmp":  true,
-		"rulegram-export-12-3":           false,
-		"rulegram-export-x-3.zip":        false,
-		"rulegram-export-12.zip":         false,
-		"other-rulegram-export-1-1.zip":  false,
-		"rulegram-export-1-1.zip/nested": false,
-		"notes.txt":                      false,
+		"madoumaki-export-12-3.zip":       true,
+		"madoumaki-export-1-1.jsonl.tmp":  true,
+		"madoumaki-export-12-3":           false,
+		"madoumaki-export-x-3.zip":        false,
+		"madoumaki-export-12.zip":         false,
+		"other-madoumaki-export-1-1.zip":  false,
+		"madoumaki-export-1-1.zip/nested": false,
+		"notes.txt":                       false,
 	} {
 		if got := IsTempFile(name); got != want {
 			t.Errorf("IsTempFile(%q) = %v", name, got)

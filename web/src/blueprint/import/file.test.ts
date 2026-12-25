@@ -9,7 +9,7 @@ function item(over: Record<string, unknown> = {}) {
 }
 
 function file(over: Record<string, unknown> = {}) {
-  return { format: 'rulegram.blueprints', version: 1, blueprints: [item()], ...over }
+  return { format: 'madoumaki.blueprints', version: 1, blueprints: [item()], ...over }
 }
 
 function layout(over: Partial<BlueprintLayout> = {}): BlueprintLayout {
@@ -34,7 +34,7 @@ describe('parseBlueprintFile', () => {
 
   const rows: { name: string; text: string; code: GateError['code'] }[] = [
     { name: 'a file over 10 MB', text: JSON.stringify(file({ pad: 'x'.repeat(MAX_FILE_BYTES) })), code: 'too_large' },
-    { name: 'text that is not JSON', text: '{"format": "rulegram.blueprints",', code: 'not_json' },
+    { name: 'text that is not JSON', text: '{"format": "madoumaki.blueprints",', code: 'not_json' },
     { name: 'JSON of another format', text: JSON.stringify(file({ format: 'something.else' })), code: 'bad_format' },
     { name: 'no blueprints', text: JSON.stringify(file({ blueprints: [] })), code: 'bad_format' },
     { name: 'blueprints that are not a list', text: JSON.stringify(file({ blueprints: { name: 'x' } })), code: 'bad_format' },

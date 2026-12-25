@@ -161,7 +161,7 @@ function group(actions: string[]): GroupBody {
     settings: { delete_service_messages: [], mute_channel_as_ban: false },
     record_exports: { available: false, delegation: false },
     not_serving_reason: null,
-    service_bot: { kind: 'instance', bot_id: null, username: 'rulegram_bot', implicit: false, delegation: false },
+    service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot', implicit: false, delegation: false },
     send_nodes: { delegation: false },
   }
 }
@@ -241,7 +241,7 @@ function res(data: unknown, status = 200) {
 }
 
 function failed(status: number, reason: string, errors: unknown[] = [], detail?: string) {
-  return { data: undefined, error: { status, errors, detail }, response: new Response(null, { status, headers: { 'X-Rulegram-Reason': reason } }) }
+  return { data: undefined, error: { status, errors, detail }, response: new Response(null, { status, headers: { 'X-Madoumaki-Reason': reason } }) }
 }
 
 async function mountPage(actions: string[], { realDrawer = false, attach = false } = {}) {
@@ -593,7 +593,7 @@ describe('BlueprintEditorPage', () => {
     const body = mount({ render: () => ask.content() }, { global: { plugins: [i18n] } })
     expect(body.text()).toContain('Your changes will be lost')
     await body.get('[data-testid="download-draft"]').trigger('click')
-    expect(download.saveJson).toHaveBeenCalledWith('ad-check', expect.objectContaining({ format: 'rulegram.blueprints', version: 1 }))
+    expect(download.saveJson).toHaveBeenCalledWith('ad-check', expect.objectContaining({ format: 'madoumaki.blueprints', version: 1 }))
     const file = download.saveJson.mock.calls[0][1]
     expect(file.blueprints[0].graph.nodes.find((n: { id: string }) => n.id === 'r1').name).toBe('ads')
     await ask.onPositiveClick()
@@ -1523,7 +1523,7 @@ describe('BlueprintEditorPage', () => {
       api.runBlueprintDryRun.mockResolvedValue({
         data: undefined,
         error: { status: 429 },
-        response: new Response(null, { status: 429, headers: { 'X-Rulegram-Reason': 'dry_run_rate_limited', 'Retry-After': '37' } }),
+        response: new Response(null, { status: 429, headers: { 'X-Madoumaki-Reason': 'dry_run_rate_limited', 'Retry-After': '37' } }),
       })
       const wrapper = await mountPage(['group.blueprints.manage'])
       await dryRun(wrapper)
@@ -1541,7 +1541,7 @@ describe('BlueprintEditorPage', () => {
       pending.resolve({
         data: undefined,
         error: { status: 429 },
-        response: new Response(null, { status: 429, headers: { 'X-Rulegram-Reason': 'dry_run_rate_limited', 'Retry-After': '5' } }),
+        response: new Response(null, { status: 429, headers: { 'X-Madoumaki-Reason': 'dry_run_rate_limited', 'Retry-After': '5' } }),
       })
       await flushPromises()
       expect(wrapper.get('[data-testid="editor-notice"]').text()).toContain('试跑太频繁，5 秒后再试。')
@@ -1564,7 +1564,7 @@ describe('BlueprintEditorPage', () => {
 
   describe('download', () => {
     const FILE = {
-      format: 'rulegram.blueprints',
+      format: 'madoumaki.blueprints',
       version: 1,
       blueprints: [{ name: 'ad-check', description: 'Deletes ads', on_failure: 'continue', graph: GRAPH }],
     }
@@ -1684,7 +1684,7 @@ describe('BlueprintEditorPage', () => {
     const graphOf = (name: string): Graph => ({ schema: 2, nodes: [{ ...SOURCE, name: `${name} source` }], edges: [] })
     const item = (name: string, over: Record<string, unknown> = {}) => ({ name, description: '', on_failure: 'continue' as const, graph: graphOf(name), ...over })
     const FILE = {
-      format: 'rulegram.blueprints' as const,
+      format: 'madoumaki.blueprints' as const,
       version: 1 as const,
       folder: { name: 'Anti-Spam' },
       blueprints: [item('ad-check', { description: 'Deletes ads', on_failure: 'stop' }), item('links'), item('ad-check')],

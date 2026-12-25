@@ -5,13 +5,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 func TestReserveDM(t *testing.T) {
 	ctx := context.Background()
 	s, mr := newStore(t)
-	if kv.DMSlotKey(3, 5001) != "rg:dm:3:5001" || kv.DMCountKey(3, 5001) != "rg:dm:n:3:5001" {
+	if kv.DMSlotKey(3, 5001) != "mdm:dm:3:5001" || kv.DMCountKey(3, 5001) != "mdm:dm:n:3:5001" {
 		t.Fatalf("keys %q %q", kv.DMSlotKey(3, 5001), kv.DMCountKey(3, 5001))
 	}
 	ok, n, err := s.ReserveDM(ctx, 3, 5001, time.Minute)

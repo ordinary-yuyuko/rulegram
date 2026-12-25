@@ -71,7 +71,7 @@ const PRESET = {
 }
 const TEMPLATE = { id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', base_url: 'https://api.deepseek.com', enabled: true, group_count: 3, ...STAMP }
 
-const IDENTITY = { enabled: true, referer: 'https://github.com/madousho-ai/rulegram', title: 'rulegram', default_referer: 'https://github.com/madousho-ai/rulegram', default_title: 'rulegram' }
+const IDENTITY = { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'madoumaki' }
 
 function settings(identity: Partial<typeof IDENTITY> = {}) {
   return { group_llm_upstream_limit: 10, program_identity: { ...IDENTITY, ...identity }, updated_by: null, updated_at: null }
@@ -86,7 +86,7 @@ function res(data: unknown, status = 200) {
 }
 
 function failed(status: number, reason?: string, errors: unknown[] = []) {
-  const headers = reason ? { 'X-Rulegram-Reason': reason } : undefined
+  const headers = reason ? { 'X-Madoumaki-Reason': reason } : undefined
   return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers }) }
 }
 
@@ -631,11 +631,11 @@ describe('RootLLMUpstreamsPage', () => {
       expect((wrapper.get('[data-testid="identity-referer"]').element as HTMLInputElement).value).toBe('https://bot.example.com')
       expect((wrapper.get('[data-testid="identity-title"]').element as HTMLInputElement).value).toBe('My Bot')
       expect(wrapper.get('[data-testid="identity-panel"]').text()).toContain('Affects the User-Agent of every LLM upstream')
-      expect(wrapper.get('[data-testid="identity-panel"]').text()).toContain('Leave empty for the default https://github.com/madousho-ai/rulegram')
+      expect(wrapper.get('[data-testid="identity-panel"]').text()).toContain('Leave empty for the default https://github.com/madousho-ai/madoumaki')
       const preview = wrapper.get('[data-testid="identity-preview"]').text()
       expect(preview).toContain('HTTP-Referer: https://bot.example.com')
       expect(preview).toContain('X-OpenRouter-Title: My Bot')
-      expect(preview).toContain('User-Agent: rulegram/')
+      expect(preview).toContain('User-Agent: madoumaki/')
       expect(wrapper.get('[data-testid="identity-save"]').attributes('disabled')).toBeDefined()
     })
 
@@ -648,7 +648,7 @@ describe('RootLLMUpstreamsPage', () => {
       await wrapper.get('[data-testid="identity-panel"] form').trigger('submit')
       await flushPromises()
       expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({
-        body: { program_identity: { enabled: false, referer: 'https://github.com/madousho-ai/rulegram', title: 'rulegram' } },
+        body: { program_identity: { enabled: false, referer: 'https://github.com/madousho-ai/madoumaki', title: 'madoumaki' } },
       })
       expect((wrapper.get('[data-testid="identity-enabled"]').element as HTMLInputElement).checked).toBe(false)
       expect(wrapper.get('[data-testid="identity-save"]').attributes('disabled')).toBeDefined()
@@ -659,17 +659,17 @@ describe('RootLLMUpstreamsPage', () => {
       api.setLlmUpstreamSettings.mockResolvedValue(res(settings()))
       const wrapper = await mountPage()
       await wrapper.get('[data-testid="identity-referer-restore"]').trigger('click')
-      expect((wrapper.get('[data-testid="identity-referer"]').element as HTMLInputElement).value).toBe('https://github.com/madousho-ai/rulegram')
+      expect((wrapper.get('[data-testid="identity-referer"]').element as HTMLInputElement).value).toBe('https://github.com/madousho-ai/madoumaki')
       expect(wrapper.get('[data-testid="identity-referer-restore"]').attributes('disabled')).toBeDefined()
       await wrapper.get('[data-testid="identity-title"]').setValue('')
-      expect(wrapper.get('[data-testid="identity-preview"]').text()).toContain('X-OpenRouter-Title: rulegram')
+      expect(wrapper.get('[data-testid="identity-preview"]').text()).toContain('X-OpenRouter-Title: madoumaki')
       expect(wrapper.get('[data-testid="identity-title-restore"]').attributes('disabled')).toBeDefined()
       await wrapper.get('[data-testid="identity-panel"] form').trigger('submit')
       await flushPromises()
       expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({
-        body: { program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/rulegram', title: '' } },
+        body: { program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: '' } },
       })
-      expect((wrapper.get('[data-testid="identity-title"]').element as HTMLInputElement).value).toBe('rulegram')
+      expect((wrapper.get('[data-testid="identity-title"]').element as HTMLInputElement).value).toBe('madoumaki')
     })
 
     it('shows server errors under the matching field', async () => {

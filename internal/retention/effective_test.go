@@ -3,7 +3,7 @@ package retention_test
 import (
 	"testing"
 
-	"github.com/madousho-ai/rulegram/internal/retention"
+	"github.com/madousho-ai/madoumaki/internal/retention"
 )
 
 const unl = retention.Unlimited

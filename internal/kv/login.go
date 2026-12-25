@@ -41,8 +41,8 @@ var (
 	cancelScript     = redis.NewScript(cancelSrc)
 )
 
-func LoginKey(id string) string           { return "rg:login:" + id }
-func LoginLinkKey(linkHash string) string { return "rg:login:link:" + linkHash }
+func LoginKey(id string) string           { return "mdm:login:" + id }
+func LoginLinkKey(linkHash string) string { return "mdm:login:link:" + linkHash }
 
 type Store struct {
 	c *redis.Client

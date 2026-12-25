@@ -10,12 +10,12 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
-	"github.com/madousho-ai/rulegram/internal/botmsg"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/config"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
-	"github.com/madousho-ai/rulegram/internal/testutil/faketg"
+	"github.com/madousho-ai/madoumaki/internal/botmsg"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/config"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/testutil/faketg"
 )
 
 // quietWindow bounds how long we watch for a message that must not be sent.
@@ -98,7 +98,7 @@ func TestAntiPhishing(t *testing.T) {
 				t.Fatalf("A's click after conflict succeeded: %v", c.Params)
 			}
 		}
-		if status, resp := poll(t, env, env.Client); status != "cancelled" || responseCookie(resp, "rg_session") != nil {
+		if status, resp := poll(t, env, env.Client); status != "cancelled" || responseCookie(resp, "mdm_session") != nil {
 			t.Fatalf("poll after A's click = %q", status)
 		}
 	})
@@ -110,7 +110,7 @@ func TestAntiPhishing(t *testing.T) {
 		check := func(when string) {
 			t.Helper()
 			status, resp := poll(t, env, other)
-			if status != "expired" || responseCookie(resp, "rg_session") != nil {
+			if status != "expired" || responseCookie(resp, "mdm_session") != nil {
 				t.Fatalf("%s: other browser poll = %q, cookies %v", when, status, resp.Header.Values("Set-Cookie"))
 			}
 		}
@@ -122,11 +122,11 @@ func TestAntiPhishing(t *testing.T) {
 		nextCall(t, env.TG, "editMessageText", n)
 		check("after confirm")
 
-		// The other browser copying only the id must not work either; send it a forged rg_login.
+		// The other browser copying only the id must not work either; send it a forged mdm_login.
 		resp, _ := do(t, other, http.MethodPost, env.BaseURL+"/api/auth/login-requests/current/poll",
-			map[string]string{"Cookie": "rg_login=" + loginID(t, msg) + ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})
-		if responseCookie(resp, "rg_session") != nil {
-			t.Fatal("forged rg_login got a session")
+			map[string]string{"Cookie": "mdm_login=" + loginID(t, msg) + ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})
+		if responseCookie(resp, "mdm_session") != nil {
+			t.Fatal("forged mdm_login got a session")
 		}
 
 		if status, _ := poll(t, env, env.Client); status != "confirmed" {
@@ -134,15 +134,15 @@ func TestAntiPhishing(t *testing.T) {
 		}
 	})
 
-	t.Run("5 replay old rg_login after exchange", func(t *testing.T) {
+	t.Run("5 replay old mdm_login after exchange", func(t *testing.T) {
 		env := testutil.StartApp(t, testutil.AppOptions{})
 		resp, body := do(t, env.Client, http.MethodPost, env.BaseURL+"/api/auth/login-requests", nil)
 		if resp.StatusCode != http.StatusCreated {
 			t.Fatalf("create: %d %s", resp.StatusCode, body)
 		}
-		old := responseCookie(resp, "rg_login")
+		old := responseCookie(resp, "mdm_login")
 		if old == nil {
-			t.Fatal("no rg_login cookie")
+			t.Fatal("no mdm_login cookie")
 		}
 		lr := loginRequest{}
 		mustJSON(t, body, &lr)
@@ -156,7 +156,7 @@ func TestAntiPhishing(t *testing.T) {
 
 		replay := &http.Client{Timeout: 30 * time.Second}
 		resp, body = do(t, replay, http.MethodPost, env.BaseURL+"/api/auth/login-requests/current/poll",
-			map[string]string{"Cookie": "rg_login=" + old.Value})
+			map[string]string{"Cookie": "mdm_login=" + old.Value})
 		if resp.StatusCode != http.StatusOK || !jsonStatus(t, body, "expired") {
 			t.Fatalf("replay: %d %s", resp.StatusCode, body)
 		}
@@ -170,7 +170,7 @@ func TestAntiPhishing(t *testing.T) {
 		lr := createLogin(t, env, env.Client, nil)
 		msg := openLink(t, env, rootID, lr.token(t))
 		ctx := context.Background()
-		keys, err := env.Valkey.Keys(ctx, "rg:login:*").Result()
+		keys, err := env.Valkey.Keys(ctx, "mdm:login:*").Result()
 		if err != nil || len(keys) == 0 {
 			t.Fatalf("login keys %v: %v", keys, err)
 		}

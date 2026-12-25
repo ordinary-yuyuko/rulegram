@@ -38,7 +38,7 @@ function res(data: unknown, status = 200) {
 }
 
 function failed(status: number, errors: unknown[] = []) {
-  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: { 'X-Rulegram-Reason': 'invalid_input' } }) }
+  return { data: undefined, error: { status, errors }, response: new Response(null, { status, headers: { 'X-Madoumaki-Reason': 'invalid_input' } }) }
 }
 
 function mountBlock(value: Retention, canManage = true) {

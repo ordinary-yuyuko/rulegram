@@ -1,6 +1,6 @@
 export default {
   app: {
-    title: 'rulegram',
+    title: 'madoumaki',
   },
   topbar: {
     logout: '登出',
@@ -63,13 +63,13 @@ export default {
     copy: '复制构建信息',
     copied: '已复制',
     copyFailed: '复制失败',
-    project: '在 GitHub 上查看 rulegram 项目',
+    project: '在 GitHub 上查看 madoumaki 项目',
     outdated: '服务已更新，点击刷新',
   },
   login: {
-    title: '登录 rulegram',
+    title: '登录 madoumaki',
     eyebrow: '身份验证',
-    desc: '用 Telegram 账号验证身份，进入 rulegram 管理面板。',
+    desc: '用 Telegram 账号验证身份，进入 madoumaki 管理面板。',
     start: '用 Telegram 登录',
     openTelegram: '打开 Telegram',
     hint: '在 Telegram 中选择这个数字',
@@ -496,9 +496,9 @@ export default {
     saved: '已保存',
     identity: {
       heading: '程序身份',
-      desc: '告诉LLM上游这些请求来自 rulegram。OpenRouter 按地址认出是哪个应用，在它的应用统计里显示名称。对所有LLM上游生效，群自带LLM上游也一样。',
+      desc: '告诉LLM上游这些请求来自 madoumaki。OpenRouter 按地址认出是哪个应用，在它的应用统计里显示名称。对所有LLM上游生效，群自带LLM上游也一样。',
       enabled: '报告程序身份',
-      enabledHint: '会影响所有LLM上游的 User-Agent。开着时请求带 User-Agent: rulegram/版本号；关掉后所有LLM上游的请求都不带 User-Agent，OpenRouter 也收不到下面的地址和名称。',
+      enabledHint: '会影响所有LLM上游的 User-Agent。开着时请求带 User-Agent: madoumaki/版本号；关掉后所有LLM上游的请求都不带 User-Agent，OpenRouter 也收不到下面的地址和名称。',
       referer: 'OpenRouter 用的地址',
       refererHint: '发成 HTTP-Referer，OpenRouter 按它认是哪个应用。清空就用默认值 {value}',
       title: 'OpenRouter 用的名称',
@@ -789,7 +789,7 @@ export default {
       bot_disabled: '被停用',
       registrant_banned: '被停用',
       token_invalid: 'token 失效，请重新登记',
-      occupied: '这个 Bot 必须专门给 rulegram 用',
+      occupied: '这个 Bot 必须专门给 madoumaki 用',
       bot_absent: 'Bot 不在群里',
       not_allowed: '登记人未允许',
     },
@@ -1647,8 +1647,8 @@ export default {
     gate: {
       too_large: '文件超过 10 MB。',
       not_json: '文件不是 JSON。',
-      bad_format: '这不是 rulegram 的蓝图文件。',
-      file_newer: '这个文件来自更新版本的 rulegram，先升级本实例。',
+      bad_format: '这不是 madoumaki 的蓝图文件。',
+      file_newer: '这个文件来自更新版本的 madoumaki，先升级本实例。',
       schema_newer: '蓝图「{name}」的图格式比本实例支持的新。',
       too_many_blueprints: '文件里有 {n} 张蓝图，本群只能再建 {room} 张。',
       folders_full: '本群的蓝图组已经到上限（{limit} 个）。',
@@ -2824,7 +2824,7 @@ export default {
     stateDesc: {
       ok: '这个 Bot 正常收更新，选了它的群由它执行蓝图。',
       token_invalid: 'token 失效了，用它的群都停了下来。去 BotFather 重新生成 token，把新的 token 消息转发给主 Bot，重新登记一次。',
-      occupied: '这个 Bot 必须专门给 rulegram 用。别处也在收它的更新，或者它设了 Webhook，用它的群都停了下来。',
+      occupied: '这个 Bot 必须专门给 madoumaki 用。别处也在收它的更新，或者它设了 Webhook，用它的群都停了下来。',
       disabled: '这个 Bot 被停用了，用它的群都停了下来。请联系 Root。',
     },
     occupiedHint: '停掉别处用这个 token 的程序，或者删掉 Webhook，再点「现在重试」。',

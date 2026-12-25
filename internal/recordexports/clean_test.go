@@ -13,10 +13,10 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/exportpack"
-	"github.com/madousho-ai/rulegram/internal/exportstore"
-	"github.com/madousho-ai/rulegram/internal/recordexports"
-	"github.com/madousho-ai/rulegram/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/exportpack"
+	"github.com/madousho-ai/madoumaki/internal/exportstore"
+	"github.com/madousho-ai/madoumaki/internal/recordexports"
+	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
 var tokenSeq atomic.Int64

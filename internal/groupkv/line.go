@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/madousho-ai/rulegram/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/kv"
 )
 
 const recheckEvery = 500 * time.Millisecond

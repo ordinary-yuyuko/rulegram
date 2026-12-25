@@ -19,7 +19,7 @@ const BOTS: MyBotItem[] = [
 ]
 
 function body(over: Partial<MyBotsBody> = {}): MyBotsBody {
-  return { items: BOTS, used: 2, limit: 3, can_register: true, cannot_register: null, add_link: 'https://t.me/rulegram_bot', ...over }
+  return { items: BOTS, used: 2, limit: 3, can_register: true, cannot_register: null, add_link: 'https://t.me/madoumaki_bot', ...over }
 }
 
 function ok(data: unknown, status = 200) {
@@ -77,7 +77,7 @@ describe('MyBotsPage', () => {
     const { wrapper } = await mountPage()
     const add = wrapper.get('[data-testid="add-bot"]')
     expect(add.element.tagName).toBe('A')
-    expect(add.attributes('href')).toBe('https://t.me/rulegram_bot')
+    expect(add.attributes('href')).toBe('https://t.me/madoumaki_bot')
     expect(add.attributes('target')).toBe('_blank')
     expect(add.attributes('rel')).toContain('noopener')
     expect(wrapper.get('[data-testid="add-hint-forward"]').text()).toContain('Forward the token message BotFather sent you')

@@ -14,12 +14,12 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/auth"
-	"github.com/madousho-ai/rulegram/internal/clientinfo"
-	"github.com/madousho-ai/rulegram/internal/httpapi"
-	"github.com/madousho-ai/rulegram/internal/kv"
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil"
+	"github.com/madousho-ai/madoumaki/internal/auth"
+	"github.com/madousho-ai/madoumaki/internal/clientinfo"
+	"github.com/madousho-ai/madoumaki/internal/httpapi"
+	"github.com/madousho-ai/madoumaki/internal/kv"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
 type opsEnv struct {
@@ -38,7 +38,7 @@ func newOpsEnv(t *testing.T) *opsEnv {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = rdb.Close() })
-	svc := auth.NewService(auth.Options{DB: db, Redis: rdb, BotUsername: "rulegram_bot", RootIDs: []int64{42}})
+	svc := auth.NewService(auth.Options{DB: db, Redis: rdb, BotUsername: "madoumaki_bot", RootIDs: []int64{42}})
 	h := httpapi.NewRouter(httpapi.Deps{DB: db, Redis: rdb, Auth: svc, PublicURL: testPublicURL, Secure: true, Static: fstest.MapFS{}})
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -82,15 +82,15 @@ func TestCreateLoginRequest(t *testing.T) {
 	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(body.DeepLink, "https://t.me/rulegram_bot?start=") || body.Digits < 10 || body.Digits > 99 || !strings.HasSuffix(body.ExpiresAt, "Z") {
+	if !strings.HasPrefix(body.DeepLink, "https://t.me/madoumaki_bot?start=") || body.Digits < 10 || body.Digits > 99 || !strings.HasSuffix(body.ExpiresAt, "Z") {
 		t.Fatalf("body %+v", body)
 	}
-	c := findCookie(resp, "rg_login")
+	c := findCookie(resp, "mdm_login")
 	if c == nil || c.Value == "" || c.Path != "/api/auth" || c.MaxAge != 300 || !c.HttpOnly || !c.Secure {
-		t.Fatalf("rg_login %+v", c)
+		t.Fatalf("mdm_login %+v", c)
 	}
 
-	poll := e.do(t, http.MethodPost, "/api/auth/login-requests/current/poll", "rg_login="+c.Value)
+	poll := e.do(t, http.MethodPost, "/api/auth/login-requests/current/poll", "mdm_login="+c.Value)
 	var pb struct{ Status string }
 	_ = json.NewDecoder(poll.Body).Decode(&pb)
 	if poll.StatusCode != 200 || pb.Status != "pending" {
@@ -123,7 +123,7 @@ func TestLoginOpsUnavailable(t *testing.T) {
 	e := newOpsEnv(t)
 	e.mr.Close()
 	for _, p := range []string{"/api/auth/login-requests", "/api/auth/login-requests/current/poll"} {
-		resp := e.do(t, http.MethodPost, p, "rg_login=abc.def")
+		resp := e.do(t, http.MethodPost, p, "mdm_login=abc.def")
 		if resp.StatusCode != http.StatusServiceUnavailable || !strings.Contains(resp.Header.Get("Content-Type"), "problem+json") {
 			t.Errorf("%s: %d", p, resp.StatusCode)
 		}
@@ -149,7 +149,7 @@ func TestGetMeAndLogout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cookie := "rg_session=" + token
+	cookie := "mdm_session=" + token
 
 	resp := e.do(t, http.MethodGet, "/api/me", cookie)
 	var me struct {
@@ -167,9 +167,9 @@ func TestGetMeAndLogout(t *testing.T) {
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("logout %d", resp.StatusCode)
 	}
-	c := findCookie(resp, "rg_session")
+	c := findCookie(resp, "mdm_session")
 	if c == nil || c.Value != "" || c.MaxAge >= 0 || c.Path != "/" {
-		t.Fatalf("rg_session not cleared: %+v", c)
+		t.Fatalf("mdm_session not cleared: %+v", c)
 	}
 	if resp := e.do(t, http.MethodGet, "/api/me", cookie); resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("after logout %d", resp.StatusCode)
@@ -190,7 +190,7 @@ func TestSessionOps(t *testing.T) {
 	tokA, a, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{Browser: "Chrome · Windows"})
 	_, b, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{})
 	_, o, _ := e.svc.IssueSession(ctx, e.db, other.ID, clientinfo.Info{})
-	cookie := "rg_session=" + tokA
+	cookie := "mdm_session=" + tokA
 
 	if resp := e.do(t, http.MethodGet, "/api/sessions", ""); resp.StatusCode != http.StatusUnauthorized {
 		t.Fatalf("no cookie %d", resp.StatusCode)
@@ -229,11 +229,11 @@ func TestSessionOps(t *testing.T) {
 		}
 	}
 	resp = e.do(t, http.MethodDelete, "/api/sessions/"+b.ID, cookie)
-	if resp.StatusCode != http.StatusNoContent || findCookie(resp, "rg_session") != nil {
+	if resp.StatusCode != http.StatusNoContent || findCookie(resp, "mdm_session") != nil {
 		t.Fatalf("delete other device %d %v", resp.StatusCode, resp.Header.Values("Set-Cookie"))
 	}
 	resp = e.do(t, http.MethodDelete, "/api/sessions/"+a.ID, cookie)
-	if c := findCookie(resp, "rg_session"); resp.StatusCode != http.StatusNoContent || c == nil || c.MaxAge >= 0 {
+	if c := findCookie(resp, "mdm_session"); resp.StatusCode != http.StatusNoContent || c == nil || c.MaxAge >= 0 {
 		t.Fatalf("delete current %d %+v", resp.StatusCode, c)
 	}
 	if resp := e.do(t, http.MethodGet, "/api/me", cookie); resp.StatusCode != http.StatusUnauthorized {
@@ -242,12 +242,12 @@ func TestSessionOps(t *testing.T) {
 
 	tokC, _, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{})
 	tokD, _, _ := e.svc.IssueSession(ctx, e.db, u.ID, clientinfo.Info{})
-	resp = e.do(t, http.MethodDelete, "/api/sessions", "rg_session="+tokC)
-	if c := findCookie(resp, "rg_session"); resp.StatusCode != http.StatusNoContent || c == nil || c.MaxAge >= 0 {
+	resp = e.do(t, http.MethodDelete, "/api/sessions", "mdm_session="+tokC)
+	if c := findCookie(resp, "mdm_session"); resp.StatusCode != http.StatusNoContent || c == nil || c.MaxAge >= 0 {
 		t.Fatalf("delete all %d %+v", resp.StatusCode, c)
 	}
 	for _, tok := range []string{tokC, tokD} {
-		if resp := e.do(t, http.MethodGet, "/api/me", "rg_session="+tok); resp.StatusCode != http.StatusUnauthorized {
+		if resp := e.do(t, http.MethodGet, "/api/me", "mdm_session="+tok); resp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("after delete all %d", resp.StatusCode)
 		}
 	}

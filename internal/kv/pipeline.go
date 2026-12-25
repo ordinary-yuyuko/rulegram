@@ -10,37 +10,37 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func TaskKey(taskID string) string { return "rg:task:" + taskID }
+func TaskKey(taskID string) string { return "mdm:task:" + taskID }
 
 // SeenMsgKey carries the bot because in basic groups each bot numbers messages on its own: after a
 // switch of service bot, the new bot's message IDs could collide with ones the old bot already saw.
 func SeenMsgKey(groupID, botID, msgID, editDate int64) string {
-	return fmt.Sprintf("rg:seen:msg:%d:%d:%d:%d", groupID, botID, msgID, editDate)
+	return fmt.Sprintf("mdm:seen:msg:%d:%d:%d:%d", groupID, botID, msgID, editDate)
 }
 
 // The two join keys deliberately leave out the bot: they name a person and a moment, and the same
 // join must not be processed twice when the service bot changes at that moment.
 func SeenJoinKey(groupID, memberID, date int64) string {
-	return fmt.Sprintf("rg:seen:join:%d:%d:%d", groupID, memberID, date)
+	return fmt.Sprintf("mdm:seen:join:%d:%d:%d", groupID, memberID, date)
 }
 
 func SeenJoinRequestKey(groupID, userID, date int64) string {
-	return fmt.Sprintf("rg:seen:jr:%d:%d:%d", groupID, userID, date)
+	return fmt.Sprintf("mdm:seen:jr:%d:%d:%d", groupID, userID, date)
 }
 
-func TraceKey(traceID string) string { return "rg:trace:" + traceID }
+func TraceKey(traceID string) string { return "mdm:trace:" + traceID }
 
 func BlueprintTracesKey(blueprintID int64) string {
-	return fmt.Sprintf("rg:bp:traces:%d", blueprintID)
+	return fmt.Sprintf("mdm:bp:traces:%d", blueprintID)
 }
 
-func ProfileGenKey(kind string) string { return "rg:prof:gen:" + kind }
+func ProfileGenKey(kind string) string { return "mdm:prof:gen:" + kind }
 
 func ProfileKey(gen int64, kind string, botID int64, target string) string {
 	if botID == 0 {
-		return fmt.Sprintf("rg:prof:%d:%s:%s", gen, kind, target)
+		return fmt.Sprintf("mdm:prof:%d:%s:%s", gen, kind, target)
 	}
-	return fmt.Sprintf("rg:prof:%d:%s:%d:%s", gen, kind, botID, target)
+	return fmt.Sprintf("mdm:prof:%d:%s:%d:%s", gen, kind, botID, target)
 }
 
 func (s *Store) SetNX(ctx context.Context, key string, ttl time.Duration) (bool, error) {
@@ -67,10 +67,10 @@ func (s *Store) GetBytes(ctx context.Context, key string) ([]byte, bool, error) 
 }
 
 func QuotaFailKey(blueprintID int64) string {
-	return fmt.Sprintf("rg:bp:quota:%d", blueprintID)
+	return fmt.Sprintf("mdm:bp:quota:%d", blueprintID)
 }
 
-func RetentionSweepKey() string { return "rg:retention:sweep" }
+func RetentionSweepKey() string { return "mdm:retention:sweep" }
 
 func (s *Store) GetMany(ctx context.Context, keys []string) ([][]byte, error) {
 	if len(keys) == 0 {
@@ -90,11 +90,11 @@ func (s *Store) GetMany(ctx context.Context, keys []string) ([][]byte, error) {
 }
 
 func GroupKVBusyMarkKey(blueprintID int64) string {
-	return fmt.Sprintf("rg:bp:kvbusy:%d", blueprintID)
+	return fmt.Sprintf("mdm:bp:kvbusy:%d", blueprintID)
 }
 
 func GroupKVBusyKey(groupID int64, at time.Time) string {
-	return fmt.Sprintf("rg:gkv:busy:%d:%d", groupID, at.Unix()/3600)
+	return fmt.Sprintf("mdm:gkv:busy:%d:%d", groupID, at.Unix()/3600)
 }
 
 func (s *Store) AddGroupKVBusy(ctx context.Context, groupID int64, now time.Time) error {

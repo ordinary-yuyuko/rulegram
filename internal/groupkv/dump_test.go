@@ -9,8 +9,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"github.com/madousho-ai/rulegram/internal/store"
-	"github.com/madousho-ai/rulegram/internal/testutil/testdb"
+	"github.com/madousho-ai/madoumaki/internal/store"
+	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
 func fillDumpGroup(t *testing.T, s *Service, gid int64) {
@@ -128,13 +128,13 @@ func mustExec(t *testing.T, s *Service, gid int64, line string) Result {
 }
 
 func TestDumpAcrossDatabases(t *testing.T) {
-	if os.Getenv("RULEGRAM_TEST_PG_DSN") == "" {
-		t.Skip("needs both databases: set RULEGRAM_TEST_PG_DSN")
+	if os.Getenv("MADOUMAKI_TEST_PG_DSN") == "" {
+		t.Skip("needs both databases: set MADOUMAKI_TEST_PG_DSN")
 	}
 	ctx := context.Background()
-	t.Setenv("RULEGRAM_TEST_DB", "sqlite")
+	t.Setenv("MADOUMAKI_TEST_DB", "sqlite")
 	lite := testdb.Open(t)
-	t.Setenv("RULEGRAM_TEST_DB", "postgres")
+	t.Setenv("MADOUMAKI_TEST_DB", "postgres")
 	pg := testdb.Open(t)
 	clk := newClock()
 	for name, c := range map[string]struct{ from, to *gorm.DB }{"sqlite to postgres": {lite, pg}, "postgres to sqlite": {pg, lite}} {

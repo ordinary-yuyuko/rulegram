@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/madousho-ai/rulegram/internal/condexpr"
+	"github.com/madousho-ai/madoumaki/internal/condexpr"
 )
 
 type RefInput struct {

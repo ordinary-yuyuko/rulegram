@@ -13,7 +13,6 @@ import (
 )
 
 //go:fix inline
-func bp(b bool) *bool { return new(b) }
 
 func setItem(s *grants.Set, it grants.Item, v bool) {
 	switch it {

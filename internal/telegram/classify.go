@@ -25,6 +25,8 @@ func (k ErrKind) String() string {
 		return "migrated"
 	case KindRateLimited:
 		return "rate_limited"
+	case KindTransient:
+		return "transient"
 	default:
 		return "transient"
 	}

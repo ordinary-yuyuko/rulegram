@@ -325,13 +325,13 @@ func TestChooseEligibility(t *testing.T) {
 	ctx := context.Background()
 	el := &fakeEligibility{result: auth.EligibleUnknown}
 	e := newLoginEnvWith(t, el)
-	view, cookie, token := e.create(t, "")
+	view, _, token := e.create(t, "")
 	open, _ := e.svc.OpenLink(ctx, token, alice, 1000)
 
 	if _, proceed, err := e.svc.PreCheck(ctx, open.RequestID, alice, choice(wrongDigit(view, open))); proceed || err != nil {
 		t.Fatalf("wrong digit should not proceed: %v %v", proceed, err)
 	}
-	view, cookie, token = e.create(t, "")
+	view, cookie, token := e.create(t, "")
 	open, _ = e.svc.OpenLink(ctx, token, alice, 1000)
 	if len(el.calls) != 0 {
 		t.Fatalf("eligibility asked before a correct pick: %v", el.calls)

@@ -111,7 +111,7 @@ func (s *Service) apply(ctx context.Context, tx *gorm.DB, cur *store.Group, res 
 			if created.RowsAffected == 0 {
 				return errInsertRace
 			}
-		} else if err := tx.WithContext(ctx).Select("*").Omit(writeBackOmit...).Updates(res.Group).Error; err != nil {
+		} else if err := tx.WithContext(ctx).Select("*").Omit(writeBackOmit...).Updates(res.Group).Error; err != nil { //nolint:unqueryvet // Select("*") makes Updates write back zero-valued fields too; Omit excludes the columns that must not be written
 			return err
 		}
 	}

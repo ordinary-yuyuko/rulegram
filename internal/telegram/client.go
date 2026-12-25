@@ -22,15 +22,6 @@ type Client struct {
 	onUnauthorized func()
 }
 
-func (c *Client) OnUnauthorized(f func()) { c.onUnauthorized = f }
-
-func (c *Client) seen(err error) error {
-	if err != nil && c.onUnauthorized != nil && errors.Is(err, bot.ErrorUnauthorized) {
-		c.onUnauthorized()
-	}
-	return err
-}
-
 func New(token, endpoint string, httpClient *http.Client) (*Client, error) {
 	opts := []bot.Option{bot.WithServerURL(endpoint), bot.WithSkipGetMe()}
 	if httpClient != nil {
@@ -41,6 +32,15 @@ func New(token, endpoint string, httpClient *http.Client) (*Client, error) {
 		return nil, fmt.Errorf("telegram client for %s: %w", endpoint, err)
 	}
 	return &Client{Bot: b, endpoint: endpoint, retry: []time.Duration{time.Second, 2 * time.Second}}, nil
+}
+
+func (c *Client) OnUnauthorized(f func()) { c.onUnauthorized = f }
+
+func (c *Client) seen(err error) error {
+	if err != nil && c.onUnauthorized != nil && errors.Is(err, bot.ErrorUnauthorized) {
+		c.onUnauthorized()
+	}
+	return err
 }
 
 type Me struct {

@@ -37,7 +37,7 @@ type pollerConfig struct {
 	Allowed  []string
 	Log      *slog.Logger
 	Wait     waitFunc
-	Route    func(d *dispatcher, work context.Context) tgbot.HandlerFunc
+	Route    func(work context.Context, d *dispatcher) tgbot.HandlerFunc
 	OnStart  func(ctx context.Context, b *tgbot.Bot) error
 	OnError  func(err error, cancel context.CancelFunc)
 	Watch    func(ctx context.Context, cancel context.CancelFunc)
@@ -72,7 +72,7 @@ func startPoller(parent context.Context, cfg pollerConfig) (*poller, error) {
 		// The library hands updates over one at a time in arrival order only with synchronous
 		// handlers; the handler then fans them out per chat through the dispatcher.
 		tgbot.WithNotAsyncHandlers(),
-		tgbot.WithDefaultHandler(cfg.Route(d, work)),
+		tgbot.WithDefaultHandler(cfg.Route(work, d)),
 		// The library puts the raw text of an update it cannot decode into the error, and a
 		// forwarded BotFather message carries a token.
 		tgbot.WithErrorsHandler(func(err error) {

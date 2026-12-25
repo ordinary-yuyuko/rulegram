@@ -216,6 +216,8 @@ func (s *Service) OpenLink(ctx context.Context, token string, tg TelegramUser, c
 			res.EditFirstKind = botmsg.KindContinued
 		}
 		return res, nil
+	case kv.OpenInvalid:
+		return invalid, nil
 	default:
 		return invalid, nil
 	}
@@ -299,6 +301,8 @@ func (s *Service) choose(ctx context.Context, id string, tg TelegramUser, choice
 		return ChooseResult{EditMessage: true, Message: botmsg.KindWrongDigits}, nil
 	case kv.ChooseNotOwner:
 		return ChooseResult{ShowToast: true, Toast: botmsg.KindNotOwner}, nil
+	case kv.ChooseOK, kv.ChooseInvalid:
+		fallthrough
 	default:
 		if current == "" {
 			return chooseExpired, nil

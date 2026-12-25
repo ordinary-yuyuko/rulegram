@@ -14,10 +14,8 @@ var (
 )
 
 //go:fix inline
-func strPtr(s string) *string { return new(s) }
 
 //go:fix inline
-func i64Ptr(v int64) *int64 { return new(v) }
 
 func registered(status string) *store.Group {
 	return &store.Group{ID: 7, ChatID: -100, Title: "Old", Type: "supergroup", BotStatus: status, JoinedAt: tBefore, AddedByID: new(int64(1)), AddedByName: new("Ann")}

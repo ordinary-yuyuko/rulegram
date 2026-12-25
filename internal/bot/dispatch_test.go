@@ -5,6 +5,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -48,6 +49,10 @@ func TestDispatchKeysIndependent(t *testing.T) {
 }
 
 func TestDispatchFullQueueBlocks(t *testing.T) {
+	synctest.Test(t, testDispatchFullQueueBlocks)
+}
+
+func testDispatchFullQueueBlocks(t *testing.T) {
 	d := newDispatcher()
 	ctx := context.Background()
 	release := make(chan struct{})
@@ -62,15 +67,12 @@ func TestDispatchFullQueueBlocks(t *testing.T) {
 		d.Submit(ctx, -1, func(context.Context) {})
 		submitted.Store(true)
 	}()
-	time.Sleep(50 * time.Millisecond)
+	synctest.Wait()
 	if submitted.Load() {
 		t.Fatal("Submit did not block on a full queue")
 	}
 	close(release)
-	deadline := time.Now().Add(5 * time.Second)
-	for !submitted.Load() && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
+	synctest.Wait()
 	if !submitted.Load() {
 		t.Fatal("blocked Submit never returned")
 	}

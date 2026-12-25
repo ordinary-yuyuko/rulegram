@@ -47,6 +47,8 @@ func (c *Client) LookupUsername(ctx context.Context, name string) (Reference, st
 		r.Kind = ReferenceChannel
 	case models.ChatTypeGroup, models.ChatTypeSupergroup:
 		r.Kind = ReferenceGroup
+	case models.ChatTypePrivate:
+		fallthrough
 	default:
 		r.Kind = ReferenceUser
 		// getChat carries no is_bot; Telegram requires every bot username to end in "bot" and

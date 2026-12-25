@@ -29,23 +29,36 @@ var (
 type doneCounter struct {
 	context.Context
 
-	n *atomic.Int32
+	n *waitCount
+}
+
+type waitCount struct {
+	n atomic.Int32
+	// poke has room for one pending wake-up, so a send that finds it full loses nothing.
+	poke chan struct{}
+}
+
+func newWaitCount() *waitCount { return &waitCount{poke: make(chan struct{}, 1)} }
+
+func (w *waitCount) atLeast(t *testing.T, n int32) {
+	t.Helper()
+	deadline := time.After(5 * time.Second)
+	for w.n.Load() < n {
+		select {
+		case <-w.poke:
+		case <-deadline:
+			t.Fatalf("only %d callers reached the wait, want %d", w.n.Load(), n)
+		}
+	}
 }
 
 func (c doneCounter) Done() <-chan struct{} {
-	c.n.Add(1)
-	return c.Context.Done()
-}
-
-func waitUntil(t *testing.T, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for !cond() {
-		if time.Now().After(deadline) {
-			t.Fatal("condition not reached")
-		}
-		time.Sleep(time.Millisecond)
+	c.n.n.Add(1)
+	select {
+	case c.n.poke <- struct{}{}:
+	default:
 	}
+	return c.Context.Done()
 }
 
 func (h *harness) gate() chan struct{} {
@@ -61,16 +74,16 @@ func TestSyncSingleFlight(t *testing.T) {
 	gate := h.gate()
 
 	const n = 6
-	var waiting atomic.Int32
+	waiting := newWaitCount()
 	results := make([]SyncResult, n)
 	errs := make([]error, n)
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Go(func() {
-			results[i], errs[i] = h.svc.Sync(doneCounter{context.Background(), &waiting}, g, SyncOptions{})
+			results[i], errs[i] = h.svc.Sync(doneCounter{context.Background(), waiting}, g, SyncOptions{})
 		})
 	}
-	waitUntil(t, func() bool { return waiting.Load() >= n })
+	waiting.atLeast(t, n)
 	close(gate)
 	wg.Wait()
 	if c := h.tg.count("admins:"); c != 1 {
@@ -97,24 +110,27 @@ func TestSyncWaiterCancelDoesNotAffectOthers(t *testing.T) {
 	g := h.seed(t, -11, store.BotStatusPresent, -1)
 	h.tg.set(func() { h.tg.admins[-11] = []telegram.ChatMember{botMember()} })
 	gate := h.gate()
+	entered := make(chan struct{}, 1)
+	h.tg.set(func() { h.tg.entered = entered })
 
-	var waiting atomic.Int32
+	waiting := newWaitCount()
 	cctx, cancel := context.WithCancel(context.Background())
 	first := make(chan error, 1)
 	go func() {
-		_, err := h.svc.Sync(doneCounter{cctx, &waiting}, g, SyncOptions{})
+		_, err := h.svc.Sync(doneCounter{cctx, waiting}, g, SyncOptions{})
 		first <- err
 	}()
 	second := make(chan error, 1)
 	go func() {
-		_, err := h.svc.Sync(doneCounter{context.Background(), &waiting}, g, SyncOptions{})
+		_, err := h.svc.Sync(doneCounter{context.Background(), waiting}, g, SyncOptions{})
 		second <- err
 	}()
-	waitUntil(t, func() bool {
-		h.tg.mu.Lock()
-		defer h.tg.mu.Unlock()
-		return waiting.Load() >= 2 && h.tg.lastCtx != nil
-	})
+	waiting.atLeast(t, 2)
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("sync never reached getChatAdministrators")
+	}
 	cancel()
 	if err := <-first; !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled caller: %v", err)

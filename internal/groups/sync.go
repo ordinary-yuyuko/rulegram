@@ -59,7 +59,7 @@ func (s *Service) Sync(ctx context.Context, g *store.Group, opts SyncOptions) (S
 // SyncChat is Sync for a chat that may not be registered yet. An unregistered chat is keyed by its
 // chat ID, which is negative and never collides with the positive internal IDs Sync uses.
 func (s *Service) SyncChat(ctx context.Context, chatID int64, opts SyncOptions) (SyncResult, error) {
-	if g, err := s.GroupByChatID(ctx, chatID); err == nil && g != nil {
+	if g, ok, err := s.GroupByChatID(ctx, chatID); err == nil && ok {
 		return s.Sync(ctx, g, opts)
 	}
 	if opts.Type == "supergroup" {
@@ -87,7 +87,7 @@ func (s *Service) findMigrated(ctx context.Context, chatID int64) *store.Group {
 		if _, err := s.Sync(ctx, &list[i], SyncOptions{}); err != nil {
 			continue
 		}
-		if g, err := s.GroupByChatID(ctx, chatID); err == nil && g != nil {
+		if g, ok, err := s.GroupByChatID(ctx, chatID); err == nil && ok {
 			return g
 		}
 	}
@@ -212,6 +212,7 @@ func (s *Service) syncFailed(ctx context.Context, chatID int64, err error) (Sync
 			return SyncResult{}, 0, oerr
 		}
 		return SyncResult{ChatID: chatID}, 0, nil
+	case telegram.KindTransient, telegram.KindRateLimited:
 	}
 	d := s.o.Backoff
 	if kind == telegram.KindRateLimited && retry > 0 {

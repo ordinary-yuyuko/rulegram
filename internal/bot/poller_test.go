@@ -32,7 +32,7 @@ func newBlockingJob() *blockingJob {
 	return &blockingJob{started: make(chan struct{}), release: make(chan struct{})}
 }
 
-func (j *blockingJob) route(d *dispatcher, work context.Context) tgbot.HandlerFunc {
+func (j *blockingJob) route(work context.Context, d *dispatcher) tgbot.HandlerFunc {
 	return func(_ context.Context, _ *tgbot.Bot, u *models.Update) {
 		d.Submit(work, 1, func(ctx context.Context) {
 			close(j.started)
@@ -47,7 +47,7 @@ func (j *blockingJob) route(d *dispatcher, work context.Context) tgbot.HandlerFu
 	}
 }
 
-func pollerFor(t *testing.T, tg *faketg.Server, route func(*dispatcher, context.Context) tgbot.HandlerFunc, w waitFunc) *poller {
+func pollerFor(t *testing.T, tg *faketg.Server, route func(context.Context, *dispatcher) tgbot.HandlerFunc, w waitFunc) *poller {
 	t.Helper()
 	p, err := startPoller(context.Background(), pollerConfig{
 		Token: faketg.Token, Endpoint: tg.URL(), Allowed: AllowedUpdates,
@@ -179,6 +179,20 @@ type fakeUserBots struct {
 	seen     []int64
 	forwards []userbots.Forward
 	reply    userbots.Reply
+	// changed is closed and replaced on every recorded call so waiters can block on it.
+	changed chan struct{}
+}
+
+func (f *fakeUserBots) changedLocked() chan struct{} {
+	if f.changed == nil {
+		f.changed = make(chan struct{})
+	}
+	return f.changed
+}
+
+func (f *fakeUserBots) notifyLocked() {
+	close(f.changedLocked())
+	f.changed = make(chan struct{})
 }
 
 func (f *fakeUserBots) Wanted(context.Context) ([]userbots.Want, error) { return nil, nil }
@@ -186,34 +200,40 @@ func (f *fakeUserBots) Register(_ context.Context, fw userbots.Forward) userbots
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.forwards = append(f.forwards, fw)
+	f.notifyLocked()
 	return f.reply
 }
 func (f *fakeUserBots) ObserveSelf(_ context.Context, _ int64, c userbots.Chat, status string, admin bool) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.selfs = append(f.selfs, fmt.Sprintf("%d:%s:%v", c.ID, status, admin))
+	f.notifyLocked()
 	return nil
 }
 func (f *fakeUserBots) Seen(_ context.Context, _ int64, c userbots.Chat) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.seen = append(f.seen, c.ID)
+	f.notifyLocked()
 	return nil
 }
 func (f *fakeUserBots) MarkTokenInvalid(_ context.Context, _ int64, rev int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.invalid = append(f.invalid, rev)
+	f.notifyLocked()
 }
 func (f *fakeUserBots) MarkOccupied(_ context.Context, _ int64, at time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.occupied = append(f.occupied, at)
+	f.notifyLocked()
 }
 func (f *fakeUserBots) ClearOccupied(context.Context, int64) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.cleared++
+	f.notifyLocked()
 }
 
 func (f *fakeUserBots) get(fn func(f *fakeUserBots) bool) bool {
@@ -226,11 +246,42 @@ type fakeBotKV struct {
 	mu    sync.Mutex
 	cool  map[string]time.Time
 	lasts int
+	takes int
+	// changed is closed and replaced on every TakeCooldown so waiters can block on it.
+	changed chan struct{}
+}
+
+func (k *fakeBotKV) changedLocked() chan struct{} {
+	if k.changed == nil {
+		k.changed = make(chan struct{})
+	}
+	return k.changed
+}
+
+func (k *fakeBotKV) waitTakes(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.After(testWait)
+	for {
+		k.mu.Lock()
+		got, changed := k.takes, k.changedLocked()
+		k.mu.Unlock()
+		if got >= n {
+			return
+		}
+		select {
+		case <-changed:
+		case <-deadline:
+			t.Fatalf("TakeCooldown called %d times, want %d", got, n)
+		}
+	}
 }
 
 func (k *fakeBotKV) TakeCooldown(_ context.Context, key string, d time.Duration) (bool, time.Duration, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
+	k.takes++
+	close(k.changedLocked())
+	k.changed = make(chan struct{})
 	if k.cool == nil {
 		k.cool = map[string]time.Time{}
 	}
@@ -290,13 +341,50 @@ func startUserPoller(t *testing.T, spec PollSpec, now func() time.Time, tune ...
 
 func (e *ubEnv) wait(t *testing.T, what string, fn func(f *fakeUserBots) bool) {
 	t.Helper()
-	deadline := time.Now().Add(testWait)
-	for !e.ub.get(fn) {
-		if time.Now().After(deadline) {
+	deadline := time.After(testWait)
+	for {
+		e.ub.mu.Lock()
+		ok, changed := fn(e.ub), e.ub.changedLocked()
+		e.ub.mu.Unlock()
+		if ok {
+			return
+		}
+		select {
+		case <-changed:
+		case <-deadline:
 			t.Fatalf("timed out: %s", what)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+const settleText = "settle-sentinel"
+
+// settleRoute wraps route so that settle can tell when the poller has handed over its sentinel.
+// The poller hands updates over one at a time in arrival order, so by then every earlier update is
+// in the dispatcher, and Stop drains it.
+func settleRoute(route func(context.Context, *dispatcher) tgbot.HandlerFunc) (func(context.Context, *dispatcher) tgbot.HandlerFunc, <-chan struct{}) {
+	seen := make(chan struct{})
+	var once sync.Once
+	return func(work context.Context, d *dispatcher) tgbot.HandlerFunc {
+		inner := route(work, d)
+		return func(ctx context.Context, b *tgbot.Bot, u *models.Update) {
+			inner(ctx, b, u)
+			if u.Message != nil && u.Message.Text == settleText {
+				once.Do(func() { close(seen) })
+			}
+		}
+	}, seen
+}
+
+func settle(t *testing.T, tg *faketg.Server, p *poller, seen <-chan struct{}) {
+	t.Helper()
+	tg.PushMessage(models.ChatTypeChannel, -1009999, "", settleText)
+	select {
+	case <-seen:
+	case <-time.After(testWait):
+		t.Fatal("settle update never reached the poller")
+	}
+	p.Stop()
 }
 
 func (e *ubEnv) done(t *testing.T) {
@@ -333,7 +421,7 @@ func TestUserPollerUnauthorizedStops(t *testing.T) {
 		t.Fatalf("invalid %v", e.ub.invalid)
 	}
 	n := len(e.tg.CallsFor(ubToken, "getUpdates"))
-	time.Sleep(300 * time.Millisecond)
+	e.p.Stop()
 	if m := len(e.tg.CallsFor(ubToken, "getUpdates")); m != n {
 		t.Fatalf("kept polling after 401: %d → %d", n, m)
 	}
@@ -381,7 +469,7 @@ func TestUserPollerTrialRun(t *testing.T) {
 
 	e = startUserPoller(t, PollSpec{Rev: 1, OccupiedSince: &since}, time.Now, func(tg *faketg.Server) { tg.FailToken(ubToken, "getUpdates", 1, 409) })
 	e.done(t)
-	time.Sleep(400 * time.Millisecond)
+	e.p.Stop()
 	if e.ub.get(func(f *fakeUserBots) bool { return f.cleared != 0 || len(f.occupied) != 0 }) {
 		t.Fatal("trial with a conflict cleared or re-marked")
 	}
@@ -399,11 +487,8 @@ func TestUserPollerUpdates(t *testing.T) {
 	e.tg.PushPrivateTo(ubToken, 42, "zh", "hello")
 	e.tg.PushPrivateTo(ubToken, 42, "zh", "again")
 	sent := func() []faketg.SentMessage { return e.tg.SentBy(ubToken, 42) }
-	deadline := time.Now().Add(testWait)
-	for len(sent()) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(200 * time.Millisecond)
+	e.kv.waitTakes(t, 2)
+	e.p.Stop()
 	if s := sent(); len(s) != 1 || s[0].Text != botmsg.Text("zh", botmsg.KindUserBotAbout, nil) {
 		t.Fatalf("dm replies %+v", s)
 	}
@@ -421,13 +506,11 @@ func TestMainBotForwardRegisters(t *testing.T) {
 	tg := faketg.New(t)
 	ub := &fakeUserBots{reply: userbots.Reply{Code: "registered", Kind: botmsg.KindUserBotAbout}}
 	h := &handler{botID: faketg.BotID, log: slog.New(slog.DiscardHandler), userBots: ub}
-	p := pollerFor(t, tg, h.route, realWait)
+	route, seen := settleRoute(h.route)
+	p := pollerFor(t, tg, route, realWait)
 	defer p.Stop()
 	tg.PushBotFatherForward(42, "/start "+faketg.BotFatherTokenText(ubToken))
-	deadline := time.Now().Add(testWait)
-	for len(tg.Sent(42)) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
+	settle(t, tg, p, seen)
 	if !ub.get(func(f *fakeUserBots) bool {
 		return len(f.forwards) == 1 && f.forwards[0].FromID == 42 && f.forwards[0].OriginKind == userbots.OriginUser &&
 			f.forwards[0].OriginID == faketg.BotFatherID && f.forwards[0].OriginIsBot && f.forwards[0].OriginUsername == "BotFather" &&
@@ -444,15 +527,12 @@ func TestMainBotHandTypedToken(t *testing.T) {
 	tg := faketg.New(t)
 	ub := &fakeUserBots{}
 	h := &handler{botID: faketg.BotID, log: slog.New(slog.DiscardHandler), userBots: ub}
-	p := pollerFor(t, tg, h.route, realWait)
+	route, seen := settleRoute(h.route)
+	p := pollerFor(t, tg, route, realWait)
 	defer p.Stop()
 	tg.PushMessage(models.ChatTypePrivate, 42, "zh", "my token "+ubToken)
 	tg.PushMessage(models.ChatTypePrivate, 43, "", "just chatting")
-	deadline := time.Now().Add(testWait)
-	for len(tg.Sent(42)) == 0 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(200 * time.Millisecond)
+	settle(t, tg, p, seen)
 	s := tg.Sent(42)
 	if len(s) != 1 || s[0].Text != botmsg.Text("zh", botmsg.KindRegNotBotFather, nil) || strings.Contains(s[0].Text, ubToken) {
 		t.Fatalf("reply %+v", s)

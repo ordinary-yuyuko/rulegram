@@ -45,6 +45,62 @@ type env struct {
 	tg  *faketg.Server
 	mr  *miniredis.Miniredis
 	db  *gorm.DB
+
+	stop    func(t *testing.T)
+	settled <-chan struct{}
+}
+
+const settleText = "settle-sentinel"
+
+// settleWatch sees the bot's trace of each update as the poller hands it over, without changing
+// what the wrapped handler receives.
+type settleWatch struct {
+	slog.Handler
+
+	once *sync.Once
+	seen chan struct{}
+}
+
+func (w settleWatch) Enabled(ctx context.Context, l slog.Level) bool {
+	return l == logx.LevelTrace || w.Handler.Enabled(ctx, l)
+}
+
+func (w settleWatch) Handle(ctx context.Context, r slog.Record) error {
+	if r.Level == logx.LevelTrace && r.Message == "telegram update received" {
+		r.Attrs(func(a slog.Attr) bool {
+			if raw, ok := a.Value.Any().(json.RawMessage); ok && strings.Contains(string(raw), settleText) {
+				w.once.Do(func() { close(w.seen) })
+				return false
+			}
+			return true
+		})
+	}
+	if !w.Handler.Enabled(ctx, r.Level) {
+		return nil
+	}
+	return w.Handler.Handle(ctx, r)
+}
+
+func (w settleWatch) WithAttrs(as []slog.Attr) slog.Handler {
+	return settleWatch{Handler: w.Handler.WithAttrs(as), once: w.once, seen: w.seen}
+}
+
+func (w settleWatch) WithGroup(name string) slog.Handler {
+	return settleWatch{Handler: w.Handler.WithGroup(name), once: w.once, seen: w.seen}
+}
+
+// settle stops the bot once every update pushed so far has been handled. It pushes a channel
+// message the bot ignores; the poller hands updates over one at a time in arrival order, so once
+// that one is traced every earlier update is in the dispatcher, and stopping drains it.
+func (e *env) settle(t *testing.T) {
+	t.Helper()
+	e.tg.PushMessage(models.ChatTypeChannel, -1009999, "", settleText)
+	select {
+	case <-e.settled:
+	case <-time.After(wait):
+		t.Fatal("settle update never reached the bot")
+	}
+	e.stop(t)
 }
 
 func newEnv(t *testing.T) *env {
@@ -92,28 +148,34 @@ func newEnvQueue(t *testing.T, el auth.Eligibility, log *slog.Logger, in intake.
 	if withGroups {
 		gs = groups.New(groups.Options{DB: db, KV: kv.NewStore(rdb), TG: client, BotID: faketg.BotID, Log: log, AdminRefresh: time.Hour, DefaultLocale: "en", Lifetime: ctx})
 	}
+	settled := make(chan struct{})
+	botLog := slog.New(settleWatch{Handler: log.Handler(), once: &sync.Once{}, seen: settled})
 	done := make(chan error, 1)
 	go func() {
 		done <- bot.Start(ctx, bot.Deps{Auth: svc, TG: client, Groups: gs, Intake: in, Queue: q, Lease: bot.NewLease(kv.NewStore(rdb), "test")}, bot.Config{
 			Token: faketg.Token, BotID: faketg.BotID, Endpoint: fake.URL(), PublicURL: publicURL,
-			Log: log,
+			Log: botLog,
 		})
 	}()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Errorf("bot.Start: %v", err)
+	var stopOnce sync.Once
+	stop := func(t *testing.T) {
+		stopOnce.Do(func() {
+			cancel()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Errorf("bot.Start: %v", err)
+				}
+			case <-time.After(wait):
+				t.Error("bot did not stop")
 			}
-		case <-time.After(wait):
-			t.Error("bot did not stop")
-		}
-	})
+		})
+	}
+	t.Cleanup(func() { stop(t) })
 	if got := fake.WaitFor("deleteWebhook", 1, wait); len(got) != 1 || got[0].Params["drop_pending_updates"] == "true" {
 		t.Fatalf("deleteWebhook calls %+v", got)
 	}
-	return &env{svc: svc, tg: fake, mr: mr, db: db}
+	return &env{svc: svc, tg: fake, mr: mr, db: db, stop: stop, settled: settled}
 }
 
 var startRe = regexp.MustCompile(`\?start=(.+)$`)
@@ -253,7 +315,7 @@ func TestGroupStartIgnored(t *testing.T) {
 	// 之后再发一条私聊，确认前两条已经处理完。
 	e.tg.PushMessage(models.ChatTypePrivate, 42, "en", "/start")
 	e.tg.WaitFor("sendMessage", 1, wait)
-	time.Sleep(100 * time.Millisecond)
+	e.settle(t)
 	calls := e.tg.Calls("sendMessage")
 	if len(calls) != 1 || calls[0].Params["chat_id"] != "42" {
 		t.Fatalf("sendMessage %+v", calls)
@@ -365,7 +427,7 @@ func TestNotOwnerToast(t *testing.T) {
 	if len(ans) != 1 || ans[0].Params["text"] != botmsg.Text("en", botmsg.KindNotOwner, nil) {
 		t.Fatalf("answer %+v", ans)
 	}
-	time.Sleep(100 * time.Millisecond)
+	e.settle(t)
 	if got := e.tg.Calls("editMessageText"); len(got) != 0 {
 		t.Fatalf("message edited: %+v", got)
 	}
@@ -391,8 +453,7 @@ func TestSameAccountReopenEditsOldFirst(t *testing.T) {
 	e := newEnv(t)
 	_, token := e.create(t)
 	first := e.openConfirm(t, 42, "en", token, 1)
-	// sendMessage 返回后 bot 才调用 RecordLoginMessage，等它记下旧消息。
-	time.Sleep(200 * time.Millisecond)
+	// sendMessage 返回后 bot 才调用 RecordLoginMessage；同一私聊的更新按顺序处理，第二次打开时旧消息已记下。
 	second := e.openConfirm(t, 42, "en", token, 2)
 	edits := e.tg.WaitFor("editMessageText", 1, wait)
 	if len(edits) != 1 || edits[0].Params["text"] != botmsg.Text("en", botmsg.KindContinued, nil) {
@@ -516,6 +577,21 @@ type fakeIntake struct {
 	snaps []material.Snapshot
 	chats []int64
 	srcs  []intake.Source
+	// changed is closed and replaced on every Accept so waiters can block on it.
+	changed chan struct{}
+}
+
+func (f *fakeIntake) changedLocked() chan struct{} {
+	if f.changed == nil {
+		f.changed = make(chan struct{})
+	}
+	return f.changed
+}
+
+func (f *fakeIntake) next() <-chan struct{} {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.changedLocked()
 }
 
 func (f *fakeIntake) Accept(_ context.Context, src intake.Source, chatID int64, snap material.Snapshot) error {
@@ -524,6 +600,8 @@ func (f *fakeIntake) Accept(_ context.Context, src intake.Source, chatID int64, 
 	f.srcs = append(f.srcs, src)
 	f.chats = append(f.chats, chatID)
 	f.snaps = append(f.snaps, snap)
+	close(f.changedLocked())
+	f.changed = make(chan struct{})
 	return nil
 }
 
@@ -542,25 +620,19 @@ func TestEditedMessagesReachIntake(t *testing.T) {
 	e.tg.PushUpdateTwice(models.Update{EditedMessage: &models.Message{ID: 8, From: from, Chat: models.Chat{ID: 51, Type: models.ChatTypePrivate}, Text: "private edit", EditDate: 100}})
 	e.tg.PushGroupEdit(chat, models.Message{ID: 9, From: from, Text: "edited"}, 200)
 
-	deadline := time.Now().Add(wait)
-	for {
-		chats, snaps := in.taken()
-		if len(snaps) > 0 {
-			if len(snaps) != 1 || chats[0] != chat || snaps[0].Message == nil || snaps[0].Message.ID != 9 || snaps[0].Message.EditDate != 200 || snaps[0].Message.Text != "edited" {
-				t.Fatalf("intake got %v %+v", chats, snaps)
-			}
-			in.mu.Lock()
-			src := in.srcs[0]
-			in.mu.Unlock()
-			if src.BotID != faketg.BotID {
-				t.Fatalf("intake source %+v", src)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("edited group message never reached intake")
-		}
-		time.Sleep(10 * time.Millisecond)
+	e.settle(t)
+	chats, snaps := in.taken()
+	if len(snaps) == 0 {
+		t.Fatal("edited group message never reached intake")
+	}
+	if len(snaps) != 1 || chats[0] != chat || snaps[0].Message == nil || snaps[0].Message.ID != 9 || snaps[0].Message.EditDate != 200 || snaps[0].Message.Text != "edited" {
+		t.Fatalf("intake got %v %+v", chats, snaps)
+	}
+	in.mu.Lock()
+	src := in.srcs[0]
+	in.mu.Unlock()
+	if src.BotID != faketg.BotID {
+		t.Fatalf("intake source %+v", src)
 	}
 }
 
@@ -585,26 +657,20 @@ func TestMemberJoinsReachIntake(t *testing.T) {
 	e.tg.JoinMember(chat, 60, faketg.JoinOptions{By: 40})
 	e.tg.JoinMember(chat, 50, faketg.JoinOptions{ViaJoinRequest: true, By: 40})
 
-	deadline := time.Now().Add(wait)
-	for {
-		chats, snaps := in.taken()
-		if len(snaps) >= 2 {
-			if len(snaps) != 2 || chats[0] != chat || chats[1] != chat {
-				t.Fatalf("intake got %v %+v", chats, snaps)
-			}
-			bot, req := snaps[0].Join, snaps[1].Join
-			if snaps[0].Event != material.EventMemberJoin || bot == nil || bot.Member.ID != 60 || !bot.Member.IsBot || bot.Actor.ID != 40 || material.JoinMethod(*bot) != material.JoinByAdded {
-				t.Fatalf("bot join %+v", snaps[0])
-			}
-			if req == nil || req.Member.ID != 50 || material.JoinMethod(*req) != material.JoinByRequest || snaps[1].Chat.ID != chat {
-				t.Fatalf("request join %+v", snaps[1])
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("joins never reached intake: %d", len(snaps))
-		}
-		time.Sleep(10 * time.Millisecond)
+	e.settle(t)
+	chats, snaps := in.taken()
+	if len(snaps) < 2 {
+		t.Fatalf("joins never reached intake: %d", len(snaps))
+	}
+	if len(snaps) != 2 || chats[0] != chat || chats[1] != chat {
+		t.Fatalf("intake got %v %+v", chats, snaps)
+	}
+	bot, req := snaps[0].Join, snaps[1].Join
+	if snaps[0].Event != material.EventMemberJoin || bot == nil || bot.Member.ID != 60 || !bot.Member.IsBot || bot.Actor.ID != 40 || material.JoinMethod(*bot) != material.JoinByAdded {
+		t.Fatalf("bot join %+v", snaps[0])
+	}
+	if req == nil || req.Member.ID != 50 || material.JoinMethod(*req) != material.JoinByRequest || snaps[1].Chat.ID != chat {
+		t.Fatalf("request join %+v", snaps[1])
 	}
 }
 
@@ -623,20 +689,14 @@ func TestJoinRequestsReachIntake(t *testing.T) {
 	}
 	e.tg.PushJoinRequest(chat, models.User{ID: 201, FirstName: "张三"}, "代发", &models.ChatInviteLink{Name: "官网", Creator: models.User{ID: 40}}, 99)
 
-	deadline := time.Now().Add(wait)
-	for {
-		chats, snaps := in.taken()
-		if len(snaps) > 0 {
-			r := snaps[0].JoinRequest
-			if len(snaps) != 1 || chats[0] != chat || snaps[0].Event != material.EventJoinRequest || r == nil || r.Applicant.ID != 201 || r.Bio != "代发" || r.Date != 99 || r.InviteLink == nil || r.InviteLink.Name != "官网" {
-				t.Fatalf("intake got %v %+v", chats, snaps)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("join request never reached intake")
-		}
-		time.Sleep(10 * time.Millisecond)
+	e.settle(t)
+	chats, snaps := in.taken()
+	if len(snaps) == 0 {
+		t.Fatal("join request never reached intake")
+	}
+	r := snaps[0].JoinRequest
+	if len(snaps) != 1 || chats[0] != chat || snaps[0].Event != material.EventJoinRequest || r == nil || r.Applicant.ID != 201 || r.Bio != "代发" || r.Date != 99 || r.InviteLink == nil || r.InviteLink.Name != "官网" {
+		t.Fatalf("intake got %v %+v", chats, snaps)
 	}
 }
 
@@ -659,19 +719,13 @@ func TestUnservedGroupStillRefreshes(t *testing.T) {
 	e.tg.PushGroupText(chat, 41, "hello")
 	e.tg.Rename(chat, "Renamed")
 
-	deadline := time.Now().Add(wait)
-	for {
-		var cur store.Group
-		if err := e.db.Take(&cur, g.ID).Error; err != nil {
-			t.Fatal(err)
-		}
-		if cur.Title == "Renamed" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("title never refreshed")
-		}
-		time.Sleep(10 * time.Millisecond)
+	e.settle(t)
+	var cur store.Group
+	if err := e.db.Take(&cur, g.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if cur.Title != "Renamed" {
+		t.Fatal("title never refreshed")
 	}
 	if _, err := store.GetGroupAdmin(context.Background(), e.db, g.ID, 41); err != nil {
 		t.Fatalf("admin change not observed: %v", err)

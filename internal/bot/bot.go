@@ -157,7 +157,7 @@ func isGroup(t models.ChatType) bool {
 
 // The handler must stay fast: it runs on the library's single polling worker. Keys are chat IDs
 // for groups (negative) and user IDs for private chats (positive), so they never collide.
-func (h *handler) route(d *dispatcher, ctx context.Context) tgbot.HandlerFunc {
+func (h *handler) route(ctx context.Context, d *dispatcher) tgbot.HandlerFunc {
 	return func(_ context.Context, b *tgbot.Bot, u *models.Update) { h.handle(ctx, d, b, u) }
 }
 

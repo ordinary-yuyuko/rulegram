@@ -123,7 +123,7 @@ func (u *userPoll) trial(ctx context.Context, _ context.CancelFunc) {
 	}
 }
 
-func (u *userPoll) route(d *dispatcher, work context.Context) tgbot.HandlerFunc {
+func (u *userPoll) route(work context.Context, d *dispatcher) tgbot.HandlerFunc {
 	return func(_ context.Context, b *tgbot.Bot, upd *models.Update) {
 		u.touch(work)
 		u.handle(work, d, b, upd)
@@ -180,12 +180,12 @@ func (u *userPoll) serve(ctx context.Context, chat models.Chat, upd *models.Upda
 	if h.groups == nil || h.intake == nil {
 		return
 	}
-	g, err := h.groups.GroupByChatID(ctx, chat.ID)
+	g, ok, err := h.groups.GroupByChatID(ctx, chat.ID)
 	if err != nil {
 		h.logErr("load group failed", chat.ID, err)
 		return
 	}
-	if g == nil {
+	if !ok {
 		return
 	}
 	st, err := h.groups.ServiceState(ctx, g)
@@ -224,6 +224,7 @@ func (u *userPoll) onSelf(ctx context.Context, cm *models.ChatMemberUpdated) {
 		if m.Restricted != nil && m.Restricted.IsMember {
 			status = store.BotStatusPresent
 		}
+	case models.ChatMemberTypeLeft, models.ChatMemberTypeBanned:
 	}
 	chat := userbots.Chat{ID: cm.Chat.ID, Title: cm.Chat.Title, Type: string(cm.Chat.Type)}
 	if err := u.h.userBots.ObserveSelf(ctx, u.spec.BotID, chat, status, admin); err != nil {

@@ -187,12 +187,15 @@ func (s *Service) Detail(ctx context.Context, groupID int64) (GroupDetail, error
 		SendNodes: SendNodesView{Delegation: g.SendNodesDelegation}, Admins: admins}, nil
 }
 
-func (s *Service) GroupByChatID(ctx context.Context, chatID int64) (*store.Group, error) {
+func (s *Service) GroupByChatID(ctx context.Context, chatID int64) (*store.Group, bool, error) {
 	g, err := store.GetGroupByChatID(ctx, s.o.DB, chatID)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
+		return nil, false, nil
 	}
-	return g, err
+	if err != nil {
+		return nil, false, err
+	}
+	return g, true, nil
 }
 
 func (s *Service) Group(ctx context.Context, groupID int64) (*store.Group, error) {

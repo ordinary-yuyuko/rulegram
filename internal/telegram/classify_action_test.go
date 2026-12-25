@@ -90,6 +90,7 @@ func TestClassifyActionRightsByCall(t *testing.T) {
 		CallApprove:       ReasonNoInviteRight,
 		CallDecline:       ReasonNoInviteRight,
 		CallSendGroup:     ReasonNoSendRight,
+		CallSendPrivate:   ReasonNoSendRight,
 	}
 	for call, w := range want {
 		if got, _ := ClassifyAction(call, err); got != w {

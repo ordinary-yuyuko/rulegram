@@ -12,7 +12,6 @@ import (
 var testChat = models.Chat{ID: -1001, Type: models.ChatTypeSupergroup, Title: "群"}
 
 //go:fix inline
-func sptr(s string) *string { return new(s) }
 
 func TestMessageSnapshotRejectsServiceMessages(t *testing.T) {
 	for _, tc := range []struct {

@@ -146,6 +146,8 @@ func MemberPresent(m models.ChatMember) bool {
 		return true
 	case models.ChatMemberTypeRestricted:
 		return m.Restricted != nil && m.Restricted.IsMember
+	case models.ChatMemberTypeLeft, models.ChatMemberTypeBanned:
+		return false
 	default:
 		return false
 	}

@@ -65,18 +65,20 @@ func serviceEnv(t *testing.T, kinds []string, log *slog.Logger, q *fakeQueue) (*
 
 func waitText(t *testing.T, in *fakeIntake, text string) {
 	t.Helper()
-	deadline := time.Now().Add(wait)
+	deadline := time.After(wait)
 	for {
+		changed := in.next()
 		_, snaps := in.taken()
 		for _, s := range snaps {
 			if s.Message != nil && string(s.Message.Text) == text {
 				return
 			}
 		}
-		if time.Now().After(deadline) {
+		select {
+		case <-changed:
+		case <-deadline:
 			t.Fatalf("message %q never reached intake", text)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
 }
 

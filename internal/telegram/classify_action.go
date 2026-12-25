@@ -88,6 +88,8 @@ func rightFor(call Call) string {
 		return ReasonNoRestrictRight
 	case CallApprove, CallDecline:
 		return ReasonNoInviteRight
+	case CallSendGroup, CallSendPrivate:
+		return ReasonNoSendRight
 	default:
 		return ReasonNoSendRight
 	}

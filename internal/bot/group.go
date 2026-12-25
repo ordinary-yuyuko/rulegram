@@ -62,12 +62,12 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 		return
 	}
 
-	g, err := h.groups.GroupByChatID(ctx, chat.ID)
+	g, ok, err := h.groups.GroupByChatID(ctx, chat.ID)
 	if err != nil {
 		h.logErr("load group failed", chat.ID, err)
 		return
 	}
-	if g == nil || g.BotStatus != store.BotStatusPresent {
+	if !ok || g.BotStatus != store.BotStatusPresent {
 		h.groups.Probe(ctx, chat.ID, chat.Title, string(chat.Type))
 		return
 	}
@@ -101,6 +101,7 @@ func (h *handler) onGroupUpdate(ctx context.Context, _ *tgbot.Bot, u *models.Upd
 				change.AdminType = store.AdminTypeOwner
 			case models.ChatMemberTypeAdministrator:
 				change.AdminType = store.AdminTypeAdmin
+			case models.ChatMemberTypeMember, models.ChatMemberTypeRestricted, models.ChatMemberTypeLeft, models.ChatMemberTypeBanned:
 			}
 			h.logErr("observe admin change failed", chat.ID, h.groups.Observe(ctx, groups.Observation{ChatID: chat.ID, Member: change}))
 		}

@@ -12,7 +12,6 @@ import (
 )
 
 //go:fix inline
-func ip(v int) *int { return new(v) }
 
 func TestBudgetDefaultsUnset(t *testing.T) {
 	svc := grants.New(testdb.Open(t))

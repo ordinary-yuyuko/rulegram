@@ -316,7 +316,6 @@ func TestSetModeExcludesJoins(t *testing.T) {
 }
 
 //go:fix inline
-func ptr[T any](v T) *T { return new(v) }
 
 func TestPreviewModeMatchesSwitch(t *testing.T) {
 	ctx := context.Background()

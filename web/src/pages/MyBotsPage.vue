@@ -281,7 +281,8 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   height: 4px;
   border-radius: 2px;
   background: var(--surface-2);
-  border: 1px solid var(--edge);
+  /* 不用 border：非整数缩放下，边框内 2px 的填充会被取整成 2 或 3 个物理像素，几条额度条粗细不一 */
+  box-shadow: inset 0 0 0 1px var(--edge);
   overflow: hidden;
 }
 .meter i {

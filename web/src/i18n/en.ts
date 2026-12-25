@@ -22,6 +22,8 @@ const en: Widen<typeof zhCN> = {
     label: 'Navigation',
     workspace: 'Workspace',
     access: 'Access control',
+    docs: 'Docs',
+    github: 'GitHub repository',
     home: 'Home',
     devices: 'Devices',
     groups: 'My groups',
@@ -43,7 +45,6 @@ const en: Widen<typeof zhCN> = {
     close: 'Close',
   },
   shell: {
-    instance: 'This instance',
     statusOk: 'Operational',
     statusUnavailable: 'Service unavailable',
     statusFailed: '{list} unavailable',

@@ -18,6 +18,8 @@ export default {
     label: '页面导航',
     workspace: '工作区',
     access: '访问控制',
+    docs: '文档',
+    github: 'GitHub 仓库',
     home: '首页',
     devices: '用户设备',
     groups: '我的群',
@@ -39,7 +41,6 @@ export default {
     close: '关闭',
   },
   shell: {
-    instance: '当前实例',
     statusOk: '运行正常',
     statusUnavailable: '服务暂不可用',
     statusFailed: '{list} 不可用',

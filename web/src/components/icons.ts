@@ -3,6 +3,8 @@ export const PATHS = {
   devices: '<rect x="2.5" y="4" width="14" height="11" rx="1.5"/><path d="M6 19h7m-3.5-4v4"/><rect x="17" y="10" width="5" height="10" rx="1"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
   chevron: '<path d="m9 6 6 6-6 6"/>',
+  book: '<path d="M5 4.5h10.5a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3V4.5Zm0 12.5a3 3 0 0 1 3-3h10.5M9 8.5h6"/>',
+  external: '<path d="M13 5h6v6m0-6-9 9M10 6H5v13h13v-5"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   search: '<circle cx="10.8" cy="10.8" r="6"/><path d="m15.2 15.2 4 4"/>',
   logout: '<path d="M12 4H5v16h7m-3-8h12m-4-4 4 4-4 4"/>',

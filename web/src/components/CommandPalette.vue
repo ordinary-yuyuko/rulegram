@@ -49,6 +49,7 @@ const currentGroup = computed(() => {
 const allRows = computed<Row[]>(() => {
   const pages: Row[] = visibleNavGroups(auth.me?.is_root ?? false, auth.scope)
     .flatMap((g) => g.items)
+    .filter((item) => !item.external)
     .map((item) => ({ key: item.name, label: t(`nav.${item.name}`), path: item.path, icon: item.icon }))
   const g = currentGroup.value
   const groupPages: Row[] = g

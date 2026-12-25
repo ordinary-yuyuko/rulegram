@@ -173,27 +173,21 @@ onBeforeUnmount(() => {
     <a href="#main" class="skip-link" data-testid="skip-link" @click.prevent="focusMain">{{ t('shell.skipToMain') }}</a>
     <aside class="sidebar">
       <div class="side-brand"><BrandMark /></div>
-      <div class="instance">
-        <span class="instance-mark"><AppIcon name="box" :size="15" /></span>
-        <span class="instance-text">
-          <b data-testid="instance">{{ instance }}</b>
-          <small>{{ t('shell.instance') }}</small>
-        </span>
-      </div>
       <nav ref="sideNav" :class="{ 'fade-start': fadeStart, 'fade-end': fadeEnd }" :aria-label="t('nav.label')" @scroll.passive="updateNavFade">
         <div v-for="g in groups" :key="g.label" class="nav-group">
           <p>{{ t(g.label) }}</p>
-          <RouterLink
-            v-for="item in g.items"
-            :key="item.path"
-            :to="item.path"
-            class="nav-link"
-            :aria-current="currentName === item.name ? 'page' : undefined"
-          >
-            <AppIcon :name="item.icon" :size="17" />
-            <span>{{ t(`nav.${item.name}`) }}</span>
-            <i v-if="currentName === item.name" class="indicator" />
-          </RouterLink>
+          <template v-for="item in g.items" :key="item.path">
+            <a v-if="item.external" :href="item.path" target="_blank" rel="noopener noreferrer" class="nav-link" :data-testid="`nav-${item.name}`">
+              <AppIcon :name="item.icon" :size="17" />
+              <span>{{ t(`nav.${item.name}`) }}</span>
+              <AppIcon name="external" :size="12" class="nav-external" />
+            </a>
+            <RouterLink v-else :to="item.path" class="nav-link" :aria-current="currentName === item.name ? 'page' : undefined">
+              <AppIcon :name="item.icon" :size="17" />
+              <span>{{ t(`nav.${item.name}`) }}</span>
+              <i v-if="currentName === item.name" class="indicator" />
+            </RouterLink>
+          </template>
         </div>
       </nav>
       <div class="profile">
@@ -313,18 +307,6 @@ onBeforeUnmount(() => {
   align-items: center;
   border-bottom: 1px solid var(--edge);
 }
-.instance {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  margin: 17px 12px 5px;
-  padding: 8px;
-  border: 1px solid var(--edge);
-  border-radius: 6px;
-  background: var(--surface);
-  min-width: 0;
-}
-.instance-mark,
 .avatar {
   display: grid;
   place-items: center;
@@ -334,25 +316,6 @@ onBeforeUnmount(() => {
   background: var(--accent-soft);
   color: var(--accent);
   flex: none;
-}
-.instance-text {
-  min-width: 0;
-}
-.instance b,
-.instance small {
-  display: block;
-  line-height: 1.35;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.instance b {
-  font: 600 11px/1.35 var(--mono);
-}
-.instance small {
-  font-size: 10px;
-  color: var(--muted);
-  margin-top: 3px;
 }
 .sidebar nav {
   flex: 1;
@@ -384,6 +347,10 @@ onBeforeUnmount(() => {
 }
 .nav-link + .nav-link {
   margin-top: 3px;
+}
+.nav-external {
+  margin-left: auto;
+  color: var(--muted);
 }
 .nav-link:hover {
   background: var(--hover);
@@ -677,7 +644,6 @@ onBeforeUnmount(() => {
     gap: 2px;
   }
   .nav-group p,
-  .instance,
   .profile,
   .indicator {
     display: none;

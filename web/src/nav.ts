@@ -1,10 +1,12 @@
 import type { IconName } from './components/icons'
 import type { MeBody } from './api/gen/types.gen'
+import { PROJECT_URL } from './buildinfo'
 
 export interface NavItem {
   name: string
   path: string
   icon: IconName
+  external?: boolean
 }
 
 export interface NavGroup {
@@ -35,6 +37,7 @@ export const navGroups: NavGroup[] = [
       { name: 'rootSettings', path: '/root/settings', icon: 'settings' },
     ],
   },
+  { label: 'nav.docs', items: [{ name: 'github', path: PROJECT_URL, icon: 'book', external: true }] },
 ]
 
 export const navItems: NavItem[] = navGroups.flatMap((g) => g.items)
@@ -52,6 +55,6 @@ export function allowedInScope(navName: unknown, scope: Scope): boolean {
 export function visibleNavGroups(isRoot: boolean, scope: Scope): NavGroup[] {
   return navGroups
     .filter((g) => isRoot || !g.rootOnly)
-    .map((g) => ({ ...g, items: g.items.filter((i) => allowedInScope(i.name, scope)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => i.external || allowedInScope(i.name, scope)) }))
     .filter((g) => g.items.length > 0)
 }

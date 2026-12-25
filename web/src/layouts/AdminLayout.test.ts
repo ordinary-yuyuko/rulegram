@@ -276,7 +276,7 @@ describe('AdminLayout', () => {
     useAuthStore().me = { telegram_id: 3, display_name: 'carol', is_root: false, scope: 'bots' }
     const { wrapper } = await mountLayout('/my/bots')
     expect(wrapper.findAll('.nav-link').map((a) => a.attributes('href'))).toEqual(['/my/bots', '/devices', 'https://github.com/madousho-ai/rulegram'])
-    expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('我的 bot')
+    expect(wrapper.get('.nav-link[aria-current="page"]').text()).toContain('我的 Bot')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))
     await flushPromises()
     const rows = Array.from(document.querySelectorAll('[data-testid="command-palette"] [role="option"] .path')).map((r) => r.textContent)

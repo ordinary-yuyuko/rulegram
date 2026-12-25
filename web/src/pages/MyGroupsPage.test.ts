@@ -76,7 +76,7 @@ describe('MyGroupsPage', () => {
     expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('Greyed-out groups are ones the main bot has left')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('置灰的群是主 bot 已离开的群')
+    expect(wrapper.get('[data-testid="left-hint"]').text()).toContain('置灰的群是主 Bot 已离开的群')
   })
 
   it('marks each group with a group avatar', async () => {

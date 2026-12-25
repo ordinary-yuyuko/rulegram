@@ -209,7 +209,7 @@ describe('GroupActionLogsPage', () => {
     expect(wrapper.get('[data-testid="bot-3-name"]').text()).toBe('Bot ID 7002')
     i18n.global.locale.value = 'zh-CN'
     await flushPromises()
-    expect(wrapper.get('[data-testid="bot-1-instance"]').text()).toBe('本实例 bot')
+    expect(wrapper.get('[data-testid="bot-1-instance"]').text()).toBe('本实例 Bot')
     expect(wrapper.get('[data-testid="bot-2-owner"]').text()).toBe('登记人 Alice')
   })
 

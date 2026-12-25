@@ -158,8 +158,8 @@ describe('ExecutionRecordPage', () => {
     i18n.global.locale.value = 'zh-CN'
     api.getExecutionRecord.mockResolvedValue(res({ ...detail(null), bot: { id: 7001, username: null, is_instance: false, owner: { telegram_id: 111, display_name: 'Alice' } } }))
     const w = await mountPage()
-    expect(w.text()).toContain('执行的 bot')
-    expect(w.get('[data-testid="record-bot-name"]').text()).toBe('bot ID 7001')
+    expect(w.text()).toContain('执行的 Bot')
+    expect(w.get('[data-testid="record-bot-name"]').text()).toBe('Bot ID 7001')
     expect(w.get('[data-testid="record-bot-owner"]').text()).toBe('登记人 Alice')
   })
 

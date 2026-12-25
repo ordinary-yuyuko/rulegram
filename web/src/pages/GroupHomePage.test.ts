@@ -924,7 +924,7 @@ describe('GroupHomePage', () => {
       expect(wrapper.get('[data-testid="service-bot-not-serving"]').text()).toContain('Choose a group service bot below')
       i18n.global.locale.value = 'zh-CN'
       await flushPromises()
-      expect(wrapper.get('[data-testid="serving"]').text()).toBe('未服务 · 没选群服务 bot')
+      expect(wrapper.get('[data-testid="serving"]').text()).toBe('未服务 · 没选群服务 Bot')
     })
 
     it('is read-only without group.service_bot.manage', async () => {

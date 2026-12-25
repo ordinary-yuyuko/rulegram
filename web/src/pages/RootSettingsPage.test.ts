@@ -727,7 +727,7 @@ describe('RootSettingsPage', () => {
       api.getBotSettings.mockResolvedValue(res({ ...BOTS, recycle_days: 0 }))
       const w = await mountPage()
       expect(input(w, 'bs-recycle-unlimited').checked).toBe(true)
-      expect(w.get('[data-testid="bs-recycle-warning"]').text()).toBe('闲置的 bot 会一直保留，名下有 bot 的人在白名单模式下一直能登录。')
+      expect(w.get('[data-testid="bs-recycle-warning"]').text()).toBe('闲置的 Bot 会一直保留，名下有 Bot 的人在白名单模式下一直能登录。')
       await w.get('[data-testid="bs-recycle-unlimited"]').setValue(false)
       expect(input(w, 'bs-recycle').value).toBe('')
       expect(w.find('[data-testid="bs-recycle-warning"]').exists()).toBe(false)

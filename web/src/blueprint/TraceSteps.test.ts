@@ -545,7 +545,7 @@ describe('TraceSteps group service bot failures', () => {
 
   it('shows Chinese text', () => {
     i18n.global.locale.value = 'zh-CN'
-    expect(mountSteps(changedTrace()).get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('群服务 bot 已更换')
+    expect(mountSteps(changedTrace()).get('[data-testid="step-1"] [data-testid="step-error"]').text()).toContain('群服务 Bot 已更换')
     expect(mountSteps(actionTrace(action({ result: 'failed', reason: 'token_invalid' }))).get('[data-testid="action-1-reason"]').text()).toContain('token 失效，请重新登记')
   })
 })

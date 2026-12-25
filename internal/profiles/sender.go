@@ -12,7 +12,7 @@ type ProfileGetter interface {
 	GetUserProfile(ctx context.Context, id int64) (telegram.Profile, string, error)
 }
 
-const SenderVersion = 2
+const SenderVersion = 3
 
 type Sender struct {
 	V            int           `json:"v"`
@@ -20,6 +20,7 @@ type Sender struct {
 	Description  *string       `json:"description,omitempty"`
 	Avatar       *File         `json:"avatar,omitempty"`
 	PersonalChat *PersonalChat `json:"personal_chat,omitempty"`
+	EmojiStatus  string        `json:"emoji_status,omitempty"`
 }
 
 type File struct {
@@ -60,6 +61,7 @@ func (f SenderFetcher) Fetch(ctx context.Context, botID int64, target string) (j
 	if p.PersonalChat.ID != 0 {
 		v.PersonalChat = &PersonalChat{ID: p.PersonalChat.ID, Title: p.PersonalChat.Title, Username: p.PersonalChat.Username}
 	}
+	v.EmojiStatus = p.EmojiStatus
 	b, err := json.Marshal(v)
 	if err != nil {
 		return nil, StatusFailed

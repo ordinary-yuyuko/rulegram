@@ -76,6 +76,9 @@ type Group struct {
 	GrantPersonalChannel *bool `gorm:"column:grant_personal_channel"`
 	GrantImageStorage    *bool `gorm:"column:grant_image_storage"`
 
+	LookupBudgetCount  *int `gorm:"column:lookup_budget_count"`
+	LookupBudgetWindow *int `gorm:"column:lookup_budget_window_seconds"`
+
 	RetentionCapRecords *int       `gorm:"column:retention_cap_records"`
 	RetentionCapDays    *int       `gorm:"column:retention_cap_days"`
 	RetentionRecords    *int       `gorm:"column:retention_records"`

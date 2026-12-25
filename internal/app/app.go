@@ -300,6 +300,8 @@ func Run(ctx context.Context, cfg *config.Config, roles []string, opts ...Option
 		profiles.KindReference:       profiles.ReferenceFetcher{Bots: clientsFor[profiles.UsernameLooker]{ubs}},
 		profiles.KindPublicPage:      profiles.PublicPageFetcher{Pages: pages},
 		profiles.KindPersonalChannel: profiles.PersonalChannelFetcher{Bots: clientsFor[profiles.ChannelGetter]{ubs}},
+		profiles.KindStickerSet:      profiles.StickerSetFetcher{Bots: clientsFor[profiles.StickerSetGetter]{ubs}},
+		profiles.KindCustomEmoji:     profiles.CustomEmojiFetcher{Bots: clientsFor[profiles.CustomEmojiGetter]{ubs}},
 	}, Log: log}
 	if o.TuneProfiles != nil {
 		o.TuneProfiles(&popts)

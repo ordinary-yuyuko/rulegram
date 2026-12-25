@@ -58,6 +58,38 @@ func (c *Client) LookupUsername(ctx context.Context, name string) (Reference, st
 	return r, ProfileOK, nil
 }
 
+type StickerSet struct {
+	Name  string
+	Title string
+}
+
+func (c *Client) StickerSet(ctx context.Context, name string) (StickerSet, string, error) {
+	s, err := c.Bot.GetStickerSet(ctx, &bot.GetStickerSetParams{Name: name})
+	if err = c.seen(err); err != nil {
+		if errors.Is(err, bot.ErrorBadRequest) && strings.Contains(strings.ToUpper(err.Error()), "STICKERSET_INVALID") {
+			return StickerSet{}, ProfileNotFound, err
+		}
+		return StickerSet{}, ProfileFailed, err
+	}
+	if s == nil || !strings.EqualFold(s.Name, name) {
+		return StickerSet{}, ProfileNotFound, nil
+	}
+	return StickerSet{Name: s.Name, Title: s.Title}, ProfileOK, nil
+}
+
+func (c *Client) CustomEmojiSet(ctx context.Context, id string) (string, string, error) {
+	ss, err := c.Bot.GetCustomEmojiStickers(ctx, &bot.GetCustomEmojiStickersParams{CustomEmojiIDs: []string{id}})
+	if err = c.seen(err); err != nil {
+		return "", ProfileFailed, err
+	}
+	for _, s := range ss {
+		if s != nil && s.CustomEmojiID == id && s.SetName != "" {
+			return s.SetName, ProfileOK, nil
+		}
+	}
+	return "", ProfileNotFound, nil
+}
+
 type PhotoSize struct {
 	FileID       string
 	FileUniqueID string

@@ -7,6 +7,8 @@ import type {
   BlueprintSettings,
   GrantSet,
   GroupGrants,
+  GroupLookupBudget,
+  LookupBudget,
   KvReadNode,
   KvWriteNode,
   ProfileCache,
@@ -788,6 +790,15 @@ export const GROUP_GRANTS: GroupGrants = {
   effective: { ...GRANT_DEFAULTS, public_pages: true, image_storage: true },
 }
 
+export const LOOKUP_BUDGET: LookupBudget = { lookups: 12, window_seconds: 10 }
+
+export const GROUP_LOOKUP_BUDGET: GroupLookupBudget = {
+  custom: true,
+  defaults: LOOKUP_BUDGET,
+  override: { lookups: 4, window_seconds: null },
+  effective: { lookups: 4, window_seconds: 10 },
+}
+
 export const RETENTION_SETTINGS: RetentionSettings = { records: 10000, days: 90, usage_days: 92 }
 
 export const RECORD_EXPORT_SETTINGS: RecordExportSettingsBody = {
@@ -803,7 +814,7 @@ export const RECORD_EXPORT_SETTINGS: RecordExportSettingsBody = {
   backend: { id: 'main', type: 'local' },
 }
 
-export const PROFILE_CACHE: ProfileCache = { kinds: [{ kind: 'sender', ttl_seconds: 300, default_seconds: 300, max_seconds: 3600 }] }
+export const PROFILE_CACHE: ProfileCache = { kinds: [{ kind: 'sender', ttl_seconds: 1800, default_seconds: 1800, max_seconds: 3600 }] }
 
 export const SERVICE_BOT: ServiceBotBody = {
   current: {

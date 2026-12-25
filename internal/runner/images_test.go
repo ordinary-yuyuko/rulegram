@@ -123,7 +123,7 @@ func (f *imgFixture) env(task *taskState, src nodes.EventSourceConfig, id int64)
 
 func (f *imgFixture) task() *taskState {
 	ts := newTaskState()
-	ts.session = f.r.o.Enrich.Session(7001)
+	ts.session = f.r.o.Enrich.Session(7001, enrich.Limit{})
 	ts.grants = allGrants()
 	return ts
 }

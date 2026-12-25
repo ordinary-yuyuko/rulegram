@@ -8,6 +8,7 @@ import {
   getBlueprintSettings,
   getBotSettings,
   getGrantDefaults,
+  getLookupBudgetDefaults,
   getGroupKvSettings,
   getProfileCache,
   getRecordExportSettings,
@@ -17,6 +18,7 @@ import {
   setBlueprintSettings,
   setBotSettings,
   setGrantDefaults,
+  setLookupBudgetDefaults,
   setGroupKvSettings,
   setProfileCache,
   setRecordExportSettings,
@@ -27,6 +29,7 @@ import type {
   BlueprintSettings,
   BotSettingsBody,
   GrantSet,
+  LookupBudget,
   GroupGcResult,
   GroupKvSettings,
   ProfileCacheKind,
@@ -42,6 +45,7 @@ import SegControl from '../components/SegControl.vue'
 import { useConfirm } from '../composables/useConfirm'
 import { useUnsavedGuard } from '../composables/useUnsavedGuard'
 import LimitInput from '../components/retention/LimitInput.vue'
+import { LOOKUP_BUDGET_RANGE, type LookupBudgetField } from '../components/grants/lookupBudget'
 import { DAYS_RANGE, RECORDS_RANGE, USAGE_DAYS_RANGE, draftOf, fieldCode, inRange, valueOf, type LimitDraft } from '../components/retention/limits'
 
 const BS_FIELDS = ['register_per_minute', 'register_per_day', 'total_limit', 'per_user_limit'] as const
@@ -354,6 +358,64 @@ async function loadGrants() {
     grantsLoadFailed.value = true
   } finally {
     grantsLoading.value = false
+  }
+}
+
+const budget = ref<LookupBudget | null>(null)
+const budgetDraft = ref<Record<LookupBudgetField, string>>({ lookups: '', window_seconds: '' })
+const budgetLoading = ref(false)
+const budgetLoadFailed = ref(false)
+const budgetSaving = ref(false)
+const budgetFormError = ref<string | null>(null)
+const budgetErrors = ref<Partial<Record<LookupBudgetField, string>>>({})
+const BUDGET_FIELDS: LookupBudgetField[] = ['lookups', 'window_seconds']
+const budgetDirty = computed(() => !!budget.value && BUDGET_FIELDS.some((f) => parseInt10(budgetDraft.value[f]) !== budget.value![f]))
+
+function showBudget(b: LookupBudget) {
+  budget.value = b
+  budgetDraft.value = { lookups: String(b.lookups), window_seconds: String(b.window_seconds) }
+}
+
+async function loadBudget() {
+  budgetLoading.value = true
+  try {
+    showBudget(unwrap(await getLookupBudgetDefaults()))
+    budgetLoadFailed.value = false
+  } catch (err) {
+    failed(err)
+    budgetLoadFailed.value = true
+  } finally {
+    budgetLoading.value = false
+  }
+}
+
+function discardBudget() {
+  if (budget.value) showBudget(budget.value)
+  budgetErrors.value = {}
+  budgetFormError.value = null
+}
+
+async function saveBudget() {
+  budgetFormError.value = null
+  const body = { lookups: parseInt10(budgetDraft.value.lookups), window_seconds: parseInt10(budgetDraft.value.window_seconds) }
+  const next: Partial<Record<LookupBudgetField, string>> = {}
+  for (const f of BUDGET_FIELDS) {
+    const r = LOOKUP_BUDGET_RANGE[f]
+    if (!Number.isInteger(body[f]) || body[f] < r.min || body[f] > r.max) next[f] = t('retention.range', r)
+  }
+  budgetErrors.value = next
+  if (Object.keys(next).length) return
+  budgetSaving.value = true
+  try {
+    showBudget(unwrap(await setLookupBudgetDefaults({ body })))
+    message.success(t('rootSettings.budgetSaved'))
+  } catch (err) {
+    const refused: Partial<Record<LookupBudgetField, string>> = {}
+    for (const f of BUDGET_FIELDS) if (fieldCode(err, f)) refused[f] = t('retention.range', LOOKUP_BUDGET_RANGE[f])
+    budgetErrors.value = refused
+    if (!Object.keys(refused).length) budgetFormError.value = failed(err)
+  } finally {
+    budgetSaving.value = false
   }
 }
 
@@ -847,7 +909,7 @@ async function clear(kind: string | null) {
   }
 }
 
-const anyDirty = computed(() => limitDirty.value || rsDirty.value || reDirty.value || kvDirty.value || bsDirty.value || shownKinds.value.some(ttlDirty))
+const anyDirty = computed(() => limitDirty.value || budgetDirty.value || rsDirty.value || reDirty.value || kvDirty.value || bsDirty.value || shownKinds.value.some(ttlDirty))
 useUnsavedGuard(anyDirty)
 
 function jump(id: string) {
@@ -857,6 +919,7 @@ function jump(id: string) {
 onMounted(() => {
   void loadLimit()
   void loadGrants()
+  void loadBudget()
   void loadRetention()
   void loadExports()
   void loadKV()
@@ -999,6 +1062,54 @@ onMounted(() => {
           </li>
         </ul>
       </template>
+      <div class="budget" data-testid="budget-panel" :aria-busy="budgetLoading || budgetSaving">
+        <div class="budget-head">
+          <b>{{ t('rootSettings.budgetTitle') }}</b>
+          <small>{{ t('rootSettings.budgetDesc') }}</small>
+        </div>
+        <div v-if="budgetLoadFailed" class="rg-notice tone-red" role="alert">
+          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
+          <NButton size="small" :loading="budgetLoading" @click="loadBudget">{{ t('common.retry') }}</NButton>
+        </div>
+        <div v-else-if="!budget" class="rg-more"><NSpin size="small" /></div>
+        <form v-else class="rs" data-testid="budget-form" @submit.prevent="saveBudget">
+          <div v-if="budgetFormError" class="rg-notice tone-red" role="alert" data-testid="budget-form-error">
+            <AppIcon name="warn" :size="16" /><span>{{ budgetFormError }}</span>
+          </div>
+          <div class="rs-fields">
+            <label v-for="f in BUDGET_FIELDS" :key="f" class="rg-field">
+              <span class="label">{{ t(f === 'lookups' ? 'rootSettings.budgetLookups' : 'rootSettings.budgetWindow') }}</span>
+              <span class="row">
+                <input
+                  v-model="budgetDraft[f]"
+                  class="rg-input mono num"
+                  inputmode="numeric"
+                  autocomplete="off"
+                  :disabled="budgetSaving"
+                  :aria-invalid="!!budgetErrors[f]"
+                  :aria-describedby="msgId(`budget-${f}`)"
+                  :data-testid="f === 'lookups' ? 'budget-lookups-input' : 'budget-window-input'"
+                />
+                <span class="muted unit">{{ t(f === 'lookups' ? 'rootSettings.budgetLookupsUnit' : 'rootSettings.budgetWindowUnit') }}</span>
+              </span>
+              <span
+                v-if="budgetErrors[f]"
+                :id="msgId(`budget-${f}`)"
+                class="error"
+                role="alert"
+                :data-testid="f === 'lookups' ? 'budget-lookups-error' : 'budget-window-error'"
+                >{{ budgetErrors[f] }}</span
+              >
+              <span v-else :id="msgId(`budget-${f}`)" class="hint">{{
+                t(f === 'lookups' ? 'rootSettings.budgetLookupsHint' : 'rootSettings.budgetWindowHint')
+              }}</span>
+            </label>
+          </div>
+          <div class="rs-foot re-foot">
+            <SaveRow :dirty="budgetDirty" :saving="budgetSaving" :save-label="t('rootSettings.save')" save-testid="budget-save" @discard="discardBudget" />
+          </div>
+        </form>
+      </div>
     </section>
 
     <section id="settings-retention" class="rg-panel" data-testid="retention-panel" :aria-busy="rsLoading || rsSaving">
@@ -1569,6 +1680,26 @@ onMounted(() => {
 .bordered {
   border: 1px solid var(--edge);
   border-radius: 6px;
+}
+.budget {
+  display: grid;
+  gap: 12px;
+  padding: 14px 15px;
+  border-top: 1px solid var(--edge);
+}
+.budget-head b {
+  display: block;
+  color: var(--ink);
+}
+.budget-head small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+}
+@media (max-width: 650px) {
+  .budget {
+    padding-inline: 9px;
+  }
 }
 .grants {
   display: grid;

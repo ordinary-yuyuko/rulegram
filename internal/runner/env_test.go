@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -284,10 +285,23 @@ func TestEnrichmentStates(t *testing.T) {
 }
 
 type refTG struct {
-	lookups []string
-	refs    map[string]telegram.Reference
-	bios    map[int64]string
-	failed  map[string]bool
+	lookups  []string
+	refs     map[string]telegram.Reference
+	bios     map[int64]string
+	failed   map[string]bool
+	sets     map[string]string
+	setCalls []string
+	emoji    map[string]string
+	emojiIDs []string
+}
+
+func (f *refTG) CustomEmojiSet(_ context.Context, id string) (string, string, error) {
+	f.emojiIDs = append(f.emojiIDs, id)
+	set, ok := f.emoji[id]
+	if !ok {
+		return "", telegram.ProfileNotFound, nil
+	}
+	return set, telegram.ProfileOK, nil
 }
 
 func (f *refTG) GetUserProfile(_ context.Context, id int64) (telegram.Profile, string, error) {
@@ -308,6 +322,15 @@ func (f *refTG) LookupUsername(_ context.Context, name string) (telegram.Referen
 		return telegram.Reference{}, telegram.ProfileNotFound, nil
 	}
 	return r, telegram.ProfileOK, nil
+}
+
+func (f *refTG) StickerSet(_ context.Context, name string) (telegram.StickerSet, string, error) {
+	f.setCalls = append(f.setCalls, name)
+	title, ok := f.sets[name]
+	if !ok {
+		return telegram.StickerSet{}, telegram.ProfileNotFound, nil
+	}
+	return telegram.StickerSet{Name: name, Title: title}, telegram.ProfileOK, nil
 }
 
 func (f *refTG) DownloadFile(context.Context, material.File, int64) ([]byte, telegram.FileStatus, error) {
@@ -343,12 +366,14 @@ func newRefFixture(t *testing.T, budget enrich.Budget) *refFixture {
 		"ch_a": {ID: -100, Username: "ch_a", Name: "Chan A", Bio: "contact @ch_b", Kind: telegram.ReferenceChannel},
 		"ch_b": {ID: -101, Username: "ch_b", Name: "Chan B", Bio: "more @ch_c", Kind: telegram.ReferenceChannel},
 		"ch_c": {ID: -102, Username: "ch_c", Name: "Chan C", Kind: telegram.ReferenceChannel},
-	}, bios: map[int64]string{9: "see @ch_b", 5: "join @ch_a"}, failed: map[string]bool{"broken": true}}
+	}, bios: map[int64]string{9: "see @ch_b", 5: "join @ch_a"}, failed: map[string]bool{"broken": true}, sets: map[string]string{"SpamPack": "Join @ch_a now", "EmoA": "E @em_ch"}, emoji: map[string]string{"e1": "EmoA"}}
 	pg := &refPages{pages: map[string]tmepage.Page{}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Fetchers: map[profiles.Kind]profiles.Fetcher{
-		profiles.KindSender:     profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{7001, tg}},
-		profiles.KindReference:  profiles.ReferenceFetcher{Bots: onlyBot[profiles.UsernameLooker]{7001, tg}},
-		profiles.KindPublicPage: profiles.PublicPageFetcher{Pages: pg},
+		profiles.KindSender:      profiles.SenderFetcher{Bots: onlyBot[profiles.ProfileGetter]{7001, tg}},
+		profiles.KindReference:   profiles.ReferenceFetcher{Bots: onlyBot[profiles.UsernameLooker]{7001, tg}},
+		profiles.KindPublicPage:  profiles.PublicPageFetcher{Pages: pg},
+		profiles.KindStickerSet:  profiles.StickerSetFetcher{Bots: onlyBot[profiles.StickerSetGetter]{7001, tg}},
+		profiles.KindCustomEmoji: profiles.CustomEmojiFetcher{Bots: onlyBot[profiles.CustomEmojiGetter]{7001, tg}},
 	}})
 	r := New(Options{Enrich: enrich.New(enrich.Options{Profiles: ps, Bots: onlyBot[enrich.Downloader]{7001, tg}, Pages: pg, Budget: budget})})
 	return &refFixture{r: r, tg: tg, pages: pg}
@@ -356,7 +381,7 @@ func newRefFixture(t *testing.T, budget enrich.Budget) *refFixture {
 
 func (f *refFixture) task(set grants.Set) *taskState {
 	ts := newTaskState()
-	ts.session = f.r.o.Enrich.Session(7001)
+	ts.session = f.r.o.Enrich.Session(7001, enrich.Limit{})
 	ts.grants = set
 	return ts
 }
@@ -518,6 +543,119 @@ func TestEnrichMemberBio(t *testing.T) {
 	mat, _ := material.Render(jr, []string{"member", "join_request"}, got.Extra)
 	if l := got.Extra.BioLinks["member"]; len(l) != 1 || l[0].Profile == nil || !strings.Contains(string(mat), `"links"`) {
 		t.Fatalf("join request %+v %s", got.Extra.BioLinks, mat)
+	}
+}
+
+func stickerSnap(set string) material.Snapshot {
+	snap := refSnap("")
+	snap.Message.Media = []material.Media{{Type: "sticker", Emoji: "🙂", SetName: set}}
+	return snap
+}
+
+func TestEnrichStickerSetTitle(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		t.Run(fmt.Sprint(on), func(t *testing.T) {
+			f := newRefFixture(t, enrich.Budget{})
+			e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: on}, 5)
+			snap := stickerSnap("SpamPack")
+			got := e.Enrich(context.Background(), snap, []string{"message"}, llmupstreams.LLMUpstreamRef{})
+			mat, _ := material.Render(snap, []string{"message"}, got.Extra)
+			if !on {
+				if len(f.tg.setCalls) != 0 || got.Extra.StickerSets != nil || strings.Contains(string(mat), "set_title") {
+					t.Fatalf("calls %v extra %+v material %s", f.tg.setCalls, got.Extra, mat)
+				}
+				return
+			}
+			if got.Extra.StickerSets["SpamPack"] != "Join @ch_a now" || got.Extra.References["username:ch_a"] == nil {
+				t.Fatalf("sets %+v refs %+v", got.Extra.StickerSets, got.Extra.References)
+			}
+			if !strings.Contains(string(mat), `"set_title":"Join @ch_a now","set_title_links":[{"text":"@ch_a","profile":{"kind":"channel","name":"Chan A"`) {
+				t.Fatalf("material %s", mat)
+			}
+			if len(e.profiles) == 0 || e.profiles[0].Kind != string(profiles.KindStickerSet) || e.profiles[0].Target != "SpamPack" || e.profiles[0].Status != profiles.StatusOK {
+				t.Fatalf("profiles %+v", e.profiles)
+			}
+		})
+	}
+}
+
+func TestEnrichStickerSetMissing(t *testing.T) {
+	f := newRefFixture(t, enrich.Budget{})
+	e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: true}, 5)
+	snap := stickerSnap("nopack")
+	got := e.Enrich(context.Background(), snap, []string{"message"}, llmupstreams.LLMUpstreamRef{})
+	mat, _ := material.Render(snap, []string{"message"}, got.Extra)
+	if len(f.tg.setCalls) != 1 || got.Extra.StickerSets["nopack"] != "" || strings.Contains(string(mat), "set_title") {
+		t.Fatalf("calls %v extra %+v material %s", f.tg.setCalls, got.Extra, mat)
+	}
+	if got := e.Enrich(context.Background(), snap, []string{"sender"}, llmupstreams.LLMUpstreamRef{}); len(f.tg.setCalls) != 1 || got.Extra.StickerSets != nil {
+		t.Fatalf("no message block: calls %v", f.tg.setCalls)
+	}
+}
+
+func fieldSnap() material.Snapshot {
+	snap := refSnap("hi ＠wd_ch 🙂")
+	m := snap.Message
+	m.From.Name = "Al @nm_ch"
+	m.Entities = []material.Entity{{Type: "custom_emoji", Offset: 10, Length: 2, CustomEmojiID: "e1"}}
+	m.Media = []material.Media{{Type: "sticker", Emoji: "🙂", SetName: "SpamPack"}}
+	fw := "fw_ch"
+	m.ForwardOrigin = &material.Origin{Type: "channel", Name: "F", Username: &fw}
+	return snap
+}
+
+func (f *refFixture) fieldRefs() {
+	for _, n := range []string{"wd_ch", "em_ch", "fw_ch", "nm_ch"} {
+		f.tg.refs[n] = telegram.Reference{ID: -int64(len(f.tg.refs) + 200), Username: n, Name: "N " + n, Kind: telegram.ReferenceChannel}
+	}
+}
+
+func TestEnrichFieldPhases(t *testing.T) {
+	f := newRefFixture(t, enrich.Budget{})
+	f.fieldRefs()
+	e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: true}, 5)
+	snap := fieldSnap()
+	blocks := []string{"sender", "message"}
+	got := e.Enrich(context.Background(), snap, blocks, llmupstreams.LLMUpstreamRef{})
+	if want := []string{"wd_ch", "ch_a", "em_ch", "fw_ch", "nm_ch", "ch_b"}; !slices.Equal(f.tg.lookups, want) {
+		t.Fatalf("lookups %v want %v", f.tg.lookups, want)
+	}
+	if !slices.Equal(f.tg.emojiIDs, []string{"e1"}) || !slices.Equal(f.tg.setCalls, []string{"SpamPack", "EmoA"}) {
+		t.Fatalf("emoji %v sets %v", f.tg.emojiIDs, f.tg.setCalls)
+	}
+	mat, _ := material.Render(snap, blocks, got.Extra)
+	for _, want := range []string{
+		`"name_links":[{"text":"@nm_ch","profile":{"kind":"channel","name":"N nm_ch"`,
+		`"text_links":[{"text":"@wd_ch","profile":{"kind":"channel","name":"N wd_ch"`,
+		`"set_title":"Join @ch_a now","set_title_links":[{"text":"@ch_a","profile":{"kind":"channel","name":"Chan A"`,
+		`"forwarded_from_links":[{"text":"@fw_ch","profile":{"kind":"channel","name":"N fw_ch"`,
+		`{"type":"emoji_packs","packs":[{"set_name":"EmoA","set_title":"E @em_ch","set_title_links":[{"text":"@em_ch","profile":{"kind":"channel","name":"N em_ch"`,
+	} {
+		if !strings.Contains(string(mat), want) {
+			t.Errorf("material lacks %s\n%s", want, mat)
+		}
+	}
+	var kinds []string
+	for _, p := range e.profiles {
+		kinds = append(kinds, p.Kind+":"+p.Target+":"+p.Status)
+	}
+	if want := []string{"reference:wd_ch:ok", "custom_emoji:e1:ok", "sticker_set:SpamPack:ok", "sticker_set:EmoA:ok", "reference:ch_a:ok", "reference:em_ch:ok",
+		"reference:fw_ch:ok", "reference:nm_ch:ok", "reference:ch_b:ok"}; !slices.Equal(kinds, want) {
+		t.Fatalf("profiles %v\nwant %v", kinds, want)
+	}
+}
+
+func TestEnrichMessageLinksFirst(t *testing.T) {
+	f := newRefFixture(t, enrich.Budget{Lookups: 1, Window: 10 * time.Second, PerLookup: 5 * time.Second, Images: time.Second})
+	f.fieldRefs()
+	e, _ := f.env(f.task(allGrants()), nodes.EventSourceConfig{Event: nodes.EventMessage, References: true}, 5)
+	snap := fieldSnap()
+	got := e.Enrich(context.Background(), snap, []string{"sender", "message"}, llmupstreams.LLMUpstreamRef{})
+	if !slices.Equal(f.tg.lookups, []string{"wd_ch"}) || len(f.tg.setCalls) != 0 || len(f.tg.emojiIDs) != 0 {
+		t.Fatalf("lookups %v sets %v emoji %v", f.tg.lookups, f.tg.setCalls, f.tg.emojiIDs)
+	}
+	if got.Extra.References["username:wd_ch"] == nil {
+		t.Fatalf("refs %+v", got.Extra.References)
 	}
 }
 

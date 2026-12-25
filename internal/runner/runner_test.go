@@ -2208,3 +2208,7 @@ func (b onlyBot[T]) ForBot(_ context.Context, botID int64) (T, error) {
 	}
 	return b.c, nil
 }
+
+func (g *grantsStub) BudgetFor(context.Context, *store.Group) (grants.Budget, error) {
+	return grants.Budget{}, nil
+}

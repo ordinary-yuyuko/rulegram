@@ -19,6 +19,7 @@ type outMaterial struct {
 
 type matSender struct {
 	Name            string              `json:"name"`
+	NameLinks       []matBioLink        `json:"name_links,omitempty"`
 	Username        *string             `json:"username"`
 	IsBot           *bool               `json:"is_bot"`
 	IsPremium       *bool               `json:"is_premium"`
@@ -27,21 +28,31 @@ type matSender struct {
 	Links           []matBioLink        `json:"links,omitempty"`
 	Avatar          string              `json:"avatar,omitempty"`
 	PersonalChannel present[matChannel] `json:"personal_channel,omitzero"`
+	EmojiStatusPack *matPack            `json:"emoji_status_pack,omitempty"`
+}
+
+type matPack struct {
+	SetName       string       `json:"set_name"`
+	SetTitle      string       `json:"set_title,omitempty"`
+	SetTitleLinks []matBioLink `json:"set_title_links,omitempty"`
 }
 
 type matChannel struct {
-	Title       string          `json:"title"`
-	Username    string          `json:"username"`
-	Subscribers int             `json:"subscribers"`
-	Description string          `json:"description"`
-	LatestPost  *matChannelPost `json:"latest_post"`
-	Avatar      string          `json:"avatar,omitempty"`
+	Title            string          `json:"title"`
+	TitleLinks       []matBioLink    `json:"title_links,omitempty"`
+	Username         string          `json:"username"`
+	Subscribers      int             `json:"subscribers"`
+	Description      string          `json:"description"`
+	DescriptionLinks []matBioLink    `json:"description_links,omitempty"`
+	LatestPost       *matChannelPost `json:"latest_post"`
+	Avatar           string          `json:"avatar,omitempty"`
 }
 
 type matChannelPost struct {
-	Date  string `json:"date"`
-	Text  string `json:"text"`
-	Image string `json:"image,omitempty"`
+	Date      string       `json:"date"`
+	Text      string       `json:"text"`
+	TextLinks []matBioLink `json:"text_links,omitempty"`
+	Image     string       `json:"image,omitempty"`
 }
 
 type matRefProfile struct {
@@ -76,16 +87,28 @@ type matSegment struct {
 	ForwardedFrom string                    `json:"forwarded_from,omitempty"`
 	Profile       present[matRefProfile]    `json:"profile,omitzero"`
 	Profiles      map[string]*matRefProfile `json:"profiles,omitempty"`
+
+	ViaBotLinks        []matBioLink `json:"via_bot_links,omitempty"`
+	ForwardedFromLinks []matBioLink `json:"forwarded_from_links,omitempty"`
+	TextLinks          []matBioLink `json:"text_links,omitempty"`
+	Packs              []*matPack   `json:"packs,omitempty"`
 }
 
 type matMediaItem struct {
-	Type        string        `json:"type"`
-	FileName    string        `json:"file_name,omitempty"`
-	Title       string        `json:"title,omitempty"`
-	Performer   string        `json:"performer,omitempty"`
-	MimeType    string        `json:"mime_type,omitempty"`
-	Emoji       string        `json:"emoji,omitempty"`
-	SetName     string        `json:"set_name,omitempty"`
+	Type           string       `json:"type"`
+	FileName       string       `json:"file_name,omitempty"`
+	FileNameLinks  []matBioLink `json:"file_name_links,omitempty"`
+	Title          string       `json:"title,omitempty"`
+	TitleLinks     []matBioLink `json:"title_links,omitempty"`
+	Performer      string       `json:"performer,omitempty"`
+	PerformerLinks []matBioLink `json:"performer_links,omitempty"`
+	MimeType       string       `json:"mime_type,omitempty"`
+	Emoji          string       `json:"emoji,omitempty"`
+	SetName        string       `json:"set_name,omitempty"`
+
+	SetTitle      string       `json:"set_title,omitempty"`
+	SetTitleLinks []matBioLink `json:"set_title_links,omitempty"`
+
 	Duration    int           `json:"duration,omitempty"`
 	Question    string        `json:"question,omitempty"`
 	Image       string        `json:"image,omitempty"`
@@ -99,9 +122,10 @@ type matFrameRef struct {
 }
 
 type matButtonRef struct {
-	Text  string `json:"text"`
-	Link  string `json:"link,omitempty"`
-	Count int    `json:"count"`
+	Text      string       `json:"text"`
+	Link      string       `json:"link,omitempty"`
+	Count     int          `json:"count"`
+	TextLinks []matBioLink `json:"text_links,omitempty"`
 }
 
 type matJoin struct {
@@ -179,6 +203,8 @@ func (r *row) matSender(s *matSender, who ident, isGroup, found bool) {
 	default:
 		s.Name = r.text(s.Name)
 	}
+	s.NameLinks = r.matLinks(s.NameLinks)
+	s.EmojiStatusPack = r.matPack(s.EmojiStatusPack)
 	if r.on(optProfiles) {
 		s.Bio, s.Description, s.Links, s.Avatar, s.PersonalChannel = nil, nil, nil, "", present[matChannel]{}
 		return
@@ -190,10 +216,34 @@ func (r *row) matSender(s *matSender, who ident, isGroup, found bool) {
 		c.Title = r.text(c.Title)
 		c.Username = r.text(c.Username)
 		c.Description = r.text(c.Description)
+		c.TitleLinks, c.DescriptionLinks = r.matLinks(c.TitleLinks), r.matLinks(c.DescriptionLinks)
 		if p := c.LatestPost; p != nil {
 			p.Text = r.text(p.Text)
+			p.TextLinks = r.matLinks(p.TextLinks)
 		}
 	}
+}
+
+func (r *row) matLinks(ls []matBioLink) []matBioLink {
+	if r.on(optProfiles) {
+		return nil
+	}
+	r.matBioLinks(ls)
+	return ls
+}
+
+func (r *row) matPack(p *matPack) *matPack {
+	if p == nil {
+		return nil
+	}
+	p.SetName = r.text(p.SetName)
+	if r.on(optProfiles) {
+		p.SetTitle, p.SetTitleLinks = "", nil
+		return p
+	}
+	p.SetTitle = r.text(p.SetTitle)
+	r.matBioLinks(p.SetTitleLinks)
+	return p
 }
 
 func (r *row) matBioLinks(ls []matBioLink) {
@@ -245,6 +295,10 @@ func (r *row) matSegments(ss []matSegment, src *material.Message) {
 		default:
 			s.ForwardedFrom = r.text(s.ForwardedFrom)
 		}
+		s.ViaBotLinks, s.ForwardedFromLinks, s.TextLinks = r.matLinks(s.ViaBotLinks), r.matLinks(s.ForwardedFromLinks), r.matLinks(s.TextLinks)
+		for j := range s.Packs {
+			s.Packs[j] = r.matPack(s.Packs[j])
+		}
 		if r.on(optProfiles) {
 			s.Profile, s.Profiles = present[matRefProfile]{}, nil
 		} else {
@@ -258,11 +312,19 @@ func (r *row) matSegments(ss []matSegment, src *material.Message) {
 			md.FileName = r.text(md.FileName)
 			md.Title = r.text(md.Title)
 			md.Performer = r.text(md.Performer)
+			md.FileNameLinks, md.TitleLinks, md.PerformerLinks = r.matLinks(md.FileNameLinks), r.matLinks(md.TitleLinks), r.matLinks(md.PerformerLinks)
 			md.SetName = r.text(md.SetName)
+			if r.on(optProfiles) {
+				md.SetTitle, md.SetTitleLinks = "", nil
+			} else {
+				md.SetTitle = r.text(md.SetTitle)
+				r.matBioLinks(md.SetTitleLinks)
+			}
 			md.Question = r.text(md.Question)
 		}
 		for j := range s.Buttons {
 			s.Buttons[j].Text = r.text(s.Buttons[j].Text)
+			s.Buttons[j].TextLinks = r.matLinks(s.Buttons[j].TextLinks)
 		}
 	}
 }

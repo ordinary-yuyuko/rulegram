@@ -29,13 +29,14 @@ func TestSenderFetcher(t *testing.T) {
 		data   string
 		status string
 	}{
-		{"user", stubTG{telegram.Profile{ID: 42, Type: "private", Bio: "b"}, telegram.ProfileOK}, `{"v":2,"bio":"b"}`, StatusOK},
-		{"empty bio", stubTG{telegram.Profile{ID: 42, Type: "private"}, telegram.ProfileOK}, `{"v":2,"bio":""}`, StatusOK},
-		{"channel", stubTG{telegram.Profile{ID: 42, Type: "channel", Description: "d"}, telegram.ProfileOK}, `{"v":2,"description":"d"}`, StatusOK},
+		{"user", stubTG{telegram.Profile{ID: 42, Type: "private", Bio: "b"}, telegram.ProfileOK}, `{"v":3,"bio":"b"}`, StatusOK},
+		{"empty bio", stubTG{telegram.Profile{ID: 42, Type: "private"}, telegram.ProfileOK}, `{"v":3,"bio":""}`, StatusOK},
+		{"channel", stubTG{telegram.Profile{ID: 42, Type: "channel", Description: "d"}, telegram.ProfileOK}, `{"v":3,"description":"d"}`, StatusOK},
 		{"avatar and personal chat", stubTG{telegram.Profile{ID: 42, Type: "private", Bio: "b",
 			Photo:        telegram.ProfilePhoto{BigFileID: "f", BigFileUniqueID: "u"},
 			PersonalChat: telegram.PersonalChat{ID: -1007, Title: "t", Username: "n"}}, telegram.ProfileOK},
-			`{"v":2,"bio":"b","avatar":{"file_id":"f","file_unique_id":"u"},"personal_chat":{"id":-1007,"title":"t","username":"n"}}`, StatusOK},
+			`{"v":3,"bio":"b","avatar":{"file_id":"f","file_unique_id":"u"},"personal_chat":{"id":-1007,"title":"t","username":"n"}}`, StatusOK},
+		{"emoji status", stubTG{telegram.Profile{ID: 42, Type: "private", Bio: "b", EmojiStatus: "s1"}, telegram.ProfileOK}, `{"v":3,"bio":"b","emoji_status":"s1"}`, StatusOK},
 		{"not found", stubTG{status: telegram.ProfileNotFound}, "", StatusNotFound},
 		{"failed", stubTG{status: telegram.ProfileFailed}, "", StatusFailed},
 	}
@@ -63,7 +64,7 @@ func TestSenderRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(r.Data, &v); err != nil {
 		t.Fatal(err)
 	}
-	if v.V != 2 || v.Bio == nil || *v.Bio != "b" || v.Description != nil ||
+	if v.V != 3 || v.Bio == nil || *v.Bio != "b" || v.Description != nil ||
 		v.Avatar == nil || *v.Avatar != (File{FileID: "f", FileUniqueID: "u"}) ||
 		v.PersonalChat == nil || *v.PersonalChat != (PersonalChat{ID: -1007, Title: "t", Username: "n"}) {
 		t.Fatalf("round trip = %+v", v)

@@ -123,9 +123,7 @@ func References(snap Snapshot, blocks []string) []Target {
 }
 
 func BioReferences(bio string) []Target {
-	var l targetList
-	l.addText(bio, nil)
-	return l.out
+	return ScanReferences(bio)
 }
 
 type span struct {

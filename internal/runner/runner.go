@@ -46,6 +46,7 @@ type QuotaMarks interface {
 
 type Grants interface {
 	For(ctx context.Context, g *store.Group) (grants.Set, error)
+	BudgetFor(ctx context.Context, g *store.Group) (grants.Budget, error)
 }
 
 type LLMUpstreams interface {
@@ -302,14 +303,7 @@ func (r *Runner) process(ctx context.Context, x *execution, taskID string, p que
 	task := newTaskState()
 	task.exec = x
 	task.botID, task.epoch, task.ownerTgID = p.BotID, p.Epoch, owner
-	task.session = r.o.Enrich.Session(p.BotID)
-	if r.o.Grants != nil {
-		if set, err := r.o.Grants.For(ctx, g); err != nil {
-			log.Error("runner read grants failed", "err", err)
-		} else {
-			task.grants = set
-		}
-	}
+	r.prepareTask(ctx, task, g, p.BotID, log)
 	for _, c := range cands {
 		if ctx.Err() != nil {
 			break
@@ -879,4 +873,21 @@ func actionAttempts(in []actions.Attempt) []records.Attempt {
 		}
 	}
 	return out
+}
+
+func (r *Runner) prepareTask(ctx context.Context, task *taskState, g *store.Group, botID int64, log *slog.Logger) {
+	var lim enrich.Limit
+	if r.o.Grants != nil {
+		if set, err := r.o.Grants.For(ctx, g); err != nil {
+			log.Error("runner read grants failed", "err", err)
+		} else {
+			task.grants = set
+		}
+		if b, err := r.o.Grants.BudgetFor(ctx, g); err != nil {
+			log.Error("runner read lookup budget failed", "err", err)
+		} else {
+			lim = enrich.Limit{Lookups: b.Lookups, Window: b.Duration()}
+		}
+	}
+	task.session = r.o.Enrich.Session(botID, lim)
 }

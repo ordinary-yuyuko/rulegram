@@ -1036,6 +1036,7 @@ export type Enrichment = {
 };
 
 export type Entity = {
+    custom_emoji_id?: string;
     length: number;
     offset: number;
     type: string;
@@ -1495,6 +1496,13 @@ export type GroupLimitsBody = {
     group_llm_upstreams: GroupLimit;
 };
 
+export type GroupLookupBudget = {
+    custom: boolean;
+    defaults: LookupBudget;
+    effective: LookupBudget;
+    override: LookupBudgetOverride;
+};
+
 export type GroupPlatformLlmUpstream = {
     allow_images: boolean;
     id: number;
@@ -1933,6 +1941,28 @@ export type LoginRequestBody = {
     expires_at: string;
 };
 
+export type LookupBudget = {
+    /**
+     * Real lookups allowed per task, 1-50
+     */
+    lookups: number;
+    /**
+     * Seconds from a task's first real lookup during which lookups are allowed, 1-60
+     */
+    window_seconds: number;
+};
+
+export type LookupBudgetOverride = {
+    /**
+     * 1-50; null falls back to the default
+     */
+    lookups: number | null;
+    /**
+     * 1-60; null falls back to the default
+     */
+    window_seconds: number | null;
+};
+
 export type MeBody = {
     display_name: string;
     is_root: boolean;
@@ -2231,7 +2261,7 @@ export type ProfileCacheTtl = {
 
 export type ProfileUse = {
     fetched_at: string;
-    kind: 'sender' | 'reference' | 'public_page' | 'personal_channel';
+    kind: 'sender' | 'reference' | 'public_page' | 'personal_channel' | 'sticker_set' | 'custom_emoji';
     source: '' | 'fetched' | 'cache' | 'task' | 'sample';
     status: 'ok' | 'not_found' | 'failed' | 'over_budget' | 'unsupported';
     target: string;
@@ -8737,6 +8767,100 @@ export type ListGroupLlmUpstreamQuotasResponses = {
 
 export type ListGroupLlmUpstreamQuotasResponse = ListGroupLlmUpstreamQuotasResponses[keyof ListGroupLlmUpstreamQuotasResponses];
 
+export type GetGroupLookupBudgetData = {
+    body?: never;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/lookup-budget';
+};
+
+export type GetGroupLookupBudgetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetGroupLookupBudgetError = GetGroupLookupBudgetErrors[keyof GetGroupLookupBudgetErrors];
+
+export type GetGroupLookupBudgetResponses = {
+    /**
+     * OK
+     */
+    200: GroupLookupBudget;
+};
+
+export type GetGroupLookupBudgetResponse = GetGroupLookupBudgetResponses[keyof GetGroupLookupBudgetResponses];
+
+export type SetGroupLookupBudgetData = {
+    body: LookupBudgetOverride;
+    path: {
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/root/groups/{group_id}/lookup-budget';
+};
+
+export type SetGroupLookupBudgetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetGroupLookupBudgetError = SetGroupLookupBudgetErrors[keyof SetGroupLookupBudgetErrors];
+
+export type SetGroupLookupBudgetResponses = {
+    /**
+     * OK
+     */
+    200: GroupLookupBudget;
+};
+
+export type SetGroupLookupBudgetResponse = SetGroupLookupBudgetResponses[keyof SetGroupLookupBudgetResponses];
+
 export type DeleteGroupRetentionCapData = {
     body?: never;
     path: {
@@ -9850,6 +9974,96 @@ export type TestLlmUpstreamResponses = {
 };
 
 export type TestLlmUpstreamResponse = TestLlmUpstreamResponses[keyof TestLlmUpstreamResponses];
+
+export type GetLookupBudgetDefaultsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/root/lookup-budget';
+};
+
+export type GetLookupBudgetDefaultsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type GetLookupBudgetDefaultsError = GetLookupBudgetDefaultsErrors[keyof GetLookupBudgetDefaultsErrors];
+
+export type GetLookupBudgetDefaultsResponses = {
+    /**
+     * OK
+     */
+    200: LookupBudget;
+};
+
+export type GetLookupBudgetDefaultsResponse = GetLookupBudgetDefaultsResponses[keyof GetLookupBudgetDefaultsResponses];
+
+export type SetLookupBudgetDefaultsData = {
+    body: LookupBudget;
+    path?: never;
+    query?: never;
+    url: '/api/root/lookup-budget';
+};
+
+export type SetLookupBudgetDefaultsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type SetLookupBudgetDefaultsError = SetLookupBudgetDefaultsErrors[keyof SetLookupBudgetDefaultsErrors];
+
+export type SetLookupBudgetDefaultsResponses = {
+    /**
+     * OK
+     */
+    200: LookupBudget;
+};
+
+export type SetLookupBudgetDefaultsResponse = SetLookupBudgetDefaultsResponses[keyof SetLookupBudgetDefaultsResponses];
 
 export type GetProfileCacheData = {
     body?: never;

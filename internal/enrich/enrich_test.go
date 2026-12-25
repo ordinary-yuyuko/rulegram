@@ -42,13 +42,13 @@ func newService(t *testing.T) (*Service, *fakeTG, *clock) {
 	}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Clock: c.Now,
 		Fetchers: map[profiles.Kind]profiles.Fetcher{profiles.KindSender: profiles.SenderFetcher{Bots: only[profiles.ProfileGetter](tg)}}})
-	return New(Options{Profiles: ps, Bots: downloads{tg}, Clock: c.Now}), tg, c
+	return New(Options{Profiles: ps, Bots: downloads{tg}, Clock: c.Now, Budget: budget8}), tg, c
 }
 
 func TestSenderTwiceInSession(t *testing.T) {
 	svc, tg, _ := newService(t)
 	ctx := context.Background()
-	s := svc.Session(7001)
+	s := svc.Session(7001, Limit{})
 	r := s.Sender(ctx, 42)
 	if r.Status != profiles.StatusOK || r.Source != SourceFetched || r.Bio == nil || *r.Bio != "hello" ||
 		r.Avatar == nil || r.Avatar.FileUniqueID != "u" || r.PersonalChat == nil || r.PersonalChat.ID != -1007 {
@@ -61,7 +61,7 @@ func TestSenderTwiceInSession(t *testing.T) {
 	if len(tg.calls) != 1 {
 		t.Fatalf("getChat calls = %v", tg.calls)
 	}
-	if r = svc.Session(7001).Sender(ctx, 42); r.Source != SourceCache || len(tg.calls) != 1 {
+	if r = svc.Session(7001, Limit{}).Sender(ctx, 42); r.Source != SourceCache || len(tg.calls) != 1 {
 		t.Fatalf("new session = %+v calls=%v", r, tg.calls)
 	}
 }
@@ -69,10 +69,10 @@ func TestSenderTwiceInSession(t *testing.T) {
 func TestSenderZero(t *testing.T) {
 	svc, tg, _ := newService(t)
 	ctx := context.Background()
-	if r := svc.Session(7001).Sender(ctx, 0); r.Status != profiles.StatusFailed || len(tg.calls) != 0 {
+	if r := svc.Session(7001, Limit{}).Sender(ctx, 0); r.Status != profiles.StatusFailed || len(tg.calls) != 0 {
 		t.Fatalf("= %+v calls=%v", r, tg.calls)
 	}
-	s := svc.Session(7001)
+	s := svc.Session(7001, Limit{})
 	s.Seed(Seed{Bios: map[int64]string{0: "代发"}})
 	r := s.Sender(ctx, 0)
 	if r.Status != profiles.StatusOK || r.Source != SourceSample || r.Bio == nil || *r.Bio != "代发" ||
@@ -83,7 +83,7 @@ func TestSenderZero(t *testing.T) {
 
 func TestSenderIgnoresLookupBudget(t *testing.T) {
 	svc, tg, _ := newService(t)
-	s := svc.Session(7001)
+	s := svc.Session(7001, Limit{})
 	for i := 0; i < 8; i++ {
 		s.Lookups().Take()
 	}
@@ -98,7 +98,7 @@ func TestSenderIgnoresLookupBudget(t *testing.T) {
 func TestUsesInOrder(t *testing.T) {
 	svc, _, c := newService(t)
 	ctx := context.Background()
-	s := svc.Session(7001)
+	s := svc.Session(7001, Limit{})
 	s.Sender(ctx, 42)
 	s.Sender(ctx, 43)
 	s.Sender(ctx, 42)

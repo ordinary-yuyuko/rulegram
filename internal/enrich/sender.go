@@ -17,6 +17,7 @@ type SenderResult struct {
 	Description  *string
 	Avatar       *profiles.File
 	PersonalChat *profiles.PersonalChat
+	EmojiStatus  string
 }
 
 func (x *Session) Sender(ctx context.Context, id int64) SenderResult {
@@ -45,7 +46,7 @@ func (x *Session) Sender(ctx context.Context, id int64) SenderResult {
 		if err := json.Unmarshal(res.Data, &v); err != nil {
 			r.Status = profiles.StatusFailed
 		} else {
-			r.Bio, r.Description, r.Avatar, r.PersonalChat = v.Bio, v.Description, v.Avatar, v.PersonalChat
+			r.Bio, r.Description, r.Avatar, r.PersonalChat, r.EmojiStatus = v.Bio, v.Description, v.Avatar, v.PersonalChat, v.EmojiStatus
 		}
 	}
 	x.senders[id] = r

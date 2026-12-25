@@ -20,6 +20,7 @@ const (
 type Profile struct {
 	Bio         *string
 	Description *string
+	EmojiStatus string
 }
 
 type Extra struct {
@@ -28,6 +29,8 @@ type Extra struct {
 	BioLinks      map[string][]BioLink
 	Channel       map[string]*ChannelMaterial
 	Images        map[string]ImageRefs
+	StickerSets   map[string]string
+	CustomEmoji   map[string]string
 }
 
 const (
@@ -50,21 +53,24 @@ type ChannelPost struct {
 }
 
 type channelJSON struct {
-	Title       string           `json:"title"`
-	Username    string           `json:"username"`
-	Subscribers int              `json:"subscribers"`
-	Description string           `json:"description"`
-	LatestPost  *channelPostJSON `json:"latest_post"`
-	Avatar      string           `json:"avatar,omitempty"`
+	Title            string           `json:"title"`
+	TitleLinks       []bioLinkJSON    `json:"title_links,omitempty"`
+	Username         string           `json:"username"`
+	Subscribers      int              `json:"subscribers"`
+	Description      string           `json:"description"`
+	DescriptionLinks []bioLinkJSON    `json:"description_links,omitempty"`
+	LatestPost       *channelPostJSON `json:"latest_post"`
+	Avatar           string           `json:"avatar,omitempty"`
 }
 
 type channelPostJSON struct {
-	Date  string `json:"date"`
-	Text  string `json:"text"`
-	Image string `json:"image,omitempty"`
+	Date      string        `json:"date"`
+	Text      string        `json:"text"`
+	TextLinks []bioLinkJSON `json:"text_links,omitempty"`
+	Image     string        `json:"image,omitempty"`
 }
 
-func channelRaw(channels map[string]*ChannelMaterial, block string, images map[string]ImageRefs) json.RawMessage {
+func channelRaw(channels map[string]*ChannelMaterial, block string, images map[string]ImageRefs, refs map[string]*RefProfile) json.RawMessage {
 	if channels == nil {
 		return nil
 	}
@@ -73,9 +79,10 @@ func channelRaw(channels map[string]*ChannelMaterial, block string, images map[s
 		return json.RawMessage("null")
 	}
 	out := channelJSON{Title: c.Title, Username: c.Username, Subscribers: c.Subscribers, Description: c.Description,
-		Avatar: images[ImageChannelAvatar].Image}
+		Avatar: images[ImageChannelAvatar].Image, TitleLinks: fieldLinks(c.Title, refs, ""), DescriptionLinks: fieldLinks(c.Description, refs, "")}
 	if p := c.LatestPost; p != nil {
-		out.LatestPost = &channelPostJSON{Date: p.Date.UTC().Format(time.RFC3339), Text: p.Text, Image: images[ImageChannelPost].Image}
+		out.LatestPost = &channelPostJSON{Date: p.Date.UTC().Format(time.RFC3339), Text: p.Text, Image: images[ImageChannelPost].Image,
+			TextLinks: fieldLinks(p.Text, refs, "")}
 	}
 	raw, _ := json.Marshal(out)
 	return raw
@@ -89,15 +96,22 @@ type ImageRefs struct {
 }
 
 type MediaItem struct {
-	Type      string `json:"type"`
-	FileName  string `json:"file_name,omitempty"`
-	Title     string `json:"title,omitempty"`
-	Performer string `json:"performer,omitempty"`
-	MimeType  string `json:"mime_type,omitempty"`
-	Emoji     string `json:"emoji,omitempty"`
-	SetName   string `json:"set_name,omitempty"`
-	Duration  int    `json:"duration,omitempty"`
-	Question  string `json:"question,omitempty"`
+	Type           string        `json:"type"`
+	FileName       string        `json:"file_name,omitempty"`
+	FileNameLinks  []bioLinkJSON `json:"file_name_links,omitempty"`
+	Title          string        `json:"title,omitempty"`
+	TitleLinks     []bioLinkJSON `json:"title_links,omitempty"`
+	Performer      string        `json:"performer,omitempty"`
+	PerformerLinks []bioLinkJSON `json:"performer_links,omitempty"`
+	MimeType       string        `json:"mime_type,omitempty"`
+	Emoji          string        `json:"emoji,omitempty"`
+	SetName        string        `json:"set_name,omitempty"`
+
+	SetTitle      string        `json:"set_title,omitempty"`
+	SetTitleLinks []bioLinkJSON `json:"set_title_links,omitempty"`
+
+	Duration int    `json:"duration,omitempty"`
+	Question string `json:"question,omitempty"`
 
 	Image       string     `json:"image,omitempty"`
 	ImageSource string     `json:"image_source,omitempty"`
@@ -109,11 +123,16 @@ type FrameRef struct {
 	Image    string `json:"image"`
 }
 
-func mediaItems(media []Media, images map[string]ImageRefs) []MediaItem {
+func mediaItems(media []Media, extra Extra) []MediaItem {
+	images, refs := extra.Images, extra.References
 	out := make([]MediaItem, len(media))
 	for i, m := range media {
 		out[i] = MediaItem{Type: m.Type, FileName: m.FileName, Title: m.Title, Performer: m.Performer, MimeType: m.MimeType,
-			Emoji: m.Emoji, SetName: m.SetName, Duration: m.Duration, Question: m.Question}
+			Emoji: m.Emoji, SetName: m.SetName, Duration: m.Duration, Question: m.Question,
+			FileNameLinks: fieldLinks(m.FileName, refs, ""), TitleLinks: fieldLinks(m.Title, refs, ""), PerformerLinks: fieldLinks(m.Performer, refs, "")}
+		if title := extra.StickerSets[m.SetName]; title != "" && m.SetName != "" {
+			out[i].SetTitle, out[i].SetTitleLinks = title, fieldLinks(title, refs, "")
+		}
 		if images == nil {
 			continue
 		}
@@ -213,26 +232,34 @@ type Segment struct {
 	Profile       json.RawMessage   `json:"profile,omitempty"`
 
 	Profiles map[string]json.RawMessage `json:"profiles,omitempty"`
+
+	ViaBotLinks        []bioLinkJSON `json:"via_bot_links,omitempty"`
+	ForwardedFromLinks []bioLinkJSON `json:"forwarded_from_links,omitempty"`
+	TextLinks          []bioLinkJSON `json:"text_links,omitempty"`
+	Packs              []*packJSON   `json:"packs,omitempty"`
 }
 
 type ButtonRef struct {
-	Text  string `json:"text"`
-	Link  string `json:"link,omitempty"`
-	Count int    `json:"count"`
+	Text      string        `json:"text"`
+	Link      string        `json:"link,omitempty"`
+	Count     int           `json:"count"`
+	TextLinks []bioLinkJSON `json:"text_links,omitempty"`
 }
 
 type senderMaterial struct {
-	Name        string  `json:"name"`
-	Username    *string `json:"username"`
-	IsBot       *bool   `json:"is_bot"`
-	IsPremium   *bool   `json:"is_premium"`
-	Bio         *string `json:"bio,omitempty"`
-	Description *string `json:"description,omitempty"`
+	Name        string        `json:"name"`
+	NameLinks   []bioLinkJSON `json:"name_links,omitempty"`
+	Username    *string       `json:"username"`
+	IsBot       *bool         `json:"is_bot"`
+	IsPremium   *bool         `json:"is_premium"`
+	Bio         *string       `json:"bio,omitempty"`
+	Description *string       `json:"description,omitempty"`
 
 	Links  []bioLinkJSON `json:"links,omitempty"`
 	Avatar string        `json:"avatar,omitempty"`
 
 	PersonalChannel json.RawMessage `json:"personal_channel,omitempty"`
+	EmojiStatusPack *packJSON       `json:"emoji_status_pack,omitempty"`
 }
 
 type replyMaterial struct {
@@ -279,7 +306,8 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 			sm := renderSender(s.Message, extra.SenderProfile)
 			sm.Links = bioLinksOut(extra.BioLinks[BlockSender])
 			sm.Avatar = extra.Images[ImageSenderAvatar].Image
-			sm.PersonalChannel = channelRaw(extra.Channel, BlockSender, extra.Images)
+			sm.PersonalChannel = channelRaw(extra.Channel, BlockSender, extra.Images, extra.References)
+			participantLinks(&sm, s, BlockSender, extra)
 			v, slot = sm, &out.Sender
 		case BlockReply:
 			if s.Message == nil {
@@ -287,13 +315,13 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 			}
 			slot = &out.Reply
 			if r := s.Message.Reply; r != nil {
-				v = replyMaterial{Sender: renderSender(r, nil), Message: segments(r, nil, nil), Quote: s.Message.Quote}
+				v = replyMaterial{Sender: renderSender(r, nil), Message: segments(r, Extra{}), Quote: s.Message.Quote}
 			}
 		case BlockMessage:
 			if s.Message == nil {
 				continue
 			}
-			v, slot = segments(s.Message, extra.References, extra.Images), &out.Message
+			v, slot = segments(s.Message, extra), &out.Message
 		case BlockMember:
 			var pm senderMaterial
 			switch {
@@ -309,7 +337,8 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 				continue
 			}
 			pm.Links = bioLinksOut(extra.BioLinks[BlockMember])
-			pm.PersonalChannel = channelRaw(extra.Channel, BlockMember, extra.Images)
+			pm.PersonalChannel = channelRaw(extra.Channel, BlockMember, extra.Images, extra.References)
+			participantLinks(&pm, s, BlockMember, extra)
 			v = pm
 			slot = &out.Member
 		case BlockJoin:
@@ -339,6 +368,13 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 }
 
 func boolPtr(b bool) *bool { return &b }
+
+func participantLinks(m *senderMaterial, s Snapshot, block string, extra Extra) {
+	m.NameLinks = fieldLinks(m.Name, extra.References, "")
+	if id := statusEmoji(s, []string{block}, extra.SenderProfile); id != "" && extra.CustomEmoji[id] != "" {
+		m.EmojiStatusPack = packOut(extra.CustomEmoji[id], extra)
+	}
+}
 
 func renderPerson(p Person, profile *Profile) senderMaterial {
 	m := senderMaterial{Name: p.Name, Username: p.Username, IsBot: boolPtr(p.IsBot), IsPremium: boolPtr(p.IsPremium)}
@@ -382,28 +418,35 @@ func displayName(name string, username *string) string {
 	return name
 }
 
-func segments(m *Message, refs map[string]*RefProfile, images map[string]ImageRefs) []Segment {
+func segments(m *Message, extra Extra) []Segment {
+	refs := extra.References
 	parts := segmentText(string(m.Text), m.Entities, "")
 	parts = append(parts, segmentText(string(m.Caption), m.CaptionEntities, "caption")...)
 	if refs != nil {
 		for i := range parts {
 			if t, ok := segmentTarget(parts[i]); ok {
 				parts[i].Profile = profileRaw(refs[t.Key])
+			} else if t, ok := ParseExtended(parts[i].URL); ok && parts[i].Type == "link" {
+				parts[i].Profile = profileRaw(refs[t.Key])
 			}
+			parts[i].TextLinks = fieldLinks(parts[i].Text, refs, ownKey(parts[i]))
 		}
 	}
 	if len(m.Media) > 0 {
-		parts = append(parts, Segment{Type: "media", Media: mediaItems(m.Media, images)})
+		parts = append(parts, Segment{Type: "media", Media: mediaItems(m.Media, extra)})
 	}
 	if b := buttonsSegment(m.Buttons); b != nil {
 		if refs != nil {
 			for id, u := range b.Links {
-				if t, ok := ParseReference(u); ok {
+				if t, ok := ParseExtended(u); ok {
 					if b.Profiles == nil {
 						b.Profiles = map[string]json.RawMessage{}
 					}
 					b.Profiles[id] = profileRaw(refs[t.Key])
 				}
+			}
+			for i := range b.Buttons {
+				b.Buttons[i].TextLinks = fieldLinks(b.Buttons[i].Text, refs, "")
 			}
 		}
 		parts = append(parts, *b)
@@ -416,7 +459,17 @@ func segments(m *Message, refs map[string]*RefProfile, images map[string]ImageRe
 		src.ForwardedFrom = displayName(o.Name, o.Username)
 	}
 	if src.ViaBot != "" || src.ForwardedFrom != "" {
+		src.ViaBotLinks, src.ForwardedFromLinks = fieldLinks(src.ViaBot, refs, ""), fieldLinks(src.ForwardedFrom, refs, "")
 		parts = append(parts, src)
+	}
+	if extra.CustomEmoji != nil {
+		if names := emojiPacks(m, extra); len(names) > 0 {
+			packs := make([]*packJSON, len(names))
+			for i, name := range names {
+				packs[i] = packOut(name, extra)
+			}
+			parts = append(parts, Segment{Type: "emoji_packs", Packs: packs})
+		}
 	}
 	if parts == nil {
 		parts = []Segment{}

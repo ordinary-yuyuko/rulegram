@@ -72,20 +72,36 @@ type Session struct {
 	seed      Seed
 	senders   map[int64]SenderResult
 	refs      map[string]*refEntry
+	sets      map[string]*packEntry
+	emoji     map[string]*packEntry
 	channels  map[string]ChannelResult
 	images    map[string][]ImageResult
 	uses      []Use
 	readOnly  bool
 }
 
-func (s *Service) Session(botID int64) *Session {
+type Limit struct {
+	Lookups int
+	Window  time.Duration
+}
+
+func (s *Service) Session(botID int64, l Limit) *Session {
+	b := s.o.Budget
+	if l.Lookups > 0 {
+		b.Lookups = l.Lookups
+	}
+	if l.Window > 0 {
+		b.Window = l.Window
+	}
 	return &Session{
 		o:         s.o,
 		botID:     botID,
-		lookups:   newLookupBudget(s.o.Budget, s.o.Clock),
+		lookups:   newLookupBudget(b, s.o.Clock),
 		downloads: &DownloadBudget{left: s.o.Budget.Images},
 		senders:   map[int64]SenderResult{},
 		refs:      map[string]*refEntry{},
+		sets:      map[string]*packEntry{},
+		emoji:     map[string]*packEntry{},
 		channels:  map[string]ChannelResult{},
 		images:    map[string][]ImageResult{},
 	}

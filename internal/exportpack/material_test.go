@@ -14,21 +14,23 @@ func sp(s string) *string { return &s }
 
 func materialCases(t *testing.T) map[string]json.RawMessage {
 	t.Helper()
-	bob := material.Person{ID: 11, Name: "Bob", Username: sp("bob"), IsPremium: true}
+	bob := material.Person{ID: 11, Name: "Bob @w", Username: sp("bob"), IsPremium: true}
 	carol := material.Person{ID: 12, Name: "Carol"}
 	msg := &material.Message{
 		ID: 5, From: &bob,
-		Text:    "hi @alice see https://t.me/dave now",
-		Caption: "cap t.me/erin",
+		Text:     "hi @alice see https://t.me/dave now ＠wide",
+		Entities: []material.Entity{{Type: "custom_emoji", Offset: 0, Length: 1, CustomEmojiID: "ce1"}},
+		Caption:  "cap t.me/erin",
 		Media: []material.Media{
 			{Type: "photo", Files: []material.File{{Role: material.RoleOriginal, FileUniqueID: "u1"}}},
 			{Type: "sticker", Emoji: "😀", SetName: "set", Format: material.StickerAnimated, Files: []material.File{{FileUniqueID: "u2"}}},
 			{Type: "document", FileName: "a.pdf", MimeType: "application/pdf"},
-			{Type: "audio", Title: "song", Performer: "band", Duration: 3},
+			{Type: "audio", Title: "song @w", Performer: "band @w", Duration: 3},
+			{Type: "document", FileName: "b @w.pdf"},
 			{Type: "poll", Question: "why"},
 		},
-		Buttons:       [][]material.Button{{{Text: "go", URL: sp("https://t.me/frank")}, {Text: "go", URL: sp("https://t.me/frank")}}, {{Text: "plain"}}},
-		ForwardOrigin: &material.Origin{Type: "user", Name: "Gina", Username: sp("gina")},
+		Buttons:       [][]material.Button{{{Text: "go", URL: sp("https://t.me/frank")}, {Text: "go", URL: sp("https://t.me/frank")}}, {{Text: "plain @w"}}},
+		ForwardOrigin: &material.Origin{Type: "user", Name: "Gina @w", Username: sp("gina")},
 		ViaBot:        &material.Person{ID: 13, Name: "Helper", Username: sp("helperbot"), IsBot: true},
 		Quote:         sp("quoted"),
 		Reply:         &material.Message{ID: 4, SenderChat: &material.Chat{ID: -1009, Type: "channel", Title: "Chan", Username: sp("chan")}, Text: "old"},
@@ -37,13 +39,15 @@ func materialCases(t *testing.T) map[string]json.RawMessage {
 		return &material.RefProfile{Kind: kind, Name: name, About: name + " about", Audience: "1k",
 			Links: []material.BioLink{{Text: "@x", Profile: &material.RefProfile{Kind: "user", Name: "X", About: "x bio"}}, {Text: "@gone"}}}
 	}
-	channel := &material.ChannelMaterial{Title: "My", Username: "mych", Subscribers: 9, Description: "desc",
-		LatestPost: &material.ChannelPost{Date: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Text: "post"}}
+	channel := &material.ChannelMaterial{Title: "My @w", Username: "mych", Subscribers: 9, Description: "desc @w",
+		LatestPost: &material.ChannelPost{Date: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Text: "post @w"}}
 	extra := material.Extra{
-		SenderProfile: &material.Profile{Bio: sp("my bio")},
-		References:    map[string]*material.RefProfile{"username:alice": ref("user", "Alice"), "username:dave": ref("channel", "Dave"), "username:frank": ref("group", "Frank")},
+		SenderProfile: &material.Profile{Bio: sp("my bio"), EmojiStatus: "st1"},
+		References:    map[string]*material.RefProfile{"username:w": ref("channel", "W"), "username:wide": ref("channel", "Wide"), "username:alice": ref("user", "Alice"), "username:dave": ref("channel", "Dave"), "username:frank": ref("group", "Frank")},
 		BioLinks:      map[string][]material.BioLink{material.BlockSender: {{Text: "@y", Profile: ref("user", "Y")}}, material.BlockMember: {{Text: "@z"}}},
 		Channel:       map[string]*material.ChannelMaterial{material.BlockSender: channel, material.BlockMember: nil},
+		StickerSets:   map[string]string{"set": "pack @w", "emo": "emo @w"},
+		CustomEmoji:   map[string]string{"ce1": "emo", "st1": "emo"},
 		Images: map[string]material.ImageRefs{
 			material.ImageSenderAvatar: {Image: "i_av"}, material.ImageChannelAvatar: {Image: "i_cav"}, material.ImageChannelPost: {Image: "i_post"},
 			"u1": {Image: "i1", Thumbnail: true}, "u2": {Image: "i2", Last: "i3", Frames: true},
@@ -95,7 +99,7 @@ func TestMaterialShape(t *testing.T) {
 		}
 	}
 	all := string(materialCases(t)["message"])
-	for _, s := range []string{`"profiles"`, `"profile"`, `"personal_channel"`, `"frames"`, `"image_source"`, `"forwarded_from"`, `"via_bot"`, `"quote"`, `"avatar"`, `"latest_post"`, `"links"`, `"description"`} {
+	for _, s := range []string{`"profiles"`, `"profile"`, `"personal_channel"`, `"frames"`, `"image_source"`, `"forwarded_from"`, `"via_bot"`, `"quote"`, `"avatar"`, `"latest_post"`, `"links"`, `"description"`, `"set_title"`, `"set_title_links"`, `"name_links"`, `"emoji_status_pack"`, `"title_links"`, `"description_links"`, `"text_links"`, `"file_name_links"`, `"performer_links"`, `"via_bot_links"`, `"forwarded_from_links"`, `"emoji_packs"`} {
 		if !strings.Contains(all, s) {
 			t.Errorf("material case does not exercise %s", s)
 		}

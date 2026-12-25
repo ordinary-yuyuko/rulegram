@@ -21,6 +21,8 @@ const (
 	KindReference       Kind = "reference"
 	KindPublicPage      Kind = "public_page"
 	KindPersonalChannel Kind = "personal_channel"
+	KindStickerSet      Kind = "sticker_set"
+	KindCustomEmoji     Kind = "custom_emoji"
 )
 
 const (
@@ -30,10 +32,12 @@ const (
 )
 
 var defaultTTL = map[Kind]time.Duration{
-	KindSender:          300 * time.Second,
-	KindReference:       300 * time.Second,
-	KindPublicPage:      86400 * time.Second,
-	KindPersonalChannel: 3600 * time.Second,
+	KindSender:          1800 * time.Second,
+	KindReference:       1800 * time.Second,
+	KindPublicPage:      172800 * time.Second,
+	KindPersonalChannel: 43200 * time.Second,
+	KindStickerSet:      86400 * time.Second,
+	KindCustomEmoji:     604800 * time.Second,
 }
 
 var maxTTL = map[Kind]time.Duration{
@@ -41,13 +45,15 @@ var maxTTL = map[Kind]time.Duration{
 	KindReference:       3600 * time.Second,
 	KindPublicPage:      604800 * time.Second,
 	KindPersonalChannel: 86400 * time.Second,
+	KindStickerSet:      604800 * time.Second,
+	KindCustomEmoji:     2592000 * time.Second,
 }
 
-var allKinds = []Kind{KindSender, KindReference, KindPublicPage, KindPersonalChannel}
+var allKinds = []Kind{KindSender, KindReference, KindPublicPage, KindPersonalChannel, KindStickerSet, KindCustomEmoji}
 
 var noFailureCache = map[Kind]bool{KindPublicPage: true}
 
-var sharedKey = map[Kind]bool{KindReference: true, KindPublicPage: true}
+var sharedKey = map[Kind]bool{KindReference: true, KindPublicPage: true, KindStickerSet: true, KindCustomEmoji: true}
 
 var dataVersion = map[Kind]int{KindSender: SenderVersion}
 

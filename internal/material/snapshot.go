@@ -60,6 +60,8 @@ type Entity struct {
 	Length int     `json:"length"`
 	URL    string  `json:"url,omitempty"`
 	User   *Person `json:"user,omitempty"`
+
+	CustomEmojiID string `json:"custom_emoji_id,omitempty"`
 }
 
 type Media struct {

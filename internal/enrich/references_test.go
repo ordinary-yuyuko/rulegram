@@ -23,6 +23,28 @@ type fakeLookup struct {
 	deadlines []time.Duration
 	refs      map[string]telegram.Reference
 	failed    map[string]bool
+	sets      map[string]string
+	setCalls  []string
+	emoji     map[string]string
+	emojiIDs  []string
+}
+
+func (f *fakeLookup) CustomEmojiSet(_ context.Context, id string) (string, string, error) {
+	f.emojiIDs = append(f.emojiIDs, id)
+	set, ok := f.emoji[id]
+	if !ok {
+		return "", telegram.ProfileNotFound, nil
+	}
+	return set, telegram.ProfileOK, nil
+}
+
+func (f *fakeLookup) StickerSet(_ context.Context, name string) (telegram.StickerSet, string, error) {
+	f.setCalls = append(f.setCalls, name)
+	title, ok := f.sets[name]
+	if !ok {
+		return telegram.StickerSet{}, telegram.ProfileNotFound, nil
+	}
+	return telegram.StickerSet{Name: name, Title: title}, telegram.ProfileOK, nil
 }
 
 func (f *fakeLookup) GetUserProfile(_ context.Context, id int64) (telegram.Profile, string, error) {
@@ -77,14 +99,16 @@ func newRefEnv(t *testing.T) *refEnv {
 	rc := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	t.Cleanup(func() { _ = rc.Close() })
 	c := newClock()
-	tg := &fakeLookup{refs: map[string]telegram.Reference{}, failed: map[string]bool{}}
+	tg := &fakeLookup{refs: map[string]telegram.Reference{}, failed: map[string]bool{}, sets: map[string]string{}, emoji: map[string]string{}}
 	pg := &fakePages{pages: map[string]tmepage.Page{}, fail: map[string]bool{}}
 	ps := profiles.New(profiles.Options{DB: testdb.Open(t), KV: kv.NewStore(rc), Clock: c.Now,
 		Fetchers: map[profiles.Kind]profiles.Fetcher{
-			profiles.KindReference:  profiles.ReferenceFetcher{Bots: only[profiles.UsernameLooker](tg)},
-			profiles.KindPublicPage: profiles.PublicPageFetcher{Pages: pg},
+			profiles.KindReference:   profiles.ReferenceFetcher{Bots: only[profiles.UsernameLooker](tg)},
+			profiles.KindPublicPage:  profiles.PublicPageFetcher{Pages: pg},
+			profiles.KindStickerSet:  profiles.StickerSetFetcher{Bots: only[profiles.StickerSetGetter](tg)},
+			profiles.KindCustomEmoji: profiles.CustomEmojiFetcher{Bots: only[profiles.CustomEmojiGetter](tg)},
 		}})
-	return &refEnv{svc: New(Options{Profiles: ps, Bots: downloads{tg}, Pages: pg, Clock: c.Now}), tg: tg, pages: pg, clock: c}
+	return &refEnv{svc: New(Options{Profiles: ps, Bots: downloads{tg}, Pages: pg, Clock: c.Now, Budget: budget8}), tg: tg, pages: pg, clock: c}
 }
 
 func (e *refEnv) user(name, display, bio string) {
@@ -117,13 +141,13 @@ func TestReferencesBudget(t *testing.T) {
 		e.channel(name, name, "about")
 		texts = append(texts, "@"+name)
 	}
-	e.svc.Session(7001).References(ctx, targets("@name00"), false)
+	e.svc.Session(7001, Limit{}).References(ctx, targets("@name00"), false)
 	if len(e.tg.calls) != 1 {
 		t.Fatalf("warm calls = %v", e.tg.calls)
 	}
 	e.tg.calls = nil
 
-	s := e.svc.Session(7001)
+	s := e.svc.Session(7001, Limit{})
 	got := s.References(ctx, targets(texts...), false)
 	if len(e.tg.calls) != 8 {
 		t.Fatalf("calls = %v", e.tg.calls)
@@ -145,7 +169,7 @@ func TestReferencesBudget(t *testing.T) {
 	if r := again["username:name10"]; r.Status != StatusOverBudget || len(e.tg.calls) != 8 {
 		t.Fatalf("again = %+v calls=%d", r, len(e.tg.calls))
 	}
-	fresh := e.svc.Session(7001).References(ctx, targets("@name10"), false)
+	fresh := e.svc.Session(7001, Limit{}).References(ctx, targets("@name10"), false)
 	if r := fresh["username:name10"]; r.Status != profiles.StatusOK || r.Source != SourceFetched {
 		t.Fatalf("over_budget was cached: %+v", r)
 	}
@@ -159,7 +183,7 @@ func TestReferencesBudgetTwelveFetched(t *testing.T) {
 		e.channel(name, name, "about")
 		texts = append(texts, "@"+name)
 	}
-	got := e.svc.Session(7001).References(context.Background(), targets(texts...), false)
+	got := e.svc.Session(7001, Limit{}).References(context.Background(), targets(texts...), false)
 	if len(e.tg.calls) != 8 {
 		t.Fatalf("calls = %v", e.tg.calls)
 	}
@@ -178,7 +202,7 @@ func TestReferencesPerLookupTimeout(t *testing.T) {
 	e := newRefEnv(t)
 	e.channel("first", "first", "x")
 	e.channel("second", "second", "x")
-	s := e.svc.Session(7001)
+	s := e.svc.Session(7001, Limit{})
 	s.References(context.Background(), targets("@first"), false)
 	e.clock.advance(8 * time.Second)
 	s.References(context.Background(), targets("@second"), false)
@@ -198,7 +222,7 @@ func TestReferencesOneLayer(t *testing.T) {
 	e.channel("toplevel", "顶层", "联系 @middle")
 	e.user("middle", "客服", "去 @bottom")
 	e.user("bottom", "底", "")
-	got := e.svc.Session(7001).References(context.Background(), targets("@toplevel"), false)
+	got := e.svc.Session(7001, Limit{}).References(context.Background(), targets("@toplevel"), false)
 	if strings.Join(e.tg.calls, ",") != "toplevel,middle" {
 		t.Fatalf("calls = %v", e.tg.calls)
 	}
@@ -222,11 +246,11 @@ func TestReferencesPublicPageWhen(t *testing.T) {
 	e.channel("hasbio", "有介绍", "介绍")
 	e.tg.failed["broken"] = true
 	ctx := context.Background()
-	e.svc.Session(7001).References(ctx, targets("@nobio", "@hasbio", "@missing", "@broken", "https://t.me/+AbCd"), false)
+	e.svc.Session(7001, Limit{}).References(ctx, targets("@nobio", "@hasbio", "@missing", "@broken", "https://t.me/+AbCd"), false)
 	if len(e.pages.calls) != 0 {
 		t.Fatalf("pages=false read = %v", e.pages.calls)
 	}
-	e.svc.Session(7001).References(ctx, targets("@nobio", "@hasbio", "@missing", "@broken", "https://t.me/+AbCd"), true)
+	e.svc.Session(7001, Limit{}).References(ctx, targets("@nobio", "@hasbio", "@missing", "@broken", "https://t.me/+AbCd"), true)
 	want := []string{"https://t.me/nobio", "https://t.me/missing", "https://t.me/broken", "https://t.me/+AbCd"}
 	if strings.Join(e.pages.calls, " ") != strings.Join(want, " ") {
 		t.Fatalf("pages = %v", e.pages.calls)
@@ -241,7 +265,7 @@ func TestReferencesMerge(t *testing.T) {
 	e.pages.pages["https://t.me/other"] = tmepage.Page{Title: "别名", Description: "别的", Kind: "user"}
 	e.pages.pages["https://t.me/onlypage"] = tmepage.Page{Title: "只有页", Description: "页", Extra: "5 members", Kind: "group"}
 	e.pages.pages["https://t.me/+Inv1"] = tmepage.Page{Title: "邀请群", Description: "d", Extra: "9 members", Kind: "group"}
-	got := e.svc.Session(7001).References(context.Background(),
+	got := e.svc.Session(7001, Limit{}).References(context.Background(),
 		targets("@same", "@other", "@onlypage", "@nopage"), true)
 	if p := got["username:same"].Profile; p == nil || p.Name != "同名" || p.About != "页上的介绍" || p.Audience != "1 234 subscribers" {
 		t.Fatalf("same = %+v", p)
@@ -256,7 +280,7 @@ func TestReferencesMerge(t *testing.T) {
 	if r := got["username:nopage"]; r.Status != profiles.StatusNotFound || r.Profile != nil {
 		t.Fatalf("nopage = %+v", r)
 	}
-	got = e.svc.Session(7001).References(context.Background(), targets("https://t.me/+Inv1"), true)
+	got = e.svc.Session(7001, Limit{}).References(context.Background(), targets("https://t.me/+Inv1"), true)
 	if r := got["invite:Inv1"]; r.Status != profiles.StatusOK || r.Profile == nil || r.Profile.Name != "邀请群" {
 		t.Fatalf("invite = %+v pages=%v", r, e.pages.calls)
 	}
@@ -267,7 +291,7 @@ func TestReferencesSameTargetTwice(t *testing.T) {
 	e.user("solo", "独", "")
 	e.pages.pages["https://t.me/solo"] = tmepage.Page{Title: "独", Description: "页介绍", Extra: "x", Kind: "user"}
 	ctx := context.Background()
-	s := e.svc.Session(7001)
+	s := e.svc.Session(7001, Limit{})
 	first := s.References(ctx, targets("@solo"), true)
 	second := s.References(ctx, targets("@solo"), false)
 	third := s.References(ctx, targets("@solo"), true)
@@ -288,7 +312,7 @@ func TestReferencesSameTargetTwice(t *testing.T) {
 
 func TestReferencesShortUsername(t *testing.T) {
 	e := newRefEnv(t)
-	got := e.svc.Session(7001).References(context.Background(), targets("@all", "@me"), true)
+	got := e.svc.Session(7001, Limit{}).References(context.Background(), targets("@all", "@me"), true)
 	if r := got["username:all"]; r.Status != profiles.StatusNotFound {
 		t.Fatalf("all = %+v", r)
 	}
@@ -306,7 +330,7 @@ func TestReferencesInviteUnsupported(t *testing.T) {
 		texts = append(texts, "@"+name)
 	}
 	texts = append([]string{"https://t.me/+Zzz"}, texts...)
-	got := e.svc.Session(7001).References(context.Background(), targets(texts...), false)
+	got := e.svc.Session(7001, Limit{}).References(context.Background(), targets(texts...), false)
 	if r := got["invite:Zzz"]; r.Status != StatusUnsupported || r.Source != "" {
 		t.Fatalf("invite = %+v pages=%v", r, e.pages.calls)
 	}
@@ -324,7 +348,7 @@ func TestReferencesInvitePageOverBudget(t *testing.T) {
 		texts = append(texts, "@"+name)
 	}
 	texts = append(texts, "https://t.me/+Zzz")
-	got := e.svc.Session(7001).References(context.Background(), targets(texts...), true)
+	got := e.svc.Session(7001, Limit{}).References(context.Background(), targets(texts...), true)
 	if r := got["invite:Zzz"]; r.Status != StatusOverBudget || r.Profile != nil {
 		t.Fatalf("invite = %+v pages=%v", r, e.pages.calls)
 	}

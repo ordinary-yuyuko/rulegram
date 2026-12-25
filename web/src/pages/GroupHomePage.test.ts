@@ -14,6 +14,8 @@ const api = vi.hoisted(() => ({
   setGroupSettings: vi.fn(),
   getGroupGrants: vi.fn(),
   setGroupGrants: vi.fn(),
+  getGroupLookupBudget: vi.fn(),
+  setGroupLookupBudget: vi.fn(),
   listGroupLlmUpstreamQuotas: vi.fn(),
   setLlmUpstreamGroupQuota: vi.fn(),
   deleteLlmUpstreamGroupQuota: vi.fn(),
@@ -399,6 +401,8 @@ describe('GroupHomePage', () => {
     expect(block.get('[data-testid="grant-public_pages-default"] .rg-seg-note').text()).toBe('(Not allowed)')
     expect(block.get('[data-testid="grant-images-effective"]').text()).toBe('Allowed')
     expect(block.get('[data-testid="grant-public_pages-effective"]').text()).toBe('Not allowed')
+    expect(api.getGroupLookupBudget).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    expect(block.find('[data-testid="group-lookup-budget"]').exists()).toBe(true)
   })
 
   it('saves all five on every choice and shows the new result', async () => {
@@ -449,6 +453,7 @@ describe('GroupHomePage', () => {
     const admin = await mountPage()
     expect(admin.wrapper.find('[data-testid="group-grants"]').exists()).toBe(false)
     expect(api.getGroupGrants).not.toHaveBeenCalled()
+    expect(api.getGroupLookupBudget).not.toHaveBeenCalled()
     expect(admin.wrapper.find('[data-testid="group-llm-quotas"]').exists()).toBe(false)
     expect(api.listGroupLlmUpstreamQuotas).not.toHaveBeenCalled()
   })

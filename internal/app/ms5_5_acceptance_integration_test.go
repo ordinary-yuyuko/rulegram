@@ -459,7 +459,7 @@ func TestMS55Acceptance(t *testing.T) {
 		m55Grants(t, e, e.root, map[string]bool{"references": true, "public_pages": true}).want(t, "setGrantDefaults", http.StatusOK)
 		e.only(t, e.jevChain("u1", m55Source("message", m55RefsOn)))
 		var names []string
-		for i := 1; i <= 12; i++ {
+		for i := 1; i <= 16; i++ {
 			names = append(names, fmt.Sprintf("ta%03d", i))
 		}
 		e.push(m55Mention("@"+strings.Join(names, " @"), names...))
@@ -468,7 +468,7 @@ func TestMS55Acceptance(t *testing.T) {
 		for _, n := range names {
 			pages += e.TME.Requests("/" + n)
 		}
-		if got := m55LookupCalls(e, "") + pages; got != 8 {
+		if got := m55LookupCalls(e, "") + pages; got != 12 {
 			t.Fatalf("lookups %d (pages %d)", got, pages)
 		}
 		over := 0

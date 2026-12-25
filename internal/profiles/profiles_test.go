@@ -32,7 +32,7 @@ func (f *stubFetcher) Fetch(ctx context.Context, _ int64, target string) (json.R
 	if f.status != StatusOK {
 		return nil, f.status
 	}
-	return json.RawMessage(`{"v":2,"bio":"hi"}`), StatusOK
+	return json.RawMessage(`{"v":3,"bio":"hi"}`), StatusOK
 }
 
 type env struct {
@@ -68,16 +68,16 @@ func (e *env) setTTL(t *testing.T, v string) {
 func TestReuseWithinTTL(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	if ttl, err := e.s.TTL(ctx, KindSender); err != nil || ttl != 300*time.Second {
+	if ttl, err := e.s.TTL(ctx, KindSender); err != nil || ttl != 1800*time.Second {
 		t.Fatalf("default ttl = %v %v", ttl, err)
 	}
 	r := e.s.Get(ctx, KindSender, 7001, "42")
-	if r.Status != StatusOK || r.FromCache || string(r.Data) != `{"v":2,"bio":"hi"}` {
+	if r.Status != StatusOK || r.FromCache || string(r.Data) != `{"v":3,"bio":"hi"}` {
 		t.Fatalf("first = %+v", r)
 	}
-	e.advance(299 * time.Second)
+	e.advance(1799 * time.Second)
 	r = e.s.Get(ctx, KindSender, 7001, "42")
-	if !r.FromCache || string(r.Data) != `{"v":2,"bio":"hi"}` || e.f.calls != 1 {
+	if !r.FromCache || string(r.Data) != `{"v":3,"bio":"hi"}` || e.f.calls != 1 {
 		t.Fatalf("second = %+v calls=%d", r, e.f.calls)
 	}
 	e.advance(2 * time.Second)
@@ -155,7 +155,7 @@ func TestSetTTLRange(t *testing.T) {
 		}
 	}
 	ks, err := e.s.Kinds(ctx)
-	if err != nil || len(ks) != len(allKinds) || ks[0] != (KindInfo{Kind: KindSender, TTL: 60 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second}) {
+	if err != nil || len(ks) != len(allKinds) || ks[0] != (KindInfo{Kind: KindSender, TTL: 60 * time.Second, Default: 1800 * time.Second, Max: 3600 * time.Second}) {
 		t.Fatalf("Kinds = %+v %v", ks, err)
 	}
 }
@@ -164,10 +164,12 @@ func TestKindsDefault(t *testing.T) {
 	e := newEnv(t)
 	ks, err := e.s.Kinds(context.Background())
 	want := []KindInfo{
-		{Kind: KindSender, TTL: 300 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second},
-		{Kind: KindReference, TTL: 300 * time.Second, Default: 300 * time.Second, Max: 3600 * time.Second},
-		{Kind: KindPublicPage, TTL: 86400 * time.Second, Default: 86400 * time.Second, Max: 604800 * time.Second},
-		{Kind: KindPersonalChannel, TTL: 3600 * time.Second, Default: 3600 * time.Second, Max: 86400 * time.Second},
+		{Kind: KindSender, TTL: 1800 * time.Second, Default: 1800 * time.Second, Max: 3600 * time.Second},
+		{Kind: KindReference, TTL: 1800 * time.Second, Default: 1800 * time.Second, Max: 3600 * time.Second},
+		{Kind: KindPublicPage, TTL: 172800 * time.Second, Default: 172800 * time.Second, Max: 604800 * time.Second},
+		{Kind: KindPersonalChannel, TTL: 43200 * time.Second, Default: 43200 * time.Second, Max: 86400 * time.Second},
+		{Kind: KindStickerSet, TTL: 86400 * time.Second, Default: 86400 * time.Second, Max: 604800 * time.Second},
+		{Kind: KindCustomEmoji, TTL: 604800 * time.Second, Default: 604800 * time.Second, Max: 2592000 * time.Second},
 	}
 	if err != nil || len(ks) != len(want) {
 		t.Fatalf("Kinds = %+v %v", ks, err)
@@ -205,15 +207,21 @@ func TestClearForcesRefetch(t *testing.T) {
 }
 
 func TestSenderOldFormatIsMiss(t *testing.T) {
+	for _, old := range []string{`{"bio":"old"}`, `{"v":2,"bio":"old"}`} {
+		testSenderOldFormat(t, old)
+	}
+}
+
+func testSenderOldFormat(t *testing.T, old string) {
 	e := newEnv(t)
 	ctx := context.Background()
 	key := kv.ProfileKey(0, string(KindSender), 7001, "42")
-	b, _ := json.Marshal(entry{Status: StatusOK, FetchedAt: e.now, Data: json.RawMessage(`{"bio":"old"}`)})
+	b, _ := json.Marshal(entry{Status: StatusOK, FetchedAt: e.now, Data: json.RawMessage(old)})
 	if err := e.mr.Set(key, string(b)); err != nil {
 		t.Fatal(err)
 	}
 	r := e.s.Get(ctx, KindSender, 7001, "42")
-	if r.FromCache || e.f.calls != 1 || string(r.Data) != `{"v":2,"bio":"hi"}` {
+	if r.FromCache || e.f.calls != 1 || string(r.Data) != `{"v":3,"bio":"hi"}` {
 		t.Fatalf("old format = %+v calls=%d", r, e.f.calls)
 	}
 	if r = e.s.Get(ctx, KindSender, 7001, "42"); !r.FromCache || e.f.calls != 1 {

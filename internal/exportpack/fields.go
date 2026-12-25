@@ -118,6 +118,8 @@ var fieldTable = map[string]string{
 	"material.Entity.url":    hLinks,
 	"material.Entity.user":   hStruct,
 
+	"material.Entity.custom_emoji_id": hKeep,
+
 	"material.Media.type":      hKeep,
 	"material.Media.file_name": hText,
 	"material.Media.title":     hText,

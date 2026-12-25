@@ -1,6 +1,7 @@
 package faketg
 
 import (
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strconv"
@@ -592,8 +593,35 @@ func (s *Server) handleChannelLocked(w http.ResponseWriter, method string, param
 			return true
 		}
 		writeOK(w, n)
+	case "getStickerSet":
+		set, ok := s.sets[strings.ToLower(params["name"])]
+		if !ok {
+			writeErr(w, http.StatusBadRequest, "Bad Request: STICKERSET_INVALID")
+			return true
+		}
+		writeOK(w, set)
+	case "getCustomEmojiStickers":
+		var ids []string
+		_ = json.Unmarshal([]byte(params["custom_emoji_ids"]), &ids)
+		out := []models.Sticker{}
+		for _, id := range ids {
+			if set, ok := s.emoji[id]; ok {
+				out = append(out, models.Sticker{FileID: "ce-" + id, FileUniqueID: "ceu-" + id, Type: "custom_emoji", CustomEmojiID: id, SetName: set})
+			}
+		}
+		writeOK(w, out)
 	default:
 		return false
 	}
 	return true
+}
+
+func (s *Server) SetCustomEmoji(id, setName string) {
+	s.withLock(func() { s.emoji[id] = setName })
+}
+
+func (s *Server) SetStickerSet(name, title string) {
+	s.withLock(func() {
+		s.sets[strings.ToLower(name)] = models.StickerSet{Name: name, Title: title, StickerType: "regular", Stickers: []models.Sticker{}}
+	})
 }

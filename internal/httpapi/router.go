@@ -144,6 +144,7 @@ func RegisterOperations(api huma.API, deps Deps) {
 	ops.RegisterDryRun(api, deps.DryRun)
 	ops.RegisterRootBlueprints(api, deps.Blueprints, deps.Groups, deps.BotStatus)
 	ops.RegisterRootGrants(api, deps.Grants)
+	ops.RegisterRootLookupBudget(api, deps.Grants)
 	ops.RegisterRootProfiles(api, deps.Profiles)
 	ops.RegisterActions(api, deps.Actions, deps.UserBots, deps.BotStatus)
 	ops.RegisterRecordExports(api, deps.RecordExports, deps.Groups)

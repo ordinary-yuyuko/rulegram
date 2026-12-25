@@ -37,16 +37,9 @@ func (r *Runner) DryRun(ctx context.Context, in DryRunInput) records.Trace {
 
 	task := newTaskState()
 	task.botID = in.BotID
-	task.session = r.o.Enrich.Session(in.BotID)
+	r.prepareTask(ctx, task, in.Group, in.BotID, log)
 	task.session.Seed(in.Seed)
 	task.session.ReadOnly()
-	if r.o.Grants != nil {
-		if set, err := r.o.Grants.For(ctx, in.Group); err != nil {
-			log.Error("runner read grants failed", "err", err)
-		} else {
-			task.grants = set
-		}
-	}
 	src := graphSource(in.Graph)
 	ev := &env{r: r, snap: in.Snapshot, src: src, taskID: taskID, groupID: in.Group.ID, group: in.Group, task: task, tr: &tr, dry: true}
 	ev.startEnrichment()

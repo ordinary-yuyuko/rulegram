@@ -3,6 +3,7 @@ package material
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 )
@@ -378,5 +379,19 @@ func TestRenderPersonalChannel(t *testing.T) {
 	}
 	if plain := mustRender(t, msgSnap(m), Extra{}, BlockSender); bytes.Contains([]byte(plain), []byte("personal_channel")) {
 		t.Fatalf("nil Channel: %s", plain)
+	}
+}
+
+func TestRenderStickerSetTitle(t *testing.T) {
+	m := Message{From: &Person{ID: 1, Name: "A"}, Media: []Media{{Type: "sticker", Emoji: "🙂", SetName: "SpamPack"}}}
+	ch := &RefProfile{Kind: "channel", Name: "Spam", About: "buy"}
+	extra := Extra{References: map[string]*RefProfile{"username:spam": ch}, StickerSets: map[string]string{"SpamPack": "Join @spam"}}
+	got := mustRender(t, msgSnap(m), extra, BlockMessage)
+	want := `{"message":[{"type":"media","media":[{"type":"sticker","emoji":"🙂","set_name":"SpamPack","set_title":"Join @spam","set_title_links":[{"text":"@spam","profile":{"kind":"channel","name":"Spam","description":"buy"}}]}]}]}`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+	if got := mustRender(t, msgSnap(m), Extra{}, BlockMessage); strings.Contains(got, "set_title") {
+		t.Fatalf("off: %s", got)
 	}
 }

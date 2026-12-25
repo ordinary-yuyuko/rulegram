@@ -41,6 +41,15 @@ func (s *Server) SetPersonalChat(userID int64, chat models.Chat) {
 	s.withLock(func() { s.personal[userID] = chat })
 }
 
+type emojiStatus struct {
+	id      string
+	expires int
+}
+
+func (s *Server) SetEmojiStatus(id int64, emojiID string, expires int) {
+	s.withLock(func() { s.statuses[id] = emojiStatus{id: emojiID, expires: expires} })
+}
+
 func (s *Server) chatInfoLocked(info models.ChatFullInfo) models.ChatFullInfo {
 	if p, ok := s.avatars[info.ID]; ok {
 		info.Photo = &p
@@ -50,6 +59,9 @@ func (s *Server) chatInfoLocked(info models.ChatFullInfo) models.ChatFullInfo {
 	}
 	if info.Username == "" {
 		info.Username = s.usernames[info.ID]
+	}
+	if st, ok := s.statuses[info.ID]; ok {
+		info.EmojiStatusCustomEmojiID, info.EmojiStatusExpirationDate = st.id, st.expires
 	}
 	return info
 }

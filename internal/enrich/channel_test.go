@@ -72,7 +72,7 @@ func TestPersonalChannelFull(t *testing.T) {
 	ch := &fakeChannel{post: goodPost()}
 	svc := newChannelService(t, ch)
 	ctx := context.Background()
-	s := svc.Session(7001)
+	s := svc.Session(7001, Limit{})
 	s.Sender(ctx, 42)
 	r := s.PersonalChannel(ctx, 42, -1007)
 	if r.Status != profiles.StatusOK || r.Source != SourceFetched || r.ID != -1007 || r.Title != "pc" || r.Username != "pcname" ||
@@ -109,7 +109,7 @@ func TestPersonalChannelPartial(t *testing.T) {
 		"info":  {post: goodPost(), failInfo: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := newChannelService(t, ch).Session(7001).PersonalChannel(ctx, 42, -1007)
+			r := newChannelService(t, ch).Session(7001, Limit{}).PersonalChannel(ctx, 42, -1007)
 			if r.Status != profiles.StatusOK {
 				t.Fatalf("= %+v", r)
 			}
@@ -122,7 +122,7 @@ func TestPersonalChannelPartial(t *testing.T) {
 
 func TestPersonalChannelAllFailed(t *testing.T) {
 	ch := &fakeChannel{failPost: true, failCount: true, failInfo: true}
-	r := newChannelService(t, ch).Session(7001).PersonalChannel(context.Background(), 42, -1007)
+	r := newChannelService(t, ch).Session(7001, Limit{}).PersonalChannel(context.Background(), 42, -1007)
 	if r.Status != profiles.StatusFailed {
 		t.Fatalf("= %+v", r)
 	}
@@ -131,7 +131,7 @@ func TestPersonalChannelAllFailed(t *testing.T) {
 func TestPersonalChannelOtherChannelPost(t *testing.T) {
 	p := goodPost()
 	p.ChatID = -999
-	r := newChannelService(t, &fakeChannel{post: p}).Session(7001).PersonalChannel(context.Background(), 42, -1007)
+	r := newChannelService(t, &fakeChannel{post: p}).Session(7001, Limit{}).PersonalChannel(context.Background(), 42, -1007)
 	if r.Status != profiles.StatusOK || r.Post != nil || r.Subscribers == nil {
 		t.Fatalf("= %+v", r)
 	}

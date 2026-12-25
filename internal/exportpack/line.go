@@ -188,11 +188,12 @@ type outMessage struct {
 }
 
 type outEntity struct {
-	Type   string     `json:"type"`
-	Offset int        `json:"offset"`
-	Length int        `json:"length"`
-	URL    string     `json:"url,omitempty"`
-	User   *outPerson `json:"user,omitempty"`
+	Type          string     `json:"type"`
+	Offset        int        `json:"offset"`
+	Length        int        `json:"length"`
+	URL           string     `json:"url,omitempty"`
+	User          *outPerson `json:"user,omitempty"`
+	CustomEmojiID string     `json:"custom_emoji_id,omitempty"`
 }
 
 type outMedia struct {
@@ -865,7 +866,7 @@ func (r *row) entities(es []material.Entity) []outEntity {
 	}
 	out := make([]outEntity, len(es))
 	for i, e := range es {
-		out[i] = outEntity{Type: e.Type, Offset: e.Offset, Length: e.Length, URL: r.link(e.URL), User: r.personPtr(e.User)}
+		out[i] = outEntity{Type: e.Type, Offset: e.Offset, Length: e.Length, URL: r.link(e.URL), User: r.personPtr(e.User), CustomEmojiID: e.CustomEmojiID}
 	}
 	return out
 }

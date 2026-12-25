@@ -122,3 +122,98 @@ func RegisterRootGrants(api huma.API, svc *grants.Service) {
 			return &GroupGrantsOutput{Body: groupGrants(v)}, nil
 		})
 }
+
+type LookupBudget struct {
+	Lookups       int `json:"lookups" doc:"Real lookups allowed per task, 1-50"`
+	WindowSeconds int `json:"window_seconds" doc:"Seconds from a task's first real lookup during which lookups are allowed, 1-60"`
+}
+
+type LookupBudgetOverride struct {
+	Lookups       *int `json:"lookups" required:"true" nullable:"true" doc:"1-50; null falls back to the default"`
+	WindowSeconds *int `json:"window_seconds" required:"true" nullable:"true" doc:"1-60; null falls back to the default"`
+}
+
+type GroupLookupBudget struct {
+	Override  LookupBudgetOverride `json:"override"`
+	Defaults  LookupBudget         `json:"defaults"`
+	Effective LookupBudget         `json:"effective"`
+	Custom    bool                 `json:"custom"`
+}
+
+type LookupBudgetOutput struct{ Body LookupBudget }
+type GroupLookupBudgetOutput struct{ Body GroupLookupBudget }
+
+type SetLookupBudgetDefaultsInput struct {
+	Body LookupBudget
+}
+
+type SetGroupLookupBudgetInput struct {
+	GroupID int64 `path:"group_id"`
+	Body    LookupBudgetOverride
+}
+
+func lookupBudget(b grants.Budget) LookupBudget {
+	return LookupBudget{Lookups: b.Lookups, WindowSeconds: b.Window}
+}
+
+func groupLookupBudget(v grants.GroupBudgetView) GroupLookupBudget {
+	return GroupLookupBudget{
+		Override:  LookupBudgetOverride{Lookups: v.Override.Lookups, WindowSeconds: v.Override.Window},
+		Defaults:  lookupBudget(v.Defaults),
+		Effective: lookupBudget(v.Effective),
+		Custom:    v.Custom,
+	}
+}
+
+func RegisterRootLookupBudget(api huma.API, svc *grants.Service) {
+	errs := []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity, http.StatusServiceUnavailable}
+	op := func(id, method, path, summary string) huma.Operation {
+		return Action(huma.Operation{
+			OperationID: id, Method: method, Path: path, Summary: summary,
+			Tags: []string{"root"}, Errors: errs,
+		}, authz.ActionInstanceBlueprints)
+	}
+
+	huma.Register(api, op("getLookupBudgetDefaults", http.MethodGet, "/api/root/lookup-budget", "Get the default per-task lookup budget for material enrichment"),
+		func(ctx context.Context, _ *struct{}) (*LookupBudgetOutput, error) {
+			b, err := svc.BudgetDefaults(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &LookupBudgetOutput{Body: lookupBudget(b)}, nil
+		})
+
+	huma.Register(api, op("setLookupBudgetDefaults", http.MethodPut, "/api/root/lookup-budget", "Replace the default per-task lookup budget for material enrichment"),
+		func(ctx context.Context, in *SetLookupBudgetDefaultsInput) (*LookupBudgetOutput, error) {
+			c, _ := Caller(ctx)
+			if err := svc.SetBudgetDefaults(ctx, grants.Budget{Lookups: in.Body.Lookups, Window: in.Body.WindowSeconds}, c.TelegramID); err != nil {
+				return nil, mapErr(err)
+			}
+			b, err := svc.BudgetDefaults(ctx)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &LookupBudgetOutput{Body: lookupBudget(b)}, nil
+		})
+
+	huma.Register(api, op("getGroupLookupBudget", http.MethodGet, "/api/root/groups/{group_id}/lookup-budget", "Get a group's lookup budget override, the default and the effective budget"),
+		func(ctx context.Context, in *GroupGrantsPathInput) (*GroupLookupBudgetOutput, error) {
+			v, err := svc.GroupBudget(ctx, in.GroupID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &GroupLookupBudgetOutput{Body: groupLookupBudget(v)}, nil
+		})
+
+	huma.Register(api, op("setGroupLookupBudget", http.MethodPut, "/api/root/groups/{group_id}/lookup-budget", "Replace a group's lookup budget override"),
+		func(ctx context.Context, in *SetGroupLookupBudgetInput) (*GroupLookupBudgetOutput, error) {
+			if err := svc.SetGroupBudget(ctx, in.GroupID, grants.BudgetOverride{Lookups: in.Body.Lookups, Window: in.Body.WindowSeconds}); err != nil {
+				return nil, mapErr(err)
+			}
+			v, err := svc.GroupBudget(ctx, in.GroupID)
+			if err != nil {
+				return nil, mapErr(err)
+			}
+			return &GroupLookupBudgetOutput{Body: groupLookupBudget(v)}, nil
+		})
+}

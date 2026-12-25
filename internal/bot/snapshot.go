@@ -78,7 +78,7 @@ func snapshotChat(c models.Chat) material.Chat {
 func snapshotEntities(es []models.MessageEntity) []material.Entity {
 	out := make([]material.Entity, 0, len(es))
 	for _, e := range es {
-		me := material.Entity{Type: string(e.Type), Offset: e.Offset, Length: e.Length, URL: e.URL}
+		me := material.Entity{Type: string(e.Type), Offset: e.Offset, Length: e.Length, URL: e.URL, CustomEmojiID: e.CustomEmojiID}
 		if e.User != nil {
 			p := snapshotPerson(*e.User)
 			me.User = &p

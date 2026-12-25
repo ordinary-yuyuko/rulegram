@@ -148,7 +148,8 @@ func TestMessageSnapshotSenderChat(t *testing.T) {
 
 func TestMessageSnapshotFields(t *testing.T) {
 	m := models.Message{ID: 42, Date: 100, EditDate: 200, From: &models.User{ID: 111, FirstName: " Alice ", Username: "alice", IsPremium: true},
-		Text: "看看 这个", Entities: []models.MessageEntity{{Type: models.MessageEntityTypeTextLink, Offset: 3, Length: 2, URL: "https://example.com"}},
+		Text: "看看 这个", Entities: []models.MessageEntity{{Type: models.MessageEntityTypeTextLink, Offset: 3, Length: 2, URL: "https://example.com"},
+			{Type: models.MessageEntityTypeCustomEmoji, Offset: 0, Length: 1, CustomEmojiID: "5368"}},
 		ViaBot: &models.User{ID: 5, FirstName: "Helper", Username: "helperbot", IsBot: true}}
 	s, ok := messageSnapshot(testChat, &m)
 	if !ok || s.V != material.SchemaVersion || s.Event != material.EventMessage || s.Chat.ID != testChat.ID || s.Chat.Type != "supergroup" {
@@ -156,7 +157,7 @@ func TestMessageSnapshotFields(t *testing.T) {
 	}
 	got := s.Message
 	if got.ID != 42 || got.Date != 100 || got.EditDate != 200 || got.From.Name != "Alice" || *got.From.Username != "alice" || !got.From.IsPremium ||
-		len(got.Entities) != 1 || got.Entities[0].URL != "https://example.com" || got.ViaBot.Name != "Helper" {
+		len(got.Entities) != 2 || got.Entities[0].URL != "https://example.com" || got.Entities[1].CustomEmojiID != "5368" || got.ViaBot.Name != "Helper" {
 		t.Fatalf("message = %+v", got)
 	}
 }

@@ -2,7 +2,7 @@
 
 import { http, type HttpHandler, HttpResponse, type HttpResponseResolver, type RequestHandlerOptions as RequestHandlerOptions2 } from 'msw';
 
-import type { AddAllowlistEntryData, AddAllowlistEntryResponses, ApproveAdmissionRequestResponses, CancelRecordExportResponses, CheckBlueprintGraphData, CheckBlueprintGraphResponses, ClearGroupKvData, ClearGroupKvResponses, ClearGroupServiceBotResponses, ClearProfileCacheData, ClearProfileCacheResponses, ClientOptions, CreateBlueprintData, CreateBlueprintFolderData, CreateBlueprintFolderResponses, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateResponses, CreateLoginRequestResponses, CreateRecordExportData, CreateRecordExportResponses, DeleteAllSessionsResponses, DeleteBlueprintFolderResponses, DeleteBlueprintResponses, DeleteExecutionRecordsData, DeleteExecutionRecordsResponses, DeleteGroupLlmUpstreamResponses, DeleteGroupRetentionCapResponses, DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateResponses, DeleteMyBotResponses, DeleteRecordExportResponses, DeleteSessionResponses, DownloadRecordExportResponses, EditGroupKvData, EditGroupKvResponses, EnableSendNodesData, EnableSendNodesResponses, ExportBlueprintFolderResponses, ExportBlueprintResponses, FindExecutionRecordByTraceResponses, GetAccessModeResponses, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsResponses, GetBlueprintTraceResponses, GetBlueprintVersionResponses, GetBotLeaderResponses, GetBotRegistrantResponses, GetBotSettingsResponses, GetBotStatusResponses, GetExecutionRecordResponses, GetGrantDefaultsResponses, GetGroupGrantsResponses, GetGroupImageResponses, GetGroupKvEntryResponses, GetGroupKvLimitsResponses, GetGroupKvResponses, GetGroupKvSettingsResponses, GetGroupResponses, GetGroupRetentionResponses, GetGroupServiceBotResponses, GetGroupUsageResponses, GetInstanceBotGrantResponses, GetLlmUpstreamResponses, GetLlmUpstreamSettingsResponses, GetMeResponses, GetMyBotImpactResponses, GetMyBotResponses, GetProfileCacheResponses, GetRecordExportSettingsResponses, GetRetentionSettingsResponses, GetRootUsageResponses, ListActionFailuresResponses, ListActionLogsResponses, ListAdmissionRequestsResponses, ListAllGroupsResponses, ListAllowlistResponses, ListBlueprintsResponses, ListBlueprintTracesResponses, ListBlueprintVersionsResponses, ListExecutionRecordsResponses, ListGroupKvBusyFailuresResponses, ListGroupKvEntriesResponses, ListGroupKvMembersResponses, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsResponses, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesResponses, ListMyBotsResponses, ListMyGroupsResponses, ListQuotaFailuresResponses, ListRecordExportsResponses, ListSessionsResponses, ListUserBotsResponses, LogoutResponses, PollLoginRequestResponses, PreviewAccessModeResponses, PreviewAllBlueprintGcResponses, PreviewBlueprintGcResponses, PreviewRecordExportData, PreviewRecordExportResponses, RefreshGroupInfoResponses, RejectAdmissionRequestResponses, RemoveAllowlistEntryResponses, RestoreAdmissionRequestResponses, RetryMyBotResponses, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunResponses, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsResponses, SetBotRegistrantData, SetBotRegistrantResponses, SetBotSettingsData, SetBotSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsResponses, SetGroupKvLimitsData, SetGroupKvLimitsResponses, SetGroupKvSettingsData, SetGroupKvSettingsResponses, SetGroupLimitsData, SetGroupLimitsResponses, SetGroupRetentionCapData, SetGroupRetentionCapResponses, SetGroupRetentionData, SetGroupRetentionResponses, SetGroupServiceBotData, SetGroupServiceBotResponses, SetGroupSettingsData, SetGroupSettingsResponses, SetInstanceBotGrantData, SetInstanceBotGrantResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsResponses, SetMyBotGrantData, SetMyBotGrantResponses, SetProfileCacheData, SetProfileCacheResponses, SetRecordExportDelegationData, SetRecordExportDelegationResponses, SetRecordExportSettingsData, SetRecordExportSettingsResponses, SetRetentionSettingsData, SetRetentionSettingsResponses, SetSendNodesDelegationData, SetSendNodesDelegationResponses, SetServiceBotDelegationData, SetServiceBotDelegationResponses, SetUserBotDisabledData, SetUserBotDisabledResponses, TestGroupLlmUpstreamResponses, TestLlmUpstreamResponses, TestLlmUpstreamTemplateResponses, UnbindMyBotData, UnbindMyBotResponses, UpdateBlueprintData, UpdateBlueprintFolderData, UpdateBlueprintFolderResponses, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateResponses } from './types.gen';
+import type { AddAllowlistEntryData, AddAllowlistEntryResponses, ApproveAdmissionRequestResponses, CancelRecordExportResponses, CheckBlueprintGraphData, CheckBlueprintGraphResponses, ClearGroupKvData, ClearGroupKvResponses, ClearGroupServiceBotResponses, ClearProfileCacheData, ClearProfileCacheResponses, ClientOptions, CreateBlueprintData, CreateBlueprintFolderData, CreateBlueprintFolderResponses, CreateBlueprintResponses, CreateGroupLlmUpstreamData, CreateGroupLlmUpstreamResponses, CreateLlmUpstreamData, CreateLlmUpstreamPresetData, CreateLlmUpstreamPresetResponses, CreateLlmUpstreamResponses, CreateLlmUpstreamTemplateData, CreateLlmUpstreamTemplateResponses, CreateLoginRequestResponses, CreateRecordExportData, CreateRecordExportResponses, DeleteAllSessionsResponses, DeleteBlueprintFolderResponses, DeleteBlueprintResponses, DeleteExecutionRecordsData, DeleteExecutionRecordsResponses, DeleteGroupLlmUpstreamResponses, DeleteGroupRetentionCapResponses, DeleteLlmUpstreamGroupQuotaResponses, DeleteLlmUpstreamKeyResponses, DeleteLlmUpstreamPresetResponses, DeleteLlmUpstreamResponses, DeleteLlmUpstreamTemplateResponses, DeleteMyBotResponses, DeleteRecordExportResponses, DeleteSessionResponses, DownloadRecordExportResponses, EditGroupKvData, EditGroupKvResponses, EnableSendNodesData, EnableSendNodesResponses, ExportBlueprintFolderResponses, ExportBlueprintResponses, FindExecutionRecordByTraceResponses, GetAccessModeResponses, GetBlueprintOptionsResponses, GetBlueprintResponses, GetBlueprintSettingsResponses, GetBlueprintTraceResponses, GetBlueprintVersionResponses, GetBotLeaderResponses, GetBotRegistrantResponses, GetBotSettingsResponses, GetBotStatusResponses, GetExecutionRecordResponses, GetGrantDefaultsResponses, GetGroupGrantsResponses, GetGroupImageResponses, GetGroupKvEntryResponses, GetGroupKvLimitsResponses, GetGroupKvResponses, GetGroupKvSettingsResponses, GetGroupLookupBudgetResponses, GetGroupResponses, GetGroupRetentionResponses, GetGroupServiceBotResponses, GetGroupUsageResponses, GetInstanceBotGrantResponses, GetLlmUpstreamResponses, GetLlmUpstreamSettingsResponses, GetLookupBudgetDefaultsResponses, GetMeResponses, GetMyBotImpactResponses, GetMyBotResponses, GetProfileCacheResponses, GetRecordExportSettingsResponses, GetRetentionSettingsResponses, GetRootUsageResponses, ListActionFailuresResponses, ListActionLogsResponses, ListAdmissionRequestsResponses, ListAllGroupsResponses, ListAllowlistResponses, ListBlueprintsResponses, ListBlueprintTracesResponses, ListBlueprintVersionsResponses, ListExecutionRecordsResponses, ListGroupKvBusyFailuresResponses, ListGroupKvEntriesResponses, ListGroupKvMembersResponses, ListGroupLlmUpstreamQuotasResponses, ListGroupLlmUpstreamsResponses, ListLlmUpstreamGroupQuotasResponses, ListLlmUpstreamsResponses, ListLlmUpstreamTemplatesResponses, ListMyBotsResponses, ListMyGroupsResponses, ListQuotaFailuresResponses, ListRecordExportsResponses, ListSessionsResponses, ListUserBotsResponses, LogoutResponses, PollLoginRequestResponses, PreviewAccessModeResponses, PreviewAllBlueprintGcResponses, PreviewBlueprintGcResponses, PreviewRecordExportData, PreviewRecordExportResponses, RefreshGroupInfoResponses, RejectAdmissionRequestResponses, RemoveAllowlistEntryResponses, RestoreAdmissionRequestResponses, RetryMyBotResponses, RunAllBlueprintGcResponses, RunBlueprintDryRunData, RunBlueprintDryRunResponses, RunBlueprintGcResponses, SaveBlueprintVersionData, SaveBlueprintVersionResponses, SetAccessModeData, SetAccessModeResponses, SetBlueprintLayoutData, SetBlueprintLayoutResponses, SetBlueprintSettingsData, SetBlueprintSettingsResponses, SetBotRegistrantData, SetBotRegistrantResponses, SetBotSettingsData, SetBotSettingsResponses, SetGrantDefaultsData, SetGrantDefaultsResponses, SetGroupGrantsData, SetGroupGrantsResponses, SetGroupKvLimitsData, SetGroupKvLimitsResponses, SetGroupKvSettingsData, SetGroupKvSettingsResponses, SetGroupLimitsData, SetGroupLimitsResponses, SetGroupLookupBudgetData, SetGroupLookupBudgetResponses, SetGroupRetentionCapData, SetGroupRetentionCapResponses, SetGroupRetentionData, SetGroupRetentionResponses, SetGroupServiceBotData, SetGroupServiceBotResponses, SetGroupSettingsData, SetGroupSettingsResponses, SetInstanceBotGrantData, SetInstanceBotGrantResponses, SetLlmUpstreamDelegationData, SetLlmUpstreamDelegationResponses, SetLlmUpstreamGroupQuotaData, SetLlmUpstreamGroupQuotaResponses, SetLlmUpstreamSettingsData, SetLlmUpstreamSettingsResponses, SetLookupBudgetDefaultsData, SetLookupBudgetDefaultsResponses, SetMyBotGrantData, SetMyBotGrantResponses, SetProfileCacheData, SetProfileCacheResponses, SetRecordExportDelegationData, SetRecordExportDelegationResponses, SetRecordExportSettingsData, SetRecordExportSettingsResponses, SetRetentionSettingsData, SetRetentionSettingsResponses, SetSendNodesDelegationData, SetSendNodesDelegationResponses, SetServiceBotDelegationData, SetServiceBotDelegationResponses, SetUserBotDisabledData, SetUserBotDisabledResponses, TestGroupLlmUpstreamResponses, TestLlmUpstreamResponses, TestLlmUpstreamTemplateResponses, UnbindMyBotData, UnbindMyBotResponses, UpdateBlueprintData, UpdateBlueprintFolderData, UpdateBlueprintFolderResponses, UpdateBlueprintResponses, UpdateGroupLlmUpstreamData, UpdateGroupLlmUpstreamResponses, UpdateLlmUpstreamData, UpdateLlmUpstreamPresetData, UpdateLlmUpstreamPresetResponses, UpdateLlmUpstreamResponses, UpdateLlmUpstreamTemplateData, UpdateLlmUpstreamTemplateResponses } from './types.gen';
 
 export type RequestHandlerOptions = RequestHandlerOptions2 & {
     baseUrl?: ClientOptions['baseUrl'];
@@ -3303,6 +3303,68 @@ export function handleListGroupLlmUpstreamQuotas(response?: HandleListGroupLlmUp
     }, options);
 }
 
+export type HandleGetGroupLookupBudgetResponse = {
+    body: GetGroupLookupBudgetResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/root/groups/{group_id}/lookup-budget` operation.
+ */
+export function handleGetGroupLookupBudget(response?: HandleGetGroupLookupBudgetResponse | HttpResponseResolver<{
+    group_id: string;
+}, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<{
+        group_id: string;
+    }, never>(`${options?.baseUrl ?? '*'}/api/root/groups/:group_id/lookup-budget`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleSetGroupLookupBudgetResponse = {
+    body: SetGroupLookupBudgetResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/root/groups/{group_id}/lookup-budget` operation.
+ */
+export function handleSetGroupLookupBudget(response?: HandleSetGroupLookupBudgetResponse | HttpResponseResolver<{
+    group_id: string;
+}, SetGroupLookupBudgetData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<{
+        group_id: string;
+    }, SetGroupLookupBudgetData['body']>(`${options?.baseUrl ?? '*'}/api/root/groups/:group_id/lookup-budget`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
 export type HandleDeleteGroupRetentionCapResponse = {
     body: DeleteGroupRetentionCapResponses[200];
     status?: 200;
@@ -3952,6 +4014,60 @@ export function handleTestLlmUpstream(response?: HandleTestLlmUpstreamResponse |
     return http.post<{
         llm_upstream_id: string;
     }, never>(`${options?.baseUrl ?? '*'}/api/root/llm-upstreams/:llm_upstream_id/test`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleGetLookupBudgetDefaultsResponse = {
+    body: GetLookupBudgetDefaultsResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/root/lookup-budget` operation.
+ */
+export function handleGetLookupBudgetDefaults(response?: HandleGetLookupBudgetDefaultsResponse | HttpResponseResolver<never, never>, options?: RequestHandlerOptions): HttpHandler {
+    return http.get<never, never>(`${options?.baseUrl ?? '*'}/api/root/lookup-budget`, info => {
+        if (typeof response === 'function') {
+            return response(info);
+        }
+        const body = response?.body;
+        if (body !== undefined) {
+            return HttpResponse.json(body, { status: response?.status ?? 200 });
+        }
+        if (options?.responseFallback === 'passthrough') {
+            return;
+        }
+        return new Response('Not Implemented', {
+            status: 501,
+            statusText: 'Not Implemented'
+        });
+    }, options);
+}
+
+export type HandleSetLookupBudgetDefaultsResponse = {
+    body: SetLookupBudgetDefaultsResponses[200];
+    status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/root/lookup-budget` operation.
+ */
+export function handleSetLookupBudgetDefaults(response?: HandleSetLookupBudgetDefaultsResponse | HttpResponseResolver<never, SetLookupBudgetDefaultsData['body']>, options?: RequestHandlerOptions): HttpHandler {
+    return http.put<never, SetLookupBudgetDefaultsData['body']>(`${options?.baseUrl ?? '*'}/api/root/lookup-budget`, info => {
         if (typeof response === 'function') {
             return response(info);
         }
@@ -4704,6 +4820,14 @@ export type MswHandlerFactories = {
      */
     listGroupLlmUpstreamQuotas: typeof handleListGroupLlmUpstreamQuotas;
     /**
+     * Handler for the `GET /api/root/groups/{group_id}/lookup-budget` operation.
+     */
+    getGroupLookupBudget: typeof handleGetGroupLookupBudget;
+    /**
+     * Handler for the `PUT /api/root/groups/{group_id}/lookup-budget` operation.
+     */
+    setGroupLookupBudget: typeof handleSetGroupLookupBudget;
+    /**
      * Handler for the `DELETE /api/root/groups/{group_id}/retention-cap` operation.
      */
     deleteGroupRetentionCap: typeof handleDeleteGroupRetentionCap;
@@ -4791,6 +4915,14 @@ export type MswHandlerFactories = {
      * Handler for the `POST /api/root/llm-upstreams/{llm_upstream_id}/test` operation.
      */
     testLlmUpstream: typeof handleTestLlmUpstream;
+    /**
+     * Handler for the `GET /api/root/lookup-budget` operation.
+     */
+    getLookupBudgetDefaults: typeof handleGetLookupBudgetDefaults;
+    /**
+     * Handler for the `PUT /api/root/lookup-budget` operation.
+     */
+    setLookupBudgetDefaults: typeof handleSetLookupBudgetDefaults;
     /**
      * Handler for the `GET /api/root/profile-cache` operation.
      */
@@ -4960,6 +5092,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         setGroupKvLimits: wrap(handleSetGroupKvLimits),
         setGroupLimits: wrap(handleSetGroupLimits),
         listGroupLlmUpstreamQuotas: wrap(handleListGroupLlmUpstreamQuotas),
+        getGroupLookupBudget: wrap(handleGetGroupLookupBudget),
+        setGroupLookupBudget: wrap(handleSetGroupLookupBudget),
         deleteGroupRetentionCap: wrap(handleDeleteGroupRetentionCap),
         setGroupRetentionCap: wrap(handleSetGroupRetentionCap),
         getLlmUpstreamSettings: wrap(handleGetLlmUpstreamSettings),
@@ -4982,6 +5116,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
         deleteLlmUpstreamPreset: wrap(handleDeleteLlmUpstreamPreset),
         updateLlmUpstreamPreset: wrap(handleUpdateLlmUpstreamPreset),
         testLlmUpstream: wrap(handleTestLlmUpstream),
+        getLookupBudgetDefaults: wrap(handleGetLookupBudgetDefaults),
+        setLookupBudgetDefaults: wrap(handleSetLookupBudgetDefaults),
         getProfileCache: wrap(handleGetProfileCache),
         setProfileCache: wrap(handleSetProfileCache),
         clearProfileCache: wrap(handleClearProfileCache),
@@ -5038,6 +5174,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.setGroupKvLimits, overrides.setGroupKvLimits),
             invoke(pick.setGroupLimits, overrides.setGroupLimits),
             invoke(pick.listGroupLlmUpstreamQuotas, overrides.listGroupLlmUpstreamQuotas),
+            invoke(pick.getGroupLookupBudget, overrides.getGroupLookupBudget),
+            invoke(pick.setGroupLookupBudget, overrides.setGroupLookupBudget),
             invoke(pick.deleteGroupRetentionCap, overrides.deleteGroupRetentionCap),
             invoke(pick.setGroupRetentionCap, overrides.setGroupRetentionCap),
             invoke(pick.testLlmUpstreamTemplate, overrides.testLlmUpstreamTemplate),
@@ -5132,6 +5270,8 @@ export function createMswHandlers(config: RequestHandlerOptions = {}): CreateMsw
             invoke(pick.createLlmUpstreamTemplate, overrides.createLlmUpstreamTemplate),
             invoke(pick.listLlmUpstreams, overrides.listLlmUpstreams),
             invoke(pick.createLlmUpstream, overrides.createLlmUpstream),
+            invoke(pick.getLookupBudgetDefaults, overrides.getLookupBudgetDefaults),
+            invoke(pick.setLookupBudgetDefaults, overrides.setLookupBudgetDefaults),
             invoke(pick.getProfileCache, overrides.getProfileCache),
             invoke(pick.setProfileCache, overrides.setProfileCache),
             invoke(pick.getRecordExportSettings, overrides.getRecordExportSettings),

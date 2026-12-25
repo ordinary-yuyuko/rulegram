@@ -79,24 +79,26 @@ func TestProfileCache(t *testing.T) {
 		}
 		mustJSON(t, r.body, &out)
 		want := []pfKindJSON{
-			{Kind: "sender", TTLSeconds: 300, DefaultSeconds: 300, MaxSeconds: 3600},
-			{Kind: "reference", TTLSeconds: 300, DefaultSeconds: 300, MaxSeconds: 3600},
-			{Kind: "public_page", TTLSeconds: 86400, DefaultSeconds: 86400, MaxSeconds: 604800},
-			{Kind: "personal_channel", TTLSeconds: 3600, DefaultSeconds: 3600, MaxSeconds: 86400},
+			{Kind: "sender", TTLSeconds: 1800, DefaultSeconds: 1800, MaxSeconds: 3600},
+			{Kind: "reference", TTLSeconds: 1800, DefaultSeconds: 1800, MaxSeconds: 3600},
+			{Kind: "public_page", TTLSeconds: 172800, DefaultSeconds: 172800, MaxSeconds: 604800},
+			{Kind: "personal_channel", TTLSeconds: 43200, DefaultSeconds: 43200, MaxSeconds: 86400},
+			{Kind: "sticker_set", TTLSeconds: 86400, DefaultSeconds: 86400, MaxSeconds: 604800},
+			{Kind: "custom_emoji", TTLSeconds: 604800, DefaultSeconds: 604800, MaxSeconds: 2592000},
 		}
 		if !slices.Equal(out.Kinds, want) {
 			t.Fatalf("profile cache: %s", r.body)
 		}
 	})
 
-	t.Run("AS1 SC-009 5 分钟内连发只查一次", func(t *testing.T) {
+	t.Run("AS1 SC-009 30 分钟内连发只查一次", func(t *testing.T) {
 		const u = int64(501)
 		e.wantSay(t, "first", u, "fetched", 1)
 		for range 3 {
-			e.clk.Advance(time.Minute)
+			e.clk.Advance(9 * time.Minute)
 			e.wantSay(t, "within ttl", u, "cache", 0)
 		}
-		e.clk.Advance(2 * time.Minute)
+		e.clk.Advance(4 * time.Minute)
 		e.wantSay(t, "after ttl", u, "fetched", 1)
 	})
 

@@ -14,6 +14,7 @@ import (
 	"github.com/madousho-ai/rulegram/internal/auth"
 	"github.com/madousho-ai/rulegram/internal/blueprint"
 	"github.com/madousho-ai/rulegram/internal/dryrun"
+	"github.com/madousho-ai/rulegram/internal/grants"
 	"github.com/madousho-ai/rulegram/internal/groupkv"
 	"github.com/madousho-ai/rulegram/internal/groups"
 	"github.com/madousho-ai/rulegram/internal/llmupstreams"
@@ -46,6 +47,7 @@ func mapErr(err error) error {
 	var ubi *userbots.InputError
 	var ubr *userbots.RateLimitError
 	var ubu *userbots.UnavailableError
+	var gie *grants.InputError
 	switch {
 	case err == nil:
 		return nil
@@ -98,6 +100,13 @@ func mapErr(err error) error {
 		return invalidInput("body.delete_service_messages", "unknown_value")
 	case errors.As(err, &pe):
 		return invalidInput("body.kinds", pe.Code)
+	case errors.As(err, &gie):
+		details := make([]error, len(gie.Fields))
+		for i, f := range gie.Fields {
+			details[i] = &huma.ErrorDetail{Location: "body." + f.Field, Message: f.Code}
+		}
+		return huma.ErrorWithHeaders(huma.NewError(http.StatusUnprocessableEntity, "invalid input", details...),
+			http.Header{"X-Rulegram-Reason": {"invalid_input"}})
 	case errors.As(err, &gkr):
 		return tooMany("too many group KV requests", gkr.RetryAfter, http.Header{"X-Rulegram-Reason": {groupkv.ReasonRateLimited}})
 	case errors.As(err, &gki):

@@ -9,7 +9,7 @@ type Budget struct {
 	Images    time.Duration
 }
 
-var DefaultBudget = Budget{Lookups: 8, Window: 10 * time.Second, PerLookup: 5 * time.Second, Images: 10 * time.Second}
+var DefaultBudget = Budget{Lookups: 12, Window: 10 * time.Second, PerLookup: 5 * time.Second, Images: 10 * time.Second}
 
 type LookupBudget struct {
 	b       Budget
@@ -22,6 +22,8 @@ type LookupBudget struct {
 func newLookupBudget(b Budget, clock func() time.Time) *LookupBudget {
 	return &LookupBudget{b: b, clock: clock}
 }
+
+func (l *LookupBudget) Limit() (int, time.Duration) { return l.b.Lookups, l.b.Window }
 
 // Take: the window starts at this task's first real lookup, not at the start of the task; counted
 // from the task start, a decision node running a few seconds earlier would leave too little budget.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -83,6 +84,7 @@ type Profile struct {
 	Description  string
 	Photo        ProfilePhoto
 	PersonalChat PersonalChat
+	EmojiStatus  string
 }
 
 type ProfilePhoto struct {
@@ -119,6 +121,9 @@ func (c *Client) GetUserProfile(ctx context.Context, id int64) (Profile, string,
 	}
 	if ch.PersonalChat != nil {
 		p.PersonalChat = PersonalChat{ID: ch.PersonalChat.ID, Title: ch.PersonalChat.Title, Username: ch.PersonalChat.Username}
+	}
+	if exp := ch.EmojiStatusExpirationDate; exp == 0 || int64(exp) > time.Now().Unix() {
+		p.EmojiStatus = ch.EmojiStatusCustomEmojiID
 	}
 	return p, ProfileOK, nil
 }

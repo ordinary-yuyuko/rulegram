@@ -158,3 +158,61 @@ func TestChannelInfoIDMismatch(t *testing.T) {
 		t.Fatalf("status = %s", st)
 	}
 }
+
+func TestStickerSet(t *testing.T) {
+	fake := faketg.New(t)
+	fake.SetStickerSet("SpamPack", "Join @spam now")
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+	for _, tc := range []struct{ name, status, title string }{
+		{"SpamPack", ProfileOK, "Join @spam now"},
+		{"spampack", ProfileOK, "Join @spam now"},
+		{"nopack", ProfileNotFound, ""},
+	} {
+		s, status, _ := c.StickerSet(ctx, tc.name)
+		if status != tc.status || s.Title != tc.title {
+			t.Errorf("%s: %+v %s", tc.name, s, status)
+		}
+	}
+	if calls := fake.Calls("getStickerSet"); len(calls) != 3 || calls[0].Params["name"] != "SpamPack" {
+		t.Errorf("calls %+v", calls)
+	}
+}
+
+func TestCustomEmojiSet(t *testing.T) {
+	fake := faketg.New(t)
+	fake.SetCustomEmoji("e1", "EmoPack")
+	fake.SetCustomEmoji("e2", "")
+	c := newTestClient(t, fake)
+	ctx := context.Background()
+	for _, tc := range []struct{ id, status, set string }{
+		{"e1", ProfileOK, "EmoPack"},
+		{"e2", ProfileNotFound, ""},
+		{"nope", ProfileNotFound, ""},
+	} {
+		set, status, _ := c.CustomEmojiSet(ctx, tc.id)
+		if status != tc.status || set != tc.set {
+			t.Errorf("%s: %q %s", tc.id, set, status)
+		}
+	}
+	if calls := fake.Calls("getCustomEmojiStickers"); len(calls) != 3 || calls[0].Params["custom_emoji_ids"] != `["e1"]` {
+		t.Errorf("calls %+v", calls)
+	}
+}
+
+func TestUserProfileEmojiStatus(t *testing.T) {
+	fake := faketg.New(t)
+	fake.SetUserBio(7, "b")
+	fake.SetEmojiStatus(7, "s1", 0)
+	fake.SetUserBio(8, "b")
+	fake.SetEmojiStatus(8, "s2", int(time.Now().Add(-time.Hour).Unix()))
+	fake.SetUserBio(9, "b")
+	fake.SetEmojiStatus(9, "s3", int(time.Now().Add(time.Hour).Unix()))
+	c := newTestClient(t, fake)
+	for id, want := range map[int64]string{7: "s1", 8: "", 9: "s3"} {
+		p, status, _ := c.GetUserProfile(context.Background(), id)
+		if status != ProfileOK || p.EmojiStatus != want {
+			t.Errorf("%d: %+v %s", id, p, status)
+		}
+	}
+}

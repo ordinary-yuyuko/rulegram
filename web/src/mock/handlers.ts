@@ -115,6 +115,8 @@ export function buildHandlers(): HttpHandler[] {
     pick.getBlueprintSettings({ body: fx.BLUEPRINT_SETTINGS }),
     pick.getGrantDefaults({ body: fx.GRANT_DEFAULTS }),
     pick.getGroupGrants({ body: fx.GROUP_GRANTS }),
+    pick.getLookupBudgetDefaults({ body: fx.LOOKUP_BUDGET }),
+    pick.getGroupLookupBudget({ body: fx.GROUP_LOOKUP_BUDGET }),
     pick.getGroupServiceBot({ body: fx.SERVICE_BOT }),
     pick.setGroupServiceBot(async ({ request }) => {
       const { kind, bot_id } = (await request.json()) as SetGroupServiceBotData['body']

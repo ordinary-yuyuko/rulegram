@@ -16,6 +16,8 @@ const api = vi.hoisted(() => ({
   clearProfileCache: vi.fn(),
   getGrantDefaults: vi.fn(),
   setGrantDefaults: vi.fn(),
+  getLookupBudgetDefaults: vi.fn(),
+  setLookupBudgetDefaults: vi.fn(),
   getRetentionSettings: vi.fn(),
   setRetentionSettings: vi.fn(),
   getRecordExportSettings: vi.fn(),
@@ -102,6 +104,7 @@ describe('RootSettingsPage', () => {
     api.previewAllBlueprintGc.mockResolvedValue(res({ groups: 3, versions: 17 }))
     api.getProfileCache.mockResolvedValue(res(KINDS))
     api.getGrantDefaults.mockResolvedValue(res(GRANTS))
+    api.getLookupBudgetDefaults.mockResolvedValue(res({ lookups: 8, window_seconds: 10 }))
     api.getRetentionSettings.mockResolvedValue(res(RETENTION))
     api.setRetentionSettings.mockImplementation(({ body }) => Promise.resolve(res(body)))
     api.getRecordExportSettings.mockResolvedValue(res(EXPORTS))
@@ -134,6 +137,35 @@ describe('RootSettingsPage', () => {
     await flushPromises()
     expect((w.get('[data-testid="grant-public_pages"]').element as HTMLInputElement).checked).toBe(false)
     expect(w.find('[data-testid="grants-error"]').exists()).toBe(true)
+  })
+
+  it('saves the default lookup budget', async () => {
+    api.setLookupBudgetDefaults.mockImplementation(({ body }) => Promise.resolve(res(body)))
+    const w = await mountPage()
+    const lookups = w.get('[data-testid="budget-lookups-input"]')
+    expect((lookups.element as HTMLInputElement).value).toBe('8')
+    expect((w.get('[data-testid="budget-window-input"]').element as HTMLInputElement).value).toBe('10')
+    await lookups.setValue('20')
+    await w.get('[data-testid="budget-window-input"]').setValue('30')
+    await w.get('[data-testid="budget-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.setLookupBudgetDefaults).toHaveBeenCalledWith({ body: { lookups: 20, window_seconds: 30 } })
+    expect(toast.success).toHaveBeenCalledWith('Lookup budget saved')
+  })
+
+  it('refuses an out-of-range lookup budget before and after the server', async () => {
+    const w = await mountPage()
+    await w.get('[data-testid="budget-lookups-input"]').setValue('51')
+    await w.get('[data-testid="budget-form"]').trigger('submit')
+    await flushPromises()
+    expect(api.setLookupBudgetDefaults).not.toHaveBeenCalled()
+    expect(w.get('[data-testid="budget-lookups-error"]').text()).toBe('Enter a whole number from 1 to 50')
+
+    api.setLookupBudgetDefaults.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.window_seconds', message: 'out_of_range' }]))
+    await w.get('[data-testid="budget-lookups-input"]').setValue('5')
+    await w.get('[data-testid="budget-form"]').trigger('submit')
+    await flushPromises()
+    expect(w.get('[data-testid="budget-window-error"]').text()).toBe('Enter a whole number from 1 to 60')
   })
 
   it('saves the default blueprint limit per group', async () => {
@@ -313,7 +345,7 @@ describe('RootSettingsPage', () => {
   it('describes every shown cache kind in both languages', () => {
     for (const locale of ['en', 'zh-CN'] as const) {
       i18n.global.locale.value = locale
-      for (const kind of ['sender', 'reference', 'public_page', 'personal_channel']) {
+      for (const kind of ['sender', 'reference', 'public_page', 'personal_channel', 'sticker_set', 'custom_emoji']) {
         expect(i18n.global.te(`rootSettings.kind.${kind}`)).toBe(true)
         expect(i18n.global.te(`rootSettings.kindDesc.${kind}`)).toBe(true)
       }

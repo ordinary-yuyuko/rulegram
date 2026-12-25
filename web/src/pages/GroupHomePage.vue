@@ -18,6 +18,7 @@ import GroupRetentionCap from '../components/retention/GroupRetentionCap.vue'
 import GroupKVLimits from '../components/kv/GroupKVLimits.vue'
 import ServiceBotPanel from '../components/servicebot/ServiceBotPanel.vue'
 import InstanceBotGrant from '../components/servicebot/InstanceBotGrant.vue'
+import GroupLookupBudget from '../components/grants/GroupLookupBudget.vue'
 import MainBotStrip from '../components/servicebot/MainBotStrip.vue'
 
 type RefreshNotice = 'cooldown' | 'failed' | 'forbidden' | 'unavailable' | 'error'
@@ -610,6 +611,7 @@ watch(
       </ul>
     </template>
     <div v-else class="rg-more"><NSpin size="small" /></div>
+    <GroupLookupBudget :group-id="group.id" />
     <InstanceBotGrant :group-id="group.id" @changed="serviceBotPanel?.load()" />
   </section>
   <GroupLLMUpstreamQuotas v-if="isRoot" id="group-llm-quotas" :group-id="group.id" />

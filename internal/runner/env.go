@@ -275,7 +275,7 @@ func (e *env) Profile(ctx context.Context, target int64) nodes.ProfileLookup {
 	res := e.task.session.Sender(ctx, target)
 	out := nodes.ProfileLookup{Status: res.Status, FromCache: res.Source != enrich.SourceFetched, FetchedAt: res.FetchedAt}
 	if res.Status == profiles.StatusOK {
-		out.Data = &material.Profile{Bio: res.Bio, Description: res.Description}
+		out.Data = &material.Profile{Bio: res.Bio, Description: res.Description, EmojiStatus: res.EmojiStatus}
 	}
 	t := strconv.FormatInt(target, 10)
 	if res.Source != "" && !slices.ContainsFunc(e.profiles, func(u records.ProfileUse) bool { return u.Target == t }) {
@@ -372,12 +372,12 @@ func (e *env) enrichChannels(ctx context.Context, snap material.Snapshot, blocks
 func (e *env) Enrich(ctx context.Context, snap material.Snapshot, blocks []string, ref llmupstreams.LLMUpstreamRef) nodes.Enriched {
 	var out nodes.Enriched
 	out.Extra.SenderProfile, out.Missing = nodes.SenderProfile(ctx, e, snap, blocks)
-	if e.on(grants.References) {
-		e.enrichReferences(ctx, snap, blocks, &out.Extra)
-	}
 	var channels map[string]*enrich.ChannelResult
 	if e.on(grants.PersonalChannel) {
 		channels = e.enrichChannels(ctx, snap, blocks, &out.Extra)
+	}
+	if e.on(grants.References) {
+		e.enrichReferences(ctx, snap, blocks, &out.Extra)
 	}
 	if e.on(grants.Images) && snap.Event == material.EventMessage && snap.Message != nil {
 		e.enrichImages(ctx, snap, blocks, ref, channels[material.BlockSender], &out)
@@ -386,7 +386,6 @@ func (e *env) Enrich(ctx context.Context, snap material.Snapshot, blocks []strin
 }
 
 func (e *env) enrichReferences(ctx context.Context, snap material.Snapshot, blocks []string, extra *material.Extra) {
-	targets := material.References(snap, blocks)
 	bios := map[string][]material.Target{}
 	if e.src.SenderProfile {
 		for _, b := range []string{material.BlockSender, material.BlockMember} {
@@ -395,7 +394,6 @@ func (e *env) enrichReferences(ctx context.Context, snap material.Snapshot, bloc
 			}
 			if bt := material.BioReferences(participantBio(snap, b, extra.SenderProfile)); len(bt) > 0 {
 				bios[b] = bt
-				targets = append(targets, bt...)
 			}
 		}
 	}
@@ -404,12 +402,41 @@ func (e *env) enrichReferences(ctx context.Context, snap material.Snapshot, bloc
 	if len(bios) > 0 {
 		extra.BioLinks = map[string][]material.BioLink{}
 	}
-	if len(targets) == 0 || e.task.session == nil {
+	s := e.task.session
+	if s == nil {
 		return
 	}
-	s := e.task.session
 	n := len(s.Uses())
-	res := s.References(ctx, targets, e.on(grants.PublicPages))
+	res := map[string]enrich.RefResult{}
+	resolve := func(ts []material.Target) {
+		ts = slices.DeleteFunc(ts, func(t material.Target) bool { _, ok := res[t.Key]; return ok })
+		if len(ts) == 0 {
+			return
+		}
+		for k, r := range s.References(ctx, ts, e.on(grants.PublicPages)) {
+			res[k] = r
+		}
+	}
+	// Message links are resolved before pack lookups and the other fields so that, with the
+	// shared lookup budget, what the message itself links to is never starved by side fields.
+	resolve(material.MessageTargets(snap, blocks))
+	setNames, emojiIDs := material.PackSources(snap, blocks, extra.SenderProfile)
+	if len(emojiIDs) > 0 {
+		extra.CustomEmoji = s.CustomEmojiSets(ctx, emojiIDs)
+		for _, id := range emojiIDs {
+			if name := extra.CustomEmoji[id]; name != "" && !slices.Contains(setNames, name) {
+				setNames = append(setNames, name)
+			}
+		}
+	}
+	if len(setNames) > 0 {
+		extra.StickerSets = s.StickerSetTitles(ctx, setNames)
+	}
+	rest := material.FieldTargets(snap, blocks, *extra)
+	for _, b := range []string{material.BlockSender, material.BlockMember} {
+		rest = append(rest, bios[b]...)
+	}
+	resolve(rest)
 	for _, u := range s.Uses()[n:] {
 		e.recordUse(records.ProfileUse{Kind: u.Kind, Target: u.Target, Source: u.Source, FetchedAt: u.FetchedAt.UTC(), Status: u.Status})
 	}

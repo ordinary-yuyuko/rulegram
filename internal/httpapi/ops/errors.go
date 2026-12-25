@@ -30,7 +30,7 @@ const CookieAuth = "cookieAuth"
 var secured = []map[string][]string{{CookieAuth: {}}}
 
 func mapErr(err error) error {
-	var rl *auth.ErrRateLimited
+	var rl *auth.RateLimitedError
 	var se huma.StatusError
 	var oe *llmupstreams.OpError
 	var be *blueprint.OpError
@@ -41,7 +41,7 @@ func mapErr(err error) error {
 	var rce *records.OpError
 	var gke *groupkv.Error
 	var gki *groupkv.InputError
-	var gkr *groupkv.RateLimited
+	var gkr *groupkv.RateLimitedError
 	var gks *groupkv.SettingsError
 	var ubc *userbots.ConflictError
 	var ubi *userbots.InputError

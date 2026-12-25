@@ -34,20 +34,20 @@ type ModelChoice struct {
 	ExtraParams json.RawMessage
 }
 
-type Rejection struct {
+type RejectionError struct {
 	Reason string
 	Params []string
 }
 
-func (r *Rejection) Error() string {
+func (r *RejectionError) Error() string {
 	return "llmupstreams: rejected: " + r.Reason
 }
 
-func reject(reason string, params ...string) *Rejection {
-	return &Rejection{Reason: reason, Params: params}
+func reject(reason string, params ...string) *RejectionError {
+	return &RejectionError{Reason: reason, Params: params}
 }
 
-func Accept(kind, protocol string, m ModelChoice, preset *store.LLMUpstreamPreset, llmUpstreamID int64) (string, json.RawMessage, *Rejection) {
+func Accept(kind, protocol string, m ModelChoice, preset *store.LLMUpstreamPreset, llmUpstreamID int64) (string, json.RawMessage, *RejectionError) {
 	var modelID string
 	switch kind {
 	case store.LLMUpstreamKindPlatform:

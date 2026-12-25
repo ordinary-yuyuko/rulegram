@@ -239,7 +239,7 @@ func TestMapErrGroupKV(t *testing.T) {
 		{&groupkv.Error{Reason: groupkv.ReasonWrongType}, 409, "kv_wrong_type", ""},
 		{&groupkv.Error{Reason: groupkv.ReasonUnavailable}, 503, "group_kv_unavailable", ""},
 		{&groupkv.Error{Reason: groupkv.ReasonStorage}, 503, "", ""},
-		{&groupkv.RateLimited{RetryAfter: 1500 * time.Millisecond}, 429, "group_kv_rate_limited", ""},
+		{&groupkv.RateLimitedError{RetryAfter: 1500 * time.Millisecond}, 429, "group_kv_rate_limited", ""},
 		{&groupkv.InputError{Fields: []groupkv.FieldError{{Field: "value", Code: "too_large"}}}, 422, "invalid_input", "body.value"},
 		{&groupkv.SettingsError{Fields: []groupkv.FieldError{{Field: "rate", Code: "rate_burst_mismatch"}}}, 422, "invalid_input", "body.rate"},
 	}

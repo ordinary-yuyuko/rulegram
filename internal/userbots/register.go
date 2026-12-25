@@ -99,9 +99,9 @@ func FindToken(text string) (string, bool) {
 	return m[0], true
 }
 
-type limitHit struct{ code, limit string }
+type limitHitError struct{ code, limit string }
 
-func (e *limitHit) Error() string { return "user bot registration: " + e.code }
+func (e *limitHitError) Error() string { return "user bot registration: " + e.code }
 
 type registration struct {
 	botID    int64
@@ -225,7 +225,7 @@ func (s *Service) Register(ctx context.Context, f Forward) Reply {
 	}
 
 	notices, err := s.commitRegistration(ctx, r, root, settings, existing)
-	if hit, ok := errors.AsType[*limitHit](err); ok {
+	if hit, ok := errors.AsType[*limitHitError](err); ok {
 		return reply(hit.code, map[string]string{"limit": hit.limit})
 	}
 	if err != nil {
@@ -328,7 +328,7 @@ func (s *Service) checkLimits(ctx context.Context, tx *gorm.DB, r registration, 
 			return err
 		}
 		if total >= int64(settings.TotalLimit) {
-			return &limitHit{ReplyTotalLimit, strconv.Itoa(settings.TotalLimit)}
+			return &limitHitError{ReplyTotalLimit, strconv.Itoa(settings.TotalLimit)}
 		}
 		limit, err := s.perUserLimit(ctx, tx, r.owner, settings)
 		if err != nil {
@@ -339,7 +339,7 @@ func (s *Service) checkLimits(ctx context.Context, tx *gorm.DB, r registration, 
 			return err
 		}
 		if mine >= int64(limit) {
-			return &limitHit{ReplyPerUserLimit, strconv.Itoa(limit)}
+			return &limitHitError{ReplyPerUserLimit, strconv.Itoa(limit)}
 		}
 	}
 	reg, err := store.GetBotRegistrant(ctx, tx, r.owner)
@@ -347,7 +347,7 @@ func (s *Service) checkLimits(ctx context.Context, tx *gorm.DB, r registration, 
 		return err
 	}
 	if reg != nil && reg.RegDay == day && reg.RegCount >= settings.RegisterPerDay {
-		return &limitHit{ReplyDailyLimit, strconv.Itoa(settings.RegisterPerDay)}
+		return &limitHitError{ReplyDailyLimit, strconv.Itoa(settings.RegisterPerDay)}
 	}
 	return nil
 }

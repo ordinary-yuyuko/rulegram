@@ -29,7 +29,7 @@ func TestClassifyLimitWait(t *testing.T) {
 		"gate valkey error":        {context.Background(), fmt.Errorf("llmupstreams: gate: %w", errors.New("dial tcp: refused")), internalErr()},
 		"task timeout unchanged":   {expired, context.DeadlineExceeded, records.StepError{Category: CategoryTimeout, Reason: ReasonTaskTimeout}},
 		"upstream error unchanged": {context.Background(), &llmclient.Error{Kind: llmclient.KindTimeoutNetwork}, records.StepError{Category: CategoryUpstream, Reason: llmclient.KindTimeoutNetwork}},
-		"rejection unchanged":      {context.Background(), &llmupstreams.Rejection{Reason: "no_key"}, records.StepError{Category: CategoryUnavailable, Reason: "no_key"}},
+		"rejection unchanged":      {context.Background(), &llmupstreams.RejectionError{Reason: "no_key"}, records.StepError{Category: CategoryUnavailable, Reason: "no_key"}},
 	} {
 		if got := classify(tc.ctx, tc.err); got != tc.want {
 			t.Errorf("%s: classify = %+v, want %+v", name, got, tc.want)
@@ -54,7 +54,7 @@ func TestClassifyQuota(t *testing.T) {
 			t.Errorf("%s: classify = %+v", name, got)
 		}
 	}
-	if got := classify(context.Background(), &llmupstreams.Rejection{Reason: llmupstreams.ReasonQuotaZero}); got != (records.StepError{Category: CategoryUnavailable, Reason: llmupstreams.ReasonQuotaZero}) {
+	if got := classify(context.Background(), &llmupstreams.RejectionError{Reason: llmupstreams.ReasonQuotaZero}); got != (records.StepError{Category: CategoryUnavailable, Reason: llmupstreams.ReasonQuotaZero}) {
 		t.Errorf("quota zero: %+v", got)
 	}
 }

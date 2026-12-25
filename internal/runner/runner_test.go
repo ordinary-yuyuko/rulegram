@@ -473,7 +473,7 @@ func TestOutcomes(t *testing.T) {
 	ended := h.add(t, bp{nodes: []blueprint.GraphNode{decisionNode("d")}, edges: [][2]string{{"src", "d"}}})
 	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 		if len(h.log.executed()) == 2 {
-			return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+			return llmupstreams.InvokeResult{}, &llmupstreams.RejectionError{Reason: "no_key"}
 		}
 		return yes(ctx, req)
 	}
@@ -500,7 +500,7 @@ func TestFailureCategories(t *testing.T) {
 		category string
 		reason   string
 	}{
-		{"unavailable", &llmupstreams.Rejection{Reason: "params_protected"}, runner.CategoryUnavailable, "params_protected"},
+		{"unavailable", &llmupstreams.RejectionError{Reason: "params_protected"}, runner.CategoryUnavailable, "params_protected"},
 		{"upstream", fmt.Errorf("wrap: %w", &llmclient.Error{Kind: llmclient.KindRateLimited}), runner.CategoryUpstream, llmclient.KindRateLimited},
 		{"internal", errors.New("boom"), runner.CategoryInternal, runner.ReasonInternal},
 	}
@@ -820,7 +820,7 @@ func TestStopThenFail(t *testing.T) {
 	id := h.add(t, bp{nodes: []blueprint.GraphNode{stopNode("s"), decisionNode("d"), recordNode("r", "x")}, edges: [][2]string{{"src", "s"}, {"s", "d"}, {"d", "r"}}})
 	after := recordFlow(h, t, "after")
 	h.invoke = func(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
-		return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+		return llmupstreams.InvokeResult{}, &llmupstreams.RejectionError{Reason: "no_key"}
 	}
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
@@ -850,7 +850,7 @@ func TestOnFailure(t *testing.T) {
 			h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 				if first {
 					first = false
-					return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+					return llmupstreams.InvokeResult{}, &llmupstreams.RejectionError{Reason: "no_key"}
 				}
 				return yes(ctx, req)
 			}
@@ -919,7 +919,7 @@ func TestFailedTraceKeptForFailedEvenInDebug(t *testing.T) {
 	future := time.Now().Add(time.Hour)
 	h.add(t, bp{debug: &future, nodes: []blueprint.GraphNode{decisionNode("d")}, edges: [][2]string{{"src", "d"}}})
 	h.invoke = func(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
-		return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+		return llmupstreams.InvokeResult{}, &llmupstreams.RejectionError{Reason: "no_key"}
 	}
 	h.stage(t, "t1", nodes.MessageFacts{}, 0)
 	h.run(t, "t1")
@@ -947,7 +947,7 @@ func TestWriteTraceFailureOnlyLogs(t *testing.T) {
 	h.invoke = func(ctx context.Context, req llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
 		if first {
 			first = false
-			return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+			return llmupstreams.InvokeResult{}, &llmupstreams.RejectionError{Reason: "no_key"}
 		}
 		return yes(ctx, req)
 	}
@@ -1159,7 +1159,7 @@ func TestConditionNode(t *testing.T) {
 func ptrTime(t time.Time) *time.Time { return new(t) }
 
 func rejectAll(context.Context, llmupstreams.InvokeRequest) (llmupstreams.InvokeResult, error) {
-	return llmupstreams.InvokeResult{}, &llmupstreams.Rejection{Reason: "no_key"}
+	return llmupstreams.InvokeResult{}, &llmupstreams.RejectionError{Reason: "no_key"}
 }
 
 func TestRecordsLockedCases(t *testing.T) {

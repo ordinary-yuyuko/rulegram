@@ -72,7 +72,7 @@ func classify(taskCtx context.Context, err error) records.StepError {
 	if errors.As(err, &ae) {
 		return records.StepError{Category: CategoryAction, Reason: ae.Reason}
 	}
-	if rej, ok := errors.AsType[*llmupstreams.Rejection](err); ok {
+	if rej, ok := errors.AsType[*llmupstreams.RejectionError](err); ok {
 		return records.StepError{Category: CategoryUnavailable, Reason: rej.Reason}
 	}
 	if ue, ok := errors.AsType[*llmclient.Error](err); ok {

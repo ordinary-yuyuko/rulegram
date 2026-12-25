@@ -28,9 +28,9 @@ type Resolved struct {
 	OwnerTgID int64
 }
 
-type NotCurrent struct{ Why string }
+type NotCurrentError struct{ Why string }
 
-func (e *NotCurrent) Error() string { return "service bot not current: " + e.Why }
+func (e *NotCurrentError) Error() string { return "service bot not current: " + e.Why }
 
 type cachedClient struct {
 	rev      int64
@@ -45,11 +45,11 @@ type clientCache struct {
 
 func (s *Service) Resolve(ctx context.Context, groupID int64, ref Ref) (Resolved, error) {
 	if ref.BotID == 0 {
-		return Resolved{}, &NotCurrent{Why: WhyNoSource}
+		return Resolved{}, &NotCurrentError{Why: WhyNoSource}
 	}
 	g, err := s.o.Groups.Group(ctx, groupID)
 	if errors.Is(err, store.ErrNotFound) {
-		return Resolved{}, &NotCurrent{Why: WhyNotServing}
+		return Resolved{}, &NotCurrentError{Why: WhyNotServing}
 	}
 	if err != nil {
 		return Resolved{}, err
@@ -60,11 +60,11 @@ func (s *Service) Resolve(ctx context.Context, groupID int64, ref Ref) (Resolved
 	}
 	switch {
 	case !st.Serving:
-		return Resolved{}, &NotCurrent{Why: WhyNotServing}
+		return Resolved{}, &NotCurrentError{Why: WhyNotServing}
 	case st.BotID != ref.BotID:
-		return Resolved{}, &NotCurrent{Why: WhyBotChanged}
+		return Resolved{}, &NotCurrentError{Why: WhyBotChanged}
 	case st.Epoch != ref.Epoch:
-		return Resolved{}, &NotCurrent{Why: WhyEpochChanged}
+		return Resolved{}, &NotCurrentError{Why: WhyEpochChanged}
 	}
 	c, owner, err := s.client(ctx, ref.BotID)
 	if err != nil {
@@ -81,7 +81,7 @@ func (s *Service) ForBot(ctx context.Context, botID int64) (*telegram.Client, er
 func (s *Service) client(ctx context.Context, botID int64) (*telegram.Client, int64, error) {
 	if botID == s.o.MainBotID {
 		if s.o.Main == nil {
-			return nil, 0, &NotCurrent{Why: WhyClientUnavailable}
+			return nil, 0, &NotCurrentError{Why: WhyClientUnavailable}
 		}
 		return s.o.Main, 0, nil
 	}
@@ -97,14 +97,14 @@ func (s *Service) client(ctx context.Context, botID int64) (*telegram.Client, in
 	b, err := store.GetUserBot(ctx, s.o.DB, botID)
 	if errors.Is(err, store.ErrNotFound) {
 		s.forget(botID)
-		return nil, 0, &NotCurrent{Why: WhyClientUnavailable}
+		return nil, 0, &NotCurrentError{Why: WhyClientUnavailable}
 	}
 	if err != nil {
 		return nil, 0, err
 	}
 	if b.TokenState != store.UserBotTokenOK || len(b.TokenCiphertext) == 0 {
 		s.forget(botID)
-		return nil, 0, &NotCurrent{Why: WhyClientUnavailable}
+		return nil, 0, &NotCurrentError{Why: WhyClientUnavailable}
 	}
 
 	s.clients.mu.Lock()
@@ -118,12 +118,12 @@ func (s *Service) client(ctx context.Context, botID int64) (*telegram.Client, in
 	tok, err := s.o.Key.Open(secrets.UserBotOwner(botID), b.TokenCiphertext)
 	if err != nil {
 		s.o.Log.WarnContext(ctx, "open user bot token failed", "bot_id", botID, "err", err)
-		return nil, 0, &NotCurrent{Why: WhyClientUnavailable}
+		return nil, 0, &NotCurrentError{Why: WhyClientUnavailable}
 	}
 	c, err := telegram.New(string(tok), s.o.Endpoint, s.o.HTTPClient)
 	if err != nil {
 		s.o.Log.WarnContext(ctx, "build user bot client failed", "bot_id", botID, "err", telegram.Redact(err.Error()))
-		return nil, 0, &NotCurrent{Why: WhyClientUnavailable}
+		return nil, 0, &NotCurrentError{Why: WhyClientUnavailable}
 	}
 	rev := b.TokenRev
 	c.OnUnauthorized(func() { s.MarkTokenInvalid(context.Background(), botID, rev) })

@@ -72,7 +72,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	case store.LLMUpstreamKindGroup:
 		base.KeyType = KeyTypeGroup
 	}
-	rejected := func(r *Rejection) (InvokeResult, error) {
+	rejected := func(r *RejectionError) (InvokeResult, error) {
 		log.DebugContext(ctx, "invoke rejected", "reason", r.Reason)
 		return base, r
 	}

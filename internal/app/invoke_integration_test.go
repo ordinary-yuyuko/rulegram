@@ -172,7 +172,7 @@ func groupCall(groupID, gcID int64, modelID, params string) llmupstreams.InvokeR
 
 func wantReject(t *testing.T, err error, reason string, params ...string) {
 	t.Helper()
-	var rej *llmupstreams.Rejection
+	var rej *llmupstreams.RejectionError
 	if !errors.As(err, &rej) || rej.Reason != reason {
 		t.Fatalf("want rejection %s, got %v", reason, err)
 	}

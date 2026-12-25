@@ -172,7 +172,7 @@ func TestCheckQuotaZero(t *testing.T) {
 		t.Fatalf("AcceptsImages other: %v %v", ok, err)
 	}
 	_, err = e.svc.Invoke(ctx, platformReq(gid, cid, pid))
-	var rej *Rejection
+	var rej *RejectionError
 	if !errors.As(err, &rej) || rej.Reason != ReasonQuotaZero || e.decisions() != 0 || len(e.usage(t)) != 0 {
 		t.Fatalf("invoke: %v", err)
 	}

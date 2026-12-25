@@ -220,7 +220,7 @@ func TestLoginRateLimited(t *testing.T) {
 		e.create(t, "")
 	}
 	_, _, err := e.svc.CreateLoginRequest(context.Background(), testInfo, "")
-	var rl *auth.ErrRateLimited
+	var rl *auth.RateLimitedError
 	if !errors.As(err, &rl) || rl.RetryAfter <= 0 || rl.RetryAfter > time.Minute {
 		t.Fatalf("6th: %v", err)
 	}

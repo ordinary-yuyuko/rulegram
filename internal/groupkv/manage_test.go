@@ -412,7 +412,7 @@ func TestManageRateLimits(t *testing.T) {
 		}
 	}
 	err := s.AllowWrite(ctx, gid)
-	var rl *RateLimited
+	var rl *RateLimitedError
 	if !errors.As(err, &rl) || rl.RetryAfter <= 0 || rl.RetryAfter > time.Minute {
 		t.Fatalf("31st write %v", err)
 	}

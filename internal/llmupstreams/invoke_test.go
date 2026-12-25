@@ -253,7 +253,7 @@ func TestInvokeUsageRecord(t *testing.T) {
 		bad := req
 		bad.Content = json.RawMessage(c)
 		res, err := e.svc.Invoke(ctx, bad)
-		var rej *Rejection
+		var rej *RejectionError
 		if !errors.As(err, &rej) || rej.Reason != ReasonContentEmpty || len(e.usage(t)) != 1 {
 			t.Fatalf("content %q rejected: %v", c, err)
 		}
@@ -343,7 +343,7 @@ func TestInvokeCopiedCiphertext(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = e.svc.Invoke(ctx, platformReq(gid, b, pb))
-	var rej *Rejection
+	var rej *RejectionError
 	var ue *llmclient.Error
 	if err == nil || errors.As(err, &rej) || errors.As(err, &ue) {
 		t.Fatalf("err %v", err)
@@ -419,7 +419,7 @@ func TestDeleteLLMUpstream(t *testing.T) {
 
 	sent := len(e.fake.Requests())
 	_, err := e.svc.Invoke(ctx, req)
-	var rej *Rejection
+	var rej *RejectionError
 	if !errors.As(err, &rej) || rej.Reason != ReasonLLMUpstreamNotFound || len(e.fake.Requests()) != sent || len(e.usage(t)) != 1 {
 		t.Fatalf("invoke after delete: %v", err)
 	}
@@ -453,7 +453,7 @@ func TestInvokeErrorResult(t *testing.T) {
 	req := platformReq(gid, cid, pid)
 	req.Model.ExtraParams = json.RawMessage(`{"temperature":1}`)
 	res, err = e.svc.Invoke(ctx, req)
-	var rej *Rejection
+	var rej *RejectionError
 	if !errors.As(err, &rej) || rej.Reason != ReasonParamsNotInPreset {
 		t.Fatalf("err %v", err)
 	}
@@ -487,7 +487,7 @@ func TestInvokeImagesNotAllowed(t *testing.T) {
 	req := platformReq(gid, cid, pid)
 	req.Images = invImages
 	_, err := e.svc.Invoke(ctx, req)
-	var rej *Rejection
+	var rej *RejectionError
 	if !errors.As(err, &rej) || rej.Reason != ReasonImagesNotAllowed || len(e.fake.Requests()) != 0 || len(e.usage(t)) != 0 {
 		t.Fatalf("not allowed: %v requests=%d usage=%d", err, len(e.fake.Requests()), len(e.usage(t)))
 	}
@@ -968,7 +968,7 @@ func TestInvokeQuotaRejectsFirst(t *testing.T) {
 		t.Fatalf("quota error = %+v", qe)
 	}
 	_, err = e.svc.Invoke(ctx, platformReq(zg, cid, pid))
-	var rej *Rejection
+	var rej *RejectionError
 	if !errors.As(err, &rej) || rej.Reason != ReasonQuotaZero {
 		t.Fatalf("zero: %v", err)
 	}
@@ -988,7 +988,7 @@ func TestInvokeQuotaUsageQueryFails(t *testing.T) {
 	}
 	_, err := e.svc.Invoke(ctx, platformReq(gid, cid, pid))
 	var qe *QuotaError
-	var rej *Rejection
+	var rej *RejectionError
 	if err == nil || errors.As(err, &qe) || errors.As(err, &rej) || e.decisions() != 0 {
 		t.Fatalf("err = %v, requests %d", err, e.decisions())
 	}

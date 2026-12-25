@@ -38,11 +38,11 @@ const (
 
 var ErrUnavailable = errors.New("service unavailable")
 
-type ErrRateLimited struct {
+type RateLimitedError struct {
 	RetryAfter time.Duration
 }
 
-func (e *ErrRateLimited) Error() string {
+func (e *RateLimitedError) Error() string {
 	return fmt.Sprintf("rate limited, retry after %s", e.RetryAfter)
 }
 
@@ -114,7 +114,7 @@ func (s *Service) CreateLoginRequest(ctx context.Context, info clientinfo.Info, 
 		return LoginRequestView{}, "", unavailable(err)
 	}
 	if !ok {
-		return LoginRequestView{}, "", &ErrRateLimited{RetryAfter: retry}
+		return LoginRequestView{}, "", &RateLimitedError{RetryAfter: retry}
 	}
 
 	if oldID, oldKey, ok := parseLoginCookie(oldCookie); ok {

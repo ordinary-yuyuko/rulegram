@@ -21,7 +21,7 @@ type NodeCheck struct {
 type checked struct {
 	NodeCheck
 
-	rej     *Rejection
+	rej     *RejectionError
 	usable  bool
 	it      *invokeTarget
 	modelID string

@@ -77,11 +77,11 @@ func invalid(field, code string) error {
 	return &InputError{Fields: []FieldError{{Field: field, Code: code}}}
 }
 
-type RateLimited struct {
+type RateLimitedError struct {
 	RetryAfter time.Duration
 }
 
-func (e *RateLimited) Error() string { return "group kv: " + ReasonRateLimited }
+func (e *RateLimitedError) Error() string { return "group kv: " + ReasonRateLimited }
 
 func text(b []byte) string { return string([]rune(string(b))) }
 
@@ -312,7 +312,7 @@ func (s *Service) allow(ctx context.Context, key string, limit int) error {
 		return fail(ReasonUnavailable)
 	}
 	if !ok {
-		return &RateLimited{RetryAfter: retry}
+		return &RateLimitedError{RetryAfter: retry}
 	}
 	return nil
 }

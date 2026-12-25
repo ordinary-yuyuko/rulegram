@@ -1,15 +1,27 @@
 GOVULNCHECK_VERSION := v1.11.0
-COMPOSE ?= $(shell if docker compose version >/dev/null 2>&1; then echo "docker compose"; elif podman compose version >/dev/null 2>&1; then echo "podman compose"; fi)
+# 下面带 $(shell) 又被 export 的变量都要用 := 在读入时算好、命令行和环境里已有就不算。写成 ?= 是递归展开，
+# make 4.4 每起一个 shell 都要展开所有导出变量，于是 $(shell) 里又展开别的 $(shell)，PG=1 make dev 时 make 会段错误。
+ifeq ($(origin COMPOSE),undefined)
+COMPOSE := $(shell if docker compose version >/dev/null 2>&1; then echo "docker compose"; elif podman compose version >/dev/null 2>&1; then echo "podman compose"; fi)
+endif
 COMPOSE_DEV := $(COMPOSE) -f deploy/compose.dev.yaml
 DB ?= sqlite
 PG ?=
 IMAGE ?= madoumaki:dev
 
 # 前端（web/vite.config.ts）、Go（internal/buildinfo）和镜像（deploy/Dockerfile）都从这几个变量取构建信息
-MADOUMAKI_BUILD_TAG ?= $(shell git describe --tags --exact-match HEAD 2>/dev/null)
-MADOUMAKI_BUILD_COMMIT ?= $(shell git rev-parse HEAD 2>/dev/null)
-MADOUMAKI_BUILD_COMMIT_TIME ?= $(shell TZ=UTC0 git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD 2>/dev/null)
-MADOUMAKI_BUILD_DIRTY ?= $(shell test -n "$$(git status --porcelain 2>/dev/null)" && echo true || echo false)
+ifeq ($(origin MADOUMAKI_BUILD_TAG),undefined)
+MADOUMAKI_BUILD_TAG := $(shell git describe --tags --exact-match HEAD 2>/dev/null)
+endif
+ifeq ($(origin MADOUMAKI_BUILD_COMMIT),undefined)
+MADOUMAKI_BUILD_COMMIT := $(shell git rev-parse HEAD 2>/dev/null)
+endif
+ifeq ($(origin MADOUMAKI_BUILD_COMMIT_TIME),undefined)
+MADOUMAKI_BUILD_COMMIT_TIME := $(shell TZ=UTC0 git show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD 2>/dev/null)
+endif
+ifeq ($(origin MADOUMAKI_BUILD_DIRTY),undefined)
+MADOUMAKI_BUILD_DIRTY := $(shell test -n "$$(git status --porcelain 2>/dev/null)" && echo true || echo false)
+endif
 BUILDINFO := github.com/madousho-ai/madoumaki/internal/buildinfo
 LDFLAGS := -X $(BUILDINFO).tag=$(MADOUMAKI_BUILD_TAG) -X $(BUILDINFO).commit=$(MADOUMAKI_BUILD_COMMIT) -X $(BUILDINFO).commitTime=$(MADOUMAKI_BUILD_COMMIT_TIME) -X $(BUILDINFO).dirty=$(MADOUMAKI_BUILD_DIRTY)
 

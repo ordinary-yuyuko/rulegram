@@ -48,6 +48,7 @@ const REASONS = new Set([
   'template_in_use',
   'limit_reached',
   'template_disabled',
+  'custom_base_url_disabled',
   'in_use',
 ])
 
@@ -61,6 +62,7 @@ const FIELD_CODES = new Set([
   'protected_field',
   'not_supported',
   'template_unavailable',
+  'custom_not_allowed',
   'out_of_range',
 ])
 

@@ -712,10 +712,15 @@ export type CreateBlueprintInputBody = {
 
 export type CreateGroupLlmUpstreamInputBody = {
     allow_images?: boolean;
+    base_url?: string;
     key: string;
     name: string;
+    protocol?: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     retry?: LlmUpstreamRetry;
-    template_id: number;
+    /**
+     * Omit or 0 to use protocol and base_url instead
+     */
+    template_id?: number;
 };
 
 export type CreateLlmUpstreamInputBody = {
@@ -1440,6 +1445,10 @@ export type GroupKvStatus = {
 
 export type GroupLlmUpstream = {
     allow_images: boolean;
+    /**
+     * The group's own base URL; absent when it comes from a template, so template addresses never reach the group
+     */
+    base_url?: string;
     created_at: string;
     created_by: RootRef;
     effective: LlmUpstreamEffective;
@@ -1449,9 +1458,12 @@ export type GroupLlmUpstream = {
     name: string;
     protocol: 'jev' | 'openai-compatible' | 'anthropic-compatible' | 'openrouter-llm' | 'openrouter-decisions';
     retry: LlmUpstreamRetry;
-    template: GroupTemplateRef;
     /**
-     * template_disabled; null when usable
+     * null when the group wrote its own base URL
+     */
+    template?: GroupTemplateRef;
+    /**
+     * template_disabled or custom_base_url_disabled; null when usable
      */
     unusable_reason: string | null;
     updated_at: string;
@@ -1477,6 +1489,10 @@ export type GroupLlmUpstreamQuotasOutputBody = {
 };
 
 export type GroupLlmUpstreamsBody = {
+    /**
+     * Whether Root lets groups write their own base URL instead of picking a template
+     */
+    custom_base_url: boolean;
     delegation: boolean;
     group_llm_upstream_count: number;
     group_llm_upstream_limit: number;
@@ -1880,7 +1896,15 @@ export type LlmUpstreamRetry = {
 };
 
 export type LlmUpstreamSettingsBody = {
+    /**
+     * Groups may create group LLM upstreams with their own protocol and base URL instead of a template
+     */
+    group_custom_base_url: boolean;
     group_llm_upstream_limit: number;
+    /**
+     * Proxy every group LLM upstream request goes through (http, https, socks5, socks5h); a password is shown as xxxxx; empty for none
+     */
+    group_proxy: string;
     program_identity: ProgramIdentityBody;
     updated_at: string | null;
     /**
@@ -2798,7 +2822,12 @@ export type SetInstanceBotGrantInputBody = {
 };
 
 export type SetLlmUpstreamSettingsInputBody = {
+    group_custom_base_url?: boolean;
     group_llm_upstream_limit?: number;
+    /**
+     * Empty string clears it; sending back the value with xxxxx keeps the stored password
+     */
+    group_proxy?: string;
     program_identity?: ProgramIdentityInput;
 };
 
@@ -2974,6 +3003,10 @@ export type UpdateBlueprintInputBody = {
 
 export type UpdateGroupLlmUpstreamInputBody = {
     allow_images?: boolean;
+    /**
+     * Only for one without a template
+     */
+    base_url?: string;
     key?: string;
     name?: string;
     retry?: LlmUpstreamRetry;
@@ -3073,7 +3106,15 @@ export type UserBotDisabledOutputBody = {
 };
 
 export type LlmUpstreamSettingsBodyWritable = {
+    /**
+     * Groups may create group LLM upstreams with their own protocol and base URL instead of a template
+     */
+    group_custom_base_url: boolean;
     group_llm_upstream_limit: number;
+    /**
+     * Proxy every group LLM upstream request goes through (http, https, socks5, socks5h); a password is shown as xxxxx; empty for none
+     */
+    group_proxy: string;
     program_identity: ProgramIdentityBodyWritable;
     updated_at: string | null;
     /**

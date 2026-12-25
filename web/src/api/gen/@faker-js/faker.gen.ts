@@ -1631,10 +1631,18 @@ export const fakeCreateGroupLlmUpstreamInputBody = (options?: Options): CreateGr
     const f = options?.faker ?? faker;
     return {
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { allow_images: f.datatype.boolean() },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { base_url: f.string.sample() },
         key: f.string.sample(),
         name: f.string.sample(),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { protocol: f.helpers.arrayElement([
+                'jev',
+                'openai-compatible',
+                'anthropic-compatible',
+                'openrouter-llm',
+                'openrouter-decisions'
+            ]) },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { retry: fakeLlmUpstreamRetry(options) },
-        template_id: f.number.int()
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { template_id: f.number.int() }
     };
 };
 
@@ -2507,6 +2515,7 @@ export const fakeGroupLlmUpstream = (options?: Options): GroupLlmUpstream => {
     const f = options?.faker ?? faker;
     return {
         allow_images: f.datatype.boolean(),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { base_url: f.string.sample() },
         created_at: f.date.recent().toISOString(),
         created_by: fakeRootRef(options),
         effective: fakeLlmUpstreamEffective(options),
@@ -2522,7 +2531,7 @@ export const fakeGroupLlmUpstream = (options?: Options): GroupLlmUpstream => {
             'openrouter-decisions'
         ]),
         retry: fakeLlmUpstreamRetry(options),
-        template: fakeGroupTemplateRef(options),
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { template: fakeGroupTemplateRef(options) },
         unusable_reason: f.datatype.boolean() ? f.string.sample() : null,
         updated_at: f.date.recent().toISOString(),
         usable: f.datatype.boolean(),
@@ -2533,6 +2542,7 @@ export const fakeGroupLlmUpstream = (options?: Options): GroupLlmUpstream => {
 export const fakeGroupLlmUpstreamsBody = (options?: Options): GroupLlmUpstreamsBody => {
     const f = options?.faker ?? faker;
     return {
+        custom_base_url: f.datatype.boolean(),
         delegation: f.datatype.boolean(),
         group_llm_upstream_count: f.number.int(),
         group_llm_upstream_limit: f.number.int(),
@@ -2573,7 +2583,9 @@ export const fakeGroupLlmUpstreamQuotasOutputBody = (options?: Options): GroupLl
 export const fakeLlmUpstreamSettingsBody = (options?: Options): LlmUpstreamSettingsBody => {
     const f = options?.faker ?? faker;
     return {
+        group_custom_base_url: f.datatype.boolean(),
         group_llm_upstream_limit: f.number.int(),
+        group_proxy: f.string.sample(),
         program_identity: fakeProgramIdentityBody(options),
         updated_at: f.datatype.boolean() ? f.date.recent().toISOString() : null,
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { updated_by: fakeRootRef(options) }
@@ -2966,7 +2978,9 @@ export const fakeSetInstanceBotGrantInputBody = (options?: Options): SetInstance
 export const fakeSetLlmUpstreamSettingsInputBody = (options?: Options): SetLlmUpstreamSettingsInputBody => {
     const f = options?.faker ?? faker;
     return {
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { group_custom_base_url: f.datatype.boolean() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { group_llm_upstream_limit: f.number.int() },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { group_proxy: f.string.sample() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { program_identity: fakeProgramIdentityInput(options) }
     };
 };
@@ -3459,6 +3473,7 @@ export const fakeUpdateGroupLlmUpstreamInputBody = (options?: Options): UpdateGr
     const f = options?.faker ?? faker;
     return {
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { allow_images: f.datatype.boolean() },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { base_url: f.string.sample() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { key: f.string.sample() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { name: f.string.sample() },
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { retry: fakeLlmUpstreamRetry(options) }
@@ -3570,7 +3585,9 @@ export const fakeProgramIdentityBodyWritable = (options?: Options): ProgramIdent
 export const fakeLlmUpstreamSettingsBodyWritable = (options?: Options): LlmUpstreamSettingsBodyWritable => {
     const f = options?.faker ?? faker;
     return {
+        group_custom_base_url: f.datatype.boolean(),
         group_llm_upstream_limit: f.number.int(),
+        group_proxy: f.string.sample(),
         program_identity: fakeProgramIdentityBodyWritable(options),
         updated_at: f.datatype.boolean() ? f.date.recent().toISOString() : null,
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { updated_by: fakeRootRef(options) }

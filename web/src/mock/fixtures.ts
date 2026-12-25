@@ -989,15 +989,27 @@ const OWN_UPSTREAM: GroupLlmUpstream = {
   warnings: [],
 }
 
+const OWN_CUSTOM_UPSTREAM: GroupLlmUpstream = {
+  ...OWN_UPSTREAM,
+  id: 8,
+  name: 'Our gateway',
+  template: undefined,
+  base_url: 'https://llm.example.com/v1',
+  host: 'https://llm.example.com',
+  key_last4: 'c3d4',
+  allow_images: false,
+}
+
 export const GROUP_UPSTREAMS: GroupLlmUpstreamsBody = {
   platform_llm_upstreams: [
     { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', allow_images: true, usable: true, unusable_reason: null, presets: [{ id: 11, display_name: 'DeepSeek low', model_id: 'deepseek-chat' }] },
     { id: 4, name: 'Jev', protocol: 'jev', allow_images: false, usable: false, unusable_reason: 'no_key', presets: [] },
   ],
   templates: [{ id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', host: 'https://api.deepseek.com' }],
-  group_llm_upstreams: [OWN_UPSTREAM],
-  group_llm_upstream_count: 1,
+  group_llm_upstreams: [OWN_UPSTREAM, OWN_CUSTOM_UPSTREAM],
+  group_llm_upstream_count: 2,
   group_llm_upstream_limit: 10,
+  custom_base_url: true,
   delegation: false,
 }
 
@@ -1036,6 +1048,8 @@ export const TEMPLATES: ListTemplatesOutputBody = {
 
 export const UPSTREAM_SETTINGS: LlmUpstreamSettingsBody = {
   group_llm_upstream_limit: 10,
+  group_custom_base_url: true,
+  group_proxy: 'socks5://byok:xxxxx@127.0.0.1:1080',
   program_identity: { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'Madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'Madoumaki' },
   updated_at: null,
 }

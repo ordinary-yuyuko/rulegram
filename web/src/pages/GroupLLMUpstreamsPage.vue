@@ -19,7 +19,7 @@ import GroupLLMUpstreamCreate from '../components/llm-upstreams/GroupLLMUpstream
 import RetryFields from '../components/llm-upstreams/RetryFields.vue'
 
 type Notice = { tone: 'tone-red' | 'tone-warning'; text: string; lines?: string[] }
-type Editing = { id: number; mode: 'rename' | 'key' | 'retry' }
+type Editing = { id: number; mode: 'rename' | 'key' | 'baseUrl' | 'retry' }
 
 const MANAGE = 'group.llm_upstreams.manage'
 const DELEGATE = 'group.llm_upstreams.delegate'
@@ -51,6 +51,7 @@ const canDelegate = computed(() => actions.value.includes(DELEGATE))
 const groupId = computed(() => group.value.id)
 const platform = computed(() => data.value?.platform_llm_upstreams ?? [])
 const own = computed(() => data.value?.group_llm_upstreams ?? [])
+const customAllowed = computed(() => !!data.value?.custom_base_url)
 const atLimit = computed(() => !!data.value && data.value.group_llm_upstream_count >= data.value.group_llm_upstream_limit)
 const usage = computed(() => (data.value ? Math.min(100, (data.value.group_llm_upstream_count / Math.max(1, data.value.group_llm_upstream_limit)) * 100) : 0))
 
@@ -129,6 +130,7 @@ const editDirty = computed(() => {
   const ch = own.value.find((x) => x.id === e.id)
   if (e.mode === 'retry') return !!ch && retryChanged(editRetry.value, ch.retry)
   if (e.mode === 'rename') return !!ch && editValue.value !== ch.name
+  if (e.mode === 'baseUrl') return !!ch && editValue.value.trim() !== (ch.base_url ?? '')
   return editValue.value !== ''
 })
 const { confirmLeave } = useUnsavedGuard(editDirty)
@@ -137,7 +139,7 @@ async function startEdit(ch: GroupLlmUpstream, mode: Editing['mode']) {
   if (editing.value?.id === ch.id && editing.value.mode === mode) return
   if (editDirty.value && !(await confirmLeave())) return
   editing.value = { id: ch.id, mode }
-  editValue.value = mode === 'rename' ? ch.name : ''
+  editValue.value = mode === 'rename' ? ch.name : mode === 'baseUrl' ? (ch.base_url ?? '') : ''
   editRetry.value = retryDraft(ch.retry)
   editError.value = null
   editRetryError.value = null
@@ -146,6 +148,20 @@ async function startEdit(ch: GroupLlmUpstream, mode: Editing['mode']) {
   field?.focus()
   field?.scrollIntoView?.({ block: 'nearest' })
 }
+
+function canEditBaseUrl(ch: GroupLlmUpstream) {
+  return customAllowed.value && !ch.template && !!ch.base_url
+}
+
+function cannotTest(ch: GroupLlmUpstream) {
+  return ch.unusable_reason === 'template_disabled' || ch.unusable_reason === 'custom_base_url_disabled'
+}
+
+const EDIT_TEXT = {
+  rename: { label: 'llmUpstreams.name', saved: 'groupLLMUpstreams.renamed' },
+  key: { label: 'groupLLMUpstreams.newKey', saved: 'groupLLMUpstreams.keyReplaced' },
+  baseUrl: { label: 'groupLLMUpstreams.newBaseUrl', saved: 'groupLLMUpstreams.baseUrlSaved' },
+} as const
 
 function hasRetryWarning(ch: GroupLlmUpstream) {
   return ch.warnings?.includes('retries_exceed_task_timeout') ?? false
@@ -179,18 +195,19 @@ async function saveEdit(ch: GroupLlmUpstream) {
   const e = editing.value
   if (!e) return
   if (e.mode === 'retry') return saveRetry(ch)
-  const body: UpdateGroupLlmUpstreamInputBody = e.mode === 'rename' ? { name: editValue.value } : { key: editValue.value }
+  const body: UpdateGroupLlmUpstreamInputBody =
+    e.mode === 'rename' ? { name: editValue.value } : e.mode === 'baseUrl' ? { base_url: editValue.value.trim() } : { key: editValue.value }
   editError.value = null
   saving.value = true
   try {
     unwrap(await updateGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id }, body }))
-    message.success(t(e.mode === 'rename' ? 'groupLLMUpstreams.renamed' : 'groupLLMUpstreams.keyReplaced'))
+    message.success(t(EDIT_TEXT[e.mode].saved))
     editing.value = null
     delete results.value[ch.id]
     void load()
   } catch (err) {
-    editError.value = describeError(t, err, ['name', 'key'])
-    if (statusOf(err) === 404) void load()
+    editError.value = describeError(t, err, ['name', 'key', 'base_url'])
+    if (statusOf(err) === 404 || editError.value.fields.base_url) void load()
   } finally {
     saving.value = false
   }
@@ -202,7 +219,7 @@ async function runTest(ch: GroupLlmUpstream) {
     results.value[ch.id] = unwrap(await testGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id } }))
   } catch (err) {
     results.value[ch.id] = describeError(t, err).summary
-    if (err instanceof HttpError && (err.reason === 'template_disabled' || err.status === 404)) void load()
+    if (err instanceof HttpError && (err.reason === 'template_disabled' || err.reason === 'custom_base_url_disabled' || err.status === 404)) void load()
   } finally {
     testing.value.delete(ch.id)
   }
@@ -216,7 +233,7 @@ async function askDelete(ch: GroupLlmUpstream) {
       content: () =>
         h('div', { class: 'dialog-body' }, [
           h('p', t('groupLLMUpstreams.deleteConfirm')),
-          h('div', { class: 'dialog-target' }, `${ch.name} · ${ch.template.name}`),
+          h('div', { class: 'dialog-target' }, `${ch.name} · ${ch.template?.name ?? t('groupLLMUpstreams.customMark')}`),
           h('p', { class: 'dialog-warn' }, t('groupLLMUpstreams.deleteIrreversible')),
         ]),
       positiveText: t('llmUpstreams.delete'),
@@ -418,7 +435,7 @@ watch(
             <AppIcon name="key" :size="16" />{{ t('groupLLMUpstreams.ownTitle') }}
             <span class="badge compact tone-accent">BYOK</span>
           </h2>
-          <p class="rg-panel-desc">{{ t('groupLLMUpstreams.ownDesc') }}</p>
+          <p class="rg-panel-desc">{{ t(customAllowed ? 'groupLLMUpstreams.ownDescCustom' : 'groupLLMUpstreams.ownDesc') }}</p>
         </div>
         <div class="rg-panel-tools">
           <div class="quota" :class="{ full: atLimit }" data-testid="quota">
@@ -486,6 +503,7 @@ watch(
         v-if="creating && canManage"
         :group-id="groupId"
         :templates="data.templates ?? []"
+        :custom="customAllowed"
         :limit="data.group_llm_upstream_limit"
         @created="onCreated"
         @refresh="load"
@@ -524,7 +542,8 @@ watch(
                   <small>{{ t('groupLLMUpstreams.createdBy', { name: ch.created_by.display_name || ch.created_by.telegram_id }) }}</small>
                 </td>
                 <td :data-label="t('groupLLMUpstreams.template')">
-                  {{ ch.template.name }}
+                  <template v-if="ch.template">{{ ch.template.name }}</template>
+                  <span v-else class="badge compact custom-mark" :data-testid="`own-custom-${ch.id}`">{{ t('groupLLMUpstreams.customMark') }}</span>
                   <small>{{ t(`protocols.${protocolKey(ch.protocol)}`) }}</small>
                 </td>
                 <td class="mono host" :data-label="t('groupLLMUpstreams.host')">{{ ch.host }}</td>
@@ -554,9 +573,9 @@ watch(
                     <NButton
                       size="small"
                       class="rg-subtle"
-                      :disabled="ch.unusable_reason === 'template_disabled' || testing.has(ch.id)"
+                      :disabled="cannotTest(ch) || testing.has(ch.id)"
                       :loading="testing.has(ch.id)"
-                      :title="ch.unusable_reason === 'template_disabled' ? t('llmUpstreams.reason.template_disabled') : undefined"
+                      :title="cannotTest(ch) ? t(`llmUpstreams.reason.${ch.unusable_reason}`) : undefined"
                       :data-testid="`own-test-${ch.id}`"
                       @click="runTest(ch)"
                     >
@@ -564,6 +583,9 @@ watch(
                     </NButton>
                     <NButton size="small" class="rg-subtle" :data-testid="`own-rename-${ch.id}`" @click="startEdit(ch, 'rename')">{{ t('groupLLMUpstreams.rename') }}</NButton>
                     <NButton size="small" class="rg-subtle" :data-testid="`own-rekey-${ch.id}`" @click="startEdit(ch, 'key')">{{ t('groupLLMUpstreams.replaceKey') }}</NButton>
+                    <NButton v-if="canEditBaseUrl(ch)" size="small" class="rg-subtle" :data-testid="`own-base-url-${ch.id}`" @click="startEdit(ch, 'baseUrl')">
+                      {{ t('groupLLMUpstreams.editBaseUrl') }}
+                    </NButton>
                     <NButton size="small" class="rg-subtle" :data-testid="`own-retry-${ch.id}`" @click="startEdit(ch, 'retry')">{{ t('groupLLMUpstreams.editRetry') }}</NButton>
                     <NButton size="small" class="rg-danger" :data-testid="`own-delete-${ch.id}`" @click="askDelete(ch)">{{ t('llmUpstreams.delete') }}</NButton>
                   </span>
@@ -588,20 +610,22 @@ watch(
                   </form>
                   <form v-else-if="editing?.id === ch.id" class="inline-edit" :data-testid="`own-edit-${ch.id}`" @submit.prevent="saveEdit(ch)">
                     <label class="rg-field">
-                      <span class="label">{{ t(editing.mode === 'rename' ? 'llmUpstreams.name' : 'groupLLMUpstreams.newKey') }}</span>
+                      <span class="label">{{ t(editing.mode === 'retry' ? 'groupLLMUpstreams.editRetry' : EDIT_TEXT[editing.mode].label) }}</span>
                       <input
                         v-model="editValue"
                         class="rg-input"
-                        :class="{ mono: editing.mode === 'key' }"
+                        :class="{ mono: editing.mode !== 'rename' }"
                         :type="editing.mode === 'key' ? 'password' : 'text'"
+                        :inputmode="editing.mode === 'baseUrl' ? 'url' : undefined"
+                        :spellcheck="editing.mode === 'rename' ? undefined : false"
                         :autocomplete="editing.mode === 'key' ? 'new-password' : 'off'"
                         :aria-invalid="!!editError"
                         data-testid="edit-input"
                       />
-                      <span v-if="editError" class="error">{{ editError.fields.name ?? editError.fields.key ?? editError.summary }}</span>
+                      <span v-if="editError" class="error" data-testid="edit-error">{{ editError.fields.name ?? editError.fields.key ?? editError.fields.base_url ?? editError.summary }}</span>
                     </label>
                     <NButton class="rg-subtle" :disabled="saving" @click="editing = null">{{ t('common.cancel') }}</NButton>
-                    <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !editValue" data-testid="edit-save">{{ t('llmUpstreams.save') }}</NButton>
+                    <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving || !editValue || (editing.mode === 'baseUrl' && !editDirty)" data-testid="edit-save">{{ t('llmUpstreams.save') }}</NButton>
                   </form>
                   <template v-if="results[ch.id]">
                     <div v-if="typeof results[ch.id] === 'string'" class="rg-notice tone-red flush" role="alert" :data-testid="`own-test-error-${ch.id}`">
@@ -700,6 +724,9 @@ watch(
 .byok {
   margin-right: 6px;
   vertical-align: 1px;
+}
+.custom-mark {
+  font-family: var(--sans);
 }
 .host {
   color: var(--soft);

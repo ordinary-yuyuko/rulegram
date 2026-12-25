@@ -67,6 +67,8 @@ const OWN = {
   warnings: [] as string[],
 }
 const SHORT = { ...OWN, id: 8, name: 'Short key', key_last4: null, allow_images: false, usable: false, unusable_reason: 'template_disabled' }
+const { template: _template, ...NO_TEMPLATE } = OWN
+const CUSTOM = { ...NO_TEMPLATE, id: 9, name: 'Our gateway', base_url: 'https://llm.example.com/v1', host: 'https://llm.example.com' }
 
 function body(over: Record<string, unknown> = {}) {
   return {
@@ -78,6 +80,7 @@ function body(over: Record<string, unknown> = {}) {
     group_llm_upstreams: [OWN, SHORT],
     group_llm_upstream_count: 2,
     group_llm_upstream_limit: 10,
+    custom_base_url: false,
     delegation: false,
     ...over,
   }
@@ -433,6 +436,121 @@ describe('GroupLLMUpstreamsPage', () => {
     const { wrapper } = await mountPage([])
     expect(wrapper.get('[data-testid="platform-presets-3"]').text()).toBe('DeepSeek low')
     expect(wrapper.find('[data-testid="platform-presets-more-3"]').exists()).toBe(false)
+  })
+
+  describe('own base URL', () => {
+    it('offers no choice of address when Root does not allow it', async () => {
+      const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+      await wrapper.get('[data-testid="create"]').trigger('click')
+      expect(wrapper.find('[data-testid="create-source"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="create-base-url"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="own-panel"]').text()).toContain('Built on an LLM upstream template from Root with')
+    })
+
+    it('creates a group LLM upstream with its own protocol and base URL', async () => {
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body({ custom_base_url: true })))
+      api.createGroupLlmUpstream.mockResolvedValue(res(CUSTOM, 201))
+      const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+      expect(wrapper.get('[data-testid="own-panel"]').text()).toContain('or on a protocol and base URL you fill in')
+      await wrapper.get('[data-testid="create"]').trigger('click')
+      expect(wrapper.get('[data-testid="create-source-template"]').attributes('aria-checked')).toBe('true')
+      await wrapper.get('[data-testid="create-source-custom"]').trigger('click')
+      expect(wrapper.find('[data-testid="create-template"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="create-custom-hint"]').text()).toContain('these group LLM upstreams become unavailable')
+      await wrapper.get('[data-testid="create-protocol"]').setValue('anthropic-compatible')
+      await wrapper.get('[data-testid="create-name"]').setValue('Our gateway')
+      await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
+      expect(wrapper.get('[data-testid="create-save"]').attributes('disabled')).toBeDefined()
+      await wrapper.get('[data-testid="create-base-url"]').setValue(' https://llm.example.com/v1 ')
+      await wrapper.get('[data-testid="create-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.createGroupLlmUpstream).toHaveBeenCalledWith({
+        path: { group_id: 12 },
+        body: { protocol: 'anthropic-compatible', base_url: 'https://llm.example.com/v1', name: 'Our gateway', key: 'sk-secret-value', allow_images: false },
+      })
+    })
+
+    it('starts on the own base URL when there are no templates, and blocks creating when that is not allowed either', async () => {
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body({ custom_base_url: true, templates: [] })))
+      const first = await mountPage(['group.llm_upstreams.manage'])
+      await first.wrapper.get('[data-testid="create"]').trigger('click')
+      expect(first.wrapper.find('[data-testid="no-templates"]').exists()).toBe(false)
+      expect(first.wrapper.get('[data-testid="create-source-template"]').attributes('disabled')).toBeDefined()
+      expect(first.wrapper.get('[data-testid="create-source-template"]').text()).toContain('none available')
+      expect(first.wrapper.find('[data-testid="create-base-url"]').exists()).toBe(true)
+      first.wrapper.unmount()
+
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body({ templates: [] })))
+      const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+      await wrapper.get('[data-testid="create"]').trigger('click')
+      expect(wrapper.get('[data-testid="no-templates"]').text()).toContain('cannot be created yet')
+      expect(wrapper.get('[data-testid="create-save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('says so and reloads when Root turned own base URLs off meanwhile', async () => {
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body({ custom_base_url: true })))
+      api.createGroupLlmUpstream.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.base_url', message: 'custom_not_allowed' }]))
+      const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+      await wrapper.get('[data-testid="create"]').trigger('click')
+      await wrapper.get('[data-testid="create-source-custom"]').trigger('click')
+      await wrapper.get('[data-testid="create-base-url"]').setValue('https://llm.example.com/v1')
+      await wrapper.get('[data-testid="create-name"]').setValue('Our gateway')
+      await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body()))
+      await wrapper.get('[data-testid="create-form"]').trigger('submit')
+      await flushPromises()
+      expect(api.listGroupLlmUpstreams).toHaveBeenCalledTimes(2)
+      expect(wrapper.find('[data-testid="create-base-url"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="create-template"]').exists()).toBe(true)
+    })
+
+    it('shows the custom base URL error under the field', async () => {
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body({ custom_base_url: true })))
+      api.createGroupLlmUpstream.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.base_url', message: 'invalid_url' }]))
+      const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+      await wrapper.get('[data-testid="create"]').trigger('click')
+      await wrapper.get('[data-testid="create-source-custom"]').trigger('click')
+      await wrapper.get('[data-testid="create-base-url"]').setValue('ftp://x')
+      await wrapper.get('[data-testid="create-name"]').setValue('Our gateway')
+      await wrapper.get('[data-testid="create-key"]').setValue('sk-secret-value')
+      await wrapper.get('[data-testid="create-form"]').trigger('submit')
+      await flushPromises()
+      expect(wrapper.get('[data-testid="create-base-url-error"]').text()).toContain('Not a usable base URL')
+    })
+
+    it('marks a group LLM upstream with its own base URL and lets it change the address while allowed', async () => {
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body({ custom_base_url: true, group_llm_upstreams: [OWN, CUSTOM] })))
+      api.updateGroupLlmUpstream.mockResolvedValue(res({ ...CUSTOM, base_url: 'https://llm2.example.com/v1' }))
+      const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+      expect(wrapper.get('[data-testid="own-custom-9"]').text()).toBe('Own base URL')
+      expect(wrapper.get('[data-testid="own-9"]').text()).toContain('https://llm.example.com')
+      expect(wrapper.find('[data-testid="own-base-url-7"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="own-base-url-9"]').trigger('click')
+      const field = wrapper.get('[data-testid="edit-input"]')
+      expect((field.element as HTMLInputElement).value).toBe('https://llm.example.com/v1')
+      expect(wrapper.get('[data-testid="edit-save"]').attributes('disabled')).toBeDefined()
+      await field.setValue('https://llm2.example.com/v1')
+      await wrapper.get('[data-testid="own-edit-9"]').trigger('submit')
+      await flushPromises()
+      expect(api.updateGroupLlmUpstream).toHaveBeenCalledWith({ path: { group_id: 12, group_llm_upstream_id: 9 }, body: { base_url: 'https://llm2.example.com/v1' } })
+    })
+
+    it('says it is unavailable and cannot be tested once Root turns own base URLs off', async () => {
+      const off = { ...CUSTOM, usable: false, unusable_reason: 'custom_base_url_disabled' }
+      api.listGroupLlmUpstreams.mockResolvedValue(res(body({ group_llm_upstreams: [off] })))
+      const { wrapper } = await mountPage(['group.llm_upstreams.manage'])
+      expect(wrapper.get('[data-testid="own-9"]').text()).toContain('Unavailable: Root no longer lets groups fill in their own base URL')
+      const test = wrapper.get('[data-testid="own-test-9"]')
+      expect(test.attributes('disabled')).toBeDefined()
+      expect(test.attributes('title')).toContain('so the connection cannot be tested')
+      expect(wrapper.find('[data-testid="own-base-url-9"]').exists()).toBe(false)
+      await wrapper.get('[data-testid="own-delete-9"]').trigger('click')
+      const opts = dialog.error.mock.calls[0][0]
+      expect(mount({ render: opts.content }, { global: { plugins: [i18n] } }).find('.dialog-target').text()).toBe('Our gateway · Own base URL')
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(wrapper.get('[data-testid="own-9"]').text()).toContain('不可用：Root 已不允许群自填 base URL')
+    })
   })
 
   describe('quota of platform LLM upstreams', () => {

@@ -73,8 +73,8 @@ const TEMPLATE = { id: 2, name: 'DeepSeek BYOK', protocol: 'openai-compatible', 
 
 const IDENTITY = { enabled: true, referer: 'https://github.com/madousho-ai/madoumaki', title: 'Madoumaki', default_referer: 'https://github.com/madousho-ai/madoumaki', default_title: 'Madoumaki' }
 
-function settings(identity: Partial<typeof IDENTITY> = {}) {
-  return { group_llm_upstream_limit: 10, program_identity: { ...IDENTITY, ...identity }, updated_by: null, updated_at: null }
+function settings(identity: Partial<typeof IDENTITY> = {}, over: Record<string, unknown> = {}) {
+  return { group_llm_upstream_limit: 10, group_custom_base_url: false, group_proxy: '', program_identity: { ...IDENTITY, ...identity }, updated_by: null, updated_at: null, ...over }
 }
 
 function detail(c: typeof DEEPSEEK | typeof JEV, presets: unknown[] = []) {
@@ -623,6 +623,88 @@ describe('RootLLMUpstreamsPage', () => {
     expect(wrapper.get('[data-testid="not-found"]').text()).toContain('Not found')
     expect(wrapper.find('[data-testid="llm-upstreams-panel"]').exists()).toBe(false)
   })
+  describe('group BYOK upstream settings', () => {
+    const input = (wrapper: Awaited<ReturnType<typeof mountPage>>, id: string) => wrapper.get(`[data-testid="${id}"]`).element as HTMLInputElement
+    const submit = (wrapper: Awaited<ReturnType<typeof mountPage>>) => wrapper.get('[data-testid="byok-panel"] form').trigger('submit')
+
+    it('puts the limit, the own base URL switch and the proxy in one panel', async () => {
+      const wrapper = await mountPage()
+      const panel = wrapper.get('[data-testid="byok-panel"]')
+      expect(panel.get('h2').text()).toBe('Group BYOK upstream settings')
+      expect(panel.findAll('.item').map((i) => i.attributes('data-testid'))).toEqual(['byok-limit', 'byok-custom', 'byok-proxy'])
+      expect(input(wrapper, 'limit-input').value).toBe('10')
+      expect(input(wrapper, 'custom-base-url').checked).toBe(false)
+      expect(input(wrapper, 'proxy-input').value).toBe('')
+      expect(wrapper.get('[data-testid="proxy-none"]').text()).toBe('Empty: no proxy')
+      expect(panel.text()).toContain('send requests to any address')
+      expect(panel.text()).toContain('Platform LLM upstreams never use it')
+      expect(wrapper.get('[data-testid="byok-save"]').attributes('disabled')).toBeDefined()
+      i18n.global.locale.value = 'zh-CN'
+      await flushPromises()
+      expect(panel.get('h2').text()).toBe('群 BYOK 上游设置')
+    })
+
+    it('sends only the fields that changed', async () => {
+      api.setLlmUpstreamSettings.mockResolvedValue(res(settings({}, { group_custom_base_url: true, group_proxy: 'socks5://user:xxxxx@127.0.0.1:1080' })))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="custom-base-url"]').setValue(true)
+      await wrapper.get('[data-testid="proxy-input"]').setValue('  socks5://user:pass@127.0.0.1:1080 ')
+      expect(wrapper.find('[data-testid="custom-base-url-off"]').exists()).toBe(false)
+      await submit(wrapper)
+      await flushPromises()
+      expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({ body: { group_custom_base_url: true, group_proxy: 'socks5://user:pass@127.0.0.1:1080' } })
+      expect(input(wrapper, 'proxy-input').value).toBe('socks5://user:xxxxx@127.0.0.1:1080')
+      expect(wrapper.get('[data-testid="proxy-password"]').text()).toContain('shown as xxxxx')
+      expect(wrapper.get('[data-testid="byok-save"]').attributes('disabled')).toBeDefined()
+    })
+
+    it('keeps the redacted proxy out of the request when only the limit changes', async () => {
+      api.getLlmUpstreamSettings.mockResolvedValue(res(settings({}, { group_proxy: 'socks5h://u:xxxxx@proxy.example.com:1080' })))
+      api.setLlmUpstreamSettings.mockResolvedValue(res(settings({}, { group_llm_upstream_limit: 20, group_proxy: 'socks5h://u:xxxxx@proxy.example.com:1080' })))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="limit-input"]').setValue('20')
+      await submit(wrapper)
+      await flushPromises()
+      expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({ body: { group_llm_upstream_limit: 20 } })
+    })
+
+    it('warns before turning the own base URL switch off, and clears the proxy with an empty string', async () => {
+      api.getLlmUpstreamSettings.mockResolvedValue(res(settings({}, { group_custom_base_url: true, group_proxy: 'http://127.0.0.1:7890' })))
+      api.setLlmUpstreamSettings.mockResolvedValue(res(settings()))
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="custom-base-url"]').setValue(false)
+      expect(wrapper.get('[data-testid="custom-base-url-off"]').text()).toContain('become unavailable at once')
+      await wrapper.get('[data-testid="proxy-input"]').setValue('')
+      await submit(wrapper)
+      await flushPromises()
+      expect(api.setLlmUpstreamSettings).toHaveBeenCalledWith({ body: { group_custom_base_url: false, group_proxy: '' } })
+      expect(wrapper.find('[data-testid="custom-base-url-off"]').exists()).toBe(false)
+    })
+
+    it('checks the proxy scheme before sending, and shows the error the server gives', async () => {
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="proxy-input"]').setValue('ftp://127.0.0.1:21')
+      await submit(wrapper)
+      await flushPromises()
+      expect(api.setLlmUpstreamSettings).not.toHaveBeenCalled()
+      expect(wrapper.get('[data-testid="proxy-error"]').text()).toContain('start with http://, https://, socks5:// or socks5h://')
+
+      api.setLlmUpstreamSettings.mockResolvedValue(failed(422, 'invalid_input', [{ location: 'body.group_proxy', message: 'too_long' }]))
+      await wrapper.get('[data-testid="proxy-input"]').setValue(`socks5://${'a'.repeat(600)}:1080`)
+      await submit(wrapper)
+      await flushPromises()
+      expect(wrapper.get('[data-testid="proxy-error"]').text()).toBe('Too long: at most 512 characters')
+      expect(wrapper.find('[data-testid="byok-error"]').exists()).toBe(false)
+    })
+
+    it('fills the proxy from an example', async () => {
+      const wrapper = await mountPage()
+      await wrapper.get('[data-testid="byok-proxy"] .rg-example').trigger('click')
+      expect(input(wrapper, 'proxy-input').value).toBe('socks5://127.0.0.1:1080')
+      expect(wrapper.get('[data-testid="byok-save"]').attributes('disabled')).toBeUndefined()
+    })
+  })
+
   describe('program identity', () => {
     it('shows the saved identity with its defaults and the headers it sends', async () => {
       api.getLlmUpstreamSettings.mockResolvedValue(res(settings({ referer: 'https://bot.example.com', title: 'My Bot' })))

@@ -151,7 +151,7 @@ func (s *Store) Put(ctx context.Context, key string, img imaging.Image, paired b
 	if _, err := os.Stat(p); err == nil {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(filepath.Dir(p), ".put-*")
@@ -219,7 +219,7 @@ func CheckDir(dir string, writable bool) error {
 		}
 		return nil
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return fmt.Errorf("images dir %s cannot be created: %w", dir, err)
 	}
 	f, err := os.CreateTemp(dir, ".probe-*")

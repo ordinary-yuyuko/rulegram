@@ -297,8 +297,20 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--side) var(--paper-grain);
+  background-color: var(--side);
+  background-image: var(--stars), var(--paper-grain);
+  background-size: var(--stars-size);
   border-right: 1px solid var(--edge);
+}
+.sidebar::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: -1px;
+  width: 1px;
+  height: 46%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 60%, transparent), transparent);
+  pointer-events: none;
 }
 .side-brand {
   min-height: 55px;
@@ -312,7 +324,7 @@ onBeforeUnmount(() => {
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 5px;
+  border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent);
   flex: none;
@@ -326,11 +338,28 @@ onBeforeUnmount(() => {
   padding: 14px 9px 0;
 }
 .nav-group p {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--muted);
   font-size: 10px;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.16em;
   padding: 0 9px;
   margin: 0 0 6px;
+}
+.nav-group p::before {
+  content: '';
+  flex: none;
+  width: 4px;
+  height: 4px;
+  background: color-mix(in srgb, var(--accent) 70%, transparent);
+  transform: rotate(45deg);
+}
+.nav-group p::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--edge), transparent);
 }
 .nav-link {
   position: relative;
@@ -342,7 +371,7 @@ onBeforeUnmount(() => {
   color: var(--soft);
   font-size: 13px;
   border: 1px solid transparent;
-  border-radius: 5px;
+  border-radius: 4px;
   transition: background-color 0.16s;
 }
 .nav-link + .nav-link {
@@ -358,16 +387,30 @@ onBeforeUnmount(() => {
 }
 .nav-link[aria-current='page'] {
   color: var(--accent);
-  background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 28%, var(--edge));
+  background: linear-gradient(90deg, var(--accent-soft), color-mix(in srgb, var(--accent-soft) 35%, transparent));
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
   font-weight: 650;
 }
-.indicator {
-  width: 4px;
-  height: 14px;
-  margin-left: auto;
-  border-radius: 3px;
+.nav-link[aria-current='page']::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 2px;
   background: var(--accent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
+  pointer-events: none;
+}
+.indicator {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  margin-right: 2px;
+  border: 1px solid var(--accent);
+  transform: rotate(45deg);
 }
 .profile {
   display: flex;
@@ -379,8 +422,7 @@ onBeforeUnmount(() => {
   min-height: 58px;
 }
 .avatar {
-  font-family: var(--mono);
-  font-weight: 650;
+  font: 650 12px var(--display);
   background: color-mix(in srgb, var(--violet) 15%, var(--side));
   color: var(--violet);
   border: 1px solid color-mix(in srgb, var(--violet) 25%, var(--edge));
@@ -447,10 +489,22 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   min-width: 0;
+  position: relative;
   padding: 0 24px;
   gap: 10px;
   border-bottom: 1px solid var(--edge);
   background: var(--side);
+}
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: var(--gilt);
+  opacity: 0.45;
+  pointer-events: none;
 }
 .crumb,
 .top-actions,
@@ -482,7 +536,11 @@ onBeforeUnmount(() => {
   text-decoration: none;
 }
 .crumb-link:hover {
-  color: var(--ink);
+  color: var(--accent);
+}
+.crumb-sep,
+.crumb-sep-tail {
+  color: color-mix(in srgb, var(--accent) 60%, var(--muted));
 }
 .crumb-tail {
   overflow: hidden;
@@ -507,7 +565,7 @@ onBeforeUnmount(() => {
   color: var(--muted);
   background: var(--surface);
   border: 1px solid var(--edge);
-  border-radius: 5px;
+  border-radius: 4px;
   font-size: 11px;
   cursor: pointer;
   transition: border-color 0.16s;
@@ -589,6 +647,12 @@ onBeforeUnmount(() => {
   color: var(--tone);
   font-weight: 550;
 }
+.health .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  transform: rotate(45deg);
+}
 
 @media (max-width: 1150px) {
   .shell {
@@ -613,6 +677,17 @@ onBeforeUnmount(() => {
     padding: 0 13px;
     border-right: 0;
     border-bottom: 1px solid var(--edge);
+  }
+  .sidebar::after {
+    display: none;
+  }
+  .nav-link[aria-current='page']::before {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: -1px;
+    width: auto;
+    height: 2px;
   }
   .side-brand {
     min-height: 53px;

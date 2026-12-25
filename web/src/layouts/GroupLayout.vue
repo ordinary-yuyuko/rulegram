@@ -175,6 +175,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--edge);
 }
 .group-subnav-link {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: 36px;
@@ -193,5 +194,18 @@ onBeforeUnmount(() => {
   border-bottom-color: var(--accent);
   color: var(--accent);
   font-weight: 650;
+}
+.group-subnav-link.is-current::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  background: var(--bg);
+  border: 1.5px solid var(--accent);
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 </style>

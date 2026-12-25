@@ -5,7 +5,7 @@ defineProps<{ index: string; section: string; title: string }>()
 <template>
   <div class="page-head">
     <div class="head-text">
-      <p class="eyebrow"><span>{{ index }}</span> / {{ section }}</p>
+      <p class="eyebrow"><span>{{ index }}</span><i class="sep" aria-hidden="true">◆</i>{{ section }}</p>
       <h1 tabindex="-1">{{ title }}</h1>
       <p v-if="$slots.default" class="desc"><slot /></p>
     </div>
@@ -15,11 +15,36 @@ defineProps<{ index: string; section: string; title: string }>()
 
 <style scoped>
 .page-head {
+  position: relative;
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 23px;
+  padding-bottom: 14px;
+}
+.page-head::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 70%, transparent), var(--edge) 34%, transparent);
+  pointer-events: none;
+}
+.page-head::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: -3px;
+  width: 7px;
+  height: 7px;
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  transform: rotate(45deg);
+  z-index: 1;
+  pointer-events: none;
 }
 .head-text {
   min-width: 0;
@@ -33,11 +58,16 @@ h1:focus {
 .eyebrow {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: var(--muted);
   font: 11px var(--mono);
-  letter-spacing: 0.04em;
-  margin-bottom: 9px;
+  letter-spacing: 0.08em;
+  margin-bottom: 8px;
+}
+.eyebrow .sep {
+  font-style: normal;
+  font-size: 7px;
+  color: color-mix(in srgb, var(--accent) 65%, var(--muted));
 }
 .eyebrow span {
   color: var(--accent);
@@ -57,9 +87,10 @@ h1:focus {
     flex-direction: column;
     gap: 12px;
     margin-bottom: 16px;
+    padding-bottom: 12px;
   }
   .page-head h1 {
-    font-size: 27px;
+    font-size: 25px;
   }
   .desc {
     margin-top: 6px;

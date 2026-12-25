@@ -744,6 +744,12 @@ watch(
   margin: 0 0 12px;
   font-size: 12px;
 }
+.home-toc a::before {
+  content: '§';
+  margin-right: 3px;
+  color: var(--muted);
+  font-family: var(--display);
+}
 .gs-state {
   display: flex;
   flex-wrap: wrap;

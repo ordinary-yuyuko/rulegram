@@ -1533,6 +1533,12 @@ onMounted(() => {
   gap: 6px 16px;
   font-size: 12px;
 }
+.toc a::before {
+  content: '§';
+  margin-right: 3px;
+  color: var(--muted);
+  font-family: var(--display);
+}
 .instant {
   margin-left: 8px;
   font-weight: 500;

@@ -281,12 +281,12 @@ func TestNewKindSettingKeys(t *testing.T) {
 			t.Fatalf("%s ttl = %v %v", k, ttl, err)
 		}
 	}
-	for k, max := range map[Kind]time.Duration{KindReference: 3600 * time.Second, KindPublicPage: 604800 * time.Second} {
-		if err := e.s.SetTTL(ctx, k, max, 1); err != nil {
+	for k, limit := range map[Kind]time.Duration{KindReference: 3600 * time.Second, KindPublicPage: 604800 * time.Second} {
+		if err := e.s.SetTTL(ctx, k, limit, 1); err != nil {
 			t.Fatalf("%s SetTTL(max) = %v", k, err)
 		}
 		var ie *InvalidInputError
-		if err := e.s.SetTTL(ctx, k, max+time.Second, 1); !errors.As(err, &ie) || ie.Code != CodeOutOfRange {
+		if err := e.s.SetTTL(ctx, k, limit+time.Second, 1); !errors.As(err, &ie) || ie.Code != CodeOutOfRange {
 			t.Fatalf("%s SetTTL(max+1) = %v", k, err)
 		}
 	}

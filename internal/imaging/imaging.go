@@ -3,12 +3,12 @@ package imaging
 import (
 	"bytes"
 	"image"
-	_ "image/gif"
-	_ "image/jpeg"
+	_ "image/gif"  // registers the GIF decoder for image.Decode
+	_ "image/jpeg" // registers the JPEG decoder for image.Decode
 	"image/png"
 
 	"golang.org/x/image/draw"
-	_ "golang.org/x/image/webp"
+	_ "golang.org/x/image/webp" // registers the WebP decoder for image.Decode
 )
 
 type Image struct {

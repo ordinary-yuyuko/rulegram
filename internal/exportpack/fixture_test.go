@@ -81,6 +81,8 @@ func (f *filler) fill(v reflect.Value, path string, keys []string) {
 		f.marks = append(f.marks, mark{Path: path, Keys: append([]string(nil), keys...), Value: strconv.FormatFloat(x, 'f', -1, 64), Num: true})
 	case reflect.Bool:
 		v.SetBool(true)
+	case reflect.Invalid, reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.Complex64, reflect.Complex128, reflect.Array, reflect.Chan, reflect.Func, reflect.UnsafePointer:
 	case reflect.Pointer:
 		if t.Elem().Kind() == reflect.Struct && f.stack[t.Elem()] >= 2 {
 			return

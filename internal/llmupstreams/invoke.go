@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/madousho-ai/madoumaki/internal/backoff"
@@ -111,12 +112,7 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	// The quota is checked once, before the key is decrypted: moved into the retry loop, every retry would add a
 	// usage query that gives the same answer.
 	if req.LLMUpstream.Kind == store.LLMUpstreamKindPlatform && it.quota.Kind == QuotaKindLimited {
-		if err := s.checkQuota(ctx, req.GroupID, req.LLMUpstream.ID, it.quota); err != nil {
-			if qe, ok := errors.AsType[*QuotaError](err); ok {
-				log.DebugContext(ctx, "invoke rejected", "reason", "quota_exhausted", "meter", qe.Meter, "used", qe.Used, "limit", qe.Limit)
-			} else {
-				log.ErrorContext(ctx, "read quota usage failed", "err", err)
-			}
+		if err := s.invokeQuota(ctx, log, req, it.quota); err != nil {
 			return base, err
 		}
 	}
@@ -148,54 +144,23 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 	)
 	for n := 1; ; n++ {
 		started := time.Now()
-		toolMode := false
-		if llm {
-			ok, err := s.o.KV.Exists(ctx, markKey)
-			if err != nil {
-				log.WarnContext(ctx, "read tool mode mark failed", "model", modelID, "err", err)
-			}
-			toolMode = ok && err == nil
-		}
+		toolMode := llm && s.toolMode(ctx, log, markKey, modelID)
 
 		res, derr = s.o.Upstream.Decide(ctx, it.target, llmclient.DecisionRequest{
 			ModelID: modelID, Params: params, Content: req.Content, Questions: req.Questions, ToolMode: toolMode, Images: req.Images,
 		})
 
-		if res.SwitchedToTool {
-			log.InfoContext(ctx, "switched to tool calling", "model", modelID)
-			if err := s.o.KV.SetTTL(context.WithoutCancel(ctx), markKey, s.o.ToolModeTTL); err != nil {
-				log.WarnContext(ctx, "write tool mode mark failed", "model", modelID, "err", err)
-			}
-		}
-		if res.ToolAlsoFailed {
-			log.InfoContext(ctx, "tool calling also failed, mark removed", "model", modelID)
-			if err := s.o.KV.Del(context.WithoutCancel(ctx), markKey); err != nil {
-				log.WarnContext(ctx, "delete tool mode mark failed", "model", modelID, "err", err)
-			}
-		}
+		s.updateToolMark(ctx, log, res, markKey, modelID)
 
 		// Usage is written as each attempt ends: collected and written after the loop, the rows of requests
 		// already sent would be lost when the task times out between two attempts.
 		s.recordUsage(req.GroupID, req.LLMUpstream, keyType, modelID, req.TaskRef, req.Source, res.Records)
 
-		var dur, waited time.Duration
-		mode := ""
-		for _, r := range res.Records {
-			dur += r.Duration
-			waited += r.Waited
-			mode = r.Mode
-		}
+		dur, waited, mode := sumRecords(res.Records)
 		total += dur
 		requests += len(res.Records)
 
-		var ue *llmclient.Error
-		if derr != nil && errors.As(derr, &ue) {
-			attrs := []any{"model", modelID, "mode", mode, "kind", ue.Kind, "status", ue.Status, "reason", ue.Reason, "duration_ms", dur.Milliseconds(), "attempt", n}
-			log.WarnContext(ctx, "upstream error", attrs...)
-			if ue.Snippet != "" {
-				log.DebugContext(ctx, "upstream error snippet", append(attrs, "snippet", ue.Snippet)...)
-			}
-		}
+		ue := logUpstreamError(ctx, log, derr, modelID, mode, dur, n)
 		if len(res.Records) == 0 {
 			break
 		}
@@ -253,6 +218,63 @@ func (s *Service) Invoke(ctx context.Context, req InvokeRequest) (InvokeResult, 
 		out.Model = modelID
 	}
 	return out, nil
+}
+
+func (s *Service) invokeQuota(ctx context.Context, log *slog.Logger, req InvokeRequest, q QuotaLimit) error {
+	err := s.checkQuota(ctx, req.GroupID, req.LLMUpstream.ID, q)
+	if err == nil {
+		return nil
+	}
+	if qe, ok := errors.AsType[*QuotaError](err); ok {
+		log.DebugContext(ctx, "invoke rejected", "reason", "quota_exhausted", "meter", qe.Meter, "used", qe.Used, "limit", qe.Limit)
+	} else {
+		log.ErrorContext(ctx, "read quota usage failed", "err", err)
+	}
+	return err
+}
+
+func (s *Service) toolMode(ctx context.Context, log *slog.Logger, markKey, modelID string) bool {
+	ok, err := s.o.KV.Exists(ctx, markKey)
+	if err != nil {
+		log.WarnContext(ctx, "read tool mode mark failed", "model", modelID, "err", err)
+	}
+	return ok && err == nil
+}
+
+func (s *Service) updateToolMark(ctx context.Context, log *slog.Logger, res llmclient.DecisionResult, markKey, modelID string) {
+	if res.SwitchedToTool {
+		log.InfoContext(ctx, "switched to tool calling", "model", modelID)
+		if err := s.o.KV.SetTTL(context.WithoutCancel(ctx), markKey, s.o.ToolModeTTL); err != nil {
+			log.WarnContext(ctx, "write tool mode mark failed", "model", modelID, "err", err)
+		}
+	}
+	if res.ToolAlsoFailed {
+		log.InfoContext(ctx, "tool calling also failed, mark removed", "model", modelID)
+		if err := s.o.KV.Del(context.WithoutCancel(ctx), markKey); err != nil {
+			log.WarnContext(ctx, "delete tool mode mark failed", "model", modelID, "err", err)
+		}
+	}
+}
+
+func sumRecords(records []llmclient.RequestRecord) (dur, waited time.Duration, mode string) {
+	for _, r := range records {
+		dur += r.Duration
+		waited += r.Waited
+		mode = r.Mode
+	}
+	return dur, waited, mode
+}
+
+func logUpstreamError(ctx context.Context, log *slog.Logger, derr error, modelID, mode string, dur time.Duration, n int) *llmclient.Error {
+	var ue *llmclient.Error
+	if derr != nil && errors.As(derr, &ue) {
+		attrs := []any{"model", modelID, "mode", mode, "kind", ue.Kind, "status", ue.Status, "reason", ue.Reason, "duration_ms", dur.Milliseconds(), "attempt", n}
+		log.WarnContext(ctx, "upstream error", attrs...)
+		if ue.Snippet != "" {
+			log.DebugContext(ctx, "upstream error snippet", append(attrs, "snippet", ue.Snippet)...)
+		}
+	}
+	return ue
 }
 
 func (s *Service) checkQuota(ctx context.Context, groupID, upstreamID int64, q QuotaLimit) error {

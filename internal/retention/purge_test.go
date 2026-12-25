@@ -23,9 +23,6 @@ import (
 
 var pNow = time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
 
-//go:fix inline
-func tp(t time.Time) *time.Time { return new(t) }
-
 func TestPurgeDue(t *testing.T) {
 	h := time.Hour
 	cases := []struct {
@@ -378,9 +375,6 @@ func (e *pKV) exec(ctx context.Context, gid int64, line string, write bool) erro
 	_, err = e.gkv.Exec(ctx, groupkv.Request{GroupID: gid, Cmd: cmd, Args: args})
 	return err
 }
-
-//go:fix inline
-func pIntp(v int) *int { return new(v) }
 
 func TestPurgeGroupKV(t *testing.T) {
 	ctx := context.Background()

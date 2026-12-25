@@ -139,11 +139,10 @@ func (s *Service) TTL(ctx context.Context, kind Kind) (time.Duration, error) {
 	if st == nil {
 		return def, nil
 	}
-	n, err := strconv.ParseInt(st.Value, 10, 64)
-	if err != nil || n < 0 {
-		return def, nil
+	if n, perr := strconv.ParseInt(st.Value, 10, 64); perr == nil && n >= 0 {
+		return time.Duration(n) * time.Second, nil
 	}
-	return time.Duration(n) * time.Second, nil
+	return def, nil
 }
 
 func (s *Service) entryTTL(kind Kind, ttl time.Duration, status string) time.Duration {
@@ -255,11 +254,11 @@ func (s *Service) Kinds(ctx context.Context) ([]KindInfo, error) {
 }
 
 func (s *Service) SetTTL(ctx context.Context, kind Kind, ttl time.Duration, by int64) error {
-	max, ok := maxTTL[kind]
+	limit, ok := maxTTL[kind]
 	if !ok {
 		return &InvalidInputError{Kind: kind, Code: CodeUnknownKind}
 	}
-	if ttl < 0 || ttl > max || ttl%time.Second != 0 {
+	if ttl < 0 || ttl > limit || ttl%time.Second != 0 {
 		return &InvalidInputError{Kind: kind, Code: CodeOutOfRange}
 	}
 	v := strconv.FormatInt(int64(ttl/time.Second), 10)

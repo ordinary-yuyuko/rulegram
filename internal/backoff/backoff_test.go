@@ -54,10 +54,7 @@ func TestSleepNoDeadline(t *testing.T) {
 
 func TestSleepCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(10 * time.Millisecond)
-		cancel()
-	}()
+	time.AfterFunc(10*time.Millisecond, cancel)
 	start := time.Now()
 	err := Sleep(ctx, time.Hour)
 	if !errors.Is(err, context.Canceled) {

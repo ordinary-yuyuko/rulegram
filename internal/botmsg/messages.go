@@ -2,7 +2,7 @@ package botmsg
 
 import "strings"
 
-var zh = map[MessageKind]string{
+var zh = map[MessageKind]string{ //nolint:gosec,dupl // G101 false positive: user-facing message text; parallel language table to en
 	KindIntro:                    "这是 Madoumaki 机器人。请在网页上点「用 Telegram 登录」来登录。\n{public_url}",
 	KindInvalid:                  "登录请求无效或已过期，请回到网页重新发起。",
 	KindConfirm:                  "有人正在登录 Madoumaki 网页后台。\nIP：{ip}\n浏览器：{browser}\n\n如果是你本人，请选择网页上显示的数字。",
@@ -60,7 +60,7 @@ var zh = map[MessageKind]string{
 	KindUnboundDeleted:           "登记人删除了这个 bot",
 }
 
-var en = map[MessageKind]string{
+var en = map[MessageKind]string{ //nolint:gosec,dupl // G101 false positive: user-facing message text; parallel language table to zh
 	KindIntro:                    "This is the Madoumaki bot. To log in, click \"Log in with Telegram\" on the web page.\n{public_url}",
 	KindInvalid:                  "This login request is invalid or has expired. Please go back to the web page and start again.",
 	KindConfirm:                  "Someone is logging in to the Madoumaki web admin.\nIP: {ip}\nBrowser: {browser}\n\nIf this is you, choose the number shown on the web page.",

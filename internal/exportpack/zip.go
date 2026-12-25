@@ -3,6 +3,7 @@ package exportpack
 import (
 	"archive/zip"
 	"compress/flate"
+	"encoding/binary"
 	"errors"
 	"hash"
 	"hash/crc32"
@@ -104,10 +105,10 @@ func (p *packWriter) finish(manifest []byte) (string, error) {
 		return "", err
 	}
 	h := &zip.FileHeader{Name: "records.jsonl", Method: zip.Deflate,
-		CRC32: p.crc.Sum32(), CompressedSize64: uint64(p.jc.n), UncompressedSize64: p.raw}
-	h.SetModTime(p.modified)
-	ts := uint32(p.modified.Unix())
-	h.Extra = []byte{0x55, 0x54, 5, 0, 1, byte(ts), byte(ts >> 8), byte(ts >> 16), byte(ts >> 24)}
+		CRC32: p.crc.Sum32(), CompressedSize64: uint64(p.jc.n), UncompressedSize64: p.raw} //nolint:gosec // byte count, never negative
+	h.SetModTime(p.modified)        //nolint:staticcheck // CreateRaw ignores Modified, so the MS-DOS fields must still be filled by SetModTime
+	ts := uint32(p.modified.Unix()) //nolint:gosec // zip extended timestamp is 32-bit by format, same truncation archive/zip does
+	h.Extra = binary.LittleEndian.AppendUint32([]byte{0x55, 0x54, 5, 0, 1}, ts)
 	w, err := p.zw.CreateRaw(h)
 	if err != nil {
 		return "", err

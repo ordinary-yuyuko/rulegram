@@ -550,10 +550,6 @@ func (r *row) text(s string) string {
 	return out
 }
 
-func (r *row) optText(s material.OptString) material.OptString {
-	return material.OptString(r.text(string(s)))
-}
-
 func (r *row) textPtr(s *string) *string {
 	if s == nil {
 		return nil

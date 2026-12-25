@@ -10,9 +10,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/material"
 )
 
-//go:fix inline
-func sp(s string) *string { return new(s) }
-
 func materialCases(t *testing.T) map[string]json.RawMessage {
 	t.Helper()
 	bob := material.Person{ID: 11, Name: "Bob @w", Username: new("bob"), IsPremium: true}

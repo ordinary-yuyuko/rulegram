@@ -513,7 +513,7 @@ func (g *countingGate) gate(ctx context.Context) (func(), error) {
 		return nil, g.err
 	}
 	if g.wait > 0 {
-		time.Sleep(g.wait)
+		<-time.After(g.wait)
 	}
 	return func() { g.releases++ }, nil
 }

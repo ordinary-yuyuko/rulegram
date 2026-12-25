@@ -192,7 +192,7 @@ func TestS3MultipartAndLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(2500 * time.Millisecond)
+	<-time.After(2500 * time.Millisecond)
 	if resp := fetch(t, short.URL, nil); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("expired link status = %d, want 403", resp.StatusCode)
 	}

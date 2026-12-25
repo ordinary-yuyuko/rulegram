@@ -32,21 +32,31 @@ func TestSchedulersOneGenerationAtATime(t *testing.T) {
 	var bad atomic.Value
 	for _, svc := range []*recordexports.Service{sa, sb} {
 		wg.Go(func() {
+			tick := time.NewTicker(time.Millisecond)
+			defer tick.Stop()
 			for ctx.Err() == nil {
 				if err := svc.RunBatch(ctx); err != nil && ctx.Err() == nil {
 					bad.Store(err.Error())
 				}
-				time.Sleep(time.Millisecond)
+				select {
+				case <-tick.C:
+				case <-ctx.Done():
+				}
 			}
 		})
 	}
 	wg.Go(func() {
+		tick := time.NewTicker(2 * time.Millisecond)
+		defer tick.Stop()
 		for ctx.Err() == nil {
 			var gens []int64
 			if err := a.Model(&store.RecordExport{}).Where("status = ?", store.RecordExportRunning).Distinct().Pluck("generation", &gens).Error; err == nil && len(gens) > 1 {
 				bad.Store("running rows from generations " + time.Now().String())
 			}
-			time.Sleep(2 * time.Millisecond)
+			select {
+			case <-tick.C:
+			case <-ctx.Done():
+			}
 		}
 	})
 	waitFor(t, "all ready", func() bool {

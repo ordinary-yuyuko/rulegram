@@ -112,7 +112,8 @@ func (x *Session) reference(ctx context.Context, t material.Target, pages bool) 
 
 	r := RefResult{Target: t, Status: e.api.status, Source: e.api.source, FetchedAt: e.api.fetchedAt}
 	pageOK := usePage && e.page.status == profiles.StatusOK
-	if e.api.status == profiles.StatusOK {
+	switch {
+	case e.api.status == profiles.StatusOK:
 		p := &material.RefProfile{Kind: e.ref.Kind, Name: e.ref.Name, About: e.ref.Bio}
 		if pageOK && e.pg.Title == e.ref.Name {
 			if p.About == "" {
@@ -121,12 +122,12 @@ func (x *Session) reference(ctx context.Context, t material.Target, pages bool) 
 			p.Audience = e.pg.Extra
 		}
 		r.Profile = p
-	} else if pageOK {
+	case pageOK:
 		r.Status, r.Source, r.FetchedAt = profiles.StatusOK, e.page.source, e.page.fetchedAt
 		r.Profile = &material.RefProfile{Kind: e.pg.Kind, Name: e.pg.Title, About: e.pg.Description, Audience: e.pg.Extra}
-	} else if usePage && e.page.status == StatusOverBudget && e.api.status == StatusUnsupported {
+	case usePage && e.page.status == StatusOverBudget && e.api.status == StatusUnsupported:
 		r.Status = StatusOverBudget
-	} else if usePage && e.page.status == profiles.StatusNotFound {
+	case usePage && e.page.status == profiles.StatusNotFound:
 		r.Status, r.Source, r.FetchedAt = profiles.StatusNotFound, e.page.source, e.page.fetchedAt
 	}
 	if apiBefore && (!usePage || pageBefore) && r.Source != "" {

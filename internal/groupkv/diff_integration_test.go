@@ -147,7 +147,7 @@ func normalizeValkey(v any, err error) string {
 	return fmt.Sprintf("%T:%v", v, v)
 }
 
-func advanceValkey(t *testing.T, ctx context.Context, rdb *redis.Client, prefix string, d time.Duration) {
+func advanceValkey(ctx context.Context, t *testing.T, rdb *redis.Client, prefix string, d time.Duration) {
 	t.Helper()
 	keys, err := rdb.Keys(ctx, prefix+"*").Result()
 	if err != nil {
@@ -200,7 +200,7 @@ func TestDiffValkey(t *testing.T) {
 				t.Fatal(err)
 			}
 			clk.Add(d)
-			advanceValkey(t, ctx, rdb, prefix, d)
+			advanceValkey(ctx, t, rdb, prefix, d)
 			continue
 		}
 		req := request(t, gid, line)

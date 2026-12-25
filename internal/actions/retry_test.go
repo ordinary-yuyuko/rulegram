@@ -182,7 +182,14 @@ func TestRetry429(t *testing.T) {
 	t.Run("each attempt has its own timeout", func(t *testing.T) {
 		e := setup(t, actions.GroupTypeSupergroup, true, func(o *actions.Options) {
 			o.CallTimeout = 100 * time.Millisecond
-			o.Sleep = func(ctx context.Context, d time.Duration) error { time.Sleep(80 * time.Millisecond); return nil }
+			o.Sleep = func(ctx context.Context, d time.Duration) error {
+				select {
+				case <-time.After(80 * time.Millisecond):
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
 		})
 		e.tg.rateN, e.tg.block = 1, true
 		res := e.svc.Do(ctx, banReq(e))

@@ -20,9 +20,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil"
 )
 
-//go:fix inline
-func ptr[T any](v T) *T { return new(v) }
-
 func msgTrace(chat material.Chat, text string) records.Trace {
 	return records.Trace{
 		V: records.TraceVersion, ID: "t1-5", TaskID: "t1", Event: material.EventMessage, Trigger: records.TriggerAuto,

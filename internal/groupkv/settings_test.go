@@ -12,9 +12,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/testutil/testdb"
 )
 
-//go:fix inline
-func ip(n int) *int { return new(n) }
-
 func settingsCodes(t *testing.T, err error) map[string]string {
 	t.Helper()
 	var se *SettingsError

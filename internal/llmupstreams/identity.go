@@ -58,11 +58,12 @@ func validIdentity(p ProgramIdentity) (ProgramIdentity, []FieldError) {
 		p.Referer = norm
 	}
 	p.Title = strings.TrimSpace(p.Title)
-	if p.Title == "" {
+	switch {
+	case p.Title == "":
 		p.Title = DefaultIdentityTitle
-	} else if len(p.Title) > maxTitleLen {
+	case len(p.Title) > maxTitleLen:
 		errs = append(errs, FieldError{Field: "program_identity.title", Code: CodeTooLong})
-	} else {
+	default:
 		for i := range len(p.Title) {
 			if p.Title[i] < 0x20 || p.Title[i] > 0x7E {
 				errs = append(errs, FieldError{Field: "program_identity.title", Code: CodeInvalidTitle})

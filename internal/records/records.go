@@ -511,7 +511,8 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		r.BotID, r.BotOwnerTgID = &id, t.Bot.OwnerTgID
 	}
 	snap := t.Snapshot
-	if snap.Message != nil {
+	switch {
+	case snap.Message != nil:
 		id := int64(snap.Message.ID)
 		r.TgMessageID = &id
 		if p, c := snap.Sender(); c != nil {
@@ -519,10 +520,10 @@ func (s *Service) WriteRecord(ctx context.Context, t Trace) error {
 		} else if p != nil {
 			r.SubjectTgID = &p.ID
 		}
-	} else if snap.Join != nil {
+	case snap.Join != nil:
 		id := snap.Join.Member.ID
 		r.SubjectTgID = &id
-	} else if snap.JoinRequest != nil {
+	case snap.JoinRequest != nil:
 		id := snap.JoinRequest.Applicant.ID
 		r.SubjectTgID = &id
 	}

@@ -176,6 +176,7 @@ func fullResult(c Command) Result {
 			r.Fields[f.name] = int64(0)
 		case condexpr.KindBool:
 			r.Fields[f.name] = false
+		case condexpr.KindStruct, condexpr.KindString, condexpr.KindList, condexpr.KindAny:
 		}
 	}
 	r.Fields["full"] = true

@@ -50,7 +50,7 @@ func (b *schedBackend) Put(ctx context.Context, key string, f *os.File, _ int64)
 		}
 	}
 	if delay > 0 {
-		time.Sleep(delay)
+		<-time.After(delay)
 	}
 	if fail != nil {
 		return fail
@@ -166,11 +166,13 @@ func statuses(t *testing.T, db *gorm.DB) map[string]int {
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
 		}
-		time.Sleep(5 * time.Millisecond)
+		<-tick.C
 	}
 }
 

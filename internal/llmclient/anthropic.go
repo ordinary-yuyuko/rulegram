@@ -70,7 +70,7 @@ func anthropicParse(body []byte, qs []Question, structured bool) (decoded, strin
 	if doc.Content == nil {
 		return d, ReasonWrongShape
 	}
-	reason := ""
+	var reason string
 	if structured {
 		var b strings.Builder
 		for _, blk := range *doc.Content {

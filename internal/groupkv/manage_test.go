@@ -17,12 +17,6 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/store"
 )
 
-//go:fix inline
-func sp(s string) *string { return new(s) }
-
-//go:fix inline
-func i64p(n int64) *int64 { return new(n) }
-
 func wantInput(t *testing.T, err error, field, code string) {
 	t.Helper()
 	var ie *InputError

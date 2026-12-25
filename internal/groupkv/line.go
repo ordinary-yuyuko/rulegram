@@ -90,6 +90,7 @@ func (s *Service) Await(ctx context.Context, t Ticket) error {
 			return nil
 		case kv.TurnLost:
 			return fail(ReasonBusy)
+		case kv.TurnBusy, kv.TurnWait:
 		}
 		wait = res.Wait
 	}

@@ -35,12 +35,6 @@ type gateError struct{ err error }
 func (e *gateError) Error() string { return "llmupstreams: gate: " + e.err.Error() }
 func (e *gateError) Unwrap() error { return e.err }
 
-func isGateErr(err error) bool {
-	var lw *LimitWaitError
-	var ge *gateError
-	return errors.As(err, &lw) || errors.As(err, &ge)
-}
-
 func gateToken() string {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)

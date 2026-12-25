@@ -107,9 +107,13 @@ type builder struct {
 
 func Build(ctx context.Context, d Deps, in Input, progress func(Progress)) (*Artifact, error) {
 	start := d.Clock().UTC()
-	username, err := currentGroupUsername(ctx, d.DB, in.Group.ID)
+	name, err := currentGroupUsername(ctx, d.DB, in.Group.ID)
 	if err != nil {
 		return nil, err
+	}
+	var username *string
+	if name != "" {
+		username = &name
 	}
 	after := int64(0)
 	if in.LimitMode == LimitNewest {
@@ -137,23 +141,22 @@ func Build(ctx context.Context, d Deps, in Input, progress func(Progress)) (*Art
 	return art, nil
 }
 
-func currentGroupUsername(ctx context.Context, db *gorm.DB, groupID int64) (*string, error) {
+func currentGroupUsername(ctx context.Context, db *gorm.DB, groupID int64) (string, error) {
 	id, err := store.MaxRecordID(ctx, db, groupID)
 	if err != nil || id == 0 {
-		return nil, err
+		return "", err
 	}
 	r, err := store.GetRecord(ctx, db, groupID, id)
 	if errors.Is(err, store.ErrNotFound) {
-		return nil, nil
+		return "", nil
 	}
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	t, err := records.DecodeTrace([]byte(r.Trace))
-	if err != nil || t.Snapshot.Chat.Username == nil || *t.Snapshot.Chat.Username == "" {
-		return nil, nil
+	if t, derr := records.DecodeTrace([]byte(r.Trace)); derr == nil && t.Snapshot.Chat.Username != nil {
+		return *t.Snapshot.Chat.Username, nil
 	}
-	return t.Snapshot.Chat.Username, nil
+	return "", nil
 }
 
 func (b *builder) run(ctx context.Context, after int64, start time.Time, username *string, progress func(Progress)) (*Artifact, error) {
@@ -227,7 +230,7 @@ func (b *builder) record(ctx context.Context, rec store.ExecutionRecord) error {
 	t, err := records.DecodeTrace([]byte(rec.Trace))
 	if err != nil {
 		b.art.SkippedRecords++
-		return nil
+		return nil //nolint:nilerr // an undecodable trace is counted as skipped, not fatal to the export
 	}
 	ln, err := b.liner.line(ctx, rec, t)
 	if err != nil {

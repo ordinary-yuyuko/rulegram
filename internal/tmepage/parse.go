@@ -67,7 +67,7 @@ func parse(r io.Reader) (Page, bool, error) {
 func hasClass(n *html.Node, class string) bool {
 	for _, a := range n.Attr {
 		if a.Key == "class" {
-			for _, c := range strings.Fields(a.Val) {
+			for c := range strings.FieldsSeq(a.Val) {
 				if c == class {
 					return true
 				}

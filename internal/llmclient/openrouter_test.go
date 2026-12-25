@@ -104,7 +104,7 @@ func TestOpenRouterDecisionsImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := s.Requests()[0]
-	if r.Header.Get(jevImagesHeader) != "" {
+	if r.Header.Get("Typesafe-Danger-Zone-Images") != "" {
 		t.Fatal("jev images header sent to openrouter")
 	}
 	if imgs := fakellm.Images(r.Body, ProtocolOpenRouterDecisions); len(imgs) != 1 || imgs[0].Ref != "img1" {

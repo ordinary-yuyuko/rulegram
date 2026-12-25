@@ -14,9 +14,6 @@ import (
 
 const rootID = 999
 
-//go:fix inline
-func ptr[T any](v T) *T { return new(v) }
-
 func wantOp(t *testing.T, err error, reason string) *OpError {
 	t.Helper()
 	var op *OpError

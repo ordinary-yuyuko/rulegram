@@ -367,9 +367,6 @@ func Render(s Snapshot, blocks []string, extra Extra) (json.RawMessage, error) {
 	return json.Marshal(out)
 }
 
-//go:fix inline
-func boolPtr(b bool) *bool { return new(b) }
-
 func participantLinks(m *senderMaterial, s Snapshot, block string, extra Extra) {
 	m.NameLinks = fieldLinks(m.Name, extra.References, "")
 	if id := statusEmoji(s, []string{block}, extra.SenderProfile); id != "" && extra.CustomEmoji[id] != "" {

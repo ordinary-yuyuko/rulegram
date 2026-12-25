@@ -103,7 +103,11 @@ func TestGateQueues(t *testing.T) {
 		})
 	}
 	<-arrived
-	time.Sleep(300 * time.Millisecond)
+	select {
+	case <-arrived:
+		t.Fatal("second request arrived while the first held the only slot")
+	case <-time.After(300 * time.Millisecond):
+	}
 	if n := e.decisions(); n != 1 {
 		t.Fatalf("requests in flight = %d", n)
 	}

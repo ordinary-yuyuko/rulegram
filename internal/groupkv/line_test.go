@@ -54,7 +54,7 @@ func (f *lineFix) limits(t *testing.T, rate, burst int) {
 	f.now = f.now.Add(time.Second)
 }
 
-func (f *lineFix) take(t *testing.T, ctx context.Context, maxWait time.Duration) Ticket {
+func (f *lineFix) take(ctx context.Context, t *testing.T, maxWait time.Duration) Ticket {
 	t.Helper()
 	tk, err := f.s.Take(ctx, f.gid, maxWait)
 	if err != nil {
@@ -75,10 +75,10 @@ func TestTakeMaxWait(t *testing.T) {
 	ctx := context.Background()
 	f := newLineFix(t)
 	f.limits(t, 1, 1)
-	if tk := f.take(t, ctx, 10*time.Second); tk.Free || tk.Wait != 0 {
+	if tk := f.take(ctx, t, 10*time.Second); tk.Free || tk.Wait != 0 {
 		t.Fatalf("first %+v", tk)
 	}
-	if tk := f.take(t, ctx, 10*time.Second); tk.Free || tk.Wait != time.Second {
+	if tk := f.take(ctx, t, 10*time.Second); tk.Free || tk.Wait != time.Second {
 		t.Fatalf("second %+v", tk)
 	}
 	_, err := f.s.Take(ctx, f.gid, 1500*time.Millisecond)
@@ -87,7 +87,7 @@ func TestTakeMaxWait(t *testing.T) {
 	defer cancel()
 	_, err = f.s.Take(short, f.gid, 60*time.Second)
 	wantReason(t, err, ReasonBusy)
-	if tk := f.take(t, ctx, 2*time.Second); tk.Wait != 2*time.Second {
+	if tk := f.take(ctx, t, 2*time.Second); tk.Wait != 2*time.Second {
 		t.Fatalf("third %+v", tk)
 	}
 }
@@ -95,7 +95,7 @@ func TestTakeMaxWait(t *testing.T) {
 func TestTakeFree(t *testing.T) {
 	f := newLineFix(t)
 	f.limits(t, Unlimited, Unlimited)
-	tk := f.take(t, context.Background(), time.Second)
+	tk := f.take(context.Background(), t, time.Second)
 	if !tk.Free || tk.Wait != 0 {
 		t.Fatalf("ticket %+v", tk)
 	}
@@ -116,8 +116,8 @@ func TestAwaitSleeps(t *testing.T) {
 	ctx := context.Background()
 	f := newLineFix(t)
 	f.limits(t, 1, 1)
-	f.take(t, ctx, 10*time.Second)
-	tk := f.take(t, ctx, 10*time.Second)
+	f.take(ctx, t, 10*time.Second)
+	tk := f.take(ctx, t, 10*time.Second)
 	if err := f.s.Await(ctx, tk); err != nil {
 		t.Fatal(err)
 	}
@@ -127,8 +127,8 @@ func TestAwaitSleeps(t *testing.T) {
 
 	f.limits(t, 10, 1)
 	f.sleeps = nil
-	f.take(t, ctx, 10*time.Second)
-	tk = f.take(t, ctx, 10*time.Second)
+	f.take(ctx, t, 10*time.Second)
+	tk = f.take(ctx, t, 10*time.Second)
 	if err := f.s.Await(ctx, tk); err != nil {
 		t.Fatal(err)
 	}
@@ -141,8 +141,8 @@ func TestAwaitLost(t *testing.T) {
 	ctx := context.Background()
 	f := newLineFix(t)
 	f.limits(t, 1, 1)
-	f.take(t, ctx, 10*time.Second)
-	tk := f.take(t, ctx, 10*time.Second)
+	f.take(ctx, t, 10*time.Second)
+	tk := f.take(ctx, t, 10*time.Second)
 	f.mr.Del(kv.TurnKey(f.gid))
 	wantReason(t, f.s.Await(ctx, tk), ReasonBusy)
 }
@@ -151,9 +151,9 @@ func TestAwaitDeadline(t *testing.T) {
 	ctx := context.Background()
 	f := newLineFix(t)
 	f.limits(t, 2, 1)
-	f.take(t, ctx, 10*time.Second)
-	f.take(t, ctx, 10*time.Second)
-	tk := f.take(t, ctx, time.Second)
+	f.take(ctx, t, 10*time.Second)
+	f.take(ctx, t, 10*time.Second)
+	tk := f.take(ctx, t, time.Second)
 	if tk.Wait != time.Second {
 		t.Fatalf("ticket %+v", tk)
 	}
@@ -167,8 +167,8 @@ func TestAwaitDeadline(t *testing.T) {
 
 	f = newLineFix(t)
 	f.limits(t, 1, 1)
-	f.take(t, ctx, 10*time.Second)
-	tk = f.take(t, ctx, 10*time.Second)
+	f.take(ctx, t, 10*time.Second)
+	tk = f.take(ctx, t, 10*time.Second)
 	done, cancel := context.WithDeadline(ctx, time.Now().Add(-time.Second))
 	defer cancel()
 	wantReason(t, f.s.Await(done, tk), ReasonBusy)
@@ -187,9 +187,9 @@ func TestAwaitSettingsChange(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			f := newLineFix(t)
 			f.limits(t, 1, 1)
-			f.take(t, ctx, 30*time.Second)
-			f.take(t, ctx, 30*time.Second)
-			tk := f.take(t, ctx, 30*time.Second)
+			f.take(ctx, t, 30*time.Second)
+			f.take(ctx, t, 30*time.Second)
+			tk := f.take(ctx, t, 30*time.Second)
 			if err := f.s.SetGroup(ctx, f.gid, c.set); err != nil {
 				t.Fatal(err)
 			}
@@ -212,9 +212,9 @@ func TestAwaitRaisedRate(t *testing.T) {
 	ctx := context.Background()
 	f := newLineFix(t)
 	f.limits(t, 1, 1)
-	f.take(t, ctx, 10*time.Second)
-	f.take(t, ctx, 10*time.Second)
-	tk := f.take(t, ctx, 10*time.Second)
+	f.take(ctx, t, 10*time.Second)
+	f.take(ctx, t, 10*time.Second)
+	tk := f.take(ctx, t, 10*time.Second)
 	if tk.Wait != 2*time.Second {
 		t.Fatalf("ticket %+v", tk)
 	}

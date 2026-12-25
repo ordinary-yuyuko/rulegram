@@ -86,7 +86,7 @@ func openaiParse(body []byte, qs []Question, structured bool) (decoded, string) 
 		return d, ReasonWrongShape
 	}
 	ch := (*doc.Choices)[0]
-	reason := ""
+	var reason string
 	if structured {
 		var text string
 		if json.Unmarshal(ch.Message.Content, &text) != nil || strings.TrimSpace(text) == "" {

@@ -205,7 +205,7 @@ func TestBuildPack(t *testing.T) {
 		t.Fatalf("entries %v", p.names)
 	}
 	for _, f := range p.files {
-		want := uint16(zip.Deflate)
+		want := zip.Deflate
 		if strings.HasPrefix(f.Name, "images/") {
 			want = zip.Store
 		}

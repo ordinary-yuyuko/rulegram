@@ -8,9 +8,6 @@ import (
 	"time"
 )
 
-//go:fix inline
-func sp(s string) *string { return new(s) }
-
 func mustRender(t *testing.T, s Snapshot, extra Extra, blocks ...string) string {
 	t.Helper()
 	raw, err := Render(s, blocks, extra)
@@ -279,7 +276,7 @@ func TestRenderReferences(t *testing.T) {
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if plain := mustRender(t, msgSnap(m), Extra{}, BlockMessage); bytes.Contains([]byte(plain), []byte("profile")) {
+	if plain := mustRender(t, msgSnap(m), Extra{}, BlockMessage); strings.Contains(plain, "profile") {
 		t.Fatalf("nil References: %s", plain)
 	}
 }
@@ -338,7 +335,7 @@ func TestRenderImages(t *testing.T) {
 	}
 	plain := mustRender(t, msgSnap(m), Extra{}, BlockSender, BlockReply, BlockMessage)
 	for _, s := range []string{"img_a", "img_1", "avatar", "frames", "image_source", "files", "file_id"} {
-		if bytes.Contains([]byte(plain), []byte(s)) {
+		if strings.Contains(plain, s) {
 			t.Fatalf("nil Images has %q: %s", s, plain)
 		}
 	}
@@ -378,7 +375,7 @@ func TestRenderPersonalChannel(t *testing.T) {
 	if got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if plain := mustRender(t, msgSnap(m), Extra{}, BlockSender); bytes.Contains([]byte(plain), []byte("personal_channel")) {
+	if plain := mustRender(t, msgSnap(m), Extra{}, BlockSender); strings.Contains(plain, "personal_channel") {
 		t.Fatalf("nil Channel: %s", plain)
 	}
 }

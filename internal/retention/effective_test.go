@@ -8,9 +8,6 @@ import (
 
 const unl = retention.Unlimited
 
-//go:fix inline
-func ip(n int) *int { return new(n) }
-
 func TestEffectiveOf(t *testing.T) {
 	cases := []struct {
 		name             string

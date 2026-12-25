@@ -569,7 +569,7 @@ func TestDoDM(t *testing.T) {
 func TestDoResolveFails(t *testing.T) {
 	ctx := context.Background()
 	for name, req := range map[string]func(e *env) actions.Request{
-		"ban":  func(e *env) actions.Request { return banReq(e) },
+		"ban":  banReq,
 		"send": func(e *env) actions.Request { return sendReq(e, actions.Message{Text: "hi", DeleteAfter: 60}) },
 		"delete": func(e *env) actions.Request {
 			return actions.Request{Action: actions.ActionDeleteMessage, Group: e.info(), BotID: actBot, Epoch: actEpoch, Source: bpSource, MessageID: 5}

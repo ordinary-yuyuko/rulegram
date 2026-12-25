@@ -99,17 +99,6 @@ func (t *idTable) person(p ident) int {
 	return tb.next
 }
 
-func (t *idTable) knownUsername(u string) (int, bool, bool) {
-	key := "username:" + strings.ToLower(u)
-	if n, ok := t.accounts.byKey[key]; ok {
-		return n, false, true
-	}
-	if n, ok := t.channels.byKey[key]; ok {
-		return n, true, true
-	}
-	return 0, false, false
-}
-
 func (t *idTable) message(id int64) int {
 	if n, ok := t.messages[id]; ok {
 		return n

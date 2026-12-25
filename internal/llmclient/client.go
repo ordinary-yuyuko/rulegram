@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -34,6 +35,7 @@ type Client struct {
 	timeout time.Duration
 	version string
 	clock   func() time.Time
+	proxied proxiedClient
 }
 
 func New(o Options) *Client {
@@ -66,6 +68,8 @@ type Target struct {
 	Gate     Gate
 	// nil turns 程序身份 off: no User-Agent for any protocol. Referer and Title only go to OpenRouter.
 	Identity *Identity
+	// http, https, socks5 or socks5h; nil means the Client's own transport and its environment proxy.
+	Proxy *url.URL
 }
 
 type Identity struct {
@@ -245,7 +249,7 @@ func (c *Client) send(ctx context.Context, t Target, method, path string, header
 		}
 	}
 
-	resp, err := c.hc.Do(req)
+	resp, err := c.httpClient(t.Proxy).Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			finish(OutcomeCanceled)

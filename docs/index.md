@@ -17,6 +17,10 @@ hero:
       text: 功能一览
       link: /guide/tour
     - theme: alt
+      text: 在线演示
+      link: /demo/
+      target: _self
+    - theme: alt
       text: 让 AI 来
       link: '#tldr'
     - theme: alt

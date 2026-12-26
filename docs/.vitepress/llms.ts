@@ -68,7 +68,10 @@ export function toPlainMarkdown(site: Site, srcDir: string, page: string): { tit
       .replace(/^ *<div class="shot">\n *<img [^>]*alt="([^"]*)"[^>]*>\n(?: *<img [^>]*>\n)* *<\/div>$/gm, '（截图：$1）')
       .replace(/^<div class="shot-pair">\n([\s\S]*?)\n<\/div>$/gm, (_, inner: string) => inner.replace(/^ +/gm, '').replace(/\n/g, '\n\n'))
       .replace(/^(#{1,6} .*?)\s*\{#[^}]+\}$/gm, '$1')
-      .replace(/(?<!!)\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text: string, href: string) => `[${text}](${resolveLink(site, page, href)})`),
+      .replace(/(?<!!)\[([^\]]+)\]\(([^)\s]+)\)(\{target="_self"\})?/g, (_, text: string, href: string, self?: string) =>
+        // target="_self" 标的是文档站之外的页面（比如在线演示），没有对应的 .md
+        `[${text}](${self && href.startsWith('/') ? site.origin + site.base + href.slice(1) : resolveLink(site, page, href)})`,
+      ),
   )
   const title = body.match(/^# (.+)$/m)?.[1] ?? data.title ?? ''
   return { title, description: data.description ?? '', body: body.trim() + '\n' }

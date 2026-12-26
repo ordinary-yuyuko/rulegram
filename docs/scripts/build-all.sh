@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 构建全部版本的文档，合成一个站点：最新正式版在 /，每个小版本在 /vX.Y/（取这个小版本里最新的补丁版本），
 # 当前检出的代码（master）在 /dev/。还没有正式版时，/ 也放当前代码。
+# 每个版本下的 demo/ 是同一份代码以演示模式构建的管理面板，数据来自 web/src/mock。
 # 用法：docs/scripts/build-all.sh <输出目录>
 set -euo pipefail
 
@@ -18,6 +19,16 @@ build() { # build <源码根目录> <base> <版本名> <放到 out 下的哪个�
   (cd "$src/docs" && pnpm install --frozen-lockfile && DOCS_BASE=$base DOCS_VERSION=$version pnpm build)
   mkdir -p "$out$dest"
   cp -R "$src/docs/.vitepress/dist/." "$out$dest"
+  echo "::endgroup::"
+  # 早于在线演示的版本没有演示模式
+  [[ -f $src/web/.env.demo ]] || return 0
+  echo "::group::demo $version at ${base}demo/"
+  (cd "$src/web" && pnpm install --frozen-lockfile &&
+    MADOUMAKI_BUILD_TAG=$(git -C "$src" describe --tags --exact-match HEAD 2>/dev/null || true) \
+      MADOUMAKI_BUILD_COMMIT=$(git -C "$src" rev-parse HEAD) \
+      MADOUMAKI_BUILD_COMMIT_TIME=$(TZ=UTC0 git -C "$src" show -s --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd HEAD) \
+      MADOUMAKI_BUILD_DIRTY=false \
+      pnpm exec vite build --mode demo --base "${base}demo/" --outDir "$out${dest}/demo" --emptyOutDir)
   echo "::endgroup::"
 }
 

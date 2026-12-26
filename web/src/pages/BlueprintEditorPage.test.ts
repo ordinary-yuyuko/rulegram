@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   saveBlueprintVersion: vi.fn(),
   updateBlueprint: vi.fn(),
   listBlueprintTraces: vi.fn(),
+  clearBlueprintTraces: vi.fn(),
   getBlueprintTrace: vi.fn(),
   checkBlueprintGraph: vi.fn(),
   runBlueprintDryRun: vi.fn(),
@@ -244,12 +245,12 @@ function failed(status: number, reason: string, errors: unknown[] = [], detail?:
   return { data: undefined, error: { status, errors, detail }, response: new Response(null, { status, headers: { 'X-Madoumaki-Reason': reason } }) }
 }
 
-async function mountPage(actions: string[], { realDrawer = false, attach = false } = {}) {
+async function mountPage(actions: string[], { realDrawer = false, attach = false, path = '/groups/12/blueprints/5' } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [{ path: '/groups/:groupId/blueprints/:blueprintId', component: BlueprintEditorPage }],
   })
-  await router.push('/groups/12/blueprints/5')
+  await router.push(path)
   const wrapper = mount(BlueprintEditorPage, {
     global: {
       plugins: [i18n, router],
@@ -683,6 +684,57 @@ describe('BlueprintEditorPage', () => {
     await viewer.get('[data-testid="open-traces"]').trigger('click')
     await flushPromises()
     expect(viewer.get('[data-testid="traces-toggle-debug"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('opens the temporary traces drawer when the link asks for it, then drops the query', async () => {
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [], total: 0 }))
+    const wrapper = await mountPage([], { path: '/groups/12/blueprints/5?traces=1' })
+    expect(api.listBlueprintTraces).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 }, query: { page: 1, limit: 50 } })
+    expect(wrapper.find('[data-testid="traces-empty"]').exists()).toBe(true)
+    expect(wrapper.vm.$router.currentRoute.value.fullPath).toBe('/groups/12/blueprints/5')
+  })
+
+  it('clears the temporary traces after confirming, only for managers', async () => {
+    const row = { id: 't2-5', started_at: '2026-12-19T10:02:00Z', outcome: 'failed', recorded: false, kept_for: 'failed', edited: false, failed_node: null }
+    api.listBlueprintTraces.mockResolvedValueOnce(res({ items: [row], total: 1 })).mockResolvedValue(res({ items: [], total: 0 }))
+    api.clearBlueprintTraces.mockResolvedValue({ data: undefined, response: new Response(null, { status: 204 }) })
+    const d = { loading: false }
+    dialog.error.mockReturnValue(d)
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="traces-clear"]').trigger('click')
+    const ask = dialog.error.mock.calls[0][0]
+    expect(ask.title).toBe('Clear the temporary traces?')
+    expect(ask.positiveText).toBe('Clear')
+    expect(api.clearBlueprintTraces).not.toHaveBeenCalled()
+    await ask.onPositiveClick()
+    await flushPromises()
+    expect(api.clearBlueprintTraces).toHaveBeenCalledWith({ path: { group_id: 12, blueprint_id: 5 } })
+    expect(toast.success).toHaveBeenCalledWith('Temporary traces cleared')
+    expect(wrapper.find('[data-testid="traces-empty"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="traces-clear"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [row], total: 1 }))
+    const viewer = await mountPage([])
+    await viewer.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    expect(viewer.find('[data-testid="traces-clear"]').exists()).toBe(false)
+  })
+
+  it('says so when clearing the temporary traces fails', async () => {
+    api.listBlueprintTraces.mockResolvedValue(res({ items: [{ id: 't2-5', started_at: '2026-12-19T10:02:00Z', outcome: 'failed', recorded: false, kept_for: 'failed', edited: false, failed_node: null }], total: 1 }))
+    api.clearBlueprintTraces.mockResolvedValue({ data: undefined, error: {}, response: new Response(null, { status: 503 }) })
+    dialog.error.mockReturnValue({})
+    const wrapper = await mountPage(['group.blueprints.manage'])
+    await wrapper.get('[data-testid="open-traces"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="traces-clear"]').trigger('click')
+    await dialog.error.mock.calls[0][0].onPositiveClick()
+    await flushPromises()
+    expect(wrapper.get('[data-testid="trace-notice"]').text()).toBe(i18n.global.t('common.unavailable'))
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('shows the description under the title', async () => {

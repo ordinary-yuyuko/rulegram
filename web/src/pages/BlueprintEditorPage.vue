@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { NButton, NDrawer, NDrawerContent, NSpin, useDialog, useMessage } from 'naive-ui'
 import type { Connection } from '@xyflow/vue'
 import {
+  clearBlueprintTraces,
   exportBlueprint,
   getBlueprintTrace,
   getBlueprintVersion,
@@ -431,6 +432,12 @@ async function load() {
     descError.value = null
     setDraft(detail.value.graph, true)
     loadError.value = null
+    if (route.query.traces !== undefined) {
+      const query = { ...route.query }
+      delete query.traces
+      void router.replace({ query })
+      openTraces()
+    }
   } catch (err) {
     if (gen !== generation) return
     loadError.value = statusOf(err)
@@ -1297,6 +1304,29 @@ function restartTracesPoll() {
 function refreshTracesNow() {
   if (tracesLoading.value) return
   void loadTraces({ silent: true })
+  restartTracesPoll()
+}
+
+async function askClearTraces() {
+  try {
+    const ok = await confirm({
+      tone: 'danger',
+      title: t('blueprintEditor.tracesClearTitle'),
+      content: t('blueprintEditor.tracesClearConfirm'),
+      positiveText: t('blueprintEditor.tracesClear'),
+      action: async () => {
+        const { response } = await clearBlueprintTraces({ path: { group_id: groupId.value, blueprint_id: blueprintId.value } })
+        if (response?.status !== 204) throw new HttpError(response?.status ?? 0)
+      },
+    })
+    if (!ok) return
+  } catch (err) {
+    traceNotice.value = errorNotice(err, t('common.actionFailed')).text
+    return
+  }
+  message.success(t('blueprintEditor.tracesCleared'))
+  tracesPage.value = 1
+  void loadTraces()
   restartTracesPoll()
 }
 
@@ -2743,6 +2773,19 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                   class="bp-traces-auto-icon"
                   :class="{ spinning: tracesLoading || tracesRefreshing }"
                 />{{ t('blueprintEditor.tracesRefresh') }}
+              </NButton>
+              <NButton
+                v-if="canManage"
+                size="small"
+                class="rg-danger"
+                :disabled="!traces?.length"
+                data-testid="traces-clear"
+                @click="askClearTraces"
+              >
+                <AppIcon
+                  name="trash"
+                  :size="13"
+                />{{ t('blueprintEditor.tracesClear') }}
               </NButton>
             </div>
             <div

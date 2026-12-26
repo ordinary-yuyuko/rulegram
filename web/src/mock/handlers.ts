@@ -102,6 +102,8 @@ export function buildHandlers(): HttpHandler[] {
     pick.listActionLogs({ body: { items: fx.ACTION_LOGS, total: fx.ACTION_LOGS.length } }),
     pick.listActionFailures({ body: { items: [] } }),
     pick.listQuotaFailures({ body: { items: [] } }),
+    pick.listFailedTraces({ body: { items: [{ blueprint_id: fx.KV_BLUEPRINT_ID, count: 2 }] } }),
+    pick.clearBlueprintTraces(() => new HttpResponse(null, { status: 204 })),
     pick.getGroupUsage(({ params }) => HttpResponse.json(fx.usage([id(params, 'group_id')]))),
     pick.getRootUsage({ body: fx.usage(fx.MY_GROUPS.map((g) => g.id)) }),
     pick.listGroupLlmUpstreams({ body: fx.GROUP_UPSTREAMS }),

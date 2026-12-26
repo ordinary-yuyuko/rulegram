@@ -12,6 +12,7 @@ import {
   getBlueprintOptions,
   listActionFailures,
   listBlueprints,
+  listFailedTraces,
   listGroupKvBusyFailures,
   listQuotaFailures,
   previewBlueprintGc,
@@ -707,6 +708,19 @@ async function loadBusyFailures() {
   }
 }
 
+const failedTraces = ref<Map<number, number>>(new Map())
+
+async function loadFailedTraces() {
+  try {
+    const items = unwrap(await listFailedTraces({ path: { group_id: groupId.value } })).items ?? []
+    failedTraces.value = new Map(items.map((i) => [i.blueprint_id, i.count]))
+  } catch {
+    failedTraces.value = new Map()
+  }
+}
+
+const tracesLink = (id: number) => ({ path: `/groups/${groupId.value}/blueprints/${id}`, query: { traces: '1' } })
+
 const ago = (iso: string) => relativeTime(iso, locale.value, now.value)
 
 watch(
@@ -717,6 +731,7 @@ watch(
     void loadFailures()
     void loadQuotaFailures()
     void loadBusyFailures()
+    void loadFailedTraces()
   },
   { immediate: true },
 )
@@ -1276,6 +1291,20 @@ watch(
                   :aria-describedby="b.description ? `bp-desc-${b.id}` : undefined"
                   :data-testid="`open-${b.id}`"
                 >{{ b.name }}</RouterLink>
+                <RouterLink
+                  v-if="failedTraces.get(b.id)"
+                  :to="tracesLink(b.id)"
+                  class="badge compact tone-red mono bp-failed"
+                  draggable="false"
+                  :title="t('blueprints.failedTracesHint', { n: failedTraces.get(b.id) })"
+                  :aria-label="t('blueprints.failedTracesHint', { n: failedTraces.get(b.id) })"
+                  :data-testid="`failed-traces-${b.id}`"
+                >
+                  <AppIcon
+                    name="warn"
+                    :size="11"
+                  />{{ failedTraces.get(b.id) }}
+                </RouterLink>
                 <small
                   v-if="b.description"
                   :id="`bp-desc-${b.id}`"
@@ -1328,6 +1357,18 @@ watch(
               </td>
               <td class="end">
                 <span class="rg-actions">
+                  <NButton
+                    size="small"
+                    class="rg-subtle"
+                    :aria-label="t('blueprints.openTracesFor', { name: b.name })"
+                    :data-testid="`traces-${b.id}`"
+                    @click="router.push(tracesLink(b.id))"
+                  >
+                    <AppIcon
+                      name="lines"
+                      :size="14"
+                    />{{ t('blueprints.openTraces') }}
+                  </NButton>
                   <NDropdown
                     v-if="canManage"
                     trigger="click"
@@ -1801,6 +1842,14 @@ watch(
 }
 .bp-link:hover {
   color: var(--accent);
+}
+.rg-table .bp-failed {
+  margin-left: 7px;
+  vertical-align: 1px;
+  gap: 3px;
+}
+.rg-table .bp-failed:hover {
+  background: color-mix(in srgb, var(--tone) 18%, var(--surface));
 }
 .rg-table td small.bp-summary {
   max-width: 220px;

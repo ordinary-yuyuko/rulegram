@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   listBlueprints: vi.fn(),
   listActionFailures: vi.fn(),
   listQuotaFailures: vi.fn(),
+  listFailedTraces: vi.fn(),
   listGroupKvBusyFailures: vi.fn(),
   createBlueprint: vi.fn(),
   updateBlueprint: vi.fn(),
@@ -715,6 +716,30 @@ describe('GroupBlueprintsPage', () => {
     expect(times[1].attributes('datetime')).toBe(QUOTA_FAILURE.reset_at)
     expect(times[1].attributes('title')).toMatch(/^2026-12-2[01] \d\d:\d\d$/)
     expect(wrapper.get('[data-testid="quota-failure-1"]').text()).toContain('“Judge spam” in blueprint “spam”')
+  })
+
+  it('marks blueprints with failed executions and links the mark and a row button to their temporary traces', async () => {
+    api.listFailedTraces.mockResolvedValue(res({ items: [{ blueprint_id: 5, count: 3 }] }))
+    const { wrapper, router } = await mountPage([])
+    expect(api.listFailedTraces).toHaveBeenCalledWith({ path: { group_id: 12 } })
+    const mark = wrapper.get('[data-testid="failed-traces-5"]')
+    expect(mark.text()).toBe('3')
+    expect(mark.classes()).toContain('tone-red')
+    expect(mark.attributes('href')).toBe('/groups/12/blueprints/5?traces=1')
+    expect(mark.attributes('aria-label')).toBe('3 failed executions in the last 24 hours; click to see the temporary traces')
+    expect(wrapper.find('[data-testid="failed-traces-9"]').exists()).toBe(false)
+
+    await wrapper.get('[data-testid="traces-9"]').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/groups/12/blueprints/9?traces=1')
+  })
+
+  it('shows the temporary traces button to viewers and hides the failure marks when they fail to load', async () => {
+    api.listFailedTraces.mockResolvedValue(failed(500))
+    const { wrapper } = await mountPage([])
+    expect(wrapper.find('[data-testid^="failed-traces-"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="traces-5"]').text()).toBe('Temporary traces')
+    expect(wrapper.find('[data-testid="blueprint-5"]').exists()).toBe(true)
   })
 
   it('shows no quota failure notice when there are none', async () => {

@@ -1,67 +1,22 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useData, withBase } from 'vitepress'
-
-const origin = 'https://madoumaki-docs.madousho.ai'
+import { chatgptURL, claudeURL, copyText, origin, selectContents, useFlash } from './ai'
 
 const { site } = useData()
-const url = computed(() => origin + site.value.base + 'llms.txt')
+const llmsURL = computed(() => origin + site.value.base + 'llms.txt')
+const prompt = computed(
+  () => `请先读 ${llmsURL.value}，这是 Madoumaki 的文档目录，需要时顺着里面的链接读具体页面，然后回答我的问题。我的问题是：`,
+)
 const fullHref = computed(() => withBase('/llms-full.txt'))
 
-const copied = ref(false)
-const addr = ref<HTMLElement | null>(null)
-let timer: ReturnType<typeof setTimeout> | undefined
-
-function fallbackCopy(text: string): boolean {
-  const ta = document.createElement('textarea')
-  ta.value = text
-  ta.setAttribute('readonly', '')
-  ta.style.position = 'fixed'
-  ta.style.opacity = '0'
-  document.body.appendChild(ta)
-  ta.select()
-  let ok = false
-  try {
-    ok = document.execCommand('copy')
-  } catch {
-    ok = false
-  }
-  ta.remove()
-  return ok
-}
-
-function selectAddr() {
-  const el = addr.value
-  const sel = window.getSelection()
-  if (!el || !sel) return
-  const range = document.createRange()
-  range.selectNodeContents(el)
-  sel.removeAllRanges()
-  sel.addRange(range)
-}
+const box = ref<HTMLElement | null>(null)
+const { on: copied, flash } = useFlash()
 
 async function copy() {
-  if (typeof window === 'undefined') return
-  let ok = false
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(url.value)
-      ok = true
-    }
-  } catch {
-    ok = false
-  }
-  if (!ok) ok = fallbackCopy(url.value)
-  if (!ok) {
-    selectAddr()
-    return
-  }
-  copied.value = true
-  clearTimeout(timer)
-  timer = setTimeout(() => (copied.value = false), 2000)
+  if (await copyText(prompt.value)) flash()
+  else selectContents(box.value)
 }
-
-onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <template>
@@ -69,14 +24,14 @@ onBeforeUnmount(() => clearTimeout(timer))
     <div class="box">
       <p class="eyebrow" aria-hidden="true">TL;DR<i>◆</i>llms.txt</p>
       <h2 id="tldr-title">TL;DR：让 AI 来</h2>
-      <p class="lead">
-        把下面这个地址发给你用的 AI，说一句「读完这份文档，告诉我怎么用 Madoumaki 做……」，它会顺着链接读完整份文档再回答。
-      </p>
-      <div class="addr-row">
-        <code ref="addr" class="addr">{{ url }}</code>
+      <p class="lead">复制下面这段话发给你用的 AI，接着写你的问题。它会先读完文档再回答。</p>
+      <p ref="box" class="prompt">{{ prompt }}</p>
+      <div class="actions">
         <button type="button" class="copy" :class="{ done: copied }" @click="copy">
-          {{ copied ? '已复制' : '复制' }}
+          {{ copied ? '已复制' : '复制提示词' }}
         </button>
+        <a class="open" :href="chatgptURL(prompt)" target="_blank" rel="noopener">在 ChatGPT 中打开</a>
+        <a class="open" :href="claudeURL(prompt)" target="_blank" rel="noopener">在 Claude 中打开</a>
         <span class="sr-only" aria-live="polite">{{ copied ? '已复制' : '' }}</span>
       </div>
       <p class="note">
@@ -159,34 +114,28 @@ h2 {
   line-height: 1.7;
   color: var(--mm-soft);
 }
-.addr-row {
-  display: flex;
-  align-items: stretch;
-  gap: 8px;
-  margin-top: 16px;
-  max-width: 640px;
-}
-.addr {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  min-height: 38px;
-  padding: 0 12px;
+.prompt {
+  margin: 16px 0 0;
+  max-width: 760px;
+  padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--mm-accent) 40%, var(--mm-edge));
   border-radius: 4px;
   background: var(--mm-bg);
-  color: var(--mm-accent);
-  font: 600 13px/1.4 var(--mm-mono);
-  font-variant-numeric: tabular-nums;
-  overflow-x: auto;
-  white-space: nowrap;
-  user-select: all;
+  color: var(--mm-ink);
+  font: 13px/1.7 var(--mm-mono);
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
 }
 .copy {
   flex: none;
-  min-width: 72px;
-  min-height: 38px;
+  min-width: 96px;
+  min-height: 34px;
   padding: 0 14px;
   border: 1px solid var(--mm-fill);
   border-radius: 4px;
@@ -205,8 +154,31 @@ h2 {
   border-color: color-mix(in srgb, var(--mm-good) 32%, var(--mm-edge));
   color: var(--mm-good);
 }
+.open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--mm-edge);
+  border-radius: 4px;
+  color: var(--mm-soft);
+  font-size: 12px;
+  font-weight: 600;
+  transition: background-color 0.16s, border-color 0.16s, color 0.16s;
+}
+.open:hover {
+  background: var(--mm-hover);
+  border-color: var(--mm-edge-strong);
+  color: var(--mm-ink);
+}
+.open::after {
+  content: '↗';
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--mm-muted);
+}
 .note {
-  margin: 12px 0 0;
+  margin: 14px 0 0;
   font-size: 12px;
   line-height: 1.6;
   color: var(--mm-muted);
@@ -233,14 +205,15 @@ h2 {
   .box {
     padding: 18px 16px 16px;
   }
-  .addr-row {
-    flex-direction: column;
-  }
-  .addr {
-    padding: 8px 10px;
+  .prompt {
     font-size: 12px;
-    white-space: normal;
-    overflow-wrap: anywhere;
+  }
+  .copy {
+    flex-basis: 100%;
+  }
+  .open {
+    flex: 1;
+    justify-content: center;
   }
 }
 </style>

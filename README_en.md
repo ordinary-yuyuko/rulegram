@@ -10,6 +10,9 @@ A low-code bot framework for Telegram groups
 
 Most of what you'd want a group bot to do, like welcoming newcomers, reviewing join requests or deleting ads, you can put together as a blueprint in the web panel. No code needed. Each group also comes with a KV database that blueprints can store things in, so simple commands like `/warn` can be blueprints too: an admin replies to a message with `/warn`, the sender gets a strike, and on the third strike they're muted.
 
+> [!TIP]
+> **TL;DR: ask an AI.** Give <https://madoumaki-docs.madousho.ai/llms.txt> to the AI you use and say "Read these docs, then tell me how to do … with Madoumaki". It follows the links and reads the whole documentation before answering, and can answer in English even though the docs are in Chinese. If your AI can't open links, paste the contents of <https://madoumaki-docs.madousho.ai/llms-full.txt> instead.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/blueprint-dark.webp">
   <img alt="The Madoumaki blueprint editor" src="docs/images/blueprint-light.webp">

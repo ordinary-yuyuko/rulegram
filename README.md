@@ -10,6 +10,9 @@
 
 群里要 bot 干的事，比如欢迎新人、审入群申请、删广告，大部分都能在网页上用蓝图拼出来，不用写代码。每个群还带一个 KV 数据库，蓝图可以往里存东西，所以像 `/warn` 这样的基础命令也能用蓝图做：管理员回复一条消息发 `/warn`，就给那个人记一次警告，满三次自动禁言。
 
+> [!TIP]
+> **TL;DR：让 AI 来。** 把 <https://madoumaki-docs.madousho.ai/llms.txt> 发给你用的 AI，说一句「读完这份文档，告诉我怎么用 Madoumaki 做……」，它会顺着链接读完整份文档再回答。读不了链接的 AI，就把 <https://madoumaki-docs.madousho.ai/llms-full.txt> 的内容整个贴给它。
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/blueprint-dark.webp">
   <img alt="Madoumaki 的蓝图编辑器" src="docs/images/blueprint-light.webp">

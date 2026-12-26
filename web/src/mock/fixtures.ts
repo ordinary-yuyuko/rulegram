@@ -87,7 +87,7 @@ export const ME: MeBody = { telegram_id: 999, display_name: 'Root', username: 'r
 
 export const LOGIN_REQUEST: LoginRequestBody = {
   deep_link: 'https://t.me/madoumaki_bot?start=login-mock',
-  digits: 4821,
+  digits: 38,
   expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
 }
 
@@ -115,14 +115,14 @@ export function group(id: number): GroupBody {
     chat_id: known.chat_id,
     title: known.title,
     type: known.type,
-    bot_status: 'present',
+    bot_status: known.bot_status,
     serving: known.serving,
     added_by: ALICE,
     joined_at: ago(6000),
-    left_at: null,
+    left_at: known.left_at,
     admins_synced_at: ago(5),
     admins_stale: false,
-    admin_type: 'owner',
+    admin_type: known.admin_type,
     allowed_actions: ALL_ACTIONS,
     admins: [
       { telegram_id: 111, display_name: 'Alice', username: 'alice', admin_type: 'owner' },
@@ -526,7 +526,7 @@ export const KV_TRACE = kvTrace({})
 
 export const KV_RECORD: ExecutionRecordDetail = {
   ...KV_RECORD_ITEM,
-  trace: kvTrace({ outcome: 'ended', recorded: 'r1', duration_ms: 1260, steps: [...KV_STEPS.slice(0, 5), kvStep(4, { op: 'incr', args: { key: 'daily:111', amount: '1' }, write: true, waited_ms: 0, result: { value: 17, full: false } }), { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 4, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: false } }] }),
+  trace: kvTrace({ outcome: 'ended', recorded: 'r1', duration_ms: 1260, steps: [...KV_STEPS.slice(0, 3), kvStep(2, { op: 'set_add', args: { key: 'seen', member: '111' }, write: true, waited_ms: 0, result: { value: 0, full: false } }), KV_STEPS[4], kvStep(4, { op: 'incr', args: { key: 'daily:111', amount: '1' }, write: true, waited_ms: 0, result: { value: 17, full: false } }), { node_id: 'r1', kind: 'record_sink', name: '记录', started_at: ago(2), duration_ms: 4, status: 'ok', port: 'out', record: { downgraded: false, image_storage: 'metadata', labels: [], would_record: false } }] }),
   graph: KV_GRAPH,
 }
 
@@ -712,22 +712,38 @@ export const JOIN_TRACE: Trace = {
 
 export const JOIN_RECORD: ExecutionRecordDetail = { ...JOIN_RECORD_ITEM, trace: JOIN_TRACE, graph: JOIN_GRAPH }
 
+export const JOIN_DRY_RUN: Trace = {
+  ...JOIN_TRACE,
+  id: 'dry1-11',
+  task_id: 'dry1',
+  trigger: 'dry_run',
+  queued_ms: 0,
+  steps: JOIN_STEPS.map((st): Step => {
+    if (st.action) return { ...st, duration_ms: 0, action: { ...st.action, result: 'dry_run', recipients: st.action.recipients?.map((r) => ({ ...r, result: 'dry_run' as const })) ?? null } }
+    if (st.record) return { ...st, record: { ...st.record, would_record: true } }
+    return st
+  }),
+}
+
 export const RECORDS: ExecutionRecordItem[] = [JOIN_RECORD_ITEM, KV_RECORD_ITEM, ...Array.from({ length: 12 }, (_, i) => recordItem(RECORD_ID - i, i))]
 
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
 
-const KV_STATUS: Record<number, GroupKvStatus> = {
-  12: { used: 2000, limit: 2000, full: true, disabled: false },
-  13: { used: 37, limit: -1, full: false, disabled: false },
-  14: { used: 412, limit: 2000, full: false, disabled: true },
-}
+// 群KV库已满、最近因繁忙失败这些提示放在 Other group，Example group 保持平常的样子
+export const KV_BUSY_GROUP_ID = 13
 
 export function kvStatus(groupId: number): GroupKvStatus {
-  return KV_STATUS[groupId] ?? { used: 0, limit: 2000, full: false, disabled: false }
+  const s: Record<number, GroupKvStatus> = {
+    [GROUP_ID]: { used: KV_ENTRIES.reduce((n, e) => n + e.items, 0), limit: 2000, full: false, disabled: false },
+    [KV_BUSY_GROUP_ID]: { used: 2000, limit: 2000, full: true, disabled: false },
+    14: { used: 412, limit: 2000, full: false, disabled: true },
+    15: { used: 0, limit: -1, full: false, disabled: false },
+  }
+  return s[groupId] ?? { used: 0, limit: 2000, full: false, disabled: false }
 }
 
 export function kvBusyFailures(groupId: number): GroupKvBusyFailure[] {
-  if (groupId !== GROUP_ID) return []
+  if (groupId !== KV_BUSY_GROUP_ID) return []
   return [
     { blueprint_id: KV_BLUEPRINT_ID, blueprint_name: 'warn-count', node_id: 'n6', node_name: '今日计数', at: inMinutes(-2) },
     { blueprint_id: KV_BLUEPRINT_ID, blueprint_name: 'warn-count', node_id: 'n5', node_name: '留言', at: inMinutes(-95) },
@@ -801,8 +817,9 @@ export function kvMembers(name: string, page: number, limit: number) {
 export const KV_SETTINGS: GroupKvSettings = { item_limit: 2000, rate: 10, burst: 30 }
 
 const KV_CUSTOM: Record<number, GroupKvLimitsRequest> = {
-  13: { item_limit: -1, rate: 20, burst: 60, disabled: false },
+  [KV_BUSY_GROUP_ID]: { item_limit: null, rate: 20, burst: 60, disabled: false },
   14: { item_limit: null, rate: null, burst: null, disabled: true },
+  15: { item_limit: -1, rate: null, burst: null, disabled: false },
 }
 
 export function kvLimits(groupId: number, req?: GroupKvLimitsRequest): GroupKvLimits {
@@ -999,11 +1016,9 @@ export const RECORD_EXPORTS: RecordExportListBody = {
   max_bytes: 2147483648,
 }
 
-const KV_ROOT_ROWS: Record<number, RootGroupItem['kv']> = {
-  12: { used: 2000, limit: 2000, busy_24h: 12, disabled: false },
-  13: { used: 37, limit: -1, busy_24h: 0, disabled: false },
-  14: { used: 412, limit: 2000, busy_24h: 0, disabled: true },
-  15: { used: 0, limit: 2000, busy_24h: 0, disabled: false },
+const kvRootRow = (id: number): RootGroupItem['kv'] => {
+  const s = kvStatus(id)
+  return { used: s.used, limit: s.limit, busy_24h: id === KV_BUSY_GROUP_ID ? 12 : 0, disabled: s.disabled }
 }
 
 export const ALL_GROUPS: PageRootGroupItem = {
@@ -1020,7 +1035,7 @@ export const ALL_GROUPS: PageRootGroupItem = {
     blueprints: { count: 3, limit: 10, custom: false },
     group_llm_upstreams: { count: 1, limit: 3, custom: g.id === 13 },
     grants_custom: false,
-    kv: { ...KV_ROOT_ROWS[g.id] },
+    kv: kvRootRow(g.id),
     service_bot: { kind: 'instance', bot_id: null, username: 'madoumaki_bot' },
     instance_bot_granted: true,
   })),

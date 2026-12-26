@@ -6,7 +6,9 @@ import type {
   GetMeResponses,
   PollLoginRequestResponses,
 } from '../api/gen/types.gen'
+import { blueprintFile, folderFile } from './export'
 import * as fx from './fixtures'
+import { graphScope } from './scope'
 
 const SEED = 20261222
 const ANON_KEY = 'madoumaki-mock-anonymous'
@@ -74,9 +76,12 @@ function handlerParts() {
     pick.getBlueprint(({ params }) => HttpResponse.json(fx.blueprint(id(params, 'blueprint_id')))),
     pick.getBlueprintOptions({ body: fx.BLUEPRINT_OPTIONS }),
     pick.listBlueprintVersions({ body: fx.BLUEPRINT_VERSIONS }),
-    pick.listBlueprintTraces(({ params }) =>
-      HttpResponse.json(id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? fx.KV_TRACES : { items: [], total: 0 }),
-    ),
+    pick.listBlueprintTraces(({ params, request }) => {
+      const event = new URL(request.url).searchParams.get('event')
+      const items = id(params, 'group_id') === fx.KV_BUSY_GROUP_ID && id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? (fx.KV_TRACES.items ?? []) : []
+      const shown = items.filter((t) => !event || t.event === event)
+      return HttpResponse.json({ items: shown, total: shown.length })
+    }),
     pick.getBlueprintTrace(({ params }) =>
       HttpResponse.json(
         params.trace_id === fx.KV_TRACE_ID
@@ -86,15 +91,40 @@ function handlerParts() {
             : { trace: fx.RECORD.trace, graph: fx.GRAPH },
       ),
     ),
-    pick.runBlueprintDryRun(({ params }) =>
-      HttpResponse.json({ trace: id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? fx.KV_DRY_RUN : { ...fx.RECORD.trace, trigger: 'dry_run' as const } }),
-    ),
+    pick.runBlueprintDryRun(({ params }) => {
+      const bid = id(params, 'blueprint_id')
+      const trace = bid === fx.KV_BLUEPRINT_ID ? fx.KV_DRY_RUN : bid === fx.JOIN_BLUEPRINT_ID ? fx.JOIN_DRY_RUN : { ...fx.RECORD.trace, trigger: 'dry_run' as const }
+      return HttpResponse.json({ trace })
+    }),
     pick.checkBlueprintGraph(async ({ request }) => {
       const { graph } = await request.json()
       const join = graph.nodes?.some((n) => n.kind === 'event_source' && n.config?.event === 'join_request')
-      return HttpResponse.json({ errors: [], warnings: [], ref_inputs: join ? fx.JOIN_REF_INPUTS : {}, scope: {} })
+      const protocolOf = (ref: { kind: 'platform' | 'group'; id: number }) => fx.BLUEPRINT_OPTIONS.llm_upstreams?.[ref.kind]?.find((u) => u.id === ref.id)?.protocol
+      return HttpResponse.json({ errors: [], warnings: [], ref_inputs: join ? fx.JOIN_REF_INPUTS : {}, scope: graphScope(graph, protocolOf) })
     }),
-    pick.listExecutionRecords({ body: { items: fx.RECORDS, total: fx.RECORDS.length } }),
+    pick.exportBlueprint(({ params }) => HttpResponse.json(blueprintFile(id(params, 'blueprint_id')))),
+    pick.exportBlueprintFolder(({ params }) => {
+      const f = folderFile(id(params, 'folder_id'))
+      return f ? HttpResponse.json(f) : problem(409, 'Conflict', 'folder_empty')
+    }),
+    pick.listExecutionRecords(({ request }) => {
+      const q = new URL(request.url).searchParams
+      const bid = q.get('blueprint_id')
+      const labels = q.getAll('label')
+      const since = q.get('since')
+      const until = q.get('until')
+      const all = fx.RECORDS.filter(
+        (r) =>
+          (!bid || r.blueprint_id === Number(bid)) &&
+          (!q.get('event') || r.event === q.get('event')) &&
+          (!labels.length || (r.labels ?? []).some((l) => labels.includes(l))) &&
+          (!since || r.created_at >= since) &&
+          (!until || r.created_at <= until),
+      )
+      const page = Number(q.get('page') ?? 1)
+      const limit = Number(q.get('limit') ?? 50)
+      return HttpResponse.json({ items: all.slice((page - 1) * limit, page * limit), total: all.length })
+    }),
     pick.getExecutionRecord(({ params }) => {
       const rid = id(params, 'record_id')
       return HttpResponse.json(rid === fx.KV_RECORD_ID ? fx.KV_RECORD : rid === fx.JOIN_RECORD_ID ? fx.JOIN_RECORD : fx.RECORD)
@@ -103,7 +133,9 @@ function handlerParts() {
     pick.listActionLogs({ body: { items: fx.ACTION_LOGS, total: fx.ACTION_LOGS.length } }),
     pick.listActionFailures({ body: { items: [] } }),
     pick.listQuotaFailures({ body: { items: [] } }),
-    pick.listFailedTraces({ body: { items: [{ blueprint_id: fx.KV_BLUEPRINT_ID, count: 2 }] } }),
+    pick.listFailedTraces(({ params }) =>
+      HttpResponse.json({ items: id(params, 'group_id') === fx.KV_BUSY_GROUP_ID ? [{ blueprint_id: fx.KV_BLUEPRINT_ID, count: 2 }] : [] }),
+    ),
     pick.clearBlueprintTraces(() => new HttpResponse(null, { status: 204 })),
     pick.getGroupUsage(({ params }) => HttpResponse.json(fx.usage([id(params, 'group_id')]))),
     pick.getRootUsage({ body: fx.usage(fx.MY_GROUPS.map((g) => g.id)) }),

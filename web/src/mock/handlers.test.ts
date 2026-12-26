@@ -30,8 +30,6 @@ describe('mock handlers', () => {
         "deleteRecordExport",
         "deleteSession",
         "downloadRecordExport",
-        "exportBlueprint",
-        "exportBlueprintFolder",
         "getBlueprintVersion",
         "getGroupImage",
         "listGroupLlmUpstreamQuotas",

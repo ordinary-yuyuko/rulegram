@@ -495,5 +495,575 @@
     "group.service_bot.delegate",
     "group.send_nodes.manage",
     "group.send_nodes.enable"
-  ]
+  ],
+  "shapes": {
+    "types": [
+      {
+        "type": "join_request",
+        "fields": [
+          {
+            "name": "bio",
+            "shape": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "invite_link_name",
+            "shape": {
+              "kind": "string"
+            }
+          }
+        ]
+      },
+      {
+        "type": "member_join",
+        "fields": [
+          {
+            "name": "method",
+            "shape": {
+              "kind": "string",
+              "values": [
+                "self",
+                "invite_link",
+                "join_request",
+                "added"
+              ]
+            }
+          },
+          {
+            "name": "invite_link_name",
+            "shape": {
+              "kind": "string"
+            }
+          }
+        ]
+      },
+      {
+        "type": "message",
+        "fields": [
+          {
+            "name": "id",
+            "shape": {
+              "kind": "number"
+            }
+          },
+          {
+            "name": "text",
+            "shape": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "date",
+            "shape": {
+              "kind": "number"
+            }
+          },
+          {
+            "name": "link",
+            "shape": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "is_forward",
+            "shape": {
+              "kind": "bool"
+            }
+          },
+          {
+            "name": "is_edited",
+            "shape": {
+              "kind": "bool"
+            }
+          },
+          {
+            "name": "has_media",
+            "shape": {
+              "kind": "bool"
+            }
+          },
+          {
+            "name": "links",
+            "shape": {
+              "kind": "list"
+            }
+          },
+          {
+            "name": "mentions",
+            "shape": {
+              "kind": "list"
+            }
+          }
+        ]
+      },
+      {
+        "type": "participant",
+        "fields": [
+          {
+            "name": "id",
+            "shape": {
+              "kind": "number"
+            }
+          },
+          {
+            "name": "name",
+            "shape": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "username",
+            "shape": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "is_bot",
+            "shape": {
+              "kind": "bool"
+            }
+          },
+          {
+            "name": "is_premium",
+            "shape": {
+              "kind": "bool"
+            }
+          },
+          {
+            "name": "is_channel",
+            "shape": {
+              "kind": "bool"
+            }
+          },
+          {
+            "name": "is_admin",
+            "shape": {
+              "kind": "bool"
+            }
+          },
+          {
+            "name": "bio",
+            "shape": {
+              "kind": "string"
+            }
+          },
+          {
+            "name": "personal_channel",
+            "shape": {
+              "kind": "struct",
+              "fields": {
+                "description": {
+                  "kind": "string"
+                },
+                "id": {
+                  "kind": "number"
+                },
+                "subscribers": {
+                  "kind": "number"
+                },
+                "title": {
+                  "kind": "string"
+                },
+                "username": {
+                  "kind": "string"
+                }
+              },
+              "nullable": true
+            }
+          }
+        ]
+      }
+    ],
+    "decision": [
+      {
+        "decision_protocol": false,
+        "question_type": "yes_no",
+        "shape": {
+          "kind": "struct",
+          "fields": {
+            "answer": {
+              "kind": "string",
+              "values": [
+                "yes",
+                "no",
+                "uncertain"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "decision_protocol": false,
+        "question_type": "choice",
+        "shape": {
+          "kind": "struct",
+          "fields": {
+            "answer": {
+              "kind": "string",
+              "values": [
+                "a",
+                "b",
+                "uncertain"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "decision_protocol": true,
+        "question_type": "yes_no",
+        "shape": {
+          "kind": "struct",
+          "fields": {
+            "answer": {
+              "kind": "string",
+              "values": [
+                "yes",
+                "no"
+              ]
+            },
+            "prob": {
+              "kind": "number",
+              "unit": true
+            }
+          }
+        }
+      },
+      {
+        "decision_protocol": true,
+        "question_type": "choice",
+        "shape": {
+          "kind": "struct",
+          "fields": {
+            "answer": {
+              "kind": "string",
+              "values": [
+                "a",
+                "b"
+              ]
+            },
+            "confidence": {
+              "kind": "number",
+              "unit": true
+            },
+            "prob": {
+              "kind": "number",
+              "unit": true
+            },
+            "probs": {
+              "kind": "struct",
+              "fields": {
+                "a": {
+                  "kind": "number",
+                  "unit": true
+                },
+                "b": {
+                  "kind": "number",
+                  "unit": true
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
+    "kv_ops": [
+      {
+        "op": "get",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "bool": {
+              "kind": "bool",
+              "nullable": true
+            },
+            "exists": {
+              "kind": "bool"
+            },
+            "full": {
+              "kind": "bool"
+            },
+            "number": {
+              "kind": "number",
+              "nullable": true
+            },
+            "value": {
+              "kind": "string"
+            }
+          }
+        }
+      },
+      {
+        "op": "exists",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "bool"
+            }
+          }
+        }
+      },
+      {
+        "op": "ttl",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "set_has",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "bool"
+            }
+          }
+        }
+      },
+      {
+        "op": "set_size",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "hash_get",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "bool": {
+              "kind": "bool",
+              "nullable": true
+            },
+            "exists": {
+              "kind": "bool"
+            },
+            "full": {
+              "kind": "bool"
+            },
+            "number": {
+              "kind": "number",
+              "nullable": true
+            },
+            "value": {
+              "kind": "string"
+            }
+          }
+        }
+      },
+      {
+        "op": "hash_has",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "bool"
+            }
+          }
+        }
+      },
+      {
+        "op": "hash_size",
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "set",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "ok": {
+              "kind": "bool"
+            }
+          }
+        }
+      },
+      {
+        "op": "delete",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "incr",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "expire",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "persist",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "set_add",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "set_remove",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "hash_set",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "hash_delete",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      },
+      {
+        "op": "hash_incr",
+        "write": true,
+        "result": {
+          "kind": "struct",
+          "fields": {
+            "full": {
+              "kind": "bool"
+            },
+            "value": {
+              "kind": "number"
+            }
+          }
+        }
+      }
+    ],
+    "run": {
+      "root": "run",
+      "shape": {
+        "kind": "struct",
+        "fields": {
+          "at": {
+            "kind": "number"
+          }
+        }
+      }
+    }
+  }
 }

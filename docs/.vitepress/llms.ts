@@ -82,6 +82,26 @@ function homeMarkdown(site: Site, srcDir: string): string {
   return lines.join('\n') + '\n'
 }
 
+function versionLabel(site: Site): string {
+  if (site.version === 'dev') return 'dev（开发版，跟随 master 分支，可能包含还没发布的功能）'
+  return site.base === '/' ? `${site.version}（最新正式版）` : site.version
+}
+
+function htmlURL(site: Site, page: string): string {
+  const p = page.replace(/\.md$/, '')
+  return site.origin + site.base + (p === 'index' ? '' : p.replace(/(^|\/)index$/, '$1'))
+}
+
+// 写在每个 .md 最前面：AI 常常只拿到单独一页，要让它知道这是哪个版本、去哪里找同一版本的其他页面。
+function mdHeader(site: Site, page: string): string {
+  return [
+    `> ${site.title} 文档 · 版本：${versionLabel(site)}`,
+    `> 本版本的文档目录：${site.origin}${site.base}llms.txt · 网页版：${htmlURL(site, page)}`,
+    '',
+    '',
+  ].join('\n')
+}
+
 type Item = { text: string; page: string }
 type Section = { text: string; items: Item[] }
 
@@ -100,20 +120,17 @@ export function writeLLMFiles(site: Site, config: SiteConfig, sidebar: DefaultTh
   const docs = new Map<string, ReturnType<typeof toPlainMarkdown>>()
   for (const page of config.pages) {
     if (page === 'index.md') {
-      fs.writeFileSync(path.join(outDir, 'index.md'), homeMarkdown(site, srcDir))
+      fs.writeFileSync(path.join(outDir, 'index.md'), mdHeader(site, page) + homeMarkdown(site, srcDir))
       continue
     }
     const doc = toPlainMarkdown(site, srcDir, page)
     docs.set(page, doc)
     const dest = path.join(outDir, mdPath(page))
     fs.mkdirSync(path.dirname(dest), { recursive: true })
-    fs.writeFileSync(dest, doc.body)
+    fs.writeFileSync(dest, mdHeader(site, page) + doc.body)
   }
 
-  const versionNote =
-    site.version === 'dev'
-      ? '这是开发版文档，跟随 master 分支更新，可能包含还没发布的功能。'
-      : `这是 ${site.version} 版的文档。`
+  const versionNote = `文档版本：${versionLabel(site)}。`
   const index = [
     `# ${site.title}`,
     '',

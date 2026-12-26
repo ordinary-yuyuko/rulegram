@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { expandRefs } from './reference.ts'
 
 const repo = 'https://github.com/madousho-ai/madoumaki'
 
@@ -11,8 +12,21 @@ export default defineConfig({
   // docs/ 同时放着开发用的词汇表和草稿，不进站点。
   srcExclude: ['glossary.md', 'scratch/**'],
   sitemap: { hostname: 'https://madoumaki-docs.madousho.ai' },
+  markdown: {
+    config(md) {
+      md.core.ruler.before('normalize', 'madoumaki-refs', (state) => {
+        state.src = expandRefs(state.src)
+      })
+      // 行内代码默认会被 Vue 当成模板编译，写着 {{ 表达式 }} 的地方会被求值；和代码块一样加 v-pre。
+      const inline = md.renderer.rules.code_inline!
+      md.renderer.rules.code_inline = (tokens, idx, options, env, self) => {
+        tokens[idx].attrSet('v-pre', '')
+        return inline(tokens, idx, options, env, self)
+      }
+    },
+  },
   vite: {
-    // 参考页直接读管理面板的中文文案（web/src/i18n），dev 服务器要能访问 docs/ 之外的文件。
+    // 参考内容读管理面板的中文文案（web/src/i18n），dev 服务器要能访问 docs/ 之外的文件。
     server: { fs: { allow: ['..'] } },
   },
   themeConfig: {

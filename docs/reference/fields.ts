@@ -1,5 +1,5 @@
-// 条件表达式里每个字段的说明。字段列表来自 data.json（由代码生成），这里只补说明；
-// 代码里加了字段而这里没写，构建会失败。
+// 条件表达式字段、KV 结果字段和限额的说明。字段和限额的列表来自 data.json（由代码生成），这里只补说明；
+// 代码里加了新的而这里没写，构建会失败。
 export const fieldDesc: Record<string, Record<string, string>> = {
   participant: {
     id: 'Telegram 用户 ID。试跑时手填的人没有真实 ID，读到的是 0。',
@@ -54,4 +54,26 @@ export const decisionFieldDesc: Record<string, string> = {
   prob: '模型选这个答案的概率。',
   probs: '每个选项各自的概率。',
   confidence: '模型给出的置信度。',
+}
+
+export const limitDesc: Record<string, [string, string]> = {
+  nodes: ['一张蓝图最多几个节点', '个'],
+  name: ['节点名称、问题 ID、选项名最长', '个字符'],
+  description: ['蓝图简介最长', '个字符'],
+  node_description: ['节点简介最长', '个字符'],
+  ref: ['蓝图引用名最长', '个字符'],
+  questions: ['一个决策节点最多几个问题', '个'],
+  options: ['一道选择题最多几个选项', '个'],
+  instructions: ['问题说明最长', '个字符'],
+  label: ['标签最长', '个字符'],
+  labels_per_node: ['一个添加标签节点最多几个标签', '个'],
+  labels_per_record: ['一条执行记录最多几个标签', '个'],
+  expr: ['条件表达式最长', '个字符'],
+  template: ['文案模板最长', '个字符'],
+  mentions: ['发送消息时最多 @ 几个指定的人', '个'],
+  dm_recipients: ['私聊管理员最多发给几个人', '个'],
+  delete_after: ['发出的消息最多多久后自动删除', '秒'],
+  mute_seconds: ['禁言最长（0 是永久）', '秒'],
+  kv_max_wait_min: ['读 KV、写 KV 的「最长等待」最少设', '秒'],
+  kv_max_wait_max: ['读 KV、写 KV 的「最长等待」最多设', '秒'],
 }

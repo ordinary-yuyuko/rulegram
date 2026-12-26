@@ -1,10 +1,10 @@
-<script setup>
-import { data } from '../.vitepress/theme/terms'
-</script>
+---
+description: 全部节点的名字、用途、端口和蓝图引用名前缀，从代码生成。
+---
 
 # 节点
 
-现在有 {{ data.node_kinds.length }} 种节点。下面每种节点的名字、说明和端口都和管理面板里看到的一致，从代码和界面文案生成。
+现在有 <!--ref:node-count--> 种节点。下面每种节点的名字、说明和端口都和管理面板里看到的一致，从代码和界面文案生成。
 
 端口分四类：
 
@@ -16,4 +16,4 @@ import { data } from '../.vitepress/theme/terms'
 
 ## 全部节点
 
-<NodeList />
+<!--ref:nodes-->

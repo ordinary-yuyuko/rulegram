@@ -248,7 +248,7 @@ async function send(id: number, body: UpdateLlmUpstreamInputBody) {
     emit('saved', d)
   } catch (err) {
     if (err instanceof HttpError && err.reason === 'key_will_be_cleared' && !body.confirm_clear_key) {
-      askClearKey(id, body)
+      void askClearKey(id, body)
       return
     }
     fail(err)

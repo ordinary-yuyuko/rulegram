@@ -16,7 +16,6 @@ import {
 import type {
   BlueprintDetail,
   BlueprintFile,
-  BlueprintFileItem,
   BlueprintOptions,
   BlueprintTrace,
   BlueprintProblem,
@@ -196,9 +195,9 @@ const edgeWarnings = computed(() => new Map([...warningMap.value.edges].map(([id
 const errorCount = computed(() => countIssues(activeIssues.value))
 const nodeLimit = computed(() => options.value?.limits.nodes ?? 50)
 const descLimit = computed(() => options.value?.limits.description ?? 200)
-const descLength = computed(() => [...(importing.value ? (draft.value?.description ?? '') : descDraft.value)].length)
+const descLength = computed(() => Array.from(importing.value ? (draft.value?.description ?? '') : descDraft.value).length)
 const nodeDescLimit = computed(() => options.value?.limits.node_description ?? 120)
-const nodeDescLength = computed(() => [...(selectedNode.value?.data.description ?? '')].length)
+const nodeDescLength = computed(() => Array.from(selectedNode.value?.data.description ?? '').length)
 const nodeDescIssues = computed(() => selectedIssues.value.filter((i) => i.path === 'description'))
 const descChanged = computed(() => !!detail.value && descDraft.value.trim() !== detail.value.description)
 const debugLeft = computed(() => {
@@ -217,7 +216,7 @@ const sendHint = computed(() => {
   return changedSendNodes(prev, JSON.parse(graphString.value) as Graph, options.value.send_kinds).length > 0
 })
 const selectedEdge = computed(() => (viewing.value?.edges ?? edges.value).find((e) => e.id === selection.value.edge) ?? null)
-const selectedPorts = computed(() => portNames((selectedNode.value && ports.value(selectedNode.value.id)) || EMPTY_PORTS))
+const selectedPorts = computed(() => portNames((selectedNode.value ? ports.value(selectedNode.value.id) : undefined) ?? EMPTY_PORTS))
 const selectedIssues = computed(() => (selectedNode.value ? activeIssues.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const selectedWarnings = computed(() => (selectedNode.value ? warningMap.value.nodes.get(selectedNode.value.id) ?? [] : []))
 const listedWarnings = computed(() =>
@@ -322,6 +321,7 @@ const { sentinel: versionsSentinel } = versions
 
 function rootName(r: RootRef | null | undefined) {
   if (!r) return t('common.unknown')
+   
   return r.display_name || String(r.telegram_id)
 }
 
@@ -547,7 +547,7 @@ async function skipItem() {
         title: t('blueprintImport.skipTitle'),
         content: t('blueprintImport.skipBody'),
         positiveText: t('blueprintImport.skipDiscard'),
-        action: async () => {},
+        action: () => Promise.resolve(),
       })
       if (!ok) return
     } catch {
@@ -654,7 +654,7 @@ watch(
   },
 )
 watch(
-  () => selection.value.node || selection.value.edge,
+  () => selection.value.node ?? selection.value.edge,
   (picked) => {
     if (picked) issuesOpen.value = false
   },
@@ -705,7 +705,8 @@ function canAdd(kind: NodeKind) {
 }
 
 function paletteTitle(kind: NodeKind) {
-  if (onlyOne(kind)) return t(ONE_ONLY[kind]!)
+  const only = ONE_ONLY[kind]
+  if (only && onlyOne(kind)) return t(only)
   if (nodes.value.length >= nodeLimit.value) return t('blueprintEditor.tooManyNodes', { n: nodeLimit.value })
   return t(`blueprintTerms.kindDesc.${kind}`)
 }
@@ -866,11 +867,14 @@ function errorNotice(err: unknown, fallback: string): Notice {
 }
 
 async function postVersion(graph: Graph) {
-  return saveVersion(groupId.value, detail.value!, graph)
+  const d = detail.value
+  if (!d) throw new Error('blueprint not loaded')
+  return saveVersion(groupId.value, d, graph)
 }
 
 function applySaved(saved: Awaited<ReturnType<typeof postVersion>>, graph: Graph) {
-  const d = detail.value!
+  const d = detail.value
+  if (!d) throw new Error('blueprint not loaded')
   detail.value = { ...d, current_version: saved.version.version, version: saved.version, graph }
   warnings.value = saved.warnings ?? []
   pending.value = saved.pending_send_nodes ?? []
@@ -891,13 +895,13 @@ function turnOff(list: BlueprintTurnedOff[], graph: Graph): Graph {
   replacing = !dirtySince.value
   nodes.value = nodes.value.map((n) => {
     const fields = byNode.get(n.id)
-    return fields ? { ...n, data: { ...n.data, config: turnOffConfig(n.data.config as Record<string, unknown>, fields) } } : n
+    return fields ? { ...n, data: { ...n.data, config: turnOffConfig(n.data.config, fields) } } : n
   })
   return {
     ...graph,
     nodes: (graph.nodes ?? []).map((n) => {
       const fields = byNode.get(n.id ?? '')
-      return fields ? ({ ...n, config: turnOffConfig((n.config ?? {}) as Record<string, unknown>, fields) } as typeof n) : n
+      return fields ? ({ ...n, config: turnOffConfig((n.config ?? {}), fields) } as typeof n) : n
     }),
   }
 }
@@ -919,7 +923,7 @@ async function focusPath(path: string): Promise<boolean> {
     marks.find((m) => m.dataset.issuePath === path) ??
     marks
       .filter((m) => path.startsWith(`${m.dataset.issuePath}/`))
-      .sort((a, b) => b.dataset.issuePath!.length - a.dataset.issuePath!.length)[0]
+      .sort((a, b) => (b.dataset.issuePath ?? '').length - (a.dataset.issuePath ?? '').length)[0]
   if (!mark) return false
   const field = mark.tabIndex === -1 && mark.tagName === 'LI'
     ? mark
@@ -1407,7 +1411,7 @@ function downloadDraft() {
   const file: BlueprintFile = {
     format: 'madoumaki.blueprints',
     version: 1,
-    blueprints: [{ name: d.name, description: d.description, on_failure: d.on_failure as BlueprintFileItem['on_failure'], graph: flowToGraph(nodes.value, edges.value) }],
+    blueprints: [{ name: d.name, description: d.description, on_failure: d.on_failure, graph: flowToGraph(nodes.value, edges.value) }],
   }
   saveJson(d.name, file)
 }

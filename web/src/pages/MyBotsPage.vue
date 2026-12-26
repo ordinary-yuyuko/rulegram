@@ -39,7 +39,7 @@ const reason = computed(() => {
   if (!b.can_register) return b.cannot_register
   return auth.scope === 'bots' ? 'bots_only' : null
 })
-const canRegister = computed(() => ready.value && reason.value === null && body.value!.can_register)
+const canRegister = computed(() => ready.value && reason.value === null && body.value?.can_register === true)
 
 const cannotRegister = computed(() => {
   const b = body.value

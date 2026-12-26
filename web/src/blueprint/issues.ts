@@ -37,7 +37,7 @@ function extras(v: Record<string, unknown> | null | undefined): Omit<Problem, 'l
 }
 
 export function problemOf(item: FieldError | BlueprintProblem): Problem {
-  if ('code' in item) return { location: item.location, code: item.code, ...extras(item as unknown as Record<string, unknown>) }
+  if ('code' in item) return { location: item.location, code: item.code, ...extras(item) }
   return { location: item.location, code: item.message, ...extras(item.value) }
 }
 

@@ -81,6 +81,7 @@ function botName(b: { username: string; bot_id: number }) {
 }
 
 function ownerName(o: { display_name: string | null; telegram_id: number }) {
+   
   return o.display_name || String(o.telegram_id)
 }
 
@@ -285,8 +286,9 @@ async function setDrawer(open: boolean) {
       content: t('common.discardBody'),
       positiveText: t('common.discard'),
       negativeText: t('common.keepEditing'),
-      action: async () => {
+      action: () => {
         drawerOpen.value = false
+        return Promise.resolve()
       },
     })
   } finally {

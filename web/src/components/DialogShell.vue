@@ -40,8 +40,9 @@ async function requestClose() {
       content: t('common.discardBody'),
       positiveText: t('common.discard'),
       negativeText: t('common.keepEditing'),
-      action: async () => {
+      action: () => {
         show.value = false
+        return Promise.resolve()
       },
     })
   } finally {

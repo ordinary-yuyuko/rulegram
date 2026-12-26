@@ -50,7 +50,7 @@ const DropdownStub = defineComponent({
         slots.default?.(),
         ...flat(props.options)
           .filter((o) => o.type !== 'divider' && !o.children)
-          .map((o) => h('button', { 'data-testid': `opt-${o.key}`, disabled: o.disabled || props.disabled, onClick: () => { emit('select', o.key); } }, o.label)),
+          .map((o) => h('button', { 'data-testid': `opt-${o.key}`, disabled: o.disabled === true || props.disabled, onClick: () => { emit('select', o.key); } }, o.label)),
       ])
   },
 })
@@ -389,9 +389,9 @@ describe('GroupBlueprintsPage', () => {
   })
 
   it('moves a blueprint with the menu and submits the whole layout', async () => {
-    api.setBlueprintLayout.mockImplementation(async ({ body }: { body: { folders: { id: number; blueprint_ids: number[] }[] } }) => {
+    api.setBlueprintLayout.mockImplementation(({ body }: { body: { folders: { id: number; blueprint_ids: number[] }[] } }) => {
       const all = layout().folders!.flatMap((f) => f.blueprints!)
-      return res({ ...layout(), folders: body.folders.map((f) => ({ ...layout().folders!.find((x) => x.id === f.id)!, blueprints: f.blueprint_ids.map((id) => all.find((b) => b.id === id)!) })) })
+      return Promise.resolve(res({ ...layout(), folders: body.folders.map((f) => ({ ...layout().folders!.find((x) => x.id === f.id)!, blueprints: f.blueprint_ids.map((id) => all.find((b) => b.id === id)!) })) }))
     })
     const { wrapper } = await mountPage(['group.blueprints.manage'])
     const row = () => wrapper.get('[data-testid="blueprint-5"]')

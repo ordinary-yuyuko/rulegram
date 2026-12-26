@@ -30,6 +30,7 @@ const saveFailed = ref(false)
 const errors = ref<Partial<Record<LookupBudgetField, string>>>({})
 
 function draftOf(b: GroupLookupBudget): Draft {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- vue-tsc needs this assertion
   const one = (v: number | null) => ({ choice: (v === null ? 'default' : 'custom') as Choice, value: v === null ? '' : String(v) })
   return { lookups: one(b.override.lookups), window_seconds: one(b.override.window_seconds) }
 }

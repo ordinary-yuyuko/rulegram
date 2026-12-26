@@ -136,7 +136,11 @@ export function portLookup(nodes: PortNode[], table: PortTable, cond?: Condition
     if (!n) return undefined
     if (!hasRefInput(n.type)) return fixed.get(id)
     let p = full.get(id)
-    if (!p) full.set(id, (p = conditionPorts(id, fixed.get(id)!, cond, base)))
+    if (!p) {
+      const own = fixed.get(id)
+      if (!own) return undefined
+      full.set(id, (p = conditionPorts(id, own, cond, base)))
+    }
     return p
   }
 }

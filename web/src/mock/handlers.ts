@@ -3,20 +3,8 @@ import { HttpResponse, type HttpHandler } from 'msw'
 import { createMswHandlers, type MswHandlerFactories } from '../api/gen/msw.gen'
 import * as fakes from '../api/gen/@faker-js/faker.gen'
 import type {
-  CheckBlueprintGraphData,
-  EditGroupKvData,
-  EnableSendNodesData,
   GetMeResponses,
   PollLoginRequestResponses,
-  SetGroupKvLimitsData,
-  SetGroupKvSettingsData,
-  SetBotRegistrantData,
-  SetBotSettingsData,
-  SetInstanceBotGrantData,
-  SetUserBotDisabledData,
-  SetGroupServiceBotData,
-  SetSendNodesDelegationData,
-  SetServiceBotDelegationData,
 } from '../api/gen/types.gen'
 import * as fx from './fixtures'
 
@@ -34,9 +22,9 @@ const fakeTable = fakes as unknown as Record<string, FakeFn | undefined>
 
 // 每个请求按 方法+路径+查询 重新播种，保证同一 URL 每次得到同样的假数据，截图可复现
 function fakeHandler(key: keyof MswHandlerFactories, factory: MswHandlerFactories[keyof MswHandlerFactories]): HttpHandler {
-  const prefix = 'fake' + key[0].toUpperCase() + key.slice(1) + 'Response'
-  const status = [200, 201].find((s) => fakeTable[prefix + s])
-  const make = status ? fakeTable[prefix + status] : undefined
+  const prefix = `fake${key[0].toUpperCase()}${key.slice(1)}Response`
+  const status = [200, 201].find((s) => fakeTable[`${prefix}${s}`])
+  const make = status ? fakeTable[`${prefix}${status}`] : undefined
   return (factory as (r: unknown) => HttpHandler)(({ request }: { request: Request }) => {
     if (!make) return new HttpResponse(null, { status: 204 })
     const url = new URL(request.url)
@@ -101,7 +89,7 @@ export function buildHandlers(): HttpHandler[] {
       HttpResponse.json({ trace: id(params, 'blueprint_id') === fx.KV_BLUEPRINT_ID ? fx.KV_DRY_RUN : { ...fx.RECORD.trace, trigger: 'dry_run' as const } }),
     ),
     pick.checkBlueprintGraph(async ({ request }) => {
-      const { graph } = (await request.json()) as CheckBlueprintGraphData['body']
+      const { graph } = await request.json()
       const join = graph.nodes?.some((n) => n.kind === 'event_source' && n.config?.event === 'join_request')
       return HttpResponse.json({ errors: [], warnings: [], ref_inputs: join ? fx.JOIN_REF_INPUTS : {}, scope: {} })
     }),
@@ -133,7 +121,7 @@ export function buildHandlers(): HttpHandler[] {
     pick.getGroupLookupBudget({ body: fx.GROUP_LOOKUP_BUDGET }),
     pick.getGroupServiceBot({ body: fx.SERVICE_BOT }),
     pick.setGroupServiceBot(async ({ request }) => {
-      const { kind, bot_id } = (await request.json()) as SetGroupServiceBotData['body']
+      const { kind, bot_id } = (await request.json())
       const c = fx.SERVICE_BOT.candidates?.find((x) => x.kind === kind && x.bot_id === bot_id)
       if (!c || kind === 'instance') return HttpResponse.json(fx.SERVICE_BOT)
       return HttpResponse.json({
@@ -142,18 +130,18 @@ export function buildHandlers(): HttpHandler[] {
       })
     }),
     pick.clearGroupServiceBot({ body: fx.SERVICE_BOT_UNBOUND }),
-    pick.setServiceBotDelegation(async ({ request }) => HttpResponse.json((await request.json()) as SetServiceBotDelegationData['body'])),
-    pick.setSendNodesDelegation(async ({ request }) => HttpResponse.json((await request.json()) as SetSendNodesDelegationData['body'])),
+    pick.setServiceBotDelegation(async ({ request }) => HttpResponse.json((await request.json()))),
+    pick.setSendNodesDelegation(async ({ request }) => HttpResponse.json((await request.json()))),
     pick.enableSendNodes(async ({ request }) => {
-      const { base_version } = (await request.json()) as EnableSendNodesData['body']
+      const { base_version } = (await request.json())
       return HttpResponse.json(
-        { version: { ...fx.BLUEPRINT_VERSIONS.items![0], version: base_version + 1 }, warnings: [], turned_off: [], pending_send_nodes: [] },
+        { version: { ...fx.BLUEPRINT_VERSIONS.items?.[0], version: base_version + 1 }, warnings: [], turned_off: [], pending_send_nodes: [] },
         { status: 201 },
       )
     }),
     pick.getInstanceBotGrant({ body: fx.INSTANCE_BOT_GRANT }),
     pick.setInstanceBotGrant(async ({ request }) => {
-      const { exception } = (await request.json()) as SetInstanceBotGrantData['body']
+      const { exception } = (await request.json())
       return HttpResponse.json({ exception, default: false, effective: exception ?? false })
     }),
     pick.previewAccessMode({ body: fx.ACCESS_MODE_PREVIEW }),
@@ -166,13 +154,13 @@ export function buildHandlers(): HttpHandler[] {
     pick.retryMyBot(() => problem(409, 'Conflict', 'not_occupied')),
     pick.listUserBots({ body: fx.USER_BOTS }),
     pick.getBotLeader({ body: fx.BOT_LEADER }),
-    pick.setUserBotDisabled(async ({ request }) => HttpResponse.json((await request.json()) as SetUserBotDisabledData['body'])),
+    pick.setUserBotDisabled(async ({ request }) => HttpResponse.json((await request.json()))),
     pick.getBotRegistrant(({ params }) => HttpResponse.json(fx.botRegistrant(id(params, 'tg_id')))),
     pick.setBotRegistrant(async ({ params, request }) =>
-      HttpResponse.json({ ...fx.botRegistrant(id(params, 'tg_id')), ...((await request.json()) as SetBotRegistrantData['body']) }),
+      HttpResponse.json({ ...fx.botRegistrant(id(params, 'tg_id')), ...((await request.json())) }),
     ),
     pick.getBotSettings({ body: fx.BOT_SETTINGS }),
-    pick.setBotSettings(async ({ request }) => HttpResponse.json((await request.json()) as SetBotSettingsData['body'])),
+    pick.setBotSettings(async ({ request }) => HttpResponse.json((await request.json()))),
     pick.getRetentionSettings({ body: fx.RETENTION_SETTINGS }),
     pick.getRecordExportSettings({ body: fx.RECORD_EXPORT_SETTINGS }),
     pick.getProfileCache({ body: fx.PROFILE_CACHE }),
@@ -193,7 +181,7 @@ export function buildHandlers(): HttpHandler[] {
       return HttpResponse.json(r)
     }),
     pick.editGroupKv(async ({ params, request }) => {
-      const body = (await request.json()) as EditGroupKvData['body']
+      const body = (await request.json())
       const status = fx.kvStatus(id(params, 'group_id'))
       const exists = fx.kvEntry(body.name) !== null
       if (body.op === 'set_string' && body.if_absent && exists) return problem(409, 'Conflict', 'group_kv_exists')
@@ -207,10 +195,10 @@ export function buildHandlers(): HttpHandler[] {
     }),
     pick.listGroupKvBusyFailures(({ params }) => HttpResponse.json({ items: fx.kvBusyFailures(id(params, 'group_id')) })),
     pick.getGroupKvSettings({ body: fx.KV_SETTINGS }),
-    pick.setGroupKvSettings(async ({ request }) => HttpResponse.json((await request.json()) as SetGroupKvSettingsData['body'])),
+    pick.setGroupKvSettings(async ({ request }) => HttpResponse.json((await request.json()))),
     pick.getGroupKvLimits(({ params }) => HttpResponse.json(fx.kvLimits(id(params, 'group_id')))),
     pick.setGroupKvLimits(async ({ params, request }) =>
-      HttpResponse.json(fx.kvLimits(id(params, 'group_id'), (await request.json()) as SetGroupKvLimitsData['body'])),
+      HttpResponse.json(fx.kvLimits(id(params, 'group_id'), (await request.json()))),
     ),
   ]
 

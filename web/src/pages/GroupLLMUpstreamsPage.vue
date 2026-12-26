@@ -203,7 +203,7 @@ async function saveEdit(ch: GroupLlmUpstream) {
     unwrap(await updateGroupLlmUpstream({ path: { group_id: groupId.value, group_llm_upstream_id: ch.id }, body }))
     message.success(t(EDIT_TEXT[e.mode].saved))
     editing.value = null
-    delete results.value[ch.id]
+    results.value = Object.fromEntries(Object.entries(results.value).filter(([id]) => Number(id) !== ch.id))
     void load()
   } catch (err) {
     editError.value = describeError(t, err, ['name', 'key', 'base_url'])

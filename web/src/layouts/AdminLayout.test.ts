@@ -206,10 +206,12 @@ describe('AdminLayout', () => {
     document.head.append(entry)
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (url: string) =>
-        url === '/healthz'
-          ? new Response(JSON.stringify({ status: 'ok' }))
-          : new Response('<html><head><script type="module" src="/assets/index-bbb.js"></script></head></html>'),
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url === '/healthz'
+            ? new Response(JSON.stringify({ status: 'ok' }))
+            : new Response('<html><head><script type="module" src="/assets/index-bbb.js"></script></head></html>'),
+        ),
       ),
     )
     try {

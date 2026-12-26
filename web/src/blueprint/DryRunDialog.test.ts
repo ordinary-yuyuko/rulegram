@@ -56,10 +56,15 @@ function png(name: string, bytes: number) {
 async function choose(w: ReturnType<typeof mountDialog>, files: File[]) {
   const input = w.get('[data-testid="form-images"]')
   Object.defineProperty(input.element, 'files', { value: files, configurable: true })
-  await input.trigger('change')
-  for (let i = 0; i < 10; i++) {
-    await new Promise((r) => setTimeout(r, 0))
-    await flushPromises()
+  vi.useFakeTimers({ toFake: ['setTimeout'] })
+  try {
+    await input.trigger('change')
+    for (let i = 0; i < 10; i++) {
+      await vi.advanceTimersByTimeAsync(0)
+      await flushPromises()
+    }
+  } finally {
+    vi.useRealTimers()
   }
 }
 

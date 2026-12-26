@@ -134,7 +134,9 @@ const RE_ERROR: Record<ReField, string> = {
   max_bytes: 'rootSettings.recordExports.maxBytesRange',
 }
 
-const { t, te } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
+const te = (key: string) => i18n.te(key)
 const { confirm } = useConfirm()
 const message = useMessage()
 const uid = useId()
@@ -210,7 +212,7 @@ const bsBody = computed<BotSettingsBody>(() => {
     register_per_day: parseInt10(d.register_per_day),
     total_limit: parseInt10(d.total_limit),
     per_user_limit: parseInt10(d.per_user_limit),
-    recycle_days: recycle === null ? 0 : recycle,
+    recycle_days: recycle ?? 0,
   }
 })
 const bsDirty = computed(() => {
@@ -259,7 +261,7 @@ function ttlDraft(n: number): TtlDraft {
 
 function ttlSecondsOf(d: TtlDraft | undefined) {
   const raw = d?.value.trim() ?? ''
-  return /^\d+$/.test(raw) ? Number(raw) * TTL_FACTOR[d!.unit] : NaN
+  return /^\d+$/.test(raw) ? Number(raw) * TTL_FACTOR[d?.unit ?? 's'] : NaN
 }
 
 function setTtlUnit(kind: string, unit: TtlUnit) {
@@ -369,7 +371,7 @@ const budgetSaving = ref(false)
 const budgetFormError = ref<string | null>(null)
 const budgetErrors = ref<Partial<Record<LookupBudgetField, string>>>({})
 const BUDGET_FIELDS: LookupBudgetField[] = ['lookups', 'window_seconds']
-const budgetDirty = computed(() => !!budget.value && BUDGET_FIELDS.some((f) => parseInt10(budgetDraft.value[f]) !== budget.value![f]))
+const budgetDirty = computed(() => !!budget.value && BUDGET_FIELDS.some((f) => parseInt10(budgetDraft.value[f]) !== budget.value?.[f]))
 
 function showBudget(b: LookupBudget) {
   budget.value = b
@@ -530,7 +532,7 @@ const kvBody = computed<GroupKvSettings>(() => ({
   rate: kvValue(kvDraft.value.rate),
   burst: kvValue(kvDraft.value.burst),
 }))
-const kvDirty = computed(() => !!kv.value && KV_FIELDS.some((f) => kvBody.value[f] !== kv.value![f]))
+const kvDirty = computed(() => !!kv.value && KV_FIELDS.some((f) => kvBody.value[f] !== kv.value?.[f]))
 const kvQueueNote = computed(() => {
   const r = kvBody.value.rate
   if (!inRange(r, KV_RANGE.rate)) return t('group.kvLimits.queueAny', { n: KV_QUEUE })
@@ -695,7 +697,7 @@ function exportsBody(d: ReDraft): RecordExportSettingsInputBody {
     window_end: d.window_end,
     concurrency: intOf(d.concurrency),
     batch_gap_minutes: intOf(d.batch_gap_minutes),
-    limit_count: count === null ? -1 : count,
+    limit_count: count ?? -1,
     limit_period: d.limit_period,
     ttl_days: intOf(d.ttl_days),
     max_bytes: bytesOf(d.size, d.unit),

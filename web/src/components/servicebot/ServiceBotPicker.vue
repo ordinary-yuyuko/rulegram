@@ -18,7 +18,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ choose: [key: string] }>()
 
-const { t, te } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
+const te = (key: string) => i18n.te(key)
 const id = useId()
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
@@ -32,6 +34,7 @@ function keyOf(b: Pick<Bot, 'kind' | 'bot_id'>) {
 
 function labelOf(b: Bot) {
   if (b.kind === 'instance') return t('serviceBot.instanceBot')
+   
   return b.name || (b.username ? `@${b.username}` : String(b.bot_id))
 }
 
@@ -42,6 +45,7 @@ function handleOf(b: Bot) {
 }
 
 function initialOf(b: Bot) {
+   
   const source = b.kind === 'instance' ? b.username || 'R' : b.name || b.username || '?'
   return Array.from(source)[0]?.toUpperCase() ?? '?'
 }

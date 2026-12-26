@@ -15,7 +15,11 @@ import { answerRows, exprParts, formatMs, kvErrorField, kvFields, kvLine, kvOp, 
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; selected: string | null }>()
 const emit = defineEmits<{ select: [nodeId: string, reveal: boolean] }>()
 
-const { t, te } = useI18n()
+const i18n = useI18n()
+
+const { t } = i18n
+
+const te = (key: string) => i18n.te(key)
 const text = useTraceText()
 
 const ACTION_TONE: Record<string, string> = { ok: 'tone-good', failed: 'tone-red', undelivered: 'tone-warning', rate_limited: 'tone-warning', dry_run: 'tone-dry' }
@@ -33,6 +37,7 @@ function actionText(a: ActionStep) {
 }
 
 function templateOf(id: string, field = 'text'): string {
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- vue-tsc needs this assertion
   const cfg = props.graph?.nodes?.find((n) => n.id === id)?.config as Record<string, unknown> | undefined
   const v = cfg?.[field]
   return typeof v === 'string' ? v : ''
@@ -56,7 +61,7 @@ const stepEls: Record<string, HTMLElement | null> = {}
 watch(
   () => props.trace.id,
   () => {
-    open.value = new Set(steps.value.filter((s) => s.decision || s.status === 'failed').map((s) => s.node_id))
+    open.value = new Set(steps.value.filter((s) => s.decision !== undefined || s.status === 'failed').map((s) => s.node_id))
   },
   { immediate: true },
 )

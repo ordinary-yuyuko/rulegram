@@ -6,7 +6,9 @@ export type IssueLike = string | Pick<Issue, 'code' | 'param' | 'detail'>
 const LISTED = new Set(['expr_value_not_allowed'])
 
 export function useIssueText() {
-  const { t, te } = useI18n()
+  const i18n = useI18n()
+  const { t } = i18n
+  const te = (key: string) => i18n.te(key)
   const typeName = (type: string) => (te(`blueprintTerms.type.${type}`) ? t(`blueprintTerms.type.${type}`) : type)
   const render = (base: 'graphError' | 'graphWarning', item: IssueLike) => {
     const i = typeof item === 'string' ? { code: item } : item
@@ -31,7 +33,9 @@ export function useIssueText() {
 }
 
 export function usePortText() {
-  const { t, te } = useI18n()
+  const i18n = useI18n()
+  const { t } = i18n
+  const te = (key: string) => i18n.te(key)
   const key = (p: string) => `blueprintTerms.port.${p.startsWith('@') ? p.slice(1) : p}`
   const translated = (p: string) => te(key(p))
   const name = (p: string) => {

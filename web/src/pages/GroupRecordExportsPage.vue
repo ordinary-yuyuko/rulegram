@@ -120,7 +120,10 @@ function onVisibilityChange() {
   if (alive && visible() && unfinished.value && !loading.value) void load()
 }
 
-watch(unfinished, (on) => { on ? startTimer() : stopTimer(); })
+watch(unfinished, (on) => {
+  if (on) startTimer()
+  else stopTimer()
+})
 
 watch(
   () => q.page,

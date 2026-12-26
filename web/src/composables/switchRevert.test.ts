@@ -12,8 +12,9 @@ describe('applySwitch', () => {
   it('passes the new value to run and shows the saved value afterwards', async () => {
     let saved = false
     const { input, e } = click(true)
-    const run = vi.fn(async (next: boolean) => {
+    const run = vi.fn((next: boolean) => {
       saved = next
+      return Promise.resolve()
     })
     await applySwitch(e, () => saved, run)
     expect(run).toHaveBeenCalledWith(true)

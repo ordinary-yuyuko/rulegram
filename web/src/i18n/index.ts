@@ -17,6 +17,7 @@ export function detectLocale(): Locale {
 const initial = detectLocale()
 
 export const i18n = createI18n<[MessageSchema], Locale, false>({
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- composition mode must be selected explicitly until vue-i18n v12
   legacy: false,
   locale: initial,
   fallbackLocale: 'en',

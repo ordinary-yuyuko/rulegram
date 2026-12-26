@@ -275,7 +275,7 @@ async function rename(wrapper: Awaited<ReturnType<typeof mountPage>>, id: string
 
 async function move(wrapper: Awaited<ReturnType<typeof mountPage>>, id: string, position: { x: number; y: number }) {
   const canvas = wrapper.getComponent(CanvasStub)
-  canvas.vm.$emit('update:nodes', (canvas.props('nodes') as CanvasNode[]).map((n) => (n.id === id ? { ...n, position } : n)))
+  canvas.vm.$emit('update:nodes', canvas.props('nodes').map((n) => (n.id === id ? { ...n, position } : n)))
   await flushPromises()
 }
 
@@ -1288,8 +1288,8 @@ describe('BlueprintEditorPage', () => {
         ['kv_read', 'kvdb1', 'Read KV'],
         ['kv_write', 'kvdb2', 'Write KV'],
       ])
-      expect(added[0]!.config).toEqual({ op: 'get', key: '', max_wait: 10 })
-      expect(added[1]!.config).toEqual({ op: 'set', key: '', value: '', if: 'always', expiry: 'clear', max_wait: 10 })
+      expect(added[0].config).toEqual({ op: 'get', key: '', max_wait: 10 })
+      expect(added[1].config).toEqual({ op: 'set', key: '', value: '', if: 'always', expiry: 'clear', max_wait: 10 })
     })
 
     it('opens the KV inspector and puts the key errors and warnings in the form, not in the summary', async () => {
@@ -2116,7 +2116,7 @@ describe('BlueprintEditorPage', () => {
 
     it('takes back one drag as one step', async () => {
       const wrapper = await mountPage(MANAGE)
-      const at = () => (wrapper.getComponent(CanvasStub).props('nodes') as CanvasNode[]).find((n) => n.id === 'k1')!.position
+      const at = () => wrapper.getComponent(CanvasStub).props('nodes').find((n) => n.id === 'k1')!.position
       await move(wrapper, 'k1', { x: 250, y: 4 })
       await move(wrapper, 'k1', { x: 260, y: 8 })
       wrapper.getComponent(CanvasStub).vm.$emit('drag-end')
@@ -2212,7 +2212,7 @@ describe('BlueprintEditorPage', () => {
       expect(panel()).toBeNull()
       await wrapper.get('[data-testid="open-shortcuts"]').trigger('click')
       await flushPromises()
-      const text = panel()!.textContent!
+      const text = panel()!.textContent
       for (const s of ['Undo', 'Redo', 'Save', 'Delete', 'Right mouse button', 'Shift', 'Arrow keys']) expect(text).toContain(s)
       wrapper.unmount()
       await flushPromises()

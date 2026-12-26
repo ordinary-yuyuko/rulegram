@@ -88,7 +88,7 @@ async function save() {
   saving.value = true
   try {
     const body: CreateGroupLlmUpstreamInputBody = {
-      ...(isCustom.value ? { protocol: protocol.value, base_url: baseUrl.value.trim() } : { template_id: templateId.value! }),
+      ...(isCustom.value ? { protocol: protocol.value, base_url: baseUrl.value.trim() } : { template_id: templateId.value ?? undefined }),
       name: name.value,
       key: key.value,
       allow_images: allowImages.value,

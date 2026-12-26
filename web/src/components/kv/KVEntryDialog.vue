@@ -169,7 +169,7 @@ async function send(scope: Scope, body: Omit<GroupKvEditBody, 'name'>): Promise<
   sending.value = scope
   armed.value = null
   try {
-    const r = unwrap(await editGroupKv({ path: { group_id: props.groupId }, body: { ...body, name } as GroupKvEditBody }))
+    const r = unwrap(await editGroupKv({ path: { group_id: props.groupId }, body: { ...body, name } }))
     message.success(t('groupKV.saved'))
     emit('changed', r.status)
     if (scope === 'value') {

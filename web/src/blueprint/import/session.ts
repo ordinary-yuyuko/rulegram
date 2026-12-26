@@ -28,7 +28,7 @@ export function startImport(groupId: number, file: BlueprintFile, folder: { id: 
 }
 
 export function activeImport(groupId: number): ImportSession | null {
-  return current && current.groupId === groupId ? current : null
+  return current?.groupId === groupId ? current : null
 }
 
 function advance(result: ItemResult): boolean {
@@ -62,7 +62,7 @@ export function abandonImport(): void {
 }
 
 export function takeOutcome(groupId: number): ImportOutcome | null {
-  if (!outcome || outcome.groupId !== groupId) return null
+  if (outcome?.groupId !== groupId) return null
   const o = outcome
   outcome = null
   return o

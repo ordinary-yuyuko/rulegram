@@ -160,7 +160,9 @@ describe('router guard', () => {
     let checked: Promise<unknown> | undefined
     setupApiClient(
       () => {},
-      () => (checked = handleBotsOnly()),
+      () => {
+        checked = handleBotsOnly()
+      },
     )
     mockMe(true)
     await router.push('/groups')
@@ -306,6 +308,7 @@ describe('router guard', () => {
   })
 
   it('restores the saved scroll position and otherwise goes to the top', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the router deliberately uses the stable scrollBehavior API
     const scroll = router.options.scrollBehavior!
     const to = router.resolve('/devices') as unknown as Parameters<typeof scroll>[0]
     const from = router.resolve('/') as unknown as Parameters<typeof scroll>[1]

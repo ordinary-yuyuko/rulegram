@@ -99,6 +99,7 @@ async function save() {
 }
 
 function who(s: LlmUpstreamSettingsBody) {
+   
   return s.updated_by?.display_name || String(s.updated_by?.telegram_id ?? '')
 }
 

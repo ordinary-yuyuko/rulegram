@@ -7,7 +7,7 @@ export type AuthStatus = 'unknown' | 'authenticated' | 'anonymous' | 'unavailabl
 export const useAuthStore = defineStore('auth', {
   state: () => ({
     me: null as MeBody | null,
-    status: 'unknown' as AuthStatus,
+    status: 'unknown',
     loaded: false,
     logoutReason: null as string | null,
   }),

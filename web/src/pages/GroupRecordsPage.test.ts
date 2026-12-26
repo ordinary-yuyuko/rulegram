@@ -80,6 +80,7 @@ function many(from: number, n: number) {
 const DialogStub = defineComponent({
   name: 'RecordExportDialog',
   props: { show: Boolean, groupId: Number, filters: Object, blueprints: Array },
+  // eslint-disable-next-line vue/no-unused-emit-declarations -- the stub mirrors the real dialog's emits so listeners do not fall through as attrs
   emits: ['update:show', 'submitted'],
   setup(props) {
     return () => (props.show ? h('div', { 'data-testid': 'export-dialog-stub' }) : null)

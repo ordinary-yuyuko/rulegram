@@ -13,7 +13,11 @@ const props = defineProps<{ id: string; kind: NodeKind; name: string; refName?: 
 
 const UNNAMED_EXEC = ['in', 'out']
 
-const { t, te } = useI18n()
+const i18n = useI18n()
+
+const { t } = i18n
+
+const te = (key: string) => i18n.te(key)
 const canvas = useCanvas()
 const issueText = useIssueText()
 const ports = computed(() => canvas.ports(props.id))
@@ -73,6 +77,7 @@ function portClass(p: CanvasPort, input: boolean) {
   const link = canvas.link(props.id, p.name, input)
   const state = { linked: !!link, stray: !!p.stray, 'has-issue': !!issueOf(p), optional: input && optional(p) }
   if (isExec(p)) return ['exec', state]
+   
   return ['data', `bp-type-${(input && link?.type) || p.type}`, state]
 }
 

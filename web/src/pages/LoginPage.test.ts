@@ -82,7 +82,7 @@ describe('LoginPage', () => {
 
   it('shows the bot and start command for sending by hand', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    vi.stubGlobal('navigator', { ...Object.fromEntries(Object.entries(navigator)), clipboard: { writeText } })
     const { wrapper } = await mountPage()
     await clickStart(wrapper)
     expect(wrapper.get('[data-testid="bot-name"]').text()).toBe('@madoumaki_bot')
@@ -256,6 +256,7 @@ describe('LoginPage', () => {
 
   it('says when copying failed', async () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true })
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the page falls back to execCommand('copy') on purpose
     document.execCommand = vi.fn().mockReturnValue(false)
     const { wrapper } = await mountPage()
     await clickStart(wrapper)

@@ -178,7 +178,7 @@ function branched(step: Step, next?: Step): Trace {
   })
 }
 
-function mountView(t: Trace, graph: Graph | null = GRAPH, nodeKinds: BlueprintNodeKind[] | null = KINDS, events: BlueprintEvent[] | null = OPTIONS.events!) {
+function mountView(t: Trace, graph: Graph | null = GRAPH, nodeKinds: BlueprintNodeKind[] | null = KINDS, events: BlueprintEvent[] | null = OPTIONS.events) {
   return mount(TraceView, {
     props: { trace: t, graph, nodeKinds, events },
     global: { plugins: [i18n], stubs: { BlueprintCanvas: CanvasStub } },
@@ -407,7 +407,7 @@ describe('TraceView', () => {
   it('hands the node descriptions of the graph of the time to the canvas', () => {
     const described: Graph = { ...GRAPH, nodes: GRAPH.nodes!.map((n) => (n.id === 'k1' ? { ...n, description: '看消息里有没有谈钱' } : n)) }
     const w = mountView(trace(), described)
-    const nodes = w.getComponent(CanvasStub).props('nodes') as CanvasNode[]
+    const nodes = w.getComponent(CanvasStub).props('nodes')
     expect(nodes.find((n) => n.id === 'k1')!.data.description).toBe('看消息里有没有谈钱')
     expect(nodes.find((n) => n.id === 'r1')!.data).not.toHaveProperty('description')
   })
@@ -449,7 +449,7 @@ describe('TraceView', () => {
     })
     const run = (step: Step) => {
       const [src, k1] = trace().steps!
-      return mountView(trace({ steps: [src, k1, step], recorded: null, outcome: step.status === 'failed' ? 'failed' : 'ended' }), MUTED, OPTIONS.node_kinds!)
+      return mountView(trace({ steps: [src, k1, step], recorded: null, outcome: step.status === 'failed' ? 'failed' : 'ended' }), MUTED, OPTIONS.node_kinds)
     }
 
     it.each([
@@ -476,11 +476,11 @@ describe('TraceView', () => {
     })
 
     it('lets the raw Telegram error be expanded', async () => {
-      const w = run(muteStep({ result: 'failed', reason: 'other', raw: 'Bad Request: something odd' }, { status: 'failed', port: '', error: { category: 'action', reason: 'other' } as StepError }))
+      const w = run(muteStep({ result: 'failed', reason: 'other', raw: 'Bad Request: something odd' }, { status: 'failed', port: '', error: { category: 'action', reason: 'other' } }))
       const raw = w.get('[data-testid="action-2-raw"]')
       expect(raw.element.tagName).toBe('DETAILS')
       expect((raw.element as HTMLDetailsElement).open).toBe(false)
-      raw.get('summary').trigger('click')
+      await raw.get('summary').trigger('click')
       ;(raw.element as HTMLDetailsElement).open = true
       expect(raw.get('pre').text()).toBe('Bad Request: something odd')
       expect(w.get('[data-testid="step-error"]').text()).toContain('Action failed')
@@ -499,7 +499,7 @@ describe('TraceView', () => {
     }
     const runSent = (step: Step) => {
       const [src, k1] = trace().steps!
-      return mountView(trace({ steps: [src, k1, step], recorded: null, outcome: step.status === 'failed' ? 'failed' : 'ended' }), SENT, OPTIONS.node_kinds!)
+      return mountView(trace({ steps: [src, k1, step], recorded: null, outcome: step.status === 'failed' ? 'failed' : 'ended' }), SENT, OPTIONS.node_kinds)
     }
 
     it('shows the text a send message step sent, that it was cut, whom it mentioned, the reply and the reads', () => {
@@ -542,7 +542,7 @@ describe('TraceView', () => {
       const w = runSent(
         muteStep(
           { action: 'send_message', result: '', target: null as never, seconds: null, error: { code: 'expr_other', from: 6, to: 11, detail: 'integer divide by zero' } as never },
-          { kind: 'send_message', status: 'failed', port: '', error: { category: 'expression', reason: 'expr_other' } as StepError },
+          { kind: 'send_message', status: 'failed', port: '', error: { category: 'expression', reason: 'expr_other' } },
         ),
       )
       expect(w.get('[data-testid="action-2-template"]').text()).toBe('😀 {{ 1 / 0 }} hi')
@@ -587,7 +587,7 @@ describe('TraceView', () => {
     const s1: Step = { node_id: 's1', kind: 'stop', name: '终结', started_at: '', duration_ms: 0, status: 'ok', port: 'out' }
 
     it('shows the expression, the branch taken and the value it read', () => {
-      const w = mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds!)
+      const w = mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds)
       const c = w.get('[data-testid="condition-2"]')
       expect(c.get('[data-testid="condition-2-expr"]').text()).toBe('d1.money.prob >= 0.5')
       expect(c.find('[data-testid="condition-2-mark"]').exists()).toBe(false)
@@ -611,7 +611,7 @@ describe('TraceView', () => {
           ],
         },
       })
-      const w = mountView(branched(step, s1), BRANCHED, OPTIONS.node_kinds!)
+      const w = mountView(branched(step, s1), BRANCHED, OPTIONS.node_kinds)
       const c = w.get('[data-testid="condition-2"]')
       expect(c.get('[data-testid="condition-2-result"]').text()).toBe('走「否」')
       expect(c.get('[data-testid="condition-2-result"]').classes()).toContain('no')
@@ -621,7 +621,7 @@ describe('TraceView', () => {
     })
 
     it('says so when the expression read nothing', () => {
-      const w = mountView(branched(conditionStep({ condition: { expr: 'true', result: true, reads: [] } }), r1()), BRANCHED, OPTIONS.node_kinds!)
+      const w = mountView(branched(conditionStep({ condition: { expr: 'true', result: true, reads: [] } }), r1()), BRANCHED, OPTIONS.node_kinds)
       expect(w.get('[data-testid="condition-2"]').text()).toContain('Read no values.')
     })
 
@@ -637,7 +637,7 @@ describe('TraceView', () => {
           error: { code: 'expr_other', from: 3, to: 5, param: '', detail: 'cannot fetch ad from <nil>' },
         },
       })
-      const w = mountView(branched(step), BRANCHED, OPTIONS.node_kinds!)
+      const w = mountView(branched(step), BRANCHED, OPTIONS.node_kinds)
       const c = w.get('[data-testid="condition-2"]')
       expect(c.get('[data-testid="condition-2-expr"]').text()).toBe('d2.ad.answer == "yes"')
       expect(c.get('[data-testid="condition-2-mark"]').text()).toBe('ad')
@@ -655,21 +655,21 @@ describe('TraceView', () => {
         error: { category: 'expression', reason: 'expr_unknown_field' },
         condition: { expr: 'd1.ad.prob >= 0.5', result: null, reads: [], error: { code: 'expr_unknown_field', from: 3, to: 5, param: 'ad', detail: '' } },
       })
-      const c = mountView(branched(step), BRANCHED, OPTIONS.node_kinds!).get('[data-testid="condition-2"]')
+      const c = mountView(branched(step), BRANCHED, OPTIONS.node_kinds).get('[data-testid="condition-2"]')
       expect(c.get('[data-testid="condition-2-error"]').text()).toContain('There is no field ad')
     })
 
     it('highlights only the execution edge the condition took', () => {
-      expect(mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds!).get('[data-testid="canvas"]').attributes('data-walked')).toBe('e1,e4,e6')
+      expect(mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds).get('[data-testid="canvas"]').attributes('data-walked')).toBe('e1,e4,e6')
       expect(
-        mountView(branched(conditionStep({ port: 'no', condition: { expr: 'false', result: false, reads: [] } }), s1), BRANCHED, OPTIONS.node_kinds!)
+        mountView(branched(conditionStep({ port: 'no', condition: { expr: 'false', result: false, reads: [] } }), s1), BRANCHED, OPTIONS.node_kinds)
           .get('[data-testid="canvas"]')
           .attributes('data-walked'),
       ).toBe('e1,e4,e7')
     })
 
     it('draws the data inputs each condition node had, as data ports', () => {
-      const w = mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds!)
+      const w = mountView(branched(conditionStep(), r1()), BRANCHED, OPTIONS.node_kinds)
       expect(w.get('[data-testid="canvas-c1"]').attributes('data-inputs')).toBe('in:exec_in,d1:data_in:decision')
       expect(w.get('[data-testid="canvas-k1"]').attributes('data-inputs')).toBe('in:exec_in,event:data_in:event')
       expect(w.get('[data-testid="canvas-c1"]').attributes('data-outputs')).toBe('yes,no')
@@ -1067,7 +1067,7 @@ describe('TraceView', () => {
       },
     })
     i18n.global.locale.value = 'zh-CN'
-    const w = mountView({ ...t, facts: { member_is_bot: false, added_by_admin: true } as unknown as Trace['facts'] })
+    const w = mountView({ ...t, facts: { member_is_bot: false, added_by_admin: true } })
     expect(w.find('[data-testid="fact-sender_is_admin"]').exists()).toBe(false)
     expect(w.get('[data-testid="fact-added_by_admin"]').text()).toContain('由群主或群管理员拉进来')
     expect(w.find('[data-testid="fact-member_is_bot"]').exists()).toBe(false)
@@ -1147,7 +1147,7 @@ describe('TraceView', () => {
     const step = (over: Partial<Step>): Step => ({ node_id: 'x', kind: 'stop', name: '', started_at: '', duration_ms: 0, status: 'ok', port: 'out', ...over })
     const dry = (steps: Step[], over: Partial<Trace> = {}) => {
       const [src] = trace().steps!
-      return mountView(trace({ trigger: 'dry_run', task_id: 'dry-ab12', recorded: null, steps: [src, ...steps], ...over }), DRY, OPTIONS.node_kinds!)
+      return mountView(trace({ trigger: 'dry_run', task_id: 'dry-ab12', recorded: null, steps: [src, ...steps], ...over }), DRY, OPTIONS.node_kinds)
     }
 
     it('says it was a dry run in the header', () => {
@@ -1193,7 +1193,7 @@ describe('TraceView', () => {
 
     it('keeps a failed planned action looking failed', () => {
       const w = dry([
-        step({ node_id: 'a1', kind: 'delete_message', name: '删除', status: 'failed', port: '', error: { category: 'action', reason: 'other' } as StepError, action: action({ result: 'failed', reason: 'other' }) }),
+        step({ node_id: 'a1', kind: 'delete_message', name: '删除', status: 'failed', port: '', error: { category: 'action', reason: 'other' }, action: action({ result: 'failed', reason: 'other' }) }),
       ])
       expect(w.get('[data-testid="action-1-result"]').classes()).toContain('tone-red')
       expect(w.find('[data-testid="step-1-dry"]').exists()).toBe(false)

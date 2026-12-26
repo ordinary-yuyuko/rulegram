@@ -55,6 +55,7 @@ export function allowedInScope(navName: unknown, scope: Scope): boolean {
 export function visibleNavGroups(isRoot: boolean, scope: Scope): NavGroup[] {
   return navGroups
     .filter((g) => isRoot || !g.rootOnly)
+     
     .map((g) => ({ ...g, items: g.items.filter((i) => i.external || allowedInScope(i.name, scope)) }))
     .filter((g) => g.items.length > 0)
 }

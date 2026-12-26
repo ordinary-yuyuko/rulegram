@@ -36,7 +36,9 @@ const GRANT_CHOICES: { value: GrantChoice; label: string }[] = [
   { value: 'deny', label: 'group.grantDeny' },
 ]
 
-const { t, te, locale } = useI18n()
+const i18n = useI18n()
+const { t, locale } = i18n
+const te = (key: string) => i18n.te(key)
 const message = useMessage()
 const auth = useAuthStore()
 const { group, setGroup, reload } = useGroup()
@@ -140,10 +142,10 @@ function toggleMuteAsBan(on: boolean) {
   void saveSettings({ ...settings.value, mute_channel_as_ban: on })
 }
 
-const exportsAvailable = computed(() => !!group.value.record_exports?.available)
+const exportsAvailable = computed(() => group.value.record_exports?.available ?? false)
 const canDelegateExports = computed(() => (group.value.allowed_actions ?? []).includes('group.records.export.delegate'))
 const delegationDraft = ref<boolean | null>(null)
-const exportDelegation = computed(() => delegationDraft.value ?? !!group.value.record_exports?.delegation)
+const exportDelegation = computed(() => delegationDraft.value ?? group.value.record_exports?.delegation ?? false)
 const savingDelegation = ref(false)
 const delegationFailed = ref(false)
 

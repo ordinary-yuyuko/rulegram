@@ -49,6 +49,7 @@ function empty(v: FormattedQueryValue): boolean {
   return v === undefined || v === '' || (Array.isArray(v) && v.length === 0)
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- QueryField<T> is invariant in T, so no narrower constraint accepts every field type
 export function useQueryState<D extends Record<string, QueryField<any>>>(defs: D) {
   const route = useRoute()
   const router = useRouter()
@@ -69,13 +70,14 @@ export function useQueryState<D extends Record<string, QueryField<any>>>(defs: D
   function set(patch: Partial<Values<D>>) {
     assign(patch)
     const query: LocationQueryRaw = { ...route.query }
+    const drop = new Set<string>()
     for (const k of keys) {
       const f = defs[k]
       const out = f.format((values as Record<string, unknown>)[k])
-      if (empty(out) || same(out, f.format(f.default))) delete query[k]
+      if (empty(out) || same(out, f.format(f.default))) drop.add(k)
       else query[k] = out
     }
-    void router.replace({ query })
+    void router.replace({ query: Object.fromEntries(Object.entries(query).filter(([k]) => !drop.has(k))) })
   }
 
   watch(

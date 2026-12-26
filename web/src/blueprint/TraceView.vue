@@ -16,7 +16,13 @@ import { failedStep, tracePorts, walkedEdges } from './trace'
 const props = defineProps<{ trace: Trace; graph: Graph | null | undefined; nodeKinds?: BlueprintNodeKind[] | null; events?: BlueprintEvent[] | null }>()
 
 
-const { t, te } = useI18n()
+const i18n = useI18n()
+
+
+const { t } = i18n
+
+
+const te = (key: string) => i18n.te(key)
 
 const steps = computed<Step[]>(() => props.trace.steps ?? [])
 const failed = computed(() => failedStep(props.trace))
@@ -130,6 +136,7 @@ const joinWay = computed(() => {
   if (!j) return null
   if (j.via_join_request) return t('trace.join.request')
   if (j.via_chat_folder_invite_link) return t('trace.join.folder')
+   
   if (j.invite_link) return t('trace.join.link', { name: j.invite_link.name || t('trace.join.unnamed') })
   if (j.actor && j.member && j.actor.id !== j.member.id) return t('trace.join.added', { name: person(j.actor) })
   return t('trace.join.self')

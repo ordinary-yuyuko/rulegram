@@ -17,7 +17,7 @@ describe('buildLabel', () => {
 
 describe('frontendOutdated', () => {
   const page = (src: string) => `<!doctype html><html><head><script type="module" crossorigin src="${src}"></script></head><body></body></html>`
-  const serve = (html: string, status = 200) => vi.fn(async () => new Response(html, { status })) as unknown as typeof fetch
+  const serve = (html: string, status = 200) => vi.fn(() => Promise.resolve(new Response(html, { status }))) as unknown as typeof fetch
 
   afterEach(() => {
     document.head.innerHTML = ''

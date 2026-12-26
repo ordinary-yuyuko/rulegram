@@ -125,7 +125,7 @@ async function start() {
     updateSecondsLeft()
     if (phase.value !== 'waiting') return
     countdownTimer = setInterval(updateSecondsLeft, 1000)
-    pollTimer = setInterval(poll, POLL_MS)
+    pollTimer = setInterval(() => void poll(), POLL_MS)
   } catch {
     phase.value = 'unavailable'
   } finally {

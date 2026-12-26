@@ -127,8 +127,8 @@ function openLimits(g: RootGroupItem) {
   limitErrors.value = {}
   limitSummary.value = null
   drafts.value = {
-    blueprint_limit: { custom: !!g.blueprints?.custom, value: String(g.blueprints?.limit ?? '') },
-    llm_upstream_limit: { custom: !!g.group_llm_upstreams?.custom, value: String(g.group_llm_upstreams?.limit ?? '') },
+    blueprint_limit: { custom: g.blueprints?.custom ?? false, value: String(g.blueprints?.limit ?? '') },
+    llm_upstream_limit: { custom: g.group_llm_upstreams?.custom ?? false, value: String(g.group_llm_upstreams?.limit ?? '') },
   }
 }
 

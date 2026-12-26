@@ -155,7 +155,7 @@ async function logout() {
 onMounted(() => {
   document.addEventListener('keydown', onKeydown)
   void checkHealth()
-  healthTimer = setInterval(checkHealth, HEALTH_MS)
+  healthTimer = setInterval(() => void checkHealth(), HEALTH_MS)
   revealCurrentNav()
   updateNavFade()
   window.addEventListener('resize', updateNavFade)

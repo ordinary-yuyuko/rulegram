@@ -47,7 +47,9 @@ const MANAGE = 'group.blueprints.manage'
 const GC = 'group.blueprints.gc'
 const REASONS = ['invalid_input', 'name_taken', 'limit_reached', 'folder_is_default', 'folder_empty', 'layout_changed']
 
-const { t, te, locale } = useI18n()
+const i18n = useI18n()
+const { t, locale } = i18n
+const te = (key: string) => i18n.te(key)
 const router = useRouter()
 const openRow = useRowLink()
 const { confirm } = useConfirm()
@@ -326,7 +328,7 @@ async function patch(b: BlueprintItem, body: UpdateBlueprintInputBody) {
     const next = unwrap(await updateBlueprint({ path: { group_id: groupId.value, blueprint_id: b.id }, body }))
     for (const f of folders.value) {
       const i = f.blueprints?.findIndex((x) => x.id === b.id) ?? -1
-      if (i >= 0) f.blueprints![i] = { ...f.blueprints![i], ...next }
+      if (f.blueprints && i >= 0) f.blueprints[i] = { ...f.blueprints[i], ...next }
     }
     now.value = Date.now()
   } catch (err) {
@@ -340,7 +342,7 @@ async function patch(b: BlueprintItem, body: UpdateBlueprintInputBody) {
 function toggleBlueprint(e: Event, b: BlueprintItem) {
   const saved = () => {
     const at = folderOf(folders.value, b.id)
-    return at ? !!folders.value[at.folder].blueprints![at.index].enabled : b.enabled
+    return at ? (folders.value[at.folder].blueprints?.[at.index].enabled ?? false) : b.enabled
   }
   return applySwitch(e, saved, (enabled) => patch(b, { enabled }))
 }
@@ -495,7 +497,7 @@ function drop(e: DragEvent) {
   if (!d || !o) return
   if (d.kind === 'blueprint' && o.kind === 'blueprint') {
     const at = folderOf(folders.value, d.id)
-    const b = at ? folders.value[at.folder].blueprints![at.index] : null
+    const b = at ? (folders.value[at.folder].blueprints?.[at.index] ?? null) : null
     if (b) moveBlueprintTo(b, o.folder, o.before)
   } else if (d.kind === 'folder' && o.kind === 'folder') {
     const f = folders.value.find((x) => x.id === d.id)
@@ -675,6 +677,7 @@ async function loadFailures() {
 }
 
 function failureParts(f: ActionFailureItem) {
+   
   const source = f.source === 'group_setting' ? t('actionLogs.failureSetting') : t('actionLogs.failureBlueprint', { name: f.blueprint_name || t('actionLogs.deletedBlueprint') })
   const right = te(`actionLogs.right.${f.reason}`) ? t(`actionLogs.right.${f.reason}`) : te(`failure.reason.${f.reason}`) ? t(`failure.reason.${f.reason}`) : f.reason
   return { source, right, n: String(f.count), time: dayTime(f.last_at) }

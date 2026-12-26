@@ -18,7 +18,9 @@ const SPACE = /\s/u
 const NUMBER = /^(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|0[oO][0-7_]+|\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?)/
 
 function charAt(text: string, i: number): string {
-  return String.fromCodePoint(text.codePointAt(i)!)
+  const cp = text.codePointAt(i)
+  if (cp === undefined) throw new RangeError(`no character at ${i}`)
+  return String.fromCodePoint(cp)
 }
 
 function readString(text: string, start: number): { end: number; open: boolean } {
@@ -64,7 +66,8 @@ export function tokenize(text: string): Token[] {
       continue
     }
     if (c >= '0' && c <= '9') {
-      const m = NUMBER.exec(text.slice(start))!
+      const m = NUMBER.exec(text.slice(start))
+      if (!m) throw new Error(`no number at ${start}`)
       i += m[0].length
       out.push({ type: 'number', text: m[0], from: start, to: i })
       continue

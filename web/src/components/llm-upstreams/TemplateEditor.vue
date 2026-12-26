@@ -32,7 +32,7 @@ const testError = ref<string | null>(null)
 const missing = ref<{ name?: boolean; base_url?: boolean }>({})
 
 const isNew = computed(() => current.value === null)
-const dirty = computed(() => !current.value || name.value !== current.value.name)
+const dirty = computed(() => name.value !== current.value?.name)
 const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 const unsaved = computed(() => (current.value ? name.value !== current.value.name : !!(name.value || baseUrl.value)))
 const nameError = computed(() => (missing.value.name ? t('common.required') : formError.value?.fields.name))
@@ -61,8 +61,8 @@ watch(
 watch(
   () => props.template,
   (tpl) => {
-    if (tpl && current.value && tpl.id === current.value.id && !dirty.value) apply(tpl)
-    else if (tpl && current.value && tpl.id === current.value.id) current.value = tpl
+    if (tpl && tpl.id === current.value?.id && !dirty.value) apply(tpl)
+    else if (tpl && tpl.id === current.value?.id) current.value = tpl
   },
 )
 

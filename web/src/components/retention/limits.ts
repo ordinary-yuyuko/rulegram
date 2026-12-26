@@ -50,5 +50,6 @@ export function pairText(t: T, p: RetentionPair): string {
 
 export function fieldCode(err: unknown, field: string): string | null {
   if (!(err instanceof HttpError) || err.status !== 422) return null
+   
   return err.errors.find((e) => e.location === `body.${field}`)?.message || null
 }

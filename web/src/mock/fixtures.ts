@@ -375,7 +375,7 @@ export const BLUEPRINT_OPTIONS: BlueprintOptions = {
   service_kinds: ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer'],
   send_kinds: ['send_message', 'dm_admins'],
   node_kinds: [
-    ...PORT_OPTIONS.node_kinds!,
+    ...(PORT_OPTIONS.node_kinds ?? []),
     {
       kind: 'send_message',
       ref_prefix: 'a',
@@ -411,14 +411,14 @@ export const BLUEPRINT_OPTIONS: BlueprintOptions = {
       blocks: ['sender', 'reply', 'message'],
       default_blocks: ['message', 'sender'],
       config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'],
-      vars: PORT_OPTIONS.events![0].vars,
+      vars: PORT_OPTIONS.events?.[0].vars ?? null,
     },
     {
       event: 'member_join',
       blocks: ['member', 'join'],
       default_blocks: ['member', 'join'],
       config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'],
-      vars: PORT_OPTIONS.events![1].vars,
+      vars: PORT_OPTIONS.events?.[1].vars ?? null,
     },
     {
       event: 'join_request',
@@ -455,7 +455,7 @@ export const BLUEPRINT_VERSIONS: PageBlueprintVersionMeta = {
 }
 
 export function blueprint(id: number): BlueprintDetail {
-  const item = BLUEPRINTS.folders!.flatMap((f) => f.blueprints ?? []).find((b) => b.id === id)
+  const item = BLUEPRINTS.folders?.flatMap((f) => f.blueprints ?? []).find((b) => b.id === id)
   return {
     id,
     name: item?.name ?? 'ad-check',
@@ -525,7 +525,7 @@ function recordItem(id: number, i: number): ExecutionRecordItem {
     labels: i % 2 === 0 ? ['疑似广告'] : ['疑似广告', '链接'],
     summary: {
       excerpt: ['看看 这个', '加我领福利', '今天天气不错', '低价出售账号'][i % 4],
-      subject: { name: ['Alice', 'Bob', 'Carol'][i % 3], username: i % 3 === 2 ? null : 'user' + i },
+      subject: { name: ['Alice', 'Bob', 'Carol'][i % 3], username: i % 3 === 2 ? null : `user${i}` },
       answers: [{ node: '广告判断', question: 'ad', answer: i % 3 === 0 ? 'no' : 'yes', probability: 0.6 + (i % 4) / 10 }],
       link: `https://t.me/c/1234567890/${40 + i}`,
     },
@@ -562,7 +562,7 @@ const TRACE: Trace = {
   stopped_folder: false,
   profiles: [],
   steps: [],
-  facts: {} as Trace['facts'],
+  facts: {},
   snapshot: {} as Trace['snapshot'],
 }
 

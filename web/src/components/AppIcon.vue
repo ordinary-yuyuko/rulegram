@@ -7,6 +7,7 @@ const body = computed(() => PATHS[props.name])
 </script>
 
 <template>
+  <!-- eslint-disable vue/no-v-html -- icon SVG markup comes from the static in-repo icon table -->
   <svg
     class="icon"
     viewBox="0 0 24 24"
@@ -20,6 +21,7 @@ const body = computed(() => PATHS[props.name])
     aria-hidden="true"
     v-html="body"
   />
+  <!-- eslint-enable vue/no-v-html -->
 </template>
 
 <style scoped>

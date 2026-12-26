@@ -45,6 +45,7 @@ export function useConfirm() {
             await o.action()
             finish(() => { resolve(true); })
           } catch (e) {
+            // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- rethrows the action's own error unchanged
             finish(() => { reject(e); })
           }
           return true

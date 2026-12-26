@@ -185,8 +185,9 @@ function syncDiagnostics() {
 }
 
 onMounted(() => {
+  if (!host.value) throw new Error('ExprInput host is not mounted')
   view = new EditorView({
-    parent: host.value!,
+    parent: host.value,
     state: EditorState.create({
       doc: props.modelValue,
       extensions: [

@@ -53,6 +53,7 @@ const id = useId()
       fill="currentColor"
       stroke="none"
     >
+      <!-- eslint-disable-next-line vue/no-bare-strings-in-template -- decorative Latin/Japanese lettering around the login sigil, not UI copy -->
       <textPath :href="`#${id}-ring`">MADOUMAKI · 魔導巻 · GRIMOIRE · SCRIPTUM · 魔導書 · BLUEPRINT · RULE · NODE · LINK ·</textPath>
     </text>
     <path d="M200 54 326.4 273 73.6 273Z" />

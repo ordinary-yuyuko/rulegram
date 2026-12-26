@@ -32,6 +32,7 @@ const storage = computed(() => props.trace.image_storage ?? null)
 const recordNode = computed(() => {
   const id = props.trace.recorded
   if (!id) return ''
+   
   return props.trace.steps?.find((x) => x.node_id === id)?.name || props.graph?.nodes?.find((n) => n.id === id)?.name || id
 })
 </script>

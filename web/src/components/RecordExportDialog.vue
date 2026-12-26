@@ -29,7 +29,7 @@ const show = defineModel<boolean>('show', { required: true })
 const { t } = useI18n()
 const message = useMessage()
 
-const filters = ref<Filters>(emptyFilters())
+const draftFilters = ref<Filters>(emptyFilters())
 const mode = ref<Mode>('all')
 const nText = ref('')
 const withImages = ref(false)
@@ -52,9 +52,9 @@ const nValue = computed(() => (/^\d+$/.test(nText.value.trim()) ? Number(nText.v
 const nInvalid = computed(() => mode.value !== 'all' && !(Number.isSafeInteger(nValue.value) && nValue.value >= 1))
 const limit = computed<RecordExportLimit>(() => (mode.value === 'all' ? { mode: 'all' } : { mode: mode.value, n: nValue.value }))
 const redaction = computed(() => (redact.value ? REDACTIONS.filter((r) => picked.value.includes(r)) : null))
-const rangeBad = computed(() => badRange(filters.value))
+const rangeBad = computed(() => badRange(draftFilters.value))
 const labelProblem = ref<string | null>(null)
-const snapshot = () => JSON.stringify([filters.value, mode.value, nText.value, withImages.value, redact.value, [...picked.value].sort()])
+const snapshot = () => JSON.stringify([draftFilters.value, mode.value, nText.value, withImages.value, redact.value, [...picked.value].sort()])
 const dirty = computed(() => initial.value !== '' && snapshot() !== initial.value)
 const onlyGroup = computed(() => redact.value && picked.value.length === 1 && picked.value[0] === 'group')
 
@@ -88,8 +88,8 @@ function size(bytes: number) {
 }
 
 function setFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
-  if (filters.value[key] === value) return
-  filters.value = { ...filters.value, [key]: value }
+  if (draftFilters.value[key] === value) return
+  draftFilters.value = { ...draftFilters.value, [key]: value }
 }
 
 function togglePick(r: string, on: boolean) {
@@ -105,7 +105,7 @@ async function runPreview() {
   }
   preview.value = { state: 'loading' }
   try {
-    const body = unwrap(await previewRecordExport({ path: { group_id: props.groupId }, body: { filter: filterOf(filters.value), limit: limit.value } }))
+    const body = unwrap(await previewRecordExport({ path: { group_id: props.groupId }, body: { filter: filterOf(draftFilters.value), limit: limit.value } }))
     if (gen === previewGen) preview.value = { state: 'done', body }
   } catch {
     if (gen === previewGen) preview.value = { state: 'failed' }
@@ -135,7 +135,7 @@ async function loadQuota() {
 }
 
 function reset() {
-  filters.value = { ...props.filters, labels: [...props.filters.labels] }
+  draftFilters.value = { ...props.filters, labels: [...props.filters.labels] }
   mode.value = 'all'
   nText.value = ''
   withImages.value = false
@@ -165,7 +165,7 @@ watch(
   { immediate: true },
 )
 
-watch([filters, mode, nText, labelProblem], () => {
+watch([draftFilters, mode, nText, labelProblem], () => {
   if (show.value) schedulePreview()
 })
 
@@ -191,7 +191,7 @@ async function submit() {
     const exp = unwrap(
       await createRecordExport({
         path: { group_id: props.groupId },
-        body: { filter: filterOf(filters.value), limit: limit.value, with_images: withImages.value, redaction: redaction.value },
+        body: { filter: filterOf(draftFilters.value), limit: limit.value, with_images: withImages.value, redaction: redaction.value },
       }),
     )
     message.success(t('recordExportDialog.submitted'))
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
             <span class="label">{{ t('records.filterBlueprint') }}</span>
             <select
               class="rg-input"
-              :value="filters.blueprint"
+              :value="draftFilters.blueprint"
               data-testid="export-filter-blueprint"
               @change="setFilter('blueprint', ($event.target as HTMLSelectElement).value)"
             >
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
             >
               <button
                 type="button"
-                :aria-pressed="filters.event === ''"
+                :aria-pressed="draftFilters.event === ''"
                 data-testid="export-filter-event-all"
                 @click="setFilter('event', '')"
               >
@@ -291,7 +291,7 @@ onBeforeUnmount(() => {
                 v-for="e in EVENTS"
                 :key="e"
                 type="button"
-                :aria-pressed="filters.event === e"
+                :aria-pressed="draftFilters.event === e"
                 :data-testid="`export-filter-event-${e}`"
                 @click="setFilter('event', e)"
               >
@@ -305,7 +305,7 @@ onBeforeUnmount(() => {
               class="label"
             >{{ t('records.filterLabel') }} <span class="muted">· {{ t('records.filterLabelHint', { n: MAX_LABELS }) }}</span></span>
             <LabelsInput
-              :value="filters.labels"
+              :value="draftFilters.labels"
               :max="MAX_LABELS"
               :max-length="LABEL_LENGTH"
               trim
@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
               <input
                 type="datetime-local"
                 class="rg-input mono"
-                :value="filters.since"
+                :value="draftFilters.since"
                 :aria-invalid="rangeBad || undefined"
                 :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
                 data-testid="export-filter-since"
@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
               <input
                 type="datetime-local"
                 class="rg-input mono"
-                :value="filters.until"
+                :value="draftFilters.until"
                 :aria-invalid="rangeBad || undefined"
                 :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
                 data-testid="export-filter-until"

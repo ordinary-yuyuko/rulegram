@@ -11,6 +11,7 @@ const name = computed(() => (props.bot.username ? `@${props.bot.username}` : t('
 const registrant = computed(() => {
   const o = props.bot.owner
   if (!o) return ''
+   
   return t('execBot.registrant', { name: o.display_name || String(o.telegram_id) })
 })
 </script>

@@ -46,7 +46,9 @@ function oneOf<T extends string>(all: readonly T[]): QueryField<'' | T> {
   }
 }
 
-const { t, te } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
+const te = (key: string) => i18n.te(key)
 const route = useRoute()
 const openRow = useRowLink()
 const { group } = useGroup()
@@ -149,6 +151,7 @@ function pick(prefix: string, key: string | null | undefined): string {
 
 function sourceText(r: ActionLogItem): string {
   if (r.source === 'group_setting') return `${t('actions.source.group_setting')} · ${pick('actions.serviceKind', r.service_kind)}`
+   
   const parts = [r.blueprint_name || t('actionLogs.deletedBlueprint')]
   if (r.version !== null) parts.push(`v${r.version}`)
   if (r.node_name) parts.push(r.node_name)

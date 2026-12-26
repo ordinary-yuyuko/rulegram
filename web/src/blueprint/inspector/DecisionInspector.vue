@@ -21,7 +21,9 @@ const props = defineProps<{
   importing?: boolean
 }>()
 const emit = defineEmits<{ update: [config: DecisionConfig] }>()
-const { t, te } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
+const te = (key: string) => i18n.te(key)
 const text = useIssueText()
 
 const platform = computed(() => props.options.llm_upstreams.platform ?? [])
@@ -144,7 +146,8 @@ function setType(i: number, type: 'yes_no' | 'choice') {
 function setCriterion(i: number, key: 'yes' | 'no', value: string) {
   editQuestion(i, (q) => {
     if (value) q[key] = value
-    else delete q[key]
+    else if (key === 'yes') delete q.yes
+    else delete q.no
   })
 }
 
@@ -174,6 +177,7 @@ function toggleQuestion(i: number) {
   collapsed.value[i] = !collapsed.value[i]
 }
 
+ 
 const questionTitle = (q: Question, i: number) => q.instructions?.trim() || t('blueprintEditor.decision.question', { n: i + 1 })
 const questionHasIssues = (i: number) => issuesUnder(props.issues, `config/questions/${i}`).length > 0
 

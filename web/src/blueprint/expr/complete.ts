@@ -76,7 +76,7 @@ function endsOperand(t: Token | undefined): boolean {
 export function complete(text: string, cursor: number, scope: Scope): Completion | null {
   const ts = tokenize(text.slice(0, cursor))
   const last = ts.at(-1)
-  const touching = last && last.to === cursor ? last : undefined
+  const touching = last?.to === cursor ? last : undefined
 
   if (touching?.type === 'string') {
     if (!touching.open) return null

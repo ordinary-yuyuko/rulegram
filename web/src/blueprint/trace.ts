@@ -155,6 +155,7 @@ export function kvLine(kv: KVStepLike): string {
 }
 
 export function kvErrorField(error: ExprIssue | null | undefined): string {
+   
   return error?.field || 'key'
 }
 
@@ -175,7 +176,9 @@ export function failedStep(trace: Trace): Step | undefined {
 }
 
 export function useTraceText() {
-  const { t, te } = useI18n()
+  const i18n = useI18n()
+  const { t } = i18n
+  const te = (key: string) => i18n.te(key)
   const pick = (base: string, key: string | null | undefined, fallback?: string) =>
     key && te(`${base}.${key}`) ? t(`${base}.${key}`) : (fallback ?? key ?? t('common.unknown'))
   const category = (c: string) => pick('failure.category', c, t('failure.category.internal'))

@@ -51,6 +51,12 @@ const INPUTS: ConditionInputs = new Map([
   ],
 ])
 
+function edgeClass(e: CanvasEdge | undefined): string {
+  const c = e?.class
+  if (typeof c !== 'string') throw new Error(`edge class is not a string: ${typeof c}`)
+  return c
+}
+
 function mountCanvas(
   readonly = false,
   graph = GRAPH,
@@ -249,7 +255,7 @@ describe('BlueprintCanvas', () => {
   it('draws the edge leaving No dashed, and Yes solid', async () => {
     const { edges } = mountCanvas(false, CONDITION, INPUTS)
     await flushPromises()
-    const cls = Object.fromEntries(edges.value.map((e) => [e.id, String(e.class)]))
+    const cls = Object.fromEntries(edges.value.map((e) => [e.id, edgeClass(e)]))
     expect(cls.e3).toContain('branch-no')
     expect(cls.e3).toContain('exec')
     expect(cls.e2).not.toContain('branch-no')
@@ -261,13 +267,13 @@ describe('BlueprintCanvas', () => {
     const { wrapper, edges } = mountCanvas(false, CONDITION, new Map([['c1', []]]))
     await flushPromises()
     expect(wrapper.get('[data-testid="node-c1"]').find('.bp-port.stray[data-handleid="d1"]').exists()).toBe(true)
-    expect(String(edges.value.find((e) => e.id === 'e1')!.class)).toContain('has-error')
+    expect(edgeClass(edges.value.find((e) => e.id === 'e1'))).toContain('has-error')
   })
   it('draws a warned data edge in the warning style and names the warning on hover', async () => {
     const { wrapper, edges } = mountCanvas(false, CONDITION, INPUTS, new Map([['e1', 'may read nil']]))
     await flushPromises()
-    expect(String(edges.value.find((e) => e.id === 'e1')!.class)).toContain('has-warning')
-    expect(String(edges.value.find((e) => e.id === 'e2')!.class)).not.toContain('has-warning')
+    expect(edgeClass(edges.value.find((e) => e.id === 'e1'))).toContain('has-warning')
+    expect(edgeClass(edges.value.find((e) => e.id === 'e2'))).not.toContain('has-warning')
     const flow = wrapper.findComponent(VueFlow)
     flow.vm.$emit('edgeMouseEnter', { event: new MouseEvent('mouseenter', { clientX: 40, clientY: 30 }), edge: { id: 'e1' } })
     await flushPromises()
@@ -284,8 +290,8 @@ describe('BlueprintCanvas', () => {
     const { edges } = mountCanvas(true, CONDITION, INPUTS)
     await flushPromises()
     for (const e of edges.value) {
-      expect(String(e.class)).not.toContain('dim')
-      expect(String(e.class)).not.toContain('walked')
+      expect(edgeClass(e)).not.toContain('dim')
+      expect(edgeClass(e)).not.toContain('walked')
     }
   })
 

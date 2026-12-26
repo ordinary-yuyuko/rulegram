@@ -35,7 +35,7 @@ watchEffect(() => { applyTokens(prefs.effectiveTheme); })
     <NMessageProvider
       placement="bottom-right"
       :duration="3300"
-      :keep-alive-on-hover="true"
+      keep-alive-on-hover
     >
       <NDialogProvider>
         <div

@@ -46,7 +46,7 @@ const problem = computed(() => {
   if (full.value) return t('common.labels.full', { n: props.max })
   if (CONTROL.test(v)) return t('common.labels.control')
   if (EDGE_SPACE.test(v)) return t('common.labels.edgeSpace')
-  if ([...v].length > props.maxLength) return t('common.labels.tooLong', { n: props.maxLength })
+  if (Array.from(v).length > props.maxLength) return t('common.labels.tooLong', { n: props.maxLength })
   if (taken(v)) return t('common.labels.duplicate', { label: v })
   return null
 })

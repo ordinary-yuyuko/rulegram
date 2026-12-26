@@ -50,7 +50,7 @@ function step(from: number, delta: 1 | -1): number {
 
 function onKey(e: KeyboardEvent, i: number) {
   const n = props.options.length
-  let to = -1
+  let to: number
   if (e.key === 'ArrowRight' || e.key === 'ArrowDown') to = step(i, 1)
   else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') to = step(i, -1)
   else if (e.key === 'Home') to = step(n - 1, 1)
@@ -89,9 +89,11 @@ function onKey(e: KeyboardEvent, i: number) {
         :option="o"
         :checked="o.value === modelValue"
       >
+        <!-- eslint-disable vue/no-useless-mustaches -- a literal space here would be dropped by whitespace condensing -->
         {{ o.label }}<template v-if="o.note">
           {{ ' ' }}<small class="rg-seg-note">{{ o.note }}</small>
         </template>
+        <!-- eslint-enable vue/no-useless-mustaches -->
       </slot>
     </button>
   </div>

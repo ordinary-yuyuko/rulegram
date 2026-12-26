@@ -43,7 +43,7 @@ describe('prefs store', () => {
     expect(i18n.global.locale.value).toBe(expected)
   })
 
-  it('persists locale across a reload', async () => {
+  it('persists locale across a reload', () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['fr'])
     const prefs = freshStore()
     prefs.setLocale('zh-CN')

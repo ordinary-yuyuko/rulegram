@@ -61,7 +61,7 @@ const listError = (l: typeof allowlist | typeof pending) => (l.error.value ? sta
 const listErrorText = (l: typeof allowlist | typeof pending) => t(listError(l) === 503 ? 'common.unavailable' : 'common.loadFailed')
 
 const notFound = computed(
-  () => modeError.value === 404 || [allowlist, pending, rejected].some((l) => listError(l as typeof pending) === 404),
+  () => modeError.value === 404 || [allowlist, pending, rejected].some((l) => listError(l) === 404),
 )
 
 const modes: { value: Mode; icon: 'globe' | 'gate' }[] = [
@@ -77,6 +77,7 @@ const SOURCE_LABEL: Record<AllowlistItem['source'], string> = {
 
 function rootName(r: RootRef | null | undefined): string {
   if (!r) return t('common.unknown')
+   
   return r.display_name || String(r.telegram_id)
 }
 

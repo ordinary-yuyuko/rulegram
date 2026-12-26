@@ -100,7 +100,7 @@ async function fetch() {
 
 const retained = computed(() => {
   const d = data.value
-  if (!d?.retained_from || d.retention_days == null || loadedFrom.value === null) return null
+  if (!d?.retained_from || d.retention_days === null || d.retention_days === undefined || loadedFrom.value === null) return null
   return loadedFrom.value < d.retained_from ? { days: d.retention_days, from: d.retained_from } : null
 })
 

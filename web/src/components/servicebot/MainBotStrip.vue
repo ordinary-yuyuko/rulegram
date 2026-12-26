@@ -11,6 +11,7 @@ const labelId = useId()
 const username = computed(() => props.view?.candidates?.find((c) => c.kind === 'instance')?.username ?? null)
 const asService = computed(() => (props.view?.current ? props.view.current.kind === 'instance' : !!props.view?.implicit))
 const facts = computed(() => (props.view?.current?.kind === 'instance' ? props.view.current : null))
+ 
 const initial = computed(() => Array.from(username.value || 'R')[0]?.toUpperCase() ?? 'R')
 </script>
 

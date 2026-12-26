@@ -278,8 +278,9 @@ async function askDeleteFiltered() {
       hasFilter ? filterTags(t, filter, blueprintName) : [],
     ),
     positiveText: t('records.delete'),
-    action: async () => {
+    action: () => {
       void deleteFiltered(id, filter, maxId, total)
+      return Promise.resolve()
     },
   })
 }

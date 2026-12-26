@@ -19,6 +19,7 @@ function endProgress() {
 
 export const router = createRouter({
   history: createWebHistory(),
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the replacement only exists in vue-router/experimental
   scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   routes: [
     { path: '/login', name: 'login', meta: { title: 'login.tabTitle' }, component: () => import('./pages/LoginPage.vue') },

@@ -45,6 +45,7 @@ function key(input: HTMLInputElement, init: KeyboardEventInit) {
 enableAutoUnmount(afterEach)
 
 describe('CommandPalette', () => {
+  let scrollIntoView = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
   beforeEach(() => {
     i18n.global.locale.value = 'en'
     setActivePinia(createPinia())
@@ -58,18 +59,19 @@ describe('CommandPalette', () => {
       },
       response: new Response(null, { status: 200 }),
     })
-    Element.prototype.scrollIntoView = vi.fn()
+    scrollIntoView = vi.fn<(arg?: boolean | ScrollIntoViewOptions) => void>()
+    Element.prototype.scrollIntoView = scrollIntoView
     shellGroup.value = null
   })
 
   it('links the input to the active option and keeps it in view', async () => {
     const { input } = await open()
-    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0]!.id)
-    expect(options()[0]!.getAttribute('tabindex')).toBe('-1')
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[0].id)
+    expect(options()[0].getAttribute('tabindex')).toBe('-1')
     key(input, { key: 'ArrowDown' })
     await flushPromises()
-    expect(input.getAttribute('aria-activedescendant')).toBe(options()[1]!.id)
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(input.getAttribute('aria-activedescendant')).toBe(options()[1].id)
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
   })
 
   it('ignores Enter while an input method is composing', async () => {

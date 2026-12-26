@@ -44,6 +44,7 @@ export function useUnsavedGuard(dirty: Ref<boolean> | (() => boolean), text: () 
     if (!toValue(dirty)) return
     e.preventDefault()
     // 旧版 Chrome 和 Safari 只认 returnValue
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- older Chrome and Safari need returnValue
     e.returnValue = ''
   }
   onMounted(() => { window.addEventListener('beforeunload', onBeforeUnload); })

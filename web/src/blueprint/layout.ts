@@ -3,7 +3,7 @@ import type { BlueprintFolder, LayoutFolderInput } from '../api/gen/types.gen'
 export const BLUEPRINT_DRAG = 'application/x-madoumaki-blueprint'
 export const FOLDER_DRAG = 'application/x-madoumaki-folder'
 
-function copy(folders: BlueprintFolder[]): BlueprintFolder[] {
+function copy(folders: BlueprintFolder[]): (BlueprintFolder & { blueprints: NonNullable<BlueprintFolder['blueprints']> })[] {
   return folders.map((f) => ({ ...f, blueprints: [...(f.blueprints ?? [])] }))
 }
 
@@ -22,8 +22,8 @@ export function moveBlueprint(folders: BlueprintFolder[], blueprintId: number, t
   const to = next.find((f) => f.id === toFolderId)
   if (!from || !to) return folders
   const sameFolder = next[from.folder] === to
-  const [b] = next[from.folder].blueprints!.splice(from.index, 1)
-  const list = to.blueprints!
+  const [b] = next[from.folder].blueprints.splice(from.index, 1)
+  const list = to.blueprints
   const at = sameFolder && from.index < before ? before - 1 : before
   list.splice(Math.max(0, Math.min(at, list.length)), 0, b)
   return next

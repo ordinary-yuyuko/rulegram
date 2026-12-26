@@ -50,7 +50,9 @@ const FIT = { maxZoom: 1, padding: 28 }
 
 const nodes = defineModel<CanvasNode[]>('nodes', { required: true })
 const edges = defineModel<CanvasEdge[]>('edges', { required: true })
-const { t, te } = useI18n()
+const i18n = useI18n()
+const { t } = i18n
+const te = (key: string) => i18n.te(key)
 const prefs = usePrefsStore()
 const root = ref<HTMLElement | null>(null)
 const instance = ref<VueFlowInstance | null>(null)
@@ -61,7 +63,7 @@ const dotSize = computed(() => (prefs.effectiveTheme === 'light' ? 0.75 : 1))
 const ariaLabels = computed(() => ({
   'node.a11yDescription.default': t('blueprintEditor.flow.nodeA11yDescription'),
   'node.a11yDescription.keyboardDisabled': t('blueprintEditor.flow.nodeKeyboardDisabled'),
-  'node.a11yDescription.ariaLiveMessage': ({ x, y }: { direction: string; x: number; y: number }) => t('blueprintEditor.flow.a11yMoved', { x: Math.round(x), y: Math.round(y) }),
+  'node.a11yDescription.ariaLiveMessage': ({ x, y }: { x: number; y: number }) => t('blueprintEditor.flow.a11yMoved', { x: Math.round(x), y: Math.round(y) }),
   'edge.a11yDescription.default': t('blueprintEditor.flow.edgeA11yDescription'),
   'controls.ariaLabel': t('blueprintEditor.flow.controls'),
   'controls.zoomIn.ariaLabel': t('blueprintEditor.zoomIn'),
@@ -169,7 +171,7 @@ function dragState(id: string, port: string, input: boolean): DragState | null {
 const typeLabel = (type: string | undefined) => (type && te(`blueprintTerms.type.${type}`) ? t(`blueprintTerms.type.${type}`) : (type ?? ''))
 
 function wantLabel(type: string | undefined) {
-  const members = (type && props.typeGroups?.[type]) || []
+  const members = (type ? props.typeGroups?.[type] : undefined) ?? []
   if (!members.length) return typeLabel(type)
   return t('blueprintEditor.connect.typeGroup', { name: typeLabel(type), members: members.map(typeLabel).join(t('blueprintEditor.connect.typeSep')) })
 }
@@ -225,7 +227,7 @@ provide(canvasKey, {
   isValidConnection: validate,
   dragState,
   link: (id, port, input) => links.value.get(`${input ? 'in' : 'out'}:${id}:${port}`),
-  readonly: () => !!props.readonly,
+  readonly: () => props.readonly,
   walk: (id) => (props.walkedNodes ? (props.walkedNodes.get(id) ?? 'dim') : null),
 })
 
@@ -236,7 +238,7 @@ function edgeClass(e: CanvasEdge) {
   const exec = !known || isExec(known)
   const line = exec ? `exec${e.sourceHandle === 'no' ? ' branch-no' : ''}` : `data bp-type-${out?.type ?? inp?.type}`
   const trail = exec && props.walkedEdges ? (props.walkedEdges.has(e.id) ? ' walked' : ' dim') : ''
-  const error = !out || !inp || out.stray || inp.stray || props.edgeErrors?.has(e.id)
+  const error = !out || !inp || !!out.stray || !!inp.stray || props.edgeErrors?.has(e.id)
   const warning = !error && props.edgeWarnings?.has(e.id)
   return `bp-edge ${line}${error ? ' has-error' : warning ? ' has-warning' : ''}${trail}`
 }
@@ -456,10 +458,10 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       :edge-types="edgeTypes"
       :nodes-draggable="!readonly"
       :nodes-connectable="!readonly"
-      :elements-selectable="true"
+      elements-selectable
       :edges-reconnectable="false"
       :delete-key-code="readonly ? null : ['Backspace', 'Delete']"
-      :snap-to-grid="true"
+      snap-to-grid
       :snap-grid="[4, 4]"
       :min-zoom="MIN_ZOOM"
       :max-zoom="MAX_ZOOM"

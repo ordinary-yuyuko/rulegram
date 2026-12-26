@@ -68,6 +68,7 @@ const form = reactive({
   replyText: '',
   replySender: person(),
   member: person(),
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- vue-tsc needs this assertion
   method: 'self' as JoinMethod,
   applicant: person(),
   requestBio: '',
@@ -205,8 +206,8 @@ function onTabKey(e: KeyboardEvent) {
 function readBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => { resolve(String(reader.result)); }
-    reader.onerror = () => { reject(reader.error); }
+    reader.onload = () => { resolve(reader.result as string); }
+    reader.onerror = () => { reject(reader.error ?? new Error('FileReader failed')); }
     reader.readAsDataURL(file)
   })
 }

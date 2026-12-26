@@ -213,7 +213,7 @@ describe('RootAccessPage', () => {
     api.approveAdmissionRequest.mockResolvedValue(failed(409))
     const wrapper = await mountPage()
     await wrapper.get('[data-testid="approve--2001"]').trigger('click')
-    await (dialogWarning.mock.calls[0]![0] as DialogOptions).onPositiveClick()
+    await (dialogWarning.mock.calls[0][0] as DialogOptions).onPositiveClick()
     await flushPromises()
     expect(wrapper.get('[data-testid="requests-notice"]').text()).toContain('Undo the rejection')
   })

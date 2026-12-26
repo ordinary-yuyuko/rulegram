@@ -128,7 +128,7 @@ describe('KVInspector', () => {
     expect(last(w).amount).toBe('-{{ n }}')
   })
 
-  it('moves the amount errors past the minus sign', async () => {
+  it('moves the amount errors past the minus sign', () => {
     const w = mountInspector('kv_write', { op: 'incr', key: 'k', amount: '-x', max_wait: 10 }, { issues: [{ path: 'config/amount', code: 'kv_not_integer', from: 0, to: 2 }] })
     expect(input(w, 'kv-amount').props('errors')).toEqual([{ path: 'config/amount', code: 'kv_not_integer', from: 0, to: 1 }])
     expect(w.get('[data-testid="kv-amount-issues"]').text()).toContain('integer')

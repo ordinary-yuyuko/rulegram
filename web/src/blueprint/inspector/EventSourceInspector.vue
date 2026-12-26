@@ -37,7 +37,11 @@ const EXCLUDE: Record<EventKind, { key: keyof Exclude; label: string; hint?: str
   join_request: [],
 }
 
-const { t, te } = useI18n()
+const i18n = useI18n()
+
+const { t } = i18n
+
+const te = (key: string) => i18n.te(key)
 
 const event = computed(() => props.config.event ?? 'message')
 const fields = computed(() => props.events?.find((e) => e.event === event.value)?.config_fields ?? [])

@@ -71,7 +71,8 @@ function isDefault(f: Field) {
 
 function restore(f: Field) {
   draft.value[f] = defaults.value[f]
-  delete fieldErrors.value[f]
+  const { [f]: _, ...rest } = fieldErrors.value
+  fieldErrors.value = rest
 }
 
 async function save() {

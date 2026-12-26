@@ -12,7 +12,7 @@ describe('suffixed', () => {
     const long = '蓝'.repeat(NAME_MAX)
     expect(suffixed(long, 1)).toBe(long)
     expect(suffixed(long, 2)).toBe(`${'蓝'.repeat(NAME_MAX - 4)} (2)`)
-    expect([...suffixed(long, 10)].length).toBe(NAME_MAX)
+    expect(Array.from(suffixed(long, 10)).length).toBe(NAME_MAX)
     expect(suffixed('a'.repeat(40), 1)).toBe('a'.repeat(NAME_MAX))
   })
 })

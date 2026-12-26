@@ -10,6 +10,7 @@ afterEach(() => vi.unstubAllGlobals())
 async function copyWith(writeText: () => Promise<void>) {
   i18n.global.locale.value = 'en'
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- stubs the execCommand clipboard fallback that copyText uses
   document.execCommand = vi.fn().mockReturnValue(false)
   const wrapper = mount(BuildStamp, { global: { plugins: [i18n] }, attachTo: document.body })
   await wrapper.get('[data-testid="build-label"]').trigger('click')

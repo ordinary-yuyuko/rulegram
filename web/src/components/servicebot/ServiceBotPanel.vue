@@ -14,7 +14,9 @@ import ServiceBotPicker from './ServiceBotPicker.vue'
 type Bot = Pick<ServiceBotCandidate, 'kind' | 'bot_id' | 'username' | 'name'>
 
 const emit = defineEmits<{ view: [body: ServiceBotBody | null] }>()
-const { t, te, locale } = useI18n()
+const i18n = useI18n()
+const { t, locale } = i18n
+const te = (key: string) => i18n.te(key)
 const message = useMessage()
 const { confirm } = useConfirm()
 const pickerLabel = useId()
@@ -37,6 +39,7 @@ function keyOf(b: Pick<Bot, 'kind' | 'bot_id'>) {
 function nameOf(b: Bot) {
   if (b.kind === 'instance') return t('serviceBot.instanceBot')
   if (b.username) return `@${b.username}`
+   
   return b.name || String(b.bot_id)
 }
 
@@ -53,6 +56,7 @@ const reason = computed(() => (view.value && !view.value.serving ? view.value.no
 const inGroup = computed(() => !!current.value && current.value.status !== 'left')
 const notAdmin = computed(() => inGroup.value && current.value?.is_admin === false)
 const privacyOn = computed(() => notAdmin.value && current.value?.reads_all_messages === false)
+ 
 const dmLink = computed(() => (inGroup.value ? current.value?.dm_link || null : null))
 const currentHandle = computed(() => {
   const c = current.value
@@ -159,7 +163,7 @@ const switchFailed = ref<Partial<Record<SwitchKey, boolean>>>({})
 
 function switchValue(key: SwitchKey) {
   const saved = key === 'serviceBot' ? group.value.service_bot?.delegation : group.value.send_nodes?.delegation
-  return switchDraft.value[key] ?? !!saved
+  return switchDraft.value[key] ?? saved
 }
 
 async function writeSwitch(key: SwitchKey, enabled: boolean) {

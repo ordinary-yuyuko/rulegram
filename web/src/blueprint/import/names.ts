@@ -2,8 +2,8 @@ export const NAME_MAX = 32
 
 export function suffixed(base: string, n: number, max = NAME_MAX): string {
   const tail = n > 1 ? ` (${n})` : ''
-  const chars = [...base]
-  const room = max - [...tail].length
+  const chars = Array.from(base)
+  const room = max - Array.from(tail).length
   return `${chars.slice(0, Math.max(0, room)).join('')}${tail}`
 }
 

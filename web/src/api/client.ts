@@ -9,7 +9,7 @@ function skipsUnauthorizedRedirect(path: string): boolean {
   return path === '/api/me' || path.startsWith('/api/auth/login-requests')
 }
 
-export function setupApiClient(onUnauthorized: () => void, onBotsOnly: () => void = () => {}) {
+export function setupApiClient(onUnauthorized: () => void, onBotsOnly: () => void = () => undefined) {
   client.setConfig({ baseUrl: '', credentials: 'same-origin' })
   client.interceptors.response.use((response, request) => {
     if (response.status === 403) {

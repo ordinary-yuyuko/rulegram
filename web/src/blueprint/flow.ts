@@ -85,12 +85,12 @@ export function renameNodeRef(nodes: CanvasNode[], edges: CanvasEdge[], id: stri
     nodes: nodes.map((n) => {
       const ref = n.id === id ? next : n.data.ref
       const spec = n.type ? REF_INPUT[n.type] : undefined
-      const cfg = (n.data.config ?? {}) as Record<string, unknown>
+      const cfg = (n.data.config ?? {})
       const patch: Record<string, string> = {}
       for (const f of spec?.fields ?? []) {
         const expr = cfg[f]
         if (typeof expr !== 'string') continue
-        const renamed = (spec!.template ? renameTemplateRef : renameRef)(expr, old, next)
+        const renamed = (spec?.template ? renameTemplateRef : renameRef)(expr, old, next)
         if (renamed !== expr) patch[f] = renamed
       }
       const changed = Object.keys(patch).length > 0
@@ -111,7 +111,8 @@ function reaches(from: string, goal: string, edges: Pick<CanvasEdge, 'source' | 
   const seen = new Set<string>()
   const stack = [from]
   while (stack.length) {
-    const cur = stack.pop()!
+    const cur = stack.pop()
+    if (cur === undefined) break
     if (cur === goal) return true
     if (seen.has(cur)) continue
     seen.add(cur)

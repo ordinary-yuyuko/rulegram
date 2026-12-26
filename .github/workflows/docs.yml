@@ -1,0 +1,65 @@
+name: docs
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - docs/**
+      - web/src/i18n/zh-CN.ts
+      - config.example.toml
+      - deploy/.env.example
+      - .github/workflows/docs.yml
+  pull_request:
+    paths:
+      - docs/**
+      - web/src/i18n/zh-CN.ts
+      - config.example.toml
+      - deploy/.env.example
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: 24.24.0
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 页脚的「最后更新」取自每个页面的 git 提交时间。
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable
+      # corepack 只在当前目录找 package.json；仓库根没有，pnpm -C docs 会用到 corepack 默认的最新版并被 docs 的 packageManager 拒绝。
+      - run: corepack install -g "$(node -p "require('./docs/package.json').packageManager")"
+      - run: pnpm -C docs install --frozen-lockfile
+      - run: pnpm -C docs build
+      - run: git diff --exit-code docs/pnpm-lock.yaml
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: docs/.vitepress/dist
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

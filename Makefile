@@ -71,6 +71,7 @@ lint:
 audit:
 	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 	pnpm -C web audit --prod
+	pnpm -C docs audit
 
 build:
 	pnpm -C web build

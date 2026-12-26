@@ -23,6 +23,21 @@ async function load(range: UsageRange) {
     :title="t('usage.title')"
   >
     {{ t('usage.groupDesc') }}
+    <template #actions>
+      <RouterLink
+        :to="`/groups/${group.id}/llm-upstreams`"
+        class="rg-link"
+        data-testid="back-to-upstreams"
+      >
+        <AppIcon
+          name="plug"
+          :size="14"
+        />{{ t('usage.backToUpstreams') }}<AppIcon
+          name="arrow"
+          :size="13"
+        />
+      </RouterLink>
+    </template>
   </PageHead>
   <UsageTable
     :key="group.id"

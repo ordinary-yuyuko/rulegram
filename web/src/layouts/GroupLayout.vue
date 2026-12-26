@@ -24,6 +24,7 @@ const canViewBlueprints = computed(() => (group.value?.allowed_actions ?? []).in
 const inBlueprints = computed(() => route.name === 'groupBlueprints' || route.name === 'blueprintEditor' || route.name === 'blueprintImport')
 const canViewRecords = computed(() => (group.value?.allowed_actions ?? []).includes('group.records.view'))
 const canViewActionLogs = computed(() => (group.value?.allowed_actions ?? []).includes('group.actions.view'))
+const inLLMUpstreams = computed(() => route.name === 'groupLLMUpstreams' || route.name === 'groupUsage')
 const canViewKV = computed(() => (group.value?.allowed_actions ?? []).includes('group.kv.view'))
 const inRecords = computed(
   () => route.name === 'groupRecords' || route.name === 'executionRecord' || route.name === 'recordByTrace' || route.name === 'groupRecordExports',
@@ -96,22 +97,6 @@ onBeforeUnmount(() => {
         {{ t('groupNav.home') }}
       </RouterLink>
       <RouterLink
-        :to="`/groups/${route.params.groupId}/llm-upstreams`"
-        class="group-subnav-link"
-        exact-active-class="is-current"
-        data-testid="subnav-llm-upstreams"
-      >
-        {{ t('groupNav.llmUpstreams') }}
-      </RouterLink>
-      <RouterLink
-        :to="`/groups/${route.params.groupId}/usage`"
-        class="group-subnav-link"
-        exact-active-class="is-current"
-        data-testid="subnav-usage"
-      >
-        {{ t('groupNav.usage') }}
-      </RouterLink>
-      <RouterLink
         v-if="canViewBlueprints"
         :to="`/groups/${route.params.groupId}/blueprints`"
         class="group-subnav-link"
@@ -139,6 +124,15 @@ onBeforeUnmount(() => {
         data-testid="subnav-action-logs"
       >
         {{ t('groupNav.actionLogs') }}
+      </RouterLink>
+      <RouterLink
+        :to="`/groups/${route.params.groupId}/llm-upstreams`"
+        class="group-subnav-link"
+        :class="{ 'is-current': inLLMUpstreams }"
+        :aria-current="inLLMUpstreams ? 'page' : undefined"
+        data-testid="subnav-llm-upstreams"
+      >
+        {{ t('groupNav.llmUpstreams') }}
       </RouterLink>
       <RouterLink
         v-if="canViewKV"

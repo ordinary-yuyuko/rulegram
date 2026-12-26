@@ -293,7 +293,7 @@ const en: Widen<typeof zhCN> = {
     },
     quotaResetTitle: 'Resets',
     quotaLeft: '{pct}% left',
-    usageLink: 'View usage',
+    usageLink: 'Usage details',
     usable: 'Available',
     unusable: {
       llm_upstream_disabled: 'Unavailable: Root disabled this LLM upstream',
@@ -2609,6 +2609,7 @@ const en: Widen<typeof zhCN> = {
     title: 'Usage',
     rootDesc: 'How many requests each group sent to each LLM upstream, and how many tokens they used.',
     groupDesc: 'How many requests this group sent to platform and group LLM upstreams, and how many tokens they used.',
+    backToUpstreams: 'Back to LLM upstreams',
     from: 'From',
     to: 'To',
     tooLong: 'At most {n} day | At most {n} days',

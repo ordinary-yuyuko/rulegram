@@ -21,11 +21,11 @@ interface Row {
 
 const GROUP_PAGES: { slug: string; label: string; icon: IconName; action?: string }[] = [
   { slug: '', label: 'groupNav.home', icon: 'home' },
-  { slug: 'llm-upstreams', label: 'groupNav.llmUpstreams', icon: 'plug' },
-  { slug: 'usage', label: 'groupNav.usage', icon: 'usage' },
   { slug: 'blueprints', label: 'groupNav.blueprints', icon: 'blueprint', action: 'group.blueprints.view' },
   { slug: 'records', label: 'groupNav.records', icon: 'record', action: 'group.records.view' },
   { slug: 'action-logs', label: 'groupNav.actionLogs', icon: 'history', action: 'group.actions.view' },
+  { slug: 'llm-upstreams', label: 'groupNav.llmUpstreams', icon: 'plug' },
+  { slug: 'usage', label: 'groupNav.usage', icon: 'usage' },
   { slug: 'kv', label: 'groupNav.kv', icon: 'box', action: 'group.kv.view' },
 ]
 

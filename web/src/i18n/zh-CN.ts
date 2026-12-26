@@ -289,7 +289,7 @@ export default {
     },
     quotaResetTitle: '重置',
     quotaLeft: '剩余 {pct}%',
-    usageLink: '查看用量',
+    usageLink: '详细用量统计',
     usable: '可用',
     unusable: {
       llm_upstream_disabled: '不可用：Root 已停用这个LLM上游',
@@ -2605,6 +2605,7 @@ export default {
     title: '用量',
     rootDesc: '各个群在各个LLM上游上发了多少请求、用了多少 token。',
     groupDesc: '本群在平台LLM上游和群自带LLM上游上发了多少请求、用了多少 token。',
+    backToUpstreams: '返回LLM上游',
     from: '开始日期',
     to: '结束日期',
     tooLong: '最多 {n} 天',

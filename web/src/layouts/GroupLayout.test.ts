@@ -114,19 +114,16 @@ describe('GroupLayout', () => {
     expect(wrapper.find('[data-testid="subnav-blueprints"]').exists()).toBe(false)
   })
 
-  it('shows usage together with the LLM upstreams page', async () => {
-    for (const actions of [[], ['group.llm_upstreams.view', 'group.blueprints.view']]) {
-      api.getGroup.mockResolvedValue({ data: group(actions), response: new Response(null, { status: 200 }) })
-      const wrapper = await mountAt('/groups/12/usage')
-      const upstreams = wrapper.find('[data-testid="subnav-llm-upstreams"]')
-      const usage = wrapper.find('[data-testid="subnav-usage"]')
-      expect(usage.exists()).toBe(upstreams.exists())
-      expect(upstreams.attributes('href')).toBe('/groups/12/llm-upstreams')
-      expect(usage.attributes('href')).toBe('/groups/12/usage')
-      expect(usage.text()).toBe('Usage')
-      expect(usage.classes()).toContain('is-current')
-      wrapper.unmount()
-    }
+  it('has no usage tab and keeps LLM upstreams current on the usage page', async () => {
+    api.getGroup.mockResolvedValue({ data: group(['group.blueprints.view', 'group.kv.view']), response: new Response(null, { status: 200 }) })
+    const wrapper = await mountAt('/groups/12/usage')
+    expect(wrapper.find('[data-testid="subnav-usage"]').exists()).toBe(false)
+    const upstreams = wrapper.get('[data-testid="subnav-llm-upstreams"]')
+    expect(upstreams.attributes('href')).toBe('/groups/12/llm-upstreams')
+    expect(upstreams.classes()).toContain('is-current')
+    expect(upstreams.attributes('aria-current')).toBe('page')
+    const order = wrapper.findAll('.group-subnav-link').map((l) => l.attributes('href'))
+    expect(order).toEqual(['/groups/12', '/groups/12/blueprints', '/groups/12/llm-upstreams', '/groups/12/kv'])
   })
 
   it('shows the action log page only with group.actions.view', async () => {

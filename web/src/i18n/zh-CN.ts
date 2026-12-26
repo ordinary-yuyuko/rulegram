@@ -2,6 +2,9 @@ export default {
   app: {
     title: 'Madoumaki',
   },
+  demo: {
+    banner: '这是在线演示：数据都是编的，不连 Telegram，改动不会保存。',
+  },
   topbar: {
     logout: '登出',
     root: 'Root',

@@ -1,5 +1,5 @@
 import { Faker, base, en } from '@faker-js/faker'
-import { HttpResponse, type HttpHandler } from 'msw'
+import { HttpResponse, http, type HttpHandler } from 'msw'
 import { createMswHandlers, type MswHandlerFactories } from '../api/gen/msw.gen'
 import * as fakes from '../api/gen/@faker-js/faker.gen'
 import type {
@@ -46,6 +46,7 @@ function handlerParts() {
   const id = (params: Record<string, unknown>, name: string) => Number(params[name])
 
   const overrides: HttpHandler[] = [
+    http.get(`${import.meta.env.BASE_URL}healthz`, () => HttpResponse.json({ status: 'ok' })),
     pick.getMe(() =>
       anonymous()
         ? HttpResponse.json({ title: 'Unauthorized', status: 401 }, { status: 401 })

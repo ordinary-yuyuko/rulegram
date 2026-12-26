@@ -6,6 +6,9 @@ const en: Widen<typeof zhCN> = {
   app: {
     title: 'Madoumaki',
   },
+  demo: {
+    banner: 'This is an online demo: the data is made up, nothing reaches Telegram, and changes are not saved.',
+  },
   topbar: {
     logout: 'Log out',
     root: 'Root',

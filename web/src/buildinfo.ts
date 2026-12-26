@@ -35,7 +35,7 @@ function entryScript(doc: Document): string | null {
 export async function frontendOutdated(fetchImpl: typeof fetch = fetch): Promise<boolean> {
   const mine = entryScript(document)
   if (!mine) return false
-  const res = await fetchImpl('/', { cache: 'no-store' })
+  const res = await fetchImpl(import.meta.env.BASE_URL, { cache: 'no-store' })
   if (!res.ok) return false
   const served = entryScript(new DOMParser().parseFromString(await res.text(), 'text/html'))
   return served !== null && served !== mine

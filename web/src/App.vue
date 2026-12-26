@@ -15,6 +15,7 @@ import { usePrefsStore } from './stores/prefs'
 import { applyTokens, themeOverrides } from './theme/tokens'
 import { navProgress } from './router'
 
+const demo = import.meta.env.VITE_DEMO === '1'
 const { locale, t } = useI18n()
 const prefs = usePrefsStore()
 const naiveLocale = computed(() => (locale.value === 'zh-CN' ? zhCN : enUS))
@@ -45,6 +46,13 @@ watchEffect(() => { applyTokens(prefs.effectiveTheme); })
           :aria-label="t('common.loading')"
           data-testid="nav-progress"
         />
+        <div
+          v-if="demo"
+          class="demo-banner"
+          role="note"
+        >
+          {{ t('demo.banner') }}
+        </div>
         <RouterView />
       </NDialogProvider>
     </NMessageProvider>
@@ -52,6 +60,22 @@ watchEffect(() => { applyTokens(prefs.effectiveTheme); })
 </template>
 
 <style scoped>
+.demo-banner {
+  position: fixed;
+  bottom: 12px;
+  left: 50%;
+  z-index: 2900;
+  max-width: calc(100% - 24px);
+  padding: 4px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  text-align: center;
+  color: var(--on-accent);
+  background: var(--accent);
+  box-shadow: var(--node-shadow);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
 .nav-progress {
   position: fixed;
   top: 0;

@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { createRouter, createWebHistory, type RouteLocationNormalizedLoaded } from 'vue-router'
+import { createRouter, createWebHashHistory, createWebHistory, type RouteLocationNormalizedLoaded } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 import { BOTS_SCOPE_HOME, allowedInScope } from './nav'
 import { i18n } from './i18n'
@@ -18,7 +18,8 @@ function endProgress() {
 }
 
 export const router = createRouter({
-  history: createWebHistory(),
+  // 在线演示放在文档站的静态托管上，没有回退到 index.html 的路由，深链接只能放进 hash
+  history: import.meta.env.VITE_DEMO === '1' ? createWebHashHistory(import.meta.env.BASE_URL) : createWebHistory(import.meta.env.BASE_URL),
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- the replacement only exists in vue-router/experimental
   scrollBehavior: (_to, _from, saved) => saved ?? { top: 0 },
   routes: [

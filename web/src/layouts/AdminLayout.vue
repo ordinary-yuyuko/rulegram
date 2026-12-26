@@ -100,7 +100,7 @@ const removeAfterEach = router.afterEach((to, from, failure) => {
 
 async function checkHealth() {
   try {
-    const res = await fetch('/healthz', { cache: 'no-store' })
+    const res = await fetch(`${import.meta.env.BASE_URL}healthz`, { cache: 'no-store' })
     const body = (await res.json()) as { status?: string; failed?: string[] }
     health.value = res.ok && body.status === 'ok' ? { ok: true } : { ok: false, failed: body.failed ?? [] }
     healthSeen.value = true

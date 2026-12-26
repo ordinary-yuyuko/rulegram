@@ -65,6 +65,8 @@ export function toPlainMarkdown(site: Site, srcDir: string, page: string): { tit
         const lines = (title ? [`**${title}**`, ''] : []).concat(inner.split('\n'))
         return lines.map((l) => (l ? `> ${l}` : '>')).join('\n')
       })
+      .replace(/^ *<div class="shot">\n *<img [^>]*alt="([^"]*)"[^>]*>\n(?: *<img [^>]*>\n)* *<\/div>$/gm, '（截图：$1）')
+      .replace(/^<div class="shot-pair">\n([\s\S]*?)\n<\/div>$/gm, (_, inner: string) => inner.replace(/^ +/gm, '').replace(/\n/g, '\n\n'))
       .replace(/^(#{1,6} .*?)\s*\{#[^}]+\}$/gm, '$1')
       .replace(/(?<!!)\[([^\]]+)\]\(([^)\s]+)\)/g, (_, text: string, href: string) => `[${text}](${resolveLink(site, page, href)})`),
   )

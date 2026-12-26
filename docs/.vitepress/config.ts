@@ -16,7 +16,10 @@ const site: Site = {
 const sidebar: DefaultTheme.SidebarItem[] = [
   {
     text: '开始',
-    items: [{ text: '快速上手', link: '/guide/getting-started' }],
+    items: [
+      { text: '快速上手', link: '/guide/getting-started' },
+      { text: '功能一览', link: '/guide/tour' },
+    ],
   },
   {
     text: '部署与运维',

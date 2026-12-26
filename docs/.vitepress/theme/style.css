@@ -878,3 +878,29 @@ body {
     transition: none !important;
   }
 }
+
+/* 功能一览的截图：跟着站点的亮暗切换，而不是系统设置 */
+.dark .shot .light-only,
+html:not(.dark) .shot .dark-only {
+  display: none;
+}
+.vp-doc .shot {
+  margin: 16px 0;
+}
+.vp-doc .shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px -12px rgb(0 0 0 / 0.35);
+}
+.vp-doc .shot-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+.vp-doc .shot-pair .shot {
+  margin: 0;
+}

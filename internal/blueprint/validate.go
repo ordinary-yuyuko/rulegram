@@ -223,7 +223,7 @@ func (v *validator) checkNodes(st *graphState) {
 		switch {
 		case nodes.IdentProblem(n.Ref) != "":
 			v.add(loc+"/ref", CodeRefInvalid)
-		case condexpr.Reserved(n.Ref):
+		case condexpr.Reserved(n.Ref), n.Ref == nodes.RunRoot:
 			v.add(loc+"/ref", CodeRefReserved)
 		case refs[n.Ref]:
 			v.add(loc+"/ref", CodeRefDuplicate)
@@ -294,6 +294,7 @@ func (v *validator) checkUpstreams(ctx context.Context, st *graphState, chk node
 
 func buildScope(st *graphState, res *Validation) *refResolver {
 	owners := map[string]int{}
+	res.Scope[nodes.RunRoot] = nodes.RunShape
 	for i, n := range st.g.Nodes {
 		if !st.refOK[i] || st.kinds[i] == nil || st.configs[i] == nil {
 			continue

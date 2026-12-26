@@ -440,7 +440,7 @@ func (r *Runner) execute(ctx context.Context, tr *records.Trace, grp *store.Grou
 		r.failNoVersion(tr)
 		return nil
 	}
-	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, group: grp, task: task, tr: tr}
+	ev := &env{r: r, snap: st.Snapshot, src: src, taskID: tr.TaskID, groupID: tr.GroupID, group: grp, task: task, tr: tr, runAt: tr.StartedAt.Unix()}
 	ev.startEnrichment()
 	ev.startImageStorage(&g)
 	r.walk(ctx, &g, pending, src, ev, tr, log)

@@ -55,7 +55,7 @@ func TestCheckGraph(t *testing.T) {
 	g := checkGraph("src.reply_sender != nil")
 	g.Edges = g.Edges[:1]
 	v, err = svc.CheckGraph(ctx, gid, g)
-	if err != nil || len(v.Errors) != 1 || v.Errors[0].Field != "nodes/c/ports/src.reply_sender" || len(v.RefInputs["c"].Inputs) != 1 || len(v.Scope) != 1 {
+	if err != nil || len(v.Errors) != 1 || v.Errors[0].Field != "nodes/c/ports/src.reply_sender" || len(v.RefInputs["c"].Inputs) != 1 || len(v.Scope) != 2 {
 		t.Errorf("structural: %+v %v", v, err)
 	}
 

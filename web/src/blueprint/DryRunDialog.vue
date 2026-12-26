@@ -24,7 +24,7 @@ const props = defineProps<{
   error: string | null
   fieldErrors: FieldError[]
 }>()
-const emit = defineEmits<{ run: [sample: DryRunSample, images: string[]]; cancel: [] }>()
+const emit = defineEmits<{ run: [sample: DryRunSample, images: string[], runAt: number | undefined]; cancel: [] }>()
 const MAX_IMAGES = 4
 const MAX_IMAGE_BYTES = 4 << 20
 const MAX_TEXT = 4096
@@ -83,7 +83,13 @@ const eventName = computed(() => traceText.event(props.event))
 const shownTraces = computed(() => traces.value ?? [])
 const canMoreRecords = computed(() => !!records.value && records.value.length < recordsTotal.value)
 const canMoreTraces = computed(() => !!traces.value && traces.value.length < tracesTotal.value)
-const canSubmit = computed(() => !props.running && (tab.value === 'form' || picked.value?.tab === tab.value))
+const runAtText = ref('')
+const runAt = computed(() => {
+  const v = runAtText.value.trim()
+  if (!v) return undefined
+  return /^[1-9]\d{0,11}$/.test(v) ? Number(v) : null
+})
+const canSubmit = computed(() => !props.running && runAt.value !== null && (tab.value === 'form' || picked.value?.tab === tab.value))
 const mb = MAX_IMAGE_BYTES / (1 << 20)
 const methodOptions = computed(() => METHODS.map((m) => ({ value: m, label: t(`blueprintEditor.dryRun.form.methods.${m}`), testid: `form-method-${m}` })))
 
@@ -315,12 +321,12 @@ function submit() {
       void focusFirstError()
       return
     }
-    emit('run', { form: f }, props.event === 'message' ? uploads.value.map((u) => u.base64) : [])
+    emit('run', { form: f }, props.event === 'message' ? uploads.value.map((u) => u.base64) : [], runAt.value ?? undefined)
     return
   }
   const p = picked.value
   if (!p) return
-  emit('run', p.tab === 'records' ? { record_id: Number(p.id) } : { trace_id: p.id }, [])
+  emit('run', p.tab === 'records' ? { record_id: Number(p.id) } : { trace_id: p.id }, [], runAt.value ?? undefined)
 }
 
 function size(n: number) {
@@ -1193,6 +1199,18 @@ watch(
         >
           {{ t('blueprintEditor.dryRun.pickFirst') }}
         </p>
+        <label class="dr-runat">
+          <span class="mono">{{ t('blueprintEditor.dryRun.runAtLabel') }}</span>
+          <input
+            v-model="runAtText"
+            class="rg-input mono"
+            inputmode="numeric"
+            :placeholder="t('blueprintEditor.dryRun.runAtPlaceholder')"
+            :title="t('blueprintEditor.dryRun.runAtHint')"
+            :aria-invalid="runAt === null"
+            data-testid="dry-run-run-at"
+          >
+        </label>
         <span class="dr-actions">
           <NButton
             v-if="running"
@@ -1626,6 +1644,16 @@ watch(
   margin: 0;
   color: var(--soft);
   font-size: 11.5px;
+}
+.dr-runat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 11.5px;
+}
+.dr-runat input {
+  width: 13ch;
 }
 .dr-actions {
   display: flex;

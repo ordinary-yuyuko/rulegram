@@ -2210,3 +2210,19 @@ func (b onlyBot[T]) ForBot(_ context.Context, botID int64) (T, error) {
 func (g *grantsStub) BudgetFor(context.Context, *store.Group) (grants.Budget, error) {
 	return grants.Budget{}, nil
 }
+
+func TestRunAtIsStartedAt(t *testing.T) {
+	h := newHarness(t)
+	now := time.Date(2026, 12, 25, 8, 30, 15, 0, time.UTC)
+	h.tune = func(o *runner.Options) { o.Clock = func() time.Time { return now } }
+	h.add(t, bp{
+		nodes: []blueprint.GraphNode{condNode("c", fmt.Sprintf("run.at == %d", now.Unix())), recordNode("r", "at")},
+		edges: [][2]string{{"src", "c"}},
+		links: []blueprint.Edge{link("y", "c", nodes.PortYes, "r", nodes.PortIn)},
+	})
+	h.stage(t, "t1", nodes.MessageFacts{}, 0)
+	h.run(t, "t1")
+	if len(h.recs.traces) != 1 || stepPath(h.recs.traces[0]) != "src,c(yes),rL,r" {
+		t.Fatalf("traces = %+v", h.recs.traces)
+	}
+}

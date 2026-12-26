@@ -49,6 +49,7 @@ func TestConditionPorts(t *testing.T) {
 		{"true", []Port{in, yes, no}},
 		{"false", []Port{in, yes, no}},
 		{"src != nil", []Port{in, yes, no}},
+		{"run.at > 0 and d1.a.prob > 0.1", []Port{in, ref("d1"), yes, no}},
 		{"src.reply_sender != nil and d1.money.prob >= 0.5 and d1.money.answer == \"yes\"", []Port{in, ref("src.reply_sender"), ref("d1"), yes, no}},
 		{"d1.a.prob > 0.1 or d1.b.prob > 0.1 or d1[\"a\"].prob > 0.2", []Port{in, ref("d1"), yes, no}},
 		{"let x = d1.a.prob; x > 0.5", []Port{in, ref("d1"), yes, no}},
@@ -142,6 +143,12 @@ func TestConditionRun(t *testing.T) {
 		if err != nil || res.Port != tc.port {
 			t.Errorf("%s: res %+v err %v", tc.expr, res, err)
 		}
+	}
+
+	at := parseCond(t, "run.at == 1700000000 and int(run.at) % 86400 == 80000")
+	res, err = k.Run(context.Background(), &fakeEnv{runAt: 1700000000}, at, map[string]Value{})
+	if err != nil || res.Port != PortYes {
+		t.Errorf("run.at: res %+v err %v", res, err)
 	}
 
 	nilDec := parseCond(t, "d2.ad.answer == \"yes\"")

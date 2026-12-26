@@ -196,6 +196,7 @@ type Env interface {
 	Deleted(messageID int) bool
 	RecordURL() string
 	KV(ctx context.Context, req KVRequest) (KVOutcome, error)
+	RunAt() int64
 }
 
 type KVRequest struct {

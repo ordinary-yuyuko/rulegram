@@ -16,6 +16,7 @@ import (
 )
 
 type fakeEnv struct {
+	runAt     int64
 	snap      material.Snapshot
 	profile   ProfileLookup
 	profCalls int
@@ -77,6 +78,7 @@ func (e *fakeEnv) Group() GroupInfo {
 func (e *fakeEnv) Admins(context.Context) ([]Admin, error) { return e.admins, nil }
 func (e *fakeEnv) Deleted(id int) bool                     { return e.deleted[id] }
 func (e *fakeEnv) RecordURL() string                       { return e.recordURL }
+func (e *fakeEnv) RunAt() int64                            { return e.runAt }
 func (e *fakeEnv) KV(context.Context, KVRequest) (KVOutcome, error) {
 	return KVOutcome{}, nil
 }

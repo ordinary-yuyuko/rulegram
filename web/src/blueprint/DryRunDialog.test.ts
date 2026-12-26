@@ -100,7 +100,12 @@ describe('DryRunDialog', () => {
     await w.get('[data-testid="dry-run-record-77"]').trigger('click')
     expect(w.get('[data-testid="dry-run-record-77"]').attributes('aria-checked')).toBe('true')
     await w.get('[data-testid="dry-run-submit"]').trigger('click')
-    expect(w.emitted('run')).toEqual([[{ record_id: 77 }, []]])
+    expect(w.emitted('run')).toEqual([[{ record_id: 77 }, [], undefined]])
+    await w.get('[data-testid="dry-run-run-at"]').setValue('17x')
+    expect(w.get('[data-testid="dry-run-submit"]').attributes('disabled')).toBeDefined()
+    await w.get('[data-testid="dry-run-run-at"]').setValue(' 1700000000 ')
+    await w.get('[data-testid="dry-run-submit"]').trigger('click')
+    expect(w.emitted('run')![1]).toEqual([{ record_id: 77 }, [], 1700000000])
   })
 
   it('asks for the records again when the event kind of the graph changes', async () => {
@@ -119,7 +124,7 @@ describe('DryRunDialog', () => {
     await w.get('[data-testid="dry-run-tab-traces"]').trigger('click')
     await w.get('[data-testid="dry-run-trace-t-join"]').trigger('click')
     await w.get('[data-testid="dry-run-submit"]').trigger('click')
-    expect(w.emitted('run')).toEqual([[{ trace_id: 't-join' }, []]])
+    expect(w.emitted('run')).toEqual([[{ trace_id: 't-join' }, [], undefined]])
   })
 
   it('lists an expired trace with a neutral label and how long it queued, and still lets it be picked', async () => {
@@ -134,7 +139,7 @@ describe('DryRunDialog', () => {
     expect(badge.classes()).not.toContain('tone-warning')
     await row.trigger('click')
     await w.get('[data-testid="dry-run-submit"]').trigger('click')
-    expect(w.emitted('run')).toEqual([[{ trace_id: 't-late' }, []]])
+    expect(w.emitted('run')).toEqual([[{ trace_id: 't-late' }, [], undefined]])
   })
 
   it('says when no temporary trace matches the event kind', async () => {
@@ -180,6 +185,7 @@ describe('DryRunDialog', () => {
           },
         },
         [],
+        undefined,
       ],
     ])
   })
@@ -205,7 +211,7 @@ describe('DryRunDialog', () => {
     await w.get('[data-testid="form-method-invite_link"]').trigger('click')
     await w.get('[data-testid="form-invite-link"]').setValue('ads')
     await w.get('[data-testid="dry-run-submit"]').trigger('click')
-    expect(w.emitted('run')).toEqual([[{ form: { event: 'member_join', member: { name: 'Bob', bio: 'hi' }, method: 'invite_link', invite_link_name: 'ads' } }, []]])
+    expect(w.emitted('run')).toEqual([[{ form: { event: 'member_join', member: { name: 'Bob', bio: 'hi' }, method: 'invite_link', invite_link_name: 'ads' } }, [], undefined]])
   })
 
   it('fills in a join request with the bio written in it', async () => {
@@ -217,7 +223,7 @@ describe('DryRunDialog', () => {
     await w.get('[data-testid="form-applicant-name"]').setValue('Carol')
     await w.get('[data-testid="form-request-bio"]').setValue('想进群')
     await w.get('[data-testid="dry-run-submit"]').trigger('click')
-    expect(w.emitted('run')).toEqual([[{ form: { event: 'join_request', applicant: { name: 'Carol' }, bio: '想进群' } }, []]])
+    expect(w.emitted('run')).toEqual([[{ form: { event: 'join_request', applicant: { name: 'Carol' }, bio: '想进群' } }, [], undefined]])
   })
 
   it('reads chosen images as base64 and sends them with the form', async () => {
@@ -304,7 +310,7 @@ describe('DryRunDialog', () => {
     await flushPromises()
     expect(w.get('[data-testid="dry-run-trace-t-msg"]').attributes('aria-checked')).toBe('true')
     await w.get('[data-testid="dry-run-submit"]').trigger('click')
-    expect(w.emitted('run')).toEqual([[{ trace_id: 't-msg' }, []]])
+    expect(w.emitted('run')).toEqual([[{ trace_id: 't-msg' }, [], undefined]])
     const other = mountDialog('message')
     await other.setProps({ blueprintId: 6 })
     await flushPromises()

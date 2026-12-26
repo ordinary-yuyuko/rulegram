@@ -80,6 +80,7 @@ type Sample struct {
 	TraceID   *string
 	Form      *Form
 	FormEvent string
+	RunAt     *int64
 }
 
 func (s *Service) Run(ctx context.Context, groupID, blueprintID int64, saver blueprint.SaverInfo, g blueprint.Graph, sample Sample, images [][]byte) (records.Trace, error) {
@@ -123,6 +124,9 @@ func (s *Service) Run(ctx context.Context, groupID, blueprintID int64, saver blu
 		return records.Trace{}, err
 	}
 	in.Group, in.Blueprint, in.Graph, in.Pending = grp, b, &g, pending
+	if sample.RunAt != nil {
+		in.RunAt = *sample.RunAt
+	}
 	return s.o.Runner.DryRun(ctx, in), nil
 }
 

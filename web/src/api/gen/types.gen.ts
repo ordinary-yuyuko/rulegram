@@ -972,6 +972,10 @@ export type DryRunInputBody = {
      */
     images?: Array<string> | null;
     /**
+     * Unix seconds for run.at; defaults to the sample's original start time, or now for a hand-filled sample
+     */
+    run_at?: number;
+    /**
      * Exactly one of record_id, trace_id, form
      */
     sample: DryRunSample;

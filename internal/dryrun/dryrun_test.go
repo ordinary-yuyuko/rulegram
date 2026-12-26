@@ -414,3 +414,27 @@ func TestSampleBot(t *testing.T) {
 		t.Fatalf("bots %v", got)
 	}
 }
+
+func TestRunAt(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	g := graphFor(material.EventMessage)
+	id := e.writeRecord(t, e.group, e.bp, nil)
+	_, stored, err := e.recs.GetRecord(ctx, e.group.ID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, dryrun.Sample{RecordID: &id}, nil); err != nil {
+		t.Fatal(err)
+	}
+	at := int64(1700000000)
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, dryrun.Sample{RecordID: &id, RunAt: &at}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Run(ctx, e.group.ID, e.bp.ID, ownerSaver, g, form(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := []int64{e.run.ins[0].RunAt, e.run.ins[1].RunAt, e.run.ins[2].RunAt}; got[0] != stored.StartedAt.Unix() || got[1] != at || got[2] != 0 {
+		t.Fatalf("run_at %v, stored %v", got, stored.StartedAt)
+	}
+}

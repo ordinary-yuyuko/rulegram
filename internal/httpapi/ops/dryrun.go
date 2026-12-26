@@ -75,6 +75,7 @@ type DryRunInput struct {
 		Graph  blueprint.Graph `json:"graph"`
 		Sample DryRunSample    `json:"sample" minProperties:"1" maxProperties:"1" doc:"Exactly one of record_id, trace_id, form"`
 		Images [][]byte        `json:"images,omitempty" maxItems:"4" doc:"Base64 images, each at most 4 MiB decoded; only with a hand-filled message"`
+		RunAt  *int64          `json:"run_at,omitempty" minimum:"1" doc:"Unix seconds for run.at; defaults to the sample's original start time, or now for a hand-filled sample"`
 	}
 }
 
@@ -97,7 +98,7 @@ func RegisterDryRun(api huma.API, svc *dryrun.Service) {
 		func(ctx context.Context, in *DryRunInput) (*DryRunOutput, error) {
 			ctx, cancel := context.WithTimeout(ctx, dryRunTimeout)
 			defer cancel()
-			tr, err := svc.Run(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, saverInfo(ctx), in.Body.Graph, dryRunSample(in.Body.Sample), in.Body.Images)
+			tr, err := svc.Run(ctx, grantedGroupID(ctx, in.GroupID), in.BlueprintID, saverInfo(ctx), in.Body.Graph, dryRunSample(in.Body.Sample, in.Body.RunAt), in.Body.Images)
 			if err != nil {
 				return nil, mapErr(err)
 			}
@@ -107,8 +108,8 @@ func RegisterDryRun(api huma.API, svc *dryrun.Service) {
 		})
 }
 
-func dryRunSample(s DryRunSample) dryrun.Sample {
-	out := dryrun.Sample{RecordID: s.RecordID, TraceID: s.TraceID}
+func dryRunSample(s DryRunSample, runAt *int64) dryrun.Sample {
+	out := dryrun.Sample{RecordID: s.RecordID, TraceID: s.TraceID, RunAt: runAt}
 	if f := s.Form; f != nil {
 		out.FormEvent = f.Event
 		out.Form = &dryrun.Form{Member: dryRunPerson(f.Member), Sender: dryRunPerson(f.Sender), Applicant: dryRunPerson(f.Applicant),

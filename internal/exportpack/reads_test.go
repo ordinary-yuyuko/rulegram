@@ -50,6 +50,8 @@ func TestClassifyRead(t *testing.T) {
 		"src.message.links":                 classLinks,
 		"src.message.mentions":              classContacts,
 		"src.message.has_media":             classKeep,
+		"src.message.date":                  classKeep,
+		"run.at":                            classKeep,
 		"src.sender.id":                     classUserIDs,
 		"src.sender.name":                   classNames,
 		"src.reply_sender.username":         classNames,

@@ -40,6 +40,7 @@ var readFieldClass = map[string]map[string]string{
 	nodes.TypeMessage: {
 		"id":         classMessageID,
 		"text":       classText,
+		"date":       classKeep,
 		"link":       classMessageLink,
 		"is_forward": classKeep,
 		"is_edited":  classKeep,
@@ -70,6 +71,9 @@ func classifyRead(g *blueprint.Graph, path string) (string, bool) {
 		}
 	}
 	if node == nil {
+		if segs[0] == nodes.RunRoot {
+			return classKeep, true
+		}
 		return "", false
 	}
 	switch node.Kind {

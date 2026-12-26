@@ -82,7 +82,7 @@ func (s *Service) sample(ctx context.Context, grp *store.Group, b *store.Bluepri
 	if tr.Bot != nil {
 		bot = tr.Bot.ID
 	}
-	return runner.DryRunInput{Snapshot: tr.Snapshot, Seed: s.storedImages(ctx, grp.ID, tr.Images), BotID: bot}, nil
+	return runner.DryRunInput{Snapshot: tr.Snapshot, Seed: s.storedImages(ctx, grp.ID, tr.Images), BotID: bot, RunAt: tr.StartedAt.Unix()}, nil
 }
 
 func (s *Service) storedImages(ctx context.Context, groupID int64, entries []records.ImageEntry) enrich.Seed {

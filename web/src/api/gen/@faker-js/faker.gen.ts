@@ -3320,6 +3320,7 @@ export const fakeDryRunInputBody = (options?: Options): DryRunInputBody => {
     return {
         graph: fakeGraph(options),
         ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { images: f.datatype.boolean() ? f.helpers.multiple(() => f.string.sample(), { count: { min: 0, max: 4 } }) : null },
+        ...!resolveCondition(options?.includeOptional ?? true, f) ? {} : { run_at: f.number.int({ min: 1 }) },
         sample: fakeDryRunSample(options)
     };
 };

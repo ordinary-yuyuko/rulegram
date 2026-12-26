@@ -2382,6 +2382,11 @@ components:
           type:
             - array
             - "null"
+        run_at:
+          description: Unix seconds for run.at; defaults to the sample's original start time, or now for a hand-filled sample
+          format: int64
+          minimum: 1
+          type: integer
         sample:
           $ref: "#/components/schemas/DryRunSample"
           description: Exactly one of record_id, trace_id, form

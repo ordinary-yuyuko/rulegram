@@ -324,3 +324,23 @@ func TestDryRunImagesReadOnly(t *testing.T) {
 	}
 	h.noSideEffects(t)
 }
+
+func TestDryRunRunAt(t *testing.T) {
+	h := newDry(t)
+	now := time.Date(2026, 12, 25, 8, 30, 15, 0, time.UTC)
+	h.tune = func(o *runner.Options) { o.Clock = func() time.Time { return now } }
+	id := h.add(t, bp{
+		nodes: []blueprint.GraphNode{condNode("c", "run.at == 1700000000"), sinkNode("r")},
+		edges: [][2]string{{"src", "c"}},
+		links: []blueprint.Edge{link("y", "c", nodes.PortYes, "r", nodes.PortIn)},
+	})
+	if got := stepPath(h.dry(context.Background(), t, id, dryMsg(), enrich.Seed{})); got != "src,c(no)" {
+		t.Fatalf("default path %s", got)
+	}
+	b, g := h.graph(t, id)
+	tr := runner.New(runner.Options{DB: h.db, KV: h.kv, Grants: h.grants, LLMUpstreams: h.invoke, Plan: h.plan, Log: slog.New(h.log), Clock: func() time.Time { return now }}).
+		DryRun(context.Background(), runner.DryRunInput{Group: h.group, BotID: runnerBot, Blueprint: b, Graph: g, Snapshot: dryMsg(), RunAt: 1700000000})
+	if got := stepPath(tr); got != "src,c(yes),r" || !tr.StartedAt.Equal(now) {
+		t.Fatalf("override path %s started %v", got, tr.StartedAt)
+	}
+}

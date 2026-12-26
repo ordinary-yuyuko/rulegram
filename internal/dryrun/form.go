@@ -180,7 +180,7 @@ func formMessage(f Form, images [][]byte, date int, out *FormResult) (*material.
 		m.ForwardOrigin = &material.Origin{Type: "hidden_user", Name: from.Name}
 	}
 	if r := f.Reply; r != nil {
-		reply := &material.Message{Text: material.OptString(r.Text)}
+		reply := &material.Message{Date: date, Text: material.OptString(r.Text)}
 		if r.Sender != nil {
 			rp, err := person("reply.sender", FormPerson{Name: r.Sender.Name, Username: r.Sender.Username, IsBot: r.Sender.IsBot, IsPremium: r.Sender.IsPremium})
 			if err != nil {

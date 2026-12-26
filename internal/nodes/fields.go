@@ -86,6 +86,7 @@ var FieldTable = map[string][]Field{
 	TypeMessage: {
 		{"id", num, func(v Value, _ material.Chat) any { return int64(mv(v).ID) }},
 		{"text", str, func(v Value, _ material.Chat) any { t, _ := messageBody(mv(v)); return t }},
+		{"date", num, func(v Value, _ material.Chat) any { return int64(mv(v).Date) }},
 		{"link", str, func(v Value, chat material.Chat) any { return material.MessageLink(chat, mv(v).ID) }},
 		{"is_forward", flag, func(v Value, _ material.Chat) any { return mv(v).ForwardOrigin != nil }},
 		{"is_edited", flag, func(v Value, _ material.Chat) any { return mv(v).EditDate != 0 }},

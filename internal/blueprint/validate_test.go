@@ -195,6 +195,8 @@ func TestValidateGraph(t *testing.T) {
 			errs: []FieldError{fe("nodes/r/ref", CodeRefReserved)}},
 		{name: "ref builtin", mod: func(g *Graph) { g.Nodes[2].Ref = "len" },
 			errs: []FieldError{fe("nodes/r/ref", CodeRefReserved)}},
+		{name: "ref run", mod: func(g *Graph) { g.Nodes[2].Ref = "run" },
+			errs: []FieldError{fe("nodes/r/ref", CodeRefReserved)}},
 		{name: "question id chars", mod: func(g *Graph) { g.Nodes[1].Config = json.RawMessage(choiceCfg("ad-kind", "a", "b")) },
 			errs: []FieldError{fe("nodes/d/config/questions/0/name", nodes.CodeInvalidChars)}},
 		{name: "option id chars", mod: func(g *Graph) { g.Nodes[1].Config = json.RawMessage(choiceCfg("k", "a", "1b", "c-d")) },
@@ -330,7 +332,7 @@ func TestValidateConditionGraph(t *testing.T) {
 	if !reflect.DeepEqual(v.RefInputs, want) {
 		t.Errorf("conditions %+v", v.RefInputs)
 	}
-	if v.Scope["d1"].Fields["money"].Fields["prob"].Kind != "number" || v.Scope["src"].Fields["reply_sender"].Kind != "struct" || !v.Scope["src"].Fields["reply_sender"].Nullable || v.Scope["src"].Fields["sender"].Fields["id"].Kind != "number" || len(v.Scope) != 2 {
+	if v.Scope["d1"].Fields["money"].Fields["prob"].Kind != "number" || v.Scope["src"].Fields["reply_sender"].Kind != "struct" || !v.Scope["src"].Fields["reply_sender"].Nullable || v.Scope["src"].Fields["sender"].Fields["id"].Kind != "number" || v.Scope["run"].Fields["at"].Kind != "number" || len(v.Scope) != 3 {
 		t.Errorf("scope %+v", v.Scope)
 	}
 
@@ -394,7 +396,7 @@ func TestValidateConditionGraph(t *testing.T) {
 		t.Errorf("unconnected errs %+v", v.Errors)
 	}
 
-	for _, expr := range []string{"true", "false", "src != nil"} {
+	for _, expr := range []string{"true", "false", "src != nil", "run.at > 0", "int(run.at) % 86400 < 3600"} {
 		v, _ = ValidateGraph(context.Background(), func() Graph { g := us1Graph(expr); g.Edges = append(g.Edges[:3], g.Edges[4:]...); return g }(), 1, jevChecker, allGranted(), false)
 		if len(v.Errors) != 0 || len(v.RefInputs["p7c1x0"].Inputs) != 0 {
 			t.Errorf("%s: errs %+v conds %+v", expr, v.Errors, v.RefInputs)

@@ -57,6 +57,7 @@ type env struct {
 	pngs     map[string]*imaging.Image
 	pooled   map[string]bool
 	dry      bool
+	runAt    int64
 }
 
 var _ nodes.Env = (*env)(nil)
@@ -200,6 +201,8 @@ func (e *env) kvDry(ctx context.Context, svc *groupkv.Service, req nodes.KVReque
 	}
 	return nodes.KVOutcome{Result: res, DryRun: req.Cmd.Write}, nil
 }
+
+func (e *env) RunAt() int64 { return e.runAt }
 
 func (e *env) RecordURL() string {
 	if e.tr.Recorded == nil {

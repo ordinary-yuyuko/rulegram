@@ -74,7 +74,7 @@ func TestMessageFields(t *testing.T) {
 	text := "😀https://a.b x t.me/q @spam bob"
 	u16 := func(s string) int { return len([]rune(s)) + strings.Count(s, "😀") }
 	urlAt := u16("😀")
-	m := &material.Message{ID: 9, Text: material.OptString(text), EditDate: 3,
+	m := &material.Message{ID: 9, Date: 1700000000, Text: material.OptString(text), EditDate: 3,
 		Entities: []material.Entity{
 			{Type: "url", Offset: urlAt, Length: 11},
 			{Type: "text_link", Offset: u16("😀https://a.b "), Length: 1, URL: "https://tl.example"},
@@ -91,7 +91,7 @@ func TestMessageFields(t *testing.T) {
 	if want := []string{"@spam"}; !reflect.DeepEqual(f["mentions"], want) {
 		t.Errorf("mentions %v", f["mentions"])
 	}
-	if f["id"] != int64(9) || f["text"] != text || f["is_edited"] != true || f["is_forward"] != false || f["has_media"] != false {
+	if f["id"] != int64(9) || f["date"] != int64(1700000000) || f["text"] != text || f["is_edited"] != true || f["is_forward"] != false || f["has_media"] != false {
 		t.Errorf("fields %+v", f)
 	}
 

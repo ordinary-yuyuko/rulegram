@@ -58,7 +58,7 @@ func TestFormSnapshotMessage(t *testing.T) {
 	if m.ForwardOrigin == nil {
 		t.Fatal("forwarded lost")
 	}
-	if m.Reply == nil || m.Reply.Text != "原消息" || m.Reply.ID != 0 || !reflect.DeepEqual(m.Reply.From, &material.Person{Name: "李四"}) {
+	if m.Reply == nil || m.Reply.Text != "原消息" || m.Reply.ID != 0 || m.Reply.Date != m.Date || m.Date == 0 || !reflect.DeepEqual(m.Reply.From, &material.Person{Name: "李四"}) {
 		t.Fatalf("reply %+v", m.Reply)
 	}
 	if got.Bio != "代发" || len(got.Uploads) != 0 {

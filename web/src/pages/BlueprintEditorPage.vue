@@ -1126,7 +1126,7 @@ function dryRunErrorText(err: unknown): string {
   return t('blueprintEditor.dryRun.error.failed')
 }
 
-async function runDryRun(sample: DryRunSample, images: string[]) {
+async function runDryRun(sample: DryRunSample, images: string[], runAt?: number) {
   if (!detail.value || dryRunning.value || viewing.value) return
   const gen = ++dryRunGeneration
   const abort = new AbortController()
@@ -1140,7 +1140,7 @@ async function runDryRun(sample: DryRunSample, images: string[]) {
     const r = unwrap(
       await runBlueprintDryRun({
         path: { group_id: groupId.value, blueprint_id: blueprintId.value },
-        body: { graph, sample, ...(images.length ? { images } : {}) },
+        body: { graph, sample, ...(images.length ? { images } : {}), ...(runAt ? { run_at: runAt } : {}) },
         signal: abort.signal,
       }),
     )

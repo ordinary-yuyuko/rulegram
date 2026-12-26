@@ -23,6 +23,7 @@ type DryRunInput struct {
 	Pending   []string
 	Snapshot  material.Snapshot
 	Seed      enrich.Seed
+	RunAt     int64
 }
 
 func (r *Runner) DryRun(ctx context.Context, in DryRunInput) records.Trace {
@@ -41,7 +42,10 @@ func (r *Runner) DryRun(ctx context.Context, in DryRunInput) records.Trace {
 	task.session.Seed(in.Seed)
 	task.session.ReadOnly()
 	src := graphSource(in.Graph)
-	ev := &env{r: r, snap: in.Snapshot, src: src, taskID: taskID, groupID: in.Group.ID, group: in.Group, task: task, tr: &tr, dry: true}
+	ev := &env{r: r, snap: in.Snapshot, src: src, taskID: taskID, groupID: in.Group.ID, group: in.Group, task: task, tr: &tr, dry: true, runAt: in.RunAt}
+	if ev.runAt == 0 {
+		ev.runAt = tr.StartedAt.Unix()
+	}
 	ev.startEnrichment()
 	ev.startImageStorage(in.Graph)
 	r.walk(ctx, in.Graph, in.Pending, src, ev, &tr, log)

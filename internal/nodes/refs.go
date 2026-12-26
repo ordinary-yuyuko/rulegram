@@ -7,6 +7,10 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/condexpr"
 )
 
+const RunRoot = "run"
+
+var RunShape = condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{"at": num}}
+
 type RefInput struct {
 	Port     string
 	Root     string
@@ -60,6 +64,9 @@ func refInputs(refs []condexpr.Ref, src refSource) []RefInput {
 	var out []RefInput
 	seen := map[string]bool{}
 	for _, r := range refs {
+		if r.Root == RunRoot && src.Ref != RunRoot {
+			continue
+		}
 		ri := RefInput{Port: r.Root, Root: r.Root, Field: r.Field, From: r.From, To: r.To, Paths: r.Paths}
 		if src.has(ri) {
 			if r.Field == "" {
@@ -126,6 +133,8 @@ func needsLookup(r RefInput, what int) bool {
 func refValues(ctx context.Context, env Env, src refSource, refs []RefInput, in map[string]Value) (condexpr.Scope, map[string]any) {
 	scope := condexpr.Scope{}
 	values := map[string]any{}
+	scope[RunRoot] = RunShape
+	values[RunRoot] = map[string]any{"at": env.RunAt()}
 	if src.Ref != "" {
 		scope[src.Ref] = condexpr.Shape{Kind: condexpr.KindStruct, Fields: map[string]condexpr.Shape{}}
 		values[src.Ref] = map[string]any{}

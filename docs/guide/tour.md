@@ -17,7 +17,7 @@ description: 不用部署，先看看管理面板长什么样：登录、搭蓝�
   <img class="dark-only" alt="登录页：登录验证码、登录链接的二维码和「打开 Telegram」按钮" src="../images/tour/login-dark.webp" width="1440" height="900" loading="lazy">
 </div>
 
-管理面板没有密码。点「用 Telegram 登录」后，网页给出登录验证码和登录链接（按钮和二维码），在 Telegram 里打开，在 Bot 给的三个数字里点和网页上一样的那个就登录好了。只有发起这次登录的浏览器能完成登录。详见[快速上手](./getting-started#_3-登录管理面板)。
+管理面板没有密码。点「用 Telegram 登录」后，网页给出一个两位数的登录验证码和登录链接（按钮和二维码）。在 Telegram 里打开链接，Bot 会给出三个数字，点和网页上一样的那个就登录好了。只有发起这次登录的浏览器能完成登录。详见[快速上手](./getting-started#_3-登录管理面板)。
 
 ## 群主或群管理员：搭蓝图
 
@@ -35,8 +35,8 @@ description: 不用部署，先看看管理面板长什么样：登录、搭蓝�
 ### 群首页
 
 <div class="shot">
-  <img class="light-only" alt="群首页：基本信息、主 Bot，顶上提示最近有蓝图因群KV库繁忙失败" src="../images/tour/group-home-light.webp" width="1440" height="900" loading="lazy">
-  <img class="dark-only" alt="群首页：基本信息、主 Bot，顶上提示最近有蓝图因群KV库繁忙失败" src="../images/tour/group-home-dark.webp" width="1440" height="900" loading="lazy">
+  <img class="light-only" alt="群首页：基本信息、主 Bot 和本群服务 Bot" src="../images/tour/group-home-light.webp" width="1440" height="900" loading="lazy">
+  <img class="dark-only" alt="群首页：基本信息、主 Bot 和本群服务 Bot" src="../images/tour/group-home-dark.webp" width="1440" height="900" loading="lazy">
 </div>
 
 一个群的总览：基本信息、主 Bot 和群服务 Bot、群管理名单、群设置和保留期限。群主可以在这里刷新群信息；最近有蓝图失败时，顶上会提示是哪张蓝图、哪一步。
@@ -74,19 +74,26 @@ description: 不用部署，先看看管理面板长什么样：登录、搭蓝�
 
 点一个节点，右边的检查器里改它的配置。左图是决策节点：选LLM上游和模型预设，勾上要发给LLM上游的材料，再写问题，可以是是 / 否题，也可以是选项题。右图是条件节点：写一行条件表达式，里面写到的蓝图引用名会成为它的数据输入。能写什么见[条件表达式](../reference/expressions)。
 
+<div class="shot">
+  <img class="light-only" alt="条件表达式输入框：打出 d1.reason. 后列出 answer、confidence、prob、probs 和它们的类型" src="../images/tour/node-condition-complete-light.webp" width="466" height="151" loading="lazy">
+  <img class="dark-only" alt="条件表达式输入框：打出 d1.reason. 后列出 answer、confidence、prob、probs 和它们的类型" src="../images/tour/node-condition-complete-dark.webp" width="466" height="151" loading="lazy">
+</div>
+
+写条件表达式时，打出蓝图引用名和一个点，输入框会列出这里能读的字段和它们的类型。比如 d1 是决策节点，reason 是它的一个选项题，打出 d1.reason. 就会列出 answer、confidence、prob 和 probs。
+
 ### 试跑
 
 <div class="shot">
-  <img class="light-only" alt="试跑窗口：从执行记录里挑一条样例" src="../images/tour/dry-run-pick-light.webp" width="1440" height="900" loading="lazy">
-  <img class="dark-only" alt="试跑窗口：从执行记录里挑一条样例" src="../images/tour/dry-run-pick-dark.webp" width="1440" height="900" loading="lazy">
+  <img class="light-only" alt="试跑窗口：ad-check 只列普通消息的执行记录，从里面挑一条样例" src="../images/tour/dry-run-pick-light.webp" width="1440" height="900" loading="lazy">
+  <img class="dark-only" alt="试跑窗口：ad-check 只列普通消息的执行记录，从里面挑一条样例" src="../images/tour/dry-run-pick-dark.webp" width="1440" height="900" loading="lazy">
 </div>
 
 <div class="shot">
-  <img class="light-only" alt="试跑结果：画布上标出走过的节点，右边列出每一步读写群KV库的结果" src="../images/tour/dry-run-light.webp" width="1440" height="900" loading="lazy">
-  <img class="dark-only" alt="试跑结果：画布上标出走过的节点，右边列出每一步读写群KV库的结果" src="../images/tour/dry-run-dark.webp" width="1440" height="900" loading="lazy">
+  <img class="light-only" alt="试跑结果：join-review 的执行步骤，私聊管理员和记录都标着没有真做" src="../images/tour/dry-run-light.webp" width="1440" height="900" loading="lazy">
+  <img class="dark-only" alt="试跑结果：join-review 的执行步骤，私聊管理员和记录都标着没有真做" src="../images/tour/dry-run-dark.webp" width="1440" height="900" loading="lazy">
 </div>
 
-试跑拿一条执行记录、临时执行日志或者手填的样例，对还没保存的图跑一遍。决策节点会真的调用LLM上游，处理节点不真做，只显示会做什么，结果也不存。跑完画布上标出走过的节点，右边是每一步的输入和输出。
+试跑拿一条执行记录、临时执行日志或者手填的样例，对还没保存的图跑一遍。决策节点会真的调用LLM上游，处理节点不真做，只显示会做什么，结果也不存。跑完画布上标出走过的节点，右边是每一步的输入和输出；处理节点标着「没有真做」，下面写着它本来会做什么，比如会私聊哪几位管理员、发什么话。
 
 ### 版本历史
 
@@ -100,11 +107,11 @@ description: 不用部署，先看看管理面板长什么样：登录、搭蓝�
 ### 下载和导入
 
 <div class="shot">
-  <img class="light-only" alt="导入蓝图：导入 1 / 1，可以改名，或者跳过这张" src="../images/tour/import-light.webp" width="1440" height="900" loading="lazy">
-  <img class="dark-only" alt="导入蓝图：导入 1 / 1，可以改名，或者跳过这张" src="../images/tour/import-dark.webp" width="1440" height="900" loading="lazy">
+  <img class="light-only" alt="导入蓝图：导入刚下载的 join-review，名字改成 join-review (2)，可以创建或跳过这张" src="../images/tour/import-light.webp" width="1440" height="900" loading="lazy">
+  <img class="dark-only" alt="导入蓝图：导入刚下载的 join-review，名字改成 join-review (2)，可以创建或跳过这张" src="../images/tour/import-dark.webp" width="1440" height="900" loading="lazy">
 </div>
 
-单张蓝图或整个蓝图组都能下载成文件，拿到别的群导入。和群绑定的配置（选的LLM上游、私聊的名单这些）下载时会清掉。导入时一张一张过目，可以改名、跳过；导入的蓝图建出来是停用的，先试跑再到蓝图页启用。
+单张蓝图或整个蓝图组都能下载成文件，拿到别的群导入。图里是把 join-review 下载下来，再在蓝图页导入的样子：本群已经有同名的蓝图，所以名字先改成了 join-review (2)。和群绑定的配置（选的LLM上游、私聊的名单这些）下载时会清掉。导入时一张一张过目，可以改名、跳过；导入的蓝图建出来是停用的，先试跑再到蓝图页启用。
 
 ## 群主或群管理员：看效果
 

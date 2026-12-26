@@ -8,6 +8,8 @@
     "dev:mock": "vite --mode mock",
     "build": "vue-tsc --noEmit && vite build",
     "test": "vitest run --passWithNoTests",
+    "lint": "eslint . --max-warnings 0",
+    "lint:fix": "eslint . --fix",
     "gen": "openapi-ts"
   },
   "dependencies": {
@@ -25,10 +27,14 @@
     "vue-router": "5.6.1"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@faker-js/faker": "10.6.0",
     "@hey-api/openapi-ts": "0.99.0",
     "@vitejs/plugin-vue": "6.1.1",
+    "@vue/eslint-config-typescript": "14.9.0",
     "@vue/test-utils": "2.6.0",
+    "eslint": "10.17.0",
+    "eslint-plugin-vue": "10.14.0",
     "jsdom": "31.0.1",
     "msw": "3.0.12",
     "typescript": "6.0.3",

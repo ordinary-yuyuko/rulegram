@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/madousho-ai/madoumaki/internal/app"
+	"github.com/madousho-ai/madoumaki/internal/blueprint"
 	"github.com/madousho-ai/madoumaki/internal/buildinfo"
 	"github.com/madousho-ai/madoumaki/internal/config"
 	"github.com/madousho-ai/madoumaki/internal/httpapi"
@@ -27,6 +28,7 @@ const usage = `usage: madoumaki <command> [flags]
 commands:
   serve        start the service
   openapi      export the OpenAPI document
+  reference    export the blueprint reference data for the docs site
   healthcheck  probe /healthz for Compose health checks
   secrets reset  clear all stored LLM upstream keys and user bot tokens (when secrets.key is lost)
   version      print the version (-v for details, --json for JSON)
@@ -46,6 +48,8 @@ func run(args []string) int {
 		return serve(args[1:])
 	case "openapi":
 		return openapi(args[1:])
+	case "reference":
+		return reference(args[1:])
 	case "healthcheck":
 		return healthcheck(args[1:])
 	case "secrets":
@@ -175,6 +179,30 @@ flags:
 			return exit.Code
 		}
 		fmt.Fprintf(os.Stderr, "secrets reset: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func reference(args []string) int {
+	fs := flag.NewFlagSet("reference", flag.ContinueOnError)
+	out := fs.String("o", "", "output file (default stdout)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	b, err := json.MarshalIndent(blueprint.BuildReference(), "", "  ")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reference: %v\n", err)
+		return 1
+	}
+	b = append(b, '\n')
+	if *out == "" {
+		_, err = os.Stdout.Write(b)
+	} else {
+		err = os.WriteFile(*out, b, 0o644) //nolint:gosec // G306: generated docs data is a public, committed artifact
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "reference: %v\n", err)
 		return 1
 	}
 	return 0

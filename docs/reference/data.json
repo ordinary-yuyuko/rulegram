@@ -1,0 +1,1100 @@
+{
+  "node_kinds": [
+    {
+      "kind": "event_source",
+      "ref_prefix": "src",
+      "ports": [
+        {
+          "name": "out",
+          "kind": "exec_out"
+        }
+      ]
+    },
+    {
+      "kind": "decision",
+      "ref_prefix": "d",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "event",
+          "kind": "data_in",
+          "type": "event",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "result",
+          "kind": "var",
+          "type": "decision"
+        }
+      ]
+    },
+    {
+      "kind": "condition",
+      "ref_prefix": "c",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "yes",
+          "kind": "exec_out"
+        },
+        {
+          "name": "no",
+          "kind": "exec_out"
+        }
+      ]
+    },
+    {
+      "kind": "add_labels",
+      "ref_prefix": "l",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        }
+      ]
+    },
+    {
+      "kind": "record_sink",
+      "ref_prefix": "r",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        }
+      ]
+    },
+    {
+      "kind": "stop",
+      "ref_prefix": "s",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        }
+      ]
+    },
+    {
+      "kind": "delete_message",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "message",
+          "kind": "data_in",
+          "type": "message",
+          "required": true
+        }
+      ]
+    },
+    {
+      "kind": "kick",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "participant",
+          "kind": "data_in",
+          "type": "participant",
+          "required": true
+        }
+      ]
+    },
+    {
+      "kind": "ban",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "participant",
+          "kind": "data_in",
+          "type": "participant",
+          "required": true
+        }
+      ]
+    },
+    {
+      "kind": "mute",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "participant",
+          "kind": "data_in",
+          "type": "participant",
+          "required": true
+        }
+      ]
+    },
+    {
+      "kind": "approve_join_request",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "join_request",
+          "kind": "data_in",
+          "type": "join_request",
+          "required": true
+        }
+      ]
+    },
+    {
+      "kind": "decline_join_request",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "join_request",
+          "kind": "data_in",
+          "type": "join_request",
+          "required": true
+        }
+      ]
+    },
+    {
+      "kind": "send_message",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "@mention",
+          "kind": "data_in",
+          "type": "participant"
+        },
+        {
+          "name": "@reply",
+          "kind": "data_in",
+          "type": "message"
+        }
+      ]
+    },
+    {
+      "kind": "dm_admins",
+      "ref_prefix": "a",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "@about",
+          "kind": "data_in",
+          "type": "event"
+        }
+      ]
+    },
+    {
+      "kind": "kv_read",
+      "ref_prefix": "kvdb",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "result",
+          "kind": "var",
+          "type": "kv"
+        }
+      ]
+    },
+    {
+      "kind": "kv_write",
+      "ref_prefix": "kvdb",
+      "ports": [
+        {
+          "name": "in",
+          "kind": "exec_in",
+          "required": true
+        },
+        {
+          "name": "out",
+          "kind": "exec_out"
+        },
+        {
+          "name": "result",
+          "kind": "var",
+          "type": "kv"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "event": "message",
+      "vars": [
+        {
+          "name": "message",
+          "type": "message"
+        },
+        {
+          "name": "sender",
+          "type": "participant"
+        },
+        {
+          "name": "reply_message",
+          "type": "message",
+          "nullable": true
+        },
+        {
+          "name": "reply_sender",
+          "type": "participant",
+          "nullable": true
+        }
+      ],
+      "blocks": [
+        "sender",
+        "reply",
+        "message"
+      ],
+      "default_blocks": [
+        "message",
+        "sender"
+      ],
+      "config_fields": [
+        "edits",
+        "exclude",
+        "sender_profile",
+        "references",
+        "public_pages",
+        "images",
+        "personal_channel"
+      ]
+    },
+    {
+      "event": "member_join",
+      "vars": [
+        {
+          "name": "member_join",
+          "type": "member_join"
+        },
+        {
+          "name": "member",
+          "type": "participant"
+        },
+        {
+          "name": "inviter",
+          "type": "participant",
+          "nullable": true
+        }
+      ],
+      "blocks": [
+        "member",
+        "join"
+      ],
+      "default_blocks": [
+        "member",
+        "join"
+      ],
+      "config_fields": [
+        "exclude",
+        "sender_profile",
+        "references",
+        "public_pages",
+        "personal_channel"
+      ]
+    },
+    {
+      "event": "join_request",
+      "vars": [
+        {
+          "name": "join_request",
+          "type": "join_request"
+        },
+        {
+          "name": "applicant",
+          "type": "participant"
+        }
+      ],
+      "blocks": [
+        "member",
+        "join_request"
+      ],
+      "default_blocks": [
+        "member",
+        "join_request"
+      ],
+      "config_fields": [
+        "references",
+        "public_pages",
+        "personal_channel"
+      ]
+    }
+  ],
+  "types": [
+    {
+      "type": "join_request",
+      "fields": [
+        {
+          "name": "bio",
+          "shape": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "invite_link_name",
+          "shape": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    {
+      "type": "member_join",
+      "fields": [
+        {
+          "name": "method",
+          "shape": {
+            "kind": "string",
+            "values": [
+              "self",
+              "invite_link",
+              "join_request",
+              "added"
+            ]
+          }
+        },
+        {
+          "name": "invite_link_name",
+          "shape": {
+            "kind": "string"
+          }
+        }
+      ]
+    },
+    {
+      "type": "message",
+      "fields": [
+        {
+          "name": "id",
+          "shape": {
+            "kind": "number"
+          }
+        },
+        {
+          "name": "text",
+          "shape": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "date",
+          "shape": {
+            "kind": "number"
+          }
+        },
+        {
+          "name": "link",
+          "shape": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "is_forward",
+          "shape": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "is_edited",
+          "shape": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "has_media",
+          "shape": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "links",
+          "shape": {
+            "kind": "list"
+          }
+        },
+        {
+          "name": "mentions",
+          "shape": {
+            "kind": "list"
+          }
+        }
+      ]
+    },
+    {
+      "type": "participant",
+      "fields": [
+        {
+          "name": "id",
+          "shape": {
+            "kind": "number"
+          }
+        },
+        {
+          "name": "name",
+          "shape": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "username",
+          "shape": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "is_bot",
+          "shape": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "is_premium",
+          "shape": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "is_channel",
+          "shape": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "is_admin",
+          "shape": {
+            "kind": "bool"
+          }
+        },
+        {
+          "name": "bio",
+          "shape": {
+            "kind": "string"
+          }
+        },
+        {
+          "name": "personal_channel",
+          "shape": {
+            "kind": "struct",
+            "fields": {
+              "description": {
+                "kind": "string"
+              },
+              "id": {
+                "kind": "number"
+              },
+              "subscribers": {
+                "kind": "number"
+              },
+              "title": {
+                "kind": "string"
+              },
+              "username": {
+                "kind": "string"
+              }
+            },
+            "nullable": true
+          }
+        }
+      ]
+    }
+  ],
+  "type_groups": {
+    "event": [
+      "message",
+      "member_join",
+      "join_request"
+    ]
+  },
+  "run": {
+    "root": "run",
+    "shape": {
+      "kind": "struct",
+      "fields": {
+        "at": {
+          "kind": "number"
+        }
+      }
+    }
+  },
+  "expr": {
+    "max_len": 1000,
+    "max_nodes": 500,
+    "functions": [
+      "abs",
+      "all",
+      "any",
+      "bitand",
+      "bitnand",
+      "bitnot",
+      "bitor",
+      "bitshl",
+      "bitshr",
+      "bitushr",
+      "bitxor",
+      "ceil",
+      "concat",
+      "count",
+      "filter",
+      "find",
+      "findIndex",
+      "findLast",
+      "findLastIndex",
+      "first",
+      "flatten",
+      "float",
+      "floor",
+      "fromBase64",
+      "fromJSON",
+      "fromPairs",
+      "get",
+      "groupBy",
+      "hasPrefix",
+      "hasSuffix",
+      "indexOf",
+      "int",
+      "join",
+      "keys",
+      "last",
+      "lastIndexOf",
+      "len",
+      "log2",
+      "lower",
+      "map",
+      "max",
+      "mean",
+      "median",
+      "merge",
+      "min",
+      "none",
+      "one",
+      "reduce",
+      "repeat",
+      "replace",
+      "reverse",
+      "round",
+      "sort",
+      "sortBy",
+      "split",
+      "splitAfter",
+      "string",
+      "sum",
+      "take",
+      "toBase64",
+      "toJSON",
+      "toPairs",
+      "trim",
+      "trimPrefix",
+      "trimSuffix",
+      "type",
+      "uniq",
+      "upper",
+      "values"
+    ]
+  },
+  "kv_ops": [
+    {
+      "op": "get",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "bool": {
+            "kind": "bool",
+            "nullable": true
+          },
+          "exists": {
+            "kind": "bool"
+          },
+          "full": {
+            "kind": "bool"
+          },
+          "number": {
+            "kind": "number",
+            "nullable": true
+          },
+          "value": {
+            "kind": "string"
+          }
+        }
+      }
+    },
+    {
+      "op": "exists",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "bool"
+          }
+        }
+      }
+    },
+    {
+      "op": "ttl",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "set_has",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "bool"
+          }
+        }
+      }
+    },
+    {
+      "op": "set_size",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "hash_get",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "bool": {
+            "kind": "bool",
+            "nullable": true
+          },
+          "exists": {
+            "kind": "bool"
+          },
+          "full": {
+            "kind": "bool"
+          },
+          "number": {
+            "kind": "number",
+            "nullable": true
+          },
+          "value": {
+            "kind": "string"
+          }
+        }
+      }
+    },
+    {
+      "op": "hash_has",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "bool"
+          }
+        }
+      }
+    },
+    {
+      "op": "hash_size",
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "set",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "ok": {
+            "kind": "bool"
+          }
+        }
+      }
+    },
+    {
+      "op": "delete",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "incr",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "expire",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "persist",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "set_add",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "set_remove",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "hash_set",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "hash_delete",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    },
+    {
+      "op": "hash_incr",
+      "write": true,
+      "result": {
+        "kind": "struct",
+        "fields": {
+          "full": {
+            "kind": "bool"
+          },
+          "value": {
+            "kind": "number"
+          }
+        }
+      }
+    }
+  ],
+  "decision": [
+    {
+      "decision_protocol": false,
+      "question_type": "yes_no",
+      "shape": {
+        "kind": "struct",
+        "fields": {
+          "answer": {
+            "kind": "string",
+            "values": [
+              "yes",
+              "no",
+              "uncertain"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "decision_protocol": false,
+      "question_type": "choice",
+      "shape": {
+        "kind": "struct",
+        "fields": {
+          "answer": {
+            "kind": "string",
+            "values": [
+              "a",
+              "b",
+              "uncertain"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "decision_protocol": true,
+      "question_type": "yes_no",
+      "shape": {
+        "kind": "struct",
+        "fields": {
+          "answer": {
+            "kind": "string",
+            "values": [
+              "yes",
+              "no"
+            ]
+          },
+          "prob": {
+            "kind": "number",
+            "unit": true
+          }
+        }
+      }
+    },
+    {
+      "decision_protocol": true,
+      "question_type": "choice",
+      "shape": {
+        "kind": "struct",
+        "fields": {
+          "answer": {
+            "kind": "string",
+            "values": [
+              "a",
+              "b"
+            ]
+          },
+          "confidence": {
+            "kind": "number",
+            "unit": true
+          },
+          "prob": {
+            "kind": "number",
+            "unit": true
+          },
+          "probs": {
+            "kind": "struct",
+            "fields": {
+              "a": {
+                "kind": "number",
+                "unit": true
+              },
+              "b": {
+                "kind": "number",
+                "unit": true
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "limits": {
+    "delete_after": 169200,
+    "description": 200,
+    "dm_recipients": 50,
+    "expr": 1000,
+    "instructions": 1000,
+    "kv_max_wait_max": 60,
+    "kv_max_wait_min": 1,
+    "label": 32,
+    "labels_per_node": 10,
+    "labels_per_record": 10,
+    "mentions": 20,
+    "mute_seconds": 31622400,
+    "name": 32,
+    "node_description": 120,
+    "nodes": 50,
+    "options": 255,
+    "questions": 20,
+    "ref": 32,
+    "template": 2000
+  },
+  "service_kinds": [
+    "join",
+    "leave",
+    "pin",
+    "chat_info",
+    "video_chat",
+    "auto_delete_timer"
+  ],
+  "send_kinds": [
+    "send_message",
+    "dm_admins"
+  ]
+}

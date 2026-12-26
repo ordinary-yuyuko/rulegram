@@ -1,11 +1,13 @@
 package condexpr
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/expr-lang/expr/ast"
+	"github.com/expr-lang/expr/builtin"
 	"github.com/expr-lang/expr/conf"
 	"github.com/expr-lang/expr/parser"
 )
@@ -18,6 +20,17 @@ type Ref struct {
 }
 
 var disabledBuiltins = []string{"now", "date", "duration", "timezone", "$env"}
+
+func Functions() []string {
+	out := []string{}
+	for _, name := range builtin.Names {
+		if !slices.Contains(disabledBuiltins, name) {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
 
 func parse(src string) (ast.Node, *Issue) {
 	if utf8.RuneCountInString(src) > MaxLen {

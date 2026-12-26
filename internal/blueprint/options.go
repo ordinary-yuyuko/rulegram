@@ -109,32 +109,46 @@ func typeGroups() map[string][]string {
 	return out
 }
 
+func limits() Limits {
+	return Limits{
+		Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
+		Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,
+		LabelsPerNode: nodes.MaxLabelsPerNode, LabelsPerRecord: nodes.MaxLabelsPerRecord,
+		Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
+		MuteSeconds: nodes.MaxMuteSeconds,
+		Template:    condexpr.MaxTemplateLen, DeleteAfter: nodes.MaxDeleteAfter, Mentions: nodes.MaxMentions,
+		DMRecipients: nodes.MaxDMRecipients, NodeDescription: nodes.MaxNodeDescription,
+		KVMaxWaitMin: nodes.KVMaxWaitMin, KVMaxWaitMax: nodes.KVMaxWaitMax,
+	}
+}
+
+func eventOptions() []EventOption {
+	out := []EventOption{}
+	for _, ev := range nodes.EventOrder {
+		info := nodes.Events[ev]
+		out = append(out, EventOption{Event: ev, Blocks: info.Blocks, DefaultBlocks: info.DefaultBlocks, ConfigFields: append([]string(nil), info.ConfigFields...), Vars: eventVars(ev)})
+	}
+	return out
+}
+
+func nodeKindOptions() []NodeKindOption {
+	out := []NodeKindOption{}
+	for _, k := range nodes.All() {
+		out = append(out, NodeKindOption{Kind: k.Name(), RefPrefix: k.RefPrefix(), Ports: portOptions(k.Ports(nil))})
+	}
+	return out
+}
+
 func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, error) {
 	out := &EditorOptions{
-		NodeKinds:         []NodeKindOption{},
+		NodeKinds:         nodeKindOptions(),
 		PlatformUpstreams: []LLMUpstreamOption{},
 		GroupUpstreams:    []LLMUpstreamOption{},
-		Events:            []EventOption{},
+		Events:            eventOptions(),
 		TypeGroups:        typeGroups(),
 		ServiceKinds:      append([]string(nil), groups.ServiceKinds...),
 		SendKinds:         SendKinds(),
-		Limits: Limits{
-			Nodes: nodes.MaxNodes, Questions: nodes.MaxQuestions, Options: nodes.MaxOptions,
-			Instructions: nodes.MaxInstructions, Name: nodes.MaxName, Description: MaxDescription, Label: nodes.MaxName,
-			LabelsPerNode: nodes.MaxLabelsPerNode, LabelsPerRecord: nodes.MaxLabelsPerRecord,
-			Ref: nodes.MaxRef, Expr: condexpr.MaxLen,
-			MuteSeconds: nodes.MaxMuteSeconds,
-			Template:    condexpr.MaxTemplateLen, DeleteAfter: nodes.MaxDeleteAfter, Mentions: nodes.MaxMentions,
-			DMRecipients: nodes.MaxDMRecipients, NodeDescription: nodes.MaxNodeDescription,
-			KVMaxWaitMin: nodes.KVMaxWaitMin, KVMaxWaitMax: nodes.KVMaxWaitMax,
-		},
-	}
-	for _, ev := range nodes.EventOrder {
-		info := nodes.Events[ev]
-		out.Events = append(out.Events, EventOption{Event: ev, Blocks: info.Blocks, DefaultBlocks: info.DefaultBlocks, ConfigFields: append([]string(nil), info.ConfigFields...), Vars: eventVars(ev)})
-	}
-	for _, k := range nodes.All() {
-		out.NodeKinds = append(out.NodeKinds, NodeKindOption{Kind: k.Name(), RefPrefix: k.RefPrefix(), Ports: portOptions(k.Ports(nil))})
+		Limits:            limits(),
 	}
 	gs, err := s.grantsFor(ctx, groupID)
 	if err != nil {

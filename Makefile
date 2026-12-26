@@ -43,6 +43,7 @@ s3:
 
 gen:
 	go run ./cmd/madoumaki openapi -o api/openapi.yaml
+	go run ./cmd/madoumaki reference -o docs/reference/data.json
 	pnpm -C web gen
 
 test:

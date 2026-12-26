@@ -2,6 +2,7 @@ package condexpr
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -414,5 +415,24 @@ func TestReadNilAt(t *testing.T) {
 	res, _ = Eval(`len(src.message.links) > 0`, testScope(), srcValues(nil))
 	if v, ok := res.Reads[0].Value.([]string); !ok || len(v) != 2 {
 		t.Errorf("list read: %+v", res.Reads)
+	}
+}
+
+func TestFunctionsLeaveOutDisabledBuiltins(t *testing.T) {
+	fs := Functions()
+	for _, name := range disabledBuiltins {
+		if slices.Contains(fs, name) {
+			t.Errorf("Functions() lists disabled builtin %q", name)
+		}
+	}
+	for _, name := range []string{"len", "lower", "hasPrefix"} {
+		if !slices.Contains(fs, name) {
+			t.Errorf("Functions() lacks %q", name)
+		}
+	}
+	for _, name := range fs {
+		if _, _, w := check(name+" != nil", Scope{}); len(w.errs) > 0 && w.errs[0].Code == CodeUnknownName {
+			t.Errorf("Functions() lists %q but expressions reject it", name)
+		}
 	}
 }

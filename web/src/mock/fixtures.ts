@@ -66,7 +66,7 @@ import type {
   MyBotItem,
   MyBotsBody,
 } from '../api/gen/types.gen'
-import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
+import { STATIC } from './static'
 
 export const GROUP_ID = 12
 export const BLUEPRINT_ID = 5
@@ -106,29 +106,7 @@ export const MY_GROUPS: MyGroupItem[] = [
   { id: 15, chat_id: -1005789628539, title: 'Kicked group', type: 'supergroup', admin_type: 'owner', serving: false, bot_status: 'left', left_at: '2026-12-22T18:13:00Z' },
 ]
 
-export const ALL_ACTIONS = [
-  'group.view',
-  'group.info.refresh',
-  'group.settings.manage',
-  'group.blueprints.view',
-  'group.blueprints.manage',
-  'group.blueprints.gc',
-  'group.llm_upstreams.view',
-  'group.llm_upstreams.manage',
-  'group.llm_upstreams.delegate',
-  'group.records.view',
-  'group.records.delete',
-  'group.records.export',
-  'group.records.export.delegate',
-  'group.retention.manage',
-  'group.actions.view',
-  'group.kv.view',
-  'group.kv.manage',
-  'group.service_bot.manage',
-  'group.service_bot.delegate',
-  'group.send_nodes.manage',
-  'group.send_nodes.enable',
-]
+export const ALL_ACTIONS = STATIC.group_actions
 
 export function group(id: number): GroupBody {
   const known = MY_GROUPS.find((g) => g.id === id) ?? MY_GROUPS[0]
@@ -362,87 +340,14 @@ export const ALL_NODES_GRAPH: Graph = {
   edges: [],
 }
 
-const ACTION_INPUTS: [string, string, string][] = [
-  ['delete_message', 'message', 'message'],
-  ['kick', 'participant', 'participant'],
-  ['ban', 'participant', 'participant'],
-  ['mute', 'participant', 'participant'],
-  ['approve_join_request', 'join_request', 'join_request'],
-  ['decline_join_request', 'join_request', 'join_request'],
-]
-
 export const BLUEPRINT_OPTIONS: BlueprintOptions = {
-  service_kinds: ['join', 'leave', 'pin', 'chat_info', 'video_chat', 'auto_delete_timer'],
-  send_kinds: ['send_message', 'dm_admins'],
-  node_kinds: [
-    ...(PORT_OPTIONS.node_kinds ?? []),
-    {
-      kind: 'send_message',
-      ref_prefix: 'a',
-      ports: [
-        { name: 'in', kind: 'exec_in', required: true },
-        { name: 'out', kind: 'exec_out' },
-        { name: '@mention', kind: 'data_in', type: 'participant' },
-        { name: '@reply', kind: 'data_in', type: 'message' },
-      ],
-    },
-    {
-      kind: 'dm_admins',
-      ref_prefix: 'a',
-      ports: [
-        { name: 'in', kind: 'exec_in', required: true },
-        { name: 'out', kind: 'exec_out' },
-        { name: '@about', kind: 'data_in', type: 'event' },
-      ],
-    },
-    ...ACTION_INPUTS.map(([kind, name, type]) => ({
-      kind,
-      ref_prefix: 'a',
-      ports: [
-        { name: 'in', kind: 'exec_in' as const, required: true },
-        { name: 'out', kind: 'exec_out' as const },
-        { name, kind: 'data_in' as const, type, required: true },
-      ],
-    })),
-  ],
-  events: [
-    {
-      event: 'message',
-      blocks: ['sender', 'reply', 'message'],
-      default_blocks: ['message', 'sender'],
-      config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'],
-      vars: PORT_OPTIONS.events?.[0].vars ?? null,
-    },
-    {
-      event: 'member_join',
-      blocks: ['member', 'join'],
-      default_blocks: ['member', 'join'],
-      config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'],
-      vars: PORT_OPTIONS.events?.[1].vars ?? null,
-    },
-    {
-      event: 'join_request',
-      blocks: ['member', 'join_request'],
-      default_blocks: ['member', 'join_request'],
-      config_fields: ['references', 'public_pages', 'personal_channel'],
-      vars: [
-        { name: 'join_request', type: 'join_request', nullable: false },
-        { name: 'applicant', type: 'participant', nullable: false },
-      ],
-    },
-  ],
-  type_groups: { event: ['message', 'member_join', 'join_request'] },
+  ...STATIC.blueprint_options,
   llm_upstreams: {
     platform: [
       { id: 3, name: 'DeepSeek', protocol: 'openai-compatible', allow_images: true, usable: true, reason: null, presets: [{ id: 11, display_name: 'DeepSeek low' }] },
       { id: 4, name: 'Jev', protocol: 'jev', allow_images: false, usable: true, reason: null, presets: [{ id: 12, display_name: 'Jev 1' }] },
     ],
     group: [],
-  },
-  limits: {
-    nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200,
-    mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10,
-    labels_per_record: 10, node_description: 120, kv_max_wait_min: 1, kv_max_wait_max: 60,
   },
   grants: { references: true, public_pages: false, images: true, personal_channel: true, image_storage: true },
 }

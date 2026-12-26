@@ -10,7 +10,8 @@ import type { CanvasNode } from '../blueprint/flow'
 import type { PortLookup } from '../blueprint/ports'
 import { canvasHostKey } from '../blueprint/context'
 import BlueprintEditorPage from './BlueprintEditorPage.vue'
-import { OPTIONS as PORT_OPTIONS } from '../blueprint/ports.fixture'
+import { OPTIONS as PORT_OPTIONS } from '../testing/ports.fixture'
+import { STATIC } from '../mock/static'
 import { abandonImport, activeImport, recordCreated, startImport, takeOutcome } from '../blueprint/import/session'
 
 const api = vi.hoisted(() => ({
@@ -221,19 +222,14 @@ function detail(over: Partial<BlueprintDetail> = {}): BlueprintDetail {
 }
 
 const OPTIONS: BlueprintOptions = {
+  ...STATIC.blueprint_options,
   service_kinds: [],
-  send_kinds: ['send_message', 'dm_admins'],
   node_kinds: PORT_OPTIONS.node_kinds!.filter((k) => k.kind !== 'condition'),
-  events: [
-    { event: 'message', blocks: ['sender', 'reply', 'message'], default_blocks: ['message', 'sender'], config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'], vars: PORT_OPTIONS.events![0].vars },
-    { event: 'member_join', blocks: ['member', 'join'], default_blocks: ['member', 'join'], config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'], vars: PORT_OPTIONS.events![1].vars },
-  ],
-  type_groups: PORT_OPTIONS.type_groups,
+  events: STATIC.blueprint_options.events.filter((e) => e.event !== 'join_request'),
   llm_upstreams: {
     platform: [{ id: 3, name: 'Jev', protocol: 'jev', allow_images: false, usable: false, reason: 'no_key', presets: [{ id: 11, display_name: 'Jev default' }] }],
     group: [],
   },
-  limits: { nodes: 50, questions: 20, options: 255, instructions: 1000, name: 32, label: 32, ref: 32, expr: 1000, description: 200, mute_seconds: 31622400, template: 2000, delete_after: 169200, mentions: 20, dm_recipients: 50, labels_per_node: 10, labels_per_record: 10, node_description: 120, kv_max_wait_min: 1, kv_max_wait_max: 60 },
   grants: { references: false, public_pages: false, images: false, personal_channel: false, image_storage: false },
 }
 

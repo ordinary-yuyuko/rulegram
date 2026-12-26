@@ -5,12 +5,9 @@ import { i18n } from '../../i18n'
 import { defaultSourceConfig, type EventKind, type SourceConfig } from '../config'
 import type { Issue } from '../issues'
 import EventSourceInspector from './EventSourceInspector.vue'
+import { STATIC } from '../../mock/static'
 
-const EVENT_OPTIONS: BlueprintEvent[] = [
-  { event: 'message', blocks: [], default_blocks: [], vars: [], config_fields: ['edits', 'exclude', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel'] },
-  { event: 'member_join', blocks: [], default_blocks: [], vars: [], config_fields: ['exclude', 'sender_profile', 'references', 'public_pages', 'personal_channel'] },
-  { event: 'join_request', blocks: [], default_blocks: [], vars: [], config_fields: ['references', 'public_pages', 'personal_channel'] },
-]
+const EVENT_OPTIONS: BlueprintEvent[] = STATIC.blueprint_options.events.map((e) => ({ ...e, blocks: [], default_blocks: [], vars: [] }))
 
 function mountInspector(event: EventKind, events: BlueprintEvent[] = EVENT_OPTIONS) {
   return mount(EventSourceInspector, { props: { config: defaultSourceConfig(event), events }, global: { plugins: [i18n] } })

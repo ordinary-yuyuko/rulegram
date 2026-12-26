@@ -8,6 +8,7 @@ import { groupKey } from '../composables/useGroup'
 import type { BlueprintLayout, GroupBody } from '../api/gen/types.gen'
 import GroupBlueprintsPage from './GroupBlueprintsPage.vue'
 import { abandonImport, activeImport, finishImport, recordCreated, recordSkipped, startImport } from '../blueprint/import/session'
+import { STATIC } from '../mock/static'
 
 const api = vi.hoisted(() => ({
   listBlueprints: vi.fn(),
@@ -835,7 +836,7 @@ describe('GroupBlueprintsPage', () => {
     const item = (name: string) => ({ name, description: '', on_failure: 'continue', graph: GRAPH })
     const single = { format: 'madoumaki.blueprints', version: 1, blueprints: [item('ad-check')] }
     const folderFile = (name: string, n = 2) => ({ format: 'madoumaki.blueprints', version: 1, folder: { name }, blueprints: Array.from({ length: n }, (_, i) => item(`b${i}`)) })
-    const OPTIONS = { limits: { nodes: 50 } }
+    const OPTIONS = { limits: STATIC.blueprint_options.limits }
     const created = (id: number, name: string) => res({ id, name, enabled: true, is_default: false, blueprints: [] }, 201)
 
     async function pick(wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper'], content: unknown, name = 'x.madoumaki.json') {
@@ -875,7 +876,7 @@ describe('GroupBlueprintsPage', () => {
       ['a newer file', { ...single, version: 2 }, 'The file was made by a newer Madoumaki. Upgrade this instance first.'],
       ['a newer graph', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, schema: 3 } }] }, 'Blueprint “ad-check” uses a newer graph format than this instance supports.'],
       ['too many blueprints', folderFile('f', 8), 'The file has 8 blueprints; this group has room for 7 more.'],
-      ['too many nodes', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, nodes: Array(51).fill(GRAPH.nodes[0]) } }] }, 'Blueprint “ad-check” has more than 50 nodes.'],
+      ['too many nodes', { ...single, blueprints: [{ ...item('ad-check'), graph: { ...GRAPH, nodes: Array(OPTIONS.limits.nodes + 1).fill(GRAPH.nodes[0]) } }] }, `Blueprint “ad-check” has more than ${OPTIONS.limits.nodes} nodes.`],
     ])('creates nothing when the file is refused: %s', async (_, content, text) => {
       const { wrapper } = await mountPage(['group.blueprints.manage'])
       await pick(wrapper, content)

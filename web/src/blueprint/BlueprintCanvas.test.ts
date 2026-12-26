@@ -9,7 +9,7 @@ import BlueprintCanvas from './BlueprintCanvas.vue'
 import ConnectionWatch from './ConnectionWatch.vue'
 import { flowToGraph, graphToFlow, type CanvasEdge, type CanvasNode } from './flow'
 import { portLookup, portTable, type ConditionInputs } from './ports'
-import { OPTIONS } from './ports.fixture'
+import { OPTIONS } from '../testing/ports.fixture'
 
 const GRAPH: Graph = {
   schema: 2,
@@ -156,22 +156,7 @@ describe('BlueprintCanvas', () => {
   })
 
   it('draws optional data inputs dashed and named as optional until connected, and names fixed inputs in the interface language', async () => {
-    const options = {
-      ...OPTIONS,
-      node_kinds: [
-        ...OPTIONS.node_kinds!,
-        {
-          kind: 'send_message',
-          ref_prefix: 'a',
-          ports: [
-            { name: 'in', kind: 'exec_in' as const, required: true },
-            { name: '@mention', kind: 'data_in' as const, type: 'participant', required: false },
-            { name: '@reply', kind: 'data_in' as const, type: 'message', required: false },
-            { name: 'out', kind: 'exec_out' as const },
-          ],
-        },
-      ],
-    }
+    const options = OPTIONS
     const graph: Graph = {
       schema: 2,
       nodes: [
@@ -369,7 +354,7 @@ describe('BlueprintCanvas', () => {
       expect(tip.text()).toBe('This input needs src.reply_sender')
       expect(tip.attributes('style')).toContain('left: 134px')
       await over(wrapper, 'k1', 'event')
-      expect(wrapper.get('[data-testid="connect-hint"]').text()).toBe('Needs Event (Message, Join event), this is Participant')
+      expect(wrapper.get('[data-testid="connect-hint"]').text()).toBe('Needs Event (Message, Join event, Join request), this is Participant')
       await over(wrapper, 'k1', 'out', 'source')
       expect(wrapper.get('[data-testid="connect-hint"]').text()).toBe('Cannot connect here')
     })

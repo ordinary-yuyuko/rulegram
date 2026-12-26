@@ -6,7 +6,7 @@ import { canvasKey, ICON, type CanvasContext } from '../context'
 import ExprInput from '../ExprInput.vue'
 import { changeOp, joinAmount, opsFor, splitAmount } from '../kvOps'
 import KVNode from '../nodes/KVNode.vue'
-import { OPTIONS } from '../ports.fixture'
+import { OPTIONS } from '../../testing/ports.fixture'
 import { mergeConditions, portLookup, portTable } from '../ports'
 import KVInspector from './KVInspector.vue'
 

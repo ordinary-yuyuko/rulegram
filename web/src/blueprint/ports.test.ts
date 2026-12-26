@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { OPTIONS } from './ports.fixture'
+import { OPTIONS } from '../testing/ports.fixture'
 import type { ConditionInput } from '../api/gen/types.gen'
 import { isValidConnection } from './flow'
 import { CATEGORY, KIND_ORDER } from './context'
@@ -46,19 +46,7 @@ describe('portTable', () => {
 })
 
 describe('action node ports', () => {
-  const action = (kind: string, input: string) => ({
-    kind,
-    ref_prefix: 'a',
-    ports: [
-      { name: 'in', kind: 'exec_in' as const, required: true },
-      { name: input, kind: 'data_in' as const, type: input, required: true },
-      { name: 'out', kind: 'exec_out' as const },
-    ],
-  })
-  const table = portTable({
-    ...OPTIONS,
-    node_kinds: [...OPTIONS.node_kinds!, action('delete_message', 'message'), action('kick', 'participant'), action('ban', 'participant'), action('mute', 'participant')],
-  })
+  const table = portTable(OPTIONS)
 
   it('reads the four action kinds', () => {
     expect(kindPorts(table, 'delete_message').inputs.map((p) => [p.name, p.kind, p.type])).toEqual([
@@ -75,32 +63,8 @@ describe('action node ports', () => {
 })
 
 describe('join request ports', () => {
-  const action = (kind: string) => ({
-    kind,
-    ref_prefix: 'a',
-    ports: [
-      { name: 'in', kind: 'exec_in' as const, required: true },
-      { name: 'join_request', kind: 'data_in' as const, type: 'join_request', required: true },
-      { name: 'out', kind: 'exec_out' as const },
-    ],
-  })
-  const table = portTable({
-    node_kinds: [...OPTIONS.node_kinds!, action('approve_join_request'), action('decline_join_request')],
-    events: [
-      ...OPTIONS.events!,
-      {
-        event: 'join_request',
-        blocks: ['member', 'join_request'],
-        default_blocks: ['member', 'join_request'],
-        config_fields: ['references', 'public_pages', 'personal_channel'],
-        vars: [
-          { name: 'join_request', type: 'join_request', nullable: false },
-          { name: 'applicant', type: 'participant', nullable: false },
-        ],
-      },
-    ],
-    type_groups: { event: ['message', 'member_join', 'join_request'] },
-  })
+  const table = portTable(OPTIONS)
+
 
   it('reads approve and decline', () => {
     for (const k of ['approve_join_request', 'decline_join_request']) {
@@ -205,31 +169,8 @@ describe('condition node data inputs', () => {
 })
 
 describe('send message and DM admins ports', () => {
-  const table = portTable({
-    ...OPTIONS,
-    node_kinds: [
-      ...OPTIONS.node_kinds!,
-      {
-        kind: 'send_message',
-        ref_prefix: 'a',
-        ports: [
-          { name: 'in', kind: 'exec_in', required: true },
-          { name: '@mention', kind: 'data_in', type: 'participant', required: false },
-          { name: '@reply', kind: 'data_in', type: 'message', required: false },
-          { name: 'out', kind: 'exec_out' },
-        ],
-      },
-      {
-        kind: 'dm_admins',
-        ref_prefix: 'a',
-        ports: [
-          { name: 'in', kind: 'exec_in', required: true },
-          { name: '@about', kind: 'data_in', type: 'event', required: false },
-          { name: 'out', kind: 'exec_out' },
-        ],
-      },
-    ],
-  })
+  const table = portTable(OPTIONS)
+
   const nodes = [
     { id: 'src', type: 'event_source', data: { ref: 'src', config: { event: 'message' } } },
     { id: 'k1', type: 'decision', data: { ref: 'd1', config: {} } },

@@ -7,6 +7,7 @@ import { i18n } from '../i18n'
 import { groupKey } from '../composables/useGroup'
 import type { BlueprintEvent, BlueprintNodeKind, ExecutionRecordDetail, Graph, GroupBody, Trace } from '../api/gen/types.gen'
 import ExecutionRecordPage from './ExecutionRecordPage.vue'
+import { STATIC } from '../mock/static'
 
 const api = vi.hoisted(() => ({ getExecutionRecord: vi.fn(), getBlueprintOptions: vi.fn() }))
 vi.mock('../api/gen/sdk.gen', () => api)
@@ -118,8 +119,8 @@ describe('ExecutionRecordPage', () => {
     api.getExecutionRecord.mockResolvedValue(res(detail('https://t.me/c/1234567890/42')))
     api.getBlueprintOptions.mockResolvedValue(
       res({
-        node_kinds: [{ kind: 'event_source', ref_prefix: 'src', ports: [{ name: 'out', kind: 'exec_out' }] }],
-        events: [{ event: 'message', blocks: [], default_blocks: [], vars: [{ name: 'message', type: 'message' }] }],
+        node_kinds: STATIC.blueprint_options.node_kinds.filter((k) => k.kind === 'event_source'),
+        events: STATIC.blueprint_options.events.filter((e) => e.event === 'message'),
       }),
     )
   })
@@ -193,7 +194,9 @@ describe('ExecutionRecordPage', () => {
   it('uses the current port table and links the blueprint with group.blueprints.view', async () => {
     const w = await mountPage(['group.blueprints.view'])
     expect(w.get('[data-testid="trace-view"]').attributes('data-kinds')).toBe('event_source')
-    expect(w.get('[data-testid="trace-view"]').attributes('data-vars')).toBe('message.message')
+    expect(w.get('[data-testid="trace-view"]').attributes('data-vars')).toBe(
+      STATIC.blueprint_options.events.find((e) => e.event === 'message')!.vars!.map((v) => `message.${v.name}`).join(','),
+    )
     expect(w.get('[data-testid="open-blueprint"]').attributes('href')).toBe('/groups/12/blueprints/5')
   })
 

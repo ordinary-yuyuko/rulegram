@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Graph } from '../api/gen/types.gen'
 import { CONNECTION_REASONS, connectionProblem, flowToGraph, graphToFlow, isValidConnection, newId, replacedEdge, NODE_DESCRIPTION, nodeHeight, PORT_ROW, renameNodeRef, uniqueName } from './flow'
 import { portLookup, portTable, renameInputs, type ConditionInputs } from './ports'
-import { OPTIONS } from './ports.fixture'
+import { OPTIONS } from '../testing/ports.fixture'
 
 const GRAPH: Graph = {
   schema: 2,

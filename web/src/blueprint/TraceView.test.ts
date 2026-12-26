@@ -6,7 +6,7 @@ import { i18n } from '../i18n'
 import type { ActionStep, Answer, BlueprintEvent, BlueprintNodeKind, Graph, Step, StepError, Trace } from '../api/gen/types.gen'
 import type { CanvasNode } from './flow'
 import type { PortLookup } from './ports'
-import { OPTIONS } from './ports.fixture'
+import { OPTIONS } from '../testing/ports.fixture'
 import TraceHeader from './TraceHeader.vue'
 import TraceView from './TraceView.vue'
 

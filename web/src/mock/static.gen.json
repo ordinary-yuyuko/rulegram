@@ -1,0 +1,499 @@
+{
+  "blueprint_options": {
+    "node_kinds": [
+      {
+        "kind": "event_source",
+        "ref_prefix": "src",
+        "ports": [
+          {
+            "name": "out",
+            "kind": "exec_out"
+          }
+        ]
+      },
+      {
+        "kind": "decision",
+        "ref_prefix": "d",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "event",
+            "kind": "data_in",
+            "type": "event",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "result",
+            "kind": "var",
+            "type": "decision"
+          }
+        ]
+      },
+      {
+        "kind": "condition",
+        "ref_prefix": "c",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "yes",
+            "kind": "exec_out"
+          },
+          {
+            "name": "no",
+            "kind": "exec_out"
+          }
+        ]
+      },
+      {
+        "kind": "add_labels",
+        "ref_prefix": "l",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          }
+        ]
+      },
+      {
+        "kind": "record_sink",
+        "ref_prefix": "r",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          }
+        ]
+      },
+      {
+        "kind": "stop",
+        "ref_prefix": "s",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          }
+        ]
+      },
+      {
+        "kind": "delete_message",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "message",
+            "kind": "data_in",
+            "type": "message",
+            "required": true
+          }
+        ]
+      },
+      {
+        "kind": "kick",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "participant",
+            "kind": "data_in",
+            "type": "participant",
+            "required": true
+          }
+        ]
+      },
+      {
+        "kind": "ban",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "participant",
+            "kind": "data_in",
+            "type": "participant",
+            "required": true
+          }
+        ]
+      },
+      {
+        "kind": "mute",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "participant",
+            "kind": "data_in",
+            "type": "participant",
+            "required": true
+          }
+        ]
+      },
+      {
+        "kind": "approve_join_request",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "join_request",
+            "kind": "data_in",
+            "type": "join_request",
+            "required": true
+          }
+        ]
+      },
+      {
+        "kind": "decline_join_request",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "join_request",
+            "kind": "data_in",
+            "type": "join_request",
+            "required": true
+          }
+        ]
+      },
+      {
+        "kind": "send_message",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "@mention",
+            "kind": "data_in",
+            "type": "participant"
+          },
+          {
+            "name": "@reply",
+            "kind": "data_in",
+            "type": "message"
+          }
+        ]
+      },
+      {
+        "kind": "dm_admins",
+        "ref_prefix": "a",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "@about",
+            "kind": "data_in",
+            "type": "event"
+          }
+        ]
+      },
+      {
+        "kind": "kv_read",
+        "ref_prefix": "kvdb",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "result",
+            "kind": "var",
+            "type": "kv"
+          }
+        ]
+      },
+      {
+        "kind": "kv_write",
+        "ref_prefix": "kvdb",
+        "ports": [
+          {
+            "name": "in",
+            "kind": "exec_in",
+            "required": true
+          },
+          {
+            "name": "out",
+            "kind": "exec_out"
+          },
+          {
+            "name": "result",
+            "kind": "var",
+            "type": "kv"
+          }
+        ]
+      }
+    ],
+    "events": [
+      {
+        "event": "message",
+        "blocks": [
+          "sender",
+          "reply",
+          "message"
+        ],
+        "default_blocks": [
+          "message",
+          "sender"
+        ],
+        "config_fields": [
+          "edits",
+          "exclude",
+          "sender_profile",
+          "references",
+          "public_pages",
+          "images",
+          "personal_channel"
+        ],
+        "vars": [
+          {
+            "name": "message",
+            "type": "message",
+            "nullable": false
+          },
+          {
+            "name": "sender",
+            "type": "participant",
+            "nullable": false
+          },
+          {
+            "name": "reply_message",
+            "type": "message",
+            "nullable": true
+          },
+          {
+            "name": "reply_sender",
+            "type": "participant",
+            "nullable": true
+          }
+        ]
+      },
+      {
+        "event": "member_join",
+        "blocks": [
+          "member",
+          "join"
+        ],
+        "default_blocks": [
+          "member",
+          "join"
+        ],
+        "config_fields": [
+          "exclude",
+          "sender_profile",
+          "references",
+          "public_pages",
+          "personal_channel"
+        ],
+        "vars": [
+          {
+            "name": "member_join",
+            "type": "member_join",
+            "nullable": false
+          },
+          {
+            "name": "member",
+            "type": "participant",
+            "nullable": false
+          },
+          {
+            "name": "inviter",
+            "type": "participant",
+            "nullable": true
+          }
+        ]
+      },
+      {
+        "event": "join_request",
+        "blocks": [
+          "member",
+          "join_request"
+        ],
+        "default_blocks": [
+          "member",
+          "join_request"
+        ],
+        "config_fields": [
+          "references",
+          "public_pages",
+          "personal_channel"
+        ],
+        "vars": [
+          {
+            "name": "join_request",
+            "type": "join_request",
+            "nullable": false
+          },
+          {
+            "name": "applicant",
+            "type": "participant",
+            "nullable": false
+          }
+        ]
+      }
+    ],
+    "type_groups": {
+      "event": [
+        "message",
+        "member_join",
+        "join_request"
+      ]
+    },
+    "llm_upstreams": {
+      "platform": [],
+      "group": []
+    },
+    "limits": {
+      "nodes": 50,
+      "questions": 20,
+      "options": 255,
+      "instructions": 1000,
+      "name": 32,
+      "description": 200,
+      "label": 32,
+      "labels_per_node": 10,
+      "labels_per_record": 10,
+      "ref": 32,
+      "expr": 1000,
+      "mute_seconds": 31622400,
+      "template": 2000,
+      "delete_after": 169200,
+      "mentions": 20,
+      "dm_recipients": 50,
+      "node_description": 120,
+      "kv_max_wait_min": 1,
+      "kv_max_wait_max": 60
+    },
+    "service_kinds": [
+      "join",
+      "leave",
+      "pin",
+      "chat_info",
+      "video_chat",
+      "auto_delete_timer"
+    ],
+    "send_kinds": [
+      "send_message",
+      "dm_admins"
+    ],
+    "grants": {
+      "references": false,
+      "public_pages": false,
+      "images": false,
+      "personal_channel": false,
+      "image_storage": false
+    }
+  },
+  "group_actions": [
+    "group.view",
+    "group.info.refresh",
+    "group.llm_upstreams.view",
+    "group.llm_upstreams.manage",
+    "group.llm_upstreams.delegate",
+    "group.blueprints.view",
+    "group.blueprints.manage",
+    "group.records.view",
+    "group.records.delete",
+    "group.retention.manage",
+    "group.blueprints.gc",
+    "group.actions.view",
+    "group.settings.manage",
+    "group.records.export",
+    "group.records.export.delegate",
+    "group.kv.view",
+    "group.kv.manage",
+    "group.service_bot.manage",
+    "group.service_bot.delegate",
+    "group.send_nodes.manage",
+    "group.send_nodes.enable"
+  ]
+}

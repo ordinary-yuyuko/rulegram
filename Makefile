@@ -44,6 +44,7 @@ s3:
 gen:
 	go run ./cmd/madoumaki openapi -o api/openapi.yaml
 	go run ./cmd/madoumaki reference -o docs/reference/data.json
+	go run ./cmd/madoumaki static -o web/src/mock/static.gen.json
 	pnpm -C web gen
 
 test:

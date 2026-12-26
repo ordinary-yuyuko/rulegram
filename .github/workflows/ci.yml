@@ -101,7 +101,7 @@ jobs:
       - run: corepack install -g "$(node -p "require('./web/package.json').packageManager")"
       - run: pnpm -C web install --frozen-lockfile
       - run: make gen
-      - run: git diff --exit-code api/ web/src/api/gen/ docs/reference/data.json
+      - run: git diff --exit-code api/ web/src/api/gen/ web/src/mock/static.gen.json docs/reference/data.json
       - run: git diff --exit-code go.sum web/pnpm-lock.yaml
 
   audit:

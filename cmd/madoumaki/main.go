@@ -19,6 +19,7 @@ import (
 	"github.com/madousho-ai/madoumaki/internal/buildinfo"
 	"github.com/madousho-ai/madoumaki/internal/config"
 	"github.com/madousho-ai/madoumaki/internal/httpapi"
+	"github.com/madousho-ai/madoumaki/internal/httpapi/ops"
 )
 
 var version = buildinfo.Get().Version()
@@ -29,6 +30,7 @@ commands:
   serve        start the service
   openapi      export the OpenAPI document
   reference    export the blueprint reference data for the docs site
+  static       export the server constants the web mock backend and tests read
   healthcheck  probe /healthz for Compose health checks
   secrets reset  clear all stored LLM upstream keys and user bot tokens (when secrets.key is lost)
   version      print the version (-v for details, --json for JSON)
@@ -50,6 +52,8 @@ func run(args []string) int {
 		return openapi(args[1:])
 	case "reference":
 		return reference(args[1:])
+	case "static":
+		return writeJSON("static", args[1:], ops.Static())
 	case "healthcheck":
 		return healthcheck(args[1:])
 	case "secrets":
@@ -185,24 +189,28 @@ flags:
 }
 
 func reference(args []string) int {
-	fs := flag.NewFlagSet("reference", flag.ContinueOnError)
+	return writeJSON("reference", args, blueprint.BuildReference())
+}
+
+func writeJSON(name string, args []string, v any) int {
+	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	out := fs.String("o", "", "output file (default stdout)")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	b, err := json.MarshalIndent(blueprint.BuildReference(), "", "  ")
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reference: %v\n", err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 		return 1
 	}
 	b = append(b, '\n')
 	if *out == "" {
 		_, err = os.Stdout.Write(b)
 	} else {
-		err = os.WriteFile(*out, b, 0o644) //nolint:gosec // G306: generated docs data is a public, committed artifact
+		err = os.WriteFile(*out, b, 0o644) //nolint:gosec // G306: generated data is a public, committed artifact
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "reference: %v\n", err)
+		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
 		return 1
 	}
 	return 0

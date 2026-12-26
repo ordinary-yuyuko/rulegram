@@ -96,6 +96,8 @@ var Table = map[string]Entry{
 	ActionInstanceBots:               {},
 }
 
+func GroupActions() []string { return append([]string(nil), groupActions...) }
+
 var groupActions = []string{
 	ActionGroupView, ActionGroupInfoRefresh,
 	ActionGroupLLMUpstreamsView, ActionGroupLLMUpstreamsManage, ActionGroupLLMUpstreamsDelegate,

@@ -139,8 +139,8 @@ func nodeKindOptions() []NodeKindOption {
 	return out
 }
 
-func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, error) {
-	out := &EditorOptions{
+func StaticOptions() *EditorOptions {
+	return &EditorOptions{
 		NodeKinds:         nodeKindOptions(),
 		PlatformUpstreams: []LLMUpstreamOption{},
 		GroupUpstreams:    []LLMUpstreamOption{},
@@ -150,6 +150,10 @@ func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, e
 		SendKinds:         SendKinds(),
 		Limits:            limits(),
 	}
+}
+
+func (s *Service) Options(ctx context.Context, groupID int64) (*EditorOptions, error) {
+	out := StaticOptions()
 	gs, err := s.grantsFor(ctx, groupID)
 	if err != nil {
 		return nil, err

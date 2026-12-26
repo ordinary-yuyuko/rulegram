@@ -14,6 +14,9 @@ hero:
       text: 快速上手
       link: /guide/getting-started
     - theme: alt
+      text: 让 AI 来
+      link: '#tldr'
+    - theme: alt
       text: 部署
       link: /deploy/
     - theme: alt

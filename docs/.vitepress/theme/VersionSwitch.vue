@@ -48,44 +48,81 @@ const items = computed(() => {
 .version-switch {
   position: relative;
   margin-left: 12px;
-  font-size: 13px;
-  font-weight: 500;
+  font: 600 11px/1 var(--mm-mono);
+  font-variant-numeric: tabular-nums;
 }
-.version-switch.plain {
-  color: var(--vp-c-text-2);
+.version-switch.plain,
+summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--mm-edge);
+  border-radius: 4px;
+  color: var(--mm-soft);
+  transition: border-color 0.16s, color 0.16s;
+}
+.version-switch.plain:hover,
+summary:hover,
+details[open] > summary {
+  border-color: var(--mm-edge-strong);
+  color: var(--mm-ink);
 }
 summary {
   cursor: pointer;
-  color: var(--vp-c-text-2);
   list-style: none;
 }
+summary::-webkit-details-marker {
+  display: none;
+}
 summary::after {
-  content: ' ▾';
+  content: '';
+  width: 4px;
+  height: 4px;
+  margin: -3px 1px 0 2px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
 }
 ul {
   position: absolute;
   right: 0;
-  top: 28px;
-  min-width: 140px;
+  top: 30px;
+  min-width: 150px;
   margin: 0;
-  padding: 6px 0;
+  padding: 5px;
   list-style: none;
-  background: var(--vp-c-bg-elv);
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
-  box-shadow: var(--vp-shadow-3);
+  background: var(--mm-surface);
+  border: 1px solid var(--mm-edge-strong);
+  border-radius: 5px;
+  box-shadow: var(--mm-shadow);
   z-index: 100;
 }
 li a {
-  display: block;
-  padding: 4px 14px;
-  color: var(--vp-c-text-1);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 3px;
+  color: var(--mm-soft);
   white-space: nowrap;
 }
 li a:hover {
-  color: var(--vp-c-brand-1);
+  background: var(--mm-hover);
+  color: var(--mm-ink);
 }
 li a.active {
-  color: var(--vp-c-brand-1);
+  color: var(--mm-accent);
+  background: var(--mm-accent-soft);
+}
+li a.active::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin-left: auto;
+  border: 1px solid var(--mm-accent);
+  transform: rotate(45deg);
 }
 </style>

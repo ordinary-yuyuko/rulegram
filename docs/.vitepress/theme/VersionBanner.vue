@@ -40,18 +40,36 @@ watchEffect(() => {
   right: 0;
   z-index: var(--vp-z-index-layout-top);
   height: 36px;
-  line-height: 36px;
+  line-height: 35px;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   padding: 0 24px;
   text-align: center;
-  font-size: 14px;
-  color: var(--vp-c-warning-1);
-  background: var(--vp-c-warning-soft);
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--mm-warning);
+  background: color-mix(in srgb, var(--mm-warning) 10%, var(--mm-side));
+  border-bottom: 1px solid color-mix(in srgb, var(--mm-warning) 30%, var(--mm-edge));
+}
+.version-banner::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 9px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: translateY(-2px) rotate(45deg);
 }
 .version-banner a {
-  margin-left: 8px;
+  margin-left: 10px;
+  color: var(--mm-accent);
   text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--mm-accent) 45%, transparent);
+  text-underline-offset: 3px;
+}
+.version-banner a:hover {
+  text-decoration-color: var(--mm-accent);
 }
 </style>

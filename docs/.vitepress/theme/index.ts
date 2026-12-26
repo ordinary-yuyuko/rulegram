@@ -1,9 +1,10 @@
 import { h } from 'vue'
-import DefaultTheme from 'vitepress/theme'
+import DefaultTheme from 'vitepress/theme-without-fonts'
 import type { Theme } from 'vitepress'
 import VersionSwitch from './VersionSwitch.vue'
 import VersionBanner from './VersionBanner.vue'
 import MarkdownLink from './MarkdownLink.vue'
+import './style.css'
 
 export default {
   extends: DefaultTheme,

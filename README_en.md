@@ -4,7 +4,7 @@
 
 A low-code bot framework for Telegram groups
 
-[简体中文](README.md) · English
+[简体中文](README.md) · English · [Docs (Chinese)](https://madoumaki-docs.madousho.ai)
 
 </div>
 

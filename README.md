@@ -4,7 +4,7 @@
 
 面向 Telegram 群的低代码 bot 框架
 
-简体中文 · [English](README_en.md)
+简体中文 · [English](README_en.md) · [文档](https://madoumaki-docs.madousho.ai)
 
 </div>
 

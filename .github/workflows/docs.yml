@@ -1,14 +1,10 @@
 name: docs
 
 on:
+  # 每次部署都从 git 重建全部版本，所以 master 的每次推送和新 tag 都要触发，不按路径过滤。
   push:
     branches: [master]
-    paths:
-      - docs/**
-      - web/src/i18n/zh-CN.ts
-      - config.example.toml
-      - deploy/.env.example
-      - .github/workflows/docs.yml
+    tags: ['v*']
   pull_request:
     paths:
       - docs/**
@@ -22,19 +18,31 @@ permissions:
   contents: read
 
 concurrency:
-  group: docs-${{ github.ref }}
+  group: docs-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NODE_VERSION: 24.24.0
 
 jobs:
+  # github-pages 环境默认只允许从默认分支部署，tag 触发的运行部署不了；推 tag 时改为在 master 上重跑一次，新版本照样会被构建进去。
+  redeploy:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run docs.yml --repo "$GITHUB_REPOSITORY" --ref master
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   build:
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # 页脚的「最后更新」取自每个页面的 git 提交时间。
+          # 要拿到全部 tag 来构建各版本；页脚的「最后更新」也取自 git 提交时间。
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -42,13 +50,15 @@ jobs:
       - run: corepack enable
       # corepack 只在当前目录找 package.json；仓库根没有，pnpm -C docs 会用到 corepack 默认的最新版并被 docs 的 packageManager 拒绝。
       - run: corepack install -g "$(node -p "require('./docs/package.json').packageManager")"
-      - run: pnpm -C docs install --frozen-lockfile
-      - run: pnpm -C docs build
+      - if: github.event_name == 'pull_request'
+        run: pnpm -C docs install --frozen-lockfile && pnpm -C docs build
+      - if: github.event_name != 'pull_request'
+        run: docs/scripts/build-all.sh "$RUNNER_TEMP/site"
       - run: git diff --exit-code docs/pnpm-lock.yaml
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: docs/.vitepress/dist
+          path: ${{ runner.temp }}/site
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'

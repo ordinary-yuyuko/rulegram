@@ -4,10 +4,11 @@ import { expandRefs } from './reference.ts'
 
 const repo = 'https://github.com/madousho-ai/madoumaki'
 
+// 每个版本单独构建：最新正式版在 /，各小版本在 /vX.Y/，master 在 /dev/。由 docs/scripts/build-all.sh 传入。
 const site: Site = {
   origin: 'https://madoumaki-docs.madousho.ai',
-  base: '/',
-  version: 'dev',
+  base: process.env.DOCS_BASE ?? '/',
+  version: process.env.DOCS_VERSION ?? 'dev',
   title: 'Madoumaki',
   description: '面向 Telegram 群的低代码 bot 框架',
 }
@@ -35,17 +36,22 @@ const sidebar: DefaultTheme.SidebarItem[] = [
   },
 ]
 
+const root = site.base === '/'
+
 export default defineConfig({
   lang: 'zh-CN',
   title: site.title,
   description: site.description,
+  base: site.base,
   cleanUrls: true,
   lastUpdated: true,
   // docs/ 同时放着开发用的词汇表和草稿，不进站点。
   srcExclude: ['glossary.md', 'scratch/**'],
-  sitemap: { hostname: site.origin },
+  // 搜索引擎只收录最新正式版，旧版本和开发版不收录。
+  sitemap: root ? { hostname: site.origin } : undefined,
   head: [
     ['link', { rel: 'alternate', type: 'text/plain', title: 'llms.txt', href: `${site.base}llms.txt` }],
+    ...(root ? [] : [['meta', { name: 'robots', content: 'noindex' }] as ['meta', Record<string, string>]]),
   ],
   transformHead({ pageData }) {
     return [['link', { rel: 'alternate', type: 'text/markdown', href: site.base + mdPath(pageData.relativePath) }]]
@@ -71,6 +77,7 @@ export default defineConfig({
     writeLLMFiles(site, config, sidebar)
   },
   themeConfig: {
+    docsVersion: site.version,
     nav: [
       { text: '指南', link: '/guide/getting-started' },
       { text: '部署', link: '/deploy/' },

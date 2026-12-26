@@ -110,14 +110,18 @@ export function writeLLMFiles(site: Site, config: SiteConfig, sidebar: DefaultTh
     fs.writeFileSync(dest, doc.body)
   }
 
+  const versionNote =
+    site.version === 'dev'
+      ? '这是开发版文档，跟随 master 分支更新，可能包含还没发布的功能。'
+      : `这是 ${site.version} 版的文档。`
   const index = [
     `# ${site.title}`,
     '',
     `> ${site.description}`,
     '',
-    `每个页面都有对应的 .md 地址；全部内容合在一起见 ${site.origin}${site.base}llms-full.txt。`,
+    `${versionNote}最新正式版的文档索引在 ${site.origin}/llms.txt，开发版在 ${site.origin}/dev/llms.txt，全部版本列在 ${site.origin}/versions.json。每个页面都有对应的 .md 地址；全部内容合在一起见 ${site.origin}${site.base}llms-full.txt。`,
   ]
-  const full = [`# ${site.title}`, '', `> ${site.description}`]
+  const full = [`# ${site.title}`, '', `> ${site.description}`, '', versionNote]
   for (const s of sections(sidebar)) {
     index.push('', `## ${s.text}`, '')
     for (const i of s.items) {

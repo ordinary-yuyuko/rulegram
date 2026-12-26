@@ -1205,6 +1205,21 @@ export type FailedSummary = {
     reason: string;
 };
 
+export type FailedTracesItem = {
+    blueprint_id: number;
+    /**
+     * Failed executions still in the blueprint's temporary execution logs
+     */
+    count: number;
+};
+
+export type FailedTracesOutputBody = {
+    /**
+     * Only blueprints with at least one failed execution
+     */
+    items: Array<FailedTracesItem> | null;
+};
+
 export type File = {
     bytes: number;
     file_id: string;
@@ -4438,6 +4453,62 @@ export type EnableSendNodesResponses = {
 
 export type EnableSendNodesResponse = EnableSendNodesResponses[keyof EnableSendNodesResponses];
 
+export type ClearBlueprintTracesData = {
+    body?: never;
+    path: {
+        group_id: number;
+        blueprint_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/blueprints/{blueprint_id}/traces';
+};
+
+export type ClearBlueprintTracesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ClearBlueprintTracesError = ClearBlueprintTracesErrors[keyof ClearBlueprintTracesErrors];
+
+export type ClearBlueprintTracesResponses = {
+    /**
+     * No Content
+     */
+    204: void;
+};
+
+export type ClearBlueprintTracesResponse = ClearBlueprintTracesResponses[keyof ClearBlueprintTracesResponses];
+
 export type ListBlueprintTracesData = {
     body?: never;
     path: {
@@ -4735,6 +4806,64 @@ export type GetBlueprintVersionResponses = {
 };
 
 export type GetBlueprintVersionResponse = GetBlueprintVersionResponses[keyof GetBlueprintVersionResponses];
+
+export type ListFailedTracesData = {
+    body?: never;
+    path: {
+        /**
+         * Internal group ID; stays the same when a group is upgraded to a supergroup
+         */
+        group_id: number;
+    };
+    query?: never;
+    url: '/api/groups/{group_id}/failed-traces';
+};
+
+export type ListFailedTracesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorModel;
+    /**
+     * Unauthorized
+     */
+    401: ErrorModel;
+    /**
+     * Forbidden
+     */
+    403: ErrorModel;
+    /**
+     * Not Found
+     */
+    404: ErrorModel;
+    /**
+     * Conflict
+     */
+    409: ErrorModel;
+    /**
+     * Unprocessable Entity
+     */
+    422: ErrorModel;
+    /**
+     * Internal Server Error
+     */
+    500: ErrorModel;
+    /**
+     * Service Unavailable
+     */
+    503: ErrorModel;
+};
+
+export type ListFailedTracesError = ListFailedTracesErrors[keyof ListFailedTracesErrors];
+
+export type ListFailedTracesResponses = {
+    /**
+     * OK
+     */
+    200: FailedTracesOutputBody;
+};
+
+export type ListFailedTracesResponse = ListFailedTracesResponses[keyof ListFailedTracesResponses];
 
 export type GetGroupImageData = {
     body?: never;

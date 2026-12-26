@@ -31,7 +31,7 @@ func (s *Service) WriteTrace(ctx context.Context, t Trace, keptFor string) error
 	if err != nil {
 		return fmt.Errorf("trace: %w", err)
 	}
-	if err := s.o.KV.PutTrace(ctx, t.BlueprintID, t.ID, b, s.o.Clock(), s.o.TraceTTL, s.o.TraceCap); err != nil {
+	if err := s.o.KV.PutTrace(ctx, t.BlueprintID, t.ID, b, s.o.Clock(), s.o.TraceTTL, s.o.TraceCap, keptFor == KeptForFailed); err != nil {
 		return err
 	}
 	refs := imageRefs(t)
@@ -83,6 +83,14 @@ func (s *Service) ListTraces(ctx context.Context, blueprintID int64, event strin
 		return []TraceSummary{}, total, nil
 	}
 	return out[offset:min(total, offset+limit)], total, nil
+}
+
+func (s *Service) FailedTraceCounts(ctx context.Context, blueprintIDs []int64) (map[int64]int, error) {
+	return s.o.KV.FailedTraceCounts(ctx, blueprintIDs, s.o.Clock(), s.o.TraceTTL)
+}
+
+func (s *Service) ClearTraces(ctx context.Context, blueprintID int64) error {
+	return s.o.KV.ClearTraces(ctx, blueprintID)
 }
 
 func (s *Service) GetTrace(ctx context.Context, blueprintID int64, traceID string) (*Trace, error) {

@@ -185,6 +185,44 @@ func TestTraces(t *testing.T) {
 			e.call(t, e.owner, http.MethodGet, bpPath(e.gid, gcIDs(bp), "traces")+"?"+q, nil).want(t, q, http.StatusUnprocessableEntity)
 		}
 	})
+
+	t.Run("失败计数和清空临时执行日志", func(t *testing.T) {
+		failedCount := func() int {
+			r := e.call(t, e.owner, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/failed-traces", nil)
+			r.want(t, "listFailedTraces", http.StatusOK)
+			var out struct {
+				Items []struct {
+					BlueprintID int64 `json:"blueprint_id"`
+					Count       int   `json:"count"`
+				} `json:"items"`
+			}
+			mustJSON(t, r.body, &out)
+			for _, it := range out.Items {
+				if it.BlueprintID == bp {
+					return it.Count
+				}
+			}
+			return 0
+		}
+		want := 0
+		for _, s := range e.traces(t, bp) {
+			if s.KeptFor == records.KeptForFailed {
+				want++
+			}
+		}
+		if want == 0 || failedCount() != want {
+			t.Fatalf("failed count %d, want %d", failedCount(), want)
+		}
+		e.call(t, e.plain, http.MethodGet, "/api/groups/"+gcIDs(e.gid)+"/failed-traces", nil).want(t, "unrelated count", http.StatusNotFound)
+		e.call(t, e.plain, http.MethodDelete, bpPath(e.gid, gcIDs(bp), "traces"), nil).want(t, "unrelated clear", http.StatusNotFound)
+		e.call(t, e.owner, http.MethodDelete, bpPath(e.gid, gcIDs(bp), "traces"), nil).want(t, "clearBlueprintTraces", http.StatusNoContent)
+		if ts := e.traces(t, bp); len(ts) != 0 {
+			t.Fatalf("traces left after clearing: %d", len(ts))
+		}
+		if n := failedCount(); n != 0 {
+			t.Fatalf("failed count after clearing: %d", n)
+		}
+	})
 }
 
 func TestTracesClockAndTimeout(t *testing.T) {

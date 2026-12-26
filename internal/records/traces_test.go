@@ -155,7 +155,7 @@ func TestTracesV2Skipped(t *testing.T) {
 	s := records.New(records.Options{KV: st, Clock: func() time.Time { return now }})
 	ctx := context.Background()
 	stored := `{"v":2,"id":"old-9","blueprint_id":9,"started_at":"2026-12-01T00:00:00Z","outcome":"ended","records":[{"node_id":"r","label":"ad"}],"kept_for":"debug","steps":[]}`
-	if err := st.PutTrace(ctx, 9, "old-9", []byte(stored), now, time.Hour, 50); err != nil {
+	if err := st.PutTrace(ctx, 9, "old-9", []byte(stored), now, time.Hour, 50, false); err != nil {
 		t.Fatal(err)
 	}
 	list, _, err := s.ListTraces(ctx, 9, "", 0, 50)

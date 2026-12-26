@@ -15,7 +15,7 @@ func TestTraces(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	for i := range 3 {
-		if err := s.PutTrace(ctx, 1, fmt.Sprintf("t%d-1", i), []byte(strconv.Itoa(i)), now.Add(time.Duration(i)*time.Millisecond), time.Hour, 2); err != nil {
+		if err := s.PutTrace(ctx, 1, fmt.Sprintf("t%d-1", i), []byte(strconv.Itoa(i)), now.Add(time.Duration(i)*time.Millisecond), time.Hour, 2, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,11 +43,11 @@ func TestDropTraces(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now()
 	for i := range 3 {
-		if err := s.PutTrace(ctx, 7, fmt.Sprintf("d%d-1", i), []byte("x"), now, time.Hour, 50); err != nil {
+		if err := s.PutTrace(ctx, 7, fmt.Sprintf("d%d-1", i), []byte("x"), now, time.Hour, 50, i == 0); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := s.PutTrace(ctx, 8, "other-1", []byte("x"), now, time.Hour, 50); err != nil {
+	if err := s.PutTrace(ctx, 8, "other-1", []byte("x"), now, time.Hour, 50, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SetNX(ctx, kv.QuotaFailKey(7), time.Hour); err != nil {
@@ -62,7 +62,7 @@ func TestDropTraces(t *testing.T) {
 	if err := s.DropTraces(ctx, 7); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{kv.TraceKey("d0-1"), kv.TraceKey("d1-1"), kv.TraceKey("d2-1"), kv.BlueprintTracesKey(7), kv.QuotaFailKey(7), kv.GroupKVBusyMarkKey(7)} {
+	for _, k := range []string{kv.TraceKey("d0-1"), kv.TraceKey("d1-1"), kv.TraceKey("d2-1"), kv.BlueprintTracesKey(7), kv.BlueprintFailedTracesKey(7), kv.QuotaFailKey(7), kv.GroupKVBusyMarkKey(7)} {
 		if mr.Exists(k) {
 			t.Fatalf("%s left", k)
 		}
@@ -72,5 +72,56 @@ func TestDropTraces(t *testing.T) {
 	}
 	if err := s.DropTraces(ctx, 7); err != nil {
 		t.Fatalf("second call: %v", err)
+	}
+}
+
+func TestFailedTraceCounts(t *testing.T) {
+	s, mr := newStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	put := func(bp int64, id string, at time.Time, failed bool) {
+		t.Helper()
+		if err := s.PutTrace(ctx, bp, id, []byte("x"), at, time.Hour, 3, failed); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(1, "f0-1", now, true)
+	put(1, "d0-1", now.Add(time.Millisecond), false)
+	put(1, "f1-1", now.Add(2*time.Millisecond), true)
+	put(2, "d0-2", now, false)
+	got, err := s.FailedTraceCounts(ctx, []int64{1, 2, 3}, now, time.Hour)
+	if err != nil || got[1] != 2 || len(got) != 1 {
+		t.Fatalf("counts: %v %v", got, err)
+	}
+	put(1, "d1-1", now.Add(3*time.Millisecond), false)
+	if got, _ := s.FailedTraceCounts(ctx, []int64{1}, now, time.Hour); got[1] != 1 {
+		t.Fatalf("after cap evicts the oldest failure: %v", got)
+	}
+	mr.FastForward(2 * time.Hour)
+	if got, _ := s.FailedTraceCounts(ctx, []int64{1}, now.Add(2*time.Hour), time.Hour); len(got) != 0 {
+		t.Fatalf("after ttl: %v", got)
+	}
+}
+
+func TestClearTraces(t *testing.T) {
+	s, mr := newStore(t)
+	ctx := context.Background()
+	now := time.Now()
+	if err := s.PutTrace(ctx, 7, "c0-1", []byte("x"), now, time.Hour, 50, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetNX(ctx, kv.QuotaFailKey(7), time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ClearTraces(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{kv.TraceKey("c0-1"), kv.BlueprintTracesKey(7), kv.BlueprintFailedTracesKey(7)} {
+		if mr.Exists(k) {
+			t.Fatalf("%s left", k)
+		}
+	}
+	if !mr.Exists(kv.QuotaFailKey(7)) {
+		t.Fatal("quota mark dropped")
 	}
 }

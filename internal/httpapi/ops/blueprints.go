@@ -549,6 +549,49 @@ type QuotaFailuresOutput struct {
 	}
 }
 
+type FailedTracesItem struct {
+	BlueprintID int64 `json:"blueprint_id"`
+	Count       int   `json:"count" doc:"Failed executions still in the blueprint's temporary execution logs"`
+}
+
+type FailedTracesOutput struct {
+	Body struct {
+		Items []FailedTracesItem `json:"items" doc:"Only blueprints with at least one failed execution"`
+	}
+}
+
+func failedTraces(ctx context.Context, svc *blueprint.Service, recs *records.Service, groupID, caller int64) (*FailedTracesOutput, error) {
+	v, err := svc.Layout(ctx, groupID, caller)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	var ids []int64
+	for _, f := range v.Folders {
+		for _, b := range f.Blueprints {
+			ids = append(ids, b.ID)
+		}
+	}
+	counts, err := recs.FailedTraceCounts(ctx, ids)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := &FailedTracesOutput{}
+	out.Body.Items = []FailedTracesItem{}
+	for _, id := range ids {
+		if n := counts[id]; n > 0 {
+			out.Body.Items = append(out.Body.Items, FailedTracesItem{BlueprintID: id, Count: n})
+		}
+	}
+	return out, nil
+}
+
+func clearTraces(ctx context.Context, svc *blueprint.Service, recs *records.Service, groupID, blueprintID int64) error {
+	if _, err := svc.Get(ctx, groupID, blueprintID); err != nil {
+		return mapErr(err)
+	}
+	return mapErr(recs.ClearTraces(ctx, blueprintID))
+}
+
 func saverInfo(ctx context.Context) blueprint.SaverInfo {
 	c, _ := Caller(ctx)
 	g, _ := Granted(ctx)
@@ -593,6 +636,11 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 				}
 			}
 			return out, nil
+		})
+
+	huma.Register(api, op("listFailedTraces", http.MethodGet, "/api/groups/{group_id}/failed-traces", "Count each blueprint's failed executions in its temporary execution logs", 0, authz.ActionGroupBlueprintsView),
+		func(ctx context.Context, in *GroupPathInput) (*FailedTracesOutput, error) {
+			return failedTraces(ctx, svc, recs, grantedGroupID(ctx, in.GroupID), caller(ctx))
 		})
 
 	huma.Register(api, op("createBlueprint", http.MethodPost, base, "Create a blueprint", http.StatusCreated, authz.ActionGroupBlueprintsManage),
@@ -753,6 +801,11 @@ func RegisterBlueprints(api huma.API, svc *blueprint.Service, recs *records.Serv
 				}
 			}
 			return out, nil
+		})
+
+	huma.Register(api, op("clearBlueprintTraces", http.MethodDelete, base+"/{blueprint_id}/traces", "Delete all of a blueprint's temporary execution logs", http.StatusNoContent, authz.ActionGroupBlueprintsManage),
+		func(ctx context.Context, in *BlueprintPathInput) (*struct{}, error) {
+			return nil, clearTraces(ctx, svc, recs, grantedGroupID(ctx, in.GroupID), in.BlueprintID)
 		})
 
 	huma.Register(api, op("getBlueprintTrace", http.MethodGet, base+"/{blueprint_id}/traces/{trace_id}", "Get a temporary execution log with the graph it ran", 0, authz.ActionGroupBlueprintsView),

@@ -87,7 +87,7 @@ func (e *m8bEnv) fill(t *testing.T, chat, gid int64) m8bFull {
 	f.bp, vid = e.blueprintIn(t, gid, "full")
 	f.recs = e.records(t, gid, f.bp, vid, 3, time.Now().UTC(), "lbl")
 	e.logs(t, gid, 2, time.Now().UTC())
-	if err := kv.NewStore(e.Valkey).PutTrace(ctx, f.bp, "m8us8-"+gcIDs(f.bp), []byte("{}"), time.Now(), time.Hour, 50); err != nil {
+	if err := kv.NewStore(e.Valkey).PutTrace(ctx, f.bp, "m8us8-"+gcIDs(f.bp), []byte("{}"), time.Now(), time.Hour, 50, false); err != nil {
 		t.Fatal(err)
 	}
 	e.call(t, e.owner, http.MethodPost, gcPath(gid), map[string]any{"template_id": e.tpl, "name": "own", "key": gcKey1}).want(t, "createGroupLLMUpstream", http.StatusCreated)

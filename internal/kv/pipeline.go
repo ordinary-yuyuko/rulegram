@@ -34,6 +34,10 @@ func BlueprintTracesKey(blueprintID int64) string {
 	return fmt.Sprintf("mdm:bp:traces:%d", blueprintID)
 }
 
+func BlueprintFailedTracesKey(blueprintID int64) string {
+	return fmt.Sprintf("mdm:bp:tracefail:%d", blueprintID)
+}
+
 func ProfileGenKey(kind string) string { return "mdm:prof:gen:" + kind }
 
 func ProfileKey(gen int64, kind string, botID int64, target string) string {

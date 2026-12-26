@@ -6,6 +6,7 @@ import VersionBanner from './VersionBanner.vue'
 import MarkdownLink from './MarkdownLink.vue'
 import AskAI from './AskAI.vue'
 import PageActions from './PageActions.vue'
+import ShotZoom from './ShotZoom.vue'
 import './style.css'
 
 export default {
@@ -18,5 +19,6 @@ export default {
       'sidebar-nav-after': () => h('div', { class: 'sidebar-version' }, [h(VersionSwitch, { placement: 'side' })]),
       'doc-before': () => h(PageActions),
       'doc-footer-before': () => h(MarkdownLink),
+      'layout-bottom': () => h(ShotZoom),
     }),
 } satisfies Theme

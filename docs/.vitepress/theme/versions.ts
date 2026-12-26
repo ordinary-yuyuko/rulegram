@@ -1,4 +1,5 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useData, useRoute } from 'vitepress'
 
 export type Versions = {
   latest: string | null
@@ -21,4 +22,38 @@ export function useVersions() {
       .catch(() => {})
   }
   return state
+}
+
+export type VersionItem = { text: string; href: string; active: boolean }
+
+export function useVersionItems() {
+  const { theme, site } = useData()
+  const route = useRoute()
+  const versions = useVersions()
+
+  const current = computed(() =>
+    site.value.base === '/' ? (versions.value?.latest ?? theme.value.docsVersion) : theme.value.docsVersion,
+  )
+  const label = computed(() => (current.value === 'dev' ? '开发版' : current.value))
+
+  const rel = computed(() => {
+    const p = route.path
+    const base = site.value.base
+    return p.startsWith(base) ? p.slice(base.length) : p.replace(/^\//, '')
+  })
+
+  const items = computed(() => {
+    const v = versions.value
+    if (!v) return []
+    const out: VersionItem[] = []
+    if (v.latest) out.push({ text: `${v.latest}（最新）`, href: '/' + rel.value, active: site.value.base === '/' })
+    for (const x of v.versions) {
+      if (x.name === v.latest) continue
+      out.push({ text: x.name, href: x.path + rel.value, active: site.value.base === x.path })
+    }
+    out.push({ text: '开发版', href: v.dev + rel.value, active: site.value.base === v.dev })
+    return out
+  })
+
+  return { label, items }
 }

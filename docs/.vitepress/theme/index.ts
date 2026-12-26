@@ -14,6 +14,7 @@ export default {
       'layout-top': () => h(VersionBanner),
       'nav-bar-content-after': () => h(VersionSwitch),
       'home-hero-after': () => h(AskAI),
+      'sidebar-nav-after': () => h('div', { class: 'sidebar-version' }, [h(VersionSwitch, { placement: 'side' })]),
       'doc-footer-before': () => h(MarkdownLink),
     }),
 } satisfies Theme

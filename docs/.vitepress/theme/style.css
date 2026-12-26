@@ -340,6 +340,33 @@ body {
   border-top: 0 !important;
 }
 
+/* 侧栏自带 6rem 底部留白，不去掉的话钉在底部的版本选择会悬在半空 */
+.VPSidebar:has(.sidebar-version) {
+  padding-bottom: 0 !important;
+}
+.VPSidebar:has(.sidebar-version) .nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.sidebar-version {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin: auto -2rem 0;
+  padding: 12px 2rem 16px;
+  border-top: 1px solid var(--mm-edge);
+  box-shadow: inset -1px 0 var(--mm-edge);
+  background-color: var(--mm-side);
+  background-image: var(--mm-stars), var(--mm-paper-grain);
+  background-size: var(--mm-stars-size);
+}
+@media (min-width: 960px) {
+  .sidebar-version > * {
+    width: calc(var(--vp-sidebar-width) - 4rem);
+  }
+}
+
 .VPSidebarItem.level-0 {
   padding-bottom: 14px !important;
 }

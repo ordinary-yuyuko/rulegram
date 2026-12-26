@@ -41,7 +41,7 @@ function problem(status: number, title: string, reason?: string) {
   return HttpResponse.json({ title, status }, { status, headers: reason ? { 'X-Madoumaki-Reason': reason } : undefined })
 }
 
-export function buildHandlers(): HttpHandler[] {
+function handlerParts() {
   const { pick } = createMswHandlers({ baseUrl: '' })
   const id = (params: Record<string, unknown>, name: string) => Number(params[name])
 
@@ -204,6 +204,20 @@ export function buildHandlers(): HttpHandler[] {
     ),
   ]
 
-  const fallbacks = (Object.keys(pick) as (keyof MswHandlerFactories)[]).map((key) => fakeHandler(key, pick[key]))
-  return [...overrides, ...fallbacks]
+  const fallbacks = (Object.keys(pick) as (keyof MswHandlerFactories)[]).map((key) => ({ key, handler: fakeHandler(key, pick[key]) }))
+  return { overrides, fallbacks }
+}
+
+export function buildHandlers(): HttpHandler[] {
+  const { overrides, fallbacks } = handlerParts()
+  return [...overrides, ...fallbacks.map((f) => f.handler)]
+}
+
+const route = (h: HttpHandler) => `${String(h.info.method)} ${String(h.info.path)}`
+
+// 没有手写演示数据、只能返回生成假数据的接口
+export function fakedOperations(): string[] {
+  const { overrides, fallbacks } = handlerParts()
+  const covered = new Set(overrides.map(route))
+  return fallbacks.filter((f) => !covered.has(route(f.handler))).map((f) => f.key).sort()
 }

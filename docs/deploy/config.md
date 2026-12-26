@@ -1,3 +1,7 @@
+---
+description: 配置文件和 MADOUMAKI_* 环境变量怎么配合，附完整的配置文件样例和 Compose 环境变量样例。
+---
+
 # 配置项
 
 Madoumaki 从配置文件和环境变量读配置，环境变量优先。

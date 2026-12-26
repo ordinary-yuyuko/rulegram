@@ -1,3 +1,12 @@
+import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
+import type { Theme } from 'vitepress'
+import MarkdownLink from './MarkdownLink.vue'
 
-export default DefaultTheme
+export default {
+  extends: DefaultTheme,
+  Layout: () =>
+    h(DefaultTheme.Layout, null, {
+      'doc-footer-before': () => h(MarkdownLink),
+    }),
+} satisfies Theme

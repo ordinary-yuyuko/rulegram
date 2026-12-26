@@ -1,3 +1,7 @@
+---
+description: 用仓库里的 Docker Compose 配置部署 Madoumaki：必填的环境变量、PostgreSQL、反向代理、数据卷、升级和加密密钥。
+---
+
 # 用 Docker Compose 部署
 
 Madoumaki 是一个 Go 二进制，管理面板打包在里面。运行时另外需要一个 Valkey；数据库用 SQLite（默认）或 PostgreSQL。仓库里的 `deploy/compose.yaml` 把这些都配好了。

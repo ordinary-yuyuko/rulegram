@@ -1,17 +1,55 @@
-import { defineConfig } from 'vitepress'
+import { defineConfig, type DefaultTheme } from 'vitepress'
+import { writeLLMFiles, mdPath, type Site } from './llms.ts'
 import { expandRefs } from './reference.ts'
 
 const repo = 'https://github.com/madousho-ai/madoumaki'
 
-export default defineConfig({
-  lang: 'zh-CN',
+const site: Site = {
+  origin: 'https://madoumaki-docs.madousho.ai',
+  base: '/',
+  version: 'dev',
   title: 'Madoumaki',
   description: '面向 Telegram 群的低代码 bot 框架',
+}
+
+const sidebar: DefaultTheme.SidebarItem[] = [
+  {
+    text: '开始',
+    items: [{ text: '快速上手', link: '/guide/getting-started' }],
+  },
+  {
+    text: '部署与运维',
+    items: [
+      { text: '用 Docker Compose 部署', link: '/deploy/' },
+      { text: '配置项', link: '/deploy/config' },
+    ],
+  },
+  {
+    text: '参考',
+    items: [
+      { text: '节点', link: '/reference/nodes' },
+      { text: '条件表达式', link: '/reference/expressions' },
+      { text: '群KV库命令', link: '/reference/kv' },
+      { text: '限额', link: '/reference/limits' },
+    ],
+  },
+]
+
+export default defineConfig({
+  lang: 'zh-CN',
+  title: site.title,
+  description: site.description,
   cleanUrls: true,
   lastUpdated: true,
   // docs/ 同时放着开发用的词汇表和草稿，不进站点。
   srcExclude: ['glossary.md', 'scratch/**'],
-  sitemap: { hostname: 'https://madoumaki-docs.madousho.ai' },
+  sitemap: { hostname: site.origin },
+  head: [
+    ['link', { rel: 'alternate', type: 'text/plain', title: 'llms.txt', href: `${site.base}llms.txt` }],
+  ],
+  transformHead({ pageData }) {
+    return [['link', { rel: 'alternate', type: 'text/markdown', href: site.base + mdPath(pageData.relativePath) }]]
+  },
   markdown: {
     config(md) {
       md.core.ruler.before('normalize', 'madoumaki-refs', (state) => {
@@ -29,34 +67,16 @@ export default defineConfig({
     // 参考内容读管理面板的中文文案（web/src/i18n），dev 服务器要能访问 docs/ 之外的文件。
     server: { fs: { allow: ['..'] } },
   },
+  buildEnd(config) {
+    writeLLMFiles(site, config, sidebar)
+  },
   themeConfig: {
     nav: [
       { text: '指南', link: '/guide/getting-started' },
       { text: '部署', link: '/deploy/' },
       { text: '参考', link: '/reference/nodes' },
     ],
-    sidebar: [
-      {
-        text: '开始',
-        items: [{ text: '快速上手', link: '/guide/getting-started' }],
-      },
-      {
-        text: '部署与运维',
-        items: [
-          { text: '用 Docker Compose 部署', link: '/deploy/' },
-          { text: '配置项', link: '/deploy/config' },
-        ],
-      },
-      {
-        text: '参考',
-        items: [
-          { text: '节点', link: '/reference/nodes' },
-          { text: '条件表达式', link: '/reference/expressions' },
-          { text: '群KV库命令', link: '/reference/kv' },
-          { text: '限额', link: '/reference/limits' },
-        ],
-      },
-    ],
+    sidebar,
     socialLinks: [{ icon: 'github', link: repo }],
     editLink: { pattern: `${repo}/edit/master/docs/:path`, text: '在 GitHub 上编辑此页' },
     search: {

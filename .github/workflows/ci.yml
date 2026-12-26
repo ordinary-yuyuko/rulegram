@@ -81,6 +81,7 @@ jobs:
       # corepack 只在当前目录找 package.json；仓库根没有，pnpm -C web 和 make 会用到 corepack 默认的最新版并被 web 的 packageManager 拒绝。
       - run: corepack install -g "$(node -p "require('./web/package.json').packageManager")"
       - run: pnpm -C web install --frozen-lockfile
+      - run: pnpm -C web lint
       - run: pnpm -C web test
       - run: pnpm -C web build
       - run: git diff --exit-code go.sum web/pnpm-lock.yaml

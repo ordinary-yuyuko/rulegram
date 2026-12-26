@@ -10,11 +10,10 @@ import { dateTime } from '../../format'
 import AppIcon from '../AppIcon.vue'
 import SaveRow from '../SaveRow.vue'
 
+const emit = defineEmits<{ notFound: []; dirty: [dirty: boolean] }>()
 const PROXY_SCHEME = /^(https?|socks5h?):\/\/[^/]/i
 const PROXY_CODES = new Set(['invalid_url', 'too_long'])
 const PROXY_EXAMPLES = ['socks5://127.0.0.1:1080', 'socks5h://user:pass@127.0.0.1:1080', 'http://127.0.0.1:7890']
-
-const emit = defineEmits<{ notFound: []; dirty: [dirty: boolean] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -38,7 +37,7 @@ const proxyDirty = computed(() => settings.value !== null && proxy.value.trim() 
 const dirty = computed(() => limitDirty.value || customDirty.value || proxyDirty.value)
 const turningOff = computed(() => customDirty.value && !custom.value)
 const hasPassword = computed(() => !!settings.value?.group_proxy.includes(':xxxxx@'))
-watch(dirty, (v) => emit('dirty', v))
+watch(dirty, (v) => { emit('dirty', v); })
 
 function apply(s: LlmUpstreamSettingsBody) {
   settings.value = s
@@ -107,27 +106,69 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="rg-panel" data-testid="byok-panel" :aria-busy="loading">
+  <section
+    class="rg-panel"
+    data-testid="byok-panel"
+    :aria-busy="loading"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('llmUpstreams.limitTitle') }}</h2>
-        <p class="rg-panel-desc">{{ t('llmUpstreams.limitDesc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="box"
+            :size="16"
+          />{{ t('llmUpstreams.limitTitle') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('llmUpstreams.limitDesc') }}
+        </p>
       </div>
-      <span v-if="settings" class="muted meta" data-testid="limit-updated">
+      <span
+        v-if="settings"
+        class="muted meta"
+        data-testid="limit-updated"
+      >
         <template v-if="settings.updated_by && settings.updated_at">{{ t('llmUpstreams.updatedBy', { name: who(settings), time: dateTime(settings.updated_at) }) }}</template>
         <template v-else>{{ t('llmUpstreams.neverUpdated') }}</template>
       </span>
     </div>
-    <div v-if="loadFailed" class="rg-notice tone-red" role="alert">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="loadFailed"
+      class="rg-notice tone-red"
+      role="alert"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ t('common.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <form v-else class="byok" @submit.prevent="save">
-      <div class="item" :class="{ changed: limitDirty }" data-testid="byok-limit">
-        <span class="mark" aria-hidden="true">01</span>
+    <form
+      v-else
+      class="byok"
+      @submit.prevent="save"
+    >
+      <div
+        class="item"
+        :class="{ changed: limitDirty }"
+        data-testid="byok-limit"
+      >
+        <span
+          class="mark"
+          aria-hidden="true"
+        >01</span>
         <div class="rg-field">
-          <label class="label" :for="`${uid}-limit`">{{ t('llmUpstreams.limitInput') }}</label>
+          <label
+            class="label"
+            :for="`${uid}-limit`"
+          >{{ t('llmUpstreams.limitInput') }}</label>
           <span class="limit-row">
             <input
               :id="`${uid}-limit`"
@@ -139,36 +180,80 @@ onMounted(load)
               :aria-invalid="!!limitError"
               :aria-describedby="limitError ? `${uid}-limit-msg ${uid}-limit-hint` : `${uid}-limit-hint`"
               data-testid="limit-input"
-            />
+            >
             <span class="muted unit">{{ t('llmUpstreams.limitUnit') }}</span>
           </span>
-          <span v-if="limitError" :id="`${uid}-limit-msg`" class="error" data-testid="limit-error">{{ limitError }}</span>
-          <span :id="`${uid}-limit-hint`" class="hint">{{ t('llmUpstreams.limitHint') }}</span>
+          <span
+            v-if="limitError"
+            :id="`${uid}-limit-msg`"
+            class="error"
+            data-testid="limit-error"
+          >{{ limitError }}</span>
+          <span
+            :id="`${uid}-limit-hint`"
+            class="hint"
+          >{{ t('llmUpstreams.limitHint') }}</span>
         </div>
       </div>
 
-      <div class="item" :class="{ changed: customDirty }" data-testid="byok-custom">
-        <span class="mark" aria-hidden="true">02</span>
+      <div
+        class="item"
+        :class="{ changed: customDirty }"
+        data-testid="byok-custom"
+      >
+        <span
+          class="mark"
+          aria-hidden="true"
+        >02</span>
         <div class="rg-field">
           <label class="rg-toggle switch-row">
-            <input v-model="custom" type="checkbox" role="switch" class="rg-switch" :disabled="!settings" data-testid="custom-base-url" />
+            <input
+              v-model="custom"
+              type="checkbox"
+              role="switch"
+              class="rg-switch"
+              :disabled="!settings"
+              data-testid="custom-base-url"
+            >
             <span>
               <b>{{ t('llmUpstreams.customBaseUrl') }}</b>
               <small>{{ t('llmUpstreams.customBaseUrlHint') }}</small>
             </span>
           </label>
-          <span v-if="turningOff" class="hint caveat" role="status" data-testid="custom-base-url-off">
-            <AppIcon name="warn" :size="12" />{{ t('llmUpstreams.customBaseUrlOff') }}
+          <span
+            v-if="turningOff"
+            class="hint caveat"
+            role="status"
+            data-testid="custom-base-url-off"
+          >
+            <AppIcon
+              name="warn"
+              :size="12"
+            />{{ t('llmUpstreams.customBaseUrlOff') }}
           </span>
         </div>
       </div>
 
-      <div class="item" :class="{ changed: proxyDirty }" data-testid="byok-proxy">
-        <span class="mark" aria-hidden="true">03</span>
+      <div
+        class="item"
+        :class="{ changed: proxyDirty }"
+        data-testid="byok-proxy"
+      >
+        <span
+          class="mark"
+          aria-hidden="true"
+        >03</span>
         <div class="rg-field">
-          <label class="label" :for="`${uid}-proxy`">
+          <label
+            class="label"
+            :for="`${uid}-proxy`"
+          >
             {{ t('llmUpstreams.proxy') }}
-            <small v-if="!proxy.trim()" class="muted" data-testid="proxy-none">{{ t('llmUpstreams.proxyNone') }}</small>
+            <small
+              v-if="!proxy.trim()"
+              class="muted"
+              data-testid="proxy-none"
+            >{{ t('llmUpstreams.proxyNone') }}</small>
           </label>
           <input
             :id="`${uid}-proxy`"
@@ -182,20 +267,50 @@ onMounted(load)
             :aria-invalid="!!proxyError"
             :aria-describedby="proxyError ? `${uid}-proxy-msg ${uid}-proxy-hint` : `${uid}-proxy-hint`"
             data-testid="proxy-input"
-          />
-          <span v-if="proxyError" :id="`${uid}-proxy-msg`" class="error" data-testid="proxy-error">{{ proxyError }}</span>
-          <span :id="`${uid}-proxy-hint`" class="hint">{{ t('llmUpstreams.proxyHint') }}</span>
-          <span v-if="hasPassword" class="hint" data-testid="proxy-password">{{ t('llmUpstreams.proxyPassword') }}</span>
+          >
+          <span
+            v-if="proxyError"
+            :id="`${uid}-proxy-msg`"
+            class="error"
+            data-testid="proxy-error"
+          >{{ proxyError }}</span>
+          <span
+            :id="`${uid}-proxy-hint`"
+            class="hint"
+          >{{ t('llmUpstreams.proxyHint') }}</span>
+          <span
+            v-if="hasPassword"
+            class="hint"
+            data-testid="proxy-password"
+          >{{ t('llmUpstreams.proxyPassword') }}</span>
           <span class="hint rg-examples">
             <span>{{ t('llmUpstreams.examples') }}</span>
-            <button v-for="ex in PROXY_EXAMPLES" :key="ex" type="button" class="rg-example mono" :disabled="!settings" @click="proxy = ex">{{ ex }}</button>
+            <button
+              v-for="ex in PROXY_EXAMPLES"
+              :key="ex"
+              type="button"
+              class="rg-example mono"
+              :disabled="!settings"
+              @click="proxy = ex"
+            >{{ ex }}</button>
           </span>
         </div>
       </div>
 
       <div class="rg-form-actions">
-        <span v-if="summary" class="grow error-text" role="alert" data-testid="byok-error">{{ summary }}</span>
-        <SaveRow :dirty="dirty" :saving="saving" :save-label="t('llmUpstreams.save')" save-testid="byok-save" @discard="discard" />
+        <span
+          v-if="summary"
+          class="grow error-text"
+          role="alert"
+          data-testid="byok-error"
+        >{{ summary }}</span>
+        <SaveRow
+          :dirty="dirty"
+          :saving="saving"
+          :save-label="t('llmUpstreams.save')"
+          save-testid="byok-save"
+          @discard="discard"
+        />
       </div>
     </form>
   </section>

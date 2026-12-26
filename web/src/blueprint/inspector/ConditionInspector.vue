@@ -31,7 +31,11 @@ function setExpr(v: string) {
 <template>
   <div class="bp-fields">
     <div class="rg-field">
-      <span :id="`${id}-label`" class="label" @click="input?.focus()">{{ t('blueprintEditor.condition.expr') }}</span>
+      <span
+        :id="`${id}-label`"
+        class="label"
+        @click="input?.focus()"
+      >{{ t('blueprintEditor.condition.expr') }}</span>
       <ExprInput
         ref="input"
         :model-value="config.expr ?? ''"
@@ -45,10 +49,32 @@ function setExpr(v: string) {
         data-testid="condition-expr"
         @update:model-value="setExpr"
       />
-      <span :id="`${id}-hint`" class="hint">{{ t('blueprintEditor.condition.exprHint') }}</span>
-      <FieldIssues :codes="exprIssues" :source="config.expr ?? ''" data-testid="condition-expr-issues" />
-      <ul v-if="warnings?.length" class="bp-warnings" data-testid="condition-expr-warnings">
-        <li v-for="(w, i) in warnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}<code v-if="sliceOf(w)" class="mono">{{ sliceOf(w) }}</code></li>
+      <span
+        :id="`${id}-hint`"
+        class="hint"
+      >{{ t('blueprintEditor.condition.exprHint') }}</span>
+      <FieldIssues
+        :codes="exprIssues"
+        :source="config.expr ?? ''"
+        data-testid="condition-expr-issues"
+      />
+      <ul
+        v-if="warnings?.length"
+        class="bp-warnings"
+        data-testid="condition-expr-warnings"
+      >
+        <li
+          v-for="(w, i) in warnings"
+          :key="i"
+        >
+          <AppIcon
+            name="warn"
+            :size="12"
+          />{{ issueText.warning(w) }}<code
+            v-if="sliceOf(w)"
+            class="mono"
+          >{{ sliceOf(w) }}</code>
+        </li>
       </ul>
     </div>
   </div>

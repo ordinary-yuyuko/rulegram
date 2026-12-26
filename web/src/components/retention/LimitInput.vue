@@ -16,7 +16,10 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
 
 <template>
   <div class="rg-field rt-limit">
-    <label :for="id" class="label">{{ label }}</label>
+    <label
+      :for="id"
+      class="label"
+    >{{ label }}</label>
     <span class="rt-row">
       <input
         :id="id"
@@ -31,8 +34,11 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
         :aria-describedby="error || $slots.hint ? `${id}-msg` : undefined"
         :data-testid="testid"
         @input="set('value', ($event.target as HTMLInputElement).value)"
-      />
-      <span class="rt-unit" :class="{ off: draft.unlimited }">{{ unit }}</span>
+      >
+      <span
+        class="rt-unit"
+        :class="{ off: draft.unlimited }"
+      >{{ unit }}</span>
       <label class="rt-switch">
         <input
           type="checkbox"
@@ -42,13 +48,23 @@ function set<K extends keyof LimitDraft>(key: K, value: LimitDraft[K]) {
           :disabled="disabled"
           :data-testid="`${testid}-unlimited`"
           @change="set('unlimited', ($event.target as HTMLInputElement).checked)"
-        />
+        >
         <span>{{ offLabel ?? t('retention.unlimited') }}</span>
       </label>
       <slot name="after" />
     </span>
-    <span v-if="error" :id="`${id}-msg`" class="error" role="alert" :data-testid="`${testid}-error`">{{ error }}</span>
-    <span v-else-if="$slots.hint" :id="`${id}-msg`" class="rt-msg"><slot name="hint" /></span>
+    <span
+      v-if="error"
+      :id="`${id}-msg`"
+      class="error"
+      role="alert"
+      :data-testid="`${testid}-error`"
+    >{{ error }}</span>
+    <span
+      v-else-if="$slots.hint"
+      :id="`${id}-msg`"
+      class="rt-msg"
+    ><slot name="hint" /></span>
   </div>
 </template>
 

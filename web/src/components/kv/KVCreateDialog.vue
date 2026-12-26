@@ -10,10 +10,12 @@ import DialogShell from '../DialogShell.vue'
 import { kvEditError, secondsOf, type KVEditError } from './kvErrors'
 
 type KVType = 'string' | 'set' | 'hash'
+const props = defineProps<{ open: boolean; groupId: number }>()
+
+const emit = defineEmits<{ close: []; created: [status: GroupKvStatus] }>()
+
 const TYPES: KVType[] = ['string', 'set', 'hash']
 
-const props = defineProps<{ open: boolean; groupId: number }>()
-const emit = defineEmits<{ close: []; created: [status: GroupKvStatus] }>()
 const { t } = useI18n()
 const message = useMessage()
 
@@ -98,107 +100,179 @@ function pick(next: KVType) {
 </script>
 
 <template>
-  <DialogShell v-model:show="show" :title="t('groupKV.form.title')" :busy="sending" :dirty="dirty" testid="kv-new">
-    <template #desc>{{ t('groupKV.form.desc') }}</template>
+  <DialogShell
+    v-model:show="show"
+    :title="t('groupKV.form.title')"
+    :busy="sending"
+    :dirty="dirty"
+    testid="kv-new"
+  >
+    <template #desc>
+      {{ t('groupKV.form.desc') }}
+    </template>
 
-        <div class="rg-field">
-          <span id="kvn-type" class="label">{{ t('groupKV.form.type') }}</span>
-          <div class="rg-seg" role="group" aria-labelledby="kvn-type">
-            <button
-              v-for="k in TYPES"
-              :key="k"
-              type="button"
-              :aria-pressed="type === k"
-              :data-testid="`kv-new-type-${k}`"
-              @click="pick(k)"
-            >
-              {{ t(`groupKV.types.${k}`) }}
-            </button>
-          </div>
-        </div>
+    <div class="rg-field">
+      <span
+        id="kvn-type"
+        class="label"
+      >{{ t('groupKV.form.type') }}</span>
+      <div
+        class="rg-seg"
+        role="group"
+        aria-labelledby="kvn-type"
+      >
+        <button
+          v-for="k in TYPES"
+          :key="k"
+          type="button"
+          :aria-pressed="type === k"
+          :data-testid="`kv-new-type-${k}`"
+          @click="pick(k)"
+        >
+          {{ t(`groupKV.types.${k}`) }}
+        </button>
+      </div>
+    </div>
 
-        <label class="rg-field">
-          <span class="label">{{ t('groupKV.form.name') }}</span>
-          <input
-            v-model="name"
-            data-autofocus
-            class="rg-input mono"
-            autocomplete="off"
-            spellcheck="false"
-            :placeholder="t('groupKV.form.namePlaceholder')"
-            :aria-invalid="errors.name ? 'true' : undefined"
-            data-testid="kv-new-name"
-            @keydown.enter.prevent="submit"
-          />
-          <span v-if="errors.name" class="error" data-testid="kv-new-name-error">{{ errors.name }}</span>
-        </label>
+    <label class="rg-field">
+      <span class="label">{{ t('groupKV.form.name') }}</span>
+      <input
+        v-model="name"
+        data-autofocus
+        class="rg-input mono"
+        autocomplete="off"
+        spellcheck="false"
+        :placeholder="t('groupKV.form.namePlaceholder')"
+        :aria-invalid="errors.name ? 'true' : undefined"
+        data-testid="kv-new-name"
+        @keydown.enter.prevent="submit"
+      >
+      <span
+        v-if="errors.name"
+        class="error"
+        data-testid="kv-new-name-error"
+      >{{ errors.name }}</span>
+    </label>
 
-        <label v-if="type === 'set'" class="rg-field">
-          <span class="label">{{ t('groupKV.form.member') }}</span>
-          <input
-            v-model="member"
-            class="rg-input mono"
-            autocomplete="off"
-            spellcheck="false"
-            :aria-invalid="errors.member ? 'true' : undefined"
-            data-testid="kv-new-member"
-            @keydown.enter.prevent="submit"
-          />
-          <span v-if="errors.member" class="error" data-testid="kv-new-member-error">{{ errors.member }}</span>
-        </label>
+    <label
+      v-if="type === 'set'"
+      class="rg-field"
+    >
+      <span class="label">{{ t('groupKV.form.member') }}</span>
+      <input
+        v-model="member"
+        class="rg-input mono"
+        autocomplete="off"
+        spellcheck="false"
+        :aria-invalid="errors.member ? 'true' : undefined"
+        data-testid="kv-new-member"
+        @keydown.enter.prevent="submit"
+      >
+      <span
+        v-if="errors.member"
+        class="error"
+        data-testid="kv-new-member-error"
+      >{{ errors.member }}</span>
+    </label>
 
-        <label v-if="type === 'hash'" class="rg-field">
-          <span class="label">{{ t('groupKV.form.field') }}</span>
-          <input
-            v-model="field"
-            class="rg-input mono"
-            autocomplete="off"
-            spellcheck="false"
-            :aria-invalid="errors.field ? 'true' : undefined"
-            data-testid="kv-new-field"
-            @keydown.enter.prevent="submit"
-          />
-          <span v-if="errors.field" class="error" data-testid="kv-new-field-error">{{ errors.field }}</span>
-        </label>
+    <label
+      v-if="type === 'hash'"
+      class="rg-field"
+    >
+      <span class="label">{{ t('groupKV.form.field') }}</span>
+      <input
+        v-model="field"
+        class="rg-input mono"
+        autocomplete="off"
+        spellcheck="false"
+        :aria-invalid="errors.field ? 'true' : undefined"
+        data-testid="kv-new-field"
+        @keydown.enter.prevent="submit"
+      >
+      <span
+        v-if="errors.field"
+        class="error"
+        data-testid="kv-new-field-error"
+      >{{ errors.field }}</span>
+    </label>
 
-        <label v-if="type !== 'set'" class="rg-field">
-          <span class="label">{{ type === 'hash' ? t('groupKV.form.fieldValue') : t('groupKV.form.value') }}</span>
-          <textarea
-            v-model="value"
-            class="rg-input"
-            rows="3"
-            spellcheck="false"
-            :aria-invalid="errors.value ? 'true' : undefined"
-            data-testid="kv-new-value"
-          />
-          <span v-if="errors.value" class="error" data-testid="kv-new-value-error">{{ errors.value }}</span>
-        </label>
+    <label
+      v-if="type !== 'set'"
+      class="rg-field"
+    >
+      <span class="label">{{ type === 'hash' ? t('groupKV.form.fieldValue') : t('groupKV.form.value') }}</span>
+      <textarea
+        v-model="value"
+        class="rg-input"
+        rows="3"
+        spellcheck="false"
+        :aria-invalid="errors.value ? 'true' : undefined"
+        data-testid="kv-new-value"
+      />
+      <span
+        v-if="errors.value"
+        class="error"
+        data-testid="kv-new-value-error"
+      >{{ errors.value }}</span>
+    </label>
 
-        <label v-if="type === 'string'" class="rg-field">
-          <span class="label">{{ t('groupKV.form.expires') }}</span>
-          <span class="kvn-seconds">
-            <input
-              v-model="expires"
-              class="rg-input mono"
-              inputmode="numeric"
-              autocomplete="off"
-              :aria-invalid="errors.expires_in ? 'true' : undefined"
-              data-testid="kv-new-expires"
-              @keydown.enter.prevent="submit"
-            />
-            <span class="muted">{{ t('groupKV.form.seconds') }}</span>
-          </span>
-          <span v-if="errors.expires_in" class="error" data-testid="kv-new-expires-error">{{ errors.expires_in }}</span>
-          <span v-else class="hint">{{ t('groupKV.form.expiresHint') }}</span>
-        </label>
+    <label
+      v-if="type === 'string'"
+      class="rg-field"
+    >
+      <span class="label">{{ t('groupKV.form.expires') }}</span>
+      <span class="kvn-seconds">
+        <input
+          v-model="expires"
+          class="rg-input mono"
+          inputmode="numeric"
+          autocomplete="off"
+          :aria-invalid="errors.expires_in ? 'true' : undefined"
+          data-testid="kv-new-expires"
+          @keydown.enter.prevent="submit"
+        >
+        <span class="muted">{{ t('groupKV.form.seconds') }}</span>
+      </span>
+      <span
+        v-if="errors.expires_in"
+        class="error"
+        data-testid="kv-new-expires-error"
+      >{{ errors.expires_in }}</span>
+      <span
+        v-else
+        class="hint"
+      >{{ t('groupKV.form.expiresHint') }}</span>
+    </label>
 
-        <div v-if="failure?.summary" class="rg-notice tone-red" role="alert" data-testid="kv-new-error">
-          <AppIcon name="warn" :size="16" /><span>{{ failure.summary }}</span>
-        </div>
+    <div
+      v-if="failure?.summary"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="kv-new-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ failure.summary }}</span>
+    </div>
 
     <template #footer>
-      <NButton size="small" class="rg-subtle" :disabled="sending" @click="show = false">{{ t('common.cancel') }}</NButton>
-      <NButton size="small" type="primary" :loading="sending" :disabled="!canSubmit" data-testid="kv-new-submit" @click="submit">
+      <NButton
+        size="small"
+        class="rg-subtle"
+        :disabled="sending"
+        @click="show = false"
+      >
+        {{ t('common.cancel') }}
+      </NButton>
+      <NButton
+        size="small"
+        type="primary"
+        :loading="sending"
+        :disabled="!canSubmit"
+        data-testid="kv-new-submit"
+        @click="submit"
+      >
         {{ t('groupKV.form.submit') }}
       </NButton>
     </template>

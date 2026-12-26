@@ -2,8 +2,6 @@
 import { computed, useAttrs } from 'vue'
 import { BaseEdge, getBezierPath, type Position } from '@xyflow/vue'
 
-defineOptions({ inheritAttrs: false })
-
 const props = defineProps<{
   id: string
   source: string
@@ -19,6 +17,9 @@ const props = defineProps<{
   interactionWidth?: number
   curvature?: number
 }>()
+
+defineOptions({ inheritAttrs: false })
+
 const attrs = useAttrs()
 
 const RUNE = 3.6
@@ -49,5 +50,8 @@ const geometry = computed(() => {
     :style="attrs.style"
     :class="attrs.class"
   />
-  <path class="bp-edge-rune" :d="geometry.rune" />
+  <path
+    class="bp-edge-rune"
+    :d="geometry.rune"
+  />
 </template>

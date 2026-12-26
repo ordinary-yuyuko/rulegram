@@ -12,11 +12,10 @@ import { DAYS_RANGE, RECORDS_RANGE, fieldCode, fromInput, limitText, pairText, s
 
 type Field = 'records' | 'days'
 
-const FIELDS: Field[] = ['records', 'days']
-const RANGE = { records: RECORDS_RANGE, days: DAYS_RANGE }
-
 const props = defineProps<{ groupId: number; retention: GroupRetention | null; failed: boolean; canManage: boolean }>()
 const emit = defineEmits<{ 'update:retention': [value: GroupRetention]; retry: [] }>()
+const FIELDS: Field[] = ['records', 'days']
+const RANGE = { records: RECORDS_RANGE, days: DAYS_RANGE }
 
 const { t } = useI18n()
 const message = useMessage()
@@ -109,28 +108,81 @@ async function send(body: { records: number | null; days: number | null }) {
 </script>
 
 <template>
-  <section class="rg-panel" data-testid="group-retention" :aria-busy="saving || (!retention && !failed)">
+  <section
+    class="rg-panel"
+    data-testid="group-retention"
+    :aria-busy="saving || (!retention && !failed)"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="clock" :size="16" />{{ t('retention.title') }}</h2>
-        <p class="rg-panel-desc">{{ t('retention.ownDesc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="clock"
+            :size="16"
+          />{{ t('retention.title') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('retention.ownDesc') }}
+        </p>
       </div>
     </div>
-    <div v-if="failed" class="rg-notice tone-red" role="alert" data-testid="retention-load-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('retention.loadFailed') }}</span>
-      <NButton size="small" data-testid="retention-retry" @click="emit('retry')">{{ t('common.retry') }}</NButton>
+    <div
+      v-if="failed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="retention-load-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('retention.loadFailed') }}</span>
+      <NButton
+        size="small"
+        data-testid="retention-retry"
+        @click="emit('retry')"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <div v-else-if="!retention" class="rg-more"><NSpin size="small" /></div>
+    <div
+      v-else-if="!retention"
+      class="rg-more"
+    >
+      <NSpin size="small" />
+    </div>
     <template v-else>
-      <div v-if="!canManage" class="rg-notice" role="status" data-testid="retention-readonly">
-        <AppIcon name="lock" :size="16" /><span>{{ t('retention.readonly') }}</span>
+      <div
+        v-if="!canManage"
+        class="rg-notice"
+        role="status"
+        data-testid="retention-readonly"
+      >
+        <AppIcon
+          name="lock"
+          :size="16"
+        /><span>{{ t('retention.readonly') }}</span>
       </div>
-      <div v-if="saveFailed" class="rg-notice tone-red" role="alert" data-testid="retention-save-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.actionFailed') }}</span>
+      <div
+        v-if="saveFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="retention-save-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.actionFailed') }}</span>
       </div>
-      <form class="rt-form" @submit.prevent="save">
+      <form
+        class="rt-form"
+        @submit.prevent="save"
+      >
         <div class="rt-fields">
-          <label v-for="f in FIELDS" :key="f" class="rg-field">
+          <label
+            v-for="f in FIELDS"
+            :key="f"
+            class="rg-field"
+          >
             <span class="label">{{ t(`retention.${f}Label`) }}</span>
             <span class="rt-row">
               <input
@@ -143,21 +195,51 @@ async function send(body: { records: number | null; days: number | null }) {
                 :placeholder="t('retention.placeholder', { v: limitText(t, retention.cap[f]) })"
                 :aria-invalid="!!errors[f]"
                 :data-testid="`retention-${f}`"
-              />
+              >
               <span class="rt-unit">{{ t(`retention.${f}Unit`) }}</span>
             </span>
-            <span v-if="errors[f]" class="error" role="alert" :data-testid="`retention-${f}-error`">{{ errors[f] }}</span>
-            <span v-else-if="retention.capped[f]" class="rt-capped" :data-testid="`retention-${f}-capped`">
-              <AppIcon name="warn" :size="11" />{{ t('retention.capped', { n: limitText(t, retention.cap[f]) }) }}
+            <span
+              v-if="errors[f]"
+              class="error"
+              role="alert"
+              :data-testid="`retention-${f}-error`"
+            >{{ errors[f] }}</span>
+            <span
+              v-else-if="retention.capped[f]"
+              class="rt-capped"
+              :data-testid="`retention-${f}-capped`"
+            >
+              <AppIcon
+                name="warn"
+                :size="11"
+              />{{ t('retention.capped', { n: limitText(t, retention.cap[f]) }) }}
             </span>
-            <span v-else class="hint">{{ t('retention.emptyHint') }}</span>
+            <span
+              v-else
+              class="hint"
+            >{{ t('retention.emptyHint') }}</span>
           </label>
         </div>
-        <div v-if="canManage" class="rt-actions">
-          <NButton attr-type="submit" type="primary" size="small" :loading="saving" :disabled="saving || !dirty" data-testid="retention-save">{{ t('retention.save') }}</NButton>
+        <div
+          v-if="canManage"
+          class="rt-actions"
+        >
+          <NButton
+            attr-type="submit"
+            type="primary"
+            size="small"
+            :loading="saving"
+            :disabled="saving || !dirty"
+            data-testid="retention-save"
+          >
+            {{ t('retention.save') }}
+          </NButton>
         </div>
       </form>
-      <p class="rt-effective" data-testid="retention-effective">
+      <p
+        class="rt-effective"
+        data-testid="retention-effective"
+      >
         <span class="rt-effective-h">{{ t('retention.inEffect') }}</span><span>{{ summaryText(t, retention.effective) }}</span>
       </p>
     </template>

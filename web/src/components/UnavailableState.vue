@@ -10,10 +10,25 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <section class="rg-state tone-warning" role="alert" data-testid="unavailable">
-    <AppIcon name="warn" :size="22" />
+  <section
+    class="rg-state tone-warning"
+    role="alert"
+    data-testid="unavailable"
+  >
+    <AppIcon
+      name="warn"
+      :size="22"
+    />
     <h2>{{ t('common.unavailable') }}</h2>
     <p>{{ desc }}</p>
-    <NButton size="small" :loading="loading" :disabled="loading" data-testid="retry" @click="$emit('retry')">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      :disabled="loading"
+      data-testid="retry"
+      @click="$emit('retry')"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </section>
 </template>

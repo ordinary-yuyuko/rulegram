@@ -257,7 +257,7 @@ watch(
   { immediate: true },
 )
 
-onBeforeUnmount(() => clearInterval(waitTimer))
+onBeforeUnmount(() => { clearInterval(waitTimer); })
 
 const busyFailures = ref<GroupKvBusyFailure[]>([])
 const kvStatus = ref<GroupKvStatus | null>(null)
@@ -333,9 +333,16 @@ watch(
 </script>
 
 <template>
-  <PageHead index="04" :section="t('group.section')" :title="group.title || t('groupTerms.untitled')">
+  <PageHead
+    index="04"
+    :section="t('group.section')"
+    :title="group.title || t('groupTerms.untitled')"
+  >
     <span class="mono">{{ group.chat_id }}</span> · {{ t(`groupTerms.${group.type}`) }}
-    <template v-if="canRefresh" #actions>
+    <template
+      v-if="canRefresh"
+      #actions
+    >
       <NButton
         type="primary"
         data-testid="refresh"
@@ -344,60 +351,163 @@ watch(
         :title="t('group.refreshDesc')"
         @click="refresh"
       >
-        <template #icon><AppIcon name="refresh" :size="15" /></template>
+        <template #icon>
+          <AppIcon
+            name="refresh"
+            :size="15"
+          />
+        </template>
         {{ t('group.refresh') }}
-        <span v-if="wait > 0" class="mono wait" data-testid="wait">· {{ t('group.waitSeconds', { n: wait }) }}</span>
+        <span
+          v-if="wait > 0"
+          class="mono wait"
+          data-testid="wait"
+        >· {{ t('group.waitSeconds', { n: wait }) }}</span>
       </NButton>
     </template>
   </PageHead>
 
-  <div v-if="notice" class="rg-notice" :class="notice === 'cooldown' ? 'tone-warning' : 'tone-red'" data-testid="refresh-notice">
-    <AppIcon :name="notice === 'cooldown' ? 'clock' : 'warn'" :size="16" />
+  <div
+    v-if="notice"
+    class="rg-notice"
+    :class="notice === 'cooldown' ? 'tone-warning' : 'tone-red'"
+    data-testid="refresh-notice"
+  >
+    <AppIcon
+      :name="notice === 'cooldown' ? 'clock' : 'warn'"
+      :size="16"
+    />
     <template v-if="notice === 'cooldown' || notice === 'failed'">
-      <span class="sr-only" role="alert">{{ t(notice === 'cooldown' ? 'group.cooldownSr' : 'group.failedSr') }}</span>
+      <span
+        class="sr-only"
+        role="alert"
+      >{{ t(notice === 'cooldown' ? 'group.cooldownSr' : 'group.failedSr') }}</span>
       <span aria-hidden="true">{{ t(notice === 'cooldown' ? 'group.cooldown' : 'group.failed', { n: wait }) }}</span>
     </template>
-    <span v-else role="alert">{{ notice === 'forbidden' ? t('group.forbidden') : notice === 'unavailable' ? t('group.refreshUnavailable') : t('common.actionFailed') }}</span>
+    <span
+      v-else
+      role="alert"
+    >{{ notice === 'forbidden' ? t('group.forbidden') : notice === 'unavailable' ? t('group.refreshUnavailable') : t('common.actionFailed') }}</span>
   </div>
 
-  <div v-if="group.bot_status === 'left'" class="rg-notice tone-warning" role="status" data-testid="left-notice">
-    <AppIcon name="warn" :size="16" />
+  <div
+    v-if="group.bot_status === 'left'"
+    class="rg-notice tone-warning"
+    role="status"
+    data-testid="left-notice"
+  >
+    <AppIcon
+      name="warn"
+      :size="16"
+    />
     <span>{{ t('group.leftNotice') }}</span>
   </div>
 
-  <div v-if="busyFailures.length" class="rg-notice tone-warning kv-notice" role="status" data-testid="kv-busy-notice">
-    <AppIcon name="warn" :size="16" />
+  <div
+    v-if="busyFailures.length"
+    class="rg-notice tone-warning kv-notice"
+    role="status"
+    data-testid="kv-busy-notice"
+  >
+    <AppIcon
+      name="warn"
+      :size="16"
+    />
     <div class="kv-busy">
       <b>{{ t('group.kvBusyTitle') }}</b>
       <ul>
-        <li v-for="(f, i) in busyFailures" :key="`${f.blueprint_id}-${f.node_id}`" :data-testid="`kv-busy-item-${i}`">
-          <Translation keypath="blueprints.kvBusyFailure" tag="span" scope="global">
+        <li
+          v-for="(f, i) in busyFailures"
+          :key="`${f.blueprint_id}-${f.node_id}`"
+          :data-testid="`kv-busy-item-${i}`"
+        >
+          <Translation
+            keypath="blueprints.kvBusyFailure"
+            tag="span"
+            scope="global"
+          >
             <template #blueprint>
-              <RouterLink :to="`/groups/${group.id}/blueprints/${f.blueprint_id}`" class="rg-link rg-link-inline" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
+              <RouterLink
+                :to="`/groups/${group.id}/blueprints/${f.blueprint_id}`"
+                class="rg-link rg-link-inline"
+                data-testid="kv-busy-blueprint"
+              >{{ f.blueprint_name }}</RouterLink>
             </template>
-            <template #node>{{ f.node_name || f.node_id }}</template>
-            <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ relativeTime(f.at, locale) }}</time></template>
+            <template #node>
+              {{ f.node_name || f.node_id }}
+            </template>
+            <template #time>
+              <time
+                :datetime="f.at"
+                :title="dateTime(f.at)"
+              >{{ relativeTime(f.at, locale) }}</time>
+            </template>
           </Translation>
         </li>
       </ul>
     </div>
-    <RouterLink :to="`/groups/${group.id}/kv`" class="rg-link kv-link" data-testid="kv-busy-link">{{ t('group.kvOpen') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink
+      :to="`/groups/${group.id}/kv`"
+      class="rg-link kv-link"
+      data-testid="kv-busy-link"
+    >{{ t('group.kvOpen') }}<AppIcon
+      name="arrow"
+      :size="13"
+    /></RouterLink>
   </div>
 
-  <div v-if="kvStatus?.full" class="rg-notice tone-warning" role="status" data-testid="kv-full-notice">
-    <AppIcon name="warn" :size="16" />
+  <div
+    v-if="kvStatus?.full"
+    class="rg-notice tone-warning"
+    role="status"
+    data-testid="kv-full-notice"
+  >
+    <AppIcon
+      name="warn"
+      :size="16"
+    />
     <span>{{ t('group.kvFull', { used: kvStatus.used, limit: kvStatus.limit }) }}</span>
-    <RouterLink :to="`/groups/${group.id}/kv`" class="rg-link kv-link" data-testid="kv-full-link">{{ t('group.kvOpen') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink
+      :to="`/groups/${group.id}/kv`"
+      class="rg-link kv-link"
+      data-testid="kv-full-link"
+    >{{ t('group.kvOpen') }}<AppIcon
+      name="arrow"
+      :size="13"
+    /></RouterLink>
   </div>
 
-  <nav v-if="isRoot" class="home-toc" :aria-label="t('group.toc')" data-testid="home-toc">
-    <a v-for="s in toc" :key="s.id" :href="`#${s.id}`" class="rg-link" @click.prevent="jump(s.id)">{{ s.label }}</a>
+  <nav
+    v-if="isRoot"
+    class="home-toc"
+    :aria-label="t('group.toc')"
+    data-testid="home-toc"
+  >
+    <a
+      v-for="s in toc"
+      :key="s.id"
+      :href="`#${s.id}`"
+      class="rg-link"
+      @click.prevent="jump(s.id)"
+    >{{ s.label }}</a>
   </nav>
 
-  <section id="group-info" class="rg-panel">
+  <section
+    id="group-info"
+    class="rg-panel"
+  >
     <div class="rg-panel-head">
-      <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('group.info') }}</h2>
-      <span class="badge" :class="group.serving ? 'tone-good' : group.bot_status === 'present' ? 'tone-warning' : ''" data-testid="serving">
+      <h2 class="rg-panel-title">
+        <AppIcon
+          name="box"
+          :size="16"
+        />{{ t('group.info') }}
+      </h2>
+      <span
+        class="badge"
+        :class="group.serving ? 'tone-good' : group.bot_status === 'present' ? 'tone-warning' : ''"
+        data-testid="serving"
+      >
         <i class="dot" />{{ group.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}
         <template v-if="notServingReason">· {{ notServingReason }}</template>
       </span>
@@ -405,7 +515,12 @@ watch(
     <dl class="rg-dl">
       <div>
         <dt>{{ t('groupTerms.chatId') }}</dt>
-        <dd class="mono" data-testid="chat-id">{{ group.chat_id }}</dd>
+        <dd
+          class="mono"
+          data-testid="chat-id"
+        >
+          {{ group.chat_id }}
+        </dd>
       </div>
       <div>
         <dt>{{ t('group.type') }}</dt>
@@ -413,7 +528,9 @@ watch(
       </div>
       <div>
         <dt>{{ t('group.yourType') }}</dt>
-        <dd data-testid="your-type">{{ yourType }}</dd>
+        <dd data-testid="your-type">
+          {{ yourType }}
+        </dd>
       </div>
       <div>
         <dt>{{ t('groupTerms.addedBy') }}</dt>
@@ -422,81 +539,177 @@ watch(
             {{ group.added_by.display_name || group.added_by.telegram_id }}
             <span class="mono muted">{{ group.added_by.telegram_id }}</span>
           </template>
-          <span v-else class="muted">{{ t('common.unknown') }}</span>
+          <span
+            v-else
+            class="muted"
+          >{{ t('common.unknown') }}</span>
         </dd>
       </div>
       <div>
         <dt>{{ t('groupTerms.joinedAt') }}</dt>
-        <dd class="mono">{{ dateTime(group.joined_at) }}</dd>
+        <dd class="mono">
+          {{ dateTime(group.joined_at) }}
+        </dd>
       </div>
       <div v-if="group.left_at">
         <dt>{{ t('group.leftAt') }}</dt>
-        <dd class="mono">{{ dateTime(group.left_at) }}</dd>
+        <dd class="mono">
+          {{ dateTime(group.left_at) }}
+        </dd>
       </div>
     </dl>
-    <MainBotStrip :status="group.bot_status" :view="serviceBotView" />
+    <MainBotStrip
+      :status="group.bot_status"
+      :view="serviceBotView"
+    />
   </section>
 
-  <ServiceBotPanel id="group-service-bot" ref="serviceBotPanel" @view="serviceBotView = $event" />
+  <ServiceBotPanel
+    id="group-service-bot"
+    ref="serviceBotPanel"
+    @view="serviceBotView = $event"
+  />
 
-  <section id="group-admins" class="rg-panel">
+  <section
+    id="group-admins"
+    class="rg-panel"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="groups" :size="16" />{{ t('group.admins') }}</h2>
-        <p class="rg-panel-desc">{{ t('group.adminsDesc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="groups"
+            :size="16"
+          />{{ t('group.admins') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('group.adminsDesc') }}
+        </p>
       </div>
-      <span class="sync mono" data-testid="synced-at" :title="group.admins_synced_at ? dateTime(group.admins_synced_at) : undefined">
-        <AppIcon name="clock" :size="13" />
+      <span
+        class="sync mono"
+        data-testid="synced-at"
+        :title="group.admins_synced_at ? dateTime(group.admins_synced_at) : undefined"
+      >
+        <AppIcon
+          name="clock"
+          :size="13"
+        />
         <template v-if="group.admins_synced_at">{{ t('group.syncedAt', { time: relativeTime(group.admins_synced_at, locale) }) }}</template>
         <template v-else>{{ t('group.neverSynced') }}</template>
       </span>
     </div>
-    <div v-if="staleMinutes !== null" class="rg-notice tone-warning" role="status" data-testid="stale">
-      <AppIcon name="clock" :size="16" />
+    <div
+      v-if="staleMinutes !== null"
+      class="rg-notice tone-warning"
+      role="status"
+      data-testid="stale"
+    >
+      <AppIcon
+        name="clock"
+        :size="16"
+      />
       <span>{{ t('group.stale', { n: staleMinutes }) }}</span>
     </div>
     <div class="rg-table-wrap">
       <table class="rg-table">
         <thead>
           <tr>
-            <th scope="col">{{ t('group.displayName') }}</th>
-            <th scope="col">{{ t('group.telegramId') }}</th>
-            <th scope="col" class="end">{{ t('groupTerms.adminType') }}</th>
+            <th scope="col">
+              {{ t('group.displayName') }}
+            </th>
+            <th scope="col">
+              {{ t('group.telegramId') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('groupTerms.adminType') }}
+            </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="a in admins" :key="a.telegram_id" :data-testid="`admin-${a.telegram_id}`">
+          <tr
+            v-for="a in admins"
+            :key="a.telegram_id"
+            :data-testid="`admin-${a.telegram_id}`"
+          >
             <td class="lead">
               <span class="person">
-                <span class="rg-avatar" aria-hidden="true">{{ Array.from(a.display_name || '?')[0]?.toUpperCase() }}</span>
+                <span
+                  class="rg-avatar"
+                  aria-hidden="true"
+                >{{ Array.from(a.display_name || '?')[0]?.toUpperCase() }}</span>
                 <span class="title">{{ a.display_name || a.telegram_id }}</span>
               </span>
             </td>
-            <td class="mono" :data-label="t('group.telegramId')">{{ a.telegram_id }}</td>
+            <td
+              class="mono"
+              :data-label="t('group.telegramId')"
+            >
+              {{ a.telegram_id }}
+            </td>
             <td class="end">
-              <span class="badge" :class="a.admin_type === 'owner' ? 'tone-accent' : ''">{{ t(`groupTerms.${a.admin_type}`) }}</span>
+              <span
+                class="badge"
+                :class="a.admin_type === 'owner' ? 'tone-accent' : ''"
+              >{{ t(`groupTerms.${a.admin_type}`) }}</span>
             </td>
           </tr>
-          <tr v-if="admins.length === 0" class="placeholder" data-testid="no-admins">
-            <td colspan="3">{{ t('group.noAdmins') }}</td>
+          <tr
+            v-if="admins.length === 0"
+            class="placeholder"
+            data-testid="no-admins"
+          >
+            <td colspan="3">
+              {{ t('group.noAdmins') }}
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
   </section>
 
-  <section id="group-settings" class="rg-panel" data-testid="group-settings">
+  <section
+    id="group-settings"
+    class="rg-panel"
+    data-testid="group-settings"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="settings" :size="16" />{{ t('groupSettings.title') }}</h2>
-        <p class="rg-panel-desc">{{ t('groupSettings.desc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="settings"
+            :size="16"
+          />{{ t('groupSettings.title') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('groupSettings.desc') }}
+        </p>
       </div>
     </div>
-    <div v-if="!canManageSettings" class="rg-notice" role="status" data-testid="settings-readonly">
-      <AppIcon name="lock" :size="16" /><span>{{ t('groupSettings.readonly') }}</span>
+    <div
+      v-if="!canManageSettings"
+      class="rg-notice"
+      role="status"
+      data-testid="settings-readonly"
+    >
+      <AppIcon
+        name="lock"
+        :size="16"
+      /><span>{{ t('groupSettings.readonly') }}</span>
     </div>
-    <div v-if="settingsFailed" class="rg-notice tone-red" role="alert" data-testid="settings-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('groupSettings.saveFailed') }}</span>
+    <div
+      v-if="settingsFailed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="settings-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('groupSettings.saveFailed') }}</span>
     </div>
     <fieldset class="gs-group">
       <legend>
@@ -504,7 +717,11 @@ watch(
         <small>{{ t('groupSettings.deleteServiceDesc') }}</small>
       </legend>
       <div class="gs-kinds">
-        <label v-for="k in SERVICE_KINDS" :key="k" class="gs-toggle">
+        <label
+          v-for="k in SERVICE_KINDS"
+          :key="k"
+          class="gs-toggle"
+        >
           <input
             type="checkbox"
             role="switch"
@@ -513,7 +730,7 @@ watch(
             :disabled="!canManageSettings || savingSettings"
             :data-testid="`service-${k}`"
             @change="toggleKind(k, ($event.target as HTMLInputElement).checked)"
-          />
+          >
           <span>{{ t(`actions.serviceKind.${k}`) }}</span>
         </label>
       </div>
@@ -527,17 +744,32 @@ watch(
         :disabled="!canManageSettings || savingSettings"
         data-testid="mute-channel-as-ban"
         @change="toggleMuteAsBan(($event.target as HTMLInputElement).checked)"
-      />
+      >
       <span>
         <b>{{ t('groupSettings.muteChannelAsBan') }}</b>
         <small>{{ t('groupSettings.muteChannelAsBanDesc') }}</small>
       </span>
     </label>
-    <div v-if="exportsAvailable" class="gs-export" data-testid="record-export-delegation-row">
-      <div v-if="delegationFailed" class="rg-notice tone-red" role="alert" data-testid="record-export-delegation-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('groupSettings.recordExportDelegationFailed') }}</span>
+    <div
+      v-if="exportsAvailable"
+      class="gs-export"
+      data-testid="record-export-delegation-row"
+    >
+      <div
+        v-if="delegationFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="record-export-delegation-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('groupSettings.recordExportDelegationFailed') }}</span>
       </div>
-      <label v-if="canDelegateExports" class="rg-toggle gs-single">
+      <label
+        v-if="canDelegateExports"
+        class="rg-toggle gs-single"
+      >
         <input
           type="checkbox"
           role="switch"
@@ -546,17 +778,26 @@ watch(
           :disabled="savingDelegation"
           data-testid="record-export-delegation"
           @change="toggleExportDelegation(($event.target as HTMLInputElement).checked)"
-        />
+        >
         <span>
           <b>{{ t('groupSettings.recordExportDelegation') }}</b>
           <small>{{ t('groupSettings.recordExportDelegationDesc') }}</small>
         </span>
       </label>
-      <div v-else class="gs-single gs-readonly">
+      <div
+        v-else
+        class="gs-single gs-readonly"
+      >
         <b>{{ t('groupSettings.recordExportDelegation') }}</b>
         <small>{{ t('groupSettings.recordExportDelegationDesc') }}</small>
-        <p class="gs-state" data-testid="record-export-delegation-state">
-          <AppIcon :name="exportDelegation ? 'check' : 'lock'" :size="13" />
+        <p
+          class="gs-state"
+          data-testid="record-export-delegation-state"
+        >
+          <AppIcon
+            :name="exportDelegation ? 'check' : 'lock'"
+            :size="13"
+          />
           <span>{{ t(exportDelegation ? 'groupSettings.recordExportDelegationStateOn' : 'groupSettings.recordExportDelegationStateOff') }}</span>
           <span class="gs-who">· {{ t('groupSettings.recordExportDelegationReadonly') }}</span>
         </p>
@@ -572,24 +813,68 @@ watch(
     :can-manage="canManageRetention"
     @retry="loadRetention"
   />
-  <section v-if="isRoot" id="group-grants" class="rg-panel" data-testid="group-grants" :aria-busy="grantsLoading || grantsSaving">
+  <section
+    v-if="isRoot"
+    id="group-grants"
+    class="rg-panel"
+    data-testid="group-grants"
+    :aria-busy="grantsLoading || grantsSaving"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('group.grantsTitle') }}</h2>
-        <p class="rg-panel-desc">{{ t('group.grantsDesc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="lock"
+            :size="16"
+          />{{ t('group.grantsTitle') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('group.grantsDesc') }}
+        </p>
       </div>
-      <span v-if="grants?.custom" class="badge tone-warning" data-testid="grants-custom">{{ t('group.grantsCustom') }}</span>
+      <span
+        v-if="grants?.custom"
+        class="badge tone-warning"
+        data-testid="grants-custom"
+      >{{ t('group.grantsCustom') }}</span>
     </div>
-    <div v-if="grantsLoadFailed" class="rg-notice tone-red" role="alert" data-testid="grants-load-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('group.grantsLoadFailed') }}</span>
-      <NButton size="small" :loading="grantsLoading" @click="loadGrants">{{ t('common.retry') }}</NButton>
+    <div
+      v-if="grantsLoadFailed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="grants-load-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('group.grantsLoadFailed') }}</span>
+      <NButton
+        size="small"
+        :loading="grantsLoading"
+        @click="loadGrants"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
     <template v-else-if="grants && exceptions">
-      <div v-if="grantsSaveFailed" class="rg-notice tone-red" role="alert" data-testid="grants-save-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('group.grantsSaveFailed') }}</span>
+      <div
+        v-if="grantsSaveFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="grants-save-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('group.grantsSaveFailed') }}</span>
       </div>
       <ul class="gg-list">
-        <li v-for="item in GRANT_ITEMS" :key="item" class="gg-row" :data-testid="`grant-${item}`">
+        <li
+          v-for="item in GRANT_ITEMS"
+          :key="item"
+          class="gg-row"
+          :data-testid="`grant-${item}`"
+        >
           <div class="gg-name">
             <b :id="`gg-${item}`">{{ t(`blueprintTerms.grant.${item}`) }}</b>
             <small>{{ t(`rootSettings.grantDesc.${item}`) }}</small>
@@ -603,20 +888,48 @@ watch(
           />
           <span class="gg-effective">
             <span class="gg-effective-h">{{ t('group.grantEffective') }}</span>
-            <span class="badge compact" :class="grants.effective[item] ? 'tone-good' : ''" :data-testid="`grant-${item}-effective`">{{
+            <span
+              class="badge compact"
+              :class="grants.effective[item] ? 'tone-good' : ''"
+              :data-testid="`grant-${item}-effective`"
+            >{{
               allowedText(grants.effective[item])
             }}</span>
           </span>
         </li>
       </ul>
     </template>
-    <div v-else class="rg-more"><NSpin size="small" /></div>
+    <div
+      v-else
+      class="rg-more"
+    >
+      <NSpin size="small" />
+    </div>
     <GroupLookupBudget :group-id="group.id" />
-    <InstanceBotGrant :group-id="group.id" @changed="serviceBotPanel?.load()" />
+    <InstanceBotGrant
+      :group-id="group.id"
+      @changed="serviceBotPanel?.load()"
+    />
   </section>
-  <GroupLLMUpstreamQuotas v-if="isRoot" id="group-llm-quotas" :group-id="group.id" />
-  <GroupRetentionCap v-if="isRoot && !retentionHidden" id="group-retention-cap" v-model:retention="retention" :group-id="group.id" :failed="retentionFailed" @retry="loadRetention" />
-  <GroupKVLimits v-if="isRoot" id="group-kv-limits" :group-id="group.id" @saved="onKVLimitsSaved" />
+  <GroupLLMUpstreamQuotas
+    v-if="isRoot"
+    id="group-llm-quotas"
+    :group-id="group.id"
+  />
+  <GroupRetentionCap
+    v-if="isRoot && !retentionHidden"
+    id="group-retention-cap"
+    v-model:retention="retention"
+    :group-id="group.id"
+    :failed="retentionFailed"
+    @retry="loadRetention"
+  />
+  <GroupKVLimits
+    v-if="isRoot"
+    id="group-kv-limits"
+    :group-id="group.id"
+    @saved="onKVLimitsSaved"
+  />
 </template>
 
 <style scoped>

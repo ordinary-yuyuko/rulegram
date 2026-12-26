@@ -297,33 +297,80 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageHead index="06" :section="t('nav.root')" :title="t('access.title')">
+  <PageHead
+    index="06"
+    :section="t('nav.root')"
+    :title="t('access.title')"
+  >
     {{ t('access.desc') }}
   </PageHead>
 
-  <section v-if="notFound" class="rg-state" data-testid="not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="notFound"
+    class="rg-state"
+    data-testid="not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('access.notFoundDesc') }}</p>
   </section>
 
   <template v-else>
-    <section class="rg-panel" data-testid="mode-panel" :aria-busy="modeLoading">
+    <section
+      class="rg-panel"
+      data-testid="mode-panel"
+      :aria-busy="modeLoading"
+    >
       <div class="rg-panel-head">
-        <h2 class="rg-panel-title"><AppIcon name="shield" :size="16" />{{ t('access.mode') }}</h2>
-        <span v-if="mode" class="muted meta" data-testid="mode-updated">
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="shield"
+            :size="16"
+          />{{ t('access.mode') }}
+        </h2>
+        <span
+          v-if="mode"
+          class="muted meta"
+          data-testid="mode-updated"
+        >
           <template v-if="mode.updated_by">{{ t('access.updatedBy', { name: rootName(mode.updated_by), time: dateTime(mode.updated_at) }) }}</template>
           <template v-else>{{ t('access.neverUpdated') }}</template>
         </span>
       </div>
-      <div v-if="modeNotice" class="rg-notice" :class="modeNotice.tone" role="alert" data-testid="mode-notice">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="modeNotice"
+        class="rg-notice"
+        :class="modeNotice.tone"
+        role="alert"
+        data-testid="mode-notice"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <span>{{ modeNotice.text }}</span>
       </div>
-      <div v-if="modeError !== null" class="rg-notice tone-red" role="alert" data-testid="mode-error">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="modeError !== null"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="mode-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <span>{{ modeError === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="modeLoading" @click="loadMode">{{ t('common.retry') }}</NButton>
+        <NButton
+          size="small"
+          :loading="modeLoading"
+          @click="loadMode"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
       <div class="modes">
         <article
@@ -333,11 +380,18 @@ onMounted(() => {
           :class="{ active: mode?.mode === m.value }"
           :data-testid="`mode-${m.value}`"
         >
-          <span class="mode-icon"><AppIcon :name="m.icon" :size="18" /></span>
+          <span class="mode-icon"><AppIcon
+            :name="m.icon"
+            :size="18"
+          /></span>
           <div class="mode-text">
             <h3>
               {{ t(`access.${m.value}`) }}
-              <span v-if="mode?.mode === m.value" class="badge compact tone-accent" data-testid="mode-current">{{ t('access.current') }}</span>
+              <span
+                v-if="mode?.mode === m.value"
+                class="badge compact tone-accent"
+                data-testid="mode-current"
+              >{{ t('access.current') }}</span>
             </h3>
             <p>{{ t(`access.${m.value}Desc`) }}</p>
           </div>
@@ -356,97 +410,237 @@ onMounted(() => {
       </div>
     </section>
 
-    <section class="rg-panel" data-testid="allowlist-panel" :aria-busy="allowlist.loading.value">
+    <section
+      class="rg-panel"
+      data-testid="allowlist-panel"
+      :aria-busy="allowlist.loading.value"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="gate" :size="16" />{{ t('access.allowlistTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('access.allowlistPanelDesc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="gate"
+              :size="16"
+            />{{ t('access.allowlistTitle') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('access.allowlistPanelDesc') }}
+          </p>
         </div>
-        <form class="add" novalidate @submit.prevent="addEntry">
+        <form
+          class="add"
+          novalidate
+          @submit.prevent="addEntry"
+        >
           <div class="rg-field add-field">
-          <label class="rg-search">
-            <AppIcon name="plus" :size="15" />
-            <input
-              v-model="chatIdInput"
-              class="mono"
-              inputmode="numeric"
-              autocomplete="off"
-              :aria-label="t('access.chatIdInput')"
-              :placeholder="t('access.chatIdPlaceholder')"
-              :aria-invalid="chatIdError || undefined"
-              :aria-describedby="chatIdError ? 'chat-id-error' : undefined"
-              data-testid="chat-id-input"
-              @input="chatIdError = false"
-            />
-          </label>
-          <p v-if="chatIdError" id="chat-id-error" class="error" role="alert" data-testid="chat-id-error">{{ t('access.invalidChatId') }}</p>
+            <label class="rg-search">
+              <AppIcon
+                name="plus"
+                :size="15"
+              />
+              <input
+                v-model="chatIdInput"
+                class="mono"
+                inputmode="numeric"
+                autocomplete="off"
+                :aria-label="t('access.chatIdInput')"
+                :placeholder="t('access.chatIdPlaceholder')"
+                :aria-invalid="chatIdError || undefined"
+                :aria-describedby="chatIdError ? 'chat-id-error' : undefined"
+                data-testid="chat-id-input"
+                @input="chatIdError = false"
+              >
+            </label>
+            <p
+              v-if="chatIdError"
+              id="chat-id-error"
+              class="error"
+              role="alert"
+              data-testid="chat-id-error"
+            >
+              {{ t('access.invalidChatId') }}
+            </p>
           </div>
-          <NButton attr-type="submit" type="primary" :loading="adding" :disabled="adding || !chatIdInput.trim()" data-testid="add">
+          <NButton
+            attr-type="submit"
+            type="primary"
+            :loading="adding"
+            :disabled="adding || !chatIdInput.trim()"
+            data-testid="add"
+          >
             {{ t('access.add') }}
           </NButton>
         </form>
       </div>
-      <div v-if="allowlistNotice" class="rg-notice" :class="allowlistNotice.tone" role="alert" data-testid="allowlist-notice">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="allowlistNotice"
+        class="rg-notice"
+        :class="allowlistNotice.tone"
+        role="alert"
+        data-testid="allowlist-notice"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <span>{{ allowlistNotice.text }}</span>
       </div>
-      <div v-if="listError(allowlist) !== null" class="rg-notice tone-red" role="alert" data-testid="allowlist-error">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="listError(allowlist) !== null"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="allowlist-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <span>{{ listErrorText(allowlist) }}</span>
-        <NButton size="small" @click="allowlist.retry()">{{ t('common.retry') }}</NButton>
+        <NButton
+          size="small"
+          @click="allowlist.retry()"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
       <div class="rg-table-wrap">
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('groupTerms.title') }}</th>
-              <th scope="col">{{ t('groupTerms.chatId') }}</th>
-              <th scope="col">{{ t('access.source') }}</th>
-              <th scope="col">{{ t('access.createdBy') }}</th>
-              <th scope="col">{{ t('access.time') }}</th>
-              <th scope="col">{{ t('groupTerms.botStatus') }}</th>
-              <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
+              <th scope="col">
+                {{ t('groupTerms.title') }}
+              </th>
+              <th scope="col">
+                {{ t('groupTerms.chatId') }}
+              </th>
+              <th scope="col">
+                {{ t('access.source') }}
+              </th>
+              <th scope="col">
+                {{ t('access.createdBy') }}
+              </th>
+              <th scope="col">
+                {{ t('access.time') }}
+              </th>
+              <th scope="col">
+                {{ t('groupTerms.botStatus') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('rootGroups.actions') }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="e in allowlist.items.value" :key="e.chat_id" :data-testid="`entry-${e.chat_id}`">
+            <tr
+              v-for="e in allowlist.items.value"
+              :key="e.chat_id"
+              :data-testid="`entry-${e.chat_id}`"
+            >
               <td class="lead">
-                <RouterLink v-if="e.group" :to="`/groups/${e.group.id}`" class="title group-link">{{ e.title || t('groupTerms.untitled') }}</RouterLink>
-                <span v-else class="title">{{ e.title || t('groupTerms.untitled') }}</span>
+                <RouterLink
+                  v-if="e.group"
+                  :to="`/groups/${e.group.id}`"
+                  class="title group-link"
+                >{{ e.title || t('groupTerms.untitled') }}</RouterLink>
+                <span
+                  v-else
+                  class="title"
+                >{{ e.title || t('groupTerms.untitled') }}</span>
               </td>
-              <td class="mono" :data-label="t('groupTerms.chatId')">{{ e.chat_id }}</td>
+              <td
+                class="mono"
+                :data-label="t('groupTerms.chatId')"
+              >
+                {{ e.chat_id }}
+              </td>
               <td :data-label="t('access.source')">
-                <span class="badge" :class="e.source === 'approved' ? 'tone-good' : e.source === 'manual' ? 'tone-accent' : ''">{{ t(SOURCE_LABEL[e.source]) }}</span>
+                <span
+                  class="badge"
+                  :class="e.source === 'approved' ? 'tone-good' : e.source === 'manual' ? 'tone-accent' : ''"
+                >{{ t(SOURCE_LABEL[e.source]) }}</span>
               </td>
               <td :data-label="t('access.createdBy')">
                 {{ rootName(e.created_by) }}
-                <small v-if="e.created_by?.display_name" class="mono">{{ e.created_by.telegram_id }}</small>
+                <small
+                  v-if="e.created_by?.display_name"
+                  class="mono"
+                >{{ e.created_by.telegram_id }}</small>
               </td>
-              <td class="mono" :data-label="t('access.time')">{{ dateTime(e.created_at) }}</td>
+              <td
+                class="mono"
+                :data-label="t('access.time')"
+              >
+                {{ dateTime(e.created_at) }}
+              </td>
               <td :data-label="t('groupTerms.botStatus')">
-                <span v-if="e.group" class="badge" :class="e.group.bot_status === 'present' ? 'tone-good' : ''">
+                <span
+                  v-if="e.group"
+                  class="badge"
+                  :class="e.group.bot_status === 'present' ? 'tone-good' : ''"
+                >
                   <i class="dot" />{{ t(`groupTerms.${e.group.bot_status}`) }}
                 </span>
-                <span v-else class="muted">{{ t('access.unregistered') }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('access.unregistered') }}</span>
               </td>
               <td class="end">
-                <NButton size="small" class="rg-danger" :data-testid="`remove-${e.chat_id}`" @click="askRemove(e)">{{ t('access.remove') }}</NButton>
+                <NButton
+                  size="small"
+                  class="rg-danger"
+                  :data-testid="`remove-${e.chat_id}`"
+                  @click="askRemove(e)"
+                >
+                  {{ t('access.remove') }}
+                </NButton>
               </td>
             </tr>
-            <tr v-if="allowlist.done.value && allowlist.items.value.length === 0" class="placeholder" data-testid="allowlist-empty">
-              <td colspan="7">{{ t('access.allowlistEmpty') }}</td>
+            <tr
+              v-if="allowlist.done.value && allowlist.items.value.length === 0"
+              class="placeholder"
+              data-testid="allowlist-empty"
+            >
+              <td colspan="7">
+                {{ t('access.allowlistEmpty') }}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div v-if="!allowlist.done.value" ref="allowlistSentinel" class="rg-more">
-        <template v-if="allowlist.loading.value"><NSpin size="small" />{{ t('common.loading') }}</template>
-        <NButton v-else-if="listError(allowlist) === null" size="small" class="rg-subtle" @click="allowlist.loadMore()">{{ t('common.loadMore') }}</NButton>
+      <div
+        v-if="!allowlist.done.value"
+        ref="allowlistSentinel"
+        class="rg-more"
+      >
+        <template v-if="allowlist.loading.value">
+          <NSpin size="small" />{{ t('common.loading') }}
+        </template>
+        <NButton
+          v-else-if="listError(allowlist) === null"
+          size="small"
+          class="rg-subtle"
+          @click="allowlist.loadMore()"
+        >
+          {{ t('common.loadMore') }}
+        </NButton>
       </div>
     </section>
 
-    <div v-if="requestsNotice" class="rg-notice requests-notice" :class="requestsNotice.tone" role="alert" data-testid="requests-notice">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="requestsNotice"
+      class="rg-notice requests-notice"
+      :class="requestsNotice.tone"
+      role="alert"
+      data-testid="requests-notice"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ requestsNotice.text }}</span>
     </div>
 
@@ -460,49 +654,114 @@ onMounted(() => {
       <div class="rg-panel-head">
         <div>
           <h2 class="rg-panel-title">
-            <AppIcon :name="section === 'pending' ? 'clock' : 'cross'" :size="16" />{{ t(`access.${section}Title`) }}
+            <AppIcon
+              :name="section === 'pending' ? 'clock' : 'cross'"
+              :size="16"
+            />{{ t(`access.${section}Title`) }}
           </h2>
-          <p class="rg-panel-desc">{{ t(`access.${section}Desc`) }}</p>
+          <p class="rg-panel-desc">
+            {{ t(`access.${section}Desc`) }}
+          </p>
         </div>
-        <span v-if="section === 'pending'" class="badge tone-warning" data-testid="approve-hint">
-          <AppIcon name="warn" :size="12" />{{ t('access.approveHint') }}
+        <span
+          v-if="section === 'pending'"
+          class="badge tone-warning"
+          data-testid="approve-hint"
+        >
+          <AppIcon
+            name="warn"
+            :size="12"
+          />{{ t('access.approveHint') }}
         </span>
       </div>
-      <div v-if="listError(lists[section]) !== null" class="rg-notice tone-red" role="alert" :data-testid="`${section}-error`">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="listError(lists[section]) !== null"
+        class="rg-notice tone-red"
+        role="alert"
+        :data-testid="`${section}-error`"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <span>{{ listErrorText(lists[section]) }}</span>
-        <NButton size="small" @click="lists[section].retry()">{{ t('common.retry') }}</NButton>
+        <NButton
+          size="small"
+          @click="lists[section].retry()"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
       <div class="rg-table-wrap">
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('groupTerms.title') }}</th>
-              <th scope="col">{{ t('groupTerms.chatId') }}</th>
-              <th scope="col">{{ t('groupTerms.addedBy') }}</th>
-              <th scope="col">{{ t('access.count') }}</th>
-              <th scope="col">{{ t('access.lastSeen') }}</th>
-              <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
+              <th scope="col">
+                {{ t('groupTerms.title') }}
+              </th>
+              <th scope="col">
+                {{ t('groupTerms.chatId') }}
+              </th>
+              <th scope="col">
+                {{ t('groupTerms.addedBy') }}
+              </th>
+              <th scope="col">
+                {{ t('access.count') }}
+              </th>
+              <th scope="col">
+                {{ t('access.lastSeen') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('rootGroups.actions') }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in lists[section].items.value" :key="r.chat_id" :data-testid="`${section}-${r.chat_id}`">
-              <td class="lead"><span class="title">{{ r.title || t('groupTerms.untitled') }}</span></td>
-              <td class="mono" :data-label="t('groupTerms.chatId')">{{ r.chat_id }}</td>
+            <tr
+              v-for="r in lists[section].items.value"
+              :key="r.chat_id"
+              :data-testid="`${section}-${r.chat_id}`"
+            >
+              <td class="lead">
+                <span class="title">{{ r.title || t('groupTerms.untitled') }}</span>
+              </td>
+              <td
+                class="mono"
+                :data-label="t('groupTerms.chatId')"
+              >
+                {{ r.chat_id }}
+              </td>
               <td :data-label="t('groupTerms.addedBy')">
                 <template v-if="r.added_by">
                   {{ r.added_by.display_name || r.added_by.telegram_id }}
                   <small class="mono">{{ r.added_by.telegram_id }}</small>
                 </template>
-                <span v-else class="muted">{{ t('common.unknown') }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('common.unknown') }}</span>
               </td>
-              <td class="mono" :data-label="t('access.count')">{{ r.count }}</td>
-              <td class="mono" :data-label="t('access.lastSeen')">
+              <td
+                class="mono"
+                :data-label="t('access.count')"
+              >
+                {{ r.count }}
+              </td>
+              <td
+                class="mono"
+                :data-label="t('access.lastSeen')"
+              >
                 {{ dateTime(r.last_seen_at) }}
                 <small>{{ t('access.firstSeen', { time: dateTime(r.first_seen_at) }) }}</small>
               </td>
               <td class="end">
-                <span v-if="section === 'pending'" class="rg-actions">
+                <span
+                  v-if="section === 'pending'"
+                  class="rg-actions"
+                >
                   <NButton
                     size="small"
                     type="primary"
@@ -534,15 +793,34 @@ onMounted(() => {
                 </NButton>
               </td>
             </tr>
-            <tr v-if="lists[section].done.value && lists[section].items.value.length === 0" class="placeholder" :data-testid="`${section}-empty`">
-              <td colspan="6">{{ t(`access.${section}Empty`) }}</td>
+            <tr
+              v-if="lists[section].done.value && lists[section].items.value.length === 0"
+              class="placeholder"
+              :data-testid="`${section}-empty`"
+            >
+              <td colspan="6">
+                {{ t(`access.${section}Empty`) }}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div v-if="!lists[section].done.value" :ref="(el) => setSentinel(section, el)" class="rg-more">
-        <template v-if="lists[section].loading.value"><NSpin size="small" />{{ t('common.loading') }}</template>
-        <NButton v-else-if="listError(lists[section]) === null" size="small" class="rg-subtle" @click="lists[section].loadMore()">{{ t('common.loadMore') }}</NButton>
+      <div
+        v-if="!lists[section].done.value"
+        :ref="(el) => setSentinel(section, el)"
+        class="rg-more"
+      >
+        <template v-if="lists[section].loading.value">
+          <NSpin size="small" />{{ t('common.loading') }}
+        </template>
+        <NButton
+          v-else-if="listError(lists[section]) === null"
+          size="small"
+          class="rg-subtle"
+          @click="lists[section].loadMore()"
+        >
+          {{ t('common.loadMore') }}
+        </NButton>
       </div>
     </section>
   </template>

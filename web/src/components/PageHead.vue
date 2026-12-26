@@ -5,11 +5,28 @@ defineProps<{ index: string; section: string; title: string }>()
 <template>
   <div class="page-head">
     <div class="head-text">
-      <p class="eyebrow"><span>{{ index }}</span><i class="sep" aria-hidden="true">◆</i>{{ section }}</p>
-      <h1 tabindex="-1">{{ title }}</h1>
-      <p v-if="$slots.default" class="desc"><slot /></p>
+      <p class="eyebrow">
+        <span>{{ index }}</span><i
+          class="sep"
+          aria-hidden="true"
+        >◆</i>{{ section }}
+      </p>
+      <h1 tabindex="-1">
+        {{ title }}
+      </h1>
+      <p
+        v-if="$slots.default"
+        class="desc"
+      >
+        <slot />
+      </p>
     </div>
-    <div v-if="$slots.actions" class="actions"><slot name="actions" /></div>
+    <div
+      v-if="$slots.actions"
+      class="actions"
+    >
+      <slot name="actions" />
+    </div>
   </div>
 </template>
 

@@ -22,7 +22,7 @@ const naiveDateLocale = computed(() => (locale.value === 'zh-CN' ? dateZhCN : da
 const theme = computed(() => (prefs.effectiveTheme === 'dark' ? darkTheme : null))
 const overrides = computed(() => themeOverrides(prefs.effectiveTheme))
 
-watchEffect(() => applyTokens(prefs.effectiveTheme))
+watchEffect(() => { applyTokens(prefs.effectiveTheme); })
 </script>
 
 <template>
@@ -32,9 +32,19 @@ watchEffect(() => applyTokens(prefs.effectiveTheme))
     :theme="theme"
     :theme-overrides="overrides"
   >
-    <NMessageProvider placement="bottom-right" :duration="3300" :keep-alive-on-hover="true">
+    <NMessageProvider
+      placement="bottom-right"
+      :duration="3300"
+      :keep-alive-on-hover="true"
+    >
       <NDialogProvider>
-        <div v-if="navProgress" class="nav-progress" role="progressbar" :aria-label="t('common.loading')" data-testid="nav-progress" />
+        <div
+          v-if="navProgress"
+          class="nav-progress"
+          role="progressbar"
+          :aria-label="t('common.loading')"
+          data-testid="nav-progress"
+        />
         <RouterView />
       </NDialogProvider>
     </NMessageProvider>

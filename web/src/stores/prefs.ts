@@ -24,7 +24,7 @@ export const usePrefsStore = defineStore('prefs', () => {
   })
 
   setLocale(locale.value)
-  watch(locale, (l) => setLocale(l))
+  watch(locale, (l) => { setLocale(l); })
 
   function setLocalePref(l: Locale) {
     locale.value = l

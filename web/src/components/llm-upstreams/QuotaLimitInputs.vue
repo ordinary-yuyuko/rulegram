@@ -19,7 +19,10 @@ const id = (s: string) => `${props.prefix}-${s}`
   <div class="quota-limits">
     <div class="seg-row">
       <div class="rg-field">
-        <span :id="id('unit-label')" class="label">{{ t('llmUpstreams.quota.unit') }}</span>
+        <span
+          :id="id('unit-label')"
+          class="label"
+        >{{ t('llmUpstreams.quota.unit') }}</span>
         <SegControl
           :model-value="draft.unit"
           class="pick-seg"
@@ -28,10 +31,16 @@ const id = (s: string) => `${props.prefix}-${s}`
           :data-testid="id('unit')"
           @update:model-value="(u) => set('unit', u)"
         />
-        <span v-if="errors?.unit" class="error">{{ errors.unit }}</span>
+        <span
+          v-if="errors?.unit"
+          class="error"
+        >{{ errors.unit }}</span>
       </div>
       <div class="rg-field">
-        <span :id="id('period-label')" class="label">{{ t('llmUpstreams.quota.period') }}</span>
+        <span
+          :id="id('period-label')"
+          class="label"
+        >{{ t('llmUpstreams.quota.period') }}</span>
         <SegControl
           :model-value="draft.period"
           class="pick-seg"
@@ -40,11 +49,17 @@ const id = (s: string) => `${props.prefix}-${s}`
           :data-testid="id('period')"
           @update:model-value="(p) => set('period', p)"
         />
-        <span v-if="errors?.period" class="error">{{ errors.period }}</span>
+        <span
+          v-if="errors?.period"
+          class="error"
+        >{{ errors.period }}</span>
       </div>
     </div>
 
-    <label v-if="draft.unit === 'calls'" class="rg-field calls-field">
+    <label
+      v-if="draft.unit === 'calls'"
+      class="rg-field calls-field"
+    >
       <span class="label">{{ t('llmUpstreams.quota.limit') }}</span>
       <input
         :value="draft.limit"
@@ -56,14 +71,26 @@ const id = (s: string) => `${props.prefix}-${s}`
         :aria-invalid="!!errors?.limit"
         :data-testid="id('limit')"
         @input="set('limit', ($event.target as HTMLInputElement).value)"
-      />
-      <span v-if="errors?.limit" class="error" :data-testid="id('limit-error')">{{ errors.limit }}</span>
-      <span v-else-if="scope === 'default' && draft.limit.trim() === '0'" class="hint" :data-testid="id('limit-zero')">{{ t('llmUpstreams.quota.zeroHint') }}</span>
+      >
+      <span
+        v-if="errors?.limit"
+        class="error"
+        :data-testid="id('limit-error')"
+      >{{ errors.limit }}</span>
+      <span
+        v-else-if="scope === 'default' && draft.limit.trim() === '0'"
+        class="hint"
+        :data-testid="id('limit-zero')"
+      >{{ t('llmUpstreams.quota.zeroHint') }}</span>
     </label>
 
     <template v-else>
       <div class="token-row">
-        <label v-for="f in TOKEN_FIELDS" :key="f" class="rg-field">
+        <label
+          v-for="f in TOKEN_FIELDS"
+          :key="f"
+          class="rg-field"
+        >
           <span class="label">{{ t(`llmUpstreams.quota.tokenLabels.${f}`) }}</span>
           <input
             :value="draft[f]"
@@ -75,12 +102,24 @@ const id = (s: string) => `${props.prefix}-${s}`
             :aria-invalid="!!errors?.[f] || !!errors?.all"
             :data-testid="id(f)"
             @input="set(f, ($event.target as HTMLInputElement).value)"
-          />
-          <span v-if="errors?.[f]" class="error" :data-testid="id(`${f}-error`)">{{ errors[f] }}</span>
+          >
+          <span
+            v-if="errors?.[f]"
+            class="error"
+            :data-testid="id(`${f}-error`)"
+          >{{ errors[f] }}</span>
         </label>
       </div>
-      <span v-if="errors?.all" class="error" role="alert" :data-testid="id('all-error')">{{ errors.all }}</span>
-      <span class="hint" :data-testid="id('token-hint')">{{ t(`llmUpstreams.quota.tokenHint.${scope}`) }}</span>
+      <span
+        v-if="errors?.all"
+        class="error"
+        role="alert"
+        :data-testid="id('all-error')"
+      >{{ errors.all }}</span>
+      <span
+        class="hint"
+        :data-testid="id('token-hint')"
+      >{{ t(`llmUpstreams.quota.tokenHint.${scope}`) }}</span>
     </template>
   </div>
 </template>

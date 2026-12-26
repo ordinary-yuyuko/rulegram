@@ -92,17 +92,48 @@ function onLeave() {
     >
       <header class="rg-dialog-head">
         <div class="rg-dialog-head-text">
-          <slot name="head" :title-id="titleId">
-            <h2 :id="titleId" ref="heading" tabindex="-1">{{ title }}</h2>
-            <p v-if="$slots.desc" class="rg-dialog-desc"><slot name="desc" /></p>
+          <slot
+            name="head"
+            :title-id="titleId"
+          >
+            <h2
+              :id="titleId"
+              ref="heading"
+              tabindex="-1"
+            >
+              {{ title }}
+            </h2>
+            <p
+              v-if="$slots.desc"
+              class="rg-dialog-desc"
+            >
+              <slot name="desc" />
+            </p>
           </slot>
         </div>
-        <button type="button" class="rg-dialog-close" :data-testid="closeTestid" :aria-label="t('common.close')" :disabled="busy" @click="requestClose">
-          <AppIcon name="cross" :size="14" />
+        <button
+          type="button"
+          class="rg-dialog-close"
+          :data-testid="closeTestid"
+          :aria-label="t('common.close')"
+          :disabled="busy"
+          @click="requestClose"
+        >
+          <AppIcon
+            name="cross"
+            :size="14"
+          />
         </button>
       </header>
-      <div class="rg-dialog-body"><slot /></div>
-      <footer v-if="$slots.footer" class="rg-dialog-foot"><slot name="footer" /></footer>
+      <div class="rg-dialog-body">
+        <slot />
+      </div>
+      <footer
+        v-if="$slots.footer"
+        class="rg-dialog-foot"
+      >
+        <slot name="footer" />
+      </footer>
     </div>
   </NModal>
 </template>

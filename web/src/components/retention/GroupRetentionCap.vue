@@ -13,11 +13,10 @@ import { DAYS_RANGE, RECORDS_RANGE, draftOf, fieldCode, inRange, pairText, value
 
 type Field = 'records' | 'days'
 
-const FIELDS: Field[] = ['records', 'days']
-const RANGE = { records: RECORDS_RANGE, days: DAYS_RANGE }
-
 const props = defineProps<{ groupId: number; retention: GroupRetention | null; failed: boolean }>()
 const emit = defineEmits<{ 'update:retention': [value: GroupRetention]; retry: [] }>()
+const FIELDS: Field[] = ['records', 'days']
+const RANGE = { records: RECORDS_RANGE, days: DAYS_RANGE }
 
 const { t } = useI18n()
 const message = useMessage()
@@ -128,39 +127,121 @@ async function revoke() {
 </script>
 
 <template>
-  <section class="rg-panel" data-testid="group-retention-cap" :aria-busy="busy !== null || (!retention && !failed)">
+  <section
+    class="rg-panel"
+    data-testid="group-retention-cap"
+    :aria-busy="busy !== null || (!retention && !failed)"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('retention.capTitle') }}</h2>
-        <p class="rg-panel-desc">{{ t('retention.capDesc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="lock"
+            :size="16"
+          />{{ t('retention.capTitle') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('retention.capDesc') }}
+        </p>
       </div>
-      <span v-if="retention?.cap_custom" class="badge tone-warning" data-testid="cap-custom">{{ t('retention.custom') }}</span>
+      <span
+        v-if="retention?.cap_custom"
+        class="badge tone-warning"
+        data-testid="cap-custom"
+      >{{ t('retention.custom') }}</span>
     </div>
-    <div v-if="failed" class="rg-notice tone-red" role="alert" data-testid="cap-load-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('retention.loadFailed') }}</span>
-      <NButton size="small" @click="emit('retry')">{{ t('common.retry') }}</NButton>
+    <div
+      v-if="failed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="cap-load-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('retention.loadFailed') }}</span>
+      <NButton
+        size="small"
+        @click="emit('retry')"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <div v-else-if="!retention" class="rg-more"><NSpin size="small" /></div>
+    <div
+      v-else-if="!retention"
+      class="rg-more"
+    >
+      <NSpin size="small" />
+    </div>
     <template v-else>
-      <div v-if="failure" class="rg-notice tone-red" role="alert" data-testid="cap-error">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.actionFailed') }}</span>
+      <div
+        v-if="failure"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="cap-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.actionFailed') }}</span>
       </div>
       <div class="rc-row">
-        <p v-if="retention.cap_custom" class="rc-now" data-testid="cap-value">
+        <p
+          v-if="retention.cap_custom"
+          class="rc-now"
+          data-testid="cap-value"
+        >
           <span class="rc-now-h">{{ t('retention.exceptionIs') }}</span><b class="mono">{{ pairText(t, retention.cap) }}</b>
         </p>
-        <p v-else class="rc-now" data-testid="cap-default">{{ t('retention.defaultIs', { pair: pairText(t, retention.cap) }) }}</p>
-        <span v-if="!editing" class="rc-actions">
+        <p
+          v-else
+          class="rc-now"
+          data-testid="cap-default"
+        >
+          {{ t('retention.defaultIs', { pair: pairText(t, retention.cap) }) }}
+        </p>
+        <span
+          v-if="!editing"
+          class="rc-actions"
+        >
           <template v-if="retention.cap_custom">
-            <NButton size="small" class="rg-subtle" :disabled="busy !== null" data-testid="cap-edit" @click="open">{{ t('retention.edit') }}</NButton>
-            <NButton size="small" class="rg-danger" :loading="busy === 'revoke'" :disabled="busy !== null" data-testid="cap-revoke" @click="revoke">{{ t('retention.revoke') }}</NButton>
+            <NButton
+              size="small"
+              class="rg-subtle"
+              :disabled="busy !== null"
+              data-testid="cap-edit"
+              @click="open"
+            >{{ t('retention.edit') }}</NButton>
+            <NButton
+              size="small"
+              class="rg-danger"
+              :loading="busy === 'revoke'"
+              :disabled="busy !== null"
+              data-testid="cap-revoke"
+              @click="revoke"
+            >{{ t('retention.revoke') }}</NButton>
           </template>
-          <NButton v-else size="small" class="rg-subtle" :disabled="busy !== null" data-testid="cap-set" @click="open">
-            <AppIcon name="plus" :size="12" />{{ t('retention.setException') }}
+          <NButton
+            v-else
+            size="small"
+            class="rg-subtle"
+            :disabled="busy !== null"
+            data-testid="cap-set"
+            @click="open"
+          >
+            <AppIcon
+              name="plus"
+              :size="12"
+            />{{ t('retention.setException') }}
           </NButton>
         </span>
       </div>
-      <form v-if="editing" class="rc-form" data-testid="cap-form" @submit.prevent="save">
+      <form
+        v-if="editing"
+        class="rc-form"
+        data-testid="cap-form"
+        @submit.prevent="save"
+      >
         <div class="rc-fields">
           <LimitInput
             v-for="f in FIELDS"
@@ -174,8 +255,24 @@ async function revoke() {
           />
         </div>
         <div class="rg-form-actions">
-          <NButton class="rg-subtle" size="small" :disabled="busy !== null" @click="editing = false">{{ t('common.cancel') }}</NButton>
-          <NButton attr-type="submit" type="primary" size="small" :loading="busy === 'save'" :disabled="busy !== null || !dirty" data-testid="cap-save">{{ t('retention.save') }}</NButton>
+          <NButton
+            class="rg-subtle"
+            size="small"
+            :disabled="busy !== null"
+            @click="editing = false"
+          >
+            {{ t('common.cancel') }}
+          </NButton>
+          <NButton
+            attr-type="submit"
+            type="primary"
+            size="small"
+            :loading="busy === 'save'"
+            :disabled="busy !== null || !dirty"
+            data-testid="cap-save"
+          >
+            {{ t('retention.save') }}
+          </NButton>
         </div>
       </form>
     </template>

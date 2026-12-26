@@ -62,7 +62,15 @@ function onKey(e: KeyboardEvent, i: number) {
 </script>
 
 <template>
-  <div class="rg-seg" :class="{ small: size === 'small' }" role="radiogroup" :aria-label="ariaLabel" :aria-labelledby="ariaLabelledby" :aria-describedby="ariaDescribedby || undefined" :aria-disabled="disabled || undefined">
+  <div
+    class="rg-seg"
+    :class="{ small: size === 'small' }"
+    role="radiogroup"
+    :aria-label="ariaLabel"
+    :aria-labelledby="ariaLabelledby"
+    :aria-describedby="ariaDescribedby || undefined"
+    :aria-disabled="disabled || undefined"
+  >
     <button
       v-for="(o, i) in options"
       :key="String(o.value)"
@@ -76,7 +84,15 @@ function onKey(e: KeyboardEvent, i: number) {
       @click="pick(i)"
       @keydown="onKey($event, i)"
     >
-      <slot name="option" :option="o" :checked="o.value === modelValue">{{ o.label }}<template v-if="o.note">{{ ' ' }}<small class="rg-seg-note">{{ o.note }}</small></template></slot>
+      <slot
+        name="option"
+        :option="o"
+        :checked="o.value === modelValue"
+      >
+        {{ o.label }}<template v-if="o.note">
+          {{ ' ' }}<small class="rg-seg-note">{{ o.note }}</small>
+        </template>
+      </slot>
     </button>
   </div>
 </template>

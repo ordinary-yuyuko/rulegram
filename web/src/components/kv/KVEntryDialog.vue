@@ -11,17 +11,19 @@ import DialogShell from '../DialogShell.vue'
 import ListPager from '../ListPager.vue'
 import { kvEditError, kvFailure, secondsOf, type KVEditError } from './kvErrors'
 
+const props = withDefaults(defineProps<{ groupId: number; name: string | null; canManage: boolean; deleteError?: string | null; deleting?: boolean }>(), {
+  deleteError: null,
+  deleting: false,
+})
+
+const emit = defineEmits<{ close: []; delete: [name: string]; changed: [status: GroupKvStatus] }>()
+
 const MEMBERS_PAGE = 20
 
 type Scope = 'value' | 'member' | 'field' | 'expiry'
 type ExpiryMode = 'keep' | 'none' | 'in'
 const EXPIRY_MODES: ExpiryMode[] = ['keep', 'none', 'in']
 
-const props = withDefaults(defineProps<{ groupId: number; name: string | null; canManage: boolean; deleteError?: string | null; deleting?: boolean }>(), {
-  deleteError: null,
-  deleting: false,
-})
-const emit = defineEmits<{ close: []; delete: [name: string]; changed: [status: GroupKvStatus] }>()
 const { t, locale } = useI18n()
 const message = useMessage()
 
@@ -191,7 +193,7 @@ function saveValue() {
   if (expiryMode.value === 'keep') body.keep_expiry = true
   if (expiryMode.value === 'in') {
     const n = secondsOf(valueSeconds.value)
-    if (n === null) return badSeconds('value')
+    if (n === null) { badSeconds('value'); return; }
     body.expires_in = n
   }
   void send('value', body)
@@ -238,7 +240,7 @@ function removeField(m: GroupKvMember, i: number) {
 
 function setExpiry() {
   const n = secondsOf(expirySeconds.value)
-  if (n === null) return badSeconds('expiry')
+  if (n === null) { badSeconds('expiry'); return; }
   void send('expiry', { op: 'set_expiry', expires_in: n })
 }
 
@@ -273,241 +275,468 @@ watch(
     close-testid="kv-entry-close"
   >
     <template #head="{ titleId }">
-      <p class="kvd-eyebrow">{{ t('groupKV.name') }}</p>
-      <h2 :id="titleId" class="mono kvd-name" tabindex="-1" data-autofocus data-testid="kv-entry-name">{{ name }}</h2>
-      <p v-if="entry" class="kvd-meta">
+      <p class="kvd-eyebrow">
+        {{ t('groupKV.name') }}
+      </p>
+      <h2
+        :id="titleId"
+        class="mono kvd-name"
+        tabindex="-1"
+        data-autofocus
+        data-testid="kv-entry-name"
+      >
+        {{ name }}
+      </h2>
+      <p
+        v-if="entry"
+        class="kvd-meta"
+      >
         <span class="badge compact">{{ t(`groupKV.types.${entry.type}`) }}</span>
         <span class="mono">{{ t('groupKV.items') }} {{ entry.items }}</span>
-        <span class="kvd-sep" aria-hidden="true">·</span>
-        <span :title="entry.expires_at ? dateTime(entry.expires_at) : undefined" data-testid="kv-entry-expiry">
-          <AppIcon name="clock" :size="12" />{{ expiryText(entry.expires_at) }}
+        <span
+          class="kvd-sep"
+          aria-hidden="true"
+        >·</span>
+        <span
+          :title="entry.expires_at ? dateTime(entry.expires_at) : undefined"
+          data-testid="kv-entry-expiry"
+        >
+          <AppIcon
+            name="clock"
+            :size="12"
+          />{{ expiryText(entry.expires_at) }}
         </span>
       </p>
     </template>
 
-        <div v-if="loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-        <div v-else-if="error" class="rg-notice tone-red" role="alert" data-testid="kv-entry-error">
-          <AppIcon name="warn" :size="16" /><span>{{ error }}</span>
-          <NButton size="small" @click="load()">{{ t('common.retry') }}</NButton>
-        </div>
-        <template v-else-if="entry">
-          <section v-if="entry.type === 'string'" class="kvd-section">
-            <h3 class="kvd-label">{{ t('groupKV.entry.value') }}</h3>
-            <template v-if="!manage">
-              <pre v-if="entry.value" class="kvd-value mono" data-testid="kv-value">{{ entry.value }}</pre>
-              <p v-else class="kvd-value kvd-blank muted" data-testid="kv-value">{{ t('groupKV.entry.emptyValue') }}</p>
-            </template>
-            <template v-else>
-              <div class="rg-field">
-                <textarea
-                  v-model="valueDraft"
-                  class="rg-input"
-                  rows="4"
-                  spellcheck="false"
-                  :aria-label="t('groupKV.entry.value')"
-                  :aria-invalid="fieldError('value', 'value') ? 'true' : undefined"
-                  data-testid="kv-edit-value"
-                />
-                <span v-if="fieldError('value', 'value')" class="error" data-testid="kv-edit-value-error">{{ fieldError('value', 'value') }}</span>
-              </div>
-              <div class="kvd-row">
-                <div class="rg-seg" role="group" :aria-label="t('groupKV.form.expiry')">
-                  <span>{{ t('groupKV.form.expiry') }}</span>
-                  <button
-                    v-for="m in EXPIRY_MODES"
-                    :key="m"
-                    type="button"
-                    :aria-pressed="expiryMode === m"
-                    :data-testid="`kv-edit-expiry-${m}`"
-                    @click="expiryMode = m"
-                  >
-                    {{ t(`groupKV.form.expiry${m === 'keep' ? 'Keep' : m === 'none' ? 'None' : 'In'}`) }}
-                  </button>
-                </div>
-                <span v-if="expiryMode === 'in'" class="kvd-seconds">
-                  <input
-                    v-model="valueSeconds"
-                    class="rg-input mono"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    :aria-label="t('groupKV.form.seconds')"
-                    :aria-invalid="fieldError('value', 'expires_in') ? 'true' : undefined"
-                    data-testid="kv-edit-expires"
-                    @keydown.enter.prevent="saveValue"
-                  />
-                  <span class="muted">{{ t('groupKV.form.seconds') }}</span>
-                </span>
-                <NButton size="small" type="primary" class="kvd-push" :loading="sending === 'value'" :disabled="sending !== null" data-testid="kv-edit-save" @click="saveValue">
-                  {{ t('groupKV.form.save') }}
-                </NButton>
-              </div>
-              <span v-if="fieldError('value', 'expires_in')" class="kvd-error" data-testid="kv-edit-expires-error">{{ fieldError('value', 'expires_in') }}</span>
-              <div v-if="errorOf('value')" class="rg-notice tone-red" role="alert" data-testid="kv-edit-error">
-                <AppIcon name="warn" :size="16" /><span>{{ errorOf('value') }}</span>
-              </div>
-            </template>
-          </section>
-
-          <section v-if="hasMembers" class="kvd-section" data-testid="kv-members">
-            <h3 class="kvd-label">{{ t('groupKV.entry.members') }}</h3>
-            <div v-if="membersError" class="rg-notice tone-red" role="alert">
-              <AppIcon name="warn" :size="16" /><span>{{ membersError }}</span>
-              <NButton size="small" @click="loadMembers">{{ t('common.retry') }}</NButton>
-            </div>
-            <div class="kvd-table">
-              <table class="rg-table" :aria-busy="membersLoading">
-                <thead>
-                  <tr>
-                    <th scope="col">{{ isHash ? t('groupKV.entry.field') : t('groupKV.entry.member') }}</th>
-                    <th v-if="isHash" scope="col" data-testid="kv-member-value-head">{{ t('groupKV.entry.fieldValue') }}</th>
-                    <th v-if="manage" scope="col" class="end"><span class="sr-only">{{ t('groupKV.actions') }}</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(m, i) in members" :key="`${membersPage}-${i}`" data-testid="kv-member">
-                    <td class="mono kvd-cell" :data-label="isHash ? t('groupKV.entry.field') : t('groupKV.entry.member')">{{ m.member }}</td>
-                    <td v-if="isHash" class="mono kvd-cell" :data-label="t('groupKV.entry.fieldValue')">{{ m.value }}</td>
-                    <td v-if="manage" class="end">
-                      <span class="rg-actions">
-                        <NButton
-                          v-if="isHash"
-                          size="tiny"
-                          class="rg-subtle"
-                          :disabled="sending !== null"
-                          :aria-label="t('groupKV.form.editField', { field: m.member })"
-                          :data-testid="`kv-field-edit-${i}`"
-                          @click="editField(m)"
-                        >
-                          {{ t('groupKV.form.edit') }}
-                        </NButton>
-                        <NButton
-                          size="tiny"
-                          class="rg-danger"
-                          :disabled="sending !== null"
-                          :aria-label="
-                            armed === i
-                              ? t('groupKV.form.removeSure')
-                              : isHash
-                                ? t('groupKV.form.removeField', { field: m.member })
-                                : t('groupKV.form.removeMember', { member: m.member })
-                          "
-                          :data-testid="isHash ? `kv-field-remove-${i}` : `kv-member-remove-${i}`"
-                          @click="isHash ? removeField(m, i) : removeMember(m, i)"
-                          @blur="armed === i && (armed = null)"
-                        >
-                          {{ armed === i ? t('groupKV.form.removeSure') : t('groupKV.form.remove') }}
-                        </NButton>
-                      </span>
-                    </td>
-                  </tr>
-                  <tr v-if="!membersLoading && members.length === 0" class="placeholder">
-                    <td :colspan="1 + (isHash ? 1 : 0) + (manage ? 1 : 0)">{{ t('groupKV.entry.noMembers') }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <ListPager :page="membersPage" :total="membersTotal" :page-size="MEMBERS_PAGE" :disabled="membersLoading" @update:page="turnMembers" />
-
-            <template v-if="manage && !isHash">
-              <div class="kvd-row">
-                <input
-                  v-model="memberDraft"
-                  class="rg-input mono kvd-grow"
-                  autocomplete="off"
-                  spellcheck="false"
-                  :aria-label="t('groupKV.form.memberPlaceholder')"
-                  :placeholder="t('groupKV.form.memberPlaceholder')"
-                  :aria-invalid="fieldError('member', 'member') ? 'true' : undefined"
-                  data-testid="kv-member-input"
-                  @keydown.enter.prevent="addMember"
-                />
-                <NButton size="small" :loading="sending === 'member'" :disabled="sending !== null" data-testid="kv-member-add" @click="addMember">
-                  <AppIcon name="plus" :size="13" />{{ t('groupKV.form.addMember') }}
-                </NButton>
-              </div>
-              <span v-if="fieldError('member', 'member') || errorOf('member')" class="kvd-error" role="alert" data-testid="kv-member-error">
-                {{ fieldError('member', 'member') ?? errorOf('member') }}
-              </span>
-            </template>
-
-            <template v-if="manage && isHash">
-              <div class="kvd-row">
-                <input
-                  v-model="fieldDraft"
-                  class="rg-input mono kvd-field-name"
-                  :readonly="editingField !== null"
-                  autocomplete="off"
-                  spellcheck="false"
-                  :aria-label="t('groupKV.form.field')"
-                  :placeholder="t('groupKV.form.fieldPlaceholder')"
-                  :aria-invalid="fieldError('field', 'field') ? 'true' : undefined"
-                  data-testid="kv-field-input"
-                />
-                <input
-                  ref="fieldValueInput"
-                  v-model="fieldValueDraft"
-                  class="rg-input mono kvd-grow"
-                  autocomplete="off"
-                  spellcheck="false"
-                  :aria-label="t('groupKV.form.fieldValue')"
-                  :placeholder="t('groupKV.form.fieldValue')"
-                  :aria-invalid="fieldError('field', 'value') ? 'true' : undefined"
-                  data-testid="kv-field-value"
-                  @keydown.enter.prevent="saveField"
-                />
-                <NButton size="small" :loading="sending === 'field'" :disabled="sending !== null" data-testid="kv-field-save" @click="saveField">
-                  {{ t('groupKV.form.setField') }}
-                </NButton>
-                <NButton v-if="editingField !== null" size="small" class="rg-subtle" :disabled="sending !== null" data-testid="kv-field-cancel" @click="cancelEdit">
-                  {{ t('common.cancel') }}
-                </NButton>
-              </div>
-              <span v-if="fieldError('field', 'field')" class="kvd-error" data-testid="kv-field-input-error">{{ fieldError('field', 'field') }}</span>
-              <span v-if="fieldError('field', 'value')" class="kvd-error" data-testid="kv-field-value-error">{{ fieldError('field', 'value') }}</span>
-              <span v-if="errorOf('field')" class="kvd-error" role="alert" data-testid="kv-field-error">{{ errorOf('field') }}</span>
-            </template>
-          </section>
-
-          <section v-if="manage" class="kvd-section kvd-expiry">
-            <h3 class="kvd-label">{{ t('groupKV.form.expiry') }}</h3>
-            <div class="kvd-row">
-              <span class="kvd-seconds">
-                <input
-                  v-model="expirySeconds"
-                  class="rg-input mono"
-                  inputmode="numeric"
-                  autocomplete="off"
-                  :aria-label="t('groupKV.form.seconds')"
-                  :aria-invalid="fieldError('expiry', 'expires_in') ? 'true' : undefined"
-                  data-testid="kv-expiry-input"
-                  @keydown.enter.prevent="setExpiry"
-                />
-                <span class="muted">{{ t('groupKV.form.seconds') }}</span>
-              </span>
-              <NButton size="small" :loading="sending === 'expiry'" :disabled="sending !== null" data-testid="kv-expiry-set" @click="setExpiry">
-                <AppIcon name="clock" :size="13" />{{ t('groupKV.form.setExpiry') }}
-              </NButton>
-              <NButton
-                v-if="entry.expires_at"
-                size="small"
-                class="rg-subtle"
-                :disabled="sending !== null"
-                data-testid="kv-expiry-clear"
-                @click="clearExpiry"
+    <div
+      v-if="loading"
+      class="rg-more"
+    >
+      <NSpin size="small" />{{ t('common.loading') }}
+    </div>
+    <div
+      v-else-if="error"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="kv-entry-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ error }}</span>
+      <NButton
+        size="small"
+        @click="load()"
+      >
+        {{ t('common.retry') }}
+      </NButton>
+    </div>
+    <template v-else-if="entry">
+      <section
+        v-if="entry.type === 'string'"
+        class="kvd-section"
+      >
+        <h3 class="kvd-label">
+          {{ t('groupKV.entry.value') }}
+        </h3>
+        <template v-if="!manage">
+          <pre
+            v-if="entry.value"
+            class="kvd-value mono"
+            data-testid="kv-value"
+          >{{ entry.value }}</pre>
+          <p
+            v-else
+            class="kvd-value kvd-blank muted"
+            data-testid="kv-value"
+          >
+            {{ t('groupKV.entry.emptyValue') }}
+          </p>
+        </template>
+        <template v-else>
+          <div class="rg-field">
+            <textarea
+              v-model="valueDraft"
+              class="rg-input"
+              rows="4"
+              spellcheck="false"
+              :aria-label="t('groupKV.entry.value')"
+              :aria-invalid="fieldError('value', 'value') ? 'true' : undefined"
+              data-testid="kv-edit-value"
+            />
+            <span
+              v-if="fieldError('value', 'value')"
+              class="error"
+              data-testid="kv-edit-value-error"
+            >{{ fieldError('value', 'value') }}</span>
+          </div>
+          <div class="kvd-row">
+            <div
+              class="rg-seg"
+              role="group"
+              :aria-label="t('groupKV.form.expiry')"
+            >
+              <span>{{ t('groupKV.form.expiry') }}</span>
+              <button
+                v-for="m in EXPIRY_MODES"
+                :key="m"
+                type="button"
+                :aria-pressed="expiryMode === m"
+                :data-testid="`kv-edit-expiry-${m}`"
+                @click="expiryMode = m"
               >
-                {{ t('groupKV.form.clearExpiry') }}
-              </NButton>
+                {{ t(`groupKV.form.expiry${m === 'keep' ? 'Keep' : m === 'none' ? 'None' : 'In'}`) }}
+              </button>
             </div>
-            <span v-if="fieldError('expiry', 'expires_in') || errorOf('expiry')" class="kvd-error" role="alert" data-testid="kv-expiry-error">
-              {{ fieldError('expiry', 'expires_in') ?? errorOf('expiry') }}
+            <span
+              v-if="expiryMode === 'in'"
+              class="kvd-seconds"
+            >
+              <input
+                v-model="valueSeconds"
+                class="rg-input mono"
+                inputmode="numeric"
+                autocomplete="off"
+                :aria-label="t('groupKV.form.seconds')"
+                :aria-invalid="fieldError('value', 'expires_in') ? 'true' : undefined"
+                data-testid="kv-edit-expires"
+                @keydown.enter.prevent="saveValue"
+              >
+              <span class="muted">{{ t('groupKV.form.seconds') }}</span>
             </span>
-          </section>
+            <NButton
+              size="small"
+              type="primary"
+              class="kvd-push"
+              :loading="sending === 'value'"
+              :disabled="sending !== null"
+              data-testid="kv-edit-save"
+              @click="saveValue"
+            >
+              {{ t('groupKV.form.save') }}
+            </NButton>
+          </div>
+          <span
+            v-if="fieldError('value', 'expires_in')"
+            class="kvd-error"
+            data-testid="kv-edit-expires-error"
+          >{{ fieldError('value', 'expires_in') }}</span>
+          <div
+            v-if="errorOf('value')"
+            class="rg-notice tone-red"
+            role="alert"
+            data-testid="kv-edit-error"
+          >
+            <AppIcon
+              name="warn"
+              :size="16"
+            /><span>{{ errorOf('value') }}</span>
+          </div>
+        </template>
+      </section>
+
+      <section
+        v-if="hasMembers"
+        class="kvd-section"
+        data-testid="kv-members"
+      >
+        <h3 class="kvd-label">
+          {{ t('groupKV.entry.members') }}
+        </h3>
+        <div
+          v-if="membersError"
+          class="rg-notice tone-red"
+          role="alert"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ membersError }}</span>
+          <NButton
+            size="small"
+            @click="loadMembers"
+          >
+            {{ t('common.retry') }}
+          </NButton>
+        </div>
+        <div class="kvd-table">
+          <table
+            class="rg-table"
+            :aria-busy="membersLoading"
+          >
+            <thead>
+              <tr>
+                <th scope="col">
+                  {{ isHash ? t('groupKV.entry.field') : t('groupKV.entry.member') }}
+                </th>
+                <th
+                  v-if="isHash"
+                  scope="col"
+                  data-testid="kv-member-value-head"
+                >
+                  {{ t('groupKV.entry.fieldValue') }}
+                </th>
+                <th
+                  v-if="manage"
+                  scope="col"
+                  class="end"
+                >
+                  <span class="sr-only">{{ t('groupKV.actions') }}</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="(m, i) in members"
+                :key="`${membersPage}-${i}`"
+                data-testid="kv-member"
+              >
+                <td
+                  class="mono kvd-cell"
+                  :data-label="isHash ? t('groupKV.entry.field') : t('groupKV.entry.member')"
+                >
+                  {{ m.member }}
+                </td>
+                <td
+                  v-if="isHash"
+                  class="mono kvd-cell"
+                  :data-label="t('groupKV.entry.fieldValue')"
+                >
+                  {{ m.value }}
+                </td>
+                <td
+                  v-if="manage"
+                  class="end"
+                >
+                  <span class="rg-actions">
+                    <NButton
+                      v-if="isHash"
+                      size="tiny"
+                      class="rg-subtle"
+                      :disabled="sending !== null"
+                      :aria-label="t('groupKV.form.editField', { field: m.member })"
+                      :data-testid="`kv-field-edit-${i}`"
+                      @click="editField(m)"
+                    >
+                      {{ t('groupKV.form.edit') }}
+                    </NButton>
+                    <NButton
+                      size="tiny"
+                      class="rg-danger"
+                      :disabled="sending !== null"
+                      :aria-label="
+                        armed === i
+                          ? t('groupKV.form.removeSure')
+                          : isHash
+                            ? t('groupKV.form.removeField', { field: m.member })
+                            : t('groupKV.form.removeMember', { member: m.member })
+                      "
+                      :data-testid="isHash ? `kv-field-remove-${i}` : `kv-member-remove-${i}`"
+                      @click="isHash ? removeField(m, i) : removeMember(m, i)"
+                      @blur="armed === i && (armed = null)"
+                    >
+                      {{ armed === i ? t('groupKV.form.removeSure') : t('groupKV.form.remove') }}
+                    </NButton>
+                  </span>
+                </td>
+              </tr>
+              <tr
+                v-if="!membersLoading && members.length === 0"
+                class="placeholder"
+              >
+                <td :colspan="1 + (isHash ? 1 : 0) + (manage ? 1 : 0)">
+                  {{ t('groupKV.entry.noMembers') }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <ListPager
+          :page="membersPage"
+          :total="membersTotal"
+          :page-size="MEMBERS_PAGE"
+          :disabled="membersLoading"
+          @update:page="turnMembers"
+        />
+
+        <template v-if="manage && !isHash">
+          <div class="kvd-row">
+            <input
+              v-model="memberDraft"
+              class="rg-input mono kvd-grow"
+              autocomplete="off"
+              spellcheck="false"
+              :aria-label="t('groupKV.form.memberPlaceholder')"
+              :placeholder="t('groupKV.form.memberPlaceholder')"
+              :aria-invalid="fieldError('member', 'member') ? 'true' : undefined"
+              data-testid="kv-member-input"
+              @keydown.enter.prevent="addMember"
+            >
+            <NButton
+              size="small"
+              :loading="sending === 'member'"
+              :disabled="sending !== null"
+              data-testid="kv-member-add"
+              @click="addMember"
+            >
+              <AppIcon
+                name="plus"
+                :size="13"
+              />{{ t('groupKV.form.addMember') }}
+            </NButton>
+          </div>
+          <span
+            v-if="fieldError('member', 'member') || errorOf('member')"
+            class="kvd-error"
+            role="alert"
+            data-testid="kv-member-error"
+          >
+            {{ fieldError('member', 'member') ?? errorOf('member') }}
+          </span>
         </template>
 
-    <template v-if="manage && entry" #footer>
-      <span v-if="deleteError" class="kvd-error kvd-foot-error" role="alert" data-testid="kv-entry-delete-error">{{ deleteError }}</span>
-      <NButton size="small" class="rg-danger" :loading="deleting" :disabled="sending !== null" data-testid="kv-entry-delete" @click="emit('delete', entry.name)">
-        <AppIcon name="trash" :size="13" />{{ t('groupKV.delete') }}
+        <template v-if="manage && isHash">
+          <div class="kvd-row">
+            <input
+              v-model="fieldDraft"
+              class="rg-input mono kvd-field-name"
+              :readonly="editingField !== null"
+              autocomplete="off"
+              spellcheck="false"
+              :aria-label="t('groupKV.form.field')"
+              :placeholder="t('groupKV.form.fieldPlaceholder')"
+              :aria-invalid="fieldError('field', 'field') ? 'true' : undefined"
+              data-testid="kv-field-input"
+            >
+            <input
+              ref="fieldValueInput"
+              v-model="fieldValueDraft"
+              class="rg-input mono kvd-grow"
+              autocomplete="off"
+              spellcheck="false"
+              :aria-label="t('groupKV.form.fieldValue')"
+              :placeholder="t('groupKV.form.fieldValue')"
+              :aria-invalid="fieldError('field', 'value') ? 'true' : undefined"
+              data-testid="kv-field-value"
+              @keydown.enter.prevent="saveField"
+            >
+            <NButton
+              size="small"
+              :loading="sending === 'field'"
+              :disabled="sending !== null"
+              data-testid="kv-field-save"
+              @click="saveField"
+            >
+              {{ t('groupKV.form.setField') }}
+            </NButton>
+            <NButton
+              v-if="editingField !== null"
+              size="small"
+              class="rg-subtle"
+              :disabled="sending !== null"
+              data-testid="kv-field-cancel"
+              @click="cancelEdit"
+            >
+              {{ t('common.cancel') }}
+            </NButton>
+          </div>
+          <span
+            v-if="fieldError('field', 'field')"
+            class="kvd-error"
+            data-testid="kv-field-input-error"
+          >{{ fieldError('field', 'field') }}</span>
+          <span
+            v-if="fieldError('field', 'value')"
+            class="kvd-error"
+            data-testid="kv-field-value-error"
+          >{{ fieldError('field', 'value') }}</span>
+          <span
+            v-if="errorOf('field')"
+            class="kvd-error"
+            role="alert"
+            data-testid="kv-field-error"
+          >{{ errorOf('field') }}</span>
+        </template>
+      </section>
+
+      <section
+        v-if="manage"
+        class="kvd-section kvd-expiry"
+      >
+        <h3 class="kvd-label">
+          {{ t('groupKV.form.expiry') }}
+        </h3>
+        <div class="kvd-row">
+          <span class="kvd-seconds">
+            <input
+              v-model="expirySeconds"
+              class="rg-input mono"
+              inputmode="numeric"
+              autocomplete="off"
+              :aria-label="t('groupKV.form.seconds')"
+              :aria-invalid="fieldError('expiry', 'expires_in') ? 'true' : undefined"
+              data-testid="kv-expiry-input"
+              @keydown.enter.prevent="setExpiry"
+            >
+            <span class="muted">{{ t('groupKV.form.seconds') }}</span>
+          </span>
+          <NButton
+            size="small"
+            :loading="sending === 'expiry'"
+            :disabled="sending !== null"
+            data-testid="kv-expiry-set"
+            @click="setExpiry"
+          >
+            <AppIcon
+              name="clock"
+              :size="13"
+            />{{ t('groupKV.form.setExpiry') }}
+          </NButton>
+          <NButton
+            v-if="entry.expires_at"
+            size="small"
+            class="rg-subtle"
+            :disabled="sending !== null"
+            data-testid="kv-expiry-clear"
+            @click="clearExpiry"
+          >
+            {{ t('groupKV.form.clearExpiry') }}
+          </NButton>
+        </div>
+        <span
+          v-if="fieldError('expiry', 'expires_in') || errorOf('expiry')"
+          class="kvd-error"
+          role="alert"
+          data-testid="kv-expiry-error"
+        >
+          {{ fieldError('expiry', 'expires_in') ?? errorOf('expiry') }}
+        </span>
+      </section>
+    </template>
+
+    <template
+      v-if="manage && entry"
+      #footer
+    >
+      <span
+        v-if="deleteError"
+        class="kvd-error kvd-foot-error"
+        role="alert"
+        data-testid="kv-entry-delete-error"
+      >{{ deleteError }}</span>
+      <NButton
+        size="small"
+        class="rg-danger"
+        :loading="deleting"
+        :disabled="sending !== null"
+        data-testid="kv-entry-delete"
+        @click="emit('delete', entry.name)"
+      >
+        <AppIcon
+          name="trash"
+          :size="13"
+        />{{ t('groupKV.delete') }}
       </NButton>
     </template>
   </DialogShell>

@@ -12,6 +12,15 @@ type Exclude = NonNullable<SourceConfig['exclude']>
 type Flag = 'edits' | 'sender_profile' | 'references' | 'public_pages' | 'images' | 'personal_channel'
 type Switch = { key: string; label: string; hint?: string; value: boolean; granted: boolean; idle: boolean; warnings: Issue[]; set: (v: boolean) => void }
 
+const props = defineProps<{
+  config: SourceConfig
+  events?: BlueprintEvent[] | null
+  grants?: GrantSet | null
+  issues?: Issue[]
+  warnings?: Issue[]
+  readonly?: boolean
+}>()
+const emit = defineEmits<{ update: [config: SourceConfig] }>()
 const FLAGS: Flag[] = ['edits', 'sender_profile', 'references', 'public_pages', 'images', 'personal_channel']
 const ENRICH: string[] = ['references', 'public_pages', 'images', 'personal_channel']
 const GRANTED: Flag[] = ['references', 'public_pages', 'images', 'personal_channel']
@@ -28,15 +37,6 @@ const EXCLUDE: Record<EventKind, { key: keyof Exclude; label: string; hint?: str
   join_request: [],
 }
 
-const props = defineProps<{
-  config: SourceConfig
-  events?: BlueprintEvent[] | null
-  grants?: GrantSet | null
-  issues?: Issue[]
-  warnings?: Issue[]
-  readonly?: boolean
-}>()
-const emit = defineEmits<{ update: [config: SourceConfig] }>()
 const { t, te } = useI18n()
 
 const event = computed(() => props.config.event ?? 'message')
@@ -55,7 +55,7 @@ function flag(key: Flag): Switch {
     granted: !GRANTED.includes(key) || !props.grants || props.grants[key as keyof GrantSet],
     idle: key === 'public_pages' && !props.config.references,
     warnings: fieldIssues(props.warnings, `config/${key}`).filter((w) => w.code === 'not_granted'),
-    set: (v) => edit((c) => (c[key] = v)),
+    set: (v) => { edit((c) => (c[key] = v)); },
   }
 }
 
@@ -68,7 +68,7 @@ function excludes(): Switch[] {
     granted: true,
     idle: false,
     warnings: [],
-    set: (v) => edit((c) => (c.exclude = { ...c.exclude, [x.key]: v })),
+    set: (v) => { edit((c) => (c.exclude = { ...c.exclude, [x.key]: v })); },
   }))
 }
 
@@ -94,7 +94,9 @@ function edit(fn: (c: SourceConfig) => void) {
 <template>
   <div class="bp-fields">
     <fieldset class="rg-field bp-event">
-      <legend class="label">{{ t('blueprintEditor.source.event') }}</legend>
+      <legend class="label">
+        {{ t('blueprintEditor.source.event') }}
+      </legend>
       <SegControl
         :model-value="event"
         :options="EVENTS.map((e) => ({ value: e, label: t(`blueprintTerms.event.${e}`), testid: `source-event-${e}` }))"
@@ -103,14 +105,35 @@ function edit(fn: (c: SourceConfig) => void) {
         :disabled="readonly"
         @update:model-value="switchEvent"
       />
-      <span id="bp-source-event-hint" class="hint">{{ t('blueprintEditor.source.eventHint') }}</span>
+      <span
+        id="bp-source-event-hint"
+        class="hint"
+      >{{ t('blueprintEditor.source.eventHint') }}</span>
       <FieldIssues :codes="fieldIssues(issues, 'config/event')" />
     </fieldset>
-    <p v-if="event === 'member_join'" class="rg-fieldset-warn" role="note" data-testid="member-join-hint">
-      <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.memberJoinHint') }}
+    <p
+      v-if="event === 'member_join'"
+      class="rg-fieldset-warn"
+      role="note"
+      data-testid="member-join-hint"
+    >
+      <AppIcon
+        name="warn"
+        :size="12"
+      />{{ t('blueprintEditor.memberJoinHint') }}
     </p>
-    <p v-if="event === 'join_request'" class="hint" data-testid="source-join-request-hint">{{ t('blueprintEditor.source.joinRequestHint') }}</p>
-    <div v-for="s in base" :key="s.key" class="bp-switch-row">
+    <p
+      v-if="event === 'join_request'"
+      class="hint"
+      data-testid="source-join-request-hint"
+    >
+      {{ t('blueprintEditor.source.joinRequestHint') }}
+    </p>
+    <div
+      v-for="s in base"
+      :key="s.key"
+      class="bp-switch-row"
+    >
       <label class="rg-toggle bp-switch">
         <input
           type="checkbox"
@@ -120,15 +143,33 @@ function edit(fn: (c: SourceConfig) => void) {
           :disabled="readonly"
           :data-testid="`source-${s.key.replace('/', '-')}`"
           @change="s.set(($event.target as HTMLInputElement).checked)"
-        />
+        >
         <span>{{ s.label }}</span>
       </label>
-      <span v-if="s.hint" class="hint">{{ s.hint }}</span>
+      <span
+        v-if="s.hint"
+        class="hint"
+      >{{ s.hint }}</span>
       <FieldIssues :codes="fieldIssues(issues, `config/${s.key}`)" />
     </div>
-    <div v-if="enrich.length" class="bp-group bp-enrich" role="group" aria-labelledby="bp-source-enrich" data-testid="source-enrich">
-      <span id="bp-source-enrich" class="label">{{ t('blueprintEditor.source.enrich') }}</span>
-      <div v-for="s in enrich" :key="s.key" class="bp-switch-row" :class="{ 'is-idle': s.idle }" :data-testid="`enrich-row-${s.key}`">
+    <div
+      v-if="enrich.length"
+      class="bp-group bp-enrich"
+      role="group"
+      aria-labelledby="bp-source-enrich"
+      data-testid="source-enrich"
+    >
+      <span
+        id="bp-source-enrich"
+        class="label"
+      >{{ t('blueprintEditor.source.enrich') }}</span>
+      <div
+        v-for="s in enrich"
+        :key="s.key"
+        class="bp-switch-row"
+        :class="{ 'is-idle': s.idle }"
+        :data-testid="`enrich-row-${s.key}`"
+      >
         <label class="rg-toggle bp-switch">
           <input
             type="checkbox"
@@ -138,16 +179,39 @@ function edit(fn: (c: SourceConfig) => void) {
             :disabled="readonly || ((!s.granted || s.idle) && !s.value)"
             :data-testid="`source-${s.key}`"
             @change="s.set(($event.target as HTMLInputElement).checked)"
-          />
+          >
           <span>{{ s.label }}</span>
-          <span v-if="!s.granted" class="badge compact tone-warning bp-grant" :data-testid="`grant-${s.key}`">
-            <AppIcon name="lock" :size="10" />{{ t('blueprintEditor.source.needsGrant') }}
+          <span
+            v-if="!s.granted"
+            class="badge compact tone-warning bp-grant"
+            :data-testid="`grant-${s.key}`"
+          >
+            <AppIcon
+              name="lock"
+              :size="10"
+            />{{ t('blueprintEditor.source.needsGrant') }}
           </span>
         </label>
-        <span v-if="s.idle" class="hint bp-needs" data-testid="needs-references">{{ t('blueprintEditor.source.needsReferences') }}</span>
-        <span v-if="s.hint" class="hint">{{ s.hint }}</span>
-        <p v-for="(w, i) in s.warnings" :key="i" class="rg-fieldset-warn" role="status" :data-testid="`not-granted-${s.key}`">
-          <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.source.notGranted') }}
+        <span
+          v-if="s.idle"
+          class="hint bp-needs"
+          data-testid="needs-references"
+        >{{ t('blueprintEditor.source.needsReferences') }}</span>
+        <span
+          v-if="s.hint"
+          class="hint"
+        >{{ s.hint }}</span>
+        <p
+          v-for="(w, i) in s.warnings"
+          :key="i"
+          class="rg-fieldset-warn"
+          role="status"
+          :data-testid="`not-granted-${s.key}`"
+        >
+          <AppIcon
+            name="warn"
+            :size="12"
+          />{{ t('blueprintEditor.source.notGranted') }}
         </p>
         <FieldIssues :codes="fieldIssues(issues, `config/${s.key}`)" />
       </div>

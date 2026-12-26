@@ -37,7 +37,7 @@ const examples = computed(() => BASE_URL_EXAMPLES[protocol.value])
 const unsaved = computed(() => (current.value ? name.value !== current.value.name : !!(name.value || baseUrl.value)))
 const nameError = computed(() => (missing.value.name ? t('common.required') : formError.value?.fields.name))
 const baseUrlError = computed(() => (missing.value.base_url ? t('common.required') : formError.value?.fields.base_url))
-watch(unsaved, (v) => emit('dirty', v), { immediate: true })
+watch(unsaved, (v) => { emit('dirty', v); }, { immediate: true })
 
 function apply(tpl: LlmUpstreamTemplate | null) {
   current.value = tpl
@@ -108,25 +108,62 @@ async function runTest() {
 </script>
 
 <template>
-  <section class="rg-panel editor" data-testid="template-editor">
+  <section
+    class="rg-panel editor"
+    data-testid="template-editor"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title" tabindex="-1">
-          <AppIcon name="stack" :size="16" />
-          <template v-if="isNew">{{ t('llmUpstreams.addTemplate') }}</template>
-          <template v-else>{{ t('llmUpstreams.editTemplate', { name: current?.name }) }}</template>
+        <h2
+          class="rg-panel-title"
+          tabindex="-1"
+        >
+          <AppIcon
+            name="stack"
+            :size="16"
+          />
+          <template v-if="isNew">
+            {{ t('llmUpstreams.addTemplate') }}
+          </template>
+          <template v-else>
+            {{ t('llmUpstreams.editTemplate', { name: current?.name }) }}
+          </template>
         </h2>
-        <p class="rg-panel-desc">{{ t('llmUpstreams.templateFixed') }}</p>
+        <p class="rg-panel-desc">
+          {{ t('llmUpstreams.templateFixed') }}
+        </p>
       </div>
-      <NButton size="small" class="rg-subtle" data-testid="template-close" @click="emit('close')">{{ t('llmUpstreams.close') }}</NButton>
+      <NButton
+        size="small"
+        class="rg-subtle"
+        data-testid="template-close"
+        @click="emit('close')"
+      >
+        {{ t('llmUpstreams.close') }}
+      </NButton>
     </div>
     <div class="columns">
-      <form class="rg-form" data-testid="template-form" @submit.prevent="save">
-        <div v-if="formError" class="rg-notice tone-red form-notice" role="alert" data-testid="template-error">
-          <AppIcon name="warn" :size="16" />
+      <form
+        class="rg-form"
+        data-testid="template-form"
+        @submit.prevent="save"
+      >
+        <div
+          v-if="formError"
+          class="rg-notice tone-red form-notice"
+          role="alert"
+          data-testid="template-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          />
           <span>
             {{ formError.summary }}
-            <template v-for="line in formError.extra" :key="line"><br /><span class="mono">{{ line }}</span></template>
+            <template
+              v-for="line in formError.extra"
+              :key="line"
+            ><br><span class="mono">{{ line }}</span></template>
           </span>
         </div>
         <div class="rg-form-grid">
@@ -140,17 +177,44 @@ async function runTest() {
               :aria-invalid="!!nameError"
               :aria-describedby="nameError ? `${uid}-name-msg` : undefined"
               data-testid="template-name"
-            />
-            <span v-if="nameError" :id="`${uid}-name-msg`" class="error" data-testid="template-name-error">{{ nameError }}</span>
+            >
+            <span
+              v-if="nameError"
+              :id="`${uid}-name-msg`"
+              class="error"
+              data-testid="template-name-error"
+            >{{ nameError }}</span>
           </label>
           <div class="rg-field">
             <span class="label">{{ t('llmUpstreams.protocol') }}</span>
-            <ProtocolPicker v-if="isNew" v-model="protocol" :invalid="!!formError?.fields.protocol" testid="template-protocol-select" />
-            <div v-else class="rg-readonly"><AppIcon name="lock" :size="13" />{{ t(`protocols.${protocolKey(protocol)}`) }}</div>
-            <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
+            <ProtocolPicker
+              v-if="isNew"
+              v-model="protocol"
+              :invalid="!!formError?.fields.protocol"
+              testid="template-protocol-select"
+            />
+            <div
+              v-else
+              class="rg-readonly"
+            >
+              <AppIcon
+                name="lock"
+                :size="13"
+              />{{ t(`protocols.${protocolKey(protocol)}`) }}
+            </div>
+            <span
+              v-if="formError?.fields.protocol"
+              class="error"
+            >{{ formError.fields.protocol }}</span>
           </div>
           <div class="rg-field wide">
-            <label class="label" for="template-base-url">{{ t('llmUpstreams.baseUrl') }} <small v-if="isNew" class="muted">{{ t('common.required') }}</small></label>
+            <label
+              class="label"
+              for="template-base-url"
+            >{{ t('llmUpstreams.baseUrl') }} <small
+              v-if="isNew"
+              class="muted"
+            >{{ t('common.required') }}</small></label>
             <input
               v-if="isNew"
               id="template-base-url"
@@ -164,13 +228,36 @@ async function runTest() {
               :aria-invalid="!!baseUrlError"
               :aria-describedby="baseUrlError ? `${uid}-base-url-msg` : undefined"
               data-testid="template-base-url"
-            />
-            <div v-else id="template-base-url" class="rg-readonly mono"><AppIcon name="lock" :size="13" />{{ baseUrl }}</div>
-            <span v-if="baseUrlError" :id="`${uid}-base-url-msg`" class="error" data-testid="template-base-url-error">{{ baseUrlError }}</span>
-            <span v-if="isNew" class="hint rg-examples">
+            >
+            <div
+              v-else
+              id="template-base-url"
+              class="rg-readonly mono"
+            >
+              <AppIcon
+                name="lock"
+                :size="13"
+              />{{ baseUrl }}
+            </div>
+            <span
+              v-if="baseUrlError"
+              :id="`${uid}-base-url-msg`"
+              class="error"
+              data-testid="template-base-url-error"
+            >{{ baseUrlError }}</span>
+            <span
+              v-if="isNew"
+              class="hint rg-examples"
+            >
               {{ t(`llmUpstreams.baseUrlHint.${protocolKey(protocol)}`) }}
               <span>{{ t('llmUpstreams.examples') }}</span>
-              <button v-for="ex in examples" :key="ex" type="button" class="rg-example mono" @click="baseUrl = ex">{{ ex }}</button>
+              <button
+                v-for="ex in examples"
+                :key="ex"
+                type="button"
+                class="rg-example mono"
+                @click="baseUrl = ex"
+              >{{ ex }}</button>
             </span>
           </div>
         </div>
@@ -186,14 +273,51 @@ async function runTest() {
         </div>
       </form>
       <div class="test-block">
-        <NButton class="test-button" :disabled="isNew || dirty || testing" :loading="testing" data-testid="template-test" @click="runTest">
-          <template #icon><AppIcon name="refresh" :size="14" /></template>
+        <NButton
+          class="test-button"
+          :disabled="isNew || dirty || testing"
+          :loading="testing"
+          data-testid="template-test"
+          @click="runTest"
+        >
+          <template #icon>
+            <AppIcon
+              name="refresh"
+              :size="14"
+            />
+          </template>
           {{ t('llmUpstreams.test') }}
         </NButton>
-        <p v-if="isNew" class="muted small">{{ t('llmUpstreams.testAfterCreate') }}</p>
-        <p v-else-if="dirty" class="dirty-hint" data-testid="template-test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
-        <div v-if="testError" class="rg-notice tone-red flush" role="alert"><AppIcon name="warn" :size="16" /><span>{{ testError }}</span></div>
-        <TestResult v-if="testResult" :result="testResult" />
+        <p
+          v-if="isNew"
+          class="muted small"
+        >
+          {{ t('llmUpstreams.testAfterCreate') }}
+        </p>
+        <p
+          v-else-if="dirty"
+          class="dirty-hint"
+          data-testid="template-test-dirty"
+        >
+          <AppIcon
+            name="warn"
+            :size="13"
+          />{{ t('llmUpstreams.testDirty') }}
+        </p>
+        <div
+          v-if="testError"
+          class="rg-notice tone-red flush"
+          role="alert"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ testError }}</span>
+        </div>
+        <TestResult
+          v-if="testResult"
+          :result="testResult"
+        />
       </div>
     </div>
   </section>

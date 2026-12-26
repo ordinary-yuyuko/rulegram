@@ -12,10 +12,6 @@ import { useIssueText } from '../text'
 import FieldIssues from './FieldIssues.vue'
 import SegControl from '../../components/SegControl.vue'
 
-const IFS: KVIf[] = ['always', 'absent', 'present']
-const EXPIRIES: KVExpiry[] = ['clear', 'keep', 'seconds']
-const OWN = new Set(['config/op', 'config/if', 'config/expiry', 'config/max_wait', 'config/key', 'config/member', 'config/field', 'config/value', 'config/amount', 'config/seconds', 'config/expires_in'])
-
 const props = defineProps<{
   kind: 'kv_read' | 'kv_write'
   config: Partial<KVConfig>
@@ -26,6 +22,10 @@ const props = defineProps<{
   limits?: Partial<BlueprintLimits>
 }>()
 const emit = defineEmits<{ update: [config: Record<string, unknown>] }>()
+const IFS: KVIf[] = ['always', 'absent', 'present']
+const EXPIRIES: KVExpiry[] = ['clear', 'keep', 'seconds']
+const OWN = new Set(['config/op', 'config/if', 'config/expiry', 'config/max_wait', 'config/key', 'config/member', 'config/field', 'config/value', 'config/amount', 'config/seconds', 'config/expires_in'])
+
 const { t } = useI18n()
 const issueText = useIssueText()
 const id = useId()
@@ -90,7 +90,10 @@ const resultRows = computed(() =>
 <template>
   <div class="bp-fields">
     <div class="rg-field">
-      <label :for="`${id}-op`" class="label">{{ t('blueprintEditor.kv.op') }}</label>
+      <label
+        :for="`${id}-op`"
+        class="label"
+      >{{ t('blueprintEditor.kv.op') }}</label>
       <select
         :id="`${id}-op`"
         class="rg-input"
@@ -101,20 +104,48 @@ const resultRows = computed(() =>
         data-testid="kv-op"
         @change="pick(($event.target as HTMLSelectElement).value as KVOp)"
       >
-        <optgroup v-for="x in groups" :key="x.g" :label="t(`blueprintEditor.kv.groups.${x.g}`)">
-          <option v-for="o in x.ops" :key="o" :value="o">{{ t(`blueprintEditor.kv.ops.${o}`) }}</option>
+        <optgroup
+          v-for="x in groups"
+          :key="x.g"
+          :label="t(`blueprintEditor.kv.groups.${x.g}`)"
+        >
+          <option
+            v-for="o in x.ops"
+            :key="o"
+            :value="o"
+          >
+            {{ t(`blueprintEditor.kv.ops.${o}`) }}
+          </option>
         </optgroup>
       </select>
-      <span :id="`${id}-op-hint`" class="hint" data-testid="kv-op-hint">
+      <span
+        :id="`${id}-op-hint`"
+        class="hint"
+        data-testid="kv-op-hint"
+      >
         {{ t(`blueprintEditor.kv.opDesc.${op}`) }}
         <span class="bp-kv-cmd">{{ t('blueprintEditor.kv.asCommand') }} <code class="mono">{{ spec.command }}</code></span>
       </span>
-      <FieldIssues :codes="opIssues" data-testid="kv-op-issues" />
+      <FieldIssues
+        :codes="opIssues"
+        data-testid="kv-op-issues"
+      />
     </div>
 
-    <div v-for="f in spec.fields" :key="f" class="rg-field" :data-testid="`kv-field-${f}`">
-      <span :id="`${id}-${f}`" class="label">{{ t(`blueprintEditor.kv.fields.${f}`) }}</span>
-      <div v-if="f === 'amount'" class="bp-kv-amount">
+    <div
+      v-for="f in spec.fields"
+      :key="f"
+      class="rg-field"
+      :data-testid="`kv-field-${f}`"
+    >
+      <span
+        :id="`${id}-${f}`"
+        class="label"
+      >{{ t(`blueprintEditor.kv.fields.${f}`) }}</span>
+      <div
+        v-if="f === 'amount'"
+        class="bp-kv-amount"
+      >
         <SegControl
           :model-value="amount.dec ? 'dec' : 'inc'"
           :options="(['inc', 'dec'] as const).map((d) => ({ value: d, label: t(`blueprintEditor.kv.${d}`), testid: `kv-${d}` }))"
@@ -152,17 +183,43 @@ const resultRows = computed(() =>
         :data-testid="`kv-${f}`"
         @update:model-value="(v: string) => setText(f, v)"
       />
-      <span v-if="f === 'key'" :id="`${id}-${f}-hint`" class="hint">{{ t('blueprintEditor.kv.keyHint') }}</span>
-      <span v-else-if="f === 'seconds'" :id="`${id}-${f}-hint`" class="hint">{{ t('blueprintEditor.kv.expireHint') }}</span>
-      <FieldIssues :codes="errs(`config/${f}`)" :source="text(f)" :data-testid="`kv-${f}-issues`" />
-      <ul v-if="warns(`config/${f}`).length" class="bp-warnings" :data-testid="`kv-${f}-warnings`">
-        <li v-for="(w, i) in warns(`config/${f}`)" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+      <span
+        v-if="f === 'key'"
+        :id="`${id}-${f}-hint`"
+        class="hint"
+      >{{ t('blueprintEditor.kv.keyHint') }}</span>
+      <span
+        v-else-if="f === 'seconds'"
+        :id="`${id}-${f}-hint`"
+        class="hint"
+      >{{ t('blueprintEditor.kv.expireHint') }}</span>
+      <FieldIssues
+        :codes="errs(`config/${f}`)"
+        :source="text(f)"
+        :data-testid="`kv-${f}-issues`"
+      />
+      <ul
+        v-if="warns(`config/${f}`).length"
+        class="bp-warnings"
+        :data-testid="`kv-${f}-warnings`"
+      >
+        <li
+          v-for="(w, i) in warns(`config/${f}`)"
+          :key="i"
+        >
+          <AppIcon
+            name="warn"
+            :size="12"
+          />{{ issueText.warning(w) }}
+        </li>
       </ul>
     </div>
 
     <template v-if="op === 'set'">
       <fieldset class="rg-field bp-kv-set">
-        <legend class="label">{{ t('blueprintEditor.kv.if') }}</legend>
+        <legend class="label">
+          {{ t('blueprintEditor.kv.if') }}
+        </legend>
         <SegControl
           :model-value="config.if ?? 'always'"
           :options="IFS.map((c) => ({ value: c, label: t(`blueprintEditor.kv.ifs.${c}`), testid: `kv-if-${c}` }))"
@@ -173,7 +230,9 @@ const resultRows = computed(() =>
         <FieldIssues :codes="errs('config/if')" />
       </fieldset>
       <fieldset class="rg-field bp-kv-set">
-        <legend class="label">{{ t('blueprintEditor.kv.expiry') }}</legend>
+        <legend class="label">
+          {{ t('blueprintEditor.kv.expiry') }}
+        </legend>
         <SegControl
           :model-value="config.expiry ?? 'clear'"
           :options="EXPIRIES.map((x) => ({ value: x, label: t(`blueprintEditor.kv.expiries.${x}`), testid: `kv-expiry-${x}` }))"
@@ -181,7 +240,10 @@ const resultRows = computed(() =>
           :disabled="readonly"
           @update:model-value="(x) => emitConfig(setExpiry(full, x))"
         />
-        <span v-if="config.expiry === 'seconds'" class="bp-kv-after">
+        <span
+          v-if="config.expiry === 'seconds'"
+          class="bp-kv-after"
+        >
           <ExprInput
             class="bp-kv-grow"
             :model-value="text('expires_in')"
@@ -196,27 +258,60 @@ const resultRows = computed(() =>
             data-testid="kv-expires_in"
             @update:model-value="(v: string) => setText('expires_in', v)"
           />
-          <span :id="`${id}-expires`" class="muted">{{ t('blueprintEditor.kv.expiresAfter') }}</span>
+          <span
+            :id="`${id}-expires`"
+            class="muted"
+          >{{ t('blueprintEditor.kv.expiresAfter') }}</span>
         </span>
         <span class="hint">{{ t('blueprintEditor.kv.expiryHint') }}</span>
-        <FieldIssues :codes="[...errs('config/expiry'), ...errs('config/expires_in')]" :source="text('expires_in')" data-testid="kv-expires_in-issues" />
+        <FieldIssues
+          :codes="[...errs('config/expiry'), ...errs('config/expires_in')]"
+          :source="text('expires_in')"
+          data-testid="kv-expires_in-issues"
+        />
       </fieldset>
     </template>
 
-    <div class="bp-kv-result" data-testid="kv-result">
+    <div
+      class="bp-kv-result"
+      data-testid="kv-result"
+    >
       <span class="bp-kv-result-head">{{ t('blueprintEditor.kv.resultTitle') }}</span>
       <dl>
-        <template v-for="r in resultRows" :key="r.field">
-          <dt class="mono">{{ r.field }}</dt>
+        <template
+          v-for="r in resultRows"
+          :key="r.field"
+        >
+          <dt class="mono">
+            {{ r.field }}
+          </dt>
           <dd>{{ r.text }}</dd>
         </template>
       </dl>
     </div>
 
-    <ul v-if="nodeWarnings.length" class="bp-warnings" data-testid="kv-warnings">
-      <li v-for="(w, i) in nodeWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+    <ul
+      v-if="nodeWarnings.length"
+      class="bp-warnings"
+      data-testid="kv-warnings"
+    >
+      <li
+        v-for="(w, i) in nodeWarnings"
+        :key="i"
+      >
+        <AppIcon
+          name="warn"
+          :size="12"
+        />{{ issueText.warning(w) }}
+      </li>
     </ul>
-    <p v-if="write" class="bp-kv-note" data-testid="kv-presence-note">{{ t('blueprintEditor.kv.presence') }}</p>
+    <p
+      v-if="write"
+      class="bp-kv-note"
+      data-testid="kv-presence-note"
+    >
+      {{ t('blueprintEditor.kv.presence') }}
+    </p>
     <label class="rg-field">
       <span class="label">{{ t('blueprintEditor.kv.maxWait') }}</span>
       <span class="bp-kv-wait">
@@ -233,11 +328,18 @@ const resultRows = computed(() =>
           data-testid="kv-max-wait"
           @input="setWait(($event.target as HTMLInputElement).value)"
           @blur="($event.target as HTMLInputElement).value.trim() === '' && (($event.target as HTMLInputElement).value = String(config.max_wait ?? 10))"
-        />
+        >
         <span class="muted">{{ t('blueprintEditor.kv.seconds') }}</span>
       </span>
-      <span :id="`${id}-wait`" class="hint" data-testid="kv-max-wait-hint">{{ t('blueprintEditor.kv.maxWaitHint', { min, max }) }}</span>
-      <FieldIssues :codes="waitIssues" data-testid="kv-max-wait-issues" />
+      <span
+        :id="`${id}-wait`"
+        class="hint"
+        data-testid="kv-max-wait-hint"
+      >{{ t('blueprintEditor.kv.maxWaitHint', { min, max }) }}</span>
+      <FieldIssues
+        :codes="waitIssues"
+        data-testid="kv-max-wait-issues"
+      />
     </label>
     <FieldIssues :codes="otherIssues" />
   </div>

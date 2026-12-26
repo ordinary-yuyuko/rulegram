@@ -35,27 +35,62 @@ async function copy() {
 
 <template>
   <span class="build-stamp">
-    <NPopover trigger="click" placement="top-end" :show-arrow="false">
+    <NPopover
+      trigger="click"
+      placement="top-end"
+      :show-arrow="false"
+    >
       <template #trigger>
-        <button type="button" class="stamp mono" :title="t('build.details')" data-testid="build-label">
-          {{ label }}<span v-if="build.dirty" class="dirty" data-testid="build-dirty">dirty</span>
+        <button
+          type="button"
+          class="stamp mono"
+          :title="t('build.details')"
+          data-testid="build-label"
+        >
+          {{ label }}<span
+            v-if="build.dirty"
+            class="dirty"
+            data-testid="build-dirty"
+          >dirty</span>
         </button>
       </template>
       <div class="build-pop">
         <p class="build-head">{{ t('build.details') }}</p>
         <dl>
-          <template v-for="r in rows" :key="r.key">
+          <template
+            v-for="r in rows"
+            :key="r.key"
+          >
             <dt>{{ r.label }}</dt>
-            <dd class="mono" :data-testid="`build-${r.key}`">{{ r.value }}</dd>
+            <dd
+              class="mono"
+              :data-testid="`build-${r.key}`"
+            >{{ r.value }}</dd>
           </template>
         </dl>
-        <button type="button" class="copy" :class="{ 'tone-red': copied === 'failed' }" data-testid="build-copy" @click="copy">
-          <AppIcon :name="copied === 'ok' ? 'check' : copied === 'failed' ? 'warn' : 'copy'" :size="13" />
+        <button
+          type="button"
+          class="copy"
+          :class="{ 'tone-red': copied === 'failed' }"
+          data-testid="build-copy"
+          @click="copy"
+        >
+          <AppIcon
+            :name="copied === 'ok' ? 'check' : copied === 'failed' ? 'warn' : 'copy'"
+            :size="13"
+          />
           <span>{{ copied === 'ok' ? t('build.copied') : copied === 'failed' ? t('build.copyFailed') : t('build.copy') }}</span>
         </button>
       </div>
     </NPopover>
-    <a class="project" :href="PROJECT_URL" target="_blank" rel="noopener noreferrer" :title="t('build.project')" data-testid="project-link">GitHub</a>
+    <a
+      class="project"
+      :href="PROJECT_URL"
+      target="_blank"
+      rel="noopener noreferrer"
+      :title="t('build.project')"
+      data-testid="project-link"
+    >GitHub</a>
   </span>
 </template>
 

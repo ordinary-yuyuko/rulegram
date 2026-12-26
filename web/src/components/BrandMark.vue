@@ -5,14 +5,48 @@ withDefaults(defineProps<{ to?: string }>(), { to: '/' })
 </script>
 
 <template>
-  <RouterLink class="brand" :to="to" aria-label="Madoumaki">
+  <RouterLink
+    class="brand"
+    :to="to"
+    aria-label="Madoumaki"
+  >
     <span class="brand-mark">
-      <svg class="glyph" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-        <rect class="bm-rod" x="5.2" y="8.2" width="7" height="31.6" rx="3.5" />
-        <rect class="bm-rod" x="35.8" y="8.2" width="7" height="31.6" rx="3.5" />
-        <path class="bm-sheet" d="M12.2 12.6H35.8M12.2 35.4H35.8" />
-        <circle class="bm-ring" cx="24" cy="24" r="8.6" />
-        <path class="bm-star" d="M24 15.4 26 22 32.6 24 26 26 24 32.6 22 26 15.4 24 22 22Z" />
+      <svg
+        class="glyph"
+        viewBox="0 0 48 48"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <rect
+          class="bm-rod"
+          x="5.2"
+          y="8.2"
+          width="7"
+          height="31.6"
+          rx="3.5"
+        />
+        <rect
+          class="bm-rod"
+          x="35.8"
+          y="8.2"
+          width="7"
+          height="31.6"
+          rx="3.5"
+        />
+        <path
+          class="bm-sheet"
+          d="M12.2 12.6H35.8M12.2 35.4H35.8"
+        />
+        <circle
+          class="bm-ring"
+          cx="24"
+          cy="24"
+          r="8.6"
+        />
+        <path
+          class="bm-star"
+          d="M24 15.4 26 22 32.6 24 26 26 24 32.6 22 26 15.4 24 22 22Z"
+        />
       </svg>
     </span>
     <span class="brand-word">Madoumaki</span>

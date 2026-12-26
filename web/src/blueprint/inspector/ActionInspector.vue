@@ -137,7 +137,9 @@ const notes = computed(() =>
   <div class="bp-fields">
     <template v-if="kind === 'mute'">
       <fieldset class="rg-field bp-mute">
-        <legend class="label">{{ t('blueprintEditor.action.muteFor') }}</legend>
+        <legend class="label">
+          {{ t('blueprintEditor.action.muteFor') }}
+        </legend>
         <SegControl
           :model-value="custom ? -1 : seconds"
           :options="[...MUTE_PRESETS.map((s) => ({ value: s as number, label: label(s), testid: `mute-preset-${s}` })), { value: -1, label: t('blueprintEditor.action.custom'), testid: 'mute-custom' }]"
@@ -146,32 +148,47 @@ const notes = computed(() =>
           @update:model-value="(v: number) => (v === -1 ? (custom = true) : pick(v))"
         />
       </fieldset>
-      <label v-if="custom" class="rg-field">
+      <label
+        v-if="custom"
+        class="rg-field"
+      >
         <span class="label">{{ t('blueprintEditor.action.seconds') }}</span>
         <span class="bp-unit">
-        <input
-          class="rg-input bp-short mono"
-          type="number"
-          min="0"
-          :max="maxSeconds"
-          step="1"
-          :value="seconds"
-          :disabled="readonly"
-          :aria-invalid="fieldIssues(issues, 'config/seconds').length > 0"
-          data-testid="mute-seconds"
-          @input="setSeconds(($event.target as HTMLInputElement).value)"
-          @blur="restoreNumber($event, seconds)"
-        />
-        <span class="muted">{{ t('blueprintEditor.kv.seconds') }}</span>
+          <input
+            class="rg-input bp-short mono"
+            type="number"
+            min="0"
+            :max="maxSeconds"
+            step="1"
+            :value="seconds"
+            :disabled="readonly"
+            :aria-invalid="fieldIssues(issues, 'config/seconds').length > 0"
+            data-testid="mute-seconds"
+            @input="setSeconds(($event.target as HTMLInputElement).value)"
+            @blur="restoreNumber($event, seconds)"
+          >
+          <span class="muted">{{ t('blueprintEditor.kv.seconds') }}</span>
         </span>
-        <span v-if="short" class="hint warn" data-testid="mute-short">{{ t('blueprintEditor.action.shortMute') }}</span>
-        <span v-else class="hint">{{ t('blueprintEditor.action.secondsHint', { max: maxSeconds ?? '' }) }}</span>
+        <span
+          v-if="short"
+          class="hint warn"
+          data-testid="mute-short"
+        >{{ t('blueprintEditor.action.shortMute') }}</span>
+        <span
+          v-else
+          class="hint"
+        >{{ t('blueprintEditor.action.secondsHint', { max: maxSeconds ?? '' }) }}</span>
         <FieldIssues :codes="fieldIssues(issues, 'config/seconds')" />
       </label>
     </template>
     <template v-else-if="writes">
-      <fieldset v-if="kind === 'dm_admins'" class="rg-field bp-mute">
-        <legend class="label">{{ t('blueprintEditor.action.to') }}</legend>
+      <fieldset
+        v-if="kind === 'dm_admins'"
+        class="rg-field bp-mute"
+      >
+        <legend class="label">
+          {{ t('blueprintEditor.action.to') }}
+        </legend>
         <SegControl
           :model-value="dm.to ?? 'owner'"
           :options="TO.map((to) => ({ value: to, label: t(`blueprintEditor.action.${to === 'owner' ? 'toOwner' : to === 'admins' ? 'toAdmins' : 'toSelected'}`), testid: `dm-to-${to}` }))"
@@ -181,13 +198,31 @@ const notes = computed(() =>
         />
         <FieldIssues :codes="fieldIssues(issues, 'config/to')" />
       </fieldset>
-      <fieldset v-if="kind === 'dm_admins' && dm.to === 'selected'" class="bp-group" data-testid="dm-selected">
+      <fieldset
+        v-if="kind === 'dm_admins' && dm.to === 'selected'"
+        class="bp-group"
+        data-testid="dm-selected"
+      >
         <div class="bp-group-head">
-          <legend class="label">{{ t('blueprintEditor.action.selected') }}</legend>
-          <span class="muted bp-count mono" :class="{ full: selected.length >= (limits?.dm_recipients ?? Infinity) }">{{ selected.length }} / {{ limits?.dm_recipients ?? '' }}</span>
+          <legend class="label">
+            {{ t('blueprintEditor.action.selected') }}
+          </legend>
+          <span
+            class="muted bp-count mono"
+            :class="{ full: selected.length >= (limits?.dm_recipients ?? Infinity) }"
+          >{{ selected.length }} / {{ limits?.dm_recipients ?? '' }}</span>
         </div>
-        <p v-if="!admins.length" class="muted bp-note">{{ t('blueprintEditor.action.noAdmins') }}</p>
-        <label v-for="a in admins" :key="a.telegram_id" class="bp-check">
+        <p
+          v-if="!admins.length"
+          class="muted bp-note"
+        >
+          {{ t('blueprintEditor.action.noAdmins') }}
+        </p>
+        <label
+          v-for="a in admins"
+          :key="a.telegram_id"
+          class="bp-check"
+        >
           <input
             type="checkbox"
             class="rg-check"
@@ -195,14 +230,28 @@ const notes = computed(() =>
             :disabled="readonly || (!selected.includes(a.telegram_id) && selected.length >= (limits?.dm_recipients ?? Infinity))"
             :data-testid="`dm-admin-${a.telegram_id}`"
             @change="toggleSelected(a.telegram_id, ($event.target as HTMLInputElement).checked)"
-          />
+          >
           <span>{{ adminLabel(a) }}</span>
           <code class="bp-code mono">{{ a.telegram_id }}</code>
         </label>
-        <div v-for="g in goneSelected" :key="g" class="bp-check stray" :data-testid="`dm-gone-${g}`">
+        <div
+          v-for="g in goneSelected"
+          :key="g"
+          class="bp-check stray"
+          :data-testid="`dm-gone-${g}`"
+        >
           <code class="mono">{{ g }}</code>
-          <button v-if="!readonly" type="button" class="bp-icon-button bp-code" :aria-label="t('blueprintEditor.action.remove', { name: g })" @click="toggleSelected(g, false)">
-            <AppIcon name="cross" :size="12" />
+          <button
+            v-if="!readonly"
+            type="button"
+            class="bp-icon-button bp-code"
+            :aria-label="t('blueprintEditor.action.remove', { name: g })"
+            @click="toggleSelected(g, false)"
+          >
+            <AppIcon
+              name="cross"
+              :size="12"
+            />
           </button>
           <span class="hint">{{ t('blueprintEditor.action.goneAdmin') }}</span>
         </div>
@@ -210,7 +259,10 @@ const notes = computed(() =>
         <FieldIssues :codes="issuesUnder(issues, 'config/selected')" />
       </fieldset>
       <div class="rg-field">
-        <span :id="`${id}-label`" class="label">{{ t('blueprintEditor.action.text') }}</span>
+        <span
+          :id="`${id}-label`"
+          class="label"
+        >{{ t('blueprintEditor.action.text') }}</span>
         <ExprInput
           :model-value="text"
           template
@@ -224,16 +276,44 @@ const notes = computed(() =>
           data-testid="action-text"
           @update:model-value="(v: string) => set({ text: v })"
         />
-        <span :id="`${id}-hint`" class="hint">{{ t('blueprintEditor.action.textHint') }}</span>
-        <FieldIssues :codes="textIssues" :source="text" data-testid="action-text-issues" />
-        <ul v-if="textWarnings.length" class="bp-warnings" data-testid="action-text-warnings">
-          <li v-for="(w, i) in textWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+        <span
+          :id="`${id}-hint`"
+          class="hint"
+        >{{ t('blueprintEditor.action.textHint') }}</span>
+        <FieldIssues
+          :codes="textIssues"
+          :source="text"
+          data-testid="action-text-issues"
+        />
+        <ul
+          v-if="textWarnings.length"
+          class="bp-warnings"
+          data-testid="action-text-warnings"
+        >
+          <li
+            v-for="(w, i) in textWarnings"
+            :key="i"
+          >
+            <AppIcon
+              name="warn"
+              :size="12"
+            />{{ issueText.warning(w) }}
+          </li>
         </ul>
       </div>
-      <details class="bp-notes" data-testid="action-notes">
+      <details
+        class="bp-notes"
+        data-testid="action-notes"
+      >
         <summary>{{ t('blueprintEditor.action.notes') }}</summary>
         <ul>
-          <li v-for="n in notes" :key="n" :data-testid="`action-note-${n}`">{{ t(`blueprintEditor.action.note.${n}`) }}</li>
+          <li
+            v-for="n in notes"
+            :key="n"
+            :data-testid="`action-note-${n}`"
+          >
+            {{ t(`blueprintEditor.action.note.${n}`) }}
+          </li>
         </ul>
       </details>
       <template v-if="kind === 'send_message'">
@@ -247,18 +327,35 @@ const notes = computed(() =>
               :disabled="readonly"
               data-testid="send-mention-admins"
               @change="set({ mention_admins: ($event.target as HTMLInputElement).checked })"
-            />
+            >
             <span>{{ t('blueprintEditor.action.mentionAdmins') }}</span>
           </label>
           <span class="hint">{{ t('blueprintEditor.action.mentionAdminsHint') }}</span>
         </div>
-        <fieldset class="bp-group" data-testid="send-mentions">
+        <fieldset
+          class="bp-group"
+          data-testid="send-mentions"
+        >
           <div class="bp-group-head">
-            <legend class="label">{{ t('blueprintEditor.action.mentions') }}</legend>
-            <span class="muted bp-count mono" :class="{ full: mentions.length >= (limits?.mentions ?? Infinity) }">{{ mentions.length }} / {{ limits?.mentions ?? '' }}</span>
+            <legend class="label">
+              {{ t('blueprintEditor.action.mentions') }}
+            </legend>
+            <span
+              class="muted bp-count mono"
+              :class="{ full: mentions.length >= (limits?.mentions ?? Infinity) }"
+            >{{ mentions.length }} / {{ limits?.mentions ?? '' }}</span>
           </div>
-          <p v-if="!admins.length" class="muted bp-note">{{ t('blueprintEditor.action.noAdmins') }}</p>
-          <label v-for="a in admins" :key="a.telegram_id" class="bp-check">
+          <p
+            v-if="!admins.length"
+            class="muted bp-note"
+          >
+            {{ t('blueprintEditor.action.noAdmins') }}
+          </p>
+          <label
+            v-for="a in admins"
+            :key="a.telegram_id"
+            class="bp-check"
+          >
             <input
               type="checkbox"
               class="rg-check"
@@ -266,14 +363,28 @@ const notes = computed(() =>
               :disabled="readonly || (!mentionIds.has(a.telegram_id) && mentions.length >= (limits?.mentions ?? Infinity))"
               :data-testid="`send-admin-${a.telegram_id}`"
               @change="toggleMention(a.telegram_id, ($event.target as HTMLInputElement).checked)"
-            />
+            >
             <span>{{ adminLabel(a) }}</span>
             <code class="bp-code mono">{{ a.telegram_id }}</code>
           </label>
-          <div v-for="m in goneMentions" :key="`id-${m.id}`" class="bp-check stray" :data-testid="`send-gone-${m.id}`">
+          <div
+            v-for="m in goneMentions"
+            :key="`id-${m.id}`"
+            class="bp-check stray"
+            :data-testid="`send-gone-${m.id}`"
+          >
             <code class="mono">{{ m.id }}</code>
-            <button v-if="!readonly" type="button" class="bp-icon-button bp-code" :aria-label="t('blueprintEditor.action.remove', { name: m.id })" @click="removeMention(m)">
-              <AppIcon name="cross" :size="12" />
+            <button
+              v-if="!readonly"
+              type="button"
+              class="bp-icon-button bp-code"
+              :aria-label="t('blueprintEditor.action.remove', { name: m.id })"
+              @click="removeMention(m)"
+            >
+              <AppIcon
+                name="cross"
+                :size="12"
+              />
             </button>
             <span class="hint">{{ t('blueprintEditor.action.goneAdmin') }}</span>
           </div>
@@ -291,26 +402,29 @@ const notes = computed(() =>
             @update="setUsernames"
             @problem="(p) => pending?.(`${pendingId}:username`, p)"
           />
-          <span :id="`${id}-mentions-hint`" class="hint muted">{{ t('blueprintEditor.action.mentionsHint', { max: limits?.mentions ?? '' }) }}</span>
+          <span
+            :id="`${id}-mentions-hint`"
+            class="hint muted"
+          >{{ t('blueprintEditor.action.mentionsHint', { max: limits?.mentions ?? '' }) }}</span>
           <FieldIssues :codes="issuesUnder(issues, 'config/mentions')" />
         </fieldset>
         <label class="rg-field">
           <span class="label">{{ t('blueprintEditor.action.deleteAfter') }}</span>
           <span class="bp-unit">
-          <input
-            class="rg-input bp-short mono"
-            type="number"
-            min="0"
-            :max="limits?.delete_after"
-            step="1"
-            :value="send.delete_after ?? 0"
-            :disabled="readonly"
-            :aria-invalid="fieldIssues(issues, 'config/delete_after').length > 0"
-            data-testid="send-delete-after"
-            @input="setDeleteAfter(($event.target as HTMLInputElement).value)"
-            @blur="restoreNumber($event, send.delete_after ?? 0)"
-          />
-          <span class="muted">{{ t('blueprintEditor.kv.seconds') }}</span>
+            <input
+              class="rg-input bp-short mono"
+              type="number"
+              min="0"
+              :max="limits?.delete_after"
+              step="1"
+              :value="send.delete_after ?? 0"
+              :disabled="readonly"
+              :aria-invalid="fieldIssues(issues, 'config/delete_after').length > 0"
+              data-testid="send-delete-after"
+              @input="setDeleteAfter(($event.target as HTMLInputElement).value)"
+              @blur="restoreNumber($event, send.delete_after ?? 0)"
+            >
+            <span class="muted">{{ t('blueprintEditor.kv.seconds') }}</span>
           </span>
           <span class="hint">{{ t('blueprintEditor.action.deleteAfterHint', { max: limits?.delete_after ?? '' }) }}</span>
           <FieldIssues :codes="fieldIssues(issues, 'config/delete_after')" />
@@ -318,7 +432,10 @@ const notes = computed(() =>
       </template>
       <FieldIssues :codes="otherIssues.filter((i) => !/^config\/(to|selected|mentions|delete_after)(\/|$)/.test(i.path))" />
     </template>
-    <FieldIssues v-else :codes="issuesUnder(issues, 'config').map((i) => i.code)" />
+    <FieldIssues
+      v-else
+      :codes="issuesUnder(issues, 'config').map((i) => i.code)"
+    />
   </div>
 </template>
 

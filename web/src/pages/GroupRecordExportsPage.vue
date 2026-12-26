@@ -28,7 +28,7 @@ const message = useMessage()
 
 const groupId = computed(() => group.value.id)
 const actions = computed(() => group.value.allowed_actions ?? [])
-const allowed = computed(() => actions.value.includes('group.records.export') && group.value.record_exports?.available === true)
+const allowed = computed(() => actions.value.includes('group.records.export') && (group.value.record_exports?.available))
 const canViewBlueprints = computed(() => actions.value.includes('group.blueprints.view'))
 const recordsLink = computed(() => {
   const { page: _page, ...query } = route.query
@@ -120,7 +120,7 @@ function onVisibilityChange() {
   if (alive && visible() && unfinished.value && !loading.value) void load()
 }
 
-watch(unfinished, (on) => (on ? startTimer() : stopTimer()))
+watch(unfinished, (on) => { on ? startTimer() : stopTimer(); })
 
 watch(
   () => q.page,
@@ -136,7 +136,7 @@ watch(
   { immediate: true },
 )
 
-onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
+onMounted(() => { document.addEventListener('visibilitychange', onVisibilityChange); })
 onBeforeUnmount(() => {
   alive = false
   generation++
@@ -286,127 +286,359 @@ function askDelete(e: RecordExportBody) {
 </script>
 
 <template>
-  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('recordExportList.title')">
+  <PageHead
+    index="04"
+    :section="group.title || t('groupTerms.untitled')"
+    :title="t('recordExportList.title')"
+  >
     {{ t('recordExportList.desc') }}
-    <template v-if="!notFound" #actions>
-      <RouterLink :to="recordsLink" class="rg-link exp-back" data-testid="exports-back"><AppIcon name="arrow" :size="13" class="flip" />{{ t('recordExportList.backToRecords') }}</RouterLink>
+    <template
+      v-if="!notFound"
+      #actions
+    >
+      <RouterLink
+        :to="recordsLink"
+        class="rg-link exp-back"
+        data-testid="exports-back"
+      ><AppIcon
+        name="arrow"
+        :size="13"
+        class="flip"
+      />{{ t('recordExportList.backToRecords') }}</RouterLink>
     </template>
   </PageHead>
 
-  <section v-if="notFound" class="rg-state" data-testid="exports-not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="notFound"
+    class="rg-state"
+    data-testid="exports-not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('records.noAccessDesc') }}</p>
-    <RouterLink :to="`/groups/${groupId}`" class="rg-link">{{ t('records.backToGroupHome') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink
+      :to="`/groups/${groupId}`"
+      class="rg-link"
+    >{{ t('records.backToGroupHome') }}<AppIcon
+      name="arrow"
+      :size="13"
+    /></RouterLink>
   </section>
 
   <template v-else>
-    <div v-if="errorStatus !== null" class="rg-notice tone-red" role="alert" data-testid="exports-load-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="errorStatus !== null"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="exports-load-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ errorStatus === 503 ? t('common.unavailable') : t('recordExportList.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
 
-    <section ref="panel" class="rg-panel" :aria-busy="loading">
+    <section
+      ref="panel"
+      class="rg-panel"
+      :aria-busy="loading"
+    >
       <div class="exp-meta">
-        <p v-if="quota" class="exp-quota" :class="quotaTone" data-testid="exports-quota">
+        <p
+          v-if="quota"
+          class="exp-quota"
+          :class="quotaTone"
+          data-testid="exports-quota"
+        >
           <span class="badge">{{ t(`recordExportTerms.period.${quota.period}`) }}</span>
           <span class="exp-quota-text">{{ quotaText }}</span>
         </p>
-        <p v-if="windowInfo" class="exp-window" data-testid="exports-window">
-          <AppIcon name="clock" :size="12" />
+        <p
+          v-if="windowInfo"
+          class="exp-window"
+          data-testid="exports-window"
+        >
+          <AppIcon
+            name="clock"
+            :size="12"
+          />
           <span>{{ windowText }}</span>
-          <span class="exp-sep" aria-hidden="true">·</span>
-          <span v-if="windowInfo.open" class="exp-open"><i class="dot" />{{ t('recordExportList.windowOpen') }}</span>
+          <span
+            class="exp-sep"
+            aria-hidden="true"
+          >·</span>
+          <span
+            v-if="windowInfo.open"
+            class="exp-open"
+          ><i class="dot" />{{ t('recordExportList.windowOpen') }}</span>
           <span v-else-if="windowInfo.next_open_at">{{ t('recordExportList.nextOpen', { time: dateTime(windowInfo.next_open_at) }) }}</span>
         </p>
-        <NButton size="small" class="rg-subtle exp-refresh" :loading="loading" data-testid="exports-refresh" @click="load">
-          <AppIcon name="refresh" :size="13" />{{ t('records.refresh') }}
+        <NButton
+          size="small"
+          class="rg-subtle exp-refresh"
+          :loading="loading"
+          data-testid="exports-refresh"
+          @click="load"
+        >
+          <AppIcon
+            name="refresh"
+            :size="13"
+          />{{ t('records.refresh') }}
         </NButton>
       </div>
 
-      <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="exports-action-error">
-        <AppIcon name="warn" :size="16" /><span>{{ actionError }}</span>
-        <NButton size="tiny" quaternary :aria-label="t('common.close')" @click="actionError = null"><AppIcon name="cross" :size="12" /></NButton>
+      <div
+        v-if="actionError"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="exports-action-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ actionError }}</span>
+        <NButton
+          size="tiny"
+          quaternary
+          :aria-label="t('common.close')"
+          @click="actionError = null"
+        >
+          <AppIcon
+            name="cross"
+            :size="12"
+          />
+        </NButton>
       </div>
 
       <div class="rg-table-wrap exp-wrap">
         <table class="rg-table exp-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('recordExportList.submittedAt') }}</th>
-              <th scope="col">{{ t('recordExportList.submittedBy') }}</th>
-              <th scope="col">{{ t('recordExportList.filter') }}</th>
-              <th scope="col">{{ t('recordExportList.limit') }}</th>
-              <th scope="col">{{ t('recordExportList.images') }}</th>
-              <th scope="col">{{ t('recordExportList.redaction') }}</th>
-              <th scope="col">{{ t('recordExportList.status') }}</th>
-              <th scope="col" class="end">{{ t('recordExportList.records') }}</th>
-              <th scope="col" class="end">{{ t('recordExportList.size') }}</th>
-              <th scope="col">{{ t('recordExportList.expiresAt') }}</th>
-              <th scope="col" class="end">{{ t('recordExportList.actions') }}</th>
+              <th scope="col">
+                {{ t('recordExportList.submittedAt') }}
+              </th>
+              <th scope="col">
+                {{ t('recordExportList.submittedBy') }}
+              </th>
+              <th scope="col">
+                {{ t('recordExportList.filter') }}
+              </th>
+              <th scope="col">
+                {{ t('recordExportList.limit') }}
+              </th>
+              <th scope="col">
+                {{ t('recordExportList.images') }}
+              </th>
+              <th scope="col">
+                {{ t('recordExportList.redaction') }}
+              </th>
+              <th scope="col">
+                {{ t('recordExportList.status') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('recordExportList.records') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('recordExportList.size') }}
+              </th>
+              <th scope="col">
+                {{ t('recordExportList.expiresAt') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('recordExportList.actions') }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="e in items" :key="e.id" :class="{ 'exp-raw': e.redaction === null }" :data-testid="`export-${e.id}`">
+            <tr
+              v-for="e in items"
+              :key="e.id"
+              :class="{ 'exp-raw': e.redaction === null }"
+              :data-testid="`export-${e.id}`"
+            >
               <td class="lead">
-                <span class="mono exp-time" :data-testid="`submitted-${e.id}`">{{ dateTime(e.submitted_at) }}</span>
+                <span
+                  class="mono exp-time"
+                  :data-testid="`submitted-${e.id}`"
+                >{{ dateTime(e.submitted_at) }}</span>
                 <small class="mono">#{{ e.id }}</small>
               </td>
-              <td :data-label="t('recordExportList.submittedBy')" :data-testid="`submitter-${e.id}`">
-                <span v-if="e.submitted_by" class="exp-name" :title="e.submitted_by.name">{{ e.submitted_by.name }}</span>
-                <span v-else class="muted">{{ t('common.unknown') }}</span>
+              <td
+                :data-label="t('recordExportList.submittedBy')"
+                :data-testid="`submitter-${e.id}`"
+              >
+                <span
+                  v-if="e.submitted_by"
+                  class="exp-name"
+                  :title="e.submitted_by.name"
+                >{{ e.submitted_by.name }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('common.unknown') }}</span>
               </td>
-              <td :data-label="t('recordExportList.filter')" :data-testid="`filter-${e.id}`">
-                <span v-if="tagsOf(e).length" class="exp-tags">
-                  <span v-for="(tag, i) in tagsOf(e)" :key="i" class="badge compact exp-tag" :title="tag">{{ tag }}</span>
+              <td
+                :data-label="t('recordExportList.filter')"
+                :data-testid="`filter-${e.id}`"
+              >
+                <span
+                  v-if="tagsOf(e).length"
+                  class="exp-tags"
+                >
+                  <span
+                    v-for="(tag, i) in tagsOf(e)"
+                    :key="i"
+                    class="badge compact exp-tag"
+                    :title="tag"
+                  >{{ tag }}</span>
                 </span>
-                <span v-else class="muted">{{ t('recordExportList.noFilter') }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('recordExportList.noFilter') }}</span>
               </td>
-              <td :data-label="t('recordExportList.limit')" :data-testid="`limit-${e.id}`" class="exp-nowrap">{{ limitText(e) }}</td>
-              <td :data-label="t('recordExportList.images')" :data-testid="`images-${e.id}`" class="exp-nowrap">
+              <td
+                :data-label="t('recordExportList.limit')"
+                :data-testid="`limit-${e.id}`"
+                class="exp-nowrap"
+              >
+                {{ limitText(e) }}
+              </td>
+              <td
+                :data-label="t('recordExportList.images')"
+                :data-testid="`images-${e.id}`"
+                class="exp-nowrap"
+              >
                 <span :class="{ muted: !e.with_images }">{{ e.with_images ? t('recordExportList.withImages') : t('recordExportList.withoutImages') }}</span>
               </td>
-              <td :data-label="t('recordExportList.redaction')" :data-testid="`redaction-${e.id}`">
-                <span v-if="e.redaction === null" class="badge tone-warning exp-loud"><AppIcon name="warn" :size="11" />{{ t('recordExportList.notRedacted') }}</span>
-                <span v-else-if="e.redaction.length === 0" class="muted">{{ t('recordExportList.redactionNone') }}</span>
-                <span v-else class="exp-tags">
-                  <span v-for="r in e.redaction" :key="r" class="badge compact">{{ t(`recordExportTerms.redaction.${r}`) }}</span>
+              <td
+                :data-label="t('recordExportList.redaction')"
+                :data-testid="`redaction-${e.id}`"
+              >
+                <span
+                  v-if="e.redaction === null"
+                  class="badge tone-warning exp-loud"
+                ><AppIcon
+                  name="warn"
+                  :size="11"
+                />{{ t('recordExportList.notRedacted') }}</span>
+                <span
+                  v-else-if="e.redaction.length === 0"
+                  class="muted"
+                >{{ t('recordExportList.redactionNone') }}</span>
+                <span
+                  v-else
+                  class="exp-tags"
+                >
+                  <span
+                    v-for="r in e.redaction"
+                    :key="r"
+                    class="badge compact"
+                  >{{ t(`recordExportTerms.redaction.${r}`) }}</span>
                 </span>
               </td>
-              <td :data-label="t('recordExportList.status')" :data-testid="`status-${e.id}`">
+              <td
+                :data-label="t('recordExportList.status')"
+                :data-testid="`status-${e.id}`"
+              >
                 <span class="exp-status">
-                  <span class="badge compact" :class="statusTone(e)">
-                    <NSpin v-if="e.status === 'running'" :size="9" class="exp-spin" />{{ t(`recordExportTerms.status.${e.status}`) }}
+                  <span
+                    class="badge compact"
+                    :class="statusTone(e)"
+                  >
+                    <NSpin
+                      v-if="e.status === 'running'"
+                      :size="9"
+                      class="exp-spin"
+                    />{{ t(`recordExportTerms.status.${e.status}`) }}
                   </span>
-                  <span v-if="!e.counts_toward_limit" class="badge compact">{{ t('recordExportList.notCounted') }}</span>
+                  <span
+                    v-if="!e.counts_toward_limit"
+                    class="badge compact"
+                  >{{ t('recordExportList.notCounted') }}</span>
                 </span>
-                <small v-if="e.status === 'queued'" class="mono">{{ t('recordExportList.ahead', { n: e.ahead ?? 0 }) }}</small>
-                <small v-else-if="e.status === 'running'" class="mono">{{ t('recordExportList.progress', { n: e.progress }) }}</small>
+                <small
+                  v-if="e.status === 'queued'"
+                  class="mono"
+                >{{ t('recordExportList.ahead', { n: e.ahead ?? 0 }) }}</small>
+                <small
+                  v-else-if="e.status === 'running'"
+                  class="mono"
+                >{{ t('recordExportList.progress', { n: e.progress }) }}</small>
                 <template v-else-if="e.status === 'failed' && e.fail_reason">
                   <small class="exp-fail">{{ t(`recordExportTerms.failReason.${e.fail_reason}`) }}</small>
                   <small v-if="e.fail_reason === 'too_large'">{{ t('recordExportList.tooLargeHint') }}</small>
                 </template>
               </td>
-              <td class="end" :data-label="t('recordExportList.records')" :data-testid="`records-${e.id}`">
+              <td
+                class="end"
+                :data-label="t('recordExportList.records')"
+                :data-testid="`records-${e.id}`"
+              >
                 <template v-if="e.records !== null">
                   <span class="mono">{{
                     e.records !== e.matched ? t('recordExportList.recordsOfMatched', { records: e.records, matched: e.matched }) : t('recordExportList.recordsN', { n: e.records })
                   }}</span>
-                  <small v-if="e.with_images && e.images !== null" class="mono">{{ t('recordExportList.imagesN', { n: e.images }) }}</small>
-                  <small v-if="e.skipped_records" class="mono exp-skip">{{ t('recordExportList.skippedRecords', { n: e.skipped_records }) }}</small>
-                  <small v-if="e.skipped_images" class="mono exp-skip">{{ t('recordExportList.skippedImages', { n: e.skipped_images }) }}</small>
+                  <small
+                    v-if="e.with_images && e.images !== null"
+                    class="mono"
+                  >{{ t('recordExportList.imagesN', { n: e.images }) }}</small>
+                  <small
+                    v-if="e.skipped_records"
+                    class="mono exp-skip"
+                  >{{ t('recordExportList.skippedRecords', { n: e.skipped_records }) }}</small>
+                  <small
+                    v-if="e.skipped_images"
+                    class="mono exp-skip"
+                  >{{ t('recordExportList.skippedImages', { n: e.skipped_images }) }}</small>
                 </template>
-                <span v-else class="muted mono">—</span>
+                <span
+                  v-else
+                  class="muted mono"
+                >—</span>
               </td>
-              <td class="end mono exp-nowrap" :data-label="t('recordExportList.size')" :data-testid="`size-${e.id}`">
+              <td
+                class="end mono exp-nowrap"
+                :data-label="t('recordExportList.size')"
+                :data-testid="`size-${e.id}`"
+              >
                 <span :class="{ muted: e.size_bytes === null }">{{ sizeText(e.size_bytes) }}</span>
               </td>
-              <td :data-label="t('recordExportList.expiresAt')" :data-testid="`expires-${e.id}`" class="mono exp-nowrap">
+              <td
+                :data-label="t('recordExportList.expiresAt')"
+                :data-testid="`expires-${e.id}`"
+                class="mono exp-nowrap"
+              >
                 <span v-if="e.expires_at">{{ dateTime(e.expires_at) }}</span>
-                <span v-else class="muted">—</span>
+                <span
+                  v-else
+                  class="muted"
+                >—</span>
               </td>
-              <td class="end" :data-testid="`actions-${e.id}`">
+              <td
+                class="end"
+                :data-testid="`actions-${e.id}`"
+              >
                 <span class="rg-actions">
                   <NButton
                     v-if="e.status === 'queued'"
@@ -420,7 +652,13 @@ function askDelete(e: RecordExportBody) {
                     {{ t('recordExportList.cancel') }}
                   </NButton>
                   <template v-else-if="e.status === 'ready'">
-                    <NButton tag="a" size="small" type="primary" :href="downloadHref(e)" :data-testid="`download-${e.id}`">
+                    <NButton
+                      tag="a"
+                      size="small"
+                      type="primary"
+                      :href="downloadHref(e)"
+                      :data-testid="`download-${e.id}`"
+                    >
                       {{ t('recordExportList.download') }}
                     </NButton>
                     <NButton
@@ -431,16 +669,28 @@ function askDelete(e: RecordExportBody) {
                       :data-testid="`delete-${e.id}`"
                       @click="runConfirmed(() => askDelete(e))"
                     >
-                      <AppIcon name="trash" :size="13" />{{ t('recordExportList.delete') }}
+                      <AppIcon
+                        name="trash"
+                        :size="13"
+                      />{{ t('recordExportList.delete') }}
                     </NButton>
                   </template>
-                  <RouterLink v-else-if="e.status === 'failed'" :to="resubmitLink(e)" class="rg-link exp-resubmit" :data-testid="`resubmit-${e.id}`">{{
+                  <RouterLink
+                    v-else-if="e.status === 'failed'"
+                    :to="resubmitLink(e)"
+                    class="rg-link exp-resubmit"
+                    :data-testid="`resubmit-${e.id}`"
+                  >{{
                     t('recordExportList.resubmit')
                   }}</RouterLink>
                 </span>
               </td>
             </tr>
-            <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="exports-empty">
+            <tr
+              v-if="loaded && items.length === 0"
+              class="placeholder"
+              data-testid="exports-empty"
+            >
               <td colspan="11">
                 <strong class="exp-empty">{{ t('recordExportList.empty') }}</strong>
                 <span>{{ t('recordExportList.emptyHint') }}</span>
@@ -449,8 +699,20 @@ function askDelete(e: RecordExportBody) {
           </tbody>
         </table>
       </div>
-      <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-      <ListPager v-else-if="loaded" :page="q.page" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
+      <div
+        v-if="!loaded && loading"
+        class="rg-more"
+      >
+        <NSpin size="small" />{{ t('common.loading') }}
+      </div>
+      <ListPager
+        v-else-if="loaded"
+        :page="q.page"
+        :total="total"
+        :page-size="PAGE_SIZE"
+        :disabled="loading"
+        @update:page="turnPage"
+      />
     </section>
   </template>
 </template>

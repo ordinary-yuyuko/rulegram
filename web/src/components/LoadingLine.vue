@@ -7,5 +7,10 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <div class="rg-more" role="status"><NSpin size="small" />{{ label ?? t('common.loading') }}</div>
+  <div
+    class="rg-more"
+    role="status"
+  >
+    <NSpin size="small" />{{ label ?? t('common.loading') }}
+  </div>
 </template>

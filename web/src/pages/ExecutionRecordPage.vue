@@ -79,26 +79,50 @@ watch(
 </script>
 
 <template>
-  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('records.detailTitle', { id: route.params.recordId })">
+  <PageHead
+    index="04"
+    :section="group.title || t('groupTerms.untitled')"
+    :title="t('records.detailTitle', { id: route.params.recordId })"
+  >
     <template v-if="record">
       {{ dateTime(record.created_at) }}
-      <span class="rec-head-bot"
-        ><span class="rec-head-bot-label">{{ t('execBot.title') }}</span><ExecBotLabel :bot="record.bot" inline testid="record-bot"
+      <span class="rec-head-bot"><span class="rec-head-bot-label">{{ t('execBot.title') }}</span><ExecBotLabel
+        :bot="record.bot"
+        inline
+        testid="record-bot"
       /></span>
-      <span v-if="record.labels?.length" class="rec-head-labels" data-testid="record-labels"
-        ><span v-for="(l, i) in record.labels" :key="i" class="badge compact tone-accent" :data-testid="`record-label-${i}`">{{ l }}</span></span
-      >
+      <span
+        v-if="record.labels?.length"
+        class="rec-head-labels"
+        data-testid="record-labels"
+      ><span
+        v-for="(l, i) in record.labels"
+        :key="i"
+        class="badge compact tone-accent"
+        :data-testid="`record-label-${i}`"
+      >{{ l }}</span></span>
     </template>
     <template #actions>
       <span class="rec-actions">
-        <RouterLink :to="backLink" class="rg-link" data-testid="back"><AppIcon name="arrow" :size="13" class="flip" />{{ backText }}</RouterLink>
+        <RouterLink
+          :to="backLink"
+          class="rg-link"
+          data-testid="back"
+        ><AppIcon
+          name="arrow"
+          :size="13"
+          class="flip"
+        />{{ backText }}</RouterLink>
         <RouterLink
           v-if="record && canViewBlueprints"
           :to="`/groups/${groupId}/blueprints/${record.blueprint_id}`"
           class="rg-link"
           data-testid="open-blueprint"
         >
-          <AppIcon name="blueprint" :size="13" />{{ record.blueprint_name }}
+          <AppIcon
+            name="blueprint"
+            :size="13"
+          />{{ record.blueprint_name }}
         </RouterLink>
         <NButton
           v-if="record?.summary.link"
@@ -109,28 +133,71 @@ watch(
           rel="noopener noreferrer"
           data-testid="open-in-telegram"
         >
-          <template #icon><AppIcon name="telegram" :size="14" /></template>{{ t('records.openInTelegram') }}
+          <template #icon><AppIcon
+            name="telegram"
+            :size="14"
+          /></template>{{ t('records.openInTelegram') }}
         </NButton>
       </span>
     </template>
   </PageHead>
 
-  <section v-if="loadError === 404 || loadError === 403" class="rg-state" data-testid="record-not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="loadError === 404 || loadError === 403"
+    class="rg-state"
+    data-testid="record-not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('records.notFoundDesc') }}</p>
-    <RouterLink :to="backLink" class="rg-link"><AppIcon name="arrow" :size="13" class="flip" />{{ backText }}</RouterLink>
+    <RouterLink
+      :to="backLink"
+      class="rg-link"
+    ><AppIcon
+      name="arrow"
+      :size="13"
+      class="flip"
+    />{{ backText }}</RouterLink>
   </section>
 
-  <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="record-load-error">
-    <AppIcon name="warn" :size="22" />
+  <section
+    v-else-if="loadError !== null"
+    class="rg-state tone-red"
+    role="alert"
+    data-testid="record-load-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="22"
+    />
     <h2>{{ loadError === 503 ? t('common.unavailable') : t('records.loadFailed') }}</h2>
-    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      @click="load"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </section>
 
-  <section v-else-if="!record" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
+  <section
+    v-else-if="!record"
+    class="rg-state"
+    :aria-busy="true"
+  >
+    <NSpin size="small" />
+  </section>
 
-  <TraceView v-else :trace="record.trace" :graph="record.graph" :node-kinds="nodeKinds" :events="events" />
+  <TraceView
+    v-else
+    :trace="record.trace"
+    :graph="record.graph"
+    :node-kinds="nodeKinds"
+    :events="events"
+  />
 </template>
 
 <style scoped>

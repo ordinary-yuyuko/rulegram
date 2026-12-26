@@ -17,8 +17,21 @@ const summary = computed(() => `${t('blueprintNode.questions', { n: questions.va
 </script>
 
 <template>
-  <NodeShell :id="id" kind="decision" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
-    <span :title="summary" :data-testid="`decision-summary-${id}`">{{ t('blueprintNode.questions', { n: questions }) }} · <template v-if="upstream">{{ upstream }}</template><span v-else class="bp-node-empty">{{ t('blueprintNode.noUpstream') }}</span></span>
+  <NodeShell
+    :id="id"
+    kind="decision"
+    :name="data.name"
+    :ref-name="data.ref"
+    :description="data.description"
+    :selected="selected"
+  >
+    <span
+      :title="summary"
+      :data-testid="`decision-summary-${id}`"
+    >{{ t('blueprintNode.questions', { n: questions }) }} · <template v-if="upstream">{{ upstream }}</template><span
+      v-else
+      class="bp-node-empty"
+    >{{ t('blueprintNode.noUpstream') }}</span></span>
   </NodeShell>
 </template>
 

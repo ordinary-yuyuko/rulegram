@@ -241,7 +241,7 @@ describe('router guard', () => {
     try {
       const { navProgress } = await import('./router')
       let release!: () => void
-      getMe.mockImplementation(() => new Promise((r) => (release = () => r({ data: ME, response: new Response(null, { status: 200 }) }))))
+      getMe.mockImplementation(() => new Promise((r) => (release = () => { r({ data: ME, response: new Response(null, { status: 200 }) }); })))
       const done = router.push('/devices')
       await vi.advanceTimersByTimeAsync(149)
       expect(navProgress.value).toBe(false)

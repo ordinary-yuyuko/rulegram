@@ -21,7 +21,7 @@ function viaTextarea(text: string): boolean {
   try {
     area.select()
     area.focus()
-    return document.execCommand('copy') === true
+    return document.execCommand('copy')
   } catch {
     return false
   } finally {

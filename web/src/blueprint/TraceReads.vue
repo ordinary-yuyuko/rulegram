@@ -11,14 +11,33 @@ const { t } = useI18n()
   <div class="tv-reads">
     <span class="tv-cond-label">{{ t('trace.condition.reads') }}</span>
     <ul v-if="reads?.length">
-      <li v-for="r in reads.map((x) => ({ path: x.path, ...readShown(x) }))" :key="r.path" :data-testid="`read-${step}-${r.path}`">
+      <li
+        v-for="r in reads.map((x) => ({ path: x.path, ...readShown(x) }))"
+        :key="r.path"
+        :data-testid="`read-${step}-${r.path}`"
+      >
         <code class="mono tv-read-path">{{ r.path }}</code>
-        <span class="tv-read-sep" aria-hidden="true" />
-        <code v-if="r.kind === 'value'" class="tv-read-value mono">{{ r.text }}</code>
-        <span v-else class="tv-read-value" :class="r.kind === 'nilAt' ? 'nil' : r.kind">{{ t(`trace.condition.${r.kind}`, { path: r.text }) }}</span>
+        <span
+          class="tv-read-sep"
+          aria-hidden="true"
+        />
+        <code
+          v-if="r.kind === 'value'"
+          class="tv-read-value mono"
+        >{{ r.text }}</code>
+        <span
+          v-else
+          class="tv-read-value"
+          :class="r.kind === 'nilAt' ? 'nil' : r.kind"
+        >{{ t(`trace.condition.${r.kind}`, { path: r.text }) }}</span>
       </li>
     </ul>
-    <p v-else class="muted tv-note">{{ t('trace.condition.noReads') }}</p>
+    <p
+      v-else
+      class="muted tv-note"
+    >
+      {{ t('trace.condition.noReads') }}
+    </p>
   </div>
 </template>
 

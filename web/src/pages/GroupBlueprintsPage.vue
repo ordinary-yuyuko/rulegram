@@ -455,7 +455,7 @@ function onFolderMenu(f: BlueprintFolder, fi: number, key: string) {
 }
 
 function startDrag(e: DragEvent, d: Drag) {
-  if (!canMove.value || !e.dataTransfer) return e.preventDefault()
+  if (!canMove.value || !e.dataTransfer) { e.preventDefault(); return; }
   drag.value = d
   e.dataTransfer.effectAllowed = 'move'
   e.dataTransfer.setData(d.kind === 'blueprint' ? BLUEPRINT_DRAG : FOLDER_DRAG, String(d.id))
@@ -657,7 +657,7 @@ function outcomeText(o: ImportOutcome): string {
 
 let timer: ReturnType<typeof setInterval> | undefined
 onMounted(() => (timer = setInterval(() => (now.value = Date.now()), 60_000)))
-onBeforeUnmount(() => clearInterval(timer))
+onBeforeUnmount(() => { clearInterval(timer); })
 
 const failures = ref<ActionFailureItem[]>([])
 const canViewActions = computed(() => actions.value.includes('group.actions.view'))
@@ -720,49 +720,142 @@ watch(
 </script>
 
 <template>
-  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('blueprints.title')">
+  <PageHead
+    index="04"
+    :section="group.title || t('groupTerms.untitled')"
+    :title="t('blueprints.title')"
+  >
     {{ t('blueprints.desc') }}
-    <template v-if="layout" #actions>
+    <template
+      v-if="layout"
+      #actions
+    >
       <span class="head-actions">
-        <span class="quota" :class="{ full: atLimit }" data-testid="quota">
+        <span
+          class="quota"
+          :class="{ full: atLimit }"
+          data-testid="quota"
+        >
           <span class="mono">{{ t('blueprints.quota', { n: count, limit }) }}</span>
-          <span v-if="layout.blueprint_limit_custom" class="badge compact tone-accent" data-testid="quota-custom">{{ t('blueprints.limitCustom') }}</span>
+          <span
+            v-if="layout.blueprint_limit_custom"
+            class="badge compact tone-accent"
+            data-testid="quota-custom"
+          >{{ t('blueprints.limitCustom') }}</span>
         </span>
-        <NButton v-if="canGc" class="rg-subtle" :loading="busy === 'gc'" data-testid="gc" @click="startGc">
-          <AppIcon name="sweep" :size="14" />{{ t('blueprints.gc') }}
+        <NButton
+          v-if="canGc"
+          class="rg-subtle"
+          :loading="busy === 'gc'"
+          data-testid="gc"
+          @click="startGc"
+        >
+          <AppIcon
+            name="sweep"
+            :size="14"
+          />{{ t('blueprints.gc') }}
         </NButton>
         <template v-if="canManage">
-          <input ref="importInput" type="file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true" data-testid="import-file" @change="onImportFile" />
-          <NButton class="rg-subtle" :loading="importing" :disabled="importing" data-testid="import" @click="chooseImportFile">
-            <AppIcon v-if="!importing" name="upload" :size="14" />{{ t('blueprints.import') }}
+          <input
+            ref="importInput"
+            type="file"
+            accept=".json,application/json"
+            class="sr-only"
+            tabindex="-1"
+            aria-hidden="true"
+            data-testid="import-file"
+            @change="onImportFile"
+          >
+          <NButton
+            class="rg-subtle"
+            :loading="importing"
+            :disabled="importing"
+            data-testid="import"
+            @click="chooseImportFile"
+          >
+            <AppIcon
+              v-if="!importing"
+              name="upload"
+              :size="14"
+            />{{ t('blueprints.import') }}
           </NButton>
         </template>
-        <NButton v-if="canManage" class="rg-subtle" :disabled="folderAtLimit" :title="folderAtLimit ? t('blueprints.folderReason.limit_reached', { limit: layout.folder_limit }) : undefined" data-testid="create-folder" @click="openFolderCreate">
-          <AppIcon name="folder" :size="14" />{{ t('blueprints.folderCreate') }}
+        <NButton
+          v-if="canManage"
+          class="rg-subtle"
+          :disabled="folderAtLimit"
+          :title="folderAtLimit ? t('blueprints.folderReason.limit_reached', { limit: layout.folder_limit }) : undefined"
+          data-testid="create-folder"
+          @click="openFolderCreate"
+        >
+          <AppIcon
+            name="folder"
+            :size="14"
+          />{{ t('blueprints.folderCreate') }}
         </NButton>
-        <NButton v-if="canManage" type="primary" :disabled="atLimit" data-testid="create" @click="openCreate">
-          <AppIcon name="plus" :size="14" />{{ t('blueprints.create') }}
+        <NButton
+          v-if="canManage"
+          type="primary"
+          :disabled="atLimit"
+          data-testid="create"
+          @click="openCreate"
+        >
+          <AppIcon
+            name="plus"
+            :size="14"
+          />{{ t('blueprints.create') }}
         </NButton>
       </span>
     </template>
   </PageHead>
 
-  <section v-if="loadError === 404 || loadError === 403" class="rg-state" data-testid="blueprints-not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="loadError === 404 || loadError === 403"
+    class="rg-state"
+    data-testid="blueprints-not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('group.notFoundDesc') }}</p>
   </section>
 
-  <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="blueprints-load-error">
-    <AppIcon name="warn" :size="22" />
+  <section
+    v-else-if="loadError !== null"
+    class="rg-state tone-red"
+    role="alert"
+    data-testid="blueprints-load-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="22"
+    />
     <h2>{{ loadError === 503 ? t('common.unavailable') : t('blueprints.loadFailed') }}</h2>
-    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      @click="load"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </section>
 
-  <section v-else-if="!layout" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
+  <section
+    v-else-if="!layout"
+    class="rg-state"
+    :aria-busy="true"
+  >
+    <NSpin size="small" />
+  </section>
 
   <template v-else>
-    <div v-if="failures.length || quotaFailures.length || busyFailures.length" class="failure-notices" data-testid="failure-notices">
+    <div
+      v-if="failures.length || quotaFailures.length || busyFailures.length"
+      class="failure-notices"
+      data-testid="failure-notices"
+    >
       <div
         v-for="(f, i) in failures"
         :key="`${f.source}-${f.blueprint_id}-${f.reason}`"
@@ -770,15 +863,41 @@ watch(
         role="status"
         :data-testid="`failure-notice-${i}`"
       >
-        <AppIcon name="warn" :size="16" />
-        <Translation keypath="actionLogs.failureNotice" tag="span" scope="global">
-          <template #source>{{ failureParts(f).source }}</template>
-          <template #right>{{ failureParts(f).right }}</template>
-          <template #n>{{ failureParts(f).n }}</template>
-          <template #time><time class="mono" :datetime="f.last_at" :title="dateTime(f.last_at)">{{ failureParts(f).time }}</time></template>
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
+        <Translation
+          keypath="actionLogs.failureNotice"
+          tag="span"
+          scope="global"
+        >
+          <template #source>
+            {{ failureParts(f).source }}
+          </template>
+          <template #right>
+            {{ failureParts(f).right }}
+          </template>
+          <template #n>
+            {{ failureParts(f).n }}
+          </template>
+          <template #time>
+            <time
+              class="mono"
+              :datetime="f.last_at"
+              :title="dateTime(f.last_at)"
+            >{{ failureParts(f).time }}</time>
+          </template>
         </Translation>
-        <RouterLink :to="{ path: `/groups/${groupId}/action-logs`, query: { result: 'failed' } }" class="rg-link failure-link" data-testid="failure-link">
-          {{ t('actionLogs.failureLink') }}<AppIcon name="arrow" :size="13" />
+        <RouterLink
+          :to="{ path: `/groups/${groupId}/action-logs`, query: { result: 'failed' } }"
+          class="rg-link failure-link"
+          data-testid="failure-link"
+        >
+          {{ t('actionLogs.failureLink') }}<AppIcon
+            name="arrow"
+            :size="13"
+          />
         </RouterLink>
       </div>
       <div
@@ -788,13 +907,36 @@ watch(
         role="status"
         :data-testid="`quota-failure-${i}`"
       >
-        <AppIcon name="warn" :size="16" />
-        <Translation keypath="blueprints.quotaFailure" tag="span" scope="global">
-          <template #blueprint>{{ f.blueprint_name }}</template>
-          <template #node>{{ f.node_name || f.node_id }}</template>
-          <template #upstream>{{ f.llm_upstream.name }}</template>
-          <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ ago(f.at) }}</time></template>
-          <template #reset><time :datetime="f.reset_at" :title="dateTime(f.reset_at)">{{ ago(f.reset_at) }}</time></template>
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
+        <Translation
+          keypath="blueprints.quotaFailure"
+          tag="span"
+          scope="global"
+        >
+          <template #blueprint>
+            {{ f.blueprint_name }}
+          </template>
+          <template #node>
+            {{ f.node_name || f.node_id }}
+          </template>
+          <template #upstream>
+            {{ f.llm_upstream.name }}
+          </template>
+          <template #time>
+            <time
+              :datetime="f.at"
+              :title="dateTime(f.at)"
+            >{{ ago(f.at) }}</time>
+          </template>
+          <template #reset>
+            <time
+              :datetime="f.reset_at"
+              :title="dateTime(f.reset_at)"
+            >{{ ago(f.reset_at) }}</time>
+          </template>
         </Translation>
       </div>
       <div
@@ -804,43 +946,144 @@ watch(
         role="status"
         :data-testid="`kv-busy-failure-${i}`"
       >
-        <AppIcon name="warn" :size="16" />
-        <Translation keypath="blueprints.kvBusyFailure" tag="span" scope="global">
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
+        <Translation
+          keypath="blueprints.kvBusyFailure"
+          tag="span"
+          scope="global"
+        >
           <template #blueprint>
-            <RouterLink :to="`/groups/${groupId}/blueprints/${f.blueprint_id}`" class="rg-link rg-link-inline" data-testid="kv-busy-blueprint">{{ f.blueprint_name }}</RouterLink>
+            <RouterLink
+              :to="`/groups/${groupId}/blueprints/${f.blueprint_id}`"
+              class="rg-link rg-link-inline"
+              data-testid="kv-busy-blueprint"
+            >{{ f.blueprint_name }}</RouterLink>
           </template>
-          <template #node>{{ f.node_name || f.node_id }}</template>
-          <template #time><time :datetime="f.at" :title="dateTime(f.at)">{{ ago(f.at) }}</time></template>
+          <template #node>
+            {{ f.node_name || f.node_id }}
+          </template>
+          <template #time>
+            <time
+              :datetime="f.at"
+              :title="dateTime(f.at)"
+            >{{ ago(f.at) }}</time>
+          </template>
         </Translation>
       </div>
     </div>
-    <div v-if="!canManage" class="rg-notice" role="status" data-testid="readonly-notice">
-      <AppIcon name="lock" :size="16" /><span>{{ t('blueprints.readonly') }}</span>
+    <div
+      v-if="!canManage"
+      class="rg-notice"
+      role="status"
+      data-testid="readonly-notice"
+    >
+      <AppIcon
+        name="lock"
+        :size="16"
+      /><span>{{ t('blueprints.readonly') }}</span>
     </div>
-    <div v-if="canManage && overLimit" class="rg-notice tone-warning" role="status" data-testid="over-limit">
-      <AppIcon name="warn" :size="16" /><span>{{ t('blueprints.overLimit', { limit }) }}</span>
+    <div
+      v-if="canManage && overLimit"
+      class="rg-notice tone-warning"
+      role="status"
+      data-testid="over-limit"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('blueprints.overLimit', { limit }) }}</span>
     </div>
-    <div v-else-if="canManage && atLimit" class="rg-notice" role="status" data-testid="at-limit">
-      <AppIcon name="box" :size="16" /><span>{{ t('blueprints.atLimit', { limit }) }}</span>
+    <div
+      v-else-if="canManage && atLimit"
+      class="rg-notice"
+      role="status"
+      data-testid="at-limit"
+    >
+      <AppIcon
+        name="box"
+        :size="16"
+      /><span>{{ t('blueprints.atLimit', { limit }) }}</span>
     </div>
-    <div v-if="outcome" class="rg-notice" :class="outcome.aborted || !outcome.created ? 'tone-warning' : 'tone-accent'" role="status" data-testid="import-outcome">
-      <AppIcon :name="outcome.aborted || !outcome.created ? 'warn' : 'check'" :size="16" /><span>{{ outcomeText(outcome) }}</span>
+    <div
+      v-if="outcome"
+      class="rg-notice"
+      :class="outcome.aborted || !outcome.created ? 'tone-warning' : 'tone-accent'"
+      role="status"
+      data-testid="import-outcome"
+    >
+      <AppIcon
+        :name="outcome.aborted || !outcome.created ? 'warn' : 'check'"
+        :size="16"
+      /><span>{{ outcomeText(outcome) }}</span>
     </div>
-    <div v-if="notice" ref="noticeBox" class="rg-notice" :class="notice.tone" role="alert" data-testid="blueprints-notice">
-      <AppIcon name="warn" :size="16" /><span>{{ notice.text }}</span>
-      <NButton size="tiny" quaternary class="notice-close" :aria-label="t('common.close')" data-testid="blueprints-notice-close" @click="notice = null"><AppIcon name="cross" :size="12" /></NButton>
+    <div
+      v-if="notice"
+      ref="noticeBox"
+      class="rg-notice"
+      :class="notice.tone"
+      role="alert"
+      data-testid="blueprints-notice"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ notice.text }}</span>
+      <NButton
+        size="tiny"
+        quaternary
+        class="notice-close"
+        :aria-label="t('common.close')"
+        data-testid="blueprints-notice-close"
+        @click="notice = null"
+      >
+        <AppIcon
+          name="cross"
+          :size="12"
+        />
+      </NButton>
     </div>
-    <p class="sr-only" aria-live="polite" data-testid="announce">{{ announce }}</p>
-    <p v-if="canManage && (total > 0 || folders.length > 1)" class="drag-hint muted">
-      <AppIcon name="grip" :size="13" />{{ t('blueprints.dragHint') }}
+    <p
+      class="sr-only"
+      aria-live="polite"
+      data-testid="announce"
+    >
+      {{ announce }}
+    </p>
+    <p
+      v-if="canManage && (total > 0 || folders.length > 1)"
+      class="drag-hint muted"
+    >
+      <AppIcon
+        name="grip"
+        :size="13"
+      />{{ t('blueprints.dragHint') }}
     </p>
 
-    <section v-if="total === 0 && folders.length <= 1" class="rg-state" data-testid="blueprints-empty">
-      <AppIcon name="blueprint" :size="22" />
+    <section
+      v-if="total === 0 && folders.length <= 1"
+      class="rg-state"
+      data-testid="blueprints-empty"
+    >
+      <AppIcon
+        name="blueprint"
+        :size="22"
+      />
       <h2>{{ t('blueprints.empty') }}</h2>
       <p>{{ t('blueprints.emptyHint') }}</p>
-      <NButton v-if="canManage" type="primary" :disabled="atLimit" data-testid="empty-create" @click="openCreate">
-        <AppIcon name="plus" :size="14" />{{ t('blueprints.create') }}
+      <NButton
+        v-if="canManage"
+        type="primary"
+        :disabled="atLimit"
+        data-testid="empty-create"
+        @click="openCreate"
+      >
+        <AppIcon
+          name="plus"
+          :size="14"
+        />{{ t('blueprints.create') }}
       </NButton>
     </section>
 
@@ -865,10 +1108,18 @@ watch(
             @dragstart="startDrag($event, { kind: 'folder', id: f.id })"
             @dragend="endDrag"
           >
-            <AppIcon name="grip" :size="15" />
+            <AppIcon
+              name="grip"
+              :size="15"
+            />
           </span>
           <span class="folder-index mono">{{ String(fi + 1).padStart(2, '0') }}</span>
-          <form v-if="renaming === f.id" class="rename" :data-testid="`rename-${f.id}`" @submit.prevent="submitRename(f)">
+          <form
+            v-if="renaming === f.id"
+            class="rename"
+            :data-testid="`rename-${f.id}`"
+            @submit.prevent="submitRename(f)"
+          >
             <input
               v-model="renameValue"
               class="rg-input"
@@ -877,15 +1128,43 @@ watch(
               :aria-invalid="!!renameError"
               :data-testid="`rename-input-${f.id}`"
               @keydown.esc="renaming = null"
-            />
-            <NButton size="small" type="primary" attr-type="submit" :loading="busy === `folder:${f.id}`" :disabled="!renameValue">{{ t('common.confirm') }}</NButton>
-            <NButton size="small" class="rg-subtle" @click="renaming = null">{{ t('common.cancel') }}</NButton>
-            <span v-if="renameError" class="error" role="alert" :data-testid="`rename-error-${f.id}`">{{ renameError }}</span>
+            >
+            <NButton
+              size="small"
+              type="primary"
+              attr-type="submit"
+              :loading="busy === `folder:${f.id}`"
+              :disabled="!renameValue"
+            >
+              {{ t('common.confirm') }}
+            </NButton>
+            <NButton
+              size="small"
+              class="rg-subtle"
+              @click="renaming = null"
+            >
+              {{ t('common.cancel') }}
+            </NButton>
+            <span
+              v-if="renameError"
+              class="error"
+              role="alert"
+              :data-testid="`rename-error-${f.id}`"
+            >{{ renameError }}</span>
           </form>
-          <h2 v-else class="rg-panel-title">
+          <h2
+            v-else
+            class="rg-panel-title"
+          >
             <span class="folder-name">{{ f.name }}</span>
-            <span v-if="f.is_default" class="badge compact tone-accent">{{ t('blueprints.folderDefault') }}</span>
-            <span v-if="!f.enabled" class="badge compact">{{ t('blueprints.folderDisabled') }}</span>
+            <span
+              v-if="f.is_default"
+              class="badge compact tone-accent"
+            >{{ t('blueprints.folderDefault') }}</span>
+            <span
+              v-if="!f.enabled"
+              class="badge compact"
+            >{{ t('blueprints.folderDisabled') }}</span>
           </h2>
         </div>
         <div class="folder-tools">
@@ -900,11 +1179,24 @@ watch(
               :aria-label="t('blueprints.folderToggle', { name: f.name })"
               :data-testid="`folder-toggle-${f.id}`"
               @change="toggleFolder($event, f)"
-            />
+            >
           </label>
-          <NDropdown trigger="click" :options="folderMenu(f, fi)" @select="(k: string) => onFolderMenu(f, fi, k)">
-            <NButton size="small" quaternary class="menu-btn" :aria-label="t('blueprints.folderMenu', { name: f.name })" :data-testid="`folder-menu-${f.id}`">
-              <AppIcon name="more" :size="15" />
+          <NDropdown
+            trigger="click"
+            :options="folderMenu(f, fi)"
+            @select="(k: string) => onFolderMenu(f, fi, k)"
+          >
+            <NButton
+              size="small"
+              quaternary
+              class="menu-btn"
+              :aria-label="t('blueprints.folderMenu', { name: f.name })"
+              :data-testid="`folder-menu-${f.id}`"
+            >
+              <AppIcon
+                name="more"
+                :size="15"
+              />
             </NButton>
           </NDropdown>
         </div>
@@ -913,15 +1205,40 @@ watch(
         <table class="rg-table">
           <thead>
             <tr>
-              <th v-if="canManage" scope="col" class="grip-col"><span class="sr-only">{{ t('blueprints.order') }}</span></th>
-              <th scope="col">{{ t('blueprints.name') }}</th>
-              <th scope="col">{{ t('blueprints.event') }}</th>
-              <th scope="col">{{ t('blueprints.enabled') }}</th>
-              <th scope="col">{{ t('blueprints.debug') }}</th>
-              <th scope="col">{{ t('blueprints.onFailure') }}</th>
-              <th scope="col">{{ t('blueprints.version') }}</th>
-              <th scope="col">{{ t('blueprints.updated') }}</th>
-              <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
+              <th
+                v-if="canManage"
+                scope="col"
+                class="grip-col"
+              >
+                <span class="sr-only">{{ t('blueprints.order') }}</span>
+              </th>
+              <th scope="col">
+                {{ t('blueprints.name') }}
+              </th>
+              <th scope="col">
+                {{ t('blueprints.event') }}
+              </th>
+              <th scope="col">
+                {{ t('blueprints.enabled') }}
+              </th>
+              <th scope="col">
+                {{ t('blueprints.debug') }}
+              </th>
+              <th scope="col">
+                {{ t('blueprints.onFailure') }}
+              </th>
+              <th scope="col">
+                {{ t('blueprints.version') }}
+              </th>
+              <th scope="col">
+                {{ t('blueprints.updated') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                <span class="sr-only">{{ t('llmUpstreams.actions') }}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -937,7 +1254,17 @@ watch(
               @dragover="overRow($event, f, i)"
               @drop="drop"
             >
-              <td v-if="canManage" class="grip-col" aria-hidden="true" @click.stop><span class="grip"><AppIcon name="grip" :size="14" /></span></td>
+              <td
+                v-if="canManage"
+                class="grip-col"
+                aria-hidden="true"
+                @click.stop
+              >
+                <span class="grip"><AppIcon
+                  name="grip"
+                  :size="14"
+                /></span>
+              </td>
               <td class="lead">
                 <RouterLink
                   :to="`/groups/${groupId}/blueprints/${b.id}`"
@@ -945,11 +1272,18 @@ watch(
                   draggable="false"
                   :aria-describedby="b.description ? `bp-desc-${b.id}` : undefined"
                   :data-testid="`open-${b.id}`"
-                  >{{ b.name }}</RouterLink
-                >
-                <small v-if="b.description" :id="`bp-desc-${b.id}`" class="bp-summary" :title="b.description" :data-testid="`description-${b.id}`">{{ b.description }}</small>
+                >{{ b.name }}</RouterLink>
+                <small
+                  v-if="b.description"
+                  :id="`bp-desc-${b.id}`"
+                  class="bp-summary"
+                  :title="b.description"
+                  :data-testid="`description-${b.id}`"
+                >{{ b.description }}</small>
               </td>
-              <td :data-label="t('blueprints.event')"><span class="badge">{{ t(`blueprintTerms.event.${b.event}`) }}</span></td>
+              <td :data-label="t('blueprints.event')">
+                <span class="badge">{{ t(`blueprintTerms.event.${b.event}`) }}</span>
+              </td>
               <td :data-label="t('blueprints.enabled')">
                 <input
                   type="checkbox"
@@ -960,32 +1294,78 @@ watch(
                   :aria-label="t('blueprints.toggle', { name: b.name })"
                   :data-testid="`toggle-${b.id}`"
                   @change="toggleBlueprint($event, b)"
-                />
+                >
               </td>
               <td :data-label="t('blueprints.debug')">
-                <span v-if="debugLeft(b)" class="badge tone-warning mono" :data-testid="`debug-${b.id}`">{{ t('blueprints.debugOn', { time: debugLeft(b) }) }}</span>
-                <span v-else class="muted" :data-testid="`debug-${b.id}`">{{ t('blueprints.debugOff') }}</span>
+                <span
+                  v-if="debugLeft(b)"
+                  class="badge tone-warning mono"
+                  :data-testid="`debug-${b.id}`"
+                >{{ t('blueprints.debugOn', { time: debugLeft(b) }) }}</span>
+                <span
+                  v-else
+                  class="muted"
+                  :data-testid="`debug-${b.id}`"
+                >{{ t('blueprints.debugOff') }}</span>
               </td>
               <td :data-label="t('blueprints.onFailure')">
                 <span :data-testid="`on-failure-${b.id}`">{{ t(`blueprintTerms.onFailure.${b.on_failure}`) }}</span>
               </td>
-              <td class="mono" :data-label="t('blueprints.version')">v{{ b.current_version }}</td>
-              <td class="mono" :data-label="t('blueprints.updated')">{{ dateTime(b.updated_at) }}</td>
+              <td
+                class="mono"
+                :data-label="t('blueprints.version')"
+              >
+                v{{ b.current_version }}
+              </td>
+              <td
+                class="mono"
+                :data-label="t('blueprints.updated')"
+              >
+                {{ dateTime(b.updated_at) }}
+              </td>
               <td class="end">
                 <span class="rg-actions">
-                  <NDropdown v-if="canManage" trigger="click" :options="blueprintMenu(f, i)" :disabled="!canMove || busy === `delete:${b.id}`" @select="(k: string) => onBlueprintMenu(f, b, i, k)">
-                    <NButton size="small" quaternary class="menu-btn" :aria-label="t('blueprints.blueprintMenu', { name: b.name })" :data-testid="`menu-${b.id}`">
-                      <AppIcon name="more" :size="15" />
+                  <NDropdown
+                    v-if="canManage"
+                    trigger="click"
+                    :options="blueprintMenu(f, i)"
+                    :disabled="!canMove || busy === `delete:${b.id}`"
+                    @select="(k: string) => onBlueprintMenu(f, b, i, k)"
+                  >
+                    <NButton
+                      size="small"
+                      quaternary
+                      class="menu-btn"
+                      :aria-label="t('blueprints.blueprintMenu', { name: b.name })"
+                      :data-testid="`menu-${b.id}`"
+                    >
+                      <AppIcon
+                        name="more"
+                        :size="15"
+                      />
                     </NButton>
                   </NDropdown>
-                  <NButton v-if="canManage" size="small" class="rg-danger" :disabled="busy === `delete:${b.id}`" :data-testid="`delete-${b.id}`" @click="askDelete(b)">
+                  <NButton
+                    v-if="canManage"
+                    size="small"
+                    class="rg-danger"
+                    :disabled="busy === `delete:${b.id}`"
+                    :data-testid="`delete-${b.id}`"
+                    @click="askDelete(b)"
+                  >
                     {{ t('blueprints.delete') }}
                   </NButton>
                 </span>
               </td>
             </tr>
-            <tr v-if="!f.blueprints?.length" class="placeholder" :class="{ 'drop-into': over?.kind === 'blueprint' && over.folder === f.id }">
-              <td :colspan="canManage ? 9 : 8">{{ drag?.kind === 'blueprint' ? t('blueprints.dropHere') : t('blueprints.folderEmpty') }}</td>
+            <tr
+              v-if="!f.blueprints?.length"
+              class="placeholder"
+              :class="{ 'drop-into': over?.kind === 'blueprint' && over.folder === f.id }"
+            >
+              <td :colspan="canManage ? 9 : 8">
+                {{ drag?.kind === 'blueprint' ? t('blueprints.dropHere') : t('blueprints.folderEmpty') }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -993,11 +1373,32 @@ watch(
     </section>
   </template>
 
-  <DialogShell v-model:show="creating" :title="t('blueprints.createTitle')" :busy="submitting" :dirty="!!newName" testid="create-dialog">
-    <template #desc>{{ t('blueprints.createDesc') }}</template>
-    <form id="create-form" class="dialog-form" data-testid="create-form" @submit.prevent="submitCreate">
-      <div v-if="createError && createError.summary !== createError.name" class="rg-notice tone-red" role="alert" data-testid="create-error">
-        <AppIcon name="warn" :size="16" /><span>{{ createError.summary }}</span>
+  <DialogShell
+    v-model:show="creating"
+    :title="t('blueprints.createTitle')"
+    :busy="submitting"
+    :dirty="!!newName"
+    testid="create-dialog"
+  >
+    <template #desc>
+      {{ t('blueprints.createDesc') }}
+    </template>
+    <form
+      id="create-form"
+      class="dialog-form"
+      data-testid="create-form"
+      @submit.prevent="submitCreate"
+    >
+      <div
+        v-if="createError && createError.summary !== createError.name"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="create-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ createError.summary }}</span>
       </div>
       <label class="rg-field">
         <span class="label">{{ t('blueprints.name') }}</span>
@@ -1010,49 +1411,146 @@ watch(
           :aria-invalid="!!createError?.name"
           :aria-describedby="createError?.name ? 'create-name-error' : undefined"
           data-testid="create-name"
-        />
-        <span v-if="createError?.name" id="create-name-error" class="error" role="alert" data-testid="create-name-error">{{ createError.name }}</span>
-        <span v-else class="hint">{{ t('blueprints.nameHint') }}</span>
+        >
+        <span
+          v-if="createError?.name"
+          id="create-name-error"
+          class="error"
+          role="alert"
+          data-testid="create-name-error"
+        >{{ createError.name }}</span>
+        <span
+          v-else
+          class="hint"
+        >{{ t('blueprints.nameHint') }}</span>
       </label>
       <fieldset class="rg-field events">
-        <legend class="label">{{ t('blueprints.event') }}</legend>
-        <SegControl v-model="newEvent" :options="eventOptions" :aria-label="t('blueprints.event')" />
-        <span v-if="createError?.event" class="error">{{ createError.event }}</span>
-        <span v-else class="hint">{{ t('blueprints.eventHint') }}</span>
+        <legend class="label">
+          {{ t('blueprints.event') }}
+        </legend>
+        <SegControl
+          v-model="newEvent"
+          :options="eventOptions"
+          :aria-label="t('blueprints.event')"
+        />
+        <span
+          v-if="createError?.event"
+          class="error"
+        >{{ createError.event }}</span>
+        <span
+          v-else
+          class="hint"
+        >{{ t('blueprints.eventHint') }}</span>
       </fieldset>
     </form>
     <template #footer>
-      <NButton class="rg-subtle" :disabled="submitting" @click="creating = false">{{ t('common.cancel') }}</NButton>
-      <NButton attr-type="submit" form="create-form" type="primary" :loading="submitting" :disabled="submitting || !newName" data-testid="create-submit">
+      <NButton
+        class="rg-subtle"
+        :disabled="submitting"
+        @click="creating = false"
+      >
+        {{ t('common.cancel') }}
+      </NButton>
+      <NButton
+        attr-type="submit"
+        form="create-form"
+        type="primary"
+        :loading="submitting"
+        :disabled="submitting || !newName"
+        data-testid="create-submit"
+      >
         {{ t('blueprints.create') }}
       </NButton>
     </template>
   </DialogShell>
 
-  <DialogShell :show="!!pendingFile" :title="t('blueprintImport.pickFolder')" testid="import-folder-dialog" @update:show="(v: boolean) => !v && (pendingFile = null)">
-    <template #desc>{{ t('blueprintImport.pickFolderDesc', { name: pendingFile?.blueprints?.[0]?.name ?? '' }) }}</template>
-    <form id="import-folder-form" class="dialog-form" data-testid="import-folder-form" @submit.prevent="confirmImportFolder">
+  <DialogShell
+    :show="!!pendingFile"
+    :title="t('blueprintImport.pickFolder')"
+    testid="import-folder-dialog"
+    @update:show="(v: boolean) => !v && (pendingFile = null)"
+  >
+    <template #desc>
+      {{ t('blueprintImport.pickFolderDesc', { name: pendingFile?.blueprints?.[0]?.name ?? '' }) }}
+    </template>
+    <form
+      id="import-folder-form"
+      class="dialog-form"
+      data-testid="import-folder-form"
+      @submit.prevent="confirmImportFolder"
+    >
       <fieldset class="import-folders">
-        <legend class="sr-only">{{ t('blueprintImport.pickFolder') }}</legend>
-        <label v-for="f in folders" :key="f.id" class="import-folder" :class="{ on: importFolder === f.id }">
-          <input v-model="importFolder" type="radio" name="import-folder" :value="f.id" :data-autofocus="importFolder === f.id || undefined" :data-testid="`import-folder-${f.id}`" />
+        <legend class="sr-only">
+          {{ t('blueprintImport.pickFolder') }}
+        </legend>
+        <label
+          v-for="f in folders"
+          :key="f.id"
+          class="import-folder"
+          :class="{ on: importFolder === f.id }"
+        >
+          <input
+            v-model="importFolder"
+            type="radio"
+            name="import-folder"
+            :value="f.id"
+            :data-autofocus="importFolder === f.id || undefined"
+            :data-testid="`import-folder-${f.id}`"
+          >
           <span class="import-folder-name">{{ f.name }}</span>
-          <span v-if="f.is_default" class="badge compact tone-accent">{{ t('blueprints.folderDefault') }}</span>
+          <span
+            v-if="f.is_default"
+            class="badge compact tone-accent"
+          >{{ t('blueprints.folderDefault') }}</span>
           <span class="muted mono meta">{{ t('blueprints.count', { n: f.blueprints?.length ?? 0 }) }}</span>
         </label>
       </fieldset>
     </form>
     <template #footer>
-      <NButton class="rg-subtle" @click="pendingFile = null">{{ t('common.cancel') }}</NButton>
-      <NButton attr-type="submit" form="import-folder-form" type="primary" :disabled="importFolder === null" data-testid="import-folder-submit">{{ t('blueprintImport.start') }}</NButton>
+      <NButton
+        class="rg-subtle"
+        @click="pendingFile = null"
+      >
+        {{ t('common.cancel') }}
+      </NButton>
+      <NButton
+        attr-type="submit"
+        form="import-folder-form"
+        type="primary"
+        :disabled="importFolder === null"
+        data-testid="import-folder-submit"
+      >
+        {{ t('blueprintImport.start') }}
+      </NButton>
     </template>
   </DialogShell>
 
-  <DialogShell v-model:show="folderCreating" :title="t('blueprints.folderCreate')" :busy="submitting" :dirty="!!folderName" testid="folder-dialog">
-    <template #desc>{{ t('blueprints.folderCreateDesc', { n: layout?.folder_count ?? 0, limit: layout?.folder_limit ?? 0 }) }}</template>
-    <form id="folder-form" class="dialog-form" data-testid="folder-form" @submit.prevent="submitFolder">
-      <div v-if="folderError && folderError.summary !== folderError.name" class="rg-notice tone-red" role="alert" data-testid="folder-error">
-        <AppIcon name="warn" :size="16" /><span>{{ folderError.summary }}</span>
+  <DialogShell
+    v-model:show="folderCreating"
+    :title="t('blueprints.folderCreate')"
+    :busy="submitting"
+    :dirty="!!folderName"
+    testid="folder-dialog"
+  >
+    <template #desc>
+      {{ t('blueprints.folderCreateDesc', { n: layout?.folder_count ?? 0, limit: layout?.folder_limit ?? 0 }) }}
+    </template>
+    <form
+      id="folder-form"
+      class="dialog-form"
+      data-testid="folder-form"
+      @submit.prevent="submitFolder"
+    >
+      <div
+        v-if="folderError && folderError.summary !== folderError.name"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="folder-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ folderError.summary }}</span>
       </div>
       <label class="rg-field">
         <span class="label">{{ t('blueprints.folderName') }}</span>
@@ -1065,14 +1563,36 @@ watch(
           :aria-invalid="!!folderError?.name"
           :aria-describedby="folderError?.name ? 'folder-name-error' : undefined"
           data-testid="folder-name"
-        />
-        <span v-if="folderError?.name" id="folder-name-error" class="error" role="alert" data-testid="folder-name-error">{{ folderError.name }}</span>
-        <span v-else class="hint">{{ t('blueprints.folderNameHint') }}</span>
+        >
+        <span
+          v-if="folderError?.name"
+          id="folder-name-error"
+          class="error"
+          role="alert"
+          data-testid="folder-name-error"
+        >{{ folderError.name }}</span>
+        <span
+          v-else
+          class="hint"
+        >{{ t('blueprints.folderNameHint') }}</span>
       </label>
     </form>
     <template #footer>
-      <NButton class="rg-subtle" :disabled="submitting" @click="folderCreating = false">{{ t('common.cancel') }}</NButton>
-      <NButton attr-type="submit" form="folder-form" type="primary" :loading="submitting" :disabled="submitting || !folderName" data-testid="folder-submit">
+      <NButton
+        class="rg-subtle"
+        :disabled="submitting"
+        @click="folderCreating = false"
+      >
+        {{ t('common.cancel') }}
+      </NButton>
+      <NButton
+        attr-type="submit"
+        form="folder-form"
+        type="primary"
+        :loading="submitting"
+        :disabled="submitting || !folderName"
+        data-testid="folder-submit"
+      >
         {{ t('blueprints.folderCreate') }}
       </NButton>
     </template>

@@ -148,12 +148,24 @@ const facts = computed(() => {
 </script>
 
 <template>
-  <div class="tv" :data-testid="`trace-${trace.id}`">
-    <TraceHeader :trace="trace" :graph="graph" jump-failed @show-failed="onShowFailed" />
+  <div
+    class="tv"
+    :data-testid="`trace-${trace.id}`"
+  >
+    <TraceHeader
+      :trace="trace"
+      :graph="graph"
+      jump-failed
+      @show-failed="onShowFailed"
+    />
 
     <div class="tv-main">
       <div class="tv-left">
-        <section ref="graphEl" class="tv-graph" :aria-label="t('trace.graph')">
+        <section
+          ref="graphEl"
+          class="tv-graph"
+          :aria-label="t('trace.graph')"
+        >
           <BlueprintCanvas
             v-if="graph"
             ref="canvas"
@@ -165,27 +177,46 @@ const facts = computed(() => {
             :label="`${trace.blueprint_name} · v${trace.version}`"
             @select="onCanvasSelect"
           />
-          <div v-else class="tv-graph-gone" data-testid="trace-graph-gone">
-            <AppIcon name="blueprint" :size="20" />
+          <div
+            v-else
+            class="tv-graph-gone"
+            data-testid="trace-graph-gone"
+          >
+            <AppIcon
+              name="blueprint"
+              :size="20"
+            />
             <p>{{ t('trace.graphGone', { n: trace.version }) }}</p>
           </div>
         </section>
 
-        <section class="tv-card" :aria-label="t('trace.snapshot')">
-          <h3 class="tv-h">{{ t('trace.snapshot') }}</h3>
+        <section
+          class="tv-card"
+          :aria-label="t('trace.snapshot')"
+        >
+          <h3 class="tv-h">
+            {{ t('trace.snapshot') }}
+          </h3>
           <dl class="tv-kv">
             <template v-if="message">
               <div>
                 <dt>{{ t('trace.sender') }}</dt>
                 <dd>{{ sender ?? t('common.unknown') }}</dd>
               </div>
-              <div v-if="message.text || message.caption" class="wide">
+              <div
+                v-if="message.text || message.caption"
+                class="wide"
+              >
                 <dt>{{ message.text ? t('trace.text') : t('trace.caption') }}</dt>
-                <dd class="tv-quote">{{ message.text || message.caption }}</dd>
+                <dd class="tv-quote">
+                  {{ message.text || message.caption }}
+                </dd>
               </div>
               <div v-if="message.media?.length">
                 <dt>{{ t('trace.media') }}</dt>
-                <dd class="mono">{{ message.media.map((m) => m.type).join(', ') }}</dd>
+                <dd class="mono">
+                  {{ message.media.map((m) => m.type).join(', ') }}
+                </dd>
               </div>
               <div v-if="message.forward_origin">
                 <dt>{{ t('trace.forwarded') }}</dt>
@@ -193,7 +224,9 @@ const facts = computed(() => {
               </div>
               <div v-if="message.reply">
                 <dt>{{ t('trace.reply') }}</dt>
-                <dd class="tv-quote">{{ message.reply.text || message.reply.caption || '—' }}</dd>
+                <dd class="tv-quote">
+                  {{ message.reply.text || message.reply.caption || '—' }}
+                </dd>
               </div>
             </template>
             <template v-else-if="join">
@@ -211,21 +244,38 @@ const facts = computed(() => {
                 <dt>{{ t('trace.applicant') }}</dt>
                 <dd>{{ person(request.applicant) ?? t('common.unknown') }}</dd>
               </div>
-              <div v-if="requestedAt" data-testid="snapshot-request-date">
+              <div
+                v-if="requestedAt"
+                data-testid="snapshot-request-date"
+              >
                 <dt>{{ t('trace.requestedAt') }}</dt>
-                <dd class="mono">{{ requestedAt }}</dd>
+                <dd class="mono">
+                  {{ requestedAt }}
+                </dd>
               </div>
-              <div v-if="request.invite_link" data-testid="snapshot-request-link">
+              <div
+                v-if="request.invite_link"
+                data-testid="snapshot-request-link"
+              >
                 <dt>{{ t('trace.requestLink') }}</dt>
                 <dd>{{ request.invite_link.name || t('trace.join.unnamed') }}</dd>
               </div>
-              <div v-if="request.bio" class="wide" data-testid="snapshot-request-bio">
+              <div
+                v-if="request.bio"
+                class="wide"
+                data-testid="snapshot-request-bio"
+              >
                 <dt>{{ t('trace.requestBio') }}</dt>
-                <dd class="tv-quote">{{ request.bio }}</dd>
+                <dd class="tv-quote">
+                  {{ request.bio }}
+                </dd>
               </div>
             </template>
           </dl>
-          <details class="tv-fold" data-testid="snapshot-raw">
+          <details
+            class="tv-fold"
+            data-testid="snapshot-raw"
+          >
             <summary>{{ t('trace.snapshotRaw') }}</summary>
             <pre class="tv-pre mono">{{ rawSnapshot }}</pre>
           </details>
@@ -233,17 +283,42 @@ const facts = computed(() => {
       </div>
 
       <div class="tv-right">
-        <TraceSteps ref="stepList" :trace="trace" :graph="graph" :selected="focused" @select="onStepSelect" />
+        <TraceSteps
+          ref="stepList"
+          :trace="trace"
+          :graph="graph"
+          :selected="focused"
+          @select="onStepSelect"
+        />
 
-        <section class="tv-card" :aria-label="t('trace.facts')">
-          <h3 class="tv-h">{{ t('trace.facts') }}</h3>
-          <p v-if="!facts.length" class="muted tv-note">{{ t('trace.noFacts') }}</p>
-          <ul v-else class="tv-facts">
-            <li v-for="k in facts" :key="k" :data-testid="`fact-${k}`">
+        <section
+          class="tv-card"
+          :aria-label="t('trace.facts')"
+        >
+          <h3 class="tv-h">
+            {{ t('trace.facts') }}
+          </h3>
+          <p
+            v-if="!facts.length"
+            class="muted tv-note"
+          >
+            {{ t('trace.noFacts') }}
+          </p>
+          <ul
+            v-else
+            class="tv-facts"
+          >
+            <li
+              v-for="k in facts"
+              :key="k"
+              :data-testid="`fact-${k}`"
+            >
               {{ te(`trace.fact.${k}`) ? t(`trace.fact.${k}`) : k }}
             </li>
           </ul>
-          <h3 class="tv-h">{{ t('trace.profiles') }}</h3>
+          <h3 class="tv-h">
+            {{ t('trace.profiles') }}
+          </h3>
           <TraceProfiles :profiles="trace.profiles" />
         </section>
       </div>

@@ -25,7 +25,7 @@ export function useConfirm() {
       }
       const dismiss = () => {
         if (busy) return false
-        finish(() => resolve(false))
+        finish(() => { resolve(false); })
       }
       const open = o.tone === 'danger' ? dialog.error : dialog.warning
       const d = open({
@@ -43,9 +43,9 @@ export function useConfirm() {
           d.closeOnEsc = false
           try {
             await o.action()
-            finish(() => resolve(true))
+            finish(() => { resolve(true); })
           } catch (e) {
-            finish(() => reject(e))
+            finish(() => { reject(e); })
           }
           return true
         },
@@ -53,7 +53,7 @@ export function useConfirm() {
         onClose: dismiss,
         onMaskClick: () => void dismiss(),
         onEsc: () => void dismiss(),
-        onAfterLeave: () => finish(() => resolve(false)),
+        onAfterLeave: () => { finish(() => { resolve(false); }); },
       })
     })
   }

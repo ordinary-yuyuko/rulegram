@@ -14,6 +14,8 @@ type Choice = 'default' | 'custom' | 'unlimited'
 type Field = 'item_limit' | 'rate' | 'burst'
 type Draft = { item: Choice; itemValue: string; rate: Choice; rateValue: string; burstValue: string; disabled: boolean }
 
+const props = defineProps<{ groupId: number }>()
+const emit = defineEmits<{ saved: [] }>()
 const CHOICES: Choice[] = ['default', 'custom', 'unlimited']
 const RANGE: Record<Field, { min: number; max: number }> = {
   item_limit: { min: 1, max: 10_000_000 },
@@ -21,9 +23,6 @@ const RANGE: Record<Field, { min: number; max: number }> = {
   burst: { min: 1, max: 10_000 },
 }
 const QUEUE = 600
-
-const props = defineProps<{ groupId: number }>()
-const emit = defineEmits<{ saved: [] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -191,22 +190,70 @@ async function save() {
 </script>
 
 <template>
-  <section class="rg-panel" data-testid="group-kv-limits" :aria-busy="loading || saving">
+  <section
+    class="rg-panel"
+    data-testid="group-kv-limits"
+    :aria-busy="loading || saving"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('group.kvLimits.title') }}</h2>
-        <p class="rg-panel-desc">{{ t('group.kvLimits.desc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="lock"
+            :size="16"
+          />{{ t('group.kvLimits.title') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('group.kvLimits.desc') }}
+        </p>
       </div>
-      <span v-if="custom" class="badge tone-warning" data-testid="kv-custom">{{ t('group.grantsCustom') }}</span>
+      <span
+        v-if="custom"
+        class="badge tone-warning"
+        data-testid="kv-custom"
+      >{{ t('group.grantsCustom') }}</span>
     </div>
-    <div v-if="loadFailed" class="rg-notice tone-red" role="alert" data-testid="kv-limits-load-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('group.kvLimits.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" data-testid="kv-limits-retry" @click="load">{{ t('common.retry') }}</NButton>
+    <div
+      v-if="loadFailed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="kv-limits-load-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('group.kvLimits.loadFailed') }}</span>
+      <NButton
+        size="small"
+        :loading="loading"
+        data-testid="kv-limits-retry"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <div v-else-if="!limits || !draft" class="rg-more"><NSpin size="small" /></div>
-    <form v-else class="kl" data-testid="kv-limits-form" @submit.prevent="save">
-      <div v-if="saveFailed" class="rg-notice tone-red" role="alert" data-testid="kv-limits-error">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.actionFailed') }}</span>
+    <div
+      v-else-if="!limits || !draft"
+      class="rg-more"
+    >
+      <NSpin size="small" />
+    </div>
+    <form
+      v-else
+      class="kl"
+      data-testid="kv-limits-form"
+      @submit.prevent="save"
+    >
+      <div
+        v-if="saveFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="kv-limits-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.actionFailed') }}</span>
       </div>
       <div class="kl-row">
         <div class="kl-name">
@@ -221,7 +268,10 @@ async function save() {
             :disabled="saving"
             @update:model-value="(c: Choice) => choose('item', c)"
           />
-          <label v-if="draft.item === 'custom'" class="rg-field kl-field">
+          <label
+            v-if="draft.item === 'custom'"
+            class="rg-field kl-field"
+          >
             <span class="label">{{ t('group.kvLimits.itemLimit') }}</span>
             <span class="kl-num">
               <input
@@ -232,10 +282,15 @@ async function save() {
                 :disabled="saving"
                 :aria-invalid="!!errors.item_limit"
                 data-testid="kv-item-value"
-              />
+              >
               <span class="kl-unit">{{ t('group.kvLimits.itemsUnit') }}</span>
             </span>
-            <span v-if="errors.item_limit" class="error" role="alert" data-testid="kv-item-error">{{ errors.item_limit }}</span>
+            <span
+              v-if="errors.item_limit"
+              class="error"
+              role="alert"
+              data-testid="kv-item-error"
+            >{{ errors.item_limit }}</span>
           </label>
         </div>
       </div>
@@ -252,7 +307,10 @@ async function save() {
             :disabled="saving"
             @update:model-value="(c: Choice) => choose('rate', c)"
           />
-          <span v-if="draft.rate === 'custom'" class="kl-pair">
+          <span
+            v-if="draft.rate === 'custom'"
+            class="kl-pair"
+          >
             <label class="rg-field kl-field">
               <span class="label">{{ t('group.kvLimits.rateLabel') }}</span>
               <span class="kl-num">
@@ -264,10 +322,15 @@ async function save() {
                   :disabled="saving"
                   :aria-invalid="!!errors.rate"
                   data-testid="kv-rate-value"
-                />
+                >
                 <span class="kl-unit">{{ t('group.kvLimits.rateUnit') }}</span>
               </span>
-              <span v-if="errors.rate" class="error" role="alert" data-testid="kv-rate-error">{{ errors.rate }}</span>
+              <span
+                v-if="errors.rate"
+                class="error"
+                role="alert"
+                data-testid="kv-rate-error"
+              >{{ errors.rate }}</span>
             </label>
             <label class="rg-field kl-field">
               <span class="label">{{ t('group.kvLimits.burstLabel') }}</span>
@@ -280,30 +343,72 @@ async function save() {
                   :disabled="saving"
                   :aria-invalid="!!errors.burst"
                   data-testid="kv-burst-value"
-                />
+                >
                 <span class="kl-unit">{{ t('group.kvLimits.burstUnit') }}</span>
               </span>
-              <span v-if="errors.burst" class="error" role="alert" data-testid="kv-burst-error">{{ errors.burst }}</span>
+              <span
+                v-if="errors.burst"
+                class="error"
+                role="alert"
+                data-testid="kv-burst-error"
+              >{{ errors.burst }}</span>
             </label>
           </span>
-          <span v-else-if="errors.burst || errors.rate" class="kl-error" role="alert" data-testid="kv-burst-error">{{ errors.burst || errors.rate }}</span>
+          <span
+            v-else-if="errors.burst || errors.rate"
+            class="kl-error"
+            role="alert"
+            data-testid="kv-burst-error"
+          >{{ errors.burst || errors.rate }}</span>
         </div>
       </div>
       <div class="kl-notes">
-        <p v-if="draft.rate === 'unlimited'" class="rg-fieldset-warn" role="status" data-testid="kv-unlimited-warning">
-          <AppIcon name="warn" :size="12" />{{ t('group.kvLimits.risk') }}
+        <p
+          v-if="draft.rate === 'unlimited'"
+          class="rg-fieldset-warn"
+          role="status"
+          data-testid="kv-unlimited-warning"
+        >
+          <AppIcon
+            name="warn"
+            :size="12"
+          />{{ t('group.kvLimits.risk') }}
         </p>
-        <p class="kl-note" data-testid="kv-queue-note"><AppIcon name="clock" :size="12" />{{ queueNote }}</p>
+        <p
+          class="kl-note"
+          data-testid="kv-queue-note"
+        >
+          <AppIcon
+            name="clock"
+            :size="12"
+          />{{ queueNote }}
+        </p>
       </div>
       <label class="rg-toggle kl-off">
-        <input v-model="draft.disabled" type="checkbox" role="switch" class="rg-switch" :disabled="saving" data-testid="kv-disabled" />
+        <input
+          v-model="draft.disabled"
+          type="checkbox"
+          role="switch"
+          class="rg-switch"
+          :disabled="saving"
+          data-testid="kv-disabled"
+        >
         <span>
           <b>{{ t('group.kvLimits.disable') }}</b>
           <small>{{ t('group.kvLimits.disableDesc') }}</small>
         </span>
       </label>
       <div class="rg-form-actions kl-foot">
-        <NButton attr-type="submit" type="primary" size="small" :loading="saving" :disabled="saving || !dirty" data-testid="kv-limits-save">{{ t('group.kvLimits.save') }}</NButton>
+        <NButton
+          attr-type="submit"
+          type="primary"
+          size="small"
+          :loading="saving"
+          :disabled="saving || !dirty"
+          data-testid="kv-limits-save"
+        >
+          {{ t('group.kvLimits.save') }}
+        </NButton>
       </div>
     </form>
   </section>

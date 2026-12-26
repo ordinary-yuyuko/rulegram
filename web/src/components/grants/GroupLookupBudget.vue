@@ -14,10 +14,9 @@ import { LOOKUP_BUDGET_RANGE, type LookupBudgetField } from './lookupBudget'
 type Choice = 'default' | 'custom'
 type Draft = Record<LookupBudgetField, { choice: Choice; value: string }>
 
+const props = defineProps<{ groupId: number }>()
 const FIELDS: LookupBudgetField[] = ['lookups', 'window_seconds']
 const TESTID: Record<LookupBudgetField, string> = { lookups: 'lookups', window_seconds: 'window' }
-
-const props = defineProps<{ groupId: number }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -131,22 +130,66 @@ async function save() {
 </script>
 
 <template>
-  <div class="glb" data-testid="group-lookup-budget" :aria-busy="loading || saving">
+  <div
+    class="glb"
+    data-testid="group-lookup-budget"
+    :aria-busy="loading || saving"
+  >
     <div class="glb-head">
       <b>{{ t('group.lookupBudget.title') }}</b>
       <small>{{ t('group.lookupBudget.desc') }}</small>
-      <span v-if="budget?.custom" class="badge compact tone-warning" data-testid="budget-custom">{{ t('group.grantsCustom') }}</span>
+      <span
+        v-if="budget?.custom"
+        class="badge compact tone-warning"
+        data-testid="budget-custom"
+      >{{ t('group.grantsCustom') }}</span>
     </div>
-    <div v-if="loadFailed" class="rg-notice tone-red" role="alert" data-testid="budget-load-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('group.lookupBudget.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    <div
+      v-if="loadFailed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="budget-load-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('group.lookupBudget.loadFailed') }}</span>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <div v-else-if="!budget || !draft" class="rg-more"><NSpin size="small" /></div>
-    <form v-else data-testid="budget-form" @submit.prevent="save">
-      <div v-if="saveFailed" class="rg-notice tone-red" role="alert" data-testid="budget-save-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.actionFailed') }}</span>
+    <div
+      v-else-if="!budget || !draft"
+      class="rg-more"
+    >
+      <NSpin size="small" />
+    </div>
+    <form
+      v-else
+      data-testid="budget-form"
+      @submit.prevent="save"
+    >
+      <div
+        v-if="saveFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="budget-save-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.actionFailed') }}</span>
       </div>
-      <div v-for="f in FIELDS" :key="f" class="glb-row" :data-testid="`budget-${TESTID[f]}`">
+      <div
+        v-for="f in FIELDS"
+        :key="f"
+        class="glb-row"
+        :data-testid="`budget-${TESTID[f]}`"
+      >
         <div class="glb-name">
           <b :id="`glb-${f}`">{{ t(`group.lookupBudget.${f}`) }}</b>
           <small>{{ t(`group.lookupBudget.${f}Desc`) }}</small>
@@ -159,7 +202,10 @@ async function save() {
             :disabled="saving"
             @update:model-value="(c: Choice) => choose(f, c)"
           />
-          <label v-if="draft[f].choice === 'custom'" class="rg-field">
+          <label
+            v-if="draft[f].choice === 'custom'"
+            class="rg-field"
+          >
             <span class="label">{{ t(`group.lookupBudget.${f}`) }}</span>
             <span class="glb-num">
               <input
@@ -170,19 +216,36 @@ async function save() {
                 :disabled="saving"
                 :aria-invalid="!!errors[f]"
                 :data-testid="`budget-${TESTID[f]}-value`"
-              />
+              >
               <span class="glb-unit">{{ t(`group.lookupBudget.${f}Unit`) }}</span>
             </span>
           </label>
-          <span v-if="errors[f]" class="glb-error" role="alert" :data-testid="`budget-${TESTID[f]}-error`">{{ errors[f] }}</span>
+          <span
+            v-if="errors[f]"
+            class="glb-error"
+            role="alert"
+            :data-testid="`budget-${TESTID[f]}-error`"
+          >{{ errors[f] }}</span>
         </div>
         <span class="glb-effective">
           <span class="glb-effective-h">{{ t('group.grantEffective') }}</span>
-          <span class="badge compact mono" :data-testid="`budget-${TESTID[f]}-effective`">{{ shown(f, budget.effective[f]) }}</span>
+          <span
+            class="badge compact mono"
+            :data-testid="`budget-${TESTID[f]}-effective`"
+          >{{ shown(f, budget.effective[f]) }}</span>
         </span>
       </div>
       <div class="rg-form-actions glb-foot">
-        <NButton attr-type="submit" type="primary" size="small" :loading="saving" :disabled="saving || !dirty" data-testid="budget-save">{{ t('group.lookupBudget.save') }}</NButton>
+        <NButton
+          attr-type="submit"
+          type="primary"
+          size="small"
+          :loading="saving"
+          :disabled="saving || !dirty"
+          data-testid="budget-save"
+        >
+          {{ t('group.lookupBudget.save') }}
+        </NButton>
       </div>
     </form>
   </div>

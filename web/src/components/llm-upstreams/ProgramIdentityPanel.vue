@@ -11,10 +11,9 @@ import SaveRow from '../SaveRow.vue'
 
 type Field = 'referer' | 'title'
 
+const emit = defineEmits<{ notFound: []; dirty: [dirty: boolean] }>()
 const FIELDS: Field[] = ['referer', 'title']
 const CODES = new Set(['required', 'too_long', 'invalid_url', 'invalid_chars', 'invalid_title'])
-
-const emit = defineEmits<{ notFound: []; dirty: [dirty: boolean] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -34,7 +33,7 @@ const dirty = computed(() => {
   if (!s) return false
   return enabled.value !== s.enabled || FIELDS.some((f) => draft.value[f].trim() !== s[f])
 })
-watch(dirty, (v) => emit('dirty', v))
+watch(dirty, (v) => { emit('dirty', v); })
 
 function discard() {
   if (saved.value) apply(saved.value)
@@ -86,7 +85,7 @@ async function save() {
   } catch (err) {
     const out: Partial<Record<Field, string>> = {}
     for (const e of err instanceof HttpError ? err.errors : []) {
-      const f = e.location.replace(/^body\./, '').match(/^program_identity\.(\w+)$/)?.[1] as Field | undefined
+      const f = (/^program_identity\.(\w+)$/.exec(e.location.replace(/^body\./, '')))?.[1] as Field | undefined
       if (!f || !FIELDS.includes(f)) continue
       out[f] = t(CODES.has(e.message) ? `llmUpstreams.identity.error.${e.message}` : 'llmUpstreams.field.invalid')
     }
@@ -101,30 +100,75 @@ onMounted(load)
 </script>
 
 <template>
-  <section class="rg-panel" data-testid="identity-panel" :aria-busy="loading">
+  <section
+    class="rg-panel"
+    data-testid="identity-panel"
+    :aria-busy="loading"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="tag" :size="16" />{{ t('llmUpstreams.identity.heading') }}</h2>
-        <p class="rg-panel-desc">{{ t('llmUpstreams.identity.desc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="tag"
+            :size="16"
+          />{{ t('llmUpstreams.identity.heading') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('llmUpstreams.identity.desc') }}
+        </p>
       </div>
     </div>
-    <div v-if="loadFailed" class="rg-notice tone-red" role="alert">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="loadFailed"
+      class="rg-notice tone-red"
+      role="alert"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ t('common.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <form v-else class="identity" @submit.prevent="save">
+    <form
+      v-else
+      class="identity"
+      @submit.prevent="save"
+    >
       <div class="settings">
         <label class="rg-toggle switch-row">
-          <input v-model="enabled" type="checkbox" role="switch" class="rg-switch" :disabled="!saved" data-testid="identity-enabled" />
+          <input
+            v-model="enabled"
+            type="checkbox"
+            role="switch"
+            class="rg-switch"
+            :disabled="!saved"
+            data-testid="identity-enabled"
+          >
           <span>
             <b>{{ t('llmUpstreams.identity.enabled') }}</b>
             <small>{{ t('llmUpstreams.identity.enabledHint') }}</small>
           </span>
         </label>
-        <div class="rg-form-grid" :class="{ off: !enabled }">
-          <div v-for="f in FIELDS" :key="f" class="rg-field">
-            <label class="label" :for="`identity-${f}`">{{ t(`llmUpstreams.identity.${f}`) }}</label>
+        <div
+          class="rg-form-grid"
+          :class="{ off: !enabled }"
+        >
+          <div
+            v-for="f in FIELDS"
+            :key="f"
+            class="rg-field"
+          >
+            <label
+              class="label"
+              :for="`identity-${f}`"
+            >{{ t(`llmUpstreams.identity.${f}`) }}</label>
             <span class="input-row">
               <input
                 :id="`identity-${f}`"
@@ -138,7 +182,7 @@ onMounted(load)
                 :aria-invalid="!!fieldErrors[f]"
                 :aria-describedby="fieldErrors[f] ? `identity-${f}-msg identity-${f}-hint` : `identity-${f}-hint`"
                 :data-testid="`identity-${f}`"
-              />
+              >
               <NButton
                 size="small"
                 class="rg-subtle"
@@ -149,12 +193,24 @@ onMounted(load)
                 {{ t('llmUpstreams.identity.restore') }}
               </NButton>
             </span>
-            <span v-if="fieldErrors[f]" :id="`identity-${f}-msg`" class="error" :data-testid="`identity-${f}-error`">{{ fieldErrors[f] }}</span>
-            <span :id="`identity-${f}-hint`" class="hint">{{ t(`llmUpstreams.identity.${f}Hint`, { value: defaults[f] }) }}</span>
+            <span
+              v-if="fieldErrors[f]"
+              :id="`identity-${f}-msg`"
+              class="error"
+              :data-testid="`identity-${f}-error`"
+            >{{ fieldErrors[f] }}</span>
+            <span
+              :id="`identity-${f}-hint`"
+              class="hint"
+            >{{ t(`llmUpstreams.identity.${f}Hint`, { value: defaults[f] }) }}</span>
           </div>
         </div>
       </div>
-      <aside class="preview" data-testid="identity-preview" :aria-label="t('llmUpstreams.identity.preview')">
+      <aside
+        class="preview"
+        data-testid="identity-preview"
+        :aria-label="t('llmUpstreams.identity.preview')"
+      >
         <span class="preview-title">{{ t('llmUpstreams.identity.preview') }}</span>
         <template v-if="enabled">
           <div class="header-line">
@@ -170,11 +226,30 @@ onMounted(load)
             <span class="scope">OpenRouter</span>
           </div>
         </template>
-        <p v-else class="none" data-testid="identity-preview-off"><AppIcon name="shield" :size="13" />{{ t('llmUpstreams.identity.previewOff') }}</p>
+        <p
+          v-else
+          class="none"
+          data-testid="identity-preview-off"
+        >
+          <AppIcon
+            name="shield"
+            :size="13"
+          />{{ t('llmUpstreams.identity.previewOff') }}
+        </p>
       </aside>
       <div class="rg-form-actions">
-        <span v-if="summary" class="grow error-text" role="alert">{{ summary }}</span>
-        <SaveRow :dirty="dirty" :saving="saving" :save-label="t('llmUpstreams.save')" save-testid="identity-save" @discard="discard" />
+        <span
+          v-if="summary"
+          class="grow error-text"
+          role="alert"
+        >{{ summary }}</span>
+        <SaveRow
+          :dirty="dirty"
+          :saving="saving"
+          :save-label="t('llmUpstreams.save')"
+          save-testid="identity-save"
+          @discard="discard"
+        />
       </div>
     </form>
   </section>

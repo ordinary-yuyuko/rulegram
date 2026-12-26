@@ -83,9 +83,18 @@ function toggleAll() {
 </script>
 
 <template>
-  <div class="test-result" :class="tone" role="status" :data-result="result.result" data-testid="test-result">
+  <div
+    class="test-result"
+    :class="tone"
+    role="status"
+    :data-result="result.result"
+    data-testid="test-result"
+  >
     <div class="head">
-      <span class="mark"><AppIcon :name="tone === 'tone-good' ? 'check' : tone === 'tone-warning' ? 'clock' : 'warn'" :size="15" /></span>
+      <span class="mark"><AppIcon
+        :name="tone === 'tone-good' ? 'check' : tone === 'tone-warning' ? 'clock' : 'warn'"
+        :size="15"
+      /></span>
       <div class="text">
         <strong data-testid="test-headline">{{ headline }}</strong>
         <p>{{ hint }}</p>
@@ -93,31 +102,59 @@ function toggleAll() {
       <dl class="facts">
         <div v-if="result.duration_ms !== null">
           <dt>{{ t('testResult.duration') }}</dt>
-          <dd class="mono">{{ result.duration_ms }} ms</dd>
+          <dd class="mono">
+            {{ result.duration_ms }} ms
+          </dd>
         </div>
         <div v-if="result.upstream_status !== null">
           <dt>{{ t('testResult.status') }}</dt>
-          <dd class="mono">{{ result.upstream_status }}</dd>
+          <dd class="mono">
+            {{ result.upstream_status }}
+          </dd>
         </div>
       </dl>
     </div>
-    <div v-if="result.detail" class="detail">
+    <div
+      v-if="result.detail"
+      class="detail"
+    >
       <span>{{ t(result.result === 'unparseable' ? 'testResult.reasonCode' : 'testResult.detail') }}</span>
-      <pre class="mono" data-testid="test-detail">{{ result.detail }}</pre>
+      <pre
+        class="mono"
+        data-testid="test-detail"
+      >{{ result.detail }}</pre>
     </div>
-    <div v-if="result.result === 'ok' && models.length" class="models">
-      <div v-if="pickable" class="models-head">
+    <div
+      v-if="result.result === 'ok' && models.length"
+      class="models"
+    >
+      <div
+        v-if="pickable"
+        class="models-head"
+      >
         <div>
           <b>{{ t('testResult.pickTitle') }}</b>
           <small>{{ t('testResult.pickHint') }}</small>
         </div>
-        <NButton size="small" class="rg-subtle" :disabled="shownModels.length === 0" data-testid="pick-all" @click="toggleAll">
+        <NButton
+          size="small"
+          class="rg-subtle"
+          :disabled="shownModels.length === 0"
+          data-testid="pick-all"
+          @click="toggleAll"
+        >
           {{ t(query.trim() ? (allPicked ? 'testResult.pickNoneShown' : 'testResult.pickAllShown') : allPicked ? 'testResult.pickNone' : 'testResult.pickAll') }}
         </NButton>
       </div>
-      <div v-if="pickable" class="models-search">
+      <div
+        v-if="pickable"
+        class="models-search"
+      >
         <label class="rg-search">
-          <AppIcon name="search" :size="14" />
+          <AppIcon
+            name="search"
+            :size="14"
+          />
           <input
             v-model="query"
             type="search"
@@ -126,21 +163,51 @@ function toggleAll() {
             :aria-label="t('testResult.searchModels')"
             :placeholder="t('testResult.searchModels')"
             data-testid="pick-search"
-          />
+          >
         </label>
-        <span class="mono count" data-testid="pick-count">{{ t('testResult.shownCount', { shown: shownModels.length, total: models.length }) }}</span>
+        <span
+          class="mono count"
+          data-testid="pick-count"
+        >{{ t('testResult.shownCount', { shown: shownModels.length, total: models.length }) }}</span>
       </div>
-      <p v-if="pickable && shownModels.length === 0" class="no-match" data-testid="pick-no-match">{{ t('testResult.noMatch') }}</p>
-      <ul v-else :class="{ pickable }">
-        <li v-for="m in shownModels" :key="m">
-          <label v-if="pickable" class="model">
-            <input v-model="picked" class="rg-check" type="checkbox" :value="m" :data-testid="`pick-${m}`" />
+      <p
+        v-if="pickable && shownModels.length === 0"
+        class="no-match"
+        data-testid="pick-no-match"
+      >
+        {{ t('testResult.noMatch') }}
+      </p>
+      <ul
+        v-else
+        :class="{ pickable }"
+      >
+        <li
+          v-for="m in shownModels"
+          :key="m"
+        >
+          <label
+            v-if="pickable"
+            class="model"
+          >
+            <input
+              v-model="picked"
+              class="rg-check"
+              type="checkbox"
+              :value="m"
+              :data-testid="`pick-${m}`"
+            >
             <span class="mono">{{ m }}</span>
           </label>
-          <span v-else class="model mono">{{ m }}</span>
+          <span
+            v-else
+            class="model mono"
+          >{{ m }}</span>
         </li>
       </ul>
-      <div v-if="pickable" class="models-foot">
+      <div
+        v-if="pickable"
+        class="models-foot"
+      >
         <NButton
           type="primary"
           size="small"

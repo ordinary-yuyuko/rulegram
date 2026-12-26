@@ -96,7 +96,7 @@ const unsaved = computed(() =>
 )
 const nameError = computed(() => (missing.value.name ? t('common.required') : formError.value?.fields.name))
 const baseUrlError = computed(() => (missing.value.base_url ? t('common.required') : formError.value?.fields.base_url))
-watch(unsaved, (v) => emit('dirty', v), { immediate: true })
+watch(unsaved, (v) => { emit('dirty', v); }, { immediate: true })
 
 function apply(d: PlatformLlmUpstreamDetail) {
   detail.value = d
@@ -334,34 +334,94 @@ function maskText(last4: string | null) {
 </script>
 
 <template>
-  <section class="rg-panel editor" data-testid="llm-upstream-editor" :aria-busy="loading">
+  <section
+    class="rg-panel editor"
+    data-testid="llm-upstream-editor"
+    :aria-busy="loading"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title" tabindex="-1">
-          <AppIcon name="plug" :size="16" />
-          <template v-if="isNew">{{ t('llmUpstreams.addPlatform') }}</template>
-          <template v-else>{{ t('llmUpstreams.editPlatform', { name: detail?.name ?? '…' }) }}</template>
+        <h2
+          class="rg-panel-title"
+          tabindex="-1"
+        >
+          <AppIcon
+            name="plug"
+            :size="16"
+          />
+          <template v-if="isNew">
+            {{ t('llmUpstreams.addPlatform') }}
+          </template>
+          <template v-else>
+            {{ t('llmUpstreams.editPlatform', { name: detail?.name ?? '…' }) }}
+          </template>
         </h2>
-        <p class="rg-panel-desc">{{ t(isNew ? 'llmUpstreams.editorNewDesc' : 'llmUpstreams.editorDesc') }}</p>
+        <p class="rg-panel-desc">
+          {{ t(isNew ? 'llmUpstreams.editorNewDesc' : 'llmUpstreams.editorDesc') }}
+        </p>
       </div>
-      <NButton size="small" class="rg-subtle" data-testid="editor-close" @click="emit('close')">{{ t('llmUpstreams.close') }}</NButton>
+      <NButton
+        size="small"
+        class="rg-subtle"
+        data-testid="editor-close"
+        @click="emit('close')"
+      >
+        {{ t('llmUpstreams.close') }}
+      </NButton>
     </div>
 
-    <div v-if="loadError" class="rg-notice tone-red" role="alert" data-testid="editor-load-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="loadError"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="editor-load-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ loadError.summary }}</span>
-      <NButton v-if="loadError.status !== 404 && llmUpstreamId !== null" size="small" @click="load(llmUpstreamId)">{{ t('common.retry') }}</NButton>
+      <NButton
+        v-if="loadError.status !== 404 && llmUpstreamId !== null"
+        size="small"
+        @click="load(llmUpstreamId)"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <div v-else-if="loading && !detail" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
+    <div
+      v-else-if="loading && !detail"
+      class="rg-more"
+    >
+      <NSpin size="small" />{{ t('common.loading') }}
+    </div>
 
-    <div v-if="isNew || detail" class="columns">
+    <div
+      v-if="isNew || detail"
+      class="columns"
+    >
       <div class="column">
-        <form class="rg-form" data-testid="llm-upstream-form" @submit.prevent="save">
-          <div v-if="formError" class="rg-notice tone-red form-notice" role="alert" data-testid="form-error">
-            <AppIcon name="warn" :size="16" />
+        <form
+          class="rg-form"
+          data-testid="llm-upstream-form"
+          @submit.prevent="save"
+        >
+          <div
+            v-if="formError"
+            class="rg-notice tone-red form-notice"
+            role="alert"
+            data-testid="form-error"
+          >
+            <AppIcon
+              name="warn"
+              :size="16"
+            />
             <span>
               {{ formError.summary }}
-              <template v-for="line in formError.extra" :key="line"><br /><span class="mono">{{ line }}</span></template>
+              <template
+                v-for="line in formError.extra"
+                :key="line"
+              ><br><span class="mono">{{ line }}</span></template>
             </span>
           </div>
           <div class="rg-form-grid">
@@ -375,20 +435,46 @@ function maskText(last4: string | null) {
                 :aria-invalid="!!nameError"
                 :aria-describedby="nameError ? `${uid}-name-msg` : undefined"
                 data-testid="llm-upstream-name"
-              />
-              <span v-if="nameError" :id="`${uid}-name-msg`" class="error" data-testid="llm-upstream-name-error">{{ nameError }}</span>
+              >
+              <span
+                v-if="nameError"
+                :id="`${uid}-name-msg`"
+                class="error"
+                data-testid="llm-upstream-name-error"
+              >{{ nameError }}</span>
             </label>
             <div class="rg-field">
               <span class="label">{{ t('llmUpstreams.protocol') }}</span>
-              <ProtocolPicker v-if="isNew" v-model="protocol" :invalid="!!formError?.fields.protocol" testid="llm-upstream-protocol-select" />
-              <div v-else class="rg-readonly" data-testid="llm-upstream-protocol">
-                <AppIcon name="lock" :size="13" />{{ t(`protocols.${protocolKey(protocol)}`) }}
+              <ProtocolPicker
+                v-if="isNew"
+                v-model="protocol"
+                :invalid="!!formError?.fields.protocol"
+                testid="llm-upstream-protocol-select"
+              />
+              <div
+                v-else
+                class="rg-readonly"
+                data-testid="llm-upstream-protocol"
+              >
+                <AppIcon
+                  name="lock"
+                  :size="13"
+                />{{ t(`protocols.${protocolKey(protocol)}`) }}
               </div>
-              <span v-if="!isNew" class="hint">{{ t('llmUpstreams.protocolFixed') }}</span>
-              <span v-if="formError?.fields.protocol" class="error">{{ formError.fields.protocol }}</span>
+              <span
+                v-if="!isNew"
+                class="hint"
+              >{{ t('llmUpstreams.protocolFixed') }}</span>
+              <span
+                v-if="formError?.fields.protocol"
+                class="error"
+              >{{ formError.fields.protocol }}</span>
             </div>
             <div class="rg-field wide">
-              <label class="label" :for="`${uid}-base-url`">{{ t('llmUpstreams.baseUrl') }} <small class="muted">{{ t('common.required') }}</small></label>
+              <label
+                class="label"
+                :for="`${uid}-base-url`"
+              >{{ t('llmUpstreams.baseUrl') }} <small class="muted">{{ t('common.required') }}</small></label>
               <input
                 :id="`${uid}-base-url`"
                 v-model="baseUrl"
@@ -401,26 +487,63 @@ function maskText(last4: string | null) {
                 :aria-invalid="!!baseUrlError"
                 :aria-describedby="baseUrlError ? `${uid}-base-url-msg ${uid}-base-url-hint` : `${uid}-base-url-hint`"
                 data-testid="llm-upstream-base-url"
-              />
-              <span v-if="baseUrlError" :id="`${uid}-base-url-msg`" class="error" data-testid="llm-upstream-base-url-error">{{ baseUrlError }}</span>
+              >
+              <span
+                v-if="baseUrlError"
+                :id="`${uid}-base-url-msg`"
+                class="error"
+                data-testid="llm-upstream-base-url-error"
+              >{{ baseUrlError }}</span>
               <span class="hint rg-examples">
                 <span :id="`${uid}-base-url-hint`">{{ t(`llmUpstreams.baseUrlHint.${protocolKey(protocol)}`) }}</span>
                 <span>{{ t('llmUpstreams.examples') }}</span>
-                <button v-for="ex in examples" :key="ex" type="button" class="rg-example mono" @click="baseUrl = ex">{{ ex }}</button>
+                <button
+                  v-for="ex in examples"
+                  :key="ex"
+                  type="button"
+                  class="rg-example mono"
+                  @click="baseUrl = ex"
+                >{{ ex }}</button>
               </span>
             </div>
             <div class="rg-field wide">
               <span class="label">{{ t('llmUpstreams.key') }}</span>
-              <div v-if="!keyInputShown && detail" class="key-row">
-                <div class="rg-readonly key-mask" data-testid="key-mask">
-                  <AppIcon name="key" :size="13" />
+              <div
+                v-if="!keyInputShown && detail"
+                class="key-row"
+              >
+                <div
+                  class="rg-readonly key-mask"
+                  data-testid="key-mask"
+                >
+                  <AppIcon
+                    name="key"
+                    :size="13"
+                  />
                   <span class="mono">{{ maskText(detail.key_last4) }}</span>
                   <span class="muted">{{ t(detail.key_last4 ? 'llmUpstreams.keySaved' : 'llmUpstreams.keySavedShort') }}</span>
                 </div>
-                <NButton size="small" class="rg-subtle" data-testid="key-overwrite" @click="overwriting = true">{{ t('llmUpstreams.keyOverwrite') }}</NButton>
-                <NButton size="small" class="rg-danger" data-testid="key-delete" @click="askDeleteKey">{{ t('llmUpstreams.keyDelete') }}</NButton>
+                <NButton
+                  size="small"
+                  class="rg-subtle"
+                  data-testid="key-overwrite"
+                  @click="overwriting = true"
+                >
+                  {{ t('llmUpstreams.keyOverwrite') }}
+                </NButton>
+                <NButton
+                  size="small"
+                  class="rg-danger"
+                  data-testid="key-delete"
+                  @click="askDeleteKey"
+                >
+                  {{ t('llmUpstreams.keyDelete') }}
+                </NButton>
               </div>
-              <div v-else class="key-row">
+              <div
+                v-else
+                class="key-row"
+              >
                 <input
                   v-model="key"
                   class="rg-input mono"
@@ -432,30 +555,66 @@ function maskText(last4: string | null) {
                   :aria-invalid="!!formError?.fields.key"
                   :aria-describedby="formError?.fields.key ? `${uid}-key-msg ${uid}-key-hint` : `${uid}-key-hint`"
                   data-testid="llm-upstream-key"
-                />
-                <NButton v-if="overwriting" size="small" class="rg-subtle" @click="cancelOverwrite">
+                >
+                <NButton
+                  v-if="overwriting"
+                  size="small"
+                  class="rg-subtle"
+                  @click="cancelOverwrite"
+                >
                   {{ t('llmUpstreams.keyKeep') }}
                 </NButton>
               </div>
-              <span v-if="formError?.fields.key" :id="`${uid}-key-msg`" class="error">{{ formError.fields.key }}</span>
-              <span :id="`${uid}-key-hint`" class="hint">{{ t('llmUpstreams.keyHint') }}</span>
+              <span
+                v-if="formError?.fields.key"
+                :id="`${uid}-key-msg`"
+                class="error"
+              >{{ formError.fields.key }}</span>
+              <span
+                :id="`${uid}-key-hint`"
+                class="hint"
+              >{{ t('llmUpstreams.keyHint') }}</span>
             </div>
             <div class="rg-field wide">
               <label class="rg-toggle">
-                <input v-model="allowImages" type="checkbox" role="switch" class="rg-switch" data-testid="llm-upstream-allow-images" />
+                <input
+                  v-model="allowImages"
+                  type="checkbox"
+                  role="switch"
+                  class="rg-switch"
+                  data-testid="llm-upstream-allow-images"
+                >
                 <span>
                   <b>{{ t('llmUpstreams.allowImages') }}</b>
                   <small>{{ t('llmUpstreams.allowImagesHint') }}</small>
                 </span>
               </label>
-              <span v-if="protocol === 'openrouter-decisions'" class="hint images-caveat" data-testid="allow-images-caveat">
-                <AppIcon name="warn" :size="12" />{{ t('llmUpstreams.allowImagesOpenRouterDecisions') }}
+              <span
+                v-if="protocol === 'openrouter-decisions'"
+                class="hint images-caveat"
+                data-testid="allow-images-caveat"
+              >
+                <AppIcon
+                  name="warn"
+                  :size="12"
+                />{{ t('llmUpstreams.allowImagesOpenRouterDecisions') }}
               </span>
             </div>
           </div>
-          <RetryFields v-model="retry" :effective="detail?.effective" :warnings="detail?.warnings" :errors="retryError" />
-          <LimitFields v-model="limits" :errors="limitsError" />
-          <QuotaFields v-model="quota" :errors="quotaError" />
+          <RetryFields
+            v-model="retry"
+            :effective="detail?.effective"
+            :warnings="detail?.warnings"
+            :errors="retryError"
+          />
+          <LimitFields
+            v-model="limits"
+            :errors="limitsError"
+          />
+          <QuotaFields
+            v-model="quota"
+            :errors="quotaError"
+          />
           <div class="rg-form-actions">
             <SaveRow
               :dirty="dirty"
@@ -473,28 +632,71 @@ function maskText(last4: string | null) {
                 data-testid="test"
                 @click="runTest"
               >
-                <template #icon><AppIcon name="refresh" :size="14" /></template>
+                <template #icon>
+                  <AppIcon
+                    name="refresh"
+                    :size="14"
+                  />
+                </template>
                 {{ t('llmUpstreams.test') }}
               </NButton>
             </SaveRow>
           </div>
         </form>
 
-        <div v-if="detail && (dirty || testError || testResult)" class="test-block" data-testid="test-block">
-          <p v-if="dirty" class="dirty-hint" data-testid="test-dirty"><AppIcon name="warn" :size="13" />{{ t('llmUpstreams.testDirty') }}</p>
-          <div v-if="testError" class="rg-notice tone-red flush" role="alert" data-testid="test-error">
-            <AppIcon name="warn" :size="16" /><span>{{ testError }}</span>
+        <div
+          v-if="detail && (dirty || testError || testResult)"
+          class="test-block"
+          data-testid="test-block"
+        >
+          <p
+            v-if="dirty"
+            class="dirty-hint"
+            data-testid="test-dirty"
+          >
+            <AppIcon
+              name="warn"
+              :size="13"
+            />{{ t('llmUpstreams.testDirty') }}
+          </p>
+          <div
+            v-if="testError"
+            class="rg-notice tone-red flush"
+            role="alert"
+            data-testid="test-error"
+          >
+            <AppIcon
+              name="warn"
+              :size="16"
+            /><span>{{ testError }}</span>
           </div>
-          <TestResult v-if="testResult" :result="testResult" />
+          <TestResult
+            v-if="testResult"
+            :result="testResult"
+          />
         </div>
-
       </div>
 
-      <div v-if="detail" class="column presets-column">
-        <LLMUpstreamPresets :llm-upstream="detail" :dirty="dirty" :last-test="testResult" @changed="reload" @dirty="(v: boolean) => (presetsDirty = v)" />
+      <div
+        v-if="detail"
+        class="column presets-column"
+      >
+        <LLMUpstreamPresets
+          :llm-upstream="detail"
+          :dirty="dirty"
+          :last-test="testResult"
+          @changed="reload"
+          @dirty="(v: boolean) => (presetsDirty = v)"
+        />
       </div>
-      <div v-else class="column presets-column placeholder-column">
-        <AppIcon name="sliders" :size="20" />
+      <div
+        v-else
+        class="column presets-column placeholder-column"
+      >
+        <AppIcon
+          name="sliders"
+          :size="20"
+        />
         <p>{{ t('llmUpstreams.presetsAfterCreate') }}</p>
       </div>
     </div>

@@ -10,14 +10,15 @@ import SegControl from '../SegControl.vue'
 
 type Choice = 'default' | 'allow' | 'deny'
 
+const props = defineProps<{ groupId: number }>()
+
+const emit = defineEmits<{ changed: [grant: InstanceBotGrantBody] }>()
+
 const CHOICES: { value: Choice; label: string }[] = [
   { value: 'default', label: 'serviceBot.grant.follow' },
   { value: 'allow', label: 'serviceBot.grant.allow' },
   { value: 'deny', label: 'serviceBot.grant.deny' },
 ]
-
-const props = defineProps<{ groupId: number }>()
-const emit = defineEmits<{ changed: [grant: InstanceBotGrantBody] }>()
 
 const { t } = useI18n()
 const message = useMessage()
@@ -91,14 +92,40 @@ watch(
 </script>
 
 <template>
-  <div class="ibg" data-testid="instance-bot-grant" :aria-busy="loading || saving">
-    <div v-if="loadFailed" class="rg-notice tone-red" role="alert" data-testid="instance-bot-grant-load-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('serviceBot.grant.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+  <div
+    class="ibg"
+    data-testid="instance-bot-grant"
+    :aria-busy="loading || saving"
+  >
+    <div
+      v-if="loadFailed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="instance-bot-grant-load-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('serviceBot.grant.loadFailed') }}</span>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
     <template v-else-if="grant">
-      <div v-if="saveFailed" class="rg-notice tone-red" role="alert" data-testid="instance-bot-grant-save-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('serviceBot.grant.saveFailed') }}</span>
+      <div
+        v-if="saveFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="instance-bot-grant-save-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('serviceBot.grant.saveFailed') }}</span>
       </div>
       <div class="ibg-row">
         <div class="ibg-name">
@@ -115,11 +142,20 @@ watch(
         />
         <span class="ibg-effective">
           <span class="ibg-effective-h">{{ t('serviceBot.grant.effective') }}</span>
-          <span class="badge compact" :class="grant.effective ? 'tone-good' : ''" data-testid="instance-bot-grant-effective">{{ allowedText(grant.effective) }}</span>
+          <span
+            class="badge compact"
+            :class="grant.effective ? 'tone-good' : ''"
+            data-testid="instance-bot-grant-effective"
+          >{{ allowedText(grant.effective) }}</span>
         </span>
       </div>
     </template>
-    <div v-else class="rg-more"><NSpin size="small" /></div>
+    <div
+      v-else
+      class="rg-more"
+    >
+      <NSpin size="small" />
+    </div>
   </div>
 </template>
 

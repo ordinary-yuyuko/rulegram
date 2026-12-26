@@ -220,7 +220,7 @@ onMounted(() => {
   void load()
   document.addEventListener('visibilitychange', onVisible)
 })
-onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible))
+onBeforeUnmount(() => { document.removeEventListener('visibilitychange', onVisible); })
 watch(botId, () => {
   bot.value = null
   loaded.value = false
@@ -230,48 +230,147 @@ watch(botId, () => {
 </script>
 
 <template>
-  <PageHead index="02" :section="t('myBots.title')" :title="bot ? `@${bot.username}` : t('myBots.title')">
-    <template v-if="bot">{{ bot.name }}</template>
+  <PageHead
+    index="02"
+    :section="t('myBots.title')"
+    :title="bot ? `@${bot.username}` : t('myBots.title')"
+  >
+    <template v-if="bot">
+      {{ bot.name }}
+    </template>
     <template #actions>
-      <RouterLink to="/my/bots" class="rg-link back" data-testid="back"><AppIcon name="arrow" :size="13" class="flip" />{{ t('myBots.back') }}</RouterLink>
-      <NButton v-if="bot" class="rg-danger" :loading="busy === 'impact' || busy === 'delete'" :disabled="busy !== null" data-testid="delete" @click="askDelete">
-        <template #icon><AppIcon name="trash" :size="15" /></template>
+      <RouterLink
+        to="/my/bots"
+        class="rg-link back"
+        data-testid="back"
+      ><AppIcon
+        name="arrow"
+        :size="13"
+        class="flip"
+      />{{ t('myBots.back') }}</RouterLink>
+      <NButton
+        v-if="bot"
+        class="rg-danger"
+        :loading="busy === 'impact' || busy === 'delete'"
+        :disabled="busy !== null"
+        data-testid="delete"
+        @click="askDelete"
+      >
+        <template #icon>
+          <AppIcon
+            name="trash"
+            :size="15"
+          />
+        </template>
         {{ t('myBots.delete') }}
       </NButton>
     </template>
   </PageHead>
 
-  <section v-if="loaded && error === 404" class="rg-state tone-warning" data-testid="not-found">
-    <AppIcon name="warn" :size="22" />
+  <section
+    v-if="loaded && error === 404"
+    class="rg-state tone-warning"
+    data-testid="not-found"
+  >
+    <AppIcon
+      name="warn"
+      :size="22"
+    />
     <h2>{{ t('myBots.notFound') }}</h2>
     <p>{{ t('myBots.notFoundDesc') }}</p>
   </section>
 
-  <div v-else-if="error !== null" class="rg-notice tone-red" role="alert" data-testid="load-error">
-    <AppIcon name="warn" :size="16" />
+  <div
+    v-else-if="error !== null"
+    class="rg-notice tone-red"
+    role="alert"
+    data-testid="load-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="16"
+    />
     <span>{{ error === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
-    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      @click="load"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </div>
 
-  <div v-if="!loaded" class="rg-state" aria-busy="true"><NSpin size="small" /></div>
+  <div
+    v-if="!loaded"
+    class="rg-state"
+    aria-busy="true"
+  >
+    <NSpin size="small" />
+  </div>
 
   <template v-if="bot">
-    <div v-if="notice" class="rg-notice" :class="notice.tone" role="status" data-testid="notice">
-      <AppIcon :name="notice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" />
+    <div
+      v-if="notice"
+      class="rg-notice"
+      :class="notice.tone"
+      role="status"
+      data-testid="notice"
+    >
+      <AppIcon
+        :name="notice.tone === 'tone-good' ? 'check' : 'warn'"
+        :size="16"
+      />
       <span>{{ notice.text }}</span>
     </div>
 
-    <section class="rg-panel status" :class="STATE_TONE[bot.state]" data-testid="status">
+    <section
+      class="rg-panel status"
+      :class="STATE_TONE[bot.state]"
+      data-testid="status"
+    >
       <div class="status-main">
-        <span class="status-mark" aria-hidden="true"><AppIcon :name="STATE_ICON[bot.state]" :size="18" /></span>
+        <span
+          class="status-mark"
+          aria-hidden="true"
+        ><AppIcon
+          :name="STATE_ICON[bot.state]"
+          :size="18"
+        /></span>
         <div class="status-text">
-          <p class="eyebrow">{{ t('myBots.status') }}</p>
-          <h2 data-testid="state">{{ t(`myBots.states.${bot.state}`) }}</h2>
-          <p class="explain" data-testid="state-desc">{{ t(`myBots.stateDesc.${bot.state}`) }}</p>
-          <p v-if="bot.state === 'occupied'" class="explain muted" data-testid="occupied-hint">{{ t('myBots.occupiedHint') }}</p>
+          <p class="eyebrow">
+            {{ t('myBots.status') }}
+          </p>
+          <h2 data-testid="state">
+            {{ t(`myBots.states.${bot.state}`) }}
+          </h2>
+          <p
+            class="explain"
+            data-testid="state-desc"
+          >
+            {{ t(`myBots.stateDesc.${bot.state}`) }}
+          </p>
+          <p
+            v-if="bot.state === 'occupied'"
+            class="explain muted"
+            data-testid="occupied-hint"
+          >
+            {{ t('myBots.occupiedHint') }}
+          </p>
         </div>
-        <NButton v-if="bot.state === 'occupied'" type="primary" :loading="busy === 'retry'" :disabled="busy !== null" data-testid="retry" @click="retry">
-          <template #icon><AppIcon name="refresh" :size="15" /></template>
+        <NButton
+          v-if="bot.state === 'occupied'"
+          type="primary"
+          :loading="busy === 'retry'"
+          :disabled="busy !== null"
+          data-testid="retry"
+          @click="retry"
+        >
+          <template #icon>
+            <AppIcon
+              name="refresh"
+              :size="15"
+            />
+          </template>
           {{ t('myBots.retry') }}
         </NButton>
       </div>
@@ -285,7 +384,9 @@ watch(botId, () => {
         </div>
         <div>
           <dt>{{ t('myBots.groupsInUse') }}</dt>
-          <dd class="mono">{{ t('myBots.groupsN', { n: bot.groups_in_use }) }}</dd>
+          <dd class="mono">
+            {{ t('myBots.groupsN', { n: bot.groups_in_use }) }}
+          </dd>
         </div>
         <div>
           <dt>{{ t('myBots.idle') }}</dt>
@@ -294,23 +395,47 @@ watch(botId, () => {
               {{ t('myBots.idleFor', { time: relativeTime(bot.idle_since, locale) }) }}
               <small class="mono">{{ dateTime(bot.idle_since) }}</small>
             </template>
-            <template v-else>{{ t('myBots.inUseNow') }}</template>
+            <template v-else>
+              {{ t('myBots.inUseNow') }}
+            </template>
           </dd>
         </div>
         <div>
           <dt>{{ t('myBots.registeredAt') }}</dt>
-          <dd class="mono">{{ dateTime(bot.registered_at) }}</dd>
+          <dd class="mono">
+            {{ dateTime(bot.registered_at) }}
+          </dd>
         </div>
       </dl>
     </section>
 
-    <section class="rg-panel chats" :aria-busy="loading">
+    <section
+      class="rg-panel chats"
+      :aria-busy="loading"
+    >
       <div class="rg-panel-head">
-        <h2 class="rg-panel-title"><AppIcon name="groups" :size="16" />{{ t('myBots.chats') }}</h2>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="groups"
+            :size="16"
+          />{{ t('myBots.chats') }}
+        </h2>
         <div class="rg-panel-tools">
           <span class="mono muted count">{{ t('myBots.chatsN', { n: chats.length }) }}</span>
-          <NButton size="small" class="rg-subtle" :loading="loading" :disabled="loading" data-testid="refresh" @click="load">
-            <template #icon><AppIcon name="refresh" :size="13" /></template>
+          <NButton
+            size="small"
+            class="rg-subtle"
+            :loading="loading"
+            :disabled="loading"
+            data-testid="refresh"
+            @click="load"
+          >
+            <template #icon>
+              <AppIcon
+                name="refresh"
+                :size="13"
+              />
+            </template>
             {{ t('myBots.refresh') }}
           </NButton>
         </div>
@@ -319,29 +444,67 @@ watch(botId, () => {
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('myBots.group') }}</th>
-              <th scope="col">{{ t('myBots.myRole') }}</th>
-              <th scope="col">{{ t('myBots.inUse') }}</th>
-              <th scope="col" class="end">{{ t('myBots.allow') }}</th>
+              <th scope="col">
+                {{ t('myBots.group') }}
+              </th>
+              <th scope="col">
+                {{ t('myBots.myRole') }}
+              </th>
+              <th scope="col">
+                {{ t('myBots.inUse') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('myBots.allow') }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="c in chats" :key="c.chat_id" :class="{ off: locked(c) }" :data-testid="`chat-${c.chat_id}`">
+            <tr
+              v-for="c in chats"
+              :key="c.chat_id"
+              :class="{ off: locked(c) }"
+              :data-testid="`chat-${c.chat_id}`"
+            >
               <td class="lead">
                 <span class="title">{{ chatTitle(c) }}</span>
                 <small class="mono">{{ c.chat_id }}</small>
-                <span v-for="n in notes(c)" :key="n.key" class="row-note" :class="n.tone" :data-testid="`chat-note-${n.key}`">
-                  <AppIcon :name="n.icon" :size="11" />{{ n.text }}
+                <span
+                  v-for="n in notes(c)"
+                  :key="n.key"
+                  class="row-note"
+                  :class="n.tone"
+                  :data-testid="`chat-note-${n.key}`"
+                >
+                  <AppIcon
+                    :name="n.icon"
+                    :size="11"
+                  />{{ n.text }}
                 </span>
               </td>
               <td :data-label="t('myBots.myRole')">
-                <span class="badge" :class="c.my_admin_type === 'owner' ? 'tone-accent' : ''">{{ roleText(c) }}</span>
+                <span
+                  class="badge"
+                  :class="c.my_admin_type === 'owner' ? 'tone-accent' : ''"
+                >{{ roleText(c) }}</span>
               </td>
               <td :data-label="t('myBots.inUse')">
-                <span v-if="c.in_use" class="badge tone-good" data-testid="in-use"><i class="dot" />{{ t('myBots.inUseYes') }}</span>
-                <span v-else class="muted">{{ t('myBots.inUseNo') }}</span>
+                <span
+                  v-if="c.in_use"
+                  class="badge tone-good"
+                  data-testid="in-use"
+                ><i class="dot" />{{ t('myBots.inUseYes') }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('myBots.inUseNo') }}</span>
               </td>
-              <td class="end" :data-label="t('myBots.allow')">
+              <td
+                class="end"
+                :data-label="t('myBots.allow')"
+              >
                 <div class="row-actions">
                   <NButton
                     v-if="c.in_use && c.group_id !== null"
@@ -364,17 +527,31 @@ watch(botId, () => {
                     :aria-label="t('myBots.allowFor', { title: chatTitle(c) })"
                     :data-testid="`grant-${c.chat_id}`"
                     @change="toggle(c, $event)"
-                  />
+                  >
                 </div>
               </td>
             </tr>
-            <tr v-if="chats.length === 0" class="placeholder" data-testid="chats-empty">
-              <td colspan="4">{{ t('myBots.chatsEmpty') }}</td>
+            <tr
+              v-if="chats.length === 0"
+              class="placeholder"
+              data-testid="chats-empty"
+            >
+              <td colspan="4">
+                {{ t('myBots.chatsEmpty') }}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <p class="chats-hint" data-testid="chats-hint"><AppIcon name="lines" :size="12" />{{ t('myBots.chatsHint') }}</p>
+      <p
+        class="chats-hint"
+        data-testid="chats-hint"
+      >
+        <AppIcon
+          name="lines"
+          :size="12"
+        />{{ t('myBots.chatsHint') }}
+      </p>
     </section>
   </template>
 </template>

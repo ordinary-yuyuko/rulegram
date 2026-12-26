@@ -27,7 +27,7 @@ vi.mock('naive-ui', async (orig) => {
       return () =>
         props.show
           ? h('div', { 'data-testid': 'drawer', 'data-width': String(props.width) }, [
-              h('button', { type: 'button', 'data-testid': 'drawer-close', onClick: () => emit('update:show', false) }),
+              h('button', { type: 'button', 'data-testid': 'drawer-close', onClick: () => { emit('update:show', false); } }),
               slots.default?.(),
             ])
           : null

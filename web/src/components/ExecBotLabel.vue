@@ -16,11 +16,29 @@ const registrant = computed(() => {
 </script>
 
 <template>
-  <span class="eb" :class="{ inline }" :data-testid="testid">
-    <span v-if="bot.is_instance" class="badge compact eb-instance" :data-testid="testid && `${testid}-instance`">{{ t('execBot.instance') }}</span>
+  <span
+    class="eb"
+    :class="{ inline }"
+    :data-testid="testid"
+  >
+    <span
+      v-if="bot.is_instance"
+      class="badge compact eb-instance"
+      :data-testid="testid && `${testid}-instance`"
+    >{{ t('execBot.instance') }}</span>
     <template v-else>
-      <span class="mono eb-name" :class="{ gone: !bot.username }" :title="name" :data-testid="testid && `${testid}-name`">{{ name }}</span>
-      <small v-if="registrant" class="eb-owner" :title="registrant" :data-testid="testid && `${testid}-owner`">{{ registrant }}</small>
+      <span
+        class="mono eb-name"
+        :class="{ gone: !bot.username }"
+        :title="name"
+        :data-testid="testid && `${testid}-name`"
+      >{{ name }}</span>
+      <small
+        v-if="registrant"
+        class="eb-owner"
+        :title="registrant"
+        :data-testid="testid && `${testid}-owner`"
+      >{{ registrant }}</small>
     </template>
   </span>
 </template>

@@ -21,8 +21,19 @@ const { t } = useI18n()
 
 <template>
   <span class="save-row">
-    <span v-if="marks && dirty" class="badge compact tone-warning" data-testid="unsaved">{{ t('common.unsaved') }}</span>
-    <NButton v-if="marks && dirty" class="rg-subtle" :size="small ? 'small' : undefined" :disabled="saving" data-testid="discard" @click="emit('discard')">
+    <span
+      v-if="marks && dirty"
+      class="badge compact tone-warning"
+      data-testid="unsaved"
+    >{{ t('common.unsaved') }}</span>
+    <NButton
+      v-if="marks && dirty"
+      class="rg-subtle"
+      :size="small ? 'small' : undefined"
+      :disabled="saving"
+      data-testid="discard"
+      @click="emit('discard')"
+    >
       {{ t('common.discard') }}
     </NButton>
     <slot />

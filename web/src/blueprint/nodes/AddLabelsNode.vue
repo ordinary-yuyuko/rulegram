@@ -5,9 +5,10 @@ import type { NodeProps } from '@xyflow/vue'
 import type { CanvasNode } from '../flow'
 import NodeShell from './NodeShell.vue'
 
+const props = defineProps<NodeProps<CanvasNode>>()
+
 const SHOWN = 2
 
-const props = defineProps<NodeProps<CanvasNode>>()
 const { t } = useI18n()
 const labels = computed(() => {
   const v = (props.data.config as { labels?: unknown } | undefined)?.labels
@@ -18,12 +19,36 @@ const more = computed(() => labels.value.length - shown.value.length)
 </script>
 
 <template>
-  <NodeShell :id="id" kind="add_labels" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
-    <span v-if="labels.length" class="bp-node-labels" :title="labels.join('\n')" :data-testid="`labels-summary-${id}`">
-      <span v-for="(l, i) in shown" :key="i" class="bp-node-label">{{ l }}</span>
-      <span v-if="more > 0" class="bp-node-more mono" :data-testid="`labels-more-${id}`">+{{ more }}</span>
+  <NodeShell
+    :id="id"
+    kind="add_labels"
+    :name="data.name"
+    :ref-name="data.ref"
+    :description="data.description"
+    :selected="selected"
+  >
+    <span
+      v-if="labels.length"
+      class="bp-node-labels"
+      :title="labels.join('\n')"
+      :data-testid="`labels-summary-${id}`"
+    >
+      <span
+        v-for="(l, i) in shown"
+        :key="i"
+        class="bp-node-label"
+      >{{ l }}</span>
+      <span
+        v-if="more > 0"
+        class="bp-node-more mono"
+        :data-testid="`labels-more-${id}`"
+      >+{{ more }}</span>
     </span>
-    <span v-else class="muted" :data-testid="`labels-summary-${id}`">{{ t('blueprintNode.noLabels') }}</span>
+    <span
+      v-else
+      class="muted"
+      :data-testid="`labels-summary-${id}`"
+    >{{ t('blueprintNode.noLabels') }}</span>
   </NodeShell>
 </template>
 

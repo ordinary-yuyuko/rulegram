@@ -23,12 +23,6 @@ import {
 import { EMPTY_PORTS, isExec, type NodePorts, type PortLookup, type PortTable } from './ports'
 import { nodeTypes } from './nodes'
 
-const MIN_ZOOM = 0.28
-const edgeTypes = { default: markRaw(ExecEdge) }
-const MAX_ZOOM = 1.65
-// @xyflow/system 1.x 把数字 padding 当像素（0.2 会被取整成 0），不是比例
-const FIT = { maxZoom: 1, padding: 28 }
-
 const props = defineProps<{
   readonly?: boolean
   ports: PortLookup
@@ -42,15 +36,20 @@ const props = defineProps<{
   highlight?: string | null
   cover?: () => number
 }>()
-const nodes = defineModel<CanvasNode[]>('nodes', { required: true })
-const edges = defineModel<CanvasEdge[]>('edges', { required: true })
 const emit = defineEmits<{
   connect: [conn: Connection]
   select: [sel: { node: string | null; edge: string | null }]
   dropKind: [kind: NodeKind, position: { x: number; y: number }]
   dragEnd: []
 }>()
+const MIN_ZOOM = 0.28
+const edgeTypes = { default: markRaw(ExecEdge) }
+const MAX_ZOOM = 1.65
+// @xyflow/system 1.x 把数字 padding 当像素（0.2 会被取整成 0），不是比例
+const FIT = { maxZoom: 1, padding: 28 }
 
+const nodes = defineModel<CanvasNode[]>('nodes', { required: true })
+const edges = defineModel<CanvasEdge[]>('edges', { required: true })
 const { t, te } = useI18n()
 const prefs = usePrefsStore()
 const root = ref<HTMLElement | null>(null)
@@ -80,7 +79,7 @@ watch(zoom, (z) => {
   clearTimeout(announceTimer)
   announceTimer = setTimeout(() => (spoken.value = t('blueprintEditor.flow.zoomed', { n: Math.round(z * 100) })), ANNOUNCE_MS)
 })
-onBeforeUnmount(() => clearTimeout(announceTimer))
+onBeforeUnmount(() => { clearTimeout(announceTimer); })
 
 watch(
   [nodes, () => props.highlight],
@@ -198,7 +197,7 @@ function onConnection(s: ConnectionState) {
     return
   }
   const to = s.toHandle
-  const p = to && to.id && !(to.nodeId === d.node && to.id === d.port) ? problem(connOf(d, to.nodeId, to.id)) : null
+  const p = to?.id && !(to.nodeId === d.node && to.id === d.port) ? problem(connOf(d, to.nodeId, to.id)) : null
   setHint(p ? { x: s.pointer.x, y: s.pointer.y, text: reasonText(p), dropped: false } : null)
 }
 
@@ -218,7 +217,7 @@ function onConnectEnd(e: { event: MouseEvent | TouchEvent; connectionState: Fina
   setHint(p ? { ...pointOf(e.event), text: reasonText(p), dropped: true } : null)
 }
 
-onBeforeUnmount(() => clearTimeout(hintTimer))
+onBeforeUnmount(() => { clearTimeout(hintTimer); })
 
 provide(canvasKey, {
   ...useCanvasHost(),
@@ -438,7 +437,12 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
 </script>
 
 <template>
-  <div ref="root" class="bp-canvas" :aria-label="t('blueprintEditor.canvas')" role="region" tabindex="-1"
+  <div
+    ref="root"
+    class="bp-canvas"
+    :aria-label="t('blueprintEditor.canvas')"
+    role="region"
+    tabindex="-1"
     @dragover="onDragOver"
     @drop="onDrop"
     @pointerdown="onPanePointerDown"
@@ -473,10 +477,21 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       @edge-mouse-leave="edgeHint = null"
       @viewport-change="(v) => (zoom = v.zoom)"
     >
-      <Background variant="dots" :gap="17" :size="dotSize" :offset="[2, 2]" color="var(--grid)" />
+      <Background
+        variant="dots"
+        :gap="17"
+        :size="dotSize"
+        :offset="[2, 2]"
+        color="var(--grid)"
+      />
       <ConnectionWatch @change="onConnection" />
     </VueFlow>
-    <div v-if="marqueeStyle" class="bp-marquee" :style="marqueeStyle" data-testid="marquee" />
+    <div
+      v-if="marqueeStyle"
+      class="bp-marquee"
+      :style="marqueeStyle"
+      data-testid="marquee"
+    />
     <div
       v-if="hint"
       class="bp-connect-hint"
@@ -485,7 +500,10 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       :style="{ left: `${hint.x + 14}px`, top: `${hint.y + 16}px` }"
       data-testid="connect-hint"
     >
-      <AppIcon name="cross" :size="11" />{{ hint.text }}
+      <AppIcon
+        name="cross"
+        :size="11"
+      />{{ hint.text }}
     </div>
     <div
       v-if="edgeHint && !hint"
@@ -494,26 +512,70 @@ defineExpose({ fit, reveal, keepVisible, centerPosition })
       :style="{ left: `${edgeHint.x + 14}px`, top: `${edgeHint.y + 16}px` }"
       data-testid="edge-hint"
     >
-      <AppIcon name="warn" :size="11" />{{ edgeHint.text }}
+      <AppIcon
+        name="warn"
+        :size="11"
+      />{{ edgeHint.text }}
     </div>
     <div class="bp-canvas-label mono">
-      <AppIcon name="blueprint" :size="12" />
+      <AppIcon
+        name="blueprint"
+        :size="12"
+      />
       <span>{{ label }}</span>
     </div>
-    <div class="bp-canvas-counts mono" data-testid="canvas-counts">
+    <div
+      class="bp-canvas-counts mono"
+      data-testid="canvas-counts"
+    >
       {{ t('blueprintEditor.counts', { nodes: nodes.length, edges: edges.length }) }}
     </div>
-    <span class="sr-only" aria-live="polite" data-testid="zoom-spoken">{{ spoken }}</span>
-    <div class="bp-zoom" role="group" :aria-label="t('blueprintEditor.flow.zoomGroup')">
-      <button type="button" :aria-label="t('blueprintEditor.zoomOut')" :title="t('blueprintEditor.zoomOut')" @click="zoomBy(1 / 1.2)">
-        <AppIcon name="minus" :size="12" />
+    <span
+      class="sr-only"
+      aria-live="polite"
+      data-testid="zoom-spoken"
+    >{{ spoken }}</span>
+    <div
+      class="bp-zoom"
+      role="group"
+      :aria-label="t('blueprintEditor.flow.zoomGroup')"
+    >
+      <button
+        type="button"
+        :aria-label="t('blueprintEditor.zoomOut')"
+        :title="t('blueprintEditor.zoomOut')"
+        @click="zoomBy(1 / 1.2)"
+      >
+        <AppIcon
+          name="minus"
+          :size="12"
+        />
       </button>
-      <span class="bp-zoom-value mono" aria-hidden="true">{{ Math.round(zoom * 100) }}%</span>
-      <button type="button" :aria-label="t('blueprintEditor.zoomIn')" :title="t('blueprintEditor.zoomIn')" @click="zoomBy(1.2)">
-        <AppIcon name="plus" :size="12" />
+      <span
+        class="bp-zoom-value mono"
+        aria-hidden="true"
+      >{{ Math.round(zoom * 100) }}%</span>
+      <button
+        type="button"
+        :aria-label="t('blueprintEditor.zoomIn')"
+        :title="t('blueprintEditor.zoomIn')"
+        @click="zoomBy(1.2)"
+      >
+        <AppIcon
+          name="plus"
+          :size="12"
+        />
       </button>
-      <button type="button" :aria-label="t('blueprintEditor.fit')" :title="t('blueprintEditor.fit')" @click="fit">
-        <AppIcon name="fit" :size="12" />
+      <button
+        type="button"
+        :aria-label="t('blueprintEditor.fit')"
+        :title="t('blueprintEditor.fit')"
+        @click="fit"
+      >
+        <AppIcon
+          name="fit"
+          :size="12"
+        />
       </button>
     </div>
   </div>

@@ -13,11 +13,11 @@ const { t } = useI18n()
 const { values: q, set } = useQueryState({ group: queryString(), llm_upstream: queryString() })
 const groupFilter = computed({
   get: () => (/^\d+$/.test(q.group) ? q.group : ''),
-  set: (v: string) => set({ group: v }),
+  set: (v: string) => { set({ group: v }); },
 })
 const upstreamFilter = computed({
   get: () => (/^(platform|group):\d+$/.test(q.llm_upstream) ? q.llm_upstream : ''),
-  set: (v: string) => set({ llm_upstream: v }),
+  set: (v: string) => { set({ llm_upstream: v }); },
 })
 const knownGroups = ref(new Map<number, UsageGroup>())
 const knownUpstreams = ref(new Map<string, UsageLlmUpstream>())
@@ -52,26 +52,50 @@ function remember(body: UsageBody) {
 </script>
 
 <template>
-  <PageHead index="09" :section="t('nav.root')" :title="t('usage.title')">
+  <PageHead
+    index="09"
+    :section="t('nav.root')"
+    :title="t('usage.title')"
+  >
     {{ t('usage.rootDesc') }}
   </PageHead>
-  <UsageTable :load="load" show-group @loaded="remember">
+  <UsageTable
+    :load="load"
+    show-group
+    @loaded="remember"
+  >
     <template #not-found>
       <p>{{ t('usage.rootOnly') }}</p>
     </template>
     <template #filters>
       <label class="rg-field">
         <span class="label">{{ t('usage.filterGroup') }}</span>
-        <select v-model="groupFilter" class="rg-input" data-testid="usage-filter-group">
+        <select
+          v-model="groupFilter"
+          class="rg-input"
+          data-testid="usage-filter-group"
+        >
           <option value="">{{ t('usage.allGroups') }}</option>
-          <option v-for="g in groupOptions" :key="g.id" :value="String(g.id)">{{ g.title }}</option>
+          <option
+            v-for="g in groupOptions"
+            :key="g.id"
+            :value="String(g.id)"
+          >{{ g.title }}</option>
         </select>
       </label>
       <label class="rg-field">
         <span class="label">{{ t('usage.filterUpstream') }}</span>
-        <select v-model="upstreamFilter" class="rg-input" data-testid="usage-filter-upstream">
+        <select
+          v-model="upstreamFilter"
+          class="rg-input"
+          data-testid="usage-filter-upstream"
+        >
           <option value="">{{ t('usage.allUpstreams') }}</option>
-          <option v-for="[key, u] in upstreamOptions" :key="key" :value="key">{{ u.kind === 'group' ? `${u.name} · BYOK` : u.name }}</option>
+          <option
+            v-for="[key, u] in upstreamOptions"
+            :key="key"
+            :value="key"
+          >{{ u.kind === 'group' ? `${u.name} · BYOK` : u.name }}</option>
         </select>
       </label>
     </template>

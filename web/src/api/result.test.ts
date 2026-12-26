@@ -21,7 +21,7 @@ describe('unwrap', () => {
   })
 
   it('reads the reason header on 409', () => {
-    const err = caught(() => unwrap(failure(409, { title: 'Conflict' }, { 'X-Madoumaki-Reason': 'name_taken' })))
+    const err = caught(() => { unwrap(failure(409, { title: 'Conflict' }, { 'X-Madoumaki-Reason': 'name_taken' })); })
     expect(err.status).toBe(409)
     expect(err.reason).toBe('name_taken')
     expect(err.errors).toEqual([])
@@ -35,7 +35,7 @@ describe('unwrap', () => {
         { location: 'body.name', message: 'too_long' },
       ],
     }
-    const err = caught(() => unwrap(failure(422, body, { 'X-Madoumaki-Reason': 'invalid_input' })))
+    const err = caught(() => { unwrap(failure(422, body, { 'X-Madoumaki-Reason': 'invalid_input' })); })
     expect(err.reason).toBe('invalid_input')
     expect(err.errors).toEqual([
       { location: 'body.extra_params', message: 'protected_field' },
@@ -44,7 +44,7 @@ describe('unwrap', () => {
   })
 
   it('has no reason and no errors when the response carries none', () => {
-    const err = caught(() => unwrap(failure(404, undefined)))
+    const err = caught(() => { unwrap(failure(404, undefined)); })
     expect(err.reason).toBeNull()
     expect(err.errors).toEqual([])
   })

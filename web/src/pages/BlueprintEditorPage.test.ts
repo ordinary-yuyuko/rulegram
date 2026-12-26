@@ -74,7 +74,7 @@ const CanvasStub = defineComponent({
                 'data-testid': `pick-${n.id}`,
                 'data-inputs': (props.ports(n.id)?.inputs ?? []).map((p) => `${p.name}${p.stray ? '!' : ''}`).join(','),
                 'data-pending': host?.pendingSend?.(n.id) ? 'yes' : undefined,
-                onClick: () => emit('select', { node: n.id, edge: null }),
+                onClick: () => { emit('select', { node: n.id, edge: null }); },
               },
               n.data.name,
             ),
@@ -114,7 +114,7 @@ const ExprStub = defineComponent({
         disabled: props.readonly,
         'aria-invalid': String(props.invalid),
         'data-scope': JSON.stringify(props.scope ?? null),
-        onInput: (e: Event) => emit('update:modelValue', (e.target as HTMLTextAreaElement).value),
+        onInput: (e: Event) => { emit('update:modelValue', (e.target as HTMLTextAreaElement).value); },
       })
   },
 })
@@ -135,8 +135,8 @@ const DryDialogStub = defineComponent({
         ? h('div', { 'data-testid': 'dry-dialog', 'data-event': props.event, 'data-running': String(props.running) }, [
             h('p', { 'data-testid': 'dry-dialog-error' }, props.error ?? ''),
             h('i', { 'data-testid': 'dry-dialog-fields' }, JSON.stringify(props.fieldErrors)),
-            h('button', { 'data-testid': 'dry-dialog-run', onClick: () => emit('run', { record_id: 77 }, []) }),
-            h('button', { 'data-testid': 'dry-dialog-close', onClick: () => emit('update:show', false) }),
+            h('button', { 'data-testid': 'dry-dialog-run', onClick: () => { emit('run', { record_id: 77 }, []); } }),
+            h('button', { 'data-testid': 'dry-dialog-close', onClick: () => { emit('update:show', false); } }),
           ])
         : null
   },
@@ -1733,7 +1733,7 @@ describe('BlueprintEditorPage', () => {
       api.checkBlueprintGraph.mockResolvedValue(checked())
       startImport(12, FILE, { id: 9, name: 'Anti-Spam' })
     })
-    afterEach(() => abandonImport())
+    afterEach(() => { abandonImport(); })
 
     it('shows the progress and a name box filled from the file, with a suffix when the name is taken', async () => {
       api.createBlueprint.mockResolvedValue(createdAs(21, 'ad-check (2)'))

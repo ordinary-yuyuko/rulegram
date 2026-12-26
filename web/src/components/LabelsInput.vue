@@ -51,7 +51,7 @@ const problem = computed(() => {
   return null
 })
 
-watch(problem, (p) => emit('problem', p))
+watch(problem, (p) => { emit('problem', p); })
 
 function focusOnce(el: unknown) {
   if (!(el instanceof HTMLInputElement) || focused.has(el)) return
@@ -99,7 +99,7 @@ function renderTag(tag: string, index: number) {
             class: 'lbl-x',
             'aria-label': t('common.labels.remove', { label: tag }),
             'data-testid': `${props.testid}-remove-${index}`,
-            onClick: () => remove(index),
+            onClick: () => { remove(index); },
           },
           [h(AppIcon, { name: 'cross', size: 9 })],
         ),
@@ -109,42 +109,70 @@ function renderTag(tag: string, index: number) {
 
 <template>
   <div class="lbl-wrap">
-  <div class="lbl" :class="{ 'is-invalid': invalid || !!problem, 'is-disabled': disabled }" role="group" :aria-label="label" :data-testid="testid">
-    <NDynamicTags :value="value" :max="max" :disabled="disabled" :render-tag="renderTag" @update:value="(v: string[]) => emit('update', v)">
-      <template #input="{ submit, deactivate }">
-        <input
-          :ref="focusOnce"
-          v-model="draft"
-          class="lbl-input"
-          :aria-label="t('common.labels.add')"
-          :aria-invalid="!!problem"
-          :aria-describedby="problem ? errorId : describedby"
-          :placeholder="t('common.labels.placeholder')"
-          autocomplete="off"
-          spellcheck="false"
-          :data-testid="`${testid}-input`"
-          @keydown.enter.prevent="confirm($event, submit)"
-          @keydown.esc.stop.prevent="cancel(deactivate)"
-          @blur="leave(submit, deactivate)"
-        />
-      </template>
-      <template #trigger="{ activate, disabled: off }">
-        <button
-          v-if="!disabled"
-          type="button"
-          class="lbl-add"
-          :disabled="off"
-          :title="full ? t('common.labels.full', { n: max }) : undefined"
-          :data-testid="`${testid}-add`"
-          @click="activate"
-        >
-          <AppIcon name="plus" :size="11" />{{ full ? t('common.labels.fullShort') : t('common.labels.add') }}
-        </button>
-      </template>
-    </NDynamicTags>
-    <span v-if="!disabled" class="lbl-count mono" :class="{ 'is-full': full }" aria-hidden="true">{{ value.length }}/{{ max }}</span>
-  </div>
-  <p v-if="problem" :id="errorId" class="error lbl-problem" role="alert" :data-testid="`${testid}-problem`">{{ problem }}</p>
+    <div
+      class="lbl"
+      :class="{ 'is-invalid': invalid || !!problem, 'is-disabled': disabled }"
+      role="group"
+      :aria-label="label"
+      :data-testid="testid"
+    >
+      <NDynamicTags
+        :value="value"
+        :max="max"
+        :disabled="disabled"
+        :render-tag="renderTag"
+        @update:value="(v: string[]) => emit('update', v)"
+      >
+        <template #input="{ submit, deactivate }">
+          <input
+            :ref="focusOnce"
+            v-model="draft"
+            class="lbl-input"
+            :aria-label="t('common.labels.add')"
+            :aria-invalid="!!problem"
+            :aria-describedby="problem ? errorId : describedby"
+            :placeholder="t('common.labels.placeholder')"
+            autocomplete="off"
+            spellcheck="false"
+            :data-testid="`${testid}-input`"
+            @keydown.enter.prevent="confirm($event, submit)"
+            @keydown.esc.stop.prevent="cancel(deactivate)"
+            @blur="leave(submit, deactivate)"
+          >
+        </template>
+        <template #trigger="{ activate, disabled: off }">
+          <button
+            v-if="!disabled"
+            type="button"
+            class="lbl-add"
+            :disabled="off"
+            :title="full ? t('common.labels.full', { n: max }) : undefined"
+            :data-testid="`${testid}-add`"
+            @click="activate"
+          >
+            <AppIcon
+              name="plus"
+              :size="11"
+            />{{ full ? t('common.labels.fullShort') : t('common.labels.add') }}
+          </button>
+        </template>
+      </NDynamicTags>
+      <span
+        v-if="!disabled"
+        class="lbl-count mono"
+        :class="{ 'is-full': full }"
+        aria-hidden="true"
+      >{{ value.length }}/{{ max }}</span>
+    </div>
+    <p
+      v-if="problem"
+      :id="errorId"
+      class="error lbl-problem"
+      role="alert"
+      :data-testid="`${testid}-problem`"
+    >
+      {{ problem }}
+    </p>
   </div>
 </template>
 

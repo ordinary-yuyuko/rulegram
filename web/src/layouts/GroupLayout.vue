@@ -83,8 +83,16 @@ onBeforeUnmount(() => {
 
 <template>
   <template v-if="group">
-    <nav class="group-subnav" :aria-label="t('groupNav.label')" data-testid="group-subnav">
-      <RouterLink :to="`/groups/${route.params.groupId}`" class="group-subnav-link" exact-active-class="is-current">
+    <nav
+      class="group-subnav"
+      :aria-label="t('groupNav.label')"
+      data-testid="group-subnav"
+    >
+      <RouterLink
+        :to="`/groups/${route.params.groupId}`"
+        class="group-subnav-link"
+        exact-active-class="is-current"
+      >
         {{ t('groupNav.home') }}
       </RouterLink>
       <RouterLink
@@ -95,7 +103,12 @@ onBeforeUnmount(() => {
       >
         {{ t('groupNav.llmUpstreams') }}
       </RouterLink>
-      <RouterLink :to="`/groups/${route.params.groupId}/usage`" class="group-subnav-link" exact-active-class="is-current" data-testid="subnav-usage">
+      <RouterLink
+        :to="`/groups/${route.params.groupId}/usage`"
+        class="group-subnav-link"
+        exact-active-class="is-current"
+        data-testid="subnav-usage"
+      >
         {{ t('groupNav.usage') }}
       </RouterLink>
       <RouterLink
@@ -137,30 +150,82 @@ onBeforeUnmount(() => {
         {{ t('groupNav.kv') }}
       </RouterLink>
     </nav>
-    <div v-if="refreshFailed" class="rg-notice tone-red" role="alert" data-testid="refresh-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="refreshFailed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="refresh-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ t('group.refreshFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
     <RouterView :key="String(route.params.groupId)" />
   </template>
 
-  <section v-else-if="errorStatus === 404 || errorStatus === 403" class="rg-state" data-testid="not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-else-if="errorStatus === 404 || errorStatus === 403"
+    class="rg-state"
+    data-testid="not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('group.notFoundDesc') }}</p>
-    <RouterLink to="/groups" class="rg-link">{{ t('group.backToGroups') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink
+      to="/groups"
+      class="rg-link"
+    >{{ t('group.backToGroups') }}<AppIcon
+      name="arrow"
+      :size="13"
+    /></RouterLink>
   </section>
 
-  <UnavailableState v-else-if="errorStatus === 503" :desc="t('group.unavailableDesc')" :loading="loading" @retry="load" />
+  <UnavailableState
+    v-else-if="errorStatus === 503"
+    :desc="t('group.unavailableDesc')"
+    :loading="loading"
+    @retry="load"
+  />
 
-  <section v-else-if="errorStatus !== null" class="rg-state tone-red" role="alert" data-testid="load-error">
-    <AppIcon name="warn" :size="22" />
+  <section
+    v-else-if="errorStatus !== null"
+    class="rg-state tone-red"
+    role="alert"
+    data-testid="load-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="22"
+    />
     <h2>{{ t('group.loadFailed') }}</h2>
-    <NButton size="small" :loading="loading" data-testid="retry" @click="load">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      data-testid="retry"
+      @click="load"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </section>
 
-  <section v-else class="rg-state" :aria-busy="true" data-testid="loading">
+  <section
+    v-else
+    class="rg-state"
+    :aria-busy="true"
+    data-testid="loading"
+  >
     <LoadingLine />
   </section>
 </template>

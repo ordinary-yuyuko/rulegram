@@ -94,7 +94,7 @@ function scrollActive() {
 
 function pick(i: number) {
   const c = props.candidates[i]
-  if (!c || !c.selectable) return
+  if (!c?.selectable) return
   close(true)
   if (keyOf(c) !== props.value) emit('choose', keyOf(c))
 }
@@ -154,11 +154,15 @@ watch(
   },
 )
 
-onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
+onBeforeUnmount(() => { document.removeEventListener('pointerdown', onOutside); })
 </script>
 
 <template>
-  <div ref="root" class="sbp" :class="{ open }">
+  <div
+    ref="root"
+    class="sbp"
+    :class="{ open }"
+  >
     <button
       ref="trigger"
       type="button"
@@ -175,51 +179,114 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
       @click="open ? close(false) : show()"
       @keydown="onTriggerKey"
     >
-      <span class="rg-bot-row" data-testid="service-bot-current">
+      <span
+        class="rg-bot-row"
+        data-testid="service-bot-current"
+      >
         <template v-if="selected">
-          <span class="rg-avatar" :class="selected.kind === 'instance' ? 'is-instance' : ''" aria-hidden="true">{{ initialOf(selected) }}</span>
+          <span
+            class="rg-avatar"
+            :class="selected.kind === 'instance' ? 'is-instance' : ''"
+            aria-hidden="true"
+          >{{ initialOf(selected) }}</span>
           <span class="rg-bot-who">
             <span class="rg-bot-line">
               <b>{{ labelOf(selected) }}</b>
-              <span v-if="handleOf(selected)" class="mono rg-bot-handle">{{ handleOf(selected) }}</span>
-              <span v-if="selected.bot_id !== null" class="mono rg-bot-id-sm">{{ selected.bot_id }}</span>
+              <span
+                v-if="handleOf(selected)"
+                class="mono rg-bot-handle"
+              >{{ handleOf(selected) }}</span>
+              <span
+                v-if="selected.bot_id !== null"
+                class="mono rg-bot-id-sm"
+              >{{ selected.bot_id }}</span>
             </span>
             <span class="rg-bot-meta">
-              <span class="badge compact" :class="selected.kind === 'instance' ? 'tone-accent' : ''">{{
+              <span
+                class="badge compact"
+                :class="selected.kind === 'instance' ? 'tone-accent' : ''"
+              >{{
                 t(selected.kind === 'instance' ? 'serviceBot.kindInstance' : 'serviceBot.kindUser')
               }}</span>
-              <span v-if="presence" class="badge compact" :class="presence.tone" data-testid="service-bot-current-status"><i class="dot" />{{ presence.text }}</span>
-              <span v-if="shownCurrent?.is_admin === true" class="badge compact tone-good">{{ t('serviceBot.isAdmin') }}</span>
-              <span v-else-if="shownCurrent?.is_admin === false" class="badge compact tone-warning">{{ t('serviceBot.notAdmin') }}</span>
-              <span v-if="shownCurrent?.reads_all_messages === false" class="badge compact tone-warning">{{ t('serviceBot.privacyOn') }}</span>
-              <span v-if="shownCurrent?.owner" class="rg-bot-note" data-testid="service-bot-registrant">{{
+              <span
+                v-if="presence"
+                class="badge compact"
+                :class="presence.tone"
+                data-testid="service-bot-current-status"
+              ><i class="dot" />{{ presence.text }}</span>
+              <span
+                v-if="shownCurrent?.is_admin === true"
+                class="badge compact tone-good"
+              >{{ t('serviceBot.isAdmin') }}</span>
+              <span
+                v-else-if="shownCurrent?.is_admin === false"
+                class="badge compact tone-warning"
+              >{{ t('serviceBot.notAdmin') }}</span>
+              <span
+                v-if="shownCurrent?.reads_all_messages === false"
+                class="badge compact tone-warning"
+              >{{ t('serviceBot.privacyOn') }}</span>
+              <span
+                v-if="shownCurrent?.owner"
+                class="rg-bot-note"
+                data-testid="service-bot-registrant"
+              >{{
                 t('serviceBot.registrant', { name: shownCurrent.owner.display_name || shownCurrent.owner.telegram_id })
               }}</span>
             </span>
           </span>
-          <span v-if="selected.bot_id !== null" class="mono rg-bot-id">{{ selected.bot_id }}</span>
+          <span
+            v-if="selected.bot_id !== null"
+            class="mono rg-bot-id"
+          >{{ selected.bot_id }}</span>
         </template>
         <template v-else-if="implicit">
-          <span class="rg-avatar is-instance" aria-hidden="true">{{ initialOf({ kind: 'instance', bot_id: null, username: instanceUsername, name: null }) }}</span>
+          <span
+            class="rg-avatar is-instance"
+            aria-hidden="true"
+          >{{ initialOf({ kind: 'instance', bot_id: null, username: instanceUsername, name: null }) }}</span>
           <span class="rg-bot-who">
             <span class="rg-bot-line"><b>{{ t('serviceBot.instanceBot') }}</b><span class="badge compact">{{ t('serviceBot.implicitTag') }}</span></span>
             <span class="rg-bot-meta"><span class="rg-bot-note">{{ t('serviceBot.implicitOption') }}</span></span>
           </span>
         </template>
         <template v-else>
-          <span class="rg-avatar is-empty" aria-hidden="true"><AppIcon name="plus" :size="13" /></span>
+          <span
+            class="rg-avatar is-empty"
+            aria-hidden="true"
+          ><AppIcon
+            name="plus"
+            :size="13"
+          /></span>
           <span class="rg-bot-who">
             <span class="rg-bot-line"><b class="muted">{{ t('serviceBot.placeholder') }}</b></span>
             <span class="rg-bot-meta"><span class="rg-bot-note">{{ disabled ? t('serviceBot.pickReadonly') : t('serviceBot.pickHint') }}</span></span>
           </span>
         </template>
       </span>
-      <NSpin v-if="busy" size="small" class="sbp-spin" />
-      <AppIcon v-else-if="disabled" name="lock" :size="14" class="sbp-caret" />
-      <AppIcon v-else name="down" :size="15" class="sbp-caret" />
+      <NSpin
+        v-if="busy"
+        size="small"
+        class="sbp-spin"
+      />
+      <AppIcon
+        v-else-if="disabled"
+        name="lock"
+        :size="14"
+        class="sbp-caret"
+      />
+      <AppIcon
+        v-else
+        name="down"
+        :size="15"
+        class="sbp-caret"
+      />
     </button>
 
-    <div v-show="open" class="sbp-pop">
+    <div
+      v-show="open"
+      class="sbp-pop"
+    >
       <ul
         :id="`${id}-list`"
         ref="list"
@@ -243,24 +310,56 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside))
           @pointermove="active = i"
           @click="pick(i)"
         >
-          <span class="rg-avatar" :class="c.kind === 'instance' ? 'is-instance' : ''" aria-hidden="true">{{ initialOf(c) }}</span>
+          <span
+            class="rg-avatar"
+            :class="c.kind === 'instance' ? 'is-instance' : ''"
+            aria-hidden="true"
+          >{{ initialOf(c) }}</span>
           <span class="rg-bot-who">
             <span class="rg-bot-line">
               <b>{{ labelOf(c) }}</b>
-              <span v-if="handleOf(c)" class="mono rg-bot-handle">{{ handleOf(c) }}</span>
-              <span v-if="c.bot_id !== null" class="mono rg-bot-id-sm">{{ c.bot_id }}</span>
+              <span
+                v-if="handleOf(c)"
+                class="mono rg-bot-handle"
+              >{{ handleOf(c) }}</span>
+              <span
+                v-if="c.bot_id !== null"
+                class="mono rg-bot-id-sm"
+              >{{ c.bot_id }}</span>
             </span>
-            <span v-if="!c.selectable" class="sbp-why"><AppIcon name="lock" :size="11" />{{ reasonText(c.why) }}</span>
+            <span
+              v-if="!c.selectable"
+              class="sbp-why"
+            ><AppIcon
+              name="lock"
+              :size="11"
+            />{{ reasonText(c.why) }}</span>
           </span>
           <span class="mono rg-bot-id">{{ c.bot_id ?? '' }}</span>
-          <span class="badge compact" :class="c.kind === 'instance' ? 'tone-accent' : ''">{{
+          <span
+            class="badge compact"
+            :class="c.kind === 'instance' ? 'tone-accent' : ''"
+          >{{
             t(c.kind === 'instance' ? 'serviceBot.kindInstance' : 'serviceBot.kindUser')
           }}</span>
-          <AppIcon v-if="keyOf(c) === value" name="check" :size="14" class="sbp-check" />
-          <span v-else class="sbp-check" />
+          <AppIcon
+            v-if="keyOf(c) === value"
+            name="check"
+            :size="14"
+            class="sbp-check"
+          />
+          <span
+            v-else
+            class="sbp-check"
+          />
         </li>
       </ul>
-      <p class="sbp-foot"><AppIcon name="lines" :size="12" />{{ t('serviceBot.pickFoot') }}</p>
+      <p class="sbp-foot">
+        <AppIcon
+          name="lines"
+          :size="12"
+        />{{ t('serviceBot.pickFoot') }}
+      </p>
     </div>
   </div>
 </template>

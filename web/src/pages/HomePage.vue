@@ -41,28 +41,56 @@ watch(
 </script>
 
 <template>
-  <PageHead index="01" :section="t('nav.workspace')" :title="t('home.title')">
+  <PageHead
+    index="01"
+    :section="t('nav.workspace')"
+    :title="t('home.title')"
+  >
     <span data-testid="welcome">{{ t('home.welcome', { name: auth.me?.display_name ?? '' }) }}</span>
     <template v-if="auth.me?.is_root">
       ·
       <span data-testid="is-root">{{ t('home.isRoot') }}</span>
     </template>
   </PageHead>
-  <div v-if="bot && !bot.can_read_all_group_messages" class="rg-notice tone-warning privacy" role="status" data-testid="privacy-mode">
-    <AppIcon name="warn" :size="16" />
+  <div
+    v-if="bot && !bot.can_read_all_group_messages"
+    class="rg-notice tone-warning privacy"
+    role="status"
+    data-testid="privacy-mode"
+  >
+    <AppIcon
+      name="warn"
+      :size="16"
+    />
     <span>
       <strong>{{ t('home.privacyTitle', { bot: `@${bot.username}` }) }}</strong>
       {{ t('home.privacyHint') }}
     </span>
   </div>
-  <nav class="entries" :aria-label="t('home.entries')" data-testid="home-entries">
-    <RouterLink v-for="e in entries" :key="e.name" :to="e.path" class="entry rg-panel">
-      <AppIcon :name="e.icon" :size="18" />
+  <nav
+    class="entries"
+    :aria-label="t('home.entries')"
+    data-testid="home-entries"
+  >
+    <RouterLink
+      v-for="e in entries"
+      :key="e.name"
+      :to="e.path"
+      class="entry rg-panel"
+    >
+      <AppIcon
+        :name="e.icon"
+        :size="18"
+      />
       <span>
         <b>{{ t(`nav.${e.name}`) }}</b>
         <small>{{ t(ENTRY_DESC[e.name]) }}</small>
       </span>
-      <AppIcon class="entry-arrow" name="arrow" :size="14" />
+      <AppIcon
+        class="entry-arrow"
+        name="arrow"
+        :size="14"
+      />
     </RouterLink>
   </nav>
 </template>

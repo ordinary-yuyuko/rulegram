@@ -14,7 +14,10 @@ function setLimited(limited: boolean) {
 </script>
 
 <template>
-  <fieldset class="rg-fieldset" data-testid="quota-fields">
+  <fieldset
+    class="rg-fieldset"
+    data-testid="quota-fields"
+  >
     <legend>
       <label class="quota-switch">
         <input
@@ -24,14 +27,24 @@ function setLimited(limited: boolean) {
           :checked="draft.limited"
           data-testid="quota-mode"
           @change="setLimited(($event.target as HTMLInputElement).checked)"
-        />
+        >
         <span>{{ t('llmUpstreams.quota.legend') }}</span>
-        <small v-if="!draft.limited" class="quota-off">{{ t('llmUpstreams.quota.unlimited') }}</small>
+        <small
+          v-if="!draft.limited"
+          class="quota-off"
+        >{{ t('llmUpstreams.quota.unlimited') }}</small>
       </label>
     </legend>
     <template v-if="draft.limited">
-      <p class="rg-fieldset-desc">{{ t('llmUpstreams.quota.desc') }}</p>
-      <QuotaLimitInputs v-model="draft" :errors="errors" prefix="quota" scope="default" />
+      <p class="rg-fieldset-desc">
+        {{ t('llmUpstreams.quota.desc') }}
+      </p>
+      <QuotaLimitInputs
+        v-model="draft"
+        :errors="errors"
+        prefix="quota"
+        scope="default"
+      />
     </template>
   </fieldset>
 </template>

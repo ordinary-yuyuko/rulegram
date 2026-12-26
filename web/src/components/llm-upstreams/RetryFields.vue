@@ -29,11 +29,20 @@ function set(field: RetryField, value: string) {
 </script>
 
 <template>
-  <fieldset class="rg-fieldset" data-testid="retry-fields">
+  <fieldset
+    class="rg-fieldset"
+    data-testid="retry-fields"
+  >
     <legend>{{ t('llmUpstreams.retry.legend') }}</legend>
-    <p class="rg-fieldset-desc">{{ t('llmUpstreams.retry.desc') }}</p>
+    <p class="rg-fieldset-desc">
+      {{ t('llmUpstreams.retry.desc') }}
+    </p>
     <div class="rg-fieldset-grid">
-      <label v-for="f in RETRY_FIELDS" :key="f" class="rg-field">
+      <label
+        v-for="f in RETRY_FIELDS"
+        :key="f"
+        class="rg-field"
+      >
         <span class="label">{{ t(LABEL[f]) }}</span>
         <input
           :value="draft[f]"
@@ -46,13 +55,29 @@ function set(field: RetryField, value: string) {
           :aria-invalid="!!errors?.[f]"
           :data-testid="`retry-${f}`"
           @input="set(f, ($event.target as HTMLInputElement).value)"
-        />
-        <span v-if="errors?.[f]" class="error" :data-testid="`retry-${f}-error`">{{ errors[f] }}</span>
-        <span v-else-if="draft[f].trim() === ''" class="hint" :data-testid="`retry-${f}-default`">{{ t('llmUpstreams.retry.useDefault') }}</span>
+        >
+        <span
+          v-if="errors?.[f]"
+          class="error"
+          :data-testid="`retry-${f}-error`"
+        >{{ errors[f] }}</span>
+        <span
+          v-else-if="draft[f].trim() === ''"
+          class="hint"
+          :data-testid="`retry-${f}-default`"
+        >{{ t('llmUpstreams.retry.useDefault') }}</span>
       </label>
     </div>
-    <p v-if="exceeds" class="rg-fieldset-warn" role="status" data-testid="retry-warning">
-      <AppIcon name="warn" :size="12" />{{ t('llmUpstreams.retry.exceeds') }}
+    <p
+      v-if="exceeds"
+      class="rg-fieldset-warn"
+      role="status"
+      data-testid="retry-warning"
+    >
+      <AppIcon
+        name="warn"
+        :size="12"
+      />{{ t('llmUpstreams.retry.exceeds') }}
     </p>
   </fieldset>
 </template>

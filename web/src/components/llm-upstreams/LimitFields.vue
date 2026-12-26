@@ -18,11 +18,20 @@ function set(field: LimitField, value: string) {
 </script>
 
 <template>
-  <fieldset class="rg-fieldset" data-testid="limits-fields">
+  <fieldset
+    class="rg-fieldset"
+    data-testid="limits-fields"
+  >
     <legend>{{ t('llmUpstreams.limits.legend') }}</legend>
-    <p class="rg-fieldset-desc">{{ t('llmUpstreams.limits.desc') }}</p>
+    <p class="rg-fieldset-desc">
+      {{ t('llmUpstreams.limits.desc') }}
+    </p>
     <div class="rg-fieldset-grid">
-      <label v-for="f in LIMIT_FIELDS" :key="f" class="rg-field">
+      <label
+        v-for="f in LIMIT_FIELDS"
+        :key="f"
+        class="rg-field"
+      >
         <span class="label">{{ t(LABEL[f]) }}</span>
         <input
           :value="draft[f]"
@@ -35,9 +44,17 @@ function set(field: LimitField, value: string) {
           :aria-invalid="!!errors?.[f]"
           :data-testid="`limits-${f}`"
           @input="set(f, ($event.target as HTMLInputElement).value)"
-        />
-        <span v-if="errors?.[f]" class="error" :data-testid="`limits-${f}-error`">{{ errors[f] }}</span>
-        <span v-else-if="draft[f].trim() === ''" class="hint" :data-testid="`limits-${f}-unlimited`">{{ t('llmUpstreams.limits.emptyUnlimited') }}</span>
+        >
+        <span
+          v-if="errors?.[f]"
+          class="error"
+          :data-testid="`limits-${f}-error`"
+        >{{ errors[f] }}</span>
+        <span
+          v-else-if="draft[f].trim() === ''"
+          class="hint"
+          :data-testid="`limits-${f}-unlimited`"
+        >{{ t('llmUpstreams.limits.emptyUnlimited') }}</span>
       </label>
     </div>
   </fieldset>

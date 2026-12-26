@@ -115,10 +115,23 @@ function onKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <NModal v-model:show="show" :auto-focus="false" transform-origin="center">
-    <div class="palette" role="dialog" aria-modal="true" :aria-label="t('command.label')" data-testid="command-palette">
+  <NModal
+    v-model:show="show"
+    :auto-focus="false"
+    transform-origin="center"
+  >
+    <div
+      class="palette"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('command.label')"
+      data-testid="command-palette"
+    >
       <div class="search">
-        <AppIcon name="search" :size="18" />
+        <AppIcon
+          name="search"
+          :size="18"
+        />
         <input
           ref="input"
           v-model="query"
@@ -131,10 +144,22 @@ function onKeydown(e: KeyboardEvent) {
           :aria-expanded="true"
           :aria-activedescendant="rows[active] ? optionId(active) : undefined"
           @keydown="onKeydown"
-        />
-        <button type="button" class="close" :aria-label="t('command.close')" @click="show = false"><kbd>Esc</kbd></button>
+        >
+        <button
+          type="button"
+          class="close"
+          :aria-label="t('command.close')"
+          @click="show = false"
+        >
+          <kbd>Esc</kbd>
+        </button>
       </div>
-      <div id="command-list" ref="list" class="list" role="listbox">
+      <div
+        id="command-list"
+        ref="list"
+        class="list"
+        role="listbox"
+      >
         <button
           v-for="(row, i) in rows"
           :id="optionId(i)"
@@ -147,11 +172,19 @@ function onKeydown(e: KeyboardEvent) {
           @click="go(row.path)"
           @mousemove="active = i"
         >
-          <AppIcon :name="row.icon" :size="17" />
+          <AppIcon
+            :name="row.icon"
+            :size="17"
+          />
           <span class="label">{{ row.label }}</span>
           <span class="mono path">{{ row.path }}</span>
         </button>
-        <p v-if="rows.length === 0" class="empty">{{ t('command.empty') }}</p>
+        <p
+          v-if="rows.length === 0"
+          class="empty"
+        >
+          {{ t('command.empty') }}
+        </p>
       </div>
       <div class="foot">
         <span><kbd>↑</kbd> <kbd>↓</kbd> {{ t('command.select') }}</span>

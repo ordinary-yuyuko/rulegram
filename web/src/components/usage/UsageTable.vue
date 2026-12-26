@@ -12,11 +12,10 @@ import { statusOf } from '../../api/result'
 import { tokenCountToString } from '../../format'
 import AppIcon from '../AppIcon.vue'
 
-const MAX_DAYS = 92
-const DAY_MS = 86_400_000
-
 const props = withDefaults(defineProps<{ load: (range: UsageRange) => Promise<UsageBody>; showGroup?: boolean }>(), { showGroup: false })
 const emit = defineEmits<{ loaded: [body: UsageBody] }>()
+const MAX_DAYS = 92
+const DAY_MS = 86_400_000
 
 const { t, locale } = useI18n()
 
@@ -131,103 +130,345 @@ const noTokens = (r: UsageRow) => r.quota_unit === 'tokens' && r.no_token_reques
 </script>
 
 <template>
-  <section v-if="notFound" class="rg-state" data-testid="usage-not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="notFound"
+    class="rg-state"
+    data-testid="usage-not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <slot name="not-found">
       <p>{{ t('common.notFoundDesc') }}</p>
     </slot>
   </section>
-  <section v-else class="rg-panel usage" :aria-busy="loading" data-testid="usage">
-    <div class="usage-filters" role="search">
+  <section
+    v-else
+    class="rg-panel usage"
+    :aria-busy="loading"
+    data-testid="usage"
+  >
+    <div
+      class="usage-filters"
+      role="search"
+    >
       <label class="rg-field">
         <span class="label">{{ t('usage.from') }}</span>
-        <input v-model="from" type="date" class="rg-input mono" :max="to" :aria-invalid="!!rangeError" data-testid="usage-from" />
+        <input
+          v-model="from"
+          type="date"
+          class="rg-input mono"
+          :max="to"
+          :aria-invalid="!!rangeError"
+          data-testid="usage-from"
+        >
       </label>
-      <span class="usage-dash" aria-hidden="true">–</span>
+      <span
+        class="usage-dash"
+        aria-hidden="true"
+      >–</span>
       <label class="rg-field">
         <span class="label">{{ t('usage.to') }}</span>
-        <input v-model="to" type="date" class="rg-input mono" :min="from" :aria-invalid="!!rangeError" data-testid="usage-to" />
+        <input
+          v-model="to"
+          type="date"
+          class="rg-input mono"
+          :min="from"
+          :aria-invalid="!!rangeError"
+          data-testid="usage-to"
+        >
       </label>
       <slot name="filters" />
-      <NButton size="small" class="rg-subtle usage-refresh" :loading="loading" :disabled="!!rangeError" data-testid="usage-refresh" @click="fetch">
-        <AppIcon name="refresh" :size="13" />{{ t('actionLogs.refresh') }}
+      <NButton
+        size="small"
+        class="rg-subtle usage-refresh"
+        :loading="loading"
+        :disabled="!!rangeError"
+        data-testid="usage-refresh"
+        @click="fetch"
+      >
+        <AppIcon
+          name="refresh"
+          :size="13"
+        />{{ t('actionLogs.refresh') }}
       </NButton>
-      <p v-if="rangeError" class="usage-range-error" role="alert" data-testid="usage-range-error">
-        <AppIcon name="warn" :size="12" />{{ rangeError }}
+      <p
+        v-if="rangeError"
+        class="usage-range-error"
+        role="alert"
+        data-testid="usage-range-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="12"
+        />{{ rangeError }}
       </p>
-      <p v-else-if="retained" class="usage-retained" role="status" data-testid="usage-retained">
-        <AppIcon name="history" :size="12" />{{ t('usage.retained', { n: retained.days, from: retained.from }) }}
+      <p
+        v-else-if="retained"
+        class="usage-retained"
+        role="status"
+        data-testid="usage-retained"
+      >
+        <AppIcon
+          name="history"
+          :size="12"
+        />{{ t('usage.retained', { n: retained.days, from: retained.from }) }}
       </p>
     </div>
 
-    <p v-if="timezone" class="usage-note" data-testid="usage-note">
-      <AppIcon name="clock" :size="12" />
+    <p
+      v-if="timezone"
+      class="usage-note"
+      data-testid="usage-note"
+    >
+      <AppIcon
+        name="clock"
+        :size="12"
+      />
       <span>{{ t('usage.note', { tz: timezone }) }}</span>
     </p>
 
-    <div v-if="errorStatus !== null" class="rg-notice tone-red usage-error" role="alert" data-testid="usage-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="errorStatus !== null"
+      class="rg-notice tone-red usage-error"
+      role="alert"
+      data-testid="usage-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ errorStatus === 503 ? t('common.unavailable') : t('usage.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" data-testid="usage-retry" @click="fetch">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        data-testid="usage-retry"
+        @click="fetch"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
 
-    <div v-else class="rg-table-wrap">
+    <div
+      v-else
+      class="rg-table-wrap"
+    >
       <table class="rg-table usage-table">
         <thead>
           <tr>
-            <th scope="col">{{ t('usage.day') }}</th>
-            <th v-if="showGroup" scope="col" data-testid="usage-th-group">{{ t('usage.group') }}</th>
-            <th scope="col">{{ t('usage.llmUpstream') }}</th>
-            <th scope="col" class="end">{{ t('usage.requests') }}</th>
-            <th scope="col" class="end">{{ t('usage.ok') }}</th>
-            <th scope="col" class="end">{{ t('usage.failRate') }}</th>
-            <th scope="col" class="end">{{ t('usage.inputTokens') }}</th>
-            <th scope="col" class="end">{{ t('usage.outputTokens') }}</th>
-            <th scope="col" class="end">{{ t('usage.cacheTokens') }}</th>
+            <th scope="col">
+              {{ t('usage.day') }}
+            </th>
+            <th
+              v-if="showGroup"
+              scope="col"
+              data-testid="usage-th-group"
+            >
+              {{ t('usage.group') }}
+            </th>
+            <th scope="col">
+              {{ t('usage.llmUpstream') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('usage.requests') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('usage.ok') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('usage.failRate') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('usage.inputTokens') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('usage.outputTokens') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('usage.cacheTokens') }}
+            </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(r, i) in rows" :key="`${r.day}-${r.group_id}-${r.llm_upstream.kind}-${r.llm_upstream.id}-${r.source}`" :data-testid="`usage-row-${i}`">
-            <td class="lead mono usage-day">{{ r.day }}</td>
-            <td v-if="showGroup" :data-label="t('usage.group')">
-              <span :class="groupName(r) === undefined ? 'muted' : 'usage-name'" :data-testid="`usage-group-${i}`">{{ groupName(r) ?? t('usage.deleted') }}</span>
+          <tr
+            v-for="(r, i) in rows"
+            :key="`${r.day}-${r.group_id}-${r.llm_upstream.kind}-${r.llm_upstream.id}-${r.source}`"
+            :data-testid="`usage-row-${i}`"
+          >
+            <td class="lead mono usage-day">
+              {{ r.day }}
+            </td>
+            <td
+              v-if="showGroup"
+              :data-label="t('usage.group')"
+            >
+              <span
+                :class="groupName(r) === undefined ? 'muted' : 'usage-name'"
+                :data-testid="`usage-group-${i}`"
+              >{{ groupName(r) ?? t('usage.deleted') }}</span>
             </td>
             <td :data-label="t('usage.llmUpstream')">
               <span class="usage-upstream">
-                <span :class="upstreamName(r) === undefined ? 'muted' : 'usage-name'" :data-testid="`usage-upstream-${i}`">{{ upstreamName(r) ?? t('usage.deleted') }}</span>
-                <span v-if="r.llm_upstream.kind === 'group'" class="badge compact tone-accent">BYOK</span>
-                <span v-if="r.source === 'dry_run'" class="badge compact tone-dry" :data-testid="`usage-dry-${i}`">{{ t('usage.dryRun') }}</span>
+                <span
+                  :class="upstreamName(r) === undefined ? 'muted' : 'usage-name'"
+                  :data-testid="`usage-upstream-${i}`"
+                >{{ upstreamName(r) ?? t('usage.deleted') }}</span>
+                <span
+                  v-if="r.llm_upstream.kind === 'group'"
+                  class="badge compact tone-accent"
+                >BYOK</span>
+                <span
+                  v-if="r.source === 'dry_run'"
+                  class="badge compact tone-dry"
+                  :data-testid="`usage-dry-${i}`"
+                >{{ t('usage.dryRun') }}</span>
               </span>
             </td>
-            <td class="end num" :data-label="t('usage.requests')">{{ n(r.requests) }}</td>
-            <td class="end num" :data-label="t('usage.ok')">{{ n(r.ok) }}</td>
-            <td class="end num" :class="{ 'usage-zero': r.requests > 0 && r.requests === r.ok }" :data-label="t('usage.failRate')" :data-testid="`usage-rate-${i}`">
+            <td
+              class="end num"
+              :data-label="t('usage.requests')"
+            >
+              {{ n(r.requests) }}
+            </td>
+            <td
+              class="end num"
+              :data-label="t('usage.ok')"
+            >
+              {{ n(r.ok) }}
+            </td>
+            <td
+              class="end num"
+              :class="{ 'usage-zero': r.requests > 0 && r.requests === r.ok }"
+              :data-label="t('usage.failRate')"
+              :data-testid="`usage-rate-${i}`"
+            >
               {{ rate(r.requests, r.ok) }}
             </td>
-            <td class="end num" :data-label="t('usage.inputTokens')">
-              <span :title="fullTokens(r.input_tokens)" :data-testid="`usage-input-${i}`">{{ tokens(r.input_tokens) }}</span>
-              <small v-if="noTokens(r)" class="usage-notoken" :data-testid="`usage-notoken-${i}`">{{ t('usage.noTokens', { n: r.no_token_requests }) }}</small>
+            <td
+              class="end num"
+              :data-label="t('usage.inputTokens')"
+            >
+              <span
+                :title="fullTokens(r.input_tokens)"
+                :data-testid="`usage-input-${i}`"
+              >{{ tokens(r.input_tokens) }}</span>
+              <small
+                v-if="noTokens(r)"
+                class="usage-notoken"
+                :data-testid="`usage-notoken-${i}`"
+              >{{ t('usage.noTokens', { n: r.no_token_requests }) }}</small>
             </td>
-            <td class="end num" :data-label="t('usage.outputTokens')" :title="fullTokens(r.output_tokens)">{{ tokens(r.output_tokens) }}</td>
-            <td class="end num" :data-label="t('usage.cacheTokens')" :title="fullTokens(r.cache_tokens)" :data-testid="`usage-cache-${i}`">{{ tokens(r.cache_tokens) }}</td>
+            <td
+              class="end num"
+              :data-label="t('usage.outputTokens')"
+              :title="fullTokens(r.output_tokens)"
+            >
+              {{ tokens(r.output_tokens) }}
+            </td>
+            <td
+              class="end num"
+              :data-label="t('usage.cacheTokens')"
+              :title="fullTokens(r.cache_tokens)"
+              :data-testid="`usage-cache-${i}`"
+            >
+              {{ tokens(r.cache_tokens) }}
+            </td>
           </tr>
-          <tr v-if="!data && loading" class="placeholder">
-            <td :colspan="columns"><NSpin size="small" /></td>
+          <tr
+            v-if="!data && loading"
+            class="placeholder"
+          >
+            <td :colspan="columns">
+              <NSpin size="small" />
+            </td>
           </tr>
-          <tr v-else-if="data && rows.length === 0" class="placeholder" data-testid="usage-empty">
-            <td :colspan="columns">{{ t('usage.empty') }}</td>
+          <tr
+            v-else-if="data && rows.length === 0"
+            class="placeholder"
+            data-testid="usage-empty"
+          >
+            <td :colspan="columns">
+              {{ t('usage.empty') }}
+            </td>
           </tr>
         </tbody>
         <tfoot v-if="rows.length">
-          <tr class="usage-total" data-testid="usage-total">
-            <th scope="row" :colspan="showGroup ? 3 : 2" class="lead">{{ t('usage.total') }}</th>
-            <td class="end num" :data-label="t('usage.requests')" data-testid="usage-total-requests">{{ n(total.requests) }}</td>
-            <td class="end num" :data-label="t('usage.ok')" data-testid="usage-total-ok">{{ n(total.ok) }}</td>
-            <td class="end num" :data-label="t('usage.failRate')" data-testid="usage-total-rate">{{ rate(total.requests, total.ok) }}</td>
-            <td class="end num" :data-label="t('usage.inputTokens')" :title="fullTokens(total.input)" data-testid="usage-total-input">{{ tokens(total.input) }}</td>
-            <td class="end num" :data-label="t('usage.outputTokens')" :title="fullTokens(total.output)" data-testid="usage-total-output">{{ tokens(total.output) }}</td>
-            <td class="end num" :data-label="t('usage.cacheTokens')" :title="fullTokens(total.cache)" data-testid="usage-total-cache">{{ tokens(total.cache) }}</td>
+          <tr
+            class="usage-total"
+            data-testid="usage-total"
+          >
+            <th
+              scope="row"
+              :colspan="showGroup ? 3 : 2"
+              class="lead"
+            >
+              {{ t('usage.total') }}
+            </th>
+            <td
+              class="end num"
+              :data-label="t('usage.requests')"
+              data-testid="usage-total-requests"
+            >
+              {{ n(total.requests) }}
+            </td>
+            <td
+              class="end num"
+              :data-label="t('usage.ok')"
+              data-testid="usage-total-ok"
+            >
+              {{ n(total.ok) }}
+            </td>
+            <td
+              class="end num"
+              :data-label="t('usage.failRate')"
+              data-testid="usage-total-rate"
+            >
+              {{ rate(total.requests, total.ok) }}
+            </td>
+            <td
+              class="end num"
+              :data-label="t('usage.inputTokens')"
+              :title="fullTokens(total.input)"
+              data-testid="usage-total-input"
+            >
+              {{ tokens(total.input) }}
+            </td>
+            <td
+              class="end num"
+              :data-label="t('usage.outputTokens')"
+              :title="fullTokens(total.output)"
+              data-testid="usage-total-output"
+            >
+              {{ tokens(total.output) }}
+            </td>
+            <td
+              class="end num"
+              :data-label="t('usage.cacheTokens')"
+              :title="fullTokens(total.cache)"
+              data-testid="usage-total-cache"
+            >
+              {{ tokens(total.cache) }}
+            </td>
           </tr>
         </tfoot>
       </table>

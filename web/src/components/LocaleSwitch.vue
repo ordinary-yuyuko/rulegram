@@ -19,10 +19,22 @@ function onChange(e: Event) {
 
 <template>
   <label class="locale">
-    <select :value="prefs.locale" :aria-label="t('topbar.localeSlot')" data-testid="locale-switch" @change="onChange">
-      <option v-for="o in options" :key="o.value" :value="o.value">{{ o.label }}</option>
+    <select
+      :value="prefs.locale"
+      :aria-label="t('topbar.localeSlot')"
+      data-testid="locale-switch"
+      @change="onChange"
+    >
+      <option
+        v-for="o in options"
+        :key="o.value"
+        :value="o.value"
+      >{{ o.label }}</option>
     </select>
-    <AppIcon name="down" :size="11" />
+    <AppIcon
+      name="down"
+      :size="11"
+    />
   </label>
 </template>
 

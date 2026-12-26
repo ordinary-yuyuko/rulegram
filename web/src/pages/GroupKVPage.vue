@@ -256,47 +256,138 @@ function askClear() {
 </script>
 
 <template>
-  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('groupKV.title')">
+  <PageHead
+    index="04"
+    :section="group.title || t('groupTerms.untitled')"
+    :title="t('groupKV.title')"
+  >
     {{ t('groupKV.desc') }}
-    <template v-if="canManage && !notFound" #actions>
-      <NButton type="primary" size="small" data-testid="kv-create" @click="creating = true">
-        <AppIcon name="plus" :size="13" />{{ t('groupKV.create') }}
+    <template
+      v-if="canManage && !notFound"
+      #actions
+    >
+      <NButton
+        type="primary"
+        size="small"
+        data-testid="kv-create"
+        @click="creating = true"
+      >
+        <AppIcon
+          name="plus"
+          :size="13"
+        />{{ t('groupKV.create') }}
       </NButton>
     </template>
   </PageHead>
 
-  <section v-if="notFound" class="rg-state" data-testid="kv-not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="notFound"
+    class="rg-state"
+    data-testid="kv-not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('records.noAccessDesc') }}</p>
-    <RouterLink :to="`/groups/${groupId}`" class="rg-link">{{ t('records.backToGroupHome') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink
+      :to="`/groups/${groupId}`"
+      class="rg-link"
+    >{{ t('records.backToGroupHome') }}<AppIcon
+      name="arrow"
+      :size="13"
+    /></RouterLink>
   </section>
 
   <template v-else>
-    <div v-if="errorStatus !== null" class="rg-notice tone-red" role="alert" data-testid="kv-load-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="errorStatus !== null"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="kv-load-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ errorStatus === 429 || errorStatus === 503 ? kvFailure(t, error, '') : t('groupKV.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="retry">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="retry"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
-    <div v-if="status?.full" class="rg-notice tone-warning" data-testid="kv-full">
-      <AppIcon name="warn" :size="16" /><span>{{ t('groupKV.full') }}</span>
+    <div
+      v-if="status?.full"
+      class="rg-notice tone-warning"
+      data-testid="kv-full"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('groupKV.full') }}</span>
     </div>
-    <div v-if="status?.disabled" class="rg-notice tone-warning" data-testid="kv-disabled">
-      <AppIcon name="lock" :size="16" /><span>{{ t('groupKV.disabled') }}</span>
+    <div
+      v-if="status?.disabled"
+      class="rg-notice tone-warning"
+      data-testid="kv-disabled"
+    >
+      <AppIcon
+        name="lock"
+        :size="16"
+      /><span>{{ t('groupKV.disabled') }}</span>
     </div>
 
-    <section ref="panel" class="rg-panel rg-fill" :aria-busy="loading">
+    <section
+      ref="panel"
+      class="rg-panel rg-fill"
+      :aria-busy="loading"
+    >
       <div class="kv-top">
-        <p v-if="status" class="kv-usage" :class="{ 'tone-warning': status.full }" data-testid="kv-usage">{{ usageText }}</p>
-        <span v-if="canManage" class="rg-actions kv-top-actions">
-          <NButton size="small" class="rg-danger" :disabled="busy || !status" data-testid="kv-clear" @click="askClear().catch(() => undefined)">
-            <AppIcon name="trash" :size="13" />{{ t('groupKV.clear') }}
+        <p
+          v-if="status"
+          class="kv-usage"
+          :class="{ 'tone-warning': status.full }"
+          data-testid="kv-usage"
+        >
+          {{ usageText }}
+        </p>
+        <span
+          v-if="canManage"
+          class="rg-actions kv-top-actions"
+        >
+          <NButton
+            size="small"
+            class="rg-danger"
+            :disabled="busy || !status"
+            data-testid="kv-clear"
+            @click="askClear().catch(() => undefined)"
+          >
+            <AppIcon
+              name="trash"
+              :size="13"
+            />{{ t('groupKV.clear') }}
           </NButton>
         </span>
       </div>
 
-      <details class="kv-notes" data-testid="kv-notes">
-        <summary><AppIcon name="chevron" :size="11" class="kv-notes-chevron" /><AppIcon name="key" :size="12" />{{ t('groupKV.notes.title') }}</summary>
+      <details
+        class="kv-notes"
+        data-testid="kv-notes"
+      >
+        <summary>
+          <AppIcon
+            name="chevron"
+            :size="11"
+            class="kv-notes-chevron"
+          /><AppIcon
+            name="key"
+            :size="12"
+          />{{ t('groupKV.notes.title') }}
+        </summary>
         <ul>
           <li>{{ t('groupKV.notes.keyNames') }}</li>
           <li>{{ t('groupKV.notes.shared') }}</li>
@@ -306,7 +397,10 @@ function askClear() {
 
       <div class="kv-filter">
         <label class="rg-search kv-search">
-          <AppIcon name="search" :size="14" />
+          <AppIcon
+            name="search"
+            :size="14"
+          />
           <input
             v-model="prefixInput"
             class="mono"
@@ -316,36 +410,96 @@ function askClear() {
             :aria-label="t('groupKV.prefix')"
             :placeholder="t('groupKV.prefixPlaceholder')"
             data-testid="kv-prefix"
-          />
+          >
         </label>
-        <NButton size="small" class="rg-subtle" :loading="loading" data-testid="kv-refresh" @click="refresh">
-          <AppIcon name="refresh" :size="13" />{{ t('groupKV.refresh') }}
+        <NButton
+          size="small"
+          class="rg-subtle"
+          :loading="loading"
+          data-testid="kv-refresh"
+          @click="refresh"
+        >
+          <AppIcon
+            name="refresh"
+            :size="13"
+          />{{ t('groupKV.refresh') }}
         </NButton>
       </div>
 
-      <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="kv-action-error">
-        <AppIcon name="warn" :size="16" /><span>{{ actionError }}</span>
-        <NButton size="tiny" quaternary :aria-label="t('common.close')" @click="actionError = null"><AppIcon name="cross" :size="12" /></NButton>
+      <div
+        v-if="actionError"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="kv-action-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ actionError }}</span>
+        <NButton
+          size="tiny"
+          quaternary
+          :aria-label="t('common.close')"
+          @click="actionError = null"
+        >
+          <AppIcon
+            name="cross"
+            :size="12"
+          />
+        </NButton>
       </div>
 
-      <div ref="wrap" class="rg-table-wrap kv-wrap">
+      <div
+        ref="wrap"
+        class="rg-table-wrap kv-wrap"
+      >
         <table class="rg-table kv-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('groupKV.name') }}</th>
-              <th scope="col">{{ t('groupKV.type') }}</th>
-              <th scope="col" class="end">{{ t('groupKV.items') }}</th>
-              <th scope="col">{{ t('groupKV.expiry') }}</th>
-              <th v-if="canManage" scope="col" class="end">{{ t('groupKV.actions') }}</th>
+              <th scope="col">
+                {{ t('groupKV.name') }}
+              </th>
+              <th scope="col">
+                {{ t('groupKV.type') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('groupKV.items') }}
+              </th>
+              <th scope="col">
+                {{ t('groupKV.expiry') }}
+              </th>
+              <th
+                v-if="canManage"
+                scope="col"
+                class="end"
+              >
+                {{ t('groupKV.actions') }}
+              </th>
             </tr>
           </thead>
-          <tbody v-for="s in sections" :key="s.label ?? ''" class="kv-section">
+          <tbody
+            v-for="s in sections"
+            :key="s.label ?? ''"
+            class="kv-section"
+          >
             <tr class="kv-group-row">
-              <th :colspan="canManage ? 5 : 4" scope="colgroup" :class="{ mono: s.label !== null }" data-testid="kv-group">
+              <th
+                :colspan="canManage ? 5 : 4"
+                scope="colgroup"
+                :class="{ mono: s.label !== null }"
+                data-testid="kv-group"
+              >
                 {{ s.label ?? t('groupKV.other') }}
               </th>
             </tr>
-            <tr v-for="e in s.rows" :key="e.name" :data-testid="`kv-row-${e.name}`">
+            <tr
+              v-for="e in s.rows"
+              :key="e.name"
+              :data-testid="`kv-row-${e.name}`"
+            >
               <td class="lead">
                 <button
                   type="button"
@@ -361,25 +515,49 @@ function askClear() {
               <td :data-label="t('groupKV.type')">
                 <span class="badge compact">{{ t(`groupKV.types.${e.type}`) }}</span>
               </td>
-              <td class="end mono" :data-label="t('groupKV.items')" data-testid="kv-items">{{ e.items }}</td>
-              <td :data-label="t('groupKV.expiry')" class="kv-nowrap">
+              <td
+                class="end mono"
+                :data-label="t('groupKV.items')"
+                data-testid="kv-items"
+              >
+                {{ e.items }}
+              </td>
+              <td
+                :data-label="t('groupKV.expiry')"
+                class="kv-nowrap"
+              >
                 <span
                   :class="e.expires_at === null ? 'muted' : 'mono'"
                   :title="e.expires_at ? dateTime(e.expires_at) : undefined"
                   data-testid="kv-expiry"
                 >{{ expiryText(e.expires_at) }}</span>
               </td>
-              <td v-if="canManage" class="end">
+              <td
+                v-if="canManage"
+                class="end"
+              >
                 <span class="rg-actions">
-                  <NButton size="small" class="rg-danger" :disabled="busy" :data-testid="`kv-delete-${e.name}`" @click="askDelete(e.name).catch(() => undefined)">
-                    <AppIcon name="trash" :size="13" />{{ t('groupKV.delete') }}
+                  <NButton
+                    size="small"
+                    class="rg-danger"
+                    :disabled="busy"
+                    :data-testid="`kv-delete-${e.name}`"
+                    @click="askDelete(e.name).catch(() => undefined)"
+                  >
+                    <AppIcon
+                      name="trash"
+                      :size="13"
+                    />{{ t('groupKV.delete') }}
                   </NButton>
                 </span>
               </td>
             </tr>
           </tbody>
           <tbody v-if="loaded && items.length === 0">
-            <tr class="placeholder" data-testid="kv-empty">
+            <tr
+              class="placeholder"
+              data-testid="kv-empty"
+            >
               <td :colspan="canManage ? 5 : 4">
                 <template v-if="prefix">
                   <strong class="kv-empty">{{ t('groupKV.emptyPrefix', { prefix }) }}</strong>
@@ -393,8 +571,20 @@ function askClear() {
           </tbody>
         </table>
       </div>
-      <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-      <ListPager v-else-if="loaded" :page="q.page" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
+      <div
+        v-if="!loaded && loading"
+        class="rg-more"
+      >
+        <NSpin size="small" />{{ t('common.loading') }}
+      </div>
+      <ListPager
+        v-else-if="loaded"
+        :page="q.page"
+        :total="total"
+        :page-size="PAGE_SIZE"
+        :disabled="loading"
+        @update:page="turnPage"
+      />
     </section>
 
     <KVEntryDialog
@@ -407,7 +597,13 @@ function askClear() {
       @delete="(name) => askDelete(name).catch(() => undefined)"
       @changed="refreshAfterChange"
     />
-    <KVCreateDialog v-if="canManage" :open="creating" :group-id="groupId" @close="creating = false" @created="refreshAfterChange" />
+    <KVCreateDialog
+      v-if="canManage"
+      :open="creating"
+      :group-id="groupId"
+      @close="creating = false"
+      @created="refreshAfterChange"
+    />
   </template>
 </template>
 

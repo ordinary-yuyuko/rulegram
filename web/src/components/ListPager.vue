@@ -30,9 +30,19 @@ function go(n: number) {
 </script>
 
 <template>
-  <div class="rg-pager" data-testid="pager">
-    <span class="rg-pager-total" data-testid="pager-total">{{ t('common.pager.total', { n: total }) }}</span>
-    <nav v-if="pages > 1" class="rg-pager-pages" :aria-label="t('common.pager.label')">
+  <div
+    class="rg-pager"
+    data-testid="pager"
+  >
+    <span
+      class="rg-pager-total"
+      data-testid="pager-total"
+    >{{ t('common.pager.total', { n: total }) }}</span>
+    <nav
+      v-if="pages > 1"
+      class="rg-pager-pages"
+      :aria-label="t('common.pager.label')"
+    >
       <button
         type="button"
         class="rg-pager-step"
@@ -42,10 +52,21 @@ function go(n: number) {
         data-testid="pager-prev"
         @click="go(page - 1)"
       >
-        <AppIcon name="chevron" :size="13" class="rg-pager-flip" />
+        <AppIcon
+          name="chevron"
+          :size="13"
+          class="rg-pager-flip"
+        />
       </button>
-      <template v-for="(s, i) in slots" :key="`${s}-${i}`">
-        <span v-if="s === 'gap'" class="rg-pager-gap" aria-hidden="true">…</span>
+      <template
+        v-for="(s, i) in slots"
+        :key="`${s}-${i}`"
+      >
+        <span
+          v-if="s === 'gap'"
+          class="rg-pager-gap"
+          aria-hidden="true"
+        >…</span>
         <button
           v-else
           type="button"
@@ -68,7 +89,10 @@ function go(n: number) {
         data-testid="pager-next"
         @click="go(page + 1)"
       >
-        <AppIcon name="chevron" :size="13" />
+        <AppIcon
+          name="chevron"
+          :size="13"
+        />
       </button>
     </nav>
   </div>

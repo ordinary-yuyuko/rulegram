@@ -47,14 +47,50 @@ const emptyWarning = computed(() => canvas.nodeWarnings(props.id).find((w) => w.
 </script>
 
 <template>
-  <NodeShell :id="id" :kind="type" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
-    <span v-if="summary" :data-testid="`action-summary-${id}`">{{ summary }}</span>
-    <span v-else-if="writes" class="bp-node-text" :data-testid="`action-summary-${id}`">
-      <span v-if="recipients" class="bp-node-to">{{ recipients }}</span>
-      <code v-if="firstLine" class="bp-node-tpl mono" :title="text" :data-testid="`node-text-${id}`">{{ firstLine }}</code>
-      <span v-else-if="emptyWarning" class="bp-node-warn" :data-testid="`node-warning-${id}`"><AppIcon name="warn" :size="10" />{{ issueText.warning(emptyWarning) }}</span>
-      <span v-else class="bp-node-empty" :data-testid="`node-text-${id}`">{{ t('blueprintNode.noText') }}</span>
-      <span v-if="deleteAfter" class="bp-node-del">{{ t('blueprintEditor.action.summaryDelete', { n: deleteAfter }) }}</span>
+  <NodeShell
+    :id="id"
+    :kind="type"
+    :name="data.name"
+    :ref-name="data.ref"
+    :description="data.description"
+    :selected="selected"
+  >
+    <span
+      v-if="summary"
+      :data-testid="`action-summary-${id}`"
+    >{{ summary }}</span>
+    <span
+      v-else-if="writes"
+      class="bp-node-text"
+      :data-testid="`action-summary-${id}`"
+    >
+      <span
+        v-if="recipients"
+        class="bp-node-to"
+      >{{ recipients }}</span>
+      <code
+        v-if="firstLine"
+        class="bp-node-tpl mono"
+        :title="text"
+        :data-testid="`node-text-${id}`"
+      >{{ firstLine }}</code>
+      <span
+        v-else-if="emptyWarning"
+        class="bp-node-warn"
+        :data-testid="`node-warning-${id}`"
+      ><AppIcon
+        name="warn"
+        :size="10"
+      />{{ issueText.warning(emptyWarning) }}</span>
+      <span
+        v-else
+        class="bp-node-empty"
+        :data-testid="`node-text-${id}`"
+      >{{ t('blueprintNode.noText') }}</span>
+      <span
+        v-if="deleteAfter"
+        class="bp-node-del"
+      >{{ t('blueprintEditor.action.summaryDelete', { n: deleteAfter }) }}</span>
     </span>
   </NodeShell>
 </template>

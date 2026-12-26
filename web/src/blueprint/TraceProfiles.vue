@@ -12,15 +12,41 @@ const text = useTraceText()
 </script>
 
 <template>
-  <p v-if="!profiles?.length" class="muted tv-note">{{ t('trace.noProfiles') }}</p>
-  <ul v-else class="tv-profiles">
-    <li v-for="(p, i) in profiles" :key="i" :data-testid="`profile-${i}`" :data-status="p.status">
+  <p
+    v-if="!profiles?.length"
+    class="muted tv-note"
+  >
+    {{ t('trace.noProfiles') }}
+  </p>
+  <ul
+    v-else
+    class="tv-profiles"
+  >
+    <li
+      v-for="(p, i) in profiles"
+      :key="i"
+      :data-testid="`profile-${i}`"
+      :data-status="p.status"
+    >
       <span class="tv-profile-what">{{ text.profileKind(p.kind) }} <code class="mono muted">{{ p.target }}</code></span>
-      <span v-if="p.source" class="badge compact" data-testid="profile-source">{{ text.profileSource(p.source) }}</span>
-      <span class="badge compact tv-profile-status" :class="PROFILE_TONE[p.status]" data-testid="profile-status"
-        ><AppIcon v-if="PROFILE_TONE[p.status] === 'tone-warning'" name="warn" :size="10" />{{ text.profileStatus(p.status, p.kind) }}</span
-      >
-      <span v-if="p.source" class="mono muted tv-profile-at">{{ dateTimeSeconds(p.fetched_at) }}</span>
+      <span
+        v-if="p.source"
+        class="badge compact"
+        data-testid="profile-source"
+      >{{ text.profileSource(p.source) }}</span>
+      <span
+        class="badge compact tv-profile-status"
+        :class="PROFILE_TONE[p.status]"
+        data-testid="profile-status"
+      ><AppIcon
+        v-if="PROFILE_TONE[p.status] === 'tone-warning'"
+        name="warn"
+        :size="10"
+      />{{ text.profileStatus(p.status, p.kind) }}</span>
+      <span
+        v-if="p.source"
+        class="mono muted tv-profile-at"
+      >{{ dateTimeSeconds(p.fetched_at) }}</span>
     </li>
   </ul>
 </template>

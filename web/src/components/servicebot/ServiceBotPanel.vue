@@ -13,13 +13,12 @@ import ServiceBotPicker from './ServiceBotPicker.vue'
 
 type Bot = Pick<ServiceBotCandidate, 'kind' | 'bot_id' | 'username' | 'name'>
 
+const emit = defineEmits<{ view: [body: ServiceBotBody | null] }>()
 const { t, te, locale } = useI18n()
 const message = useMessage()
 const { confirm } = useConfirm()
 const pickerLabel = useId()
 const { group, setGroup } = useGroup()
-const emit = defineEmits<{ view: [body: ServiceBotBody | null] }>()
-
 const view = ref<ServiceBotBody | null>(null)
 const loading = ref(false)
 const loadFailed = ref(false)
@@ -200,46 +199,111 @@ watch(
   { immediate: true },
 )
 
-watch(view, (v) => emit('view', v))
+watch(view, (v) => { emit('view', v); })
 
 defineExpose({ load })
 </script>
 
 <template>
-  <section class="rg-panel" data-testid="service-bot" :aria-busy="loading || saving">
+  <section
+    class="rg-panel"
+    data-testid="service-bot"
+    :aria-busy="loading || saving"
+  >
     <div class="rg-panel-head">
       <div>
-        <h2 class="rg-panel-title"><AppIcon name="bolt" :size="16" />{{ t('serviceBot.title') }}</h2>
-        <p class="rg-panel-desc">{{ t('serviceBot.desc') }}</p>
+        <h2 class="rg-panel-title">
+          <AppIcon
+            name="bolt"
+            :size="16"
+          />{{ t('serviceBot.title') }}
+        </h2>
+        <p class="rg-panel-desc">
+          {{ t('serviceBot.desc') }}
+        </p>
       </div>
     </div>
 
-    <div v-if="loadFailed" class="rg-notice tone-red" role="alert" data-testid="service-bot-load-failed">
-      <AppIcon name="warn" :size="16" /><span>{{ t('serviceBot.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" data-testid="service-bot-retry" @click="load">{{ t('common.retry') }}</NButton>
+    <div
+      v-if="loadFailed"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="service-bot-load-failed"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ t('serviceBot.loadFailed') }}</span>
+      <NButton
+        size="small"
+        :loading="loading"
+        data-testid="service-bot-retry"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
 
     <template v-else-if="view">
-      <div v-if="reason" class="rg-notice tone-warning sb-notice" role="status" data-testid="service-bot-not-serving">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="reason"
+        class="rg-notice tone-warning sb-notice"
+        role="status"
+        data-testid="service-bot-not-serving"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <div class="sb-notice-body">
           <b>{{ t('serviceBot.notServing', { reason: reasonText(reason) }) }}</b>
           <span v-if="te(`serviceBot.hint.${reason}`)">{{ t(`serviceBot.hint.${reason}`) }}</span>
-          <span v-if="unboundReason" class="sb-unbound" data-testid="service-bot-unbound">
+          <span
+            v-if="unboundReason"
+            class="sb-unbound"
+            data-testid="service-bot-unbound"
+          >
             {{ t('serviceBot.unboundLine', { reason: unboundReason }) }}
-            <time v-if="view.unbound_at" :datetime="view.unbound_at" :title="dateTime(view.unbound_at)">· {{ relativeTime(view.unbound_at, locale) }}</time>
+            <time
+              v-if="view.unbound_at"
+              :datetime="view.unbound_at"
+              :title="dateTime(view.unbound_at)"
+            >· {{ relativeTime(view.unbound_at, locale) }}</time>
           </span>
         </div>
       </div>
-      <div v-else-if="view.implicit" class="rg-notice" role="status" data-testid="service-bot-implicit">
-        <AppIcon name="shield" :size="16" /><span>{{ t('serviceBot.implicit') }}</span>
+      <div
+        v-else-if="view.implicit"
+        class="rg-notice"
+        role="status"
+        data-testid="service-bot-implicit"
+      >
+        <AppIcon
+          name="shield"
+          :size="16"
+        /><span>{{ t('serviceBot.implicit') }}</span>
       </div>
 
       <div class="sb-choose">
         <div class="sb-choose-head">
-          <span :id="pickerLabel" class="label">{{ t('serviceBot.choose') }}</span>
-          <NButton v-if="canManage && current" size="small" class="rg-subtle" :disabled="saving" data-testid="service-bot-unbind" @click="confirmUnbind">
-            <template #icon><AppIcon name="cross" :size="12" /></template>
+          <span
+            :id="pickerLabel"
+            class="label"
+          >{{ t('serviceBot.choose') }}</span>
+          <NButton
+            v-if="canManage && current"
+            size="small"
+            class="rg-subtle"
+            :disabled="saving"
+            data-testid="service-bot-unbind"
+            @click="confirmUnbind"
+          >
+            <template #icon>
+              <AppIcon
+                name="cross"
+                :size="12"
+              />
+            </template>
             {{ t('serviceBot.unbind') }}
           </NButton>
         </div>
@@ -255,44 +319,116 @@ defineExpose({ load })
         />
       </div>
 
-      <div v-if="notAdmin || dmLink" class="sb-checks">
-        <div v-if="notAdmin" class="sb-check tone-warning" role="status" data-testid="service-bot-not-admin">
-          <AppIcon name="shield" :size="14" />
+      <div
+        v-if="notAdmin || dmLink"
+        class="sb-checks"
+      >
+        <div
+          v-if="notAdmin"
+          class="sb-check tone-warning"
+          role="status"
+          data-testid="service-bot-not-admin"
+        >
+          <AppIcon
+            name="shield"
+            :size="14"
+          />
           <p>
             <b>{{ t('serviceBot.notAdminTitle', { bot: currentHandle }) }}</b>
             <span>{{ t('serviceBot.notAdminHint') }}</span>
           </p>
         </div>
-        <div v-if="privacyOn" class="sb-check tone-warning" role="status" data-testid="service-bot-privacy">
-          <AppIcon name="eye" :size="14" />
+        <div
+          v-if="privacyOn"
+          class="sb-check tone-warning"
+          role="status"
+          data-testid="service-bot-privacy"
+        >
+          <AppIcon
+            name="eye"
+            :size="14"
+          />
           <p>
             <b>{{ t('serviceBot.privacyTitle', { bot: currentHandle }) }}</b>
             <span>{{ t('serviceBot.privacyHint') }}</span>
           </p>
         </div>
-        <div v-if="dmLink" class="sb-check sb-dm" data-testid="service-bot-dm">
-          <AppIcon name="telegram" :size="14" />
+        <div
+          v-if="dmLink"
+          class="sb-check sb-dm"
+          data-testid="service-bot-dm"
+        >
+          <AppIcon
+            name="telegram"
+            :size="14"
+          />
           <p>
-            <a class="rg-link" :href="dmLink" target="_blank" rel="noopener noreferrer" data-testid="service-bot-dm-link">{{ t('serviceBot.dmLink', { bot: currentHandle }) }}<AppIcon name="arrow" :size="12" /></a>
+            <a
+              class="rg-link"
+              :href="dmLink"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="service-bot-dm-link"
+            >{{ t('serviceBot.dmLink', { bot: currentHandle }) }}<AppIcon
+              name="arrow"
+              :size="12"
+            /></a>
             <span>{{ t('serviceBot.dmHint') }}</span>
           </p>
         </div>
       </div>
 
-      <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="service-bot-error">
-        <AppIcon name="warn" :size="16" /><span>{{ actionError }}</span>
+      <div
+        v-if="actionError"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="service-bot-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ actionError }}</span>
       </div>
-      <div v-if="!canManage" class="rg-notice" role="status" data-testid="service-bot-readonly">
-        <AppIcon name="lock" :size="16" /><span>{{ t('serviceBot.readonly') }}</span>
+      <div
+        v-if="!canManage"
+        class="rg-notice"
+        role="status"
+        data-testid="service-bot-readonly"
+      >
+        <AppIcon
+          name="lock"
+          :size="16"
+        /><span>{{ t('serviceBot.readonly') }}</span>
       </div>
     </template>
-    <div v-else class="rg-more"><NSpin size="small" /></div>
+    <div
+      v-else
+      class="rg-more"
+    >
+      <NSpin size="small" />
+    </div>
 
-    <div v-for="sw in SWITCHES" :key="sw.key" class="sb-delegation" :data-testid="`${sw.testid}-row`">
-      <div v-if="switchFailed[sw.key]" class="rg-notice tone-red" role="alert" :data-testid="`${sw.testid}-failed`">
-        <AppIcon name="warn" :size="16" /><span>{{ t('serviceBot.delegationFailed') }}</span>
+    <div
+      v-for="sw in SWITCHES"
+      :key="sw.key"
+      class="sb-delegation"
+      :data-testid="`${sw.testid}-row`"
+    >
+      <div
+        v-if="switchFailed[sw.key]"
+        class="rg-notice tone-red"
+        role="alert"
+        :data-testid="`${sw.testid}-failed`"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('serviceBot.delegationFailed') }}</span>
       </div>
-      <label v-if="canDelegate" class="rg-toggle sb-single">
+      <label
+        v-if="canDelegate"
+        class="rg-toggle sb-single"
+      >
         <input
           type="checkbox"
           role="switch"
@@ -301,17 +437,26 @@ defineExpose({ load })
           :disabled="!!switchSaving[sw.key]"
           :data-testid="sw.testid"
           @change="toggleSwitch(sw.key, sw.text, ($event.target as HTMLInputElement).checked)"
-        />
+        >
         <span>
           <b>{{ t(`serviceBot.${sw.text}`) }}</b>
           <small>{{ t(`serviceBot.${sw.text}Desc`) }}</small>
         </span>
       </label>
-      <div v-else class="sb-single sb-readonly">
+      <div
+        v-else
+        class="sb-single sb-readonly"
+      >
         <b>{{ t(`serviceBot.${sw.text}`) }}</b>
         <small>{{ t(`serviceBot.${sw.text}Desc`) }}</small>
-        <p class="sb-state" :data-testid="`${sw.testid}-state`">
-          <AppIcon :name="switchValue(sw.key) ? 'check' : 'lock'" :size="13" />
+        <p
+          class="sb-state"
+          :data-testid="`${sw.testid}-state`"
+        >
+          <AppIcon
+            :name="switchValue(sw.key) ? 'check' : 'lock'"
+            :size="13"
+          />
           <span>{{ t(`serviceBot.${sw.text}${switchValue(sw.key) ? 'StateOn' : 'StateOff'}`) }}</span>
           <span class="sb-who">· {{ t('serviceBot.delegationReadonly') }}</span>
         </p>

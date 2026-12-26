@@ -9,7 +9,9 @@ const { t } = useI18n()
 
 <template>
   <div class="bp-fields">
-    <p class="muted bp-note">{{ t('blueprintEditor.stop.desc') }}</p>
+    <p class="muted bp-note">
+      {{ t('blueprintEditor.stop.desc') }}
+    </p>
     <FieldIssues :codes="issuesUnder(issues, 'config').map((i) => i.code)" />
   </div>
 </template>

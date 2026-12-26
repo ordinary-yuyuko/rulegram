@@ -28,39 +28,119 @@ const foldedText = computed(() => {
 
 <template>
   <div class="ta">
-    <button v-if="folded" type="button" class="ta-toggle" :aria-expanded="open" data-testid="attempts-toggle" @click="open = !open">
-      <AppIcon name="chevron" :size="11" />{{ foldedText }}
+    <button
+      v-if="folded"
+      type="button"
+      class="ta-toggle"
+      :aria-expanded="open"
+      data-testid="attempts-toggle"
+      @click="open = !open"
+    >
+      <AppIcon
+        name="chevron"
+        :size="11"
+      />{{ foldedText }}
     </button>
-    <span v-else class="ta-label">{{ t('trace.attempt.label') }} <span class="mono">{{ attempts.length }}</span></span>
-    <div v-if="shown" class="ta-scroll">
+    <span
+      v-else
+      class="ta-label"
+    >{{ t('trace.attempt.label') }} <span class="mono">{{ attempts.length }}</span></span>
+    <div
+      v-if="shown"
+      class="ta-scroll"
+    >
       <table class="ta-table">
         <thead>
           <tr>
-            <th scope="col" class="num">{{ t('trace.attempt.no') }}</th>
-            <th scope="col">{{ t('trace.attempt.startedAt') }}</th>
-            <th scope="col" class="num">{{ t('trace.attempt.duration') }}</th>
-            <th v-if="waited" scope="col" class="num">{{ t('trace.attempt.waited') }}</th>
-            <th scope="col">{{ t('trace.attempt.outcome') }}</th>
-            <th v-if="requests" scope="col" class="num">{{ t('trace.attempt.requests') }}</th>
-            <th scope="col" class="num">{{ t('trace.attempt.retryAfter') }}</th>
+            <th
+              scope="col"
+              class="num"
+            >
+              {{ t('trace.attempt.no') }}
+            </th>
+            <th scope="col">
+              {{ t('trace.attempt.startedAt') }}
+            </th>
+            <th
+              scope="col"
+              class="num"
+            >
+              {{ t('trace.attempt.duration') }}
+            </th>
+            <th
+              v-if="waited"
+              scope="col"
+              class="num"
+            >
+              {{ t('trace.attempt.waited') }}
+            </th>
+            <th scope="col">
+              {{ t('trace.attempt.outcome') }}
+            </th>
+            <th
+              v-if="requests"
+              scope="col"
+              class="num"
+            >
+              {{ t('trace.attempt.requests') }}
+            </th>
+            <th
+              scope="col"
+              class="num"
+            >
+              {{ t('trace.attempt.retryAfter') }}
+            </th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(a, i) in attempts" :key="i">
-            <td class="num">{{ i + 1 }}</td>
-            <td class="mono" :title="dateTimeSeconds(a.started_at)">{{ clock(a.started_at) }}</td>
-            <td class="num">{{ formatMs(a.duration_ms) }}</td>
-            <td v-if="waited" class="num">{{ ms(a.waited_ms) }}</td>
-            <td class="ta-outcome" :class="a.outcome === 'ok' ? 'ok' : 'bad'">
+          <tr
+            v-for="(a, i) in attempts"
+            :key="i"
+          >
+            <td class="num">
+              {{ i + 1 }}
+            </td>
+            <td
+              class="mono"
+              :title="dateTimeSeconds(a.started_at)"
+            >
+              {{ clock(a.started_at) }}
+            </td>
+            <td class="num">
+              {{ formatMs(a.duration_ms) }}
+            </td>
+            <td
+              v-if="waited"
+              class="num"
+            >
+              {{ ms(a.waited_ms) }}
+            </td>
+            <td
+              class="ta-outcome"
+              :class="a.outcome === 'ok' ? 'ok' : 'bad'"
+            >
               <i aria-hidden="true" />{{ text.attemptOutcome(a.outcome, category) }}
             </td>
-            <td v-if="requests" class="num">{{ a.requests ?? '—' }}</td>
-            <td class="num">{{ ms(a.retry_after_ms) }}</td>
+            <td
+              v-if="requests"
+              class="num"
+            >
+              {{ a.requests ?? '—' }}
+            </td>
+            <td class="num">
+              {{ ms(a.retry_after_ms) }}
+            </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <p v-if="shown && stop" class="ta-stop" data-testid="attempts-stop">{{ text.attemptStop(stop) }}</p>
+    <p
+      v-if="shown && stop"
+      class="ta-stop"
+      data-testid="attempts-stop"
+    >
+      {{ text.attemptStop(stop) }}
+    </p>
   </div>
 </template>
 

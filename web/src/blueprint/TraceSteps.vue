@@ -190,9 +190,19 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
 </script>
 
 <template>
-  <section class="tv-steps" :aria-label="t('trace.steps')">
-    <h3 class="tv-h">{{ t('trace.steps') }} <span class="mono muted">{{ steps.length }}</span></h3>
-    <p v-if="!steps.length" class="muted tv-empty">{{ t('trace.noSteps') }}</p>
+  <section
+    class="tv-steps"
+    :aria-label="t('trace.steps')"
+  >
+    <h3 class="tv-h">
+      {{ t('trace.steps') }} <span class="mono muted">{{ steps.length }}</span>
+    </h3>
+    <p
+      v-if="!steps.length"
+      class="muted tv-empty"
+    >
+      {{ t('trace.noSteps') }}
+    </p>
     <ol class="tv-step-list">
       <li
         v-for="(s, i) in steps"
@@ -203,29 +213,78 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
         :data-testid="`step-${i}`"
       >
         <div class="tv-step-head">
-          <span class="tv-step-no mono" aria-hidden="true">{{ i + 1 }}</span>
-          <button type="button" class="tv-step-title" :aria-expanded="s.decision ? open.has(s.node_id) : undefined" @click="s.decision ? toggle(s.node_id) : emit('select', s.node_id, true)" @focus="emit('select', s.node_id, true)" @mouseenter="emit('select', s.node_id, false)">
-            <AppIcon :name="ICON[s.kind as NodeKind] ?? 'blueprint'" :size="13" />
+          <span
+            class="tv-step-no mono"
+            aria-hidden="true"
+          >{{ i + 1 }}</span>
+          <button
+            type="button"
+            class="tv-step-title"
+            :aria-expanded="s.decision ? open.has(s.node_id) : undefined"
+            @click="s.decision ? toggle(s.node_id) : emit('select', s.node_id, true)"
+            @focus="emit('select', s.node_id, true)"
+            @mouseenter="emit('select', s.node_id, false)"
+          >
+            <AppIcon
+              :name="ICON[s.kind as NodeKind] ?? 'blueprint'"
+              :size="13"
+            />
             <span class="tv-step-name">{{ s.name || text.kind(s.kind) }}</span>
             <code class="mono">{{ s.kind }}</code>
           </button>
           <span class="tv-step-time mono">{{ formatMs(s.duration_ms) }}</span>
-          <span v-if="s.held" class="badge compact tone-warning" :data-testid="`step-${i}-held`"><AppIcon name="clock" :size="10" />{{ t('sendNodes.held') }}</span>
-          <span v-else-if="planned(s)" class="badge compact tone-dry" :data-testid="`step-${i}-dry`">{{ t('trace.dryRun.badge') }}</span>
-          <span v-else class="badge compact" :class="s.status === 'failed' ? 'tone-red' : 'tone-good'">{{ s.status === 'failed' ? t('trace.stepFailed') : t('trace.stepOk') }}</span>
+          <span
+            v-if="s.held"
+            class="badge compact tone-warning"
+            :data-testid="`step-${i}-held`"
+          ><AppIcon
+            name="clock"
+            :size="10"
+          />{{ t('sendNodes.held') }}</span>
+          <span
+            v-else-if="planned(s)"
+            class="badge compact tone-dry"
+            :data-testid="`step-${i}-dry`"
+          >{{ t('trace.dryRun.badge') }}</span>
+          <span
+            v-else
+            class="badge compact"
+            :class="s.status === 'failed' ? 'tone-red' : 'tone-good'"
+          >{{ s.status === 'failed' ? t('trace.stepFailed') : t('trace.stepOk') }}</span>
         </div>
-        <div class="tv-bar" aria-hidden="true"><i :style="{ width: `${Math.max(1.5, (s.duration_ms / total) * 100)}%` }" /></div>
+        <div
+          class="tv-bar"
+          aria-hidden="true"
+        >
+          <i :style="{ width: `${Math.max(1.5, (s.duration_ms / total) * 100)}%` }" />
+        </div>
         <p class="tv-step-line">
-          <span v-if="s.port" class="mono">→ {{ s.port }}</span>
-          <span v-else-if="s.status !== 'failed'" class="muted">{{ t('trace.noPort') }}</span>
-          <span v-if="s.error" class="tv-error" data-testid="step-error">
-            <strong>{{ text.category(s.error.category) }}</strong><template v-if="s.error.category === 'quota'"><template v-if="s.decision?.quota_reset_at"> · <span :title="dateTimeSeconds(s.decision.quota_reset_at)" :data-testid="`step-${i}-quota-reset`">{{ t('trace.quotaReset', { time: dateTime(s.decision.quota_reset_at) }) }}</span></template></template
-            ><template v-else-if="!(s.error.category === 'expression' && (s.condition?.error || s.action?.error || s.kv?.error))"> · {{ text.reason(s.error) }}</template>
+          <span
+            v-if="s.port"
+            class="mono"
+          >→ {{ s.port }}</span>
+          <span
+            v-else-if="s.status !== 'failed'"
+            class="muted"
+          >{{ t('trace.noPort') }}</span>
+          <span
+            v-if="s.error"
+            class="tv-error"
+            data-testid="step-error"
+          >
+            <strong>{{ text.category(s.error.category) }}</strong><template v-if="s.error.category === 'quota'"><template v-if="s.decision?.quota_reset_at"> · <span
+              :title="dateTimeSeconds(s.decision.quota_reset_at)"
+              :data-testid="`step-${i}-quota-reset`"
+            >{{ t('trace.quotaReset', { time: dateTime(s.decision.quota_reset_at) }) }}</span></template></template><template v-else-if="!(s.error.category === 'expression' && (s.condition?.error || s.action?.error || s.kv?.error))"> · {{ text.reason(s.error) }}</template>
             <code class="mono">{{ s.error.reason }}</code>
           </span>
         </p>
 
-        <div v-if="s.condition" class="tv-condition" :data-testid="`condition-${i}`">
+        <div
+          v-if="s.condition"
+          class="tv-condition"
+          :data-testid="`condition-${i}`"
+        >
           <div class="tv-cond-head">
             <span class="tv-cond-label">{{ t('trace.condition.expr') }}</span>
             <span
@@ -236,50 +295,127 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
               {{ s.condition.result === null ? t('trace.condition.none') : s.condition.result ? t('trace.condition.yes') : t('trace.condition.no') }}
             </span>
           </div>
-          <code class="tv-expr mono" :data-testid="`condition-${i}-expr`"
-            ><template v-for="(part, j) in exprParts(s.condition.expr, s.condition.error)" :key="j"
-              ><mark v-if="part.mark" class="tv-expr-mark" :data-testid="`condition-${i}-mark`">{{ part.text }}</mark
-              ><template v-else>{{ part.text }}</template></template
-            ></code
+          <code
+            class="tv-expr mono"
+            :data-testid="`condition-${i}-expr`"
+          ><template
+            v-for="(part, j) in exprParts(s.condition.expr, s.condition.error)"
+            :key="j"
+          ><mark
+            v-if="part.mark"
+            class="tv-expr-mark"
+            :data-testid="`condition-${i}-mark`"
+          >{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></code>
+          <p
+            v-if="s.condition.error"
+            class="tv-cond-error"
+            role="note"
+            :data-testid="`condition-${i}-error`"
           >
-          <p v-if="s.condition.error" class="tv-cond-error" role="note" :data-testid="`condition-${i}-error`">
-            <AppIcon name="warn" :size="12" />
+            <AppIcon
+              name="warn"
+              :size="12"
+            />
             <span>{{ text.exprIssue(s.condition.error) }}</span>
             <code class="mono">{{ s.condition.error.code }}</code>
           </p>
-          <TraceReads :reads="s.condition.reads" :step="i" />
+          <TraceReads
+            :reads="s.condition.reads"
+            :step="i"
+          />
         </div>
 
-        <div v-if="s.labels" class="tv-condition tv-step-labels" :data-testid="`labels-${i}`">
+        <div
+          v-if="s.labels"
+          class="tv-condition tv-step-labels"
+          :data-testid="`labels-${i}`"
+        >
           <div class="tv-lbl-row">
             <span class="tv-cond-label">{{ t('trace.labelsAdded') }}</span>
-            <ul v-if="s.labels.added?.length" class="tv-lbl-list">
-              <li v-for="(l, j) in s.labels.added" :key="j" class="tv-lbl" :data-testid="`labels-${i}-added-${j}`">{{ l }}</li>
+            <ul
+              v-if="s.labels.added?.length"
+              class="tv-lbl-list"
+            >
+              <li
+                v-for="(l, j) in s.labels.added"
+                :key="j"
+                class="tv-lbl"
+                :data-testid="`labels-${i}-added-${j}`"
+              >
+                {{ l }}
+              </li>
             </ul>
-            <span v-else class="muted tv-note" :data-testid="`labels-${i}-none`">{{ t('trace.labelsNoneAdded') }}</span>
+            <span
+              v-else
+              class="muted tv-note"
+              :data-testid="`labels-${i}-none`"
+            >{{ t('trace.labelsNoneAdded') }}</span>
           </div>
-          <div v-if="s.labels.dropped?.length" class="tv-lbl-row" :data-testid="`labels-${i}-dropped`">
-            <p class="tv-img-warn tone-warning" role="note"><AppIcon name="warn" :size="12" />{{ t('trace.labelsDropped', { n: LABELS_PER_RECORD }) }}</p>
+          <div
+            v-if="s.labels.dropped?.length"
+            class="tv-lbl-row"
+            :data-testid="`labels-${i}-dropped`"
+          >
+            <p
+              class="tv-img-warn tone-warning"
+              role="note"
+            >
+              <AppIcon
+                name="warn"
+                :size="12"
+              />{{ t('trace.labelsDropped', { n: LABELS_PER_RECORD }) }}
+            </p>
             <ul class="tv-lbl-list">
-              <li v-for="(l, j) in s.labels.dropped" :key="j" class="tv-lbl dropped" :data-testid="`labels-${i}-dropped-${j}`">{{ l }}</li>
+              <li
+                v-for="(l, j) in s.labels.dropped"
+                :key="j"
+                class="tv-lbl dropped"
+                :data-testid="`labels-${i}-dropped-${j}`"
+              >
+                {{ l }}
+              </li>
             </ul>
           </div>
         </div>
 
-        <div v-if="s.action" class="tv-action" :class="{ 'is-dry': s.action.result === 'dry_run' }" :data-testid="`action-${i}`">
-          <span v-if="s.action.result === 'dry_run'" class="tv-cond-label" :data-testid="`action-${i}-would`">{{ t('trace.dryRun.wouldDo') }}</span>
+        <div
+          v-if="s.action"
+          class="tv-action"
+          :class="{ 'is-dry': s.action.result === 'dry_run' }"
+          :data-testid="`action-${i}`"
+        >
+          <span
+            v-if="s.action.result === 'dry_run'"
+            class="tv-cond-label"
+            :data-testid="`action-${i}-would`"
+          >{{ t('trace.dryRun.wouldDo') }}</span>
           <div class="tv-cond-head">
-            <span class="tv-action-did" :data-testid="`action-${i}-did`">{{ actionText(s.action) }}</span>
-            <span v-if="s.action.result" class="badge compact" :class="ACTION_TONE[s.action.result]" :data-testid="`action-${i}-result`">{{ resultText(s.action.result) }}</span>
+            <span
+              class="tv-action-did"
+              :data-testid="`action-${i}-did`"
+            >{{ actionText(s.action) }}</span>
+            <span
+              v-if="s.action.result"
+              class="badge compact"
+              :class="ACTION_TONE[s.action.result]"
+              :data-testid="`action-${i}-result`"
+            >{{ resultText(s.action.result) }}</span>
           </div>
           <dl class="tv-kv">
             <div v-if="s.action.target">
               <dt>{{ t('trace.action.target') }}</dt>
-              <dd :data-testid="`action-${i}-target`">{{ s.action.target.name }} <code class="mono">{{ s.action.target.id }}</code></dd>
+              <dd :data-testid="`action-${i}-target`">
+                {{ s.action.target.name }} <code class="mono">{{ s.action.target.id }}</code>
+              </dd>
             </div>
             <div v-if="s.action.message_id !== null">
               <dt>{{ t('trace.action.message') }}</dt>
-              <dd class="mono" :data-testid="`action-${i}-message`">{{ s.action.message_id }}</dd>
+              <dd
+                class="mono"
+                :data-testid="`action-${i}-message`"
+              >
+                {{ s.action.message_id }}
+              </dd>
             </div>
             <div v-if="s.action.seconds !== null && s.action.seconds !== undefined">
               <dt>{{ t('trace.action.seconds') }}</dt>
@@ -287,22 +423,41 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             </div>
             <div v-if="s.action.reply_to !== null && s.action.reply_to !== undefined">
               <dt>{{ t('trace.action.replyTo') }}</dt>
-              <dd class="mono" :data-testid="`action-${i}-reply`">{{ s.action.reply_to }}</dd>
+              <dd
+                class="mono"
+                :data-testid="`action-${i}-reply`"
+              >
+                {{ s.action.reply_to }}
+              </dd>
             </div>
             <div v-if="s.action.delete_after">
               <dt>{{ t('trace.action.deleteAfter') }}</dt>
-              <dd :data-testid="`action-${i}-delete-after`">{{ t('trace.action.deleteAfterValue', { n: s.action.delete_after }) }}</dd>
+              <dd :data-testid="`action-${i}-delete-after`">
+                {{ t('trace.action.deleteAfterValue', { n: s.action.delete_after }) }}
+              </dd>
             </div>
           </dl>
           <template v-if="s.action.error">
-            <code class="tv-expr mono" :data-testid="`action-${i}-template`"
-              ><template v-for="(part, j) in exprParts(templateOf(s.node_id), s.action.error)" :key="j"
-                ><mark v-if="part.mark" class="tv-expr-mark" :data-testid="`action-${i}-mark`">{{ part.text }}</mark
-                ><template v-else>{{ part.text }}</template></template
-              ></code
+            <code
+              class="tv-expr mono"
+              :data-testid="`action-${i}-template`"
+            ><template
+              v-for="(part, j) in exprParts(templateOf(s.node_id), s.action.error)"
+              :key="j"
+            ><mark
+              v-if="part.mark"
+              class="tv-expr-mark"
+              :data-testid="`action-${i}-mark`"
+            >{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></code>
+            <p
+              class="tv-cond-error"
+              role="note"
+              :data-testid="`action-${i}-error`"
             >
-            <p class="tv-cond-error" role="note" :data-testid="`action-${i}-error`">
-              <AppIcon name="warn" :size="12" />
+              <AppIcon
+                name="warn"
+                :size="12"
+              />
               <span>{{ text.exprIssue(s.action.error) }}</span>
               <code class="mono">{{ s.action.error.code }}</code>
             </p>
@@ -310,115 +465,277 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
           <template v-else-if="writes(s.action)">
             <div class="tv-cond-head">
               <span class="tv-cond-label">{{ t('trace.action.text') }}</span>
-              <span v-if="s.action.truncated" class="badge compact tone-warning" :data-testid="`action-${i}-truncated`">{{ t('trace.action.truncated') }}</span>
+              <span
+                v-if="s.action.truncated"
+                class="badge compact tone-warning"
+                :data-testid="`action-${i}-truncated`"
+              >{{ t('trace.action.truncated') }}</span>
             </div>
-            <pre class="tv-expr tv-sent mono" :data-testid="`action-${i}-text`">{{ s.action.text }}</pre>
-            <p v-if="s.action.text === ''" class="muted tv-note">{{ t('trace.action.noText') }}</p>
-            <div v-if="s.action.mentions?.length" class="tv-mentions" :data-testid="`action-${i}-mentions`">
+            <pre
+              class="tv-expr tv-sent mono"
+              :data-testid="`action-${i}-text`"
+            >{{ s.action.text }}</pre>
+            <p
+              v-if="s.action.text === ''"
+              class="muted tv-note"
+            >
+              {{ t('trace.action.noText') }}
+            </p>
+            <div
+              v-if="s.action.mentions?.length"
+              class="tv-mentions"
+              :data-testid="`action-${i}-mentions`"
+            >
               <span class="tv-cond-label">{{ t('trace.action.mentions') }}</span>
               <ul>
-                <li v-for="m in s.action.mentions" :key="m.id">
+                <li
+                  v-for="m in s.action.mentions"
+                  :key="m.id"
+                >
                   <span>{{ m.username ? `@${m.username}` : m.name }}</span>
                   <code class="mono muted">{{ m.id }}</code>
-                  <span v-if="m.channel" class="badge compact">{{ t('trace.action.channel') }}</span>
+                  <span
+                    v-if="m.channel"
+                    class="badge compact"
+                  >{{ t('trace.action.channel') }}</span>
                 </li>
               </ul>
             </div>
-            <div v-if="s.action.recipients" class="tv-recipients" :data-testid="`action-${i}-recipients`">
+            <div
+              v-if="s.action.recipients"
+              class="tv-recipients"
+              :data-testid="`action-${i}-recipients`"
+            >
               <span class="tv-cond-label">{{ t('trace.action.recipients') }}</span>
               <ul>
-                <li v-for="r in s.action.recipients" :key="r.id" :data-testid="`action-${i}-recipient-${r.id}`">
+                <li
+                  v-for="r in s.action.recipients"
+                  :key="r.id"
+                  :data-testid="`action-${i}-recipient-${r.id}`"
+                >
                   <span class="tv-recipient-name">{{ r.name }} <code class="mono muted">{{ r.id }}</code></span>
-                  <span class="badge compact" :class="ACTION_TONE[r.result]">{{ resultText(r.result) }}</span>
-                  <span v-if="r.reason && r.reason !== 'rate_limited'" class="tv-recipient-reason">{{ text.reason({ category: 'action', reason: r.reason }) }}</span>
-                  <span v-if="r.merged" class="muted">{{ t('trace.action.merged', { n: r.merged }) }}</span>
-                  <pre v-if="r.text && r.text !== s.action.text" class="tv-expr tv-sent tv-recipient-text mono" :data-testid="`action-${i}-recipient-${r.id}-text`">{{ r.text }}</pre>
-                  <TraceAttempts v-if="r.attempts?.length" class="tv-recipient-attempts" :attempts="r.attempts" category="action" :data-testid="`action-${i}-recipient-${r.id}-attempts`" />
+                  <span
+                    class="badge compact"
+                    :class="ACTION_TONE[r.result]"
+                  >{{ resultText(r.result) }}</span>
+                  <span
+                    v-if="r.reason && r.reason !== 'rate_limited'"
+                    class="tv-recipient-reason"
+                  >{{ text.reason({ category: 'action', reason: r.reason }) }}</span>
+                  <span
+                    v-if="r.merged"
+                    class="muted"
+                  >{{ t('trace.action.merged', { n: r.merged }) }}</span>
+                  <pre
+                    v-if="r.text && r.text !== s.action.text"
+                    class="tv-expr tv-sent tv-recipient-text mono"
+                    :data-testid="`action-${i}-recipient-${r.id}-text`"
+                  >{{ r.text }}</pre>
+                  <TraceAttempts
+                    v-if="r.attempts?.length"
+                    class="tv-recipient-attempts"
+                    :attempts="r.attempts"
+                    category="action"
+                    :data-testid="`action-${i}-recipient-${r.id}-attempts`"
+                  />
                 </li>
               </ul>
-              <p v-if="!s.action.recipients.length" class="muted tv-note">{{ t('trace.action.noRecipients') }}</p>
+              <p
+                v-if="!s.action.recipients.length"
+                class="muted tv-note"
+              >
+                {{ t('trace.action.noRecipients') }}
+              </p>
             </div>
-            <TraceReads :reads="s.action.reads" :step="i" />
+            <TraceReads
+              :reads="s.action.reads"
+              :step="i"
+            />
           </template>
-          <TraceAttempts v-if="s.action.attempts?.length" :attempts="s.action.attempts" category="action" :data-testid="`action-${i}-attempts`" />
-          <p v-if="s.action.reason && s.action.reason !== 'rate_limited'" class="tv-action-reason" :data-testid="`action-${i}-reason`">
+          <TraceAttempts
+            v-if="s.action.attempts?.length"
+            :attempts="s.action.attempts"
+            category="action"
+            :data-testid="`action-${i}-attempts`"
+          />
+          <p
+            v-if="s.action.reason && s.action.reason !== 'rate_limited'"
+            class="tv-action-reason"
+            :data-testid="`action-${i}-reason`"
+          >
             <span>{{ text.reason({ category: 'action', reason: s.action.reason }) }}</span>
             <code class="mono">{{ s.action.reason }}</code>
           </p>
-          <details v-if="s.action.raw" class="tv-action-raw" :data-testid="`action-${i}-raw`">
+          <details
+            v-if="s.action.raw"
+            class="tv-action-raw"
+            :data-testid="`action-${i}-raw`"
+          >
             <summary>{{ t('trace.action.raw') }}</summary>
             <pre class="mono">{{ s.action.raw }}</pre>
           </details>
         </div>
 
-        <div v-if="s.kv" class="tv-action is-kv" :class="{ 'is-dry': s.kv.dry_run }" :data-testid="`kv-${i}`">
-          <span v-if="s.kv.dry_run" class="tv-cond-label" :data-testid="`kv-${i}-would`">{{ t('trace.dryRun.wouldDo') }}</span>
+        <div
+          v-if="s.kv"
+          class="tv-action is-kv"
+          :class="{ 'is-dry': s.kv.dry_run }"
+          :data-testid="`kv-${i}`"
+        >
+          <span
+            v-if="s.kv.dry_run"
+            class="tv-cond-label"
+            :data-testid="`kv-${i}-would`"
+          >{{ t('trace.dryRun.wouldDo') }}</span>
           <div class="tv-cond-head">
             <span class="tv-cond-label">{{ t(s.kv.write ? 'trace.kv.write' : 'trace.kv.read') }}</span>
-            <span v-if="s.kv.dry_run" class="badge compact tone-dry">{{ t('trace.dryRun.notDone') }}</span>
-            <span v-if="s.kv.result?.full" class="badge compact tone-warning" :data-testid="`kv-${i}-full`"><AppIcon name="warn" :size="10" />{{ t('trace.kv.full') }}</span>
+            <span
+              v-if="s.kv.dry_run"
+              class="badge compact tone-dry"
+            >{{ t('trace.dryRun.notDone') }}</span>
+            <span
+              v-if="s.kv.result?.full"
+              class="badge compact tone-warning"
+              :data-testid="`kv-${i}-full`"
+            ><AppIcon
+              name="warn"
+              :size="10"
+            />{{ t('trace.kv.full') }}</span>
           </div>
           <div class="tv-kv-op">
-            <span v-if="kvOp(s.kv)" class="tv-kv-op-name" :data-testid="`kv-${i}-op`">{{ t(`blueprintEditor.kv.ops.${kvOp(s.kv)}`) }}</span>
-            <code class="tv-expr tv-kv-line mono" :data-testid="`kv-${i}-command`">{{ kvLine(s.kv) }}</code>
+            <span
+              v-if="kvOp(s.kv)"
+              class="tv-kv-op-name"
+              :data-testid="`kv-${i}-op`"
+            >{{ t(`blueprintEditor.kv.ops.${kvOp(s.kv)}`) }}</span>
+            <code
+              class="tv-expr tv-kv-line mono"
+              :data-testid="`kv-${i}-command`"
+            >{{ kvLine(s.kv) }}</code>
           </div>
-          <dl v-if="kvFields(s.kv.result).length" class="tv-kv tv-kv-result" :data-testid="`kv-${i}-result`">
-            <div v-for="f in kvFields(s.kv.result)" :key="f.name">
-              <dt class="mono">{{ f.name }}</dt>
-              <dd class="mono">{{ f.text }}</dd>
+          <dl
+            v-if="kvFields(s.kv.result).length"
+            class="tv-kv tv-kv-result"
+            :data-testid="`kv-${i}-result`"
+          >
+            <div
+              v-for="f in kvFields(s.kv.result)"
+              :key="f.name"
+            >
+              <dt class="mono">
+                {{ f.name }}
+              </dt>
+              <dd class="mono">
+                {{ f.text }}
+              </dd>
             </div>
           </dl>
-          <p v-if="s.kv.waited_ms > 0" class="muted tv-note" :data-testid="`kv-${i}-waited`">{{ t('trace.kv.waited', { d: formatMs(s.kv.waited_ms) }) }}</p>
+          <p
+            v-if="s.kv.waited_ms > 0"
+            class="muted tv-note"
+            :data-testid="`kv-${i}-waited`"
+          >
+            {{ t('trace.kv.waited', { d: formatMs(s.kv.waited_ms) }) }}
+          </p>
           <template v-if="s.kv.error">
-            <code class="tv-expr mono" :data-testid="`kv-${i}-template`"
-              ><template v-for="(part, j) in exprParts(templateOf(s.node_id, kvErrorField(s.kv.error)), s.kv.error)" :key="j"
-                ><mark v-if="part.mark" class="tv-expr-mark" :data-testid="`kv-${i}-mark`">{{ part.text }}</mark
-                ><template v-else>{{ part.text }}</template></template
-              ></code
+            <code
+              class="tv-expr mono"
+              :data-testid="`kv-${i}-template`"
+            ><template
+              v-for="(part, j) in exprParts(templateOf(s.node_id, kvErrorField(s.kv.error)), s.kv.error)"
+              :key="j"
+            ><mark
+              v-if="part.mark"
+              class="tv-expr-mark"
+              :data-testid="`kv-${i}-mark`"
+            >{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></code>
+            <p
+              class="tv-cond-error"
+              role="note"
+              :data-testid="`kv-${i}-error`"
             >
-            <p class="tv-cond-error" role="note" :data-testid="`kv-${i}-error`">
-              <AppIcon name="warn" :size="12" />
+              <AppIcon
+                name="warn"
+                :size="12"
+              />
               <span>{{ text.exprIssue(s.kv.error) }}</span>
               <code class="mono">{{ s.kv.error.code }}</code>
             </p>
           </template>
         </div>
 
-        <div v-if="s.record?.would_record" class="tv-action is-dry" :data-testid="`record-${i}`">
+        <div
+          v-if="s.record?.would_record"
+          class="tv-action is-dry"
+          :data-testid="`record-${i}`"
+        >
           <span class="tv-cond-label">{{ t('trace.dryRun.wouldDo') }}</span>
           <div class="tv-cond-head">
-            <span class="tv-action-did"><AppIcon name="record" :size="12" />{{ t('trace.dryRun.wouldRecord') }}</span>
+            <span class="tv-action-did"><AppIcon
+              name="record"
+              :size="12"
+            />{{ t('trace.dryRun.wouldRecord') }}</span>
             <span class="badge compact tone-dry">{{ t('trace.dryRun.notDone') }}</span>
           </div>
           <dl class="tv-kv">
             <div class="wide">
               <dt>{{ t('trace.dryRun.labels') }}</dt>
               <dd :data-testid="`record-${i}-labels`">
-                <ul v-if="s.record.labels?.length" class="tv-lbl-list">
-                  <li v-for="(l, j) in s.record.labels" :key="j" class="tv-lbl">{{ l }}</li>
+                <ul
+                  v-if="s.record.labels?.length"
+                  class="tv-lbl-list"
+                >
+                  <li
+                    v-for="(l, j) in s.record.labels"
+                    :key="j"
+                    class="tv-lbl"
+                  >
+                    {{ l }}
+                  </li>
                 </ul>
-                <span v-else class="muted">{{ t('trace.dryRun.noLabels') }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('trace.dryRun.noLabels') }}</span>
               </dd>
             </div>
             <div class="wide">
               <dt>{{ t('trace.dryRun.storage') }}</dt>
               <dd :data-testid="`record-${i}-storage`">
                 <span>{{ t(`trace.imageStorageTier.${s.record.image_storage}`) }}</span>
-                <span v-if="s.record.downgraded" class="badge compact tone-warning" :data-testid="`record-${i}-downgraded`"><AppIcon name="warn" :size="10" />{{ t('trace.imageStorageDowngraded') }}</span>
+                <span
+                  v-if="s.record.downgraded"
+                  class="badge compact tone-warning"
+                  :data-testid="`record-${i}-downgraded`"
+                ><AppIcon
+                  name="warn"
+                  :size="10"
+                />{{ t('trace.imageStorageDowngraded') }}</span>
               </dd>
             </div>
           </dl>
         </div>
 
-        <div v-if="s.stop === 'would_stop'" class="tv-action is-dry" :data-testid="`stop-${i}`">
+        <div
+          v-if="s.stop === 'would_stop'"
+          class="tv-action is-dry"
+          :data-testid="`stop-${i}`"
+        >
           <span class="tv-cond-label">{{ t('trace.dryRun.wouldDo') }}</span>
           <div class="tv-cond-head">
-            <span class="tv-action-did"><AppIcon name="stop" :size="12" />{{ t('trace.dryRun.wouldStop') }}</span>
+            <span class="tv-action-did"><AppIcon
+              name="stop"
+              :size="12"
+            />{{ t('trace.dryRun.wouldStop') }}</span>
             <span class="badge compact tone-dry">{{ t('trace.dryRun.notDone') }}</span>
           </div>
         </div>
 
-        <div v-if="s.decision && open.has(s.node_id)" class="tv-decision" :data-testid="`decision-${i}`">
+        <div
+          v-if="s.decision && open.has(s.node_id)"
+          class="tv-decision"
+          :data-testid="`decision-${i}`"
+        >
           <dl class="tv-kv">
             <div>
               <dt>{{ t('trace.llmUpstream') }}</dt>
@@ -426,7 +743,9 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             </div>
             <div>
               <dt>{{ t('trace.model') }}</dt>
-              <dd class="mono">{{ s.decision.model || '—' }}</dd>
+              <dd class="mono">
+                {{ s.decision.model || '—' }}
+              </dd>
             </div>
             <div>
               <dt>{{ t('trace.keyTypeLabel') }}</dt>
@@ -434,7 +753,9 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             </div>
             <div>
               <dt>{{ t('trace.requests') }}</dt>
-              <dd class="mono">{{ s.decision.requests }}</dd>
+              <dd class="mono">
+                {{ s.decision.requests }}
+              </dd>
             </div>
             <div>
               <dt>{{ t('trace.tokens') }}</dt>
@@ -444,9 +765,17 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             </div>
           </dl>
 
-          <TraceAttempts v-if="s.decision.attempts?.length" :attempts="s.decision.attempts" requests :data-testid="`attempts-${i}`" />
+          <TraceAttempts
+            v-if="s.decision.attempts?.length"
+            :attempts="s.decision.attempts"
+            requests
+            :data-testid="`attempts-${i}`"
+          />
 
-          <div v-if="s.decision.answers && Object.keys(s.decision.answers).length" class="tv-answers">
+          <div
+            v-if="s.decision.answers && Object.keys(s.decision.answers).length"
+            class="tv-answers"
+          >
             <div
               v-for="q in questionOrder(s.node_id, s.decision.answers)"
               :key="q"
@@ -456,12 +785,26 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
             >
               <div class="tv-answer-head">
                 <span class="tv-q mono">{{ q }}</span>
-                <p v-if="questionText(s.node_id, q)" class="tv-qtext" :title="questionText(s.node_id, q)" data-testid="answer-question">{{ questionText(s.node_id, q) }}</p>
+                <p
+                  v-if="questionText(s.node_id, q)"
+                  class="tv-qtext"
+                  :title="questionText(s.node_id, q)"
+                  data-testid="answer-question"
+                >
+                  {{ questionText(s.node_id, q) }}
+                </p>
                 <span class="tv-pick">
-                  <span class="badge compact tv-a" :class="{ uncertain: s.decision.answers[q].uncertain }" data-testid="answer-picked">
+                  <span
+                    class="badge compact tv-a"
+                    :class="{ uncertain: s.decision.answers[q].uncertain }"
+                    data-testid="answer-picked"
+                  >
                     {{ text.answer(s.decision.answers[q]) }}
                   </span>
-                  <span v-if="s.decision.answers[q].confidence !== undefined" class="tv-conf mono">
+                  <span
+                    v-if="s.decision.answers[q].confidence !== undefined"
+                    class="tv-conf mono"
+                  >
                     {{ t('trace.confidence', { p: percent(s.decision.answers[q].confidence!) }) }}
                   </span>
                   <button
@@ -474,11 +817,17 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                     :data-testid="`answer-${i}-${q}-unfold`"
                     @click="toggleAnswer(`${i}-${q}`)"
                   >
-                    <AppIcon name="chevron" :size="12" />
+                    <AppIcon
+                      name="chevron"
+                      :size="12"
+                    />
                   </button>
                 </span>
               </div>
-              <ul v-if="rowsFor(s.node_id, q, s.decision.answers[q]).length" class="tv-probs">
+              <ul
+                v-if="rowsFor(s.node_id, q, s.decision.answers[q]).length"
+                class="tv-probs"
+              >
                 <li
                   v-for="row in rowsFor(s.node_id, q, s.decision.answers[q])"
                   :key="row.key"
@@ -486,31 +835,76 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                   :aria-current="row.picked ? 'true' : undefined"
                   :data-testid="`answer-${i}-${q}-${row.key}`"
                 >
-                  <span class="tv-meter" aria-hidden="true"><i :style="{ width: `${row.pct}%` }" /></span>
-                  <span class="tv-opt" :class="{ mono: s.decision.answers[q].probability === undefined }">
+                  <span
+                    class="tv-meter"
+                    aria-hidden="true"
+                  ><i :style="{ width: `${row.pct}%` }" /></span>
+                  <span
+                    class="tv-opt"
+                    :class="{ mono: s.decision.answers[q].probability === undefined }"
+                  >
                     {{ s.decision.answers[q].probability !== undefined ? t(`trace.answer.${row.key}`) : row.key }}
                   </span>
-                  <span class="tv-desc" :title="optionText(s.node_id, q, row.key) || undefined" data-testid="answer-option-desc">{{ optionText(s.node_id, q, row.key) }}</span>
+                  <span
+                    class="tv-desc"
+                    :title="optionText(s.node_id, q, row.key) || undefined"
+                    data-testid="answer-option-desc"
+                  >{{ optionText(s.node_id, q, row.key) }}</span>
                   <span class="mono tv-pct">{{ row.pct }}%</span>
                 </li>
               </ul>
             </div>
           </div>
-          <p v-else class="muted tv-note">{{ t('trace.noAnswers') }}</p>
-
-          <p v-if="s.decision.missing?.length" class="tv-missing" data-testid="step-missing">
-            <AppIcon name="warn" :size="12" />
-            {{ t('trace.missing') }}
-            <span v-for="m in s.decision.missing" :key="m.kind" class="badge compact tone-warning">{{ text.profileKind(m.kind) }} · {{ text.profileStatus(m.status, m.kind) }}</span>
+          <p
+            v-else
+            class="muted tv-note"
+          >
+            {{ t('trace.noAnswers') }}
           </p>
 
-          <div v-if="s.decision.images" class="tv-sent-images" :data-testid="`decision-${i}-images`">
+          <p
+            v-if="s.decision.missing?.length"
+            class="tv-missing"
+            data-testid="step-missing"
+          >
+            <AppIcon
+              name="warn"
+              :size="12"
+            />
+            {{ t('trace.missing') }}
+            <span
+              v-for="m in s.decision.missing"
+              :key="m.kind"
+              class="badge compact tone-warning"
+            >{{ text.profileKind(m.kind) }} · {{ text.profileStatus(m.status, m.kind) }}</span>
+          </p>
+
+          <div
+            v-if="s.decision.images"
+            class="tv-sent-images"
+            :data-testid="`decision-${i}-images`"
+          >
             <span class="tv-cond-label">{{ t('trace.sentImages') }}</span>
-            <p v-if="s.decision.images.reason" class="tv-img-warn tone-warning" role="note" :data-testid="`decision-${i}-images-reason`">
-              <AppIcon name="warn" :size="12" />{{ t('trace.imagesDisallowed') }}
+            <p
+              v-if="s.decision.images.reason"
+              class="tv-img-warn tone-warning"
+              role="note"
+              :data-testid="`decision-${i}-images-reason`"
+            >
+              <AppIcon
+                name="warn"
+                :size="12"
+              />{{ t('trace.imagesDisallowed') }}
             </p>
-            <ul v-else-if="sentImages(s).length" class="tv-sent-list">
-              <li v-for="x in sentImages(s)" :key="x.ref" :data-testid="`decision-${i}-image-${x.image}`">
+            <ul
+              v-else-if="sentImages(s).length"
+              class="tv-sent-list"
+            >
+              <li
+                v-for="x in sentImages(s)"
+                :key="x.ref"
+                :data-testid="`decision-${i}-image-${x.image}`"
+              >
                 <component
                   :is="zoomable(x) ? 'button' : 'div'"
                   class="tv-sent-chip"
@@ -527,7 +921,7 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                     loading="lazy"
                     decoding="async"
                     @error="lose(imageById.get(x.image)!.key)"
-                  />
+                  >
                   <span class="tv-sent-text">
                     <span class="tv-sent-line">
                       <span class="tv-img-kind">{{ imageKind(imageById.get(x.image)?.kind) }}</span>
@@ -538,53 +932,151 @@ const responseText = (v: unknown) => (typeof v === 'string' ? v : json(v))
                 </component>
               </li>
             </ul>
-            <p v-else class="muted tv-note">{{ t('trace.noSentImages') }}</p>
+            <p
+              v-else
+              class="muted tv-note"
+            >
+              {{ t('trace.noSentImages') }}
+            </p>
           </div>
 
           <details class="tv-fold">
             <summary>{{ t('trace.material') }}</summary>
             <pre class="tv-pre mono">{{ json(s.decision.material) }}</pre>
           </details>
-          <details v-if="hasResponse(s)" class="tv-fold" :data-testid="`response-${i}`">
+          <details
+            v-if="hasResponse(s)"
+            class="tv-fold"
+            :data-testid="`response-${i}`"
+          >
             <summary>{{ t('trace.response') }}</summary>
-            <p v-if="s.decision.response_truncated" class="tv-truncated" :data-testid="`response-${i}-truncated`">
-              <AppIcon name="warn" :size="12" />{{ t('trace.responseTruncated') }}
+            <p
+              v-if="s.decision.response_truncated"
+              class="tv-truncated"
+              :data-testid="`response-${i}-truncated`"
+            >
+              <AppIcon
+                name="warn"
+                :size="12"
+              />{{ t('trace.responseTruncated') }}
             </p>
             <pre class="tv-pre mono">{{ responseText(s.decision.response) }}</pre>
           </details>
-          <p v-else-if="s.status === 'failed'" class="muted tv-note" :data-testid="`response-${i}-none`">{{ t('trace.noResponse') }}</p>
+          <p
+            v-else-if="s.status === 'failed'"
+            class="muted tv-note"
+            :data-testid="`response-${i}-none`"
+          >
+            {{ t('trace.noResponse') }}
+          </p>
         </div>
-        <button v-else-if="s.decision" type="button" class="tv-more" @click="toggle(s.node_id)">{{ t('trace.showDecision') }}</button>
+        <button
+          v-else-if="s.decision"
+          type="button"
+          class="tv-more"
+          @click="toggle(s.node_id)"
+        >
+          {{ t('trace.showDecision') }}
+        </button>
       </li>
     </ol>
 
-    <div v-if="imagesShown" class="tv-images" data-testid="trace-images">
-      <h3 class="tv-h">{{ t('trace.images') }} <span class="mono muted">{{ images.length }}</span></h3>
-      <p v-if="!images.length" class="muted tv-empty">{{ t('trace.noImages') }}</p>
-      <ul v-else class="tv-image-list" :class="{ 'has-thumbs': hasThumbs }">
-        <li v-for="x in images" :key="x.id" class="tv-image" :class="{ 'tone-warning': x.status !== 'ok' }" :data-testid="`image-${x.id}`">
-          <span v-if="hasThumbs" class="tv-img-thumb-cell">
-            <span v-if="imageState(x) === 'gone'" class="tv-img-gone" role="note" :data-testid="`image-${x.id}-gone`">{{ t('trace.imageGone') }}</span>
-            <a v-else-if="thumbOf(x)" class="tv-img-thumb" :href="thumbOf(x)!" target="_blank" rel="noopener" :data-testid="`image-${x.id}-thumb`">
-              <img :src="thumbOf(x)!" :alt="t('trace.imageThumb', { kind: imageKind(x.kind) })" loading="lazy" decoding="async" @error="lose(x.key)" />
+    <div
+      v-if="imagesShown"
+      class="tv-images"
+      data-testid="trace-images"
+    >
+      <h3 class="tv-h">
+        {{ t('trace.images') }} <span class="mono muted">{{ images.length }}</span>
+      </h3>
+      <p
+        v-if="!images.length"
+        class="muted tv-empty"
+      >
+        {{ t('trace.noImages') }}
+      </p>
+      <ul
+        v-else
+        class="tv-image-list"
+        :class="{ 'has-thumbs': hasThumbs }"
+      >
+        <li
+          v-for="x in images"
+          :key="x.id"
+          class="tv-image"
+          :class="{ 'tone-warning': x.status !== 'ok' }"
+          :data-testid="`image-${x.id}`"
+        >
+          <span
+            v-if="hasThumbs"
+            class="tv-img-thumb-cell"
+          >
+            <span
+              v-if="imageState(x) === 'gone'"
+              class="tv-img-gone"
+              role="note"
+              :data-testid="`image-${x.id}-gone`"
+            >{{ t('trace.imageGone') }}</span>
+            <a
+              v-else-if="thumbOf(x)"
+              class="tv-img-thumb"
+              :href="thumbOf(x)!"
+              target="_blank"
+              rel="noopener"
+              :data-testid="`image-${x.id}-thumb`"
+            >
+              <img
+                :src="thumbOf(x)!"
+                :alt="t('trace.imageThumb', { kind: imageKind(x.kind) })"
+                loading="lazy"
+                decoding="async"
+                @error="lose(x.key)"
+              >
             </a>
           </span>
-          <span class="tv-img-kind"
-            >{{ imageKind(x.kind) }}<code class="mono muted tv-img-id">{{ x.id }}</code
-            ><span v-if="imageState(x) === 'stored'" class="tv-img-stored" :data-testid="`image-${x.id}-stored`"><AppIcon name="record" :size="10" />{{ t('trace.imageStored') }}</span
-            ><span v-else-if="imageState(x) === 'not_stored'" class="tv-img-stored off" :data-testid="`image-${x.id}-not-stored`">{{ t('trace.imageNotStored') }}</span></span
-          >
+          <span class="tv-img-kind">{{ imageKind(x.kind) }}<code class="mono muted tv-img-id">{{ x.id }}</code><span
+            v-if="imageState(x) === 'stored'"
+            class="tv-img-stored"
+            :data-testid="`image-${x.id}-stored`"
+          ><AppIcon
+            name="record"
+            :size="10"
+          />{{ t('trace.imageStored') }}</span><span
+            v-else-if="imageState(x) === 'not_stored'"
+            class="tv-img-stored off"
+            :data-testid="`image-${x.id}-not-stored`"
+          >{{ t('trace.imageNotStored') }}</span></span>
           <span class="mono tv-img-size">{{ imageSize(x) }}</span>
-          <span class="tv-img-status" :data-testid="`image-${x.id}-status`">
-            <AppIcon v-if="x.status !== 'ok'" name="warn" :size="11" />{{ imageStatus(x.status) }}
+          <span
+            class="tv-img-status"
+            :data-testid="`image-${x.id}-status`"
+          >
+            <AppIcon
+              v-if="x.status !== 'ok'"
+              name="warn"
+              :size="11"
+            />{{ imageStatus(x.status) }}
           </span>
         </li>
       </ul>
     </div>
     <!-- 内容要留到关闭动画结束：NModal 在 after-leave 才解除页面滚动锁，内容提前消失这个事件就不来，页面会一直滚不动 -->
-    <NModal v-model:show="zoomOpen" :auto-focus="false" transform-origin="center" @after-leave="zoomed = null">
-      <div v-if="zoomed" class="tv-zoom" data-testid="image-zoom">
-        <img :src="zoomed.src" :alt="zoomed.alt" decoding="async" />
+    <NModal
+      v-model:show="zoomOpen"
+      :auto-focus="false"
+      transform-origin="center"
+      @after-leave="zoomed = null"
+    >
+      <div
+        v-if="zoomed"
+        class="tv-zoom"
+        data-testid="image-zoom"
+      >
+        <img
+          :src="zoomed.src"
+          :alt="zoomed.alt"
+          decoding="async"
+        >
         <p class="tv-zoom-caption">
           <span>{{ zoomed.kind }}</span>
           <span class="mono">{{ zoomed.size }}</span>

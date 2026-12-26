@@ -321,93 +321,238 @@ onMounted(() => {
   void load()
   void loadLeader()
 })
-onBeforeUnmount(() => clearTimeout(searchTimer))
+onBeforeUnmount(() => { clearTimeout(searchTimer); })
 </script>
 
 <template>
-  <PageHead index="10" :section="t('nav.root')" :title="t('nav.rootBots')">
+  <PageHead
+    index="10"
+    :section="t('nav.root')"
+    :title="t('nav.rootBots')"
+  >
     {{ t('rootBots.desc') }}
   </PageHead>
 
-  <section v-if="notFound" class="rg-state" data-testid="not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="notFound"
+    class="rg-state"
+    data-testid="not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('common.notFoundDesc') }}</p>
   </section>
 
   <template v-else>
-    <div class="leader" :class="{ off: leader && !leader.held, failed: leaderFailed }" role="status" data-testid="leader">
+    <div
+      class="leader"
+      :class="{ off: leader && !leader.held, failed: leaderFailed }"
+      role="status"
+      data-testid="leader"
+    >
       <span class="leader-label">{{ t('rootBots.leader.label') }}</span>
       <template v-if="leaderFailed">
-        <AppIcon name="warn" :size="12" /><span class="leader-note">{{ t('rootBots.leader.failed') }}</span>
+        <AppIcon
+          name="warn"
+          :size="12"
+        /><span class="leader-note">{{ t('rootBots.leader.failed') }}</span>
       </template>
       <template v-else-if="leader && leader.held">
-        <i class="leader-dot" aria-hidden="true" />
-        <span class="leader-host mono" :title="t('rootBots.leader.host')" data-testid="leader-host">{{ leader.host }}</span>
-        <span class="leader-id mono" :title="t('rootBots.leader.id')">{{ leader.id }}</span>
-        <time v-if="leader.since" class="leader-since" :datetime="leader.since" :title="dateTime(leader.since)">{{ t('rootBots.leader.since', { time: ago(leader.since) }) }}</time>
+        <i
+          class="leader-dot"
+          aria-hidden="true"
+        />
+        <span
+          class="leader-host mono"
+          :title="t('rootBots.leader.host')"
+          data-testid="leader-host"
+        >{{ leader.host }}</span>
+        <span
+          class="leader-id mono"
+          :title="t('rootBots.leader.id')"
+        >{{ leader.id }}</span>
+        <time
+          v-if="leader.since"
+          class="leader-since"
+          :datetime="leader.since"
+          :title="dateTime(leader.since)"
+        >{{ t('rootBots.leader.since', { time: ago(leader.since) }) }}</time>
       </template>
       <template v-else-if="leader">
-        <AppIcon name="warn" :size="12" /><span class="leader-note" data-testid="leader-none">{{ t('rootBots.leader.none') }}</span>
+        <AppIcon
+          name="warn"
+          :size="12"
+        /><span
+          class="leader-note"
+          data-testid="leader-none"
+        >{{ t('rootBots.leader.none') }}</span>
       </template>
-      <NSpin v-else size="small" />
+      <NSpin
+        v-else
+        size="small"
+      />
     </div>
 
-    <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="action-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="actionError"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="action-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ actionError }}</span>
     </div>
 
-    <div v-if="errorStatus !== null" class="rg-notice tone-red" role="alert" data-testid="load-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="errorStatus !== null"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="load-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ errorStatus === 503 ? t('common.unavailable') : t('rootBots.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
 
-    <section ref="panel" class="rg-panel" :aria-busy="loading">
+    <section
+      ref="panel"
+      class="rg-panel"
+      :aria-busy="loading"
+    >
       <div class="rg-panel-head">
         <label class="rg-search">
-          <AppIcon name="search" :size="16" />
-          <input v-model="query" type="search" :aria-label="t('rootBots.search')" :placeholder="t('rootBots.search')" data-testid="search" @keydown.enter="applySearch" />
+          <AppIcon
+            name="search"
+            :size="16"
+          />
+          <input
+            v-model="query"
+            type="search"
+            :aria-label="t('rootBots.search')"
+            :placeholder="t('rootBots.search')"
+            data-testid="search"
+            @keydown.enter="applySearch"
+          >
         </label>
         <div class="rg-panel-tools">
-          <div class="rg-seg" role="group" :aria-label="t('rootBots.stateFilter')">
+          <div
+            class="rg-seg"
+            role="group"
+            :aria-label="t('rootBots.stateFilter')"
+          >
             <span aria-hidden="true">{{ t('rootBots.stateFilter') }}</span>
-            <button type="button" :aria-pressed="state === ''" data-testid="state-all" @click="setState('')">{{ t('rootBots.state.all') }}</button>
-            <button v-for="s in STATES" :key="s" type="button" :aria-pressed="state === s" :data-testid="`state-${s}`" @click="setState(s)">
+            <button
+              type="button"
+              :aria-pressed="state === ''"
+              data-testid="state-all"
+              @click="setState('')"
+            >
+              {{ t('rootBots.state.all') }}
+            </button>
+            <button
+              v-for="s in STATES"
+              :key="s"
+              type="button"
+              :aria-pressed="state === s"
+              :data-testid="`state-${s}`"
+              @click="setState(s)"
+            >
               {{ t(`rootBots.state.${s}`) }}
             </button>
           </div>
-          <NButton v-if="filtered" size="small" class="rg-subtle" data-testid="clear-filters" @click="clearFilters">
-            <AppIcon name="cross" :size="12" />{{ t('rootBots.clearFilters') }}
+          <NButton
+            v-if="filtered"
+            size="small"
+            class="rg-subtle"
+            data-testid="clear-filters"
+            @click="clearFilters"
+          >
+            <AppIcon
+              name="cross"
+              :size="12"
+            />{{ t('rootBots.clearFilters') }}
           </NButton>
-          <NButton size="small" class="rg-subtle" :loading="loading" data-testid="refresh" @click="refresh">
-            <AppIcon name="refresh" :size="13" />{{ t('rootBots.refresh') }}
+          <NButton
+            size="small"
+            class="rg-subtle"
+            :loading="loading"
+            data-testid="refresh"
+            @click="refresh"
+          >
+            <AppIcon
+              name="refresh"
+              :size="13"
+            />{{ t('rootBots.refresh') }}
           </NButton>
         </div>
       </div>
-      <div v-if="loaded && !filtered" class="used" :class="{ full: limitTotal > 0 && total >= limitTotal }" data-testid="used">
-        <AppIcon name="stack" :size="12" />{{ t('rootBots.used', { n: total, limit: limitTotal }) }}
+      <div
+        v-if="loaded && !filtered"
+        class="used"
+        :class="{ full: limitTotal > 0 && total >= limitTotal }"
+        data-testid="used"
+      >
+        <AppIcon
+          name="stack"
+          :size="12"
+        />{{ t('rootBots.used', { n: total, limit: limitTotal }) }}
       </div>
 
       <div class="rg-table-wrap">
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('rootBots.col.bot') }}</th>
-              <th scope="col">{{ t('rootBots.col.registrant') }}</th>
-              <th scope="col">{{ t('rootBots.col.groups') }}</th>
-              <th scope="col">{{ t('rootBots.col.state') }}</th>
-              <th scope="col">{{ t('rootBots.col.lastUpdate') }}</th>
-              <th scope="col" class="end">{{ t('rootBots.col.actions') }}</th>
+              <th scope="col">
+                {{ t('rootBots.col.bot') }}
+              </th>
+              <th scope="col">
+                {{ t('rootBots.col.registrant') }}
+              </th>
+              <th scope="col">
+                {{ t('rootBots.col.groups') }}
+              </th>
+              <th scope="col">
+                {{ t('rootBots.col.state') }}
+              </th>
+              <th scope="col">
+                {{ t('rootBots.col.lastUpdate') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('rootBots.col.actions') }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="b in items" :key="b.bot_id" :data-testid="`bot-${b.bot_id}`">
+            <tr
+              v-for="b in items"
+              :key="b.bot_id"
+              :data-testid="`bot-${b.bot_id}`"
+            >
               <td class="lead">
                 <span class="bot-name mono">{{ botName(b) }}</span>
                 <small>{{ b.name }} · <span class="mono">{{ b.bot_id }}</span></small>
-                <small class="mono" :title="dateTime(b.registered_at)">{{ t('rootBots.registeredAt', { time: dateTime(b.registered_at) }) }}</small>
+                <small
+                  class="mono"
+                  :title="dateTime(b.registered_at)"
+                >{{ t('rootBots.registeredAt', { time: dateTime(b.registered_at) }) }}</small>
               </td>
               <td :data-label="t('rootBots.col.registrant')">
                 <button
@@ -417,14 +562,29 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                   :data-testid="`registrant-${b.bot_id}`"
                   @click="openRegistrant(b.owner)"
                 >
-                  <AppIcon name="user" :size="12" /><span>{{ ownerName(b.owner) }}</span>
+                  <AppIcon
+                    name="user"
+                    :size="12"
+                  /><span>{{ ownerName(b.owner) }}</span>
                 </button>
                 <small class="mono">{{ b.owner.telegram_id }}</small>
               </td>
-              <td :data-label="t('rootBots.col.groups')" :data-testid="`groups-${b.bot_id}`">
-                <ul v-if="b.groups?.length" class="groups">
-                  <li v-for="g in expanded.has(b.bot_id) ? b.groups : b.groups.slice(0, SHOWN_GROUPS)" :key="g.group_id">
-                    <RouterLink :to="`/groups/${g.group_id}`" class="group-link">{{ g.title || t('groupTerms.untitled') }}</RouterLink>
+              <td
+                :data-label="t('rootBots.col.groups')"
+                :data-testid="`groups-${b.bot_id}`"
+              >
+                <ul
+                  v-if="b.groups?.length"
+                  class="groups"
+                >
+                  <li
+                    v-for="g in expanded.has(b.bot_id) ? b.groups : b.groups.slice(0, SHOWN_GROUPS)"
+                    :key="g.group_id"
+                  >
+                    <RouterLink
+                      :to="`/groups/${g.group_id}`"
+                      class="group-link"
+                    >{{ g.title || t('groupTerms.untitled') }}</RouterLink>
                   </li>
                   <li v-if="b.groups.length > SHOWN_GROUPS">
                     <button
@@ -440,19 +600,45 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                 </ul>
                 <template v-else>
                   <span class="muted">{{ t('rootBots.noGroups') }}</span>
-                  <small v-if="b.idle_since" :title="dateTime(b.idle_since)">{{ t('rootBots.idleSince', { time: ago(b.idle_since) }) }}</small>
+                  <small
+                    v-if="b.idle_since"
+                    :title="dateTime(b.idle_since)"
+                  >{{ t('rootBots.idleSince', { time: ago(b.idle_since) }) }}</small>
                 </template>
               </td>
               <td :data-label="t('rootBots.col.state')">
-                <span class="badge compact state" :class="STATE_TONE[b.state]" :data-testid="`state-badge-${b.bot_id}`">
-                  <AppIcon v-if="b.state === 'disabled'" name="stop" :size="10" />{{ t(`rootBots.state.${b.state}`) }}
+                <span
+                  class="badge compact state"
+                  :class="STATE_TONE[b.state]"
+                  :data-testid="`state-badge-${b.bot_id}`"
+                >
+                  <AppIcon
+                    v-if="b.state === 'disabled'"
+                    name="stop"
+                    :size="10"
+                  />{{ t(`rootBots.state.${b.state}`) }}
                 </span>
-                <small v-if="b.state === 'disabled' && !b.disabled" class="banned" :data-testid="`banned-${b.bot_id}`">{{ t('rootBots.registrantBanned') }}</small>
+                <small
+                  v-if="b.state === 'disabled' && !b.disabled"
+                  class="banned"
+                  :data-testid="`banned-${b.bot_id}`"
+                >{{ t('rootBots.registrantBanned') }}</small>
                 <small class="muted">{{ b.reads_all_messages ? t('rootBots.readsAll') : t('rootBots.privacyOn') }}</small>
               </td>
-              <td :data-label="t('rootBots.col.lastUpdate')" :data-testid="`last-${b.bot_id}`">
-                <time v-if="b.last_update_at" class="mono last" :datetime="b.last_update_at" :title="dateTime(b.last_update_at)">{{ ago(b.last_update_at) }}</time>
-                <span v-else class="muted">{{ t('rootBots.never') }}</span>
+              <td
+                :data-label="t('rootBots.col.lastUpdate')"
+                :data-testid="`last-${b.bot_id}`"
+              >
+                <time
+                  v-if="b.last_update_at"
+                  class="mono last"
+                  :datetime="b.last_update_at"
+                  :title="dateTime(b.last_update_at)"
+                >{{ ago(b.last_update_at) }}</time>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('rootBots.never') }}</span>
               </td>
               <td class="end">
                 <span class="rg-actions">
@@ -481,52 +667,142 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                 </span>
               </td>
             </tr>
-            <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="empty">
-              <td colspan="6">{{ filtered ? t('rootBots.noMatch') : t('rootBots.empty') }}</td>
+            <tr
+              v-if="loaded && items.length === 0"
+              class="placeholder"
+              data-testid="empty"
+            >
+              <td colspan="6">
+                {{ filtered ? t('rootBots.noMatch') : t('rootBots.empty') }}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-      <ListPager v-else-if="loaded" :page="pageNo" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
+      <div
+        v-if="!loaded && loading"
+        class="rg-more"
+      >
+        <NSpin size="small" />{{ t('common.loading') }}
+      </div>
+      <ListPager
+        v-else-if="loaded"
+        :page="pageNo"
+        :total="total"
+        :page-size="PAGE_SIZE"
+        :disabled="loading"
+        @update:page="turnPage"
+      />
     </section>
   </template>
 
-  <NDrawer :show="drawerOpen" width="min(440px, 100vw)" placement="right" class="reg-drawer" :auto-focus="false" @update:show="setDrawer">
-    <NDrawerContent closable :title="t('rootBots.drawer.title')" :body-content-style="{ padding: '16px 19px 20px' }">
-      <div class="reg" data-testid="registrant-drawer">
-        <div v-if="owner" class="reg-who">
-          <span class="reg-avatar" aria-hidden="true"><AppIcon name="user" :size="16" /></span>
+  <NDrawer
+    :show="drawerOpen"
+    width="min(440px, 100vw)"
+    placement="right"
+    class="reg-drawer"
+    :auto-focus="false"
+    @update:show="setDrawer"
+  >
+    <NDrawerContent
+      closable
+      :title="t('rootBots.drawer.title')"
+      :body-content-style="{ padding: '16px 19px 20px' }"
+    >
+      <div
+        class="reg"
+        data-testid="registrant-drawer"
+      >
+        <div
+          v-if="owner"
+          class="reg-who"
+        >
+          <span
+            class="reg-avatar"
+            aria-hidden="true"
+          ><AppIcon
+            name="user"
+            :size="16"
+          /></span>
           <span>
             <b data-testid="registrant-name">{{ registrant ? ownerName(registrant) : ownerName(owner) }}</b>
             <small class="mono">{{ owner.telegram_id }}</small>
           </span>
-          <span v-if="registrant?.banned" class="badge compact tone-red reg-banned">{{ t('rootBots.registrantBanned') }}</span>
+          <span
+            v-if="registrant?.banned"
+            class="badge compact tone-red reg-banned"
+          >{{ t('rootBots.registrantBanned') }}</span>
         </div>
 
-        <div v-if="regFailed" class="rg-notice tone-red" role="alert" data-testid="registrant-load-failed">
-          <AppIcon name="warn" :size="16" /><span>{{ t('rootBots.drawer.loadFailed') }}</span>
-          <NButton size="small" :loading="regLoading" @click="loadRegistrant">{{ t('common.retry') }}</NButton>
+        <div
+          v-if="regFailed"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="registrant-load-failed"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ t('rootBots.drawer.loadFailed') }}</span>
+          <NButton
+            size="small"
+            :loading="regLoading"
+            @click="loadRegistrant"
+          >
+            {{ t('common.retry') }}
+          </NButton>
         </div>
-        <div v-else-if="!registrant" class="rg-more"><NSpin size="small" /></div>
+        <div
+          v-else-if="!registrant"
+          class="rg-more"
+        >
+          <NSpin size="small" />
+        </div>
         <template v-else>
           <dl class="reg-stats">
             <div>
               <dt>{{ t('rootBots.drawer.today') }}</dt>
-              <dd class="mono" data-testid="registered-today">{{ t('rootBots.drawer.todayN', { n: registrant.registered_today }) }}</dd>
+              <dd
+                class="mono"
+                data-testid="registered-today"
+              >
+                {{ t('rootBots.drawer.todayN', { n: registrant.registered_today }) }}
+              </dd>
             </div>
             <div>
               <dt>{{ t('rootBots.drawer.bots') }}</dt>
-              <dd class="mono">{{ registrant.bots?.length ?? 0 }}</dd>
+              <dd class="mono">
+                {{ registrant.bots?.length ?? 0 }}
+              </dd>
             </div>
           </dl>
 
-          <form class="reg-form" novalidate data-testid="registrant-form" @submit.prevent="askSaveRegistrant">
-            <div v-if="regError" class="rg-notice tone-red" role="alert" data-testid="registrant-error">
-              <AppIcon name="warn" :size="16" /><span>{{ regError }}</span>
+          <form
+            class="reg-form"
+            novalidate
+            data-testid="registrant-form"
+            @submit.prevent="askSaveRegistrant"
+          >
+            <div
+              v-if="regError"
+              class="rg-notice tone-red"
+              role="alert"
+              data-testid="registrant-error"
+            >
+              <AppIcon
+                name="warn"
+                :size="16"
+              /><span>{{ regError }}</span>
             </div>
             <label class="rg-toggle">
-              <input v-model="draftBanned" type="checkbox" role="switch" class="rg-switch" :disabled="regSaving" data-testid="reg-banned" />
+              <input
+                v-model="draftBanned"
+                type="checkbox"
+                role="switch"
+                class="rg-switch"
+                :disabled="regSaving"
+                data-testid="reg-banned"
+              >
               <span>
                 <b>{{ t('rootBots.drawer.ban') }}</b>
                 <small>{{ t('rootBots.drawer.banDesc') }}</small>
@@ -549,7 +825,10 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                 size="small"
                 @update:model-value="(v: string) => setCustom(v === 'custom')"
               />
-              <span v-if="draftCustom" class="reg-limit-row">
+              <span
+                v-if="draftCustom"
+                class="reg-limit-row"
+              >
                 <input
                   v-model="draftLimit"
                   class="rg-input mono"
@@ -559,27 +838,57 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                   :aria-invalid="!!limitError"
                   :disabled="regSaving"
                   data-testid="reg-limit"
-                />
+                >
                 <span class="muted">{{ t('rootBots.drawer.unit') }}</span>
               </span>
-              <span v-if="limitError" class="error" role="alert" data-testid="reg-limit-error">{{ limitError }}</span>
-              <span v-else class="hint">{{ t('rootBots.drawer.limitHint') }}</span>
+              <span
+                v-if="limitError"
+                class="error"
+                role="alert"
+                data-testid="reg-limit-error"
+              >{{ limitError }}</span>
+              <span
+                v-else
+                class="hint"
+              >{{ t('rootBots.drawer.limitHint') }}</span>
             </fieldset>
             <div class="rg-form-actions">
-              <NButton attr-type="submit" type="primary" :loading="regSaving" :disabled="regSaving || !regDirty" data-testid="reg-save">{{ t('rootBots.drawer.save') }}</NButton>
+              <NButton
+                attr-type="submit"
+                type="primary"
+                :loading="regSaving"
+                :disabled="regSaving || !regDirty"
+                data-testid="reg-save"
+              >
+                {{ t('rootBots.drawer.save') }}
+              </NButton>
             </div>
           </form>
 
           <section class="reg-bots">
             <h3>{{ t('rootBots.drawer.bots') }}</h3>
-            <ul v-if="registrant.bots?.length" data-testid="registrant-bots">
-              <li v-for="rb in registrant.bots" :key="rb.bot_id">
+            <ul
+              v-if="registrant.bots?.length"
+              data-testid="registrant-bots"
+            >
+              <li
+                v-for="rb in registrant.bots"
+                :key="rb.bot_id"
+              >
                 <span class="mono bot-name">{{ botName(rb) }}</span>
-                <span class="badge compact" :class="STATE_TONE[rb.state]">{{ t(`rootBots.state.${rb.state}`) }}</span>
+                <span
+                  class="badge compact"
+                  :class="STATE_TONE[rb.state]"
+                >{{ t(`rootBots.state.${rb.state}`) }}</span>
                 <small class="muted">{{ rb.groups_in_use ? t('rootBots.drawer.inUse', { n: rb.groups_in_use }) : t('rootBots.noGroups') }}</small>
               </li>
             </ul>
-            <p v-else class="muted">{{ t('rootBots.drawer.noBots') }}</p>
+            <p
+              v-else
+              class="muted"
+            >
+              {{ t('rootBots.drawer.noBots') }}
+            </p>
           </section>
         </template>
       </div>

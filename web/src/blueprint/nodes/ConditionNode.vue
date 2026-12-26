@@ -12,9 +12,25 @@ const expr = computed(() => (props.data.config as ConditionConfig).expr ?? '')
 </script>
 
 <template>
-  <NodeShell :id="id" kind="condition" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
-    <code v-if="expr.trim()" class="bp-node-expr mono" :title="expr" :data-testid="`node-expr-${id}`">{{ expr }}</code>
-    <span v-else class="bp-node-empty" :data-testid="`node-expr-${id}`">{{ t('blueprintNode.noExpr') }}</span>
+  <NodeShell
+    :id="id"
+    kind="condition"
+    :name="data.name"
+    :ref-name="data.ref"
+    :description="data.description"
+    :selected="selected"
+  >
+    <code
+      v-if="expr.trim()"
+      class="bp-node-expr mono"
+      :title="expr"
+      :data-testid="`node-expr-${id}`"
+    >{{ expr }}</code>
+    <span
+      v-else
+      class="bp-node-empty"
+      :data-testid="`node-expr-${id}`"
+    >{{ t('blueprintNode.noExpr') }}</span>
   </NodeShell>
 </template>
 

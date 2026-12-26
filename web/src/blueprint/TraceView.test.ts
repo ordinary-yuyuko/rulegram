@@ -848,7 +848,7 @@ describe('TraceView', () => {
       return trace({
         enrichment: { references: 'off', public_pages: 'off', images: 'on', personal_channel: 'off' },
         images: entries,
-        steps: [base.steps![0], { ...base.steps![1], decision: { ...base.steps![1].decision!, images: images as NonNullable<Step['decision']>['images'] } }, base.steps![2]],
+        steps: [base.steps![0], { ...base.steps![1], decision: { ...base.steps![1].decision!, images: images! } }, base.steps![2]],
       })
     }
 
@@ -1013,7 +1013,7 @@ describe('TraceView', () => {
       expect(document.documentElement.style.overflow).toBe('hidden')
 
       w.findComponent({ name: 'Modal' }).vm.$emit('update:show', false)
-      await vi.waitFor(() => expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull())
+      await vi.waitFor(() => { expect(document.querySelector('[data-testid="image-zoom"]')).toBeNull(); })
       expect(document.documentElement.style.overflow).toBe('')
       expect(w.findComponent({ name: 'Modal' }).props('maskClosable')).not.toBe(false)
     })

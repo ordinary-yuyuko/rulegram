@@ -25,12 +25,27 @@ const summary = computed(() => {
 </script>
 
 <template>
-  <NodeShell :id="id" :kind="type" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
-    <span v-if="summary" class="bp-node-kv" :data-testid="`node-kv-${id}`"
-      ><span class="bp-node-kv-op">{{ summary.label }}</span
-      ><code v-if="config.key" class="mono" :title="summary.args">{{ summary.args }}</code
-      ><span v-else class="muted" :data-testid="`node-kv-empty-${id}`">{{ t('blueprintNode.noKey') }}</span></span
-    >
+  <NodeShell
+    :id="id"
+    :kind="type"
+    :name="data.name"
+    :ref-name="data.ref"
+    :description="data.description"
+    :selected="selected"
+  >
+    <span
+      v-if="summary"
+      class="bp-node-kv"
+      :data-testid="`node-kv-${id}`"
+    ><span class="bp-node-kv-op">{{ summary.label }}</span><code
+      v-if="config.key"
+      class="mono"
+      :title="summary.args"
+    >{{ summary.args }}</code><span
+      v-else
+      class="muted"
+      :data-testid="`node-kv-empty-${id}`"
+    >{{ t('blueprintNode.noKey') }}</span></span>
   </NodeShell>
 </template>
 

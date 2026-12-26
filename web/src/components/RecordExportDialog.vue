@@ -15,6 +15,8 @@ import LabelsInput from './LabelsInput.vue'
 type Mode = RecordExportLimit['mode']
 type Preview = { state: 'idle' | 'loading' | 'failed' } | { state: 'done'; body: RecordExportPreviewBody }
 
+const props = withDefaults(defineProps<{ groupId: number; filters: Filters; blueprints?: BlueprintItem[] }>(), { blueprints: () => [] })
+const emit = defineEmits<{ submitted: [exp: RecordExportBody] }>()
 const REDACTIONS = ['group', 'user_ids', 'names', 'profiles', 'contacts', 'links'] as const
 const MODES: Mode[] = ['all', 'newest', 'oldest']
 const MODE_LABEL: Record<Mode, string> = { all: 'limitAll', newest: 'limitNewest', oldest: 'limitOldest' }
@@ -23,10 +25,7 @@ const DEBOUNCE_MS = 300
 const GB = 1024 ** 3
 const MB = 1024 ** 2
 
-const props = withDefaults(defineProps<{ groupId: number; filters: Filters; blueprints?: BlueprintItem[] }>(), { blueprints: () => [] })
 const show = defineModel<boolean>('show', { required: true })
-const emit = defineEmits<{ submitted: [exp: RecordExportBody] }>()
-
 const { t } = useI18n()
 const message = useMessage()
 
@@ -222,185 +221,338 @@ onBeforeUnmount(() => {
     testid="export-dialog"
     close-testid="export-close"
   >
-    <template #desc>{{ t('recordExportDialog.desc') }}</template>
+    <template #desc>
+      {{ t('recordExportDialog.desc') }}
+    </template>
 
-      <form class="rx-form" @submit.prevent="submit">
-        <div v-if="loadFailed" class="rg-notice tone-red" role="alert" data-testid="export-load-error">
-          <AppIcon name="warn" :size="16" /><span>{{ t('recordExportDialog.loadFailed') }}</span>
-          <NButton size="small" @click="loadQuota">{{ t('common.retry') }}</NButton>
-        </div>
+    <form
+      class="rx-form"
+      @submit.prevent="submit"
+    >
+      <div
+        v-if="loadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="export-load-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('recordExportDialog.loadFailed') }}</span>
+        <NButton
+          size="small"
+          @click="loadQuota"
+        >
+          {{ t('common.retry') }}
+        </NButton>
+      </div>
 
-        <fieldset class="rg-fieldset">
-          <legend>{{ t('recordExportDialog.filter') }}</legend>
-          <div class="rx-filters">
-            <label v-if="blueprints.length" class="rg-field">
-              <span class="label">{{ t('records.filterBlueprint') }}</span>
-              <select
-                class="rg-input"
-                :value="filters.blueprint"
-                data-testid="export-filter-blueprint"
-                @change="setFilter('blueprint', ($event.target as HTMLSelectElement).value)"
+      <fieldset class="rg-fieldset">
+        <legend>{{ t('recordExportDialog.filter') }}</legend>
+        <div class="rx-filters">
+          <label
+            v-if="blueprints.length"
+            class="rg-field"
+          >
+            <span class="label">{{ t('records.filterBlueprint') }}</span>
+            <select
+              class="rg-input"
+              :value="filters.blueprint"
+              data-testid="export-filter-blueprint"
+              @change="setFilter('blueprint', ($event.target as HTMLSelectElement).value)"
+            >
+              <option value="">{{ t('records.allBlueprints') }}</option>
+              <option
+                v-for="b in blueprints"
+                :key="b.id"
+                :value="String(b.id)"
+              >{{ b.name }}</option>
+            </select>
+          </label>
+          <div class="rg-field">
+            <span
+              id="rx-event"
+              class="label"
+            >{{ t('records.filterEvent') }}</span>
+            <div
+              class="rg-seg"
+              role="group"
+              aria-labelledby="rx-event"
+            >
+              <button
+                type="button"
+                :aria-pressed="filters.event === ''"
+                data-testid="export-filter-event-all"
+                @click="setFilter('event', '')"
               >
-                <option value="">{{ t('records.allBlueprints') }}</option>
-                <option v-for="b in blueprints" :key="b.id" :value="String(b.id)">{{ b.name }}</option>
-              </select>
-            </label>
-            <div class="rg-field">
-              <span id="rx-event" class="label">{{ t('records.filterEvent') }}</span>
-              <div class="rg-seg" role="group" aria-labelledby="rx-event">
-                <button type="button" :aria-pressed="filters.event === ''" data-testid="export-filter-event-all" @click="setFilter('event', '')">
-                  {{ t('records.allEvents') }}
-                </button>
-                <button
-                  v-for="e in EVENTS"
-                  :key="e"
-                  type="button"
-                  :aria-pressed="filters.event === e"
-                  :data-testid="`export-filter-event-${e}`"
-                  @click="setFilter('event', e)"
-                >
-                  {{ t(`blueprintTerms.event.${e}`) }}
-                </button>
-              </div>
-            </div>
-            <div class="rg-field rx-labels">
-              <span id="rx-labels" class="label">{{ t('records.filterLabel') }} <span class="muted">· {{ t('records.filterLabelHint', { n: MAX_LABELS }) }}</span></span>
-              <LabelsInput
-                :value="filters.labels"
-                :max="MAX_LABELS"
-                :max-length="LABEL_LENGTH"
-                trim
-                :label="t('records.filterLabel')"
-                describedby="rx-labels"
-                testid="export-filter-label"
-                @update="(v) => setFilter('labels', v)"
-                @problem="(p) => (labelProblem = p)"
-              />
-            </div>
-            <div class="rx-times">
-              <label class="rg-field">
-                <span class="label">{{ t('records.since') }}</span>
-                <input
-                  type="datetime-local"
-                  class="rg-input mono"
-                  :value="filters.since"
-                  :aria-invalid="rangeBad || undefined"
-                  :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
-                  data-testid="export-filter-since"
-                  @change="setFilter('since', ($event.target as HTMLInputElement).value)"
-                />
-              </label>
-              <label class="rg-field">
-                <span class="label">{{ t('records.until') }}</span>
-                <input
-                  type="datetime-local"
-                  class="rg-input mono"
-                  :value="filters.until"
-                  :aria-invalid="rangeBad || undefined"
-                  :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
-                  data-testid="export-filter-until"
-                  @change="setFilter('until', ($event.target as HTMLInputElement).value)"
-                />
-              </label>
-            </div>
-          </div>
-          <p v-if="rangeBad" id="rx-range-error" class="rx-error" role="alert" data-testid="export-range-error">{{ t('records.badRange') }}</p>
-        </fieldset>
-
-        <fieldset class="rg-fieldset">
-          <legend>{{ t('recordExportDialog.limit') }}</legend>
-          <div class="rx-limit">
-            <div class="rg-seg" role="group" :aria-label="t('recordExportDialog.limit')">
-              <button v-for="m in MODES" :key="m" type="button" :aria-pressed="mode === m" :data-testid="`export-limit-${m}`" @click="mode = m">
-                {{ t(`recordExportDialog.${MODE_LABEL[m]}`) }}
+                {{ t('records.allEvents') }}
+              </button>
+              <button
+                v-for="e in EVENTS"
+                :key="e"
+                type="button"
+                :aria-pressed="filters.event === e"
+                :data-testid="`export-filter-event-${e}`"
+                @click="setFilter('event', e)"
+              >
+                {{ t(`blueprintTerms.event.${e}`) }}
               </button>
             </div>
-            <label v-if="mode !== 'all'" class="rg-field rx-n">
-              <span class="label">{{ t('recordExportDialog.limitN') }}</span>
-              <span class="rx-n-row">
-                <input
-                  v-model="nText"
-                  type="text"
-                  inputmode="numeric"
-                  class="rg-input mono"
-                  :aria-invalid="nInvalid"
-                  :aria-describedby="nInvalid ? 'rx-n-error' : undefined"
-                  data-testid="export-limit-n"
-                />
-                <span class="muted">{{ t('recordExportDialog.limitNUnit') }}</span>
-              </span>
+          </div>
+          <div class="rg-field rx-labels">
+            <span
+              id="rx-labels"
+              class="label"
+            >{{ t('records.filterLabel') }} <span class="muted">· {{ t('records.filterLabelHint', { n: MAX_LABELS }) }}</span></span>
+            <LabelsInput
+              :value="filters.labels"
+              :max="MAX_LABELS"
+              :max-length="LABEL_LENGTH"
+              trim
+              :label="t('records.filterLabel')"
+              describedby="rx-labels"
+              testid="export-filter-label"
+              @update="(v) => setFilter('labels', v)"
+              @problem="(p) => (labelProblem = p)"
+            />
+          </div>
+          <div class="rx-times">
+            <label class="rg-field">
+              <span class="label">{{ t('records.since') }}</span>
+              <input
+                type="datetime-local"
+                class="rg-input mono"
+                :value="filters.since"
+                :aria-invalid="rangeBad || undefined"
+                :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
+                data-testid="export-filter-since"
+                @change="setFilter('since', ($event.target as HTMLInputElement).value)"
+              >
+            </label>
+            <label class="rg-field">
+              <span class="label">{{ t('records.until') }}</span>
+              <input
+                type="datetime-local"
+                class="rg-input mono"
+                :value="filters.until"
+                :aria-invalid="rangeBad || undefined"
+                :aria-describedby="rangeBad ? 'rx-range-error' : undefined"
+                data-testid="export-filter-until"
+                @change="setFilter('until', ($event.target as HTMLInputElement).value)"
+              >
             </label>
           </div>
-          <p v-if="nInvalid" id="rx-n-error" class="rx-error" role="alert" data-testid="export-limit-n-error">{{ t('recordExportDialog.limitNInvalid') }}</p>
-        </fieldset>
+        </div>
+        <p
+          v-if="rangeBad"
+          id="rx-range-error"
+          class="rx-error"
+          role="alert"
+          data-testid="export-range-error"
+        >
+          {{ t('records.badRange') }}
+        </p>
+      </fieldset>
 
-        <div class="rx-options">
-          <label class="rg-toggle rx-switch">
-            <input v-model="withImages" type="checkbox" role="switch" class="rg-switch" data-testid="export-images" />
-            <span class="rx-switch-text">
-              <b>{{ t('recordExportDialog.withImages') }}</b>
-              <small v-if="withImages && maxBytes !== null" class="rx-warn" data-testid="export-images-hint">
-                <AppIcon name="warn" :size="12" />{{ t('recordExportDialog.withImagesHint', { max: size(maxBytes) }) }}
-              </small>
+      <fieldset class="rg-fieldset">
+        <legend>{{ t('recordExportDialog.limit') }}</legend>
+        <div class="rx-limit">
+          <div
+            class="rg-seg"
+            role="group"
+            :aria-label="t('recordExportDialog.limit')"
+          >
+            <button
+              v-for="m in MODES"
+              :key="m"
+              type="button"
+              :aria-pressed="mode === m"
+              :data-testid="`export-limit-${m}`"
+              @click="mode = m"
+            >
+              {{ t(`recordExportDialog.${MODE_LABEL[m]}`) }}
+            </button>
+          </div>
+          <label
+            v-if="mode !== 'all'"
+            class="rg-field rx-n"
+          >
+            <span class="label">{{ t('recordExportDialog.limitN') }}</span>
+            <span class="rx-n-row">
+              <input
+                v-model="nText"
+                type="text"
+                inputmode="numeric"
+                class="rg-input mono"
+                :aria-invalid="nInvalid"
+                :aria-describedby="nInvalid ? 'rx-n-error' : undefined"
+                data-testid="export-limit-n"
+              >
+              <span class="muted">{{ t('recordExportDialog.limitNUnit') }}</span>
             </span>
           </label>
-
-          <label class="rg-toggle rx-switch">
-            <input v-model="redact" type="checkbox" role="switch" class="rg-switch" data-testid="export-redact" />
-            <span class="rx-switch-text">
-              <b>{{ t('recordExportDialog.redact') }}</b>
-              <small class="muted">{{ t('recordExportDialog.redactDesc') }}</small>
-            </span>
-          </label>
-          <ul v-if="redact" class="rx-redactions" data-testid="export-redactions">
-            <li v-for="r in REDACTIONS" :key="r">
-              <label>
-                <input
-                  type="checkbox"
-                  class="rg-check"
-                  :checked="picked.includes(r)"
-                  :data-testid="`export-redact-${r}`"
-                  @change="togglePick(r, ($event.target as HTMLInputElement).checked)"
-                />
-                <span>{{ t(`recordExportTerms.redaction.${r}`) }}</span>
-                <span v-if="!picked.includes(r)" class="badge compact tone-warning" :data-testid="`export-kept-${r}`">{{ t('recordExportDialog.keptAsIs') }}</span>
-              </label>
-            </li>
-          </ul>
         </div>
+        <p
+          v-if="nInvalid"
+          id="rx-n-error"
+          class="rx-error"
+          role="alert"
+          data-testid="export-limit-n-error"
+        >
+          {{ t('recordExportDialog.limitNInvalid') }}
+        </p>
+      </fieldset>
 
-        <section class="rx-notes" :aria-label="t('recordExportDialog.notes')" data-testid="export-notes">
-          <p class="rx-notes-title">{{ t('recordExportDialog.cannotTitle') }}</p>
-          <ul>
-            <li>{{ t('recordExportDialog.cannotText') }}</li>
-            <li>{{ t('recordExportDialog.cannotOldName') }}</li>
-            <li>{{ t('recordExportDialog.cannotGuess') }}</li>
-            <li v-if="withImages && redact" class="tone-warning" data-testid="export-images-not-redacted">{{ t('recordExportDialog.imagesNotRedacted') }}</li>
-            <li v-if="onlyGroup" class="tone-warning" data-testid="export-only-group">{{ t('recordExportDialog.onlyGroup') }}</li>
-          </ul>
-          <p>{{ t('recordExportDialog.notAnonymous') }}</p>
-          <p>{{ t('recordExportDialog.deletedBefore') }}</p>
-          <p class="rx-strong">{{ t('recordExportDialog.outOfReach') }}</p>
-        </section>
+      <div class="rx-options">
+        <label class="rg-toggle rx-switch">
+          <input
+            v-model="withImages"
+            type="checkbox"
+            role="switch"
+            class="rg-switch"
+            data-testid="export-images"
+          >
+          <span class="rx-switch-text">
+            <b>{{ t('recordExportDialog.withImages') }}</b>
+            <small
+              v-if="withImages && maxBytes !== null"
+              class="rx-warn"
+              data-testid="export-images-hint"
+            >
+              <AppIcon
+                name="warn"
+                :size="12"
+              />{{ t('recordExportDialog.withImagesHint', { max: size(maxBytes) }) }}
+            </small>
+          </span>
+        </label>
 
-        <div v-if="errorShown" class="rg-notice tone-red rx-submit-error" role="alert">
-          <AppIcon name="warn" :size="16" /><span data-testid="export-error">{{ errorShown }}</span>
-        </div>
-      </form>
+        <label class="rg-toggle rx-switch">
+          <input
+            v-model="redact"
+            type="checkbox"
+            role="switch"
+            class="rg-switch"
+            data-testid="export-redact"
+          >
+          <span class="rx-switch-text">
+            <b>{{ t('recordExportDialog.redact') }}</b>
+            <small class="muted">{{ t('recordExportDialog.redactDesc') }}</small>
+          </span>
+        </label>
+        <ul
+          v-if="redact"
+          class="rx-redactions"
+          data-testid="export-redactions"
+        >
+          <li
+            v-for="r in REDACTIONS"
+            :key="r"
+          >
+            <label>
+              <input
+                type="checkbox"
+                class="rg-check"
+                :checked="picked.includes(r)"
+                :data-testid="`export-redact-${r}`"
+                @change="togglePick(r, ($event.target as HTMLInputElement).checked)"
+              >
+              <span>{{ t(`recordExportTerms.redaction.${r}`) }}</span>
+              <span
+                v-if="!picked.includes(r)"
+                class="badge compact tone-warning"
+                :data-testid="`export-kept-${r}`"
+              >{{ t('recordExportDialog.keptAsIs') }}</span>
+            </label>
+          </li>
+        </ul>
+      </div>
+
+      <section
+        class="rx-notes"
+        :aria-label="t('recordExportDialog.notes')"
+        data-testid="export-notes"
+      >
+        <p class="rx-notes-title">
+          {{ t('recordExportDialog.cannotTitle') }}
+        </p>
+        <ul>
+          <li>{{ t('recordExportDialog.cannotText') }}</li>
+          <li>{{ t('recordExportDialog.cannotOldName') }}</li>
+          <li>{{ t('recordExportDialog.cannotGuess') }}</li>
+          <li
+            v-if="withImages && redact"
+            class="tone-warning"
+            data-testid="export-images-not-redacted"
+          >
+            {{ t('recordExportDialog.imagesNotRedacted') }}
+          </li>
+          <li
+            v-if="onlyGroup"
+            class="tone-warning"
+            data-testid="export-only-group"
+          >
+            {{ t('recordExportDialog.onlyGroup') }}
+          </li>
+        </ul>
+        <p>{{ t('recordExportDialog.notAnonymous') }}</p>
+        <p>{{ t('recordExportDialog.deletedBefore') }}</p>
+        <p class="rx-strong">
+          {{ t('recordExportDialog.outOfReach') }}
+        </p>
+      </section>
+
+      <div
+        v-if="errorShown"
+        class="rg-notice tone-red rx-submit-error"
+        role="alert"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span data-testid="export-error">{{ errorShown }}</span>
+      </div>
+    </form>
 
     <template #footer>
-        <div class="rx-status">
-          <p v-if="previewText" class="rx-preview" :class="{ empty: previewEmpty }" role="status" data-testid="export-preview">
-            <NSpin v-if="preview.state === 'loading'" :size="12" />{{ previewText }}
-          </p>
-          <p v-if="quotaText" class="rx-quota" :class="{ blocked: quotaBlocked || quota?.limit === 0 }" data-testid="export-quota">{{ quotaText }}</p>
-        </div>
-        <span class="rx-actions">
-          <NButton class="rg-subtle" :disabled="submitting" @click="show = false">{{ t('common.cancel') }}</NButton>
-          <NButton type="primary" :loading="submitting" :disabled="!canSubmit" data-testid="export-submit" @click="submit">
-            {{ t('recordExportDialog.submit') }}
-          </NButton>
-        </span>
+      <div class="rx-status">
+        <p
+          v-if="previewText"
+          class="rx-preview"
+          :class="{ empty: previewEmpty }"
+          role="status"
+          data-testid="export-preview"
+        >
+          <NSpin
+            v-if="preview.state === 'loading'"
+            :size="12"
+          />{{ previewText }}
+        </p>
+        <p
+          v-if="quotaText"
+          class="rx-quota"
+          :class="{ blocked: quotaBlocked || quota?.limit === 0 }"
+          data-testid="export-quota"
+        >
+          {{ quotaText }}
+        </p>
+      </div>
+      <span class="rx-actions">
+        <NButton
+          class="rg-subtle"
+          :disabled="submitting"
+          @click="show = false"
+        >{{ t('common.cancel') }}</NButton>
+        <NButton
+          type="primary"
+          :loading="submitting"
+          :disabled="!canSubmit"
+          data-testid="export-submit"
+          @click="submit"
+        >
+          {{ t('recordExportDialog.submit') }}
+        </NButton>
+      </span>
     </template>
   </DialogShell>
 </template>

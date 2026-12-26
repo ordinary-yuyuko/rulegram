@@ -40,7 +40,7 @@ function setup(start: Graph | null = graph('true'), readonly = false) {
   const ro = ref(readonly)
   const scope = effectScope()
   const check = scope.run(() => useGraphCheck({ groupId: () => 12, graph: () => g.value, readonly: () => ro.value }))!
-  return { g, ro, check, stop: () => scope.stop() }
+  return { g, ro, check, stop: () => { scope.stop(); } }
 }
 
 async function settle() {

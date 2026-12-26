@@ -10,7 +10,7 @@ const FILE: BlueprintFile = {
   blueprints: ['a', 'b', 'c'].map((name) => ({ name, description: '', on_failure: 'continue' as const, graph: GRAPH })),
 }
 
-afterEach(() => abandonImport())
+afterEach(() => { abandonImport(); })
 
 describe('import session', () => {
   it('starts at the first blueprint with nothing done', () => {

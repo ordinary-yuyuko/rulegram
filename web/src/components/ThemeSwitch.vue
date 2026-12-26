@@ -15,7 +15,12 @@ const options: { value: ThemePref; label: string; icon: IconName }[] = [
 </script>
 
 <template>
-  <div class="themes" role="group" :aria-label="t('topbar.themeSlot')" data-testid="theme-switch">
+  <div
+    class="themes"
+    role="group"
+    :aria-label="t('topbar.themeSlot')"
+    data-testid="theme-switch"
+  >
     <button
       v-for="o in options"
       :key="o.value"
@@ -26,7 +31,10 @@ const options: { value: ThemePref; label: string; icon: IconName }[] = [
       :data-testid="`theme-${o.value}`"
       @click="prefs.setThemePref(o.value)"
     >
-      <AppIcon :name="o.icon" :size="14" />
+      <AppIcon
+        :name="o.icon"
+        :size="14"
+      />
     </button>
   </div>
 </template>

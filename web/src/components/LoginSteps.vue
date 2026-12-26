@@ -8,8 +8,16 @@ const steps = ['login.step1', 'login.step2', 'login.step3']
 </script>
 
 <template>
-  <ol class="steps" :aria-label="t('login.flow')">
-    <li v-for="(s, i) in steps" :key="s" :class="{ on: i === step, done: i < step }" :aria-current="i === step ? 'step' : undefined">
+  <ol
+    class="steps"
+    :aria-label="t('login.flow')"
+  >
+    <li
+      v-for="(s, i) in steps"
+      :key="s"
+      :class="{ on: i === step, done: i < step }"
+      :aria-current="i === step ? 'step' : undefined"
+    >
       <span class="mono">0{{ i + 1 }}</span><b>{{ t(s) }}</b>
     </li>
   </ol>

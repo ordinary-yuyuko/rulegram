@@ -99,7 +99,7 @@ async function askRevoke(s: SessionItem) {
     })
     if (!done) return
     if (gone) message.info(t('devices.alreadyGone'))
-    else if (s.current) return await toLogin()
+    else if (s.current) { await toLogin(); return; }
     else message.success(t('devices.loggedOut'))
   } catch {
     actionError.value = true
@@ -115,7 +115,7 @@ async function askRevokeAll() {
       title: t('devices.logoutAll'),
       content: confirmContent(t('devices.confirmLogoutAll')),
       positiveText: t('devices.logoutAction'),
-      action: async () => ensureOk(await deleteAllSessions()),
+      action: async () => { ensureOk(await deleteAllSessions()); },
     })
     if (done) await toLogin()
   } catch {
@@ -127,51 +127,126 @@ onMounted(load)
 </script>
 
 <template>
-  <PageHead index="03" :section="t('nav.access')" :title="t('devices.title')">
+  <PageHead
+    index="03"
+    :section="t('nav.access')"
+    :title="t('devices.title')"
+  >
     {{ t('devices.desc') }}
     <template #actions>
-      <NButton class="rg-danger" data-testid="logout-all" :disabled="!loaded" @click="askRevokeAll">
-        <template #icon><AppIcon name="logout" :size="15" /></template>
+      <NButton
+        class="rg-danger"
+        data-testid="logout-all"
+        :disabled="!loaded"
+        @click="askRevokeAll"
+      >
+        <template #icon>
+          <AppIcon
+            name="logout"
+            :size="15"
+          />
+        </template>
         {{ t('devices.logoutAll') }}
       </NButton>
     </template>
   </PageHead>
 
-  <div v-if="loadStatus !== null && hasData" class="rg-notice tone-red" role="alert" data-testid="load-error">
-    <AppIcon name="warn" :size="16" />
+  <div
+    v-if="loadStatus !== null && hasData"
+    class="rg-notice tone-red"
+    role="alert"
+    data-testid="load-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="16"
+    />
     <span>{{ loadErrorText }}</span>
-    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      @click="load"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </div>
-  <div v-if="actionError" class="rg-notice tone-red" role="alert" data-testid="action-error">
-    <AppIcon name="warn" :size="16" />
+  <div
+    v-if="actionError"
+    class="rg-notice tone-red"
+    role="alert"
+    data-testid="action-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="16"
+    />
     <span>{{ t('devices.actionFailed') }}</span>
   </div>
 
   <div class="summary rg-panel">
     <div>
-      <AppIcon name="devices" :size="18" />
-      <b class="mono" data-testid="count-all">{{ showCounts ? pad(sessions.length) : '--' }}</b>
+      <AppIcon
+        name="devices"
+        :size="18"
+      />
+      <b
+        class="mono"
+        data-testid="count-all"
+      >{{ showCounts ? pad(sessions.length) : '--' }}</b>
       {{ t('devices.signedIn') }}
     </div>
     <div>
       <i class="dot live" />
-      <b class="mono" data-testid="count-others">{{ showCounts ? pad(others) : '--' }}</b>
+      <b
+        class="mono"
+        data-testid="count-others"
+      >{{ showCounts ? pad(others) : '--' }}</b>
       {{ t('devices.others') }}
     </div>
-    <span><AppIcon name="clock" :size="14" />{{ t('devices.expiresRule') }}</span>
+    <span><AppIcon
+      name="clock"
+      :size="14"
+    />{{ t('devices.expiresRule') }}</span>
   </div>
 
-  <section v-if="loadStatus !== null && !hasData" class="rg-state tone-red load-state" role="alert" data-testid="load-error">
-    <AppIcon name="warn" :size="22" />
+  <section
+    v-if="loadStatus !== null && !hasData"
+    class="rg-state tone-red load-state"
+    role="alert"
+    data-testid="load-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="22"
+    />
     <h2>{{ loadErrorText }}</h2>
-    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      @click="load"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </section>
 
-  <section v-else class="sessions rg-panel" :aria-busy="loading">
+  <section
+    v-else
+    class="sessions rg-panel"
+    :aria-busy="loading"
+  >
     <div class="rg-panel-head">
       <label class="rg-search">
-        <AppIcon name="search" :size="16" />
-        <input v-model="filter" type="search" :aria-label="t('devices.search')" :placeholder="t('devices.search')" data-testid="filter" />
+        <AppIcon
+          name="search"
+          :size="16"
+        />
+        <input
+          v-model="filter"
+          type="search"
+          :aria-label="t('devices.search')"
+          :placeholder="t('devices.search')"
+          data-testid="filter"
+        >
       </label>
       <span class="mono muted count">{{ t('devices.records', { n: visible.length }) }}</span>
     </div>
@@ -179,11 +254,24 @@ onMounted(load)
       <table class="rg-table">
         <thead>
           <tr>
-            <th scope="col">{{ t('devices.browser') }}</th>
-            <th scope="col">{{ t('devices.ip') }}</th>
-            <th scope="col">{{ t('devices.lastUsed') }}</th>
-            <th scope="col">{{ t('devices.created') }}</th>
-            <th scope="col" class="end">{{ t('devices.actions') }}</th>
+            <th scope="col">
+              {{ t('devices.browser') }}
+            </th>
+            <th scope="col">
+              {{ t('devices.ip') }}
+            </th>
+            <th scope="col">
+              {{ t('devices.lastUsed') }}
+            </th>
+            <th scope="col">
+              {{ t('devices.created') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              {{ t('devices.actions') }}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -202,34 +290,69 @@ onMounted(load)
                 :aria-label="t('devices.viewDetails', { name: s.browser })"
                 @click="select(s)"
               >
-                <span class="client-icon"><AppIcon name="desktop" :size="19" /></span>
+                <span class="client-icon"><AppIcon
+                  name="desktop"
+                  :size="19"
+                /></span>
                 <span>
                   <b>{{ s.browser }}</b>
                   <small v-if="s.current">
-                    <span class="badge compact tone-good" data-testid="current"><i class="dot" />{{ t('devices.current') }}</span>
+                    <span
+                      class="badge compact tone-good"
+                      data-testid="current"
+                    ><i class="dot" />{{ t('devices.current') }}</span>
                   </small>
                 </span>
-                <AppIcon name="chevron" :size="12" />
+                <AppIcon
+                  name="chevron"
+                  :size="12"
+                />
               </button>
             </td>
-            <td class="mono" :data-label="t('devices.ip')">{{ s.ip }}</td>
+            <td
+              class="mono"
+              :data-label="t('devices.ip')"
+            >
+              {{ s.ip }}
+            </td>
             <td :data-label="t('devices.lastUsed')">
               {{ relativeTime(s.last_used_at, locale) }}
               <small class="mono">{{ dateTime(s.last_used_at) }}</small>
             </td>
-            <td class="mono" :data-label="t('devices.created')">
+            <td
+              class="mono"
+              :data-label="t('devices.created')"
+            >
               {{ datePart(s.created_at) }}
               <small>{{ timePart(s.created_at) }}</small>
             </td>
             <td class="end">
-              <NButton size="small" class="rg-danger" :data-testid="`logout-${s.id}`" @click="askRevoke(s)">{{ t('devices.logout') }}</NButton>
+              <NButton
+                size="small"
+                class="rg-danger"
+                :data-testid="`logout-${s.id}`"
+                @click="askRevoke(s)"
+              >
+                {{ t('devices.logout') }}
+              </NButton>
             </td>
           </tr>
-          <tr v-if="loading && !loaded" class="placeholder">
-            <td colspan="5"><LoadingLine /></td>
+          <tr
+            v-if="loading && !loaded"
+            class="placeholder"
+          >
+            <td colspan="5">
+              <LoadingLine />
+            </td>
           </tr>
-          <tr v-else-if="hasData && visible.length === 0" class="placeholder" data-testid="empty">
-            <td colspan="5">{{ sessions.length === 0 ? t('devices.empty') : t('devices.noMatch') }}</td>
+          <tr
+            v-else-if="hasData && visible.length === 0"
+            class="placeholder"
+            data-testid="empty"
+          >
+            <td colspan="5">
+              {{ sessions.length === 0 ? t('devices.empty') : t('devices.noMatch') }}
+            </td>
           </tr>
         </tbody>
       </table>
@@ -246,25 +369,38 @@ onMounted(load)
     data-testid="detail"
   >
     <div class="rg-panel-head">
-      <h2 class="rg-panel-title"><AppIcon name="lines" :size="16" />{{ t('devices.details') }}</h2>
+      <h2 class="rg-panel-title">
+        <AppIcon
+          name="lines"
+          :size="16"
+        />{{ t('devices.details') }}
+      </h2>
       <span class="mono muted detail-name">{{ selected.browser }}</span>
     </div>
     <dl class="rg-dl">
       <div>
         <dt>{{ t('devices.sessionId') }}</dt>
-        <dd class="mono">{{ selected.id }}</dd>
+        <dd class="mono">
+          {{ selected.id }}
+        </dd>
       </div>
       <div>
         <dt>{{ t('devices.ip') }}</dt>
-        <dd class="mono">{{ selected.ip }}</dd>
+        <dd class="mono">
+          {{ selected.ip }}
+        </dd>
       </div>
       <div>
         <dt>{{ t('devices.lastUsed') }}</dt>
-        <dd class="mono">{{ dateTime(selected.last_used_at) }}</dd>
+        <dd class="mono">
+          {{ dateTime(selected.last_used_at) }}
+        </dd>
       </div>
       <div>
         <dt>{{ t('devices.created') }}</dt>
-        <dd class="mono">{{ dateTime(selected.created_at) }}</dd>
+        <dd class="mono">
+          {{ dateTime(selected.created_at) }}
+        </dd>
       </div>
     </dl>
   </section>

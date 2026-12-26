@@ -26,12 +26,12 @@ export function useUnsavedGuard(dirty: Ref<boolean> | (() => boolean), text: () 
         content: words.body ?? t('unsaved.body'),
         positiveText: t('unsaved.leave'),
         negativeText: t('unsaved.stay'),
-        onPositiveClick: () => settle(true),
-        onNegativeClick: () => settle(false),
-        onClose: () => settle(false),
-        onMaskClick: () => settle(false),
-        onEsc: () => settle(false),
-        onAfterLeave: () => settle(false),
+        onPositiveClick: () => { settle(true); },
+        onNegativeClick: () => { settle(false); },
+        onClose: () => { settle(false); },
+        onMaskClick: () => { settle(false); },
+        onEsc: () => { settle(false); },
+        onAfterLeave: () => { settle(false); },
       })
     })
   }
@@ -46,8 +46,8 @@ export function useUnsavedGuard(dirty: Ref<boolean> | (() => boolean), text: () 
     // 旧版 Chrome 和 Safari 只认 returnValue
     e.returnValue = ''
   }
-  onMounted(() => window.addEventListener('beforeunload', onBeforeUnload))
-  onBeforeUnmount(() => window.removeEventListener('beforeunload', onBeforeUnload))
+  onMounted(() => { window.addEventListener('beforeunload', onBeforeUnload); })
+  onBeforeUnmount(() => { window.removeEventListener('beforeunload', onBeforeUnload); })
 
   return { confirmLeave }
 }

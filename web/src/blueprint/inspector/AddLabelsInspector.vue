@@ -29,7 +29,10 @@ const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i
 <template>
   <div class="bp-fields">
     <div class="rg-field">
-      <span id="bp-add-labels" class="label">{{ t('blueprintEditor.addLabels.labels') }}</span>
+      <span
+        id="bp-add-labels"
+        class="label"
+      >{{ t('blueprintEditor.addLabels.labels') }}</span>
       <LabelsInput
         :value="labels"
         :max="maxLabels"
@@ -42,15 +45,34 @@ const otherIssues = computed(() => issuesUnder(props.issues, 'config').filter((i
         @update="(v) => emit('update', { ...config, labels: v })"
         @problem="(p) => pending?.(`${pendingId}:labels`, p)"
       />
-      <span id="bp-add-labels-hint" class="hint">{{ t('blueprintEditor.addLabels.hint', { n: maxLabels, len: maxLength }) }}</span>
-      <FieldIssues :codes="listIssues" data-testid="add-labels-issues" />
-      <div v-for="(i, k) in itemIssues" :key="k" class="bp-label-issue" :data-testid="`add-labels-issue-${i.index}`">
+      <span
+        id="bp-add-labels-hint"
+        class="hint"
+      >{{ t('blueprintEditor.addLabels.hint', { n: maxLabels, len: maxLength }) }}</span>
+      <FieldIssues
+        :codes="listIssues"
+        data-testid="add-labels-issues"
+      />
+      <div
+        v-for="(i, k) in itemIssues"
+        :key="k"
+        class="bp-label-issue"
+        :data-testid="`add-labels-issue-${i.index}`"
+      >
         <code class="bp-label-ref mono">{{ labels[i.index] || `#${i.index + 1}` }}</code>
         <FieldIssues :codes="[i]" />
       </div>
     </div>
-    <p v-if="notKept" class="rg-fieldset-warn" role="status" data-testid="labels-not-kept">
-      <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.addLabels.notKept') }}
+    <p
+      v-if="notKept"
+      class="rg-fieldset-warn"
+      role="status"
+      data-testid="labels-not-kept"
+    >
+      <AppIcon
+        name="warn"
+        :size="12"
+      />{{ t('blueprintEditor.addLabels.notKept') }}
     </p>
     <FieldIssues :codes="otherIssues" />
   </div>

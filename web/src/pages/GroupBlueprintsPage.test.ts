@@ -50,7 +50,7 @@ const DropdownStub = defineComponent({
         slots.default?.(),
         ...flat(props.options)
           .filter((o) => o.type !== 'divider' && !o.children)
-          .map((o) => h('button', { 'data-testid': `opt-${o.key}`, disabled: o.disabled || props.disabled, onClick: () => emit('select', o.key) }, o.label)),
+          .map((o) => h('button', { 'data-testid': `opt-${o.key}`, disabled: o.disabled || props.disabled, onClick: () => { emit('select', o.key); } }, o.label)),
       ])
   },
 })

@@ -39,8 +39,8 @@ const formDirty = computed(() => {
   const orig = p === 'new' ? { display_name: '', model_id: '', extra: '' } : { display_name: p.display_name, model_id: p.model_id, extra: p.extra_params === '{}' ? '' : p.extra_params }
   return displayName.value !== orig.display_name || modelId.value !== orig.model_id || extra.value !== orig.extra
 })
-watch(formDirty, (v) => emit('dirty', v), { immediate: true })
-onBeforeUnmount(() => emit('dirty', false))
+watch(formDirty, (v) => { emit('dirty', v); }, { immediate: true })
+onBeforeUnmount(() => { emit('dirty', false); })
 
 const presets = computed(() => props.llmUpstream.presets ?? [])
 const isDecision = computed(() => isDecisionProtocol(props.llmUpstream.protocol))
@@ -51,7 +51,7 @@ const modelError = computed(() => (missing.value.model_id ? t('common.required')
 
 watch(
   () => props.llmUpstream.id,
-  () => close(),
+  () => { close(); },
 )
 watch(
   [() => props.llmUpstream.id, () => props.llmUpstream.base_url],
@@ -181,10 +181,18 @@ async function askDelete(p: LlmUpstreamPreset) {
 </script>
 
 <template>
-  <div class="presets" data-testid="presets">
+  <div
+    class="presets"
+    data-testid="presets"
+  >
     <div class="head">
       <div>
-        <h3><AppIcon name="sliders" :size="14" />{{ t('llmUpstreams.presetsTitle') }}<span class="count mono">{{ presets.length }}</span></h3>
+        <h3>
+          <AppIcon
+            name="sliders"
+            :size="14"
+          />{{ t('llmUpstreams.presetsTitle') }}<span class="count mono">{{ presets.length }}</span>
+        </h3>
         <p>{{ t('llmUpstreams.presetsDesc') }}</p>
       </div>
       <div class="head-actions">
@@ -196,36 +204,103 @@ async function askDelete(p: LlmUpstreamPreset) {
           data-testid="preset-fetch"
           @click="fetchModels"
         >
-          <template #icon><AppIcon name="refresh" :size="14" /></template>
+          <template #icon>
+            <AppIcon
+              name="refresh"
+              :size="14"
+            />
+          </template>
           {{ t('llmUpstreams.fetchModels') }}
         </NButton>
-        <NButton v-if="editing !== 'new'" size="small" type="primary" data-testid="preset-add" @click="open('new')">
-          <template #icon><AppIcon name="plus" :size="14" /></template>
+        <NButton
+          v-if="editing !== 'new'"
+          size="small"
+          type="primary"
+          data-testid="preset-add"
+          @click="open('new')"
+        >
+          <template #icon>
+            <AppIcon
+              name="plus"
+              :size="14"
+            />
+          </template>
           {{ t('llmUpstreams.addPreset') }}
         </NButton>
       </div>
     </div>
 
-    <div v-if="fetched" class="fetched" data-testid="preset-fetched">
+    <div
+      v-if="fetched"
+      class="fetched"
+      data-testid="preset-fetched"
+    >
       <div class="fetched-head">
         <b class="form-title">{{ t('llmUpstreams.fetchModels') }}</b>
-        <NButton size="small" class="rg-subtle" :disabled="picking" data-testid="preset-fetched-close" @click="fetched = null">{{ t('llmUpstreams.close') }}</NButton>
+        <NButton
+          size="small"
+          class="rg-subtle"
+          :disabled="picking"
+          data-testid="preset-fetched-close"
+          @click="fetched = null"
+        >
+          {{ t('llmUpstreams.close') }}
+        </NButton>
       </div>
-      <TestResult :result="fetched" pickable :picking="picking" @pick="pickModels" />
+      <TestResult
+        :result="fetched"
+        pickable
+        :picking="picking"
+        @pick="pickModels"
+      />
     </div>
-    <div v-if="pickNotice" class="rg-notice flush" :class="pickNotice.tone" role="status" data-testid="pick-notice">
-      <AppIcon :name="pickNotice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" /><span>{{ pickNotice.text }}</span>
+    <div
+      v-if="pickNotice"
+      class="rg-notice flush"
+      :class="pickNotice.tone"
+      role="status"
+      data-testid="pick-notice"
+    >
+      <AppIcon
+        :name="pickNotice.tone === 'tone-good' ? 'check' : 'warn'"
+        :size="16"
+      /><span>{{ pickNotice.text }}</span>
     </div>
 
-    <div v-if="listNotice" class="rg-notice tone-red flush" role="alert"><AppIcon name="warn" :size="16" /><span>{{ listNotice }}</span></div>
+    <div
+      v-if="listNotice"
+      class="rg-notice tone-red flush"
+      role="alert"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      /><span>{{ listNotice }}</span>
+    </div>
 
-    <form v-if="editing" class="preset-form" data-testid="preset-form" @submit.prevent="save">
+    <form
+      v-if="editing"
+      class="preset-form"
+      data-testid="preset-form"
+      @submit.prevent="save"
+    >
       <b class="form-title">{{ editing === 'new' ? t('llmUpstreams.addPreset') : t('llmUpstreams.editPreset', { name: editing.display_name }) }}</b>
-      <div v-if="formError" class="rg-notice tone-red flush" role="alert" data-testid="preset-error">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="formError"
+        class="rg-notice tone-red flush"
+        role="alert"
+        data-testid="preset-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <span>
           {{ formError.summary }}
-          <template v-for="line in formError.extra" :key="line"><br /><span class="mono">{{ line }}</span></template>
+          <template
+            v-for="line in formError.extra"
+            :key="line"
+          ><br><span class="mono">{{ line }}</span></template>
         </span>
       </div>
       <div class="rg-form-grid">
@@ -239,8 +314,13 @@ async function askDelete(p: LlmUpstreamPreset) {
             :aria-invalid="!!nameError"
             :aria-describedby="nameError ? `${uid}-name-msg` : undefined"
             data-testid="preset-display-name"
-          />
-          <span v-if="nameError" :id="`${uid}-name-msg`" class="error" data-testid="preset-display-name-error">{{ nameError }}</span>
+          >
+          <span
+            v-if="nameError"
+            :id="`${uid}-name-msg`"
+            class="error"
+            data-testid="preset-display-name-error"
+          >{{ nameError }}</span>
         </label>
         <label class="rg-field">
           <span class="label">{{ t('llmUpstreams.modelId') }} <small class="muted">{{ t('common.required') }}</small></span>
@@ -253,11 +333,23 @@ async function askDelete(p: LlmUpstreamPreset) {
             :aria-invalid="!!modelError"
             :aria-describedby="modelError ? `${uid}-model-msg` : undefined"
             data-testid="preset-model-id"
-          />
-          <span v-if="modelError" :id="`${uid}-model-msg`" class="error" data-testid="preset-model-id-error">{{ modelError }}</span>
+          >
+          <span
+            v-if="modelError"
+            :id="`${uid}-model-msg`"
+            class="error"
+            data-testid="preset-model-id-error"
+          >{{ modelError }}</span>
         </label>
-        <div v-if="!isDecision" class="rg-field wide" data-testid="preset-extra-field">
-          <label class="label" for="preset-extra">{{ t('llmUpstreams.extraParams') }}</label>
+        <div
+          v-if="!isDecision"
+          class="rg-field wide"
+          data-testid="preset-extra-field"
+        >
+          <label
+            class="label"
+            for="preset-extra"
+          >{{ t('llmUpstreams.extraParams') }}</label>
           <textarea
             id="preset-extra"
             v-model="extra"
@@ -269,9 +361,21 @@ async function askDelete(p: LlmUpstreamPreset) {
             :aria-describedby="formError?.fields.extra_params ? `${uid}-extra-msg ${uid}-extra-hint` : `${uid}-extra-hint`"
             data-testid="preset-extra"
           />
-          <span v-if="formError?.fields.extra_params" :id="`${uid}-extra-msg`" class="error">{{ formError.fields.extra_params }}</span>
-          <span :id="`${uid}-extra-hint`" class="hint json-hint" :class="extraHint" data-testid="extra-hint">
-            <AppIcon :name="extraHint === 'bad' ? 'warn' : extraHint === 'ok' ? 'check' : 'box'" :size="12" />
+          <span
+            v-if="formError?.fields.extra_params"
+            :id="`${uid}-extra-msg`"
+            class="error"
+          >{{ formError.fields.extra_params }}</span>
+          <span
+            :id="`${uid}-extra-hint`"
+            class="hint json-hint"
+            :class="extraHint"
+            data-testid="extra-hint"
+          >
+            <AppIcon
+              :name="extraHint === 'bad' ? 'warn' : extraHint === 'ok' ? 'check' : 'box'"
+              :size="12"
+            />
             {{ t(`llmUpstreams.extraHint.${extraHint}`) }}
           </span>
           <span class="hint rg-examples">
@@ -288,11 +392,29 @@ async function askDelete(p: LlmUpstreamPreset) {
             </button>
           </span>
         </div>
-        <p v-else class="hint wide jev-note" data-testid="jev-note">{{ t('llmUpstreams.decisionNoExtra') }}</p>
+        <p
+          v-else
+          class="hint wide jev-note"
+          data-testid="jev-note"
+        >
+          {{ t('llmUpstreams.decisionNoExtra') }}
+        </p>
       </div>
       <div class="rg-form-actions">
-        <NButton class="rg-subtle" :disabled="saving" @click="close">{{ t('common.cancel') }}</NButton>
-        <NButton attr-type="submit" type="primary" :loading="saving" :disabled="saving" data-testid="preset-save">
+        <NButton
+          class="rg-subtle"
+          :disabled="saving"
+          @click="close"
+        >
+          {{ t('common.cancel') }}
+        </NButton>
+        <NButton
+          attr-type="submit"
+          type="primary"
+          :loading="saving"
+          :disabled="saving"
+          data-testid="preset-save"
+        >
           {{ t(editing === 'new' ? 'llmUpstreams.create' : 'llmUpstreams.save') }}
         </NButton>
       </div>
@@ -302,10 +424,24 @@ async function askDelete(p: LlmUpstreamPreset) {
       <table class="rg-table">
         <thead>
           <tr>
-            <th scope="col">{{ t('llmUpstreams.displayName') }}</th>
-            <th scope="col">{{ t('llmUpstreams.modelId') }}</th>
-            <th v-if="!isDecision" scope="col">{{ t('llmUpstreams.extraParams') }}</th>
-            <th scope="col" class="end"><span class="sr-only">{{ t('llmUpstreams.actions') }}</span></th>
+            <th scope="col">
+              {{ t('llmUpstreams.displayName') }}
+            </th>
+            <th scope="col">
+              {{ t('llmUpstreams.modelId') }}
+            </th>
+            <th
+              v-if="!isDecision"
+              scope="col"
+            >
+              {{ t('llmUpstreams.extraParams') }}
+            </th>
+            <th
+              scope="col"
+              class="end"
+            >
+              <span class="sr-only">{{ t('llmUpstreams.actions') }}</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -315,21 +451,53 @@ async function askDelete(p: LlmUpstreamPreset) {
             :class="{ 'is-selected': editing !== 'new' && editing?.id === p.id }"
             :data-testid="`preset-${p.id}`"
           >
-            <td class="lead"><span class="title">{{ p.display_name }}</span></td>
-            <td class="mono" :data-label="t('llmUpstreams.modelId')">{{ p.model_id }}</td>
-            <td v-if="!isDecision" :data-label="t('llmUpstreams.extraParams')">
-              <code v-if="p.extra_params !== '{}'" class="params mono">{{ p.extra_params }}</code>
-              <span v-else class="muted">{{ t('llmUpstreams.noExtra') }}</span>
+            <td class="lead">
+              <span class="title">{{ p.display_name }}</span>
+            </td>
+            <td
+              class="mono"
+              :data-label="t('llmUpstreams.modelId')"
+            >
+              {{ p.model_id }}
+            </td>
+            <td
+              v-if="!isDecision"
+              :data-label="t('llmUpstreams.extraParams')"
+            >
+              <code
+                v-if="p.extra_params !== '{}'"
+                class="params mono"
+              >{{ p.extra_params }}</code>
+              <span
+                v-else
+                class="muted"
+              >{{ t('llmUpstreams.noExtra') }}</span>
             </td>
             <td class="end">
               <span class="rg-actions">
-                <NButton size="small" class="rg-subtle" :data-testid="`preset-edit-${p.id}`" @click="open(p)">{{ t('llmUpstreams.edit') }}</NButton>
-                <NButton size="small" class="rg-danger" :data-testid="`preset-delete-${p.id}`" @click="askDelete(p)">{{ t('llmUpstreams.delete') }}</NButton>
+                <NButton
+                  size="small"
+                  class="rg-subtle"
+                  :data-testid="`preset-edit-${p.id}`"
+                  @click="open(p)"
+                >{{ t('llmUpstreams.edit') }}</NButton>
+                <NButton
+                  size="small"
+                  class="rg-danger"
+                  :data-testid="`preset-delete-${p.id}`"
+                  @click="askDelete(p)"
+                >{{ t('llmUpstreams.delete') }}</NButton>
               </span>
             </td>
           </tr>
-          <tr v-if="presets.length === 0" class="placeholder" data-testid="presets-empty">
-            <td :colspan="isDecision ? 3 : 4">{{ t('llmUpstreams.presetsEmpty') }}</td>
+          <tr
+            v-if="presets.length === 0"
+            class="placeholder"
+            data-testid="presets-empty"
+          >
+            <td :colspan="isDecision ? 3 : 4">
+              {{ t('llmUpstreams.presetsEmpty') }}
+            </td>
           </tr>
         </tbody>
       </table>

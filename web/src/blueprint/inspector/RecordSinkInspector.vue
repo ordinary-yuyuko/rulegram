@@ -35,7 +35,9 @@ function pick(v: ImageStorage) {
 <template>
   <div class="bp-fields">
     <fieldset class="rg-field bp-storage">
-      <legend class="label">{{ t('blueprintEditor.record.imageStorage') }}</legend>
+      <legend class="label">
+        {{ t('blueprintEditor.record.imageStorage') }}
+      </legend>
       <SegControl
         class="bp-storage-options"
         :model-value="current"
@@ -49,19 +51,45 @@ function pick(v: ImageStorage) {
           <span class="bp-storage-text">
             <span class="bp-storage-title">
               <strong>{{ option.label }}</strong>
-              <span v-if="locked(option.value)" class="badge compact tone-warning bp-grant" data-testid="record-grant">
-                <AppIcon name="lock" :size="10" />{{ t('blueprintEditor.record.needsGrant') }}
+              <span
+                v-if="locked(option.value)"
+                class="badge compact tone-warning bp-grant"
+                data-testid="record-grant"
+              >
+                <AppIcon
+                  name="lock"
+                  :size="10"
+                />{{ t('blueprintEditor.record.needsGrant') }}
               </span>
             </span>
             <span>{{ option.note }}</span>
           </span>
         </template>
       </SegControl>
-      <p v-if="notGranted" :id="`${id}-grant`" class="rg-fieldset-warn bp-record-warn" role="status" data-testid="record-not-granted">
-        <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.record.notGranted') }}
+      <p
+        v-if="notGranted"
+        :id="`${id}-grant`"
+        class="rg-fieldset-warn bp-record-warn"
+        role="status"
+        data-testid="record-not-granted"
+      >
+        <AppIcon
+          name="warn"
+          :size="12"
+        />{{ t('blueprintEditor.record.notGranted') }}
       </p>
-      <p v-if="inactive" :id="`${id}-inactive`" class="hint bp-inactive" data-testid="record-inactive">{{ t('blueprintEditor.record.inactive') }}</p>
-      <FieldIssues :id="`${id}-error`" :codes="storageErrors" />
+      <p
+        v-if="inactive"
+        :id="`${id}-inactive`"
+        class="hint bp-inactive"
+        data-testid="record-inactive"
+      >
+        {{ t('blueprintEditor.record.inactive') }}
+      </p>
+      <FieldIssues
+        :id="`${id}-error`"
+        :codes="storageErrors"
+      />
     </fieldset>
     <FieldIssues :codes="otherIssues" />
   </div>

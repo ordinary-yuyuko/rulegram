@@ -9,7 +9,14 @@ const { t } = useI18n()
 </script>
 
 <template>
-  <NodeShell :id="id" kind="stop" :name="data.name" :ref-name="data.ref" :description="data.description" :selected="selected">
+  <NodeShell
+    :id="id"
+    kind="stop"
+    :name="data.name"
+    :ref-name="data.ref"
+    :description="data.description"
+    :selected="selected"
+  >
     {{ t('blueprintNode.stop') }}
   </NodeShell>
 </template>

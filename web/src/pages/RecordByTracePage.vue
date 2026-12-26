@@ -35,20 +35,54 @@ watch(traceId, load)
 </script>
 
 <template>
-  <section v-if="loadError === 404 || loadError === 403" class="rg-state" data-testid="trace-record-not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="loadError === 404 || loadError === 403"
+    class="rg-state"
+    data-testid="trace-record-not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('recordByTrace.notFound') }}</h2>
     <p>{{ t('recordByTrace.notFoundDesc') }}</p>
-    <RouterLink :to="listLink" class="rg-link" data-testid="trace-record-back"><AppIcon name="arrow" :size="13" class="flip" />{{ t('recordByTrace.back') }}</RouterLink>
+    <RouterLink
+      :to="listLink"
+      class="rg-link"
+      data-testid="trace-record-back"
+    ><AppIcon
+      name="arrow"
+      :size="13"
+      class="flip"
+    />{{ t('recordByTrace.back') }}</RouterLink>
   </section>
 
-  <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="trace-record-error">
-    <AppIcon name="warn" :size="22" />
+  <section
+    v-else-if="loadError !== null"
+    class="rg-state tone-red"
+    role="alert"
+    data-testid="trace-record-error"
+  >
+    <AppIcon
+      name="warn"
+      :size="22"
+    />
     <h2>{{ loadError === 503 ? t('common.unavailable') : t('records.loadFailed') }}</h2>
-    <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+    <NButton
+      size="small"
+      :loading="loading"
+      @click="load"
+    >
+      {{ t('common.retry') }}
+    </NButton>
   </section>
 
-  <section v-else class="rg-state" :aria-busy="true" data-testid="trace-record-loading">
+  <section
+    v-else
+    class="rg-state"
+    :aria-busy="true"
+    data-testid="trace-record-loading"
+  >
     <NSpin size="small" />
     <p>{{ t('recordByTrace.loading') }}</p>
   </section>

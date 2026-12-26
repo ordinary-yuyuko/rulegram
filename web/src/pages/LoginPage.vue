@@ -187,7 +187,7 @@ function onVisibilityChange() {
   if (document.visibilityState === 'visible') void poll()
 }
 
-onMounted(() => document.addEventListener('visibilitychange', onVisibilityChange))
+onMounted(() => { document.addEventListener('visibilitychange', onVisibilityChange); })
 onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', onVisibilityChange)
   stopWaiting()
@@ -211,23 +211,51 @@ onBeforeUnmount(() => {
         <LoginSteps :step="step" />
         <section class="auth-card">
           <div class="auth-head">
-            <p class="eyebrow"><AppIcon name="lock" :size="13" /><i class="sep" aria-hidden="true">◆</i>{{ t('login.eyebrow') }}</p>
+            <p class="eyebrow">
+              <AppIcon
+                name="lock"
+                :size="13"
+              /><i
+                class="sep"
+                aria-hidden="true"
+              >◆</i>{{ t('login.eyebrow') }}
+            </p>
             <h1>{{ t('login.title') }}</h1>
-            <p class="desc">{{ t('login.desc') }}</p>
+            <p class="desc">
+              {{ t('login.desc') }}
+            </p>
           </div>
           <div class="auth-body">
             <template v-if="phase === 'waiting' && request">
               <div class="rg-notice login-state tone-warning">
-                <span class="login-state-text" role="status"><i class="dot" />{{ t('login.waiting') }}</span>
-                <span class="mono countdown" data-testid="countdown" :title="t('login.expiresIn', { time: countdown })">{{ countdown }}</span>
+                <span
+                  class="login-state-text"
+                  role="status"
+                ><i class="dot" />{{ t('login.waiting') }}</span>
+                <span
+                  class="mono countdown"
+                  data-testid="countdown"
+                  :title="t('login.expiresIn', { time: countdown })"
+                >{{ countdown }}</span>
               </div>
-              <div v-if="pollFailures >= UNSTABLE_AFTER" class="rg-notice login-state tone-warning" role="status" data-testid="unstable">
-                <AppIcon name="warn" :size="15" />{{ t('login.unstable') }}
+              <div
+                v-if="pollFailures >= UNSTABLE_AFTER"
+                class="rg-notice login-state tone-warning"
+                role="status"
+                data-testid="unstable"
+              >
+                <AppIcon
+                  name="warn"
+                  :size="15"
+                />{{ t('login.unstable') }}
               </div>
               <div class="factors">
                 <div>
                   <b class="factor-label">{{ t('login.digits') }}</b>
-                  <strong class="digits mono" data-testid="digits">{{ request.digits }}</strong>
+                  <strong
+                    class="digits mono"
+                    data-testid="digits"
+                  >{{ request.digits }}</strong>
                   <p>{{ t('login.hint') }}</p>
                 </div>
                 <div>
@@ -245,77 +273,211 @@ onBeforeUnmount(() => {
                   <p>{{ t('login.scan') }}</p>
                 </div>
               </div>
-              <NButton tag="a" type="primary" size="large" block class="login-action" :href="request.deep_link" target="_blank" rel="noopener">
-                <AppIcon name="telegram" :size="17" />{{ t('login.openTelegram') }}<AppIcon class="trail" name="arrow" :size="15" />
+              <NButton
+                tag="a"
+                type="primary"
+                size="large"
+                block
+                class="login-action"
+                :href="request.deep_link"
+                target="_blank"
+                rel="noopener"
+              >
+                <AppIcon
+                  name="telegram"
+                  :size="17"
+                />{{ t('login.openTelegram') }}<AppIcon
+                  class="trail"
+                  name="arrow"
+                  :size="15"
+                />
               </NButton>
-              <div v-if="manual" class="manual" data-testid="manual">
-                <I18nT keypath="login.manual" tag="p">
+              <div
+                v-if="manual"
+                class="manual"
+                data-testid="manual"
+              >
+                <I18nT
+                  keypath="login.manual"
+                  tag="p"
+                >
                   <template #bot>
-                    <button type="button" class="bot-name mono" data-testid="bot-name" :title="t('login.copyBot')" @click="copy('bot')">
-                      {{ manual.bot }}<AppIcon :name="copyIcon('bot')" :size="12" />
+                    <button
+                      type="button"
+                      class="bot-name mono"
+                      data-testid="bot-name"
+                      :title="t('login.copyBot')"
+                      @click="copy('bot')"
+                    >
+                      {{ manual.bot }}<AppIcon
+                        :name="copyIcon('bot')"
+                        :size="12"
+                      />
                     </button>
                   </template>
                 </I18nT>
-                <p v-if="copied?.what === 'bot' && !copied.ok" class="copy-failed" role="status">{{ t('login.copyFailed') }}</p>
+                <p
+                  v-if="copied?.what === 'bot' && !copied.ok"
+                  class="copy-failed"
+                  role="status"
+                >
+                  {{ t('login.copyFailed') }}
+                </p>
                 <div class="command">
-                  <code class="mono" data-testid="start-command">{{ manual.command }}</code>
-                  <NButton quaternary size="small" data-testid="copy-command" @click="copy('command')">
-                    <AppIcon :name="copyIcon('command')" :size="14" />{{ copied?.what === 'command' ? (copied.ok ? t('login.copied') : t('login.copyFailed')) : t('login.copy') }}
+                  <code
+                    class="mono"
+                    data-testid="start-command"
+                  >{{ manual.command }}</code>
+                  <NButton
+                    quaternary
+                    size="small"
+                    data-testid="copy-command"
+                    @click="copy('command')"
+                  >
+                    <AppIcon
+                      :name="copyIcon('command')"
+                      :size="14"
+                    />{{ copied?.what === 'command' ? (copied.ok ? t('login.copied') : t('login.copyFailed')) : t('login.copy') }}
                   </NButton>
                 </div>
               </div>
             </template>
             <template v-else>
-              <div v-if="phase === 'confirmed'" class="feedback tone-good" role="status">
-                <AppIcon name="check" :size="25" />
+              <div
+                v-if="phase === 'confirmed'"
+                class="feedback tone-good"
+                role="status"
+              >
+                <AppIcon
+                  name="check"
+                  :size="25"
+                />
                 <div><h3>{{ t('login.confirmed') }}</h3></div>
               </div>
-              <div v-else-if="phase === 'confirmedLoadFailed'" class="feedback tone-warning" role="alert" data-testid="confirmed-load-failed">
-                <AppIcon name="warn" :size="24" />
+              <div
+                v-else-if="phase === 'confirmedLoadFailed'"
+                class="feedback tone-warning"
+                role="alert"
+                data-testid="confirmed-load-failed"
+              >
+                <AppIcon
+                  name="warn"
+                  :size="24"
+                />
                 <div>
                   <h3>{{ t('login.confirmedLoadFailed') }}</h3>
-                  <NButton size="small" class="reload-account" :loading="loadingAccount" data-testid="reload-account" @click="loadAccount">{{ t('common.retry') }}</NButton>
+                  <NButton
+                    size="small"
+                    class="reload-account"
+                    :loading="loadingAccount"
+                    data-testid="reload-account"
+                    @click="loadAccount"
+                  >
+                    {{ t('common.retry') }}
+                  </NButton>
                 </div>
               </div>
-              <div v-else-if="phase === 'cancelled'" class="feedback tone-warning" role="status" data-testid="cancelled">
-                <AppIcon name="warn" :size="24" />
+              <div
+                v-else-if="phase === 'cancelled'"
+                class="feedback tone-warning"
+                role="status"
+                data-testid="cancelled"
+              >
+                <AppIcon
+                  name="warn"
+                  :size="24"
+                />
                 <div><h3>{{ t('login.cancelled') }}</h3></div>
               </div>
-              <div v-else-if="phase === 'expired'" class="feedback tone-warning" role="status" data-testid="expired">
-                <AppIcon name="clock" :size="24" />
+              <div
+                v-else-if="phase === 'expired'"
+                class="feedback tone-warning"
+                role="status"
+                data-testid="expired"
+              >
+                <AppIcon
+                  name="clock"
+                  :size="24"
+                />
                 <div><h3>{{ t('login.expired') }}</h3></div>
               </div>
-              <div v-else-if="phase === 'not_eligible'" class="feedback tone-red" role="alert" data-testid="not-eligible">
-                <AppIcon name="lock" :size="24" />
+              <div
+                v-else-if="phase === 'not_eligible'"
+                class="feedback tone-red"
+                role="alert"
+                data-testid="not-eligible"
+              >
+                <AppIcon
+                  name="lock"
+                  :size="24"
+                />
                 <div>
                   <h3>{{ t('login.notEligible') }}</h3>
                   <p>{{ t('login.notEligibleHint') }}</p>
                 </div>
               </div>
-              <div v-else-if="lostEligibility" class="feedback tone-warning" role="alert" data-testid="lost-eligibility">
-                <AppIcon name="lock" :size="24" />
+              <div
+                v-else-if="lostEligibility"
+                class="feedback tone-warning"
+                role="alert"
+                data-testid="lost-eligibility"
+              >
+                <AppIcon
+                  name="lock"
+                  :size="24"
+                />
                 <div>
                   <h3>{{ t('login.lostEligibility') }}</h3>
                   <p>{{ t('login.lostEligibilityHint') }}</p>
                 </div>
               </div>
-              <div v-else-if="sessionExpired" class="feedback tone-warning" role="alert" data-testid="session-expired">
-                <AppIcon name="clock" :size="24" />
+              <div
+                v-else-if="sessionExpired"
+                class="feedback tone-warning"
+                role="alert"
+                data-testid="session-expired"
+              >
+                <AppIcon
+                  name="clock"
+                  :size="24"
+                />
                 <div><h3>{{ t('login.sessionExpired') }}</h3></div>
               </div>
-              <div v-else-if="phase === 'unavailable'" class="feedback tone-red" role="alert" data-testid="unavailable">
-                <AppIcon name="warn" :size="24" />
+              <div
+                v-else-if="phase === 'unavailable'"
+                class="feedback tone-red"
+                role="alert"
+                data-testid="unavailable"
+              >
+                <AppIcon
+                  name="warn"
+                  :size="24"
+                />
                 <div><h3>{{ t('login.unavailable') }}</h3></div>
               </div>
-              <div v-else class="feedback">
-                <AppIcon name="lock" :size="23" />
+              <div
+                v-else
+                class="feedback"
+              >
+                <AppIcon
+                  name="lock"
+                  :size="23"
+                />
                 <div>
                   <h3>{{ t('login.loginBrowser') }}</h3>
                   <p>{{ t('login.loginBrowserHint') }}</p>
                 </div>
               </div>
-              <div v-if="retryAfter > 0" class="rg-notice login-state tone-warning" role="status" data-testid="rate-limited">
-                <AppIcon name="clock" :size="15" />{{ t('login.tooManyRequests', { seconds: retryAfter }) }}
+              <div
+                v-if="retryAfter > 0"
+                class="rg-notice login-state tone-warning"
+                role="status"
+                data-testid="rate-limited"
+              >
+                <AppIcon
+                  name="clock"
+                  :size="15"
+                />{{ t('login.tooManyRequests', { seconds: retryAfter }) }}
               </div>
               <NButton
                 v-if="phase !== 'confirmed' && phase !== 'confirmedLoadFailed'"
@@ -328,7 +490,15 @@ onBeforeUnmount(() => {
                 :disabled="retryAfter > 0 || starting"
                 @click="start"
               >
-                <AppIcon v-if="phase === 'idle'" name="telegram" :size="17" />{{ phase === 'idle' ? t('login.start') : t('login.retry') }}<AppIcon class="trail" name="arrow" :size="15" />
+                <AppIcon
+                  v-if="phase === 'idle'"
+                  name="telegram"
+                  :size="17"
+                />{{ phase === 'idle' ? t('login.start') : t('login.retry') }}<AppIcon
+                  class="trail"
+                  name="arrow"
+                  :size="15"
+                />
               </NButton>
             </template>
           </div>

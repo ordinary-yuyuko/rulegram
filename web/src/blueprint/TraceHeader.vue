@@ -37,57 +37,130 @@ const recordNode = computed(() => {
 </script>
 
 <template>
-  <p v-if="recordWriteFailed" class="tv-record-write" role="alert" data-testid="trace-record-write">
-    <AppIcon name="warn" :size="14" /><span>{{ t('trace.recordWrite') }}</span>
+  <p
+    v-if="recordWriteFailed"
+    class="tv-record-write"
+    role="alert"
+    data-testid="trace-record-write"
+  >
+    <AppIcon
+      name="warn"
+      :size="14"
+    /><span>{{ t('trace.recordWrite') }}</span>
   </p>
   <header class="tv-head">
-    <div class="tv-verdict" :class="trace.outcome === 'ended' && recorded ? RECORDED_TONE : OUTCOME_TONE[trace.outcome]" data-testid="trace-outcome">
-      <AppIcon :name="verdictIcon" :size="18" />
+    <div
+      class="tv-verdict"
+      :class="trace.outcome === 'ended' && recorded ? RECORDED_TONE : OUTCOME_TONE[trace.outcome]"
+      data-testid="trace-outcome"
+    >
+      <AppIcon
+        :name="verdictIcon"
+        :size="18"
+      />
       <div>
         <strong>{{ text.outcome(trace.outcome) }}</strong>
-        <span v-if="trace.outcome === 'expired'" class="tv-verdict-sub" data-testid="trace-expired">{{ t('trace.expiredBody', { time: formatMs(trace.queued_ms ?? 0) }) }}</span>
-        <span v-if="failed?.error" class="tv-verdict-sub">{{ failed.name }} · {{ text.stepFailure(failed) }}</span>
-        <span v-if="recorded" class="tv-verdict-sub" data-testid="trace-recorded">{{ t('trace.recordedAt', { node: recordNode }) }}</span>
-        <button v-if="jumpFailed && failed" type="button" class="tv-verdict-jump" data-testid="trace-show-failed" @click="emit('showFailed', failed.node_id)">
-          {{ t('trace.showFailed') }}<AppIcon name="chevron" :size="11" />
+        <span
+          v-if="trace.outcome === 'expired'"
+          class="tv-verdict-sub"
+          data-testid="trace-expired"
+        >{{ t('trace.expiredBody', { time: formatMs(trace.queued_ms ?? 0) }) }}</span>
+        <span
+          v-if="failed?.error"
+          class="tv-verdict-sub"
+        >{{ failed.name }} · {{ text.stepFailure(failed) }}</span>
+        <span
+          v-if="recorded"
+          class="tv-verdict-sub"
+          data-testid="trace-recorded"
+        >{{ t('trace.recordedAt', { node: recordNode }) }}</span>
+        <button
+          v-if="jumpFailed && failed"
+          type="button"
+          class="tv-verdict-jump"
+          data-testid="trace-show-failed"
+          @click="emit('showFailed', failed.node_id)"
+        >
+          {{ t('trace.showFailed') }}<AppIcon
+            name="chevron"
+            :size="11"
+          />
         </button>
       </div>
     </div>
-    <div v-if="labels.length || recorded" class="tv-labels" data-testid="trace-labels">
+    <div
+      v-if="labels.length || recorded"
+      class="tv-labels"
+      data-testid="trace-labels"
+    >
       <span class="tv-records-h">{{ t('trace.labels') }}</span>
       <ul v-if="labels.length">
-        <li v-for="(l, i) in labels" :key="i" class="tv-label" :data-testid="`trace-label-${i}`">
-          <AppIcon name="tag" :size="10" /><span>{{ l }}</span>
+        <li
+          v-for="(l, i) in labels"
+          :key="i"
+          class="tv-label"
+          :data-testid="`trace-label-${i}`"
+        >
+          <AppIcon
+            name="tag"
+            :size="10"
+          /><span>{{ l }}</span>
         </li>
       </ul>
-      <span v-else class="muted" data-testid="trace-no-labels">{{ t('trace.noLabels') }}</span>
-      <span v-if="labels.length && !recorded && trace.trigger !== 'dry_run'" class="tv-labels-note muted" data-testid="trace-labels-unkept">{{ t('trace.labelsUnkept') }}</span>
+      <span
+        v-else
+        class="muted"
+        data-testid="trace-no-labels"
+      >{{ t('trace.noLabels') }}</span>
+      <span
+        v-if="labels.length && !recorded && trace.trigger !== 'dry_run'"
+        class="tv-labels-note muted"
+        data-testid="trace-labels-unkept"
+      >{{ t('trace.labelsUnkept') }}</span>
     </div>
     <dl class="tv-meta">
       <div>
         <dt>{{ t('trace.blueprint') }}</dt>
-        <dd data-testid="trace-blueprint">{{ trace.blueprint_name }} <span class="mono muted">v{{ trace.version }}</span></dd>
+        <dd data-testid="trace-blueprint">
+          {{ trace.blueprint_name }} <span class="mono muted">v{{ trace.version }}</span>
+        </dd>
       </div>
       <div>
         <dt>{{ t('trace.event') }}</dt>
         <dd>
           <span class="badge compact">{{ text.event(trace.event) }}</span>
-          <span v-if="trace.edited" class="badge compact tone-warning" data-testid="trace-edited">
+          <span
+            v-if="trace.edited"
+            class="badge compact tone-warning"
+            data-testid="trace-edited"
+          >
             {{ trace.edit_date ? t('trace.editedAt', { time: dateTimeSeconds(trace.edit_date) }) : t('trace.edited') }}
           </span>
         </dd>
       </div>
       <div>
         <dt>{{ t('trace.startedAt') }}</dt>
-        <dd class="mono">{{ dateTimeSeconds(trace.started_at) }}</dd>
+        <dd class="mono">
+          {{ dateTimeSeconds(trace.started_at) }}
+        </dd>
       </div>
       <div v-if="trace.queued_ms != null">
         <dt>{{ t('trace.queued') }}</dt>
-        <dd class="mono" data-testid="trace-queued">{{ formatMs(trace.queued_ms) }}</dd>
+        <dd
+          class="mono"
+          data-testid="trace-queued"
+        >
+          {{ formatMs(trace.queued_ms) }}
+        </dd>
       </div>
       <div>
         <dt>{{ t('trace.duration') }}</dt>
-        <dd class="mono" data-testid="trace-duration">{{ formatMs(trace.duration_ms) }}</dd>
+        <dd
+          class="mono"
+          data-testid="trace-duration"
+        >
+          {{ formatMs(trace.duration_ms) }}
+        </dd>
       </div>
       <div>
         <dt>{{ t('trace.triggerLabel') }}</dt>
@@ -95,10 +168,19 @@ const recordNode = computed(() => {
       </div>
       <div v-if="trace.kept_for">
         <dt>{{ t('trace.keptForLabel') }}</dt>
-        <dd><span class="badge compact" :class="KEPT_TONE[trace.kept_for] ?? 'tone-warning'">{{ text.keptFor(trace.kept_for) }}</span></dd>
+        <dd>
+          <span
+            class="badge compact"
+            :class="KEPT_TONE[trace.kept_for] ?? 'tone-warning'"
+          >{{ text.keptFor(trace.kept_for) }}</span>
+        </dd>
       </div>
     </dl>
-    <div v-if="enrichment.length" class="tv-enrich" data-testid="trace-enrichment">
+    <div
+      v-if="enrichment.length"
+      class="tv-enrich"
+      data-testid="trace-enrichment"
+    >
       <span class="tv-records-h">{{ t('trace.enrichment') }}</span>
       <ul>
         <li
@@ -110,9 +192,11 @@ const recordNode = computed(() => {
           :data-testid="`trace-enrichment-${e.item}`"
         >
           <span class="tv-enrich-name">{{ t(`blueprintTerms.grant.${e.item}`) }}</span>
-          <span class="tv-enrich-status"
-            ><AppIcon v-if="e.status === 'not_granted'" name="warn" :size="11" />{{ t(`trace.enrichmentStatus.${e.status}`) }}</span
-          >
+          <span class="tv-enrich-status"><AppIcon
+            v-if="e.status === 'not_granted'"
+            name="warn"
+            :size="11"
+          />{{ t(`trace.enrichmentStatus.${e.status}`) }}</span>
         </li>
       </ul>
     </div>
@@ -131,21 +215,38 @@ const recordNode = computed(() => {
               class="tv-storage-wanted"
               :title="t('trace.imageStorageWanted', { tier: t(`trace.imageStorageTier.${storage.wanted}`) })"
               data-testid="trace-image-storage-wanted"
-              >{{ t(`trace.imageStorageTier.${storage.wanted}`) }}</del
-            >
-            <span class="tv-storage-arrow" aria-hidden="true">→</span>
+            >{{ t(`trace.imageStorageTier.${storage.wanted}`) }}</del>
+            <span
+              class="tv-storage-arrow"
+              aria-hidden="true"
+            >→</span>
           </template>
           <span class="tv-storage-actual">{{ t(`trace.imageStorageTier.${storage.actual}`) }}</span>
         </span>
-        <span v-if="storage.downgraded" class="tv-enrich-status" data-testid="trace-image-storage-downgraded"
-          ><AppIcon name="warn" :size="11" />{{ t('trace.imageStorageDowngraded') }}</span
-        >
+        <span
+          v-if="storage.downgraded"
+          class="tv-enrich-status"
+          data-testid="trace-image-storage-downgraded"
+        ><AppIcon
+          name="warn"
+          :size="11"
+        />{{ t('trace.imageStorageDowngraded') }}</span>
       </span>
     </div>
-    <p v-if="trace.stopped_folder" class="tv-stopped" data-testid="trace-stopped-folder">
-      <AppIcon name="stop" :size="14" />{{ t('trace.stoppedFolder') }}
+    <p
+      v-if="trace.stopped_folder"
+      class="tv-stopped"
+      data-testid="trace-stopped-folder"
+    >
+      <AppIcon
+        name="stop"
+        :size="14"
+      />{{ t('trace.stoppedFolder') }}
     </p>
-    <div v-if="profiles" class="tv-head-profiles">
+    <div
+      v-if="profiles"
+      class="tv-head-profiles"
+    >
       <span class="tv-records-h">{{ t('trace.profiles') }}</span>
       <TraceProfiles :profiles="trace.profiles" />
     </div>

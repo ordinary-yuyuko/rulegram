@@ -17,13 +17,26 @@ async function load(range: UsageRange) {
 </script>
 
 <template>
-  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('usage.title')">
+  <PageHead
+    index="04"
+    :section="group.title || t('groupTerms.untitled')"
+    :title="t('usage.title')"
+  >
     {{ t('usage.groupDesc') }}
   </PageHead>
-  <UsageTable :key="group.id" :load="load">
+  <UsageTable
+    :key="group.id"
+    :load="load"
+  >
     <template #not-found>
       <p>{{ t('records.noAccessDesc') }}</p>
-      <RouterLink :to="`/groups/${group.id}`" class="rg-link">{{ t('records.backToGroupHome') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+      <RouterLink
+        :to="`/groups/${group.id}`"
+        class="rg-link"
+      >{{ t('records.backToGroupHome') }}<AppIcon
+        name="arrow"
+        :size="13"
+      /></RouterLink>
     </template>
   </UsageTable>
 </template>

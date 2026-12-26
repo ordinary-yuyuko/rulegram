@@ -137,7 +137,7 @@ const attrs = new Compartment()
 function source(ctx: CompletionContext): CompletionResult | null {
   const text = ctx.state.doc.toString()
   const r = (props.template ? completeTemplate : complete)(text, ctx.pos, props.scope ?? {})
-  if (!r || !r.options.length) return null
+  if (!r?.options.length) return null
   const before = text.slice(r.from - 1, r.from)
   if (!ctx.explicit && r.from === r.to && before !== '.' && before !== r.quote) return null
   const close = r.quote && text.slice(ctx.pos, ctx.pos + 1) !== r.quote ? r.quote : ''
@@ -238,7 +238,11 @@ defineExpose({ focus: () => view?.focus() })
 </script>
 
 <template>
-  <div ref="host" class="bp-expr-input" :class="{ readonly, invalid, template, single }" />
+  <div
+    ref="host"
+    class="bp-expr-input"
+    :class="{ readonly, invalid, template, single }"
+  />
 </template>
 
 <style>

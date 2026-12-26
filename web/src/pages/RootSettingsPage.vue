@@ -930,35 +930,102 @@ onMounted(() => {
 </script>
 
 <template>
-  <PageHead index="08" :section="t('nav.root')" :title="t('rootSettings.title')">
+  <PageHead
+    index="08"
+    :section="t('nav.root')"
+    :title="t('rootSettings.title')"
+  >
     {{ t('rootSettings.desc') }}
   </PageHead>
 
-  <section v-if="notFound" class="rg-state" data-testid="not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="notFound"
+    class="rg-state"
+    data-testid="not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('common.notFoundDesc') }}</p>
   </section>
 
-  <div v-else class="settings">
-    <nav class="toc" data-testid="settings-toc" :aria-label="t('rootSettings.toc')">
-      <a v-for="sec in SECTIONS" :key="sec.id" class="rg-link" :href="`#${sec.id}`" @click.prevent="jump(sec.id)">{{ t(sec.title) }}</a>
+  <div
+    v-else
+    class="settings"
+  >
+    <nav
+      class="toc"
+      data-testid="settings-toc"
+      :aria-label="t('rootSettings.toc')"
+    >
+      <a
+        v-for="sec in SECTIONS"
+        :key="sec.id"
+        class="rg-link"
+        :href="`#${sec.id}`"
+        @click.prevent="jump(sec.id)"
+      >{{ t(sec.title) }}</a>
     </nav>
-    <section id="settings-limit" class="rg-panel" data-testid="limit-panel" :aria-busy="limitLoading">
+    <section
+      id="settings-limit"
+      class="rg-panel"
+      data-testid="limit-panel"
+      :aria-busy="limitLoading"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="blueprint" :size="16" />{{ t('rootSettings.limitTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.limitDesc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="blueprint"
+              :size="16"
+            />{{ t('rootSettings.limitTitle') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.limitDesc') }}
+          </p>
         </div>
-        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.perGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+        <RouterLink
+          to="/root/groups"
+          class="rg-link meta"
+        >{{ t('rootSettings.perGroup') }}<AppIcon
+          name="arrow"
+          :size="12"
+        /></RouterLink>
       </div>
-      <div v-if="limitLoadFailed" class="rg-notice tone-red" role="alert">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="limitLoading" @click="loadLimit">{{ t('common.retry') }}</NButton>
+      <div
+        v-if="limitLoadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.loadFailed') }}</span>
+        <NButton
+          size="small"
+          :loading="limitLoading"
+          @click="loadLimit"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
-      <form v-else class="rg-panel-body rs" @submit.prevent="saveLimit">
-        <div v-if="limitFormError" class="rg-notice tone-red" role="alert" data-testid="limit-form-error">
-          <AppIcon name="warn" :size="16" /><span>{{ limitFormError }}</span>
+      <form
+        v-else
+        class="rg-panel-body rs"
+        @submit.prevent="saveLimit"
+      >
+        <div
+          v-if="limitFormError"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="limit-form-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ limitFormError }}</span>
         </div>
         <div class="rs-fields">
           <label class="rg-field">
@@ -973,11 +1040,21 @@ onMounted(() => {
                 :aria-invalid="!!limitError"
                 :aria-describedby="msgId('limit')"
                 data-testid="limit-input"
-              />
+              >
               <span class="muted unit">{{ t('rootSettings.limitUnit') }}</span>
             </span>
-            <span v-if="limitError" :id="msgId('limit')" class="error" role="alert" data-testid="limit-error">{{ limitError }}</span>
-            <span v-else :id="msgId('limit')" class="hint">{{ t('rootSettings.limitHint') }}</span>
+            <span
+              v-if="limitError"
+              :id="msgId('limit')"
+              class="error"
+              role="alert"
+              data-testid="limit-error"
+            >{{ limitError }}</span>
+            <span
+              v-else
+              :id="msgId('limit')"
+              class="hint"
+            >{{ t('rootSettings.limitHint') }}</span>
           </label>
           <label class="rg-field">
             <span class="label">{{ t('rootSettings.sendInput') }}</span>
@@ -991,11 +1068,21 @@ onMounted(() => {
                 :aria-invalid="!!sendError"
                 :aria-describedby="msgId('send')"
                 data-testid="send-input"
-              />
+              >
               <span class="muted unit">{{ t('rootSettings.sendUnit') }}</span>
             </span>
-            <span v-if="sendError" :id="msgId('send')" class="error" role="alert" data-testid="send-error">{{ sendError }}</span>
-            <span v-else :id="msgId('send')" class="hint">{{ t('rootSettings.sendHint') }}</span>
+            <span
+              v-if="sendError"
+              :id="msgId('send')"
+              class="error"
+              role="alert"
+              data-testid="send-error"
+            >{{ sendError }}</span>
+            <span
+              v-else
+              :id="msgId('send')"
+              class="hint"
+            >{{ t('rootSettings.sendHint') }}</span>
           </label>
           <label class="rg-field">
             <span class="label">{{ t('rootSettings.dryRunInput') }}</span>
@@ -1009,38 +1096,105 @@ onMounted(() => {
                 :aria-invalid="!!dryRunError"
                 :aria-describedby="msgId('dry-run')"
                 data-testid="dry-run-input"
-              />
+              >
               <span class="muted unit">{{ t('rootSettings.dryRunUnit') }}</span>
             </span>
-            <span v-if="dryRunError" :id="msgId('dry-run')" class="error" role="alert" data-testid="dry-run-error">{{ dryRunError }}</span>
-            <span v-else :id="msgId('dry-run')" class="hint">{{ t('rootSettings.dryRunHint') }}</span>
+            <span
+              v-if="dryRunError"
+              :id="msgId('dry-run')"
+              class="error"
+              role="alert"
+              data-testid="dry-run-error"
+            >{{ dryRunError }}</span>
+            <span
+              v-else
+              :id="msgId('dry-run')"
+              class="hint"
+            >{{ t('rootSettings.dryRunHint') }}</span>
           </label>
         </div>
         <div class="rs-foot re-foot">
-          <SaveRow :dirty="limitDirty" :saving="limitSaving" :save-label="t('rootSettings.save')" save-testid="limit-save" @discard="discardLimit" />
+          <SaveRow
+            :dirty="limitDirty"
+            :saving="limitSaving"
+            :save-label="t('rootSettings.save')"
+            save-testid="limit-save"
+            @discard="discardLimit"
+          />
         </div>
       </form>
     </section>
 
-    <section id="settings-grants" class="rg-panel" data-testid="grants-panel" :aria-busy="grantsLoading || grantsSaving">
+    <section
+      id="settings-grants"
+      class="rg-panel"
+      data-testid="grants-panel"
+      :aria-busy="grantsLoading || grantsSaving"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="lock" :size="16" />{{ t('rootSettings.grantsTitle') }}<span class="badge compact instant" data-testid="instant">{{ t('rootSettings.instant') }}</span></h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.grantsDesc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="lock"
+              :size="16"
+            />{{ t('rootSettings.grantsTitle') }}<span
+              class="badge compact instant"
+              data-testid="instant"
+            >{{ t('rootSettings.instant') }}</span>
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.grantsDesc') }}
+          </p>
         </div>
-        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.perGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+        <RouterLink
+          to="/root/groups"
+          class="rg-link meta"
+        >{{ t('rootSettings.perGroup') }}<AppIcon
+          name="arrow"
+          :size="12"
+        /></RouterLink>
       </div>
-      <div v-if="grantsLoadFailed" class="rg-notice tone-red" role="alert">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="grantsLoading" @click="loadGrants">{{ t('common.retry') }}</NButton>
+      <div
+        v-if="grantsLoadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.loadFailed') }}</span>
+        <NButton
+          size="small"
+          :loading="grantsLoading"
+          @click="loadGrants"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
-      <div v-else-if="!shownGrants" class="rg-more"><NSpin size="small" /></div>
+      <div
+        v-else-if="!shownGrants"
+        class="rg-more"
+      >
+        <NSpin size="small" />
+      </div>
       <template v-else>
-        <div v-if="grantsError" class="rg-notice tone-red" role="alert" data-testid="grants-error">
-          <AppIcon name="warn" :size="16" /><span>{{ grantsError }}</span>
+        <div
+          v-if="grantsError"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="grants-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ grantsError }}</span>
         </div>
         <ul class="grants">
-          <li v-for="item in GRANT_ITEMS" :key="item" :class="{ 'grant-storage': item === 'image_storage' }">
+          <li
+            v-for="item in GRANT_ITEMS"
+            :key="item"
+            :class="{ 'grant-storage': item === 'image_storage' }"
+          >
             <label class="rg-toggle">
               <input
                 type="checkbox"
@@ -1050,34 +1204,77 @@ onMounted(() => {
                 :disabled="grantsSaving"
                 :data-testid="`grant-${item}`"
                 @change="toggleGrant(item, ($event.target as HTMLInputElement).checked)"
-              />
+              >
               <span>
                 <b>{{ t(`blueprintTerms.grant.${item}`) }}</b>
                 <small>{{ t(`rootSettings.grantDesc.${item}`) }}</small>
               </span>
             </label>
-            <span class="badge compact" :class="shownGrants[item] ? 'tone-good' : ''" :data-testid="`grant-state-${item}`">
+            <span
+              class="badge compact"
+              :class="shownGrants[item] ? 'tone-good' : ''"
+              :data-testid="`grant-state-${item}`"
+            >
               {{ shownGrants[item] ? t('rootSettings.grantAllowed') : t('rootSettings.grantDenied') }}
             </span>
           </li>
         </ul>
       </template>
-      <div class="budget" data-testid="budget-panel" :aria-busy="budgetLoading || budgetSaving">
+      <div
+        class="budget"
+        data-testid="budget-panel"
+        :aria-busy="budgetLoading || budgetSaving"
+      >
         <div class="budget-head">
           <b>{{ t('rootSettings.budgetTitle') }}</b>
           <small>{{ t('rootSettings.budgetDesc') }}</small>
         </div>
-        <div v-if="budgetLoadFailed" class="rg-notice tone-red" role="alert">
-          <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-          <NButton size="small" :loading="budgetLoading" @click="loadBudget">{{ t('common.retry') }}</NButton>
+        <div
+          v-if="budgetLoadFailed"
+          class="rg-notice tone-red"
+          role="alert"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ t('common.loadFailed') }}</span>
+          <NButton
+            size="small"
+            :loading="budgetLoading"
+            @click="loadBudget"
+          >
+            {{ t('common.retry') }}
+          </NButton>
         </div>
-        <div v-else-if="!budget" class="rg-more"><NSpin size="small" /></div>
-        <form v-else class="rs" data-testid="budget-form" @submit.prevent="saveBudget">
-          <div v-if="budgetFormError" class="rg-notice tone-red" role="alert" data-testid="budget-form-error">
-            <AppIcon name="warn" :size="16" /><span>{{ budgetFormError }}</span>
+        <div
+          v-else-if="!budget"
+          class="rg-more"
+        >
+          <NSpin size="small" />
+        </div>
+        <form
+          v-else
+          class="rs"
+          data-testid="budget-form"
+          @submit.prevent="saveBudget"
+        >
+          <div
+            v-if="budgetFormError"
+            class="rg-notice tone-red"
+            role="alert"
+            data-testid="budget-form-error"
+          >
+            <AppIcon
+              name="warn"
+              :size="16"
+            /><span>{{ budgetFormError }}</span>
           </div>
           <div class="rs-fields">
-            <label v-for="f in BUDGET_FIELDS" :key="f" class="rg-field">
+            <label
+              v-for="f in BUDGET_FIELDS"
+              :key="f"
+              class="rg-field"
+            >
               <span class="label">{{ t(f === 'lookups' ? 'rootSettings.budgetLookups' : 'rootSettings.budgetWindow') }}</span>
               <span class="row">
                 <input
@@ -1089,7 +1286,7 @@ onMounted(() => {
                   :aria-invalid="!!budgetErrors[f]"
                   :aria-describedby="msgId(`budget-${f}`)"
                   :data-testid="f === 'lookups' ? 'budget-lookups-input' : 'budget-window-input'"
-                />
+                >
                 <span class="muted unit">{{ t(f === 'lookups' ? 'rootSettings.budgetLookupsUnit' : 'rootSettings.budgetWindowUnit') }}</span>
               </span>
               <span
@@ -1098,36 +1295,93 @@ onMounted(() => {
                 class="error"
                 role="alert"
                 :data-testid="f === 'lookups' ? 'budget-lookups-error' : 'budget-window-error'"
-                >{{ budgetErrors[f] }}</span
-              >
-              <span v-else :id="msgId(`budget-${f}`)" class="hint">{{
+              >{{ budgetErrors[f] }}</span>
+              <span
+                v-else
+                :id="msgId(`budget-${f}`)"
+                class="hint"
+              >{{
                 t(f === 'lookups' ? 'rootSettings.budgetLookupsHint' : 'rootSettings.budgetWindowHint')
               }}</span>
             </label>
           </div>
           <div class="rs-foot re-foot">
-            <SaveRow :dirty="budgetDirty" :saving="budgetSaving" :save-label="t('rootSettings.save')" save-testid="budget-save" @discard="discardBudget" />
+            <SaveRow
+              :dirty="budgetDirty"
+              :saving="budgetSaving"
+              :save-label="t('rootSettings.save')"
+              save-testid="budget-save"
+              @discard="discardBudget"
+            />
           </div>
         </form>
       </div>
     </section>
 
-    <section id="settings-retention" class="rg-panel" data-testid="retention-panel" :aria-busy="rsLoading || rsSaving">
+    <section
+      id="settings-retention"
+      class="rg-panel"
+      data-testid="retention-panel"
+      :aria-busy="rsLoading || rsSaving"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="clock" :size="16" />{{ t('rootSettings.rsTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.rsDesc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="clock"
+              :size="16"
+            />{{ t('rootSettings.rsTitle') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.rsDesc') }}
+          </p>
         </div>
-        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.rsPerGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+        <RouterLink
+          to="/root/groups"
+          class="rg-link meta"
+        >{{ t('rootSettings.rsPerGroup') }}<AppIcon
+          name="arrow"
+          :size="12"
+        /></RouterLink>
       </div>
-      <div v-if="rsLoadFailed" class="rg-notice tone-red" role="alert">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="rsLoading" @click="loadRetention">{{ t('common.retry') }}</NButton>
+      <div
+        v-if="rsLoadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.loadFailed') }}</span>
+        <NButton
+          size="small"
+          :loading="rsLoading"
+          @click="loadRetention"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
-      <div v-else-if="!rs" class="rg-more"><NSpin size="small" /></div>
-      <form v-else class="rg-panel-body rs" @submit.prevent="askSaveRetention">
-        <div v-if="rsError" class="rg-notice tone-red" role="alert" data-testid="rs-error">
-          <AppIcon name="warn" :size="16" /><span>{{ rsError }}</span>
+      <div
+        v-else-if="!rs"
+        class="rg-more"
+      >
+        <NSpin size="small" />
+      </div>
+      <form
+        v-else
+        class="rg-panel-body rs"
+        @submit.prevent="askSaveRetention"
+      >
+        <div
+          v-if="rsError"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="rs-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ rsError }}</span>
         </div>
         <div class="rs-fields">
           <LimitInput
@@ -1147,31 +1401,93 @@ onMounted(() => {
           </LimitInput>
         </div>
         <div class="rs-foot">
-          <p class="rs-worker" data-testid="rs-worker"><AppIcon name="warn" :size="12" />{{ t('rootSettings.rsWorker') }}</p>
-          <SaveRow :dirty="rsDirty" :saving="rsSaving" :save-label="t('rootSettings.save')" save-testid="rs-save" @discard="discardRetention" />
+          <p
+            class="rs-worker"
+            data-testid="rs-worker"
+          >
+            <AppIcon
+              name="warn"
+              :size="12"
+            />{{ t('rootSettings.rsWorker') }}
+          </p>
+          <SaveRow
+            :dirty="rsDirty"
+            :saving="rsSaving"
+            :save-label="t('rootSettings.save')"
+            save-testid="rs-save"
+            @discard="discardRetention"
+          />
         </div>
       </form>
     </section>
 
-    <section id="settings-exports" class="rg-panel" data-testid="re-panel" :aria-busy="reLoading || reSaving">
+    <section
+      id="settings-exports"
+      class="rg-panel"
+      data-testid="re-panel"
+      :aria-busy="reLoading || reSaving"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="box" :size="16" />{{ t('rootSettings.recordExports.title') }}</h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.recordExports.desc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="box"
+              :size="16"
+            />{{ t('rootSettings.recordExports.title') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.recordExports.desc') }}
+          </p>
         </div>
       </div>
-      <div v-if="reLoadFailed" class="rg-notice tone-red" role="alert" data-testid="re-load-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('rootSettings.recordExports.loadFailed') }}</span>
-        <NButton size="small" :loading="reLoading" data-testid="re-retry" @click="loadExports">{{ t('common.retry') }}</NButton>
+      <div
+        v-if="reLoadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="re-load-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('rootSettings.recordExports.loadFailed') }}</span>
+        <NButton
+          size="small"
+          :loading="reLoading"
+          data-testid="re-retry"
+          @click="loadExports"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
-      <div v-else-if="!re || !reDraft" class="rg-more"><NSpin size="small" /></div>
-      <form v-else class="rg-panel-body rs" novalidate @submit.prevent="saveExports">
-        <div v-if="reError" class="rg-notice tone-red" role="alert" data-testid="re-error">
-          <AppIcon name="warn" :size="16" /><span>{{ reError }}</span>
+      <div
+        v-else-if="!re || !reDraft"
+        class="rg-more"
+      >
+        <NSpin size="small" />
+      </div>
+      <form
+        v-else
+        class="rg-panel-body rs"
+        novalidate
+        @submit.prevent="saveExports"
+      >
+        <div
+          v-if="reError"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="re-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ reError }}</span>
         </div>
         <div class="rs-fields">
           <div class="rg-field re-window">
-            <span id="re-window-label" class="label">{{ t('rootSettings.recordExports.window') }}</span>
+            <span
+              id="re-window-label"
+              class="label"
+            >{{ t('rootSettings.recordExports.window') }}</span>
             <span class="row">
               <input
                 v-model="reDraft.window_start"
@@ -1182,8 +1498,11 @@ onMounted(() => {
                 :disabled="reSaving"
                 :aria-invalid="!!reErrors.window_start"
                 data-testid="re-window-start"
-              />
-              <span class="muted" aria-hidden="true">–</span>
+              >
+              <span
+                class="muted"
+                aria-hidden="true"
+              >–</span>
               <input
                 v-model="reDraft.window_end"
                 type="time"
@@ -1193,14 +1512,34 @@ onMounted(() => {
                 :disabled="reSaving"
                 :aria-invalid="!!reErrors.window_end"
                 data-testid="re-window-end"
-              />
-              <span class="badge compact re-tz" data-testid="re-timezone">{{ t('rootSettings.recordExports.timezone', { tz: re.timezone }) }}</span>
+              >
+              <span
+                class="badge compact re-tz"
+                data-testid="re-timezone"
+              >{{ t('rootSettings.recordExports.timezone', { tz: re.timezone }) }}</span>
             </span>
-            <span v-if="reErrors.window_start" class="error" role="alert" data-testid="re-window-start-error">{{ reErrors.window_start }}</span>
-            <span v-if="reErrors.window_end" class="error" role="alert" data-testid="re-window-end-error">{{ reErrors.window_end }}</span>
-            <span v-if="!reErrors.window_start && !reErrors.window_end" class="hint">{{ t('rootSettings.recordExports.windowHint') }}</span>
+            <span
+              v-if="reErrors.window_start"
+              class="error"
+              role="alert"
+              data-testid="re-window-start-error"
+            >{{ reErrors.window_start }}</span>
+            <span
+              v-if="reErrors.window_end"
+              class="error"
+              role="alert"
+              data-testid="re-window-end-error"
+            >{{ reErrors.window_end }}</span>
+            <span
+              v-if="!reErrors.window_start && !reErrors.window_end"
+              class="hint"
+            >{{ t('rootSettings.recordExports.windowHint') }}</span>
           </div>
-          <label v-for="n in RE_NUMBERS" :key="n.field" class="rg-field">
+          <label
+            v-for="n in RE_NUMBERS"
+            :key="n.field"
+            class="rg-field"
+          >
             <span class="label">{{ t(`rootSettings.recordExports.${n.key}`) }}</span>
             <span class="row">
               <input
@@ -1212,11 +1551,21 @@ onMounted(() => {
                 :aria-invalid="!!reErrors[n.field]"
                 :aria-describedby="msgId(n.testid)"
                 :data-testid="n.testid"
-              />
+              >
               <span class="muted unit">{{ t(`rootSettings.recordExports.${n.key}Unit`) }}</span>
             </span>
-            <span v-if="reErrors[n.field]" :id="msgId(n.testid)" class="error" role="alert" :data-testid="`${n.testid}-error`">{{ reErrors[n.field] }}</span>
-            <span v-else :id="msgId(n.testid)" class="hint">{{ t(`rootSettings.recordExports.${n.key}Hint`) }}</span>
+            <span
+              v-if="reErrors[n.field]"
+              :id="msgId(n.testid)"
+              class="error"
+              role="alert"
+              :data-testid="`${n.testid}-error`"
+            >{{ reErrors[n.field] }}</span>
+            <span
+              v-else
+              :id="msgId(n.testid)"
+              class="hint"
+            >{{ t(`rootSettings.recordExports.${n.key}Hint`) }}</span>
           </label>
           <div class="re-frequency">
             <LimitInput
@@ -1245,7 +1594,10 @@ onMounted(() => {
             </LimitInput>
           </div>
           <div class="rg-field">
-            <label class="label" :for="`${uid}-max-bytes`">{{ t('rootSettings.recordExports.maxBytes') }}</label>
+            <label
+              class="label"
+              :for="`${uid}-max-bytes`"
+            >{{ t('rootSettings.recordExports.maxBytes') }}</label>
             <span class="row">
               <input
                 :id="`${uid}-max-bytes`"
@@ -1257,7 +1609,7 @@ onMounted(() => {
                 :aria-invalid="!!reErrors.max_bytes"
                 :aria-describedby="msgId('max-bytes')"
                 data-testid="re-max-bytes"
-              />
+              >
               <SegControl
                 :model-value="reDraft.unit"
                 class="re-seg"
@@ -1270,41 +1622,114 @@ onMounted(() => {
                 @update:model-value="setUnit"
               />
             </span>
-            <span v-if="reErrors.max_bytes" :id="msgId('max-bytes')" class="error" role="alert" data-testid="re-max-bytes-error">{{ reErrors.max_bytes }}</span>
-            <span v-else :id="msgId('max-bytes')" class="hint">{{ t('rootSettings.recordExports.maxBytesHint') }}</span>
+            <span
+              v-if="reErrors.max_bytes"
+              :id="msgId('max-bytes')"
+              class="error"
+              role="alert"
+              data-testid="re-max-bytes-error"
+            >{{ reErrors.max_bytes }}</span>
+            <span
+              v-else
+              :id="msgId('max-bytes')"
+              class="hint"
+            >{{ t('rootSettings.recordExports.maxBytesHint') }}</span>
           </div>
           <div class="rg-field">
             <span class="label">{{ t('rootSettings.recordExports.backend') }}</span>
             <span class="row">
-              <span class="badge re-backend" :class="re.backend ? 'tone-good' : 'tone-warning'" data-testid="re-backend">
-                <AppIcon :name="re.backend ? 'check' : 'warn'" :size="12" />{{ backendText(re) }}
+              <span
+                class="badge re-backend"
+                :class="re.backend ? 'tone-good' : 'tone-warning'"
+                data-testid="re-backend"
+              >
+                <AppIcon
+                  :name="re.backend ? 'check' : 'warn'"
+                  :size="12"
+                />{{ backendText(re) }}
               </span>
             </span>
             <span class="hint">{{ t('rootSettings.recordExports.backendHint') }}</span>
           </div>
         </div>
         <div class="rs-foot re-foot">
-          <SaveRow :dirty="reDirty" :saving="reSaving" :save-label="t('rootSettings.save')" save-testid="re-save" @discard="discardExports" />
+          <SaveRow
+            :dirty="reDirty"
+            :saving="reSaving"
+            :save-label="t('rootSettings.save')"
+            save-testid="re-save"
+            @discard="discardExports"
+          />
         </div>
       </form>
     </section>
 
-    <section id="settings-kv" class="rg-panel" data-testid="kv-panel" :aria-busy="kvLoading || kvSaving">
+    <section
+      id="settings-kv"
+      class="rg-panel"
+      data-testid="kv-panel"
+      :aria-busy="kvLoading || kvSaving"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="stack" :size="16" />{{ t('rootSettings.kvTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.kvDesc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="stack"
+              :size="16"
+            />{{ t('rootSettings.kvTitle') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.kvDesc') }}
+          </p>
         </div>
-        <RouterLink to="/root/groups" class="rg-link meta">{{ t('rootSettings.rsPerGroup') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+        <RouterLink
+          to="/root/groups"
+          class="rg-link meta"
+        >{{ t('rootSettings.rsPerGroup') }}<AppIcon
+          name="arrow"
+          :size="12"
+        /></RouterLink>
       </div>
-      <div v-if="kvLoadFailed" class="rg-notice tone-red" role="alert" data-testid="kv-load-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="kvLoading" data-testid="kv-retry" @click="loadKV">{{ t('common.retry') }}</NButton>
+      <div
+        v-if="kvLoadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="kv-load-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.loadFailed') }}</span>
+        <NButton
+          size="small"
+          :loading="kvLoading"
+          data-testid="kv-retry"
+          @click="loadKV"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
-      <div v-else-if="!kv" class="rg-more"><NSpin size="small" /></div>
-      <form v-else class="rg-panel-body rs" @submit.prevent="saveKV">
-        <div v-if="kvError" class="rg-notice tone-red" role="alert" data-testid="kv-error">
-          <AppIcon name="warn" :size="16" /><span>{{ kvError }}</span>
+      <div
+        v-else-if="!kv"
+        class="rg-more"
+      >
+        <NSpin size="small" />
+      </div>
+      <form
+        v-else
+        class="rg-panel-body rs"
+        @submit.prevent="saveKV"
+      >
+        <div
+          v-if="kvError"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="kv-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ kvError }}</span>
         </div>
         <div class="rs-fields">
           <LimitInput
@@ -1324,35 +1749,112 @@ onMounted(() => {
             </template>
           </LimitInput>
         </div>
-        <p v-if="kvDraft.rate.unlimited" class="rg-fieldset-warn" role="status" data-testid="kv-unlimited-warning">
-          <AppIcon name="warn" :size="12" />{{ t('group.kvLimits.risk') }}
+        <p
+          v-if="kvDraft.rate.unlimited"
+          class="rg-fieldset-warn"
+          role="status"
+          data-testid="kv-unlimited-warning"
+        >
+          <AppIcon
+            name="warn"
+            :size="12"
+          />{{ t('group.kvLimits.risk') }}
         </p>
         <div class="rs-foot">
-          <p class="rs-worker kv-note" data-testid="kv-queue-note"><AppIcon name="clock" :size="12" />{{ kvQueueNote }}</p>
-          <SaveRow :dirty="kvDirty" :saving="kvSaving" :save-label="t('rootSettings.save')" save-testid="kv-save" @discard="discardKV" />
+          <p
+            class="rs-worker kv-note"
+            data-testid="kv-queue-note"
+          >
+            <AppIcon
+              name="clock"
+              :size="12"
+            />{{ kvQueueNote }}
+          </p>
+          <SaveRow
+            :dirty="kvDirty"
+            :saving="kvSaving"
+            :save-label="t('rootSettings.save')"
+            save-testid="kv-save"
+            @discard="discardKV"
+          />
         </div>
       </form>
     </section>
 
-    <section id="settings-bots" class="rg-panel" data-testid="bots-panel" :aria-busy="bsLoading || bsSaving">
+    <section
+      id="settings-bots"
+      class="rg-panel"
+      data-testid="bots-panel"
+      :aria-busy="bsLoading || bsSaving"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="telegram" :size="16" />{{ t('rootSettings.bots.title') }}</h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.bots.desc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="telegram"
+              :size="16"
+            />{{ t('rootSettings.bots.title') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.bots.desc') }}
+          </p>
         </div>
-        <RouterLink to="/root/bots" class="rg-link meta">{{ t('rootSettings.bots.viewAll') }}<AppIcon name="arrow" :size="12" /></RouterLink>
+        <RouterLink
+          to="/root/bots"
+          class="rg-link meta"
+        >{{ t('rootSettings.bots.viewAll') }}<AppIcon
+          name="arrow"
+          :size="12"
+        /></RouterLink>
       </div>
-      <div v-if="bsLoadFailed" class="rg-notice tone-red" role="alert" data-testid="bs-load-failed">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="bsLoading" data-testid="bs-retry" @click="loadBots">{{ t('common.retry') }}</NButton>
+      <div
+        v-if="bsLoadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="bs-load-failed"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.loadFailed') }}</span>
+        <NButton
+          size="small"
+          :loading="bsLoading"
+          data-testid="bs-retry"
+          @click="loadBots"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
-      <div v-else-if="!bs" class="rg-more"><NSpin size="small" /></div>
-      <form v-else class="rg-panel-body rs" novalidate @submit.prevent="saveBots">
-        <div v-if="bsError" class="rg-notice tone-red" role="alert" data-testid="bs-error">
-          <AppIcon name="warn" :size="16" /><span>{{ bsError }}</span>
+      <div
+        v-else-if="!bs"
+        class="rg-more"
+      >
+        <NSpin size="small" />
+      </div>
+      <form
+        v-else
+        class="rg-panel-body rs"
+        novalidate
+        @submit.prevent="saveBots"
+      >
+        <div
+          v-if="bsError"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="bs-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ bsError }}</span>
         </div>
         <div class="rs-fields">
-          <label v-for="f in BS_FIELDS" :key="f" class="rg-field">
+          <label
+            v-for="f in BS_FIELDS"
+            :key="f"
+            class="rg-field"
+          >
             <span class="label">{{ t(`rootSettings.bots.${BS_KEY[f]}`) }}</span>
             <span class="row">
               <input
@@ -1364,11 +1866,21 @@ onMounted(() => {
                 :aria-invalid="!!bsErrors[f]"
                 :aria-describedby="msgId(BS_TESTID[f])"
                 :data-testid="BS_TESTID[f]"
-              />
+              >
               <span class="muted unit">{{ t(`rootSettings.bots.${BS_KEY[f]}Unit`) }}</span>
             </span>
-            <span v-if="bsErrors[f]" :id="msgId(BS_TESTID[f])" class="error" role="alert" :data-testid="`${BS_TESTID[f]}-error`">{{ bsErrors[f] }}</span>
-            <span v-else :id="msgId(BS_TESTID[f])" class="hint">{{ t(`rootSettings.bots.${BS_KEY[f]}Hint`) }}</span>
+            <span
+              v-if="bsErrors[f]"
+              :id="msgId(BS_TESTID[f])"
+              class="error"
+              role="alert"
+              :data-testid="`${BS_TESTID[f]}-error`"
+            >{{ bsErrors[f] }}</span>
+            <span
+              v-else
+              :id="msgId(BS_TESTID[f])"
+              class="hint"
+            >{{ t(`rootSettings.bots.${BS_KEY[f]}Hint`) }}</span>
           </label>
         </div>
         <div class="bs-recycle">
@@ -1385,67 +1897,163 @@ onMounted(() => {
               <span class="hint">{{ t('rootSettings.bots.recycleHint') }}</span>
             </template>
           </LimitInput>
-          <p v-if="bsRecycle.unlimited" class="rg-fieldset-warn" role="status" data-testid="bs-recycle-warning">
-            <AppIcon name="warn" :size="12" />{{ t('rootSettings.bots.recycleOffWarn') }}
+          <p
+            v-if="bsRecycle.unlimited"
+            class="rg-fieldset-warn"
+            role="status"
+            data-testid="bs-recycle-warning"
+          >
+            <AppIcon
+              name="warn"
+              :size="12"
+            />{{ t('rootSettings.bots.recycleOffWarn') }}
           </p>
         </div>
         <div class="rs-foot re-foot">
-          <SaveRow :dirty="bsDirty" :saving="bsSaving" :save-label="t('rootSettings.save')" save-testid="bs-save" @discard="discardBots" />
+          <SaveRow
+            :dirty="bsDirty"
+            :saving="bsSaving"
+            :save-label="t('rootSettings.save')"
+            save-testid="bs-save"
+            @discard="discardBots"
+          />
         </div>
       </form>
     </section>
 
-    <section id="settings-gc" class="rg-panel" data-testid="gc-panel">
+    <section
+      id="settings-gc"
+      class="rg-panel"
+      data-testid="gc-panel"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="sweep" :size="16" />{{ t('rootSettings.gcTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.gcDesc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="sweep"
+              :size="16"
+            />{{ t('rootSettings.gcTitle') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.gcDesc') }}
+          </p>
         </div>
       </div>
       <div class="rg-panel-body gc">
-        <div v-if="gcError" class="rg-notice tone-red" role="alert" data-testid="gc-error">
-          <AppIcon name="warn" :size="16" /><span>{{ gcError }}</span>
+        <div
+          v-if="gcError"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="gc-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ gcError }}</span>
         </div>
-        <div class="gc-preview" data-testid="gc-preview">
-          <template v-if="previewing"><NSpin size="small" /><span class="muted">{{ t('common.loading') }}</span></template>
+        <div
+          class="gc-preview"
+          data-testid="gc-preview"
+        >
+          <template v-if="previewing">
+            <NSpin size="small" /><span class="muted">{{ t('common.loading') }}</span>
+          </template>
           <template v-else-if="preview">
             <span class="gc-figure"><b class="mono">{{ preview.groups }}</b>{{ t('rootSettings.gcGroups') }}</span>
             <span class="gc-figure"><b class="mono">{{ preview.versions }}</b>{{ t('rootSettings.gcVersions') }}</span>
-            <span v-if="!preview.versions" class="muted">{{ t('blueprints.gcNothing') }}</span>
+            <span
+              v-if="!preview.versions"
+              class="muted"
+            >{{ t('blueprints.gcNothing') }}</span>
           </template>
           <span class="gc-actions">
-            <NButton size="small" class="rg-subtle" :loading="previewing" data-testid="gc-refresh" @click="loadPreview">
-              <AppIcon name="refresh" :size="13" />{{ t('rootSettings.gcPreview') }}
+            <NButton
+              size="small"
+              class="rg-subtle"
+              :loading="previewing"
+              data-testid="gc-refresh"
+              @click="loadPreview"
+            >
+              <AppIcon
+                name="refresh"
+                :size="13"
+              />{{ t('rootSettings.gcPreview') }}
             </NButton>
-            <NButton size="small" class="rg-danger" :loading="running" :disabled="!preview?.versions || running" data-testid="gc-run" @click="askRun">
+            <NButton
+              size="small"
+              class="rg-danger"
+              :loading="running"
+              :disabled="!preview?.versions || running"
+              data-testid="gc-run"
+              @click="askRun"
+            >
               {{ t('rootSettings.gcRun') }}
             </NButton>
           </span>
         </div>
         <template v-if="results">
-          <p class="gc-summary" data-testid="gc-summary">
+          <p
+            class="gc-summary"
+            data-testid="gc-summary"
+          >
             {{ t('rootSettings.gcResult', { n: resultTotal, groups: results.length }) }}
-            <span v-if="resultFailed" class="badge compact tone-red">{{ t('rootSettings.gcFailedGroups', { n: resultFailed }) }}</span>
+            <span
+              v-if="resultFailed"
+              class="badge compact tone-red"
+            >{{ t('rootSettings.gcFailedGroups', { n: resultFailed }) }}</span>
           </p>
-          <div v-if="results.length" class="rg-table-wrap bordered">
-            <table class="rg-table" data-testid="gc-results">
+          <div
+            v-if="results.length"
+            class="rg-table-wrap bordered"
+          >
+            <table
+              class="rg-table"
+              data-testid="gc-results"
+            >
               <thead>
                 <tr>
-                  <th scope="col">{{ t('groupTerms.title') }}</th>
-                  <th scope="col" class="end">{{ t('rootSettings.gcDeleted') }}</th>
-                  <th scope="col">{{ t('rootSettings.gcStatus') }}</th>
+                  <th scope="col">
+                    {{ t('groupTerms.title') }}
+                  </th>
+                  <th
+                    scope="col"
+                    class="end"
+                  >
+                    {{ t('rootSettings.gcDeleted') }}
+                  </th>
+                  <th scope="col">
+                    {{ t('rootSettings.gcStatus') }}
+                  </th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="r in results" :key="r.group_id" :data-testid="`gc-result-${r.group_id}`">
+                <tr
+                  v-for="r in results"
+                  :key="r.group_id"
+                  :data-testid="`gc-result-${r.group_id}`"
+                >
                   <td class="lead">
-                    <RouterLink :to="`/groups/${r.group_id}/blueprints`" class="title">{{ r.title || t('groupTerms.untitled') }}</RouterLink>
+                    <RouterLink
+                      :to="`/groups/${r.group_id}/blueprints`"
+                      class="title"
+                    >{{ r.title || t('groupTerms.untitled') }}</RouterLink>
                     <small class="mono">#{{ r.group_id }}</small>
                   </td>
-                  <td class="end mono" :data-label="t('rootSettings.gcDeleted')">{{ r.deleted }}</td>
+                  <td
+                    class="end mono"
+                    :data-label="t('rootSettings.gcDeleted')"
+                  >
+                    {{ r.deleted }}
+                  </td>
                   <td :data-label="t('rootSettings.gcStatus')">
-                    <span v-if="r.error" class="badge compact tone-red">{{ t('rootSettings.gcGroupError') }}</span>
-                    <span v-else class="badge compact tone-good">{{ t('rootSettings.gcGroupOk') }}</span>
+                    <span
+                      v-if="r.error"
+                      class="badge compact tone-red"
+                    >{{ t('rootSettings.gcGroupError') }}</span>
+                    <span
+                      v-else
+                      class="badge compact tone-good"
+                    >{{ t('rootSettings.gcGroupOk') }}</span>
                   </td>
                 </tr>
               </tbody>
@@ -1455,31 +2063,85 @@ onMounted(() => {
       </div>
     </section>
 
-    <section id="settings-cache" class="rg-panel" data-testid="cache-panel" :aria-busy="cacheLoading">
+    <section
+      id="settings-cache"
+      class="rg-panel"
+      data-testid="cache-panel"
+      :aria-busy="cacheLoading"
+    >
       <div class="rg-panel-head">
         <div>
-          <h2 class="rg-panel-title"><AppIcon name="clock" :size="16" />{{ t('rootSettings.cacheTitle') }}</h2>
-          <p class="rg-panel-desc">{{ t('rootSettings.cacheDesc') }}</p>
+          <h2 class="rg-panel-title">
+            <AppIcon
+              name="clock"
+              :size="16"
+            />{{ t('rootSettings.cacheTitle') }}
+          </h2>
+          <p class="rg-panel-desc">
+            {{ t('rootSettings.cacheDesc') }}
+          </p>
         </div>
-        <NButton size="small" class="rg-danger" :disabled="!kinds" :loading="cacheBusy === 'clear:all'" data-testid="clear-all" @click="askClear(null)">
+        <NButton
+          size="small"
+          class="rg-danger"
+          :disabled="!kinds"
+          :loading="cacheBusy === 'clear:all'"
+          data-testid="clear-all"
+          @click="askClear(null)"
+        >
           {{ t('rootSettings.clearAll') }}
         </NButton>
       </div>
-      <div v-if="cacheLoadFailed" class="rg-notice tone-red" role="alert">
-        <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-        <NButton size="small" :loading="cacheLoading" @click="loadCache">{{ t('common.retry') }}</NButton>
+      <div
+        v-if="cacheLoadFailed"
+        class="rg-notice tone-red"
+        role="alert"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ t('common.loadFailed') }}</span>
+        <NButton
+          size="small"
+          :loading="cacheLoading"
+          @click="loadCache"
+        >
+          {{ t('common.retry') }}
+        </NButton>
       </div>
-      <div v-if="cacheError" class="rg-notice tone-red" role="alert" data-testid="cache-error">
-        <AppIcon name="warn" :size="16" /><span>{{ cacheError }}</span>
+      <div
+        v-if="cacheError"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="cache-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ cacheError }}</span>
       </div>
-      <div v-if="!cacheLoadFailed && !kinds" class="rg-more"><NSpin size="small" /></div>
-      <form v-for="k in cacheLoadFailed ? [] : shownKinds" :key="k.kind" class="rg-panel-body cache-kind" :data-testid="`kind-${k.kind}`" @submit.prevent="saveTtl(k)">
+      <div
+        v-if="!cacheLoadFailed && !kinds"
+        class="rg-more"
+      >
+        <NSpin size="small" />
+      </div>
+      <form
+        v-for="k in cacheLoadFailed ? [] : shownKinds"
+        :key="k.kind"
+        class="rg-panel-body cache-kind"
+        :data-testid="`kind-${k.kind}`"
+        @submit.prevent="saveTtl(k)"
+      >
         <div class="cache-name">
           <strong>{{ kindName(k.kind) }}</strong>
           <span class="muted">{{ t(`rootSettings.kindDesc.${k.kind}`) }}</span>
         </div>
         <div class="rg-field">
-          <label class="label" :for="`${uid}-ttl-${k.kind}`">{{ t('rootSettings.ttl') }}</label>
+          <label
+            class="label"
+            :for="`${uid}-ttl-${k.kind}`"
+          >{{ t('rootSettings.ttl') }}</label>
           <span class="row">
             <input
               :id="`${uid}-ttl-${k.kind}`"
@@ -1491,7 +2153,7 @@ onMounted(() => {
               :aria-describedby="msgId(`ttl-${k.kind}`)"
               :data-testid="`ttl-${k.kind}`"
               @input="setTtlValue(k.kind, ($event.target as HTMLInputElement).value)"
-            />
+            >
             <SegControl
               :model-value="ttlDrafts[k.kind]?.unit ?? 's'"
               size="small"
@@ -1499,16 +2161,40 @@ onMounted(() => {
               :aria-label="t('rootSettings.ttlUnitLabel')"
               @update:model-value="(u: TtlUnit) => setTtlUnit(k.kind, u)"
             />
-            <NButton attr-type="submit" type="primary" size="small" :loading="cacheBusy === `ttl:${k.kind}`" :disabled="!ttlDirty(k)" :data-testid="`ttl-save-${k.kind}`">
+            <NButton
+              attr-type="submit"
+              type="primary"
+              size="small"
+              :loading="cacheBusy === `ttl:${k.kind}`"
+              :disabled="!ttlDirty(k)"
+              :data-testid="`ttl-save-${k.kind}`"
+            >
               {{ t('rootSettings.save') }}
             </NButton>
           </span>
-          <span v-if="ttlErrors[k.kind]" :id="msgId(`ttl-${k.kind}`)" class="error" role="alert" :data-testid="`ttl-error-${k.kind}`">{{ ttlErrors[k.kind] }}</span>
-          <span v-else :id="msgId(`ttl-${k.kind}`)" class="hint" :data-testid="`ttl-hint-${k.kind}`">
+          <span
+            v-if="ttlErrors[k.kind]"
+            :id="msgId(`ttl-${k.kind}`)"
+            class="error"
+            role="alert"
+            :data-testid="`ttl-error-${k.kind}`"
+          >{{ ttlErrors[k.kind] }}</span>
+          <span
+            v-else
+            :id="msgId(`ttl-${k.kind}`)"
+            class="hint"
+            :data-testid="`ttl-hint-${k.kind}`"
+          >
             {{ t('rootSettings.ttlHint', { now: seconds(k.ttl_seconds), def: seconds(k.default_seconds), max: seconds(k.max_seconds) }) }}
           </span>
         </div>
-        <NButton size="small" class="rg-danger cache-clear" :loading="cacheBusy === `clear:${k.kind}`" :data-testid="`clear-${k.kind}`" @click="askClear(k.kind)">
+        <NButton
+          size="small"
+          class="rg-danger cache-clear"
+          :loading="cacheBusy === `clear:${k.kind}`"
+          :data-testid="`clear-${k.kind}`"
+          @click="askClear(k.kind)"
+        >
           {{ t('rootSettings.clear') }}
         </NButton>
       </form>

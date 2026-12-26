@@ -176,7 +176,7 @@ export function retryErrors(t: T, err: unknown): RetryErrors {
   const out: RetryErrors = {}
   if (!(err instanceof HttpError)) return out
   for (const e of err.errors) {
-    const f = e.location.replace(/^body\./, '').match(/^retry\.(\w+)$/)?.[1] as RetryField | undefined
+    const f = (/^retry\.(\w+)$/.exec(e.location.replace(/^body\./, '')))?.[1] as RetryField | undefined
     if (!f || !RETRY_FIELDS.includes(f)) continue
     const text =
       e.message === 'out_of_range'
@@ -235,7 +235,7 @@ export function limitsErrors(t: T, err: unknown): LimitErrors {
   const out: LimitErrors = {}
   if (!(err instanceof HttpError)) return out
   for (const e of err.errors) {
-    const f = e.location.replace(/^body\./, '').match(/^limits\.(\w+)$/)?.[1] as LimitField | undefined
+    const f = (/^limits\.(\w+)$/.exec(e.location.replace(/^body\./, '')))?.[1] as LimitField | undefined
     if (!f || !LIMIT_FIELDS.includes(f)) continue
     const text =
       e.message === 'out_of_range'

@@ -169,63 +169,179 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="shell" :class="{ fill: route.meta.fill }">
-    <a href="#main" class="skip-link" data-testid="skip-link" @click.prevent="focusMain">{{ t('shell.skipToMain') }}</a>
+  <div
+    class="shell"
+    :class="{ fill: route.meta.fill }"
+  >
+    <a
+      href="#main"
+      class="skip-link"
+      data-testid="skip-link"
+      @click.prevent="focusMain"
+    >{{ t('shell.skipToMain') }}</a>
     <aside class="sidebar">
-      <div class="side-brand"><BrandMark /></div>
-      <nav ref="sideNav" :class="{ 'fade-start': fadeStart, 'fade-end': fadeEnd }" :aria-label="t('nav.label')" @scroll.passive="updateNavFade">
-        <div v-for="g in groups" :key="g.label" class="nav-group">
+      <div class="side-brand">
+        <BrandMark />
+      </div>
+      <nav
+        ref="sideNav"
+        :class="{ 'fade-start': fadeStart, 'fade-end': fadeEnd }"
+        :aria-label="t('nav.label')"
+        @scroll.passive="updateNavFade"
+      >
+        <div
+          v-for="g in groups"
+          :key="g.label"
+          class="nav-group"
+        >
           <p>{{ t(g.label) }}</p>
-          <template v-for="item in g.items" :key="item.path">
-            <a v-if="item.external" :href="item.path" target="_blank" rel="noopener noreferrer" class="nav-link" :data-testid="`nav-${item.name}`">
-              <AppIcon :name="item.icon" :size="17" />
+          <template
+            v-for="item in g.items"
+            :key="item.path"
+          >
+            <a
+              v-if="item.external"
+              :href="item.path"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="nav-link"
+              :data-testid="`nav-${item.name}`"
+            >
+              <AppIcon
+                :name="item.icon"
+                :size="17"
+              />
               <span>{{ t(`nav.${item.name}`) }}</span>
-              <AppIcon name="external" :size="12" class="nav-external" />
+              <AppIcon
+                name="external"
+                :size="12"
+                class="nav-external"
+              />
             </a>
-            <RouterLink v-else :to="item.path" class="nav-link" :aria-current="currentName === item.name ? 'page' : undefined">
-              <AppIcon :name="item.icon" :size="17" />
+            <RouterLink
+              v-else
+              :to="item.path"
+              class="nav-link"
+              :aria-current="currentName === item.name ? 'page' : undefined"
+            >
+              <AppIcon
+                :name="item.icon"
+                :size="17"
+              />
               <span>{{ t(`nav.${item.name}`) }}</span>
-              <i v-if="currentName === item.name" class="indicator" />
+              <i
+                v-if="currentName === item.name"
+                class="indicator"
+              />
             </RouterLink>
           </template>
         </div>
       </nav>
       <div class="profile">
-        <span class="avatar" aria-hidden="true">{{ initial }}</span>
-        <span class="person" :title="auth.me?.display_name">
+        <span
+          class="avatar"
+          aria-hidden="true"
+        >{{ initial }}</span>
+        <span
+          class="person"
+          :title="auth.me?.display_name"
+        >
           <strong data-testid="display-name">{{ auth.me?.display_name }}</strong>
-          <span v-if="auth.me?.is_root" class="badge compact tone-warning" data-testid="root-tag">{{ t('topbar.root') }}</span>
+          <span
+            v-if="auth.me?.is_root"
+            class="badge compact tone-warning"
+            data-testid="root-tag"
+          >{{ t('topbar.root') }}</span>
         </span>
-        <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" :disabled="loggingOut" data-testid="logout" @click="logout">
+        <button
+          type="button"
+          class="icon-button"
+          :title="t('topbar.logout')"
+          :aria-label="t('topbar.logout')"
+          :disabled="loggingOut"
+          data-testid="logout"
+          @click="logout"
+        >
           <AppIcon name="logout" />
         </button>
       </div>
     </aside>
 
     <header class="topbar">
-      <nav class="crumb" :aria-label="t('topbar.breadcrumb')">
+      <nav
+        class="crumb"
+        :aria-label="t('topbar.breadcrumb')"
+      >
         <span class="mono crumb-instance">{{ instance }}</span>
-        <AppIcon class="crumb-sep" name="chevron" :size="12" />
+        <AppIcon
+          class="crumb-sep"
+          name="chevron"
+          :size="12"
+        />
         <template v-if="crumbGroup && current">
-          <RouterLink :to="current.path" class="crumb-link">{{ t(`nav.${current.name}`) }}</RouterLink>
-          <AppIcon class="crumb-sep-tail" name="chevron" :size="12" />
+          <RouterLink
+            :to="current.path"
+            class="crumb-link"
+          >{{ t(`nav.${current.name}`) }}</RouterLink>
+          <AppIcon
+            class="crumb-sep-tail"
+            name="chevron"
+            :size="12"
+          />
           <template v-if="groupPageTitle">
-            <RouterLink :to="`/groups/${crumbGroup.id}`" class="crumb-link crumb-group" :title="crumbGroup.title">{{ crumbGroup.title }}</RouterLink>
-            <AppIcon class="crumb-sep-tail" name="chevron" :size="12" />
-            <b class="crumb-tail" :title="crumbTail ?? groupPageTitle" data-testid="crumb-tail">{{ crumbTail ?? groupPageTitle }}</b>
+            <RouterLink
+              :to="`/groups/${crumbGroup.id}`"
+              class="crumb-link crumb-group"
+              :title="crumbGroup.title"
+            >{{ crumbGroup.title }}</RouterLink>
+            <AppIcon
+              class="crumb-sep-tail"
+              name="chevron"
+              :size="12"
+            />
+            <b
+              class="crumb-tail"
+              :title="crumbTail ?? groupPageTitle"
+              data-testid="crumb-tail"
+            >{{ crumbTail ?? groupPageTitle }}</b>
           </template>
-          <b v-else class="crumb-tail" :title="crumbGroup.title" data-testid="crumb-tail">{{ crumbGroup.title }}</b>
+          <b
+            v-else
+            class="crumb-tail"
+            :title="crumbGroup.title"
+            data-testid="crumb-tail"
+          >{{ crumbGroup.title }}</b>
         </template>
         <template v-else-if="crumbTail && current">
-          <RouterLink :to="current.path" class="crumb-link">{{ t(`nav.${current.name}`) }}</RouterLink>
-          <AppIcon class="crumb-sep-tail" name="chevron" :size="12" />
-          <b class="crumb-tail" :title="crumbTail" data-testid="crumb-tail">{{ crumbTail }}</b>
+          <RouterLink
+            :to="current.path"
+            class="crumb-link"
+          >{{ t(`nav.${current.name}`) }}</RouterLink>
+          <AppIcon
+            class="crumb-sep-tail"
+            name="chevron"
+            :size="12"
+          />
+          <b
+            class="crumb-tail"
+            :title="crumbTail"
+            data-testid="crumb-tail"
+          >{{ crumbTail }}</b>
         </template>
         <b v-else>{{ current ? t(`nav.${current.name}`) : '' }}</b>
       </nav>
       <div class="top-actions">
-        <button type="button" class="command-button" :aria-label="t('command.open')" :aria-keyshortcuts="keyHint === '⌘ K' ? 'Meta+K' : 'Control+K'" @click="paletteOpen = true">
-          <AppIcon name="search" :size="15" />
+        <button
+          type="button"
+          class="command-button"
+          :aria-label="t('command.open')"
+          :aria-keyshortcuts="keyHint === '⌘ K' ? 'Meta+K' : 'Control+K'"
+          @click="paletteOpen = true"
+        >
+          <AppIcon
+            name="search"
+            :size="15"
+          />
           <span>{{ t('command.open') }}</span>
           <kbd>{{ keyHint }}</kbd>
         </button>
@@ -234,32 +350,87 @@ onBeforeUnmount(() => {
           <ThemeSwitch />
         </div>
         <div class="mobile-identity">
-          <span class="avatar" :title="auth.me?.display_name" :aria-label="auth.me?.display_name">{{ initial }}</span>
-          <span v-if="auth.me?.is_root" class="badge compact tone-warning">{{ t('topbar.root') }}</span>
-          <button type="button" class="icon-button" :title="t('topbar.logout')" :aria-label="t('topbar.logout')" :disabled="loggingOut" @click="logout">
-            <AppIcon name="logout" :size="15" />
+          <span
+            class="avatar"
+            :title="auth.me?.display_name"
+            :aria-label="auth.me?.display_name"
+          >{{ initial }}</span>
+          <span
+            v-if="auth.me?.is_root"
+            class="badge compact tone-warning"
+          >{{ t('topbar.root') }}</span>
+          <button
+            type="button"
+            class="icon-button"
+            :title="t('topbar.logout')"
+            :aria-label="t('topbar.logout')"
+            :disabled="loggingOut"
+            @click="logout"
+          >
+            <AppIcon
+              name="logout"
+              :size="15"
+            />
           </button>
         </div>
       </div>
     </header>
 
-    <main id="main" ref="mainEl" tabindex="-1" class="main" :class="{ wide: route.meta.wide, roomy: route.meta.roomy, fill: route.meta.fill }">
-      <div v-if="staleBundle || outdated" class="rg-notice tone-warning" role="status" data-testid="stale-bundle">
-        <AppIcon name="refresh" :size="16" />
+    <main
+      id="main"
+      ref="mainEl"
+      tabindex="-1"
+      class="main"
+      :class="{ wide: route.meta.wide, roomy: route.meta.roomy, fill: route.meta.fill }"
+    >
+      <div
+        v-if="staleBundle || outdated"
+        class="rg-notice tone-warning"
+        role="status"
+        data-testid="stale-bundle"
+      >
+        <AppIcon
+          name="refresh"
+          :size="16"
+        />
         <span>{{ t('shell.staleBundle') }}</span>
-        <NButton size="small" @click="reload">{{ t('shell.reload') }}</NButton>
+        <NButton
+          size="small"
+          @click="reload"
+        >
+          {{ t('shell.reload') }}
+        </NButton>
       </div>
-      <div v-if="logoutFailed" class="rg-notice tone-red" role="alert" data-testid="logout-error">
-        <AppIcon name="warn" :size="16" />
+      <div
+        v-if="logoutFailed"
+        class="rg-notice tone-red"
+        role="alert"
+        data-testid="logout-error"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        />
         <span>{{ t('shell.logoutFailed') }}</span>
       </div>
-      <UnavailableState v-if="auth.status === 'unavailable'" :desc="t('shell.authUnavailable')" :loading="retrying" @retry="retryAuth" />
+      <UnavailableState
+        v-if="auth.status === 'unavailable'"
+        :desc="t('shell.authUnavailable')"
+        :loading="retrying"
+        @retry="retryAuth"
+      />
       <RouterView v-else />
     </main>
 
     <footer class="statusbar">
       <span class="status-left">
-        <span v-if="health" class="health" :class="health.ok ? 'tone-good' : 'tone-red'" role="status" data-testid="health">
+        <span
+          v-if="health"
+          class="health"
+          :class="health.ok ? 'tone-good' : 'tone-red'"
+          role="status"
+          data-testid="health"
+        >
           <i class="dot" />
           <template v-if="health.ok">{{ t('shell.statusOk') }}</template>
           <template v-else-if="health.unreachable">{{ t('shell.unreachable') }}</template>
@@ -269,11 +440,23 @@ onBeforeUnmount(() => {
         <span class="mono">{{ instance }}</span>
       </span>
       <span class="status-right">
-        <button v-if="outdated" type="button" class="outdated tone-warning" data-testid="outdated" @click="reload">
-          <AppIcon name="refresh" :size="11" />{{ t('build.outdated') }}
+        <button
+          v-if="outdated"
+          type="button"
+          class="outdated tone-warning"
+          data-testid="outdated"
+          @click="reload"
+        >
+          <AppIcon
+            name="refresh"
+            :size="11"
+          />{{ t('build.outdated') }}
         </button>
         <BuildStamp />
-        <span class="mono" :title="t('shell.timeZone')">{{ timeZone }}</span>
+        <span
+          class="mono"
+          :title="t('shell.timeZone')"
+        >{{ timeZone }}</span>
       </span>
     </footer>
 

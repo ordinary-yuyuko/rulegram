@@ -95,33 +95,97 @@ function connectable(p: CanvasPort, input: boolean) {
     :data-testid="`node-${id}`"
   >
     <header class="bp-node-head">
-      <AppIcon :name="ICON[kind]" :size="14" />
-      <span class="bp-node-name" :title="name">{{ name || t(`blueprintTerms.kind.${kind}`) }}</span>
-      <code v-if="refName" class="bp-node-ref mono" :title="refName">{{ refName }}</code>
-      <span v-if="pending" class="bp-node-pending" :title="t('sendNodes.badgeTitle')" :data-testid="`node-pending-${id}`">
-        <AppIcon name="clock" :size="10" />
-        <span class="bp-node-pending-text" aria-hidden="true">{{ t('sendNodes.badge') }}</span>
+      <AppIcon
+        :name="ICON[kind]"
+        :size="14"
+      />
+      <span
+        class="bp-node-name"
+        :title="name"
+      >{{ name || t(`blueprintTerms.kind.${kind}`) }}</span>
+      <code
+        v-if="refName"
+        class="bp-node-ref mono"
+        :title="refName"
+      >{{ refName }}</code>
+      <span
+        v-if="pending"
+        class="bp-node-pending"
+        :title="t('sendNodes.badgeTitle')"
+        :data-testid="`node-pending-${id}`"
+      >
+        <AppIcon
+          name="clock"
+          :size="10"
+        />
+        <span
+          class="bp-node-pending-text"
+          aria-hidden="true"
+        >{{ t('sendNodes.badge') }}</span>
         <span class="sr-only">{{ t('sendNodes.badgeTitle') }}</span>
       </span>
-      <span v-if="errors" class="bp-node-error" :title="t('blueprintEditor.issueErrors', { n: errors })" :data-testid="`node-errors-${id}`">
-        <svg class="bp-node-error-dot" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" /><path d="M4.75 4.75 9.25 9.25M9.25 4.75 4.75 9.25" /></svg>
-        <span v-if="errors > 1" class="bp-node-error-count mono" aria-hidden="true">{{ errors }}</span>
+      <span
+        v-if="errors"
+        class="bp-node-error"
+        :title="t('blueprintEditor.issueErrors', { n: errors })"
+        :data-testid="`node-errors-${id}`"
+      >
+        <svg
+          class="bp-node-error-dot"
+          viewBox="0 0 14 14"
+          aria-hidden="true"
+        ><circle
+          cx="7"
+          cy="7"
+          r="7"
+        /><path d="M4.75 4.75 9.25 9.25M9.25 4.75 4.75 9.25" /></svg>
+        <span
+          v-if="errors > 1"
+          class="bp-node-error-count mono"
+          aria-hidden="true"
+        >{{ errors }}</span>
         <span class="sr-only">{{ t('blueprintEditor.issueErrors', { n: errors }) }}</span>
       </span>
-      <span v-else-if="warnings" class="bp-node-mark tone-warning" :title="t('blueprintEditor.issueWarnings', { n: warnings })" :data-testid="`node-warnings-${id}`">
-        <AppIcon name="warn" :size="10" />{{ warnings }}
+      <span
+        v-else-if="warnings"
+        class="bp-node-mark tone-warning"
+        :title="t('blueprintEditor.issueWarnings', { n: warnings })"
+        :data-testid="`node-warnings-${id}`"
+      >
+        <AppIcon
+          name="warn"
+          :size="10"
+        />{{ warnings }}
         <span class="sr-only">{{ t('blueprintEditor.issueWarnings', { n: warnings }) }}</span>
       </span>
     </header>
-    <p v-if="description" class="bp-node-desc" :style="{ height: `${NODE_DESCRIPTION}px` }" :title="description" :data-testid="`node-description-${id}`">
+    <p
+      v-if="description"
+      class="bp-node-desc"
+      :style="{ height: `${NODE_DESCRIPTION}px` }"
+      :title="description"
+      :data-testid="`node-description-${id}`"
+    >
       <span>{{ description }}</span>
     </p>
     <div class="bp-node-body">
       <span class="bp-node-op mono">{{ kind }}</span>
-      <div class="bp-node-summary"><slot /></div>
+      <div class="bp-node-summary">
+        <slot />
+      </div>
     </div>
-    <div v-if="hasPorts" class="bp-ports" :style="{ gridAutoRows: `${PORT_ROW}px` }">
-      <div v-for="(p, i) in ports.inputs" :key="`in-${p.name}`" class="bp-port-cell in" :class="dragClass(p, true)" :style="{ gridRow: i + 1 }">
+    <div
+      v-if="hasPorts"
+      class="bp-ports"
+      :style="{ gridAutoRows: `${PORT_ROW}px` }"
+    >
+      <div
+        v-for="(p, i) in ports.inputs"
+        :key="`in-${p.name}`"
+        class="bp-port-cell in"
+        :class="dragClass(p, true)"
+        :style="{ gridRow: i + 1 }"
+      >
         <Handle
           :id="p.name"
           type="target"
@@ -133,15 +197,41 @@ function connectable(p: CanvasPort, input: boolean) {
           :title="describe(p)"
           :aria-label="describe(p)"
         >
-          <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
+          <svg
+            v-if="isExec(p)"
+            viewBox="0 0 8 10"
+            aria-hidden="true"
+          ><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
         </Handle>
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }" :title="label(p) ?? undefined"
-          >{{ label(p) }}<span v-if="optional(p)" class="bp-port-optional" :data-testid="`port-optional-${id}-${p.name}`">{{ t('blueprintNode.optional') }}</span></span
-        >
-        <span v-if="issueOf(p)?.code === UNCONNECTED && !optional(p)" class="bp-port-flag" :data-testid="`port-unconnected-${id}-${p.name}`">{{ t('blueprintNode.unconnected') }}</span>
+        <span
+          v-if="label(p)"
+          class="bp-port-label"
+          :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }"
+          :title="label(p) ?? undefined"
+        >{{ label(p) }}<span
+          v-if="optional(p)"
+          class="bp-port-optional"
+          :data-testid="`port-optional-${id}-${p.name}`"
+        >{{ t('blueprintNode.optional') }}</span></span>
+        <span
+          v-if="issueOf(p)?.code === UNCONNECTED && !optional(p)"
+          class="bp-port-flag"
+          :data-testid="`port-unconnected-${id}-${p.name}`"
+        >{{ t('blueprintNode.unconnected') }}</span>
       </div>
-      <div v-for="(p, i) in ports.outputs" :key="`out-${p.name}`" class="bp-port-cell out" :class="dragClass(p, false)" :style="{ gridRow: i + 1 }">
-        <span v-if="label(p)" class="bp-port-label" :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }" :title="label(p) ?? undefined">{{ label(p) }}</span>
+      <div
+        v-for="(p, i) in ports.outputs"
+        :key="`out-${p.name}`"
+        class="bp-port-cell out"
+        :class="dragClass(p, false)"
+        :style="{ gridRow: i + 1 }"
+      >
+        <span
+          v-if="label(p)"
+          class="bp-port-label"
+          :class="{ mono: literal(p), stray: p.stray, 'has-issue': !!issueOf(p) }"
+          :title="label(p) ?? undefined"
+        >{{ label(p) }}</span>
         <Handle
           :id="p.name"
           type="source"
@@ -153,7 +243,11 @@ function connectable(p: CanvasPort, input: boolean) {
           :title="describe(p)"
           :aria-label="describe(p)"
         >
-          <svg v-if="isExec(p)" viewBox="0 0 8 10" aria-hidden="true"><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
+          <svg
+            v-if="isExec(p)"
+            viewBox="0 0 8 10"
+            aria-hidden="true"
+          ><path d="M1.25 1.25 6.9 5 1.25 8.75Z" /></svg>
         </Handle>
       </div>
     </div>

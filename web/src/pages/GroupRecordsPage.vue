@@ -43,7 +43,7 @@ function failedAt(f: FailedSummary) {
 const groupId = computed(() => group.value.id)
 const canViewBlueprints = computed(() => (group.value.allowed_actions ?? []).includes('group.blueprints.view'))
 const canDelete = computed(() => (group.value.allowed_actions ?? []).includes('group.records.delete'))
-const exportsAvailable = computed(() => group.value.record_exports?.available === true)
+const exportsAvailable = computed(() => group.value.record_exports?.available)
 const canExport = computed(() => exportsAvailable.value && (group.value.allowed_actions ?? []).includes('group.records.export'))
 const exportOpen = ref(false)
 const exportListLink = computed(() => ({ name: 'groupRecordExports', params: { groupId: String(groupId.value) }, query: listQuery.value }))
@@ -354,30 +354,80 @@ function detailLink(r: ExecutionRecordItem) {
 </script>
 
 <template>
-  <PageHead index="04" :section="group.title || t('groupTerms.untitled')" :title="t('records.title')">
+  <PageHead
+    index="04"
+    :section="group.title || t('groupTerms.untitled')"
+    :title="t('records.title')"
+  >
     {{ t('records.desc') }}
   </PageHead>
 
-  <section v-if="errorStatus === 404 || errorStatus === 403" class="rg-state" data-testid="records-not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="errorStatus === 404 || errorStatus === 403"
+    class="rg-state"
+    data-testid="records-not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('records.noAccessDesc') }}</p>
-    <RouterLink :to="`/groups/${groupId}`" class="rg-link">{{ t('records.backToGroupHome') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+    <RouterLink
+      :to="`/groups/${groupId}`"
+      class="rg-link"
+    >{{ t('records.backToGroupHome') }}<AppIcon
+      name="arrow"
+      :size="13"
+    /></RouterLink>
   </section>
 
   <template v-else>
-    <div v-if="errorStatus !== null" class="rg-notice tone-red" role="alert" data-testid="records-load-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="errorStatus !== null"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="records-load-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ errorStatus === 503 ? t('common.unavailable') : t('records.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
 
-    <section ref="panel" class="rg-panel rg-fill" :aria-busy="loading">
-      <p v-if="retention" class="rec-retention" data-testid="records-retention">
-        <AppIcon name="clock" :size="12" /><span>{{ summaryText(t, retention) }}</span>
+    <section
+      ref="panel"
+      class="rg-panel rg-fill"
+      :aria-busy="loading"
+    >
+      <p
+        v-if="retention"
+        class="rec-retention"
+        data-testid="records-retention"
+      >
+        <AppIcon
+          name="clock"
+          :size="12"
+        /><span>{{ summaryText(t, retention) }}</span>
       </p>
-      <form class="rec-filters" role="search" data-testid="filters" @submit.prevent>
-        <label v-if="blueprints.length" class="rg-field">
+      <form
+        class="rec-filters"
+        role="search"
+        data-testid="filters"
+        @submit.prevent
+      >
+        <label
+          v-if="blueprints.length"
+          class="rg-field"
+        >
           <span class="label">{{ t('records.filterBlueprint') }}</span>
           <select
             class="rg-input"
@@ -386,13 +436,29 @@ function detailLink(r: ExecutionRecordItem) {
             @change="setFilter('blueprint', ($event.target as HTMLSelectElement).value)"
           >
             <option value="">{{ t('records.allBlueprints') }}</option>
-            <option v-for="b in blueprints" :key="b.id" :value="String(b.id)">{{ b.name }}</option>
+            <option
+              v-for="b in blueprints"
+              :key="b.id"
+              :value="String(b.id)"
+            >{{ b.name }}</option>
           </select>
         </label>
         <div class="rg-field">
-          <span class="label" id="rec-event">{{ t('records.filterEvent') }}</span>
-          <div class="rg-seg" role="group" aria-labelledby="rec-event">
-            <button type="button" :aria-pressed="filters.event === ''" data-testid="filter-event-all" @click="setFilter('event', '')">
+          <span
+            id="rec-event"
+            class="label"
+          >{{ t('records.filterEvent') }}</span>
+          <div
+            class="rg-seg"
+            role="group"
+            aria-labelledby="rec-event"
+          >
+            <button
+              type="button"
+              :aria-pressed="filters.event === ''"
+              data-testid="filter-event-all"
+              @click="setFilter('event', '')"
+            >
               {{ t('records.allEvents') }}
             </button>
             <button
@@ -408,7 +474,10 @@ function detailLink(r: ExecutionRecordItem) {
           </div>
         </div>
         <div class="rg-field rec-labels">
-          <span id="rec-labels" class="label">{{ t('records.filterLabel') }} <span class="muted">· {{ t('records.filterLabelHint', { n: MAX_LABELS }) }}</span></span>
+          <span
+            id="rec-labels"
+            class="label"
+          >{{ t('records.filterLabel') }} <span class="muted">· {{ t('records.filterLabelHint', { n: MAX_LABELS }) }}</span></span>
           <LabelsInput
             :value="filters.labels"
             :max="MAX_LABELS"
@@ -421,7 +490,10 @@ function detailLink(r: ExecutionRecordItem) {
             @problem="onLabelProblem"
           />
         </div>
-        <span class="rec-break" aria-hidden="true" />
+        <span
+          class="rec-break"
+          aria-hidden="true"
+        />
         <label class="rg-field">
           <span class="label">{{ t('records.since') }}</span>
           <input
@@ -432,7 +504,7 @@ function detailLink(r: ExecutionRecordItem) {
             :aria-describedby="rangeBad ? 'rec-range-error' : undefined"
             data-testid="filter-since"
             @change="setFilter('since', ($event.target as HTMLInputElement).value)"
-          />
+          >
         </label>
         <label class="rg-field">
           <span class="label">{{ t('records.until') }}</span>
@@ -444,46 +516,120 @@ function detailLink(r: ExecutionRecordItem) {
             :aria-describedby="rangeBad ? 'rec-range-error' : undefined"
             data-testid="filter-until"
             @change="setFilter('until', ($event.target as HTMLInputElement).value)"
-          />
+          >
         </label>
-        <p v-if="rangeBad" id="rec-range-error" class="rec-range-error" role="alert" data-testid="filter-range-error">
-          <AppIcon name="warn" :size="12" />{{ t('records.badRange') }}
+        <p
+          v-if="rangeBad"
+          id="rec-range-error"
+          class="rec-range-error"
+          role="alert"
+          data-testid="filter-range-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="12"
+          />{{ t('records.badRange') }}
         </p>
         <span class="rec-actions">
           <template v-if="canExport">
-            <NButton size="small" class="rg-subtle" data-testid="records-export" @click="exportOpen = true">
-              <AppIcon name="box" :size="13" />{{ t('records.export') }}
+            <NButton
+              size="small"
+              class="rg-subtle"
+              data-testid="records-export"
+              @click="exportOpen = true"
+            >
+              <AppIcon
+                name="box"
+                :size="13"
+              />{{ t('records.export') }}
             </NButton>
-            <RouterLink v-slot="{ href, navigate }" :to="exportListLink" custom>
-              <NButton tag="a" :href="href" size="small" class="rg-subtle" data-testid="records-export-list" @click="navigate">
-                <AppIcon name="lines" :size="13" />{{ t('records.exportList') }}
+            <RouterLink
+              v-slot="{ href, navigate }"
+              :to="exportListLink"
+              custom
+            >
+              <NButton
+                tag="a"
+                :href="href"
+                size="small"
+                class="rg-subtle"
+                data-testid="records-export-list"
+                @click="navigate"
+              >
+                <AppIcon
+                  name="lines"
+                  :size="13"
+                />{{ t('records.exportList') }}
               </NButton>
             </RouterLink>
           </template>
-          <NButton v-if="filtered" size="small" class="rg-subtle" data-testid="clear-filters" @click="clearFilters">
-            <AppIcon name="cross" :size="12" />{{ t('records.clear') }}
+          <NButton
+            v-if="filtered"
+            size="small"
+            class="rg-subtle"
+            data-testid="clear-filters"
+            @click="clearFilters"
+          >
+            <AppIcon
+              name="cross"
+              :size="12"
+            />{{ t('records.clear') }}
           </NButton>
-          <NButton size="small" class="rg-subtle" :loading="loading" data-testid="records-refresh" @click="load">
-            <AppIcon name="refresh" :size="13" />{{ t('records.refresh') }}
+          <NButton
+            size="small"
+            class="rg-subtle"
+            :loading="loading"
+            data-testid="records-refresh"
+            @click="load"
+          >
+            <AppIcon
+              name="refresh"
+              :size="13"
+            />{{ t('records.refresh') }}
           </NButton>
         </span>
       </form>
 
-      <div v-if="canDelete" class="rec-bulk" :class="{ running: bulk }" data-testid="records-bulk">
+      <div
+        v-if="canDelete"
+        class="rec-bulk"
+        :class="{ running: bulk }"
+        data-testid="records-bulk"
+      >
         <template v-if="bulk">
-          <div class="rec-progress" role="status" data-testid="delete-progress">
+          <div
+            class="rec-progress"
+            role="status"
+            data-testid="delete-progress"
+          >
             <span class="rec-progress-label">
               <NSpin :size="12" />{{ bulk.stopping ? t('records.stopping') : t('records.deleting') }}
               <b class="mono">{{ t('records.progress', { done: bulk.deleted, total: bulk.total }) }}</b>
             </span>
-            <span class="rec-progress-bar" aria-hidden="true"><i :style="{ width: `${progress}%` }" /></span>
+            <span
+              class="rec-progress-bar"
+              aria-hidden="true"
+            ><i :style="{ width: `${progress}%` }" /></span>
           </div>
-          <NButton size="small" class="rg-subtle" :disabled="bulk.stopping" data-testid="delete-stop" @click="stop">
-            <AppIcon name="stop" :size="13" />{{ t('records.stop') }}
+          <NButton
+            size="small"
+            class="rg-subtle"
+            :disabled="bulk.stopping"
+            data-testid="delete-stop"
+            @click="stop"
+          >
+            <AppIcon
+              name="stop"
+              :size="13"
+            />{{ t('records.stop') }}
           </NButton>
         </template>
         <template v-else>
-          <span class="rec-picked" :class="{ on: selected.length }" data-testid="picked-count">
+          <span
+            class="rec-picked"
+            :class="{ on: selected.length }"
+            data-testid="picked-count"
+          >
             {{ selected.length ? t('records.selectedN', { n: selected.length }) : t('records.selectHint') }}
           </span>
           <span class="rec-bulk-actions">
@@ -496,24 +642,60 @@ function detailLink(r: ExecutionRecordItem) {
               data-testid="delete-selected"
               @click="askDeleteSelected"
             >
-              <AppIcon name="trash" :size="13" />{{ t('records.deleteSelected', { n: selected.length }) }}
+              <AppIcon
+                name="trash"
+                :size="13"
+              />{{ t('records.deleteSelected', { n: selected.length }) }}
             </NButton>
-            <NButton size="small" class="rg-danger rec-delete-all" :loading="counting" :disabled="busy" data-testid="delete-filtered" @click="askDeleteFiltered">
+            <NButton
+              size="small"
+              class="rg-danger rec-delete-all"
+              :loading="counting"
+              :disabled="busy"
+              data-testid="delete-filtered"
+              @click="askDeleteFiltered"
+            >
               {{ filtered ? t('records.deleteFiltered') : t('records.deleteAll') }}
             </NButton>
           </span>
         </template>
       </div>
-      <div v-if="notice" class="rg-notice" :class="notice.tone" role="alert" :data-testid="notice.id">
-        <AppIcon name="warn" :size="16" /><span>{{ notice.text }}</span>
-        <NButton size="tiny" quaternary :aria-label="t('records.dismiss')" @click="notice = null"><AppIcon name="cross" :size="12" /></NButton>
+      <div
+        v-if="notice"
+        class="rg-notice"
+        :class="notice.tone"
+        role="alert"
+        :data-testid="notice.id"
+      >
+        <AppIcon
+          name="warn"
+          :size="16"
+        /><span>{{ notice.text }}</span>
+        <NButton
+          size="tiny"
+          quaternary
+          :aria-label="t('records.dismiss')"
+          @click="notice = null"
+        >
+          <AppIcon
+            name="cross"
+            :size="12"
+          />
+        </NButton>
       </div>
 
-      <div ref="wrap" class="rg-table-wrap">
+      <div
+        ref="wrap"
+        class="rg-table-wrap"
+      >
         <table class="rg-table rec-table">
           <thead>
             <tr>
-              <th v-if="canDelete" scope="col" class="rec-pick">
+              <th
+                v-if="canDelete"
+                scope="col"
+                class="rec-pick"
+              >
                 <input
                   type="checkbox"
                   class="rg-check"
@@ -523,14 +705,26 @@ function detailLink(r: ExecutionRecordItem) {
                   :aria-label="t('records.selectAll')"
                   data-testid="select-all"
                   @change="pickAll(($event.target as HTMLInputElement).checked)"
-                />
+                >
               </th>
-              <th scope="col">{{ t('records.time') }}</th>
-              <th scope="col">{{ t('records.blueprint') }}</th>
-              <th scope="col">{{ t('execBot.title') }}</th>
-              <th scope="col">{{ t('records.subject') }}</th>
-              <th scope="col">{{ t('records.excerpt') }}</th>
-              <th scope="col">{{ t('records.label') }}</th>
+              <th scope="col">
+                {{ t('records.time') }}
+              </th>
+              <th scope="col">
+                {{ t('records.blueprint') }}
+              </th>
+              <th scope="col">
+                {{ t('execBot.title') }}
+              </th>
+              <th scope="col">
+                {{ t('records.subject') }}
+              </th>
+              <th scope="col">
+                {{ t('records.excerpt') }}
+              </th>
+              <th scope="col">
+                {{ t('records.label') }}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -542,7 +736,11 @@ function detailLink(r: ExecutionRecordItem) {
               :data-testid="`record-${r.id}`"
               @click="openRow($event, detailLink(r))"
             >
-              <td v-if="canDelete" class="rec-pick" @click.stop>
+              <td
+                v-if="canDelete"
+                class="rec-pick"
+                @click.stop
+              >
                 <input
                   type="checkbox"
                   class="rg-check"
@@ -551,15 +749,23 @@ function detailLink(r: ExecutionRecordItem) {
                   :aria-label="t('records.selectOne', { id: r.id })"
                   :data-testid="`select-${r.id}`"
                   @change="pick(r.id, ($event.target as HTMLInputElement).checked)"
-                />
+                >
               </td>
               <td class="lead rec-when">
-                <RouterLink :to="detailLink(r)" class="mono rec-time" :aria-label="t('records.openNamed', { id: r.id })" :data-testid="`open-${r.id}`">{{
+                <RouterLink
+                  :to="detailLink(r)"
+                  class="mono rec-time"
+                  :aria-label="t('records.openNamed', { id: r.id })"
+                  :data-testid="`open-${r.id}`"
+                >{{
                   dateTime(r.created_at)
                 }}</RouterLink>
                 <span class="rec-tags">
                   <span class="badge compact">{{ t(`blueprintTerms.event.${r.event}`) }}</span>
-                  <span v-if="r.edited" class="badge compact tone-warning">{{ t('records.edited') }}</span>
+                  <span
+                    v-if="r.edited"
+                    class="badge compact tone-warning"
+                  >{{ t('records.edited') }}</span>
                   <span
                     v-if="r.summary.failed"
                     class="badge compact tone-red rec-failed"
@@ -567,34 +773,90 @@ function detailLink(r: ExecutionRecordItem) {
                     :title="failedAt(r.summary.failed)"
                     :aria-label="`${t('records.failed')}: ${failedAt(r.summary.failed)}`"
                     :data-testid="`failed-${r.id}`"
-                    ><AppIcon name="warn" :size="11" />{{ t('records.failed') }}</span
-                  >
+                  ><AppIcon
+                    name="warn"
+                    :size="11"
+                  />{{ t('records.failed') }}</span>
                 </span>
               </td>
-              <td class="rec-blueprint" :data-label="t('records.blueprint')" :data-testid="`blueprint-${r.id}`">
-                <span class="rec-blueprint-name" :title="r.blueprint_name">{{ r.blueprint_name }}</span>
+              <td
+                class="rec-blueprint"
+                :data-label="t('records.blueprint')"
+                :data-testid="`blueprint-${r.id}`"
+              >
+                <span
+                  class="rec-blueprint-name"
+                  :title="r.blueprint_name"
+                >{{ r.blueprint_name }}</span>
                 <small class="mono">v{{ r.version }}</small>
               </td>
-              <td class="rec-bot" :data-label="t('execBot.title')">
-                <ExecBotLabel :bot="r.bot" :testid="`bot-${r.id}`" />
+              <td
+                class="rec-bot"
+                :data-label="t('execBot.title')"
+              >
+                <ExecBotLabel
+                  :bot="r.bot"
+                  :testid="`bot-${r.id}`"
+                />
               </td>
-              <td class="rec-subject" :data-label="t('records.subject')" :data-testid="`subject-${r.id}`">
-                <span class="rec-subject-name" :title="r.summary.subject?.name || undefined">{{ r.summary.subject?.name || t('common.unknown') }}</span>
-                <small v-if="r.summary.subject?.username" class="mono">@{{ r.summary.subject.username }}</small>
+              <td
+                class="rec-subject"
+                :data-label="t('records.subject')"
+                :data-testid="`subject-${r.id}`"
+              >
+                <span
+                  class="rec-subject-name"
+                  :title="r.summary.subject?.name || undefined"
+                >{{ r.summary.subject?.name || t('common.unknown') }}</span>
+                <small
+                  v-if="r.summary.subject?.username"
+                  class="mono"
+                >@{{ r.summary.subject.username }}</small>
               </td>
-              <td class="rec-excerpt" :data-label="t('records.excerpt')">
-                <span class="rec-excerpt-text" :data-testid="`excerpt-${r.id}`">{{ r.summary.excerpt }}</span>
+              <td
+                class="rec-excerpt"
+                :data-label="t('records.excerpt')"
+              >
+                <span
+                  class="rec-excerpt-text"
+                  :data-testid="`excerpt-${r.id}`"
+                >{{ r.summary.excerpt }}</span>
               </td>
-              <td class="rec-labels-cell" :data-label="t('records.label')">
-                <ul v-if="r.labels?.length" class="rec-label-list" :data-testid="`labels-${r.id}`">
-                  <li v-for="(l, i) in r.labels" :key="i" class="badge compact tone-accent rec-label" :title="l" :data-testid="`label-${r.id}-${i}`">{{ l }}</li>
+              <td
+                class="rec-labels-cell"
+                :data-label="t('records.label')"
+              >
+                <ul
+                  v-if="r.labels?.length"
+                  class="rec-label-list"
+                  :data-testid="`labels-${r.id}`"
+                >
+                  <li
+                    v-for="(l, i) in r.labels"
+                    :key="i"
+                    class="badge compact tone-accent rec-label"
+                    :title="l"
+                    :data-testid="`label-${r.id}-${i}`"
+                  >
+                    {{ l }}
+                  </li>
                 </ul>
-                <span v-else class="muted" :data-testid="`labels-${r.id}`">{{ t('records.noLabel') }}</span>
+                <span
+                  v-else
+                  class="muted"
+                  :data-testid="`labels-${r.id}`"
+                >{{ t('records.noLabel') }}</span>
               </td>
             </tr>
-            <tr v-if="loaded && items.length === 0" class="placeholder" data-testid="records-empty">
+            <tr
+              v-if="loaded && items.length === 0"
+              class="placeholder"
+              data-testid="records-empty"
+            >
               <td :colspan="canDelete ? 7 : 6">
-                <template v-if="filtered">{{ t('records.noMatch') }}</template>
+                <template v-if="filtered">
+                  {{ t('records.noMatch') }}
+                </template>
                 <template v-else>
                   <strong class="rec-empty-title">{{ t('records.empty') }}</strong>
                   <span>{{ t('records.emptyHint') }}</span>
@@ -604,12 +866,31 @@ function detailLink(r: ExecutionRecordItem) {
           </tbody>
         </table>
       </div>
-      <div v-if="!loaded && loading" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-      <ListPager v-else-if="loaded" :page="q.page" :total="total" :page-size="PAGE_SIZE" :disabled="loading" @update:page="turnPage" />
+      <div
+        v-if="!loaded && loading"
+        class="rg-more"
+      >
+        <NSpin size="small" />{{ t('common.loading') }}
+      </div>
+      <ListPager
+        v-else-if="loaded"
+        :page="q.page"
+        :total="total"
+        :page-size="PAGE_SIZE"
+        :disabled="loading"
+        @update:page="turnPage"
+      />
     </section>
   </template>
 
-  <RecordExportDialog v-if="canExport" v-model:show="exportOpen" :group-id="groupId" :filters="filters" :blueprints="blueprints" @submitted="exported" />
+  <RecordExportDialog
+    v-if="canExport"
+    v-model:show="exportOpen"
+    :group-id="groupId"
+    :filters="filters"
+    :blueprints="blueprints"
+    @submitted="exported"
+  />
 </template>
 
 <style scoped>

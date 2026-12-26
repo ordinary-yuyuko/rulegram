@@ -187,31 +187,62 @@ function kvTone(g: RootGroupItem) {
 }
 
 onMounted(() => void list.reset())
-onBeforeUnmount(() => clearTimeout(searchTimer))
+onBeforeUnmount(() => { clearTimeout(searchTimer); })
 </script>
 
 <template>
-  <PageHead index="05" :section="t('nav.root')" :title="t('rootGroups.title')">
+  <PageHead
+    index="05"
+    :section="t('nav.root')"
+    :title="t('rootGroups.title')"
+  >
     {{ t('rootGroups.desc') }}
   </PageHead>
 
-  <section v-if="notFound" class="rg-state" data-testid="not-found">
-    <AppIcon name="search" :size="22" />
+  <section
+    v-if="notFound"
+    class="rg-state"
+    data-testid="not-found"
+  >
+    <AppIcon
+      name="search"
+      :size="22"
+    />
     <h2>{{ t('common.notFound') }}</h2>
     <p>{{ t('common.notFoundDesc') }}</p>
   </section>
 
   <template v-else>
-    <div v-if="errorStatus !== null" class="rg-notice tone-red" role="alert" data-testid="load-error">
-      <AppIcon name="warn" :size="16" />
+    <div
+      v-if="errorStatus !== null"
+      class="rg-notice tone-red"
+      role="alert"
+      data-testid="load-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="16"
+      />
       <span>{{ errorStatus === 503 ? t('common.unavailable') : t('rootGroups.loadFailed') }}</span>
-      <NButton size="small" :loading="loading" @click="list.retry()">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="list.retry()"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </div>
 
-    <section class="rg-panel" :aria-busy="loading">
+    <section
+      class="rg-panel"
+      :aria-busy="loading"
+    >
       <div class="rg-panel-head">
         <label class="rg-search">
-          <AppIcon name="search" :size="16" />
+          <AppIcon
+            name="search"
+            :size="16"
+          />
           <input
             v-model="query"
             type="search"
@@ -219,10 +250,14 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
             :placeholder="t('rootGroups.search')"
             data-testid="search"
             @keydown.enter="applySearch"
-          />
+          >
         </label>
         <div class="rg-panel-tools">
-          <div class="rg-seg" role="group" :aria-label="t('groupTerms.botStatus')">
+          <div
+            class="rg-seg"
+            role="group"
+            :aria-label="t('groupTerms.botStatus')"
+          >
             <span aria-hidden="true">{{ t('groupTerms.botStatus') }}</span>
             <button
               v-for="o in botOptions"
@@ -235,7 +270,11 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               {{ t(o.label) }}
             </button>
           </div>
-          <div class="rg-seg" role="group" :aria-label="t('groupTerms.servingStatus')">
+          <div
+            class="rg-seg"
+            role="group"
+            :aria-label="t('groupTerms.servingStatus')"
+          >
             <span aria-hidden="true">{{ t('groupTerms.servingStatus') }}</span>
             <button
               v-for="o in servingOptions"
@@ -248,9 +287,28 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               {{ t(o.label) }}
             </button>
           </div>
-          <NButton v-if="filtered" size="small" class="rg-subtle" data-testid="clear-filters" @click="clearFilters">{{ t('rootGroups.clearFilters') }}</NButton>
-          <NButton size="small" class="rg-subtle" :disabled="loading" data-testid="refresh" @click="list.reload()">
-            <template #icon><AppIcon name="refresh" :size="14" /></template>
+          <NButton
+            v-if="filtered"
+            size="small"
+            class="rg-subtle"
+            data-testid="clear-filters"
+            @click="clearFilters"
+          >
+            {{ t('rootGroups.clearFilters') }}
+          </NButton>
+          <NButton
+            size="small"
+            class="rg-subtle"
+            :disabled="loading"
+            data-testid="refresh"
+            @click="list.reload()"
+          >
+            <template #icon>
+              <AppIcon
+                name="refresh"
+                :size="14"
+              />
+            </template>
             {{ t('rootGroups.refresh') }}
           </NButton>
         </div>
@@ -259,58 +317,138 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
         <table class="rg-table">
           <thead>
             <tr>
-              <th scope="col">{{ t('groupTerms.title') }}</th>
-              <th scope="col">{{ t('rootGroups.status') }}</th>
-              <th scope="col">{{ t('rootGroups.serviceBot') }}</th>
-              <th scope="col">{{ t('rootGroups.limits') }}</th>
-              <th scope="col">{{ t('rootGroups.kvUsed') }}</th>
-              <th scope="col" class="end" :title="t('rootGroups.kvBusyHint')">{{ t('rootGroups.kvBusy') }}</th>
-              <th scope="col">{{ t('groupTerms.addedBy') }}</th>
-              <th scope="col" class="end">{{ t('rootGroups.actions') }}</th>
+              <th scope="col">
+                {{ t('groupTerms.title') }}
+              </th>
+              <th scope="col">
+                {{ t('rootGroups.status') }}
+              </th>
+              <th scope="col">
+                {{ t('rootGroups.serviceBot') }}
+              </th>
+              <th scope="col">
+                {{ t('rootGroups.limits') }}
+              </th>
+              <th scope="col">
+                {{ t('rootGroups.kvUsed') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+                :title="t('rootGroups.kvBusyHint')"
+              >
+                {{ t('rootGroups.kvBusy') }}
+              </th>
+              <th scope="col">
+                {{ t('groupTerms.addedBy') }}
+              </th>
+              <th
+                scope="col"
+                class="end"
+              >
+                {{ t('rootGroups.actions') }}
+              </th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="g in items" :key="g.id" class="rg-row-link" :data-testid="`group-${g.id}`" @click="openRow($event, `/groups/${g.id}`)">
+            <tr
+              v-for="g in items"
+              :key="g.id"
+              class="rg-row-link"
+              :data-testid="`group-${g.id}`"
+              @click="openRow($event, `/groups/${g.id}`)"
+            >
               <td class="lead">
-                <RouterLink :to="`/groups/${g.id}`" class="title row-title" :data-testid="`open-${g.id}`">{{ g.title || t('groupTerms.untitled') }}</RouterLink>
+                <RouterLink
+                  :to="`/groups/${g.id}`"
+                  class="title row-title"
+                  :data-testid="`open-${g.id}`"
+                >{{ g.title || t('groupTerms.untitled') }}</RouterLink>
                 <small>{{ t(`groupTerms.${g.type}`) }} · <span class="mono">{{ g.chat_id }}</span></small>
               </td>
               <td :data-label="t('rootGroups.status')">
                 <span class="statuses">
-                  <span class="badge" :class="g.bot_status === 'present' ? 'tone-good' : ''">
+                  <span
+                    class="badge"
+                    :class="g.bot_status === 'present' ? 'tone-good' : ''"
+                  >
                     <i class="dot" />{{ t(`groupTerms.${g.bot_status}`) }}
                   </span>
-                <small v-if="purgeOf(g)" class="purge" :class="purgeOf(g)!.kind" :title="dateTime(purgeOf(g)!.at)" :data-testid="`purge-${g.id}`">
-                  <AppIcon :name="purgeOf(g)!.kind === 'purged' ? 'trash' : 'clock'" :size="10" /><span>{{
-                    purgeOf(g)!.kind === 'purged'
-                      ? t('rootGroups.purged')
-                      : purgeOf(g)!.kind === 'soon'
-                        ? t('rootGroups.purgeSoon')
-                        : t('rootGroups.purgeAt', { time: dateTime(purgeOf(g)!.at) })
-                  }}</span>
-                </small>
-                  <span class="badge" :class="servingTone(g)">{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
+                  <small
+                    v-if="purgeOf(g)"
+                    class="purge"
+                    :class="purgeOf(g)!.kind"
+                    :title="dateTime(purgeOf(g)!.at)"
+                    :data-testid="`purge-${g.id}`"
+                  >
+                    <AppIcon
+                      :name="purgeOf(g)!.kind === 'purged' ? 'trash' : 'clock'"
+                      :size="10"
+                    /><span>{{
+                      purgeOf(g)!.kind === 'purged'
+                        ? t('rootGroups.purged')
+                        : purgeOf(g)!.kind === 'soon'
+                          ? t('rootGroups.purgeSoon')
+                          : t('rootGroups.purgeAt', { time: dateTime(purgeOf(g)!.at) })
+                    }}</span>
+                  </small>
+                  <span
+                    class="badge"
+                    :class="servingTone(g)"
+                  >{{ g.serving ? t('groupTerms.serving') : t('groupTerms.notServing') }}</span>
                 </span>
               </td>
-              <td :data-label="t('rootGroups.serviceBot')" :data-testid="`service-bot-${g.id}`">
-                <span v-if="g.service_bot.kind === 'instance'" class="service-bot">
+              <td
+                :data-label="t('rootGroups.serviceBot')"
+                :data-testid="`service-bot-${g.id}`"
+              >
+                <span
+                  v-if="g.service_bot.kind === 'instance'"
+                  class="service-bot"
+                >
                   <span class="badge compact tone-accent">{{ t('rootGroups.serviceBotInstance') }}</span>
-                  <small v-if="!g.instance_bot_granted" class="not-granted" :data-testid="`instance-not-granted-${g.id}`">
-                    <AppIcon name="lock" :size="10" />{{ t('rootGroups.instanceNotGranted') }}
+                  <small
+                    v-if="!g.instance_bot_granted"
+                    class="not-granted"
+                    :data-testid="`instance-not-granted-${g.id}`"
+                  >
+                    <AppIcon
+                      name="lock"
+                      :size="10"
+                    />{{ t('rootGroups.instanceNotGranted') }}
                   </small>
                 </span>
-                <span v-else-if="g.service_bot.kind === 'user'" class="service-bot">
+                <span
+                  v-else-if="g.service_bot.kind === 'user'"
+                  class="service-bot"
+                >
                   <span class="mono bot-name">{{ botName(g) }}</span>
                   <small>{{ t('rootGroups.serviceBotUser') }}</small>
                 </span>
-                <span v-else class="muted">{{ t('rootGroups.serviceBotNone') }}</span>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('rootGroups.serviceBotNone') }}</span>
               </td>
-              <td :data-label="t('rootGroups.limits')" :data-testid="`limits-${g.id}`">
+              <td
+                :data-label="t('rootGroups.limits')"
+                :data-testid="`limits-${g.id}`"
+              >
                 <ul class="usage">
-                  <li v-for="f in LIMIT_FIELDS" :key="f.key" :data-testid="`usage-${f.item}-${g.id}`">
+                  <li
+                    v-for="f in LIMIT_FIELDS"
+                    :key="f.key"
+                    :data-testid="`usage-${f.item}-${g.id}`"
+                  >
                     <span class="usage-name">{{ t(f.label) }}</span>
-                    <span class="mono usage-n" :class="usageTone(g[f.item])">{{ g[f.item]?.count ?? 0 }} / {{ g[f.item]?.limit ?? '—' }}</span>
-                    <span v-if="g[f.item]?.custom" class="badge compact tone-accent">{{ t('rootGroups.custom') }}</span>
+                    <span
+                      class="mono usage-n"
+                      :class="usageTone(g[f.item])"
+                    >{{ g[f.item]?.count ?? 0 }} / {{ g[f.item]?.limit ?? '—' }}</span>
+                    <span
+                      v-if="g[f.item]?.custom"
+                      class="badge compact tone-accent"
+                    >{{ t('rootGroups.custom') }}</span>
                   </li>
                   <li v-if="g.grants_custom">
                     <RouterLink
@@ -319,63 +457,153 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
                       :title="t('rootGroups.grantsCustomHint')"
                       :data-testid="`grants-custom-${g.id}`"
                     >
-                      <AppIcon name="lock" :size="10" />{{ t('rootGroups.grantsCustom') }}
+                      <AppIcon
+                        name="lock"
+                        :size="10"
+                      />{{ t('rootGroups.grantsCustom') }}
                     </RouterLink>
                   </li>
                 </ul>
               </td>
-              <td :data-label="t('rootGroups.kvUsed')" :data-testid="`kv-used-${g.id}`">
+              <td
+                :data-label="t('rootGroups.kvUsed')"
+                :data-testid="`kv-used-${g.id}`"
+              >
                 <span class="kv-used">
-                  <span class="mono usage-n" :class="kvTone(g)">{{ g.kv.used }} / {{ g.kv.limit === -1 ? t('retention.unlimited') : g.kv.limit }}</span>
-                  <span v-if="g.kv.disabled" class="badge compact tone-warning" :title="t('rootGroups.kvDisabledHint')" :data-testid="`kv-disabled-${g.id}`">{{
+                  <span
+                    class="mono usage-n"
+                    :class="kvTone(g)"
+                  >{{ g.kv.used }} / {{ g.kv.limit === -1 ? t('retention.unlimited') : g.kv.limit }}</span>
+                  <span
+                    v-if="g.kv.disabled"
+                    class="badge compact tone-warning"
+                    :title="t('rootGroups.kvDisabledHint')"
+                    :data-testid="`kv-disabled-${g.id}`"
+                  >{{
                     t('rootGroups.kvDisabled')
                   }}</span>
                 </span>
               </td>
-              <td class="mono end kv-busy" :class="{ muted: g.kv.busy_24h === 0 }" :data-label="t('rootGroups.kvBusy')" :data-testid="`kv-busy-${g.id}`">{{
-                g.kv.busy_24h
-              }}</td>
+              <td
+                class="mono end kv-busy"
+                :class="{ muted: g.kv.busy_24h === 0 }"
+                :data-label="t('rootGroups.kvBusy')"
+                :data-testid="`kv-busy-${g.id}`"
+              >
+                {{
+                  g.kv.busy_24h
+                }}
+              </td>
               <td :data-label="t('groupTerms.addedBy')">
                 <template v-if="g.added_by">
                   {{ g.added_by.display_name || g.added_by.telegram_id }}
                   <small class="mono">{{ g.added_by.telegram_id }}</small>
                 </template>
-                <span v-else class="muted">{{ t('common.unknown') }}</span>
-                <small class="mono joined" :title="t('groupTerms.joinedAt')">{{ dateTime(g.joined_at) }}</small>
+                <span
+                  v-else
+                  class="muted"
+                >{{ t('common.unknown') }}</span>
+                <small
+                  class="mono joined"
+                  :title="t('groupTerms.joinedAt')"
+                >{{ dateTime(g.joined_at) }}</small>
               </td>
               <td class="end">
                 <span class="rg-actions">
-                  <NButton size="small" class="rg-subtle" :data-testid="`edit-limits-${g.id}`" @click="openLimits(g)">{{ t('rootGroups.editLimits') }}</NButton>
+                  <NButton
+                    size="small"
+                    class="rg-subtle"
+                    :data-testid="`edit-limits-${g.id}`"
+                    @click="openLimits(g)"
+                  >{{ t('rootGroups.editLimits') }}</NButton>
                 </span>
               </td>
             </tr>
-            <tr v-if="done && items.length === 0" class="placeholder" data-testid="empty">
+            <tr
+              v-if="done && items.length === 0"
+              class="placeholder"
+              data-testid="empty"
+            >
               <td colspan="8">
                 {{ filtered ? t('rootGroups.noMatch') : t('rootGroups.empty') }}
-                <NButton v-if="filtered" size="small" class="rg-subtle empty-clear" data-testid="empty-clear-filters" @click="clearFilters">{{ t('rootGroups.clearFilters') }}</NButton>
+                <NButton
+                  v-if="filtered"
+                  size="small"
+                  class="rg-subtle empty-clear"
+                  data-testid="empty-clear-filters"
+                  @click="clearFilters"
+                >
+                  {{ t('rootGroups.clearFilters') }}
+                </NButton>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div v-if="!done || items.length > 0" ref="sentinel" class="rg-more" data-testid="more">
-        <template v-if="loading"><NSpin size="small" />{{ t('common.loading') }}</template>
-        <template v-else-if="done">{{ t('rootGroups.loaded', { n: items.length }) }} · {{ t('common.loadedAll') }}</template>
-        <NButton v-else-if="errorStatus === null" size="small" class="rg-subtle" @click="list.loadMore()">{{ t('common.loadMore') }}</NButton>
+      <div
+        v-if="!done || items.length > 0"
+        ref="sentinel"
+        class="rg-more"
+        data-testid="more"
+      >
+        <template v-if="loading">
+          <NSpin size="small" />{{ t('common.loading') }}
+        </template>
+        <template v-else-if="done">
+          {{ t('rootGroups.loaded', { n: items.length }) }} · {{ t('common.loadedAll') }}
+        </template>
+        <NButton
+          v-else-if="errorStatus === null"
+          size="small"
+          class="rg-subtle"
+          @click="list.loadMore()"
+        >
+          {{ t('common.loadMore') }}
+        </NButton>
       </div>
     </section>
   </template>
 
   <!-- NModal 的焦点陷阱只把默认插槽里第一个 div 当作弹窗内容；根节点换成 form 等其他元素，里面的输入框一获得焦点就会被抢走 -->
-  <NModal :show="limitsOpen" :auto-focus="false" :mask-closable="!savingLimits" @update:show="(v: boolean) => (limitsOpen = v)">
-    <div v-if="editing" class="limits-dialog" role="dialog" aria-modal="true" aria-labelledby="limits-title">
-      <form data-testid="limits-form" @submit.prevent="saveLimits">
-        <h2 id="limits-title">{{ t('rootGroups.limitsTitle') }}</h2>
-        <p class="limits-target">{{ editing.title || t('groupTerms.untitled') }} <span class="mono muted">{{ editing.chat_id }}</span></p>
-        <div v-if="limitSummary" class="rg-notice tone-red" role="alert" data-testid="limits-error">
-          <AppIcon name="warn" :size="16" /><span>{{ limitSummary }}</span>
+  <NModal
+    :show="limitsOpen"
+    :auto-focus="false"
+    :mask-closable="!savingLimits"
+    @update:show="(v: boolean) => (limitsOpen = v)"
+  >
+    <div
+      v-if="editing"
+      class="limits-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="limits-title"
+    >
+      <form
+        data-testid="limits-form"
+        @submit.prevent="saveLimits"
+      >
+        <h2 id="limits-title">
+          {{ t('rootGroups.limitsTitle') }}
+        </h2>
+        <p class="limits-target">
+          {{ editing.title || t('groupTerms.untitled') }} <span class="mono muted">{{ editing.chat_id }}</span>
+        </p>
+        <div
+          v-if="limitSummary"
+          class="rg-notice tone-red"
+          role="alert"
+          data-testid="limits-error"
+        >
+          <AppIcon
+            name="warn"
+            :size="16"
+          /><span>{{ limitSummary }}</span>
         </div>
-        <fieldset v-for="f in LIMIT_FIELDS" :key="f.key" class="rg-fieldset rg-field limit-field">
+        <fieldset
+          v-for="f in LIMIT_FIELDS"
+          :key="f.key"
+          class="rg-fieldset rg-field limit-field"
+        >
           <legend>
             {{ t(f.label) }}
             <span class="muted mono">{{ t('rootGroups.inUse', { n: editing[f.item]?.count ?? 0 }) }}</span>
@@ -390,7 +618,10 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
             size="small"
             @update:model-value="(v: string) => setCustom(f.key, v === 'custom')"
           />
-          <span v-if="drafts[f.key].custom" class="limit-row">
+          <span
+            v-if="drafts[f.key].custom"
+            class="limit-row"
+          >
             <input
               v-model="drafts[f.key].value"
               class="rg-input mono"
@@ -399,17 +630,43 @@ onBeforeUnmount(() => clearTimeout(searchTimer))
               :aria-label="t(f.label)"
               :aria-invalid="!!limitErrors[f.key]"
               :data-testid="`limit-${f.key}`"
-            />
+            >
           </span>
-          <span v-if="limitErrors[f.key]" class="error" :data-testid="`limit-error-${f.key}`">{{ limitErrors[f.key] }}</span>
-          <p v-else-if="drafts[f.key].custom && Number(drafts[f.key].value) < (editing[f.item]?.count ?? 0)" class="rg-fieldset-warn">
-            <AppIcon name="warn" :size="12" />{{ t('rootGroups.belowCount', { n: editing[f.item]?.count ?? 0 }) }}
+          <span
+            v-if="limitErrors[f.key]"
+            class="error"
+            :data-testid="`limit-error-${f.key}`"
+          >{{ limitErrors[f.key] }}</span>
+          <p
+            v-else-if="drafts[f.key].custom && Number(drafts[f.key].value) < (editing[f.item]?.count ?? 0)"
+            class="rg-fieldset-warn"
+          >
+            <AppIcon
+              name="warn"
+              :size="12"
+            />{{ t('rootGroups.belowCount', { n: editing[f.item]?.count ?? 0 }) }}
           </p>
-          <span v-else-if="!drafts[f.key].custom" class="hint">{{ t('rootGroups.followDefaultHint') }}</span>
+          <span
+            v-else-if="!drafts[f.key].custom"
+            class="hint"
+          >{{ t('rootGroups.followDefaultHint') }}</span>
         </fieldset>
         <div class="rg-form-actions">
-          <NButton class="rg-subtle" :disabled="savingLimits" @click="limitsOpen = false">{{ t('common.cancel') }}</NButton>
-          <NButton attr-type="submit" type="primary" :loading="savingLimits" data-testid="limits-save">{{ t('rootGroups.saveLimits') }}</NButton>
+          <NButton
+            class="rg-subtle"
+            :disabled="savingLimits"
+            @click="limitsOpen = false"
+          >
+            {{ t('common.cancel') }}
+          </NButton>
+          <NButton
+            attr-type="submit"
+            type="primary"
+            :loading="savingLimits"
+            data-testid="limits-save"
+          >
+            {{ t('rootGroups.saveLimits') }}
+          </NButton>
         </div>
       </form>
     </div>

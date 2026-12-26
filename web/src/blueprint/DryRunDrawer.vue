@@ -8,9 +8,8 @@ import TraceHeader from './TraceHeader.vue'
 import TraceSteps from './TraceSteps.vue'
 
 defineProps<{ trace: Trace; graph: Graph; stale?: boolean }>()
-const show = defineModel<boolean>('show', { required: true })
 const emit = defineEmits<{ locate: [nodeId: string]; clear: [] }>()
-
+const show = defineModel<boolean>('show', { required: true })
 const { t } = useI18n()
 const focused = ref<string | null>(null)
 const wide = ref(false)
@@ -39,13 +38,27 @@ function onShowFailed(id: string) {
     :trap-focus="false"
     :auto-focus="false"
   >
-    <NDrawerContent closable :body-content-style="{ padding: '12px 14px 18px' }">
+    <NDrawerContent
+      closable
+      :body-content-style="{ padding: '12px 14px 18px' }"
+    >
       <template #header>
         <span class="drd-title">
-          <AppIcon name="bolt" :size="14" />{{ t('blueprintEditor.dryRun.resultTitle') }}
+          <AppIcon
+            name="bolt"
+            :size="14"
+          />{{ t('blueprintEditor.dryRun.resultTitle') }}
           <span class="badge compact mono">{{ trace.task_id }}</span>
-          <span v-if="stale" class="badge compact tone-warning" :title="t('blueprintEditor.dryRun.staleHint')" data-testid="dry-run-stale">
-            <AppIcon name="warn" :size="10" />{{ t('blueprintEditor.dryRun.staleBadge') }}
+          <span
+            v-if="stale"
+            class="badge compact tone-warning"
+            :title="t('blueprintEditor.dryRun.staleHint')"
+            data-testid="dry-run-stale"
+          >
+            <AppIcon
+              name="warn"
+              :size="10"
+            />{{ t('blueprintEditor.dryRun.staleBadge') }}
           </span>
           <button
             type="button"
@@ -56,20 +69,57 @@ function onShowFailed(id: string) {
             data-testid="dry-run-widen"
             @click="wide = !wide"
           >
-            <AppIcon name="chevron" :size="13" :class="{ flip: !wide }" />
+            <AppIcon
+              name="chevron"
+              :size="13"
+              :class="{ flip: !wide }"
+            />
           </button>
         </span>
       </template>
-      <div class="drd" data-testid="dry-run-drawer">
-        <p class="drd-note" role="note"><AppIcon name="eye" :size="13" /><span>{{ t('trace.dryRun.note') }}</span></p>
-        <TraceHeader :trace="trace" :graph="graph" profiles jump-failed @show-failed="onShowFailed" />
+      <div
+        class="drd"
+        data-testid="dry-run-drawer"
+      >
+        <p
+          class="drd-note"
+          role="note"
+        >
+          <AppIcon
+            name="eye"
+            :size="13"
+          /><span>{{ t('trace.dryRun.note') }}</span>
+        </p>
+        <TraceHeader
+          :trace="trace"
+          :graph="graph"
+          profiles
+          jump-failed
+          @show-failed="onShowFailed"
+        />
         <div class="drd-bar">
-          <p class="muted">{{ t('blueprintEditor.dryRun.locate') }}</p>
-          <NButton size="tiny" class="rg-subtle" data-testid="dry-run-clear" @click="emit('clear')">
-            <AppIcon name="cross" :size="11" />{{ t('blueprintEditor.dryRun.clear') }}
+          <p class="muted">
+            {{ t('blueprintEditor.dryRun.locate') }}
+          </p>
+          <NButton
+            size="tiny"
+            class="rg-subtle"
+            data-testid="dry-run-clear"
+            @click="emit('clear')"
+          >
+            <AppIcon
+              name="cross"
+              :size="11"
+            />{{ t('blueprintEditor.dryRun.clear') }}
           </NButton>
         </div>
-        <TraceSteps ref="steps" :trace="trace" :graph="graph" :selected="focused" @select="onSelect" />
+        <TraceSteps
+          ref="steps"
+          :trace="trace"
+          :graph="graph"
+          :selected="focused"
+          @select="onSelect"
+        />
       </div>
     </NDrawerContent>
   </NDrawer>

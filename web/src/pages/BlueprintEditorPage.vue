@@ -747,7 +747,7 @@ function spread(p: { x: number; y: number }) {
 }
 
 function onPaletteDrag(e: DragEvent, kind: NodeKind) {
-  if (!canAdd(kind) || !e.dataTransfer) return e.preventDefault()
+  if (!canAdd(kind) || !e.dataTransfer) { e.preventDefault(); return; }
   e.dataTransfer.setData(DROP_TYPE, kind)
   e.dataTransfer.effectAllowed = 'copy'
 }
@@ -932,12 +932,12 @@ async function focusPath(path: string): Promise<boolean> {
 
 async function revealFirst(errors: FieldError[]): Promise<boolean> {
   const loc = errors[0]?.location ?? ''
-  const edge = loc.match(/^edges\/([^/]+)$/)
+  const edge = /^edges\/([^/]+)$/.exec(loc)
   if (edge && edges.value.some((e) => e.id === edge[1])) {
     selectEdge(edge[1])
     return true
   }
-  const node = loc.match(/^nodes\/([^/]+)\/(.+)$/)
+  const node = /^nodes\/([^/]+)\/(.+)$/.exec(loc)
   if (!node || !nodes.value.some((n) => n.id === node[1])) return false
   select(node[1])
   reveal.value = { path: node[2], n: (reveal.value?.n ?? 0) + 1 }
@@ -1452,7 +1452,7 @@ watch(
     describer = null
     if (!el || typeof MutationObserver === 'undefined') return
     linkDescriptions(el)
-    describer = new MutationObserver(() => linkDescriptions(el))
+    describer = new MutationObserver(() => { linkDescriptions(el); })
     describer.observe(el, { childList: true, subtree: true, characterData: true })
   },
   { flush: 'post' },
@@ -1477,36 +1477,96 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
 
 <template>
   <div class="bp-page">
-    <section v-if="loadError === 404 || loadError === 403" class="rg-state" data-testid="editor-not-found">
-      <AppIcon name="search" :size="22" />
+    <section
+      v-if="loadError === 404 || loadError === 403"
+      class="rg-state"
+      data-testid="editor-not-found"
+    >
+      <AppIcon
+        name="search"
+        :size="22"
+      />
       <h2>{{ t('common.notFound') }}</h2>
       <p>{{ t('blueprintEditor.notFoundDesc') }}</p>
-      <RouterLink :to="`/groups/${groupId}/blueprints`" class="rg-link">{{ t('blueprintEditor.back') }}<AppIcon name="arrow" :size="13" /></RouterLink>
+      <RouterLink
+        :to="`/groups/${groupId}/blueprints`"
+        class="rg-link"
+      >{{ t('blueprintEditor.back') }}<AppIcon
+        name="arrow"
+        :size="13"
+      /></RouterLink>
     </section>
 
-    <section v-else-if="loadError !== null" class="rg-state tone-red" role="alert" data-testid="editor-load-error">
-      <AppIcon name="warn" :size="22" />
+    <section
+      v-else-if="loadError !== null"
+      class="rg-state tone-red"
+      role="alert"
+      data-testid="editor-load-error"
+    >
+      <AppIcon
+        name="warn"
+        :size="22"
+      />
       <h2>{{ loadError === 503 ? t('common.unavailable') : t('blueprintEditor.loadFailed') }}</h2>
-      <NButton size="small" :loading="loading" @click="load">{{ t('common.retry') }}</NButton>
+      <NButton
+        size="small"
+        :loading="loading"
+        @click="load"
+      >
+        {{ t('common.retry') }}
+      </NButton>
     </section>
 
-    <section v-else-if="!detail || !options" class="rg-state" :aria-busy="true"><NSpin size="small" /></section>
+    <section
+      v-else-if="!detail || !options"
+      class="rg-state"
+      :aria-busy="true"
+    >
+      <NSpin size="small" />
+    </section>
 
     <template v-else>
-      <header v-if="importing && draft && importItem" class="bp-head bp-import-head" data-testid="import-head">
+      <header
+        v-if="importing && draft && importItem"
+        class="bp-head bp-import-head"
+        data-testid="import-head"
+      >
         <div class="bp-title">
           <p class="bp-eyebrow mono">
-            <span>04</span><i class="sep" aria-hidden="true">◆</i>
-            <RouterLink :to="`/groups/${groupId}/blueprints`" class="bp-crumb">{{ t('blueprintEditor.section') }}</RouterLink>
-            <i class="sep" aria-hidden="true">◆</i><span>{{ t('blueprintImport.crumb') }}</span>
+            <span>04</span><i
+              class="sep"
+              aria-hidden="true"
+            >◆</i>
+            <RouterLink
+              :to="`/groups/${groupId}/blueprints`"
+              class="bp-crumb"
+            >{{ t('blueprintEditor.section') }}</RouterLink>
+            <i
+              class="sep"
+              aria-hidden="true"
+            >◆</i><span>{{ t('blueprintImport.crumb') }}</span>
           </p>
           <div class="bp-title-row">
-            <h1 class="bp-import-progress" data-testid="import-progress">{{ t('blueprintImport.progress', { i: importIndex + 1, n: importTotal, name: importItem.name }) }}</h1>
-            <span class="badge" data-testid="import-folder">
-              <AppIcon name="folder" :size="11" />{{ session?.folder.name }}
+            <h1
+              class="bp-import-progress"
+              data-testid="import-progress"
+            >
+              {{ t('blueprintImport.progress', { i: importIndex + 1, n: importTotal, name: importItem.name }) }}
+            </h1>
+            <span
+              class="badge"
+              data-testid="import-folder"
+            >
+              <AppIcon
+                name="folder"
+                :size="11"
+              />{{ session?.folder.name }}
             </span>
           </div>
-          <ol class="bp-import-steps" :aria-label="t('blueprintImport.stepsLabel')">
+          <ol
+            class="bp-import-steps"
+            :aria-label="t('blueprintImport.stepsLabel')"
+          >
             <li
               v-for="(r, i) in session?.results ?? []"
               :key="i"
@@ -1517,7 +1577,10 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
             </li>
           </ol>
           <div class="rg-field bp-import-name">
-            <label for="bp-import-name" class="label">{{ t('blueprints.name') }}</label>
+            <label
+              for="bp-import-name"
+              class="label"
+            >{{ t('blueprints.name') }}</label>
             <input
               id="bp-import-name"
               class="rg-input"
@@ -1529,23 +1592,64 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
               aria-describedby="bp-import-name-help"
               data-testid="import-name"
               @input="setDraftName(($event.target as HTMLInputElement).value)"
-            />
-            <span v-if="nameError" id="bp-import-name-help" class="error" role="alert" data-testid="import-name-error">{{ nameError }}</span>
-            <span v-else id="bp-import-name-help" class="hint">{{ t('blueprintImport.nameHint') }}</span>
+            >
+            <span
+              v-if="nameError"
+              id="bp-import-name-help"
+              class="error"
+              role="alert"
+              data-testid="import-name-error"
+            >{{ nameError }}</span>
+            <span
+              v-else
+              id="bp-import-name-help"
+              class="hint"
+            >{{ t('blueprintImport.nameHint') }}</span>
           </div>
         </div>
 
         <div class="bp-bar">
           <div class="bp-settings">
-            <span class="badge" data-testid="editor-event">{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
-            <NButton size="small" class="rg-subtle" data-testid="open-settings" @click="openSettings">
-              <AppIcon name="settings" :size="14" />{{ t('blueprintEditor.settings') }}
+            <span
+              class="badge"
+              data-testid="editor-event"
+            >{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
+            <NButton
+              size="small"
+              class="rg-subtle"
+              data-testid="open-settings"
+              @click="openSettings"
+            >
+              <AppIcon
+                name="settings"
+                :size="14"
+              />{{ t('blueprintEditor.settings') }}
             </NButton>
-            <NButton size="small" class="rg-subtle rg-danger" :disabled="creating" data-testid="import-abandon" @click="askAbandon">
+            <NButton
+              size="small"
+              class="rg-subtle rg-danger"
+              :disabled="creating"
+              data-testid="import-abandon"
+              @click="askAbandon"
+            >
               {{ t('blueprintImport.abandon') }}
             </NButton>
-            <span v-if="sendHint" class="bp-send-hint" role="note" data-testid="send-nodes-hint"><AppIcon name="clock" :size="13" />{{ t('sendNodes.saveHint') }}</span>
-            <NButton size="small" class="rg-subtle" :disabled="creating" data-testid="import-skip" @click="skipItem">
+            <span
+              v-if="sendHint"
+              class="bp-send-hint"
+              role="note"
+              data-testid="send-nodes-hint"
+            ><AppIcon
+              name="clock"
+              :size="13"
+            />{{ t('sendNodes.saveHint') }}</span>
+            <NButton
+              size="small"
+              class="rg-subtle"
+              :disabled="creating"
+              data-testid="import-skip"
+              @click="skipItem"
+            >
               {{ t('blueprintImport.skip') }}
             </NButton>
             <NButton
@@ -1562,55 +1666,173 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
           </div>
         </div>
       </header>
-      <header v-else class="bp-head">
+      <header
+        v-else
+        class="bp-head"
+      >
         <div class="bp-title">
           <p class="bp-eyebrow mono">
-            <span>04</span><i class="sep" aria-hidden="true">◆</i>
-            <RouterLink :to="`/groups/${groupId}/blueprints`" class="bp-crumb">{{ t('blueprintEditor.section') }}</RouterLink>
+            <span>04</span><i
+              class="sep"
+              aria-hidden="true"
+            >◆</i>
+            <RouterLink
+              :to="`/groups/${groupId}/blueprints`"
+              class="bp-crumb"
+            >{{ t('blueprintEditor.section') }}</RouterLink>
           </p>
           <div class="bp-title-row">
-            <h1 data-testid="editor-title">{{ detail.name }}</h1>
-            <div class="bp-version" data-testid="version-strip">
+            <h1 data-testid="editor-title">
+              {{ detail.name }}
+            </h1>
+            <div
+              class="bp-version"
+              data-testid="version-strip"
+            >
               <span class="mono">v{{ viewing ? viewing.version : detail.current_version }}</span>
-              <span class="bp-version-sep" aria-hidden="true" />
-              <span v-if="viewing" class="badge tone-accent" data-testid="version-state">{{ t('blueprintEditor.viewing') }}</span>
-              <span v-else-if="dirty" class="badge tone-warning" data-testid="version-state">{{ t('blueprintEditor.unsaved') }}</span>
-              <span v-else class="badge tone-good" data-testid="version-state"><i class="dot" />{{ t('blueprintEditor.applied') }}</span>
+              <span
+                class="bp-version-sep"
+                aria-hidden="true"
+              />
+              <span
+                v-if="viewing"
+                class="badge tone-accent"
+                data-testid="version-state"
+              >{{ t('blueprintEditor.viewing') }}</span>
+              <span
+                v-else-if="dirty"
+                class="badge tone-warning"
+                data-testid="version-state"
+              >{{ t('blueprintEditor.unsaved') }}</span>
+              <span
+                v-else
+                class="badge tone-good"
+                data-testid="version-state"
+              ><i class="dot" />{{ t('blueprintEditor.applied') }}</span>
             </div>
           </div>
-          <p v-if="detail.description" class="bp-summary" :title="detail.description" data-testid="editor-description">{{ detail.description }}</p>
+          <p
+            v-if="detail.description"
+            class="bp-summary"
+            :title="detail.description"
+            data-testid="editor-description"
+          >
+            {{ detail.description }}
+          </p>
           <p class="bp-meta">
-            <span class="badge" data-testid="editor-event">{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
+            <span
+              class="badge"
+              data-testid="editor-event"
+            >{{ t(`blueprintTerms.event.${shownEvent}`) }}</span>
             <span class="muted">{{ t('blueprintEditor.savedBy', { name: rootName(detail.version.saved_by), time: dateTime(detail.version.saved_at) }) }}</span>
           </p>
         </div>
 
         <div class="bp-bar">
           <div class="bp-settings">
-            <span v-if="!detail.enabled" class="badge" data-testid="disabled-badge">{{ t('blueprintEditor.disabled') }}</span>
-            <span v-if="debugLeft > 0" class="badge tone-warning mono" data-testid="debug-badge">{{ t('blueprintEditor.debugBadge', { time: duration(debugLeft) }) }}</span>
-            <span v-if="canManage" class="bp-tool-group" role="group" :aria-label="t('blueprintEditor.edit.group')">
-              <button type="button" class="bp-tool" :disabled="!canUndo" :aria-label="t('blueprintEditor.edit.undo')" :title="t('blueprintEditor.edit.undoKey')" data-testid="undo" @click="undo">
-                <AppIcon name="undo" :size="14" />
+            <span
+              v-if="!detail.enabled"
+              class="badge"
+              data-testid="disabled-badge"
+            >{{ t('blueprintEditor.disabled') }}</span>
+            <span
+              v-if="debugLeft > 0"
+              class="badge tone-warning mono"
+              data-testid="debug-badge"
+            >{{ t('blueprintEditor.debugBadge', { time: duration(debugLeft) }) }}</span>
+            <span
+              v-if="canManage"
+              class="bp-tool-group"
+              role="group"
+              :aria-label="t('blueprintEditor.edit.group')"
+            >
+              <button
+                type="button"
+                class="bp-tool"
+                :disabled="!canUndo"
+                :aria-label="t('blueprintEditor.edit.undo')"
+                :title="t('blueprintEditor.edit.undoKey')"
+                data-testid="undo"
+                @click="undo"
+              >
+                <AppIcon
+                  name="undo"
+                  :size="14"
+                />
               </button>
-              <button type="button" class="bp-tool" :disabled="!canRedo" :aria-label="t('blueprintEditor.edit.redo')" :title="t('blueprintEditor.edit.redoKey')" data-testid="redo" @click="redo">
-                <AppIcon name="redo" :size="14" />
+              <button
+                type="button"
+                class="bp-tool"
+                :disabled="!canRedo"
+                :aria-label="t('blueprintEditor.edit.redo')"
+                :title="t('blueprintEditor.edit.redoKey')"
+                data-testid="redo"
+                @click="redo"
+              >
+                <AppIcon
+                  name="redo"
+                  :size="14"
+                />
               </button>
             </span>
-            <button type="button" class="bp-tool" :aria-label="t('blueprintEditor.edit.shortcuts')" :title="t('blueprintEditor.edit.shortcuts')" data-testid="open-shortcuts" @click="shortcutsOpen = true">
-              <AppIcon name="keyboard" :size="14" />
+            <button
+              type="button"
+              class="bp-tool"
+              :aria-label="t('blueprintEditor.edit.shortcuts')"
+              :title="t('blueprintEditor.edit.shortcuts')"
+              data-testid="open-shortcuts"
+              @click="shortcutsOpen = true"
+            >
+              <AppIcon
+                name="keyboard"
+                :size="14"
+              />
             </button>
-            <NButton size="small" class="rg-subtle" data-testid="open-settings" @click="openSettings">
-              <AppIcon name="settings" :size="14" />{{ t('blueprintEditor.settings') }}
+            <NButton
+              size="small"
+              class="rg-subtle"
+              data-testid="open-settings"
+              @click="openSettings"
+            >
+              <AppIcon
+                name="settings"
+                :size="14"
+              />{{ t('blueprintEditor.settings') }}
             </NButton>
-            <NButton size="small" class="rg-subtle" data-testid="open-traces" @click="openTraces">
-              <AppIcon name="lines" :size="14" />{{ t('blueprintEditor.traces') }}
+            <NButton
+              size="small"
+              class="rg-subtle"
+              data-testid="open-traces"
+              @click="openTraces"
+            >
+              <AppIcon
+                name="lines"
+                :size="14"
+              />{{ t('blueprintEditor.traces') }}
             </NButton>
-            <NButton size="small" class="rg-subtle" data-testid="open-history" @click="openHistory">
-              <AppIcon name="history" :size="14" />{{ t('blueprintEditor.history') }}
+            <NButton
+              size="small"
+              class="rg-subtle"
+              data-testid="open-history"
+              @click="openHistory"
+            >
+              <AppIcon
+                name="history"
+                :size="14"
+              />{{ t('blueprintEditor.history') }}
             </NButton>
-            <NButton size="small" class="rg-subtle" :loading="downloading" :disabled="downloading" data-testid="download" @click="download">
-              <AppIcon name="download" :size="14" />{{ t('blueprintEditor.download') }}
+            <NButton
+              size="small"
+              class="rg-subtle"
+              :loading="downloading"
+              :disabled="downloading"
+              data-testid="download"
+              @click="download"
+            >
+              <AppIcon
+                name="download"
+                :size="14"
+              />{{ t('blueprintEditor.download') }}
             </NButton>
             <NButton
               v-if="canManage"
@@ -1622,20 +1844,56 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
               data-testid="open-dry-run"
               @click="openDryRun"
             >
-              <NSpin v-if="dryRunning" :size="12" class="bp-dry-spin" /><AppIcon v-else name="bolt" :size="14" />{{
+              <NSpin
+                v-if="dryRunning"
+                :size="12"
+                class="bp-dry-spin"
+              /><AppIcon
+                v-else
+                name="bolt"
+                :size="14"
+              />{{
                 dryRunning ? t('blueprintEditor.dryRun.running') : t('blueprintEditor.dryRun.open')
               }}
             </NButton>
             <template v-if="dryResult">
-              <NButton size="small" class="rg-subtle" data-testid="dry-run-result" @click="dryDrawerOpen = true">
-                <AppIcon name="bolt" :size="14" />{{ t('blueprintEditor.edit.dryResult') }}
-                <span v-if="dryStale" class="badge compact tone-warning" data-testid="dry-run-result-stale">{{ t('blueprintEditor.dryRun.staleBadge') }}</span>
+              <NButton
+                size="small"
+                class="rg-subtle"
+                data-testid="dry-run-result"
+                @click="dryDrawerOpen = true"
+              >
+                <AppIcon
+                  name="bolt"
+                  :size="14"
+                />{{ t('blueprintEditor.edit.dryResult') }}
+                <span
+                  v-if="dryStale"
+                  class="badge compact tone-warning"
+                  data-testid="dry-run-result-stale"
+                >{{ t('blueprintEditor.dryRun.staleBadge') }}</span>
               </NButton>
-              <NButton size="small" class="rg-subtle" data-testid="dry-run-clear-marks" @click="clearDryRun">
-                <AppIcon name="cross" :size="12" />{{ t('blueprintEditor.dryRun.clear') }}
+              <NButton
+                size="small"
+                class="rg-subtle"
+                data-testid="dry-run-clear-marks"
+                @click="clearDryRun"
+              >
+                <AppIcon
+                  name="cross"
+                  :size="12"
+                />{{ t('blueprintEditor.dryRun.clear') }}
               </NButton>
             </template>
-            <span v-if="sendHint" class="bp-send-hint" role="note" data-testid="send-nodes-hint"><AppIcon name="clock" :size="13" />{{ t('sendNodes.saveHint') }}</span>
+            <span
+              v-if="sendHint"
+              class="bp-send-hint"
+              role="note"
+              data-testid="send-nodes-hint"
+            ><AppIcon
+              name="clock"
+              :size="13"
+            />{{ t('sendNodes.saveHint') }}</span>
             <NButton
               v-if="canManage"
               size="small"
@@ -1651,43 +1909,128 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
         </div>
       </header>
 
-      <div v-if="!canManage" class="rg-notice" role="status" data-testid="readonly-notice">
-        <AppIcon name="lock" :size="16" /><span>{{ t('blueprintEditor.readonly') }}</span>
+      <div
+        v-if="!canManage"
+        class="rg-notice"
+        role="status"
+        data-testid="readonly-notice"
+      >
+        <AppIcon
+          name="lock"
+          :size="16"
+        /><span>{{ t('blueprintEditor.readonly') }}</span>
       </div>
-      <div v-if="notice" class="rg-notice" :class="notice.tone" role="alert" data-testid="editor-notice">
-        <AppIcon :name="notice.tone === 'tone-good' ? 'check' : 'warn'" :size="16" />
+      <div
+        v-if="notice"
+        class="rg-notice"
+        :class="notice.tone"
+        role="alert"
+        data-testid="editor-notice"
+      >
+        <AppIcon
+          :name="notice.tone === 'tone-good' ? 'check' : 'warn'"
+          :size="16"
+        />
         <span>{{ noticeText }}</span>
-        <NButton v-if="notice.action === 'reload'" size="small" data-testid="reload" @click="onNoticeAction">{{ t('blueprintEditor.reload') }}</NButton>
-        <NButton v-else-if="notice.action === 'openVersion'" size="small" data-testid="open-failed-version" @click="onNoticeAction">
+        <NButton
+          v-if="notice.action === 'reload'"
+          size="small"
+          data-testid="reload"
+          @click="onNoticeAction"
+        >
+          {{ t('blueprintEditor.reload') }}
+        </NButton>
+        <NButton
+          v-else-if="notice.action === 'openVersion'"
+          size="small"
+          data-testid="open-failed-version"
+          @click="onNoticeAction"
+        >
           {{ t('blueprintEditor.openInEditor') }}
         </NButton>
-        <button type="button" class="bp-notice-close" :aria-label="t('common.close')" data-testid="notice-close" @click="notice = null"><AppIcon name="cross" :size="13" /></button>
+        <button
+          type="button"
+          class="bp-notice-close"
+          :aria-label="t('common.close')"
+          data-testid="notice-close"
+          @click="notice = null"
+        >
+          <AppIcon
+            name="cross"
+            :size="13"
+          />
+        </button>
       </div>
-      <div v-if="viewing" class="rg-notice tone-accent" role="status" data-testid="viewing-banner">
-        <AppIcon name="eye" :size="16" />
+      <div
+        v-if="viewing"
+        class="rg-notice tone-accent"
+        role="status"
+        data-testid="viewing-banner"
+      >
+        <AppIcon
+          name="eye"
+          :size="16"
+        />
         <span>{{ t('blueprintEditor.viewingBanner', { n: viewing.version }) }}</span>
         <span class="bp-banner-actions">
-          <NButton size="small" class="rg-subtle" data-testid="back-to-current" @click="backToCurrent">{{ t('blueprintEditor.backToCurrent') }}</NButton>
-          <NButton v-if="canManage" size="small" type="primary" :loading="saving" data-testid="restore-viewing" @click="askRestore(viewing.version)">
+          <NButton
+            size="small"
+            class="rg-subtle"
+            data-testid="back-to-current"
+            @click="backToCurrent"
+          >{{ t('blueprintEditor.backToCurrent') }}</NButton>
+          <NButton
+            v-if="canManage"
+            size="small"
+            type="primary"
+            :loading="saving"
+            data-testid="restore-viewing"
+            @click="askRestore(viewing.version)"
+          >
             {{ t('blueprintEditor.restore') }}
           </NButton>
         </span>
       </div>
 
-      <div ref="work" class="bp-work" :class="{ inspecting: inspectorOpen, 'no-palette': readonly }" @keydown="onWorkKeydown" @focusout="history.seal()">
-        <aside v-if="!readonly" class="bp-palette" :aria-label="t('blueprintEditor.palette')">
+      <div
+        ref="work"
+        class="bp-work"
+        :class="{ inspecting: inspectorOpen, 'no-palette': readonly }"
+        @keydown="onWorkKeydown"
+        @focusout="history.seal()"
+      >
+        <aside
+          v-if="!readonly"
+          class="bp-palette"
+          :aria-label="t('blueprintEditor.palette')"
+        >
           <div class="bp-panel-head">
             <h2>{{ t('blueprintEditor.palette') }}</h2>
           </div>
           <div class="bp-palette-body">
             <label class="rg-search bp-palette-search">
-              <AppIcon name="search" :size="13" />
-              <input v-model="paletteQuery" :aria-label="t('blueprintEditor.paletteSearch')" :placeholder="t('blueprintEditor.paletteSearch')" />
+              <AppIcon
+                name="search"
+                :size="13"
+              />
+              <input
+                v-model="paletteQuery"
+                :aria-label="t('blueprintEditor.paletteSearch')"
+                :placeholder="t('blueprintEditor.paletteSearch')"
+              >
             </label>
-            <p class="bp-hint bp-palette-hint-wide">{{ t('blueprintEditor.paletteHint') }}</p>
-            <p class="bp-hint bp-palette-hint-touch">{{ t('blueprintEditor.paletteHintTouch') }}</p>
+            <p class="bp-hint bp-palette-hint-wide">
+              {{ t('blueprintEditor.paletteHint') }}
+            </p>
+            <p class="bp-hint bp-palette-hint-touch">
+              {{ t('blueprintEditor.paletteHintTouch') }}
+            </p>
             <div class="bp-palette-groups">
-              <section v-for="g in palette" :key="g.cat" class="bp-palette-group">
+              <section
+                v-for="g in palette"
+                :key="g.cat"
+                class="bp-palette-group"
+              >
                 <h3>{{ t(`blueprintTerms.category.${g.cat}`) }}</h3>
                 <button
                   v-for="k in g.kinds"
@@ -1703,12 +2046,20 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                   @click="addNode(k)"
                   @dragstart="onPaletteDrag($event, k)"
                 >
-                  <AppIcon :name="ICON[k]" :size="13" />
+                  <AppIcon
+                    :name="ICON[k]"
+                    :size="13"
+                  />
                   <span class="bp-palette-name">{{ t(`blueprintTerms.kind.${k}`) }}</span>
                   <code class="mono">{{ k }}</code>
                 </button>
               </section>
-              <p v-if="!palette.length" class="bp-hint">{{ t('blueprintEditor.paletteNoMatch') }}</p>
+              <p
+                v-if="!palette.length"
+                class="bp-hint"
+              >
+                {{ t('blueprintEditor.paletteNoMatch') }}
+              </p>
             </div>
           </div>
         </aside>
@@ -1746,15 +2097,44 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
             @select="(s) => (selection = s)"
             @drop-kind="(k, p) => addNode(k, p)"
           />
-          <div v-if="picked.length > 1 && !readonly" class="bp-multi" role="toolbar" :aria-label="t('blueprintEditor.edit.picked', { n: picked.length })" data-testid="multi-bar">
+          <div
+            v-if="picked.length > 1 && !readonly"
+            class="bp-multi"
+            role="toolbar"
+            :aria-label="t('blueprintEditor.edit.picked', { n: picked.length })"
+            data-testid="multi-bar"
+          >
             <span>{{ t('blueprintEditor.edit.picked', { n: picked.length }) }}</span>
-            <NButton size="tiny" class="rg-danger" data-testid="delete-picked" @click="deletePicked">
-              <AppIcon name="trash" :size="12" />{{ t('blueprintEditor.edit.deletePicked') }}
+            <NButton
+              size="tiny"
+              class="rg-danger"
+              data-testid="delete-picked"
+              @click="deletePicked"
+            >
+              <AppIcon
+                name="trash"
+                :size="12"
+              />{{ t('blueprintEditor.edit.deletePicked') }}
             </NButton>
           </div>
-          <p v-if="check.failed.value && !readonly && !opening" class="bp-check-failed" role="alert" data-testid="check-failed">
-            <AppIcon name="warn" :size="12" />{{ t('blueprintEditor.checkFailed') }}
-            <button type="button" class="rg-link" data-testid="check-retry" @click="check.retry()">{{ t('blueprintEditor.checkRetry') }}</button>
+          <p
+            v-if="check.failed.value && !readonly && !opening"
+            class="bp-check-failed"
+            role="alert"
+            data-testid="check-failed"
+          >
+            <AppIcon
+              name="warn"
+              :size="12"
+            />{{ t('blueprintEditor.checkFailed') }}
+            <button
+              type="button"
+              class="rg-link"
+              data-testid="check-retry"
+              @click="check.retry()"
+            >
+              {{ t('blueprintEditor.checkRetry') }}
+            </button>
           </p>
           <button
             v-if="issueCount && !issuesOpen"
@@ -1764,7 +2144,10 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
             data-testid="open-issues"
             @click="openIssues"
           >
-            <AppIcon :name="errorCount ? 'cross' : 'warn'" :size="12" />{{ t('blueprintEditor.issuesOpen', { n: issueCount }) }}
+            <AppIcon
+              :name="errorCount ? 'cross' : 'warn'"
+              :size="12"
+            />{{ t('blueprintEditor.issuesOpen', { n: issueCount }) }}
           </button>
         </div>
 
@@ -1785,45 +2168,105 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
           :close-on-esc="false"
           @update:show="(v: boolean) => !v && closeInspector()"
         >
-          <NDrawerContent closable :body-content-style="{ padding: 0 }">
+          <NDrawerContent
+            closable
+            :body-content-style="{ padding: 0 }"
+          >
             <template #header>
               <span class="bp-traces-title">
                 {{ t('blueprintEditor.inspector') }}
-                <span v-if="readonly && (selectedNode || selectedEdge)" class="badge compact">{{ t('blueprintEditor.readonlyField') }}</span>
+                <span
+                  v-if="readonly && (selectedNode || selectedEdge)"
+                  class="badge compact"
+                >{{ t('blueprintEditor.readonlyField') }}</span>
               </span>
             </template>
-            <div v-if="selectedNode" :key="selectedNode.id" class="bp-inspector-body" :data-testid="`inspector-${selectedNode.id}`">
-              <section v-if="selectedPending" class="bp-section bp-pending" role="status" data-testid="pending-note">
+            <div
+              v-if="selectedNode"
+              :key="selectedNode.id"
+              class="bp-inspector-body"
+              :data-testid="`inspector-${selectedNode.id}`"
+            >
+              <section
+                v-if="selectedPending"
+                class="bp-section bp-pending"
+                role="status"
+                data-testid="pending-note"
+              >
                 <p class="bp-pending-text">
-                  <AppIcon name="clock" :size="14" />
+                  <AppIcon
+                    name="clock"
+                    :size="14"
+                  />
                   <span>{{ t('sendNodes.note') }} <span class="bp-pending-who">{{ canEnable ? t('sendNodes.noteOwner') : t('sendNodes.noteAdmin') }}</span></span>
                 </p>
-                <span v-if="canEnable && !viewing" class="bp-pending-actions">
-                  <NButton size="small" type="primary" :loading="enabling" :disabled="saving" data-testid="enable-node" @click="askEnable([selectedNode.id])">
+                <span
+                  v-if="canEnable && !viewing"
+                  class="bp-pending-actions"
+                >
+                  <NButton
+                    size="small"
+                    type="primary"
+                    :loading="enabling"
+                    :disabled="saving"
+                    data-testid="enable-node"
+                    @click="askEnable([selectedNode.id])"
+                  >
                     {{ t('sendNodes.enable') }}
                   </NButton>
-                  <NButton v-if="pending.length > 1" size="small" class="rg-subtle" :disabled="enabling || saving" data-testid="enable-all" @click="askEnable(pending)">
+                  <NButton
+                    v-if="pending.length > 1"
+                    size="small"
+                    class="rg-subtle"
+                    :disabled="enabling || saving"
+                    data-testid="enable-all"
+                    @click="askEnable(pending)"
+                  >
                     {{ t('sendNodes.enableAll', { n: pending.length }) }}
                   </NButton>
                 </span>
               </section>
               <section class="bp-section">
-                <p class="bp-kind" :class="`cat-${CATEGORY[selectedNode.type!]}`">
-                  <AppIcon :name="ICON[selectedNode.type!]" :size="13" />
+                <p
+                  class="bp-kind"
+                  :class="`cat-${CATEGORY[selectedNode.type!]}`"
+                >
+                  <AppIcon
+                    :name="ICON[selectedNode.type!]"
+                    :size="13"
+                  />
                   {{ t(`blueprintTerms.category.${CATEGORY[selectedNode.type!]}`) }} · {{ t(`blueprintTerms.kind.${selectedNode.type}`) }}
                 </p>
-                <h3 class="bp-node-title">{{ selectedNode.data.name }}</h3>
-                <p class="bp-desc">{{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}</p>
+                <h3 class="bp-node-title">
+                  {{ selectedNode.data.name }}
+                </h3>
+                <p class="bp-desc">
+                  {{ t(`blueprintTerms.kindDesc.${selectedNode.type}`) }}
+                </p>
                 <FieldIssues :codes="nodeLevelIssues" />
-                <ul v-if="listedWarnings.length" class="bp-warnings" data-testid="inspector-warnings">
-                  <li v-for="(w, i) in listedWarnings" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                <ul
+                  v-if="listedWarnings.length"
+                  class="bp-warnings"
+                  data-testid="inspector-warnings"
+                >
+                  <li
+                    v-for="(w, i) in listedWarnings"
+                    :key="i"
+                  >
+                    <AppIcon
+                      name="warn"
+                      :size="12"
+                    />{{ issueText.warning(w) }}
+                  </li>
                 </ul>
               </section>
               <section class="bp-section">
                 <h4>{{ t('blueprintEditor.nodeInfo') }}</h4>
                 <dl class="bp-info">
                   <dt>{{ t('blueprintEditor.nodeId') }}</dt>
-                  <dd class="mono">{{ selectedNode.id }}</dd>
+                  <dd class="mono">
+                    {{ selectedNode.id }}
+                  </dd>
                 </dl>
                 <label class="rg-field">
                   <span class="label">{{ t('blueprintEditor.nodeName') }}</span>
@@ -1835,13 +2278,20 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                     :aria-invalid="selectedIssues.some((i) => i.path === 'name')"
                     data-testid="node-name"
                     @input="updateNode(selectedNode.id, { name: ($event.target as HTMLInputElement).value })"
-                  />
+                  >
                   <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'name' || i.path === 'position')" />
                 </label>
                 <div class="rg-field">
                   <span class="bp-config-label">
-                    <label for="bp-node-description" class="label">{{ t('blueprintEditor.nodeDescription') }}</label>
-                    <span class="mono bp-config-count" :class="{ full: nodeDescLength >= nodeDescLimit }" data-testid="node-description-count">{{
+                    <label
+                      for="bp-node-description"
+                      class="label"
+                    >{{ t('blueprintEditor.nodeDescription') }}</label>
+                    <span
+                      class="mono bp-config-count"
+                      :class="{ full: nodeDescLength >= nodeDescLimit }"
+                      data-testid="node-description-count"
+                    >{{
                       t('blueprintEditor.descriptionCount', { n: nodeDescLength, limit: nodeDescLimit })
                     }}</span>
                   </span>
@@ -1857,8 +2307,14 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                     autocomplete="off"
                     data-testid="node-description"
                     @input="updateNode(selectedNode.id, { description: ($event.target as HTMLInputElement).value })"
-                  />
-                  <p v-if="nodeDescIssues.length" id="bp-node-description-issues" class="error" role="alert" data-testid="node-description-issues">
+                  >
+                  <p
+                    v-if="nodeDescIssues.length"
+                    id="bp-node-description-issues"
+                    class="error"
+                    role="alert"
+                    data-testid="node-description-issues"
+                  >
                     {{ nodeDescIssues.map(nodeDescError).join(' · ') }}
                   </p>
                 </div>
@@ -1877,9 +2333,15 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                     data-testid="node-ref"
                     @input="editRef(selectedNode.id, ($event.target as HTMLInputElement).value)"
                     @change="endRefEdit"
+                  >
+                  <span
+                    id="bp-node-ref-hint"
+                    class="hint"
+                  >{{ t('blueprintEditor.nodeRefHint') }}</span>
+                  <FieldIssues
+                    :codes="selectedIssues.filter((i) => i.path === 'ref')"
+                    data-testid="node-ref-issues"
                   />
-                  <span id="bp-node-ref-hint" class="hint">{{ t('blueprintEditor.nodeRefHint') }}</span>
-                  <FieldIssues :codes="selectedIssues.filter((i) => i.path === 'ref')" data-testid="node-ref-issues" />
                 </label>
               </section>
               <section class="bp-section">
@@ -1957,96 +2419,228 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                   :limits="options.limits"
                   @update="(c) => updateNode(selectedNode!.id, { config: c })"
                 />
-                <StopInspector v-else :issues="selectedIssues" />
+                <StopInspector
+                  v-else
+                  :issues="selectedIssues"
+                />
               </section>
               <section class="bp-section">
                 <h4>{{ t('blueprintEditor.ports') }}</h4>
                 <dl class="bp-info">
                   <dt>{{ t('blueprintTerms.port.in') }}</dt>
                   <dd>
-                    <template v-for="(p, n) in selectedPorts.inputs" :key="p">{{ n ? ', ' : '' }}<PortLabel :name="p" /></template>
-                    <template v-if="!selectedPorts.inputs.length">{{ t('blueprintEditor.noPorts') }}</template>
+                    <template
+                      v-for="(p, n) in selectedPorts.inputs"
+                      :key="p"
+                    >
+                      {{ n ? ', ' : '' }}<PortLabel :name="p" />
+                    </template>
+                    <template v-if="!selectedPorts.inputs.length">
+                      {{ t('blueprintEditor.noPorts') }}
+                    </template>
                   </dd>
                   <dt>{{ t('blueprintTerms.port.out') }}</dt>
                   <dd>
-                    <template v-for="(p, n) in selectedPorts.outputs" :key="p">{{ n ? ', ' : '' }}<PortLabel :name="p" /></template>
-                    <template v-if="!selectedPorts.outputs.length">{{ t('blueprintEditor.noPorts') }}</template>
+                    <template
+                      v-for="(p, n) in selectedPorts.outputs"
+                      :key="p"
+                    >
+                      {{ n ? ', ' : '' }}<PortLabel :name="p" />
+                    </template>
+                    <template v-if="!selectedPorts.outputs.length">
+                      {{ t('blueprintEditor.noPorts') }}
+                    </template>
                   </dd>
                 </dl>
-                <ul v-if="selectedPortIssues.length" class="bp-port-issues" role="alert" data-testid="port-issues">
-                  <li v-for="(i, n) in selectedPortIssues" :key="n" tabindex="-1" :data-issue-path="i.path">
+                <ul
+                  v-if="selectedPortIssues.length"
+                  class="bp-port-issues"
+                  role="alert"
+                  data-testid="port-issues"
+                >
+                  <li
+                    v-for="(i, n) in selectedPortIssues"
+                    :key="n"
+                    tabindex="-1"
+                    :data-issue-path="i.path"
+                  >
                     <PortLabel :name="i.path.slice('ports/'.length)" />
                     <span>{{ i.code === UNCONNECTED ? t('blueprintNode.unconnected') : issueText.error(i) }}</span>
                   </li>
                 </ul>
-                <label v-if="!readonly && connectTargets.length" class="rg-field">
+                <label
+                  v-if="!readonly && connectTargets.length"
+                  class="rg-field"
+                >
                   <span class="label">{{ t('blueprintEditor.edit.connectTo') }}</span>
-                  <select class="rg-input" :value="''" data-testid="connect-to" @change="connectFromInspector($event)">
-                    <option value="" disabled>{{ t('blueprintEditor.edit.connectPick') }}</option>
-                    <option v-for="c in connectTargets" :key="c.value" :value="c.value">{{ c.label }}</option>
+                  <select
+                    class="rg-input"
+                    value=""
+                    data-testid="connect-to"
+                    @change="connectFromInspector($event)"
+                  >
+                    <option
+                      value=""
+                      disabled
+                    >{{ t('blueprintEditor.edit.connectPick') }}</option>
+                    <option
+                      v-for="c in connectTargets"
+                      :key="c.value"
+                      :value="c.value"
+                    >{{ c.label }}</option>
                   </select>
                   <span class="hint">{{ t('blueprintEditor.edit.connectHint') }}</span>
                 </label>
               </section>
-              <section v-if="!readonly && selectedNode.type !== 'event_source'" class="bp-section">
-                <NButton size="small" class="rg-danger" data-testid="delete-node" @click="deleteNode(selectedNode.id)">
-                  <AppIcon name="trash" :size="13" />{{ t('blueprintEditor.deleteNode') }}
+              <section
+                v-if="!readonly && selectedNode.type !== 'event_source'"
+                class="bp-section"
+              >
+                <NButton
+                  size="small"
+                  class="rg-danger"
+                  data-testid="delete-node"
+                  @click="deleteNode(selectedNode.id)"
+                >
+                  <AppIcon
+                    name="trash"
+                    :size="13"
+                  />{{ t('blueprintEditor.deleteNode') }}
                 </NButton>
               </section>
             </div>
 
-            <div v-else-if="selectedEdge" class="bp-inspector-body" data-testid="inspector-edge">
+            <div
+              v-else-if="selectedEdge"
+              class="bp-inspector-body"
+              data-testid="inspector-edge"
+            >
               <section class="bp-section">
-                <p class="bp-kind">{{ t('blueprintEditor.edgeSelected') }}</p>
-                <p class="bp-desc">{{ t('blueprintEditor.edgeFrom', { from: endName(selectedEdge.source, selectedEdge.sourceHandle), to: endName(selectedEdge.target, selectedEdge.targetHandle) }) }}</p>
+                <p class="bp-kind">
+                  {{ t('blueprintEditor.edgeSelected') }}
+                </p>
+                <p class="bp-desc">
+                  {{ t('blueprintEditor.edgeFrom', { from: endName(selectedEdge.source, selectedEdge.sourceHandle), to: endName(selectedEdge.target, selectedEdge.targetHandle) }) }}
+                </p>
                 <dl class="bp-info">
                   <dt>ID</dt>
-                  <dd class="mono">{{ selectedEdge.id }}</dd>
+                  <dd class="mono">
+                    {{ selectedEdge.id }}
+                  </dd>
                 </dl>
                 <FieldIssues :codes="activeIssues.edges.get(selectedEdge.id) ?? []" />
-                <ul v-if="warningMap.edges.get(selectedEdge.id)?.length" class="bp-warnings" data-testid="edge-warnings">
-                  <li v-for="(w, i) in warningMap.edges.get(selectedEdge.id)" :key="i"><AppIcon name="warn" :size="12" />{{ issueText.warning(w) }}</li>
+                <ul
+                  v-if="warningMap.edges.get(selectedEdge.id)?.length"
+                  class="bp-warnings"
+                  data-testid="edge-warnings"
+                >
+                  <li
+                    v-for="(w, i) in warningMap.edges.get(selectedEdge.id)"
+                    :key="i"
+                  >
+                    <AppIcon
+                      name="warn"
+                      :size="12"
+                    />{{ issueText.warning(w) }}
+                  </li>
                 </ul>
               </section>
-              <section v-if="!readonly" class="bp-section">
-                <NButton size="small" class="rg-danger" data-testid="delete-edge" @click="deleteEdge(selectedEdge.id)">
-                  <AppIcon name="trash" :size="13" />{{ t('blueprintEditor.deleteEdge') }}
+              <section
+                v-if="!readonly"
+                class="bp-section"
+              >
+                <NButton
+                  size="small"
+                  class="rg-danger"
+                  data-testid="delete-edge"
+                  @click="deleteEdge(selectedEdge.id)"
+                >
+                  <AppIcon
+                    name="trash"
+                    :size="13"
+                  />{{ t('blueprintEditor.deleteEdge') }}
                 </NButton>
               </section>
             </div>
 
-            <div v-else class="bp-inspector-body" data-testid="inspector-overview">
+            <div
+              v-else
+              class="bp-inspector-body"
+              data-testid="inspector-overview"
+            >
               <section
                 v-if="activeIssues.graph.length || flaggedNodes.length || activeIssues.edges.size || warningMap.edges.size || warningMap.graph.length"
                 class="bp-section"
                 data-testid="graph-issues"
               >
                 <h4>{{ t('blueprintEditor.graphIssues') }}</h4>
-                <p v-if="errorCount" class="bp-count-line tone-red">{{ t('blueprintEditor.issueErrors', { n: errorCount }) }}</p>
+                <p
+                  v-if="errorCount"
+                  class="bp-count-line tone-red"
+                >
+                  {{ t('blueprintEditor.issueErrors', { n: errorCount }) }}
+                </p>
                 <FieldIssues :codes="activeIssues.graph" />
                 <ul class="bp-flagged">
-                  <li v-for="n in flaggedNodes" :key="n.id">
-                    <button type="button" class="bp-flagged-node" :data-testid="`flagged-${n.id}`" @click="select(n.id)">
-                      <AppIcon :name="activeIssues.nodes.has(n.id) ? 'cross' : 'warn'" :size="12" />
+                  <li
+                    v-for="n in flaggedNodes"
+                    :key="n.id"
+                  >
+                    <button
+                      type="button"
+                      class="bp-flagged-node"
+                      :data-testid="`flagged-${n.id}`"
+                      @click="select(n.id)"
+                    >
+                      <AppIcon
+                        :name="activeIssues.nodes.has(n.id) ? 'cross' : 'warn'"
+                        :size="12"
+                      />
                       <span>{{ n.data.name }}</span>
                       <em>{{ nodeIssueLine(n.id) }}</em>
                     </button>
                   </li>
-                  <li v-for="[id, list] in activeIssues.edges" :key="`e-${id}`">
-                    <button type="button" class="bp-flagged-node bp-flagged-edge" :data-testid="`flagged-edge-${id}`" @click="selectEdge(id)">
-                      <AppIcon name="cross" :size="12" />
+                  <li
+                    v-for="[id, list] in activeIssues.edges"
+                    :key="`e-${id}`"
+                  >
+                    <button
+                      type="button"
+                      class="bp-flagged-node bp-flagged-edge"
+                      :data-testid="`flagged-edge-${id}`"
+                      @click="selectEdge(id)"
+                    >
+                      <AppIcon
+                        name="cross"
+                        :size="12"
+                      />
                       <span>{{ edgeTitle(id) }}</span>
                       <em>{{ list.map((c) => issueText.error(c)).join(' · ') }}</em>
                     </button>
                   </li>
-                  <li v-for="[id, list] in warningMap.edges" :key="`w-${id}`">
-                    <button type="button" class="bp-flagged-node bp-flagged-edge warning" :data-testid="`flagged-edge-warning-${id}`" @click="selectEdge(id)">
-                      <AppIcon name="warn" :size="12" />
+                  <li
+                    v-for="[id, list] in warningMap.edges"
+                    :key="`w-${id}`"
+                  >
+                    <button
+                      type="button"
+                      class="bp-flagged-node bp-flagged-edge warning"
+                      :data-testid="`flagged-edge-warning-${id}`"
+                      @click="selectEdge(id)"
+                    >
+                      <AppIcon
+                        name="warn"
+                        :size="12"
+                      />
                       <span>{{ edgeTitle(id) }}</span>
                       <em>{{ list.map((c) => issueText.warning(c)).join(' · ') }}</em>
                     </button>
                   </li>
-                  <li v-for="(w, n) in warningMap.graph" :key="`g-${n}`" class="bp-flagged-edge warning">
+                  <li
+                    v-for="(w, n) in warningMap.graph"
+                    :key="`g-${n}`"
+                    class="bp-flagged-edge warning"
+                  >
                     <span>{{ issueText.warning(w) }}</span>
                   </li>
                 </ul>
@@ -2056,24 +2650,61 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
         </NDrawer>
       </div>
 
-      <NDrawer v-model:show="tracesOpen" width="max(70vw, min(100vw, 760px))" placement="right" :auto-focus="false">
-        <NDrawerContent closable :body-content-style="{ padding: '14px 16px' }">
+      <NDrawer
+        v-model:show="tracesOpen"
+        width="max(70vw, min(100vw, 760px))"
+        placement="right"
+        :auto-focus="false"
+      >
+        <NDrawerContent
+          closable
+          :body-content-style="{ padding: '14px 16px' }"
+        >
           <template #header>
             <span class="bp-traces-title">
-              <NButton v-if="openedTrace" size="tiny" class="rg-subtle" data-testid="traces-back" @click="openedTrace = null">
-                <AppIcon name="arrow" :size="12" class="bp-flip" />{{ t('blueprintEditor.tracesBack') }}
+              <NButton
+                v-if="openedTrace"
+                size="tiny"
+                class="rg-subtle"
+                data-testid="traces-back"
+                @click="openedTrace = null"
+              >
+                <AppIcon
+                  name="arrow"
+                  :size="12"
+                  class="bp-flip"
+                />{{ t('blueprintEditor.tracesBack') }}
               </NButton>
               {{ t('blueprintEditor.traces') }}
             </span>
           </template>
-          <div v-if="traceNotice" class="rg-notice tone-warning" role="alert" data-testid="trace-notice">
-            <AppIcon name="warn" :size="16" /><span>{{ traceNotice }}</span>
+          <div
+            v-if="traceNotice"
+            class="rg-notice tone-warning"
+            role="alert"
+            data-testid="trace-notice"
+          >
+            <AppIcon
+              name="warn"
+              :size="16"
+            /><span>{{ traceNotice }}</span>
           </div>
-          <TraceView v-if="openedTrace" :trace="openedTrace.trace" :graph="openedTrace.graph ?? null" :node-kinds="options.node_kinds" :events="options.events" />
+          <TraceView
+            v-if="openedTrace"
+            :trace="openedTrace.trace"
+            :graph="openedTrace.graph ?? null"
+            :node-kinds="options.node_kinds"
+            :events="options.events"
+          />
           <template v-else>
             <div class="bp-traces-head">
-              <p class="muted">{{ t('blueprintEditor.tracesDesc') }}</p>
-              <label class="rg-toggle bp-traces-debug" :title="t('blueprintEditor.debugHint')">
+              <p class="muted">
+                {{ t('blueprintEditor.tracesDesc') }}
+              </p>
+              <label
+                class="rg-toggle bp-traces-debug"
+                :title="t('blueprintEditor.debugHint')"
+              >
                 <input
                   type="checkbox"
                   role="switch"
@@ -2082,9 +2713,12 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                   :disabled="!canManage || patching === 'debug'"
                   data-testid="traces-toggle-debug"
                   @change="applySwitch($event, () => debugLeft > 0, (v) => patch({ debug: v }))"
-                />
+                >
                 <span>{{ t('blueprintEditor.debug') }}</span>
-                <span v-if="debugLeft > 0" class="badge compact tone-warning mono">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+                <span
+                  v-if="debugLeft > 0"
+                  class="badge compact tone-warning mono"
+                >{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
               </label>
               <NButton
                 size="small"
@@ -2094,33 +2728,113 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                 data-testid="traces-refresh"
                 @click="refreshTracesNow"
               >
-                <span :key="tracesTick" class="bp-traces-auto-fill" aria-hidden="true" />
-                <AppIcon name="refresh" :size="13" class="bp-traces-auto-icon" :class="{ spinning: tracesLoading || tracesRefreshing }" />{{ t('blueprintEditor.tracesRefresh') }}
+                <span
+                  :key="tracesTick"
+                  class="bp-traces-auto-fill"
+                  aria-hidden="true"
+                />
+                <AppIcon
+                  name="refresh"
+                  :size="13"
+                  class="bp-traces-auto-icon"
+                  :class="{ spinning: tracesLoading || tracesRefreshing }"
+                />{{ t('blueprintEditor.tracesRefresh') }}
               </NButton>
             </div>
-            <div v-if="tracesError !== null" class="rg-notice tone-red" role="alert">
-              <AppIcon name="warn" :size="16" /><span>{{ tracesError === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
-              <NButton size="small" @click="loadTraces()">{{ t('common.retry') }}</NButton>
+            <div
+              v-if="tracesError !== null"
+              class="rg-notice tone-red"
+              role="alert"
+            >
+              <AppIcon
+                name="warn"
+                :size="16"
+              /><span>{{ tracesError === 503 ? t('common.unavailable') : t('common.loadFailed') }}</span>
+              <NButton
+                size="small"
+                @click="loadTraces()"
+              >
+                {{ t('common.retry') }}
+              </NButton>
             </div>
-            <div v-else-if="!traces" class="rg-more"><NSpin size="small" />{{ t('common.loading') }}</div>
-            <p v-else-if="!traces.length" class="bp-traces-empty" data-testid="traces-empty">
-              <AppIcon name="lines" :size="18" />
+            <div
+              v-else-if="!traces"
+              class="rg-more"
+            >
+              <NSpin size="small" />{{ t('common.loading') }}
+            </div>
+            <p
+              v-else-if="!traces.length"
+              class="bp-traces-empty"
+              data-testid="traces-empty"
+            >
+              <AppIcon
+                name="lines"
+                :size="18"
+              />
               <span>{{ t('blueprintEditor.tracesEmpty') }}</span>
             </p>
-            <ol v-else class="bp-traces" data-testid="traces">
-              <li v-for="s in traces" :key="s.id">
-                <button type="button" class="bp-trace" :class="{ failed: s.outcome === 'failed' }" :aria-busy="traceLoading === s.id" :data-testid="`trace-${s.id}`" @click="openTrace(s.id)">
+            <ol
+              v-else
+              class="bp-traces"
+              data-testid="traces"
+            >
+              <li
+                v-for="s in traces"
+                :key="s.id"
+              >
+                <button
+                  type="button"
+                  class="bp-trace"
+                  :class="{ failed: s.outcome === 'failed' }"
+                  :aria-busy="traceLoading === s.id"
+                  :data-testid="`trace-${s.id}`"
+                  @click="openTrace(s.id)"
+                >
                   <span class="mono bp-trace-time">{{ dateTimeSeconds(s.started_at) }}</span>
-                  <span v-if="s.outcome !== 'expired'" class="badge compact" :class="OUTCOME_TONE[s.outcome]">{{ traceText.outcome(s.outcome) }}</span>
-                  <span v-if="s.recorded" class="badge compact" :class="RECORDED_TONE" :data-testid="`trace-recorded-${s.id}`">{{ t('trace.recorded') }}</span>
-                  <span v-if="s.kept_for === 'expired'" class="badge compact" data-testid="trace-kept-expired">{{ traceText.keptFor(s.kept_for) }} · {{ t('trace.queuedFor', { time: formatMs(s.queued_ms ?? 0) }) }}</span>
-                  <span v-else class="badge compact" :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'">{{ traceText.keptFor(s.kept_for) }}</span>
-                  <span v-if="s.edited" class="badge compact">{{ t('trace.edited') }}</span>
-                  <span v-if="s.error" class="bp-trace-error" :data-testid="`trace-error-${s.id}`">
+                  <span
+                    v-if="s.outcome !== 'expired'"
+                    class="badge compact"
+                    :class="OUTCOME_TONE[s.outcome]"
+                  >{{ traceText.outcome(s.outcome) }}</span>
+                  <span
+                    v-if="s.recorded"
+                    class="badge compact"
+                    :class="RECORDED_TONE"
+                    :data-testid="`trace-recorded-${s.id}`"
+                  >{{ t('trace.recorded') }}</span>
+                  <span
+                    v-if="s.kept_for === 'expired'"
+                    class="badge compact"
+                    data-testid="trace-kept-expired"
+                  >{{ traceText.keptFor(s.kept_for) }} · {{ t('trace.queuedFor', { time: formatMs(s.queued_ms ?? 0) }) }}</span>
+                  <span
+                    v-else
+                    class="badge compact"
+                    :class="s.kept_for === 'failed' ? 'tone-red' : 'tone-warning'"
+                  >{{ traceText.keptFor(s.kept_for) }}</span>
+                  <span
+                    v-if="s.edited"
+                    class="badge compact"
+                  >{{ t('trace.edited') }}</span>
+                  <span
+                    v-if="s.error"
+                    class="bp-trace-error"
+                    :data-testid="`trace-error-${s.id}`"
+                  >
                     <template v-if="s.failed_node"><b>{{ traceNodeName(s.failed_node) }}</b> · </template>{{ traceText.failure(s.error) }}
                   </span>
-                  <NSpin v-if="traceLoading === s.id" size="small" class="bp-trace-spin" />
-                  <AppIcon v-else name="chevron" :size="13" class="bp-trace-go" />
+                  <NSpin
+                    v-if="traceLoading === s.id"
+                    size="small"
+                    class="bp-trace-spin"
+                  />
+                  <AppIcon
+                    v-else
+                    name="chevron"
+                    :size="13"
+                    class="bp-trace-go"
+                  />
                 </button>
               </li>
             </ol>
@@ -2150,18 +2864,46 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
         @run="runDryRun"
         @cancel="cancelDryRun"
       />
-      <DryRunDrawer v-if="dryResult" v-model:show="dryDrawerOpen" :trace="dryResult.trace" :graph="dryResult.graph" :stale="dryStale" @locate="locateStep" @clear="clearDryRun" />
+      <DryRunDrawer
+        v-if="dryResult"
+        v-model:show="dryDrawerOpen"
+        :trace="dryResult.trace"
+        :graph="dryResult.graph"
+        :stale="dryStale"
+        @locate="locateStep"
+        @clear="clearDryRun"
+      />
 
-      <NDrawer v-model:show="settingsOpen" width="min(360px, 100vw)" placement="right" :auto-focus="false">
-        <NDrawerContent :title="t('blueprintEditor.settings')" closable>
-          <div class="bp-config" data-testid="settings">
+      <NDrawer
+        v-model:show="settingsOpen"
+        width="min(360px, 100vw)"
+        placement="right"
+        :auto-focus="false"
+      >
+        <NDrawerContent
+          :title="t('blueprintEditor.settings')"
+          closable
+        >
+          <div
+            class="bp-config"
+            data-testid="settings"
+          >
             <template v-if="importing && draft">
-              <p class="bp-config-desc">{{ t('blueprintImport.settingsDesc') }}</p>
+              <p class="bp-config-desc">
+                {{ t('blueprintImport.settingsDesc') }}
+              </p>
               <section class="bp-config-section">
                 <div class="rg-field">
                   <span class="bp-config-label">
-                    <label for="bp-description" class="label">{{ t('blueprintEditor.description') }}</label>
-                    <span class="mono bp-config-count" :class="{ full: descLength >= descLimit }" data-testid="description-count">{{ t('blueprintEditor.descriptionCount', { n: descLength, limit: descLimit }) }}</span>
+                    <label
+                      for="bp-description"
+                      class="label"
+                    >{{ t('blueprintEditor.description') }}</label>
+                    <span
+                      class="mono bp-config-count"
+                      :class="{ full: descLength >= descLimit }"
+                      data-testid="description-count"
+                    >{{ t('blueprintEditor.descriptionCount', { n: descLength, limit: descLimit }) }}</span>
                   </span>
                   <input
                     id="bp-description"
@@ -2171,7 +2913,7 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                     autocomplete="off"
                     :disabled="!canManage"
                     data-testid="description-input"
-                  />
+                  >
                   <span class="hint">{{ t('blueprintEditor.descriptionHint') }}</span>
                 </div>
               </section>
@@ -2180,129 +2922,254 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                 <div class="bp-config-row">
                   <label class="rg-field">
                     <span class="label">{{ t('blueprintEditor.onFailure') }}</span>
-                    <select v-model="draft.on_failure" class="rg-input" :disabled="!canManage" aria-describedby="bp-on-failure-hint" data-testid="on-failure">
+                    <select
+                      v-model="draft.on_failure"
+                      class="rg-input"
+                      :disabled="!canManage"
+                      aria-describedby="bp-on-failure-hint"
+                      data-testid="on-failure"
+                    >
                       <option value="continue">{{ t('blueprintTerms.onFailure.continue') }}</option>
                       <option value="stop">{{ t('blueprintTerms.onFailure.stop') }}</option>
                     </select>
                   </label>
-                  <p id="bp-on-failure-hint" class="hint">{{ t('blueprintEditor.onFailureHint') }}</p>
+                  <p
+                    id="bp-on-failure-hint"
+                    class="hint"
+                  >
+                    {{ t('blueprintEditor.onFailureHint') }}
+                  </p>
                 </div>
-                <p class="hint">{{ t('blueprintImport.disabledHint') }}</p>
+                <p class="hint">
+                  {{ t('blueprintImport.disabledHint') }}
+                </p>
               </section>
             </template>
             <template v-else>
-            <p class="bp-config-desc">{{ t('blueprintEditor.settingsDesc') }}</p>
-            <section class="bp-config-section">
-              <form v-if="canManage" class="rg-field" data-testid="description-form" @submit.prevent="saveDescription">
-                <span class="bp-config-label">
-                  <label for="bp-description" class="label">{{ t('blueprintEditor.description') }}</label>
-                  <span v-if="descChanged" class="badge compact tone-warning" data-testid="description-unsaved">{{ t('blueprintEditor.unsaved') }}</span>
-                  <span class="mono bp-config-count" :class="{ full: descLength >= descLimit }" data-testid="description-count">{{ t('blueprintEditor.descriptionCount', { n: descLength, limit: descLimit }) }}</span>
-                </span>
-                <input
-                  id="bp-description"
-                  v-model="descDraft"
-                  class="rg-input"
-                  :maxlength="descLimit"
-                  autocomplete="off"
-                  :aria-invalid="!!descError"
-                  aria-describedby="bp-description-help"
-                  data-testid="description-input"
-                  @keydown.esc.stop="revertDescription"
-                />
-                <span v-if="descError" id="bp-description-help" class="error" role="alert" data-testid="description-error">{{ descError }}</span>
-                <span v-else id="bp-description-help" class="hint">{{ t('blueprintEditor.descriptionHint') }}</span>
-                <span class="bp-config-actions">
-                  <NButton v-if="descChanged" size="small" class="rg-subtle" :disabled="patching === 'description'" data-testid="description-revert" @click="revertDescription">
-                    {{ t('blueprintEditor.descriptionRevert') }}
-                  </NButton>
-                  <NButton size="small" type="primary" attr-type="submit" :loading="patching === 'description'" :disabled="!descChanged" data-testid="description-save">
-                    {{ t('blueprintEditor.descriptionSave') }}
-                  </NButton>
-                </span>
-              </form>
-              <div v-else class="rg-field">
-                <span class="label">{{ t('blueprintEditor.description') }}</span>
-                <p v-if="detail.description" class="bp-config-text" data-testid="description-text">{{ detail.description }}</p>
-                <p v-else class="bp-config-text muted" data-testid="description-text">{{ t('blueprintEditor.descriptionNone') }}</p>
-              </div>
-            </section>
-            <section class="bp-config-section">
-              <h3>{{ t('blueprintEditor.settingsRun') }}</h3>
-              <div class="bp-config-row">
-                <label class="rg-toggle bp-config-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    class="rg-switch"
-                    :checked="detail.enabled"
-                    :disabled="!canManage || patching === 'enabled'"
-                    aria-describedby="bp-enabled-hint"
-                    data-testid="toggle-enabled"
-                    @change="applySwitch($event, () => detail!.enabled, (v) => patch({ enabled: v }))"
-                  />
-                  <span>{{ t('blueprintEditor.enabled') }}</span>
-                </label>
-                <p id="bp-enabled-hint" class="hint">{{ t('blueprintEditor.enabledHint') }}</p>
-              </div>
-              <div class="bp-config-row">
-                <label class="rg-toggle bp-config-switch">
-                  <input
-                    type="checkbox"
-                    role="switch"
-                    class="rg-switch"
-                    :checked="debugLeft > 0"
-                    :disabled="!canManage || patching === 'debug'"
-                    aria-describedby="bp-debug-hint"
-                    data-testid="toggle-debug"
-                    @change="applySwitch($event, () => debugLeft > 0, (v) => patch({ debug: v }))"
-                  />
-                  <span>
-                    {{ t('blueprintEditor.debug') }}
-                    <span v-if="debugLeft > 0" class="badge compact tone-warning mono" data-testid="debug-left">{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+              <p class="bp-config-desc">
+                {{ t('blueprintEditor.settingsDesc') }}
+              </p>
+              <section class="bp-config-section">
+                <form
+                  v-if="canManage"
+                  class="rg-field"
+                  data-testid="description-form"
+                  @submit.prevent="saveDescription"
+                >
+                  <span class="bp-config-label">
+                    <label
+                      for="bp-description"
+                      class="label"
+                    >{{ t('blueprintEditor.description') }}</label>
+                    <span
+                      v-if="descChanged"
+                      class="badge compact tone-warning"
+                      data-testid="description-unsaved"
+                    >{{ t('blueprintEditor.unsaved') }}</span>
+                    <span
+                      class="mono bp-config-count"
+                      :class="{ full: descLength >= descLimit }"
+                      data-testid="description-count"
+                    >{{ t('blueprintEditor.descriptionCount', { n: descLength, limit: descLimit }) }}</span>
                   </span>
-                </label>
-                <p id="bp-debug-hint" class="hint">{{ t('blueprintEditor.debugHint') }}</p>
-              </div>
-              <div class="bp-config-row">
-                <label class="rg-field">
-                  <span class="label">{{ t('blueprintEditor.onFailure') }}</span>
-                  <select
+                  <input
+                    id="bp-description"
+                    v-model="descDraft"
                     class="rg-input"
-                    :value="detail.on_failure"
-                    :disabled="!canManage || patching === 'on_failure'"
-                    aria-describedby="bp-on-failure-hint"
-                    data-testid="on-failure"
-                    @change="patch({ on_failure: ($event.target as HTMLSelectElement).value })"
+                    :maxlength="descLimit"
+                    autocomplete="off"
+                    :aria-invalid="!!descError"
+                    aria-describedby="bp-description-help"
+                    data-testid="description-input"
+                    @keydown.esc.stop="revertDescription"
                   >
-                    <option value="continue">{{ t('blueprintTerms.onFailure.continue') }}</option>
-                    <option value="stop">{{ t('blueprintTerms.onFailure.stop') }}</option>
-                  </select>
-                </label>
-                <p id="bp-on-failure-hint" class="hint">{{ t('blueprintEditor.onFailureHint') }}</p>
+                  <span
+                    v-if="descError"
+                    id="bp-description-help"
+                    class="error"
+                    role="alert"
+                    data-testid="description-error"
+                  >{{ descError }}</span>
+                  <span
+                    v-else
+                    id="bp-description-help"
+                    class="hint"
+                  >{{ t('blueprintEditor.descriptionHint') }}</span>
+                  <span class="bp-config-actions">
+                    <NButton
+                      v-if="descChanged"
+                      size="small"
+                      class="rg-subtle"
+                      :disabled="patching === 'description'"
+                      data-testid="description-revert"
+                      @click="revertDescription"
+                    >
+                      {{ t('blueprintEditor.descriptionRevert') }}
+                    </NButton>
+                    <NButton
+                      size="small"
+                      type="primary"
+                      attr-type="submit"
+                      :loading="patching === 'description'"
+                      :disabled="!descChanged"
+                      data-testid="description-save"
+                    >
+                      {{ t('blueprintEditor.descriptionSave') }}
+                    </NButton>
+                  </span>
+                </form>
+                <div
+                  v-else
+                  class="rg-field"
+                >
+                  <span class="label">{{ t('blueprintEditor.description') }}</span>
+                  <p
+                    v-if="detail.description"
+                    class="bp-config-text"
+                    data-testid="description-text"
+                  >
+                    {{ detail.description }}
+                  </p>
+                  <p
+                    v-else
+                    class="bp-config-text muted"
+                    data-testid="description-text"
+                  >
+                    {{ t('blueprintEditor.descriptionNone') }}
+                  </p>
+                </div>
+              </section>
+              <section class="bp-config-section">
+                <h3>{{ t('blueprintEditor.settingsRun') }}</h3>
+                <div class="bp-config-row">
+                  <label class="rg-toggle bp-config-switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      class="rg-switch"
+                      :checked="detail.enabled"
+                      :disabled="!canManage || patching === 'enabled'"
+                      aria-describedby="bp-enabled-hint"
+                      data-testid="toggle-enabled"
+                      @change="applySwitch($event, () => detail!.enabled, (v) => patch({ enabled: v }))"
+                    >
+                    <span>{{ t('blueprintEditor.enabled') }}</span>
+                  </label>
+                  <p
+                    id="bp-enabled-hint"
+                    class="hint"
+                  >
+                    {{ t('blueprintEditor.enabledHint') }}
+                  </p>
+                </div>
+                <div class="bp-config-row">
+                  <label class="rg-toggle bp-config-switch">
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      class="rg-switch"
+                      :checked="debugLeft > 0"
+                      :disabled="!canManage || patching === 'debug'"
+                      aria-describedby="bp-debug-hint"
+                      data-testid="toggle-debug"
+                      @change="applySwitch($event, () => debugLeft > 0, (v) => patch({ debug: v }))"
+                    >
+                    <span>
+                      {{ t('blueprintEditor.debug') }}
+                      <span
+                        v-if="debugLeft > 0"
+                        class="badge compact tone-warning mono"
+                        data-testid="debug-left"
+                      >{{ t('blueprintEditor.debugRemaining', { time: duration(debugLeft) }) }}</span>
+                    </span>
+                  </label>
+                  <p
+                    id="bp-debug-hint"
+                    class="hint"
+                  >
+                    {{ t('blueprintEditor.debugHint') }}
+                  </p>
+                </div>
+                <div class="bp-config-row">
+                  <label class="rg-field">
+                    <span class="label">{{ t('blueprintEditor.onFailure') }}</span>
+                    <select
+                      class="rg-input"
+                      :value="detail.on_failure"
+                      :disabled="!canManage || patching === 'on_failure'"
+                      aria-describedby="bp-on-failure-hint"
+                      data-testid="on-failure"
+                      @change="patch({ on_failure: ($event.target as HTMLSelectElement).value })"
+                    >
+                      <option value="continue">{{ t('blueprintTerms.onFailure.continue') }}</option>
+                      <option value="stop">{{ t('blueprintTerms.onFailure.stop') }}</option>
+                    </select>
+                  </label>
+                  <p
+                    id="bp-on-failure-hint"
+                    class="hint"
+                  >
+                    {{ t('blueprintEditor.onFailureHint') }}
+                  </p>
+                </div>
+              </section>
+              <div
+                v-if="settingError"
+                class="rg-notice tone-red"
+                role="alert"
+                data-testid="settings-notice"
+              >
+                <AppIcon
+                  name="warn"
+                  :size="16"
+                /><span>{{ settingError }}</span>
               </div>
-            </section>
-            <div v-if="settingError" class="rg-notice tone-red" role="alert" data-testid="settings-notice">
-              <AppIcon name="warn" :size="16" /><span>{{ settingError }}</span>
-            </div>
             </template>
           </div>
         </NDrawerContent>
       </NDrawer>
 
-      <NDrawer v-model:show="historyOpen" width="min(340px, 100vw)" placement="right" :auto-focus="false">
-        <NDrawerContent :title="t('blueprintEditor.history')" closable>
-          <ol class="bp-history" data-testid="history">
-            <li v-for="v in versions.items.value" :key="v.version" :data-testid="`version-${v.version}`">
+      <NDrawer
+        v-model:show="historyOpen"
+        width="min(340px, 100vw)"
+        placement="right"
+        :auto-focus="false"
+      >
+        <NDrawerContent
+          :title="t('blueprintEditor.history')"
+          closable
+        >
+          <ol
+            class="bp-history"
+            data-testid="history"
+          >
+            <li
+              v-for="v in versions.items.value"
+              :key="v.version"
+              :data-testid="`version-${v.version}`"
+            >
               <div class="bp-history-main">
                 <span class="mono bp-history-v">v{{ v.version }}</span>
-                <span v-if="v.version === detail.current_version" class="badge compact tone-good">{{ t('blueprintEditor.historyCurrent') }}</span>
+                <span
+                  v-if="v.version === detail.current_version"
+                  class="badge compact tone-good"
+                >{{ t('blueprintEditor.historyCurrent') }}</span>
                 <span class="bp-history-who">{{ rootName(v.saved_by) }}</span>
                 <span class="mono muted bp-history-time">{{ dateTime(v.saved_at) }}</span>
               </div>
               <div class="bp-history-actions">
-                <NButton size="tiny" class="rg-subtle" :loading="viewLoading === v.version" :disabled="viewLoading !== null" :data-testid="`view-${v.version}`" @click="view(v.version)">
-                  <AppIcon name="eye" :size="12" />{{ t('blueprintEditor.view') }}
+                <NButton
+                  size="tiny"
+                  class="rg-subtle"
+                  :loading="viewLoading === v.version"
+                  :disabled="viewLoading !== null"
+                  :data-testid="`view-${v.version}`"
+                  @click="view(v.version)"
+                >
+                  <AppIcon
+                    name="eye"
+                    :size="12"
+                  />{{ t('blueprintEditor.view') }}
                 </NButton>
                 <NButton
                   v-if="canManage && v.version !== detail.current_version"
@@ -2313,25 +3180,77 @@ watch([groupId, blueprintId, sourceKind], () => void load(), { immediate: true }
                   {{ t('blueprintEditor.restore') }}
                 </NButton>
               </div>
-              <p v-if="viewError?.version === v.version" class="bp-history-error" role="alert" :data-testid="`view-error-${v.version}`">{{ viewError.text }}</p>
+              <p
+                v-if="viewError?.version === v.version"
+                class="bp-history-error"
+                role="alert"
+                :data-testid="`view-error-${v.version}`"
+              >
+                {{ viewError.text }}
+              </p>
             </li>
-            <li v-if="versions.done.value && !versions.items.value.length" class="muted">{{ t('blueprintEditor.historyEmpty') }}</li>
+            <li
+              v-if="versions.done.value && !versions.items.value.length"
+              class="muted"
+            >
+              {{ t('blueprintEditor.historyEmpty') }}
+            </li>
           </ol>
-          <div v-if="versions.error.value" class="rg-notice tone-red" role="alert">
-            <AppIcon name="warn" :size="16" /><span>{{ t('common.loadFailed') }}</span>
-            <NButton size="small" @click="versions.retry()">{{ t('common.retry') }}</NButton>
+          <div
+            v-if="versions.error.value"
+            class="rg-notice tone-red"
+            role="alert"
+          >
+            <AppIcon
+              name="warn"
+              :size="16"
+            /><span>{{ t('common.loadFailed') }}</span>
+            <NButton
+              size="small"
+              @click="versions.retry()"
+            >
+              {{ t('common.retry') }}
+            </NButton>
           </div>
-          <div v-else-if="!versions.done.value" ref="versionsSentinel" class="rg-more">
-            <template v-if="versions.loading.value"><NSpin size="small" />{{ t('common.loading') }}</template>
-            <NButton v-else size="small" class="rg-subtle" @click="versions.loadMore()">{{ t('common.loadMore') }}</NButton>
+          <div
+            v-else-if="!versions.done.value"
+            ref="versionsSentinel"
+            class="rg-more"
+          >
+            <template v-if="versions.loading.value">
+              <NSpin size="small" />{{ t('common.loading') }}
+            </template>
+            <NButton
+              v-else
+              size="small"
+              class="rg-subtle"
+              @click="versions.loadMore()"
+            >
+              {{ t('common.loadMore') }}
+            </NButton>
           </div>
         </NDrawerContent>
       </NDrawer>
 
-      <DialogShell v-model:show="shortcutsOpen" :title="t('blueprintEditor.edit.shortcuts')" width="min(460px, calc(100vw - 30px))">
-        <dl class="bp-keys" data-testid="shortcuts">
-          <template v-for="k in SHORTCUTS" :key="k">
-            <dt><kbd v-for="(part, i) in t(`blueprintEditor.keys.${k}.keys`).split(' + ')" :key="i">{{ part }}</kbd></dt>
+      <DialogShell
+        v-model:show="shortcutsOpen"
+        :title="t('blueprintEditor.edit.shortcuts')"
+        width="min(460px, calc(100vw - 30px))"
+      >
+        <dl
+          class="bp-keys"
+          data-testid="shortcuts"
+        >
+          <template
+            v-for="k in SHORTCUTS"
+            :key="k"
+          >
+            <dt>
+              <kbd
+                v-for="(part, i) in t(`blueprintEditor.keys.${k}.keys`).split(' + ')"
+                :key="i"
+              >{{ part }}</kbd>
+            </dt>
             <dd>{{ t(`blueprintEditor.keys.${k}.does`) }}</dd>
           </template>
         </dl>
